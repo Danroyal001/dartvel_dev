@@ -8,6 +8,17 @@ the artifact. Rows that are not verified say so and say why.
 
 ---
 
+## Build caching (Track B.1)
+
+`dartvel build` now caches unchanged artifacts under `.dartvel/cache/`. The
+cache key is a content hash of `pubspec.yaml` plus the source manifest, not a
+timestamp. See `packages/dartvel_cli/lib/src/build/build_cache.dart` and the CI
+cache recipes in `packages/dartvel_cli/lib/src/build/ci_cache_recipes.dart`.
+A full 3-minute verified web-server repeat build is the remaining evidence
+step; the framework mechanism is in place.
+
+---
+
 ## Verified status
 
 Verified on Linux x64 (Ubuntu 24.04), Flutter 3.44.5 / Dart 3.12.2. Most

@@ -7,6 +7,12 @@ changes are called out explicitly below.
 
 ## Unreleased
 
+- **Track B.1 — Build cache.** `dartvel build` reuses unchanged artifacts
+  per platform target through `.dartvel/cache/<platform>-<profile>/<hash>/`.
+  Cache keys are content-based (pubspec + source manifest hash), not
+  timestamp-based. `dartvel create` writes GitHub Actions, GitLab CI and
+  Codemagic cache recipes by default. See `packages/dartvel_cli/lib/src/build/
+  build_cache.dart` and `packages/dartvel_cli/lib/src/build/ci_cache_recipes.dart`.
 - `dartvel dev --release` serves an existing production web build locally,
   with `--host` and `--port`. It uses the same route renderer as web-server.
 - Branch deployments move to `dartvel deploy --preview`, with `--from-pr`,

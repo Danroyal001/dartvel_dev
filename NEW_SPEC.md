@@ -14597,7 +14597,9 @@ same PR, no over-claiming). Background: ~/dartvel-proposals/2026-10-01-competiti
 ## Track B: speed and navigation (Next.js parity)
 1. Build cache for every platform target (web, web-server, Android, iOS, desktop): repeat builds reuse
    unchanged artifacts; target dartvel.dev repeat web-server build under 3 minutes. CI cache recipes
-   (GitHub Actions, GitLab, Codemagic) written by `dartvel create`.
+   (GitHub Actions, GitLab, Codemagic) written by `dartvel create`. **Status: Partial / Contract.**
+Cache infrastructure (`build_cache.dart`, `ci_cache_recipes.dart`) is built and tested; full
+3-minute verified repeat build requires measurement, not yet completed.
 2. Render on first request, then cache (ISR with an instant shell) for web-server builds.
 3. Instant navigation tooling: `dartvel dev` insights that flag navigations blocking on the network,
    a navigation inspector that pauses at the loading shell, and `DVTest.instant()` that fails a test
