@@ -2696,11 +2696,16 @@ void startDartvelKiosk() {
       ? "import 'package:dartvel_scene/dartvel_scene.dart' show DVFlutterScene;\n"
       : '';
 
-  static String _scene3dInstallSource(YamlMap dv) => _scene3dOn(dv)
-      ? '  // dartvel.scene3d: every DVBox.scene renders through Flutter Scene\n'
-          '  // rather than showing its poster.\n'
-          '  DVFlutterScene.install();\n'
-      : '';
+  static String _scene3dInstallSource(YamlMap dv) {
+    if (!_scene3dOn(dv)) return '';
+    final Object? mode = (dv['scene3d'] as YamlMap)['renderer'] ?? 'auto';
+    if (mode != 'auto' && mode != 'software' && mode != 'gpu') {
+      throw ArgumentError.value(mode, 'dartvel.scene3d.renderer', 'Expected auto, software or gpu');
+    }
+    return mode == 'auto'
+        ? '  DVFlutterScene.install();\n'
+        : "  DVFlutterScene.install(renderer: '$mode');\n";
+  }
 
   /// What the runtime file takes from config.g.dart: only what this build
   /// declares, so an unused import is not an analyzer finding in every app.

@@ -32,9 +32,11 @@ $scene3d
   page.parent.createSync(recursive: true);
   page.writeAsStringSync(_page);
 
-  final YamlMap dv = loadYaml(
-    File(p.join(root.path, 'pubspec.yaml')).readAsStringSync(),
-  )['dartvel'] as YamlMap;
+  final YamlMap dv =
+      loadYaml(
+            File(p.join(root.path, 'pubspec.yaml')).readAsStringSync(),
+          )['dartvel']
+          as YamlMap;
 
   await ClientGenerator.generate(
     root: root.path,
@@ -61,16 +63,38 @@ $scene3d
     ota: false,
     dv: dv,
   );
-  return File(p.join(root.path, 'lib', 'dartvel_client', 'dartvel_runtime.dart'))
-      .readAsStringSync();
+  return File(
+    p.join(root.path, 'lib', 'dartvel_client', 'dartvel_runtime.dart'),
+  ).readAsStringSync();
 }
 
 void main() {
-  test('a project without scene3d neither imports nor installs the renderer', () async {
-    final String runtime = await runtimeFor('');
-    expect(runtime, isNot(contains('dartvel_scene')));
-    expect(runtime, isNot(contains('DVFlutterScene')));
+  test(
+    "explicit software renderer is installed by generated runtime",
+    () async {
+      final runtime = await runtimeFor(
+        "  scene3d:\n    enabled: true\n    renderer: software",
+      );
+      expect(
+        runtime,
+        contains("DVFlutterScene.install(renderer: 'software');"),
+      );
+    },
+  );
+  test("unknown renderer is rejected during generation", () async {
+    await expectLater(
+      runtimeFor("  scene3d:\n    enabled: true\n    renderer: typo"),
+      throwsArgumentError,
+    );
   });
+  test(
+    'a project without scene3d neither imports nor installs the renderer',
+    () async {
+      final String runtime = await runtimeFor('');
+      expect(runtime, isNot(contains('dartvel_scene')));
+      expect(runtime, isNot(contains('DVFlutterScene')));
+    },
+  );
 
   test('scene3d.enabled: false is the same as leaving it out', () async {
     final String runtime = await runtimeFor('  scene3d:\n    enabled: false');
@@ -79,7 +103,12 @@ void main() {
 
   test('scene3d.enabled: true installs Flutter Scene while configuring the runtime, with its import', () async {
     final String runtime = await runtimeFor('  scene3d:\n    enabled: true');
-    expect(runtime, contains("import 'package:dartvel_scene/dartvel_scene.dart' show DVFlutterScene;"));
+    expect(
+      runtime,
+      contains(
+        "import 'package:dartvel_scene/dartvel_scene.dart' show DVFlutterScene;",
+      ),
+    );
     final int configure = runtime.indexOf('void configureDartvelRuntime(');
     final int install = runtime.indexOf('DVFlutterScene.install();');
     expect(configure, greaterThan(-1));

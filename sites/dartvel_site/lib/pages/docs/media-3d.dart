@@ -63,8 +63,11 @@ Widget _docsMedia3dPage(BuildContext context) => const DocsArticle(
                   'for each platform for you.',
               'Boxes, spheres and planes take small JSON materials (base colour, '
                   'metal, roughness, glow); glTF models load as they are.',
-              'Where a device has no GPU support, the scene shows its poster and '
-                  'says why. It never shows a hole.',
+              'When Flutter GPU cannot start, primitive meshes render on Canvas with '
+                  'flat lighting and adaptive spheres. Drag and accessibility stay the same. '
+                  'Set scene3d.renderer to software to force it, auto for fallback, or gpu '
+                  'for GPU only. Software skips imported models, textures and shadows; '
+                  'Flutter still needs a working Canvas backend.',
             ]),
             DocsCode('media3d-scene'),
             DocsStatus('3D Scenes', missing: <String>[

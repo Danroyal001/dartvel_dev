@@ -9,8 +9,8 @@ void main() {
     expect(DVScene3D.createRenderer(), isNull);
     DVFlutterScene.install();
     final DVSceneRenderer? renderer = DVScene3D.createRenderer();
-    expect(renderer, isA<DVFlutterSceneRenderer>());
-    expect(renderer!.name, 'flutter_scene');
+    expect(renderer, isA<DVAutoSceneRenderer>());
+    expect(renderer!.name, 'auto');
     // Each scene owns its renderer, so two scenes never share one.
     expect(identical(renderer, DVScene3D.createRenderer()), isFalse);
   });
