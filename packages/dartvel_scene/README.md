@@ -13,6 +13,7 @@ dependencies:
 dartvel:
   scene3d:
     enabled: true
+    renderer: auto # auto (default), software or gpu
 ```
 
 That is all. The generated runtime installs the renderer, and `dartvel build`
@@ -36,6 +37,26 @@ DVBox.scene(
 )
 ```
 
+## Software fallback
+
+`auto` tries Flutter Scene per viewport and switches to `DVSoftwareSceneRenderer`
+when GPU construction or initialization fails, logging once for that viewport.
+`software` skips GPU initialization; `gpu` keeps the GPU-only behaviour and its
+failure poster. For manual installation use `DVFlutterScene.install(renderer: 'software')`
+or `DVScene3D.configure(renderer: DVSoftwareSceneRenderer.new)` (the configuration
+API takes a factory, so each viewport owns its resources).
+
+Software draws boxes, adaptive spheres and planes with camera orbit, transformed
+lights, flat Lambert shading, material base colour, opacity and emissive colour.
+It uses Canvas vertices with triangle depth sorting. Drag controls and the scene's
+accessibility label use the same viewport. This removes the **3D** GPU requirement;
+Flutter still needs a functioning Canvas backend.
+
+Software skips imported glTF models, textures, shadows, environment maps and
+metallic/roughness response. Painter sorting can produce artifacts where triangles
+intersect or transparent surfaces overlap. It does not replace a browser's disabled
+Flutter Canvas backend.
+
 ## Materials
 
 A mesh's material is an asset holding a small JSON document:
@@ -54,8 +75,7 @@ Part of the 3D Scenes section of the specification, `Partial` in
 [`docs/spec-status.json`](../../docs/spec-status.json).
 
 Built and tested: the renderer adapter (draws, lights, camera, glTF models,
-primitives with JSON materials), the poster with `gpuInitFailed` on a target
-without Flutter GPU, the per-platform Flutter GPU switch and the generated
+primitives with JSON materials), automatic software primitive rendering when Flutter GPU is unavailable, the per-platform Flutter GPU switch and the generated
 install. Rendering is verified in headless Chrome.
 
 Not yet: rendering checked on Linux, Android, iOS, macOS and Windows devices;

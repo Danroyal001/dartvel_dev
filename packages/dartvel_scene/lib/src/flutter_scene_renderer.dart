@@ -18,12 +18,21 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart' as fs;
 import 'package:vector_math/vector_math.dart' as vm;
 
+import 'auto_scene_renderer.dart';
+import 'software_scene_renderer.dart';
 import 'scene_material.dart';
 
 /// Installs Flutter Scene as the renderer for every `DVBox.scene`.
 abstract final class DVFlutterScene {
   /// Every scene created after this renders through Flutter Scene.
-  static void install() => DVScene3D.configure(renderer: DVFlutterSceneRenderer.new);
+  static void install({String renderer = 'auto'}) {
+    DVScene3D.configure(renderer: switch (renderer) {
+      'auto' => DVAutoSceneRenderer.new,
+      'software' => DVSoftwareSceneRenderer.new,
+      'gpu' => DVFlutterSceneRenderer.new,
+      _ => throw ArgumentError.value(renderer, 'renderer', 'Expected auto, software or gpu'),
+    });
+  }
 }
 
 /// What one uploaded asset became.
