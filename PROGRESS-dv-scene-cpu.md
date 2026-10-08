@@ -40,3 +40,18 @@ First web-server build captured 5/5 routes but failed accessibility audit: fixtu
 
 ## Step 12 — full runtime green / first atomic commit
 Full dartvel_scene suite passed 20/20: golden replay, depth ordering, emissive pixels, orbit/light/sphere checks, injected GPU failure and widget orbit/semantics all green. 80-mesh benchmark rerun 14.633 ms/frame (CPU Canvas recording only). CLI 5/5 and spec check green. Committing verified runtime/generator/docs slice locally now; browser evidence tool remains for next evidence slice. Next: corrected web-server build and real no-WebGL Chrome/performance measurement. No pushes.
+
+## Step 13 — local checkpoint
+Committed feature/runtime/tests/docs as 78c305c4 (SigmaDev, no trailers), no push. Browser harness now captures compositor DrawFrame trace during orbit; distinguishes this from input-event pacing and CPU recording benchmark. Preliminary private Chrome check against temporary static server at 8770 underway while corrected web-server build recompiles. Final evidence must still be from real web-server binary. Temp static server process is owned by tool session 81422 and must be stopped at cleanup.
+
+## Step 14 — browser performance failure / corrective work
+Preliminary GPU/WebGL-disabled private Chrome screenshot visibly renders street and orbit. WebGL false confirmed. Traced compositor only 6.53fps (119 frames/18.35s drag), fails 30fps target; CPU CanvasKit frame work dominates, so task not complete. Harness's console-log assertion was wrong: framework intentionally buffers logs rather than printing libraries' messages. Correcting assertion to visible/changed output and log unit checks. Optimizing Canvas vertices into consecutive uniform-colour batches to avoid expensive per-pixel vertex colour interpolation on Skia CPU while preserving triangle painter order. Must replay goldens/benchmark and rerun browser before claiming improvement.
+
+## Step 15 — flat batching green / geometry reuse
+Uniform-colour batching replayed full scene suite 20/20 including unchanged golden; recording benchmark 32.54ms/frame under shared load (still within 33.3ms but marginal). Added bounded primitive geometry cache and shared-vertex transform reuse to reduce per-frame allocations/work; validation pending. Fixture second build failed because Semantics is not const (fixed); third build now uses temporary Dart Flutter launcher adding --no-wasm-dry-run to avoid minutes spent on unrelated known Wasm incompatibility. No repository build-tool behavior changed. Real web-server browser proof still pending.
+
+## Step 16 — cached mesh validation
+Geometry cache/shared-vertex path full suite passed 20/20, recording benchmark 18.31ms/frame; injected GPU failure now also paints sphere pixels and asserts one structured fallback log. Hoisted light transforms/material channels per frame/draw and avoids copying fully inside clip polygons; exact final tests/analyzer rerun queued. Browser harness now requires screenshot change and >=30 compositor fps, correctly no longer requires library logs on console. No claim that optimized browser FPS passes yet. Corrected fixture third build underway with no Wasm dry run.
+
+## Step 17 — optimized runtime checkpoint
+Final optimized runtime suite passed 20/20 (unchanged golden), 80-mesh recording average 14.594ms/frame. Analyzer has no errors (one existing style info in shade range branch). Includes consecutive solid-colour vertex batches, bounded cached/interned geometry, shared vertex transforms, prepared lights and clip fast path. Committing optimization separately; browser 30fps remains unresolved pending optimized fixture compilation.

@@ -10,10 +10,18 @@ import 'package:dartvel_flutter/dartvel_flutter.dart'
 
 import 'scene_material.dart';
 
+typedef _SoftwareLight = ({
+  DVSceneLight light,
+  DVVec3 direction,
+  DVVec3 position,
+  List<double> rgb,
+});
+
 /// Renders primitive meshes without GPU APIs. Imported models, textures,
 /// shadows and metallic/roughness response are not supported.
 final class DVSoftwareSceneRenderer implements DVSceneCanvasRenderer {
   final Map<int, DVSceneMaterialSpec> _materials = {};
+  final Map<(DVScenePrimitive, int), List<List<DVVec3>>> _meshes = {};
   int _next = 1;
   bool _disposed = false;
   @override
@@ -43,11 +51,25 @@ final class DVSoftwareSceneRenderer implements DVSceneCanvasRenderer {
   void dispose() {
     _disposed = true;
     _materials.clear();
+    _meshes.clear();
   }
 
   @override
   void paint(ui.Canvas canvas, ui.Size size, DVSceneFrame frame) {
     if (_disposed || size.isEmpty) return;
+    final lights = <_SoftwareLight>[
+      for (final draw in frame.lights)
+        (
+          light: draw.light,
+          direction: draw.world
+              .transformDirection(
+                draw.light.direction ?? const DVVec3(0, -1, 0),
+              )
+              .normalized(),
+          position: draw.world.transformPoint(.zero),
+          rgb: DVSceneMaterialSpec.channels(draw.light.color),
+        ),
+    ];
     final view = frame.view;
     final forward = (view.target - view.eye).normalized();
     final right = forward.cross(view.up).normalized();
@@ -70,6 +92,8 @@ final class DVSoftwareSceneRenderer implements DVSceneCanvasRenderer {
       if (primitive == null) continue;
       final material =
           _materials[draw.material?.handle] ?? const DVSceneMaterialSpec();
+      final base = DVSceneMaterialSpec.channels(material.baseColor);
+      final glow = DVSceneMaterialSpec.channels(material.emissive);
       final center = camera(draw.world.transformPoint(.zero));
       final radius = draw.world
           .transformDirection(DVVec3(primitive.size.x, 0, 0))
@@ -77,15 +101,21 @@ final class DVSoftwareSceneRenderer implements DVSceneCanvasRenderer {
       final segments = (focal * radius / math.max(view.near, center.z) / 8)
           .ceil()
           .clamp(6, 20);
-      for (final local in _geometry(primitive, segments)) {
-        final world = local.map(draw.world.transformPoint).toList();
+      final transformed = Map<DVVec3, DVVec3>.identity();
+      final cameraPoints = Map<DVVec3, DVVec3>.identity();
+      DVVec3 worldPoint(DVVec3 p) =>
+          transformed.putIfAbsent(p, () => draw.world.transformPoint(p));
+      DVVec3 cameraPoint(DVVec3 p) =>
+          cameraPoints.putIfAbsent(p, () => camera(p));
+      for (final local in _mesh(primitive, segments)) {
+        final world = local.map(worldPoint).toList();
         final normal = (world[1] - world[0])
             .cross(world[2] - world[0])
             .normalized();
         final midpoint = (world[0] + world[1] + world[2]) * (1 / 3);
         final facing = normal.dot(view.eye - midpoint);
         if (frame.mirrored ? facing >= 0 : facing <= 0) continue;
-        final polygon = world.map(camera).toList();
+        final polygon = world.map(cameraPoint).toList();
         // Clip rather than dropping a triangle that crosses the near/far plane.
         final clipped = _clip(_clip(polygon, view.near, true), view.far, false);
         for (int i = 1; i + 1 < clipped.length; i++) {
@@ -95,7 +125,9 @@ final class DVSoftwareSceneRenderer implements DVSceneCanvasRenderer {
             points: points.map(project).toList(),
             color: _shade(
               material,
-              frame.lights,
+              lights,
+              base,
+              glow,
               midpoint,
               frame.mirrored ? -normal : normal,
             ),
@@ -105,27 +137,52 @@ final class DVSoftwareSceneRenderer implements DVSceneCanvasRenderer {
     }
     triangles.sort((a, b) => b.depth.compareTo(a.depth));
     if (triangles.isEmpty) return;
-    final vertices = ui.Vertices(
-      .triangles,
-      [for (final t in triangles) ...t.points],
-      colors: [
-        for (final t in triangles) ...[t.color, t.color, t.color],
-      ],
-    );
     canvas.save();
     canvas.clipRect(ui.Offset.zero & size);
-    canvas.drawVertices(
-      vertices,
-      .srcOver,
-      ui.Paint()..color = const ui.Color(0xFFFFFFFF),
-    );
+    // Constant face colours avoid Skia's per-pixel vertex-colour interpolation
+    // on its software rasterizer. Batch only consecutive colours, preserving
+    // painter order even for transparent faces.
+    final paint = ui.Paint();
+    var points = <ui.Offset>[];
+    ui.Color? color;
+    void flush() {
+      if (points.isEmpty) return;
+      final vertices = ui.Vertices(.triangles, points);
+      canvas.drawVertices(vertices, .srcOver, paint..color = color!);
+      vertices.dispose();
+      points = [];
+    }
+
+    for (final triangle in triangles) {
+      if (color != triangle.color) {
+        flush();
+        color = triangle.color;
+      }
+      points.addAll(triangle.points);
+    }
+    flush();
     canvas.restore();
-    vertices.dispose();
+  }
+
+  List<List<DVVec3>> _mesh(DVScenePrimitive primitive, int segments) {
+    final key = (primitive, segments);
+    final cached = _meshes[key];
+    if (cached != null) return cached;
+    if (_meshes.length >= 128) _meshes.remove(_meshes.keys.first);
+    // Intern shared corners once, so each vertex transforms only once per draw.
+    final corners = <DVVec3, DVVec3>{};
+    final mesh = [
+      for (final triangle in _geometry(primitive, segments))
+        [for (final p in triangle) corners.putIfAbsent(p, () => p)],
+    ];
+    _meshes[key] = mesh;
+    return mesh;
   }
 
   static List<DVVec3> _clip(List<DVVec3> input, double plane, bool near) {
     final output = <DVVec3>[];
     if (input.isEmpty) return output;
+    if (input.every((p) => near ? p.z >= plane : p.z <= plane)) return input;
     var previous = input.last;
     bool inside(DVVec3 p) => near ? p.z >= plane : p.z <= plane;
     for (final current in input) {
@@ -141,19 +198,17 @@ final class DVSoftwareSceneRenderer implements DVSceneCanvasRenderer {
 
   static ui.Color _shade(
     DVSceneMaterialSpec material,
-    List<DVSceneLightDraw> lights,
+    List<_SoftwareLight> lights,
+    List<double> base,
+    List<double> glow,
     DVVec3 point,
     DVVec3 normal,
   ) {
-    final base = DVSceneMaterialSpec.channels(material.baseColor);
-    final glow = DVSceneMaterialSpec.channels(material.emissive);
     final illumination = <double>[0.18, 0.18, 0.18];
     for (final draw in lights) {
       final light = draw.light;
-      final direction = draw.world
-          .transformDirection(light.direction ?? const DVVec3(0, -1, 0))
-          .normalized();
-      final delta = draw.world.transformPoint(.zero) - point;
+      final direction = draw.direction;
+      final delta = draw.position - point;
       var weight = light.intensity;
       final toward = light.type == .directional
           ? -direction
@@ -175,7 +230,7 @@ final class DVSoftwareSceneRenderer implements DVSceneCanvasRenderer {
         }
       }
       weight *= math.max(0, normal.dot(toward));
-      final rgb = DVSceneMaterialSpec.channels(light.color);
+      final rgb = draw.rgb;
       for (int i = 0; i < 3; i++) {
         illumination[i] += rgb[i] * weight;
       }
