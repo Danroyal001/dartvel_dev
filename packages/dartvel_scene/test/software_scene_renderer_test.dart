@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/src/observability/observability.dart';
 import 'package:dartvel_flutter/dartvel_flutter.dart'
     show DVSceneCanvasRenderer;
 import 'package:dartvel_scene/dartvel_scene.dart';
@@ -225,11 +226,15 @@ void main() {
   });
 
   test("automatic selection survives thrown GPU initialization", () async {
+    DVObservability.resetLogging();
     final gpu = FailingGpu();
     final renderer = DVAutoSceneRenderer(gpuFactory: () => gpu);
     expect(await renderer.initialize(), DV3DDegradation.none);
     expect(renderer.name, "software");
     expect(gpu.disposed, isTrue);
+    final image = await pixels(renderer, sphere());
+    expect(image.where((v) => v != 0).length, greaterThan(100));
+    expect(DVObservability.recentLogs.where((r) => r.code == 'DV-3D-SOFTWARE'), hasLength(1));
     renderer.dispose();
   });
   test('software paints an opaque box without GPU', () async {
