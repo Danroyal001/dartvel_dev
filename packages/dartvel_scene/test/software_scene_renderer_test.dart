@@ -39,6 +39,19 @@ DVSceneFrame sphere({
   ],
 );
 void main() {
+  test('large software viewport paints its scaled backing image', () async {
+    final renderer = DVSoftwareSceneRenderer();
+    final frame = DVSceneFrame(view: DVSceneView.orbit(distance: 5), width: 800, height: 450,
+      draws: [DVSceneDraw(nodeId: 'box', world: DVMat4.identity(), primitive: const DVScenePrimitive.box(DVVec3(1,1,1)))]);
+    final recorder = ui.PictureRecorder();
+    renderer.paint(ui.Canvas(recorder), const ui.Size(800,450), frame);
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(800,450);
+    final bytes = (await image.toByteData())!;
+    expect(bytes.getUint8((225*800+400)*4+3), 255);
+    image.dispose(); picture.dispose(); renderer.dispose();
+  });
+
   test(
     'triangle depth sorting keeps near red box over later far blue box',
     () async {

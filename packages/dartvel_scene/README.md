@@ -48,7 +48,9 @@ API takes a factory, so each viewport owns its resources).
 
 Software draws boxes, adaptive spheres and planes with camera orbit, transformed
 lights, flat Lambert shading, material base colour, opacity and emissive colour.
-It uses Canvas vertices with triangle depth sorting. Drag controls and the scene's
+It uses Canvas vertices with triangle depth sorting. Large viewports rasterize
+into at most 90,000 backing pixels and scale up (800×450 uses 400×225), trading
+fine detail for CPU raster throughput. Drag controls and the scene's
 accessibility label use the same viewport. This removes the **3D** GPU requirement;
 Flutter still needs a functioning Canvas backend.
 

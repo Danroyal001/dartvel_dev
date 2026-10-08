@@ -55,3 +55,18 @@ Geometry cache/shared-vertex path full suite passed 20/20, recording benchmark 1
 
 ## Step 17 — optimized runtime checkpoint
 Final optimized runtime suite passed 20/20 (unchanged golden), 80-mesh recording average 14.594ms/frame. Analyzer has no errors (one existing style info in shade range branch). Includes consecutive solid-colour vertex batches, bounded cached/interned geometry, shared vertex transforms, prepared lights and clip fast path. Committing optimization separately; browser 30fps remains unresolved pending optimized fixture compilation.
+
+## Step 18 — cache key correction
+Optimization committed locally as a5518087. Inspection found primitive values lack equality, so changed geometry cache keys to (shape,size,segments) to retain geometry when a reactive scene rebuild creates fresh primitive objects. Final verification needed for this small follow-up. Browser evidence still pending; no pushes.
+
+## Step 19 — optimized web artifact
+Third fixture Flutter web artifact built (294.7s), capturing 5 routes. Temporary Flutter launcher did NOT suppress Wasm dry run (output proves it ran), correcting prior assumption; investigate Snap PATH reset before final rebuild. Optimized no-WebGL browser run against temporary static artifact underway; actual server binary still pending. Latest runtime full tests 20/20 and 14.59ms CPU recording passed before value-cache-key two-line correction.
+
+## Step 20 — optimized browser result, not yet 30fps
+Optimized static-artifact no-WebGL browser run rendered street and changed pixels on orbit; traced 117 compositor frames at 16.11fps (7.385s), better than baseline6.53 but below target. Harness pacing added 16ms after synchronous CDP mouse dispatch, which can under-drive rendering; changed to continuous mouse dispatch and rerun underway. This is a methodology correction, not a claimed performance fix. Actual server build still capturing semantics. Latest CPU recording 14.59ms/frame; final mesh value-key correction remains unverified.
+
+## Step 21 — continuous browser failure / bounded raster
+Continuous-input no-WebGL run still failed 30fps (11.06fps, 120 compositor frames). Shared load varies; cannot claim success. Added bounded CPU backing raster at max90,000 pixels for large viewports (800x450 ->400x225) with Canvas image scaling; uses same geometry/camera/picking and still Canvas.drawVertices. README documents quality tradeoff. Must verify image path/golden/widget tests and final browser benchmark. Fourth fixture build running; uses real SDK Dart to preserve PATH and actually suppress unrelated Wasm dry run. Added level1 heading after prior generic heading audit failure; all fixture corrections local/temp.
+
+## Step 22 — bounded backing image green
+Targeted final raster suite passed 9/9, including scaled backing image alpha at800x450 and unchanged small golden. Recording benchmark24.01ms/frame; analyzer no errors (one style info). Current fixture web artifact lacks90000 literal, so it definitely predates backing-image change; a final rebuild is required after code settles. Fourth build still capturing semantics with corrected level1 heading. Added quality tradeoff to README; no browser FPS success claim.
