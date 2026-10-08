@@ -21,7 +21,8 @@ typedef _SoftwareLight = ({
 /// shadows and metallic/roughness response are not supported.
 final class DVSoftwareSceneRenderer implements DVSceneCanvasRenderer {
   final Map<int, DVSceneMaterialSpec> _materials = {};
-  final Map<(DVScenePrimitive, int), List<List<DVVec3>>> _meshes = {};
+  final Map<(DVScenePrimitiveShape, DVVec3, int), List<List<DVVec3>>> _meshes =
+      {};
   int _next = 1;
   bool _disposed = false;
   @override
@@ -56,6 +57,36 @@ final class DVSoftwareSceneRenderer implements DVSceneCanvasRenderer {
 
   @override
   void paint(ui.Canvas canvas, ui.Size size, DVSceneFrame frame) {
+    if (_disposed || size.isEmpty) return;
+    // Raster cost is proportional to pixels. A large CPU viewport uses a
+    // bounded backing image; camera/picking still use the displayed size.
+    final scale = math.min(1.0, math.sqrt(90000 / (size.width * size.height)));
+    if (scale >= 1) {
+      _paint(canvas, size, frame);
+      return;
+    }
+    final backing = ui.Size(
+      math.max(1, (size.width * scale).round()).toDouble(),
+      math.max(1, (size.height * scale).round()).toDouble(),
+    );
+    final recorder = ui.PictureRecorder();
+    _paint(ui.Canvas(recorder), backing, frame);
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(
+      backing.width.toInt(),
+      backing.height.toInt(),
+    );
+    canvas.drawImageRect(
+      image,
+      ui.Offset.zero & backing,
+      ui.Offset.zero & size,
+      ui.Paint()..filterQuality = .low,
+    );
+    image.dispose();
+    picture.dispose();
+  }
+
+  void _paint(ui.Canvas canvas, ui.Size size, DVSceneFrame frame) {
     if (_disposed || size.isEmpty) return;
     final lights = <_SoftwareLight>[
       for (final draw in frame.lights)
@@ -165,7 +196,7 @@ final class DVSoftwareSceneRenderer implements DVSceneCanvasRenderer {
   }
 
   List<List<DVVec3>> _mesh(DVScenePrimitive primitive, int segments) {
-    final key = (primitive, segments);
+    final key = (primitive.shape, primitive.size, segments);
     final cached = _meshes[key];
     if (cached != null) return cached;
     if (_meshes.length >= 128) _meshes.remove(_meshes.keys.first);
