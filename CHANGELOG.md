@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 Dartvel is pre-1.0. Minor versions may contain breaking changes; breaking
 changes are called out explicitly below.
 
+## Unreleased
+
+- Add automatic Canvas software fallback for primitive 3D scenes when GPU
+  initialization fails. Select `auto`, `software` or `gpu` with
+  `dartvel.scene3d.renderer`; orbit controls and accessibility labels share the
+  existing viewport. Software supports flat lighting and emissive materials,
+  but omits imported models, textures and shadows.
+
 ## 0.11.4 — 2026-10-08
 
 - 3D scenes render. New package `dartvel_scene`: `DVBox.scene` draws through Flutter Scene, on Flutter GPU natively and WebGL2 in the browser, with lights, glTF models, and boxes, spheres and planes in JSON PBR materials. `dartvel.scene3d.enabled: true` installs it and `dartvel build` switches Flutter GPU on in each platform's files. A target without Flutter GPU shows the scene's poster with `gpuInitFailed`.

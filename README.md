@@ -80,6 +80,13 @@ asset pack reads files on request, serves precompressed bytes when accepted,
 and keeps Studio assets private. Linux builds can load deferred AOT code from
 the same executable. See [the binary layout and HTTP policy](docs/web-server-binary.md).
 
+`DVBox.scene` can draw primitive meshes without a 3D GPU. The
+[`dartvel_scene` software fallback](packages/dartvel_scene/README.md#software-fallback)
+uses the same viewport and orbit controls, with flat lighting. Imported models,
+textures and shadows need the GPU renderer; Flutter still needs a working Canvas
+backend. Software rendering does not yet meet the street benchmark's 30 fps
+target in GPU-disabled Chrome.
+
 ---
 
 ## 🚀 Key Features
