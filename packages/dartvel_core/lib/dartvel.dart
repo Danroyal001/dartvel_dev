@@ -27,6 +27,8 @@ import 'src/notifications/push_exception.dart';
 import 'src/notifications/web_push.dart';
 import 'src/notifications/web_push_vapid.dart';
 import 'src/observability/observability.dart';
+export 'src/run/run.dart';
+export 'src/run/entry.dart';
 import 'src/preview/preview_outbound.dart' show DVPreviewOutbound;
 import 'src/preview/preview_secrets.dart' show dvPreviewEnvironment;
 import 'src/preview/process_environment.dart' show dvProcessEnvironment;

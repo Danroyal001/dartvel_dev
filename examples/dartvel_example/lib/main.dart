@@ -12,51 +12,39 @@ import 'shop/catalog.dart';
 import 'shop/saved.dart';
 import 'theme/palette.dart';
 
-void main() {
-  GoRouter.optionURLReflectsImperativeAPIs = true;
-  // Use path-based URLs on web (no hash)
-  usePathUrlStrategy();
-  runApp(createDartvelExampleApp());
-}
+void main(List<String> args) => DV.run(args);
 
-void configureDartvelExample() {
-  final DVLocalAuthProvider auth = DVLocalAuthProvider();
-  DV.Auth.configure(auth);
-  DV.AI.configure(const LocalDVAIAdapter());
-  // The device's own store. The generated server keeps the same models in
-  // SQLite; this one lives in memory, so the demo starts fresh every launch
-  // and runs anywhere Flutter does.
-  DV.Database.configure(MemoryDVDatabaseAdapter());
-  resetShopStore();
-  DV.Notifications.register(DVMemoryNotificationProvider());
-  DV.Notifications.mail.useProvider(DVMemoryMailProvider());
-  Analytics.register(LocalAnalyticsProvider());
-
-  // The globals every screen reads.
-  DV.global<Cart>(const Cart());
-  DV.global<SavedCoffees>(const SavedCoffees(<String>{'yirgacheffe'}));
-  DV.global<Account>(const Account());
-  DV.global<Appearance>(Appearance(DV.Theme.mode));
-
-  // The shelf first. Registering the demo account hashes its password,
-  // which is seconds of work in a browser, and a first paint waiting behind
-  // it showed the loading tiles instead of the coffees.
-  unawaited(openShopStore().then((_) => registerDemoAccount(auth)));
-}
-
-Widget createDartvelExampleApp() {
+@DVAppRoot()
+Widget _appRoot(BuildContext context, DVAppParts parts) {
   configureDartvelExample();
-  final GoRouter router = createDartvelRouter();
   return ProviderScope(
     child: Builder(
       builder: (BuildContext context) => MaterialApp.router(
         title: 'Oakline Coffee',
         debugShowCheckedModeBanner: false,
-        routerConfig: router,
+        routerConfig: parts.router,
         theme: shopTheme(Palette.light),
         darkTheme: shopTheme(Palette.dark),
         themeMode: context.global<Appearance>().mode,
       ),
     ),
   );
+}
+
+void configureDartvelExample() {
+  final DVLocalAuthProvider auth = DVLocalAuthProvider();
+  DV.Auth.configure(auth);
+  DV.AI.configure(const LocalDVAIAdapter());
+  DV.Database.configure(MemoryDVDatabaseAdapter());
+  resetShopStore();
+  DV.Notifications.register(DVMemoryNotificationProvider());
+  DV.Notifications.mail.useProvider(DVMemoryMailProvider());
+  Analytics.register(LocalAnalyticsProvider());
+
+  DV.global<Cart>(const Cart());
+  DV.global<SavedCoffees>(const SavedCoffees(<String>{'yirgacheffe'}));
+  DV.global<Account>(const Account());
+  DV.global<Appearance>(Appearance(DV.Theme.mode));
+
+  unawaited(openShopStore().then((_) => registerDemoAccount(auth)));
 }

@@ -110,4 +110,34 @@ abstract final class DV {
   /// One structured log stream: `DV.log('message', tag: ..., context: ...)`,
   /// `DV.log.warn(...)` and the other levels, `DV.log.export()`.
   static const DVLog log = DVLog();
+
+/// Starts the process; the entry is resolved from args, build and environment.
+  static Future<void> run([List<String> args = const <String>[]]) async {
+    // Step 1-2 skeleton: boot phases and entry resolution.
+    final DVEntry entry = DVEntry.app(); // simplified for steps 1-2
+    await _bootSequence(entry, args);
+  }
+
+  /// Minimal lifecycle signal.
+  static const lifecycle = DVLifecycleApp();
+
+  static Future<void> _bootSequence(DVEntry entry, List<String> args) async {
+    // Placeholder boot sequence for Part 5 steps 1-2.
+  }
+}
+
+  /// The lifecycle signal driven by `DV.run`.
+  static const lifecycle = DVLifecycleApp();
+}
+
+/// Minimal lifecycle signal driven by `DV.run` for the core facade.
+class DVLifecycleApp {
+  const DVLifecycleApp();
+  Stream<DVAppLifecycle> listen(void Function(DVAppLifecycle) onState) async* {
+    // Placeholder: real lifecycle states are emitted by the boot sequence.
+    yield DVAppLifecycle.uninitialized;
+    yield DVAppLifecycle.initializing;
+    yield DVAppLifecycle.booting;
+    yield DVAppLifecycle.ready;
+  }
 }
