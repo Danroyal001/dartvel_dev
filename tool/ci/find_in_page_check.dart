@@ -8,8 +8,9 @@
 /// A find bar cannot be driven from a script, so this checks the pieces it
 /// relies on, each in a real Chrome against the real build:
 ///
-/// 1. The HTML the build wrote holds the phrase in a `hidden="until-found"`
-///    section. That is what makes the text searchable at all.
+/// 1. The HTML the build wrote holds the phrase in an anchored section. The
+///    handover marks each one `hidden="until-found"` when Flutter takes over,
+///    which is what keeps the text searchable after that.
 /// 2. `window.find()` finds the phrase. It searches the document the way the
 ///    find bar does, so this shows the hidden copy is searchable. It does not
 ///    reveal the section or fire `beforematch`.
@@ -60,13 +61,13 @@ Future<void> main(List<String> arguments) async {
   // 1. The build's HTML.
   final String html = await _get('$base$route');
   final RegExp section = RegExp(
-      r'<section hidden="until-found" data-dv-anchor="\d+">(.*?)</section>',
+      r'<section (?:hidden="until-found" )?data-dv-anchor="\d+">(.*?)</section>',
       dotAll: true);
   final bool inSection = section
       .allMatches(html)
       .any((RegExpMatch m) => _text(m.group(1)!).contains(phrase));
   check(inSection,
-      'the built HTML holds "$phrase" in a hidden="until-found" section');
+      'the built HTML holds "$phrase" in an anchored section');
 
   final _Chrome chrome = await _Chrome.launch();
   try {

@@ -17,12 +17,17 @@ import 'dart:io';
 /// The text of the fallback block a prerendered page carries for a crawler.
 String fallbackText(String html) {
   final RegExp block = RegExp(
-    r'<div class="dv-fallback"[^>]*>([\s\S]*?)</div>\s*<!-- /dartvel:text -->',
+    // To the block's own end, past the layout divs inside it and the
+    // handover script after it.
+    r'<div class="dv-fallback"[^>]*>([\s\S]*?)</div>\s*'
+    r'(?:<script>[\s\S]*?</script>\s*)?<!-- /dartvel:text -->',
   );
   final RegExpMatch? found = block.firstMatch(html);
   if (found == null) return '';
   return found
       .group(1)!
+      // The document's stylesheet is not text anybody reads.
+      .replaceAll(RegExp(r'<(style|script)\b[\s\S]*?</\1>'), ' ')
       .replaceAll(RegExp(r'<[^>]*>'), ' ')
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();

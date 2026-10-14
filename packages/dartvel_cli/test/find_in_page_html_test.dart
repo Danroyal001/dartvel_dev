@@ -6,11 +6,14 @@
 // for crawlers, printers and readers with scripting off -- and that block was
 // `display:none`, which is precisely the one thing a browser's find skips.
 //
-// `hidden="until-found"` is the other kind of hidden: not painted, and still
-// searched. The browser finds the text, fires `beforematch` on the element
-// holding it, and the runtime scrolls the Flutter page to the paragraph.
-// These tests hold the HTML the build writes to that, and hold everything the
-// block already did -- crawler text, print, no-script -- to still working.
+// Now the block is the page itself until Flutter takes over: on the screen,
+// where find reaches it as it reaches any page. At the handover each
+// paragraph's section is marked `hidden="until-found"` -- the other kind of
+// hidden: not painted, and still searched -- so the browser finds the text,
+// fires `beforematch` on the element holding it, and the runtime scrolls the
+// Flutter page to the paragraph. These tests hold the HTML the build writes
+// to that, and hold everything the block already did -- crawler text, print,
+// no-script -- to still working.
 import 'package:dartvel_cli/src/build/minify.dart';
 import 'package:dartvel_core/dartvel.dart';
 import 'package:test/test.dart';
@@ -30,8 +33,8 @@ String _css(String html) => RegExp(r'<style[^>]*>(.*?)</style>', dotAll: true)
     .join('\n');
 
 void main() {
-  group('findable, not visible', () {
-    test('each paragraph is its own until-found section with an anchor', () {
+  group('findable, and the page until the handover', () {
+    test('each paragraph is its own anchored section, not hidden yet', () {
       final String out = dvApplyPageHtml(
           _page,
           '<h1>Invoice</h1>\n'
@@ -42,7 +45,9 @@ void main() {
       expect(sections, hasLength(3),
           reason: 'one section per paragraph, so a match names a paragraph');
       for (final String tag in sections) {
-        expect(tag, contains('hidden="until-found"'));
+        // Hidden at the handover, not before: until then the document is
+        // the page, and Tab and a screen reader have to reach it.
+        expect(tag, isNot(contains('hidden')));
       }
       // Distinct anchors, in document order.
       expect(
@@ -54,7 +59,7 @@ void main() {
       // The paragraph is inside its own section, unchanged.
       expect(
           out,
-          contains('<section hidden="until-found" data-dv-anchor="2">'
+          contains('<section data-dv-anchor="2">'
               '<p>Retention is seven years.</p></section>'));
     });
 
@@ -68,18 +73,25 @@ void main() {
           reason: 'visibility:hidden is not searchable either');
     });
 
-    test('the block takes no room and paints nothing on the screen', () {
-      // It is findable, so it has to be laid out; on the screen it is a
-      // clipped box of no size, so the browser scrolling to a match moves
-      // nothing and shows nothing over the canvas.
+    test('after the handover the block takes no room and paints nothing',
+        () {
+      // It is findable, so it has to be laid out; once Flutter is the page it
+      // is a clipped box of no size, so the browser scrolling to a match
+      // moves nothing and shows nothing over the canvas.
       final String css = _css(dvApplyPageHtml(_page, '<h1>Invoice</h1>'));
       final RegExpMatch? screen =
-          RegExp(r'@media screen\{\.dv-fallback\{([^}]*)\}').firstMatch(css);
+          RegExp(r'@media screen\{\.dv-app \.dv-fallback\{([^}]*)\}')
+              .firstMatch(css);
       expect(screen, isNotNull, reason: 'a screen-only rule hides the block');
       expect(screen!.group(1), contains('width:1px'));
       expect(screen.group(1), contains('height:1px'));
       expect(screen.group(1), contains('overflow:hidden'));
       expect(screen.group(1), contains('clip-path:inset(50%)'));
+    });
+
+    test('the handover is what marks the sections until-found', () {
+      final String out = dvApplyPageHtml(_page, '<h1>Invoice</h1>');
+      expect(out, contains('setAttribute("hidden","until-found")'));
     });
 
     test('containers are kept and their paragraphs are sections', () {
@@ -95,11 +107,11 @@ void main() {
       expect(out, contains('<main>'));
       expect(
           out,
-          contains('<section hidden="until-found" data-dv-anchor="0">'
+          contains('<section data-dv-anchor="0">'
               '<a href="/docs">Docs</a></section>'));
       expect(
           out,
-          contains('<section hidden="until-found" data-dv-anchor="2">'
+          contains('<section data-dv-anchor="2">'
               '<pre><code>dart pub get\ndartvel build web</code></pre>'
               '</section>'),
           reason: 'a multi-line code block is one section, lines intact');
@@ -122,7 +134,7 @@ void main() {
       expect(_sections(out), hasLength(2));
       expect(
           out,
-          contains('<section hidden="until-found" data-dv-anchor="1">'
+          contains('<section data-dv-anchor="1">'
               '<p>Paid in full.</p></section>'));
     });
 
@@ -157,25 +169,24 @@ void main() {
     });
 
     test('a reader with scripting off is shown the whole page', () {
+      // Nothing to turn back on: the page is on the screen already, and with
+      // no script the handover never comes. The noscript block only takes
+      // away the controls that need script.
       final String out = dvApplyPageHtml(_page, '<h1>Invoice</h1>');
       final RegExpMatch noscript = RegExp(
               r'<noscript class="dv-fallback-style"><style>(.*?)</style></noscript>')
           .firstMatch(out)!;
-      final String css = noscript.group(1)!;
-      expect(css, contains('.dv-fallback [data-dv-anchor]'));
-      expect(css, contains('content-visibility:visible'));
-      expect(css, contains('display:block'));
-      expect(css, contains('clip-path:none'));
-      expect(css, contains('position:static'));
+      expect(noscript.group(1), contains('.dv-fallback .dv-js{display:none}'));
+      expect(out, isNot(contains('hidden="until-found"')));
     });
 
     test('the crawler still reads the words, and the checks still find them',
         () {
       final String out = dvApplyPageHtml(
           _page, '<h1>Invoice</h1>\n<p>Retention is seven years.</p>');
-      // tool/ci's checks read the block up to its first </div>; a section is
-      // not a div, so they still read all of it.
-      final String block = RegExp(r'<div class="dv-fallback"[^>]*>(.*?)</div>',
+      // tool/ci's checks read the marked region, which holds the whole
+      // block however many layout divs are inside it.
+      final String block = RegExp(r'<!-- dartvel:text -->(.*?)<!-- /dartvel:text -->',
               dotAll: true)
           .firstMatch(out)!
           .group(1)!;
@@ -186,7 +197,7 @@ void main() {
       final String page = dvMinifyHtml(dvApplyPageHtml(
           _page, '<h1>Invoice</h1>\n<p>Paid.</p>',
           path: '/invoice'));
-      expect(page, contains('hidden="until-found"'));
+      expect(page, contains('setAttribute("hidden","until-found")'));
       expect(page, contains('data-dv-anchor="1"'));
       expect(page, contains('clip-path:inset(50%)'));
       expect(page, contains('.dv-fallback [data-dv-anchor]'));

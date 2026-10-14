@@ -25,6 +25,7 @@ import 'package:dartvel_core/dartvel.dart'
 import 'package:flutter/scheduler.dart';
 import 'package:web/web.dart' as web;
 
+import '../document/document_handover_web.dart' show dvDocumentHandedOver;
 import 'find_in_page.dart';
 
 bool _installed = false;
@@ -120,7 +121,13 @@ void _follow(web.Element section) {
 }
 
 /// Read the page on top again and bring the block in line with it.
+///
+/// Not while the server-rendered document is still the page: it is on the
+/// screen then, the browser's find reaches it as any page, and hiding it
+/// from a screen reader or rewriting it would take the page away from the
+/// reader. The handover marks it for find when Flutter takes over.
 void _refresh() {
+  if (!dvDocumentHandedOver) return;
   final DVFindPage? page = DVFindInPage.active;
   final String path = _currentPath();
   final web.Element? block = web.document.querySelector('.dv-fallback');

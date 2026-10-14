@@ -56,3 +56,7 @@ export 'src/web/page_data.dart' show dvPageResolverIsStatic;
 // A form field in a server-rendered document, with the password eye: written
 // by the build's capture and by Studio's own sign-in document.
 export 'src/web/document_fields.dart';
+
+// The application's theme as the server-rendered document wears it: read
+// from the running app by the build's capture, written into the shell.
+export 'src/web/document_theme.dart';

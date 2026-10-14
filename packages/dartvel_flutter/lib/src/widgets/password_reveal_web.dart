@@ -6,13 +6,15 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
+import '../document/document_handover_web.dart' show dvDocumentHandedOver;
 import 'password_reveal.dart' show DVPasswordReveal, DVServerFieldState;
 
 /// The server-rendered input named [label], read once and then emptied.
 ///
-/// Emptied because the document stays in the page after Flutter takes over --
-/// it is what find and print read -- and a password left in a hidden input is
-/// a password left lying about. Marked taken, so a later form with the same
+/// Emptied -- at the handover, if Flutter is not the page yet -- because the
+/// document stays in the page after Flutter takes over -- it is what find and
+/// print read -- and a password left in a hidden input is a password left
+/// lying about. Marked taken, so a later form with the same
 /// label does not inherit it.
 DVServerFieldState? dvReadServerField(String label) {
   final web.NodeList inputs = web.document.querySelectorAll(
@@ -31,7 +33,10 @@ DVServerFieldState? dvReadServerField(String label) {
       value: input.value,
       revealed: eye?.getAttribute('aria-pressed') == 'true',
     );
-    input.value = '';
+    // Emptied once Flutter is the page. Before that the document is still
+    // on the screen and the reader may be typing into this very input; the
+    // handover empties it then, after handing over the rest of the words.
+    if (dvDocumentHandedOver) input.value = '';
     return state;
   }
   return null;

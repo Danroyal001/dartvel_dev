@@ -37,17 +37,24 @@ void main() {
       final String selectors = rule.substring(0, brace).trim();
       if (selectors.startsWith('@') || selectors.isEmpty) continue;
       for (final String selector in selectors.split(',')) {
-        expect(selector.trim(), anyOf(startsWith('.dv-fallback'), startsWith('flutter-view'), startsWith('flt-'), equals('canvas')),
+        // The document, or what it replaces on a page that has one: the
+        // splash and the loading bar. Flutter's own elements only for print.
+        expect(selector.trim(), anyOf(contains('.dv-fallback'), startsWith('flutter-view'), startsWith('flt-'), equals('canvas'), equals('#dartvel-splash'), equals('#dartvel-progress'),
+            equals('html:not(.dv-app) body')),
             reason: 'a rule that is not scoped to the fallback reaches the app');
       }
     }
   });
 
-  test('it follows the reader dark-mode setting', () {
+  test('its colours are the theme variables, which follow the reader', () {
     // A page that is white in a dark browser is the same failure as ignoring
-    // reduced motion: the reader already answered the question.
-    expect(dvApplyPageHtml(_page, '<h1>x</h1>'),
-        contains('prefers-color-scheme'));
+    // reduced motion: the reader already answered the question. The colours
+    // come from the application's own light and dark themes now
+    // (document_theme.dart writes the variables per scheme into the shell),
+    // so the block itself only reads them.
+    final String out = dvApplyPageHtml(_page, '<h1>x</h1>');
+    expect(out, contains('background:var(--dv-bg'));
+    expect(out, contains('color:var(--dv-text'));
   });
 
   test('the plain-text fallback gets it too', () {

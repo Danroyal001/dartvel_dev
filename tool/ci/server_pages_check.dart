@@ -31,11 +31,16 @@ Future<(int, String, ContentType?)> _get(Uri uri) async {
 
 String _crawlerText(String html) {
   final RegExpMatch? found = RegExp(
-    r'<div class="dv-fallback"[^>]*>([\s\S]*?)</div>\s*<!-- /dartvel:text -->',
+    // To the block's own end, past the layout divs inside it and the
+    // handover script after it.
+    r'<div class="dv-fallback"[^>]*>([\s\S]*?)</div>\s*'
+    r'(?:<script>[\s\S]*?</script>\s*)?<!-- /dartvel:text -->',
   ).firstMatch(html);
   if (found == null) return '';
   return found
       .group(1)!
+      // The document's stylesheet is not text anybody reads.
+      .replaceAll(RegExp(r'<(style|script)\b[\s\S]*?</\1>'), ' ')
       .replaceAll(RegExp(r'<[^>]*>'), ' ')
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
