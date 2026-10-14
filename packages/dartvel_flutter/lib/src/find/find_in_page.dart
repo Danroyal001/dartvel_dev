@@ -81,9 +81,15 @@ abstract final class DVFindInPage {
   /// text a reader can see, including text that arrived with data after the
   /// build captured the page. A row a lazy list has not built is not here;
   /// that is section 3 of the proposal, not this.
-  static List<DVFoundParagraph> paragraphs() {
+  ///
+  /// [evenIfNotFindable] reads a page that opted out of find all the same:
+  /// the handover from the server-rendered document compares what the page
+  /// drew with what the document says, and that is not find.
+  static List<DVFoundParagraph> paragraphs({bool evenIfNotFindable = false}) {
     final DVFindPage? page = active;
-    if (page == null || !page.findable) return const <DVFoundParagraph>[];
+    if (page == null || (!page.findable && !evenIfNotFindable)) {
+      return const <DVFoundParagraph>[];
+    }
     final BuildContext? root = page.findRoot;
     if (root is! Element) return const <DVFoundParagraph>[];
 

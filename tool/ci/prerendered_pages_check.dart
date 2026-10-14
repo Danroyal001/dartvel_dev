@@ -76,9 +76,20 @@ int _run(List<String> arguments) {
 /// there is one style rule that turns the block back on for a reader with no
 /// scripting, and counting it would pass every page in a build that had
 /// stopped writing text at all.
+///
+/// Read to the block's own end -- the layout divs inside it and the handover
+/// script after it are not where it stops -- and without its stylesheet,
+/// which is not text anybody reads.
 int dvPageTextLength(String html) {
-  final RegExpMatch? match =
-      RegExp(r'<div class="dv-fallback"[^>]*>(.*?)</div>', dotAll: true)
-          .firstMatch(html);
-  return match?.group(1)?.trim().length ?? 0;
+  final RegExpMatch? match = RegExp(
+          r'<div class="dv-fallback"[^>]*>(.*?)</div>\s*'
+          r'(?:<script>.*?</script>\s*)?(?:<!-- /dartvel:text -->|</body>)',
+          dotAll: true)
+      .firstMatch(html);
+  return match
+          ?.group(1)
+          ?.replaceAll(RegExp(r'<style\b.*?</style>', dotAll: true), '')
+          .trim()
+          .length ??
+      0;
 }
