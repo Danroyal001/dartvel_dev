@@ -56,15 +56,25 @@ const Set<String> _void = <String>{
 final RegExp _tag = RegExp(r'<(/?)([A-Za-z][A-Za-z0-9-]*)\b[^>]*?(/?)>');
 
 /// The opening tag of one findable section.
+///
+/// Not hidden. While the document is the page -- before Flutter has taken
+/// over, and for good with scripting off -- its paragraphs are on the screen,
+/// where Tab, a screen reader and the browser's find reach them as they reach
+/// any page. The handover (`page_text.dart`) marks each `hidden="until-found"`
+/// as it clips the document, which is when find needs telling where Flutter
+/// drew the match.
 String _openSection(int anchor) =>
-    '<section hidden="until-found" $dvFindAnchorAttribute="$anchor">';
+    '<section $dvFindAnchorAttribute="$anchor">';
+
+/// Elements that are not content: written as they are, never sectioned.
+const Set<String> _notContent = <String>{'script', 'style', 'template'};
 
 /// [content] with each paragraph in a section the browser's find searches.
 ///
 /// A paragraph here is any element found at container level that is not a
 /// container itself -- a heading, a paragraph, a link on its own line, a code
-/// block, a whole list -- wrapped in `<section hidden="until-found"
-/// data-dv-anchor="N">`, N counting from zero in document order. Wrapped
+/// block, a whole list -- wrapped in `<section data-dv-anchor="N">`, N
+/// counting from zero in document order. Wrapped
 /// rather than given the attribute: until-found does nothing on an inline
 /// element, and an `<li>` or a `<p>` given attributes would stop being the
 /// `<li>`/`<p>` every other reader of the block matches on.
@@ -83,7 +93,11 @@ String dvFindableHtml(String content) {
   String? leaf;
   int depth = 0;
 
+  // The end of a script or style copied through: tags inside it are text.
+  int skipUntil = 0;
+
   for (final RegExpMatch match in _tag.allMatches(content)) {
+    if (match.start < skipUntil) continue;
     final bool closing = match.group(1) == '/';
     final String name = match.group(2)!.toLowerCase();
     final bool selfClosing = match.group(3) == '/' || _void.contains(name);
@@ -104,6 +118,16 @@ String dvFindableHtml(String content) {
     }
 
     if (closing || selfClosing || _containers.contains(name)) continue;
+    if (_notContent.contains(name)) {
+      // Copied through whole, its end tag with it.
+      final int end = content.indexOf('</$name', match.end);
+      if (end < 0) continue;
+      final int close = content.indexOf('>', end);
+      out.write(content.substring(cursor, close + 1));
+      cursor = close + 1;
+      skipUntil = close + 1;
+      continue;
+    }
 
     // A paragraph starts here.
     out

@@ -53,6 +53,9 @@ import 'src/find/find_in_page.dart';
 import 'src/find/find_platform_stub.dart'
     if (dart.library.js_interop) 'src/find/find_platform_web.dart'
     as find_platform;
+import 'src/document/document_handover_stub.dart'
+    if (dart.library.js_interop) 'src/document/document_handover_web.dart'
+    as document_handover;
 import 'src/kiosk/device_kiosk.dart';
 import 'src/kiosk/kiosk.dart' show DVKioskEnforced;
 import 'src/kiosk/kiosk_keys.dart';
@@ -10694,6 +10697,10 @@ class _DVPageShellState extends State<DVPageShell> implements DVFindPage {
     DVBrowserMenu.nativeMenuOn.addListener(_browserMenuSwitched);
     DVFindInPage.register(this);
     find_platform.dvFindInstall();
+    // The server-rendered document is the page until this route is drawn;
+    // then Flutter takes over in place, where the reader is. See
+    // document_handover.dart.
+    document_handover.dvDocumentHandoverInstall();
     WidgetsBinding.instance.addPostFrameCallback((_) => _followAddress());
   }
 
