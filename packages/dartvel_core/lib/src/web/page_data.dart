@@ -275,6 +275,64 @@ enum DVPageVisibility { public, hidden, unauthorized }
 /// A page's data, resolved on request: what the head, the structured data
 /// and the crawler-visible text are made from. Every value is untrusted --
 /// a title is whatever is in the database -- and escaped where it lands.
+/// Semantic request-time content shared by server rendering and app widgets.
+class DVDocumentBlock {
+  const DVDocumentBlock._(this.kind,this.text,{this.href,this.headingLevel,this.value,this.options=const [],this.multiline=false,this.maxLength});
+  const DVDocumentBlock.heading(String text,{int level=2}):this._('heading',text,headingLevel:level);
+  const DVDocumentBlock.paragraph(String text):this._('paragraph',text);
+  const DVDocumentBlock.link(String text,String? href,{int? headingLevel}):this._('link',text,href:href,headingLevel:headingLevel);
+  const DVDocumentBlock.button(String text):this._('button',text);
+  const DVDocumentBlock.input(String text,{String value='',bool multiline=false,int? maxLength}):this._('input',text,value:value,multiline:multiline,maxLength:maxLength);
+  const DVDocumentBlock.select(String text,{required List<String> options,String value=''}):this._('select',text,options:options,value:value);
+  final String kind,text;
+  final String? href,value;
+  final int? headingLevel,maxLength;
+  final List<String> options;
+  final bool multiline;
+  Map<String,Object?> toJson()=>{'kind':kind,'text':text,if(href!=null)'href':href,if(headingLevel!=null)'headingLevel':headingLevel,if(value!=null)'value':value,if(options.isNotEmpty)'options':options,if(multiline)'multiline':true,if(maxLength!=null)'maxLength':maxLength};
+  factory DVDocumentBlock.fromJson(Map<String,Object?> v) {
+    final text=v['text'] as String;
+    return switch(v['kind']) {
+      'heading'=>DVDocumentBlock.heading(text,level:(v['headingLevel'] as int?)??2),
+      'link'=>DVDocumentBlock.link(text,v['href'] as String?,headingLevel:v['headingLevel'] as int?),
+      'button'=>DVDocumentBlock.button(text),
+      'input'=>DVDocumentBlock.input(text,value:(v['value'] as String?)??'',multiline:v['multiline']==true,maxLength:v['maxLength'] as int?),
+      'select'=>DVDocumentBlock.select(text,value:(v['value'] as String?)??'',options:[for(final item in (v['options'] as List?)??const []) item as String]),
+      _=>DVDocumentBlock.paragraph(text),
+    };
+  }
+  String render() {
+    final label=const HtmlEscape().convert(text);
+    final level=headingLevel!=null && headingLevel!>=1 && headingLevel!<=6?headingLevel!:2;
+    if(kind=='heading') return '<h$level>$label</h$level>';
+    if(kind=='button') return '<button type="button" class="dv-js" title="$label" aria-label="$label">$label</button>';
+    if(kind=='input' || kind=='select') {
+      final id='dv-field-${base64Url.encode(utf8.encode(text)).replaceAll('=','')}';
+      final attributes='id="$id" name="$label" aria-label="$label" data-dv-field="$label"';
+      final escaped=const HtmlEscape().convert(value??'');
+      final limit=maxLength!=null && maxLength!>0?' maxlength="$maxLength"':'';
+      final field=kind=='select'?'<select $attributes>${options.map((o)=>'<option value="${const HtmlEscape().convert(o)}"${o==value?' selected':''}>${const HtmlEscape().convert(o)}</option>').join()}</select>':multiline?'<textarea $attributes$limit>$escaped</textarea>':'<input type="text" $attributes$limit value="$escaped">';
+      return '<p><label for="$id">$label</label>$field</p>';
+    }
+    if(kind=='link') {
+      final target=href??'';final uri=Uri.tryParse(target);
+      if(uri!=null && target.isNotEmpty && !target.startsWith('//') && !target.contains(RegExp(r'[\x00-\x20]')) && (!uri.hasScheme || const ['http','https','mailto'].contains(uri.scheme.toLowerCase()))) {
+        final link='<a href="${const HtmlEscape().convert(target)}" title="$label" aria-label="$label">$label</a>';
+        return headingLevel==null?'<p>$link</p>':'<h$level>$link</h$level>';
+      }
+    }
+    return '<p>$label</p>';
+  }
+}
+
+/// Ordinary page hooks run on each request, before the model fallback.
+DVPageDataResolver dvRoutePageResolver(
+  Map<String, DVPageDataResolver> routes, {DVPageDataResolver? fallback}) => (request) async {
+    final matched = dvMatchRoute(request.path, routes.keys, headers: request.headers);
+    if (matched != null) return routes[matched.pattern]!(matched);
+    return fallback == null ? null : await fallback(request);
+  };
+
 class DVPageData {
   const DVPageData({
     required this.title,
@@ -282,6 +340,7 @@ class DVPageData {
     this.image,
     this.favicon,
     this.text = const <String>[],
+    this.document = const <DVDocumentBlock>[],
     this.structuredData,
     this.visibility = DVPageVisibility.public,
   });
@@ -293,6 +352,7 @@ class DVPageData {
   /// A favicon for this page, replacing the shell's.
   final String? favicon;
   final List<String> text;
+  final List<DVDocumentBlock> document;
 
   /// JSON-LD, written as the page's structured data.
   final Map<String, Object?>? structuredData;
@@ -305,6 +365,7 @@ class DVPageData {
         if (image != null) 'image': image,
         if (favicon != null) 'favicon': favicon,
         if (text.isNotEmpty) 'text': text,
+        if (document.isNotEmpty) 'document': document.map((b) => b.toJson()).toList(),
         if (structuredData != null) 'structuredData': structuredData,
         if (visibility != DVPageVisibility.public) 'visibility': visibility.name,
       };
@@ -323,6 +384,7 @@ class DVPageData {
       image: json['image'] as String?,
       favicon: json['favicon'] as String?,
       text: <String>[for (final Object? line in (json['text'] as List?) ?? const <Object?>[]) '$line'],
+      document: [for (final block in (json['document'] as List?) ?? const []) DVDocumentBlock.fromJson((block as Map).cast<String, Object?>())],
       structuredData: json['structuredData'] is Map
           ? (json['structuredData']! as Map).cast<String, Object?>()
           : null,
@@ -411,7 +473,7 @@ String dvRenderPage({
   String? image,
 }) =>
     dvApplyPageExtras(
-      dvRenderRoute(
+      _dvApplyDocument(dvRenderRoute(
         shell: shell,
         path: path,
         title: data.title,
@@ -420,7 +482,7 @@ String dvRenderPage({
         description: data.description ?? description,
         image: data.image ?? image,
         siteName: siteName,
-      ),
+      ), data, path),
       data,
     );
 
@@ -1099,3 +1161,7 @@ DVConfiguredRedirect? dvConfiguredRedirect(Object? redirects, String rawPath) {
   if (to is! String || to.isEmpty) return null;
   return DVConfiguredRedirect(to, status is int ? status : 301);
 }
+
+String _dvApplyDocument(String html, DVPageData data, String path) =>
+    data.document.isEmpty ? html : dvApplyPageHtml(html,
+      data.document.map((b) => b.render()).join(), path: path);

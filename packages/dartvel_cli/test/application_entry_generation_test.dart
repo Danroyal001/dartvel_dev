@@ -75,6 +75,16 @@ $source
 }
 
 void main() {
+  test('constant allowing guard does not require a server auth session', () async {
+    final root=await _project();
+    addTearDown(()=>root.deleteSync(recursive:true));
+    _page(root,'index.dart','@DVPage() Widget _index() => DVText("Home");');
+    File(p.join(root.path,'lib/pages/_guard.dart')).writeAsStringSync('String? guard(context,state) => null;');
+    final router=await _routerFor(root);
+    expect(dvGuardedRoutes(router),isNot(contains('/')));
+    expect(router,contains('g0.guard'));
+  });
+
   test('pure application generates its root without an app argument', () async {
     final root = await _project();
     addTearDown(() => root.deleteSync(recursive: true));
@@ -86,6 +96,8 @@ void main() {
     expect(entry.existsSync(), isTrue);
     final output = entry.readAsStringSync();
     expect(output, contains('MaterialApp.router('));
+    expect(output, contains("import 'dartvel_runtime.dart' show negotiateDartvelLaunch;"));
+    expect(output, isNot(contains("import 'launch.g.dart'")));
     expect(output, contains('createDartvelRouter(arguments: args)'));
     expect(output, contains('run([List<String> args'));
     expect(output, isNot(contains('run(Widget')));

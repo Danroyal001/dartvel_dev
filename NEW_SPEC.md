@@ -17057,3 +17057,16 @@ against them.
 
 - user says I want to build an app for X
 - Dartvel already has it covered
+
+### Ordinary route data and preservation imports
+
+A Flutter-free `lib/backend/page_data/index.dart` may export
+`dartvelRoutePageData: Map<String, DVPageDataResolver>`. Generated backends
+resolve matching ordinary pages first and generated model pages otherwise.
+Resolvers receive matched params and headers, and use DVPageData with typed
+DVDocumentBlock headings/paragraphs/links. Text is escaped, unsafe links are
+refused and blocks survive caching. Application authorization still applies.
+DV.FileStorage.root takes a literal named root that module trust analysis
+counts as a filesystem capability; dynamic keys remain within that root.
+CSV model imports operate on logical quoted records, preserving multiline
+content and null versus quoted empty strings. See docs/proposals/ordinary-page-data.md.

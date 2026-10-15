@@ -1424,3 +1424,10 @@ functions use `@DVBoot()`; `@DVAppRoot()` is optional for an existing Flutter ho
 Backend function callers pass typed arguments and receive generated data models;
 serialization belongs to generation. Page and backend middleware is the
 annotation's `middleware: [...]` field.
+
+Ordinary pages can provide typed request-time data through
+`lib/backend/page_data/index.dart`, and `DVPageData.document` carries semantic
+headings, paragraphs and links through the shared server renderer. Named
+`DV.FileStorage.root('data')` binds a module to its declared local root.
+Generated CSV imports preserve quoted multiline values and distinguish null
+from quoted empty strings. See [the contract](docs/proposals/ordinary-page-data.md).

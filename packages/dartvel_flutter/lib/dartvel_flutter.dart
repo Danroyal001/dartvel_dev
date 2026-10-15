@@ -9815,6 +9815,12 @@ class DVStorage {
   /// the device's own disk.
   const DVStorage.bound(DVFileStorageAdapter adapter) : _bound = adapter;
 
+  /// A literal named directory capability; keys stay inside that root.
+  DVStorage root(String name) {
+    dvValidateFileStorageRoot(name);
+    return DVStorage.bound(DVLocalFileStorageAdapter(root: name));
+  }
+
   static DVFileStorageAdapter _adapter = DVMemoryFileStorageAdapter();
 
   final DVFileStorageAdapter? _bound;

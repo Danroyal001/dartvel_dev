@@ -1568,6 +1568,7 @@ class ModelGenerator {
         sb.writeln(
           '  static DVImportResult<$className> importNdjson(String content) => _${className}Import.ndjson(content);',
         );
+        sb.writeln("  static DVImportResult<$className> importMap(String content, {String keyField = 'key'}) => importNdjson(dvModelMapNdjson(content, keyField: keyField));");
         sb.writeln(
           '  static DVImportResult<$className> importExcel(String content) => _${className}Import.excel(content);',
         );
@@ -2726,22 +2727,15 @@ class ModelGenerator {
         sb.writeln('/// How [$className] reads a file. Reached through the model.');
         sb.writeln('class _${className}Import {');
         sb.writeln('  static DVImportResult<$className> csv(String content) {');
-        sb.writeln('    final lines = const convert.LineSplitter()');
-        sb.writeln('        .convert(content)');
-        sb.writeln('        .where((line) => line.trim().isNotEmpty)');
-        sb.writeln('        .toList(growable: false);');
-        sb.writeln('    if (lines.isEmpty) {');
-        sb.writeln(
-          '      return const DVImportResult<$className>(items: <$className>[]);',
-        );
-        sb.writeln('    }');
-        sb.writeln('    final headers = _splitCsvLine(lines.first);');
+        sb.writeln('    final lines = dvDecodeCsv(content);');
+        sb.writeln('    if (lines.isEmpty) return const DVImportResult<$className>(items: <$className>[]);');
+        sb.writeln("    final headers = lines.first.map((v) => v ?? '').toList();");
         sb.writeln('    final items = <$className>[];');
         sb.writeln('    final errors = <DVImportRowError>[];');
         sb.writeln(
           '    for (int index = 1; index < lines.length; index += 1) {',
         );
-        sb.writeln('      final values = _splitCsvLine(lines[index]);');
+        sb.writeln('      final values = lines[index];');
         sb.writeln('      final row = <String, Object?>{};');
         sb.writeln('      for (int i = 0; i < headers.length; i += 1) {');
         sb.writeln(
@@ -2749,6 +2743,9 @@ class ModelGenerator {
         );
         sb.writeln('      }');
         sb.writeln('      try {');
+        for(final field in fields.where((f)=>f['type']=='String')) {
+          sb.writeln("        row['${field['name']}'] ??= ''; ");
+        }
         sb.writeln('        items.add(${className}Parser.fromJson(row));');
         sb.writeln('      } on Object catch (error) {');
         sb.writeln('        errors.add(DVImportRowError(');
@@ -3227,8 +3224,9 @@ class ModelGenerator {
       sb.writeln();
       sb.writeln('String _escapeCsvValue(Object? value) {');
       sb.writeln("  final text = value?.toString() ?? '';");
+      sb.writeln("  if (value is String && text.isEmpty) return '\"\"';");
       sb.writeln(
-        "  if (text.contains(',') || text.contains('\"') || text.contains('\\n')) {",
+        "  if (text.contains(',') || text.contains('\"') || text.contains('\\n') || text.contains('\\r')) {",
       );
       sb.writeln(r'''    return '"${text.replaceAll('"', '""')}"';''');
       sb.writeln('  }');
@@ -3473,6 +3471,21 @@ class ModelGenerator {
     final type = field['type']!;
     final base = type.replaceAll('?', '');
     final nullable = type.endsWith('?');
+    final mapType=RegExp(r'^Map<\s*String\s*,\s*([A-Za-z_]\w*)\s*>$').firstMatch(base);
+    if(mapType!=null) {
+      final valueType=mapType.group(1)!;
+      final value=switch(valueType) {
+        'String'=>'entry.value as String',
+        'int'=>'_dvAsNum(entry.value).toInt()',
+        'double'=>'_dvAsNum(entry.value).toDouble()',
+        'num'=>'_dvAsNum(entry.value)',
+        'bool'=>'entry.value as bool',
+        'Object'=>'entry.value',
+        _=>'${valueType}Parser.fromJson((entry.value as Map).cast<String, Object?>())',
+      };
+      final parsed="Map<String, $valueType>.fromEntries((json['$name'] as Map).entries.map((entry) => MapEntry(entry.key as String, $value)))";
+      return nullable?"json['$name'] == null ? null : $parsed":parsed;
+    }
     final read = switch (base) {
       'DateTime' => "_dvAsDateTime(json['$name'])",
       'int' => "_dvAsNum(json['$name']).toInt()",

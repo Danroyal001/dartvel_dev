@@ -568,6 +568,7 @@ class ClientGenerator {
     // Guards: scan for _guard.dart files and build a dir->alias map
     final guardImports = <String>[];
     final guardMapByDir = <String, String>{};
+    final neutralGuardAliases = <String>{};
     // Through the discovery rather than a second copy of the glob. `**/`
     // requires at least one directory, so a `_guard.dart` sitting directly
     // in pagesDir -- authorisation over the whole application, the most
@@ -585,6 +586,10 @@ class ClientGenerator {
       guardImports.add("import '$importPath' as $alias;");
       final dir = p.dirname(rel).replaceAll('\\', '/');
       guardMapByDir[dir] = alias;
+      final guardCode=dvDartSourceView(ioFile.readAsStringSync()).masked;
+      if(RegExp(r'\bguard\s*\([^)]*\)\s*(?:=>\s*null\s*;|\{\s*return\s+null\s*;\s*\})').hasMatch(guardCode)) {
+        neutralGuardAliases.add(alias);
+      }
     }
 
     // Ensure dirs
@@ -1276,6 +1281,7 @@ ${_moduleBackendSource(dv)}    // A web-server build is served by the binary tha
       String? policy, [
       List<String> middleware = const <String>[],
       String? mfa,
+      bool ignoreNeutral = false,
     ]) {
       // Build ancestor chain from pagesDir to dir; collect guards
       final parts = <String>[];
@@ -1288,7 +1294,7 @@ ${_moduleBackendSource(dv)}    // A web-server build is served by the binary tha
         cur = parent;
       }
       final chain = parts.reversed
-          .where((d) => guardMapByDir.containsKey(d))
+          .where((d) => guardMapByDir.containsKey(d) && (!ignoreNeutral || !neutralGuardAliases.contains(guardMapByDir[d])))
           .map((d) => guardMapByDir[d]!)
           .toList();
       // One redirect however many guards, and the directory chain first: a
@@ -1659,14 +1665,14 @@ ${m.auth == 'inherit' ? inheritedGuard : ''}      pageBuilder: (context, state) 
     ];
     final guardedRoutes = <String>{
       for (final e in pageEntries)
-        if (guardRedirectFor(e.directory, e.policy, e.middleware, e.mfa).isNotEmpty)
+        if (guardRedirectFor(e.directory, e.policy, e.middleware, e.mfa, true).isNotEmpty)
           e.route,
       for (final page in servedAccountPages)
         if (page.requiresSession) page.path,
       // A config route behind a redirect, or behind the application guard,
       // which covers config routes as it covers pages.
       for (final r in config.routes)
-        if (r.guarded || guardMapByDir.containsKey(pagesDir)) r.path,
+        if (r.guarded || (guardMapByDir.containsKey(pagesDir) && !neutralGuardAliases.contains(guardMapByDir[pagesDir]))) r.path,
     };
     final uncachedRoutesSrc = "<String>[${config.routes.where((r) => !r.cache).map((r) => "'${esc(r.path)}'").join(', ')}]";
 
@@ -4033,7 +4039,7 @@ void startDartvelKiosk() {
       "import 'package:dartvel_flutter/dartvel_flutter.dart' hide DV;",
       "import 'package:dartvel_flutter/dartvel_flutter.dart' as runtime;",
       "import 'router.g.dart';",
-      "import 'launch.g.dart';",
+      "import 'dartvel_runtime.dart' show negotiateDartvelLaunch;",
     };
     final hooks = <String>[];
     String? appRoot;
