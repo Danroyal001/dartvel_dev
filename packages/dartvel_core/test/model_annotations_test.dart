@@ -99,4 +99,25 @@ void main() {
 
     expect(post.headline, 'Headline');
   });
+
+  test('serializeDVModel resolves serializers for dynamic or Object references by runtimeType', () {
+    registerDVModelSerializer<_Post>((post) => <String, Object?>{
+      'headline': post.headline,
+      'author': post.author,
+    });
+    const post = _Post(
+      cover: DVImage.asset('assets/cover.png'),
+      headline: 'Headline',
+      body: 'Body',
+      author: 'Ada',
+      internalReference: 'ref-1',
+      auditToken: 'token',
+      tags: 'dart',
+    );
+    final Object dynamicRef = post;
+    final Map<String, Object?>? serialized = serializeDVModel(dynamicRef);
+    expect(serialized, isNotNull);
+    expect(serialized!['headline'], 'Headline');
+    expect(serialized['author'], 'Ada');
+  });
 }

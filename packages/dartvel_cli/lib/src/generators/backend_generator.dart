@@ -1223,6 +1223,11 @@ Future<bool> _dvAllowed(String policy, dv.Request req) =>
 
 $dvModuleRpcHelpers
 Object? _dvToEncodable(Object? nonEncodable) {
+  if (nonEncodable == null) return null;
+  final modelJson = core.serializeDVModel(nonEncodable);
+  if (modelJson != null) return modelJson;
+  if (nonEncodable is DateTime) return nonEncodable.toIso8601String();
+  if (nonEncodable is Uri) return nonEncodable.toString();
   try {
     return (nonEncodable as dynamic).toJson();
   } catch (_) {
@@ -1973,6 +1978,7 @@ Future<dv.ServerHandle> startBackend({String? host, int? port, dv.TlsConfig? tls
   // dartvel.webhooks: the envelope and signature deliveries go out in.
   _dartvelConfigureWebhooks();
   registerDartvelJobs();
+${declaredModels.isEmpty ? '' : '  registerDartvelModels();\n'}
   // Every @DVPolicy class, before the first await below. The router registers
   // them again when it is built; nothing that runs while the database is
   // made ready -- a job, a preview check -- may meet an empty registry.
@@ -2277,6 +2283,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       _dartvelConfigureWebhooks();
       registerDartvelModules();$tenancyConfiguration
       registerDartvelAITools();
+${declaredModels.isEmpty ? '' : '      registerDartvelModels();\n'}
       // The codecs and the handlers a server can run, and the queue this
       // deployment's processes share. Neither was here, because the jobs
       // file imported dartvel_flutter, so every worker refused to start.
@@ -2321,6 +2328,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       _dartvelConfigureWebhooks();
       registerDartvelModules();$tenancyConfiguration
       registerDartvelAITools();
+${declaredModels.isEmpty ? '' : '      registerDartvelModels();\n'}
       // A schedule may dispatch a job, and that job has to reach the worker.
       registerDartvelJobs();
       // The account deletion sweep ticks where the schedules do.
