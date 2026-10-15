@@ -69,6 +69,7 @@ flutter:
     - assets/texture/
 
 dartvel:
+  icon: web/icon.png
   # Behind nginx on dartvel.dev, so the binary listens on loopback only.
   backendHost: 127.0.0.1
   backendPort: 3000

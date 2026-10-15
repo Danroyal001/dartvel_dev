@@ -1,3 +1,4 @@
+import '../build/template_icons.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -69,7 +70,6 @@ import '../build/home_widget_check.dart';
 import '../build/declaration_check.dart';
 import '../build/module_call_check.dart';
 import '../build/device_profile_check.dart';
-import '../build/pwa_icons.dart';
 import '../build/pwa_manifest.dart';
 import '../secrets/secrets_analysis.dart';
 import '../build/pwa_service_worker.dart';
@@ -1293,6 +1293,12 @@ class BuildCommand extends Command<void> {
     // and scaled down, which makes every breakpoint report "desktop" on a
     // phone.
     if (platform == 'web' || platform == 'web-server') {
+      try {
+        dvAppArtwork(_projectRoot, _dartvelSection(_projectRoot));
+      } on Object catch (error) {
+        Logger.error('$error');
+        return DVBuildTargetResult.failed;
+      }
       if (dvEnsureProjectViewport(_projectRoot)) {
         Logger.log('   Added a viewport meta to web/index.html.');
       }
@@ -1360,6 +1366,12 @@ class BuildCommand extends Command<void> {
         // that has since stopped rendering.
         await _captureSemantics(root);
         await _writePwaManifest(root);
+        try {
+          dvWriteAppIcons(root, _dartvelSection(root));
+        } on Object catch (error) {
+          Logger.error('$error');
+          return DVBuildTargetResult.failed;
+        }
         _writeSeoHead(root);
         // Into index.html before the route pages are made from it, so every
         // prerendered page opens on the splash rather than on a blank page.
@@ -3089,7 +3101,7 @@ class BuildCommand extends Command<void> {
       Logger.log('   ⚠ $problem');
     }
 
-    _writePwaIcons(root, settings);
+
     await _writeServiceWorker(root, settings: settings);
   }
 
@@ -3115,42 +3127,6 @@ class BuildCommand extends Command<void> {
       defaultLocale: locales.defaultLocale,
     );
     return (alternates, alternates[locales.defaultLocale]);
-  }
-
-  /// Generates the four icons the manifest names, from the project's icon.
-  ///
-  /// The manifest pointed at files nothing produced, and Chrome refuses to
-  /// install without them, so every fresh project was uninstallable until
-  /// someone exported four PNGs by hand. Skipped, and said, when the project
-  /// has no icon; fatal when it names one that cannot be read, because that is
-  /// a mistake the developer can fix in a minute and would otherwise ship.
-  void _writePwaIcons(String root, Map<Object?, Object?> settings) {
-    final File? source;
-    try {
-      source = dvPwaIconSource(root, settings);
-    } on DVPngError catch (error) {
-      Logger.error('   ${error.message}');
-      Logger.log('❌ PWA icon');
-      exit(1);
-    }
-    if (source == null) {
-      Logger.log('   No PWA icons generated: add assets/icon.png (or set '
-          'dartvel.pwa.icon) and the 192 and 512 sizes will be built from it.');
-      return;
-    }
-    try {
-      final List<String> written = dvGeneratePwaIcons(
-        source: source,
-        into: Directory(p.join(root, 'build', 'web')),
-        background: dvHexToArgb('${settings['backgroundColor'] ?? '#FFFFFF'}'),
-      );
-      Logger.log('   PWA icons written from ${p.relative(source.path, from: root)}: '
-          '${written.length}.');
-    } on DVPngError catch (error) {
-      Logger.error('   ${error.message}');
-      Logger.log('❌ PWA icon');
-      exit(1);
-    }
   }
 
   /// Replace Flutter's service worker with one that knows the routes.
