@@ -1112,7 +1112,7 @@ import 'package:$pkgName/dartvel_client/privacy.g.dart' show configureDartvelBac
 import 'package:$pkgName/dartvel_client/jobs.g.dart' show dartvelClientOnlyJobHandlers, registerDartvelJobs;
 import 'package:$pkgName/dartvel_client/backend_policies.g.dart' show dartvelRegisterBackendPolicies, dartvelOfflineResources;
 ${authenticates ? "import 'package:$pkgName/dartvel_client/platform_api.g.dart' show dartvelPlatformApi;\n" : ''}${backendImports.join('\n')}
-${declaredModels.isEmpty ? '' : "import 'package:$pkgName/dartvel_client/models.g.dart';\n"}${dvModuleRpcImports(moduleRpcRoutes)}
+${declaredModels.isEmpty ? '' : "import 'package:$pkgName/dartvel_client/models_server.g.dart';\n"}${dvModuleRpcImports(moduleRpcRoutes)}
 
 // The generated OpenAPI document, served at cfg.apiBasePath + '/openapi.json'.
 const String _dvOpenApiJson = r\'\'\'
