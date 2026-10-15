@@ -93,6 +93,13 @@ void main() {
     expect((await http.get(Uri.parse('$base/pricing.js'))).statusCode, 404);
   });
 
+  test('a route ending in .html gets the shell', () async {
+    final http.Response response =
+        await http.get(Uri.parse('$base/archive.html'));
+    expect(response.statusCode, 200);
+    expect(response.body, contains('app shell'));
+  });
+
   test('the last build\'s prefetch manifest is not served to the capture',
       () async {
     // The capture records the images a page asks for, and the manifest is
