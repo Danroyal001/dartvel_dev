@@ -87,6 +87,20 @@ Widget _docsRoutingPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'request-data',
+          title: 'Request-time ordinary page data',
+          children: <Widget>[
+            DocsText('A Flutter-free lib/backend/page_data/index.dart can export '
+                'dartvelRoutePageData, a map from route patterns to typed '
+                'DVPageDataResolver hooks. Each receives matched parameters '
+                'and request headers. Unmatched routes use generated model '
+                'page data. DVPageData.document holds escaped semantic headings, '
+                'paragraphs and safe links through the shared renderer and cache. '
+                'Authorize private data in the hook and use request-time await '
+                'mode when the page changes on every request.'),
+          ],
+        ),
+        DocsSection(
           id: 'params',
           title: 'Read route and query parameters',
           children: <Widget>[

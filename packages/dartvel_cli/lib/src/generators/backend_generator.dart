@@ -1079,6 +1079,8 @@ final List<framework.DVBootStep> dartvelBootSteps = <framework.DVBootStep>[
 ${serverBoot.map((DVBootHook hook) => '  ${hook.step},').join('\n')}
 ];
 ''');
+    final bool appPageHooks = File(p.join(root, backendDir, 'page_data', 'index.dart')).existsSync();
+    final String pageHooksImport = appPageHooks ? "import 'package:$pkgName/${p.relative(p.join(root, backendDir, 'page_data', 'index.dart'), from: p.join(root, 'lib')).replaceAll('\\', '/')}' as appPageData;\n" : '';
     final backendRoutes =
         '''
 // GENERATED – do not edit.
@@ -1089,6 +1091,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:dartvel_core/dartvel.dart' as core;
 import 'package:dartvel_core/dv.dart' as dvapi;
+$pageHooksImport
 // The replay route's handler, which applies writes a device made offline.
 // It is deliberately not in the barrel an application imports: only the
 // generated backend should be able to hand a table writes from outside.
@@ -1247,6 +1250,15 @@ Future<bool> _dvAllowed(String policy, dv.Request req) =>
     core.DVBackendPolicy.allows(policy, req.url.path);
 
 $dvModuleRpcHelpers
+dv.Response _dvExportResponse(core.DVExportResult result) {
+  final name=result.fileName.replaceAll(RegExp(r'[^A-Za-z0-9._ -]'), '_');
+  return dv.Response(200,headers:dv.Headers({
+    'content-type':result.contentType,
+    'content-disposition':'attachment; filename="\$name"',
+    'cache-control':'no-store',
+  }),body:Stream<List<int>>.value(result.bytes));
+}
+
 dv.Response _dvPolicyForbidden(String policy) => dv.Response(403,
     headers: dv.Headers({'content-type': 'text/plain; charset=utf-8'}),
     body: Stream<List<int>>.value(
@@ -1596,6 +1608,7 @@ ${backendEntries.map((e) {
     try {
       final result = $rawCall;$contextDone
       if (result is dv.Response) return result;
+      if (result is core.DVExportResult) return _dvExportResponse(result);
       return dv.Response(200, body: Stream<List<int>>.value(conv.utf8.encode(result.toString())));
     } catch (e, st) {
 $contextFailed
@@ -1667,6 +1680,7 @@ $requestPrelude$mfaGate$policyGate$contextPrelude
     try {
       Object? result = await $invocation($callArgs);$contextDone
       if (result is dv.Response) return result;
+      if (result is core.DVExportResult) return _dvExportResponse(result);
       if (result is Stream<List<int>>) return dv.Response(200, body: result);
       if (result is Stream) {
         return dv.Response(200,
@@ -1700,6 +1714,7 @@ $requestPrelude$mfaGate$policyGate$contextPrelude
     try {
       Object? result = await $invocation($callArgs);$contextDone
       if (result is dv.Response) return result;
+      if (result is core.DVExportResult) return _dvExportResponse(result);
       if (result is Stream<List<int>>) return dv.Response(200, body: result);
       if (result is Stream) {
         return dv.Response(200,
@@ -1859,14 +1874,14 @@ dv.Router buildBackend() => buildBackendRouter();
 
 /// A public model page's data on request: the row named by the route's
 /// parameter, read from the application's database.
-final core.DVPageDataResolver dartvelPageData = core.dvModelPageResolver(
+final core.DVPageDataResolver dartvelPageData = ${appPageHooks ? 'core.dvRoutePageResolver(appPageData.dartvelRoutePageData, fallback: ' : ''}core.dvModelPageResolver(
   dartvelModelPages,
   (String sql, List<Object?> params) => const core.DVDatabase().query(sql, params),
   // The last of the specification's three fallbacks -- model, module,
   // application. The first two are already in the spec each model carries,
   // because a module's models are generated from the module's own project.
   applicationFavicon: $applicationFavicon,
-);
+)${appPageHooks ? ")" : ""};
 
 /// The CORS policy `dartvel.server.cors` configures, or null when the
 /// project named none -- which means no CORS headers rather than "allow

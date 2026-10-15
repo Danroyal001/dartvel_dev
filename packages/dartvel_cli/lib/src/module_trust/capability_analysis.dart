@@ -174,7 +174,7 @@ DVModuleCodeAnalysis dvAnalyseModuleSources(
     }
     if (_cron.hasMatch(view.masked)) cron = true;
 
-    for (final RegExpMatch m in _fileCall.allMatches(view.masked)) {
+    for (final RegExpMatch m in RegExp(r'(?<![\w$])(?:File|Directory|Link)\s*\(|\bDV\s*\.\s*FileStorage\s*\.\s*root\s*\(').allMatches(view.masked)) {
       final String? path = dvDartStringLiteralAt(view.code, m.end);
       final String? root = path == null ? null : _rootOf(path);
       if (root == null) {

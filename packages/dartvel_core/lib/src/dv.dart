@@ -8,6 +8,7 @@
 library dartvel_core.dv;
 
 import 'cache/dv_cache.dart';
+import 'storage/named_root.dart';
 import 'observability/observability.dart';
 
 /// Logs, events, errors, metrics, health and traces, as the specification
@@ -95,6 +96,7 @@ class DVObservabilityAndLogging {
 /// reaches for; this is what a backend function, a job or the server itself
 /// can use, spelled the same way.
 abstract final class DV {
+  static const DVNamedFileStorage FileStorage = DVNamedFileStorage();
   /// Logs, events, errors, metrics, health and traces.
   // ignore: non_constant_identifier_names -- the specification's spelling.
   static const DVObservabilityAndLogging ObservabilityAndLogging =
