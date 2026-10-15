@@ -1212,7 +1212,9 @@ void registerDVModelSerializer<T>(DVModelSerializer<T> serializer) {
 }
 
 Map<String, Object?>? serializeDVModel<T>(T model) {
-  final serializer = dvModelSerializers[T];
+  if (model == null) return null;
+  final serializer =
+      dvModelSerializers[model.runtimeType] ?? dvModelSerializers[T];
   if (serializer == null) return null;
   return serializer(model);
 }
