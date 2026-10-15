@@ -144,15 +144,22 @@ List<(String, String)> dvGeneratedPageRoutes(String root, String pagesDir) {
         base.endsWith('.error.dart')) {
       continue;
     }
-    final String masked = dvBlankStrings(dvBlankComments(file.readAsStringSync()));
+    final String raw = file.readAsStringSync();
+    final String masked = dvBlankStrings(dvBlankComments(raw));
     final int annotation = masked.indexOf(RegExp(r'@DVPage\b'));
     if (annotation == -1 && !rel.endsWith('.page.dart')) continue;
+    final pathMatch = RegExp(r'@DVPage\([^)]*path\s*:\s*["\x27]([^"\x27]+)["\x27]').firstMatch(raw);
     final String route;
-    try {
-      route = RouteUtils.routeFor(rel, pagesDir);
-    } on FormatException {
-      // The client generator reports a malformed page path itself.
-      continue;
+    if (pathMatch != null) {
+      final custom = pathMatch.group(1)!;
+      route = custom.startsWith('/') ? custom : '/$custom';
+    } else {
+      try {
+        route = RouteUtils.routeFor(rel, pagesDir);
+      } on FormatException {
+        // The client generator reports a malformed page path itself.
+        continue;
+      }
     }
     routes.add((
       route,
