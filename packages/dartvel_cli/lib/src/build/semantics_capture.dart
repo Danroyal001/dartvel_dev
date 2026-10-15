@@ -175,7 +175,7 @@ shelf.Handler dvCaptureHandler(String webRoot) {
 
     final String path = request.url.path;
     final String last = path.contains('/') ? path.split('/').last : path;
-    if (last.contains('.')) return response;
+    if (last.contains('.') && !last.endsWith('.html')) return response;
 
     return static(
       shelf.Request('GET', request.requestedUri.replace(path: '/')),
