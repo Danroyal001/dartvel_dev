@@ -1250,6 +1250,13 @@ Future<bool> _dvAllowed(String policy, dv.Request req) =>
     core.DVBackendPolicy.allows(policy, req.url.path);
 
 $dvModuleRpcHelpers
+Object? _dvToEncodable(Object? nonEncodable) {
+  try {
+    return (nonEncodable as dynamic).toJson();
+  } catch (_) {
+    return nonEncodable.toString();
+  }
+}
 dv.Response _dvExportResponse(core.DVExportResult result) {
   final name=result.fileName.replaceAll(RegExp(r'[^A-Za-z0-9._ -]'), '_');
   return dv.Response(200,headers:dv.Headers({
@@ -1692,13 +1699,13 @@ $requestPrelude$mfaGate$policyGate$contextPrelude
             // One JSON value per event, which is what the generated client
             // decodes. toString() sent an object as "Instance of ...", and a
             // newline split one value into two events; JSON has neither.
-            body: result.map((e) => 'data: \${conv.jsonEncode(e)}\\n\\n').map(conv.utf8.encode),
+            body: result.map((e) => 'data: \${conv.jsonEncode(e, toEncodable: _dvToEncodable)}\\n\\n').map(conv.utf8.encode),
             isStream: true);
       }
       if (result is String) return dv.Response.text(result);
       return dv.Response(200,
           headers: dv.Headers({'content-type': 'application/json; charset=utf-8'}),
-          body: Stream<List<int>>.value(conv.utf8.encode(conv.jsonEncode(result))));
+          body: Stream<List<int>>.value(conv.utf8.encode(conv.jsonEncode(result, toEncodable: _dvToEncodable))));
     } catch (e, st) {
 $contextFailed
       // Written before anything else in the error path, and never throws.
@@ -1726,13 +1733,13 @@ $requestPrelude$mfaGate$policyGate$contextPrelude
             // One JSON value per event, which is what the generated client
             // decodes. toString() sent an object as "Instance of ...", and a
             // newline split one value into two events; JSON has neither.
-            body: result.map((e) => 'data: \${conv.jsonEncode(e)}\\n\\n').map(conv.utf8.encode),
+            body: result.map((e) => 'data: \${conv.jsonEncode(e, toEncodable: _dvToEncodable)}\\n\\n').map(conv.utf8.encode),
             isStream: true);
       }
       if (result is String) return dv.Response.text(result);
       return dv.Response(200,
           headers: dv.Headers({'content-type': 'application/json; charset=utf-8'}),
-          body: Stream<List<int>>.value(conv.utf8.encode(conv.jsonEncode(result))));
+          body: Stream<List<int>>.value(conv.utf8.encode(conv.jsonEncode(result, toEncodable: _dvToEncodable))));
     } catch (e, st) {
 $contextFailed
       // Written before anything else in the error path, and never throws.
