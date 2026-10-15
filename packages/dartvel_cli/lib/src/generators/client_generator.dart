@@ -3981,10 +3981,13 @@ void startDartvelKiosk() {
     // any project that promotes its lints -- which a framework's own output
     // should survive. Insertion-ordered, so the file reads the same each run
     // and does not churn in diffs.
+    final hideFlutter = hideModels.isEmpty
+        ? ' hide DV'
+        : ' hide DV, ${hideModels.substring(6)}';
     final imports = <String>{
       "import 'dart:async';",
       "import 'package:flutter/material.dart'$hideModels;",
-      "import 'package:dartvel_flutter/dartvel_flutter.dart'$hideModels;",
+      "import 'package:dartvel_flutter/dartvel_flutter.dart'$hideFlutter;",
       ...sourceImports,
     };
     final importAliases = <String, String>{};
