@@ -397,7 +397,10 @@ class ClientGenerator {
 
       String route;
       try {
-        route = RouteUtils.routeFor(rel, pagesDir);
+        final customPath = _pagePath(src);
+        route = (customPath != null && customPath.isNotEmpty)
+            ? (customPath.startsWith('/') ? customPath : '/$customPath')
+            : RouteUtils.routeFor(rel, pagesDir);
       } catch (e) {
         stderr.writeln('ERROR: Invalid route in $rel: ${e.toString()}');
         exit(1);
@@ -3612,6 +3615,15 @@ void startDartvelKiosk() {
   /// The sentence `@DVPage(description:)` declares, as a Dart string
   /// literal, or null.
   ///
+  /// What `@DVPage(path:)` declares as a custom route, or null.
+  static String? _pagePath(String source) {
+    final String? args = dvAnnotationArgs(source, 'DVPage');
+    if (args == null) return null;
+    final String? raw = _namedStringArg(args, 'path');
+    if (raw == null) return null;
+    return _unquoted(raw);
+  }
+
   /// Re-emitted as written so an escape or an adjacent-string concatenation
   /// survives; [_namedStringArg] is the same reader the title goes through.
   static String? _pageDescription(String source) {
