@@ -330,29 +330,9 @@ String dvSitemap({
     ..writeln('<?xml-stylesheet type="text/xsl" href="/sitemap.xsl"?>')
     ..writeln('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
 
-  // A federated module's routes are listed under the parent, because that is
-  // the URL a reader has and the one the parent answers -- it redirects, and
-  // the module serves its own HTML from there. A cross-domain entry would be
-  // ignored by crawlers, which would make mounting a micro-site under a
-  // parent's domain pointless.
-  for (final String route in <String>[...routes, ...federated]) {
-    // Applied to the federated list too. A module mounted under the parent's
-    // domain is advertised on the parent's path, so skipping the check there
-    // would make mounting a module the way around this.
-    if (guarded.contains(route)) continue;
-    // The two error routes, which are pages like any other and are not pages
-    // for a crawler. A sitemap is read to be told what a site is, and a
-    // crawler spends a request on each address in it: two of those requests
-    // would end on a page whose whole content is that something went wrong,
-    // and the address would sit in a result list next to the site's real
-    // ones. Matched as the whole path, so a page with a slug of 404 -- which
-    // is a page somebody wrote -- is left alone.
-    if (dvIsErrorPageRoute(route)) continue;
-    if (dvSitemapExcluded(route, exclude)) continue;
-    // Same filter as the writer: a route with no file behind it has no URL to
-    // advertise, and a crawler following one gets a 404 from the sitemap that
-    // was meant to help it.
-    if (dvStaticRoutePath(route) == null) continue;
+  for (final String route in dvPublicDiscoveryRoutes(
+    routes: routes, federated: federated, guarded: guarded, exclude: exclude,
+  )) {
     final url = const HtmlEscape(HtmlEscapeMode.element)
         // With dartvel.hosts, the page's public URL on the host that owns it;
         // the server answers each host with the entries on its own origin.
@@ -428,7 +408,7 @@ Map<String, String> dvRouteTitles(String routerSource) {
   // search result, with nothing to report it.
   final byClass = <String, String>{};
   final classPattern = RegExp(
-    r'class\s+(\w+)\s+extends[\s\S]*?DVPageScaffoldSpec\(title:\s*('
+    r'class\s+(\w+)\s+extends(?:(?!class\s)[\s\S])*?DVPageScaffoldSpec\(title:\s*('
     '$_literalRun'
     r')',
   );
@@ -463,7 +443,7 @@ Map<String, String> dvRouteDescriptions(String routerSource) {
   // writing is wrapped over two or three lines in the page that declares it.
   final Map<String, String> byClass = <String, String>{};
   final RegExp classPattern = RegExp(
-    r'class\s+(\w+)\s+extends[\s\S]*?SeoProps\(description:\s*('
+    r'class\s+(\w+)\s+extends(?:(?!class\s)[\s\S])*?SeoProps\(description:\s*('
     '$_literalRun'
     r')',
   );
@@ -781,3 +761,94 @@ String _joinLiterals(String run) {
       description:
           dvRouteDescriptions(routerSource)['/'] ?? fallbackDescription,
     );
+
+/// One privacy filter for the XML sitemap and public discovery documents.
+List<String> dvPublicDiscoveryRoutes({
+  required List<String> routes,
+  List<String> federated = const [],
+  Set<String> guarded = const {},
+  List<String> exclude = const [],
+}) => <String>{...routes, ...federated}
+    .where(
+      (route) =>
+          !guarded.any((pattern) {
+            final expression = pattern
+                .split('/')
+                .map(
+                  (segment) => segment.startsWith(':')
+                      ? '[^/]+'
+                      : RegExp.escape(segment),
+                )
+                .join('/');
+            return RegExp('^$expression\$').hasMatch(route);
+          }) &&
+          !dvIsErrorPageRoute(route) &&
+          !dvSitemapExcluded(route, exclude) &&
+          dvStaticRoutePath(route) != null,
+    )
+    .toList();
+
+/// A readable fallback for pages without a declared title.
+String dvDiscoveryTitle(String route) {
+  final parts = route.split('/').where((part) => part.isNotEmpty);
+  if (parts.isEmpty) return 'Home';
+  final words = parts.last.replaceAll(RegExp('[-_]'), ' ');
+  return words.isEmpty
+      ? route
+      : '${words[0].toUpperCase()}${words.substring(1)}';
+}
+
+/// Public page links in the llmstxt.org discovery format.
+String dvLlmsTxt({
+  required String title,
+  required String? description,
+  required String siteUrl,
+  required List<String> routes,
+  List<String> federated = const [],
+  Set<String> guarded = const {},
+  List<String> exclude = const [],
+  Map<String, String> titles = const {},
+  Map<String, String> descriptions = const {},
+  String Function(String route)? publicUrl,
+}) {
+  String line(String value) => value.replaceAll(RegExp(r'\s+'), ' ').trim();
+  String label(String value) =>
+      line(value).replaceAll('[', r'\[').replaceAll(']', r'\]');
+  final out = StringBuffer()
+    ..writeln('# ${line(title)}')
+    ..writeln();
+  if (description != null && description.trim().isNotEmpty) {
+    out
+      ..writeln('> ${line(description)}')
+      ..writeln();
+  }
+  final groups = <String, List<String>>{};
+  for (final route in dvPublicDiscoveryRoutes(
+    routes: routes,
+    federated: federated,
+    guarded: guarded,
+    exclude: exclude,
+  )) {
+    final group = route == '/' ? 'Pages' : route.split('/')[1];
+    groups.putIfAbsent(group, () => []).add(route);
+  }
+  for (final group in groups.entries) {
+    out
+      ..writeln('## ${line(group.key)}')
+      ..writeln();
+    for (final route in group.value) {
+      final url =
+          (publicUrl?.call(route) ??
+                  (siteUrl.isEmpty ? route : dvStaticCanonical(siteUrl, route)))
+              .replaceAll('(', '%28')
+              .replaceAll(')', '%29');
+      final desc = descriptions[route];
+      out.writeln(
+        '- [${label(titles[route] ?? (route == '/' ? title : dvDiscoveryTitle(route)))}]($url)'
+        '${desc == null || desc.isEmpty ? '' : ': ${line(desc)}'}',
+      );
+    }
+    out.writeln();
+  }
+  return out.toString();
+}

@@ -69,3 +69,53 @@
 - First actual web compile failed: generated class-page wrapper calls loadData, but sitemap body extended StatelessWidget. Changed body to extend DartvelPage, supplying its normal inherited loadData contract.
 - Fixture pages also needed explicit Flutter type imports; corrected fixture only.
 - Next: repeat web-server build, finish suite, browser evidence. The failed compile is retained in /tmp/dv-seo-fixture-build.log.
+
+## Step 12 — saved artwork slice
+- Local atomic icon commit: be5d22ffd (SigmaDev (Σ), noreply identity; no AI trailers). No push.
+- Discovery changes remain uncommitted while real build verification continues.
+- Added readable fallback labels for pages without explicit titles (Home, Sign up rather than raw paths).
+- Focused rerun and second fixture build are waiting for a heavy slot while the full CLI suite and another server build run. Latest full-suite count: 366 passing, no failures yet.
+
+## Step 13 — review cleanup
+- Formatted new files and newly added helper sections without reformatting unrelated legacy source.
+- Isolated browser probe prepared in Dart using a separate Chrome process; it will record server HTML find/selection/Tab/accessibility, hydrated light/dark screenshots and packed discovery responses.
+- No additional changes to live services, shared browser tabs or other worktrees.
+
+## Step 14 — stopped obsolete full-suite snapshot
+- Full run reached 472 passes and one failure: crash_reporting_client compiled a sitemap body from the old StatelessWidget implementation (the same loadData issue already caught and fixed by the fixture build).
+- Interrupted that run with SIGINT because its test process had loaded the old generator before the fix; continuing would only test obsolete code. No test expectations changed.
+- Will rerun affected compile integration and the final CLI suite after the module privacy check/fix and fixture compile. Baseline comparison is reserved for failures that remain on final code.
+
+## Step 15 — inherited module privacy fixed
+- New module regression failed as intended: the router guarded inherited module pages but omitted /store from its guarded discovery list.
+- Added inherited module routes to that same generated guarded list, so sitemap.xml, /sitemap and llms.txt all hide them.
+- Focused current-code checkpoint passed 12/12. Spec-status validation passed (116 sections, 106 labelled, all evidence present); no-Python check passed (3848 tracked files).
+- Second real web-server fixture build has begun; awaiting compilation/capture/browser evidence.
+
+## Step 16 — final affected-package suite
+- Selected all 59 CLI test files covering routing/generation, sitemap/SEO, PWA/favicon, static paths, modules, deferred pages and server asset/binary packing for the final-code suite.
+- This targets the affected surfaces directly; the earlier entire-CLI run remains explicitly incomplete (472 passes, obsolete-code compile failure, interrupted).
+- Current code frozen pending focused/affected suite and real web-server/browser results; remaining changes will respond to actual failures only.
+
+## Step 17 — real compilation passes
+- Corrected fixture successfully completed Flutter web compilation (184.6s); no sitemap type error remains.
+- Pipeline is capturing semantics for 7 routes before discovery/icon output and server packing.
+- Existing nonfatal Flutter warnings: JS interop wasm dry-run incompatibility and absent optional Cupertino font; this is a JavaScript web build, not wasm.
+- Next: inspect /sitemap capture, run packed server and isolated browser probe; await current affected suites.
+
+## Step 18 — fixture isolation
+- Set the fixture's backendHost to 127.0.0.1 before server compilation (and updated its already-generated backend config). The verification server will listen only on loopback, on a dedicated DARTVEL_PORT.
+- Semantics captures for the existing routes are being written normally; /sitemap is next in the capture list.
+- No public service, deploy command or network-facing fixture has been started.
+
+## Step 19 — accessibility and metadata checks
+- Real capture completed 7/7, including /sitemap. Sitemap has headings and passes the accessibility gate.
+- Fixture / and /about lacked semantic headings and correctly failed the gate; added heading semantics to those fixture-only pages before rebuilding (no bypass).
+- Review found the title reader shares the description reader's class-boundary hazard for untitled pages. Added a minimal behaviour regression asserting the following sitemap's title/description cannot be borrowed by an earlier page. Running it red before fixing the reader.
+- Next: fix proven metadata issue, final focused tests, rebuild and browser probe.
+
+## Step 20 — affected-suite findings
+- Suite exposed a placement issue: framework sitemap body was in the directory reserved for lowered application page bodies, breaking existing one-body/no-body behavior checks.
+- Moved the framework file beside router.g.dart instead. Existing lowering tests stay unchanged; framework pages and lowered application body libraries now retain their existing responsibilities.
+- web_server_binary fixture now supplies real generated artwork because the new no-missing-icon contract intentionally rejects its previously iconless app; missing-artwork behavior is covered separately by DV-ICON tests.
+- Module harness corrected to actually pass discovered mounts (previous red result lacked a mounted route); added an assertion that /store exists, and replaying against pre-fix code.

@@ -233,7 +233,12 @@ Widget _docsRoutingPage(BuildContext context) => const DocsArticle(
               'title becomes the browser title and the page\'s SEO title.',
               'sitemap sets this page\'s priority and change frequency in '
                   'sitemap.xml.',
-              'The sitemap is written when dartvel.seo.siteUrl is set.',
+              'The XML sitemap is written when dartvel.seo.siteUrl is set.',
+              'Every web app also gets a themed /sitemap page and llms.txt '
+                  'from the public page list. Guarded and excluded pages stay out.',
+              'Add pages/sitemap.dart to supply your own sitemap page.',
+              'Set dartvel.icon to your app artwork, or add assets/icon.png. '
+                  'The build replaces Flutter template favicons and manifest icons.',
             ]),
           ],
         ),

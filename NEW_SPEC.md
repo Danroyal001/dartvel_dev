@@ -4955,6 +4955,20 @@ The 3D and scene sections already produce a build-time poster for exactly this
 slot, so a model with a 3D field has its Open Graph image without a second
 mechanism.
 
+## Human sitemap and app artwork
+
+Every web target gets a generated `/sitemap` page through the normal Flutter
+page, shell, theme and semantics capture path. Applications can override it
+with `pages/sitemap.dart`. Its grouped links, titles and descriptions use the
+same public discovery list as sitemap.xml and llms.txt. Static data-model
+paths resolved for the build are included; guarded and excluded pages are not.
+The XML sitemap and its stylesheet remain available.
+
+`dartvel.icon` declares app artwork, defaulting to `assets/icon.png`.
+Web builds identify Flutter template icons by SHA-256 and replace them from
+that artwork, including the favicon and manifest sizes. Custom artwork is
+preserved. Missing or invalid source artwork is a DV-ICON build error.
+
 ## Machine readers get a document too
 
 Crawlers are no longer the only non-human readers. A build writes `llms.txt`

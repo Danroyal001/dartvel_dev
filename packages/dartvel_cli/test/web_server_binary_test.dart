@@ -1,3 +1,4 @@
+import 'package:dartvel_cli/src/build/pwa_icons.dart';
 // `dartvel build web-server` is one file: the whole deployment.
 //
 // What it must be, end to end. A project made by `dartvel create` with a
@@ -112,6 +113,11 @@ void main() {
       file.parent.createSync(recursive: true);
       file.writeAsStringSync(content);
     }
+
+    // A build now requires app artwork, including a build without PWA.
+    final icon = File(p.join(project.path, 'assets', 'icon.png'));
+    icon.parent.createSync(recursive: true);
+    icon.writeAsBytesSync(dvPngEncode(DVRgbaImage(1, 1)..set(0, 0, r: 40, g: 90, b: 180)));
 
     // The framework from this checkout, where the scaffold names versions.
     write('pubspec_overrides.yaml', <String>[

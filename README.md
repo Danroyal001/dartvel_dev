@@ -103,7 +103,7 @@ the same executable. See [the binary layout and HTTP policy](docs/web-server-bin
 | **Notifications** | SMTP and HTTP mail (Resend, SendGrid, Postmark, Mailgun, SES), FCM (service-account tokens from Secrets, topics, data messages; the Android and web device halves are built from `dartvel.push`), APNS over HTTP/2, Web Push (RFC 8291/8292) and Twilio SMS. No push has met a real FCM or browser push service yet. No bounce webhooks, attachments or durable inbox | ⚠️ Partial |
 | **Search** | SQLite FTS5, PostgreSQL full-text, Meilisearch, Algolia and OpenSearch/Elasticsearch behind one provider contract | ✅ Shipped |
 | **Semantic Search** | `@DVModel(semantic: true)` gives a data model `useSemanticSearch` and `semanticSearch`: embeddings queued on save, keyword, semantic and hybrid modes, tenant scoping pushed into the vector query. The only vector adapter is in-memory | ⚠️ Partial |
-| **SEO** | `dartvel build web` writes head tags, JSON-LD, per-route HTML from the semantics tree, `sitemap.xml` and `robots.txt` | ✅ Shipped |
+| **SEO** | `dartvel build web` writes head tags, JSON-LD, per-route HTML from the semantics tree, `sitemap.xml`, a themed `/sitemap` page, `llms.txt` and `robots.txt` | ✅ Shipped |
 | **PWA** | Manifest, icons, a service worker that precaches routes and replays writes made offline (tested in a real Chrome on every push), an offline page, and `DV.Platform.install` | ✅ Shipped |
 | **AI Integration** | Adapters for Claude, OpenAI, Gemini, OpenRouter and Ollama plus a deterministic local one, structured output, tool calling and agents . tool approvals, lazy MCP tool catalogs and per-step agent middleware are designed, not built | ⚠️ Partial |
 | **Feature Flags** | Typed flags from `@DVFlags`, percentage and targeted rollout, `dartvel flags list` and `prune`. Nothing publishes rules per environment yet | ⚠️ Partial |
@@ -1424,3 +1424,14 @@ functions use `@DVBoot()`; `@DVAppRoot()` is optional for an existing Flutter ho
 Backend function callers pass typed arguments and receive generated data models;
 serialization belongs to generation. Page and backend middleware is the
 annotation's `middleware: [...]` field.
+
+Every web build includes a themed `/sitemap` page and `llms.txt`, generated
+from the public page list. Guarded, error, parameterized and sitemap-excluded
+routes are omitted. An application's `pages/sitemap.dart` takes precedence.
+Set `dartvel.seo.siteUrl` for canonical links; without it, `llms.txt` uses
+root-relative links. Page titles and descriptions come from `@DVPage`.
+
+Set `dartvel.icon: assets/icon.png` (or provide `assets/icon.png`) for app
+artwork. Web builds replace Flutter's stock favicon and manifest icons at
+their declared sizes, preserve custom web artwork, and stop with `DV-ICON-001`
+when the source is missing. Legacy `dartvel.pwa.icon` is still accepted.

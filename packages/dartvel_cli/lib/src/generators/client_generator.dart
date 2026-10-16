@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../build/static_seo.dart';
+import 'sitemap_page.dart';
+
 import 'package:dartvel_core/dartvel.dart'
     show
         DVCrashBuildMode,
@@ -479,6 +482,18 @@ class ClientGenerator {
           errorAlias: errorAlias,
         ),
       );
+    }
+
+    final frameworkSitemap = !pageEntries.any((e) => e.route == '/sitemap') &&
+        !config.routes.any((r) => r.path == '/sitemap');
+    if (frameworkSitemap) {
+      pageImports.add("import 'package:$pkgName/dartvel_client/framework_sitemap.g.dart' deferred as psitemap;");
+      pageEntries.add(_PageEntry(
+        importIndex: 'sitemap', className: 'FrameworkSitemap',
+        publicName: 'FrameworkSitemap', generatedWidget: 'FrameworkSitemapGeneratedPage',
+        pageScaffold: "const DVPageScaffoldSpec(title: 'Sitemap')",
+        route: '/sitemap', directory: pagesDir, isFunctional: false,
+      ));
     }
 
     final tabsLayouts = <_TabsLayout>[];
@@ -1696,6 +1711,9 @@ ${m.auth == 'inherit' ? inheritedGuard : ''}      pageBuilder: (context, state) 
       // which covers config routes as it covers pages.
       for (final r in config.routes)
         if (r.guarded || guardMapByDir.containsKey(pagesDir)) r.path,
+      for (final m in modules)
+        if (m.auth == 'inherit' && inheritedGuard.isNotEmpty)
+          for (final r in m.routes) r.mounted,
     };
     final uncachedRoutesSrc = "<String>[${config.routes.where((r) => !r.cache).map((r) => "'${esc(r.path)}'").join(', ')}]";
 
@@ -2513,6 +2531,28 @@ ${(() {
     File(
       p.join(libClientDir.path, 'router.g.dart'),
     ).writeAsStringSync(router);
+    if (frameworkSitemap) {
+      final publicRoutes = dvPublicDiscoveryRoutes(
+        routes: [
+          for (final e in pageEntries) e.route,
+          for (final r in config.routes) r.path,
+          for (final m in modules)
+            if (m.inSitemap)
+              for (final r in m.routes) r.mounted,
+          for (final page in servedAccountPages) page.path,
+        ],
+        guarded: guardedRoutes,
+        exclude: dvSitemapConfig(dv).exclude,
+      );
+      File(p.join(libClientDir.path, 'framework_sitemap.g.dart')).writeAsStringSync(
+        dvSitemapPageSource(routes: publicRoutes, titles: dvRouteTitles(router),
+          descriptions: dvRouteDescriptions(router)),
+      );
+    } else {
+      final stale = File(p.join(libClientDir.path, 'framework_sitemap.g.dart'));
+      if (stale.existsSync()) stale.deleteSync();
+    }
+
 
     // Every bundled file, as DVAsset: a page names one rather than typing a
     // path, so a renamed file is a compile error.

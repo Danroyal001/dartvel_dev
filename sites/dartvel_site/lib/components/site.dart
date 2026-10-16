@@ -225,6 +225,7 @@ Widget _siteFooter(BuildContext context) {
           // The embedders and packages Dartvel forks, with their authors and
           // licences, on every page.
           AcknowledgementsLink(),
+          DVNavLink(to: DVRoutes.sitemap, child: DVText('Sitemap')),
           FooterLink('Privacy', '/privacy'),
           FooterLink('Terms', '/terms'),
         ], spacing: 20),

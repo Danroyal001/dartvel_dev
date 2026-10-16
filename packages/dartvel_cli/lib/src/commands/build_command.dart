@@ -1,7 +1,9 @@
-import '../build/template_icons.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
+import '../generators/sitemap_page.dart';
+import '../build/template_icons.dart';
 import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
@@ -1299,6 +1301,7 @@ class BuildCommand extends Command<void> {
         Logger.error('$error');
         return DVBuildTargetResult.failed;
       }
+      await _refreshSitemapPage(_projectRoot);
       if (dvEnsureProjectViewport(_projectRoot)) {
         Logger.log('   Added a viewport meta to web/index.html.');
       }
@@ -1380,7 +1383,7 @@ class BuildCommand extends Command<void> {
         // served or prerendered, starts fetching the renderer while it parses.
         _writeRendererHints(root);
         if (platform == 'web-server') {
-          _writeWebServerManifest(root);
+          await _writeWebServerManifest(root);
           final ({bool ok, DVAdminMount? admin}) dashboard =
               await _writeAdminDashboard(root);
           if (!dashboard.ok) {
@@ -3563,7 +3566,6 @@ class BuildCommand extends Command<void> {
       guarded: guarded,
     );
     if (routes.isEmpty) return;
-
     Logger.log('   Reading the semantics tree for ${routes.length} routes...');
     final DVCaptureRun run = await dvCaptureSemantics(
       projectRoot: root,
@@ -3785,6 +3787,8 @@ class BuildCommand extends Command<void> {
           'longer exist: ${stale.join(', ')}');
     }
     if (routes.isEmpty) return;
+    _writeLlms(root, web, routes);
+
     final baseTitle = dvSeoTitle(settings, _packageName(root) ?? 'Dartvel');
     // The template Flutter wrote, cleaned before anything is built from it:
     // its two developer-facing comments and its package-name iOS title
@@ -3858,7 +3862,7 @@ class BuildCommand extends Command<void> {
           guarded: dvGuardedRoutes(_routerSource(root)),
           entries: dvSitemapEntries(_routerSource(root)),
           defaults: sitemapConfig.defaults,
-          exclude: sitemapConfig.exclude,
+          exclude: _discoveryExcluded(root),
         ));
       }
       File(p.join(web.path, 'robots.txt')).writeAsStringSync(
@@ -4143,7 +4147,7 @@ class BuildCommand extends Command<void> {
   /// target. The sitemap and robots stay files, because each is one document
   /// that does not vary by request and generating them per fetch would be
   /// work for nothing.
-  void _writeWebServerManifest(String root) {
+  Future<void> _writeWebServerManifest(String root) async {
     final web = Directory(p.join(root, 'build', 'web'));
     if (!web.existsSync()) return;
 
@@ -4167,8 +4171,10 @@ class BuildCommand extends Command<void> {
       ));
     }
 
-    final routes = _generatedRoutes(root);
+    final routes = await _pagesToGenerate(root);
     if (routes.isEmpty) return;
+    _writeLlms(root, web, routes);
+
 
     // A previous static build in this directory left a file per route, and a
     // server that falls through to a file would serve those instead of the
@@ -4248,7 +4254,7 @@ class BuildCommand extends Command<void> {
           guarded: dvGuardedRoutes(_routerSource(root)),
           entries: dvSitemapEntries(_routerSource(root)),
           defaults: sitemapConfig.defaults,
-          exclude: sitemapConfig.exclude,
+          exclude: _discoveryExcluded(root),
           // dartvel.hosts: each page at its public URL, on the host that
           // owns it. The server answers each host with its own entries.
           publicUrl: hosts.isEmpty ? null : hosts.publicUrl,
@@ -4339,6 +4345,57 @@ class BuildCommand extends Command<void> {
     final router =
         File(p.join(root, 'lib', 'dartvel_client', 'router.g.dart'));
     return router.existsSync() ? router.readAsStringSync() : '';
+  }
+
+  List<String> _discoveryExcluded(String root) => [
+    ...dvSitemapConfig(_dartvelSection(root)).exclude,
+    for (final mount in dvDiscoverModuleMounts(root))
+      if (!mount.inSitemap) '${mount.mount}/**',
+  ];
+
+  Future<void> _refreshSitemapPage(String root) async {
+    final file = File(
+      p.join(root, 'lib/dartvel_client/framework_sitemap.g.dart'),
+    );
+    if (!file.existsSync()) return; // application owns /sitemap
+    final source = _routerSource(root);
+    file.writeAsStringSync(
+      dvSitemapPageSource(
+        routes: dvPublicDiscoveryRoutes(
+          routes: await _pagesToGenerate(root),
+          federated: dvFederatedSitemapRoutes(root).keys.toList(),
+          guarded: dvGuardedRoutes(source),
+          exclude: _discoveryExcluded(root),
+        ),
+        titles: dvRouteTitles(source),
+        descriptions: dvRouteDescriptions(source),
+      ),
+    );
+  }
+
+  void _writeLlms(String root, Directory web, List<String> routes) {
+    final dv = _dartvelSection(root);
+    final raw = dv['seo'];
+    final seo = raw is Map ? raw : const <Object?, Object?>{};
+    final hosts = dvHostsConfig(dv).hosts;
+    File(p.join(web.path, 'llms.txt')).writeAsStringSync(
+      dvLlmsTxt(
+        title:
+            seo['siteName'] as String? ??
+            dvSeoTitle(seo, _packageName(root) ?? 'Dartvel'),
+        description:
+            dvSeoDescription(seo) ??
+            readPubspecYaml(root)?['description'] as String?,
+        siteUrl: seo['siteUrl'] as String? ?? '',
+        routes: routes,
+        federated: dvFederatedSitemapRoutes(root).keys.toList(),
+        guarded: dvGuardedRoutes(_routerSource(root)),
+        exclude: _discoveryExcluded(root),
+        titles: dvRouteTitles(_routerSource(root)),
+        descriptions: dvRouteDescriptions(_routerSource(root)),
+        publicUrl: hosts.isEmpty ? null : hosts.publicUrl,
+      ),
+    );
   }
 
   /// The generated model-page manifest's source, or empty when there is none.
