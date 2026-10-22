@@ -23,7 +23,6 @@ library;
 import 'dart:ffi';
 
 import 'package:flutter/material.dart';
-import 'package:ffi/ffi.dart';
 
 import 'webview.dart';
 
@@ -156,7 +155,6 @@ class DVWebViewLinuxController extends DVWebViewController {
   @override
   DVWebViewFailed? get failure => _state is DVWebViewFailed ? _state as DVWebViewFailed : null;
 
-  @override
   void dispose() {
     // Clean up the native pointer if initialized.
     _webView = null;

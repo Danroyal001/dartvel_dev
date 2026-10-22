@@ -911,6 +911,8 @@ export 'src/widgets/browser_menu.dart' show DVBrowserMenu;
 export 'src/widgets/context_menu.dart';
 export 'src/widgets/home_widgets.dart';
 export 'src/widgets/shortcuts.dart';
+export 'src/widgets/webview.dart'
+    show DVWebView, DVWebViewController, DVWebViewState, DVWebViewLoading, DVWebViewFailed, DVWebViewReady;
 export 'src/windowing/app_launch.dart';
 export 'src/windowing/browser_window.dart';
 export 'src/windowing/displays.dart';

@@ -1,8 +1,6 @@
 /// Web implementation: an iframe rendering the URL.
 library;
 
-import 'dart:js_interop';
-
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
@@ -43,7 +41,7 @@ class DVWebViewWebController extends DVWebViewController {
 
   static int _counter = 0;
   late final String id = _id;
-  final String _id = '';
+  late final String _id;
   late web.HTMLIFrameElement _iframe;
 
   @override
@@ -70,7 +68,7 @@ class DVWebViewWebController extends DVWebViewController {
   void scrollBy(double offset) {
     final web.Window? win = _iframe.contentWindow;
     if (win != null) {
-      win.scrollBy(0.0, offset);
+      win.scrollBy(web.ScrollToOptions(left: 0, top: offset));
     }
   }
 

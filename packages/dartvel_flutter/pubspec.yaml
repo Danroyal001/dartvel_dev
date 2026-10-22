@@ -61,6 +61,9 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  integration_test:
+    sdk: flutter
+  test: ^1.25.0
   # The billing webhook tests sign payloads to check the signature is verified
   # rather than trusted. Declared because publishing checks test imports too:
   # a package that resolves only inside this workspace is not publishable.
