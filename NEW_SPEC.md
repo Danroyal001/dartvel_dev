@@ -7990,6 +7990,7 @@ Desktop:
 - printing
 - system dialogs
 - installed fonts — see [Installed fonts](#installed-fonts) below
+- desktop web view (`DVWebView`) for rendering live web pages inside a Flutter window on Linux (FFI via `dart:ffi` to WebKitGTK; web target = `iframe`; unsupported targets show the URL with a clear message); framework surface delivered in PR `agent/dv-desktop-webview`, full native render loop partial — see `docs/webview/DVWebVIEW.md`
 
 Drag and drop uses `DV.Platform.dragDrop` for a whole window, or
 `DVModifier().dropTarget(onDrop: ...)` for one widget; a drop goes to the
