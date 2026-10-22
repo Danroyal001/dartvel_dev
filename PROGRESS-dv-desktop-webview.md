@@ -52,7 +52,7 @@ Tests run:
 
 Blockers: None blocking the framework surface; the full native render loop needs extended work and a real multi-window Linux embedder test (Media-Bits projector context).
 
-Commit: on branch `agent/dv-desktop-webview`, not pushed to `main`, not merged/released/deployed. Author SigmaDev (Σ), no AI trailers.
+Commit: `ab7378c25` on branch `agent/dv-desktop-webview`, not pushed to `main`, not merged/released/deployed. Author SigmaDev (Σ), no AI trailers.
 
 ## Blockers / notes
 - Actual WebKitGTK render texture integration is multi-day and requires a working Linux embedder with GTK; this PR delivers the framework and surfaces it, with the render loop documented rather than fully finished.
