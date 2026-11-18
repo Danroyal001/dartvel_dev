@@ -16,6 +16,7 @@ pub mod class_hierarchy;
 pub mod core_types;
 pub mod reference_index;
 pub mod src;
+pub mod text;
 pub mod type_algebra;
 pub mod type_environment;
 pub mod visitor;
