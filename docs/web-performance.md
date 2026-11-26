@@ -625,6 +625,8 @@ and ChopDesk in Chrome (document with the app's code refused, 390 and
   menu") and footer "About". Such a control now carries the painted words
   as an `aria-hidden` span of its own (`dvo`, only while laid out), so
   find and selection reach them and a screen reader hears the name once.
+  Remaining painted words are included even when another part of the control
+  already matched its name.
   Links whose visible text is found, before → after: EatingToday `/` 11/14
   → 14/14, `/recipes` 69/71 → 71/71; ChopDesk `/` 3/6 → 6/6, `/sign-in`
   3/5 → 5/5.

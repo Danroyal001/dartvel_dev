@@ -1024,7 +1024,7 @@ class _Layout {
   /// no link for the words on screen and they could not be selected
   /// (EatingToday's header, ChopDesk's landing page, Dartvel 3.47.12).
   ///
-  /// A control none of whose text was matched at any width takes the words
+  /// A control takes the remaining words
   /// painted inside its box that nothing else took, as a span of its own
   /// (`dvo`, shown only while the document is laid out). It is
   /// `aria-hidden`, so a screen reader still hears the name and nothing
@@ -1036,10 +1036,6 @@ class _Layout {
   final Set<_Node> _paintedOnly = <_Node>{};
 
   void _adoptPaintedWords() {
-    final Set<_Node> spoken = <_Node>{
-      for (final _Node run in runs)
-        if (run.container != null) run.container!,
-    };
     bool words(String text) {
       if (text.trim().isEmpty) return false;
       bool letter = false;
@@ -1052,7 +1048,6 @@ class _Layout {
 
     for (final (_Node control, String _, _Token token) in _docControls) {
       if (control.kind != 'control' || control.boxes.isEmpty) continue;
-      if (spoken.contains(control)) continue;
       // Each painted paragraph inside the box, by its words and which of
       // those words it is, so the same paragraph is one run at every width.
       final Map<String, _Node> byKey = <String, _Node>{};

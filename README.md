@@ -636,7 +636,8 @@ gradient-filled text with `DVGradientSpan` in a `DVGradientText`, and the
 document draws them too. A link or button whose name is not the words it
 paints ("Browse every recipe" painting "Recipes") carries the painted words
 as its own text, so Ctrl+F finds the link by what is on screen while a screen
-reader still hears its name. A link on the fold, its box cut by the screen's
+reader still hears its name. This also applies when only some of the
+control’s painted words match its name. A link on the fold, its box cut by the screen's
 edge, keeps its own words even when a heading further down has the same ones.
 See docs/web-performance.md.
 

@@ -1159,6 +1159,20 @@ void main() {
       expect(out, contains('.dvl .dvo{display:none}'));
     });
 
+    test('a partially matched link keeps its other painted words findable', () {
+      const String doc = '<a href="/plans" aria-label="Cloud foundation">Cloud foundation</a>';
+      final String out = dvSsrFirstLayout(doc, _capture(<Map<String, Object?>>[
+        _width(390, <Map<String, Object?>>[
+          _text('CLOUD AND DEVOPS', <num>[20, 100, 200, 20], z: 1),
+          _text('Cloud foundation', <num>[20, 130, 200, 20], z: 2),
+        ], controls: <Map<String, Object?>>[
+          <String, Object?>{'k': 'a', 'href': '/plans', 'name': 'Cloud foundation', 'r': <num>[10, 90, 300, 100]},
+        ]),
+      ]));
+      expect(out, matches(RegExp(r'<a id="dva\d+"[^>]*>.*<span id="dvr\d+" class="dvo" aria-hidden="true">CLOUD AND DEVOPS</span>.*</a>')));
+      expect(out, isNot(contains('content:"CLOUD AND DEVOPS"')));
+    });
+
     test('painted icon glyphs inside a link stay drawn by the layer, not made its text', () {
       const String doc = '<a href="/menu" title="Open the menu" aria-label="Open the menu">Open the menu</a>\n';
       final String out = dvSsrFirstLayout(
