@@ -1,6 +1,7 @@
 ## Unreleased
 
 - SSR-first keeps additional painted words inside a partially matched link or button as findable text, while preserving its accessible name.
+- SSR-first keeps controls the app has not drawn in a consent-shortened viewport out of the first paint instead of placing them under the banner: they stay findable, tabbable and reveal on focus, while the banner reserves its own layout height.
 
 ## 3.47.20 — 2026-11-26
 

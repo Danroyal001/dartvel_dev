@@ -456,10 +456,16 @@ custom painter nor a shader can be read back from the render tree.
 - **Stacking.** Every link and field is stacked above everything painted,
   so its text and focus ring are never under a surface. What the app pins
   to the screen and paints after the page's links -- a consent banner, a
-  bottom sheet, an app bar -- is now lifted above them too, with the pinned
-  controls on it, keeping its own order: sigmadev.digital's hero buttons
-  ("Chat on WhatsApp", "See plans and prices") showed through its consent
-  banner on a phone and a desktop. A pinned piece painted before any
+  bottom sheet, an app bar -- is lifted above them too, with the pinned
+  controls on it, keeping its own order. Stacking alone is not enough when
+  the pinned surface asks for an answer: sigmadev.digital's consent banner
+  covered the hero buttons ("Chat on WhatsApp", "See plans and prices") on
+  a phone and a desktop. The banner takes its own height in the page layout,
+  and the capture records the shorter viewport the app actually drew. A
+  page control outside that viewport stays in the document -- its text is
+  still findable and its Tab stop still works -- but is parked off screen
+  at its own size instead of being painted under the banner; focusing it
+  reveals it at the top of the screen. A pinned piece painted before any
   control's content, such as a background, stays behind.
 - **Triple-click** already selected the paragraph in Chrome; the earlier
   report came from a check that clicked after Tab had scrolled the page.

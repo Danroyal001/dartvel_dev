@@ -18,7 +18,11 @@
 /// * one stylesheet that places all of it at its captured box in its
 ///   captured style. Between two captured widths every box moves linearly
 ///   (`calc(Apx + Bvw)`); something on screen at one width and not the next
-///   switches at the midpoint.
+///   switches at the midpoint;
+/// * a control outside the viewport the app actually drew (a banner shortened
+///   the page) stays in the document for find, Tab and screen readers, but is
+///   parked off screen until the keyboard reaches it, rather than painted
+///   under the banner.
 ///
 /// The stylesheet applies only on a screen, with scripting, before the
 /// handover (`html:not([data-dv-app])`; and not for a visitor whose accessibility settings ask for large text or high contrast, `data-dv-plain`, who gets the reading column in those settings), and only in a browser that reads
@@ -81,13 +85,25 @@ class _Item {
     : kind = json['k'] as String? ?? '',
       rect = _rect(json['r']),
       z = (json['z'] as num?)?.toInt() ?? 0,
-      scrolls = json['s'] == true;
+      scrolls = json['s'] == true,
+      viewport = json['viewport'] is List ? _rect(json['viewport']) : null,
+      clip = json['cl'] is List ? _rect(json['cl']) : null;
 
   final Map<String, Object?> json;
   final String kind;
   final List<double> rect;
   final int z;
   final bool scrolls;
+
+  /// The page viewport the app had actually drawn when this was captured.
+  /// The page scroller deliberately does not clip below the fold: it builds
+  /// the rest of the document so SSR-first can place it. A piece outside
+  /// this rectangle has not been drawn yet.
+  final List<double>? viewport;
+  final List<double>? clip;
+
+  bool get outsideViewport => _outsideViewport(rect, viewport, clip);
+
   _Item? dark;
 
   /// The same item in the capture at a second screen height, when there is
@@ -111,14 +127,47 @@ class _Control {
         json['href'] as String?,
         json['name'] as String?,
       ),
-      rect = _rect(json['r']);
+      rect = _rect(json['r']),
+      viewport = json['viewport'] is List ? _rect(json['viewport']) : null,
+      clip = json['cl'] is List ? _rect(json['cl']) : null;
 
   final String key;
   final List<double> rect;
+  final List<double>? viewport;
+  final List<double>? clip;
+
+  bool get outsideViewport => _outsideViewport(rect, viewport, clip);
 
   /// Its box at the second screen height.
   List<double>? tall;
   bool used = false;
+}
+
+/// Whether [rect] lies outside the part of the page the app had drawn, with
+/// a one-pixel sliver at the edge treated as not drawn. A pinned surface has
+/// no viewport: it is outside the page scroller and stays drawn.
+bool _outsideViewport(
+  List<double> rect,
+  List<double>? viewport, [
+  List<double>? clip,
+]) {
+  if (viewport == null || viewport[2] <= 0 || viewport[3] <= 0) return false;
+  List<double> visible = rect;
+  if (clip != null) {
+    final double left = math.max(rect[0], clip[0]);
+    final double top = math.max(rect[1], clip[1]);
+    visible = <double>[
+      left,
+      top,
+      math.min(rect[0] + rect[2], clip[0] + clip[2]) - left,
+      math.min(rect[1] + rect[3], clip[1] + clip[3]) - top,
+    ];
+  }
+  if (visible[2] <= 0 || visible[3] <= 0) return true;
+  return visible[0] >= viewport[0] + viewport[2] - 1 ||
+      visible[1] >= viewport[1] + viewport[3] - 1 ||
+      visible[0] + visible[2] <= viewport[0] + 1 ||
+      visible[1] + visible[3] <= viewport[1] + 1;
 }
 
 String _controlKey(String kind, String? href, String? name) => switch (kind) {
@@ -372,6 +421,11 @@ class _Node {
 
   /// Per width: its box at the second screen height (controls).
   final Map<int, List<double>> tallBoxes = <int, List<double>>{};
+
+  /// Per width: the capture the box came from, for viewport metadata (the
+  /// semantics host reports a control's box but not the scroll viewport it
+  /// sits in; the painted words inside it do).
+  final Map<int, _Control> capturedControls = <int, _Control>{};
   _Node? container;
 
   /// A control the semantics host reported a box for at some width.
@@ -759,7 +813,7 @@ class _Layout {
   void _wrapSentences() {
     for (final _Sentence sentence in _sentences) {
       final _Node node = sentence.node!;
-      sentence.open.replacement = '${sentence.open.source}<span id="${node.id}">';
+      sentence.open.replacement = '${sentence.open.source}<span id="${node.id}"${_runClass(node)}>';
       sentence.close.replacement = '</span>${sentence.close.source}';
       final List<Map<String, Object?>> styles = node.items.values.first.runs;
       // Which run each visible character of the painted words is in: the
@@ -791,7 +845,7 @@ class _Layout {
                 ..subIndex = want;
               sub.items.addAll(node.items);
               runs.add(sub);
-              out.write('<span id="${sub.id}">');
+              out.write('<span id="${sub.id}"${_runClass(sub)}>');
               styled = true;
             }
             open = want;
@@ -1181,6 +1235,7 @@ class _Layout {
         if (queue == null || queue.isEmpty) continue;
         final _Control control = queue.removeAt(0);
         node.boxes[w] = control.rect;
+        node.capturedControls[w] = control;
         if (control.tall != null) node.tallBoxes[w] = control.tall!;
       }
     }
@@ -1261,13 +1316,90 @@ class _Layout {
     }
   }
 
+  /// Whether the app has not drawn [node] at [w] yet: it sits below the page
+  /// viewport the capture recorded. Such a piece is kept for readers in the
+  /// document, but is not painted where a pinned consent surface would cover
+  /// it. A field is excluded: it is where a visitor types, and its box (not
+  /// its text) is what the capture can describe.
+  bool _readerAt(_Node node, int w) {
+    final _Node subject = node.kind == 'sub' ? node.container! : node;
+    if (subject.kind == 'field') return false;
+    if (subject.kind == 'control') {
+      if (subject.capturedControls[w]?.outsideViewport ?? false) return true;
+      final List<_Item> painted = <_Item>[
+        for (final _Node run in runs)
+          if (run.container == subject)
+            for (final MapEntry<int, _Item> entry in run.items.entries)
+              if (entry.key == w) entry.value,
+      ];
+      final List<_Item> withViewport = <_Item>[
+        for (final _Item item in painted)
+          if (item.viewport != null) item,
+      ];
+      if (withViewport.isNotEmpty &&
+          withViewport.every((_Item item) => item.outsideViewport)) {
+        return true;
+      }
+      final List<double>? box = subject.boxes[w];
+      if (box != null) {
+        final List<_Item> inside = <_Item>[
+          for (final _Item item in widths[w].items)
+            if (item.viewport != null && _inside(item.rect, box)) item,
+        ];
+        if (inside.isNotEmpty &&
+            inside.every((_Item item) => item.outsideViewport)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    return subject.items[w]?.outsideViewport ?? false;
+  }
+
+  /// Whether the app draws none of [node] at any captured width, so its run
+  /// can carry the reader-only class rather than width-specific positions.
+  bool _readerEverywhere(_Node node) {
+    final List<_Item> items = <_Item>[
+      for (final _Item item in node.items.values)
+        if (item.viewport != null) item,
+    ];
+    return items.isNotEmpty &&
+        items.every((_Item item) => item.outsideViewport);
+  }
+
+  bool _controlReaderEverywhere(_Node node) {
+    final List<int> placed = node.boxes.keys.toList();
+    return placed.isNotEmpty &&
+        placed.every((int w) => _readerAt(node, w));
+  }
+
+  String _runClass(_Node node) =>
+      _readerEverywhere(node) ? ' class="dvu"' : '';
+
+  /// A reader control at one width (a prompt shortened the page there, but
+  /// not at a wider one) needs its focus rule in that width's media range,
+  /// not the class that covers every width.
+  String _readerFocusCss(_Node control, int w) =>
+      '#${control.id}:focus{position:fixed!important;left:8px!important;top:8px!important;'
+      'width:auto!important;height:auto!important;display:block!important;'
+      'overflow:visible;clip-path:none;z-index:2147483647;padding:8px 12px;'
+      'background:Canvas;color:CanvasText;outline:2px solid Highlight;border-radius:4px}'
+      '#${control.id}:focus *{position:static;width:auto;height:auto;overflow:visible;'
+      'clip-path:none;white-space:normal}';
+
   /// A control the layout never places (no box at any width, nothing of it
   /// painted) is kept for readers, its text hidden from the eye; it is still
-  /// a Tab stop, so it is marked to show itself when focused.
+  /// a Tab stop, so it is marked to show itself when focused. The same goes
+  /// for a control whose box the app never reached because the page was
+  /// shortened by a prompt over it.
   void _markReaderControls() {
     for (final (_Node node, String _, _Token token) in _docControls) {
-      if (node.kind == 'field' || node.captured) continue;
-      if (runs.any((_Node run) => run.container == node)) continue;
+      if (node.kind == 'field') continue;
+      if (!node.captured) {
+        if (runs.any((_Node run) => run.container == node)) continue;
+      } else if (!_controlReaderEverywhere(node)) {
+        continue;
+      }
       token.source = _withClass(token.source, 'dvf');
     }
   }
@@ -1337,7 +1469,7 @@ class _Layout {
     for (int w = 0; w < widths.length; w++) {
       final Map<String, int> seen = <String, int>{};
       for (final _Item item in widths[w].items) {
-        if (item.used) continue;
+        if (item.used || item.outsideViewport) continue;
         final String kind = switch (item.kind) {
           'b' => 'box',
           'i' => 'image',
@@ -1378,7 +1510,7 @@ class _Layout {
             text.segments.single.end == text.norm.length;
         if (whole) {
           text.slotOpen!.replacement =
-              '<span id="${text.segments.single.node.id}">${text.slotOpen!.source}';
+              '<span id="${text.segments.single.node.id}"${_runClass(text.segments.single.node)}>${text.slotOpen!.source}';
           text.slotClose!.replacement = '${text.slotClose!.source}</span>';
         } else {
           text.slotOpen!.replacement =
@@ -1416,7 +1548,7 @@ class _Layout {
         final int rawEnd = text.normToRaw[segment.end - 1] + 1;
         plain(rawStart);
         out.write(
-          '<span id="${segment.node.id}">${_subRuns(segment, text.raw.substring(rawStart, rawEnd))}</span>',
+          '<span id="${segment.node.id}"${_runClass(segment.node)}>${_subRuns(segment, text.raw.substring(rawStart, rawEnd))}</span>',
         );
         rawAt = rawEnd;
       }
@@ -1471,7 +1603,7 @@ class _Layout {
           if (!runs.any((_Node existing) => existing.id == sub.id)) {
             runs.add(sub);
           }
-          out.write('<span id="${sub.id}">');
+          out.write('<span id="${sub.id}"${_runClass(sub)}>');
         }
         open = want;
       }
@@ -1649,6 +1781,14 @@ class _Layout {
         }
         final Map<String, List<String>> styleGroups = <String, List<String>>{};
         final Map<String, List<String>> darkGroups = <String, List<String>>{};
+        // A link the page has not drawn at this width is off screen, but a
+        // Tab stop must still reveal itself when the keyboard reaches it.
+        for (final _Node node in nodes) {
+          if ((node.kind == 'control' || node.kind == 'field') &&
+              _readerAt(node, range.near)) {
+            block.write(_readerFocusCss(node, range.near));
+          }
+        }
         for (final _Node node in nodes) {
           if (node.kind != 'sub' && !node.inline) {
             final String? geometry = geometries[node.id]![rangeIndex];
@@ -1866,6 +2006,22 @@ class _Layout {
   ) {
     final (List<double>, bool)? near = _boxAt(node, range.near);
     final bool control = node.kind == 'control' || node.kind == 'field';
+    if (_readerAt(node, range.near)) {
+      // The app has not drawn this yet. Keep it in the document at its own
+      // size -- find, selection, a screen reader and Tab still reach it --
+      // but park it off screen rather than painting it where a pinned
+      // consent prompt would cover it (sigmadev.digital, Dartvel 3.47.21).
+      final List<double> box = near?.$1 ??
+          node.capturedControls[range.near]?.rect ??
+          node.items[range.near]?.rect ??
+          const <double>[0, 0, 0, 0];
+      return (
+        box: 'left:-99999px;top:0;width:${_num(box[2])}px;height:${_num(box[3])}px',
+        display: 'block',
+        position: 'absolute',
+        z: null,
+      );
+    }
     if (near == null) {
       // A link not placed at this width whose text is painted: in the flow,
       // so its text is placed on its own.

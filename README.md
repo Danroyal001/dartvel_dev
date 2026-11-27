@@ -639,6 +639,10 @@ as its own text, so Ctrl+F finds the link by what is on screen while a screen
 reader still hears its name. This also applies when only some of the
 control’s painted words match its name. A link on the fold, its box cut by the screen's
 edge, keeps its own words even when a heading further down has the same ones.
+A consent prompt takes its own height in the page layout. Anything the app has
+not drawn inside that shorter first viewport stays in the document for Ctrl+F,
+Tab and screen readers, but is parked off screen rather than painted under the
+prompt; it reveals itself when the keyboard reaches it.
 See docs/web-performance.md.
 
 Earlier releases (0.13.22 to 0.13.24) showed a picture of each page, captured

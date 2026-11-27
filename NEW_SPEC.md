@@ -613,7 +613,11 @@ The table is the contract. Each row says which entries a target has, what
   as a real link at the widths that paint it; after the layout capture the
   tab goes back to that size before the next route is read.
   Painted words inside a control remain findable text in that control even
-  when other words already match its accessible name.
+  when other words already match its accessible name. A consent prompt shown
+  over the first frame takes its own height in the page layout; controls the
+  app has not drawn inside that shorter viewport stay in the document for
+  find, Tab and screen readers but are not painted under the prompt, and a
+  focused one reveals itself.
   `dvSsrFirstLayout` (dartvel_core) then keeps the document exactly as it is
   -- the same headings, links, fields and order, so find, selection, Tab and
   screen readers read what they read before -- and adds three things: each

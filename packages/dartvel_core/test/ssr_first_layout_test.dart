@@ -531,6 +531,101 @@ void main() {
       expect(zOf(backgrounds.first), lessThan(zOf(heroLink)), reason: 'a pinned background stays behind');
     });
 
+    // A page viewport shortened by the consent banner: the hero link is still
+    // in the document, but the app has not drawn it yet. Painting it where it
+    // will be after scrolling put it under the banner on the first frame.
+    test('a link below the captured viewport stays findable, not painted under a banner', () {
+      const String doc = '<a href="/pricing" title="See pricing" aria-label="See pricing">See pricing</a>\n'
+          '<h2>Cookies and measurement</h2>\n'
+          '<a href="/privacy" title="Privacy policy" aria-label="Privacy policy">Privacy policy</a>\n';
+      const List<num> view = <num>[0, 0, 390, 600];
+      final List<Object?> viewports = <Object?>[
+        <String, Object?>{'id': 0, 'offset': 0, 'r': view},
+      ];
+      Map<String, Object?> below(String text, List<num> rect, int z) =>
+          <String, Object?>{
+            ..._text(text, rect, z: z),
+            'viewport': view,
+            'viewports': viewports,
+          };
+      final String out = dvSsrFirstLayout(
+        doc,
+        _capture(<Map<String, Object?>>[
+          _width(390, <Map<String, Object?>>[
+            below('See pricing', <num>[40, 650, 100, 20], 5),
+            _box(<num>[0, 600, 390, 200], '#fafafa', z: 10),
+            _text('Cookies and measurement', <num>[16, 620, 300, 24], z: 11, scrolls: false),
+            _text('Privacy policy', <num>[16, 760, 120, 20], z: 12, scrolls: false),
+          ], controls: <Map<String, Object?>>[
+            <String, Object?>{
+              'k': 'a', 'href': '/pricing', 'name': 'See pricing',
+              'r': <num>[20, 640, 140, 40], 'viewport': view, 'viewports': viewports,
+            },
+            <String, Object?>{'k': 'a', 'href': '/privacy', 'name': 'Privacy policy', 'r': <num>[16, 755, 140, 30], 's': false},
+          ]),
+        ]),
+      );
+      final String heroLink = RegExp(r'<a [^>]*id="(dva\d+)"[^>]*href="/pricing"').firstMatch(out)!.group(1)!;
+      final String heroRun = RegExp(r'<span id="(dvr\d+)"[^>]*>See pricing').firstMatch(out)!.group(1)!;
+      expect(
+        RegExp('<a [^>]*id="$heroLink"[^>]*class="[^"]*dvf'
+            '|<a [^>]*class="[^"]*dvf"[^>]*id="$heroLink"').hasMatch(out),
+        isTrue,
+        reason: out,
+      );
+      expect(RegExp('#$heroLink\\{[^}]*left:-99999px').hasMatch(out), isTrue, reason: out);
+      expect(RegExp('<span id="$heroRun"[^>]*class="[^"]*dvu').hasMatch(out), isTrue, reason: out);
+      expect(_visibleText(out), contains('See pricing'), reason: 'still findable');
+    });
+
+    // The same link is below the shortened page on a phone and on screen at a
+    // desktop width: hiding it at every width would cost the desktop its first
+    // paint.
+    test('a link below one captured viewport is still painted where the app drew it', () {
+      const String doc = '<a href="/pricing" title="See pricing" aria-label="See pricing">See pricing</a>\n';
+      const List<num> phoneView = <num>[0, 0, 390, 600];
+      const List<num> desktopView = <num>[0, 0, 1366, 900];
+      final List<Object?> phoneViewports = <Object?>[
+        <String, Object?>{'id': 0, 'offset': 0, 'r': phoneView},
+      ];
+      Map<String, Object?> at(String text, List<num> rect, List<num> view, List<Object?> chain) =>
+          <String, Object?>{
+            ..._text(text, rect, z: 5),
+            'viewport': view,
+            'viewports': chain,
+          };
+      final String out = dvSsrFirstLayout(
+        doc,
+        _capture(<Map<String, Object?>>[
+          _width(390, <Map<String, Object?>>[
+            at('See pricing', <num>[40, 650, 100, 20], phoneView, phoneViewports),
+          ], controls: <Map<String, Object?>>[
+            <String, Object?>{
+              'k': 'a', 'href': '/pricing', 'name': 'See pricing',
+              'r': <num>[20, 640, 140, 40], 'viewport': phoneView, 'viewports': phoneViewports,
+            },
+          ]),
+          _width(1366, <Map<String, Object?>>[
+            at('See pricing', <num>[271, 754, 180, 20], desktopView, <Object?>[]),
+          ], controls: <Map<String, Object?>>[
+            <String, Object?>{'k': 'a', 'href': '/pricing', 'name': 'See pricing', 'r': <num>[271, 754, 180, 40]},
+          ]),
+        ]),
+      );
+      final String link = RegExp(r'<a [^>]*id="(dva\d+)"[^>]*href="/pricing"').firstMatch(out)!.group(1)!;
+      final List<String> boxes = <String>[
+        for (final RegExpMatch match in RegExp('#$link\\{([^}]*)\\}').allMatches(out))
+          match.group(1)!,
+      ];
+      expect(boxes.any((String css) => css.contains('left:-99999px')), isTrue, reason: out);
+      expect(
+        boxes.any((String css) => css.contains('left:') && !css.contains('left:-99999px')),
+        isTrue,
+        reason: 'the desktop width still paints the link: $out',
+      );
+      expect(out, contains('#$link:focus'), reason: 'the phone Tab stop reveals itself');
+    });
+
     // sigmadev.digital's tools, SSR-first: each field drew its box and stood
     // empty until Flutter took over, though the app starts it with a link.
     test('a field shows the text the app starts it with, in its style', () {
