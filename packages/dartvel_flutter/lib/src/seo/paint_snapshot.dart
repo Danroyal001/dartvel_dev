@@ -32,7 +32,9 @@
 /// Every item carries `s`: true when it sits in the page's scroller and moves
 /// with the page, false when it is pinned (an app bar, a bottom bar); `op`
 /// when it is drawn translucent; and `cl` `[left, top, right, bottom]` when
-/// a clip cuts part of it off.
+/// a clip cuts part of it off. Page-scrolling items also carry `viewports`,
+/// their ordered ancestor viewport IDs, rectangles and scroll offsets. IDs
+/// distinguish viewports within this snapshot, not between captures.
 library;
 
 import 'dart:math' as math;
@@ -77,6 +79,9 @@ class _State {
     this.clipRadius,
     this.clipRect,
     this.axis,
+    this.viewport,
+    this.viewports = const <Map<String, Object?>>[],
+    this.offset = 0,
   });
 
   final Rect clip;
@@ -88,6 +93,9 @@ class _State {
 
   /// The axis of the Scrollable whose viewport comes next.
   final Axis? axis;
+  final Rect? viewport;
+  final List<Map<String, Object?>> viewports;
+  final double offset;
 
   _State copyWith({
     Rect? clip,
@@ -97,6 +105,9 @@ class _State {
     List<double>? clipRadius,
     Rect? clipRect,
     Axis? axis,
+    Rect? viewport,
+    List<Map<String, Object?>>? viewports,
+    double? offset,
   }) =>
       _State(
         clip: clip ?? this.clip,
@@ -106,6 +117,9 @@ class _State {
         clipRadius: clipRadius ?? this.clipRadius,
         clipRect: clipRect ?? this.clipRect,
         axis: axis ?? this.axis,
+        viewport: viewport ?? this.viewport,
+        viewports: viewports ?? this.viewports,
+        offset: offset ?? this.offset,
       );
 }
 
@@ -122,6 +136,7 @@ class _Snapshot {
   final Size size;
   late double _scale;
   final List<Map<String, Object?>> items = <Map<String, Object?>>[];
+  int _nextViewport = 0;
 
   /// [box]'s rectangle in logical pixels of the view.
   Rect? _rectOf(RenderBox box) {
@@ -136,7 +151,15 @@ class _Snapshot {
     _State next = state;
     final Widget widget = element.widget;
     if (widget is Image) next = next.copyWith(image: widget.image);
-    if (widget is Scrollable) next = next.copyWith(axis: axisDirectionToAxis(widget.axisDirection));
+    if (widget is Scrollable) {
+      final ScrollableState? scrollable = element is StatefulElement && element.state is ScrollableState
+          ? element.state as ScrollableState
+          : null;
+      next = next.copyWith(
+        axis: axisDirectionToAxis(widget.axisDirection),
+        offset: scrollable?.position.pixels ?? 0,
+      );
+    }
     // A text field's border and fill: Material draws them with a painter of
     // its own, so they are worked out from the decoration as it does.
     if (widget is InputDecorator && next.opacity > 0.004) _inputBorder(element, widget, next);
@@ -223,6 +246,16 @@ class _Snapshot {
               // rest of the document, so only its sides clip.
               next = next.copyWith(
                 scrolls: true,
+                viewport: next.viewport?.intersect(rect) ?? rect,
+                viewports: <Map<String, Object?>>[
+                  ...next.viewports,
+                  <String, Object?>{
+                    'id': _nextViewport++,
+                    'offset': _round(next.offset),
+                    'r': <double>[_round(rect.left), _round(rect.top),
+                      _round(rect.width), _round(rect.height)],
+                  },
+                ],
                 clip: Rect.fromLTRB(math.max(next.clip.left, rect.left),
                     next.clip.top, math.min(next.clip.right, rect.right), next.clip.bottom),
               );
@@ -257,6 +290,10 @@ class _Snapshot {
       'r': <double>[_round(rect.left), _round(rect.top), _round(rect.width), _round(rect.height)],
       'z': items.length,
       's': state.scrolls,
+      if (state.viewport case final Rect viewport)
+        'viewport': <double>[_round(viewport.left), _round(viewport.top),
+          _round(viewport.width), _round(viewport.height)],
+      if (state.viewports.isNotEmpty) 'viewports': state.viewports,
     };
     if (state.opacity < 0.999) item['op'] = _round(state.opacity, 1000);
     if (visible != rect && (visible.width < rect.width - 0.5 || visible.height < rect.height - 0.5)) {

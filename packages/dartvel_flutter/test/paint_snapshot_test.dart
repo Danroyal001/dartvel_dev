@@ -248,6 +248,80 @@ void main() {
     expect(_text(snapshot, 'Block 15')['s'], isTrue);
   });
 
+  testWidgets('scrolling content carries its visible page viewport',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Column(children: <Widget>[
+        const SizedBox(height: 50, child: Text('Header')),
+        Expanded(child: SingleChildScrollView(child: Column(children: <Widget>[
+          for (int index = 0; index < 12; index++)
+            SizedBox(height: 100, child: Text('Content $index')),
+        ]))),
+        const SizedBox(height: 150, child: Text('Consent')),
+      ]),
+    ));
+    final Map<String, Object?> snapshot = dvPaintSnapshot();
+    expect(_text(snapshot, 'Content 10')['viewport'], <double>[0, 50, 400, 600]);
+    expect(_text(snapshot, 'Consent')['viewport'], isNull);
+  });
+
+  testWidgets('sibling page scrollers keep their own viewport',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Row(children: <Widget>[
+        for (final String side in <String>['Left', 'Right'])
+          Expanded(child: SingleChildScrollView(child: Column(children: <Widget>[
+            for (int index = 0; index < 12; index++)
+              SizedBox(height: 100, child: Text('$side $index')),
+          ]))),
+      ]),
+    ));
+    final Map<String, Object?> snapshot = dvPaintSnapshot();
+    expect(_text(snapshot, 'Left 10')['viewport'], <double>[0, 0, 200, 800]);
+    expect(_text(snapshot, 'Right 10')['viewport'], <double>[200, 0, 200, 800]);
+    final List<Object?> left = _text(snapshot, 'Left 10')['viewports']! as List<Object?>;
+    final List<Object?> right = _text(snapshot, 'Right 10')['viewports']! as List<Object?>;
+    expect((left.single! as Map<String, Object?>)['id'],
+        isNot(equals((right.single! as Map<String, Object?>)['id'])),
+        reason: 'separate scrollers must not share an identity');
+  });
+
+  testWidgets('nested page scrollers intersect their viewports',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: SingleChildScrollView(
+        child: SizedBox(
+          height: 800,
+          child: Column(children: <Widget>[
+            const SizedBox(height: 50),
+            Expanded(child: SingleChildScrollView(child: Column(children: <Widget>[
+              for (int index = 0; index < 12; index++)
+                SizedBox(height: 100, child: Text('Nested $index')),
+            ]))),
+            const SizedBox(height: 150),
+          ]),
+        ),
+      ),
+    ));
+    expect(_text(dvPaintSnapshot(), 'Nested 10')['viewport'],
+        <double>[0, 50, 400, 600]);
+    expect((_text(dvPaintSnapshot(), 'Nested 10')['viewports']! as List<Object?>), hasLength(2),
+        reason: 'independent nested scrollers must retain both ancestors');
+  });
+
+  testWidgets('viewport records its current scroll offset',
+      (WidgetTester tester) async {
+    final ScrollController controller = ScrollController(initialScrollOffset: 120);
+    await tester.pumpWidget(MaterialApp(
+      home: SingleChildScrollView(controller: controller, child: Column(children: <Widget>[
+        for (int index = 0; index < 12; index++)
+          SizedBox(height: 100, child: Text('Scrolled $index')),
+      ])),
+    ));
+    final List<Object?> viewports = _text(dvPaintSnapshot(), 'Scrolled 5')['viewports']! as List<Object?>;
+    expect((viewports.single! as Map<String, Object?>)['offset'], 120);
+  });
+
   testWidgets('a page scroll view inside the page shell\'s own scroller is the page too',
       (WidgetTester tester) async {
     // The shell (DVPageViewport) is a scroller the size of the screen that does
