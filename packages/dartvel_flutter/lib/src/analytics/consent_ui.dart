@@ -210,37 +210,35 @@ class _DVConsentBannerState extends State<DVConsentBanner> {
   @override
   Widget build(BuildContext context) {
     final DVAnalyticsRuntime? runtime = _runtime;
-    if (runtime == null) return widget.child;
-    final DVConsent? consent = runtime.loadedConsent;
-    final bool show = consent != null &&
+    final DVConsent? consent = runtime?.loadedConsent;
+    final bool show = runtime != null && consent != null &&
         consent.needsPrompt &&
         consent.policy.askable.isNotEmpty &&
         DVConsentBanner._closed[runtime] != true;
-    // Sized to the space the page is given, so the banner sits at the bottom
-    // of it. Sized to the page's own content instead, a short page made a
-    // short stack and the banner was drawn -- and clipped -- at its bottom
-    // edge: present in the tree, invisible, and impossible to answer. Loose
-    // where the space is unbounded, as inside a scroll view, which cannot be
-    // filled.
+    // Reserve the banner’s height in the same layout as the page. The
+    // scrollable page remains reachable instead of sitting under the prompt.
     return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) => Stack(
-        fit: constraints.hasBoundedWidth && constraints.hasBoundedHeight
-            ? StackFit.expand
-            : StackFit.loose,
-        children: <Widget>[
-          widget.child,
-          if (show)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: KeyedSubtree(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final Widget? banner = show
+            ? KeyedSubtree(
                 key: const ValueKey<String>('dv-consent-banner'),
-                child: _banner(context, runtime, consent),
-              ),
-            ),
-        ],
-      ),
+                child: _banner(context, runtime!, consent!),
+              )
+            : null;
+        if (!constraints.hasBoundedHeight) {
+          return Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+            widget.child,
+            if (banner != null) banner,
+          ]);
+        }
+        return Column(children: <Widget>[
+          Expanded(child: widget.child),
+          if (banner != null) ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.6),
+            child: SingleChildScrollView(child: banner),
+          ),
+        ]);
+      },
     );
   }
 

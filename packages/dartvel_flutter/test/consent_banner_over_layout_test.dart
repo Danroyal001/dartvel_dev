@@ -47,6 +47,17 @@ class SiteLayout extends StatelessWidget {
       );
 }
 
+class StateProbe extends StatefulWidget {
+  const StateProbe({super.key});
+  @override
+  State<StateProbe> createState() => StateProbeState();
+}
+
+class StateProbeState extends State<StateProbe> {
+  @override
+  Widget build(BuildContext context) => const Text('State probe');
+}
+
 void main() {
   setUp(() {
     DVAnalyticsRuntime.resetForTest();
@@ -81,6 +92,16 @@ void main() {
     expect(rect.top, greaterThan(0));
     expect(find.text('Accept all').hitTestable(), findsOneWidget,
         reason: 'it can be tapped where it is');
+  });
+
+  testWidgets('the page viewport ends above the consent banner',
+      (WidgetTester tester) async {
+    await pumpPage(tester);
+    final Rect page = tester.getRect(find.byType(SiteLayout));
+    final Rect banner = tester.getRect(
+        find.byKey(const ValueKey<String>('dv-consent-banner')));
+    expect(page.bottom, lessThanOrEqualTo(banner.top),
+        reason: 'page controls must not sit beneath the consent banner');
   });
 
   testWidgets('it stays there when the page scrolls', (WidgetTester tester) async {
@@ -120,6 +141,20 @@ void main() {
     await settle(tester);
     expect(find.byKey(const ValueKey<String>('dv-consent-banner')), findsNothing);
     expect(find.text('Page'), findsOneWidget);
+  });
+
+  testWidgets('answering consent preserves the page state',
+      (WidgetTester tester) async {
+    DVAnalyticsRuntime.start(
+        settings: settings(), database: MemoryDVDatabaseAdapter.new);
+    await tester.pumpWidget(const MaterialApp(
+      home: DVConsentBanner(child: StateProbe()),
+    ));
+    await settle(tester);
+    final State<StateProbe> before = tester.state(find.byType(StateProbe));
+    await tester.tap(find.text('Reject all'));
+    await settle(tester);
+    expect(tester.state(find.byType(StateProbe)), same(before));
   });
 
   testWidgets('an application with no analytics gets no banner and the same '
