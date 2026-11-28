@@ -1,3 +1,7 @@
+## 3.47.22 — 2026-11-28
+
+- Version aligned with dartvel_flutter 3.47.22.
+
 ## 3.47.21 — 2026-11-28
 
 - Version aligned with dartvel_flutter 3.47.21.

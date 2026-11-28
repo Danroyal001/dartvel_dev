@@ -1,3 +1,7 @@
+## 3.47.22 — 2026-11-28
+
+- Version aligned with the 3.47.22 release (no changes in dartvel_core).
+
 ## 3.47.21 — 2026-11-28
 
 - `DVPageRequest.query` and `dvMatchRoute(query:)`: page data reads the query string; the page-data cache key includes it.
