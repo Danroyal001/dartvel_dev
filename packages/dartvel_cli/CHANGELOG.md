@@ -1,3 +1,8 @@
+## 3.47.22 — 2026-11-28
+
+- Generated test factories create nested-model fields with that model's own factory; a model whose first field is a list, map or model and that has no `id` is refused with a reason.
+- Android home app: the Recents service settings open scrolled to the service and highlighted.
+
 ## 3.47.21 — 2026-11-28
 
 - Generated data models: enum fields encode as their name and decode with `values.byName` (also in lists, maps and stored rows); lists of models encode as maps; `List` fields use `core.List` inside the class; defaulted and nullable fields are optional in the constructor; the test factory defaults lists and maps of enums or models to empty. The web-server passes the query string to page data.

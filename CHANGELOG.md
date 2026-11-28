@@ -1,3 +1,9 @@
+## 3.47.22 — 2026-11-28
+
+- **A nested data model gets its own test factory.** A field holding another model (`Author author`) now defaults to `AuthorFactory().create()` in the generated test factory, so `ArticleFactory().create()` works without passing it.
+- **A model with no usable key is refused with a reason.** When a model has no `id` and its first field is a list, map or another model, generation stops and says which field to add, instead of keying records on that field.
+- **Android home app: Recents settings open at the service.** The home screen's double tap opens Accessibility settings scrolled to and highlighting the Recents service, instead of the top of the list.
+
 ## 3.47.21 — 2026-11-28
 
 - **Data models take enum, list and nested-model fields over the wire.** An enum field leaves `toJson` as its name and comes back through `values.byName` (it used to go out as the enum object, so `jsonEncode` threw and a backend function answering with the model was a 500), inside lists and maps too and in rows read from storage; a list of models leaves as maps. A `List` field compiles in the generated class (a bare `List` there was the class's static `List` widget; the class now writes `core.List`).
