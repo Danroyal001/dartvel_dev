@@ -8,7 +8,7 @@
 ///
 /// A test asserts this admits the version each package declares, so the two
 /// cannot drift again without the suite saying so.
-const String dartvelPackageVersion = '3.47.22';
+const String dartvelPackageVersion = '3.47.23';
 
 /// The same, for dartvel_shelf, which is versioned on its own.
 ///
@@ -17,7 +17,7 @@ const String dartvelPackageVersion = '3.47.22';
 /// because it was a literal, nothing bumped it and nothing checked it: the
 /// scaffold asked for a shelf from three releases back while the other three
 /// constraints tracked correctly.
-const String dartvelShelfVersion = '3.47.22';
+const String dartvelShelfVersion = '3.47.23';
 
 class ProjectTemplates {
   static String pubspecTemplate({

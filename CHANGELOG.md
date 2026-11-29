@@ -1,3 +1,7 @@
+## 3.47.23 — 2026-11-29
+
+- **Crash reporting works on locked-down servers.** A server keeps crash records in `DARTVEL_CRASH_DIR` when set, else in `crashes` inside `DARTVEL_DATA_DIR`, else in `.dartvel/crashes` beside the binary. A systemd service that may write only to its data directory used to start with crash reporting off ("crash reporting could not be installed").
+
 ## 3.47.22 — 2026-11-28
 
 - **A nested data model gets its own test factory.** A field holding another model (`Author author`) now defaults to `AuthorFactory().create()` in the generated test factory, so `ArticleFactory().create()` works without passing it.

@@ -1,3 +1,7 @@
+## 3.47.23 — 2026-11-29
+
+- `dvServerCrashDirectoryFor`: `DARTVEL_CRASH_DIR`, else `DARTVEL_DATA_DIR/crashes`, else `.dartvel/crashes` beside the application.
+
 ## 3.47.22 — 2026-11-28
 
 - Version aligned with the 3.47.22 release (no changes in dartvel_core).
