@@ -1,3 +1,7 @@
+## 3.47.23 — 2026-11-29
+
+- Generated servers keep crash records in `DARTVEL_DATA_DIR/crashes` when no `DARTVEL_CRASH_DIR` is set.
+
 ## 3.47.22 — 2026-11-28
 
 - Generated test factories create nested-model fields with that model's own factory; a model whose first field is a list, map or model and that has no `id` is refused with a reason.
