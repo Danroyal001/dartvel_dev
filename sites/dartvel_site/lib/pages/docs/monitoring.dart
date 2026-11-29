@@ -130,6 +130,11 @@ Widget _docsMonitoringPage(BuildContext context) => const DocsArticle(
               'With sink: dartvel under dartvel.crashes, your own backend '
                   'receives reports. Server processes record a 500, a failing '
                   'schedule and a dead-lettered job.',
+              'A server keeps its records in DARTVEL_CRASH_DIR when you set '
+                  'it, else in a crashes folder inside DARTVEL_DATA_DIR, else '
+                  'in .dartvel/crashes beside the binary. A locked-down '
+                  'service that may write only to its data directory records '
+                  'crashes with nothing extra to set.',
               'On Android a Java or Kotlin crash is recorded too, by a handler '
                   'installed before the Flutter engine starts. It writes into '
                   'the store Dart sends from on the next launch, then lets '

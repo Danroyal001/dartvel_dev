@@ -207,6 +207,42 @@ void main() {
       );
     });
 
+    test('inside the data directory when the deployment sets one', () {
+      // A hardened service (systemd ProtectSystem=strict) can write only to
+      // its data and cache directories; `.dartvel/crashes` beside the binary
+      // was read-only, so crash reporting was silently off (sigmadev, 29 Nov).
+      expect(
+        dvServerCrashDirectoryFor(
+          appId: 'shop',
+          environment: const <String, String>{'DARTVEL_DATA_DIR': '/srv/shop/data'},
+          currentDirectory: '/srv/shop',
+          tempDirectory: '/tmp',
+        ),
+        '/srv/shop/data/crashes',
+      );
+      expect(
+        dvServerCrashDirectoryFor(
+          appId: 'shop',
+          environment: const <String, String>{
+            'DARTVEL_DATA_DIR': '/srv/shop/data/',
+            'DARTVEL_CRASH_DIR': '/var/crashes',
+          },
+          currentDirectory: '/srv/shop',
+          tempDirectory: '/tmp',
+        ),
+        '/var/crashes',
+      );
+      expect(
+        dvServerCrashDirectoryFor(
+          appId: 'shop',
+          environment: const <String, String>{'DARTVEL_DATA_DIR': '/srv/shop/data/'},
+          currentDirectory: '/srv/shop',
+          tempDirectory: '/tmp',
+        ),
+        '/srv/shop/data/crashes',
+      );
+    });
+
     test('beside the application, and never at the root', () {
       expect(
         dvServerCrashDirectoryFor(

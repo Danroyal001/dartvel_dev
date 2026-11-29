@@ -16,11 +16,13 @@ import 'crash_store.dart';
 
 /// Where a server process keeps crash records for [appId].
 ///
-/// `DARTVEL_CRASH_DIR` when the deployment mounts one; otherwise beside the
-/// application, in `.dartvel/crashes` under [currentDirectory], which survives
-/// the restart a crash causes. A process whose working directory is the root
-/// -- a container started with no WORKDIR -- keeps them under
-/// [tempDirectory] rather than writing to `/`.
+/// `DARTVEL_CRASH_DIR` when the deployment mounts one; otherwise `crashes`
+/// inside `DARTVEL_DATA_DIR` when the deployment sets that, because a hardened
+/// service may write only there; otherwise beside the application, in
+/// `.dartvel/crashes` under [currentDirectory], which survives the restart a
+/// crash causes. A process whose working directory is the root -- a container
+/// started with no WORKDIR -- keeps them under [tempDirectory] rather than
+/// writing to `/`.
 String dvServerCrashDirectoryFor({
   required String appId,
   required Map<String, String> environment,
@@ -29,6 +31,11 @@ String dvServerCrashDirectoryFor({
 }) {
   final String declared = (environment['DARTVEL_CRASH_DIR'] ?? '').trim();
   if (declared.isNotEmpty) return declared;
+  String data = (environment['DARTVEL_DATA_DIR'] ?? '').trim();
+  while (data.length > 1 && (data.endsWith('/') || data.endsWith(r'\'))) {
+    data = data.substring(0, data.length - 1);
+  }
+  if (data.isNotEmpty) return '$data/crashes';
   String cwd = currentDirectory.trim();
   while (cwd.length > 1 && (cwd.endsWith('/') || cwd.endsWith(r'\'))) {
     cwd = cwd.substring(0, cwd.length - 1);

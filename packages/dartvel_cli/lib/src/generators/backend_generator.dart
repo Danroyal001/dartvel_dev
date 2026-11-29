@@ -2467,7 +2467,7 @@ bool _dartvelServerCrashesInstalled = false;
 
 /// Installs crash reporting in this server process, as [role].
 ///
-/// Records go in DARTVEL_CRASH_DIR, else `.dartvel/crashes` beside the
+/// Records go in DARTVEL_CRASH_DIR, else `crashes` in DARTVEL_DATA_DIR, else `.dartvel/crashes` beside the
 /// application, and the server's install id is kept beside them. A request
 /// that answers 500, a schedule that throws and a job dead-lettered after its
 /// last attempt are each recorded as unhandled. A process that cannot install
