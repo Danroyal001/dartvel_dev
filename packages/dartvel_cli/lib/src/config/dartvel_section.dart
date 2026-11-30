@@ -45,10 +45,50 @@ class DVDartvelSection {
 DVDartvelSection dvDartvelSection(String root) {
   final DVDartvelSection read = _readDartvelSection(root);
   return DVDartvelSection(
-    dvWithPlatforms(read.values),
+    dvWithSeoDefaults(dvWithPlatforms(read.values)),
     problems: read.problems,
     fromDartConfig: read.fromDartConfig,
   );
+}
+
+/// `dartvel.seo` with what a site always has, taken from the rest of the
+/// project rather than asked for again.
+///
+/// Without `seo.siteUrl` a build wrote no sitemap, no canonical link and no
+/// og:url, and without `seo.image` a shared link unfurled as bare text (Dor
+/// Xtra, 1 Dec 2026). The project had already said both: its production
+/// address in `prodBackendHost`, and an icon every web build writes to
+/// `icons/Icon-512.png`. A declared value always wins; nothing is invented
+/// from a local or plain-http address, which is not where readers find a site.
+Map<Object?, Object?> dvWithSeoDefaults(Map<Object?, Object?> dartvel) {
+  final Object? declared = dartvel['seo'];
+  final Map<Object?, Object?> seo = <Object?, Object?>{
+    if (declared is Map) ...declared.cast<Object?, Object?>(),
+  };
+  final Object? siteUrl = seo['siteUrl'];
+  if (siteUrl is! String || siteUrl.trim().isEmpty) {
+    final String? production = _publicAddress(dartvel['prodBackendHost']);
+    if (production != null) seo['siteUrl'] = production;
+  }
+  final Object? image = seo['image'];
+  if ((image is! String || image.trim().isEmpty) && seo['defaultImage'] == null) {
+    seo['image'] = 'icons/Icon-512.png';
+  }
+  return <Object?, Object?>{...dartvel, 'seo': seo};
+}
+
+/// [value] as a site address when it is a public https one, without a
+/// trailing slash; otherwise null.
+String? _publicAddress(Object? value) {
+  if (value is! String) return null;
+  final Uri? uri = Uri.tryParse(value.trim());
+  if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
+  final String host = uri.host.toLowerCase();
+  if (host == 'localhost' || host.endsWith('.localhost') || host == '127.0.0.1' || host == '::1' || host.endsWith('.local')) {
+    return null;
+  }
+  final String text = uri.toString();
+  return text.endsWith('/') ? text.substring(0, text.length - 1) : text;
 }
 
 DVDartvelSection _readDartvelSection(String root) {
