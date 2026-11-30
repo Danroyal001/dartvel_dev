@@ -1,3 +1,7 @@
+## Unreleased
+
+- A link's preview card carries its tooltip: resting on the words of a `DVNavLink` whose words have `.tooltip('...')` now opens the card (it showed only the tooltip, which kept the card from ever building), and the card's address line names the link, `/services (Nails, lashes, massage)`, from the tooltip or `semanticLabel`. The bubble gives way when the card opens.
+
 ## 3.47.23 — 2026-11-29
 
 - Version aligned with dartvel_core 3.47.23.
