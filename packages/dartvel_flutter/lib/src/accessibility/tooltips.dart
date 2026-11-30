@@ -134,6 +134,31 @@ String? _builtLabel(BuildContext context) {
   return parts.isEmpty ? null : parts.join(' ');
 }
 
+/// The name the first control built under [context] was given with
+/// `.tooltip('...')`, or null when none was.
+///
+/// Only a name the application wrote: words derived from the control's own
+/// text say nothing the reader is not already looking at. A link reads this
+/// for its preview card, which carries the tooltip in place of a bubble.
+String? dvTooltipWithin(BuildContext context) {
+  String? found;
+  void visit(Element element) {
+    if (found != null) return;
+    final Widget widget = element.widget;
+    if (widget is DVTooltipTarget) {
+      final String? label = widget.label?.trim();
+      if (label != null && label.isNotEmpty) {
+        found = label;
+        return;
+      }
+    }
+    element.visitChildren(visit);
+  }
+
+  (context as Element).visitChildren(visit);
+  return found;
+}
+
 /// Puts the tooltip on a control, and tells it the name it ended up with.
 ///
 /// [label] is the explicit name, if the application gave one; otherwise the

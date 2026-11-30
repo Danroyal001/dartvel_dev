@@ -26,6 +26,7 @@ import 'package:go_router/go_router.dart' show GoRouter;
 
 import '../../dartvel_flutter.dart'
     show DV, DVNavigation, DVRouteTarget, DartvelRouteState;
+import '../accessibility/tooltips.dart' show dvDeriveLabel, dvTooltipWithin;
 import '../widgets/browser_menu.dart' show DVBrowserMenu;
 import 'client_hosts.dart' show dvIsOtherOrigin, dvPublicLocation;
 import 'first_frame_gate.dart' show dvFirstFrameShown;
@@ -455,7 +456,15 @@ class _DVNavLinkState extends State<DVNavLink> {
   ///
   /// Never in a frame the reader is waiting on: a press between the timer and
   /// the idle moment cancels it, and a navigation gets the frame to itself.
+  ///
+  /// A tooltip open on the link's words would make it wait forever: a shown
+  /// tooltip keeps a frame callback registered for as long as it is on
+  /// screen, and the scheduler runs no idle task while one is. So resting on
+  /// the words showed the tooltip and never the card. The card carries the
+  /// tooltip's words, so the bubble goes and the card takes its place.
   void _previewWhenIdle() {
+    if (!_wouldPreview) return;
+    Tooltip.dismissAllToolTips();
     _previewPending = true;
     unawaited(
       SchedulerBinding.instance.scheduleTask<void>(() {
@@ -466,21 +475,45 @@ class _DVNavLinkState extends State<DVNavLink> {
     );
   }
 
-  void _showPreview() {
+  /// Whether resting here would open a card at all.
+  bool get _wouldPreview {
     if (!mounted ||
         !widget.enabled ||
         !widget.preview.enabled ||
         _previewEntry != null) {
-      return;
+      return false;
     }
-    final builder = DVRoutePreviews.forPath(widget.to.path);
     // Nothing registered for this route. Quietly nothing, rather than an
     // empty card that looks like a failure.
-    if (builder == null && widget.preview.child == null) return;
+    if (DVRoutePreviews.forPath(widget.to.path) == null &&
+        widget.preview.child == null) {
+      return false;
+    }
     // Not the page already on screen. The preview is that page built live, so
     // it shows nothing new, and a second copy of a page holding GlobalKeys
     // takes their content from the page itself.
-    if (_isCurrentRoute) return;
+    return !_isCurrentRoute;
+  }
+
+  /// What the card's address line says: where the link goes, and its name
+  /// when it has one beyond its words -- "/services (Nails, lashes,
+  /// massage)". The tooltip and the card are one thing, not a choice.
+  String get _previewAddress {
+    final String path = widget.to.path;
+    final String? label = widget.semanticLabel?.trim();
+    final String? name = label != null && label.isNotEmpty
+        ? label
+        : dvTooltipWithin(context);
+    // Repeating the words the reader is resting on adds nothing.
+    if (name == null || name == dvDeriveLabel(widget.child)) return path;
+    return '$path ($name)';
+  }
+
+  void _showPreview() {
+    if (!_wouldPreview) return;
+    final builder = DVRoutePreviews.forPath(widget.to.path);
+    // A long press opens the card directly: its words replace the bubble.
+    Tooltip.dismissAllToolTips();
 
     final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
@@ -494,7 +527,7 @@ class _DVNavLinkState extends State<DVNavLink> {
           box.size.width,
           box.size.height,
         ),
-        path: widget.to.path,
+        path: _previewAddress,
         cardKey: _previewCardKey,
         custom: widget.preview.child != null,
         child: widget.preview.child == null
