@@ -4824,27 +4824,67 @@ void startDartvelKiosk() {
         : generated;
   }
 
+  /// Splits a parameter or argument list at its top-level commas.
+  ///
+  /// A comma inside a string, a list, a map, a set, a call or a type argument
+  /// belongs to it. Strings were not skipped, so a default such as
+  /// `'Hello Dor, I would like to book.'` was cut in two and the second half
+  /// emitted as a parameter of its own (Dor Xtra, 1 Dec 2026). The brace that
+  /// opens a named group is not nesting: it starts a part rather than sitting
+  /// inside one, and the one closing it has nothing left to close.
   static List<String> _splitTopLevel(String value) {
     final parts = <String>[];
     final current = StringBuffer();
-    int angleDepth = 0;
-    int parenDepth = 0;
-    for (int index = 0; index < value.length; index++) {
+    int depth = 0;
+    int index = 0;
+    while (index < value.length) {
       final char = value[index];
-      if (char == '<') angleDepth++;
-      if (char == '>') angleDepth--;
-      if (char == '(') parenDepth++;
-      if (char == ')') parenDepth--;
-      if (char == ',' && angleDepth == 0 && parenDepth == 0) {
+      if (char == "'" || char == '"') {
+        final int end = _stringLiteralEnd(value, index);
+        current.write(value.substring(index, end));
+        index = end;
+        continue;
+      }
+      if (char == '{' && depth == 0 && current.toString().trim().isEmpty) {
+        current.write(char);
+        index++;
+        continue;
+      }
+      if ('<([{'.contains(char)) depth++;
+      if (')]}'.contains(char) && depth > 0) depth--;
+      // `>` closes a type argument, never the arrow of `=>`.
+      if (char == '>' && depth > 0 && (index == 0 || value[index - 1] != '=')) depth--;
+      if (char == ',' && depth == 0) {
         parts.add(current.toString().trim());
         current.clear();
       } else {
         current.write(char);
       }
+      index++;
     }
     final tail = current.toString().trim();
     if (tail.isNotEmpty) parts.add(tail);
     return parts;
+  }
+
+  /// The index just past the string literal opening at [start]: single or
+  /// triple quoted, raw (`r'...'`, whose `r` is already behind [start]) or
+  /// not, with escapes skipped in the non-raw kind.
+  static int _stringLiteralEnd(String value, int start) {
+    final String quote = value[start];
+    final bool raw = start > 0 && value[start - 1] == 'r';
+    final bool triple = value.startsWith(quote * 3, start);
+    final String close = triple ? quote * 3 : quote;
+    int index = start + close.length;
+    while (index < value.length) {
+      if (!raw && value[index] == '\\') {
+        index += 2;
+        continue;
+      }
+      if (value.startsWith(close, index)) return index + close.length;
+      index++;
+    }
+    return value.length;
   }
 
   static String _parameterName(String parameter) {
