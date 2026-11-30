@@ -260,4 +260,30 @@ void main() {
       expect(uris.add(uri), isTrue, reason: 'duplicate import of $uri');
     }
   });
+
+  test('a comma inside a default string is part of the string', () async {
+    // Dor Xtra, 1 Dec 2026: `{String message = 'Hello Dor, I would like to
+    // book an appointment.'}` was cut at the comma, and the half after it
+    // became a parameter of its own. The generated default read "Hello Dor,
+    // final I would like..." and went out in every WhatsApp booking link.
+    final String widgets = await widgetsFor('$_imports'
+        '@DVFunctionalWidget()\n'
+        "Widget _bookButton(BuildContext context, {String message = 'Hello Dor, I would like to book.', String label = \"Book, now\"}) => DVText(message);\n");
+
+    expect(
+      widgets,
+      contains("{final String message = 'Hello Dor, I would like to book.', "
+          'final String label = "Book, now", super.key}'),
+    );
+    expect(widgets, isNot(contains('final I would')));
+  });
+
+  test('a comma inside a default list or map is part of it', () async {
+    final String widgets = await widgetsFor('$_imports'
+        '@DVFunctionalWidget()\n'
+        "Widget _tags(String title, {List<String> tags = const ['a', 'b'], Map<String, int> counts = const {'x': 1, 'y': 2}}) => DVText(title);\n");
+
+    expect(widgets, contains("final List<String> tags = const ['a', 'b']"));
+    expect(widgets, contains("final Map<String, int> counts = const {'x': 1, 'y': 2}"));
+  });
 }
