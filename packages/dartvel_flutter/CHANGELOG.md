@@ -1,3 +1,7 @@
+## Unreleased
+
+- Images have their own right-click menu: Open image in a new tab, Save image (the browser's download on the web), Copy image address, and More for the browser's menu. Every `DVBox.image` with an address gets it; `DVImageSaver.install` saves elsewhere.
+
 ## 3.47.24 — 2026-12-01
 
 - A link's preview card carries its tooltip: resting on the words of a `DVNavLink` whose words have `.tooltip('...')` now opens the card (it showed only the tooltip, which kept the card from ever building), and the card's address line names the link, `/services (Nails, lashes, massage)`, from the tooltip or `semanticLabel`. The bubble gives way when the card opens.
