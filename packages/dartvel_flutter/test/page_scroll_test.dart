@@ -20,6 +20,13 @@ class _Layout extends DartvelLayout {
   Widget build(BuildContext context) => SingleChildScrollView(child: child);
 }
 
+/// A site's layout as an app writes it, saying nothing about the button.
+class _PlainLayout extends DartvelLayout {
+  const _PlainLayout({required super.child});
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(child: child);
+}
+
 Widget app(Widget page, {ThemeData? theme}) => MaterialApp(theme: theme, home: Scaffold(body: page));
 
 void main() {
@@ -56,6 +63,17 @@ void main() {
     await tester.pumpWidget(app(const _Layout(pageScrollToTop: true, child: SizedBox(height: 5000))));
     await tester.pump();
     expect(find.byTooltip('To the bottom'), findsOneWidget);
+  });
+
+  testWidgets('a layout has it unless it says no: every long page of a site gets it', (WidgetTester tester) async {
+    // Owner, 1 Dec 2026: dartvel.dev had the button and dorxtra.com did not,
+    // because only one of their layouts asked. A site should not have to.
+    await tester.pumpWidget(app(const _PlainLayout(child: SizedBox(height: 5000))));
+    await tester.pump();
+    expect(find.byTooltip('To the bottom'), findsOneWidget);
+    await tester.pumpWidget(app(const _Layout(pageScrollToTop: false, child: SizedBox(height: 5000))));
+    await tester.pump();
+    expect(find.byTooltip('To the bottom'), findsNothing, reason: 'a layout can still turn it off');
   });
 
   testWidgets('a screen reader hears one button with one name', (WidgetTester tester) async {

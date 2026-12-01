@@ -11888,11 +11888,15 @@ void dvResetDeferredPages() {
 
 abstract class DartvelLayout extends StatelessWidget {
   final Widget child;
-  const DartvelLayout({super.key, required this.child, this.pageScrollToTop = false});
+  const DartvelLayout({super.key, required this.child, this.pageScrollToTop = true});
 
   /// A round "To the bottom / Back to top" button at the bottom right of a
   /// long page, for the scroll view this layout builds. The same as
   /// `@DVFunctionalWidget(pageScrollToTop: true)`.
+  ///
+  /// On unless the layout says `pageScrollToTop: false`: dartvel.dev had the
+  /// button and dorxtra.com did not, because only one layout asked (owner,
+  /// 1 Dec 2026). A short page still gets none.
   final bool pageScrollToTop;
 
   /// What stays at the top of every page in this layout while the page
