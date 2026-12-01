@@ -490,7 +490,7 @@ class BuildCommand extends Command<void> {
           help: 'Reuse a step whose inputs are byte-for-byte unchanged '
               '(the Flutter web build, each route\'s semantics capture, the '
               'web-server backend compile). '
-              'Kept in .dartvel/cache; --no-cache builds everything afresh.')
+              'Kept in ~/.dartvel/cache/builds/<app>, shared by every checkout of the app (DARTVEL_BUILD_CACHE moves it); --no-cache builds everything afresh.')
       ..addOption('build-number', help: 'Build number')
       ..addOption('build-name', help: 'Build name/version')
       ..addFlag('obfuscate',
@@ -4634,6 +4634,8 @@ class BuildCommand extends Command<void> {
   /// cannot tell a heading from a sentence and produces no links at all.
   DVBuildCache get _buildCache => DVBuildCache(
     _projectRoot,
+    // Shared by every checkout of the app (dvSharedBuildCacheRoot).
+    root: dvSharedBuildCacheRoot(_projectRoot),
     enabled: argResults?['cache'] as bool? ?? true,
   );
 

@@ -47,7 +47,7 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
       children: <Widget>[
         DocsText('Web and web-server builds reuse raw Flutter web output, '
             'route captures and the web-server backend compile when their '
-            'inputs are unchanged, all kept in .dartvel/cache. The brotli '
+            'inputs are unchanged, all kept in ~/.dartvel/cache/builds/<app>, shared by every checkout of the app (DARTVEL_BUILD_CACHE moves it). The brotli '
             'encodings of the web files are kept by content in '
             '~/.dartvel/cache, shared by every project on the machine. '
             'Native builds still run.'),
