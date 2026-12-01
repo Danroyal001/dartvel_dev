@@ -13,7 +13,8 @@ import 'dart:isolate';
 
 import 'semantic_html.dart';
 import 'semantics_capture.dart' show dvSemanticsPathFor;
-import 'package:dartvel_core/dartvel.dart' show DVLayoutFont;
+import 'package:dartvel_core/dartvel.dart' show DVHosts, DVLayoutFont;
+import 'package:yaml/yaml.dart' show loadYaml;
 
 import 'ssr_first_capture.dart' show dvApplySsrFirstLayout;
 
@@ -27,7 +28,8 @@ String? dvRouteSemanticHtml(
 }) {
   final File file = File(dvSemanticsPathFor(root, route));
   if (!file.existsSync()) return null;
-  final String html = dvSemanticHtml(DVSemanticNode.listFromJson(file.readAsStringSync()));
+  final String html = dvSemanticHtml(DVSemanticNode.listFromJson(file.readAsStringSync()),
+      ownHost: dvOwnHostCheck(root));
   if (html.trim().isEmpty) return null;
   if (!ssrFirst) return html;
   return dvApplySsrFirstLayout(root, route, html, fonts);
@@ -56,4 +58,37 @@ Future<Map<String, String?>> dvRouteSemanticHtmlInParallel(
   ]);
   final Map<String, String?> all = <String, String?>{for (final Map<String, String?> part in done) ...part};
   return <String, String?>{for (final String route in routes) route: all[route]};
+}
+
+/// Whether a host is the application's own: its `seo.siteUrl` or one of
+/// `dartvel.hosts` in [root]'s pubspec.yaml. A link to one stays in this tab
+/// on the server-rendered page, as the running app keeps it
+/// (dvLinkLeavesTheSite in dartvel_flutter). Read once per root.
+bool Function(String host) dvOwnHostCheck(String root) => _ownHostChecks.putIfAbsent(root, () {
+      Object? dartvel;
+      try {
+        final File pubspec = File('$root/pubspec.yaml');
+        final Object? document = pubspec.existsSync() ? loadYaml(pubspec.readAsStringSync()) : null;
+        dartvel = document is Map ? _plainYaml(document['dartvel']) : null;
+      } on Object {
+        dartvel = null;
+      }
+      final Map<String, Object?> config = dartvel is Map<String, Object?> ? dartvel : const <String, Object?>{};
+      final Object? seo = config['seo'];
+      final String? siteUrl = seo is Map && seo['siteUrl'] is String ? seo['siteUrl']! as String : null;
+      final String? siteHost = siteUrl == null ? null : Uri.tryParse(siteUrl)?.host.toLowerCase();
+      final DVHosts hosts = DVHosts.parse(config['hosts'], defaultSiteUrl: siteUrl).hosts;
+      return (String host) =>
+          (siteHost != null && siteHost.isNotEmpty && host == siteHost) ||
+          (hosts.entries.isNotEmpty && hosts.match(host) != null);
+    });
+
+final Map<String, bool Function(String host)> _ownHostChecks = <String, bool Function(String host)>{};
+
+Object? _plainYaml(Object? value) {
+  if (value is Map) {
+    return <String, Object?>{for (final MapEntry<Object?, Object?> entry in value.entries) '${entry.key}': _plainYaml(entry.value)};
+  }
+  if (value is List) return <Object?>[for (final Object? item in value) _plainYaml(item)];
+  return value;
 }

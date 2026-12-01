@@ -5551,7 +5551,8 @@ class BuildCommand extends Command<void> {
       for (final String route in routes) {
         final File tree = File(dvSemanticsPathFor(root, route));
         if (!tree.existsSync()) continue;
-        final String html = dvSemanticHtml(DVSemanticNode.listFromJson(tree.readAsStringSync()));
+        final String html = dvSemanticHtml(DVSemanticNode.listFromJson(tree.readAsStringSync()),
+            ownHost: dvOwnHostCheck(root));
         if (html.trim().isNotEmpty) captured[route] = html;
       }
       final String shell = shellFile.readAsStringSync();
