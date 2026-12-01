@@ -154,6 +154,10 @@ Widget _docsRoutingPage(BuildContext context) => const DocsArticle(
                   'link opens when followed normally; the default keeps routes '
                   'and hosts of dartvel.hosts in the same tab. Enter and screen '
                   'readers follow the same choice.',
+              'The server-rendered page opens the same way before the app takes '
+                  'over: a link to another site carries target="_blank" '
+                  'rel="noopener", and links to your own pages, your seo.siteUrl '
+                  'and your dartvel.hosts stay in the tab.',
             ]),
             DocsSubheading('Show your own preview'),
             DocsCode('routing-navlink-custom'),

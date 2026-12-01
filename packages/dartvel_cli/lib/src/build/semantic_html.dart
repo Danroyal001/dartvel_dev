@@ -121,11 +121,25 @@ const HtmlEscape _attribute = HtmlEscape(HtmlEscapeMode.attribute);
 /// Every element earns its tag from the role Flutter gave the widget, so a
 /// heading is a heading because the application said so and not because a
 /// string looked short.
-String dvSemanticHtml(List<DVSemanticNode> nodes) {
+///
+/// [ownHost] says whether a host is this application's own (its
+/// `seo.siteUrl` and `dartvel.hosts`, see [dvOwnHostCheck]): a link to one
+/// stays in this tab, as in the running app, where a link to anywhere else
+/// opens beside the page.
+String dvSemanticHtml(List<DVSemanticNode> nodes, {bool Function(String host)? ownHost}) {
   final buffer = StringBuffer();
-  _write(buffer, nodes, 0, _Fields());
+  final bool Function(String host)? before = _ownHost;
+  _ownHost = ownHost;
+  try {
+    _write(buffer, nodes, 0, _Fields());
+  } finally {
+    _ownHost = before;
+  }
   return buffer.toString().trimRight();
 }
+
+/// The [dvSemanticHtml] call's [ownHost], for the writers below it.
+bool Function(String host)? _ownHost;
 
 /// Numbers the fields of one document, so each label points at its own input.
 class _Fields {
@@ -160,7 +174,7 @@ void _write(StringBuffer out, List<DVSemanticNode> nodes, int depth,
       // title and aria-label are the control's name twice over: the tooltip a
       // pointer sees and the name a screen reader reads, the same words the
       // running app shows on hover (see tooltips.dart in dartvel_flutter).
-      out.writeln('<a href="${_attribute.convert(node.href!)}"'
+      out.writeln('<a href="${_attribute.convert(node.href!)}"${_newTab(node.href!)}'
           '${_nameAttributes(name)}>${_text.convert(name)}</a>');
       continue;
     }
@@ -367,6 +381,19 @@ void _writeField(StringBuffer out, String type, String label, int number,
         autocomplete: autocomplete));
 
 /// ` title="..." aria-label="..."` for [name].
+/// ` target="_blank" rel="noopener"` for a link that leaves the site, as the
+/// running app opens it (link_interception.dart in dartvel_flutter: leaving
+/// the site belongs in its own tab). A page of this site is a relative path
+/// and stays in this tab; mailto: and tel: are not navigations. `noopener`
+/// so the other site gets no handle on this page.
+String _newTab(String href) {
+  final Uri? destination = Uri.tryParse(href.trim());
+  if (destination == null || (destination.scheme != 'https' && destination.scheme != 'http')) return '';
+  final bool Function(String host)? own = _ownHost;
+  if (own != null && own(destination.host.toLowerCase())) return '';
+  return ' target="_blank" rel="noopener"';
+}
+
 String _nameAttributes(String name) {
   final String escaped = _attribute.convert(name);
   return ' title="$escaped" aria-label="$escaped"';
@@ -412,7 +439,7 @@ String _sentence(DVSemanticNode node) {
     pieces.add((
       words,
       href != null && href.isNotEmpty
-          ? '<a href="${_attribute.convert(href)}"${_nameAttributes(words)}>'
+          ? '<a href="${_attribute.convert(href)}"${_newTab(href)}${_nameAttributes(words)}>'
                 '${_text.convert(words)}</a>'
           : _text.convert(words),
     ));
