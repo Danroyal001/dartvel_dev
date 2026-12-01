@@ -1,4 +1,4 @@
-## Unreleased
+## 3.47.25 — 2026-12-02
 
 - Images have their own right-click menu: Open image in a new tab, Save image (the browser's download on the web), Copy image address, and More for the browser's menu. Every `DVBox.image` with an address gets it; `DVImageSaver.install` saves elsewhere.
 
