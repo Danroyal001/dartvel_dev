@@ -1,3 +1,10 @@
+## 3.47.24 — 2026-12-01
+
+- **Sitemap, canonical address and link preview without configuring them.** `dartvel.seo.siteUrl` now defaults to a public https `prodBackendHost` and `seo.image` to the app icon (`icons/Icon-512.png`). A site that set neither used to ship no sitemap.xml, no readable /sitemap page, no og:url, and unfurled on WhatsApp as bare text.
+- **A link's preview carries its tooltip.** Resting on the words of a `DVNavLink` whose words have a tooltip now opens the preview card (the tooltip kept it from ever building), and the card's address line names the link, e.g. `/services (Nails, lashes, massage)`.
+- **Commas inside a widget's default text stay in the text.** `@DVFunctionalWidget` split parameters at every comma, so a default like `'Hello, I would like to book.'` was generated as `'Hello, final I would like to book.'`.
+- **The "To the bottom / Back to top" button is on for every layout's long pages.** A layout turns it off with `pageScrollToTop: false`.
+
 ## 3.47.23 — 2026-11-29
 
 - **Crash reporting works on locked-down servers.** A server keeps crash records in `DARTVEL_CRASH_DIR` when set, else in `crashes` inside `DARTVEL_DATA_DIR`, else in `.dartvel/crashes` beside the binary. A systemd service that may write only to its data directory used to start with crash reporting off ("crash reporting could not be installed").

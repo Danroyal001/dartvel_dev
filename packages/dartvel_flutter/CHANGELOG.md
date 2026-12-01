@@ -1,6 +1,7 @@
-## Unreleased
+## 3.47.24 — 2026-12-01
 
 - A link's preview card carries its tooltip: resting on the words of a `DVNavLink` whose words have `.tooltip('...')` now opens the card (it showed only the tooltip, which kept the card from ever building), and the card's address line names the link, `/services (Nails, lashes, massage)`, from the tooltip or `semanticLabel`. The bubble gives way when the card opens.
+- The "To the bottom / Back to top" button is on by default for `DartvelLayout`; turn it off with `pageScrollToTop: false`.
 
 ## 3.47.23 — 2026-11-29
 
