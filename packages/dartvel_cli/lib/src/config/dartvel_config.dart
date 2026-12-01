@@ -8,6 +8,7 @@ import 'package:yaml/yaml.dart';
 import '../build/runtime_packages.dart' show dvReadRuntimeSection;
 import '../utils/helpers.dart';
 import '../generators/primary_constructors.dart';
+import 'dartvel_section.dart' show dvWithSeoDefaults;
 
 class DartvelConfig {
   final String packageName;
@@ -91,7 +92,10 @@ class DartvelConfig {
       raw = YamlMap.wrap(<String, Object?>{});
     } else {
       dartConfigReference = null;
-      raw = dartvel is YamlMap ? dartvel : YamlMap.wrap(<String, Object?>{});
+      // The same seo defaults every other reader sees (dvWithSeoDefaults):
+      // without them the route generator left out the readable /sitemap page
+      // on a site whose sitemap.xml was there (Dor Xtra, 1 Dec 2026).
+      raw = YamlMap.wrap(dvWithSeoDefaults(dartvel is YamlMap ? dartvel : <Object?, Object?>{}));
     }
 
     final backendPort = asInt(raw['backendPort'], 3000);

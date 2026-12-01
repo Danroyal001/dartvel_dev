@@ -667,6 +667,9 @@ class const ShopConfig() extends DartvelConfig {
       expect(section.fromDartConfig, 'dartvel_config.dart');
       expect(section.values, <String, Object?>{
         'fileAssociations': <Object?>[order.toPubspec(), pdf.toPubspec()],
+        // Derived, as it is for the YAML spelling (dvWithSeoDefaults): every
+        // project's link preview falls back to its app icon.
+        'seo': <String, Object?>{'image': 'icons/Icon-512.png'},
       });
       expect(
         DVProjectFileAssociations.of(section.values).associations,
