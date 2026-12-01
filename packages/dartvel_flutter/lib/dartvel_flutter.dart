@@ -102,6 +102,7 @@ import 'src/routing/capture_hook_stub.dart'
 import 'src/routing/first_frame_gate.dart'
     show dvHoldWebFirstFrame, dvWatchWebFirstFrame;
 import 'src/routing/link_menu.dart' show DVLinkMenuScope, dvLinkMenuItems;
+import 'src/media/image_menu.dart' show DVPressedImageTarget, dvImageMenuItems;
 import 'src/routing/mount.dart' show dvMountedLocation;
 import 'src/routing/nav_link.dart'
     show DVLinkOpener, DVPressedLinkTarget, dvLeaveForOwningHost;
@@ -929,6 +930,7 @@ export 'src/routing/config_routes.dart';
 export 'src/routing/host_routers.dart';
 export 'src/routing/mount.dart';
 export 'src/routing/nav_link.dart';
+export 'src/media/image_menu.dart' show DVImageSaver, DVPressedImageTarget;
 export 'src/routing/page_errors.dart';
 export 'src/routing/page_lifecycle.dart';
 export 'src/routing/page_mfa.dart';
@@ -12257,10 +12259,14 @@ class _DVPageShellState extends State<DVPageShell> implements DVFindPage {
     // A right-click on a link is about the link: where it goes, and opening
     // it beside this page. The page's own items stay under them.
     final String? link = DVPressedLinkTarget.at(anchor);
+    // And on an image, about the image: open it, save it, copy its address.
+    final String? image = DVPressedImageTarget.at(anchor);
     return ExcludeFocus(
       child: AdaptiveTextSelectionToolbar.buttonItems(
         anchors: anchors,
         buttonItems: <ContextMenuButtonItem>[
+          if (image != null)
+            ...dvImageMenuItems(image, close: selection.hideToolbar),
           if (link != null)
             ...dvLinkMenuItems(link, close: selection.hideToolbar),
           for (final ContextMenuButtonItem item

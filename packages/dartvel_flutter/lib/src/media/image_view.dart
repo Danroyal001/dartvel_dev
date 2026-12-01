@@ -7,6 +7,7 @@ import 'file_image_unsupported.dart'
     if (dart.library.io) 'file_image_io.dart';
 import 'image_layout_stub.dart'
     if (dart.library.js_interop) 'image_layout_web.dart';
+import 'image_menu.dart' show dvImageMenuTarget;
 import 'stored_image.dart';
 
 /// The variants `dartvel build web` wrote, handed over as
@@ -69,7 +70,7 @@ class DVImageRender extends StatelessWidget {
     // throws inside intrinsic sizing, and an application that configured
     // nothing must render exactly as it did.
     if (!built.isActive || served == null) {
-      return _render(source, _providerFor(source));
+      return _withMenu(context, source, _render(source, _providerFor(source)));
     }
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
@@ -79,10 +80,14 @@ class DVImageRender extends StatelessWidget {
                 : source.width?.toDouble() ?? 0);
         dvRecordImageLayout(served, slot);
         final double ratio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
-        return _render(
+        return _withMenu(
+          context,
           source,
-          dvImageVariantProvider(source, slot * ratio, built) ??
-              _providerFor(source),
+          _render(
+            source,
+            dvImageVariantProvider(source, slot * ratio, built) ??
+                _providerFor(source),
+          ),
         );
       },
     );
@@ -107,6 +112,13 @@ class DVImageRender extends StatelessWidget {
       return ExcludeSemantics(child: rendered);
     }
     return Semantics(image: true, label: alt, child: rendered);
+  }
+
+  /// The image's own right-click menu (image_menu.dart), wherever it has an
+  /// address to open, save or copy. A file or stored image has none.
+  Widget _withMenu(BuildContext context, DVImage source, Widget rendered) {
+    final String? served = dvImageServedPath(source);
+    return served == null ? rendered : dvImageMenuTarget(context, served, rendered);
   }
 
   Widget get _placeholder => placeholder ?? SizedBox(width: width, height: height);
