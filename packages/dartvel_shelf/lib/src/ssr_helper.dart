@@ -281,7 +281,7 @@ Future<Response> _fromManifest(
         .resolve(matched, pageData, settings.pageDataMode);
   }
 
-  final Map<String, Object?>? route = matched == null ? null : (routeMap[matched.pattern] as Map?)?.cast<String, Object?>();
+  Map<String, Object?>? route = matched == null ? null : (routeMap[matched.pattern] as Map?)?.cast<String, Object?>();
 
   // A federated module's route: the parent answers the path and sends the
   // reader on, and the module serves its own HTML from there. Listed in the
@@ -319,6 +319,20 @@ Future<Response> _fromManifest(
     final String? bareTitle = RegExp(r'<title>(.*?)</title>', dotAll: true).firstMatch(shell)?.group(1)?.trim();
     return _html(dvMinifyHtml(dvRenderRoute(shell: shell, path: pagePath, title: bareTitle ?? pagePath, siteUrl: pageSiteUrl, siteName: pageSite.name ?? bareTitle)), status: 401);
   }
+  // A path nothing serves is a 404, and its body is the app's own not-found
+  // page (the /404 route the build prerendered), so it arrives as the page
+  // the app then takes over in place, like every other page. The bare shell
+  // here showed the splash and "Loading..." first (owner, 1 Dec 2026). A
+  // Studio page is a route the manifest does not list, so the published
+  // ones are asked first; a manifest listing no routes says nothing about
+  // what is missing. A 200 here was a soft 404 a crawler indexed as a page.
+  final bool missing = matched == null &&
+      routeMap.isNotEmpty &&
+      !(await publishedRoutes?.call() ?? const <String>{}).contains(path);
+  if (missing && data == null) {
+    final Object? notFound = routeMap['/404'];
+    if (notFound is Map) route = notFound.cast<String, Object?>();
+  }
   final String? shellTitle = RegExp(r'<title>(.*?)</title>', dotAll: true).firstMatch(shell)?.group(1)?.trim();
   final String title = route?['title'] is String ? route!['title']! as String : (shellTitle ?? pagePath);
   final List<String> text = <String>[for (final Object? line in (route?['text'] as List?) ?? const <Object?>[]) '$line'];
@@ -348,14 +362,6 @@ Future<Response> _fromManifest(
           // The route's manifest entry: its hreflang alternates, robots and
           // schema type, which the data does not carry.
           route: routePage is Map ? DVRoutePage.fromJson(routePage.cast<String, Object?>()).at(pagePath, siteUrl: hosted?.siteUrl) : null);
-  // A path nothing serves is a 404, with the shell still the body so the app
-  // draws its not-found page. A 200 here was a soft 404 a crawler indexed as
-  // a page. A Studio page is a route the manifest does not list, so the
-  // published ones are asked first; a manifest listing no routes says
-  // nothing about what is missing.
-  final bool missing = matched == null &&
-      routeMap.isNotEmpty &&
-      !(await publishedRoutes?.call() ?? const <String>{}).contains(path);
   // On a mounted host a link to a route outside the mount is that route's
   // URL on the host that owns it; left a path, it names a page this host
   // does not have.

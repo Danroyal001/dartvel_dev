@@ -43,6 +43,7 @@ void main() {
       br('web/dartvel_routes.json', Uint8List.fromList(utf8.encode(jsonEncode(<String, Object?>{
         'routes': <String, Object?>{
           '/docs': <String, Object?>{'title': 'The docs', 'text': <String>['Read me']},
+          '/404': <String, Object?>{'title': 'Page not found', 'text': <String>['Nothing is at this address']},
         },
       })))),
     ]);
@@ -126,6 +127,19 @@ void main() {
     expect(page, contains('flutter_bootstrap.js'));
     final (HttpClientResponse missing, _) = await get('/nothing-here', <String, String>{});
     expect(missing.statusCode, 404);
+  });
+
+  test('a path nothing serves gets the not-found page itself, still a 404', () async {
+    // Owner, 1 Dec 2026: sigmadev.digital/book showed the splash and
+    // "Loading..." before the not-found page. Every other page arrives as
+    // the page; this one arrived as the empty shell, though the build had
+    // prerendered /404 like any route.
+    final (HttpClientResponse missing, Uint8List bytes) = await get('/nothing-here', <String, String>{});
+    expect(missing.statusCode, 404);
+    final String page = utf8.decode(bytes);
+    expect(page, contains('Page not found'));
+    expect(page, contains('Nothing is at this address'));
+    expect(page, contains('flutter_bootstrap.js'), reason: 'the app still takes over in place');
   });
 
   test('nothing of the site was written to disk', () {

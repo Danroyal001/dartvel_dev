@@ -305,6 +305,9 @@ Widget _docsRoutingPage(BuildContext context) => const DocsArticle(
                   'redirect to.',
               'On a static host, `dartvel build web` also writes 404/index.html '
                   'for paths the app never loads.',
+              'A web-server build answers a path nothing serves with status 404 '
+                  'and the /404 page itself, server-rendered like any page, so '
+                  'it reads at once and the app takes over in place.',
               'See Static web hosting for the Apache rules.',
             ]),
           ],
