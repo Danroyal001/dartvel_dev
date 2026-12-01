@@ -31,8 +31,37 @@ import 'package:yaml/yaml.dart';
 /// from an older capture are never reused.
 const int dvSemanticsCaptureVersion = 6; // 2: walks into landmark wrappers (header, nav, main). 3: first-frame pictures are lossless. 4: no first-frame pictures. 5: SSR-first layout read at its own width and scheme. 6: each entry keeps the code files its tab fetched (capture_deps.dart).
 
-/// Where the cache lives inside a project.
+/// Where the cache lives inside a project, when it is not shared.
 const String dvBuildCacheDirectory = '.dartvel/cache';
+
+/// The cache every checkout of the app at [projectRoot] shares:
+/// `~/.dartvel/cache/builds/<package name>` (beside the stages every project shares), or
+/// `<DARTVEL_BUILD_CACHE>/<package name>`.
+///
+/// A release builds each app from a fresh worktree, so a cache inside the
+/// checkout was always empty: the web compile and every page capture again,
+/// for code another checkout of the same app had built an hour before (owner,
+/// 1 Dec 2026). Entries are keyed by what went into them, so sharing them
+/// between checkouts of one app is safe; the package name keeps apps apart.
+String dvSharedBuildCacheRoot(String projectRoot, {Map<String, String>? environment}) {
+  final Map<String, String> env = environment ?? Platform.environment;
+  String name = p.basename(p.normalize(p.absolute(projectRoot)));
+  final File pubspec = File(p.join(projectRoot, 'pubspec.yaml'));
+  if (pubspec.existsSync()) {
+    try {
+      final Object? doc = loadYaml(pubspec.readAsStringSync());
+      final Object? declared = doc is Map ? doc['name'] : null;
+      if (declared is String && declared.trim().isNotEmpty) name = declared.trim();
+    } on Object {
+      // An unreadable pubspec keeps the folder's name.
+    }
+  }
+  final String? chosen = env['DARTVEL_BUILD_CACHE'];
+  final String base = chosen != null && chosen.trim().isNotEmpty
+      ? chosen.trim()
+      : p.join(env['HOME'] ?? env['USERPROFILE'] ?? p.join(projectRoot, '..'), '.dartvel', 'cache', 'builds');
+  return p.join(base, name);
+}
 
 /// A content hash that can be fed paths, files, directories and text in a
 /// fixed order, so the same inputs always give the same key.
@@ -281,12 +310,17 @@ String dvDirectoryHash(Directory directory) {
 class DVBuildCache {
   DVBuildCache(
     this.projectRoot, {
+    String? root,
     this.enabled = true,
     this.keepPerStage = 3,
     this.maxBytes = 2 * 1024 * 1024 * 1024,
-  });
+  }) : cacheRoot = root ?? p.join(projectRoot, dvBuildCacheDirectory);
 
   final String projectRoot;
+
+  /// The folder the entries are kept in: [dvSharedBuildCacheRoot] for a
+  /// build, or the checkout's own `.dartvel/cache` when none is given.
+  final String cacheRoot;
 
   /// False with `--no-cache`: nothing is read, and nothing is written.
   final bool enabled;
@@ -298,7 +332,7 @@ class DVBuildCache {
   final int maxBytes;
 
   Directory _entry(String stage, String key) =>
-      Directory(p.join(projectRoot, dvBuildCacheDirectory, stage, key));
+      Directory(p.join(cacheRoot, stage, key));
 
   /// Puts the files of entry [key] of [stage] into [target], replacing what
   /// is there, and returns true; false (and [target] untouched) when there is
@@ -367,7 +401,7 @@ class DVBuildCache {
   /// stage being one group of entries (every route's capture of one web
   /// build), then trims the whole cache to [maxBytes].
   void pruneGroups(String prefix, {int keep = 3}) {
-    final Directory all = Directory(p.join(projectRoot, dvBuildCacheDirectory));
+    final Directory all = Directory(cacheRoot);
     if (!all.existsSync()) return;
     final List<Directory> groups =
         <Directory>[
@@ -432,7 +466,7 @@ class DVBuildCache {
   /// cache to [maxBytes], oldest first.
   void prune(String stage) {
     final Directory stageDirectory = Directory(
-      p.join(projectRoot, dvBuildCacheDirectory, stage),
+      p.join(cacheRoot, stage),
     );
     if (stage.isNotEmpty && stageDirectory.existsSync()) {
       final List<Directory> entries = _entriesNewestFirst(stageDirectory);
@@ -440,7 +474,7 @@ class DVBuildCache {
         old.deleteSync(recursive: true);
       }
     }
-    final Directory all = Directory(p.join(projectRoot, dvBuildCacheDirectory));
+    final Directory all = Directory(cacheRoot);
     if (!all.existsSync()) return;
     final List<Directory> everything = <Directory>[
       for (final FileSystemEntity stageEntity in all.listSync())
