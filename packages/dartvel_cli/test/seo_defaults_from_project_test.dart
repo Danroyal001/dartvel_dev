@@ -7,6 +7,7 @@
 // link as bare text. Everything needed was already in the pubspec.
 import 'dart:io';
 
+import 'package:dartvel_cli/src/config/dartvel_config.dart';
 import 'package:dartvel_cli/src/config/dartvel_section.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -21,6 +22,15 @@ Map<Object?, Object?> sectionFor(String dartvel) {
 Map<Object?, Object?> seoOf(Map<Object?, Object?> section) => (section['seo'] as Map).cast<Object?, Object?>();
 
 void main() {
+  test('the configuration the route generator loads carries the same defaults', () async {
+    final Directory root = Directory.systemTemp.createTempSync('dv_seo_load_');
+    addTearDown(() => root.deleteSync(recursive: true));
+    File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync('name: app\ndartvel:\n  prodBackendHost: https://dorxtra.com\n');
+    final DartvelConfig config = await DartvelConfig.load(root);
+    expect((config.raw['seo'] as Map)['siteUrl'], 'https://dorxtra.com');
+    expect((config.raw['seo'] as Map)['image'], 'icons/Icon-512.png');
+  });
+
   test('the site address defaults to the production address', () {
     final section = sectionFor('  prodBackendHost: https://dorxtra.com\n  seo:\n    siteName: Dor Xtra\n');
     expect(seoOf(section)['siteUrl'], 'https://dorxtra.com');
@@ -53,3 +63,8 @@ void main() {
         reason: 'defaultImage is read where it is written; no second default beside it');
   });
 }
+
+// The route generator reads the project through DartvelConfig.load, not
+// dvDartvelSection, and so never saw the defaults: dorxtra.com had a
+// sitemap.xml but no readable /sitemap page (owner, 1 Dec 2026: "this issue
+// shouldn't exist").
