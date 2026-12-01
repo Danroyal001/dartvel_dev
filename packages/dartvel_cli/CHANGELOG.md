@@ -1,3 +1,8 @@
+## 3.47.24 — 2026-12-01
+
+- `seo.siteUrl` defaults to a public https `prodBackendHost` and `seo.image` to the app icon, so the sitemap, the readable /sitemap page, og:url and og:image are written without configuration.
+- `@DVFunctionalWidget` parameters split at top-level commas only: commas inside a default string, list or map stay in it.
+
 ## 3.47.23 — 2026-11-29
 
 - Generated servers keep crash records in `DARTVEL_DATA_DIR/crashes` when no `DARTVEL_CRASH_DIR` is set.
