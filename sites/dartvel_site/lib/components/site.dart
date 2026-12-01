@@ -255,7 +255,7 @@ Widget _siteFooter(BuildContext context) {
           DartvelMark(size: 16, color: palette.faint),
           const DVText('FSL-1.1-MIT licensed. Built with Dartvel.')
               .modifier(const DVModifier().fontSize(13).color(palette.faint)),
-        ], spacing: 8),
+        ], spacing: 8, crossAlign: .center),
         // Who makes it, on every page, linking to Dartvel's page on the
         // maker's own site (which links back here).
         DVBox.wrapLine(<Widget>[
@@ -265,7 +265,10 @@ Widget _siteFooter(BuildContext context) {
             'SigmaDev Digital',
             'https://sigmadev.digital/tools/dartvel/',
           ),
-        ], spacing: 6),
+                // Centred on one line: the link is 14 points with a link's padding
+        // and the words before it 13 points with none, so top-aligned they
+        // sat at two heights (owner, 1 Dec 2026: "the text is misaligned").
+        ], spacing: 6, crossAlign: .center),
       ], spacing: 12),
       const DVModifier().maxWidth(kColumn).centered(),
     ),
