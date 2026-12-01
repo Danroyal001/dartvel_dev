@@ -1,3 +1,8 @@
+## 3.47.25 — 2026-12-02
+
+- The build cache is shared by every checkout of an app (`~/.dartvel/cache/builds/<app>`, or `DARTVEL_BUILD_CACHE`).
+- Server-rendered links to other sites carry `target="_blank" rel="noopener"`; links to the app's own pages, `seo.siteUrl` and `dartvel.hosts` stay in the tab.
+
 ## 3.47.24 — 2026-12-01
 
 - `seo.siteUrl` defaults to a public https `prodBackendHost` and `seo.image` to the app icon, so the sitemap, the readable /sitemap page, og:url and og:image are written without configuration.

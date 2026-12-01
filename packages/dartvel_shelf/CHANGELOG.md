@@ -1,3 +1,7 @@
+## 3.47.25 — 2026-12-02
+
+- A path nothing serves gets the server-rendered /404 page with its 404 status, not the bare shell.
+
 ## 3.47.24 — 2026-12-01
 
 - Version aligned with dartvel_core 3.47.24.
