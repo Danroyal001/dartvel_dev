@@ -96,23 +96,50 @@ const String dvLayoutControlsScript = r'''() => {
   return JSON.stringify(out);
 }''';
 
+/// How long an app that says when it is idle must have been ready -- idle,
+/// at its size, in the scheme it was told -- before its picture is taken.
+const Duration dvSnapshotQuiet = Duration(milliseconds: 100);
+
 /// What the app has painted now, or null when it has no capture hook.
 const String _snapshotScript = '''() => {
   const hook = globalThis.__dartvelCapture;
   return hook && typeof hook.snapshot === "function" ? hook.snapshot() : null;
 }''';
 
-/// Whether the app's hook says when it is idle.
-const String _saysIdleScript = '''() => {
+/// One read of an app whose hook says when it is idle, done in the page:
+/// waits until the app has been ready -- nothing left to draw, told
+/// `scheme` -- at every look for `quietMs` on end (or `budgetMs` has passed),
+/// then takes its picture and, when `withControls`, the boxes of its controls
+/// in the same moment. Returns `[picture, controls]`, or false when the hook
+/// does not say when it is idle (the caller reads it the older way).
+///
+/// In the page rather than polled from Dart: a poll from Dart is a round trip
+/// per look, at a tenth of a second apart, so a picture was taken up to two
+/// tenths after the app was ready, and its controls a round trip after that,
+/// when the app may have moved on (an idle backfill building rows, an image
+/// arriving). Eighteen pictures a route, on a site of hundreds of routes.
+/// The quiet time is the same; only the time lost after it is gone.
+const String _settledReadScript = '''async (scheme, quietMs, budgetMs, withControls) => {
   const hook = globalThis.__dartvelCapture;
-  return !!hook && typeof hook.idle === "function" && typeof hook.brightness === "function";
+  if (!hook || typeof hook.idle !== "function" || typeof hook.brightness !== "function") return false;
+  const end = Date.now() + budgetMs;
+  let since = -1;
+  while (Date.now() < end) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    if (hook.idle() && hook.brightness() === scheme) {
+      const now = Date.now();
+      if (since < 0) since = now;
+      if (now - since >= quietMs) break;
+    } else {
+      since = -1;
+    }
+  }
+  const picture = typeof hook.snapshot === "function" ? hook.snapshot() : null;
+  return [picture, withControls && picture != null ? ($dvLayoutControlsScript)() : null];
 }''';
 
-/// Whether the app has nothing left to draw and has been told [scheme].
-const String _readyScript = '''(scheme) => {
-  const hook = globalThis.__dartvelCapture;
-  return hook.idle() && hook.brightness() === scheme;
-}''';
+/// A picture, and the boxes of the controls read with it when asked for.
+typedef _Read = ({Map<String, Object?> snapshot, List<Object?>? controls});
 
 Future<void> _scheme(Page page, String scheme) =>
     // puppeteer's MediaFeature spells the colour-scheme feature wrongly, so
@@ -133,7 +160,12 @@ Future<void> _scheme(Page page, String scheme) =>
 /// once is the old scheme's colours, and holds still long enough to look
 /// settled. sigmadev.digital's pricing page was laid out in dark colours for the
 /// light scheme at 1024 that way.
-Future<Map<String, Object?>?> _settledSnapshot(Page page, Duration settle, String scheme, int width, {int? height}) async {
+///
+/// With [withControls], the boxes of the links, buttons and fields
+/// ([dvLayoutControlsScript]) come with it, read in the same moment when the
+/// app says when it is idle.
+Future<_Read?> _settledSnapshot(Page page, Duration settle, String scheme, int width,
+    {int? height, bool withControls = false}) async {
   final DateTime deadline = DateTime.now().add(settle);
   // An app whose hook says when it is idle and which scheme it has been told
   // is read once, when both are so: a picture is the largest thing the
@@ -143,22 +175,21 @@ Future<Map<String, Object?>?> _settledSnapshot(Page page, Duration settle, Strin
   // Idle is not enough on its own: a resize reaches the app a frame or more
   // after the browser's, and on a loaded machine the app can be idle at its
   // old width meanwhile. A picture at the wrong width is read again.
-  if (await page.evaluate<bool>(_saysIdleScript)) {
-    while (true) {
-      int quiet = 0;
-      while (DateTime.now().isBefore(deadline)) {
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        final bool ready = await page.evaluate<bool>(_readyScript, args: <Object?>[scheme]);
-        quiet = ready ? quiet + 1 : 0;
-        if (quiet >= 2) break;
-      }
-      final String? now = await page.evaluate<String?>(_snapshotScript);
-      if (now == null) return null;
-      final Object? decoded = jsonDecode(now);
-      if (decoded is! Map) return null;
-      if ((_atWidth(decoded, width) && _atHeight(decoded, height)) || !DateTime.now().isBefore(deadline)) {
-        return decoded.cast<String, Object?>();
-      }
+  while (true) {
+    final int budget = deadline.difference(DateTime.now()).inMilliseconds;
+    final Object? read = await page.evaluate<Object?>(_settledReadScript,
+        args: <Object?>[scheme, dvSnapshotQuiet.inMilliseconds, budget < 0 ? 0 : budget, withControls]);
+    if (read is! List) break;
+    final Object? now = read[0];
+    if (now is! String) return null;
+    final Object? decoded = jsonDecode(now);
+    if (decoded is! Map) return null;
+    if ((_atWidth(decoded, width) && _atHeight(decoded, height)) || !DateTime.now().isBefore(deadline)) {
+      final Object? controls = read[1];
+      return (
+        snapshot: decoded.cast<String, Object?>(),
+        controls: controls is String ? jsonDecode(controls) as List<Object?> : null,
+      );
     }
   }
   final List<String> reads = <String>[];
@@ -173,7 +204,14 @@ Future<Map<String, Object?>?> _settledSnapshot(Page page, Duration settle, Strin
     if (arrived) reads.add(now);
     final int count = reads.length;
     final bool still = count >= 3 && reads[count - 1] == reads[count - 2] && reads[count - 2] == reads[count - 3];
-    if (still || DateTime.now().isAfter(deadline)) return decoded.cast<String, Object?>();
+    if (still || DateTime.now().isAfter(deadline)) {
+      return (
+        snapshot: decoded.cast<String, Object?>(),
+        controls: withControls
+            ? jsonDecode(await page.evaluate<String>(dvLayoutControlsScript)) as List<Object?>
+            : null,
+      );
+    }
   }
 }
 
@@ -219,26 +257,25 @@ Future<bool> dvCaptureLayout(
     for (final int width in widths) {
       final int height = dvSsrFirstHeight(width);
       await page.setViewport(DeviceViewport(width: width, height: height));
-      final Map<String, Object?>? light = await _settledSnapshot(page, settle, 'light', width);
+      final _Read? light = await _settledSnapshot(page, settle, 'light', width, withControls: true);
       if (light == null) return false;
-      final List<Object?> controls =
-          jsonDecode(await page.evaluate<String>(dvLayoutControlsScript)) as List<Object?>;
       final Map<String, Object?> entry = <String, Object?>{
         'width': width,
         'height': height,
-        'light': light,
-        'controls': controls,
+        'light': light.snapshot,
+        'controls': light.controls,
       };
       // The same width at a taller screen, light only: the layout does not
       // change with the scheme.
       final int tallHeight = dvSsrFirstTallHeight(height);
       await page.setViewport(DeviceViewport(width: width, height: tallHeight));
-      final Map<String, Object?>? tall = await _settledSnapshot(page, settle, 'light', width, height: tallHeight);
+      final _Read? tall =
+          await _settledSnapshot(page, settle, 'light', width, height: tallHeight, withControls: true);
       if (tall != null) {
         entry['tall'] = <String, Object?>{
           'height': tallHeight,
-          'items': tall['items'],
-          'controls': jsonDecode(await page.evaluate<String>(dvLayoutControlsScript)) as List<Object?>,
+          'items': tall.snapshot['items'],
+          'controls': tall.controls,
         };
       }
       captured.add(entry);
@@ -247,8 +284,8 @@ Future<bool> dvCaptureLayout(
     for (final Map<String, Object?> entry in captured) {
       final int width = entry['width']! as int;
       await page.setViewport(DeviceViewport(width: width, height: entry['height']! as int));
-      final Map<String, Object?>? dark = await _settledSnapshot(page, settle, 'dark', width);
-      if (dark != null) entry['dark'] = dark;
+      final _Read? dark = await _settledSnapshot(page, settle, 'dark', width);
+      if (dark != null) entry['dark'] = dark.snapshot;
     }
   } finally {
     await _scheme(page, 'light');
