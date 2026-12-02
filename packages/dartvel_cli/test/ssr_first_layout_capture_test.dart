@@ -148,6 +148,7 @@ void main() {
 
   group('a slow scheme switch', _laggingSchemeTests);
   group('an app that says when it is idle', _idleTests);
+  group('reading each picture without waiting longer than it must', _promptTests);
 
   group('in a browser', () {
     late Browser browser;
@@ -314,6 +315,96 @@ void _idleTests() {
         expect(((entry[scheme]! as Map<String, Object?>)['width']! as num).toInt(), entry['width'],
             reason: '$scheme at ${entry['width']}');
       }
+    }
+  }, timeout: const Timeout(Duration(minutes: 2)));
+}
+
+/// An app that says when it is idle and records, for each picture, how long
+/// after it became ready (idle, at its size, in the scheme it was told) the
+/// picture was taken. Each picture also moves the link on the semantics host
+/// a moment after it is taken, as a lazy list's idle backfill or a late image
+/// moves what follows it.
+const String _promptApp = '''<!DOCTYPE html><html><body style="margin:0"><flt-semantics-host>
+<a id="link" href="/next" style="position:absolute;left:0;top:10px;width:50px;height:20px">Next</a>
+</flt-semantics-host><script>
+let told = 'light';
+let busyUntil = 0;
+globalThis.__late = [];
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (event) => {
+  busyUntil = Date.now() + 500;
+  setTimeout(() => { told = event.matches ? 'dark' : 'light'; }, 300);
+});
+addEventListener('resize', () => { busyUntil = Date.now() + 300; });
+const link = document.getElementById('link');
+let moves = 0;
+globalThis.__dartvelCapture = {
+  idle: () => Date.now() > busyUntil,
+  brightness: () => told,
+  snapshot: () => {
+    globalThis.__late.push(Date.now() - busyUntil);
+    const r = link.getBoundingClientRect();
+    const box = [r.left, r.top, r.width, r.height];
+    setTimeout(() => { moves++; link.style.top = (10 + 40 * moves) + 'px'; }, 0);
+    return JSON.stringify({
+      width: innerWidth, height: innerHeight, brightness: told,
+      items: [{k: 'b', r: box, z: 0, s: false, bg: told === 'dark' ? '#000000' : '#ffffff'}],
+    });
+  },
+};
+</script></body></html>''';
+
+void _promptTests() {
+  late Browser browser;
+  setUpAll(() async {
+    browser = await puppeteer.launch(executablePath: await dvChromeExecutable(), args: dvChromeLaunchArgs);
+  });
+  tearDownAll(() => browser.close());
+
+  // 18 pictures a route, each read on a 100 ms poll from Dart: half a poll
+  // lost on average after the app was ready, and up to a whole one, on every
+  // picture of every route. The app must still have been ready for the whole
+  // quiet time; the picture is taken as soon as it has been, not a poll later.
+  test('a picture is taken once the app has been ready for the quiet time, not a poll later', () async {
+    final Page page = await browser.newPage();
+    await page.setContent(_promptApp);
+    final Directory root = Directory.systemTemp.createTempSync('dv_prompt');
+    addTearDown(() => root.deleteSync(recursive: true));
+    expect(await dvCaptureLayout(page, <int>[360, 390, 768, 1024, 1366], path: p.join(root.path, 'x.layout.json')),
+        isTrue);
+    final List<int> late = (await page.evaluate<List<Object?>>('() => globalThis.__late')).cast<num>().map((num v) => v.toInt()).toList();
+    await page.close();
+    expect(late, hasLength(15));
+    for (final int waited in late) {
+      expect(waited, greaterThanOrEqualTo(dvSnapshotQuiet.inMilliseconds),
+          reason: 'never before the app has been ready for the quiet time: $late');
+    }
+    // The middle read, not the slowest: on a loaded machine one read in
+    // fifteen can be held up by the machine, not by the capture. Polled from
+    // Dart the middle read was about 200 ms; read in the page, about 120.
+    final List<int> sorted = List<int>.of(late)..sort();
+    expect(sorted[sorted.length ~/ 2], lessThan(dvSnapshotQuiet.inMilliseconds + 60),
+        reason: 'taken soon after the quiet time: $late');
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('the boxes of the links and buttons are read in the same moment as the picture', () async {
+    final Page page = await browser.newPage();
+    await page.setContent(_promptApp);
+    final Directory root = Directory.systemTemp.createTempSync('dv_moment');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final String path = p.join(root.path, 'x.layout.json');
+    expect(await dvCaptureLayout(page, <int>[390, 1024, 1366], path: path), isTrue);
+    await page.close();
+    final Map<String, Object?> written = jsonDecode(File(path).readAsStringSync()) as Map<String, Object?>;
+    for (final Object? width in written['widths']! as List<Object?>) {
+      final Map<String, Object?> entry = width! as Map<String, Object?>;
+      List<Object?> pictured(Map<String, Object?> snapshot) =>
+          ((snapshot['items']! as List<Object?>).first! as Map<String, Object?>)['r']! as List<Object?>;
+      List<Object?> control(Object? controls) =>
+          ((controls! as List<Object?>).single! as Map<String, Object?>)['r']! as List<Object?>;
+      expect(control(entry['controls']), pictured(entry['light']! as Map<String, Object?>),
+          reason: 'controls at ${entry['width']}');
+      final Map<String, Object?> tall = entry['tall']! as Map<String, Object?>;
+      expect(control(tall['controls']), pictured(tall), reason: 'tall controls at ${entry['width']}');
     }
   }, timeout: const Timeout(Duration(minutes: 2)));
 }
