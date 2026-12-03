@@ -50,13 +50,16 @@ import 'src/commands/symbols_command.dart';
 import 'src/commands/test_command.dart';
 import 'src/commands/updates_command.dart';
 import 'src/commands/upgrade_command.dart';
-import 'src/commands/version_command.dart';
+import 'package:dartvel_core/framework.dart' show DVCommandSpec, dvInvokeCommand;
+
+import 'dartvel_client/commands.g.dart';
+import 'src/commands/dv_command_adapter.dart';
 
 Future<void> main(List<String> args) async {
   dvCleanupDeferredExecutables(File(Platform.resolvedExecutable));
   // Handle --version flag
   if (args.contains('--version')) {
-    await VersionCommand().run();
+    await dvInvokeCommand(_generated('version'));
     return;
   }
 
@@ -135,4 +138,9 @@ DartvelCommandRunner dartvelCommandRunner() =>
       ..addCommand(MigrateCodeCommand())
       ..addCommand(UpdateCommand())
       ..addCommand(UpgradeCommand())
-      ..addCommand(VersionCommand());
+      ..addCommand(DVCommandAdapter(_generated('version')));
+
+/// A command the CLI declares with @DVCommand, from the table `dartvel routes`
+/// generated over this package (lib/dartvel_client/commands.g.dart).
+DVCommandSpec _generated(String name) =>
+    dartvelCommands.firstWhere((DVCommandSpec command) => command.name == name);
