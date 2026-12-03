@@ -1,5 +1,6 @@
-import 'package:args/command_runner.dart';
-import 'package:dartvel_core/dartvel.dart';
+// Shown, not whole: the generated command table also carries dart:io,
+// whose Platform dartvel_core's would shadow.
+import 'package:dartvel_core/dartvel.dart' show DVCommand, DVDiagnostic, DVDiagnostics;
 
 import '../utils/logger.dart';
 
@@ -66,20 +67,14 @@ String dvExplain(List<String> arguments) {
   return out.toString().trimRight();
 }
 
-/// Looks up a diagnostic code the runtime emitted.
-class ExplainCommand extends Command<void> {
-  @override
-  final String name = 'explain';
-
-  @override
-  final String description =
-      'Explain a Dartvel diagnostic code, e.g. dartvel explain DV-WINDOW-004.';
-
-  @override
-  final String invocation = 'dartvel explain [DV-WINDOW-004 | DV-WINDOW]';
-
-  @override
-  Future<void> run() async {
-    Logger.log(dvExplain(argResults?.rest ?? const <String>[]));
-  }
-}
+/// `dartvel explain`: looks up a diagnostic code the runtime emitted.
+///
+/// A generation input: `dartvel routes`, run over this package, lowers it into
+/// lib/dartvel_client/commands.g.dart, and the CLI registers the generated
+/// command.
+@DVCommand(
+  description: 'Explain a Dartvel diagnostic code, e.g. dartvel explain DV-WINDOW-004.',
+  invocation: 'dartvel explain [DV-WINDOW-004 | DV-WINDOW]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+void _explain(List<String> code) => Logger.log(dvExplain(code));

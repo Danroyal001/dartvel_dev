@@ -18,6 +18,11 @@ Widget _docsCliPage(BuildContext context) => DocsArticle(
   lead: const <String>[
     'Every dartvel command, with its flags, as `dartvel --help` prints them.',
     'This page is generated from the CLI\'s command table on each change.',
+    'On an interactive terminal, plain `dartvel` opens the Dartvel TUI when '
+        '`dartvel-tui` is installed: the project\'s routes, data models and '
+        'build targets, with doctor, generate, build and dev a keypress away. '
+        'Without a terminal or without it, `dartvel` prints the help as before; '
+        '`dartvel --tui` asks for it and says where to get it.',
     '`dartvel upgrade` installs the latest packaged CLI after SHA-256 verification. '
         'Framework transaction compensations restore the previous binary and PATH '
         'if installation, PATH configuration or stale-copy cleanup fails. '
@@ -48,7 +53,9 @@ Widget _docsCliPage(BuildContext context) => DocsArticle(
             'No crashes or meters commands, and no deploy --plan or deploy '
                 'rollback.',
             'No branch-deployment logs or captured-mail view.',
-            'No application commands declared with an annotation.',
+            '@DVCommand gives a program with no pages its commands through '
+                'DV.run(); an application\'s own commands do not run as '
+                'dartvel <name> inside its runtime yet.',
           ],
         ),
       ],

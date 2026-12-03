@@ -1,0 +1,12 @@
+exit 0
+--- stdout
+Inspect the specification status index.
+
+Usage: dartvel spec <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  status   Summarise docs/spec-status.json: what is built and what is not.
+
+Run "dartvel help" to see global options.
+--- stderr

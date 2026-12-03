@@ -13291,8 +13291,25 @@ models or policies without bootstrapping them by hand, and nothing stops two
 of them drifting apart. A command runs inside the application's own runtime,
 so `DV.Database`, policies and jobs are simply available.
 
-`@DVCommand` is designed and not built: no annotation by that name exists, and
-the CLI does not discover application commands yet.
+`@DVCommand` is partly built. The annotation exists, and `dartvel routes`
+writes `lib/dartvel_client/commands.g.dart` (a `dartvelCommands` table and
+`dartvelRunCommand(args)`) for every project that declares one; a pure-Dart
+project gets its commands and nothing else, plus `lib/dartvel_client/main.g.dart`
+when it has a `lib/main.dart`, so `void main() => DV.run();` (core's `DV`)
+runs the command the arguments name after the `@DVBoot` steps for
+`DVEntry.command(name)`. Parameters are `String`, `int`, `double`, named `bool`
+flags, named `List<String>` options and a trailing positional `List<String>`;
+`@DVCommand.option(help:, allowed:, allowedFrom:, negatable:, hidden:)`
+describes an option, `@DVCommand(name: 'flags list')` is a subcommand,
+`@DVCommand.group(...)` on a library describes its group, and `invocation:`
+states a usage line. A command whose file reaches Flutter through any import
+is refused. The CLI's own `version`, `doctor`, `explain`, `spec status`,
+`flags list` and `flags prune` are declared this way, with output pinned
+against the binary before the move. Plain `dartvel` on an interactive terminal opens `dartvel-tui` when it is
+installed (`dartvel --tui` asks for it), and the TUI app is
+`apps/dartvel_tui`. Not yet built: `dartvel <name>` running an application's
+commands inside its runtime, the CLI's remaining commands, and a published
+`dartvel-tui` binary (`docs/design/cli-in-dartvel.md`).
 
 ## Build and Bundle Tooling
 

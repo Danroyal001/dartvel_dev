@@ -1,0 +1,13 @@
+exit 0
+--- stdout
+List the declared feature flags, and the ones past their expiry.
+
+Usage: dartvel flags <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  list    Every declared flag, with its type, default, owner and expiry.
+  prune   Flags past their expiry, with the code that still reads each one.
+
+Run "dartvel help" to see global options.
+--- stderr

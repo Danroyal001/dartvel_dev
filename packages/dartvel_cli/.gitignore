@@ -1,6 +1,8 @@
-/lib/dartvel_client/
 /.dartvel/
 /.dart_tool/dartvel_backend.g.dart
 /.dart_tool/dartvel_backend_routes.g.dart
 # Generated when a test runs the generator inside this package; never published.
-/lib/dartvel_client/
+# Except the CLI's own command table, which the CLI generates over itself and
+# imports (see tool/bootstrap_commands.dart): it is committed and published.
+/lib/dartvel_client/*
+!/lib/dartvel_client/commands.g.dart

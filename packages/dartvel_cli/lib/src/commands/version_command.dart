@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
@@ -19,45 +19,43 @@ import '../utils/logger.dart';
 /// come apart without the suite saying so.
 const String dartvelCliVersion = '3.47.25';
 
-class VersionCommand extends Command<void> {
-  @override
-  final String name = 'version';
+/// `dartvel version` and `dartvel --version`.
+///
+/// A generation input: `dartvel routes`, run over this package, lowers it into
+/// lib/dartvel_client/commands.g.dart, and the CLI registers the generated
+/// command. The first command of the CLI's own written as a Dartvel command.
+@DVCommand(description: 'Print the current version of Dartvel CLI.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _version() async {
+  const version = dartvelCliVersion;
 
-  @override
-  final String description = 'Print the current version of Dartvel CLI.';
+  Logger.log('Dartvel CLI: $version');
+  Logger.log('Dart SDK:    ${Platform.version.split(' ').first}');
 
-  @override
-  Future<void> run() async {
-    const version = dartvelCliVersion;
-
-    Logger.log('Dartvel CLI: $version');
-    Logger.log('Dart SDK:    ${Platform.version.split(' ').first}');
-
-    // Flutter version
-    try {
-      final res = await Process.run('flutter', ['--version']);
-      if (res.exitCode == 0) {
-        // Output format: Flutter 3.19.0 • channel stable • ...
-        final line = (res.stdout as String).split('\n').first;
-        Logger.log('Flutter:     $line');
-      } else {
-        Logger.log('Flutter:     (not installed)');
-      }
-    } catch (_) {
+  // Flutter version
+  try {
+    final res = await Process.run('flutter', ['--version']);
+    if (res.exitCode == 0) {
+      // Output format: Flutter 3.19.0 • channel stable • ...
+      final line = (res.stdout as String).split('\n').first;
+      Logger.log('Flutter:     $line');
+    } else {
       Logger.log('Flutter:     (not installed)');
     }
+  } catch (_) {
+    Logger.log('Flutter:     (not installed)');
+  }
 
-    // Shorebird version
-    try {
-      final res = await Process.run('shorebird', ['--version']);
-      if (res.exitCode == 0) {
-        Logger.log('Shorebird:   ${(res.stdout as String).trim()}');
-      } else {
-        Logger.log('Shorebird:   (not installed)');
-      }
-    } catch (_) {
+  // Shorebird version
+  try {
+    final res = await Process.run('shorebird', ['--version']);
+    if (res.exitCode == 0) {
+      Logger.log('Shorebird:   ${(res.stdout as String).trim()}');
+    } else {
       Logger.log('Shorebird:   (not installed)');
     }
+  } catch (_) {
+    Logger.log('Shorebird:   (not installed)');
   }
 }
 

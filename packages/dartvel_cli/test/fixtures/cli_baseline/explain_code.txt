@@ -1,0 +1,6 @@
+exit 0
+--- stdout
+[dartvel] DV-WINDOW-004  [warning]
+
+  platform refused (OS window limit, task creation denied)
+--- stderr
