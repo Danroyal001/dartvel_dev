@@ -47,12 +47,20 @@ class const DVCommandParameter({
 ///
 /// [function] is called with `Function.apply`, positional values in order
 /// and named values by symbol, each already converted to its declared type.
+/// A [name] with spaces is a subcommand: `flags list` is `list` in the
+/// `flags` group. [invocation] replaces the usage line `--help` derives.
 class const DVCommandSpec({
   required final String name,
   required final String description,
   required final Function function,
   final List<DVCommandParameter> parameters = const <DVCommandParameter>[],
+  final String? invocation,
 });
+
+/// A group of subcommands, from `@DVCommand.group(...)` on a library: the
+/// line the command list shows for `flags` when its subcommands are
+/// `flags list` and `flags prune`.
+class const DVCommandGroupSpec({required final String name, required final String description});
 
 /// A command line the command cannot run with. Exit status 64 (EX_USAGE).
 class DVCommandUsageError implements Exception {
@@ -81,26 +89,52 @@ Future<int> dvRunCommands(
   List<DVCommandSpec> commands, {
   required String executable,
   String description = '',
+  List<DVCommandGroupSpec> groups = const <DVCommandGroupSpec>[],
   required StringSink out,
   required StringSink err,
   DVBeforeCommand? beforeRun,
 }) async {
-  final String overview = dvCommandsUsage(commands, executable: executable, description: description);
+  final String overview = dvCommandsUsage(commands, groups: groups, executable: executable, description: description);
   if (args.isEmpty || args.first == '--help' || args.first == '-h' || (args.first == 'help' && args.length == 1)) {
     out.write(overview);
     return 0;
   }
   final bool asksForHelp = args.first == 'help';
-  final String wanted = asksForHelp ? args[1] : args.first;
+  final List<String> words = asksForHelp ? args.sublist(1) : args;
+  // The longest name the words start with: `flags list` before `flags`.
   DVCommandSpec? spec;
+  var used = 0;
   for (final DVCommandSpec candidate in commands) {
-    if (candidate.name == wanted) spec = candidate;
+    final List<String> parts = candidate.name.split(' ');
+    if (parts.length <= used || words.length < parts.length) continue;
+    var matches = true;
+    for (var index = 0; index < parts.length; index++) {
+      if (words[index] != parts[index]) matches = false;
+    }
+    if (matches) {
+      spec = candidate;
+      used = parts.length;
+    }
   }
   if (spec == null) {
+    final String wanted = words.first;
+    final bool isGroup = commands.any((DVCommandSpec command) => command.name.startsWith('$wanted '));
+    if (!isGroup) {
+      err
+        ..writeln('Could not find a command named "$wanted".')
+        ..writeln()
+        ..write(overview);
+      return 64;
+    }
+    final String groupUsage = dvCommandGroupUsage(wanted, commands, groups: groups, executable: executable);
+    if (words.length == 1 || words[1] == '--help' || words[1] == '-h') {
+      out.write(groupUsage);
+      return 0;
+    }
     err
-      ..writeln('Could not find a command named "$wanted".')
+      ..writeln('Could not find a subcommand named "${words[1]}" for "$executable $wanted".')
       ..writeln()
-      ..write(overview);
+      ..write(groupUsage);
     return 64;
   }
   if (asksForHelp) {
@@ -110,7 +144,7 @@ Future<int> dvRunCommands(
   final DVCommandSpec found = spec;
   return dvRunCommand(
     found,
-    args.sublist(1),
+    words.sublist(used),
     executable: executable,
     out: out,
     err: err,
@@ -233,12 +267,20 @@ _DVPreparedCall _prepare(
     for (final DVCommandParameter parameter in spec.parameters)
       if (parameter.positional) parameter,
   ];
-  if (positional.length > positionals.length) {
+  final bool takesRest = positionals.isNotEmpty && positionals.last.type == .strings;
+  if (!takesRest && positional.length > positionals.length) {
     throw DVCommandUsageError('Unexpected argument "${positional[positionals.length]}".');
   }
   final List<Object?> positionalValues = <Object?>[];
   for (var index = 0; index < positionals.length; index++) {
     final DVCommandParameter parameter = positionals[index];
+    if (parameter.type == .strings) {
+      // The last positional: every argument left, possibly none.
+      positionalValues.add(<String>[
+        for (final String value in positional.skip(index)) _convert(parameter, value, '<${parameter.name}>') as String,
+      ]);
+      break;
+    }
     if (index >= positional.length) {
       if (parameter.required) throw DVCommandUsageError('Missing argument <${parameter.name}>.');
       break;
@@ -303,6 +345,7 @@ class const DVCommandProgram({
   required final List<DVCommandSpec> commands,
   required final String executable,
   final String description = '',
+  final List<DVCommandGroupSpec> groups = const <DVCommandGroupSpec>[],
   final List<DVBootStep> boot = const <DVBootStep>[],
   required final StringSink out,
   required final StringSink err,
@@ -333,6 +376,7 @@ Future<void> dvRunCommandProgram() async {
     program.commands,
     executable: program.executable,
     description: program.description,
+    groups: program.groups,
     out: program.out,
     err: program.err,
     beforeRun: (DVCommandSpec spec, List<String> args) =>
@@ -351,13 +395,18 @@ String dvCommandUsage(DVCommandSpec spec, {required String executable}) {
     for (final DVCommandParameter parameter in spec.parameters)
       if (!parameter.positional && !parameter.hidden) parameter,
   ];
-  final String invocation = <String>[
-    executable,
-    spec.name,
-    for (final DVCommandParameter parameter in positionals)
-      parameter.required ? '<${parameter.name}>' : '[<${parameter.name}>]',
-    '[options]',
-  ].join(' ');
+  final String invocation = spec.invocation ??
+      <String>[
+        executable,
+        spec.name,
+        for (final DVCommandParameter parameter in positionals)
+          parameter.type == .strings
+              ? '[<${parameter.name}>...]'
+              : parameter.required
+                  ? '<${parameter.name}>'
+                  : '[<${parameter.name}>]',
+        '[options]',
+      ].join(' ');
 
   final List<(String, String)> argumentRows = <(String, String)>[
     for (final DVCommandParameter parameter in positionals)
@@ -413,13 +462,22 @@ String dvCommandUsage(DVCommandSpec spec, {required String executable}) {
   return buffer.toString();
 }
 
-/// The text a bare invocation or `help` prints: every command, by name.
-String dvCommandsUsage(List<DVCommandSpec> commands, {required String executable, String description = ''}) {
-  final List<DVCommandSpec> sorted = <DVCommandSpec>[...commands]
-    ..sort((DVCommandSpec a, DVCommandSpec b) => a.name.compareTo(b.name));
-  var width = 0;
-  for (final DVCommandSpec spec in sorted) {
-    if (spec.name.length > width) width = spec.name.length;
+/// The text a bare invocation or `help` prints: every command, by name, a
+/// group of subcommands once.
+String dvCommandsUsage(
+  List<DVCommandSpec> commands, {
+  required String executable,
+  String description = '',
+  List<DVCommandGroupSpec> groups = const <DVCommandGroupSpec>[],
+}) {
+  final Map<String, String> rows = <String, String>{};
+  for (final DVCommandSpec spec in commands) {
+    final String word = spec.name.split(' ').first;
+    if (word == spec.name) {
+      rows[word] = spec.description;
+    } else {
+      rows.putIfAbsent(word, () => _groupDescription(word, commands, groups));
+    }
   }
   final StringBuffer buffer = StringBuffer();
   if (description.isNotEmpty) {
@@ -430,14 +488,54 @@ String dvCommandsUsage(List<DVCommandSpec> commands, {required String executable
   buffer
     ..writeln('Usage: $executable <command> [arguments]')
     ..writeln()
-    ..writeln('Available commands:');
-  for (final DVCommandSpec spec in sorted) {
-    buffer.writeln('  ${spec.name.padRight(width)}  ${spec.description}');
-  }
-  buffer
+    ..writeln('Available commands:')
+    ..write(_listing(rows))
     ..writeln()
     ..writeln('Run "$executable help <command>" for more information about a command.');
   return buffer.toString();
+}
+
+/// What `<executable> <group>` prints: the group's subcommands.
+String dvCommandGroupUsage(
+  String group,
+  List<DVCommandSpec> commands, {
+  required String executable,
+  List<DVCommandGroupSpec> groups = const <DVCommandGroupSpec>[],
+}) {
+  final Map<String, String> rows = <String, String>{
+    for (final DVCommandSpec spec in commands)
+      if (spec.name.startsWith('$group ')) spec.name.substring(group.length + 1): spec.description,
+  };
+  return (StringBuffer()
+        ..writeln(_groupDescription(group, commands, groups))
+        ..writeln()
+        ..writeln('Usage: $executable $group <subcommand> [arguments]')
+        ..writeln()
+        ..writeln('Available subcommands:')
+        ..write(_listing(rows))
+        ..writeln()
+        ..writeln('Run "$executable help $group <subcommand>" for more information about a subcommand.'))
+      .toString();
+}
+
+String _groupDescription(String group, List<DVCommandSpec> commands, List<DVCommandGroupSpec> groups) {
+  for (final DVCommandGroupSpec spec in groups) {
+    if (spec.name == group) return spec.description;
+  }
+  final List<String> children = <String>[
+    for (final DVCommandSpec spec in commands)
+      if (spec.name.startsWith('$group ')) spec.name.substring(group.length + 1),
+  ]..sort();
+  return 'Commands: ${children.join(', ')}';
+}
+
+String _listing(Map<String, String> rows) {
+  final List<String> names = rows.keys.toList()..sort();
+  var width = 0;
+  for (final String name in names) {
+    if (name.length > width) width = name.length;
+  }
+  return <String>[for (final String name in names) '  ${name.padRight(width)}  ${rows[name]}\n'].join();
 }
 
 String _typeName(DVCommandValueType type) => switch (type) {
