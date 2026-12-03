@@ -885,6 +885,43 @@ export DARTVEL_UPDATES_TOKEN=...   # the token the server was started with
 dartvel updates patch --patch-source https://app.example.com/
 ```
 
+Or let Dartvel Cloud host them. `--cloud` asks Cloud for the project's patch
+source (the project is the pubspec name), points the release's
+`shorebird.yaml` at it and publishes with `DARTVEL_CLOUD_TOKEN`. Cloud takes
+only signed patches, so a release needs `--public-key` and a patch
+`--private-key`:
+
+```bash
+export DARTVEL_CLOUD_TOKEN=...      # from the Cloud dashboard's API tokens page
+dartvel updates release --cloud --public-key public.pem
+dartvel updates patch --cloud --private-key private.pem --channel beta --rollout 10
+dartvel updates rollout --cloud --release-version 1.0.0+1 --patch-number 1 --percent 50
+dartvel updates rollback --cloud --release-version 1.0.0+1 --patch-number 1
+```
+
+Page patches reach every target, web and desktop included. A page bundle is
+sealed with the project's P-256 key, checked by Cloud before it is taken and
+by the app before it is applied:
+
+```bash
+dartvel updates pages-key            # writes pages.key, prints the public key
+dartvel updates pages --cloud --bundle pages.json --channel production --rollout 25
+```
+
+```dart
+await DV.Updates.applyPages(
+  from: Uri.parse('https://cloud.dartvel.dev/api/updates/<account>/<project>/pages/production'),
+  signedBy: dvWebPushBase64Decode('<the public key pages-key printed>'),
+);
+```
+
+`applyPages` sends the device (`DVUpdates.identifyDevice`) and the bundle it
+last applied, so the channel can keep a staged rollout steady per device and
+answer "nothing new" without sending the bundle again; a bundle sent back as
+a rollback is applied again even though it was applied before. Channels,
+rollout, pause, rollback and an installs chart are in the dashboard's
+Updates section.
+
 CI releases the example this way, patches it into its running web-server
 binary, and checks that an Android emulator picks the patch up after a
 relaunch. `--patch-source` is Android only for now, and applying a patch on
