@@ -185,6 +185,40 @@ void main() {
           reason: '$ticks ticks in ${took.elapsedMilliseconds} ms');
     });
 
+    // A cold build of dartvel.dev spent 132 seconds in the pack, encoding the
+    // app's own code (239 files) after everything else had finished. Flutter's
+    // output is final long before the pack: encoded while the semantics read
+    // runs, the pack finds it done.
+    test('the web output encoded ahead leaves the pack nothing to encode, and the same bytes', () async {
+      final DVServerAssetsResult now = await dvServerAssetPack(
+          projectRoot: project.path, webRoot: web, codecLibrary: library.path,
+          encodingCache: Directory(p.join(project.path, 'fresh')));
+      expect(now.encoded, greaterThan(0));
+
+      final int ahead = await dvPreEncodeWebOutput(
+          webRoot: web, cache: shared, codecLibrary: library.path, workers: 2);
+      expect(ahead, now.encoded, reason: 'what the pack encodes, and nothing it leaves out');
+      final DVServerAssetsResult after = await dvServerAssetPack(
+          projectRoot: project.path, webRoot: web, codecLibrary: library.path,
+          encodingCache: shared);
+      expect(after.encoded, 0);
+      expect(after.pack, now.pack);
+      expect(await dvPreEncodeWebOutput(webRoot: web, cache: shared, codecLibrary: library.path), 0,
+          reason: 'already in the cache');
+    });
+
+    test('a file rewritten after it was encoded ahead is encoded again by the pack, never stale', () async {
+      await dvPreEncodeWebOutput(webRoot: web, cache: shared, codecLibrary: library.path);
+      File(p.join(web, 'index.html')).writeAsStringSync('<html><title>Rewritten</title></html>' * 10);
+      final DVServerAssetsResult after = await dvServerAssetPack(
+          projectRoot: project.path, webRoot: web, codecLibrary: library.path, encodingCache: shared);
+      expect(after.encoded, 1);
+      final DVServerAssetsResult fresh = await dvServerAssetPack(
+          projectRoot: project.path, webRoot: web, codecLibrary: library.path,
+          encodingCache: Directory(p.join(project.path, 'fresh2')));
+      expect(after.pack, fresh.pack);
+    });
+
     test('the shared cache is under the home directory', () {
       expect(dvSharedAssetEncodings(environment: <String, String>{'HOME': '/home/someone'})!.path,
           p.join('/home/someone', '.dartvel', 'cache', 'asset_encodings'));

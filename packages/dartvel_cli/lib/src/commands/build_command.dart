@@ -130,7 +130,7 @@ import '../build/static_seo.dart';
 import '../build/static_paths_runner.dart';
 import '../build/static_generation.dart';
 import '../build/server_binary.dart';
-import '../build/server_assets.dart' show dvPreEncodeAssets, dvSharedAssetEncodings, dvSharedBuildCache, dvTrimSharedBuildCache;
+import '../build/server_assets.dart' show dvPreEncodeAssets, dvPreEncodeWebOutput, dvPreEncodeWorkers, dvSharedAssetEncodings, dvSharedBuildCache, dvTrimSharedBuildCache;
 import '../build/server_compile.dart'
     show DVCompiledServer, dvReadCompiledServer, dvServerCompileKey, dvWriteCompiledServer;
 import '../build/web_server.dart';
@@ -1760,6 +1760,9 @@ class BuildCommand extends Command<void> {
         // The readable /sitemap page reads sitemap.xml, so it has to exist
         // when the capture loads that page.
         await _timings.time('sitemap', () => _writeSitemapBeforeCapture(root));
+        // Flutter's output is final now (Studio's code is out, the image
+        // variants and fonts are written): encoded beside the semantics read.
+        if (platform == 'web-server') _preEncodeWebOutput(root);
         await _captureSemantics(root);
         final Stopwatch documentClock = Stopwatch()..start();
         await _writePwaManifest(root);
@@ -1784,6 +1787,10 @@ class BuildCommand extends Command<void> {
         _timings.add('PWA, SEO, splash, hints, versioning, document slots', documentClock.elapsed);
         if (platform == 'web-server') {
           await _timings.time('routes manifest (SSR documents)', () => _writeWebServerManifest(root));
+          // The manifest (every route's document, most of a hot rebuild's
+          // new bytes) and the pages rewritten since, beside Studio, the
+          // docs, the minify pass and the service worker list.
+          _preEncodeWebOutput(root);
           final ({bool ok, DVAdminMount? admin}) dashboard =
               await _timings.time('Studio pages', () => _writeAdminDashboard(root));
           if (!dashboard.ok) {
@@ -1875,6 +1882,40 @@ class BuildCommand extends Command<void> {
   Directory? _assetEncodings;
   Future<int>? _preEncoding;
 
+  /// How the pack will encode the web files (set beside Flutter's build when
+  /// the shared encoding cache is used), and the encodings of this build's
+  /// own web output begun ahead of the pack ([_preEncodeWebOutput]).
+  ({DVAssetCompression compression, String codecLibrary})? _webEncoding;
+  final List<Future<void>> _webPreEncodings = <Future<void>>[];
+  Duration _webPreEncodingTime = Duration.zero;
+  int _webPreEncoded = 0;
+
+  /// Encodes what build/web holds now into the cache the pack reads, beside
+  /// whatever the build does next: the pack then finds those files done
+  /// instead of encoding them after everything else. On [dvPreEncodeWorkers]
+  /// isolates, so the semantics read it runs beside keeps the cores it is
+  /// sized to. Content-keyed: a file rewritten later is encoded again by the
+  /// pack, never served stale.
+  void _preEncodeWebOutput(String root) {
+    final ({DVAssetCompression compression, String codecLibrary})? settings = _webEncoding;
+    final Directory? cache = _assetEncodings;
+    if (settings == null || cache == null) return;
+    final Stopwatch clock = Stopwatch()..start();
+    _webPreEncodings.add(dvPreEncodeWebOutput(
+      webRoot: p.join(root, 'build', 'web'),
+      cache: cache,
+      compression: settings.compression,
+      codecLibrary: settings.codecLibrary,
+      workers: dvPreEncodeWorkers,
+    ).then((int encoded) {
+      _webPreEncoded += encoded;
+      _webPreEncodingTime += clock.elapsed;
+    }, onError: (Object error) {
+      // The pack encodes whatever is not in the cache.
+      Logger.log('   ⚠ Encoding the web output ahead failed ($error); the pack encodes it.');
+    }));
+  }
+
   Map<String, String> _serverDefines({required bool studio}) =>
       <String, String>{'dartvel.studio': studio ? 'true' : 'false'};
 
@@ -1907,6 +1948,7 @@ class BuildCommand extends Command<void> {
         dvAssetCompression(_webServerSection(root)['compression']);
     if (shared != null && flutterRoot != null && compression != DVAssetCompression.none) {
       _assetEncodings = shared;
+      _webEncoding = (compression: compression, codecLibrary: lookup.file!.path);
       _preEncoding = dvPreEncodeAssets(
         source: Directory(p.join(flutterRoot, 'bin', 'cache', 'flutter_web_sdk', 'canvaskit')),
         cache: shared,
@@ -1982,6 +2024,11 @@ class BuildCommand extends Command<void> {
     } on Object catch (error) {
       Logger.log('   â  Encoding Flutter\'s engine files ahead failed ($error); '
           'the pack encodes them.');
+    }
+    if (_webPreEncodings.isNotEmpty) {
+      await Future.wait(_webPreEncodings);
+      _timings.add('web output encoded ahead', _webPreEncodingTime,
+          beside: true, depth: 1, detail: '$_webPreEncoded file(s)');
     }
     final DVServerBinaryResult result = await dvBuildServerBinary(
       root: root,
