@@ -50,6 +50,7 @@ import 'src/commands/upgrade_command.dart';
 import 'package:dartvel_core/framework.dart' show dvInvokeCommand;
 
 import 'src/commands/dv_command_adapter.dart';
+import 'src/tui/tui_launcher.dart';
 
 Future<void> main(List<String> args) async {
   dvCleanupDeferredExecutables(File(Platform.resolvedExecutable));
@@ -58,6 +59,11 @@ Future<void> main(List<String> args) async {
     await dvInvokeCommand(dvGeneratedCommand('version'));
     return;
   }
+  // Plain `dartvel` on an interactive terminal, and `dartvel --tui`: the
+  // Dartvel TUI, a separate binary. Without a terminal or without it, plain
+  // `dartvel` falls through to the help it always printed.
+  final int? tuiStatus = await dvMaybeRunTui(args);
+  if (tuiStatus != null) exit(tuiStatus);
 
   final runner = dartvelCommandRunner();
 
