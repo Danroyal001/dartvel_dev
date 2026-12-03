@@ -299,7 +299,7 @@ void paintSocialCard(Canvas canvas, Size size) {
 
   final TextPainter tagline = TextPainter(
     text: const TextSpan(
-      text: 'Flutter, full stack.',
+      text: 'Dart and Flutter, full stack.',
       style: TextStyle(
         fontFamily: 'Manrope',
         fontSize: 32,

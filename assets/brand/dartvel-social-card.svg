@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="Dartvel — Flutter, full stack.">
-  <title>Dartvel — Flutter, full stack.</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="Dartvel — Dart and Flutter, full stack.">
+  <title>Dartvel — Dart and Flutter, full stack.</title>
   <defs>
     <linearGradient id="svg1" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#7A3BFF"/><stop offset="0.55" stop-color="#2F6BFF"/><stop offset="1" stop-color="#1FB6F5"/>
@@ -33,5 +33,5 @@
   </g>
   <text x="600" y="486" fill="#9AA7BD" text-anchor="middle"
         font-family="Manrope, sans-serif"
-        font-size="32" letter-spacing="1">Flutter, full stack.</text>
+        font-size="32" letter-spacing="1">Dart and Flutter, full stack.</text>
 </svg>

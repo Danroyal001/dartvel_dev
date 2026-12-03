@@ -112,7 +112,7 @@ dartvel:
     curve: easeInOut
 
   seo:
-    title: "Dartvel: the AI-native, full-stack platform for Flutter"
+    title: "Dartvel: the AI-native, full-stack platform for Dart and Flutter"
     description: >-
       Pages, data models and backend functions in one Dart project. Dartvel
       generates the rest, with AI, sign-in, a database, jobs and an admin
@@ -138,7 +138,7 @@ dartvel:
     enabled: true
     name: Dartvel
     shortName: Dartvel
-    description: The AI-native, full-stack platform for Flutter.
+    description: The AI-native, full-stack platform for Dart and Flutter.
     themeColor: "#2F6BFF"
     backgroundColor: "#FFFFFF"
 

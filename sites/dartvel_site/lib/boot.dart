@@ -13,7 +13,7 @@ import 'theme.dart';
 /// behaviour draws a scrollbar for touch as well, which a theme cannot say.
 @DVAppRoot()
 Widget _siteRoot(BuildContext context, DVAppParts parts) => MaterialApp.router(
-      title: 'Dartvel: the full-stack platform for Flutter in one Dart project',
+      title: 'Dartvel: the full-stack platform for Dart and Flutter',
       debugShowCheckedModeBanner: false,
       themeMode: .system,
       theme: dartvelSiteTheme(.light),

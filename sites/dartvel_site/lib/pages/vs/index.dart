@@ -7,7 +7,7 @@ import '../../dartvel_client/dartvel_client.dart';
   title: 'Dartvel compared with Expo, Laravel, Hasura, Rails, Bubble, '
       'PocketBase, Qt and Power Apps',
   description: 'How Dartvel compares with the tools people already use: Expo '
-      'for Flutter, Laravel for Flutter, Hasura for Flutter, Ruby on Rails '
+      'for Flutter, Laravel for Dart and Flutter, Hasura for Flutter, Ruby on Rails '
       'for Flutter, Bubble, PocketBase, Qt and Power Apps. Each page says '
       'where the '
       'other one wins.',

@@ -36,7 +36,7 @@ const List<VersusPage> kVersusPages = <VersusPage>[
   VersusPage(
     path: '/vs/laravel',
     name: 'Laravel',
-    phrase: 'Laravel for Flutter',
+    phrase: 'Laravel for Dart and Flutter',
     summary: 'Data models, migrations, queues, mail, auth, policies and an '
         'admin, with the app that uses them in the same language and the same '
         'repository.',
