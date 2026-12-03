@@ -1,7 +1,7 @@
 # The Dartvel CLI as a Dartvel project
 
-Status: design, with phase 1 (the `@DVCommand` slice) in progress on
-`feat/cli-in-dartvel`. Owner goal: "Make the dartvel cli a dartvel -cli/-tui
+Status: phases 1 and 2 built on `feat/cli-in-dartvel` (PR #367); phases 3
+and 4 in progress there. Owner goal: "Make the dartvel cli a dartvel -cli/-tui
 app so we're fully bootstrapping. Building dartvel in dartvel."
 
 ## Where we start
@@ -95,11 +95,35 @@ import 'package:my_tool/dartvel_client/commands.g.dart';
 Future<void> main(List<String> args) async => exitCode = await dartvelRunCommand(args);
 ```
 
-Phase 1 stops at that function. Folding it into `DV.run()` needs the core `DV`
-facade to own `run` for pure-Dart projects (the *Prerequisite* paragraph under
-the boot sequence), plus `@DVBoot` steps filtered to `DVEntryKind.command`;
-that is phase 2, and the spec's "`DV.run()` dispatches" stays unclaimed until
-then.
+Phase 2 folds it into `DV.run()`. Core's `DV` (the server-side one in
+`package:dartvel_core/dv.dart`, which the Flutter barrel hides) has
+`static Future<void> run()`. A pure-Dart project writes its main the way an
+application does:
+
+```dart
+// lib/main.dart
+import 'package:dartvel_core/dv.dart';
+
+void main() => DV.run();
+```
+
+`dartvel routes` then writes `lib/dartvel_client/main.g.dart` beside the
+table, and the program is compiled from it (`bin/my_tool.dart` can be
+`export 'package:my_tool/dartvel_client/main.g.dart';`). The entry hands
+`DV.run()` what Dart gives only to a `main(List<String>)` -- the process's
+arguments -- with the command table and the `@DVBoot` steps whose entries
+include `command` (a step that names the command entry from a file importing
+Flutter is refused, DV-RUN-008), then calls the program's own main. `DV.run()`
+boots with `DVEntry.command(name)` once the line has parsed, runs the command
+and sets the exit status; `--help`, `help` and a usage error print and exit
+without booting.
+
+Named parameters say more about themselves with `@DVCommand.option(help:,
+allowed:, allowedFrom:, negatable:, hidden:)`. `allowedFrom` names a
+function, for values known only when the line is read (`doctor --target`
+accepts targets a package registers). A named `List<String>` is an option
+given any number of times or comma-separated (`--target android,ios`); the
+last positional `List<String>` takes the remaining arguments.
 
 ### The runtime it calls
 
@@ -171,10 +195,9 @@ commands, build targets with their doctor status, and actions that run the same
 They do not, and the design keeps it that way:
 
 - Every `@DVCommand` is pure Dart. The generator refuses a command declared
-  in a file that imports Flutter, dartvel_flutter or the client barrel (phase
-  1 checks direct imports; the transitive check job handlers use is phase 2),
-  so the
-  command table compiles into the plain `dart build cli` binary that ships
+  in a file that imports Flutter, dartvel_flutter or the client barrel,
+  followed through every import and export of the project's own files as
+  the job handler check is, so the command table compiles into the plain `dart build cli` binary that ships
   today, runs on CI and servers, and has no engine.
 - The TUI is a **separate binary** (`dartvel-tui`, a Flutter Dartvel app in its
   own package), not linked into `dartvel`. The CLI looks for it on PATH (and
@@ -223,14 +246,32 @@ choice is visible, not because they are recommended.
 
 1. `@DVCommand` annotation, core runtime, generator (`commands.g.dart`),
    pure-Dart projects in `dartvel routes`, CLI adapter, `version` moved with
-   identical output. (This branch.)
+   identical output. **Built.**
 2. `DV.run()` dispatch for pure-Dart projects (`DVEntry.command`, `@DVBoot`
    filtered to commands); `@DVCommand.option(help:, allowed:)`, `List<String>`;
-   `doctor` moved.
+   `doctor` moved. **Built**: `doctor` and the other moved commands are
+   compared byte for byte with fixtures captured from the CLI built at
+   204bacab5 (`test/fixtures/cli_baseline/`), and the project directory its
+   tests inject is a hidden option the adapter presets.
 3. Subcommand grouping; the flag-only commands moved; `dartvel <name>` running
-   an application's own commands in its runtime.
+   an application's own commands in its runtime. **Partly built**: groups
+   (`@DVCommand(name: 'flags list')`, `@DVCommand.group(...)` on the library),
+   `invocation:` and rest arguments; `explain`, `spec status`, `flags list`
+   and `flags prune` moved. `targets` stays hand-written for now: its tests
+   inject a process runner, which is not a command-line value. Not built:
+   `dartvel <name>` for an application's commands, which needs a command
+   branch in the generated server entry (stores, modules, policies, jobs,
+   then the command entry's boot steps).
 4. `dartvel-tui` package (an app over the project graph `dartvel inspect`
    already exposes), built per the owner's choice above; `dartvel --tui` exec.
+   **Partly built**: `apps/dartvel_tui` (routes, data models, targets,
+   doctor/generate/build/dev actions over `dartvel inspect --json`), the
+   launch from plain `dartvel` and `dartvel --tui`, and `tool/release_tui.dart`,
+   the release step that copies the app, adds `dartvel_targets_pro` from the
+   local `dartvel_enterprise` checkout to the copy only and runs `dartvel build
+   linux-cli`. Not done: a real terminal build, which needs the
+   `dartvel_cli_flt` embedder built and a desktop build for the native-asset
+   settings (several GB of disk the release server does not have spare).
 5. The remaining commands; the runner replaced by the generated dispatcher.
 
 ## Definition of done (per phase)
