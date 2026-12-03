@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../../dartvel_client/dartvel_client.dart';
 
 @DVPage(
-  title: 'Laravel for Flutter',
-  description: 'Laravel for Flutter: data models, migrations, queues, mail, '
+  title: 'Laravel for Dart and Flutter',
+  description: 'Laravel for Dart and Flutter: data models, migrations, queues, mail, '
       'auth, policies and an admin panel, with the Flutter app that uses them '
       'in the same language and the same repository.',
   showAppBar: false,
@@ -18,9 +18,9 @@ Widget _vsLaravelPage(BuildContext context) => const SiteScroll(<Widget>[
         Section(
           grain: true,
           children: <Widget>[
-            Eyebrow('LARAVEL FOR FLUTTER'),
+            Eyebrow('LARAVEL FOR DART AND FLUTTER'),
             Heading(
-              'Laravel for Flutter, with the app in the same repository.',
+              'Laravel for Dart and Flutter, with the app in the same repository.',
               level: 1,
             ),
             Body('Laravel decided that a web framework should come with the '

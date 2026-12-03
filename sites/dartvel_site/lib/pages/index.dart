@@ -3,8 +3,8 @@ import '../dartvel_client/dartvel_client.dart';
 import '../components/site.dart';
 
 @DVPage(
-  title: 'Dartvel: the AI-native, full-stack platform for Flutter',
-  description: 'Dartvel is the AI-native, full-stack platform for Flutter: '
+  title: 'Dartvel: the AI-native, full-stack platform for Dart and Flutter',
+  description: 'Dartvel is the AI-native, full-stack platform for Dart and Flutter: '
       'pages, data models and backend functions in one Dart project, with AI, '
       'sign-in, a database, jobs and an admin, built for phones, desktops, the '
       'web and TVs.',
@@ -72,8 +72,8 @@ Widget _heroCopy(BuildContext context) => DVBox.list(<Widget>[
   // The title block is tight and the gap after it is the largest in the
   // hero, which is the hierarchy a skimming reader is looking for.
   DVBox.list(<Widget>[
-    const Eyebrow('FLUTTER\'S LARAVEL'),
-    const DVText('The AI-native, full-stack platform for Flutter.')
+    const Eyebrow('LARAVEL FOR DART'),
+    const DVText('The AI-native, full-stack platform for Dart and Flutter.')
         .modifier(
       const DVModifier()
           .fontSize(context.screen.value<double>(mobile: 30, desktop: 50))
