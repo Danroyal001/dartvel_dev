@@ -107,6 +107,7 @@ import '../build/cross_origin_isolation.dart'
 import '../build/wasm_deferred.dart';
 import '../build/build_timings.dart';
 import '../build/route_documents.dart';
+import '../build/tool_identity.dart';
 import '../build/capture_deps.dart';
 import '../build/chrome_launch.dart' show dvSystemChrome, dvNewestCachedChrome;
 import 'package:puppeteer/puppeteer.dart' as puppeteer show puppeteer;
@@ -121,7 +122,7 @@ import '../build/page_text.dart';
 import '../build/semantic_html.dart';
 import '../build/removed_web_options.dart';
 import '../build/semantics_capture.dart';
-import '../build/ssr_first_capture.dart' show dvLayoutCapturePathFor, dvLayoutFonts, dvWithSsrFirstThemeInParallel;
+import '../build/ssr_first_capture.dart' show dvLayoutCapturePathFor, dvLayoutFonts;
 import '../build/server_config.dart';
 import '../build/supervisor_unit.dart';
 import '../build/render_backends.dart';
@@ -4954,11 +4955,27 @@ class BuildCommand extends Command<void> {
 
   /// [_semanticHtmlFor] for every one of [routes], in isolates: the same
   /// documents, laid out on every core instead of one after another.
+  ///
+  /// A route whose capture files, fonts, pubspec and Dartvel code are what
+  /// an earlier build laid out gets the document that build kept
+  /// ([DVDocumentCache]).
   Future<void> _primeSemanticHtml(String root, List<String> routes) async {
     _semanticHtml.addAll(await dvRouteSemanticHtmlInParallel(root, routes,
         ssrFirst: DVSplash.of(root).ssrFirst,
-        fonts: dvLayoutFonts(p.join(root, 'build', 'web'))));
+        fonts: dvLayoutFonts(p.join(root, 'build', 'web')),
+        cache: _documentCache(root)));
   }
+
+  /// Each route's document and the data-page theme, kept between builds of
+  /// the app in its shared build cache; null with --no-cache or when this
+  /// Dartvel runs from its sources (dvToolIdentity).
+  DVDocumentCache? _documentCache(String root) => _documentCaches.putIfAbsent(
+      root,
+      () => DVDocumentCache.open(dvSharedBuildCacheRoot(root),
+          toolIdentity: dvToolIdentity(), enabled: argResults?['cache'] as bool? ?? true)
+        ?..prune());
+
+  final Map<String, DVDocumentCache?> _documentCaches = <String, DVDocumentCache?>{};
 
   /// Each route's page, as both targets render it: `dartvel build web` at
   /// build time and the web-server binary on request, from its manifest.
@@ -5547,21 +5564,27 @@ class BuildCommand extends Command<void> {
     // parameterised route's data document), from the pages it did, so the
     // server lays such a page out in it rather than as a reading column.
     if (DVSplash.of(root).ssrFirst && shellFile.existsSync()) {
-      final Map<String, String> captured = <String, String>{};
-      for (final String route in routes) {
-        final File tree = File(dvSemanticsPathFor(root, route));
-        if (!tree.existsSync()) continue;
-        final String html = dvSemanticHtml(DVSemanticNode.listFromJson(tree.readAsStringSync()),
-            ownHost: dvOwnHostCheck(root));
-        if (html.trim().isNotEmpty) captured[route] = html;
+      Future<Map<String, String>> captured() async {
+        final Map<String, String> pages = <String, String>{};
+        for (final String route in routes) {
+          final File tree = File(dvSemanticsPathFor(root, route));
+          if (!tree.existsSync()) continue;
+          final String html = dvSemanticHtml(DVSemanticNode.listFromJson(tree.readAsStringSync()),
+              ownHost: dvOwnHostCheck(root));
+          if (html.trim().isNotEmpty) pages[route] = html;
+        }
+        return pages;
       }
+
       final String shell = shellFile.readAsStringSync();
       final fonts = dvLayoutFonts(web.path);
-      shellFile.writeAsStringSync(
-          await dvWithSsrFirstThemeInParallel(root, shell, captured, fonts));
+      shellFile.writeAsStringSync(await dvWithSsrFirstThemeCached(root, shell,
+          routes: routes, pages: captured, fonts: fonts, cache: _documentCache(root)));
     }
     await documents;
-    _timings.add('documents and theme, on every core', documentsClock.elapsed, depth: 1);
+    final DVDocumentCache? kept = _documentCache(root);
+    _timings.add('documents and theme, on every core', documentsClock.elapsed,
+        depth: 1, detail: kept == null || kept.reused == 0 ? null : '${kept.reused} kept, ${kept.computed} laid out');
     final Stopwatch pagesClock = Stopwatch()..start();
     final Map<String, List<String>> routeText = _routeText(root);
     _timings.add('page text from the sources', pagesClock.elapsed, depth: 1);
