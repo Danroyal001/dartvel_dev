@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Studio's sign-in shows a plain notice when a Dartvel Cloud "Open in Studio" link did not sign the person in (`notice=cloud-sign-in`).
 - Images have their own right-click menu: Open image in a new tab, Save image (the browser's download on the web), Copy image address, and More for the browser's menu. Every `DVBox.image` with an address gets it; `DVImageSaver.install` saves elsewhere.
 
 ## 3.47.24 — 2026-12-01

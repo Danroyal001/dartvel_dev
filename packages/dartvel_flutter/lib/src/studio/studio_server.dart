@@ -758,6 +758,7 @@ class _DVStudioAppState extends State<DVStudioApp> {
                   mount: _mount,
                   from: _here.queryParameters['from'] ??
                       (_signingIn ? null : _here.path),
+                  notice: _here.queryParameters['notice'],
                   title: widget.title,
                   open: widget.open ?? dvOpenUrl,
                 )),

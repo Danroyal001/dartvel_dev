@@ -10,6 +10,7 @@
 /// the Studio.access grant; nothing here grants anything.
 library;
 
+import 'package:dartvel_core/dartvel.dart' show DVStudioCloudSignIn;
 import 'package:flutter/material.dart';
 
 import '../../dartvel_flutter.dart';
@@ -134,10 +135,16 @@ class DVStudioSignInScreen extends StatefulWidget {
     required this.client,
     required this.mount,
     this.from,
+    this.notice,
     this.title = 'Studio',
     required this.open,
     this.returns = const <String>[],
   });
+
+  /// Why the server sent the person here, from the page's `notice` query
+  /// parameter: `cloud-sign-in` when a Dartvel Cloud link did not sign them
+  /// in. Shown above the button in the words the server-rendered page used.
+  final String? notice;
 
   /// The other mounts a person signing in may be sent back to.
   final List<String> returns;
@@ -168,6 +175,9 @@ class _DVStudioSignInScreenState extends State<DVStudioSignInScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.notice == DVStudioCloudSignIn.failureNotice) {
+      _problem = DVStudioCloudSignIn.failureMessage;
+    }
   // What was typed into the server-rendered form before the app painted.
     dvTakeOverServerField('Email', _email);
   }
