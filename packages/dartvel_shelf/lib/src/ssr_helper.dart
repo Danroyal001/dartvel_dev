@@ -353,8 +353,15 @@ Future<Response> _fromManifest(
   // what the build wrote into the manifest. The older fields are for a
   // manifest from before it carried the page.
   final Object? routePage = route?['page'];
-  final String page = data == null && routePage is Map
-      ? dvRenderRoutePage(shell, DVRoutePage.fromJson(routePage.cast<String, Object?>()).at(pagePath, siteUrl: hosted?.siteUrl),
+  // The not-found page keeps its own head: a missing path is not a place in
+  // the site, so its canonical and breadcrumbs do not echo the path asked
+  // for (which also made /__studio/... read differently from any other
+  // missing path). Only its body is marked with the address in the bar.
+  final DVRoutePage? manifestPage = routePage is Map ? DVRoutePage.fromJson(routePage.cast<String, Object?>()) : null;
+  final bool notFoundPage = missing && data == null && manifestPage != null;
+  final String page = data == null && manifestPage != null
+      ? dvRenderRoutePage(shell, notFoundPage ? manifestPage.at(manifestPage.route, siteUrl: hosted?.siteUrl) : manifestPage.at(pagePath, siteUrl: hosted?.siteUrl),
+          documentPath: notFoundPage ? pagePath : null,
           onUncaptured: (String r) => stderr.writeln('dartvel: $r has no captured page; serving its source text'))
       : data == null
       ? dvRenderRoute(shell: shell, path: pagePath, title: title, text: text, siteUrl: pageSiteUrl, siteName: siteName, description: pageSite.description, image: site.image)
