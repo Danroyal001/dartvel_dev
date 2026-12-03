@@ -17,6 +17,7 @@ import 'ads_generator.dart';
 import 'analytics_generator.dart';
 import 'backend_generator.dart';
 import 'client_generator.dart';
+import 'command_generator.dart';
 import 'config_routes.dart';
 import 'flag_generator.dart';
 import 'http_hosts_generator.dart';
@@ -68,6 +69,14 @@ Future<void> generate({
   if (runtimeRefusal != null) {
     stderr.writeln(runtimeRefusal);
     exit(69); // EX_UNAVAILABLE
+  }
+
+  // A pure-Dart project with @DVCommand functions is a command-line program:
+  // its commands are all there is to generate. Every Flutter client file
+  // would import Flutter it does not have.
+  if (!dvProjectDependsOnFlutter(root) && CommandGenerator.hasCommands(root)) {
+    await CommandGenerator.generate(root: root, pkgName: pkgName);
+    return;
   }
 
   // Deprecated config keys: the same list and wording `dartvel doctor` uses.
@@ -425,4 +434,8 @@ Future<void> generate({
     backendPort: backendPort,
     apiBasePath: apiBasePath,
   );
+
+  // @DVCommand functions in an application: the same table a pure-Dart
+  // project gets, and nothing written when there are none.
+  await CommandGenerator.generate(root: root, pkgName: pkgName);
 }
