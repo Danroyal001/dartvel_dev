@@ -207,4 +207,37 @@ void main() {
       expect(page, isNot(contains('class="dvt"')));
     });
   });
+  layoutWithThemeTests();
+}
+
+// A build lays every captured page out twice: once for its document and once
+// for its part of the theme, the same layout of the same capture both times
+// (35 seconds of a dartvel.dev rebuild on a busy machine). Laid out once,
+// both must be exactly what the two passes give.
+void layoutWithThemeTests() {
+  test('one layout gives the document and the theme part the two passes give', () {
+    final List<Map<String, Object?>> captures = <Map<String, Object?>>[
+      _page(gutter390: 16, gutter1366: 120),
+      _page(gutter390: 24, gutter1366: 180),
+    ];
+    final List<DVSsrThemePage?> once = <DVSsrThemePage?>[];
+    for (final Map<String, Object?> capture in captures) {
+      final ({String document, DVSsrThemePage? theme}) both = dvSsrFirstLayoutWithTheme(_doc, capture);
+      expect(both.document, dvSsrFirstLayout(_doc, capture));
+      expect(both.document, isNot(_doc), reason: 'the fixture has to be laid out');
+      once.add(once.isEmpty ? both.theme : both.theme?.withoutLayout);
+    }
+    final String? expected = dvSsrFirstTheme(<(String, Map<String, Object?>)>[
+      for (final Map<String, Object?> capture in captures) (_doc, capture),
+    ]);
+    expect(expected, isNotNull);
+    expect(dvSsrFirstThemeFromPages(once), expected);
+  });
+
+  test('a capture with no widths is the document as it was and no theme part', () {
+    final ({String document, DVSsrThemePage? theme}) both =
+        dvSsrFirstLayoutWithTheme(_doc, <String, Object?>{'widths': <Object?>[]});
+    expect(both.document, _doc);
+    expect(both.theme, isNull);
+  });
 }

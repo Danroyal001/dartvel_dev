@@ -2492,6 +2492,30 @@ DVSsrThemePage? dvSsrFirstThemePage(
   ]..sort((_Width a, _Width b) => a.width.compareTo(b.width));
   if (widths.isEmpty) return null;
   final _Layout layout = _Layout(widths, fonts)..run(html);
+  return _themePageOf(layout, widths);
+}
+
+/// [dvSsrFirstLayout] and [dvSsrFirstThemePage] of the same page from one
+/// layout: the build needs both for every captured page, and each lays the
+/// page out in full. The document is [html] and the theme part null when the
+/// capture has no widths, as each of the two gives.
+({String document, DVSsrThemePage? theme}) dvSsrFirstLayoutWithTheme(
+  String html,
+  Map<String, Object?> capture, {
+  Map<String, List<DVLayoutFont>> fonts = const <String, List<DVLayoutFont>>{},
+}) {
+  final List<_Width> widths = <_Width>[
+    for (final Object? entry in (capture['widths'] as List<Object?>? ?? const <Object?>[]))
+      if (entry is Map) _Width.fromJson(entry.cast<String, Object?>()),
+  ]..sort((_Width a, _Width b) => a.width.compareTo(b.width));
+  if (widths.isEmpty) return (document: html, theme: null);
+  final _Layout layout = _Layout(widths, fonts);
+  final String document = layout.run(html);
+  return (document: document, theme: _themePageOf(layout, widths));
+}
+
+/// The theme part of a page [layout] has laid out at [widths].
+DVSsrThemePage _themePageOf(_Layout layout, List<_Width> widths) {
   final List<_ThemeWidth> parts = <_ThemeWidth>[];
   for (int w = 0; w < widths.length; w++) {
     final int width = widths[w].width.round();
