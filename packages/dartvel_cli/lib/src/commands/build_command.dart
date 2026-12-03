@@ -106,6 +106,7 @@ import '../build/cross_origin_isolation.dart'
     show dvCrossOriginIsolationBlockers;
 import '../build/wasm_deferred.dart';
 import '../build/build_timings.dart';
+import '../build/generation_command.dart';
 import '../build/route_documents.dart';
 import '../build/tool_identity.dart';
 import '../build/capture_deps.dart';
@@ -950,13 +951,12 @@ class BuildCommand extends Command<void> {
     _checkSecrets(root);
 
     Logger.log('ð Generating Dartvel artifacts...');
-    final routesResult = await _timings.time('generate (dartvel routes)', () => stages.run(
-      DVBuildLifecycle.generating,
-      () => _processRun(
-        'dart',
-        [
-          'run',
-          'dartvel_cli:dartvel',
+    // This build's own snapshot when it is the project's (dvGenerationCommand):
+    // `dart run` again would check pub and run the build hooks again first.
+    final (String generator, List<String> generatorArguments) = dvGenerationCommand(
+      projectRoot: root,
+      script: Platform.script,
+      arguments: <String>[
           'routes',
           // Generation runs in its own process and cannot see the -cli/-tui
           // suffix that was typed here. Without being told, it re-derived the
@@ -965,7 +965,12 @@ class BuildCommand extends Command<void> {
           // generated a main that declared a GUI it does not contain.
           '--render',
           renderBackendsFlag(renderBackends),
-        ],
+        ]);
+    final routesResult = await _timings.time('generate (dartvel routes)', () => stages.run(
+      DVBuildLifecycle.generating,
+      () => _processRun(
+        generator,
+        generatorArguments,
         workingDirectory: root,
         runInShell: true,
       ),
