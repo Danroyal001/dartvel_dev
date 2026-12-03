@@ -5,7 +5,8 @@
 // defaults are the ones written in the signature. These tests drive the
 // runtime with hand-written specs of the shape the generator emits, so the
 // parsing rules are pinned independently of the generator.
-import 'package:dartvel_core/dartvel.dart' show DVCommand;
+import 'package:dartvel_core/dartvel.dart' show DVBoot, DVCommand, DVCommandEntry, DVEntryKind;
+import 'package:dartvel_core/dv.dart' show DV;
 import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
@@ -55,7 +56,30 @@ const DVCommandSpec ratioSpec = DVCommandSpec(
   ],
 );
 
-const List<DVCommandSpec> table = <DVCommandSpec>[reindexSpec, statusSpec, ratioSpec];
+void check({List<String> target = const <String>[], bool modules = false, String? root}) {
+  calls.add('check target=$target modules=$modules root=$root');
+}
+
+List<String> checkTargets() => <String>['android', 'ios', 'tizen'];
+
+const DVCommandSpec checkSpec = DVCommandSpec(
+  name: 'check',
+  description: 'Check things',
+  function: check,
+  parameters: <DVCommandParameter>[
+    DVCommandParameter(
+      name: 'target',
+      type: .strings,
+      defaultText: 'const <String>[]',
+      help: 'Targets to check.',
+      allowedFrom: checkTargets,
+    ),
+    DVCommandParameter(name: 'modules', type: .flag, defaultText: 'false', help: 'Check modules.', negatable: false),
+    DVCommandParameter(name: 'root', type: .string, hidden: true),
+  ],
+);
+
+const List<DVCommandSpec> table = <DVCommandSpec>[reindexSpec, statusSpec, ratioSpec, checkSpec];
 
 class Run {
   Run(this.code, this.out, this.err);
@@ -175,6 +199,7 @@ A tool.
 Usage: tool <command> [arguments]
 
 Available commands:
+  check    Check things
   ratio    Take a decimal
   reindex  Backfill search vectors for one tenant
   status   Exit with a status
@@ -188,6 +213,124 @@ Run "tool help <command>" for more information about a command.
       expect(result.code, 64);
       expect(result.err, contains('Could not find a command named "reindx".'));
       expect(result.err, contains('Available commands:'));
+    });
+  });
+
+  group('list options, allowed values, option help, hidden and non-negatable options', () {
+    test('a List<String> option collects repeats and comma-separated values', () async {
+      expect((await run(<String>['check', '--target', 'android', '--target=ios,tizen'])).code, 0);
+      expect(calls, <String>['check target=[android, ios, tizen] modules=false root=null']);
+    });
+
+    test('an omitted list option takes the signature default', () async {
+      await run(<String>['check']);
+      expect(calls, <String>['check target=[] modules=false root=null']);
+    });
+
+    test('a value outside the allowed list is a usage error naming it', () async {
+      final Run result = await run(<String>['check', '--target', 'android,webos']);
+      expect(result.code, 64);
+      expect(result.err, contains('"webos" is not an allowed value for option "--target".'));
+      expect(calls, isEmpty);
+    });
+
+    test('a non-negatable flag refuses --no-', () async {
+      final Run result = await run(<String>['check', '--no-modules']);
+      expect(result.code, 64);
+      expect(result.err, contains('Could not find an option named "--no-modules".'));
+    });
+
+    test('a hidden option is accepted and not listed', () async {
+      final Run result = await run(<String>['check', '--root', '/srv/app', '--modules']);
+      expect(result.code, 0);
+      expect(calls, <String>['check target=[] modules=true root=/srv/app']);
+      expect((await run(<String>['check', '--help'])).out, '''
+Check things
+
+Usage: tool check [options]
+
+Options:
+  --target <string,...>  Targets to check. [android, ios, tizen] (defaults to const <String>[])
+  --modules              Check modules. (defaults to false)
+  -h, --help             Print this usage information.
+''');
+    });
+
+    test('the annotation names option help, allowed values and visibility', () {
+      const DVCommand option = DVCommand.option(help: 'Targets', allowed: <String>['a'], negatable: false, hidden: true);
+      expect(option.help, 'Targets');
+      expect(option.allowed, <String>['a']);
+      expect(option.negatable, isFalse);
+      expect(option.hidden, isTrue);
+      const DVCommand computed = DVCommand.option(allowedFrom: checkTargets);
+      expect(computed.allowedFrom!(), <String>['android', 'ios', 'tizen']);
+    });
+  });
+
+  group('DV.run, for a pure-Dart program', () {
+    late StringBuffer out;
+    late StringBuffer err;
+    late List<int> exits;
+    late List<String> booted;
+
+    void program(List<String> args) {
+      out = StringBuffer();
+      err = StringBuffer();
+      exits = <int>[];
+      booted = <String>[];
+      dvResetBootForTest();
+      dvSetCommandProgram(DVCommandProgram(
+        args: args,
+        commands: table,
+        executable: 'tool',
+        description: 'A tool.',
+        boot: <DVBootStep>[
+          DVBootStep(
+            entries: const <DVEntryKind>{.command},
+            run: (DVBoot boot) => booted.add('command ${(boot.entry as DVCommandEntry).name} ${boot.args}'),
+          ),
+          DVBootStep(entries: const <DVEntryKind>{.server}, run: (DVBoot boot) => booted.add('server')),
+          DVBootStep(run: (DVBoot boot) => booted.add('every entry')),
+        ],
+        out: out,
+        err: err,
+        exit: exits.add,
+      ));
+    }
+
+    tearDown(dvResetCommandProgramForTest);
+
+    test('dispatches the process arguments to the typed command and reports its status', () async {
+      program(<String>['status', 'a', '7']);
+      await DV.run();
+      expect(calls, <String>['status a 7']);
+      expect(exits, <int>[7]);
+    });
+
+    test('runs the boot steps for the command entry, named, before the command', () async {
+      program(<String>['reindex', 'acme']);
+      await DV.run();
+      expect(booted, <String>['command reindex [reindex, acme]', 'every entry']);
+      expect(calls, <String>['reindex acme dryRun=false batch=500']);
+      expect(exits, <int>[0]);
+    });
+
+    test('help and usage errors boot nothing', () async {
+      program(<String>['reindex', '--help']);
+      await DV.run();
+      expect(booted, isEmpty);
+      expect(out.toString(), contains('Usage: tool reindex <tenant> [options]'));
+      program(<String>['reindex', 'acme', '--batch', 'many']);
+      await DV.run();
+      expect(booted, isEmpty);
+      expect(exits, <int>[64]);
+    });
+
+    test('with no generated entry, DV.run says what to do', () {
+      expect(
+        DV.run,
+        throwsA(isA<StateError>().having((StateError e) => e.message, 'message', contains('dartvel routes'))),
+      );
     });
   });
 

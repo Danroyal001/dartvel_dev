@@ -10,6 +10,7 @@ library dartvel_core.dv;
 import 'billing/dv_billing.dart';
 import 'cache/dv_cache.dart';
 import 'observability/observability.dart';
+import 'run/command.dart' show dvRunCommandProgram;
 
 /// Logs, events, errors, metrics, health and traces, as the specification
 /// names them: `DV.ObservabilityAndLogging`.
@@ -107,6 +108,16 @@ class DVObservabilityAndLogging {
 /// reaches for; this is what a backend function, a job or the server itself
 /// can use, spelled the same way.
 abstract final class DV {
+  /// The whole of a program's `main`: `void main() => DV.run();`.
+  ///
+  /// In a project with no pages it runs the `@DVCommand` the process's
+  /// arguments name, after the `@DVBoot` steps for a command entry, with
+  /// generated `--help`, and exits with the command's status. The arguments
+  /// reach it through the entry `dartvel routes` generates
+  /// (`lib/dartvel_client/main.g.dart`). An application with pages has the
+  /// Flutter layer's `DV.run()`, which starts the application.
+  static Future<void> run() => dvRunCommandProgram();
+
   /// Logs, events, errors, metrics, health and traces.
   // ignore: non_constant_identifier_names -- the specification's spelling.
   static const DVObservabilityAndLogging ObservabilityAndLogging =

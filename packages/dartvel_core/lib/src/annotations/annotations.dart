@@ -986,11 +986,63 @@ class DVBackendFunction {
 ///
 /// `dartvel routes` generates `reindex <tenant> [--[no-]dry-run]`, with
 /// parsing, `--help` and argument types read from the signature: positional
-/// parameters are arguments, named ones options, a `bool` a flag, and an
-/// omitted option takes the default the signature declares. The command is
-/// named after the function in kebab-case unless [name] says otherwise. An
-/// `int` return is the exit status.
-class const DVCommand({required final String description, final String? name});
+/// parameters are arguments, named ones options, a `bool` a flag, a
+/// `List<String>` an option given any number of times, and an omitted option
+/// takes the default the signature declares. The command is named after the
+/// function in kebab-case unless [name] says otherwise. An `int` return is
+/// the exit status.
+///
+/// A named parameter says more about itself with [DVCommand.option]:
+///
+/// ```dart
+/// @DVCommand(description: 'Check the toolchain')
+/// void _doctor({
+///   @DVCommand.option(help: 'Targets to check.', allowed: <String>['android', 'ios'])
+///   List<String> target = const <String>[],
+/// }) { ... }
+/// ```
+class DVCommand {
+  const DVCommand({required this.description, this.name})
+      : help = null,
+        allowed = null,
+        allowedFrom = null,
+        negatable = true,
+        hidden = false;
+
+  /// On a named parameter of a `@DVCommand` function: its help line, the
+  /// values it accepts ([allowed], or [allowedFrom] when they are known only
+  /// at run time, such as targets a package registers), whether a flag has a
+  /// `--no-` form, and whether the option is left out of `--help`.
+  const DVCommand.option({
+    this.help,
+    this.allowed,
+    this.allowedFrom,
+    this.negatable = true,
+    this.hidden = false,
+  })  : description = '',
+        name = null;
+
+  /// What the command does, the line `--help` and the command list show.
+  final String description;
+
+  /// The command's name, when not the function's in kebab-case.
+  final String? name;
+
+  /// An option's help line.
+  final String? help;
+
+  /// The only values an option accepts.
+  final List<String>? allowed;
+
+  /// The values an option accepts, computed when the command line is read.
+  final List<String> Function()? allowedFrom;
+
+  /// Whether a flag can be turned off with `--no-<name>`.
+  final bool negatable;
+
+  /// Whether the option is accepted but not listed in `--help`.
+  final bool hidden;
+}
 
 /// Annotation for a Backend Cron Job
 class DVBackendCron {
