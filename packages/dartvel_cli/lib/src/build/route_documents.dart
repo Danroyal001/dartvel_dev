@@ -17,11 +17,12 @@ import 'package:path/path.dart' as p;
 
 import 'semantic_html.dart';
 import 'semantics_capture.dart' show dvSemanticsPathFor;
-import 'package:dartvel_core/dartvel.dart' show DVHosts, DVLayoutFont;
+import 'package:dartvel_core/dartvel.dart'
+    show DVHosts, DVLayoutFont, DVSsrThemePage, dvSsrFirstLayoutWithTheme, dvSsrFirstThemeFromPages;
 import 'package:yaml/yaml.dart' show loadYaml;
 
 import 'ssr_first_capture.dart'
-    show dvApplySsrFirstLayout, dvLayoutCapturePathFor, dvShellWithSsrFirstTheme, dvSsrFirstThemeInParallel;
+    show dvApplySsrFirstLayout, dvLayoutCapturePathFor;
 
 /// [route]'s document, or null when it has no capture or its tree is empty
 /// (the caller falls back to the page text).
@@ -248,46 +249,133 @@ Object? _plainYaml(Object? value) {
   return value;
 }
 
-/// [shell] with the SSR-first data-page theme worked out from [routes]
-/// (`dvWithSsrFirstThemeInParallel`), reusing the theme kept in [cache] while
-/// every input is unchanged: each route's semantics tree and layout capture,
-/// the fonts, the pubspec and the code. [pages] (each route's semantic HTML,
-/// which is made from those same files) is only asked for when the theme has
-/// to be worked out.
-Future<String> dvWithSsrFirstThemeCached(
+/// The key the data-page theme worked out from [routes] is kept under: each
+/// route's semantics tree and layout capture (a missing file recorded as
+/// missing), in order, the fonts, the pubspec and [tool], the code.
+String dvSsrThemeKey(
   String root,
-  String shell, {
-  required List<String> routes,
-  required Future<Map<String, String>> Function() pages,
+  List<String> routes, {
   required Map<String, List<DVLayoutFont>> fonts,
-  required DVDocumentCache? cache,
-  int? workers,
-}) async {
-  String? key;
-  if (cache != null) {
-    final List<int> parts = <int>[];
-    void text(String label, String value) => parts
-      ..addAll(utf8.encode('$label\u0000$value'))
-      ..add(0);
-    String hashOf(String path) {
-      final File source = File(path);
-      return source.existsSync() ? sha256.convert(source.readAsBytesSync()).toString() : 'missing';
-    }
-
-    text('kind', 'ssr-theme');
-    text('tool', cache.toolIdentity);
-    text('fonts', dvLayoutFontsKey(fonts));
-    text('pubspec', hashOf(p.join(root, 'pubspec.yaml')));
-    for (final String route in routes) {
-      text('route', route);
-      text('tree', hashOf(dvSemanticsPathFor(root, route)));
-      text('layout', hashOf(dvLayoutCapturePathFor(root, route)));
-    }
-    key = sha256.convert(parts).toString();
-    final ({bool hit, String? value}) kept = cache.read(key);
-    if (kept.hit) return dvShellWithSsrFirstTheme(shell, kept.value);
+  required String tool,
+}) {
+  final List<int> parts = <int>[];
+  void text(String label, String value) => parts
+    ..addAll(utf8.encode('$label\u0000$value'))
+    ..add(0);
+  String hashOf(String path) {
+    final File source = File(path);
+    return source.existsSync() ? sha256.convert(source.readAsBytesSync()).toString() : 'missing';
   }
-  final String? theme = await dvSsrFirstThemeInParallel(root, await pages(), fonts, workers: workers);
-  if (cache != null) cache.write(key!, theme);
-  return dvShellWithSsrFirstTheme(shell, theme);
+
+  text('kind', 'ssr-theme');
+  text('tool', tool);
+  text('fonts', dvLayoutFontsKey(fonts));
+  text('pubspec', hashOf(p.join(root, 'pubspec.yaml')));
+  for (final String route in routes) {
+    text('route', route);
+    text('tree', hashOf(dvSemanticsPathFor(root, route)));
+    text('layout', hashOf(dvLayoutCapturePathFor(root, route)));
+  }
+  return sha256.convert(parts).toString();
+}
+
+/// Every route's SSR-first document and the data-page theme (the app's look
+/// for a page the build could not capture), from one layout per route.
+///
+/// Both are laid out from the same capture of the same page, and the build
+/// used to lay each page out twice, once for each, at the same time. The
+/// documents are [dvRouteSemanticHtmlInParallel]'s (with `ssrFirst`) and the
+/// theme is `dvSsrFirstThemeInParallel` of each route's semantic HTML, byte
+/// for byte. With a [cache], a theme whose inputs are unchanged
+/// ([dvSsrThemeKey]) is reused and so is each unchanged route's document;
+/// otherwise every route is laid out (each document comes with its theme
+/// part) and both are kept.
+Future<({Map<String, String?> documents, String? theme})> dvRouteDocumentsAndTheme(
+  String root,
+  List<String> routes, {
+  required Map<String, List<DVLayoutFont>> fonts,
+  int? workers,
+  DVDocumentCache? cache,
+}) async {
+  String? themeKey;
+  if (cache != null) {
+    themeKey = dvSsrThemeKey(root, routes, fonts: fonts, tool: cache.toolIdentity);
+    final ({bool hit, String? value}) kept = cache.read(themeKey);
+    if (kept.hit) {
+      return (
+        documents: await dvRouteSemanticHtmlInParallel(root, routes,
+            ssrFirst: true, fonts: fonts, workers: workers, cache: cache),
+        theme: kept.value,
+      );
+    }
+  }
+  final int count = (workers ?? Platform.numberOfProcessors - 1).clamp(1, routes.isEmpty ? 1 : routes.length);
+  // Every count-th route, so a run of long pages is shared out.
+  final List<List<(int, String)>> shares = <List<(int, String)>>[
+    for (int share = 0; share < count; share++)
+      <(int, String)>[for (int index = share; index < routes.length; index += count) (index, routes[index])],
+  ];
+  final List<List<(int, String?, DVSsrThemePage?)>> done =
+      await Future.wait(<Future<List<(int, String?, DVSsrThemePage?)>>>[
+    for (final List<(int, String)> share in shares)
+      Isolate.run(() {
+        // Only the first page with a theme part lends the theme its layout,
+        // and the first of all is the first of its share; the others travel
+        // back without theirs.
+        bool first = true;
+        return <(int, String?, DVSsrThemePage?)>[
+          for (final (int index, String route) in share)
+            switch (_documentAndThemePart(root, route, fonts)) {
+              (document: final String? document, theme: final DVSsrThemePage page) when first => (() {
+                  first = false;
+                  return (index, document, page);
+                })(),
+              (document: final String? document, theme: final DVSsrThemePage? page) =>
+                (index, document, page?.withoutLayout),
+            },
+        ];
+      }),
+  ]);
+  final List<String?> documents = List<String?>.filled(routes.length, null);
+  final List<DVSsrThemePage?> parts = List<DVSsrThemePage?>.filled(routes.length, null);
+  for (final List<(int, String?, DVSsrThemePage?)> share in done) {
+    for (final (int index, String? document, DVSsrThemePage? part) in share) {
+      documents[index] = document;
+      parts[index] = part;
+    }
+  }
+  final String? theme = dvSsrFirstThemeFromPages(parts, fonts: fonts);
+  if (cache != null) {
+    for (int index = 0; index < routes.length; index++) {
+      cache.write(dvRouteDocumentKey(root, routes[index], ssrFirst: true, fonts: fonts, tool: cache.toolIdentity),
+          documents[index]);
+    }
+    cache.write(themeKey!, theme);
+  }
+  return (
+    documents: <String, String?>{for (int index = 0; index < routes.length; index++) routes[index]: documents[index]},
+    theme: theme,
+  );
+}
+
+/// [route]'s document, as [dvRouteSemanticHtml] gives it with `ssrFirst`,
+/// and its theme part, as the theme reads it: none without a tree, with an
+/// empty tree, or without a readable layout capture with widths.
+({String? document, DVSsrThemePage? theme}) _documentAndThemePart(
+    String root, String route, Map<String, List<DVLayoutFont>> fonts) {
+  final File tree = File(dvSemanticsPathFor(root, route));
+  if (!tree.existsSync()) return (document: null, theme: null);
+  final String html = dvSemanticHtml(DVSemanticNode.listFromJson(tree.readAsStringSync()),
+      ownHost: dvOwnHostCheck(root));
+  if (html.trim().isEmpty) return (document: null, theme: null);
+  final File layout = File(dvLayoutCapturePathFor(root, route));
+  if (!layout.existsSync()) return (document: html, theme: null);
+  final Object? capture;
+  try {
+    capture = jsonDecode(layout.readAsStringSync());
+  } on FormatException {
+    return (document: html, theme: null);
+  }
+  if (capture is! Map) return (document: html, theme: null);
+  return dvSsrFirstLayoutWithTheme(html, capture.cast<String, Object?>(), fonts: fonts);
 }

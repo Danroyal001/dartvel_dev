@@ -123,7 +123,7 @@ import '../build/page_text.dart';
 import '../build/semantic_html.dart';
 import '../build/removed_web_options.dart';
 import '../build/semantics_capture.dart';
-import '../build/ssr_first_capture.dart' show dvLayoutCapturePathFor, dvLayoutFonts;
+import '../build/ssr_first_capture.dart' show dvLayoutCapturePathFor, dvLayoutFonts, dvShellWithSsrFirstTheme;
 import '../build/server_config.dart';
 import '../build/supervisor_unit.dart';
 import '../build/render_backends.dart';
@@ -5606,34 +5606,21 @@ class BuildCommand extends Command<void> {
     final routes = _generatedRoutes(root);
     if (routes.isEmpty) return;
 
-    // Every route's document, laid out in isolates while the theme below is
-    // worked out in one of its own: two passes over every capture that took
-    // 23 and 26 seconds one after the other on a site of 225 routes.
+    // Every route's document and, for SSR-first, the app's look for a page the
+    // build could not capture (a parameterised route's data document) from
+    // the pages it did, so the server lays such a page out in it rather than
+    // as a reading column. One layout per route gives both, in isolates
+    // (dvRouteDocumentsAndTheme); each used to be laid out twice at once.
     final Stopwatch documentsClock = Stopwatch()..start();
-    final Future<void> documents = _primeSemanticHtml(root, routes);
-
-    // SSR-first: the app's look for a page the build could not capture (a
-    // parameterised route's data document), from the pages it did, so the
-    // server lays such a page out in it rather than as a reading column.
     if (DVSplash.of(root).ssrFirst && shellFile.existsSync()) {
-      Future<Map<String, String>> captured() async {
-        final Map<String, String> pages = <String, String>{};
-        for (final String route in routes) {
-          final File tree = File(dvSemanticsPathFor(root, route));
-          if (!tree.existsSync()) continue;
-          final String html = dvSemanticHtml(DVSemanticNode.listFromJson(tree.readAsStringSync()),
-              ownHost: dvOwnHostCheck(root));
-          if (html.trim().isNotEmpty) pages[route] = html;
-        }
-        return pages;
-      }
-
-      final String shell = shellFile.readAsStringSync();
-      final fonts = dvLayoutFonts(web.path);
-      shellFile.writeAsStringSync(await dvWithSsrFirstThemeCached(root, shell,
-          routes: routes, pages: captured, fonts: fonts, cache: _documentCache(root)));
+      final ({Map<String, String?> documents, String? theme}) both = await dvRouteDocumentsAndTheme(
+          root, routes,
+          fonts: dvLayoutFonts(web.path), cache: _documentCache(root));
+      _semanticHtml.addAll(both.documents);
+      shellFile.writeAsStringSync(dvShellWithSsrFirstTheme(shellFile.readAsStringSync(), both.theme));
+    } else {
+      await _primeSemanticHtml(root, routes);
     }
-    await documents;
     final DVDocumentCache? kept = _documentCache(root);
     _timings.add('documents and theme, on every core', documentsClock.elapsed,
         depth: 1, detail: kept == null || kept.reused == 0 ? null : '${kept.reused} kept, ${kept.computed} laid out');
