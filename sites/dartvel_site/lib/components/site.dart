@@ -677,10 +677,7 @@ Widget _siteButton(
   bool filled = false,
 }) {
   final Palette palette = Palette.of(context);
-  return DVNavLink(
-    to: DVRouteTarget(href),
-    padding: .zero,
-    child: DVBox(
+  final Widget face = DVBox(
       DVText(label).modifier(const DVModifier()
           .fontSize(15)
           .fontWeight(.w600)
@@ -693,8 +690,11 @@ Widget _siteButton(
               ? Border.all(color: const Color(0x00000000), width: 0)
               : Border.all(color: palette.rule, width: 1.5))
           .rounded(10),
-    ),
-  );
+    );
+  // Another site (Dartvel Cloud's sign-up, say) opens as a real link to it;
+  // a page of this site goes through the router.
+  if (href.startsWith('https://')) return DVNavLink.external(href, padding: .zero, child: face);
+  return DVNavLink(to: DVRouteTarget(href), padding: .zero, child: face);
 }
 
 @DVFunctionalWidget()

@@ -4,11 +4,11 @@ import '../components/docs.dart';
 import '../dartvel_client/dartvel_client.dart';
 
 @DVPage(
-  title: 'Dartvel Cloud and Studio Pro',
+  title: 'Dartvel Cloud',
   description:
-      'Build, sign and ship Dartvel apps on Dartvel-run machines: '
-      'cloud builds for every target, store submission, over-the-air '
-      'updates and managed credentials.',
+      'Host your Dartvel web app on Dartvel Cloud: built from your upload or '
+      'GitHub, served at its own address, deployed with no downtime. Plans from '
+      '\$45 a month.',
   showAppBar: false,
 )
 @pragma('vm:entry-point')
@@ -22,15 +22,33 @@ Widget _cloudPage(BuildContext context) => DocsAnchors(
           children: <Widget>[
             Eyebrow('DARTVEL CLOUD'),
             Heading(
-              'Build for Android, iOS, Apple TV, Samsung TVs, Linux devices and browser extensions from any computer.',
+              'Host your Dartvel web app: upload it or name a GitHub repository, and Cloud builds it and runs it.',
               level: 1,
             ),
             Bullets(<String>[
-              'Add --cloud to `dartvel build`. The build runs on our machines and its '
-                  'log streams to your terminal.',
-              'The output downloads into build/cloud and is checked against its '
-                  'SHA-256 before it is kept.',
-              'Cloud is not open yet. Every cloud build will be on a paid plan.',
+              'Your app is built on our machines and served at its own address, '
+                  '<app>.cloud.dartvel.dev, over HTTPS.',
+              'Each deploy starts beside the live one and takes traffic only once it '
+                  'answers. Roll back to the release before with one press.',
+              'Build log, app log and this month\'s usage on each app\'s page. Firm '
+                  'limits, paid up front, nothing billed afterwards.',
+            ]),
+            DVBox.wrapLine(<Widget>[
+              PrimaryLink('Start with Cloud', 'https://cloud.dartvel.dev/sign-up'),
+              GhostLink('Sign in', 'https://cloud.dartvel.dev/sign-in'),
+            ], spacing: 12),
+          ],
+        ),
+        const Section(
+          tint: true,
+          children: <Widget>[
+            Eyebrow('CLOUD BUILDS · NOT OPEN YET'),
+            Heading('Builds for Android, iOS, Apple TV, Samsung TVs and more from any computer.'),
+            Bullets(<String>[
+              'Add --cloud to `dartvel build`: it packs your app, follows the log and '
+                  'downloads the result, checked against its SHA-256.',
+              'Our build machines do not take these builds from customers yet. '
+                  'Hosting, above, builds and runs web apps today.',
             ]),
             CodeBlock(<String>[
               'export DARTVEL_CLOUD_TOKEN=...',
@@ -126,10 +144,12 @@ Widget _cloudPage(BuildContext context) => DocsAnchors(
         const Section(
           children: <Widget>[
             Eyebrow('HOSTING'),
-            Heading('Run your web-server binary on Cloud.'),
+            Heading('Run your web-server binary on Cloud, or on your own server.'),
             Bullets(<String>[
-              'Today you run that one file on your own server for free, with SQLite '
-                  'created beside it.',
+              'On Cloud: upload the project or name its GitHub repository; Cloud builds '
+                  'the binary and runs it, with its data kept between releases.',
+              'On your own server it is the same one file, free, with SQLite created '
+                  'beside it.',
             ]),
             CodeBlock(<String>[
               '# one binary: web app, admin Studio,',
@@ -203,17 +223,15 @@ Widget _cloudPage(BuildContext context) => DocsAnchors(
               ),
               SiteCard(
                 'Hosting and a dashboard',
-                'Your web-server binary on a domain, and one place to see builds, '
-                    'releases and crashes.',
-                built: false,
+                'Upload a project or name a GitHub repository; Cloud builds it, runs '
+                    'it at its own address, deploys with no downtime and rolls back.',
+                built: true,
               ),
               SiteCard(
-                'Billing and entitlements',
-                'Subscriptions through DV.Billing, with launch pricing '
-                    '(\$35, then \$40 per project per month) set as '
-                    'configuration. A subscription unlocks Cloud and Studio Pro '
-                    'for that project.',
-                built: false,
+                'Plans and payment',
+                'Sign up, confirm your e-mail, pay by card, bank transfer or USSD in '
+                    'naira or dollars, and your plan starts. Receipts on your account.',
+                built: true,
               ),
             ], columns: 3, spacing: 16),
             UpstreamCredits(
@@ -225,7 +243,7 @@ Widget _cloudPage(BuildContext context) => DocsAnchors(
           tint: true,
           children: <Widget>[
             Eyebrow('STUDIO PRO'),
-            Heading('Studio Pro comes with Dartvel Cloud.'),
+            Heading('Studio Pro is planned for Dartvel Cloud plans.'),
             Bullets(<String>[
               'Figma import, revision history and team approval. Components '
                   'and the frontend and backend function builders are free, in '
@@ -238,26 +256,29 @@ Widget _cloudPage(BuildContext context) => DocsAnchors(
           key: keys['plans'],
           child: const Section(
             children: <Widget>[
-              Eyebrow('PRICING · COMING SOON'),
-              Heading('Dartvel Cloud and Studio Pro: one price per project.'),
+              Eyebrow('PLANS'),
+              Heading('Pay for what your app can use, up front.'),
               Body(
-                '\$35 per project per month for the first 100 people who sign '
-                'up in the first week after launch.',
-              ),
-              Body('\$40 per project per month after that.'),
-              Body(
-                'Includes Dartvel Cloud and Studio Pro for that project. There '
-                'is no free tier for cloud builds.',
+                'Pro: \$45 a month, or ₦61,500. One app with half a CPU, 512 MB '
+                'of memory, 2 GB of storage, 100 GB of bandwidth a month and 100 '
+                'build minutes a month.',
               ),
               Body(
-                'Includes a monthly AI credit allowance for Studio AI. When it '
-                'runs out, buy a top-up pack, or use your own provider key '
-                'from the start.',
+                'Business: \$499 a month, or ₦680,500. Five apps, each with 2 CPUs, '
+                '4 GB of memory, 20 GB of storage and 1 TB of bandwidth a month, '
+                'and 1,000 build minutes a month.',
               ),
+              Body('Enterprise: by contract.'),
               Body(
-                'Not open yet. Prices may be reviewed before launch, and the '
-                'final price is shown before you pay.',
+                'There is no free tier and nothing is billed afterwards: at a limit '
+                'builds wait or the app pauses until next month or a bigger plan. '
+                'Pay for 1, 3, 6 or 12 months by card, bank transfer or USSD. '
+                'Prices are before VAT; customers in Nigeria pay 7.5% VAT on top.',
               ),
+              DVBox.wrapLine(<Widget>[
+                PrimaryLink('Start with Cloud', 'https://cloud.dartvel.dev/sign-up'),
+                GhostLink('Sign in', 'https://cloud.dartvel.dev/sign-in'),
+              ], spacing: 12),
             ],
           ),
         ),
