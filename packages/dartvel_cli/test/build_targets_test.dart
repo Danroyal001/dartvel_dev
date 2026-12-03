@@ -278,8 +278,10 @@ void main() {
         return _ExitedProcess(1);
       });
       expect(started.single, startsWith('flutter build web'));
-      expect(started.single,
-          endsWith('--dart-define=DARTVEL_PLATFORM=web-variant'));
+      // Where among the arguments does not matter: a release wasm build
+      // appends the throwaway-module optimisation flags after it.
+      expect(started.single.split(' '),
+          contains('--dart-define=DARTVEL_PLATFORM=web-variant'));
       expect(target.events, <String>['prepare', 'finish built=false']);
       expect(output.join('\n'), contains('web-variant build failed'));
       expect(exitCode, 1);
