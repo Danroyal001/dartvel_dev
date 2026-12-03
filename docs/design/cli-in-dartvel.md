@@ -207,6 +207,18 @@ ordinary app; only its build target is paid). B is a release-pipeline change
 worth making once the TUI is good enough to show. C and D/E are listed so the
 choice is visible, not because they are recommended.
 
+**Owner decisions (3 Dec 2026):**
+
+- **Option B.** Our release builds a free `dartvel-tui` binary for the Dartvel
+  CLI itself; the terminal target stays paid for everyone else's apps. The
+  release runs on our own server, which already has `dartvel_enterprise`, so no
+  deploy key or CI access to the private repository is added.
+- **Plain `dartvel` opens the TUI.** On an interactive terminal with
+  `dartvel-tui` installed, `dartvel` with no arguments opens it. With no TTY,
+  or no `dartvel-tui`, it prints help exactly as today, so scripts and CI see
+  no change. `dartvel --tui` always asks for the TUI and says how to get it if
+  it is missing.
+
 ## Phases
 
 1. `@DVCommand` annotation, core runtime, generator (`commands.g.dart`),
