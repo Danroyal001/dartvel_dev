@@ -9,8 +9,13 @@ library;
 
 import 'dart:async';
 
+import 'boot.dart';
+import 'entry.dart';
+
 /// What a command parameter holds.
-enum DVCommandValueType { string, integer, decimal, flag }
+/// What a command parameter holds; [strings] is a `List<String>` option,
+/// given any number of times or comma-separated.
+enum DVCommandValueType { string, integer, decimal, flag, strings }
 
 /// One parameter of a command, as the generator read it off the signature.
 ///
@@ -24,9 +29,18 @@ class const DVCommandParameter({
   final bool positional = false,
   final bool required = false,
   final String? defaultText,
+  final String? help,
+  final List<String>? allowed,
+  final List<String> Function()? allowedFrom,
+  final bool negatable = true,
+  final bool hidden = false,
 }) {
   /// The option a named parameter is given as, without the dashes.
   String get optionName => dvCommandKebabCase(name);
+
+  /// The values the option accepts, or null for any: [allowed], else what
+  /// [allowedFrom] answers now.
+  List<String>? get allowedValues => allowed ?? allowedFrom?.call();
 }
 
 /// A command the generator found: its name, help and the function it runs.
@@ -54,6 +68,11 @@ String dvCommandKebabCase(String name) {
   return bare.replaceAllMapped(RegExp(r'(?<=[a-z0-9])([A-Z])'), (Match m) => '-${m.group(1)}').toLowerCase();
 }
 
+/// What runs once a command line has been read and is valid, just before the
+/// command: the boot steps of a command entry. Not called for `--help` or a
+/// usage error.
+typedef DVBeforeCommand = FutureOr<void> Function(DVCommandSpec spec, List<String> args);
+
 /// Dispatches [args] to one of [commands]: `<command> [arguments]`, `help`,
 /// `help <command>` and no arguments at all, which lists the commands.
 /// Returns the exit status.
@@ -64,6 +83,7 @@ Future<int> dvRunCommands(
   String description = '',
   required StringSink out,
   required StringSink err,
+  DVBeforeCommand? beforeRun,
 }) async {
   final String overview = dvCommandsUsage(commands, executable: executable, description: description);
   if (args.isEmpty || args.first == '--help' || args.first == '-h' || (args.first == 'help' && args.length == 1)) {
@@ -87,7 +107,15 @@ Future<int> dvRunCommands(
     out.write(dvCommandUsage(spec, executable: executable));
     return 0;
   }
-  return dvRunCommand(spec, args.sublist(1), executable: executable, out: out, err: err);
+  final DVCommandSpec found = spec;
+  return dvRunCommand(
+    found,
+    args.sublist(1),
+    executable: executable,
+    out: out,
+    err: err,
+    beforeRun: beforeRun == null ? null : (DVCommandSpec spec, List<String> _) => beforeRun(spec, args),
+  );
 }
 
 /// Parses [args] against [spec] and runs it. `-h`/`--help` prints its usage.
@@ -97,9 +125,11 @@ Future<int> dvRunCommand(
   required String executable,
   required StringSink out,
   required StringSink err,
+  DVBeforeCommand? beforeRun,
 }) async {
   final List<String> positional = <String>[];
   final Map<String, Object> named = <String, Object>{};
+  final _DVPreparedCall call;
   try {
     var optionsEnded = false;
     for (var index = 0; index < args.length; index++) {
@@ -130,21 +160,29 @@ Future<int> dvRunCommand(
       }
       if (option == null) {
         final DVCommandParameter? negated = key.startsWith('no-') ? _option(spec, key.substring(3)) : null;
-        if (negated != null && negated.type == .flag && inlineValue == null) {
+        if (negated != null && negated.type == .flag && negated.negatable && inlineValue == null) {
           named[negated.optionName] = false;
           continue;
         }
         throw DVCommandUsageError('Could not find an option named "--$key".');
       }
+      final String value;
       if (inlineValue != null) {
-        named[key] = inlineValue;
+        value = inlineValue;
       } else if (index + 1 < args.length) {
-        named[key] = args[++index];
+        value = args[++index];
       } else {
         throw DVCommandUsageError('Option --$key needs a value.');
       }
+      if (option.type == .strings) {
+        final List<String> values = (named[key] as List<String>?) ?? <String>[];
+        values.addAll(value.split(','));
+        named[key] = values;
+      } else {
+        named[key] = value;
+      }
     }
-    return await dvInvokeCommand(spec, positional: positional, named: named);
+    call = _prepare(spec, positional: positional, named: named);
   } on DVCommandUsageError catch (error) {
     err
       ..writeln(error.message)
@@ -152,6 +190,8 @@ Future<int> dvRunCommand(
       ..write(dvCommandUsage(spec, executable: executable));
     return 64;
   }
+  if (beforeRun != null) await beforeRun(spec, args);
+  return call.run();
 }
 
 DVCommandParameter? _option(DVCommandSpec spec, String optionName) {
@@ -162,16 +202,33 @@ DVCommandParameter? _option(DVCommandSpec spec, String optionName) {
 }
 
 /// Runs [spec] with values a host has already split off the command line:
-/// [positional] in order, [named] by option name, each a `String` (or a
-/// `bool` for a flag). Values are converted to their declared types; an
-/// option that is absent is not passed, so the signature's default applies.
+/// [positional] in order, [named] by option name, each a `String` (a `bool`
+/// for a flag, a `List<String>` for a list option). Values are converted to
+/// their declared types and checked against the allowed values; an option
+/// that is absent is not passed, so the signature's default applies.
 ///
 /// Throws [DVCommandUsageError] for a missing, extra or ill-typed value.
 Future<int> dvInvokeCommand(
   DVCommandSpec spec, {
   List<String> positional = const <String>[],
   Map<String, Object> named = const <String, Object>{},
-}) async {
+}) =>
+    _prepare(spec, positional: positional, named: named).run();
+
+/// A command with its values converted, ready to call.
+class const _DVPreparedCall(final DVCommandSpec spec, final List<Object?> positional, final Map<Symbol, Object?> named) {
+  Future<int> run() async {
+    Object? result = Function.apply(spec.function, positional, named);
+    if (result is Future) result = await result;
+    return result is int ? result : 0;
+  }
+}
+
+_DVPreparedCall _prepare(
+  DVCommandSpec spec, {
+  required List<String> positional,
+  required Map<String, Object> named,
+}) {
   final List<DVCommandParameter> positionals = <DVCommandParameter>[
     for (final DVCommandParameter parameter in spec.parameters)
       if (parameter.positional) parameter,
@@ -196,20 +253,27 @@ Future<int> dvInvokeCommand(
       if (parameter.required) throw DVCommandUsageError('Missing option --${parameter.optionName}.');
       continue;
     }
-    namedValues[Symbol(parameter.name)] =
-        raw is bool ? raw : _convert(parameter, raw as String, '--${parameter.optionName}');
+    final String label = '--${parameter.optionName}';
+    namedValues[Symbol(parameter.name)] = switch (raw) {
+      bool() => raw,
+      List<Object?>() => <String>[for (final Object? value in raw) _convert(parameter, '$value', label) as String],
+      _ => _convert(parameter, raw as String, label),
+    };
   }
   for (final String key in named.keys) {
     if (_option(spec, key) == null) throw DVCommandUsageError('Could not find an option named "--$key".');
   }
-  Object? result = Function.apply(spec.function, positionalValues, namedValues);
-  if (result is Future) result = await result;
-  return result is int ? result : 0;
+  return _DVPreparedCall(spec, positionalValues, namedValues);
 }
 
 Object _convert(DVCommandParameter parameter, String raw, String label) {
+  final List<String>? allowed = parameter.allowedValues;
+  if (allowed != null && !allowed.contains(raw)) {
+    throw DVCommandUsageError('"$raw" is not an allowed value for option "$label".');
+  }
   switch (parameter.type) {
     case .string:
+    case .strings:
       return raw;
     case .integer:
       final int? value = int.tryParse(raw);
@@ -226,6 +290,57 @@ Object _convert(DVCommandParameter parameter, String raw, String label) {
   }
 }
 
+/// A pure-Dart program's commands, set by its generated entry
+/// (`lib/dartvel_client/main.g.dart`) before the application's own
+/// `main`, which is `void main() => DV.run();`.
+///
+/// [args] are the process's arguments, which Dart hands only to a
+/// `main(List<String>)`; [boot] the program's `@DVBoot` steps; [exit]
+/// receives the status (the generated entry sets `exitCode`), so this
+/// library stays free of `dart:io`.
+class const DVCommandProgram({
+  required final List<String> args,
+  required final List<DVCommandSpec> commands,
+  required final String executable,
+  final String description = '',
+  final List<DVBootStep> boot = const <DVBootStep>[],
+  required final StringSink out,
+  required final StringSink err,
+  required final void Function(int status) exit,
+});
+
+DVCommandProgram? _program;
+
+/// Called by the generated entry of a pure-Dart program.
+void dvSetCommandProgram(DVCommandProgram program) => _program = program;
+
+/// Lets a test set a different program, or none.
+void dvResetCommandProgramForTest() => _program = null;
+
+/// `DV.run()` in a pure-Dart program: boots for the command the arguments
+/// name (`DVEntry.command(name)`, only the steps whose entries include
+/// commands) and runs it, reporting its exit status. `--help`, `help` and a
+/// usage error print and exit without booting.
+Future<void> dvRunCommandProgram() async {
+  final DVCommandProgram? program = _program;
+  if (program == null) {
+    throw StateError('DV.run() in a program with no pages runs its @DVCommand functions, and needs the '
+        'entry `dartvel routes` generates: run dartvel routes, then compile lib/dartvel_client/main.g.dart '
+        "(bin/<name>.dart can be `export 'package:<package>/dartvel_client/main.g.dart';`).");
+  }
+  final int status = await dvRunCommands(
+    program.args,
+    program.commands,
+    executable: program.executable,
+    description: program.description,
+    out: program.out,
+    err: program.err,
+    beforeRun: (DVCommandSpec spec, List<String> args) =>
+        dvRunBoot(program.boot, DVBoot(entry: DVEntry.command(spec.name), args: args)),
+  );
+  program.exit(status);
+}
+
 /// The text `--help` prints for [spec].
 String dvCommandUsage(DVCommandSpec spec, {required String executable}) {
   final List<DVCommandParameter> positionals = <DVCommandParameter>[
@@ -234,7 +349,7 @@ String dvCommandUsage(DVCommandSpec spec, {required String executable}) {
   ];
   final List<DVCommandParameter> options = <DVCommandParameter>[
     for (final DVCommandParameter parameter in spec.parameters)
-      if (!parameter.positional) parameter,
+      if (!parameter.positional && !parameter.hidden) parameter,
   ];
   final String invocation = <String>[
     executable,
@@ -259,12 +374,16 @@ String dvCommandUsage(DVCommandSpec spec, {required String executable}) {
     for (final DVCommandParameter parameter in options)
       (
         parameter.type == .flag
-            ? '--[no-]${parameter.optionName}'
+            ? (parameter.negatable ? '--[no-]${parameter.optionName}' : '--${parameter.optionName}')
             : '--${parameter.optionName} <${_typeName(parameter.type)}>',
         <String>[
-          if (parameter.required) 'required',
-          if (parameter.defaultText != null) '(defaults to ${parameter.defaultText})',
-        ].join(', '),
+          if (parameter.help != null) parameter.help!,
+          if (parameter.allowedValues case final List<String> allowed) '[${allowed.join(', ')}]',
+          <String>[
+            if (parameter.required) 'required',
+            if (parameter.defaultText != null) '(defaults to ${parameter.defaultText})',
+          ].join(', '),
+        ].where((String part) => part.isNotEmpty).join(' '),
       ),
     ('-h, --help', 'Print this usage information.'),
   ];
@@ -326,4 +445,5 @@ String _typeName(DVCommandValueType type) => switch (type) {
       .integer => 'integer',
       .decimal => 'number',
       .flag => 'flag',
+      .strings => 'string,...',
     };

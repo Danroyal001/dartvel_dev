@@ -21,6 +21,7 @@ import 'events/events.dart' show DVEvents;
 import 'http/outbound.dart' show DVHttp;
 import 'observability/observability.dart';
 import 'privacy/privacy.dart' show DVPrivacy;
+import 'run/command.dart' show dvRunCommandProgram;
 import 'secrets/secrets.dart' show DVSecrets;
 import 'session/session_data.dart';
 import 'storage/adapters.dart';
@@ -195,6 +196,16 @@ class DVServerAuth {
 /// reaches for; this is what a backend function, a job or the server itself
 /// can use, spelled the same way.
 abstract final class DV {
+  /// The whole of a program's `main`: `void main() => DV.run();`.
+  ///
+  /// In a project with no pages it runs the `@DVCommand` the process's
+  /// arguments name, after the `@DVBoot` steps for a command entry, with
+  /// generated `--help`, and exits with the command's status. The arguments
+  /// reach it through the entry `dartvel routes` generates
+  /// (`lib/dartvel_client/main.g.dart`). An application with pages has the
+  /// Flutter layer's `DV.run()`, which starts the application.
+  static Future<void> run() => dvRunCommandProgram();
+
   /// Logs, events, errors, metrics, health and traces.
   // ignore: non_constant_identifier_names -- the specification's spelling.
   static const DVObservabilityAndLogging ObservabilityAndLogging =
