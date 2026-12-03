@@ -170,8 +170,10 @@ commands, build targets with their doctor status, and actions that run the same
 
 They do not, and the design keeps it that way:
 
-- Every `@DVCommand` is pure Dart. The generator refuses a command whose body
-  reaches Flutter (the same reachability check job handlers use), so the
+- Every `@DVCommand` is pure Dart. The generator refuses a command declared
+  in a file that imports Flutter, dartvel_flutter or the client barrel (phase
+  1 checks direct imports; the transitive check job handlers use is phase 2),
+  so the
   command table compiles into the plain `dart build cli` binary that ships
   today, runs on CI and servers, and has no engine.
 - The TUI is a **separate binary** (`dartvel-tui`, a Flutter Dartvel app in its
