@@ -292,6 +292,10 @@ class _Memo {
     // serves the browser holding it.
     expect(routes, contains('core.DVStudioDevGrant? studioDevGrant'));
     expect(routes, contains('devGrant: studioDevGrant'));
+    // A deployment Dartvel Cloud hosts signs its people into Studio from
+    // "Open in Studio"; the variables come from the host, and a development
+    // server, which has its grant, never reads them.
+    expect(routes, contains("cloudSignIn: studioDevGrant == null ? core.DVStudioCloudSignIn.fromEnvironment(Platform.environment, database: dartvelDatabase) : null"));
     expect(routes, contains('await publishedPages.respond(request) ?? '));
     // And the server asks them before it answers an unknown path with a 404,
     // or a published page would be reported missing to a crawler.
