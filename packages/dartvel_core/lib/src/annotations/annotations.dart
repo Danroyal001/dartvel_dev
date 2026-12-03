@@ -977,6 +977,21 @@ class DVBackendFunction {
        );
 }
 
+/// A command-line command, from a private function.
+///
+/// ```dart
+/// @DVCommand(description: 'Backfill search vectors for one tenant')
+/// Future<void> _reindex(String tenant, {bool dryRun = false}) async { ... }
+/// ```
+///
+/// `dartvel routes` generates `reindex <tenant> [--[no-]dry-run]`, with
+/// parsing, `--help` and argument types read from the signature: positional
+/// parameters are arguments, named ones options, a `bool` a flag, and an
+/// omitted option takes the default the signature declares. The command is
+/// named after the function in kebab-case unless [name] says otherwise. An
+/// `int` return is the exit status.
+class const DVCommand({required final String description, final String? name});
+
 /// Annotation for a Backend Cron Job
 class DVBackendCron {
   final String cron;
