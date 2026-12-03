@@ -74,7 +74,7 @@ Future<void> generate({
   // its commands are all there is to generate. Every Flutter client file
   // would import Flutter it does not have.
   if (!dvProjectDependsOnFlutter(root) && CommandGenerator.hasCommands(root)) {
-    await CommandGenerator.generate(root: root, pkgName: pkgName);
+    await CommandGenerator.generate(root: root, pkgName: pkgName, entry: true);
     return;
   }
 

@@ -146,7 +146,130 @@ Future<void> main(List<String> args) async => exitCode = await dartvelRunCommand
     });
   });
 
+  group('a pure-Dart program whose main is DV.run()', () {
+    late Directory root;
+
+    setUpAll(() async {
+      root = project('run_tool', <String, String>{
+        'lib/main.dart': '''
+import 'package:dartvel_core/dv.dart';
+
+void main() => DV.run();
+''',
+        'lib/boot.dart': r'''
+import 'package:dartvel_core/dartvel.dart';
+
+@DVBoot(entries: <DVEntryKind>{.command})
+void _announce(DVBoot boot) {
+  print('boot ${(boot.entry as DVCommandEntry).name}');
+}
+''',
+        'lib/commands/check.dart': r'''
+import 'package:dartvel_core/dartvel.dart';
+
+List<String> knownTargets() => <String>['android', 'ios', 'tizen'];
+
+@DVCommand(description: 'Check targets')
+int _check({
+  @DVCommand.option(help: 'Targets to check.', allowedFrom: knownTargets)
+  List<String> target = const <String>[],
+  @DVCommand.option(help: 'Check modules.', negatable: false)
+  bool modules = false,
+  @DVCommand.option(hidden: true)
+  String? root,
+}) {
+  print('check $target modules=$modules root=$root');
+  return target.length;
+}
+''',
+        'bin/run_tool.dart': "export 'package:run_tool/dartvel_client/main.g.dart';\n",
+      });
+      await routes.generate(root_: root.path);
+      final ProcessResult resolved = await Process.run(
+        Platform.resolvedExecutable,
+        <String>['pub', 'get', '--offline'],
+        workingDirectory: root.path,
+      );
+      if (resolved.exitCode != 0) fail('pub get failed:\n${resolved.stderr}');
+    });
+
+    Future<ProcessResult> tool(List<String> args) => Process.run(
+          Platform.resolvedExecutable,
+          <String>['run', 'bin/run_tool.dart', ...args],
+          workingDirectory: root.path,
+        );
+
+    test('routes writes the entry that hands the process arguments to DV.run', () {
+      expect(File(p.join(root.path, 'lib/dartvel_client/main.g.dart')).existsSync(), isTrue);
+      expect(File(p.join(root.path, 'lib/dartvel_client/application.g.dart')).existsSync(), isFalse);
+    });
+
+    test('DV.run boots for the command entry, then runs the command with its list option', () async {
+      final ProcessResult result = await tool(<String>['check', '--target', 'android,ios', '--modules', '--root', '/srv']);
+      expect(result.stdout, 'boot check\ncheck [android, ios] modules=true root=/srv\n');
+      expect(result.exitCode, 2);
+    });
+
+    test('a value outside the allowed list exits 64 and boots nothing', () async {
+      final ProcessResult result = await tool(<String>['check', '--target', 'webos']);
+      expect(result.exitCode, 64);
+      expect(result.stdout, '');
+      expect(result.stderr, contains('"webos" is not an allowed value for option "--target".'));
+    });
+
+    test('--help shows the option help and allowed values, not the hidden option', () async {
+      final ProcessResult result = await tool(<String>['check', '--help']);
+      expect(result.exitCode, 0);
+      expect(result.stdout, contains('--target <string,...>  Targets to check. [android, ios, tizen]'));
+      expect(result.stdout, contains('--modules              Check modules.'));
+      expect(result.stdout, isNot(contains('--root')));
+      expect(result.stdout, isNot(contains('boot')));
+    });
+  });
+
   group('generation', () {
+    test('refuses a command whose file reaches Flutter through another file', () {
+      final Directory root = project('reach', <String, String>{
+        'lib/ui/helper.dart': "import 'package:flutter/widgets.dart';\nString label() => 'x';\n",
+        'lib/via.dart': "export 'ui/helper.dart';\n",
+        'lib/bad.dart': '''
+import 'package:dartvel_core/dartvel.dart';
+import 'via.dart';
+@DVCommand(description: 'x')
+void _go() => print(label());
+''',
+      });
+      expect(
+        () => CommandGenerator.render(root: root.path, pkgName: 'reach'),
+        throwsA(isA<StateError>().having(
+          (StateError e) => e.message,
+          'message',
+          allOf(contains('lib/bad.dart'), contains('package:flutter/widgets.dart'), contains('pure Dart')),
+        )),
+      );
+    });
+
+    test('a @DVBoot naming the command entry from a file that imports Flutter is refused', () {
+      final Directory root = project('bootui', <String, String>{
+        'lib/main.dart': "import 'package:dartvel_core/dv.dart';\nvoid main() => DV.run();\n",
+        'lib/boot.dart': '''
+import 'package:flutter/widgets.dart';
+import 'package:dartvel_core/dartvel.dart';
+@DVBoot(entries: <DVEntryKind>{.command})
+void _ui(DVBoot boot) {}
+''',
+        'lib/go.dart': '''
+import 'package:dartvel_core/dartvel.dart';
+@DVCommand(description: 'x')
+void _go() {}
+''',
+      });
+      expect(
+        () => CommandGenerator.render(root: root.path, pkgName: 'bootui'),
+        throwsA(isA<StateError>().having((StateError e) => e.message, 'message', allOf(contains('lib/boot.dart'), contains('command')))),
+      );
+    });
+
     test('is byte-identical on a second run', () {
       final Directory root = project('twice', <String, String>{
         'lib/commands/greet.dart': greetSource,

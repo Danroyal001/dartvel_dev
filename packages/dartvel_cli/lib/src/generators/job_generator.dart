@@ -436,7 +436,8 @@ class JobGenerator {
       // The server halves: jobs, and the data models without their
       // widgets (models_server.g.dart and the dartvel_server.dart barrel
       // that exports it), written for a process with no Flutter.
-      if (const <String>{'jobs.g.dart', 'models_server.g.dart', 'dartvel_server.dart'}
+      // commands.g.dart: @DVCommand functions, which are pure Dart.
+      if (const <String>{'jobs.g.dart', 'models_server.g.dart', 'dartvel_server.dart', 'commands.g.dart'}
           .contains(p.basename(target))) {
         return null;
       }
