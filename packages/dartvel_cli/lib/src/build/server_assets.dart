@@ -217,18 +217,19 @@ Future<Map<String, Uint8List?>> _encodeIntoCache(
   Map<String, Uint8List> byHash,
   DVAssetEncoding encoding,
   String? library,
-  Directory cache,
-) async {
+  Directory cache, {
+  int? workers,
+}) async {
   final List<String> missing = byHash.keys.toList()
     // Largest first, so one big file does not end up alone on the last
     // isolate after the others have finished.
     ..sort((String a, String b) => byHash[b]!.length - byHash[a]!.length);
-  final int workers = max(1, min(missing.length, min(8, Platform.numberOfProcessors * 3 ~/ 4)));
-  final List<List<String>> shares = <List<String>>[for (int i = 0; i < workers; i++) <String>[]];
-  final List<int> load = List<int>.filled(workers, 0);
+  final int isolates = max(1, min(missing.length, workers ?? min(8, Platform.numberOfProcessors * 3 ~/ 4)));
+  final List<List<String>> shares = <List<String>>[for (int i = 0; i < isolates; i++) <String>[]];
+  final List<int> load = List<int>.filled(isolates, 0);
   for (final String hash in missing) {
     int least = 0;
-    for (int i = 1; i < workers; i++) {
+    for (int i = 1; i < isolates; i++) {
       if (load[i] < load[least]) least = i;
     }
     shares[least].add(hash);
@@ -299,6 +300,40 @@ Future<int> dvPreEncodeAssets({
   return byHash.length;
 }
 
+/// Encodes every file of the web output at [webRoot] that the pack will
+/// encode ([dvServerWebFiles], worth encoding) and [cache] does not have yet,
+/// on [workers] isolates (by default as many as the pack uses), and returns
+/// how many it encoded.
+///
+/// A web-server build runs this on Flutter's output as soon as it is final,
+/// while the semantics read runs, and again once the routes manifest is
+/// written: the pack then finds those files encoded instead of encoding them
+/// after everything else has finished. A file rewritten after it was encoded
+/// here has other bytes, so the pack encodes it again; nothing is stale.
+Future<int> dvPreEncodeWebOutput({
+  required String webRoot,
+  required Directory cache,
+  DVAssetCompression compression = DVAssetCompression.brotli,
+  String? codecLibrary,
+  int? workers,
+}) async {
+  final DVAssetEncoding? encoding =
+      _usableEncoding(_declaredEncoding(compression), codecLibrary);
+  if (encoding == null || !Directory(webRoot).existsSync()) return 0;
+  final Map<String, Uint8List> byHash = <String, Uint8List>{};
+  for (final MapEntry<String, List<int>> file in dvServerWebFiles(webRoot).entries) {
+    if (!dvAssetWorthEncoding(file.key) || file.value.length < 64) continue;
+    final Uint8List bytes = _bytes(file.value);
+    final String hash = sha256.convert(bytes).toString();
+    final File kept = File(p.join(cache.path, '$hash.${encoding.token}'));
+    if (kept.existsSync() || File('${kept.path}.none').existsSync()) continue;
+    byHash[hash] = bytes;
+  }
+  if (byHash.isEmpty) return 0;
+  await _encodeIntoCache(byHash, encoding, codecLibrary, cache, workers: workers);
+  return byHash.length;
+}
+
 Uint8List _bytes(List<int> bytes) => bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
 
 bool _hasCodec(String? library) {
@@ -363,3 +398,9 @@ void dvTrimSharedBuildCache(Directory cache, {int maxBytes = 256 * 1024 * 1024})
     if (total > maxBytes) file.deleteSync();
   }
 }
+
+/// The isolates a web-server build encodes its web output on ahead of the
+/// pack ([dvPreEncodeWebOutput]). Few: it runs beside the semantics read,
+/// whose browser tabs are sized to the cores, and a cold build's long pole
+/// is the read, not this.
+const int dvPreEncodeWorkers = 2;
