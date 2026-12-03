@@ -424,8 +424,9 @@ semantics read runs (and again once the routes manifest is written), so the
 pack finds it done. Each route's SSR-first document and the data-page theme
 are kept by content too (`documents/` in the app's shared build cache), under
 the route's capture files, the fonts, the pubspec and a hash of the Dartvel
-code that lays them out (the CLI's own snapshot or executable; nothing is
-kept when the CLI runs from its sources). Generation runs the build's own
+code that lays them out (the sources of every package dartvel_cli depends
+on, from the project's package graph; an installed executable by its bytes;
+nothing is kept when the CLI runs from its sources with neither). Generation runs the build's own
 `dart run` snapshot rather than a second `dart run`, which would check pub and
 run the build hooks again. `docs/build-performance.md` has the measurements.
 `--no-cache` neither reads nor writes any of these; use it when a prerendered

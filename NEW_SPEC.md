@@ -13345,9 +13345,14 @@ Each route's SSR-first document and the data-page theme are kept in
 `documents/` under the app's shared build cache (`DVDocumentCache`), keyed by a
 SHA-256 of every input: the route's semantics tree and layout capture (a
 missing file recorded as missing), `ssrFirst`, the fonts, `pubspec.yaml` (which
-hosts are the site's own) and `dvToolIdentity()`, a hash of the running CLI's
-compiled code (its pub snapshot or executable). A CLI run from its Dart
-sources has no identity and keeps nothing. Entries unread for 14 days are
+hosts are the site's own) and `dvToolIdentity()`, which names the running
+CLI's code: under `dart run`, the transitive dependencies of dartvel_cli in
+the project's `package_graph.json`, each path package by the content of its
+`lib/` and pubspec and each hosted or git package by its pinned root, with
+the Dart SDK version (not the snapshot, which `dart run` rewrites in other
+bytes on the run after a change); an installed executable by its bytes; a
+CLI run from its Dart sources without a package config has no identity and
+keeps nothing. Entries unread for 14 days are
 pruned. Generation (`dartvel routes`) runs the build's own snapshot when the
 build is the project's own `dart run` snapshot of dartvel_cli
 (`dvGenerationCommand`), and `dart run dartvel_cli:dartvel` otherwise.

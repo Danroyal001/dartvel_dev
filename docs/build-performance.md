@@ -113,9 +113,10 @@ Builds whose numbers are quoted:
 **Note: the document cache missed on the second build of dartvel.dev.**
 Its key used a hash of the `dart run` snapshot, and `dart run` rewrites
 the snapshot, in other bytes, on the run after a source change. The cache
-is never wrong when that happens, only unused. The fix (naming the CLI
-by the sources in its package graph rather than by the snapshot) follows
-in this PR; its measurement is waiting for the server to be free.
+is never wrong when that happens, only unused. The CLI is now named by the
+sources in its package graph instead (2.9 s to hash on dartvel.dev, once a
+build); a clean cold and warm measurement of it is waiting for the server
+to be free.
 
 **Output.** Every web file, the routes manifest (so every SSR document and
 the theme) and every pack entry were compared with main's build of the
