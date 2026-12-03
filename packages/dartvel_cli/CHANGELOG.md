@@ -1,3 +1,8 @@
+## Unreleased
+
+- `dartvel updates release|patch|rollout|rollback --cloud`: OTA patches hosted by Dartvel Cloud. Cloud names the patch source, the release's `shorebird.yaml` is pointed at it, and publishing uses `DARTVEL_CLOUD_TOKEN`. Cloud hosts only signed patches, so `--public-key` (release) and `--private-key` (patch) are required and refused before anything builds.
+- `dartvel updates pages --cloud` publishes a page bundle as a page patch, sealed with the project's P-256 key for its channel (every target, web and desktop included); `dartvel updates pages-key` makes the key and prints the public key the app checks with.
+
 ## 3.47.25 — 2026-12-03
 
 - SSR-first layout capture waits for the app inside the page (one call per picture instead of polling every 100 ms): about 45% faster, byte-identical output.
