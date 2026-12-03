@@ -266,11 +266,18 @@ class DVRoutePage {
 /// The captured document when there is one. The source-literal lines are the
 /// last resort for a route nothing captured, and [onUncaptured] is told, so a
 /// server that falls back says so.
+///
+/// [documentPath] is the address the document is read at when that is not
+/// the page's own route: the not-found page served for a missing path keeps
+/// its own head (canonical, og:url and breadcrumbs name /404, not whatever
+/// was asked for), while its body is marked with the path in the address bar
+/// so the app takes it over in place there.
 String dvRenderRoutePage(
   String shell,
   DVRoutePage page, {
   void Function(String route)? onUncaptured,
   bool minify = true,
+  String? documentPath,
 }) {
   final String head = dvStaticPage(
     shell: shell,
@@ -291,10 +298,10 @@ String dvRenderRoutePage(
   final String? captured = page.html;
   final String body;
   if (captured != null && captured.trim().isNotEmpty) {
-    body = dvApplyPageHtml(head, captured, path: page.route);
+    body = dvApplyPageHtml(head, captured, path: documentPath ?? page.route);
   } else {
     if (page.text.isNotEmpty) onUncaptured?.call(page.route);
-    body = dvApplyPageText(head, page.text, path: page.route);
+    body = dvApplyPageText(head, page.text, path: documentPath ?? page.route);
   }
   // Unminified only for the streaming server, which cuts the head by the
   // shell's own line breaks and minifies nothing it streams.

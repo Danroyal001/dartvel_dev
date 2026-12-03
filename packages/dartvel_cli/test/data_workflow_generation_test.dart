@@ -163,11 +163,13 @@ import 'package:dartvel_core/dartvel.dart';
 
 @DVModel()
 class _Metric {
+  final String id;
   final List<double> scores;
   final Map<String, int> counts;
   final Map<String, bool> flags;
 
   const _Metric({
+    required this.id,
     required this.scores,
     required this.counts,
     required this.flags,
@@ -215,9 +217,11 @@ class Profile {
 
 @DVModel()
 class _Account {
+  final String id;
   final Profile profile;
 
   const _Account({
+    required this.id,
     required this.profile,
   });
 }
