@@ -1,3 +1,7 @@
+## Unreleased
+
+- `dartvel build` no longer refuses every mounted module that has a generated client (DV-MODULE-001, "egress to a base URL built at runtime"). The generated DV facade forwards `registerRuntime(baseUrl: baseUrl)` to the runtime; that line names no host, and the call supplying the value is the generated registration already exempted. A value forwarded anywhere else is still unresolved.
+
 ## 3.47.25 — 2026-12-03
 
 - SSR-first layout capture waits for the app inside the page (one call per picture instead of polling every 100 ms): about 45% faster, byte-identical output.
