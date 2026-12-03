@@ -147,45 +147,38 @@ void main() {
   });
 
   test('the data-page theme is kept under every page it is worked out from', () async {
-    const String shell = '<!DOCTYPE html><html><head><title>t</title></head><body></body></html>';
-    final Map<String, String> pages = <String, String>{
-      '/': '<h1>Home</h1>\n<p>Next</p>\n',
-      '/about': '<h1>About us</h1>\n<p>Next</p>\n',
-    };
-    final String expected = await dvWithSsrFirstThemeInParallel(root.path, shell, pages, fonts, workers: 2);
-    expect(expected, contains('dv-ssr-theme'), reason: 'the fixture has to produce a theme to compare');
-
-    int worked = 0;
-    Future<Map<String, String>> pagesOnce() async {
-      worked++;
-      return pages;
+    final List<String> themed = <String>['/', '/about'];
+    Future<(String?, DVDocumentCache)> theme(String tool) async {
+      final DVDocumentCache cache = DVDocumentCache(cacheDirectory, toolIdentity: tool);
+      final ({Map<String, String?> documents, String? theme}) both =
+          await dvRouteDocumentsAndTheme(root.path, themed, fonts: fonts, workers: 2, cache: cache);
+      return (both.theme, cache);
     }
 
-    Future<String> themed(String tool) async => dvWithSsrFirstThemeCached(
-          root.path,
-          shell,
-          routes: pages.keys.toList(),
-          pages: pagesOnce,
-          fonts: fonts,
-          cache: DVDocumentCache(cacheDirectory, toolIdentity: tool),
-          workers: 2,
-        );
+    Future<String?> fresh() async => (await dvRouteDocumentsAndTheme(root.path, themed, fonts: fonts, workers: 2)).theme;
 
-    expect(await themed('tool-1'), expected);
-    expect(worked, 1);
-    expect(await themed('tool-1'), expected);
-    expect(worked, 1, reason: 'nothing changed: the kept theme');
+    final String? expected = await fresh();
+    expect(expected, isNotNull, reason: 'the fixture has to produce a theme to compare');
+
+    var (String? kept, DVDocumentCache cache) = await theme('tool-1');
+    expect(kept, expected);
+    expect(cache.computed, greaterThan(0));
+    (kept, cache) = await theme('tool-1');
+    expect(kept, expected);
+    expect(cache.computed, 0, reason: 'nothing changed: the kept theme');
 
     writeLayout('/about', 'About us', gutter: 40);
-    final String changed = await themed('tool-1');
-    expect(worked, 2, reason: 'a layout capture changed');
-    expect(changed, await dvWithSsrFirstThemeInParallel(root.path, shell, pages, fonts, workers: 2));
+    (kept, cache) = await theme('tool-1');
+    expect(cache.computed, greaterThan(0), reason: 'a layout capture changed');
+    expect(kept, await fresh());
 
     writeTree('/about', 'About the team');
-    await themed('tool-1');
-    expect(worked, 3, reason: 'a semantics tree changed, so the page it is worked out from may have');
+    (kept, cache) = await theme('tool-1');
+    expect(cache.computed, greaterThan(0), reason: 'a semantics tree changed, so the page it is worked out from may have');
+    expect(kept, await fresh());
 
-    await themed('tool-2');
-    expect(worked, 4, reason: 'other code');
+    (kept, cache) = await theme('tool-2');
+    expect(cache.reused, 0, reason: 'other code');
+    expect(kept, await fresh());
   });
 }
