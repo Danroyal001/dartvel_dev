@@ -182,6 +182,18 @@ int _check({
   return target.length;
 }
 ''',
+        'lib/commands/flags.dart': r'''
+@DVCommand.group(name: 'flags', description: 'Manage feature flags.')
+library;
+
+import 'package:dartvel_core/dartvel.dart';
+
+@DVCommand(name: 'flags list', description: 'List the flags')
+void _flagsList({bool json = false}) => print('flags list json=$json');
+
+@DVCommand(description: 'Echo words', invocation: 'run_tool echo [WORD...]')
+void _echo(List<String> words) => print('echo $words');
+''',
         'bin/run_tool.dart': "export 'package:run_tool/dartvel_client/main.g.dart';\n",
       });
       await routes.generate(root_: root.path);
@@ -215,6 +227,20 @@ int _check({
       expect(result.exitCode, 64);
       expect(result.stdout, '');
       expect(result.stderr, contains('"webos" is not an allowed value for option "--target".'));
+    });
+
+    test('subcommands run under their group, which the command list shows once', () async {
+      final ProcessResult listed = await tool(const <String>[]);
+      expect(listed.stdout, contains('  flags  Manage feature flags.\n'));
+      expect(listed.stdout, isNot(contains('flags list')));
+      final ProcessResult ran = await tool(<String>['flags', 'list', '--json']);
+      expect(ran.stdout, 'boot flags list\nflags list json=true\n');
+      expect(ran.exitCode, 0);
+    });
+
+    test('a positional List<String> takes the rest, under the invocation written', () async {
+      expect((await tool(<String>['echo', 'a', 'b'])).stdout, 'boot echo\necho [a, b]\n');
+      expect((await tool(<String>['echo', '--help'])).stdout, contains('Usage: run_tool echo [WORD...]\n'));
     });
 
     test('--help shows the option help and allowed values, not the hidden option', () async {
@@ -311,8 +337,16 @@ void greet() {}
       refuses('''
 import 'package:dartvel_core/dartvel.dart';
 @DVCommand(description: 'x')
-void _tag(List<String> names) {}
-''', allOf(contains('lib/bad.dart'), contains('names'), contains('List<String>')));
+void _tag(Set<int> names) {}
+''', allOf(contains('lib/bad.dart'), contains('names'), contains('Set<int>')));
+    });
+
+    test('refuses a positional List<String> that is not the last positional', () {
+      refuses('''
+import 'package:dartvel_core/dartvel.dart';
+@DVCommand(description: 'x')
+void _tag(List<String> names, String other) {}
+''', allOf(contains('names'), contains('last')));
     });
 
     test('refuses a positional bool, which has no spelling on a command line', () {

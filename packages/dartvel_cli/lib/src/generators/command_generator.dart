@@ -31,10 +31,12 @@ class _Command {
     required this.functionName,
     required this.source,
     required this.parameters,
+    this.invocation,
   });
 
   final String name;
   final String description;
+  final String? invocation;
 
   /// The lowered function's name in the generated library.
   final String functionName;
@@ -96,6 +98,7 @@ void main(List<String> args) {
   dv_framework.dvSetCommandProgram(dv_framework.DVCommandProgram(
     args: args,
     commands: dv_commands.dartvelCommands,
+    groups: dv_commands.dartvelCommandGroups,
     executable: '${_escape(_executable(root, pkgName))}',
 ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdout,
     err: dv_io.stderr,
@@ -137,6 +140,7 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
   static String? render({required String root, required String pkgName}) {
     final Set<String> imports = <String>{};
     final List<_Command> commands = <_Command>[];
+    final Map<String, String> groups = <String, String>{};
     var fileIndex = 0;
     for (final File file in _files(root)) {
       final String source = file.readAsStringSync();
@@ -144,7 +148,7 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
       final String rel = p.relative(file.path, from: root).replaceAll('\\', '/');
       final String alias = 'command_source$fileIndex';
       final int before = commands.length;
-      _collect(source: source, root: root, rel: rel, pkgName: pkgName, alias: alias, imports: imports, into: commands);
+      _collect(source: source, root: root, rel: rel, pkgName: pkgName, alias: alias, imports: imports, into: commands, groups: groups);
       if (commands.length > before) {
         imports.add("import 'package:$pkgName/${rel.substring('lib/'.length)}' as $alias;");
         fileIndex++;
@@ -172,7 +176,7 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
     final List<String> sortedImports = imports.toList()..sort();
     final StringBuffer out = StringBuffer()
       ..writeln('// GENERATED – do not edit. `dartvel routes` writes this from the @DVCommand functions in lib/.')
-      ..writeln('// ignore_for_file: unused_import, prefer_final_locals, avoid_print')
+      ..writeln('// ignore_for_file: unused_import, unused_shown_name, prefer_final_locals, avoid_print')
       ..writeln("import 'dart:io' as dv_io;")
       ..writeln()
       ..writeln("import 'package:dartvel_core/framework.dart' as dv_framework;")
@@ -183,6 +187,16 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
         ..writeln(command.source)
         ..writeln();
     }
+    final List<String> groupNames = groups.keys.toList()..sort();
+    out
+      ..writeln('/// The groups of subcommands this project declares with @DVCommand.group.')
+      ..writeln('const List<dv_framework.DVCommandGroupSpec> dartvelCommandGroups = <dv_framework.DVCommandGroupSpec>[');
+    for (final String group in groupNames) {
+      out.writeln("  dv_framework.DVCommandGroupSpec(name: '${_escape(group)}', description: '${_escape(groups[group]!)}'),");
+    }
+    out
+      ..writeln('];')
+      ..writeln();
     out.writeln('/// Every command this project declares, in path then declaration order.');
     out.writeln('const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommandSpec>[');
     for (final _Command command in commands) {
@@ -191,6 +205,7 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
         ..writeln("    name: '${_escape(command.name)}',")
         ..writeln("    description: '${_escape(command.description)}',")
         ..writeln('    function: ${command.functionName},');
+      if (command.invocation != null) out.writeln("    invocation: '${_escape(command.invocation!)}',");
       if (command.parameters.isNotEmpty) {
         out.writeln('    parameters: <dv_framework.DVCommandParameter>[');
         for (final String parameter in command.parameters) {
@@ -216,6 +231,7 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
       ..writeln('Future<int> dartvelRunCommand(List<String> args) => dv_framework.dvRunCommands(')
       ..writeln('      args,')
       ..writeln('      dartvelCommands,')
+      ..writeln('      groups: dartvelCommandGroups,')
       ..writeln("      executable: '${_escape(_executable(root, pkgName))}',")
       ..writeln('      out: dv_io.stdout,')
       ..writeln('      err: dv_io.stderr,')
@@ -231,6 +247,7 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
     required String alias,
     required Set<String> imports,
     required List<_Command> into,
+    required Map<String, String> groups,
   }) {
     final CompilationUnit unit = parseString(content: source, path: rel, throwIfDiagnostics: false).unit;
     final Set<String> publicSymbols = <String>{};
@@ -245,11 +262,25 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
       for (final CompilationUnitMember member in unit.declarations)
         if (member is FunctionDeclaration && member.metadata.any(_isCommandAnnotation)) member,
     ];
+    for (final LibraryDirective library in unit.directives.whereType<LibraryDirective>()) {
+      for (final Annotation annotation in library.metadata) {
+        if (!_isCommandAnnotation(annotation, 'group')) continue;
+        final String? groupName = _stringArgument(annotation, 'name');
+        final String? groupDescription = _stringArgument(annotation, 'description');
+        if (groupName == null || groupDescription == null) {
+          throw StateError('$rel: @DVCommand.group needs name: and description: as string literals.');
+        }
+        if (groups.containsKey(groupName)) {
+          throw StateError('$rel: the command group "$groupName" is declared twice. Declare it on one library.');
+        }
+        groups[groupName] = groupDescription;
+      }
+    }
     if (annotated.isEmpty) return;
 
     // Followed through every import and export of the project's own files,
     // so a helper that imports Flutter is found wherever it is.
-    final String? reached = JobGenerator.flutterReachedFrom(p.join(root, rel), root: root, pkgName: pkgName);
+    final String? reached = _flutterReachedFrom(p.join(root, rel), root: root, pkgName: pkgName, seen: <String>{});
     if (reached != null) {
       throw StateError('$rel: @DVCommand functions are pure Dart, and this file reaches Flutter through $reached. '
           'Move the command to a file that does not reach Flutter.');
@@ -310,13 +341,17 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
           'int' || 'int?' => 'integer',
           'double' || 'double?' => 'decimal',
           'bool' || 'bool?' => 'flag',
-          'List<String>' || 'List<String>?' when parameter.isNamed => 'strings',
+          'List<String>' || 'List<String>?' => 'strings',
           _ => null,
         };
         if (valueType == null) {
           throw StateError('$rel: @DVCommand $declared parameter $parameterName is '
               '${type ?? 'untyped'}; a command parameter is String, int, double or bool, '
-              'or a named List<String> (an option given any number of times).');
+              'or a List<String> (named: an option given any number of times; the last positional: the rest).');
+        }
+        if (valueType == 'strings' && parameter.isPositional && parameter != parameterList.parameters.where((FormalParameter p) => p.isPositional).last) {
+          throw StateError('$rel: @DVCommand $declared parameter $parameterName is a positional List<String>, which takes '
+              'every argument left, so it must be the last positional parameter.');
         }
         if (valueType == 'flag' && !parameter.isNamed) {
           throw StateError('$rel: @DVCommand $declared parameter $parameterName is a positional bool, which has no '
@@ -363,6 +398,7 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
       final String lowered = '${returnType == null ? '' : '${dvQualifySourceSymbols(returnType, alias, qualify)} '}'
           '$functionName${dvQualifySourceSymbols(signatureAndBody, alias, qualify)}';
       into.add(_Command(
+        invocation: _stringArgument(annotation, 'invocation'),
         name: name,
         description: description,
         functionName: functionName,
@@ -383,7 +419,7 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
     required String valueType,
   }) {
     final Annotation? option = parameter.metadata
-        .where((Annotation annotation) => annotation.name.name == 'DVCommand' && annotation.constructorName?.name == 'option')
+        .where((Annotation annotation) => _isCommandAnnotation(annotation, 'option'))
         .firstOrNull;
     if (option == null) return const <String>[];
     final String name = parameter.name!.lexeme;
@@ -421,8 +457,65 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
     return fields;
   }
 
-  static bool _isCommandAnnotation(Annotation annotation) =>
-      annotation.name.name == 'DVCommand' && annotation.constructorName == null;
+  /// The import through which the file at [path] reaches Flutter, or null.
+  ///
+  /// Read with the parser, not a pattern over the text: a generator's own
+  /// templates hold `import 'package:dartvel_flutter/...'` at the start of a
+  /// line inside a string, which is not an import of the file (the CLI's
+  /// generators are full of them). Another package is judged as job
+  /// handlers judge it, by whether it is or depends on Flutter.
+  static String? _flutterReachedFrom(
+    String path, {
+    required String root,
+    required String pkgName,
+    required Set<String> seen,
+  }) {
+    final File file = File(path);
+    if (!seen.add(p.normalize(file.absolute.path)) || !file.existsSync()) return null;
+    final CompilationUnit unit = parseString(content: file.readAsStringSync(), path: path, throwIfDiagnostics: false).unit;
+    final String clientDir = p.join(root, 'lib', 'dartvel_client');
+    for (final NamespaceDirective directive in unit.directives.whereType<NamespaceDirective>()) {
+      for (final String? uri in <String?>[
+        directive.uri.stringValue,
+        for (final Configuration configuration in directive.configurations) configuration.uri.stringValue,
+      ]) {
+        if (uri == null) continue;
+        if (uri == 'dart:ui') return uri;
+        if (uri.startsWith('dart:')) continue;
+        final String target;
+        if (uri.startsWith('package:')) {
+          if (!uri.startsWith('package:$pkgName/')) {
+            final String? reached = JobGenerator.flutterReachedThrough(uri, from: path, root: root, pkgName: pkgName);
+            if (reached != null) return reached;
+            continue;
+          }
+          target = p.join(root, 'lib', uri.substring('package:$pkgName/'.length));
+        } else {
+          target = p.normalize(p.join(p.dirname(path), uri));
+        }
+        if (p.isWithin(clientDir, target)) {
+          // The pure-Dart halves of the generated client; everything else in
+          // it is reached through the barrel, which exports Flutter.
+          if (const <String>{'jobs.g.dart', 'models_server.g.dart', 'dartvel_server.dart', 'commands.g.dart'}
+              .contains(p.basename(target))) {
+            continue;
+          }
+          return '$uri, the generated client, which exports Flutter';
+        }
+        final String? reached = _flutterReachedFrom(target, root: root, pkgName: pkgName, seen: seen);
+        if (reached != null) return reached;
+      }
+    }
+    return null;
+  }
+
+  /// Whether [annotation] is `@DVCommand`, or with [constructor] `@DVCommand.<constructor>`.
+  /// Unresolved, `DVCommand.option` parses as a prefixed name: the parser cannot
+  /// tell a named constructor from an import prefix.
+  static bool _isCommandAnnotation(Annotation annotation, [String? constructor]) {
+    final String written = <String>[annotation.name.name, ?annotation.constructorName?.name].join('.');
+    return written == (constructor == null ? 'DVCommand' : 'DVCommand.$constructor');
+  }
 
   static String? _stringArgument(Annotation annotation, String name) {
     for (final Argument argument in annotation.arguments?.arguments ?? const <Argument>[]) {
