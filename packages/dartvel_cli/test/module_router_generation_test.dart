@@ -22,6 +22,13 @@ import 'package:dartvel_flutter/dartvel_flutter.dart';
 Widget _homePage(BuildContext context) => const DVText('hi');
 ''';
 
+const String _layout = '''
+import 'package:flutter/widgets.dart';
+import 'package:dartvel_flutter/dartvel_flutter.dart';
+
+class const Layout({super.key, required super.child}) extends DartvelLayout {}
+''';
+
 const String _productPage = '''
 import 'package:flutter/widgets.dart';
 import 'package:dartvel_flutter/dartvel_flutter.dart';
@@ -38,6 +45,7 @@ Future<String> generateParent({
   String deployment = 'embedded',
   String? kind,
   String? surface,
+  bool parentLayout = false,
 }) async {
   final Directory root = Directory.systemTemp.createTempSync('dartvel_module_router_');
   lastParent = root;
@@ -45,6 +53,9 @@ Future<String> generateParent({
   Directory(p.join(root.path, 'lib', 'pages')).createSync(recursive: true);
   Directory(p.join(root.path, 'lib', 'dartvel_client')).createSync(recursive: true);
   File(p.join(root.path, 'lib', 'pages', 'index.page.dart')).writeAsStringSync(_page);
+  if (parentLayout) {
+    File(p.join(root.path, 'lib', 'pages', '_layout.dart')).writeAsStringSync(_layout);
+  }
   File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync('''
 name: shopfront
 dartvel:
@@ -99,6 +110,29 @@ dartvel:
 }
 
 void main() {
+  // The parent used to build the module's page class bare: no route state, so
+  // context.dvParams and context.dvQuery threw a null check on every mounted
+  // page; no data loader, SEO or page shell; and none of the parent's layouts,
+  // so a module's page had no header and its text no Material style.
+  test('a mounted page is drawn as its own route draws it, with the params and query', () async {
+    final String router = await generateParent();
+
+    expect(router, contains("m_store.dartvelModulePage('/products/:id', Map<String, String>.from(state.pathParameters), Map<String, String>.from(state.uri.queryParameters)"));
+  });
+
+  test('shell: inherit puts the parent\'s layouts around a mounted page, inside its shell', () async {
+    final String router = await generateParent(parentLayout: true);
+
+    expect(router, matches(RegExp(r"dartvelModulePage\('/products/:id'[^\n]*outerLayout: \(Widget child\) => l\d+\.Layout\(child: child\)")));
+  });
+
+  test('every router offers its pages to a parent that mounts it', () async {
+    final String router = await generateParent();
+
+    expect(router, contains('Widget? dartvelModulePage(String pattern, Map<String, String> params, Map<String, String> query, {Widget Function(Widget child)? outerLayout})'));
+    expect(router, contains("'/' => _dvViewHomePageGeneratedPage(params, query, const HomePageGeneratedPage(), outerLayout: outerLayout)"));
+  });
+
   test('the parent serves the module\'s page at the mounted path', () async {
     final String router = await generateParent();
 
@@ -244,3 +278,4 @@ void main() {
     });
   });
 }
+
