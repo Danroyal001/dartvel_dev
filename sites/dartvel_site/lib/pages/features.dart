@@ -701,6 +701,15 @@ const List<(String, String, String)> partial = <(String, String, String)>[
         'the semantics tree in tests. Absent: the driver in development '
         'builds, and the `dartvel agent` commands.',
   ),
+  (
+    'Side Effort: The Dart and Flutter Stack in Rust',
+    'The Rust port',
+    'Present, not shipped: file-by-file Rust ports of the Dart parser, parts '
+        'of the analyzer and kernel, and parts of the Flutter engine, in '
+        'experiments/ and checked against the code they port. Only the '
+        'parser behind the CLI\'s syntax check ships. Absent: the VM, the '
+        'compilers and the rest of the engine.',
+  ),
 ];
 
 @DVPage(
@@ -721,7 +730,7 @@ Widget _featuresPage(BuildContext context) => const SiteScroll(<Widget>[
         Eyebrow('WHAT WORKS TODAY'),
         Heading('Twenty-four shipped sections.', level: 1),
         Bullets(<String>[
-          'Eighty-two more are partial, and each card says what is missing.',
+          'Eighty-three more are partial, and each card says what is missing.',
           'Every card summarises an entry in docs/spec-status.json, and CI '
               'fails when they disagree.',
         ]),
