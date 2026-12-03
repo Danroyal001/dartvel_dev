@@ -75,6 +75,29 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
               'A --profile development build serves the admin to anyone who '
                   'can reach it, for local work. Never deploy one.',
             ]),
+            DocsText('An app Dartvel Cloud hosts opens Studio from Cloud\'s '
+                'Open in Studio button with no second sign-in. Cloud sends '
+                'the browser to /__studio/cloud-sign-in with a signed token '
+                'that lasts 60 seconds and works once. The app checks it with '
+                'Cloud\'s public key, finds or creates the account with that '
+                'email address, grants it Studio and opens /__studio/. A link '
+                'that is expired, used already or meant for another app opens '
+                'the Studio sign-in with a short notice instead. Cloud sets '
+                'these for the apps it hosts; set them yourself to trust a '
+                'Cloud from an app you host elsewhere:'),
+            Bullets(<String>[
+              'DARTVEL_CLOUD_SSO_ISSUER: Cloud\'s https address, such as '
+                  'https://cloud.dartvel.dev.',
+              'DARTVEL_CLOUD_SSO_KEY: the publicKey value Cloud\'s '
+                  '/api/sso/key answers, also shown on the app\'s page in '
+                  'Cloud.',
+              'DARTVEL_CLOUD_APP: the app\'s short name (slug) in Cloud.',
+              'DARTVEL_CLOUD_SSO_AUDIENCE (optional): your app\'s public https '
+                  'address, when a proxy in front of it does not pass the '
+                  'browser\'s host through.',
+              'With any of the first three missing, the address does nothing '
+                  'and Studio signs people in as usual.',
+            ]),
             DocsNote('Build it on the kind of machine it runs on',
                 'build/server runs on the operating system and CPU it was '
                 'built on. CI builds and runs it on Linux x64 and arm64, '
