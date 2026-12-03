@@ -1,0 +1,9 @@
+exit 0
+--- stdout
+Flags past their expiry, with the code that still reads each one.
+
+Usage: dartvel flags prune [arguments]
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.
+--- stderr
