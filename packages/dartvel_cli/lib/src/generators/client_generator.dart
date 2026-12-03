@@ -1424,7 +1424,7 @@ ${_moduleBackendSource(dv)}    // A web-server build is served by the binary tha
     String pageViewSrc(_PageEntry e) => '''
 /// The page at `${esc(e.route)}` as its route draws it, with [body] where the
 /// page goes and, unless [layout] is false, its layouts around it.
-Widget _dvView${e.generatedWidget}(Map<String, String> params, Map<String, String> query, Widget body, {bool layout = true}) {
+Widget _dvView${e.generatedWidget}(Map<String, String> params, Map<String, String> query, Widget body, {bool layout = true, Widget Function(Widget child)? outerLayout}) {
   final page = const ${e.generatedWidget}();
   // The page's own lifecycle, so context.lifecycle.page reaches a
   // signal that moves. Without this the getter threw: the enum, the
@@ -1501,7 +1501,10 @@ ${(() {
     defaults: _defaultSeo,
     child: loaderWrapped,
   );
-  final layoutWrapped = layout ? ${wrapWithLayouts(e.directory, 'seoWrapped')} : seoWrapped;
+  final ownLayouts = layout ? ${wrapWithLayouts(e.directory, 'seoWrapped')} : seoWrapped;
+  // A parent mounting this project as a module puts its own layouts here,
+  // inside the page shell and around the page's.
+  final layoutWrapped = outerLayout == null ? ownLayouts : outerLayout(ownLayouts);
   return DVPageShell(
     spec: page.pageScaffold,
     child: layoutWrapped,
@@ -1708,6 +1711,16 @@ $preload
     String shelled(DVModuleMount m, String child) => m.shell == 'inherit'
         ? child
         : "dvModuleShell(context, '${esc(m.id)}', $child)";
+    // A mounted page as the module's own route draws it: its route state (so
+    // context.dvParams and context.dvQuery work), data, SEO and page shell,
+    // with the parent's layouts inside the shell when the module inherits
+    // the shell. Built bare it had none of these.
+    String mountedPage(DVModuleMount m, DVModuleRoute r) {
+      final String alias = _moduleAlias(m.id);
+      final String pattern = r.pattern.isEmpty ? r.standalone : r.pattern;
+      final String outer = m.shell == 'inherit' ? ', outerLayout: (Widget child) => ${wrapWithLayouts(pagesDir, 'child')}' : '';
+      return "$alias.dartvelModulePage('${esc(pattern)}', Map<String, String>.from(state.pathParameters), Map<String, String>.from(state.uri.queryParameters)$outer) ?? const $alias.${r.widget}()";
+    }
     final moduleRoutesSrc = <String>[
       for (final DVModuleMount m in modules)
         if (m.compiledIntoParent)
@@ -1716,7 +1729,7 @@ $preload
     GoRoute(
       path: '${esc(r.mounted)}',
 ${m.auth == 'inherit' ? inheritedGuard : ''}      pageBuilder: (context, state) => NoTransitionPage<void>(
-        child: ${themed(m, shelled(m, 'const ${_moduleAlias(m.id)}.${r.widget}()'))},
+        child: ${themed(m, shelled(m, mountedPage(m, r)))},
       ),
     ),''',
     ].join('\n');
@@ -2622,6 +2635,20 @@ ${(() {
         sbRoutes.writeln("    '${e.route}' => _dvView${e.generatedWidget}(const <String, String>{}, const <String, String>{}, content ?? const ${e.generatedWidget}(), layout: layout),");
       }
       sbRoutes.writeln('    _ => content == null ? null : _dartvelStoredFrame(content, layout: layout),');
+      sbRoutes.writeln('  };');
+      sbRoutes.writeln('}');
+      sbRoutes.writeln();
+      sbRoutes.writeln('/// This project\'s page at [pattern] as its own route draws it -- route');
+      sbRoutes.writeln('/// state, data, SEO, layouts and shell -- for an application that mounts');
+      sbRoutes.writeln('/// it as a module. [params] and [query] reach the page as');
+      sbRoutes.writeln('/// context.dvParams and context.dvQuery; [outerLayout] puts the parent\'s');
+      sbRoutes.writeln('/// layouts inside the shell. Null for a pattern with no page here.');
+      sbRoutes.writeln('Widget? dartvelModulePage(String pattern, Map<String, String> params, Map<String, String> query, {Widget Function(Widget child)? outerLayout}) {');
+      sbRoutes.writeln('  return switch (pattern) {');
+      for (final e in pageEntries) {
+        sbRoutes.writeln("    '${e.route}' => _dvView${e.generatedWidget}(params, query, const ${e.generatedWidget}(), outerLayout: outerLayout),");
+      }
+      sbRoutes.writeln('    _ => null,');
       sbRoutes.writeln('  };');
       sbRoutes.writeln('}');
       return sbRoutes.toString();

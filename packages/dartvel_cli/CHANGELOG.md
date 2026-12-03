@@ -1,5 +1,6 @@
 ## Unreleased
 
+- A mounted module's pages are drawn as their own routes draw them: the parent calls the module's new `dartvelModulePage(pattern, params, query, outerLayout:)`, so `context.dvParams` and `context.dvQuery` work (they threw a null check), the page has its data loader, SEO and page shell, and with `shell: inherit` the parent's layouts sit inside the shell. Before, the parent built the bare page class: no header, no Material text style.
 - `dartvel build` no longer refuses every mounted module that has a generated client (DV-MODULE-001, "egress to a base URL built at runtime"). The generated DV facade forwards `registerRuntime(baseUrl: baseUrl)` to the runtime; that line names no host, and the call supplying the value is the generated registration already exempted. A value forwarded anywhere else is still unresolved.
 
 ## 3.47.25 — 2026-12-03
