@@ -13291,8 +13291,15 @@ models or policies without bootstrapping them by hand, and nothing stops two
 of them drifting apart. A command runs inside the application's own runtime,
 so `DV.Database`, policies and jobs are simply available.
 
-`@DVCommand` is designed and not built: no annotation by that name exists, and
-the CLI does not discover application commands yet.
+`@DVCommand` is partly built. The annotation exists, and `dartvel routes`
+writes `lib/dartvel_client/commands.g.dart` (a `dartvelCommands` table and
+`dartvelRunCommand(args)`) for every project that declares one; a pure-Dart
+project gets its commands and nothing else. Parameters are `String`, `int`,
+`double` and named `bool` flags. The CLI's own `version` command is declared
+this way. Not yet built: `DV.run()` dispatching to the table, `@DVBoot` for
+the command entry, option help, lists and allowed values, subcommands, and
+`dartvel <name>` running an application's commands inside its runtime
+(`docs/design/cli-in-dartvel.md`).
 
 ## Build and Bundle Tooling
 
