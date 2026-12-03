@@ -950,17 +950,8 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
     // The models' tables, as the model generator wrote them down, for the
     // server to make on SQLite before it serves. Carried in the generated
     // source because a compiled server has no project beside it to read.
-    final File schemaFile = File(
-      p.join(root, '.dart_tool', 'dartvel_schema.g.json'),
-    );
-    Object? schemaTables = const <Object?>[];
-    if (schemaFile.existsSync()) {
-      final Object? decoded = jsonDecode(schemaFile.readAsStringSync());
-      if (decoded is Map && decoded['tables'] is List) {
-        schemaTables = decoded['tables'];
-      }
-    }
-    final String schemaTablesJson = jsonEncode(schemaTables);
+    // With the tables of every mounted module that shares this database.
+    final String schemaTablesJson = jsonEncode(dvServerSchemaTables(root));
     // AsyncAPI: the outbound webhook events, from the same DVWebhookEvent
     // declarations DV.Webhooks.emit refuses to send without, in the envelope
     // and with the signature dartvel.webhooks selects. Written into the
@@ -5774,4 +5765,42 @@ String _dvSessionScopeSource(String root) {
   return domain == null
       ? 'core.DVSessionScope.host(hosts: $hostList)'
       : 'core.DVSessionScope.site(domain: ${literal(domain)}, hosts: $hostList)';
+}
+
+
+/// The tables a server built from [root] makes on SQLite as it starts: the
+/// application's own, as its model generator wrote them down, and those of
+/// every mounted module compiled in whose data lives in this database
+/// (`shared` under the model's own name, `schema-isolated` under the
+/// module's), from the `moduleTables` each module's generator writes.
+List<Map<String, Object?>> dvServerSchemaTables(String root) {
+  List<Map<String, Object?>> read(String projectRoot, String key) {
+    final File file = File(p.join(projectRoot, '.dart_tool', 'dartvel_schema.g.json'));
+    if (!file.existsSync()) return const <Map<String, Object?>>[];
+    final Object? decoded = jsonDecode(file.readAsStringSync());
+    final Object? tables = decoded is Map ? decoded[key] : null;
+    if (tables is! List) return const <Map<String, Object?>>[];
+    return <Map<String, Object?>>[
+      for (final Object? table in tables)
+        if (table is Map) table.cast<String, Object?>(),
+    ];
+  }
+
+  final List<Map<String, Object?>> tables = <Map<String, Object?>>[...read(root, 'tables')];
+  for (final DVModuleMount mount in dvDiscoverModuleMounts(root)) {
+    if (!mount.mounted || mount.sourcePath.isEmpty) continue;
+    if (mount.deployment != DVModuleDeployment.embedded && mount.deployment != DVModuleDeployment.backendOnly) continue;
+    if (mount.data != 'shared' && mount.data != 'schema-isolated') continue;
+    final String prefix = mount.data == 'schema-isolated' ? '${mount.id}_' : '';
+    for (final Map<String, Object?> table in read(p.join(root, mount.sourcePath), 'moduleTables')) {
+      final String name = '${table['table']}';
+      final String createSql = '${table['createSql'] ?? ''}';
+      tables.add(<String, Object?>{
+        ...table,
+        'table': '$prefix$name',
+        'createSql': createSql.replaceFirst('CREATE TABLE IF NOT EXISTS $name (', 'CREATE TABLE IF NOT EXISTS $prefix$name ('),
+      });
+    }
+  }
+  return tables;
 }
