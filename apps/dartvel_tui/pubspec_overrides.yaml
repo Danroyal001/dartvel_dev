@@ -1,0 +1,11 @@
+# Local development only: the TUI is built from the working tree, so it runs
+# the framework of the CLI it ships with.
+dependency_overrides:
+  dartvel_core:
+    path: ../../packages/dartvel_core
+  dartvel_shelf:
+    path: ../../packages/dartvel_shelf
+  dartvel_flutter:
+    path: ../../packages/dartvel_flutter
+  dartvel_cli:
+    path: ../../packages/dartvel_cli
