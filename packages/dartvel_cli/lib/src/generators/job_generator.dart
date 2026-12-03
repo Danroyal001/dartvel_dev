@@ -419,11 +419,18 @@ class JobGenerator {
       if (slash < 0) return null;
       final String package = rest.substring(0, slash);
       if (package != pkgName) {
-        if (_flutterPackages.contains(package) ||
-            _dependsOnFlutter(root, package)) {
-          return uri;
-        }
-        return null;
+        if (_flutterPackages.contains(package)) return uri;
+        if (!_dependsOnFlutter(root, package)) return null;
+        // A Dartvel project mounted as a module is a Flutter package -- it
+        // has pages -- whose server half has no Flutter in it: the generated
+        // server models, its access checks, its rules. Judged library by
+        // library, as the application's own files are, so a backend function
+        // keeps the import of a module's server library. Judged whole, every
+        // such import was dropped and the backend did not compile.
+        final String? moduleRoot = _dartvelProjectRoot(root, package);
+        if (moduleRoot == null) return uri;
+        return _flutterReachedThrough(uri,
+            from: from, root: moduleRoot, pkgName: package, seen: seen);
       }
       target = p.join(root, 'lib', rest.substring(slash + 1));
     } else {
@@ -453,6 +460,31 @@ class JobGenerator {
   /// Whether [package] declares a Flutter SDK dependency, read through the
   /// project's package configuration. A package it cannot find is taken not
   /// to: the server build then names the import it cannot compile.
+  /// Where [package] lives, when it is a Dartvel project (its pubspec has a
+  /// top-level `dartvel:` section), read through [root]'s package
+  /// configuration; null otherwise.
+  static String? _dartvelProjectRoot(String root, String package) {
+    final File config = File(p.join(root, '.dart_tool', 'package_config.json'));
+    if (!config.existsSync()) return null;
+    try {
+      final Object? json = jsonDecode(config.readAsStringSync());
+      final Object? packages = json is Map ? json['packages'] : null;
+      if (packages is! List) return null;
+      for (final Object? entry in packages) {
+        if (entry is! Map || entry['name'] != package) continue;
+        final String base = p.normalize(Uri.file(config.absolute.path)
+            .resolveUri(Uri.parse('${entry['rootUri']}'))
+            .toFilePath());
+        final File pubspec = File(p.join(base, 'pubspec.yaml'));
+        if (!pubspec.existsSync()) return null;
+        return RegExp(r'^dartvel:', multiLine: true).hasMatch(pubspec.readAsStringSync()) ? base : null;
+      }
+    } on Object {
+      return null;
+    }
+    return null;
+  }
+
   static bool _dependsOnFlutter(String root, String package) {
     if (package == 'dartvel_core') return false;
     final File config = File(p.join(root, '.dart_tool', 'package_config.json'));
