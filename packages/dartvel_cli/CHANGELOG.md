@@ -1,3 +1,7 @@
+## Unreleased
+
+- `dartvel build` no longer refuses every mounted module that has a generated client (DV-MODULE-001, "egress to a base URL built at runtime"). The generated DV facade forwards `registerRuntime(baseUrl: baseUrl)` to the runtime; that line names no host, and the call supplying the value is the generated registration already exempted. A value forwarded anywhere else is still unresolved.
+
 ## 3.47.24 — 2026-12-01
 
 - `seo.siteUrl` defaults to a public https `prodBackendHost` and `seo.image` to the app icon, so the sitemap, the readable /sitemap page, og:url and og:image are written without configuration.
