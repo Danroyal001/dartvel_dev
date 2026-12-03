@@ -1002,7 +1002,7 @@ class DVBackendFunction {
 /// }) { ... }
 /// ```
 class DVCommand {
-  const DVCommand({required this.description, this.name})
+  const DVCommand({required this.description, this.name, this.invocation})
       : help = null,
         allowed = null,
         allowedFrom = null,
@@ -1020,13 +1020,37 @@ class DVCommand {
     this.negatable = true,
     this.hidden = false,
   })  : description = '',
-        name = null;
+        name = null,
+        invocation = null;
+
+  /// On a library: the group its subcommands belong to, and the line the
+  /// command list shows for it.
+  ///
+  /// ```dart
+  /// @DVCommand.group(name: 'flags', description: 'Manage feature flags.')
+  /// library;
+  ///
+  /// @DVCommand(name: 'flags list', description: 'List the declared flags.')
+  /// void _flagsList() { ... }
+  /// ```
+  const DVCommand.group({required String this.name, required this.description})
+      : invocation = null,
+        help = null,
+        allowed = null,
+        allowedFrom = null,
+        negatable = true,
+        hidden = false;
 
   /// What the command does, the line `--help` and the command list show.
   final String description;
 
-  /// The command's name, when not the function's in kebab-case.
+  /// The command's name, when not the function's in kebab-case. A name with
+  /// spaces is a subcommand: `flags list` is `list` under `flags`.
   final String? name;
+
+  /// The usage line `--help` shows, when the one derived from the signature
+  /// says less (`dartvel explain [DV-WINDOW-004 | DV-WINDOW]`).
+  final String? invocation;
 
   /// An option's help line.
   final String? help;

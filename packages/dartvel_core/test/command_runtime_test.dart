@@ -103,6 +103,7 @@ Future<Run> run(List<String> args) async {
 }
 
 void main() {
+  groupedMain();
   setUp(calls.clear);
 
   test('the annotation carries a description and an optional name', () {
@@ -351,6 +352,118 @@ Options:
         throwsA(isA<DVCommandUsageError>().having((DVCommandUsageError e) => e.message, 'message', '<code> expects an integer, got "x".')),
       );
       expect(calls, isEmpty);
+    });
+  });
+}
+
+// Subcommands, a command's own invocation line, and positional rest
+// arguments: what the CLI's grouped commands (`flags list`) and free-form
+// ones (`explain [DV-WINDOW-004 | DV-WINDOW]`) need.
+void flagsList({bool json = false}) => calls.add('flags list json=$json');
+void flagsPrune() => calls.add('flags prune');
+void explain(List<String> codes) => calls.add('explain $codes');
+
+const List<DVCommandSpec> groupedTable = <DVCommandSpec>[
+  DVCommandSpec(
+    name: 'flags list',
+    description: 'List flags',
+    function: flagsList,
+    parameters: <DVCommandParameter>[DVCommandParameter(name: 'json', type: .flag, defaultText: 'false')],
+  ),
+  DVCommandSpec(name: 'flags prune', description: 'Prune flags', function: flagsPrune),
+  DVCommandSpec(name: 'cache clear', description: 'Clear the cache', function: flagsPrune),
+  DVCommandSpec(
+    name: 'explain',
+    description: 'Explain a code',
+    invocation: 'tool explain [DV-WINDOW-004 | DV-WINDOW]',
+    function: explain,
+    parameters: <DVCommandParameter>[DVCommandParameter(name: 'codes', type: .strings, positional: true)],
+  ),
+];
+
+const List<DVCommandGroupSpec> groups = <DVCommandGroupSpec>[
+  DVCommandGroupSpec(name: 'flags', description: 'Manage feature flags.'),
+];
+
+Future<Run> grouped(List<String> args) async {
+  final StringBuffer out = StringBuffer();
+  final StringBuffer err = StringBuffer();
+  final int code = await dvRunCommands(args, groupedTable, groups: groups, executable: 'tool', out: out, err: err);
+  return Run(code, out.toString(), err.toString());
+}
+
+void groupedMain() {
+  group('subcommands', () {
+    setUp(calls.clear);
+
+    test('the overview lists a group once, with its description', () async {
+      expect((await grouped(const <String>[])).out, '''
+Usage: tool <command> [arguments]
+
+Available commands:
+  cache    Commands: clear
+  explain  Explain a code
+  flags    Manage feature flags.
+
+Run "tool help <command>" for more information about a command.
+''');
+    });
+
+    test('a group with a subcommand runs it, with its own options', () async {
+      expect((await grouped(<String>['flags', 'list', '--json'])).code, 0);
+      expect(calls, <String>['flags list json=true']);
+    });
+
+    test('a bare group lists its subcommands', () async {
+      final Run result = await grouped(<String>['flags']);
+      expect(result.code, 0);
+      expect(result.out, '''
+Manage feature flags.
+
+Usage: tool flags <subcommand> [arguments]
+
+Available subcommands:
+  list   List flags
+  prune  Prune flags
+
+Run "tool help flags <subcommand>" for more information about a subcommand.
+''');
+    });
+
+    test('help names the whole command', () async {
+      final Run result = await grouped(<String>['help', 'flags', 'list']);
+      expect(result.code, 0);
+      expect(result.out, contains('Usage: tool flags list [options]'));
+      expect((await grouped(<String>['flags', 'list', '--help'])).out, result.out);
+    });
+
+    test('an unknown subcommand exits 64 naming the group', () async {
+      final Run result = await grouped(<String>['flags', 'bogus']);
+      expect(result.code, 64);
+      expect(result.err, contains('Could not find a subcommand named "bogus" for "tool flags".'));
+      expect(calls, isEmpty);
+    });
+  });
+
+  group('invocation and rest arguments', () {
+    setUp(calls.clear);
+
+    test('a command states its own invocation line', () async {
+      expect((await grouped(<String>['explain', '--help'])).out, contains('Usage: tool explain [DV-WINDOW-004 | DV-WINDOW]\n'));
+    });
+
+    test('a positional List<String> takes every remaining argument, or none', () async {
+      await grouped(<String>['explain', 'DV-WINDOW-004', 'DV-RUN']);
+      await grouped(<String>['explain']);
+      expect(calls, <String>['explain [DV-WINDOW-004, DV-RUN]', 'explain []']);
+    });
+
+    test('the annotation carries an invocation, and a group names itself', () {
+      const DVCommand explained = DVCommand(description: 'Explain', invocation: 'tool explain [CODE]');
+      const DVCommand flags = DVCommand.group(name: 'flags', description: 'Manage feature flags.');
+      expect(explained.invocation, 'tool explain [CODE]');
+      expect(flags.name, 'flags');
+      expect(flags.description, 'Manage feature flags.');
     });
   });
 }
