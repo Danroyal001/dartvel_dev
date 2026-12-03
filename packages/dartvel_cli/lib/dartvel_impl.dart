@@ -15,10 +15,7 @@ import 'src/commands/ai_command.dart';
 import 'src/commands/artifact_command.dart';
 import 'src/commands/capture_command.dart';
 import 'src/commands/webos_command.dart';
-import 'src/commands/explain_command.dart';
 import 'src/commands/docs_command.dart';
-import 'src/commands/flags_command.dart';
-import 'src/commands/spec_command.dart';
 import 'src/commands/engine_command.dart';
 import 'src/commands/ensure_path_command.dart';
 import 'src/commands/build_command.dart';
@@ -50,16 +47,15 @@ import 'src/commands/symbols_command.dart';
 import 'src/commands/test_command.dart';
 import 'src/commands/updates_command.dart';
 import 'src/commands/upgrade_command.dart';
-import 'package:dartvel_core/framework.dart' show DVCommandSpec, dvInvokeCommand;
+import 'package:dartvel_core/framework.dart' show dvInvokeCommand;
 
-import 'dartvel_client/commands.g.dart';
 import 'src/commands/dv_command_adapter.dart';
 
 Future<void> main(List<String> args) async {
   dvCleanupDeferredExecutables(File(Platform.resolvedExecutable));
   // Handle --version flag
   if (args.contains('--version')) {
-    await dvInvokeCommand(_generated('version'));
+    await dvInvokeCommand(dvGeneratedCommand('version'));
     return;
   }
 
@@ -100,9 +96,9 @@ DartvelCommandRunner dartvelCommandRunner() =>
       ..addCommand(ArtifactCommand())
       ..addCommand(CaptureCommand())
       ..addCommand(WebosCommand())
-      ..addCommand(SpecCommand())
-      ..addCommand(FlagsCommand())
-      ..addCommand(ExplainCommand())
+      ..addCommand(DVCommandGroupAdapter.generated('spec'))
+      ..addCommand(DVCommandGroupAdapter.generated('flags'))
+      ..addCommand(DVCommandAdapter(dvGeneratedCommand('explain')))
       ..addCommand(DocsCommand())
       ..addCommand(EngineCommand())
       ..addCommand(EnsurePathCommand())
@@ -138,9 +134,5 @@ DartvelCommandRunner dartvelCommandRunner() =>
       ..addCommand(MigrateCodeCommand())
       ..addCommand(UpdateCommand())
       ..addCommand(UpgradeCommand())
-      ..addCommand(DVCommandAdapter(_generated('version')));
+      ..addCommand(DVCommandAdapter(dvGeneratedCommand('version')));
 
-/// A command the CLI declares with @DVCommand, from the table `dartvel routes`
-/// generated over this package (lib/dartvel_client/commands.g.dart).
-DVCommandSpec _generated(String name) =>
-    dartvelCommands.firstWhere((DVCommandSpec command) => command.name == name);

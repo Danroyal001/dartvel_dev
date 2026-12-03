@@ -1,0 +1,9 @@
+exit 0
+--- stdout
+Explain a Dartvel diagnostic code, e.g. dartvel explain DV-WINDOW-004.
+
+Usage: dartvel explain [DV-WINDOW-004 | DV-WINDOW]
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.
+--- stderr

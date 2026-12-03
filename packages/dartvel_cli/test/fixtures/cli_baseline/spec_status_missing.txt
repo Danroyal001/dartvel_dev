@@ -1,0 +1,4 @@
+exit 1
+--- stdout
+[dartvel] No docs/spec-status.json here. Run this from the project root.
+--- stderr
