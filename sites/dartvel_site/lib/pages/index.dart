@@ -114,6 +114,7 @@ Widget _heroCopy(BuildContext context) => DVBox.list(<Widget>[
   const DVBox.wrapLine(<Widget>[
     PrimaryLink('Create your first app', '/docs'),
     GhostLink('See what works today', '/features'),
+    GhostLink('Host it on Dartvel Cloud', '/cloud'),
   ], spacing: 12),
   const DVText('FSL-1.1-MIT licensed. dartvel_dev $kDartvelVersion is on pub.dev.').modifier(
     const DVModifier()
