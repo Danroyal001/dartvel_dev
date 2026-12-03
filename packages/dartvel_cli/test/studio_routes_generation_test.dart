@@ -117,12 +117,15 @@ void main() {
     // One view per page, which both the route and the preview call.
     final RegExpMatch? view =
         RegExp(r'Widget (_dvView\w+)\(Map<String, String> params, '
-                r'Map<String, String> query, Widget body, \{bool layout = true\}\)')
+                r'Map<String, String> query, Widget body, \{bool layout = true, '
+                r'Widget Function\(Widget child\)\? outerLayout\}\)')
             .firstMatch(router);
     expect(view, isNotNull, reason: 'no page view function');
     final String name = view!.group(1)!;
     final int calls = RegExp('${RegExp.escape(name)}\\(').allMatches(router).length;
-    expect(calls, 3, reason: 'declared once, called by the route and the preview');
+    // And by dartvelModulePage, which a parent mounting this project calls:
+    // the same view, so a mounted page is drawn exactly as its route draws it.
+    expect(calls, 4, reason: 'declared once, called by the route, the preview and the module entry');
     // The route still lets a stored document take its page over.
     expect(router, contains("$name(params, query, DVStudioPageRoute('/', fallback: page))"));
     // The preview draws the page itself, or what Studio is editing, in it.

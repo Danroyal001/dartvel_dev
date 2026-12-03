@@ -46,6 +46,7 @@ class DVModuleRoute {
     required this.import,
     required this.file,
     required this.widget,
+    this.pattern = '',
   });
 
   /// The route the module serves this page at on its own.
@@ -63,6 +64,10 @@ class DVModuleRoute {
   /// The class the module's own generator made for this page, which is what
   /// the parent's router builds.
   final String widget;
+
+  /// The route the module's own generator gives this page, which is what its
+  /// `dartvelModulePage` answers to. Empty for a route read from a manifest.
+  final String pattern;
 }
 
 /// A module the parent mounts.
@@ -832,6 +837,7 @@ List<DVModuleRoute> _routesOf({
       import: 'package:$packageName/${rel.replaceFirst(RegExp(r'^lib/'), '')}',
       file: rel,
       widget: dvGeneratedPageWidgetName(symbol),
+      pattern: RouteUtils.routeFor(rel, pagesDir),
     ));
   }
   routes.sort((DVModuleRoute a, DVModuleRoute b) => a.mounted.compareTo(b.mounted));
