@@ -5750,8 +5750,19 @@ class DVUpdates {
     DVPageBundleInstaller installer = const DVPageBundleInstaller(),
     List<int>? signedBy,
   }) async {
+    // A hosted channel decides per device: whether it is inside a patch's
+    // rollout, and whether it already has the newest bundle. So the device
+    // and the version it last applied go with the request, as query
+    // parameters (a header would make every web request a CORS preflight).
+    // Parameters the application wrote into [from] are kept as written.
+    final List<String> applied = await installer.appliedVersions();
+    final Uri asked = from.replace(queryParameters: <String, String>{
+      if (_deviceId != null && _deviceId!.isNotEmpty) 'device': _deviceId!,
+      if (applied.isNotEmpty) 'applied': applied.last,
+      ...from.queryParameters,
+    });
     final response = await dvSendHttpRequest(
-      DVHttpRequest(url: from, method: 'GET', headers: headers),
+      DVHttpRequest(url: asked.queryParameters.isEmpty ? from : asked, method: 'GET', headers: headers),
     );
     if (response.statusCode == 404) {
       return const DVPageUpdateResult._(DVPageUpdateOutcome.none);
@@ -5794,9 +5805,19 @@ class DVUpdates {
       );
     }
 
-    final applied = await installer.apply(bundle);
+    // A rollback: the server withdrew the version this device runs and sent
+    // the bundle before it, which the installer would refuse as already
+    // applied. Only a withdrawn version this device really ran is forgotten,
+    // and the bundle has passed the same signature check as any other.
+    final String? withdrawn = response.headers['x-dartvel-page-rollback'];
+    if (withdrawn != null && applied.isNotEmpty && applied.last == withdrawn && bundle.version != withdrawn) {
+      await installer.forget(withdrawn);
+      await installer.forget(bundle.version);
+    }
+
+    final bool wrote = await installer.apply(bundle);
     return DVPageUpdateResult._(
-      applied ? DVPageUpdateOutcome.applied : DVPageUpdateOutcome.alreadyApplied,
+      wrote ? DVPageUpdateOutcome.applied : DVPageUpdateOutcome.alreadyApplied,
       version: bundle.version,
       pages: bundle.pages.length,
       removedRoutes: bundle.removedRoutes.length,

@@ -21,6 +21,8 @@
 
 ## Unreleased
 
+- `DV.Updates.applyPages` tells a hosted channel which device asks (`DVUpdates.identifyDevice`) and which bundle it last applied, as `device` and `applied` query parameters, so a staged rollout stays steady per device and an up-to-date device is not sent the bundle again. A bundle the server sends back as a rollback (`x-dartvel-page-rollback`) is applied again although it was applied before.
+
 - Images have their own right-click menu: Open image in a new tab, Save image (the browser's download on the web), Copy image address, and More for the browser's menu. Every `DVBox.image` with an address gets it; `DVImageSaver.install` saves elsewhere.
 
 - `DVTimerCountdown` takes the modifier chain: `DVTimerCountdown(timer).fontSize(40).fontWeight(.w700)`, as `DVText` does; `modifier:` still works.
