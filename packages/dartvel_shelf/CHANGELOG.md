@@ -1,4 +1,4 @@
-## 3.47.25 — 2026-12-02
+## 3.47.25 — 2026-12-03
 
 - A path nothing serves gets the server-rendered /404 page with its 404 status, not the bare shell.
 

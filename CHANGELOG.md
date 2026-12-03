@@ -1,10 +1,11 @@
-## 3.47.25 — 2026-12-02
+## 3.47.25 — 2026-12-03
 
 - **A right-click on an image is about the image.** Images offer "Open image in a new tab", "Save image" and "Copy image address" above the page's own items, where they used to get only the page's selection menu.
 - **Builds reuse one cache per app across checkouts.** The build cache lives in `~/.dartvel/cache/builds/<app>` (or `DARTVEL_BUILD_CACHE`), so a fresh worktree or clone of an app no longer starts every build cold.
 - **Links to other sites open in a new tab before the app takes over.** The server-rendered page writes them with `target="_blank" rel="noopener"`, as the running app opens them; links to the app's own pages, its `seo.siteUrl` and its `dartvel.hosts` stay in the tab.
 - **A missing page arrives as the not-found page.** A web-server build answers a path nothing serves with 404 and the server-rendered /404 page, where it used to send the bare shell, so the visitor saw the splash and "Loading..." first.
 - **SSR-first builds capture the layout faster.** The page watches for the app to settle and takes each picture itself, instead of the build asking every 100 ms: about 45% faster, with byte-identical output.
+- **dartvel.dev says Dart and Flutter.** The site title, description, hero, comparison pages and social card name both, not only Flutter.
 
 ## 3.47.24 — 2026-12-01
 

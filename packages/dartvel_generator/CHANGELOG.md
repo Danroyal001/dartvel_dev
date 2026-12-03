@@ -1,4 +1,4 @@
-## 3.47.25 — 2026-12-02
+## 3.47.25 — 2026-12-03
 
 - Version aligned with dartvel_core 3.47.25.
 
