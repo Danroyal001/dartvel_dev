@@ -418,7 +418,16 @@ starts beside Flutter's compile rather than after it. Image variants are kept
 by the content of their source in `.dart_tool/dartvel_image_variants`, and
 the brotli encodings of the web files by content in
 `~/.dartvel/cache/asset_encodings`, shared by every project on the machine;
-Flutter's engine files are encoded there while Flutter compiles.
+Flutter's engine files are encoded there while Flutter compiles, and a
+web-server build's own web output is encoded there on two isolates while the
+semantics read runs (and again once the routes manifest is written), so the
+pack finds it done. Each route's SSR-first document and the data-page theme
+are kept by content too (`documents/` in the app's shared build cache), under
+the route's capture files, the fonts, the pubspec and a hash of the Dartvel
+code that lays them out (the CLI's own snapshot or executable; nothing is
+kept when the CLI runs from its sources). Generation runs the build's own
+`dart run` snapshot rather than a second `dart run`, which would check pub and
+run the build hooks again. `docs/build-performance.md` has the measurements.
 `--no-cache` neither reads nor writes any of these; use it when a prerendered
 page reads changing external data or the clock. Native targets are always
 built. Set `SOURCE_DATE_EPOCH` to make two builds of the same sources
