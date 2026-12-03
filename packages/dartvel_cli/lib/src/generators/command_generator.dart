@@ -19,6 +19,8 @@ import 'package:dartvel_core/framework.dart' show dvCommandKebabCase;
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
+import 'client_generator.dart' show ClientGenerator, DVBootHook;
+import 'job_generator.dart' show JobGenerator;
 import 'symbol_qualifier.dart';
 
 /// One discovered command, ready to render.
@@ -53,17 +55,80 @@ class CommandGenerator {
 
   /// Writes `commands.g.dart`, or removes it when no command is declared (a
   /// table left behind by a removed command would keep dispatching it).
-  static Future<void> generate({required String root, required String pkgName}) async {
+  ///
+  /// With [entry] (a pure-Dart project), also writes
+  /// `lib/dartvel_client/main.g.dart` when the project has a lib/main.dart:
+  /// it hands the process's arguments, the commands and the command entry's
+  /// boot steps to `DV.run()`, then calls that main.
+  static Future<void> generate({required String root, required String pkgName, bool entry = false}) async {
     final String? rendered = render(root: root, pkgName: pkgName);
     final File output = File(outputPath(root));
     if (rendered == null) {
       if (output.existsSync()) output.deleteSync();
       return;
     }
-    output.parent.createSync(recursive: true);
-    if (!output.existsSync() || output.readAsStringSync() != rendered) {
-      output.writeAsStringSync(rendered);
+    _write(output, rendered);
+    if (entry && File(p.join(root, 'lib', 'main.dart')).existsSync()) {
+      _write(File(entryPath(root)), renderEntry(root: root, pkgName: pkgName));
     }
+  }
+
+  /// The pure-Dart program entry's path inside [root].
+  static String entryPath(String root) => p.join(root, 'lib', 'dartvel_client', 'main.g.dart');
+
+  /// The entry a pure-Dart program is compiled from: `bin/<name>.dart` can be
+  /// `export 'package:<package>/dartvel_client/main.g.dart';`.
+  static String renderEntry({required String root, required String pkgName}) {
+    final bool boots = _commandBootHooks(root, pkgName).isNotEmpty;
+    return '''
+// GENERATED – do not edit. `dartvel routes` writes this for a program with no pages.
+//
+// Keeps this process's arguments for DV.run(), which takes nothing, with the
+// program's @DVCommand table and the @DVBoot steps of a command entry, then
+// calls the program's own main.
+import 'dart:io' as dv_io;
+
+import 'package:dartvel_core/framework.dart' as dv_framework;
+import 'package:$pkgName/dartvel_client/commands.g.dart' as dv_commands;
+import 'package:$pkgName/main.dart' as app;
+
+void main(List<String> args) {
+  dv_framework.dvSetCommandProgram(dv_framework.DVCommandProgram(
+    args: args,
+    commands: dv_commands.dartvelCommands,
+    executable: '${_escape(_executable(root, pkgName))}',
+${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdout,
+    err: dv_io.stderr,
+    exit: (int status) => dv_io.exitCode = status,
+  ));
+  app.main();
+}
+''';
+  }
+
+  static void _write(File output, String text) {
+    output.parent.createSync(recursive: true);
+    if (!output.existsSync() || output.readAsStringSync() != text) {
+      output.writeAsStringSync(text);
+    }
+  }
+
+  /// The `@DVBoot` steps a command entry runs: those whose entries include
+  /// commands and whose file a pure-Dart process can load. One that names the
+  /// command entry from a file importing Flutter is refused.
+  static List<DVBootHook> _commandBootHooks(String root, String pkgName) {
+    final List<DVBootHook> hooks = <DVBootHook>[];
+    for (final DVBootHook hook in ClientGenerator.bootHooks(root: root, pkgName: pkgName, aliasPrefix: 'boot')) {
+      if (hook.uiBound) {
+        if (hook.entries.contains('command')) {
+          throw StateError('DV-RUN-008: the @DVBoot function in ${hook.rel} names the command entry, but its file '
+              'imports Flutter, which a command cannot load. Move it to a file that imports only package:dartvel_core.');
+        }
+        continue;
+      }
+      if (hook.runsIn('command')) hooks.add(hook);
+    }
+    return hooks;
   }
 
   /// The generated library for [root], or null when it declares no command.
@@ -79,7 +144,7 @@ class CommandGenerator {
       final String rel = p.relative(file.path, from: root).replaceAll('\\', '/');
       final String alias = 'command_source$fileIndex';
       final int before = commands.length;
-      _collect(source: source, rel: rel, pkgName: pkgName, alias: alias, imports: imports, into: commands);
+      _collect(source: source, root: root, rel: rel, pkgName: pkgName, alias: alias, imports: imports, into: commands);
       if (commands.length > before) {
         imports.add("import 'package:$pkgName/${rel.substring('lib/'.length)}' as $alias;");
         fileIndex++;
@@ -95,6 +160,15 @@ class CommandGenerator {
       seen[command.name] = 1;
     }
 
+    final List<DVBootHook> boot = _commandBootHooks(root, pkgName);
+    if (boot.isNotEmpty) {
+      imports
+        ..add("import 'package:dartvel_core/dartvel.dart' as core;")
+        ..add("import 'package:dartvel_core/framework.dart' as framework;");
+      for (final DVBootHook hook in boot) {
+        imports.addAll(hook.imports);
+      }
+    }
     final List<String> sortedImports = imports.toList()..sort();
     final StringBuffer out = StringBuffer()
       ..writeln('// GENERATED – do not edit. `dartvel routes` writes this from the @DVCommand functions in lib/.')
@@ -128,7 +202,16 @@ class CommandGenerator {
     }
     out
       ..writeln('];')
-      ..writeln()
+      ..writeln();
+    if (boot.isNotEmpty) {
+      out
+        ..writeln('/// The @DVBoot steps a command entry runs, in path then declaration order.')
+        ..writeln('final List<framework.DVBootStep> dartvelCommandBoot = <framework.DVBootStep>[')
+        ..writeln(<String>[for (final DVBootHook hook in boot) '  ${hook.step},'].join('\n'))
+        ..writeln('];')
+        ..writeln();
+    }
+    out
       ..writeln('/// Runs the command [args] names and returns its exit status.')
       ..writeln('Future<int> dartvelRunCommand(List<String> args) => dv_framework.dvRunCommands(')
       ..writeln('      args,')
@@ -142,6 +225,7 @@ class CommandGenerator {
 
   static void _collect({
     required String source,
+    required String root,
     required String rel,
     required String pkgName,
     required String alias,
@@ -163,13 +247,16 @@ class CommandGenerator {
     ];
     if (annotated.isEmpty) return;
 
+    // Followed through every import and export of the project's own files,
+    // so a helper that imports Flutter is found wherever it is.
+    final String? reached = JobGenerator.flutterReachedFrom(p.join(root, rel), root: root, pkgName: pkgName);
+    if (reached != null) {
+      throw StateError('$rel: @DVCommand functions are pure Dart, and this file reaches Flutter through $reached. '
+          'Move the command to a file that does not reach Flutter.');
+    }
     for (final ImportDirective directive in unit.directives.whereType<ImportDirective>()) {
       final String? uri = directive.uri.stringValue;
       if (uri == null) continue;
-      if (uri.startsWith('package:flutter/') || uri.startsWith('package:dartvel_flutter/') || uri.contains('dartvel_client/dartvel_client.dart')) {
-        throw StateError('$rel: @DVCommand functions are pure Dart, and this file imports $uri. '
-            'Move the command to a file that does not reach Flutter.');
-      }
       final String text = source.substring(directive.importKeyword.offset, directive.end);
       if (uri.contains(':')) {
         imports.add(text);
@@ -223,23 +310,34 @@ class CommandGenerator {
           'int' || 'int?' => 'integer',
           'double' || 'double?' => 'decimal',
           'bool' || 'bool?' => 'flag',
+          'List<String>' || 'List<String>?' when parameter.isNamed => 'strings',
           _ => null,
         };
         if (valueType == null) {
           throw StateError('$rel: @DVCommand $declared parameter $parameterName is '
-              '${type ?? 'untyped'}; a command parameter is String, int, double or bool.');
+              '${type ?? 'untyped'}; a command parameter is String, int, double or bool, '
+              'or a named List<String> (an option given any number of times).');
         }
         if (valueType == 'flag' && !parameter.isNamed) {
           throw StateError('$rel: @DVCommand $declared parameter $parameterName is a positional bool, which has no '
               'spelling on a command line. Make it named: {bool $parameterName = false} is --$parameterName.');
         }
         final String? defaultText = parameter.defaultClause?.value.toSource();
+        final List<String> optionFields = _optionFields(
+          parameter,
+          rel: rel,
+          declared: declared,
+          alias: alias,
+          qualify: publicSymbols,
+          valueType: valueType,
+        );
         parameters.add('${<String>[
           "dv_framework.DVCommandParameter(name: '$parameterName'",
           'type: .$valueType',
           if (parameter.isPositional) 'positional: true',
           if (parameter.isRequired) 'required: true',
           if (defaultText != null) "defaultText: '${_escape(defaultText)}'",
+          ...optionFields,
         ].join(', ')})');
       }
 
@@ -272,6 +370,55 @@ class CommandGenerator {
         parameters: parameters,
       ));
     }
+  }
+
+  /// What a parameter's `@DVCommand.option(...)` says, as the named
+  /// arguments of its generated `DVCommandParameter`.
+  static List<String> _optionFields(
+    FormalParameter parameter, {
+    required String rel,
+    required String declared,
+    required String alias,
+    required Set<String> qualify,
+    required String valueType,
+  }) {
+    final Annotation? option = parameter.metadata
+        .where((Annotation annotation) => annotation.name.name == 'DVCommand' && annotation.constructorName?.name == 'option')
+        .firstOrNull;
+    if (option == null) return const <String>[];
+    final String name = parameter.name!.lexeme;
+    if (parameter.isPositional) {
+      throw StateError('$rel: @DVCommand.option is for options, and $declared parameter $name is positional. Make it named.');
+    }
+    final List<String> fields = <String>[];
+    for (final Argument argument in option.arguments?.arguments ?? const <Argument>[]) {
+      if (argument is! NamedArgument) continue;
+      final String key = argument.name.lexeme;
+      final Expression value = argument.argumentExpression;
+      switch (key) {
+        case 'help':
+          if (value is! StringLiteral || value.stringValue == null) {
+            throw StateError('$rel: @DVCommand.option(help:) on $declared parameter $name needs a string literal.');
+          }
+          fields.add("help: '${_escape(value.stringValue!)}'");
+        case 'negatable' || 'hidden':
+          if (value is! BooleanLiteral) {
+            throw StateError('$rel: @DVCommand.option($key:) on $declared parameter $name needs true or false.');
+          }
+          if (key == 'negatable' && valueType != 'flag') {
+            throw StateError('$rel: @DVCommand.option(negatable:) is for a bool, and $declared parameter $name is not one.');
+          }
+          fields.add('$key: ${value.value}');
+        case 'allowed' || 'allowedFrom':
+          if (valueType != 'string' && valueType != 'strings') {
+            throw StateError('$rel: @DVCommand.option($key:) is for a String or List<String>, and $declared parameter $name is neither.');
+          }
+          fields.add('$key: ${dvQualifySourceSymbols(value.toSource(), alias, qualify)}');
+        default:
+          throw StateError('$rel: @DVCommand.option has no $key: (on $declared parameter $name).');
+      }
+    }
+    return fields;
   }
 
   static bool _isCommandAnnotation(Annotation annotation) =>
