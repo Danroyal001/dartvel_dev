@@ -1,3 +1,7 @@
+## Unreleased
+
+- Studio signs people in from Dartvel Cloud's "Open in Studio": `DVStudioCloudSignIn` answers `<mount>/cloud-sign-in?dvsso=<token>`, checks the ES256 token against `DARTVEL_CLOUD_SSO_KEY`, `DARTVEL_CLOUD_SSO_ISSUER`, the app's origin and `DARTVEL_CLOUD_APP` (single use, kept in the app's database), finds or creates the account, grants `Studio.access` and redirects to the mount. Off unless all three variables are set. `DVAuthEndpoints.signInVerified` starts a session for a person a trusted identity provider authenticated.
+
 ## 3.47.24 — 2026-12-01
 
 - Version aligned with dartvel_core 3.47.24.

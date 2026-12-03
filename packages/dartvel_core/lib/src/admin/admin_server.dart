@@ -30,6 +30,7 @@ import '../web/asset_source.dart';
 import '../web/route_page.dart' show DVRoutePage, dvRenderRoutePage;
 import 'studio_access.dart';
 import 'studio_api.dart';
+import 'studio_cloud_sign_in.dart';
 import 'studio_dev_grant.dart';
 import 'studio_document.dart';
 import 'studio_platforms.dart' show dvStudioPendingPlatforms;
@@ -211,6 +212,7 @@ class DVAdminServer {
     List<String>? queues,
     this.apiBasePath = '/api',
     this.devGrant,
+    this.cloudSignIn,
     String? sourceRoot,
     String? structureRoot,
     this.webRoot,
@@ -269,6 +271,13 @@ class DVAdminServer {
   /// The development grant, on a development server: the mount serves the
   /// browser that opened the grant's link, and nobody else.
   final DVStudioDevGrant? devGrant;
+
+  /// Signing in from Dartvel Cloud's "Open in Studio", at
+  /// `<mount>/cloud-sign-in`, when the host configured it
+  /// ([DVStudioCloudSignIn.fromEnvironment]). Null leaves the route out, so
+  /// a request for it is answered like any other page under the mount.
+  /// Ignored on a development server, which has [devGrant] instead.
+  final DVStudioCloudSignIn? cloudSignIn;
 
   /// Studio's data, under `<mount>/api/`: a model's records, the page
   /// builder's documents, the project graph and the grants, for exactly the
@@ -386,7 +395,7 @@ class DVAdminServer {
     if (path == login || path == '$login/') return _page(
       request,
       login,
-      document: _noProjectDocument(dvStudioSignInScreen, login),
+      document: _signInDocument(request, login),
     );
     return null;
   }
@@ -486,6 +495,14 @@ class DVAdminServer {
     }
     final Response? claimed = devGrant?.claim(request, mount);
     if (claimed != null) return claimed;
+    // A signed, single-use token from Dartvel Cloud, before the sign-in
+    // check: whoever holds it has no session yet, and the route answers with
+    // a redirect either way so the token leaves the address bar.
+    final DVStudioCloudSignIn? cloud = cloudSignIn;
+    if (cloud != null && devGrant == null && mount.enabled && mount.requiresAuth) {
+      final Response? signedIn = await cloud.claim(request, mount);
+      if (signedIn != null) return signedIn;
+    }
     // An application still on the password its first run printed is one
     // anybody who saw that console can open. Until the owner has replaced it
     // and turned on a second factor, every page on the mount is sent to
@@ -597,10 +614,9 @@ class DVAdminServer {
       return _page(
         request,
         path,
-        document: _noProjectDocument(
-          path.startsWith(setup) ? dvStudioSetupScreen : dvStudioSignInScreen,
-          path.startsWith(setup) ? setup : login,
-        ),
+        document: path.startsWith(setup)
+            ? _noProjectDocument(dvStudioSetupScreen, setup)
+            : _signInDocument(request, login),
       );
     }
     final DVStudioTarget? target = dvStudioTargetFor(path, mount: mount.path);
@@ -652,6 +668,24 @@ class DVAdminServer {
       jobs: graph.jobs,
       queues: graph.queues,
       modules: graph.modules,
+    );
+  }
+
+  /// The sign-in document, with the notice [request] asks for in front of
+  /// the form: a Dartvel Cloud link that did not sign the person in says so
+  /// in words, the same words the Studio app shows once it takes over.
+  static DVStudioDocument _signInDocument(Request request, String login) {
+    final DVStudioDocument form = _noProjectDocument(dvStudioSignInScreen, login);
+    if (request.url.queryParameters['notice'] != DVStudioCloudSignIn.failureNotice) {
+      return form;
+    }
+    const String message = DVStudioCloudSignIn.failureMessage;
+    return DVStudioDocument(
+      heading: form.heading,
+      // After the heading, so a reader meets the page's name first.
+      html: form.html.replaceFirst('</h1>',
+          '</h1>\n<p role="alert">${const HtmlEscape(HtmlEscapeMode.element).convert(message)}</p>'),
+      text: <String>[message, ...form.text],
     );
   }
 

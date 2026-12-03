@@ -724,6 +724,30 @@ dartvel admin list --database dartvel_data/data.db
 dartvel admin revoke user_123 --database dartvel_data/data.db
 ```
 
+#### Opening Studio from Dartvel Cloud
+
+An app hosted by Dartvel Cloud opens Studio from Cloud's **Open in Studio**
+button with no second sign-in. Cloud signs a 60-second, single-use token for
+the person and the app and sends the browser to
+`<your origin>/__studio/cloud-sign-in?dvsso=<token>`. The app checks it with
+Cloud's public key (ES256), finds or creates the account with that email
+address, grants it Studio, starts a session and redirects to `/__studio/`, so
+the token leaves the address bar. A token signed by another key, for another
+issuer, origin or app, expired (10 seconds of clock skew allowed) or used
+before lands on `/__studio/login` with a plain notice. The host sets three
+variables, and with any of them missing the route does not exist:
+
+| Variable | Value |
+|---|---|
+| `DARTVEL_CLOUD_SSO_ISSUER` | Cloud's https origin, as its tokens' `iss` (`https://cloud.dartvel.dev`) |
+| `DARTVEL_CLOUD_SSO_KEY` | Cloud's public key, the `publicKey` its `GET /api/sso/key` answers: an uncompressed P-256 point, base64url |
+| `DARTVEL_CLOUD_APP` | the app's slug in Cloud |
+| `DARTVEL_CLOUD_SSO_AUDIENCE` | optional: the app's public https origin, when a proxy does not pass the browser's host through |
+
+Used tokens are remembered in the app's database, so a token used on one
+process is refused on every other. An app that registered its own
+`Studio.access` rule decides for itself whether the person gets in.
+
 ### Your own HTML on every page
 
 Analytics, a tag manager, site verification or a chat widget usually arrives

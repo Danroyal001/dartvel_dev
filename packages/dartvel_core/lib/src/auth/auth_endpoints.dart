@@ -30,6 +30,7 @@ library dartvel_core.auth.auth_endpoints;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show Random;
 import 'dart:typed_data';
 
 import '../../dartvel.dart'
@@ -1422,6 +1423,82 @@ class DVAuthEndpoints {
     });
   }
 
+  /// Signs in the person at [email] whom a trusted identity provider has
+  /// already authenticated, finding their account by address or creating
+  /// one, and answers who they are and the `Set-Cookie` values that carry the
+  /// new browser session; null when no session can be started.
+  ///
+  /// For a sign-in that is not a password: Studio's sign-in from Dartvel
+  /// Cloud (`DVStudioCloudSignIn`), which has checked a signed, single-use
+  /// token before it calls this. Nothing here checks who the caller is, so
+  /// it must never be reachable with an address a request merely names.
+  ///
+  /// The provider installed with [install] has to find an account by address
+  /// ([DVAccountLookup]); an address it does not know becomes a new account
+  /// with a 48-character random password nobody is told, so it signs in only
+  /// this way or after a password reset. Null when nothing is installed, the
+  /// provider cannot find or create the account, or the account is being
+  /// deleted. Unlike a password sign-in this does not cancel a scheduled
+  /// deletion: the person did not come to the application's own sign-in.
+  ///
+  /// The session is complete, with no second factor pending: the identity
+  /// provider is the one that authenticated the person. A session this
+  /// browser already carried is replaced, as a password sign-in replaces it.
+  static Future<DVVerifiedSignIn?> signInVerified(
+    Request request, {
+    required String email,
+    String? name,
+  }) async {
+    final DVCredentialGuard? guard = _credentials;
+    final DVSessionAuthentication? stage = DVSessionAuthentication.installed;
+    if (guard == null || stage == null) return null;
+    final String address = email.trim();
+    if (address.isEmpty || !address.contains('@')) return null;
+    final AuthProvider provider = guard.provider;
+    try {
+      AuthUser? user = provider is DVAccountLookup
+          ? await (provider as DVAccountLookup).userByEmail(address)
+          : null;
+      user ??= await provider.signUp(address, _unguessablePassword(), name: name);
+      if (user == null) return null;
+      final (Response? deleted, _) =
+          await _deletionAtSignIn(user.id, complete: false);
+      if (deleted != null) return null;
+      final DVSessions sessions = DVSessionAuthentication.sessions;
+      final _Presented? presented = _presented(request, stage);
+      if (presented != null) {
+        final DVSession? previous = (await sessions.check(
+          presented.token,
+          tenant: const DVTenants().currentTenant,
+        ))
+            .session;
+        if (previous != null) await sessions.revoke(previous.id);
+      }
+      final DVIssuedSession issued =
+          await sessions.create(user.id, device: _device(request));
+      return DVVerifiedSignIn(
+        userId: user.id,
+        cookies: _sessionCookies(request, stage, issued.token),
+      );
+    } on Object catch (error) {
+      // The type only: a provider's message can quote the address.
+      DVObservability.logger.error(
+        'A verified sign-in could not start a session (${error.runtimeType}).',
+      );
+      return null;
+    }
+  }
+
+  static String _unguessablePassword() {
+    final Random random = Random.secure();
+    const String alphabet =
+        'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_';
+    return String.fromCharCodes(<int>[
+      for (int index = 0; index < 48; index++)
+        alphabet.codeUnitAt(random.nextInt(alphabet.length)),
+    ]);
+  }
+
   /// [bearer] is whether the session being replaced was presented as a
   /// bearer token by something other than a browser: that client holds the
   /// token itself, and a rotated one in a cookie would sign it out.
@@ -1698,4 +1775,17 @@ class _Body {
     final Object? value = fields[name];
     return value is String && value.isNotEmpty ? value : null;
   }
+}
+
+/// A session [DVAuthEndpoints.signInVerified] started: whose it is, and the
+/// `Set-Cookie` values that hand it to the browser.
+class DVVerifiedSignIn {
+  const DVVerifiedSignIn({required this.userId, required this.cookies});
+
+  /// The account signed in, found by address or created.
+  final String userId;
+
+  /// The session cookie, and on a host whose session is shared, the old
+  /// host-only cookie cleared.
+  final List<String> cookies;
 }

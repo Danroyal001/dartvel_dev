@@ -11836,6 +11836,24 @@ dartvel:
   `--tenant` for a tenant other than the default. A database file that does
   not exist is refused. An application that already knows its operators
   registers its own `Studio.access` action instead.
+- `<mount>/cloud-sign-in?dvsso=<token>` signs a person in from Dartvel
+  Cloud's "Open in Studio" (`DVStudioCloudSignIn`), claimed before the
+  first-run setup and the sign-in check. The token is
+  `dvsso.<payload>.<signature>`: an ES256 signature (r||s, base64url) over
+  `dvsso.<payload>`, the payload JSON `{v, iss, aud, app, acct, sub, email,
+  iat, exp, jti}`. The app verifies it with Cloud's public key
+  (`DARTVEL_CLOUD_SSO_KEY`, the uncompressed P-256 point Cloud's
+  `GET /api/sso/key` publishes), the issuer (`DARTVEL_CLOUD_SSO_ISSUER`), the
+  audience -- its own origin, from `DARTVEL_CLOUD_SSO_AUDIENCE` or the
+  request's host over https -- and its slug (`DARTVEL_CLOUD_APP`), a life of
+  at most 120 s with 10 s of skew, and single use by `jti`, kept in the
+  application's database (memory when it has none). It then finds or creates
+  the account by address through `DVAuthEndpoints.signInVerified`, grants
+  `Studio.access` on the request's tenant and redirects to `<mount>/` with
+  the session cookie. Any failure redirects to `<mount>/login?notice=cloud-sign-in`,
+  which shows a plain notice in the server-rendered page and in the app; the
+  token is never logged. With any of the three variables missing, or on a
+  development server, the route does not exist.
 - A caller who may not see the admin gets exactly the answer a route that does
   not exist gets: the same status, no `WWW-Authenticate`, nothing naming a
   studio. Everything under the mount is hidden with it. Admin responses are

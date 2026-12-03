@@ -4,6 +4,7 @@
 // own accounts, answered at the mount, the second factor when the account
 // has one, and then Studio itself -- loaded from the server, because the
 // page it goes to is the server's to decide on the Studio.access grant.
+import 'package:dartvel_core/dartvel.dart' show DVStudioCloudSignIn;
 import 'package:dartvel_flutter/dartvel_flutter.dart';
 import 'package:dartvel_flutter/src/widgets/password_reveal.dart';
 import 'package:flutter/material.dart';
@@ -70,6 +71,19 @@ Future<void> _signIn(WidgetTester tester, String password) async {
 }
 
 void main() {
+  testWidgets('a Dartvel Cloud link that did not sign the person in says so', (tester) async {
+    await _open(tester, _Server(granted: false),
+        url: 'https://shop.example/__studio/login?notice=cloud-sign-in');
+    expect(find.text(DVStudioCloudSignIn.failureMessage), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('dv-studio-sign-in-email')), findsOneWidget);
+  });
+
+  testWidgets('the sign-in shows no notice nobody asked for', (tester) async {
+    await _open(tester, _Server(granted: false),
+        url: 'https://shop.example/__studio/login?notice=something-else');
+    expect(find.text(DVStudioCloudSignIn.failureMessage), findsNothing);
+  });
+
   testWidgets('Tab reaches sign in and Enter activates it', (tester) async {
     final server = _Server();
     final opened = await _open(tester, server);

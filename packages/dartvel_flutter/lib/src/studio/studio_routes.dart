@@ -159,6 +159,7 @@ List<RouteBase> dvStudioRoutes({
                   transport: send,
                   mount: mount,
                   from: state.uri.queryParameters['from'],
+                  notice: state.uri.queryParameters['notice'],
                   title: title,
                   open: open ?? dvOpenUrl,
                   returns: signInReturns,

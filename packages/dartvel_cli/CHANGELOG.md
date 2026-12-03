@@ -1,3 +1,7 @@
+## Unreleased
+
+- The generated backend turns on Studio sign-in from Dartvel Cloud when the host sets `DARTVEL_CLOUD_SSO_ISSUER`, `DARTVEL_CLOUD_SSO_KEY` and `DARTVEL_CLOUD_APP`.
+
 ## 3.47.24 — 2026-12-01
 
 - `seo.siteUrl` defaults to a public https `prodBackendHost` and `seo.image` to the app icon, so the sitemap, the readable /sitemap page, og:url and og:image are written without configuration.

@@ -80,6 +80,7 @@ export 'src/admin/studio_repository.dart';
 export 'src/admin/studio_platforms.dart';
 export 'src/admin/studio_source_files.dart';
 export 'src/admin/studio_dev_grant.dart';
+export 'src/admin/studio_cloud_sign_in.dart';
 export 'src/auth/session_authentication.dart';
 export 'src/auth/session_scope.dart';
 export 'src/billing/invoice.dart';
