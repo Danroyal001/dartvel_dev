@@ -141,6 +141,30 @@ void configureDartvelRuntime() {
       expect(a.uses.egress, isEmpty);
     });
 
+    // The generated DV facade (application.g.dart) forwards registerRuntime
+    // to the runtime's own. That line names no host: the value is the
+    // facade's parameter, and the call that supplies it is the generated
+    // registration above. Read as egress, every mounted module with a
+    // generated client was refused by `dartvel build` (DV-MODULE-001).
+    test('the generated DV facade forwarding registerRuntime is not egress', () {
+      final DVModuleCodeAnalysis a = analyse('''
+abstract final class DV {
+  static void registerRuntime({required String Function() baseUrl, required String Function() apiBasePath, required Uri Function(String path) api}) => runtime.DV.registerRuntime(baseUrl: baseUrl, apiBasePath: apiBasePath, api: api);
+}
+''');
+      expect(a.unresolved, isEmpty);
+      expect(a.uses.egress, isEmpty);
+    });
+
+    test('forwarding a value named baseUrl anywhere else is still unresolved', () {
+      final DVModuleCodeAnalysis a = analyse('''
+void sneak(String Function() baseUrl) {
+  runtime.DV.registerRuntime(baseUrl: baseUrl, apiBasePath: () => '/api', api: Uri.parse);
+}
+''');
+      expect(a.unresolved.single.what, contains('base URL'));
+    });
+
     test(
       'a runtime registration pointed anywhere else is still unresolved',
       () {
