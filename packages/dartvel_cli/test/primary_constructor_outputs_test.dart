@@ -85,7 +85,10 @@ class const _Order({
     test('declares its fields in a const primary constructor', () {
       expect(generated, contains('class const Order({'));
       expect(generated, contains('  required final String id,'));
-      expect(generated, contains('  required final String? note,'));
+      // A nullable field the input lets a caller leave out stays optional
+      // (model_wire_shapes_test covers the rule itself).
+      expect(generated, contains('  final String? note,'));
+      expect(generated, isNot(contains('required final String? note')));
       expect(generated, isNot(contains('required this.id')));
     });
 
