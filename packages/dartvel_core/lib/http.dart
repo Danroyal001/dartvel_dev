@@ -13,5 +13,6 @@ export 'src/http/peer_address.dart' show DVIpAddress, DVPeerAddress;
 export 'src/http/security_headers.dart'
     show dvApplySecurityHeaders, dvDefaultSecurityHeaders, dvDefaultStrictTransportSecurity;
 export 'src/http/router.dart' show DVRouteBodyLimit, Router;
+export 'src/http/link_preview_server.dart' show DVLinkPreviewServer;
 export 'src/http/wintercg.dart'
     show Request, Response, Headers, Body, URLPattern;
