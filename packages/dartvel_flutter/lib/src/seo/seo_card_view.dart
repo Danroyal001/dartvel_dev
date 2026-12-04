@@ -9,11 +9,13 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:dartvel_core/dartvel.dart'
     show DVSeoCard, DVSeoCardLayout, dvSeoCardHeadline, dvSeoCardSubline;
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 /// Draws a whole card from its [DVSeoCardContent].
 typedef DVSeoCardBuilder = Widget Function(
@@ -464,3 +466,112 @@ Future<void> dvPrecacheSeoCard(BuildContext context, DVSeoCardContent content) a
   ]);
 }
 
+
+/// What the page on screen says about itself, as its SEO merged over the
+/// app's: recorded by `DartvelSeo` each time it applies a page's head, read
+/// by the build's capture to draw that page's card. The same merge the tab's
+/// title and meta tags come from, so a card never disagrees with them.
+class DVSeoCardPage {
+  const DVSeoCardPage({
+    this.title,
+    this.description,
+    this.siteName,
+    this.pageImage,
+    this.card,
+  });
+
+  final String? title;
+  final String? description;
+  final String? siteName;
+
+  /// The image the page itself set (not the app's `seo.image`): it wins over
+  /// a drawn card.
+  final String? pageImage;
+
+  /// The page's card settings merged over the app's.
+  final DVSeoCard? card;
+
+  /// The page most recently shown.
+  static DVSeoCardPage? current;
+}
+
+/// What the build should do for the page on screen: `{state: 'off'}` when
+/// its card is turned off, `{state: 'image', image}` when the page set its own
+/// picture, `{state: 'render', scheme, card}` to draw one, and
+/// `{state: 'none'}` when no page has applied its SEO (an app the framework
+/// does not route).
+Map<String, Object?> dvSeoCardPlan([DVSeoCardPage? page]) {
+  final DVSeoCardPage? shown = page ?? DVSeoCardPage.current;
+  if (shown == null) return const <String, Object?>{'state': 'none'};
+  final DVSeoCard card = shown.card ?? const DVSeoCard();
+  if (!card.isEnabled) return const <String, Object?>{'state': 'off'};
+  final String? image = shown.pageImage;
+  if (image != null && image.trim().isNotEmpty) {
+    return <String, Object?>{'state': 'image', 'image': image.trim()};
+  }
+  return <String, Object?>{
+    'state': 'render',
+    'scheme': card.scheme?.name ?? 'light',
+    'card': card.toJson(),
+    'title': shown.title,
+    'description': shown.description,
+  };
+}
+
+OverlayEntry? _cardEntry;
+
+/// Whether the card [dvSeoCardShow] put up has its pictures decoded and has
+/// been drawn.
+bool dvSeoCardReady = false;
+
+/// Puts the card for the page on screen over it, from the build's [input]
+/// (JSON: `title`, `description`, `siteName`, and `screenshot` and `logo` as
+/// base64 PNG or JPEG), merged with what the page and the app set.
+void dvSeoCardShow(GoRouter router, String input) {
+  dvSeoCardHide();
+  final OverlayState? overlay =
+      router.routerDelegate.navigatorKey.currentState?.overlay;
+  if (overlay == null) return;
+  final Map<String, Object?> data =
+      (jsonDecode(input) as Map<Object?, Object?>).cast<String, Object?>();
+  final DVSeoCardPage? page = DVSeoCardPage.current;
+  ImageProvider? bytes(Object? value) =>
+      value is String && value.isNotEmpty ? MemoryImage(base64Decode(value)) : null;
+  final DVSeoCardContent content = DVSeoCardContent.resolve(
+    title: data['title'] as String? ?? page?.title ?? '',
+    description: data['description'] as String? ?? page?.description,
+    siteName: data['siteName'] as String? ?? page?.siteName ?? '',
+    card: page?.card,
+    logo: bytes(data['logo']),
+    screenshot: bytes(data['screenshot']),
+  );
+  final OverlayEntry entry = OverlayEntry(
+    builder: (BuildContext context) => Positioned(
+      left: 0,
+      top: 0,
+      width: 1200,
+      height: 630,
+      child: DVSeoCardView(content: content),
+    ),
+  );
+  _cardEntry = entry;
+  overlay.insert(entry);
+  final BuildContext context = overlay.context;
+  unawaited(() async {
+    await dvPrecacheSeoCard(context, content)
+        .timeout(const Duration(seconds: 6), onTimeout: () {});
+    if (!identical(_cardEntry, entry)) return;
+    entry.markNeedsBuild();
+    WidgetsBinding.instance.scheduleFrame();
+    await WidgetsBinding.instance.endOfFrame;
+    await WidgetsBinding.instance.endOfFrame;
+    if (identical(_cardEntry, entry)) dvSeoCardReady = true;
+  }());
+}
+
+/// Takes the card down.
+void dvSeoCardHide() {
+  dvSeoCardReady = false;
+  _cardEntry?.remove();
+  _cardEntry = null;
+}

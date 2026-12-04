@@ -36,6 +36,7 @@ import 'package:go_router/go_router.dart';
 import 'package:meta/meta.dart';
 
 import 'src/accessibility/browser_clicks.dart';
+import 'src/seo/seo_card_view.dart' show DVSeoCardPage;
 import 'src/accessibility/keyboard_scroll.dart';
 import 'src/accessibility/lazy_traversal.dart';
 import 'src/accessibility/page_escape.dart';
@@ -12778,6 +12779,13 @@ class DartvelSeo extends StatelessWidget {
     if (kIsWeb && !DVPagePreviewScope.of(context)) {
       final merged = defaults.merge(props);
       seo_platform.applySeo(merged);
+      DVSeoCardPage.current = DVSeoCardPage(
+        title: merged.title,
+        description: merged.description,
+        siteName: merged.siteName,
+        pageImage: props.imageUrl,
+        card: merged.card,
+      );
     }
     return child;
   }
