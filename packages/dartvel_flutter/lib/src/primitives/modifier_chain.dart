@@ -136,7 +136,31 @@ mixin DVModifierChain<W extends Widget> {
   W onHoverChanged(ValueChanged<bool> onChanged) => withModifier(_base.onHoverChanged(onChanged));
 
   /// [DVModifier.revealOnScroll] on this widget.
-  W revealOnScroll({Duration delay = Duration.zero}) => withModifier(_base.revealOnScroll(delay: delay));
+  W revealOnScroll({Duration delay = Duration.zero, int order = 0}) => withModifier(_base.revealOnScroll(delay: delay, order: order));
+
+  /// [DVModifier.liftOnHover] on this widget.
+  W liftOnHover([double? distance]) => withModifier(_base.liftOnHover(distance));
+
+  /// [DVModifier.pressScale] on this widget.
+  W pressScale([double? scale]) => withModifier(_base.pressScale(scale));
+
+  /// [DVModifier.interactive] on this widget.
+  W interactive() => withModifier(_base.interactive());
+
+  /// [DVModifier.tilt] on this widget.
+  W tilt({double? maxDegrees}) => withModifier(_base.tilt(maxDegrees: maxDegrees));
+
+  /// [DVModifier.parallax] on this widget.
+  W parallax(double depth) => withModifier(_base.parallax(depth));
+
+  /// [DVModifier.depth] on this widget.
+  W depth(int level) => withModifier(_base.depth(level));
+
+  /// [DVModifier.motion] on this widget.
+  W motion(DVMotion settings) => withModifier(_base.motion(settings));
+
+  /// [DVModifier.focusRing] on this widget.
+  W focusRing(Color color) => withModifier(_base.focusRing(color));
 
   /// [DVModifier.height] on this widget.
   W height(double value) => withModifier(_base.height(value));
