@@ -1322,6 +1322,13 @@ class DVModifier {
   /// The application file and line that wrote `.onTap`, kept in debug builds
   /// so a control with no name can be reported where it was drawn.
   final String? tapSite;
+
+  /// The event a press of this control is counted as (`.track('book_whatsapp')`),
+  /// instead of a click. See `dartvel.analytics.interactions`.
+  final String? trackEventValue;
+
+  /// Whether this control opted out of interaction analytics (`.untracked()`).
+  final bool? untrackedValue;
   final String? semanticHintValue;
   final bool? semanticButtonValue;
 
@@ -1407,6 +1414,8 @@ class DVModifier {
     this.semanticLabelValue,
     this.tooltipValue,
     this.tapSite,
+    this.trackEventValue,
+    this.untrackedValue,
     this.semanticHintValue,
     this.semanticButtonValue,
     this.semanticHeadingValue,
@@ -1472,6 +1481,8 @@ class DVModifier {
         semanticLabelValue = null,
         tooltipValue = null,
         tapSite = null,
+        trackEventValue = null,
+        untrackedValue = null,
         semanticHintValue = null,
         semanticButtonValue = null,
         semanticHeadingValue = null,
@@ -1537,6 +1548,8 @@ class DVModifier {
     String? semanticLabelValue,
     String? tooltipValue,
     String? tapSite,
+    String? trackEventValue,
+    bool? untrackedValue,
     String? semanticHintValue,
     bool? semanticButtonValue,
     int? semanticHeadingValue,
@@ -1622,6 +1635,8 @@ class DVModifier {
           ? null
           : (tooltipValue ?? this.tooltipValue),
       tapSite: clearInteraction ? null : (tapSite ?? this.tapSite),
+      trackEventValue: clearInteraction ? null : (trackEventValue ?? this.trackEventValue),
+      untrackedValue: clearInteraction ? null : (untrackedValue ?? this.untrackedValue),
       semanticHintValue: clearInteraction
           ? null
           : (semanticHintValue ?? this.semanticHintValue),
@@ -2071,6 +2086,8 @@ class DVModifier {
         semanticLabelValue: other.semanticLabelValue ?? semanticLabelValue,
         tooltipValue: other.tooltipValue ?? tooltipValue,
         tapSite: other.tapSite ?? tapSite,
+        trackEventValue: other.trackEventValue ?? trackEventValue,
+        untrackedValue: other.untrackedValue ?? untrackedValue,
         semanticHintValue: other.semanticHintValue ?? semanticHintValue,
         semanticButtonValue: other.semanticButtonValue ?? semanticButtonValue,
         semanticHeadingValue:
@@ -2117,6 +2134,24 @@ class DVModifier {
   /// Same as [onTap].
   DVModifier onPressed(VoidCallback callback) =>
       _copyWith(onTapCallback: callback, tapSite: dvCallSite());
+
+  /// Counts a press of this control as the event [name] -- `book_whatsapp`,
+  /// `subscribe` -- in `dartvel.analytics.interactions` and in Google
+  /// Analytics, instead of as a plain click. Lower-case letters, digits and
+  /// underscores, starting with a letter. Counted only with the visitor's
+  /// consent, like every interaction.
+  DVModifier track(String name) {
+    if (DVInteractionPrivacy.eventName(name) == null) {
+      throw ArgumentError.value(name, 'name',
+          'is not an event name: lower-case letters, digits and underscores, '
+          'starting with a letter, at most 40 long');
+    }
+    return _copyWith(trackEventValue: name);
+  }
+
+  /// Leaves this control out of interaction analytics: its presses are never
+  /// counted, whatever the application and the page say.
+  DVModifier untracked() => _copyWith(untrackedValue: true);
 
   /// The second thing a control does, on a long press: an app icon that opens
   /// on tap and offers pin, info and uninstall on a long press. A screen
@@ -3208,6 +3243,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         name: m.semanticLabelValue,
         tooltip: m.tooltipValue,
         site: m.tapSite,
+        trackEvent: m.trackEventValue,
+        untracked: m.untrackedValue ?? false,
         // A control the application said is a button, and a tappable thing
         // that never said: a tap callback is a control someone is meant to be
         // able to operate, and on a keyboard or a remote the only way to
@@ -4210,11 +4247,19 @@ class _DVPressable extends StatefulWidget {
     this.button = true,
     this.borderRadius,
     this.ringColor,
+    this.trackEvent,
+    this.untracked = false,
   });
 
   /// The focus ring's colour from `.focusRing(...)`, else the nearest
   /// DVMotion's, else the framework blue.
   final Color? ringColor;
+
+  /// The event a press is counted as, instead of a click.
+  final String? trackEvent;
+
+  /// Whether presses are left out of interaction analytics.
+  final bool untracked;
 
   /// The tooltip, when the application gave one other than the name.
   final String? tooltip;
@@ -4246,6 +4291,21 @@ class _DVPressable extends StatefulWidget {
 class _DVPressableState extends State<_DVPressable> {
   bool _focused = false;
 
+  /// The name [DVTooltipTarget] resolved for this control -- the words inside
+  /// it when the application gave none -- which a press is counted under.
+  String? _resolved;
+
+  /// A press, by pointer, key or screen reader: counted (with consent, see
+  /// `dartvel.analytics.interactions`), then handed to the application.
+  void _tap() {
+    dvInteractionTapped(
+      name: widget.name ?? _resolved ?? widget.tooltip,
+      track: widget.trackEvent,
+      untracked: widget.untracked,
+    );
+    widget.onTap();
+  }
+
   /// Named for the control, the way a field is named for its label. What the
   /// keyboard is on is otherwise unnameable from a test, and a test that
   /// cannot say what it focused asserts nothing about focus order.
@@ -4268,13 +4328,13 @@ class _DVPressableState extends State<_DVPressable> {
   Map<Type, Action<Intent>> _activate() => <Type, Action<Intent>>{
         ActivateIntent: CallbackAction<ActivateIntent>(
           onInvoke: (ActivateIntent _) {
-            widget.onTap();
+            _tap();
             return null;
           },
         ),
         ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
           onInvoke: (ButtonActivateIntent _) {
-            widget.onTap();
+            _tap();
             return null;
           },
         ),
@@ -4296,7 +4356,7 @@ class _DVPressableState extends State<_DVPressable> {
   }
 
   KeyEventResult _press() {
-    widget.onTap();
+    _tap();
     return KeyEventResult.handled;
   }
 
@@ -4319,6 +4379,7 @@ class _DVPressableState extends State<_DVPressable> {
   }
 
   Widget _control(BuildContext context, String? resolved) {
+    _resolved = resolved;
     return Actions(
       actions: _activate(),
       child: Focus(
@@ -4344,7 +4405,7 @@ class _DVPressableState extends State<_DVPressable> {
             // The one action a reader is offered. Without it the node is a
             // button that a screen reader can see but not press, which is
             // worse than not being a button.
-            onTap: widget.onTap,
+            onTap: _tap,
             onLongPress: widget.onLongPress,
             // [Focus] is told not to bring a node of its own, so the control
             // says here what a reader needs to hear: that this is focusable,
@@ -4363,7 +4424,7 @@ class _DVPressableState extends State<_DVPressable> {
                 // above carries the one action a reader is offered, and two
                 // nodes both claiming the tap is one too many.
                 excludeFromSemantics: true,
-                onTap: widget.onTap,
+                onTap: _tap,
                 onLongPress: widget.onLongPress,
                 child: Container(
                   // Keyed by the control rather than only when it holds the
@@ -4651,6 +4712,8 @@ class DVText extends StatelessWidget with DVModifierChain<DVText> {
         name: modifier.semanticLabelValue ?? text,
         tooltip: modifier.tooltipValue ?? text,
         site: modifier.tapSite,
+        trackEvent: modifier.trackEventValue,
+        untracked: modifier.untrackedValue ?? false,
         button: modifier.semanticButtonValue ?? true,
         borderRadius: modifier.borderRadius,
         child: result,
@@ -12164,6 +12227,10 @@ class DVPageScaffoldSpec {
   /// (an Expanded in a column, a Scaffold, a map), so there is never a second
   /// scroll inside the first. False turns it off for a page that must never
   /// scroll, such as a kiosk screen sized to its display.
+  /// The page's own interaction analytics (`@DVPage(analytics: ...)`), which
+  /// wins over `dartvel.analytics.interactions`; null follows it.
+  final DVPageAnalytics? analytics;
+
   final bool scroll;
 
   const DVPageScaffoldSpec({
@@ -12180,6 +12247,7 @@ class DVPageScaffoldSpec {
     this.selectable = true,
     this.findable = true,
     this.scroll = true,
+    this.analytics,
   });
 }
 
@@ -12330,7 +12398,7 @@ class _DVPageShellState extends State<DVPageShell> implements DVFindPage {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _pageViewPending = false;
       if (!mounted || !_onTop) return;
-      DVPageViews.report(_pageAddress(), title: spec.title);
+      DVPageViews.report(_pageAddress(), title: spec.title, analytics: spec.analytics);
     });
   }
 
