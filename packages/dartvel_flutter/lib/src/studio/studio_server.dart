@@ -536,6 +536,13 @@ class DVStudioClient {
   Future<void> discardJob(String id) =>
       _send('POST', 'api/queues/jobs/${_segment(id)}/discard');
 
+  /// The interaction counts of the last [days] days: totals, each day, the
+  /// top pages and clicks, the referrers and the named events.
+  Future<Map<String, Object?>> analytics({int days = 30}) async {
+    final Object? body = await _send('GET', 'api/analytics?days=$days');
+    return body is Map ? body.cast<String, Object?>() : const <String, Object?>{};
+  }
+
   /// Every cache tag, with the keys under it.
   Future<List<Map<String, Object?>>> cacheTags() async =>
       _list(await _send('GET', 'api/cache/tags'), 'tags');
@@ -950,6 +957,13 @@ List<DVStudioSection> dvStudioServerSections(DVStudioClient client) =>
               if (entry is Map) entry.cast<String, Object?>(),
           ];
         },
+      ),
+      DVStudioSection(
+        id: 'analytics',
+        label: 'Analytics',
+        icon: Icons.insights_outlined,
+        build: (BuildContext context) =>
+            _DVStudioAnalyticsSection(client: client),
       ),
       DVStudioSection.opening(
         id: 'modules',
@@ -2902,6 +2916,194 @@ class _DVStudioCacheSectionState extends State<_DVStudioCacheSection> {
                               ),
                           ],
                         ),
+                    ],
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Analytics: what `dartvel.analytics.interactions` counted -- visits, page
+/// views, clicks and named events, the top pages and clicks, and where
+/// visitors came from -- for the last 7, 30 or 90 days. The same numbers the
+/// server writes into this screen's document, so find and a screen reader
+/// reach them before the app has painted.
+class _DVStudioAnalyticsSection extends StatefulWidget {
+  const _DVStudioAnalyticsSection({required this.client});
+
+  final DVStudioClient client;
+
+  @override
+  State<_DVStudioAnalyticsSection> createState() =>
+      _DVStudioAnalyticsSectionState();
+}
+
+class _DVStudioAnalyticsSectionState extends State<_DVStudioAnalyticsSection> {
+  Map<String, Object?>? _report;
+  String? _error;
+  int _days = 30;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final Map<String, Object?> report =
+          await widget.client.analytics(days: _days);
+      if (mounted) {
+        setState(() {
+          _report = report;
+          _error = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    }
+  }
+
+  List<Map<String, Object?>> _list(String key) => <Map<String, Object?>>[
+        for (final Object? e in (_report?[key] as List?) ?? const <Object?>[])
+          if (e is Map) e.cast<String, Object?>(),
+      ];
+
+  static String _n(Object? value) => '${value ?? 0}';
+
+  Widget _table(String title, List<String> headers, List<List<String>> rows) =>
+      Column(
+        crossAxisAlignment: .stretch,
+        children: <Widget>[
+          const SizedBox(height: DVStudioStyle.space5),
+          DVStudioStyle.heading(title),
+          const SizedBox(height: DVStudioStyle.space3),
+          if (rows.isEmpty)
+            DVStudioStyle.body('Nothing counted here yet.')
+          else
+            _DVStudioTable(headers: headers, rows: rows),
+        ],
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final Map<String, Object?>? report = _report;
+    final Map<Object?, Object?> totals =
+        (report?['totals'] as Map?) ?? const <Object?, Object?>{};
+    final Object? visits = totals['visits'];
+    String perHundred(Object? count) {
+      final num? c = count is num ? count : null;
+      final num? v = visits is num ? visits : null;
+      if (c == null || v == null || v == 0) return '';
+      return (c * 100 / v).toStringAsFixed(1);
+    }
+
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: <Widget>[
+        DVStudioStyle.panelHeader(
+          title: 'Analytics',
+          subtitle: report == null
+              ? null
+              : 'Last $_days days, ${report['from']} to ${report['to']}',
+          actions: <Widget>[
+            for (final int days in const <int>[7, 30, 90])
+              DVStudioIconButton(
+                key: ValueKey<String>('dv-studio-analytics-$days'),
+                icon: days == _days
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+                tooltip: 'Last $days days',
+                onTap: () {
+                  setState(() => _days = days);
+                  unawaited(_load());
+                },
+              ),
+            DVStudioIconButton(
+              key: const ValueKey<String>('dv-studio-analytics-refresh'),
+              icon: Icons.refresh,
+              tooltip: 'Refresh',
+              onTap: () => unawaited(_load()),
+            ),
+          ],
+        ),
+        Expanded(
+          child: report == null
+              ? (_error == null
+                  ? DVStudioStyle.placeholder('Loading the counts…')
+                  : DVStudioStyle.emptyState(
+                      icon: Icons.cloud_off_outlined,
+                      title: 'The server did not answer',
+                      message: '$_error',
+                    ))
+              : SingleChildScrollView(
+                  padding: const .all(DVStudioStyle.space5),
+                  child: Column(
+                    crossAxisAlignment: .stretch,
+                    children: <Widget>[
+                      DVStudioStyle.body(
+                          'Counted only for visitors who accepted measurement '
+                          'in the consent banner. Rolled up per day; nothing '
+                          'about any one visitor is kept.'),
+                      _table('Totals', const <String>['Measure', 'Count'],
+                          <List<String>>[
+                            <String>['Visits', _n(totals['visits'])],
+                            <String>['Page views', _n(totals['pageViews'])],
+                            <String>['Clicks', _n(totals['clicks'])],
+                            <String>['Named events', _n(totals['events'])],
+                          ]),
+                      _table('Named events',
+                          const <String>['Event', 'Count', 'Per 100 visits'],
+                          <List<String>>[
+                            for (final Map<String, Object?> e in _list('events'))
+                              <String>[_cell(e['name']), _n(e['count']), perHundred(e['count'])],
+                          ]),
+                      _table('Top pages', const <String>['Page', 'Views'],
+                          <List<String>>[
+                            for (final Map<String, Object?> e in _list('topPages'))
+                              <String>[_cell(e['route']), _n(e['count'])],
+                          ]),
+                      _table(
+                          'Top clicks',
+                          const <String>['Link or button', 'On page', 'Goes to', 'Count'],
+                          <List<String>>[
+                            for (final Map<String, Object?> e in _list('topClicks'))
+                              <String>[
+                                e['event'] == null
+                                    ? _cell(e['name'])
+                                    : '${_cell(e['name'])} (${_cell(e['event'])})',
+                                _cell(e['route']),
+                                e['destination'] == null ? '' : _cell(e['destination']),
+                                _n(e['count']),
+                              ],
+                          ]),
+                      _table('Where visitors came from',
+                          const <String>['Referrer', 'Campaign', 'Visits'],
+                          <List<String>>[
+                            for (final Map<String, Object?> e in _list('referrers'))
+                              <String>[
+                                _cell(e['referrer']),
+                                <Object?>[e['source'], e['medium'], e['campaign']]
+                                    .whereType<String>()
+                                    .join(' / '),
+                                _n(e['count']),
+                              ],
+                          ]),
+                      _table(
+                          'By day',
+                          const <String>['Day', 'Visits', 'Page views', 'Clicks', 'Named events'],
+                          <List<String>>[
+                            for (final Map<String, Object?> d in _list('byDay').reversed)
+                              <String>[
+                                _cell(d['day']),
+                                _n(d['visits']),
+                                _n(d['pageViews']),
+                                _n(d['clicks']),
+                                _n(d['events']),
+                              ],
+                          ]),
                     ],
                   ),
                 ),
