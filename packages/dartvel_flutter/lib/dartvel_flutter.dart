@@ -340,6 +340,10 @@ export 'package:dartvel_core/dartvel.dart'
         DVLifecycleRegistry,
         // Sitemap tuning, named in a generated router's per-route entries
         DVPageSitemap,
+        // Link-preview cards, in a page's SeoProps and @DVPage(card:)
+        DVSeoCard,
+        DVSeoCardLayout,
+        DVSeoCardScheme,
         DVSitemapChangeFrequency,
         // dartvel.hosts, the table a generated router installs with dvUseHosts
         DVHostEntry,
@@ -838,6 +842,7 @@ export 'src/admin/telemetry_admin.dart';
 export 'src/analytics/app_tracking_transparency.dart';
 export 'src/analytics/consent_ui.dart';
 export 'src/seo/capture_hold.dart' show DVCaptureHold;
+export 'src/seo/seo_card_view.dart' show DVSeoCardBuilder, DVSeoCardContent, DVSeoCardView, DVHeadlineFit, dvFitHeadline;
 export 'src/auth/ask_for_code.dart';
 export 'src/auth/auth_frame.dart';
 export 'src/auth/qr_code.dart';
@@ -11705,6 +11710,11 @@ class SeoProps {
   final String? twitterHandle;
   final Map<String, String> extraMeta;
 
+  /// The link-preview card the build draws for this page. Merged field by
+  /// field like everything else here: the page's value over the app's
+  /// (`dartvel.seo.card`), then the built-in default.
+  final DVSeoCard? card;
+
   /// Explicit JSON-LD structured data. When null, [structuredDataJson]
   /// derives a schema.org WebPage from the other properties.
   final Map<String, Object?>? structuredData;
@@ -11718,6 +11728,7 @@ class SeoProps {
     this.twitterHandle,
     this.extraMeta = const {},
     this.structuredData,
+    this.card,
   });
 
   SeoProps merge(SeoProps other) => SeoProps(
@@ -11729,6 +11740,7 @@ class SeoProps {
         twitterHandle: other.twitterHandle ?? twitterHandle,
         extraMeta: {...extraMeta, ...other.extraMeta},
         structuredData: other.structuredData ?? structuredData,
+        card: card == null ? other.card : card!.merge(other.card),
       );
 
   /// The JSON-LD document for this page, or null when there is nothing to
