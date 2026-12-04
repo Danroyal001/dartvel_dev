@@ -200,6 +200,35 @@ void main() {
       expect(back.at('/pricing/annual').imageWidth, 1200);
     });
 
+    test("a record's own image wins over the card, without the card's size", () {
+      const DVRoutePage route = DVRoutePage(
+        route: '/articles/:slug',
+        title: 'Articles',
+        siteUrl: 'https://example.com',
+        image: 'og/articles.0123456789.png',
+        imageWidth: 1200,
+        imageHeight: 630,
+      );
+      final String withCover = dvRenderPage(
+        shell: '<html><head></head><body></body></html>',
+        path: '/articles/hello',
+        data: const DVPageData(title: 'Hello', image: 'https://cdn.example.com/cover.jpg'),
+        route: route,
+        minify: false,
+      );
+      expect(withCover, contains('og:image" content="https://cdn.example.com/cover.jpg"'));
+      expect(withCover, isNot(contains('og:image:width')));
+      final String withoutCover = dvRenderPage(
+        shell: '<html><head></head><body></body></html>',
+        path: '/articles/hello',
+        data: const DVPageData(title: 'Hello'),
+        route: route,
+        minify: false,
+      );
+      expect(withoutCover, contains('og/articles.0123456789.png'));
+      expect(withoutCover, contains('og:image:width" content="1200"'));
+    });
+
     test('no size, no size tags', () {
       final String head = dvSeoHead(
           title: 'x', image: 'https://example.com/icon.png');
