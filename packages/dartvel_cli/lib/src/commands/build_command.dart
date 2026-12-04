@@ -4703,7 +4703,7 @@ class BuildCommand extends Command<void> {
     final File cardPlan = File(dvSeoCardPlanPathFor(root, route));
     if (cardPlan.existsSync()) cardPlan.copySync(p.join(outputs.path, 'card.json'));
     final File card = File(dvSeoCardPathFor(root, route));
-    if (card.existsSync()) card.copySync(p.join(outputs.path, 'card.png'));
+    if (card.existsSync()) card.copySync(p.join(outputs.path, 'card.jpg'));
     return outputs;
   }
 
@@ -4727,7 +4727,7 @@ class BuildCommand extends Command<void> {
     // for it, and is not drawn again.
     for (final (String name, String target) in <(String, String)>[
       ('card.json', dvSeoCardPlanPathFor(root, route)),
-      ('card.png', dvSeoCardPathFor(root, route)),
+      ('card.jpg', dvSeoCardPathFor(root, route)),
     ]) {
       final File cached = File(p.join(outputs.path, name));
       final File placed = File(target);
@@ -4740,7 +4740,7 @@ class BuildCommand extends Command<void> {
   }
 
   /// [route]'s link-preview picture for its head: the page's own image or the
-  /// card the capture drew, copied into [web] (`og/<route>.<hash>.png`). Null
+  /// card the capture drew, copied into [web] (`og/<route>.<hash>.jpg`). Null
   /// when it has neither, and `dartvel.seo.image` applies.
   ({String image, int? width, int? height})? _seoCardImage(
           String root, Directory web, String route) =>

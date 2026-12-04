@@ -331,13 +331,51 @@ String dvSeoCardHeadline(String title, String? siteName) {
 
 /// The card's subline from a page's [description]: its first sentence. Null
 /// when there is none.
-String? dvSeoCardSubline(String? description) {
+///
+/// With [headline], a sentence (or the part of one before a colon) that only
+/// says the headline again is skipped: a home page's description often opens
+/// with its own title, and a card that prints it twice says half as much.
+String? dvSeoCardSubline(String? description, {String? headline}) {
   final String text = (description ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
   if (text.isEmpty) return null;
   // A full stop, question or exclamation mark followed by a space and a
   // capital: "3.47" and "e.g. this" are not ends.
-  final RegExpMatch? end = RegExp(r'[.!?](?=\s+[A-Z])').firstMatch(text);
-  return end == null ? text : text.substring(0, end.end);
+  final List<String> sentences = <String>[];
+  int from = 0;
+  for (final RegExpMatch end in RegExp(r'[.!?](?=\s+[A-Z])').allMatches(text)) {
+    sentences.add(text.substring(from, end.end).trim());
+    from = end.end;
+  }
+  if (from < text.length) sentences.add(text.substring(from).trim());
+  if (headline == null) return sentences.first;
+
+  Set<String> words(String value) => RegExp(r'[a-z0-9]+')
+      .allMatches(value.toLowerCase())
+      .map((Match m) => m.group(0)!)
+      .where((String w) => w.length > 2)
+      .toSet();
+  final Set<String> said = words(headline);
+  bool repeats(String part) {
+    final Set<String> own = words(part);
+    if (own.isEmpty) return true;
+    return own.where(said.contains).length / own.length >= 0.6;
+  }
+
+  for (final String sentence in sentences) {
+    // The part after a colon is the sentence's point when the part before
+    // it is the headline again.
+    final int colon = sentence.indexOf(': ');
+    final List<String> parts = colon < 0
+        ? <String>[sentence]
+        : <String>[sentence, sentence.substring(colon + 2)];
+    if (colon >= 0 && !repeats(sentence.substring(0, colon))) {
+      return sentence;
+    }
+    for (final String part in parts.skip(colon < 0 ? 0 : 1)) {
+      if (!repeats(part)) return part[0].toUpperCase() + part.substring(1);
+    }
+  }
+  return sentences.first;
 }
 
 /// The size every generated card is drawn at, the size Open Graph and X ask

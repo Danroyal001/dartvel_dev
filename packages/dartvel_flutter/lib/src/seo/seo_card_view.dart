@@ -48,13 +48,14 @@ class DVSeoCardContent {
     ImageProvider? Function(String source)? imageFor,
   }) {
     final DVSeoCard settings = card ?? const DVSeoCard();
+    final String headline = settings.headline ?? dvSeoCardHeadline(title, siteName);
     ImageProvider? resolve(String? source) =>
         source == null || source.isEmpty
             ? null
             : (imageFor ?? _networkImage)(source);
     return DVSeoCardContent(
-      headline: settings.headline ?? dvSeoCardHeadline(title, siteName),
-      subline: settings.subline ?? dvSeoCardSubline(description),
+      headline: headline,
+      subline: settings.subline ?? dvSeoCardSubline(description, headline: headline),
       eyebrow: settings.eyebrow,
       siteName: siteName,
       logo: resolve(settings.logo) ?? logo,
@@ -187,10 +188,19 @@ String dvOneLine(String text, TextStyle style, double width) {
       )..layout(maxWidth: width))
           .didExceedMaxLines;
   if (fits(text)) return text;
+  // The longest run of whole clauses that fits: it reads as finished, where
+  // a phrase cut at a word does not.
+  final List<int> clauseEnds = <int>[
+    for (final RegExpMatch m in RegExp('[,;:\u2013\u2014](?=\\s)').allMatches(text)) m.start,
+  ];
+  for (final int end in clauseEnds.reversed) {
+    final String candidate = text.substring(0, end).trim();
+    if (candidate.split(' ').length >= 4 && fits(candidate)) return candidate;
+  }
   final List<String> words = text.split(' ');
   for (int count = words.length - 1; count > 0; count--) {
     final String candidate =
-        '${words.take(count).join(' ').replaceAll(RegExp(r'[,;:.\-–—]+$'), '')}…';
+        '${words.take(count).join(' ').replaceAll(RegExp(r'[,;:.\-\u2013\u2014]+$'), '')}\u2026';
     if (fits(candidate)) return candidate;
   }
   return words.first;

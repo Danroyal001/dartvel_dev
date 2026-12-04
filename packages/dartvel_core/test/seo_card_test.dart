@@ -154,6 +154,21 @@ void main() {
       expect(dvSeoCardSubline('  '), isNull);
     });
 
+    test('skips the part that only repeats the headline', () {
+      expect(
+          dvSeoCardSubline(
+              'Dartvel is the AI-native, full-stack platform for Dart and Flutter: '
+              'pages, data models and backend functions in one Dart project.',
+              headline: 'The AI-native, full-stack platform for Dart and Flutter'),
+          'Pages, data models and backend functions in one Dart project.');
+      expect(
+          dvSeoCardSubline('Plans for every team. Cancel any time.',
+              headline: 'Plans for every team'),
+          'Cancel any time.');
+      // Nothing else to say: the description as it is.
+      expect(dvSeoCardSubline('Pricing', headline: 'Pricing'), 'Pricing');
+    });
+
     test('a decimal point or e.g. is not a sentence end', () {
       expect(dvSeoCardSubline('Version 3.47 ships today. More soon.'),
           'Version 3.47 ships today.');

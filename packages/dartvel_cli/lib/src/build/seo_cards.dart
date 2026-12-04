@@ -24,14 +24,18 @@ import 'semantics_capture.dart' show dvSemanticsPathFor;
 
 /// Raised when the card template or what it is handed changes, so a cached
 /// card from an older build is drawn again.
-const int dvSeoCardVersion = 1;
+const int dvSeoCardVersion = 2;
 
 /// The folder under the web root the cards are written to.
 const String dvSeoCardFolder = 'og';
 
+/// The JPEG quality cards are written at: sharp text, well under the 300 KB
+/// WhatsApp previews.
+const int dvSeoCardQuality = 88;
+
 /// Where a route's card picture is written: beside its semantics tree.
 String dvSeoCardPathFor(String projectRoot, String route) =>
-    dvSemanticsPathFor(projectRoot, route).replaceFirst(RegExp(r'\.json$'), '.card.png');
+    dvSemanticsPathFor(projectRoot, route).replaceFirst(RegExp(r'\.json$'), '.card.jpg');
 
 /// Where what the app said about a route's card is written.
 String dvSeoCardPlanPathFor(String projectRoot, String route) =>
@@ -144,7 +148,7 @@ Future<DVSeoCardOutcome> dvCaptureSeoCard(
     'description': head?.description,
     'shot': sha256.convert(shot).toString(),
   }))).toString();
-  final File? cached = inputs.cacheDir == null ? null : File(p.join(inputs.cacheDir!, '$key.png'));
+  final File? cached = inputs.cacheDir == null ? null : File(p.join(inputs.cacheDir!, '$key.jpg'));
   if (cached != null && cached.existsSync()) {
     cached.copySync(cardFile.path);
     planFile.writeAsStringSync(jsonEncode(<String, Object?>{...plan, 'key': key}));
@@ -180,7 +184,11 @@ Future<DVSeoCardOutcome> dvCaptureSeoCard(
       planFile.writeAsStringSync(jsonEncode(<String, Object?>{'state': 'none', 'reason': 'card not drawn in time'}));
       return DVSeoCardOutcome.none;
     }
+    // JPEG: a card is mostly a photograph of a page, and WhatsApp shows no
+    // preview for an image over about 300 KB; a PNG of one is that size.
     final List<int> card = await page.screenshot(
+      format: ScreenshotFormat.jpeg,
+      quality: dvSeoCardQuality,
       clip: const Rectangle<num>(0, 0, dvSeoCardWidth, dvSeoCardHeight),
     );
     cardFile.writeAsBytesSync(card);
@@ -200,7 +208,7 @@ Future<DVSeoCardOutcome> dvCaptureSeoCard(
 
 /// [route]'s link-preview picture for its head, from what the capture wrote:
 /// the page's own image, or its card copied into [webRoot] under
-/// `og/<route>.<hash>.png` with its size. Null when the page has neither (its
+/// `og/<route>.<hash>.jpg` with its size. Null when the page has neither (its
 /// card is off, or nothing was captured): the app's `seo.image` applies.
 ({String image, int? width, int? height})? dvPlaceSeoCard(
     String projectRoot, String webRoot, String route) {
@@ -226,7 +234,7 @@ Future<DVSeoCardOutcome> dvCaptureSeoCard(
       final String slug = trimmed.isEmpty
           ? 'home'
           : trimmed.replaceAll(RegExp(r'[^A-Za-z0-9_-]+'), '-');
-      final String relative = '/$dvSeoCardFolder/$slug.$hash.png';
+      final String relative = '/$dvSeoCardFolder/$slug.$hash.jpg';
       final File target = File(p.join(webRoot, relative.substring(1)));
       if (!target.existsSync()) {
         target.parent.createSync(recursive: true);

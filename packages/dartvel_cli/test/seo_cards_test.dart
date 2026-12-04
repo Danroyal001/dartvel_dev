@@ -11,10 +11,8 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dartvel_cli/src/build/chrome_launch.dart';
-import 'package:dartvel_cli/src/build/pwa_icons.dart';
 import 'package:dartvel_cli/src/build/seo_cards.dart';
 import 'package:path/path.dart' as p;
 import 'package:puppeteer/puppeteer.dart';
@@ -107,12 +105,13 @@ void main() {
     expect(told['hasLogo'], isTrue);
     expect(told['width'], 1200);
     expect(told['height'], 630);
-    final DVRgbaImage card = dvPngDecode(
-        Uint8List.fromList(File(dvSeoCardPathFor(root.path, '/pricing')).readAsBytesSync()));
-    expect(card.width, 1200);
-    expect(card.height, 630);
-    expect(card.get(600, 600).sublist(0, 3), <int>[0x10, 0x20, 0x30],
-        reason: 'the picture is the card, not the page');
+    final List<int> card = File(dvSeoCardPathFor(root.path, '/pricing')).readAsBytesSync();
+    expect(_jpegSize(card), (1200, 630));
+    expect(card.length, lessThan(300 * 1024), reason: 'WhatsApp previews images under about 300 KB');
+    final List<int> pixel = await _pixel(page, card, 600, 600);
+    for (final (int channel, int expected) in <(int, int)>[(0, 0x10), (1, 0x20), (2, 0x30)]) {
+      expect((pixel[channel] - expected).abs(), lessThan(8), reason: 'the picture is the card, not the page');
+    }
     expect(page.viewport!.width, 1280);
     expect(await page.evaluate<String>('() => getComputedStyle(document.getElementById("card")).display'), 'none');
     await page.close();
@@ -126,7 +125,7 @@ void main() {
     final ({String image, int? width, int? height})? placed =
         dvPlaceSeoCard(root.path, web.path, '/pricing');
     expect(placed, isNotNull);
-    expect(placed!.image, matches(RegExp(r'^/og/pricing\.[0-9a-f]{10}\.png$')));
+    expect(placed!.image, matches(RegExp(r'^/og/pricing\.[0-9a-f]{10}\.jpg$')));
     expect(placed.width, 1200);
     expect(placed.height, 630);
     expect(File(p.join(web.path, placed.image.substring(1))).existsSync(), isTrue);
@@ -172,4 +171,42 @@ void main() {
     await page.close();
     expect(dvPlaceSeoCard(root.path, p.join(root.path, 'web'), '/pricing'), isNull);
   });
+}
+
+/// A JPEG's width and height, from its start-of-frame marker.
+(int, int) _jpegSize(List<int> bytes) {
+  expect(bytes.sublist(0, 2), <int>[0xFF, 0xD8], reason: 'a JPEG');
+  int at = 2;
+  while (at + 9 < bytes.length) {
+    if (bytes[at] != 0xFF) {
+      at++;
+      continue;
+    }
+    final int marker = bytes[at + 1];
+    final int length = (bytes[at + 2] << 8) | bytes[at + 3];
+    if (marker >= 0xC0 && marker <= 0xC3) {
+      return ((bytes[at + 7] << 8) | bytes[at + 8], (bytes[at + 5] << 8) | bytes[at + 6]);
+    }
+    at += 2 + length;
+  }
+  fail('no start-of-frame marker');
+}
+
+/// The colour of [x], [y] in [jpeg], decoded by the browser.
+Future<List<int>> _pixel(Page page, List<int> jpeg, int x, int y) async {
+  final List<Object?> rgba = await page.evaluate<List<Object?>>(
+    '''async (src, x, y) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0);
+      return Array.from(context.getImageData(x, y, 1, 1).data);
+    }''',
+    args: <Object?>['data:image/jpeg;base64,${base64Encode(jpeg)}', x, y],
+  );
+  return rgba.cast<int>();
 }

@@ -13,6 +13,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:dartvel_flutter/dartvel_flutter.dart';
+import 'package:dartvel_flutter/src/seo/seo_card_view.dart' show dvOneLine;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -131,6 +132,36 @@ void main() {
       );
       expect(content.headline, 'Bread, by subscription');
       expect(content.subline, 'Plans for every bakery.');
+    });
+  });
+
+  group('the subline', () {
+    const TextStyle style = TextStyle(fontFamily: 'Manrope', fontSize: 24);
+
+    test('a subline too long for its line ends at a clause, not mid-phrase', () {
+      expect(
+          dvOneLine(
+              'Pages, data models and backend functions in one Dart project, with AI, sign-in and a database',
+              style,
+              720),
+          'Pages, data models and backend functions in one Dart project');
+    });
+
+    test('with no clause that fits, it ends at a word with an ellipsis', () {
+      final String line = dvOneLine(
+          'dartvel build web fails when a screen reader would meet an unnamed button', style, 560);
+      expect(line, endsWith('…'));
+      expect(line, startsWith('dartvel build web fails'));
+    });
+
+    test('the subline does not repeat the headline', () {
+      final DVSeoCardContent content = DVSeoCardContent.resolve(
+        title: 'Dartvel: the AI-native, full-stack platform for Dart and Flutter',
+        description: 'Dartvel is the AI-native, full-stack platform for Dart and Flutter: '
+            'pages, data models and backend functions in one Dart project.',
+        siteName: 'Dartvel',
+      );
+      expect(content.subline, 'Pages, data models and backend functions in one Dart project.');
     });
   });
 
@@ -290,3 +321,5 @@ Widget _launchCard(BuildContext context, DVSeoCardContent card) =>
 
 Widget _appCard(BuildContext context, DVSeoCardContent card) =>
     Center(child: Text('${card.siteName} / ${card.headline}'));
+
+void _oneLineTests() {}
