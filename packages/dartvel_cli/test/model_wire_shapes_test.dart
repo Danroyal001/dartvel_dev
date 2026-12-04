@@ -34,6 +34,9 @@ class _Listing {
   final List<Screenshot> screenshots;
   final Map<String, ListingState> byChannel;
   final List<String> tags;
+  final Map<String, Screenshot>? latestByChannel;
+  final List<String>? labels;
+  final Screenshot? cover;
 
   const _Listing({
     required this.id,
@@ -44,6 +47,9 @@ class _Listing {
     this.screenshots = const <Screenshot>[],
     this.byChannel = const <String, ListingState>{},
     this.tags = const <String>[],
+    this.latestByChannel,
+    this.labels,
+    this.cover,
   });
 }
 ''';
@@ -144,6 +150,17 @@ void main() {
     expect(save, contains("'byChannel': convert.jsonEncode(model.byChannel.map((key, value) => MapEntry(key, value.name)))"));
     expect(save, contains("'tags': convert.jsonEncode(model.tags)"));
     expect(save, contains("'state': model.state.name"));
+  });
+
+  test('a nullable list, map or model is stored as JSON text and the save compiles', () {
+    // 3.47.26 wrote `model.x == null ? null : convert.jsonEncode(model.x.map(...))`: a field does
+    // not promote after a null check, so every app with a nullable map or list of models failed
+    // to compile (jobs-dv's TrackerResponse.statuses, 4 Dec 2026). The value is asserted instead.
+    final save = generated.substring(generated.lastIndexOf('static Future<Listing> save('));
+    expect(save, contains("'latestByChannel': (model.latestByChannel == null ? null : convert.jsonEncode(model.latestByChannel!.map((key, value) => MapEntry(key, value.toJson()))))"));
+    expect(save, contains("'labels': (model.labels == null ? null : convert.jsonEncode(model.labels!))"));
+    expect(save, contains("'cover': (model.cover == null ? null : convert.jsonEncode(model.cover!.toJson()))"));
+    expect(save, isNot(contains('model.latestByChannel.map(')));
   });
 
   test('a field with a default or a nullable type is optional in the constructor', () {

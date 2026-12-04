@@ -1251,8 +1251,12 @@ class ModelGenerator {
             // and every save of the model was a 500. The row holds its JSON
             // text, which _fromRow reads back through _dvAsJson.
             if (base.startsWith('List<') || base.startsWith('Map<') || studioModelNames.contains(base)) {
-              final String json = _jsonValue(<String, String>{'name': 'model.$name', 'type': base}, studioEnums, studioModelNames);
-              return f['type']!.endsWith('?')
+              // A field does not promote after `model.x == null`, so a nullable one is
+              // asserted inside the branch (3.47.26 wrote `model.x.map(...)` and the
+              // app failed to compile).
+              final bool nullable = f['type']!.endsWith('?');
+              final String json = _jsonValue(<String, String>{'name': nullable ? 'model.$name!' : 'model.$name', 'type': base}, studioEnums, studioModelNames);
+              return nullable
                   ? '(model.$name == null ? null : convert.jsonEncode($json))'
                   : 'convert.jsonEncode($json)';
             }
