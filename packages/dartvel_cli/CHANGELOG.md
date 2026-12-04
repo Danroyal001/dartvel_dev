@@ -1,5 +1,6 @@
-## Unreleased
+## 3.47.27 — 2026-12-04
 
+- A data model with a nullable list, map or nested model field compiles again: 3.47.26 generated a `save()` that Dart refused (a field does not promote after a null check). Fixed by asserting the value before it is encoded.
 - `dartvel routes` reads each file's top-level names once per generation instead of once per `@DVFunctionalWidget`, page, `@DVAppRoot`/`@DVBoot` or job handler in it. On sigmadev-dv one 25 KB file with nine widgets was read nine times at 0.7-0.8 s a read; `dartvel routes` there went from 12.9 s to 6.3 s (median of five alternating runs), and its 276 generated files are byte-identical.
 
 ## 3.47.26 — 2026-12-04

@@ -1,3 +1,9 @@
+## 3.47.27 — 2026-12-04
+
+- **A data model with a nullable list, map or nested model field compiles again.** 3.47.26 generated a `save()` for such a field that Dart refused to compile (a class field does not count as non-null after a null check), so an app with one could not build. If you are on 3.47.26, move to 3.47.27.
+- **`dartvel routes` is about twice as fast on apps with many widgets.** It reads each file's top-level names once per generation instead of once per widget, page or job in it: 12.9 s to 6.3 s on a 550-file app, with identical output.
+- **The Rust port of the Dart SDK and Flutter is in the repository** under `experiments/`, labelled not shipped; only the syntax check behind `dartvel build` uses Rust today.
+
 ## 3.47.26 — 2026-12-04
 
 - **Data models with a list, a map or a nested model save.** Such a field went into the database row as the Dart object, so SQLite refused the statement and every `save()` of the model failed with a 500. It is now stored as JSON text, which reading already expected.
