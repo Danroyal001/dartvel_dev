@@ -1,3 +1,7 @@
+## 3.47.26 — 2026-12-04
+
+- Released with Dartvel 3.47.26: data models with a list, a map or a nested model field save (they were refused by SQLite); mounted modules with pages and server code build and run. See the root CHANGELOG.md.
+
 ## 3.47.25 — 2026-12-03
 
 - Version aligned with dartvel_core 3.47.25.

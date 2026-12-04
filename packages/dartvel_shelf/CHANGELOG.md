@@ -1,3 +1,7 @@
+## 3.47.26 — 2026-12-04
+
+- Released with Dartvel 3.47.26: data models with a list, a map or a nested model field save (they were refused by SQLite); mounted modules with pages and server code build and run. See the root CHANGELOG.md.
+
 ## 3.47.25 — 2026-12-03
 
 - A path nothing serves gets the server-rendered /404 page with its 404 status, not the bare shell.

@@ -1,3 +1,9 @@
+## 3.47.26 — 2026-12-04
+
+- **Data models with a list, a map or a nested model save.** Such a field went into the database row as the Dart object, so SQLite refused the statement and every `save()` of the model failed with a 500. It is now stored as JSON text, which reading already expected.
+- **Mounted modules with pages and server code build and run.** A module mounted into an application keeps its server imports, its tables are created by the server that runs it, its generated client is no longer refused by module trust, and its pages are drawn the way the module's own routes draw them: route parameters, query, page shell and the parent's layouts.
+- **dartvel.dev links to Dartvel Cloud.** The Cloud page shows hosting, the real plan prices and "Start with Cloud" / "Sign in"; the home page links Cloud.
+
 ## 3.47.25 — 2026-12-03
 
 - **A right-click on an image is about the image.** Images offer "Open image in a new tab", "Save image" and "Copy image address" above the page's own items, where they used to get only the page's selection menu.

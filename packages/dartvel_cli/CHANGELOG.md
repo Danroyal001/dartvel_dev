@@ -1,5 +1,6 @@
-## Unreleased
+## 3.47.26 — 2026-12-04
 
+- Data models with a list, a map or a nested model field save: the generated `save()` stored the Dart object, which SQLite refused (every save was a 500); it now stores the JSON text `_fromRow` reads back.
 - A web-server binary makes a mounted module's tables as it starts, beside its own: each module writes its tables as `moduleTables` in its schema file and the parent adds those of every module sharing its database (`schema-isolated` under the module's name). Before, a mounted module's first query failed with "no such table".
 - A backend function keeps its imports of a mounted module's server libraries. A module is a Flutter package (it has pages), so every import into it was judged to reach Flutter and dropped from the lowered function, and the backend failed with "Method not found". A Dartvel project mounted as a module is now judged library by library, like the application's own files.
 - A mounted module's pages are drawn as their own routes draw them: the parent calls the module's new `dartvelModulePage(pattern, params, query, outerLayout:)`, so `context.dvParams` and `context.dvQuery` work (they threw a null check), the page has its data loader, SEO and page shell, and with `shell: inherit` the parent's layouts sit inside the shell. Before, the parent built the bare page class: no header, no Material text style.
