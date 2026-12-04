@@ -20,6 +20,7 @@ import '../scheduling/scheduler.dart';
 import 'attribution.dart';
 import 'consent.dart';
 import 'consent_cookie.dart' show dvConsentCookieJar;
+import 'interactions.dart' show DVInteractionSettings, DVInteractions;
 import 'product_analytics.dart';
 import 'standard_events.dart';
 
@@ -29,6 +30,7 @@ final class DVAnalyticsSettings {
     required this.consent,
     this.flagExposureCategory,
     this.sessionCap = 1000,
+    this.interactions,
   }) {
     final DVConsentCategory? flags = flagExposureCategory;
     if (flags != null && consent.declaration(flags) == null) {
@@ -117,6 +119,8 @@ final class DVAnalyticsSettings {
       consent: policy,
       flagExposureCategory: flagCategory,
       sessionCap: cap is int ? cap : 1000,
+      interactions: DVInteractionSettings.fromConfig(analytics['interactions'],
+          consent: policy),
     );
   }
 
@@ -125,6 +129,7 @@ final class DVAnalyticsSettings {
     'consent',
     'flags',
     'sessionCap',
+    'interactions',
   ];
 
   final DVConsentPolicy consent;
@@ -135,6 +140,10 @@ final class DVAnalyticsSettings {
 
   /// Events of one name per session past which the rest are dropped.
   final int sessionCap;
+  /// First-party interaction analytics (`dartvel.analytics.interactions`),
+  /// First-party interaction analytics (),
+  /// or null when it is off. See [DVInteractions].
+  final DVInteractionSettings? interactions;
 }
 
 /// The analytics pipeline for this process, as `DV.Analytics`.
