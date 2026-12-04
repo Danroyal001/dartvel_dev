@@ -132,15 +132,21 @@ Widget _docsRoutingPage(BuildContext context) => const DocsArticle(
                   'page has stopped scrolling, one link at a time.',
               'On the web nothing preloads before the page itself is showing, '
                   'so links never compete with the first screen.',
-              'A pointer resting on the link for 900 ms, or a long press on '
-                  'a phone, shows a live preview of the page.',
+              'Every link previews by default, with nothing to set up: a '
+                  'pointer resting on it for 900 ms, a keyboard focus, or a '
+                  'long press on a phone shows a card of where it goes.',
+              'A link to one of your pages shows a live preview of the page. '
+                  'A link to another site shows that site\'s title, '
+                  'description, icon and picture. A file, an email address '
+                  'or a phone number shows what it is and where it goes.',
             ]),
             DocsSubheading('Choose when it preloads and previews'),
             DocsCode('routing-navlink-options'),
             Bullets(<String>[
               'DVLinkPreload: none, hover, visible (the default) or immediate.',
-              'DVLinkPreview: auto (the default), none, or widget(child).',
-              'Every route has a preview. A link to /orders/9 previews '
+              'DVLinkPreview: auto (the default), none (the only way to turn '
+                  'it off), or widget(child).',
+              'Every link has a preview. A link to /orders/9 previews '
                   '/orders/:id with id = 9.',
               'A page behind a guard previews only its title and that it '
                   'needs signing in. The page itself is never built on a '
@@ -150,6 +156,13 @@ Widget _docsRoutingPage(BuildContext context) => const DocsArticle(
               'DVNavLink.external opens another site and never preloads. On a '
                   'phone it opens the browser (or the dialer for tel:, the mail '
                   'app for mailto:).',
+              'Its card comes from your own server: a web-server build reads '
+                  'the other page at /_dartvel/link-preview (http and https '
+                  'only, never an address inside your network, 5 seconds, '
+                  'at most 512 KB, cached for a day) and serves its picture '
+                  'from your own address, so your page\'s security policy '
+                  'stays as it is. A plain web build has no server, so the '
+                  'card shows the address.',
               'target: DVLinkTarget.sameTab or DVLinkTarget.newTab says where a '
                   'link opens when followed normally; the default keeps routes '
                   'and hosts of dartvel.hosts in the same tab. Enter and screen '

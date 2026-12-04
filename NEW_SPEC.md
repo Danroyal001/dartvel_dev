@@ -1988,8 +1988,36 @@ screen for the location the link names, parameters included (`/orders/9`
 previews `/orders/:id` with `id` = `9`). A guarded route -- a page under a
 guard or with a policy, or a config route behind a redirect -- previews only
 its public title and that it needs signing in, so a hover never shows a
-signed-out reader what the guard protects. `preview: false` turns it off for
-a screen too heavy or too live to build on a hover.
+signed-out reader what the guard protects. `preview: DVLinkPreview.none`
+turns it off for a screen too heavy or too live to build on a hover; it is
+the only way to turn it off.
+
+**Every `DVNavLink` previews by default, with nothing to register or
+configure** (resting pointer, keyboard focus, long press). A route with no
+registered preview shows a card from its server-rendered title and
+description (on the web; its address elsewhere). A link to another site
+(`DVNavLink.external`, or a route another host of `dartvel.hosts` serves)
+shows the site's title, description, site name, icon and share image, read by
+the app's own server at `GET /_dartvel/link-preview?url=` -- a built-in of
+every Dartvel `Router`, so every web-server binary and backend has it, and an
+application route at the same path wins. The server refuses anything but
+http(s), local and metadata names (`localhost`, `*.internal`, single-label and
+numeric hosts) and any host with a loopback, private, CGNAT, link-local,
+multicast, reserved or documentation address (IPv4 and IPv6, mapped and NAT64
+forms included), checked before connecting and after each of at most three
+redirects, and connects to the address it checked (no DNS rebinding). The
+read has 5 seconds and 512 KB, only `text/html` is parsed, everything is
+returned as plain text, results are cached a day (failures ten minutes) in
+memory and `DV.Cache`, and one client can make it fetch 30 new pages a
+minute. The image and icon are served from `GET
+/_dartvel/link-preview/image?url=` -- only an address a preview offered, only
+PNG, JPEG, GIF, WebP, AVIF or ICO bytes, with `nosniff` and a sandboxing CSP
+-- so the page's own Content-Security-Policy and cross-origin isolation stay
+untouched. A file (`.pdf`, `.vcf`, ...), `mailto:`, `tel:` and any other
+scheme get a card naming what it is and its address, with no fetch. The plain
+`web` target has no server, so a link to another site shows its address card.
+The card is an enhancement only: the server-rendered document is unchanged,
+and the card is excluded from the semantics tree as the page card is.
 
 `DVNavLink.external`, and every other link that leaves the app (`DVLinkOpener.open`),
 opens in the browser on the web and through the platform elsewhere: on Android
