@@ -338,7 +338,13 @@ Widget _docsRoutingPage(BuildContext context) => const DocsArticle(
                 'The page wins field by field; what it leaves unset is the '
                 'app\'s, then the default.'),
             DocsCode('yaml-seo-card'),
-            DocsText('card: false turns cards off for the whole app.'),
+            Bullets(<String>[
+              'Every key is optional. Colours and the font come from your '
+                  'theme, the logo from your app icon.',
+              'layout is screenshot, fullBleed or text; scheme is light or '
+                  'dark.',
+              'card: false turns cards off for the whole app.',
+            ]),
             DocsCode('seo-card-page'),
             Bullets(<String>[
               '@DVPage(image: ...) uses your own picture for that page '

@@ -168,16 +168,14 @@ dartvel:
   # docs:end
 
   # docs:start yaml-seo-card
-  # Every page's link-preview card. Each key is optional: unset ones come
-  # from the app's theme and icon. A page's @DVPage(card:) wins field by field.
   seo:
     card:
-      layout: screenshot     # or fullBleed, text
-      scheme: dark           # light by default
+      layout: screenshot
+      scheme: dark
       eyebrow: Open source
-      background: "#0B1020"   # the theme's surface by default
-      foreground: "#FFFFFF"   # its onSurface
-      accent: "#5B8CFF"       # its primary
+      background: "#0B1020"
+      foreground: "#FFFFFF"
+      accent: "#5B8CFF"
       headlineSize: 68
       padding: 64
   # docs:end
