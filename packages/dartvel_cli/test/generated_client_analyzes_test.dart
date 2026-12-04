@@ -204,9 +204,12 @@ import 'package:flutter/widgets.dart';
 
 import '../../dartvel_client/dartvel_client.dart';
 
-@DVPage(title: 'Post')
+@DVPage(title: 'Post', description: 'One post.', card: DVSeoCard(eyebrow: 'Post', builder: postCard))
 @pragma('vm:entry-point')
 Widget _postPage(BuildContext context) => const DVText('Post');
+
+/// The post's own link-preview card, drawn by the app.
+Widget postCard(BuildContext context, DVSeoCardContent card) => DVText(card.headline);
 ''';
 
 /// A page that declares middleware, which emits a redirect and an installer
@@ -589,6 +592,13 @@ dependency_overrides:
     // Named through the client, where a functional widget's class is
     // generated, rather than through the page file, which has no class.
     expect(router, isNot(matches(RegExp(r'p[le]\\d+\\.IndexPage(Loading|Error)'))));
+  });
+
+  test('a page card drawn by the page\'s own widget is in the analyzed router', () {
+    final String router = File(
+      p.join(project.path, 'lib', 'dartvel_client', 'router.g.dart'),
+    ).readAsStringSync();
+    expect(router, matches(RegExp(r'DVSeoCardContent card\) => p\d+\.postCard\(context, card\)')));
   });
 
   test('the middleware fixture is actually in the analyzed router', () {
