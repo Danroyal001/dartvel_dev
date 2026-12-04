@@ -1,3 +1,10 @@
+## Unreleased
+
+- **Every page now unfurls as a real link-preview card.** `dartvel build web` and `web-server` draw a 1200x630 card for each public route while it is open in Chrome for the SSR-first capture: your logo and name, the page title as a large headline sized to fit (balanced lines, never a broken word), one line from its description, and a screenshot of the page beside it, in your app's theme and fonts. It is `og:image`/`twitter:image` with `og:image:width`, `og:image:height` and `og:image:alt`. On by default. Before, every page showed `dartvel.seo.image`, the app icon unless set.
+- **Cards are an SEO setting, global and per page.** `dartvel.seo.card` in pubspec.yaml (`false`, or `layout`, `scheme`, `headline`, `subline`, `eyebrow`, `image`, `logo`, `background`, `foreground`, `accent`, `font`, `headlineSize`, `padding`) and `@DVPage(card: DVSeoCard(...))` merge field by field through `SeoProps.merge`, the page winning. `@DVPage(image:)` uses your own picture instead; `DVSeoCard(enabled: false)` turns a page's card off. A card can be drawn by your own widget: `DVSeoCard(builder: myCard)` for a page, `DVSeoCardView.template = myCard` for all.
+- **A changed card is a new URL.** Cards are JPEGs (about 100 KB, under WhatsApp's limit) at `og/<route>.<hash>.jpg`, served immutable by the binary, so X, WhatsApp and Slack never show a stale cached picture (the reason dartvel.dev still unfurled as "Flutter, full stack." after its card was redrawn). An unchanged page reuses its card with its capture.
+- **Cost:** on dartvel.dev (69 routes, 6 tabs) cards took 161-178 s of 1,238-1,270 s route time (13-14%), about 2.5 s a route, or roughly 30 s of the 230 s capture stage; nothing when the capture is reused.
+
 ## 3.47.27 — 2026-12-04
 
 - **A data model with a nullable list, map or nested model field compiles again.** 3.47.26 generated a `save()` for such a field that Dart refused to compile (a class field does not count as non-null after a null check), so an app with one could not build. If you are on 3.47.26, move to 3.47.27.
