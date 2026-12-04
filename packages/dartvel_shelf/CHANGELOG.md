@@ -1,3 +1,7 @@
+## 3.47.27 — 2026-12-04
+
+- Released with Dartvel 3.47.27: data models with a nullable list, map or nested model field compile again; `dartvel routes` about twice as fast on widget-heavy apps. See the root CHANGELOG.md.
+
 ## 3.47.26 — 2026-12-04
 
 - Released with Dartvel 3.47.26: data models with a list, a map or a nested model field save (they were refused by SQLite); mounted modules with pages and server code build and run. See the root CHANGELOG.md.
