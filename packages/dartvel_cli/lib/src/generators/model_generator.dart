@@ -1246,6 +1246,16 @@ class ModelGenerator {
                   ? 'model.$name?.name'
                   : 'model.$name.name';
             }
+            // A list, a map or a nested model is not a value the database
+            // can bind: left as the Dart object, SQLite refused the statement
+            // and every save of the model was a 500. The row holds its JSON
+            // text, which _fromRow reads back through _dvAsJson.
+            if (base.startsWith('List<') || base.startsWith('Map<') || studioModelNames.contains(base)) {
+              final String json = _jsonValue(<String, String>{'name': 'model.$name', 'type': base}, studioEnums, studioModelNames);
+              return f['type']!.endsWith('?')
+                  ? '(model.$name == null ? null : convert.jsonEncode($json))'
+                  : 'convert.jsonEncode($json)';
+            }
             return 'model.$name';
           }
 
