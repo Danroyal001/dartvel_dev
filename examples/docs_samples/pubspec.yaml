@@ -167,6 +167,21 @@ dartvel:
     highlightPost: "</em>"
   # docs:end
 
+  # docs:start yaml-seo-card
+  # Every page's link-preview card. Each key is optional: unset ones come
+  # from the app's theme and icon. A page's @DVPage(card:) wins field by field.
+  seo:
+    card:
+      layout: screenshot     # or fullBleed, text
+      scheme: dark           # light by default
+      eyebrow: Open source
+      background: "#0B1020"   # the theme's surface by default
+      foreground: "#FFFFFF"   # its onSurface
+      accent: "#5B8CFF"       # its primary
+      headlineSize: 68
+      padding: 64
+  # docs:end
+
   # docs:start yaml-images
   images:
     widths: [320, 640, 1080, 1920]

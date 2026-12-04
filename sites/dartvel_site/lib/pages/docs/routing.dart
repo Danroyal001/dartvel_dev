@@ -326,6 +326,43 @@ Widget _docsRoutingPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'link-previews',
+          title: 'Link previews',
+          children: <Widget>[
+            DocsText('A link to any page unfurls as a card the build draws for '
+                'it: your logo and name, the page title as a large headline, '
+                'its description under it, and the page itself beside them, '
+                'in your app\'s theme and fonts. It is on with nothing to set.'),
+            DocsText('A card is an SEO setting like the title. Set it for the '
+                'whole app under dartvel.seo, and for one page in @DVPage. '
+                'The page wins field by field; what it leaves unset is the '
+                'app\'s, then the default.'),
+            DocsCode('yaml-seo-card'),
+            DocsText('card: false turns cards off for the whole app.'),
+            DocsCode('seo-card-page'),
+            Bullets(<String>[
+              '@DVPage(image: ...) uses your own picture for that page '
+                  'instead of a card.',
+              'DVSeoCard(enabled: false) turns one page\'s card off; it then '
+                  'uses dartvel.seo.image.',
+              'DVSeoCard(image: ...) puts a picture, such as a cover, where '
+                  'the screenshot goes.',
+              'A data model page uses the record\'s featured image when it has '
+                  'one.',
+            ]),
+            DocsSubheading('Your own card design'),
+            DocsCode('seo-card-builder'),
+            Bullets(<String>[
+              'Cards are 1200 by 630 PNGs in og/ with a hash in the name, so a '
+                  'changed card gets a new address and X, WhatsApp and Slack '
+                  'show the new one.',
+              'An unchanged page keeps its card from the last build.',
+              'Pages with parameters on a web-server build use the record\'s '
+                  'image or dartvel.seo.image.',
+            ]),
+          ],
+        ),
+        DocsSection(
           id: 'layouts-and-mounting',
           title: 'Layouts, tabs and somebody else\'s router',
           children: <Widget>[

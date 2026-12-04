@@ -543,7 +543,7 @@ dartvel:
 | `prodBackendHost` | empty | Backend URL the app calls in a release build. A `web-server` build calls its own origin instead. |
 | `apiBasePath` | `/api` | Path prefix for backend functions. |
 | `envFiles` | `[.env, .env.local]` | Environment files loaded, in order. `PUBLIC_` variables reach the client. |
-| `seo` | empty | `siteName`, `defaultTitle`, `defaultDescription`, `defaultImage`, `twitterHandle`. |
+| `seo` | empty | `siteName`, `defaultTitle`, `defaultDescription`, `defaultImage`, `twitterHandle`, and `card`: the link-preview card every page gets (`false`, or `layout`, `scheme`, `headline`, `subline`, `eyebrow`, `image`, `logo`, `background`, `foreground`, `accent`, `font`, `headlineSize`, `padding`; a page's `@DVPage(card:)` wins field by field). |
 | `transitions` | `fade`, `220`, `easeInOut` | Default page transition: `default`, `durationMs`, `curve`. |
 | `routingNormalizeTrailingSlash` | `true` | Treat `/about/` as `/about`. |
 | `notFoundRedirect` | empty | Where an unknown route redirects. |
