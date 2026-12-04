@@ -63,10 +63,20 @@ class DVSeoCardContent {
         headline.split(RegExp(r'\s+')).length <= 3 &&
         lead.split(RegExp(r'\s+')).length >= 4) {
       eyebrow = headline;
-      headline = lead;
-      final String rest = (description ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
-      final int after = rest.indexOf(lead);
-      subline = after < 0 ? null : dvSeoCardSubline(rest.substring(after + lead.length));
+      final int colon = lead.indexOf(': ');
+      if (colon > 0 &&
+          lead.substring(0, colon).split(' ').length >= 4 &&
+          lead.substring(colon + 2).split(' ').length >= 3) {
+        // The point before the colon, the detail after it.
+        headline = lead.substring(0, colon);
+        final String detail = lead.substring(colon + 2);
+        subline = detail[0].toUpperCase() + detail.substring(1);
+      } else {
+        headline = lead;
+        final String rest = (description ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
+        final int after = rest.indexOf(lead);
+        subline = after < 0 ? null : dvSeoCardSubline(rest.substring(after + lead.length));
+      }
     } else {
       subline ??= lead;
     }

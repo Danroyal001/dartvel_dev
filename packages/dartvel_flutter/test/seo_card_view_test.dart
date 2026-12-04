@@ -126,13 +126,25 @@ void main() {
     test('a title of a word or two becomes the eyebrow, and the description says what the page is', () {
       final DVSeoCardContent content = DVSeoCardContent.resolve(
         title: 'Dartvel Cloud',
-        description: 'Host your Dartvel web app on Dartvel Cloud: upload it or name a GitHub repo. '
+        description: 'Upload your Dartvel web app and we build and run it. '
             'Cloud builds it and runs it.',
         siteName: 'Dartvel',
       );
       expect(content.eyebrow, 'Dartvel Cloud');
-      expect(content.headline, 'Host your Dartvel web app on Dartvel Cloud: upload it or name a GitHub repo.');
+      expect(content.headline, 'Upload your Dartvel web app and we build and run it.');
       expect(content.subline, 'Cloud builds it and runs it.');
+    });
+
+    test('a promoted sentence with a colon is split there: the point, then the detail', () {
+      final DVSeoCardContent content = DVSeoCardContent.resolve(
+        title: 'Dartvel Cloud',
+        description: 'Host your Dartvel web app on Dartvel Cloud: built from your upload or GitHub, '
+            'served at its own address. Plans from \$45 a month.',
+        siteName: 'Dartvel',
+      );
+      expect(content.eyebrow, 'Dartvel Cloud');
+      expect(content.headline, 'Host your Dartvel web app on Dartvel Cloud');
+      expect(content.subline, 'Built from your upload or GitHub, served at its own address.');
     });
 
     test('a page that sets its own headline or eyebrow keeps it', () {
