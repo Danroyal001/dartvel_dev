@@ -257,6 +257,13 @@ final RegExp _registerRuntimeCallee = RegExp(
   r'\bDV\s*\.\s*registerRuntime\s*$',
 );
 
+/// The generated DV facade in `application.g.dart`, whose `registerRuntime`
+/// takes the base URL as a callback and hands that same parameter on.
+final RegExp _facadeForward = RegExp(
+  r'static\s+void\s+registerRuntime\s*\(\s*\{\s*required\s+String\s+Function\s*\(\s*\)\s+baseUrl\s*,[^;{]*\}\s*\)\s*=>\s*runtime\s*\.\s*DV\s*\.\s*registerRuntime\s*\(\s*$',
+);
+final RegExp _forwardedBaseUrl = RegExp(r'^\s*baseUrl\s*[,)]');
+
 /// Whether the `baseUrl:` between [start] and [end] is the generated
 /// runtime handing DV its own backend: `DV.registerRuntime(baseUrl: () =>
 /// DartvelRuntime.baseUrl, ...)`, which every generated client writes.
@@ -267,6 +274,12 @@ final RegExp _registerRuntimeCallee = RegExp(
 /// cannot read, and a registration pointed at anything else redirects every
 /// generated call.
 bool _registersGeneratedBackend(String masked, int start, int end) {
+  // The facade forwarding its own parameter names no host; the call that
+  // supplies the value is the generated registration checked below.
+  if (_forwardedBaseUrl.hasMatch(masked.substring(end)) &&
+      _facadeForward.hasMatch(masked.substring(0, start))) {
+    return true;
+  }
   if (!_generatedBackendValue.hasMatch(masked.substring(end))) return false;
   var depth = 0;
   for (var i = start - 1; i >= 0; i--) {

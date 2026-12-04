@@ -33,6 +33,7 @@ class _Listing {
   final List<ListingState> history;
   final List<Screenshot> screenshots;
   final Map<String, ListingState> byChannel;
+  final List<String> tags;
 
   const _Listing({
     required this.id,
@@ -42,6 +43,7 @@ class _Listing {
     this.history = const <ListingState>[],
     this.screenshots = const <Screenshot>[],
     this.byChannel = const <String, ListingState>{},
+    this.tags = const <String>[],
   });
 }
 ''';
@@ -59,8 +61,10 @@ Future<String> generate(String source) async {
       pkgName: 'wire_app',
       buildId: 'test-build',
     );
-    return File(p.join(root.path, 'lib', 'dartvel_client', 'models.g.dart'))
-        .readAsStringSync();
+    final File server = File(p.join(root.path, 'lib', 'dartvel_client', 'models_server.g.dart'));
+    // save() and _fromRow live in the server half when there is one.
+    return File(p.join(root.path, 'lib', 'dartvel_client', 'models.g.dart')).readAsStringSync() +
+        (server.existsSync() ? server.readAsStringSync() : '');
   } finally {
     root.deleteSync(recursive: true);
   }
@@ -129,6 +133,19 @@ void main() {
     expect(fromRow, isNot(contains('as List)')));
   });
 
+  test('a list, a map or a model is stored as JSON text, which the database can bind', () {
+    // Left as the Dart object, SQLite refused the statement ("Allowed parameters must
+    // either be null or bool, int, num, String or List<int>") and every save of such a
+    // model was a 500 (SigmaOne's invoice lines, 4 Dec 2026). _fromRow reads JSON text back.
+    // The row map save() writes, in the server half of the generated models.
+    final save = generated.substring(generated.lastIndexOf('static Future<Listing> save('));
+    expect(save, contains("'screenshots': convert.jsonEncode(model.screenshots.map((item) => item.toJson()).toList())"));
+    expect(save, contains("'history': convert.jsonEncode(model.history.map((item) => item.name).toList())"));
+    expect(save, contains("'byChannel': convert.jsonEncode(model.byChannel.map((key, value) => MapEntry(key, value.name)))"));
+    expect(save, contains("'tags': convert.jsonEncode(model.tags)"));
+    expect(save, contains("'state': model.state.name"));
+  });
+
   test('a field with a default or a nullable type is optional in the constructor', () {
     final header = generated.substring(
         generated.indexOf('class const Listing('), generated.indexOf(') {', generated.indexOf('class const Listing(')));
@@ -140,3 +157,4 @@ void main() {
     expect(header, contains('final core.List<ListingState> history = const <ListingState>[],'));
   });
 }
+

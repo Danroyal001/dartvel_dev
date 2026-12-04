@@ -64,6 +64,9 @@ class ModelGenerator {
     // neither side noticing. The statement here is the same string the model
     // carries as createTableSql.
     final schemaTables = <Map<String, Object?>>[];
+    // A module's own tables, written down for the application that mounts it
+    // (whose server makes them); a module places none itself.
+    final moduleTables = <Map<String, Object?>>[];
 
     // Which tables carry the tenant column, for the check that refuses
     // a raw query reading across every tenant. The database layer has no
@@ -1243,6 +1246,16 @@ class ModelGenerator {
                   ? 'model.$name?.name'
                   : 'model.$name.name';
             }
+            // A list, a map or a nested model is not a value the database
+            // can bind: left as the Dart object, SQLite refused the statement
+            // and every save of the model was a 500. The row holds its JSON
+            // text, which _fromRow reads back through _dvAsJson.
+            if (base.startsWith('List<') || base.startsWith('Map<') || studioModelNames.contains(base)) {
+              final String json = _jsonValue(<String, String>{'name': 'model.$name', 'type': base}, studioEnums, studioModelNames);
+              return f['type']!.endsWith('?')
+                  ? '(model.$name == null ? null : convert.jsonEncode($json))'
+                  : 'convert.jsonEncode($json)';
+            }
             return 'model.$name';
           }
 
@@ -2253,6 +2266,23 @@ class ModelGenerator {
             '${ownModuleId == null ? '' : "    module: '$ownModuleId',\n    data: _dvModule,\n"}'
             '  ),',
           );
+        }
+        if (ownModuleId != null) {
+          moduleTables.add(<String, Object?>{
+            'table': tableName,
+            'model': className,
+            'module': ownModuleId,
+            'tenantScoped': tenantScoped,
+            'columns': <String>[
+              ...columnNames,
+              ...dvRecordColumns.map((DVRecordColumn c) => c.name),
+            ],
+            'columnTypes': <String, Object?>{
+              for (final c in fieldColumns) c.name: c.toJson(),
+              for (final DVRecordColumn c in dvRecordColumns) c.name: c.toJson(),
+            },
+            'createSql': 'CREATE TABLE IF NOT EXISTS $tableName ($cols)',
+          });
         }
         if (ownModuleId == null) {
           if (tenantScoped) scopedTables.add(tableName);
@@ -3343,6 +3373,7 @@ class ModelGenerator {
     schemaFile.writeAsStringSync(
       '${const JsonEncoder.withIndent('  ').convert(<String, Object?>{
         'tables': schemaTables,
+        if (moduleTables.isNotEmpty) 'moduleTables': moduleTables,
       })}\n',
     );
 

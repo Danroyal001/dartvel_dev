@@ -1,3 +1,10 @@
+## Unreleased
+
+- A web-server binary makes a mounted module's tables as it starts, beside its own: each module writes its tables as `moduleTables` in its schema file and the parent adds those of every module sharing its database (`schema-isolated` under the module's name). Before, a mounted module's first query failed with "no such table".
+- A backend function keeps its imports of a mounted module's server libraries. A module is a Flutter package (it has pages), so every import into it was judged to reach Flutter and dropped from the lowered function, and the backend failed with "Method not found". A Dartvel project mounted as a module is now judged library by library, like the application's own files.
+- A mounted module's pages are drawn as their own routes draw them: the parent calls the module's new `dartvelModulePage(pattern, params, query, outerLayout:)`, so `context.dvParams` and `context.dvQuery` work (they threw a null check), the page has its data loader, SEO and page shell, and with `shell: inherit` the parent's layouts sit inside the shell. Before, the parent built the bare page class: no header, no Material text style.
+- `dartvel build` no longer refuses every mounted module that has a generated client (DV-MODULE-001, "egress to a base URL built at runtime"). The generated DV facade forwards `registerRuntime(baseUrl: baseUrl)` to the runtime; that line names no host, and the call supplying the value is the generated registration already exempted. A value forwarded anywhere else is still unresolved.
+
 ## 3.47.25 — 2026-12-03
 
 - SSR-first layout capture waits for the app inside the page (one call per picture instead of polling every 100 ms): about 45% faster, byte-identical output.
