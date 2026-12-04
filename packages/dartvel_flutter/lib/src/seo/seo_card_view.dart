@@ -48,15 +48,36 @@ class DVSeoCardContent {
     ImageProvider? Function(String source)? imageFor,
   }) {
     final DVSeoCard settings = card ?? const DVSeoCard();
-    final String headline = settings.headline ?? dvSeoCardHeadline(title, siteName);
+    String headline = settings.headline ?? dvSeoCardHeadline(title, siteName);
+    String? eyebrow = settings.eyebrow;
+    String? subline = settings.subline;
+    // A page called a word or two ("Pricing", "Dartvel Cloud") is named, not
+    // described: the name becomes the eyebrow and the description's first
+    // sentence the headline, so the card says what the page is for. Only
+    // when the page set none of the three itself.
+    final String? lead = dvSeoCardSubline(description, headline: headline);
+    if (settings.headline == null &&
+        eyebrow == null &&
+        subline == null &&
+        lead != null &&
+        headline.split(RegExp(r'\s+')).length <= 3 &&
+        lead.split(RegExp(r'\s+')).length >= 4) {
+      eyebrow = headline;
+      headline = lead;
+      final String rest = (description ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
+      final int after = rest.indexOf(lead);
+      subline = after < 0 ? null : dvSeoCardSubline(rest.substring(after + lead.length));
+    } else {
+      subline ??= lead;
+    }
     ImageProvider? resolve(String? source) =>
         source == null || source.isEmpty
             ? null
             : (imageFor ?? _networkImage)(source);
     return DVSeoCardContent(
       headline: headline,
-      subline: settings.subline ?? dvSeoCardSubline(description, headline: headline),
-      eyebrow: settings.eyebrow,
+      subline: subline,
+      eyebrow: eyebrow,
       siteName: siteName,
       logo: resolve(settings.logo) ?? logo,
       screenshot: screenshot,

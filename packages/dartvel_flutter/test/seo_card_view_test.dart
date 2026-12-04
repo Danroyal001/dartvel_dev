@@ -123,6 +123,30 @@ void main() {
       expect(content.card.isEnabled, isTrue);
     });
 
+    test('a title of a word or two becomes the eyebrow, and the description says what the page is', () {
+      final DVSeoCardContent content = DVSeoCardContent.resolve(
+        title: 'Dartvel Cloud',
+        description: 'Host your Dartvel web app on Dartvel Cloud: upload it or name a GitHub repo. '
+            'Cloud builds it and runs it.',
+        siteName: 'Dartvel',
+      );
+      expect(content.eyebrow, 'Dartvel Cloud');
+      expect(content.headline, 'Host your Dartvel web app on Dartvel Cloud: upload it or name a GitHub repo.');
+      expect(content.subline, 'Cloud builds it and runs it.');
+    });
+
+    test('a page that sets its own headline or eyebrow keeps it', () {
+      final DVSeoCardContent content = DVSeoCardContent.resolve(
+        title: 'Pricing',
+        description: 'Free to start. Pay when you ship.',
+        siteName: 'Shop',
+        card: const DVSeoCard(eyebrow: 'Plans'),
+      );
+      expect(content.eyebrow, 'Plans');
+      expect(content.headline, 'Pricing');
+      expect(content.subline, 'Free to start.');
+    });
+
     test('a card value wins over the derived one; unset falls back', () {
       final DVSeoCardContent content = DVSeoCardContent.resolve(
         title: 'Pricing — Shop',
