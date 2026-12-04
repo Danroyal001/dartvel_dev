@@ -22,6 +22,7 @@ import 'chrome_launch.dart';
 import 'capture_completeness.dart';
 import 'capture_deps.dart' show dvAppCodePathOf;
 import 'route_prefetch.dart';
+import 'seo_cards.dart' show DVSeoCardInputs, DVSeoCardOutcome, dvCaptureSeoCard;
 import 'ssr_first_capture.dart' show dvCaptureLayout, dvLayoutCapturePathFor, dvSemanticsReadViewport;
 
 /// Walks `flt-semantics-host` and reports the structure, not Flutter's DOM.
@@ -340,6 +341,7 @@ Future<DVCaptureRun> dvCaptureSemantics({
   int? concurrency,
   bool inApp = true,
   List<int> layoutWidths = const <int>[],
+  DVSeoCardInputs? cards,
 }) async {
   if (routes.isEmpty) {
     return const DVCaptureRun(captured: 0, browserAvailable: true);
@@ -379,6 +381,8 @@ Future<DVCaptureRun> dvCaptureSemantics({
   final Map<String, Duration> routeTimes = <String, Duration>{};
   final Map<String, Set<String>> appCode = <String, Set<String>>{};
   Duration layoutTime = Duration.zero;
+  Duration cardTime = Duration.zero;
+  final Map<DVSeoCardOutcome, int> cardOutcomes = <DVSeoCardOutcome, int>{};
   Duration bootTime = Duration.zero;
   int boots = 0;
   int slotsUsed = 0;
@@ -478,6 +482,15 @@ Future<DVCaptureRun> dvCaptureSemantics({
         } else if (layout.existsSync()) {
           layout.deleteSync();
         }
+        // The page's link-preview card, drawn by the app while the page is
+        // open: what it asks for, its picture, its card (seo_cards.dart).
+        if (drew && cards != null) {
+          final Stopwatch cardClock = Stopwatch()..start();
+          final DVSeoCardOutcome outcome =
+              await dvCaptureSeoCard(page, projectRoot, route, cards);
+          cardOutcomes[outcome] = (cardOutcomes[outcome] ?? 0) + 1;
+          cardTime += cardClock.elapsed;
+        }
       } finally {
         // Every code file this tab has fetched since it booted: what this
         // route ran, and what the routes before it here left running.
@@ -522,6 +535,8 @@ Future<DVCaptureRun> dvCaptureSemantics({
     browserAvailable: true,
     routeTimes: routeTimes,
     layoutTime: layoutTime,
+    cardTime: cardTime,
+    cardOutcomes: cardOutcomes,
     pages: slotsUsed,
     bootTime: bootTime,
     boots: boots,
@@ -719,6 +734,10 @@ String dvCaptureTimesSummary(DVCaptureRun run, {int reused = 0}) {
     ..write('; median ${seconds(median)} a route, slowest ')
     ..write(<String>[for (final MapEntry<String, Duration> route in byTime.take(3)) '${route.key} ${seconds(route.value)}'].join(', '))
     ..write('; SSR-first layout ${seconds(run.layoutTime)} of ${seconds(total)} route time');
+  if (run.cardOutcomes.isNotEmpty) {
+    line.write('; link-preview cards ${seconds(run.cardTime)} ('
+        '${<String>[for (final MapEntry<Object, int> outcome in run.cardOutcomes.entries) '${outcome.value} ${outcome.key.toString().split('.').last}'].join(', ')})');
+  }
   if (run.boots > 0) line.write('; ${run.boots} app boot(s), ${seconds(run.bootTime)}');
   return line.toString();
 }
