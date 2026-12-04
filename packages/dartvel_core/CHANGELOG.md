@@ -1,3 +1,7 @@
+## Unreleased
+
+- `GET /_dartvel/link-preview?url=` and `/_dartvel/link-preview/image?url=` are built into every `Router`: the card for a link to another site, read with SSRF checks (http(s) only, no private/loopback/link-local/multicast/metadata addresses before or after redirects, pinned connection, 3 redirects, 5 s, 512 KB, HTML only), cached a day in memory and `DV.Cache`, rate-limited per client. `dvParseLinkPreview`, `dvLinkKindOf` and `DVLinkPreviewData` are exported. The webhook address check now shares `public_address.dart` with it.
+
 ## 3.47.27 — 2026-12-04
 
 - Released with Dartvel 3.47.27: data models with a nullable list, map or nested model field compile again; `dartvel routes` about twice as fast on widget-heavy apps. See the root CHANGELOG.md.

@@ -937,6 +937,7 @@ export 'src/routing/page_mfa.dart';
 export 'src/routing/page_middleware.dart';
 export 'src/routing/page_policy.dart';
 export 'src/routing/route_prefetch.dart';
+export 'src/routing/link_summary_preview.dart' show DVLinkSummaries, DVLinkSummaryPreview;
 export 'src/routing/router.dart';
 export 'src/routing/url_strategy.dart';
 export 'src/run/application.dart' show DVAppParts, dvRunApplication, dvResetApplicationEntryForTest, dvLaunchArguments, dvSetLaunchArguments;

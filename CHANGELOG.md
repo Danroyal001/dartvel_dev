@@ -1,3 +1,8 @@
+## Unreleased
+
+- **Every link shows a preview by default.** Hovering, focusing or long-pressing any `DVNavLink` shows a card: your own pages as before (or their title and description when no preview is registered), other sites with their title, description, site name, icon and picture, and files, email addresses and phone numbers with what they are and where they go. Links to other sites, PDFs and contact cards showed nothing before. `preview: DVLinkPreview.none` turns it off.
+- **The server reads other sites for those cards, safely.** Every Dartvel server answers `GET /_dartvel/link-preview?url=`: http and https only, never an address inside your network (checked before connecting and after each of at most three redirects, IPv4 and IPv6), five seconds, 512 KB, HTML only, plain text out, cached for a day, 30 new pages a minute per visitor. The card's picture is served from your own address, so your page's security policy is unchanged.
+
 ## 3.47.27 — 2026-12-04
 
 - **A data model with a nullable list, map or nested model field compiles again.** 3.47.26 generated a `save()` for such a field that Dart refused to compile (a class field does not count as non-null after a null check), so an app with one could not build. If you are on 3.47.26, move to 3.47.27.
