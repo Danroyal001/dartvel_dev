@@ -225,4 +225,42 @@ void main() {
       });
     }
   });
+
+  group('interactions', () {
+    test('are generated into the settings and started by the client', () async {
+      final Directory dir = project('''
+$_validAnalytics    interactions:
+      category: product
+      clicks: false
+      retentionDays: 90
+''');
+      await routes.generate(root_: dir.path);
+      final String generated = _read(dir, 'analytics.g.dart');
+      expect(generated,
+          contains("interactions: DVInteractionSettings(category: DVConsentCategory('product'), clicks: false, retentionDays: 90)"));
+      expect(generated, contains('void startDartvelInteractions('));
+      expect(generated, contains('DVInteractions.start('));
+      final String runtime = File(p.join(dir.path, 'lib', 'dartvel_client',
+              'dartvel_runtime.dart'))
+          .readAsStringSync();
+      expect(runtime, contains('startDartvelInteractions('));
+    });
+
+    test('without the key nothing is started', () async {
+      final Directory dir = project(_validAnalytics);
+      await routes.generate(root_: dir.path);
+      final String generated = _read(dir, 'analytics.g.dart');
+      expect(generated, isNot(contains('DVInteractions.start(')));
+      // Still defined, so the client's call compiles.
+      expect(generated, contains('void startDartvelInteractions('));
+    });
+
+    test('a category the consent policy does not declare stops the build',
+        () async {
+      final Directory dir = project('''
+$_validAnalytics    interactions: { category: stats }
+''');
+      await expectLater(routes.generate(root_: dir.path), throwsA(anything));
+    });
+  });
 }
