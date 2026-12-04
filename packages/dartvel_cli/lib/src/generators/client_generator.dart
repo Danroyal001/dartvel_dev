@@ -166,6 +166,7 @@ class ClientGenerator {
     /// checked it. Read here otherwise.
     DVConfigRoutes? configRoutes,
   }) async {
+    _topLevelSymbolsBySource.clear();
     // The application's data model names, hidden from every framework
     // import and export below that sits beside the models: a model called
     // Post or Route is the only Post or Route the generated client and the
@@ -4736,7 +4737,30 @@ void startDartvelKiosk() {
     );
   }
 
+  /// How many times a file's top-level names have been read: each read runs
+  /// multi-line regular expressions over the whole file, so a test can see
+  /// that one file is read once however much it declares.
+  static int topLevelSymbolScans = 0;
+
+  /// Each file's top-level names by its text, for the generation running now.
+  /// A file declaring nine widgets was read nine times, about 0.7 s a read on
+  /// one real 25 KB file. The names depend on nothing but the text, so the
+  /// text is the key and a remembered answer is the answer a read would give.
+  /// Emptied when a generation starts, so it holds one generation's files.
+  static final Map<String, Set<String>> _topLevelSymbolsBySource =
+      <String, Set<String>>{};
+
   static Set<String> _topLevelSourceSymbols(String source) {
+    final Set<String>? known = _topLevelSymbolsBySource[source];
+    if (known != null) return known;
+    final Set<String> symbols =
+        Set<String>.unmodifiable(_scanTopLevelSourceSymbols(source));
+    _topLevelSymbolsBySource[source] = symbols;
+    return symbols;
+  }
+
+  static Set<String> _scanTopLevelSourceSymbols(String source) {
+    topLevelSymbolScans++;
     final symbols = <String>{};
     final declarations = RegExp(
       r'^(?:final|const|var)\s+(?:(?:[A-Za-z_][A-Za-z0-9_<>,()\s?]*?)\s+)?([A-Za-z][A-Za-z0-9_]*)\s*=',

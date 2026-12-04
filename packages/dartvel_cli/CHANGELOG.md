@@ -1,3 +1,7 @@
+## Unreleased
+
+- `dartvel routes` reads each file's top-level names once per generation instead of once per `@DVFunctionalWidget`, page, `@DVAppRoot`/`@DVBoot` or job handler in it. On sigmadev-dv one 25 KB file with nine widgets was read nine times at 0.7-0.8 s a read; `dartvel routes` there went from 12.9 s to 6.3 s (median of five alternating runs), and its 276 generated files are byte-identical.
+
 ## 3.47.26 — 2026-12-04
 
 - Data models with a list, a map or a nested model field save: the generated `save()` stored the Dart object, which SQLite refused (every save was a 500); it now stores the JSON text `_fromRow` reads back.
