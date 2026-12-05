@@ -2560,18 +2560,24 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         _itemBuilder = null,
         _oneFold = DVThreePaneFold.firstAlone;
 
+  /// Cells in rows of [columns]. Each row is as tall as its tallest cell; a
+  /// cell keeps its own height at the top of the row unless [crossAlign] says
+  /// otherwise. [DVCrossAlign.stretch] gives every cell of a row the row's
+  /// height (cards in a row end level, as in a CSS grid); `center` and `end`
+  /// place shorter cells in the middle or at the bottom of the row.
   const DVBox.grid(
     List<Widget> children, {
     DVModifier? modifier,
     int columns = 2,
     double spacing = 8,
     bool responsive = true,
+    DVCrossAlign crossAlign = DVCrossAlign.start,
   })  : _child = null,
         _children = children,
         _modifier = modifier,
         _layout = _DVBoxLayout.grid,
         _align = DVAlign.start,
-        _crossAlign = DVCrossAlign.stretch,
+        _crossAlign = crossAlign,
         _columns = columns,
         _responsive = responsive,
         _spacing = spacing,
@@ -2876,12 +2882,14 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
     int columns = 2,
     double spacing = 8,
     bool responsive = true,
+    DVCrossAlign crossAlign = DVCrossAlign.start,
   }) =>
       _copyWith(
         layout: _DVBoxLayout.grid,
         columns: columns,
         spacing: spacing,
         responsive: responsive,
+        crossAlign: crossAlign,
       );
 
   DVBox<T> wrapLine({double spacing = 8}) =>
@@ -3411,7 +3419,11 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
             cells.add(Expanded(child: index < children.length ? children[index] : const SizedBox.shrink()));
           }
           if (rows.isNotEmpty) rows.add(SizedBox(height: _spacing));
-          final Widget row = Row(crossAxisAlignment: CrossAxisAlignment.start, children: cells);
+          // A stretched row needs a height to stretch to: the tallest cell's,
+          // measured first (the rows sit in a column with no height limit).
+          final Widget row = _crossAlign == DVCrossAlign.stretch
+              ? IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: cells))
+              : Row(crossAxisAlignment: _crossAxisAlignment, children: cells);
           final bool long = children.length > 24 && !DVLazyLists.buildWhole;
           rows.add(long && start >= columns * 4 ? DVNearScreen(child: row) : (long ? RepaintBoundary(child: row) : row));
         }
