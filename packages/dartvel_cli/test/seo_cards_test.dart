@@ -141,6 +141,22 @@ void main() {
     await page.close();
   });
 
+  test('a card is drawn again when the app that draws it changes', () async {
+    DVSeoCardInputs withApp(String app) => DVSeoCardInputs(
+          siteName: 'Shop',
+          appCode: app,
+          cacheDir: p.join(root.path, 'cards-cache'),
+          heads: _inputs(root).heads,
+        );
+    Page page = await _open();
+    expect(await dvCaptureSeoCard(page, root.path, '/pricing', withApp('build-1')), DVSeoCardOutcome.drawn);
+    await page.close();
+    page = await _open();
+    expect(await dvCaptureSeoCard(page, root.path, '/pricing', withApp('build-2')), DVSeoCardOutcome.drawn,
+        reason: 'the template is the app\'s code; a new build of it may draw a different card');
+    await page.close();
+  });
+
   test('a card in the dark scheme is drawn dark, and the page is put back light', () async {
     plan = <String, Object?>{'state': 'render', 'scheme': 'dark', 'card': <String, Object?>{'scheme': 'dark'}};
     final Page page = await _open();

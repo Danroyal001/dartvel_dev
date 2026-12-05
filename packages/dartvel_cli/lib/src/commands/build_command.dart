@@ -122,7 +122,7 @@ import '../build/semantic_html.dart';
 import '../build/removed_web_options.dart';
 import '../build/semantics_capture.dart';
 import '../build/seo_cards.dart'
-    show DVSeoCardInputs, dvPlaceSeoCard, dvSeoCardLogo, dvSeoCardPathFor, dvSeoCardPlanPathFor;
+    show DVSeoCardInputs, dvPlaceSeoCard, dvSeoCardAppCode, dvSeoCardLogo, dvSeoCardPathFor, dvSeoCardPlanPathFor;
 import '../build/ssr_first_capture.dart' show dvLayoutCapturePathFor, dvLayoutFonts, dvWithSsrFirstThemeInParallel;
 import '../build/server_config.dart';
 import '../build/supervisor_unit.dart';
@@ -4769,6 +4769,7 @@ class BuildCommand extends Command<void> {
     return DVSeoCardInputs(
       siteName: siteName,
       logo: dvSeoCardLogo(webRoot),
+      appCode: dvSeoCardAppCode(webRoot),
       cacheDir: p.join(root, '.dart_tool', 'dartvel_seo_cards'),
       heads: <String, ({String title, String? description})>{
         for (final String route in routes)

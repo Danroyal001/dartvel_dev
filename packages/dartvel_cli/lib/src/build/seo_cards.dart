@@ -48,7 +48,13 @@ class DVSeoCardInputs {
     required this.siteName,
     this.logo,
     this.cacheDir,
+    this.appCode = '',
   });
+
+  /// A hash of the app's code. The card is drawn by the app (its template, or
+  /// the app's own builder), so a new build of it may draw a different card
+  /// from the same inputs.
+  final String appCode;
 
   /// Each route's title and description, as its head says them.
   final Map<String, ({String title, String? description})> heads;
@@ -64,6 +70,7 @@ class DVSeoCardInputs {
   /// a different key.
   String get identity => jsonEncode(<String, Object?>{
         'version': dvSeoCardVersion,
+        'app': appCode,
         'siteName': siteName,
         'logo': logo == null ? null : sha256.convert(logo!).toString(),
       });
@@ -243,4 +250,22 @@ Future<DVSeoCardOutcome> dvCaptureSeoCard(
       return (image: relative, width: dvSeoCardWidth, height: dvSeoCardHeight);
   }
   return null;
+}
+
+/// A hash of the app's code in [webRoot] (`main.dart.js`, `.wasm`, `.mjs`),
+/// for [DVSeoCardInputs.appCode].
+String dvSeoCardAppCode(String webRoot) {
+  final Directory web = Directory(webRoot);
+  if (!web.existsSync()) return '';
+  final List<File> code = <File>[
+    for (final FileSystemEntity entity in web.listSync())
+      if (entity is File && p.basename(entity.path).startsWith('main.dart')) entity,
+  ]..sort((File a, File b) => a.path.compareTo(b.path));
+  final List<int> bytes = <int>[];
+  for (final File file in code) {
+    bytes
+      ..addAll(utf8.encode(p.basename(file.path)))
+      ..addAll(sha256.convert(file.readAsBytesSync()).bytes);
+  }
+  return sha256.convert(bytes).toString();
 }
