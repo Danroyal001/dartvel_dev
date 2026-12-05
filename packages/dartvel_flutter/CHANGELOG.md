@@ -4,6 +4,7 @@
 - **All of it respects reduced motion and never shifts the layout.** Only transform and opacity change, so nothing around a box moves; the system's reduced-motion setting, `DV.Accessibility`, `dartvel.motion.enabled: false` and `.motion(DVMotion(enabled: false))` keep every box still. The tilt and the lift follow a mouse only, so a phone never tilts. No semantics node, focus stop or tooltip is added, so keyboard and screen-reader behaviour and the server-rendered page are unchanged.
 - **Page transitions follow reduced motion.** With it on (or motion turned off for the app), the next page simply appears.
 - **A revealed section on the first screen is never hidden.** `revealOnScroll` used to start every section at opacity 0, so on an SSR-first page the content already on screen blanked and faded back in when the app took over. What is on screen at the first layout now stays as it is; only sections below the fold rise in when scrolled to.
+- Link-preview cards for every public route, drawn by the app in its own theme during the SSR-first capture and named in og:image with its size; `dartvel.seo.card` and `@DVPage(card:, image:)` resolve field by field like every SEO setting. See the root CHANGELOG.md.
 
 ## 3.47.27 — 2026-12-04
 
@@ -35,6 +36,8 @@
 - Version aligned with dartvel_core 3.47.21.
 
 ## Unreleased
+
+- Every `DVNavLink` shows a preview by default, with nothing to register: a route without a registered preview gets a card from its server-rendered title and description, `DVNavLink.external` (which never previewed) shows the other site's title, description, site name, icon and image from the app's own server, and a file, `mailto:` or `tel:` link says what it is and where it goes. Keyboard focus now opens the card too. `preview: DVLinkPreview.none` is the only way to turn it off.
 
 - Images have their own right-click menu: Open image in a new tab, Save image (the browser's download on the web), Copy image address, and More for the browser's menu. Every `DVBox.image` with an address gets it; `DVImageSaver.install` saves elsewhere.
 

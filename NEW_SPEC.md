@@ -1988,8 +1988,36 @@ screen for the location the link names, parameters included (`/orders/9`
 previews `/orders/:id` with `id` = `9`). A guarded route -- a page under a
 guard or with a policy, or a config route behind a redirect -- previews only
 its public title and that it needs signing in, so a hover never shows a
-signed-out reader what the guard protects. `preview: false` turns it off for
-a screen too heavy or too live to build on a hover.
+signed-out reader what the guard protects. `preview: DVLinkPreview.none`
+turns it off for a screen too heavy or too live to build on a hover; it is
+the only way to turn it off.
+
+**Every `DVNavLink` previews by default, with nothing to register or
+configure** (resting pointer, keyboard focus, long press). A route with no
+registered preview shows a card from its server-rendered title and
+description (on the web; its address elsewhere). A link to another site
+(`DVNavLink.external`, or a route another host of `dartvel.hosts` serves)
+shows the site's title, description, site name, icon and share image, read by
+the app's own server at `GET /_dartvel/link-preview?url=` -- a built-in of
+every Dartvel `Router`, so every web-server binary and backend has it, and an
+application route at the same path wins. The server refuses anything but
+http(s), local and metadata names (`localhost`, `*.internal`, single-label and
+numeric hosts) and any host with a loopback, private, CGNAT, link-local,
+multicast, reserved or documentation address (IPv4 and IPv6, mapped and NAT64
+forms included), checked before connecting and after each of at most three
+redirects, and connects to the address it checked (no DNS rebinding). The
+read has 5 seconds and 512 KB, only `text/html` is parsed, everything is
+returned as plain text, results are cached a day (failures ten minutes) in
+memory and `DV.Cache`, and one client can make it fetch 30 new pages a
+minute. The image and icon are served from `GET
+/_dartvel/link-preview/image?url=` -- only an address a preview offered, only
+PNG, JPEG, GIF, WebP, AVIF or ICO bytes, with `nosniff` and a sandboxing CSP
+-- so the page's own Content-Security-Policy and cross-origin isolation stay
+untouched. A file (`.pdf`, `.vcf`, ...), `mailto:`, `tel:` and any other
+scheme get a card naming what it is and its address, with no fetch. The plain
+`web` target has no server, so a link to another site shows its address card.
+The card is an enhancement only: the server-rendered document is unchanged,
+and the card is excluded from the semantics tree as the page card is.
 
 `DVNavLink.external`, and every other link that leaves the app (`DVLinkOpener.open`),
 opens in the browser on the web and through the platform elsewhere: on Android
@@ -5707,6 +5735,42 @@ Supports:
 - Twitter
 - Structured data and content schema
 - Meta tags
+- Link-preview cards
+
+## Link-preview cards
+
+Every public route unfurls as a 1200×630 card the build draws for it: the
+app's logo and name small at the top left, the page title (less the site name)
+as a large balanced headline sized to fit, the first sentence of the
+description under it, and a screenshot of the page on the right, framed and
+bleeding off the edge, in the app's own theme and fonts. On by default; the
+picture is `og:image`/`twitter:image` with `og:image:width`, `og:image:height`
+and `og:image:alt`, and `twitter:card` is `summary_large_image`.
+
+The card is drawn by the running app (`DVSeoCardView`), not by a template in
+the build: while the SSR-first capture has the route open in Chrome, the build
+photographs the page at 1280×800, asks the app through its capture hook what
+the page's card is, and has the app draw it over the page at 1200×630. So a
+card is a Flutter widget, and an application can replace it with its own.
+
+A card is an SEO setting and resolves like every other one. `dartvel.seo.card`
+is the global value (`false`, or a map of `layout`, `scheme`, `headline`,
+`subline`, `eyebrow`, `image`, `logo`, `background`, `foreground`, `accent`,
+`font`, `headlineSize`, `padding`); `@DVPage(card: DVSeoCard(...))` or a page's
+own `buildWebSeo` is the page's. They merge field by field through
+`SeoProps.merge`: the page's value wins, an unset one is the global value, then
+the built-in default. `@DVPage(image:)` (or `SeoProps.imageUrl` from the page)
+replaces the card with the page's own picture; `DVSeoCard(enabled: false)`
+draws none and the page uses `dartvel.seo.image`. A custom design is
+`DVSeoCard(builder: fn)` for one page or `DVSeoCardView.template = fn` (in a
+`@DVBoot`) for all, `fn` being `Widget Function(BuildContext, DVSeoCardContent)`.
+
+Cards are written to `og/<route>.<hash>.png`, a new address whenever a card
+changes, so an unfurler's cache of the old picture is never shown. A card is
+cached with its route's capture, so an unchanged page is not drawn again. A
+data model page uses its record's featured image when it has one; a
+parameterised route on a web-server build, which nothing captures, falls back
+to that or to `dartvel.seo.image`.
 
 
 ## Open Graph images are rendered, not uploaded

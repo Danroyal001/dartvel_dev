@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import '../observability/observability.dart';
 import 'client_address.dart';
+import 'link_preview_server.dart' show DVLinkPreviewServer;
 import 'peer_address.dart';
 import 'wintercg.dart';
 
@@ -411,6 +412,13 @@ class Router {
     // The diagnostics pair. Off unless the process was started with them on,
     // and a plain 404 when they are off -- a 403 would confirm to whoever is
     // probing that there is a log buffer here worth coming back for.
+    // A link's card for another site, read by this server (link_preview_server.dart).
+    if (req.method == 'GET' && req.url.path == DVLinkPreviewServer.path) {
+      return DVLinkPreviewServer.handle(req);
+    }
+    if (req.method == 'GET' && req.url.path == DVLinkPreviewServer.imagePath) {
+      return DVLinkPreviewServer.handleImage(req);
+    }
     if (req.method == 'GET' && req.url.path == '/_dartvel/logs') {
       if (!DVObservability.diagnosticsEndpoints) return _notFound();
       return _ndjson(_tail(

@@ -108,7 +108,7 @@ block starts and the space after each kind of block.
 | Feature | Description | Status |
 | :--- | :--- | :--- |
 | **UI Primitives** | `DVBox`, `DVText`, `DVNavLink`, and fluent styling through `DVModifier`; scrollable lists build only the rows on screen with no builder to write | ✅ Shipped |
-| **Routing** | File-based pages with strongly-typed navigation targets, generated onto `go_router`. Path URLs on the web, and `DVNavLink` for links that preload and preview | ✅ Shipped |
+| **Routing** | File-based pages with strongly-typed navigation targets, generated onto `go_router`. Path URLs on the web, and `DVNavLink` for links that preload and preview (every link previews by default: pages live, other sites from their title, description and image, files and addresses by kind) | ✅ Shipped |
 | **State Management** | Riverpod-powered signals (`context.signal`, reactive models, `DV.global`) | ✅ Shipped |
 | **Data models & Forms** | `@DVModel` generates schema, CRUD, validation, serialization, `User.Form()` to create, `user.Form()` to edit, `User.Table(...)` and `User.Page(...)`. Search, import and export are members of the model too | ✅ Shipped |
 | **Record History** | Versioned writes refused on conflict, opt-in history with revert, soft delete and restore on generated models. No Studio history view or scheduled retention yet | ⚠️ Partial |
@@ -127,7 +127,7 @@ block starts and the space after each kind of block.
 | **Notifications** | SMTP and HTTP mail (Resend, SendGrid, Postmark, Mailgun, SES), FCM (service-account tokens from Secrets, topics, data messages; the Android and web device halves are built from `dartvel.push`), APNS over HTTP/2, Web Push (RFC 8291/8292) and Twilio SMS. No push has met a real FCM or browser push service yet. No bounce webhooks, attachments or durable inbox | ⚠️ Partial |
 | **Search** | SQLite FTS5, PostgreSQL full-text, Meilisearch, Algolia and OpenSearch/Elasticsearch behind one provider contract | ✅ Shipped |
 | **Semantic Search** | `@DVModel(semantic: true)` gives a data model `useSemanticSearch` and `semanticSearch`: embeddings queued on save, keyword, semantic and hybrid modes, tenant scoping pushed into the vector query. The only vector adapter is in-memory | ⚠️ Partial |
-| **SEO** | `dartvel build web` writes head tags, JSON-LD, per-route HTML from the semantics tree, `sitemap.xml` and `robots.txt` | ✅ Shipped |
+| **SEO** | `dartvel build web` writes head tags, JSON-LD, per-route HTML from the semantics tree, a link-preview card per page, `sitemap.xml` and `robots.txt` | ✅ Shipped |
 | **PWA** | Manifest, icons, a service worker that keeps the app, its fonts, renderer and page parts so a second visit loads from the device, applies a release on the next visit and replays writes made offline (tested in a real Chrome on every push), an offline page, and `DV.Platform.install` | ✅ Shipped |
 | **Web fonts** | Every web build serves its fonts as subset WOFF2 under content-hashed names, drops static weights a variable font draws and families nothing names, and serves Roboto itself instead of fetching it from fonts.gstatic.com | ✅ Shipped |
 | **AI Integration** | Adapters for Claude, OpenAI, Gemini, OpenRouter and Ollama plus a deterministic local one, structured output, tool calling and agents . tool approvals, lazy MCP tool catalogs and per-step agent middleware are designed, not built | ⚠️ Partial |

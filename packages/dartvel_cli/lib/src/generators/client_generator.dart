@@ -14,6 +14,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVHomeWidgetSpec,
         DVLogConfig,
         DVPushConfig,
+        DVSeoCard,
         dvHomeWidgetAnnotationArgs,
         dvHomeWidgetDeclaration,
         dvHomeWidgetDeclaredName,
@@ -486,6 +487,8 @@ class ClientGenerator {
           middleware: _pageMiddleware(src),
           sitemap: _pageSitemap(src),
           description: _pageDescription(src),
+          seoImage: _pageSeoImage(src),
+          card: _pageCard(src, alias: 'p$i', symbols: _topLevelSourceSymbols(src)),
           route: route,
           directory: dir,
           isFunctional: isFunctional,
@@ -1850,6 +1853,16 @@ ${m.auth == 'inherit' ? inheritedGuard : ''}      pageBuilder: (context, state) 
       for (final DVConfigRoute r in config.routes) r.path,
     };
     final Object? sitemapSeo = _plain(dv['seo']);
+    // dartvel.seo.card: the global link-preview card, merged under each
+    // page's own as every SEO field is. A key it does not know stops the
+    // build rather than being read as unset.
+    final DVSeoCard? globalCard;
+    try {
+      globalCard = DVSeoCard.fromConfig(sitemapSeo is Map ? sitemapSeo['card'] : null);
+    } on ArgumentError catch (error) {
+      throw StateError('${error.name} ${error.invalidValue}: ${error.message}');
+    }
+    final String globalCardSrc = globalCard == null ? '' : '\n  card: ${globalCard.dartSource},';
     final String? sitemapSiteUrl = sitemapSeo is Map && sitemapSeo['siteUrl'] is String && (sitemapSeo['siteUrl'] as String).trim().isNotEmpty
         ? (sitemapSeo['siteUrl'] as String).trim()
         : null;
@@ -2037,16 +2050,17 @@ class ${e.generatedWidget} extends DartvelPage {
 
   @override
   DVPageScaffoldSpec get pageScaffold => ${e.pageScaffold};
-${e.description == null ? '' : '''
-  /// What `@DVPage(description:)` says this page is about. The route puts it
-  /// under the page's own props, so a page that computes one still wins, and
-  /// it is what the static build writes into this route's meta tags.
+${_pageSeoPropsSource(e) == null ? '' : '''
+  /// What `@DVPage(description:, image:, card:)` say about this page. The
+  /// route puts them under the page's own props and over the app's
+  /// defaults, field by field, so a page that computes one still wins, and
+  /// the static build writes them into this route's meta tags and card.
   @override
   SeoProps buildWebSeo(
     Map<String, String> params,
     Map<String, String> query,
   ) =>
-      const SeoProps(description: ${e.description});
+      ${_pageSeoPropsSource(e)};
 '''}
 ${e.isFunctional && e.serverState != null ? '''  /// The page's code, then its server state: the client function
   /// `@DVFunctionalWidget(initServerState:)` names. The page reads the result
@@ -2245,7 +2259,7 @@ const _defaultSeo = SeoProps(
   title: '${esc(seoTitle)}',
   description: '${esc(seoDesc)}',
   imageUrl: '${esc(seoImage)}',
-  twitterHandle: '${esc(seoTwitter)}',
+  twitterHandle: '${esc(seoTwitter)}',$globalCardSrc
 );
 
 const _projectDefaultTransition = PageTransitionSpec(
@@ -3784,6 +3798,59 @@ void startDartvelKiosk() {
     return _namedStringArg(args, 'description');
   }
 
+  /// `@DVPage(image:)`, the picture a link to the page unfurls as, as a Dart
+  /// string literal, or null.
+  static String? _pageSeoImage(String source) {
+    final String? args = dvAnnotationArgs(source, 'DVPage');
+    if (args == null) return null;
+    return _namedStringArg(args, 'image');
+  }
+
+  /// `@DVPage(card: DVSeoCard(...))` as the expression the page's SEO carries.
+  ///
+  /// Re-emitted as written, like `sitemap:`. A `builder:` names a function in
+  /// the page's own file, which the router imports deferred: it becomes a
+  /// closure calling that function through the page's import, so nothing in
+  /// the deferred library is touched until the card is drawn, after the page
+  /// has loaded -- and the expression is then not const.
+  static ({String source, bool isConst})? _pageCard(String source,
+      {required String alias, required Set<String> symbols}) {
+    final String? args = dvAnnotationArgs(source, 'DVPage');
+    if (args == null) return null;
+    for (final String arg in dvSplitArgs(args)) {
+      if (!RegExp(r'^card\s*:').hasMatch(arg)) continue;
+      String value = arg.substring(arg.indexOf(':') + 1).trim();
+      if (value.isEmpty || value == 'null') return null;
+      value = value.replaceFirst(RegExp(r'^const\s+'), '');
+      final RegExp builder = RegExp(r'builder\s*:\s*([A-Za-z_][\w.]*)');
+      final RegExpMatch? named = builder.firstMatch(value);
+      if (named == null) return (source: value, isConst: true);
+      final String function = named.group(1)!;
+      final String head = function.split('.').first;
+      final String target =
+          symbols.contains(head) ? '$alias.$function' : function;
+      value = value.replaceRange(named.start, named.end,
+          'builder: (BuildContext context, DVSeoCardContent card) => '
+          '$target(context, card)');
+      return (source: value, isConst: false);
+    }
+    return null;
+  }
+
+  /// The SeoProps a page declares through `@DVPage(description:, image:,
+  /// card:)`, or null when it declares none of them. The description comes
+  /// first: the static build reads it back out of the router by that shape.
+  static String? _pageSeoPropsSource(_PageEntry e) {
+    final List<String> fields = <String>[
+      if (e.description != null) 'description: ${e.description}',
+      if (e.seoImage != null) 'imageUrl: ${e.seoImage}',
+      if (e.card != null) 'card: ${e.card!.source}',
+    ];
+    if (fields.isEmpty) return null;
+    final bool isConst = e.card?.isConst ?? true;
+    return '${isConst ? 'const ' : ''}SeoProps(${fields.join(', ')})';
+  }
+
   static String? _pageSitemap(String source) {
     final String? args = dvAnnotationArgs(source, 'DVPage');
     if (args == null) return null;
@@ -5208,6 +5275,13 @@ class _PageEntry {
   /// of the router for the prerendered file's meta tags.
   final String? description;
 
+  /// `@DVPage(image:)` as a Dart string literal, or null.
+  final String? seoImage;
+
+  /// `@DVPage(card:)` as the expression to emit, and whether it is const
+  /// (it is not when the card names a builder in the page's deferred file).
+  final ({String source, bool isConst})? card;
+
   final String? sitemap;
 
   /// A function page's `@DVFunctionalWidget(initServerState: fn)`: the
@@ -5232,6 +5306,8 @@ class _PageEntry {
     this.sourceSymbols = const <String>{},
     this.text = const <String>[],
     this.description,
+    this.seoImage,
+    this.card,
     this.sitemap,
     this.loadingAlias,
     this.errorAlias,

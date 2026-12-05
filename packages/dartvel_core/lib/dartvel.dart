@@ -173,6 +173,8 @@ export 'src/http/peer_address.dart' show DVIpAddress, DVPeerAddress;
 export 'src/http/security_headers.dart'
     show dvApplySecurityHeaders, dvDefaultSecurityHeaders, dvDefaultStrictTransportSecurity;
 export 'src/http/refusal.dart';
+export 'src/http/link_preview.dart';
+export 'src/http/link_preview_server.dart';
 export 'src/http/transport.dart';
 // Re-export common types so backends can import only dartvel_core.
 // The wire types live here now. dartvel_core is on both sides of the wire, so
@@ -357,6 +359,7 @@ export 'src/web/route_page.dart';
 export 'src/web/site_pages.dart';
 export 'src/web/sitemap_read.dart';
 export 'src/web/structured_data.dart';
+export 'src/web/seo_card.dart';
 export 'src/web/seo_head.dart';
 export 'src/webhooks/webhooks.dart';
 export 'src/webhooks/standard_webhooks.dart';

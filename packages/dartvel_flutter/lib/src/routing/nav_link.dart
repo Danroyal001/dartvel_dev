@@ -32,6 +32,7 @@ import 'client_hosts.dart' show dvIsOtherOrigin, dvPublicLocation;
 import 'first_frame_gate.dart' show dvFirstFrameShown;
 import 'link_interception.dart' show DVLinkTarget, DVLinkTargets, DVPressedLink;
 import 'link_menu.dart' show DVLinkMenuScope, dvShowLinkMenu;
+import 'link_summary_preview.dart' show DVLinkSummaryPreview;
 import 'route_prefetch.dart' show DVRoutePrefetch;
 
 export 'link_interception.dart' show DVLinkTarget;
@@ -70,13 +71,21 @@ enum DVLinkPreload {
 }
 
 /// Whether a link shows what it points at.
+///
+/// Every [DVNavLink] previews by default, with nothing for the app to
+/// register or configure: a route of the app shows the page itself (or,
+/// with no preview registered for it, a card from its server-rendered title
+/// and description); a link to another site shows that site's title,
+/// description, icon and image; a file, an email address or a phone number
+/// shows what it is and where it goes.
 class const DVLinkPreview({final Widget? child, final bool enabled = true}) {
-  /// No preview.
+  /// No preview: the one way to turn it off.
   static const none = DVLinkPreview(enabled: false);
 
-  /// On a resting pointer, and on a long press where there is no pointer.
-  /// The default, because a link that shows you where you are going is
-  /// better than one that does not, on every platform rather than one.
+  /// On a resting pointer, a keyboard focus, and a long press where there is
+  /// no pointer. The default, because a link that shows you where you are
+  /// going is better than one that does not, on every platform rather than
+  /// one.
   static const auto = DVLinkPreview();
 
   /// A custom, interactive card laid out in the available preview space.
@@ -127,12 +136,18 @@ class DVNavLink extends StatefulWidget {
   /// and the web interceptor already leaves other origins to the browser, so
   /// this and that agree by construction.
   ///
-  /// It does not preload or preview. Both render the destination, and there
-  /// is no destination widget for somebody else's site.
+  /// It does not preload: there is no destination widget for somebody else's
+  /// site. It previews like every link, by default: a card with what the
+  /// destination says about itself -- for another site its title,
+  /// description, site name, icon and image, read by the app's own server
+  /// (`/_dartvel/link-preview`); for a file, an email address or a phone
+  /// number, what it is and where it goes. `preview: DVLinkPreview.none`
+  /// turns it off.
   const DVNavLink.external(
     String url, {
     super.key,
     required this.child,
+    this.preview = DVLinkPreview.auto,
     this.openInNewTab,
     this.target = DVLinkTarget.auto,
     this.padding = const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
@@ -143,7 +158,6 @@ class DVNavLink extends StatefulWidget {
   }) : externalUrl = url,
        to = const DVRouteTarget('/'),
        preload = DVLinkPreload.none,
-       preview = DVLinkPreview.none,
        onPreload = null,
        onPreview = null;
 
@@ -483,12 +497,14 @@ class _DVNavLinkState extends State<DVNavLink> {
         _previewEntry != null) {
       return false;
     }
-    // Nothing registered for this route. Quietly nothing, rather than an
-    // empty card that looks like a failure.
-    if (DVRoutePreviews.forPath(widget.to.path) == null &&
-        widget.preview.child == null) {
-      return false;
-    }
+    // The build's page capture reads the page as a reader would see it with
+    // nothing hovered; a card in it would be captured into the document.
+    if (DVRoutePrefetch.offForCapture) return false;
+    // Every link previews, registered or not: a link to another site, a file,
+    // an address or a route with no registered preview gets a card saying
+    // what is there (link_summary_preview.dart). A link off this app is never
+    // the page on screen.
+    if (_leavesApp) return true;
     // Not the page already on screen. The preview is that page built live, so
     // it shows nothing new, and a second copy of a page holding GlobalKeys
     // takes their content from the page itself.
@@ -509,15 +525,41 @@ class _DVNavLinkState extends State<DVNavLink> {
     return '$path ($name)';
   }
 
+  /// Whether this link leaves the app: an external address, or a route
+  /// another host of `dartvel.hosts` serves.
+  bool get _leavesApp => widget.externalUrl != null || dvIsOtherOrigin(_href);
+
+  /// The address line of a summary card: an email address or a number
+  /// without its scheme, anything else as the link names it.
+  String get _summaryAddress {
+    final String href = _href;
+    final Uri? uri = Uri.tryParse(href);
+    final String scheme = uri?.scheme.toLowerCase() ?? '';
+    if (uri != null && (scheme == 'mailto' || scheme == 'tel' || scheme == 'sms')) {
+      return Uri.decodeComponent(uri.path);
+    }
+    return href;
+  }
+
+  /// The link's own name, for a card whose destination gives no title.
+  String? get _linkName {
+    final String? label = widget.semanticLabel?.trim();
+    if (label != null && label.isNotEmpty) return label;
+    return dvTooltipWithin(context) ?? dvDeriveLabel(widget.child);
+  }
+
   void _showPreview() {
     if (!_wouldPreview) return;
-    final builder = DVRoutePreviews.forPath(widget.to.path);
+    final WidgetBuilder? builder = widget.preview.child == null && !_leavesApp
+        ? DVRoutePreviews.forPath(widget.to.path)
+        : null;
     // A long press opens the card directly: its words replace the bubble.
     Tooltip.dismissAllToolTips();
 
     final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
     final origin = box.localToGlobal(Offset.zero);
+    final bool summary = widget.preview.child == null && builder == null;
 
     _previewEntry = OverlayEntry(
       builder: (BuildContext overlayContext) => _DVLinkPreviewCard(
@@ -530,7 +572,15 @@ class _DVNavLinkState extends State<DVNavLink> {
         path: _previewAddress,
         cardKey: _previewCardKey,
         custom: widget.preview.child != null,
-        child: widget.preview.child == null
+        summary: summary,
+        child: summary
+            ? DVLinkSummaryPreview(
+                href: _href,
+                address: _leavesApp ? _summaryAddress : _previewAddress,
+                name: _linkName,
+                internal: !_leavesApp,
+              )
+            : widget.preview.child == null
             ? Builder(builder: builder!)
             : MouseRegion(
                 onEnter: (_) => _previewExitTimer?.cancel(),
@@ -778,6 +828,15 @@ class _DVNavLinkState extends State<DVNavLink> {
             onShowFocusHighlight: (bool value) {
               if (value != _focused && mounted) {
                 setState(() => _focused = value);
+                // A keyboard reader resting on a link gets its card as a
+                // pointer does, after the same wait; moving on takes it away.
+                if (value) {
+                  _schedulePreview();
+                } else {
+                  _previewTimer?.cancel();
+                  _previewPending = false;
+                  _removePreview();
+                }
               }
             },
             actions: <Type, Action<Intent>>{
@@ -837,6 +896,7 @@ class _DVLinkPreviewCard extends StatelessWidget {
     required this.child,
     required this.cardKey,
     required this.custom,
+    this.summary = false,
   });
 
   final Rect anchor;
@@ -845,10 +905,46 @@ class _DVLinkPreviewCard extends StatelessWidget {
   final GlobalKey cardKey;
   final bool custom;
 
+  /// A summary card ([DVLinkSummaryPreview]) rather than a page: as tall as
+  /// what it says, which changes when the destination's details arrive, so
+  /// it is placed after it is measured.
+  final bool summary;
+
   static const Size _size = Size(340, 240);
 
   @override
   Widget build(BuildContext context) {
+    if (summary) return _summary(context);
+    return _page(context);
+  }
+
+  Widget _summary(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final EdgeInsets edges = media.padding +
+        EdgeInsets.only(bottom: media.viewInsets.bottom) +
+        const EdgeInsets.all(8);
+    return Positioned.fill(
+      child: CustomSingleChildLayout(
+        delegate: _SummaryCardPlacement(anchor: anchor, edges: edges),
+        child: IgnorePointer(
+          // Same as a page card: a picture of a destination, not a control,
+          // and not read into the middle of the page by a screen reader. The
+          // link itself carries the name and the address.
+          child: ExcludeSemantics(
+            child: Material(
+              key: cardKey,
+              elevation: 12,
+              borderRadius: .circular(12),
+              clipBehavior: .antiAlias,
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _page(BuildContext context) {
     final media = MediaQuery.of(context);
     final screen = media.size;
     final safe = media.padding;
@@ -949,6 +1045,44 @@ class _DVLinkPreviewCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Places a summary card below its link where it fits, above it where it
+/// does not, and never off the side.
+class _SummaryCardPlacement extends SingleChildLayoutDelegate {
+  _SummaryCardPlacement({required this.anchor, required this.edges});
+
+  final Rect anchor;
+  final EdgeInsets edges;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final double width = (constraints.maxWidth - edges.horizontal)
+        .clamp(0.0, _DVLinkPreviewCard._size.width);
+    final double height =
+        (constraints.maxHeight - edges.vertical).clamp(0.0, double.infinity);
+    return BoxConstraints(minWidth: width, maxWidth: width, maxHeight: height);
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final double bottomEdge = size.height - edges.bottom;
+    final double below = anchor.bottom + 10;
+    final double top = (below + childSize.height > bottomEdge
+            ? anchor.top - childSize.height - 10
+            : below)
+        .clamp(edges.top,
+            (bottomEdge - childSize.height).clamp(edges.top, double.infinity));
+    final double left = anchor.left.clamp(
+        edges.left,
+        (size.width - edges.right - childSize.width)
+            .clamp(edges.left, double.infinity));
+    return Offset(left, top);
+  }
+
+  @override
+  bool shouldRelayout(_SummaryCardPlacement oldDelegate) =>
+      anchor != oldDelegate.anchor || edges != oldDelegate.edges;
 }
 
 /// Opening a destination beside the current one.

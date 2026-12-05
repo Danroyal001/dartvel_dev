@@ -132,15 +132,21 @@ Widget _docsRoutingPage(BuildContext context) => const DocsArticle(
                   'page has stopped scrolling, one link at a time.',
               'On the web nothing preloads before the page itself is showing, '
                   'so links never compete with the first screen.',
-              'A pointer resting on the link for 900 ms, or a long press on '
-                  'a phone, shows a live preview of the page.',
+              'Every link previews by default, with nothing to set up: a '
+                  'pointer resting on it for 900 ms, a keyboard focus, or a '
+                  'long press on a phone shows a card of where it goes.',
+              'A link to one of your pages shows a live preview of the page. '
+                  'A link to another site shows that site\'s title, '
+                  'description, icon and picture. A file, an email address '
+                  'or a phone number shows what it is and where it goes.',
             ]),
             DocsSubheading('Choose when it preloads and previews'),
             DocsCode('routing-navlink-options'),
             Bullets(<String>[
               'DVLinkPreload: none, hover, visible (the default) or immediate.',
-              'DVLinkPreview: auto (the default), none, or widget(child).',
-              'Every route has a preview. A link to /orders/9 previews '
+              'DVLinkPreview: auto (the default), none (the only way to turn '
+                  'it off), or widget(child).',
+              'Every link has a preview. A link to /orders/9 previews '
                   '/orders/:id with id = 9.',
               'A page behind a guard previews only its title and that it '
                   'needs signing in. The page itself is never built on a '
@@ -150,6 +156,13 @@ Widget _docsRoutingPage(BuildContext context) => const DocsArticle(
               'DVNavLink.external opens another site and never preloads. On a '
                   'phone it opens the browser (or the dialer for tel:, the mail '
                   'app for mailto:).',
+              'Its card comes from your own server: a web-server build reads '
+                  'the other page at /_dartvel/link-preview (http and https '
+                  'only, never an address inside your network, 5 seconds, '
+                  'at most 512 KB, cached for a day) and serves its picture '
+                  'from your own address, so your page\'s security policy '
+                  'stays as it is. A plain web build has no server, so the '
+                  'card shows the address.',
               'target: DVLinkTarget.sameTab or DVLinkTarget.newTab says where a '
                   'link opens when followed normally; the default keeps routes '
                   'and hosts of dartvel.hosts in the same tab. Enter and screen '
@@ -322,6 +335,49 @@ Widget _docsRoutingPage(BuildContext context) => const DocsArticle(
               'sitemap sets this page\'s priority and change frequency in '
                   'sitemap.xml.',
               'The sitemap is written when dartvel.seo.siteUrl is set.',
+            ]),
+          ],
+        ),
+        DocsSection(
+          id: 'link-previews',
+          title: 'Link previews',
+          children: <Widget>[
+            DocsText('A link to any page unfurls as a card the build draws for '
+                'it: your logo and name, the page title as a large headline, '
+                'its description under it, and the page itself beside them, '
+                'in your app\'s theme and fonts. It is on with nothing to set.'),
+            DocsText('A card is an SEO setting like the title. Set it for the '
+                'whole app under dartvel.seo, and for one page in @DVPage. '
+                'The page wins field by field; what it leaves unset is the '
+                'app\'s, then the default.'),
+            DocsCode('yaml-seo-card'),
+            Bullets(<String>[
+              'Every key is optional. Colours and the font come from your '
+                  'theme, the logo from your app icon.',
+              'layout is screenshot, fullBleed or text; scheme is light or '
+                  'dark.',
+              'card: false turns cards off for the whole app.',
+            ]),
+            DocsCode('seo-card-page'),
+            Bullets(<String>[
+              '@DVPage(image: ...) uses your own picture for that page '
+                  'instead of a card.',
+              'DVSeoCard(enabled: false) turns one page\'s card off; it then '
+                  'uses dartvel.seo.image.',
+              'DVSeoCard(image: ...) puts a picture, such as a cover, where '
+                  'the screenshot goes.',
+              'A data model page uses the record\'s featured image when it has '
+                  'one.',
+            ]),
+            DocsSubheading('Your own card design'),
+            DocsCode('seo-card-builder'),
+            Bullets(<String>[
+              'Cards are 1200 by 630 PNGs in og/ with a hash in the name, so a '
+                  'changed card gets a new address and X, WhatsApp and Slack '
+                  'show the new one.',
+              'An unchanged page keeps its card from the last build.',
+              'Pages with parameters on a web-server build use the record\'s '
+                  'image or dartvel.seo.image.',
             ]),
           ],
         ),

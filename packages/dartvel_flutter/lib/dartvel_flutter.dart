@@ -36,6 +36,7 @@ import 'package:go_router/go_router.dart';
 import 'package:meta/meta.dart';
 
 import 'src/accessibility/browser_clicks.dart';
+import 'src/seo/seo_card_view.dart' show DVSeoCardPage;
 import 'src/accessibility/keyboard_scroll.dart';
 import 'src/accessibility/lazy_traversal.dart';
 import 'src/accessibility/page_escape.dart';
@@ -341,6 +342,10 @@ export 'package:dartvel_core/dartvel.dart'
         DVLifecycleRegistry,
         // Sitemap tuning, named in a generated router's per-route entries
         DVPageSitemap,
+        // Link-preview cards, in a page's SeoProps and @DVPage(card:)
+        DVSeoCard,
+        DVSeoCardLayout,
+        DVSeoCardScheme,
         DVSitemapChangeFrequency,
         // dartvel.hosts, the table a generated router installs with dvUseHosts
         DVHostEntry,
@@ -839,6 +844,7 @@ export 'src/admin/telemetry_admin.dart';
 export 'src/analytics/app_tracking_transparency.dart';
 export 'src/analytics/consent_ui.dart';
 export 'src/seo/capture_hold.dart' show DVCaptureHold;
+export 'src/seo/seo_card_view.dart' show DVSeoCardBuilder, DVSeoCardContent, DVSeoCardView, DVHeadlineFit, dvFitHeadline;
 export 'src/auth/ask_for_code.dart';
 export 'src/auth/auth_frame.dart';
 export 'src/auth/qr_code.dart';
@@ -939,6 +945,7 @@ export 'src/routing/page_mfa.dart';
 export 'src/routing/page_middleware.dart';
 export 'src/routing/page_policy.dart';
 export 'src/routing/route_prefetch.dart';
+export 'src/routing/link_summary_preview.dart' show DVLinkSummaries, DVLinkSummaryPreview;
 export 'src/routing/router.dart';
 export 'src/routing/url_strategy.dart';
 export 'src/run/application.dart' show DVAppParts, dvRunApplication, dvResetApplicationEntryForTest, dvLaunchArguments, dvSetLaunchArguments;
@@ -11877,6 +11884,11 @@ class SeoProps {
   final String? twitterHandle;
   final Map<String, String> extraMeta;
 
+  /// The link-preview card the build draws for this page. Merged field by
+  /// field like everything else here: the page's value over the app's
+  /// (`dartvel.seo.card`), then the built-in default.
+  final DVSeoCard? card;
+
   /// Explicit JSON-LD structured data. When null, [structuredDataJson]
   /// derives a schema.org WebPage from the other properties.
   final Map<String, Object?>? structuredData;
@@ -11890,6 +11902,7 @@ class SeoProps {
     this.twitterHandle,
     this.extraMeta = const {},
     this.structuredData,
+    this.card,
   });
 
   SeoProps merge(SeoProps other) => SeoProps(
@@ -11901,6 +11914,7 @@ class SeoProps {
         twitterHandle: other.twitterHandle ?? twitterHandle,
         extraMeta: {...extraMeta, ...other.extraMeta},
         structuredData: other.structuredData ?? structuredData,
+        card: card == null ? other.card : card!.merge(other.card),
       );
 
   /// The JSON-LD document for this page, or null when there is nothing to
@@ -12938,6 +12952,14 @@ class DartvelSeo extends StatelessWidget {
     if (kIsWeb && !DVPagePreviewScope.of(context)) {
       final merged = defaults.merge(props);
       seo_platform.applySeo(merged);
+      DVSeoCardPage.appDefaults = defaults.card;
+      DVSeoCardPage.current = DVSeoCardPage(
+        title: merged.title,
+        description: merged.description,
+        siteName: merged.siteName,
+        pageImage: props.imageUrl,
+        card: merged.card,
+      );
     }
     return child;
   }
