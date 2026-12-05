@@ -50,8 +50,10 @@ tool/deploy_site_server.sh --rollback    # back to the previous release
 The script signals the unit's main process and systemd starts it again on the
 new binary, so it needs no sudo. It then checks that the home page and
 `/studio` render on the server, that `sitemap.xml` is served and that a
-signed-out `/__studio/` is sent to `/__studio/login`, and swaps the previous release back in if
-any of that fails.
+signed-out `/__studio/` is sent to `/__studio/login`. If any of that fails, the new release
+stays live and the script exits non-zero: fix forward. `--rollback` goes back to the previous
+release when the owner asks for one. Before installing anything it checks that `dart` on `PATH`
+meets the repository's floor (Dart 3.14), since the page check runs on it.
 
 The static bundle the site used to be served from is still at
 `/var/www/dartvel.dev`. nginx keeps it as a rollback: the static server block

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Deploys dartvel.dev: builds the site as a web-server binary, installs it
 # beside the previous ones, swaps it in atomically, restarts the service and
-# checks that it serves. A release that does not answer is swapped back out.
+# checks that it serves. A release that fails its checks stays live and the
+# script exits non-zero: fix forward (owner, 3 Dec 2026: never roll back
+# unasked). --rollback is there for when the owner asks for one.
 #
 #   tool/deploy_site_server.sh               build, then deploy
 #   tool/deploy_site_server.sh --skip-build  deploy sites/dartvel_site/build/server as it is
@@ -26,6 +28,7 @@ UNIT="${DARTVEL_SITE_UNIT:-dartvel-site}"
 KEEP=5
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SITE="$REPO/sites/dartvel_site"
+SERVER="${DARTVEL_SITE_SERVER:-$SITE/build/server}"
 BASE="http://127.0.0.1:$PORT"
 
 say() { printf 'deploy: %s\n' "$*"; }
@@ -77,6 +80,16 @@ esac
 
 [ -d "$ROOT/releases" ] || die "$ROOT/releases does not exist; see sites/dartvel_site/README.md"
 
+# The page check below runs on this repository's Dart. A Dart under the floor
+# the root pubspec declares cannot read the repository, so the check would
+# fail for a reason that has nothing to do with the site -- after the switch.
+# 5 Dec 2026: the machine's Dart 3.13 did exactly that to the 3.50.0 deploy.
+floor="$(sed -nE 's/^[[:space:]]*sdk:[[:space:]]*["'"'"']?>=([0-9.]+).*/\1/p' "$REPO/pubspec.yaml" | head -1)"
+have="$(dart --version 2>&1 | sed -nE 's/.*Dart SDK version: ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' | head -1)"
+if [ -n "$floor" ] && { [ -z "$have" ] || [ "$(printf '%s\n%s\n' "$floor" "$have" | sort -V | head -1)" != "$floor" ]; }; then
+  die "dart on PATH is ${have:-missing}; this repository needs Dart >= $floor (put the matching Flutter's bin first on PATH). Nothing was installed."
+fi
+
 if [ "$mode" = rollback ]; then
   prev="$(previous_release)"
   [ -n "$prev" ] || die "no earlier release to go back to"
@@ -92,12 +105,12 @@ if [ "$mode" = deploy ]; then
   say "building the site as a web-server binary"
   (cd "$SITE" && flutter pub get >/dev/null && dart run dartvel_cli:dartvel build web-server)
 fi
-[ -x "$SITE/build/server" ] || die "no $SITE/build/server"
+[ -x "$SERVER" ] || die "no $SERVER"
 
 sha="$(git -C "$REPO" rev-parse --short=8 HEAD)"
 release="$ROOT/releases/$(date -u +%Y%m%d%H%M%S)-$sha"
 mkdir -p "$release"
-cp "$SITE/build/server" "$release/server.tmp"
+cp "$SERVER" "$release/server.tmp"
 chmod 755 "$release/server.tmp"
 mv "$release/server.tmp" "$release/server"
 
@@ -108,12 +121,9 @@ restart
 if ! healthy; then
   say "the new release failed its checks"
   journalctl -u "$UNIT" -n 30 --no-pager 2>/dev/null || true
-  if [ -n "$before" ]; then
-    say "swapping back to $before"
-    activate "$before"
-    restart
-    healthy || say "the previous release does not answer either"
-  fi
+  # Kept live: fix forward. The previous release is $before; `--rollback`
+  # goes back to it when the owner asks for that.
+  say "kept live: $release (previous: ${before:-none}); fix forward"
   exit 1
 fi
 
