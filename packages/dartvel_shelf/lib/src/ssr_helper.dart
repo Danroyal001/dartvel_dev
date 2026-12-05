@@ -513,7 +513,9 @@ Future<Response> _cachedSsrFallback(
     if (!DVOffSwitches.current.isEmpty) 'off=${DVOffSwitches.current.describe()}',
     if (hosts.isNotEmpty) 'host=${hosts.matchOrPrimary(effectiveHost).origin}',
   ].join('|');
-  final key = dvRenderedPageKey(stamp, req.url, headers);
+  // Nothing in a kept page's render reads the query (no data resolver runs
+  // for it), so every query is the one document, click ids included.
+  final key = dvRenderedPageKey(stamp, req.url, headers, pageReadsQuery: false);
   final documents = _documents.putIfAbsent(
     spaRoot,
     () => DVRenderedPageCache(),

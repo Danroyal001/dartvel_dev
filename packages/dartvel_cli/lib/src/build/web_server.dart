@@ -717,6 +717,8 @@ Handler dvWebServerHandler({
           : '$webRoot|host=${hosts.matchOrPrimary(effectiveHost).origin}',
       request.requestedUri,
       request.headers,
+      // As the deployed server: a kept page's render reads no query.
+      pageReadsQuery: false,
     );
     DVRenderedPage? kept = documents.get(key);
     if (kept == null) {
