@@ -9,6 +9,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/tooltip_finder.dart';
+
 const String _tooltip = 'Accessibility: text size, contrast and motion';
 
 late MediaQueryData _seen;
@@ -129,7 +131,7 @@ void main() {
     testWidgets('has its name as a tooltip and as its accessible label', (WidgetTester tester) async {
       final SemanticsHandle semantics = tester.ensureSemantics();
       await tester.pumpWidget(_app(home: const Scaffold(body: const Center(child: const DVAccessibilityButton()))));
-      expect(find.byTooltip(_tooltip), findsOneWidget);
+      expect(find.dvTooltip(_tooltip), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('Accessibility')), findsWidgets);
       expect(find.text('Accessibility'), findsOneWidget);
       final Size size = tester.getSize(find.byType(DVAccessibilityButton));
@@ -141,7 +143,7 @@ void main() {
     testWidgets('compact is the icon alone, still named', (WidgetTester tester) async {
       await tester.pumpWidget(_app(home: const Scaffold(body: const Center(child: const DVAccessibilityButton(compact: true)))));
       expect(find.text('Accessibility'), findsNothing);
-      expect(find.byTooltip(_tooltip), findsOneWidget);
+      expect(find.dvTooltip(_tooltip), findsOneWidget);
     });
 
     testWidgets('opens the panel; each choice applies at once and is kept', (WidgetTester tester) async {
@@ -212,8 +214,8 @@ void main() {
       await tester.pumpWidget(_app(
         home: const Scaffold(body: const Center(child: const DVAccessibilityButton(tooltip: 'Accessibility: text size, contrast, motion and voice language'))),
       ));
-      expect(find.byTooltip('Accessibility: text size, contrast, motion and voice language'), findsOneWidget);
-      expect(find.byTooltip(_tooltip), findsNothing);
+      expect(find.dvTooltip('Accessibility: text size, contrast, motion and voice language'), findsOneWidget);
+      expect(find.dvTooltip(_tooltip), findsNothing);
     });
 
     testWidgets("an app's own settings can join the panel", (WidgetTester tester) async {
@@ -231,19 +233,19 @@ void main() {
   group('the floating button', () {
     testWidgets('is on every page by default', (WidgetTester tester) async {
       await tester.pumpWidget(_app(home: _page()));
-      expect(find.byTooltip(_tooltip), findsOneWidget);
+      expect(find.dvTooltip(_tooltip), findsOneWidget);
     });
 
     testWidgets('is left out when the app places the button itself', (WidgetTester tester) async {
       DVAccessibilityControls.instance.install(floatingButton: false);
       await tester.pumpWidget(_app(home: _page(header: const DVAccessibilityButton())));
-      expect(find.byTooltip(_tooltip), findsOneWidget, reason: 'only the header one');
+      expect(find.dvTooltip(_tooltip), findsOneWidget, reason: 'only the header one');
     });
 
     testWidgets('is not there when the app has not opted in', (WidgetTester tester) async {
       DVAccessibilityControls.instance.reset();
       await tester.pumpWidget(_app(home: _page()));
-      expect(find.byTooltip(_tooltip), findsNothing);
+      expect(find.dvTooltip(_tooltip), findsNothing);
     });
   });
 
@@ -287,7 +289,7 @@ void main() {
 
     testWidgets('absent: no voice settings, and the button does not mention voice', (WidgetTester tester) async {
       await tester.pumpWidget(_app(home: const Scaffold(body: const Center(child: const DVAccessibilityButton()))));
-      expect(find.byTooltip(_tooltip), findsOneWidget);
+      expect(find.dvTooltip(_tooltip), findsOneWidget);
       await tester.tap(find.byType(DVAccessibilityButton));
       await tester.pumpAndSettle();
       expect(find.text('Where voice mode sits'), findsNothing);
@@ -297,7 +299,7 @@ void main() {
         (WidgetTester tester) async {
       DVAccessibilityControls.instance.install(voice: voice);
       await tester.pumpWidget(_app(home: const Scaffold(body: const Center(child: const DVAccessibilityButton()))));
-      expect(find.byTooltip(dvAccessibilityVoiceButtonLabel), findsOneWidget);
+      expect(find.dvTooltip(dvAccessibilityVoiceButtonLabel), findsOneWidget);
       await tester.tap(find.byType(DVAccessibilityButton));
       await tester.pumpAndSettle();
       expect(find.text('Where voice mode sits'), findsWidgets);

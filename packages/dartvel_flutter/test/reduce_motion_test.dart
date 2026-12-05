@@ -12,6 +12,8 @@ import 'package:dartvel_flutter/src/find/find_in_page.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/tooltip_finder.dart';
 import 'package:go_router/go_router.dart';
 
 /// [home] in an app whose every route sees Reduce Motion as [reduce].
@@ -140,7 +142,7 @@ void main() {
       (WidgetTester tester) async {
     await tester.pumpWidget(app(const Scaffold(body: _Page())));
     await tester.pump();
-    await tester.tap(find.byTooltip('To the bottom'));
+    await tester.tap(find.dvTooltip('To the bottom'));
     await tester.pump();
     final ScrollPosition position =
         tester.state<ScrollableState>(find.byType(Scrollable)).position;

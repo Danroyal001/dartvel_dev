@@ -179,7 +179,7 @@ Future<String?> dvAskForCode(
     barrierBuilder: barrierBuilder,
     barrierColor: DialogTheme.of(context).barrierColor ??
         Theme.of(context).dialogTheme.barrierColor ??
-        Colors.black54,
+        _showDialogsBarrier(Theme.of(context)),
     themes: InheritedTheme.capture(from: context, to: navigator.context),
   ));
 }
@@ -279,3 +279,11 @@ class DVAskForCodePage extends StatelessWidget {
         ),
       );
 }
+
+/// The barrier `showDialog` draws when nothing themes it: material_ui 1.12
+/// (Flutter 3.50) uses the colour scheme's scrim at 32% under Material 3 and
+/// keeps black at 54% under Material 2, so a dialog with an app-drawn barrier
+/// is handed the same barrier as one without.
+Color _showDialogsBarrier(ThemeData theme) => theme.useMaterial3
+    ? theme.colorScheme.scrim.withAlpha((255 * 0.32).round())
+    : Colors.black54;

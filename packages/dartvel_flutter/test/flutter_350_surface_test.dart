@@ -29,6 +29,16 @@ Widget asker(void Function(BuildContext context) ask) => MaterialApp(
 Iterable<String>? hintsOfTheCodeField(WidgetTester tester) =>
     tester.widget<TextField>(find.byType(TextField)).autofillHints;
 
+/// The barrier colour `showDialog` gives a dialog in the app's theme
+/// (material_ui 1.12: the colour scheme's scrim at 32% under Material 3,
+/// black at 54% under Material 2).
+Color showDialogsBarrier(WidgetTester tester) {
+  final ThemeData theme = Theme.of(tester.element(find.text('ask')));
+  return theme.useMaterial3
+      ? theme.colorScheme.scrim.withAlpha((255 * 0.32).round())
+      : Colors.black54;
+}
+
 void main() {
   group('askForCode barrierBuilder', () {
     testWidgets('draws what the app builds behind the dialog', (WidgetTester tester) async {
@@ -77,7 +87,22 @@ void main() {
       await tester.tap(find.text('ask'));
       await tester.pumpAndSettle();
       final ModalBarrier barrier = tester.widget<ModalBarrier>(find.byType(ModalBarrier).last);
-      expect(barrier.color, Colors.black54);
+      expect(barrier.color, showDialogsBarrier(tester));
+    });
+
+    testWidgets('with one, the barrier it is handed is the one showDialog draws',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(asker((BuildContext context) => DV.Auth.askForCode(
+            context,
+            barrierBuilder: (BuildContext context, RouteBarrierDetails details, Widget barrier) =>
+                barrier,
+          )));
+      await tester.tap(find.text('ask'));
+      await tester.pumpAndSettle();
+      final Iterable<Color?> colors = tester
+          .widgetList<ModalBarrier>(find.byType(ModalBarrier))
+          .map((ModalBarrier barrier) => barrier.color);
+      expect(colors, contains(showDialogsBarrier(tester)));
     });
   });
 

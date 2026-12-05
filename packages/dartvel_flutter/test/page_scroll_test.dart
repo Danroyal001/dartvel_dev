@@ -72,10 +72,10 @@ void main() {
     // because only one of their layouts asked. A site should not have to.
     await tester.pumpWidget(app(const _PlainLayout(child: SizedBox(height: 5000))));
     await tester.pump();
-    expect(find.byTooltip('To the bottom'), findsOneWidget);
+    expect(find.dvTooltip('To the bottom'), findsOneWidget);
     await tester.pumpWidget(app(const _Layout(pageScrollToTop: false, child: SizedBox(height: 5000))));
     await tester.pump();
-    expect(find.byTooltip('To the bottom'), findsNothing, reason: 'a layout can still turn it off');
+    expect(find.dvTooltip('To the bottom'), findsNothing, reason: 'a layout can still turn it off');
   });
 
   testWidgets('a screen reader hears one button with one name', (WidgetTester tester) async {
