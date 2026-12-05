@@ -1,4 +1,4 @@
-## Unreleased
+## 3.47.28 — 2026-12-05
 
 - Link-preview cards for every public route, drawn by the app in its own theme during the SSR-first capture and named in og:image with its size; `dartvel.seo.card` and `@DVPage(card:, image:)` resolve field by field like every SEO setting. See the root CHANGELOG.md.
 - `GET /_dartvel/link-preview?url=` and `/_dartvel/link-preview/image?url=` are built into every `Router`: the card for a link to another site, read with SSRF checks (http(s) only, no private/loopback/link-local/multicast/metadata addresses before or after redirects, pinned connection, 3 redirects, 5 s, 512 KB, HTML only), cached a day in memory and `DV.Cache`, rate-limited per client. `dvParseLinkPreview`, `dvLinkKindOf` and `DVLinkPreviewData` are exported. The webhook address check now shares `public_address.dart` with it.

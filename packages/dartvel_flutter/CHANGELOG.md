@@ -1,4 +1,4 @@
-## Unreleased
+## 3.47.28 — 2026-12-05
 
 - **Cards in a grid row can end level.** `DVBox.grid(..., crossAlign: DVCrossAlign.stretch)` (and `.grid(crossAlign:)`) gives every cell of a row the height of its tallest cell, the way a CSS grid lays out its items, so a card with a longer line no longer stands taller than its neighbours. `center` and `end` place shorter cells in the middle or at the bottom of the row. Without it a grid lays out exactly as before.
 - **Depth and motion on the modifier chain.** `.liftOnHover()` raises a box a few pixels and deepens its shadow under the mouse, `.pressScale()` gives it a little under a press, `.interactive()` is both (the card and link preset), `.tilt()` turns hero media toward the mouse in 3D with `.parallax(depth)` layers drifting inside it, and `.depth(0..5)` is one soft shadow scale for every surface. `.revealOnScroll(order: n)` staggers a row, `.focusRing(color)` colours the keyboard ring, and `.motion(const DVMotion(...))` sets the values for a page or section. App-wide defaults come from `dartvel.motion` in `pubspec.yaml`.
