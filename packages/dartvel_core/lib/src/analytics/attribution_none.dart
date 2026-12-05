@@ -16,4 +16,7 @@ final class _MemoryStorage implements DVAttributionStorage {
 
   @override
   void write(String key, String value) => _values[key] = value;
+
+  @override
+  void remove(String key) => _values.remove(key);
 }

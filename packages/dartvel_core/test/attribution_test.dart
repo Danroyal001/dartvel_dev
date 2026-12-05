@@ -17,14 +17,19 @@ class MapStorage implements DVAttributionStorage {
 
   @override
   void write(String key, String value) => values[key] = value;
+
+  @override
+  void remove(String key) => values.remove(key);
 }
 
 void main() {
   late MapStorage storage;
   late DateTime now;
 
+  // A device whose visitor allowed measurement: storage is written. What
+  // happens before consent is attribution_consent_test.dart's.
   DVAttribution device() =>
-      DVAttribution(storage: storage, clock: () => now);
+      DVAttribution(storage: storage, clock: () => now, persist: true);
 
   setUp(() {
     storage = MapStorage();
@@ -166,7 +171,7 @@ void main() {
 
   test('storage that throws never stops a page', () {
     final DVAttribution attribution =
-        DVAttribution(storage: _ThrowingStorage(), clock: () => now)
+        DVAttribution(storage: _ThrowingStorage(), clock: () => now, persist: true)
           ..capture(Uri.parse('https://example.com/?utm_source=facebook'));
     expect(attribution.lastTouch!.source, 'facebook');
   });
@@ -178,4 +183,7 @@ class _ThrowingStorage implements DVAttributionStorage {
 
   @override
   void write(String key, String value) => throw StateError('blocked');
+
+  @override
+  void remove(String key) => throw StateError('blocked');
 }

@@ -272,6 +272,7 @@ class DVAnalyticsRuntime {
       );
       await analytics.ensureSchema();
       await consent.load();
+      _governAttribution(consent);
       final DVConsentCategory? flags = settings.flagExposureCategory;
       if (flags != null) analytics.connectFlags(category: flags);
       DVPrivacyRuntime.installAdapters(analytics.privacyAdapters());
@@ -289,6 +290,41 @@ class DVAnalyticsRuntime {
       );
       _pipeline.completeError(error, stack);
     }
+  }
+
+  /// The consent category the visitor's first and last touch are kept on the
+  /// device under: the interactions category, else `analytics` when the
+  /// policy declares it. Null keeps them in memory for the page load only.
+  DVConsentCategory? get attributionCategory {
+    final DVConsentCategory? interactions = settings.interactions?.category;
+    if (interactions != null) return interactions;
+    return settings.consent.declaration(DVStandardEvent.defaultCategory) == null
+        ? null
+        : DVStandardEvent.defaultCategory;
+  }
+
+  /// Keeps [DVAttribution.current] on the device only while the measurement
+  /// category is granted: written on a grant, removed on a refusal or a
+  /// withdrawal, and held in memory while nobody has answered.
+  void _governAttribution(DVConsent consent) {
+    final DVConsentCategory? category = attributionCategory;
+    void apply() {
+      try {
+        final DVAttribution attribution = DVAttribution.current;
+        if (category != null && consent.isGranted(category)) {
+          attribution.allowPersistence();
+        } else if (category != null && !consent.needsPrompt) {
+          // Answered no, or withdrew.
+          attribution.forget();
+        }
+      } on Object catch (error) {
+        DVObservability.log('attribution could not follow consent: $error',
+            level: DVLogLevel.warn);
+      }
+    }
+
+    apply();
+    consent.addListener((DVConsentChange _) => apply());
   }
 
   static Future<String> _installId(DVDatabaseAdapter db) async {

@@ -7589,6 +7589,10 @@ the device — not a cookie, not a session entry — until the declared category
 not declare it) is granted. Withdrawal drops the queue and clears the session
 at once. Do Not Track and Global Privacy Control in the browser, and `Sec-GPC`
 or `DNT` on the request, count as no unless `respectDoNotTrack: false`.
+The same holds for attribution (`DV.Analytics.attribution`, the first and
+last touch): under a consent policy it is held in memory until the
+measurement category is granted, written on the grant and removed on a
+refusal or a withdrawal.
 
 **What leaves the page is small by construction.** A route loses its query
 and every segment that looks like an id, an email address or a long number; a
