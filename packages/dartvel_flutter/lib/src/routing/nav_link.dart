@@ -574,8 +574,19 @@ class _DVNavLinkState extends State<DVNavLink> {
     final origin = box.localToGlobal(Offset.zero);
     final bool summary = widget.preview.child == null && builder == null;
 
+    // The card goes into the root overlay, which sits under the MaterialApp's
+    // theme and above every theme put below it: a module's, a page's, the one
+    // a project wraps its routes in. Carried over from the link, so the card
+    // -- its frame, its text, its address band and a destination built inside
+    // it -- is drawn in the theme the link itself is drawn in, light or dark,
+    // rather than in the framework's defaults. A card about another site
+    // shows what that site says; it is never restyled in that site's colours.
+    final OverlayState overlay = Overlay.of(context, rootOverlay: true);
+    final CapturedThemes themes =
+        InheritedTheme.capture(from: context, to: overlay.context);
+
     _previewEntry = OverlayEntry(
-      builder: (BuildContext overlayContext) => _DVLinkPreviewCard(
+      builder: (BuildContext overlayContext) => themes.wrap(_DVLinkPreviewCard(
         anchor: Rect.fromLTWH(
           origin.dx,
           origin.dy,
@@ -600,9 +611,9 @@ class _DVNavLinkState extends State<DVNavLink> {
                 onExit: (_) => _removePreview(),
                 child: widget.preview.child!,
               ),
-      ),
+      )),
     );
-    Overlay.of(context, rootOverlay: true).insert(_previewEntry!);
+    overlay.insert(_previewEntry!);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_previewPointer);
     final route = ModalRoute.of(context);
     if (route != null) {
