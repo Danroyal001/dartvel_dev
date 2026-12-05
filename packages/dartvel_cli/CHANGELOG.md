@@ -1,3 +1,7 @@
+## Unreleased
+
+- `dartvel.motion` in `pubspec.yaml` (`enabled`, `hoverLift`, `pressScale`, `tiltDegrees`, `perspective`, `durationMs`, `revealStepMs`, `focusRingColor`) is written into `DVMotion.app` at startup, the defaults every motion modifier reads. A project without the block generates exactly what it did before; a colour that is not `#RRGGBB` is refused.
+
 ## 3.47.27 — 2026-12-04
 
 - A data model with a nullable list, map or nested model field compiles again: 3.47.26 generated a `save()` that Dart refused (a field does not promote after a null check). Fixed by asserting the value before it is encoded.
