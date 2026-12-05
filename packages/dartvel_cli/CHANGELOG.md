@@ -1,5 +1,6 @@
 ## Unreleased
 
+- `dartvel.motion` in `pubspec.yaml` (`enabled`, `hoverLift`, `pressScale`, `tiltDegrees`, `perspective`, `durationMs`, `revealStepMs`, `focusRingColor`) is written into `DVMotion.app` at startup, the defaults every motion modifier reads. A project without the block generates exactly what it did before; a colour that is not `#RRGGBB` is refused.
 - Link-preview cards for every public route, drawn by the app in its own theme during the SSR-first capture and named in og:image with its size; `dartvel.seo.card` and `@DVPage(card:, image:)` resolve field by field like every SEO setting. See the root CHANGELOG.md.
 
 ## 3.47.27 — 2026-12-04

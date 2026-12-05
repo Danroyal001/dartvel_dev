@@ -77,6 +77,7 @@ import 'src/media/picked_files.dart';
 import 'src/media/web_media_mapping.dart' show DVWebCaptureStore;
 import 'src/media/widget_recorder.dart';
 import 'src/modules/module_shell.dart';
+import 'src/motion/motion.dart';
 import 'src/platform/accelerator.dart';
 import 'src/platform/dialogs.dart';
 import 'src/platform/display_availability.dart';
@@ -864,6 +865,7 @@ export 'src/docs/docs_style.dart';
 export 'src/flags/flag_signal.dart';
 export 'src/kiosk/device_kiosk.dart';
 export 'src/kiosk/kiosk.dart';
+export 'src/motion/motion.dart' show DVMotion, DVMotionSpec, dvDepthShadows;
 export 'src/kiosk/kiosk_host.dart';
 export 'src/kiosk/kiosk_keys.dart';
 export 'src/kiosk/session_clear.dart';
@@ -1292,6 +1294,10 @@ class DVModifier {
 
   /// A stagger, so a row of cards does not all arrive at once.
   final Duration revealDelay;
+
+  /// What the motion modifiers asked for: [liftOnHover], [pressScale],
+  /// [tilt], [parallax], [depth], [motion], [focusRing] and a reveal's order.
+  final DVMotionSpec? motionValue;
   final double? widthValue;
   final double? heightValue;
   final AlignmentGeometry? alignmentValue;
@@ -1388,6 +1394,7 @@ class DVModifier {
     this.hoverValue,
     this.revealValue = false,
     this.revealDelay = Duration.zero,
+    this.motionValue,
     this.widthValue,
     this.heightValue,
     this.alignmentValue,
@@ -1452,6 +1459,7 @@ class DVModifier {
         hoverValue = null,
         revealValue = false,
         revealDelay = Duration.zero,
+        motionValue = null,
         widthValue = null,
         heightValue = null,
         alignmentValue = null,
@@ -1516,6 +1524,7 @@ class DVModifier {
     DVModifier? hoverValue,
     bool? revealValue,
     Duration? revealDelay,
+    DVMotionSpec? motionValue,
     double? widthValue,
     double? heightValue,
     AlignmentGeometry? alignmentValue,
@@ -1595,6 +1604,7 @@ class DVModifier {
       hoverValue: hoverValue ?? this.hoverValue,
       revealValue: revealValue ?? this.revealValue,
       revealDelay: revealDelay ?? this.revealDelay,
+      motionValue: motionValue ?? this.motionValue,
       widthValue: widthValue ?? this.widthValue,
       heightValue: heightValue ?? this.heightValue,
       alignmentValue: alignmentValue ?? this.alignmentValue,
@@ -1934,8 +1944,80 @@ class DVModifier {
   /// frame -- and it fails open: if the box never gets a position this can
   /// read, it appears anyway. Content that a decoration can hide permanently
   /// is a worse bug than no decoration.
-  DVModifier revealOnScroll({Duration delay = Duration.zero}) =>
-      _copyWith(revealValue: true, revealDelay: delay);
+  ///
+  /// A box already on the first screen is never hidden: on the web the
+  /// server-rendered document is what the reader is looking at when Flutter
+  /// takes over, and fading it out and back in would flash it. [order]
+  /// staggers a row of siblings: the n-th waits n steps of `DVMotion`'s
+  /// `revealStep` (70 ms by default) on top of [delay].
+  DVModifier revealOnScroll({Duration delay = Duration.zero, int order = 0}) =>
+      _copyWith(
+        revealValue: true,
+        revealDelay: delay,
+        motionValue: (motionValue ?? const DVMotionSpec())
+            .merge(DVMotionSpec(revealOrder: order)),
+      );
+
+  /// The place in a staggered row given to [revealOnScroll].
+  int get revealOrder => motionValue?.revealOrder ?? 0;
+
+  DVModifier _motion(DVMotionSpec spec) => _copyWith(
+        motionValue: (motionValue ?? const DVMotionSpec()).merge(spec),
+      );
+
+  /// Rises [distance] logical pixels (the app's `hoverLift`, 3 by default)
+  /// and casts a deeper shadow while the mouse is over the box.
+  ///
+  /// Transform only: the box keeps its place in the layout, so nothing
+  /// around it moves. A finger never lifts it -- touch has no hover -- and
+  /// reduced motion keeps it still (the deeper shadow stays, as feedback).
+  DVModifier liftOnHover([double? distance]) =>
+      _motion(DVMotionSpec(lift: true, liftDistance: distance));
+
+  /// Gives a little under a press: scales to [scale] (the app's
+  /// `pressScale`, 0.98 by default) while a pointer is down, and springs
+  /// back. The tap itself is untouched, and so is keyboard activation.
+  DVModifier pressScale([double? scale]) =>
+      _motion(DVMotionSpec(press: true, pressScaleValue: scale));
+
+  /// The card and link preset: [liftOnHover] and [pressScale] together.
+  DVModifier interactive() =>
+      _motion(const DVMotionSpec(lift: true, press: true));
+
+  /// Turns toward the mouse in 3D, up to [maxDegrees] at the corners (the
+  /// app's `tiltDegrees`, 4 by default), for hero media and feature cards.
+  ///
+  /// Mouse only, so a phone never tilts, and still under reduced motion.
+  /// Layers inside marked with [parallax] drift with the pointer as well,
+  /// which is what gives the tilt its depth.
+  DVModifier tilt({double? maxDegrees}) =>
+      _motion(DVMotionSpec(tilt: true, tiltDegrees: maxDegrees));
+
+  /// Drifts up to [depth] logical pixels with the pointer while the nearest
+  /// [tilt]ed box around it is under the mouse. A larger depth reads as
+  /// nearer; a negative one drifts against the pointer, further back.
+  DVModifier parallax(double depth) =>
+      _motion(DVMotionSpec(parallaxDepth: depth));
+
+  /// A soft, layered shadow for depth [level], 0 (flat) to 5 (floating), so
+  /// surfaces share one depth scale instead of hand-picked shadows. With
+  /// [liftOnHover], the hover deepens it by one level.
+  DVModifier depth(int level) => _copyWith(
+        shadows: dvDepthShadows(level),
+        motionValue: (motionValue ?? const DVMotionSpec())
+            .merge(DVMotionSpec(depthLevel: level)),
+      );
+
+  /// [settings] for this box and everything inside it: a page that wants
+  /// stiller motion, or none (`DVMotion(enabled: false)`), says so on its
+  /// root box. The app's own settings come from `dartvel.motion`.
+  DVModifier motion(DVMotion settings) =>
+      _motion(DVMotionSpec(scope: settings));
+
+  /// The ring keyboard focus draws round this control, in [color]. The
+  /// app-wide colour is `DVMotion.focusRingColor` (`dartvel.motion.focusRingColor`).
+  DVModifier focusRing(Color color) =>
+      _motion(DVMotionSpec(focusRingColor: color));
 
   /// This modifier with [other]'s set fields layered over it.
   ///
@@ -2003,6 +2085,9 @@ class DVModifier {
         inputObscureText: other.inputObscureText || inputObscureText,
         inputKind: other.inputKind ?? inputKind,
         inputChanged: other.inputChanged ?? inputChanged,
+        motionValue: motionValue == null
+            ? other.motionValue
+            : motionValue!.merge(other.motionValue),
       );
 
   /// The box's height in points.
@@ -2904,7 +2989,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
     final DVModifier? mod = _modifier;
 
     Widget result;
-    if (mod?.hoverValue != null || mod?.onHoverChangedCallback != null) {
+    final DVModifier? hoverStyle = mod == null ? null : _hoverWithLift(mod);
+    if (hoverStyle != null || mod?.onHoverChangedCallback != null) {
       // A MouseRegion only where one was asked for. Every box on a page
       // listening for the pointer is a cost nobody asked for, and it makes
       // hit-testing harder to reason about.
@@ -2912,9 +2998,7 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         onChanged: mod!.onHoverChangedCallback,
         builder: (BuildContext context, bool hovered) => _decorate(
           context,
-          hovered && mod.hoverValue != null
-              ? mod.merge(mod.hoverValue!)
-              : mod,
+          hovered && hoverStyle != null ? mod.merge(hoverStyle) : mod,
           content,
         ),
       );
@@ -2923,9 +3007,30 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
     }
 
     if (mod?.revealValue ?? false) {
-      result = _DVReveal(delay: mod!.revealDelay, child: result);
+      result = _DVReveal(
+        delay: mod!.revealDelay,
+        order: mod.revealOrder,
+        child: result,
+      );
     }
+
+    // Settings for the subtree, outermost so the box's own motion reads them
+    // too: `.motion(DVMotion(enabled: false))` on a card stills that card.
+    final DVMotion? scope = mod?.motionValue?.scope;
+    if (scope != null) result = DVMotionScope(motion: scope, child: result);
     return result;
+  }
+
+  /// [m] with its motion-driven hover state layered on: a lift deepens the
+  /// resting depth by one level (two from flat), so the raised card's shadow
+  /// grows with it. Its own `.hover(...)` still wins where it sets a shadow.
+  static DVModifier? _hoverWithLift(DVModifier m) {
+    final DVModifier? own = m.hoverValue;
+    final DVMotionSpec? spec = m.motionValue;
+    if (spec == null || !spec.lift) return own;
+    final int level = (spec.depthLevel ?? 0) + (spec.depthLevel == null ? 2 : 1);
+    final DVModifier lifted = DVModifier(shadows: dvDepthShadows(level));
+    return own == null ? lifted : lifted.merge(own);
   }
 
   WrapAlignment get _wrapAlignment => dvWrapAlignmentOf(_align);
@@ -2962,7 +3067,11 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
     // movement. An AnimatedContainer on every box would put an implicit
     // animation controller behind the overwhelming majority of them, which
     // never change.
-    final Duration? animate = m?.animateDuration;
+    // A lift brings its own easing for the shadow it deepens, unless the box
+    // already chose one: a shadow that snaps under a rising card reads as a
+    // flicker.
+    final Duration? animate = m?.animateDuration ??
+        ((m?.motionValue?.lift ?? false) ? DVMotion.of(context).duration : null);
     final bool animating = animate != null && !context.screen.reducedMotion;
 
     // Clipped to its own corners where it has any, and not otherwise. The
@@ -3098,6 +3207,7 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         // `.onTap()` get the focus, the keys and the ring from here.
         button: m.semanticButtonValue ?? true,
         borderRadius: m.borderRadius,
+        ringColor: m.motionValue?.focusRingColor,
         child: result,
       );
     }
@@ -3208,6 +3318,18 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
                   Transform.translate(offset: at, child: child),
             )
           : Transform.translate(offset: offset, child: moved);
+    }
+
+    // Motion last before the fill, so the whole box -- taps, tooltip,
+    // semantics -- moves as one and hits land where it is drawn. Transform
+    // only: nothing is laid out again.
+    final DVMotionSpec? motion = m?.motionValue;
+    final double? parallaxDepth = motion?.parallaxDepth;
+    if (parallaxDepth != null) {
+      result = DVParallaxLayer(depth: parallaxDepth, child: result);
+    }
+    if (motion != null && motion.moves) {
+      result = DVMotionLayer(spec: motion, child: result);
     }
 
     // Outermost, because Expanded only works as the direct child of the
@@ -3760,10 +3882,13 @@ class _DVHoverRegionState extends State<_DVHoverRegion> {
 /// animate, so nothing reflows and the scrollbar does not jump while the page
 /// settles.
 class _DVReveal extends StatefulWidget {
-  const _DVReveal({required this.child, required this.delay});
+  const _DVReveal({required this.child, required this.delay, this.order = 0});
 
   final Widget child;
   final Duration delay;
+
+  /// The place in a staggered row: waits this many `DVMotion.revealStep`s.
+  final int order;
 
   @override
   State<_DVReveal> createState() => _DVRevealState();
@@ -3772,8 +3897,23 @@ class _DVReveal extends StatefulWidget {
 class _DVRevealState extends State<_DVReveal> {
   bool _shown = false;
   bool _scheduled = false;
+
+  /// Whether the first position check has run. Until it has, the box is
+  /// drawn fully visible: on the web the server-rendered document is on
+  /// screen when Flutter takes over, and a first frame at opacity 0 would
+  /// blank the very content the reader is looking at.
+  bool _settled = false;
+
+  /// On the first screen when it was first laid out: shown at once, with no
+  /// animation, because it was already being read.
+  bool _firstScreen = false;
   Timer? _failsafe;
   Timer? _stagger;
+
+  Duration get _wait {
+    final int order = widget.order < 0 ? 0 : (widget.order > 12 ? 12 : widget.order);
+    return widget.delay + DVMotion.of(context).revealStep * order;
+  }
 
   void _reveal() {
     if (_scheduled) return;
@@ -3782,26 +3922,43 @@ class _DVRevealState extends State<_DVReveal> {
     // Future.delayed still leaves a pending timer behind, which outlives a
     // disposed tree -- it fails a widget test, and in an application it is a
     // callback holding a State that is already gone.
-    if (widget.delay == Duration.zero) {
+    final Duration wait = _wait;
+    if (wait == Duration.zero) {
       setState(() => _shown = true);
       return;
     }
     _stagger?.cancel();
-    _stagger = Timer(widget.delay, () {
+    _stagger = Timer(wait, () {
       if (mounted) setState(() => _shown = true);
     });
   }
 
   void _check() {
-    if (_shown || _scheduled) return;
+    if (!mounted || _shown || _scheduled) return;
     final RenderObject? box = context.findRenderObject();
     // No size yet. On web the first frames arrive before layout, so this is
     // the normal case on load rather than an edge -- and retrying is what
-    // makes it recoverable.
+    // makes it recoverable. Until then the box stays visible (fails open).
     if (box is! RenderBox || !box.hasSize) return;
 
     final double top = box.localToGlobal(Offset.zero).dy;
     final double height = MediaQuery.sizeOf(context).height;
+    if (!_settled) {
+      // The first look decides. Anything already on screen is shown as it
+      // is, for good; only what is below the fold is put away -- invisibly,
+      // since nobody can see it -- to rise in when it is scrolled to.
+      setState(() {
+        _settled = true;
+        if (top < height) {
+          // Settled for good: nothing left for the fail-safe to rescue.
+          _failsafe?.cancel();
+          _firstScreen = true;
+          _shown = true;
+          _scheduled = true;
+        }
+      });
+      return;
+    }
     // A little above the bottom edge: any earlier and the animation finishes
     // before it is on screen, any later and the reader watches it happen
     // instead of arriving to it already done.
@@ -3816,9 +3973,12 @@ class _DVRevealState extends State<_DVReveal> {
     // ancestor, a layout it does not anticipate -- the content appears
     // anyway. A decoration that can permanently hide a section is a worse bug
     // than no decoration.
-    _failsafe ??= Timer(const Duration(milliseconds: 1600), () {
-      if (mounted) _reveal();
-    });
+    // Not when motion is off: the box is simply there and nothing can hide it.
+    if (DVMotion.allowed(context)) {
+      _failsafe ??= Timer(const Duration(milliseconds: 1600), () {
+        if (mounted) _reveal();
+      });
+    }
   }
 
   @override
@@ -3830,26 +3990,31 @@ class _DVRevealState extends State<_DVReveal> {
 
   @override
   Widget build(BuildContext context) {
-    // Nothing at all when the reader has asked for less movement: no wrapper,
-    // no animation, no delay before the content is there.
-    if (context.screen.reducedMotion) return widget.child;
+    // Nothing at all when the reader has asked for less movement, or the
+    // app or this section turned motion off: no wrapper, no animation, no
+    // delay before the content is there.
+    if (!DVMotion.allowed(context)) return widget.child;
 
     if (!_shown) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _check());
     }
 
+    // Visible before the first look and for the first screen; animated only
+    // for what arrives by scrolling.
+    final bool visible = _shown || !_settled;
+    final bool still = !_settled || _firstScreen || !_shown;
     final Widget animated = AnimatedSlide(
-        offset: _shown ? Offset.zero : const Offset(0, 0.26),
-        duration: const Duration(milliseconds: 620),
+        offset: visible ? Offset.zero : const Offset(0, 0.26),
+        duration: still ? Duration.zero : const Duration(milliseconds: 620),
         curve: Curves.easeOutCubic,
         child: AnimatedOpacity(
-          opacity: _shown ? 1 : 0,
-          duration: const Duration(milliseconds: 520),
+          opacity: visible ? 1 : 0,
+          duration: still ? Duration.zero : const Duration(milliseconds: 520),
           curve: Curves.easeOut,
           // Load-bearing. Opacity 0 drops its children from the semantics
-          // tree, and a reveal starts every section at 0 -- so the
-          // crawler-visible HTML, which is built from that tree, loses every
-          // section the reader has not reached.
+          // tree, and a reveal starts every section below the fold at 0 --
+          // so the crawler-visible HTML, which is built from that tree, would
+          // lose every section the reader has not reached.
           alwaysIncludeSemantics: true,
           child: widget.child,
         ));
@@ -4032,7 +4197,12 @@ class _DVPressable extends StatefulWidget {
     this.site,
     this.button = true,
     this.borderRadius,
+    this.ringColor,
   });
+
+  /// The focus ring's colour from `.focusRing(...)`, else the nearest
+  /// DVMotion's, else the framework blue.
+  final Color? ringColor;
 
   /// The tooltip, when the application gave one other than the name.
   final String? tooltip;
@@ -4197,7 +4367,9 @@ class _DVPressableState extends State<_DVPressable> {
                   foregroundDecoration: _focused
                       ? BoxDecoration(
                           border: Border.all(
-                            color: const Color(0xFF1D4ED8),
+                            color: widget.ringColor ??
+                                DVMotion.of(context).focusRingColor ??
+                                const Color(0xFF1D4ED8),
                             width: 2,
                           ),
                           borderRadius: widget.borderRadius,
@@ -12810,6 +12982,10 @@ CustomTransitionPage<T> dvTransitionPage<T>({
 
   Widget builder(
       BuildContext c, Animation<double> a, Animation<double> sA, Widget ch) {
+    // The next page simply appears for a reader who asked for less motion,
+    // or where the app turned motion off. Opacity and transform only
+    // otherwise, so a page never reflows while it arrives.
+    if (!DVMotion.allowed(c)) return ch;
     final curved = CurvedAnimation(parent: a, curve: spec.curve);
     switch (spec.type) {
       case DvTransition.fade:

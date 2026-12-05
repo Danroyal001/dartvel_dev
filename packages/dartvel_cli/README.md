@@ -544,7 +544,8 @@ dartvel:
 | `apiBasePath` | `/api` | Path prefix for backend functions. |
 | `envFiles` | `[.env, .env.local]` | Environment files loaded, in order. `PUBLIC_` variables reach the client. |
 | `seo` | empty | `siteName`, `defaultTitle`, `defaultDescription`, `defaultImage`, `twitterHandle`, and `card`: the link-preview card every page gets (`false`, or `layout`, `scheme`, `headline`, `subline`, `eyebrow`, `image`, `logo`, `background`, `foreground`, `accent`, `font`, `headlineSize`, `padding`; a page's `@DVPage(card:)` wins field by field). |
-| `transitions` | `fade`, `220`, `easeInOut` | Default page transition: `default`, `durationMs`, `curve`. |
+| `transitions` | `fade`, `220`, `easeInOut` | Default page transition: `default`, `durationMs`, `curve`. Off for a reader who asked for reduced motion. |
+| `motion` | framework defaults | App-wide motion: `enabled` (false turns every motion modifier off), `hoverLift` (3), `pressScale` (0.98), `tiltDegrees` (4), `perspective` (1000), `durationMs` (200), `revealStepMs` (70), `focusRingColor` (`#RRGGBB`). Written into `DVMotion.app` at startup; a page overrides it with `.motion(const DVMotion(...))`. |
 | `routingNormalizeTrailingSlash` | `true` | Treat `/about/` as `/about`. |
 | `notFoundRedirect` | empty | Where an unknown route redirects. |
 | `startRoutes` | empty | The page an installed target opens on, e.g. `{linux: /editor}`. The web opens at its address. |

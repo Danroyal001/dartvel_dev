@@ -1950,6 +1950,7 @@ ${page.requiresSession ? '      redirect: (context, state) => DVAccountPages.req
     name: '${esc(authName)}',
     tagline: '${esc(authTagline)}',
 ${authIcon == null ? '' : "    icon: '${esc(authIcon)}',\n"}${authHero == null ? '' : "    heroImage: '${esc(authHero)}',\n"}${authColor == null ? '' : '    brandPanelColor: Color(0xFF${authColor.substring(1).toUpperCase()}),\n'}  ));''';
+    final String motionInstall = dvMotionInstallSource(dv['motion']);
     final accountEntriesSrc = accountPages.isEmpty
         ? '<DVAccountPageEntry>[]'
         : '<DVAccountPageEntry>[\n${accountPages.map((page) => "  DVAccountPageEntry(DVAccountPage.${page.key}, DVRouteTarget('${esc(page.path)}')),").join('\n')}\n]';
@@ -2311,7 +2312,7 @@ $routeCapabilities
 $signInRouteAssignment
 $authPageLinks
 $authAppearance
-$semanticsCall
+$motionInstall$semanticsCall
 $pageMiddlewareInstall
 $hostsInstall
 }
@@ -5751,4 +5752,48 @@ Map<String, String> _startRoutes(Object? section, Set<String> pages) {
     throw StateError('pubspec.yaml dartvel.startRoutes: ${problems.join('; ')}');
   }
   return routes;
+}
+
+/// The startup line that writes `dartvel.motion` into `DVMotion.app`, ending
+/// in a newline, or '' when the block is absent -- an application that never
+/// asked generates exactly what it did before.
+///
+/// Keys: `enabled`, `hoverLift`, `pressScale`, `tiltDegrees`, `perspective`,
+/// `durationMs`, `revealStepMs`, `focusRingColor` (`#RRGGBB`). Each one left
+/// out keeps the framework default.
+String dvMotionInstallSource(Object? motion) {
+  if (motion == null) return '';
+  if (motion is! Map) {
+    throw StateError('dartvel.motion must be a map of settings.');
+  }
+  final List<String> fields = <String>[];
+  double? number(String key) {
+    final Object? value = motion[key];
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    throw StateError('dartvel.motion.$key must be a number.');
+  }
+
+  final Object? enabled = motion['enabled'];
+  if (enabled != null) {
+    if (enabled is! bool) throw StateError('dartvel.motion.enabled must be true or false.');
+    fields.add('enabled: $enabled');
+  }
+  for (final String key in <String>['hoverLift', 'pressScale', 'tiltDegrees', 'perspective']) {
+    final double? value = number(key);
+    if (value != null) fields.add('$key: $value');
+  }
+  final double? duration = number('durationMs');
+  if (duration != null) fields.add('duration: Duration(milliseconds: ${duration.round()})');
+  final double? step = number('revealStepMs');
+  if (step != null) fields.add('revealStep: Duration(milliseconds: ${step.round()})');
+  final Object? ring = motion['focusRingColor'];
+  if (ring != null) {
+    final String text = ring.toString();
+    if (!RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(text)) {
+      throw StateError('dartvel.motion.focusRingColor must be a #RRGGBB color.');
+    }
+    fields.add('focusRingColor: Color(0xFF${text.substring(1).toUpperCase()})');
+  }
+  return '  DVMotion.app = const DVMotion(${fields.join(', ')});\n';
 }

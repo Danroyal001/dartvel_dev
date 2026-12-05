@@ -140,7 +140,11 @@ Widget _docsUiPage(BuildContext context) => const DocsArticle(
               'semanticLabel, semanticHint, '
                   'semanticButton, semanticRole, semanticHeading',
             ],
-            <String>['Motion', 'animate, revealOnScroll'],
+            <String>[
+              'Motion',
+              'animate, revealOnScroll, liftOnHover, pressScale, interactive, '
+                  'tilt, parallax, depth, motion, focusRing',
+            ],
             <String>['Combining', 'modifier (a shared DVModifier)'],
           ],
         ),
@@ -157,6 +161,36 @@ Widget _docsUiPage(BuildContext context) => const DocsArticle(
           'animate(duration) eases between the two, and respects the '
               'reduced motion setting.',
           'semanticButton() tells assistive technology the text is a button.',
+        ]),
+      ],
+    ),
+    DocsSection(
+      id: 'motion',
+      title: 'Add depth and motion',
+      children: <Widget>[
+        DocsText(
+          'Cards lift under the mouse, controls give a little under a press, '
+          'and hero pictures turn toward the pointer. Each is one modifier.',
+        ),
+        DocsShell(<String>[
+          'DVBox(card).depth(1).interactive();',
+          'DVBox.stack([back.parallax(-6), photo.parallax(12)]).tilt();',
+          'DVBox(section).revealOnScroll(order: index);',
+          'DVBox(page).motion(const DVMotion(enabled: false));',
+        ]),
+        Bullets(<String>[
+          'interactive() is liftOnHover() and pressScale() together: the card '
+              'and link preset.',
+          'tilt() follows the mouse only, so a phone never tilts; parallax(depth) '
+              'layers inside drift with it.',
+          'depth(0 to 5) is one soft shadow scale for every surface, and a lift '
+              'deepens it by one level.',
+          'Only transform and opacity change, so nothing around a box moves, '
+              'and a screen reader or keyboard meets the same control.',
+          'Reduced motion turns all of it off. So does motion: enabled: false '
+              'under dartvel in pubspec.yaml, for the app, or .motion(...) for one page.',
+          'A revealed section that is already on the first screen is never '
+              'hidden: the server-rendered page stays as it is when the app takes over.',
         ]),
       ],
     ),
