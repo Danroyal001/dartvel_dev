@@ -23,6 +23,8 @@ class DVCaptureRun {
     required this.browserAvailable,
     this.routeTimes = const <String, Duration>{},
     this.layoutTime = Duration.zero,
+    this.cardTime = Duration.zero,
+    this.cardOutcomes = const <Object, int>{},
     this.pages = 0,
     this.bootTime = Duration.zero,
     this.boots = 0,
@@ -46,6 +48,14 @@ class DVCaptureRun {
   /// Of [routeTimes], the part spent laying the SSR-first document out at
   /// each width and scheme, summed over every route.
   final Duration layoutTime;
+
+  /// Of [routeTimes], the part spent on link-preview cards: photographing
+  /// each page and drawing its card (seo_cards.dart).
+  final Duration cardTime;
+
+  /// How many routes' cards were drawn, reused, the page's own image, off,
+  /// or not drawn, by `DVSeoCardOutcome`.
+  final Map<Object, int> cardOutcomes;
 
   /// How many pages the read kept open at once.
   final int pages;

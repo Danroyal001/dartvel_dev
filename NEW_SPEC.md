@@ -5740,6 +5740,42 @@ Supports:
 - Twitter
 - Structured data and content schema
 - Meta tags
+- Link-preview cards
+
+## Link-preview cards
+
+Every public route unfurls as a 1200×630 card the build draws for it: the
+app's logo and name small at the top left, the page title (less the site name)
+as a large balanced headline sized to fit, the first sentence of the
+description under it, and a screenshot of the page on the right, framed and
+bleeding off the edge, in the app's own theme and fonts. On by default; the
+picture is `og:image`/`twitter:image` with `og:image:width`, `og:image:height`
+and `og:image:alt`, and `twitter:card` is `summary_large_image`.
+
+The card is drawn by the running app (`DVSeoCardView`), not by a template in
+the build: while the SSR-first capture has the route open in Chrome, the build
+photographs the page at 1280×800, asks the app through its capture hook what
+the page's card is, and has the app draw it over the page at 1200×630. So a
+card is a Flutter widget, and an application can replace it with its own.
+
+A card is an SEO setting and resolves like every other one. `dartvel.seo.card`
+is the global value (`false`, or a map of `layout`, `scheme`, `headline`,
+`subline`, `eyebrow`, `image`, `logo`, `background`, `foreground`, `accent`,
+`font`, `headlineSize`, `padding`); `@DVPage(card: DVSeoCard(...))` or a page's
+own `buildWebSeo` is the page's. They merge field by field through
+`SeoProps.merge`: the page's value wins, an unset one is the global value, then
+the built-in default. `@DVPage(image:)` (or `SeoProps.imageUrl` from the page)
+replaces the card with the page's own picture; `DVSeoCard(enabled: false)`
+draws none and the page uses `dartvel.seo.image`. A custom design is
+`DVSeoCard(builder: fn)` for one page or `DVSeoCardView.template = fn` (in a
+`@DVBoot`) for all, `fn` being `Widget Function(BuildContext, DVSeoCardContent)`.
+
+Cards are written to `og/<route>.<hash>.png`, a new address whenever a card
+changes, so an unfurler's cache of the old picture is never shown. A card is
+cached with its route's capture, so an unchanged page is not drawn again. A
+data model page uses its record's featured image when it has one; a
+parameterised route on a web-server build, which nothing captures, falls back
+to that or to `dartvel.seo.image`.
 
 
 ## Open Graph images are rendered, not uploaded

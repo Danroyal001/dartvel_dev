@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../auth/sessions.dart' show DVMfa;
 import '../data/record_history.dart' show DVConflict, DVHistory;
 import '../privacy/privacy.dart' show DVRetention;
+import '../web/seo_card.dart' show DVSeoCard;
 import 'model_access.dart' show DVIndex, DVModelAccess;
 
 /// Annotation for a route
@@ -62,6 +63,16 @@ class DVPage {
   /// reason to tell apart. Null keeps the project's own, which is the right
   /// answer for a page nobody has written a sentence for yet.
   final String? description;
+
+  /// The picture a link to this page unfurls as (og:image, twitter:image), a
+  /// path under the web root or an absolute URL. It wins over the card the
+  /// build draws and over `dartvel.seo.image`. Null keeps the card.
+  final String? image;
+
+  /// This page's link-preview card, field by field over `dartvel.seo.card`:
+  /// what it sets wins, what it leaves unset is the app's, then the
+  /// default. `DVSeoCard(enabled: false)` draws none for this page.
+  final DVSeoCard? card;
   final String? policy;
   final DVPageShellMode shell;
   final bool scaffold;
@@ -113,6 +124,8 @@ class DVPage {
     this.path,
     this.title,
     this.description,
+    this.image,
+    this.card,
     this.policy,
     this.mfa,
     this.shell = DVPageShellMode.adaptive,

@@ -35,6 +35,8 @@ String dvStaticPage({
   String? content,
   String? siteUrl,
   String? image,
+  int? imageWidth,
+  int? imageHeight,
   String? siteName,
   Map<String, String> alternates = const <String, String>{},
   String? defaultAlternate,
@@ -84,6 +86,11 @@ String dvStaticPage({
       // does not exist. A broken og:image is invisible until someone shares
       // the link.
       image: dvAbsoluteAsset(image, siteUrl),
+      imageWidth: imageWidth,
+      imageHeight: imageHeight,
+      // A card the build drew is the page title set large, so the title is
+      // what it says.
+      imageAlt: imageWidth == null ? null : title,
       siteName: siteName,
       alternates: alternates,
       defaultAlternate: defaultAlternate,
@@ -143,6 +150,8 @@ class DVRoutePage {
     this.description,
     this.siteUrl,
     this.image,
+    this.imageWidth,
+    this.imageHeight,
     this.siteName,
     this.alternates = const <String, String>{},
     this.defaultAlternate,
@@ -161,6 +170,8 @@ class DVRoutePage {
         description: json['description'] as String?,
         siteUrl: json['siteUrl'] as String?,
         image: json['image'] as String?,
+        imageWidth: (json['imageWidth'] as num?)?.toInt(),
+        imageHeight: (json['imageHeight'] as num?)?.toInt(),
         siteName: json['siteName'] as String?,
         alternates: <String, String>{
           for (final MapEntry<Object?, Object?> e
@@ -185,6 +196,11 @@ class DVRoutePage {
   final String? description;
   final String? siteUrl;
   final String? image;
+
+  /// The size of [image] when the build knows it (a card it drew), for
+  /// og:image:width and og:image:height.
+  final int? imageWidth;
+  final int? imageHeight;
   final String? siteName;
   final Map<String, String> alternates;
   final String? defaultAlternate;
@@ -227,6 +243,8 @@ class DVRoutePage {
           description: description,
           siteUrl: siteUrl ?? this.siteUrl,
           image: image,
+          imageWidth: imageWidth,
+          imageHeight: imageHeight,
           siteName: siteName,
           alternates: alternates,
           defaultAlternate: defaultAlternate,
@@ -245,6 +263,8 @@ class DVRoutePage {
         if (description != null) 'description': description,
         if (siteUrl != null) 'siteUrl': siteUrl,
         if (image != null) 'image': image,
+        if (imageWidth != null) 'imageWidth': imageWidth,
+        if (imageHeight != null) 'imageHeight': imageHeight,
         if (siteName != null) 'siteName': siteName,
         if (alternates.isNotEmpty) 'alternates': alternates,
         if (defaultAlternate != null) 'defaultAlternate': defaultAlternate,
@@ -286,6 +306,8 @@ String dvRenderRoutePage(
     description: page.description,
     siteUrl: page.siteUrl,
     image: page.image,
+    imageWidth: page.imageWidth,
+    imageHeight: page.imageHeight,
     siteName: page.siteName,
     alternates: page.alternates,
     defaultAlternate: page.defaultAlternate,

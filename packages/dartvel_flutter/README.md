@@ -270,6 +270,36 @@ Widget saveButton(VoidCallback onSave) => DVText('Save')
     .onTap(onSave);
 ```
 
+### Depth and motion
+
+Cards that lift under the mouse, controls that give under a press, hero
+pictures that turn toward the pointer, and one shadow scale, all on the
+chain:
+
+```dart
+DVBox(card).depth(1).interactive();            // lift on hover + press scale
+DVBox.stack([
+  DVBox(backdrop).parallax(-6),
+  DVBox.image(photo).depth(4).parallax(12),
+]).tilt();                                      // mouse-driven 3D tilt with layers
+DVBox(section).revealOnScroll(order: index);    // staggered by DVMotion.revealStep
+DVBox(page).motion(const DVMotion(enabled: false));
+```
+
+- Only transform and opacity change, so a sibling never moves (no layout
+  shift) and the motion stays on the compositor.
+- Reduced motion (the system setting or `DV.Accessibility`) turns every one
+  of them off, and so does `DVMotion(enabled: false)` for the app
+  (`dartvel.motion.enabled: false`) or a subtree (`.motion(...)`). Page
+  transitions follow the same switch.
+- `tilt()` and the lift follow a mouse only: a phone never tilts.
+- None of them adds a semantics node, a focus stop or a tooltip, and at rest
+  the transform is the identity, so the server-rendered document is unchanged.
+- A `revealOnScroll` box already on the first screen is shown as it is, never
+  faded out and back in, so the SSR-first page does not flash at takeover.
+- `.focusRing(color)` (or `dartvel.motion.focusRingColor`) colours the
+  keyboard focus ring.
+
 The Styling section is `Partial`: the chain covers padding, borders, radius,
 colour, gradients, type, shadows, opacity, blur, rotation, hover and
 animation, and the named design tokens the spec describes are not built yet.
@@ -556,6 +586,24 @@ out of the sitemap. A page can tune its own entry:
 )
 Widget _pricingPage(BuildContext context) => const DVText('Plans');
 ```
+
+Every page also unfurls as a link-preview card the build draws for it: the
+page title as a large headline beside a screenshot of the page, in the app's
+theme and fonts. Set it for the app under `dartvel.seo.card` in pubspec.yaml
+and for one page in `@DVPage`; the page wins field by field:
+
+```dart
+@DVPage(
+  title: 'Launch week',
+  card: DVSeoCard(eyebrow: 'Launch week', layout: DVSeoCardLayout.fullBleed),
+)
+Widget _launchPage(BuildContext context) => const DVText('Launch week');
+```
+
+`@DVPage(image: ...)` uses your own picture instead, `DVSeoCard(enabled:
+false)` turns a page's card off, and `DVSeoCard(builder: myCard)` (or
+`DVSeoCardView.template = myCard` for every page) draws the card with your own
+widget.
 
 The same build writes the PWA: manifest, icons, service worker and an offline
 page. A same-origin request other than a GET that cannot be sent while

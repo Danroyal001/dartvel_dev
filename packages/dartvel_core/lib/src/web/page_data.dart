@@ -566,6 +566,10 @@ String dvRenderPage({
               description: data.description ?? description ?? route!.description,
               siteUrl: siteUrl ?? route!.siteUrl,
               image: data.image ?? image ?? route!.image,
+              // The size only goes with the route's own picture (a card the
+              // build drew), never with the record's image or the app's.
+              imageWidth: data.image == null && image == null ? route!.imageWidth : null,
+              imageHeight: data.image == null && image == null ? route!.imageHeight : null,
               siteName: siteName ?? route!.siteName,
               alternates: route!.alternates,
               defaultAlternate: route.defaultAlternate,
@@ -589,6 +593,8 @@ String dvRenderPage({
               description: route.description ?? description,
               siteUrl: siteUrl ?? route.siteUrl,
               image: route.image ?? image,
+              imageWidth: route.image == null ? null : route.imageWidth,
+              imageHeight: route.image == null ? null : route.imageHeight,
               siteName: route.siteName ?? siteName,
               alternates: route.alternates,
               defaultAlternate: route.defaultAlternate,
@@ -610,6 +616,8 @@ String dvRenderPage({
         description: data.description ?? description ?? route?.description,
         siteUrl: siteUrl ?? route?.siteUrl,
         image: data.image ?? image ?? route?.image,
+        imageWidth: data.image == null && image == null ? route?.imageWidth : null,
+        imageHeight: data.image == null && image == null ? route?.imageHeight : null,
         siteName: siteName ?? route?.siteName,
         alternates: route?.alternates ?? const <String, String>{},
         defaultAlternate: route?.defaultAlternate,

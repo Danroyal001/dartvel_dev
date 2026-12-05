@@ -359,6 +359,7 @@ export 'src/web/route_page.dart';
 export 'src/web/site_pages.dart';
 export 'src/web/sitemap_read.dart';
 export 'src/web/structured_data.dart';
+export 'src/web/seo_card.dart';
 export 'src/web/seo_head.dart';
 export 'src/webhooks/webhooks.dart';
 export 'src/webhooks/standard_webhooks.dart';
