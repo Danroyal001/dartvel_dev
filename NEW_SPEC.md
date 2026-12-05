@@ -573,7 +573,12 @@ The table is the contract. Each row says which entries a target has, what
   once the session check is done -- the handover waits, the document staying
   the page, until the field is there, the address changes, or
   `dvSsrFieldHold` (6 s) passes; the app focusing its own view or semantics behind the
-  document meanwhile gives the keyboard back to the document field. With
+  document meanwhile gives the keyboard back to the document field. Once
+  the app is running, focus that leaves its view for something outside it (a
+  document field tapped before the handover, a platform view, another
+  window) is not pulled back by the app (`DVKeyboardScroll` takes the keys
+  only while the view has the platform's focus), so a field tapped between
+  the app starting and the handover takes typing. With
   SSR-first, a `DVPageData.document` whose every block is already in the
   route's laid-out capture (link addresses included) is served as that
   capture under the data's head. A data document with no capture of its own (a

@@ -13,6 +13,7 @@
 library;
 
 import 'dart:async';
+import 'dart:ui' show ViewFocusEvent, ViewFocusState;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -57,7 +58,8 @@ class DVKeyboardScroll extends StatefulWidget {
   State<DVKeyboardScroll> createState() => _DVKeyboardScrollState();
 }
 
-class _DVKeyboardScrollState extends State<DVKeyboardScroll> {
+class _DVKeyboardScrollState extends State<DVKeyboardScroll>
+    with WidgetsBindingObserver {
   /// Holds focus while nothing on the page does, so the page gets the keys
   /// at all. Out of the tab order: the first Tab belongs to the first link,
   /// not to the page.
@@ -75,10 +77,12 @@ class _DVKeyboardScrollState extends State<DVKeyboardScroll> {
     // either -- and from then on the page answered no key. The reader had to
     // find a link to click before scrolling worked again.
     FocusManager.instance.addListener(_focusChanged);
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     FocusManager.instance.removeListener(_focusChanged);
     _node.dispose();
     super.dispose();
@@ -96,7 +100,7 @@ class _DVKeyboardScrollState extends State<DVKeyboardScroll> {
   /// first control: taking focus back from it put the dialog's keys on the
   /// page beneath, and Esc never reached the dialog.
   void _focusChanged() {
-    if (!mounted || !_node.canRequestFocus) return;
+    if (!mounted || !_node.canRequestFocus || !_viewHasFocus) return;
     final FocusNode? focused = FocusManager.instance.primaryFocus;
     if (identical(focused, _node)) return;
     if (focused == null ||
@@ -104,6 +108,33 @@ class _DVKeyboardScrollState extends State<DVKeyboardScroll> {
         (focused is FocusScopeNode && _node.ancestors.contains(focused))) {
       _node.requestFocus();
     }
+  }
+
+  /// Whether the platform's focus is in this page's view: false once the
+  /// engine has said it left (see [didChangeViewFocus]), true until then.
+  bool _viewHasFocus = true;
+
+  /// Focus that left the view is not taken back.
+  ///
+  /// When the platform's focus goes somewhere outside the view -- on the web
+  /// a field of the server-rendered page the visitor has just tapped, a
+  /// platform view, the browser's own toolbar; on desktop another window --
+  /// the framework parks its focus on the root scope. Taking it back from
+  /// there asked the engine to focus the view again, which moved the
+  /// platform's focus back off whatever the person had just chosen: before
+  /// an SSR-first page's handover, a tap on one of its fields typed nothing.
+  /// The view gives its focus back itself when the person returns to it, and
+  /// [_focusChanged] then takes the keys as before.
+  ///
+  /// Runs after the view's own observer has parked the focus and before that
+  /// change is applied (focus changes apply in a microtask), so the listener
+  /// already knows where the platform's focus is.
+  @override
+  void didChangeViewFocus(ViewFocusEvent event) {
+    final int? own = View.maybeOf(context)?.viewId;
+    if (own == null) return;
+    _viewHasFocus =
+        event.state == ViewFocusState.focused && event.viewId == own;
   }
 
   @override

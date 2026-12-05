@@ -10,6 +10,8 @@
 // clicker paired to an iPhone -- which sends Page Up and Page Down -- and a
 // TV remote all produce these keys, so the page has to answer them wherever
 // a keyboard can reach it.
+import 'dart:ui' show ViewFocusDirection, ViewFocusEvent, ViewFocusState;
+
 import 'package:dartvel_flutter/dartvel_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -33,6 +35,7 @@ Widget page({Axis axis = Axis.vertical, ScrollController? controller}) =>
 
 void main() {
   focusReturnsTests();
+  viewFocusTests();
 
   late ScrollController controller;
 
@@ -185,5 +188,72 @@ void focusReturnsTests() {
     await tester.pumpAndSettle(const Duration(milliseconds: 300));
     expect(field.hasPrimaryFocus, isTrue,
         reason: 'the page does not take focus off what the reader is typing in');
+  });
+}
+
+// The page does not pull the browser's focus back into the app.
+//
+// sigmadev.digital's calculators on a phone (Dartvel 3.47.24, SSR-first):
+// once Flutter had started, and until it took the page over -- six seconds
+// and more on 3G -- a tap on a field of the server-rendered page typed
+// nothing. The tap moved the browser's focus out of the Flutter view, the
+// framework parked its focus on the root scope, this widget took it back,
+// and the engine, asked to focus the view again, moved the browser's focus
+// off the field the visitor had just tapped. The same pull took focus off a
+// platform view (an embedded map, an iframe) and, on desktop, raised a
+// window the person had just left. Focus that leaves the view is the
+// person's; the page answers keys again when focus comes back.
+void viewFocusTests() {
+  testWidgets('focus that leaves the view stays where it went',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    final int viewId = tester.view.viewId;
+
+    // The browser's focus goes to an element outside the view (a field of
+    // the server-rendered document); the engine reports the view unfocused.
+    tester.platformDispatcher.resetFocusedViewTestValues();
+    tester.binding.handleViewFocusChanged(ViewFocusEvent(
+      viewId: viewId,
+      state: ViewFocusState.unfocused,
+      direction: ViewFocusDirection.undefined,
+    ));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.platformDispatcher.testFocusEvents
+          .where((ViewFocusEvent event) => event.state == ViewFocusState.focused),
+      isEmpty,
+      reason: 'nothing asks the engine to take the focus back into the view',
+    );
+    expect(FocusManager.instance.primaryFocus, FocusManager.instance.rootScope,
+        reason: 'focus stays parked while the view does not have it');
+  });
+
+  testWidgets('the keys come back when focus returns to the view',
+      (WidgetTester tester) async {
+    final ScrollController controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(page(controller: controller));
+    await tester.pumpAndSettle();
+    final int viewId = tester.view.viewId;
+
+    tester.binding.handleViewFocusChanged(ViewFocusEvent(
+      viewId: viewId,
+      state: ViewFocusState.unfocused,
+      direction: ViewFocusDirection.undefined,
+    ));
+    await tester.pumpAndSettle();
+    tester.binding.handleViewFocusChanged(ViewFocusEvent(
+      viewId: viewId,
+      state: ViewFocusState.focused,
+      direction: ViewFocusDirection.undefined,
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(controller.offset, greaterThan(0),
+        reason: 'back in the view, the page takes the keys again');
   });
 }

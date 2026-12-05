@@ -337,7 +337,11 @@ What a visitor sees at the handover, checked in Chrome at 390 px, light and dark
   app's field is there, the app goes to another address, or 6 s pass
   (`dvSsrFieldHold`). With nothing typed nothing waits. The app's first
   frame focusing its own view or semantics behind the document does not take the
-  keyboard from the field being typed in. A form that reads the
+  keyboard from the field being typed in, and a field tapped or clicked
+  after the app has started but before the handover keeps the keyboard too
+  (before December 2026 keyboard scrolling took focus back into the app's view
+  each time it left, so nothing could be typed in that window: 6 to 7 s
+  on 3G on sigmadev.digital's calculators). A form that reads the
   server-rendered field as it is built (`dvTakeOverServerField`) gets
   nothing while the document is the page; the handover carries each field
   and then empties it in the document.
