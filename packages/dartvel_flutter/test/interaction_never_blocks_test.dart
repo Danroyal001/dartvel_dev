@@ -68,7 +68,9 @@ void main() {
     await tester.tap(find.text('Book nails'));
     // Opened inside the tap, before anything was sent.
     expect(events, <String>['open $booking']);
-    await tester.pump();
+    // The next turn of the event loop (a zero-length timer; pump() with no
+    // duration only drains microtasks).
+    await tester.pump(Duration.zero);
     expect(events, <String>['open $booking', 'beacon']);
     // A second tap is not held up by the first send, which never ends.
     await tester.pump(const Duration(seconds: 2));
