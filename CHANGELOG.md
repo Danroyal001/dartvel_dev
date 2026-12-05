@@ -1,3 +1,7 @@
+## Unreleased
+
+- **Rust dependencies carry the security fixes.** The Rust parts built into the server binary now lock rustls 0.23.48, rustls-webpki 0.103.17, webpki-roots 1.0.12, tokio 1.54.1, quinn-proto 0.11.19, quinn-udp 0.5.16, rustix 1.1.6 and zstd 0.13.6 (zstd-safe 7.4.2, zstd-sys 2.2.0). This closes the published advisories against the earlier versions: TLS secrets shown by Debug formatting, distrusted certificate intermediates accepted, QUIC panics a remote peer could trigger, and use-after-free and out-of-bounds reads in zstd. No API change.
+
 ## 3.47.28 — 2026-12-05
 
 - **Cards in a grid row can end level.** `DVBox.grid(..., crossAlign: DVCrossAlign.stretch)` (and `.grid(crossAlign:)`) gives every cell of a row the height of its tallest cell, the way a CSS grid lays out its items, so a card with a longer line no longer stands taller than its neighbours. `center` and `end` place shorter cells in the middle or at the bottom of the row. Without it a grid lays out exactly as before.
