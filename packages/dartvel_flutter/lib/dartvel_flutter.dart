@@ -954,7 +954,6 @@ export 'src/run/application.dart' show DVAppParts, dvRunApplication, dvResetAppl
 export 'src/scene3d/model_viewer.dart';
 export 'src/scene3d/scene_nodes.dart';
 export 'src/scene3d/scene_viewport.dart';
-export 'src/seo/capture_hold.dart' show DVCaptureHold;
 export 'src/studio/functions/function_editor.dart';
 export 'src/studio/functions/function_section.dart'
     show dvFunctionStudioSections, dvWorkflowStudioSection;
