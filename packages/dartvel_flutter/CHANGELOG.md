@@ -33,6 +33,8 @@
 
 ## Unreleased
 
+- Every `DVNavLink` shows a preview by default, with nothing to register: a route without a registered preview gets a card from its server-rendered title and description, `DVNavLink.external` (which never previewed) shows the other site's title, description, site name, icon and image from the app's own server, and a file, `mailto:` or `tel:` link says what it is and where it goes. Keyboard focus now opens the card too. `preview: DVLinkPreview.none` is the only way to turn it off.
+
 - Images have their own right-click menu: Open image in a new tab, Save image (the browser's download on the web), Copy image address, and More for the browser's menu. Every `DVBox.image` with an address gets it; `DVImageSaver.install` saves elsewhere.
 
 - `DVTimerCountdown` takes the modifier chain: `DVTimerCountdown(timer).fontSize(40).fontWeight(.w700)`, as `DVText` does; `modifier:` still works.

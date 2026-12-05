@@ -108,7 +108,7 @@ block starts and the space after each kind of block.
 | Feature | Description | Status |
 | :--- | :--- | :--- |
 | **UI Primitives** | `DVBox`, `DVText`, `DVNavLink`, and fluent styling through `DVModifier`; scrollable lists build only the rows on screen with no builder to write | ✅ Shipped |
-| **Routing** | File-based pages with strongly-typed navigation targets, generated onto `go_router`. Path URLs on the web, and `DVNavLink` for links that preload and preview | ✅ Shipped |
+| **Routing** | File-based pages with strongly-typed navigation targets, generated onto `go_router`. Path URLs on the web, and `DVNavLink` for links that preload and preview (every link previews by default: pages live, other sites from their title, description and image, files and addresses by kind) | ✅ Shipped |
 | **State Management** | Riverpod-powered signals (`context.signal`, reactive models, `DV.global`) | ✅ Shipped |
 | **Data models & Forms** | `@DVModel` generates schema, CRUD, validation, serialization, `User.Form()` to create, `user.Form()` to edit, `User.Table(...)` and `User.Page(...)`. Search, import and export are members of the model too | ✅ Shipped |
 | **Record History** | Versioned writes refused on conflict, opt-in history with revert, soft delete and restore on generated models. No Studio history view or scheduled retention yet | ⚠️ Partial |
