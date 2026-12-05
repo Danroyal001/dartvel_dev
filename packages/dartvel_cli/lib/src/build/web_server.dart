@@ -41,7 +41,8 @@ import 'package:dartvel_core/dartvel.dart'
 import 'package:dartvel_core/dartvel.dart' as core
     show
         DVHostRedirect,
-        dvHostRedirectTarget,
+        DVHostRedirectAnswer,
+        dvHostRedirectAnswer,
         dvRedirectLocation,
         DVSessionAuthentication,
         DVSessionAuthenticationResult,
@@ -459,13 +460,15 @@ Handler dvWebServerHandler({
     }
 
     // dartvel.hosts redirecting hosts, as the deployed server answers them.
-    final String? hostTarget = core.dvHostRedirectTarget(
+    final core.DVHostRedirectAnswer? hostMoved = core.dvHostRedirectAnswer(
       core.DVHostRedirect.listFromJson(manifest['hostRedirects']),
       host: _shelfRequestHost(request),
       rawPath: '/${request.url.path}',
+      query: request.url.query,
+      siteRedirects: manifest['redirects'],
     );
-    if (hostTarget != null) {
-      return Response(301, headers: <String, String>{'location': core.dvRedirectLocation(hostTarget, request.url.query)});
+    if (hostMoved != null) {
+      return Response(hostMoved.status, headers: <String, String>{'location': hostMoved.location});
     }
 
     // dartvel.redirects, as the deployed server answers them (dartvel_shelf).

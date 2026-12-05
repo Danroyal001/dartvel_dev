@@ -86,6 +86,21 @@ The server answers it before anything else, keeping the query string, and nothin
 canonical URLs, sitemaps) sees it. With only `redirects`, an unnamed path on that host is not redirected.
 A redirect target is a full `http(s)` address; a `redirects` target may also be a path.
 
+`keepPath: true` sends every path to the same path on the target, which is then an address with no path
+of its own: the `www` name of a site.
+
+```yaml
+    www.example.com:
+      redirect: https://example.com
+      keepPath: true                           # www.example.com/about -> https://example.com/about
+```
+
+A path the site itself redirects (`dartvel.redirects`) is answered in the same hop, with that redirect's
+status: with `/build: /pricing`, `www.example.com/build?fbclid=...` is one `301` to
+`https://example.com/pricing?fbclid=...` rather than one to `example.com/build` and another from there,
+which is a round trip less before an ad visitor's page starts loading. Point the proxy's `www` name at the
+binary rather than redirecting it in the proxy, or the proxy's own hop comes first.
+
 The build refuses the configuration, naming each problem, when there is not exactly one primary host, a
 wildcard is anything but `*.` followed by a hostname, `{label}` appears in an entry that is not a
 wildcard (or is not a whole path segment of the mount, once), a mount does not start with `/`, two hosts
