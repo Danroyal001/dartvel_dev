@@ -19,7 +19,7 @@
 /// app's own value.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// One field of the server-rendered document at the handover.
 class DVSsrField {

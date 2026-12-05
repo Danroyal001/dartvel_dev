@@ -357,8 +357,8 @@ Embedded and TV targets run through a dedicated Flutter embedder, never plain `f
 Vendor embedders download a prebuilt Flutter engine per version, so a target
 can lag behind Dartvel's Flutter, and bumping a version pin cannot fix that.
 The webOS and eLinux release engines are built from source for this reason. An
-embedder's Flutter can also be too old for Dartvel's floor of Dart 3.13 and
-Flutter 3.47. Details are in [docs/build-targets.md](docs/build-targets.md).
+embedder's Flutter can also be too old for Dartvel's floor of Dart 3.14 and
+Flutter 3.50. Details are in [docs/build-targets.md](docs/build-targets.md).
 
 ---
 
@@ -423,7 +423,7 @@ cache, queues, auth, notifications, AI),
 signals, native platform APIs),
 [`dartvel_shelf`](https://pub.dev/packages/dartvel_shelf) (the Rust runtime),
 [`dartvel_cli`](https://pub.dev/packages/dartvel_cli) (generation, build,
-dev server, deploy). Every package needs Dart 3.13 and Flutter 3.47 or newer.
+dev server, deploy). Every package needs Dart 3.14 and Flutter 3.50 or newer.
 
 To add Dartvel to a Flutter project you already have, run `dartvel init` (or
 `dartvel create`: they are one command). It shows its plan, then adds the
@@ -650,13 +650,18 @@ that still sets `dartvel.web.firstFrame` builds as before, with one warning
 that the key can be deleted.
 
 Both web targets build WebAssembly by default (`flutter build web --wasm`):
-Chromium browsers with WasmGC, Chrome for Android included, run the dart2wasm
-app on the skwasm renderer, and every other browser gets the dart2js and
-CanvasKit app from the same build. `dartvel.web.wasm: false` builds dart2js
-alone. The wasm app is code-split like the dart2js one: the build reruns
-Flutter's own dart2wasm command with `--enable-deferred-loading`, so each page
-is a module of its own that loads when the page is first shown, and Studio's
-modules are kept out of the public files exactly as its dart2js parts are.
+Chromium browsers with WasmGC (Chrome for Android included), Safari 26.2 and
+later (with every iOS browser on that WebKit) and Firefox 147 and later run the
+dart2wasm app on the skwasm renderer, and every other browser gets the dart2js
+and CanvasKit app from the same build. `dartvel.web.wasm: false` builds dart2js
+alone; `dartvel.web.wasm: {safari: false}` or `{firefox: false}` leaves that
+browser on dart2js. The wasm app is code-split like the dart2js one, by
+Flutter's own `--enable-wasm-deferred-loading`: each page is a module of its
+own that loads once, when the page is first shown, and Studio's modules are
+kept out of the public files exactly as its dart2js parts are. The dart2js app
+is built with `--no-deprecated-js-interop`, so `dart:html`, `dart:js` and
+`dart:js_util` fail its compile as they fail the wasm one
+(`dartvel.web.deprecatedJsInterop: true` allows them).
 The prerendered HTML, splash and progress bar are unchanged; the page preloads whichever app and renderer the loader will pick.
 
 skwasm draws on a worker thread only on a cross-origin isolated page. A
@@ -1739,14 +1744,17 @@ Windows deletes locked rename-aside binaries on a later CLI invocation.
 `dartvel upgrade --plan` reports project changes without writing them.
 `dartvel upgrade --project` moves the Dartvel packages in `pubspec.yaml` (and
 in modules whose source is a folder of the project) to the CLI's release and
-resolves them; the rest of the plan is still applied by hand. For a pub
+resolves them; the rest of the plan is still applied by hand. It also moves the project off
+Flutter's deprecated `flutter/material` and `flutter/cupertino` libraries onto
+`material_ui` and `cupertino_ui`, with Flutter's own
+`dart fix --apply --code=migrate_design_widgets`. For a pub
 installation, use `dart pub global activate dartvel_cli`. See
 [CLI upgrade](docs/cli-upgrade.md).
 
 ### Versions
 
 From 3.47.0 a Dartvel version is `<Flutter major>.<Flutter minor>.<Dartvel
-release>`: 3.47.x is built on Flutter 3.47, and the last number counts
+release>`: 3.50.x is built on Flutter 3.50 (3.47.x was on Flutter 3.47), and the last number counts
 Dartvel's own releases on it. Every published package and the CLI carry the
 same version. The release before 3.47.0 was 0.13.51, and a caret does not
 cross that line (`^0.13.51` stops below 0.14.0), so an existing project moves

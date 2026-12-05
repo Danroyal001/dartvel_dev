@@ -21,7 +21,7 @@ import 'dart:ui' show AccessibilityFeatures;
 import 'package:dartvel_core/dartvel.dart'
     show DVAccessibilityVoiceConfig, DVTextSize, DVVoiceLanguage, dvAccessibilityStorageKey;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../dartvel_flutter.dart' show DV, DVAccessibility, DVBox, DVChoice, DVChoiceStyle, DVSwitch, DVText;
 import '../platform/storage/preference_store.dart';

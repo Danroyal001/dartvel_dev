@@ -12,7 +12,7 @@
 // screen-reader name are the label, and the explanation is its hint. With no
 // onChanged it is shown as given and cannot be changed (a setting the device
 // already decides).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../dartvel_flutter.dart' show DVBox, DVModifier, DVText;
 import 'modifier_chain.dart';

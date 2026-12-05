@@ -1,3 +1,7 @@
+## Unreleased
+
+- The retired router builder writes `package:material_ui/material_ui.dart`, not the `package:flutter/material.dart` Flutter 3.50 deprecates.
+
 ## 3.47.28 — 2026-12-05
 
 - Released with Dartvel 3.47.28: SSR-first fields keep typing while the app starts, link previews on every link (with a safe server-side unfurl), social link-preview cards for every route, depth and motion on the modifier chain, and equal-height grid rows. See the root CHANGELOG.md.

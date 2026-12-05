@@ -5,13 +5,12 @@ import 'dart:convert' show base64Decode, jsonDecode, jsonEncode, utf8;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:dartvel_core/dartvel.dart';
 // The offline queue, which signing out empties. The framework's own, and
 // not re-exported to applications.
 import 'package:dartvel_core/framework.dart' show DVOfflineSync, dvPurgeRenderedPages;
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
     show
         OrdinalSortKey,
@@ -19,7 +18,8 @@ import 'package:flutter/rendering.dart'
         SelectedContent,
         SelectParagraphSelectionEvent,
         SelectionRegistrar,
-        SelectWordSelectionEvent;
+        SelectWordSelectionEvent,
+        SliverLayoutDimensions;
 import 'package:flutter/services.dart'
     show Clipboard,
         ServicesBinding,
@@ -33,11 +33,13 @@ import 'package:flutter/services.dart'
         TextInput;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:meta/meta.dart';
 
 import 'src/accessibility/browser_clicks.dart';
 import 'src/seo/seo_card_view.dart' show DVSeoCardPage;
 import 'src/accessibility/keyboard_scroll.dart';
+import 'src/accessibility/reduced_motion.dart';
 import 'src/accessibility/lazy_traversal.dart';
 import 'src/accessibility/page_escape.dart';
 import 'src/accessibility/accessibility_controls.dart';
@@ -46,7 +48,6 @@ import 'src/accessibility/selection_mirror.dart';
 import 'src/accessibility/switch_control.dart';
 import 'src/accessibility/tooltips.dart';
 import 'src/analytics/consent_ui.dart' show DVConsentBanner;
-import 'src/gestures/gestures.dart';
 import 'src/auth/ask_for_code.dart';
 import 'src/auth/auth_frame.dart';
 import 'src/auth/qr_code.dart' show DVQrImage;
@@ -60,16 +61,17 @@ import 'src/display_platform.dart'
     if (dart.library.js_interop) 'src/display_platform_web.dart'
     as display_platform;
 import 'src/find/find_in_page.dart';
-import 'src/lists/lazy_lists.dart';
-import 'src/lists/lazy_list_view.dart';
-import 'src/lists/near_screen.dart';
 import 'src/find/find_platform_stub.dart'
     if (dart.library.js_interop) 'src/find/find_platform_web.dart'
     as find_platform;
+import 'src/gestures/gestures.dart';
 import 'src/kiosk/device_kiosk.dart';
 import 'src/kiosk/kiosk.dart' show DVKioskEnforced;
 import 'src/kiosk/kiosk_keys.dart';
 import 'src/kiosk/session_clear.dart';
+import 'src/lists/lazy_list_view.dart';
+import 'src/lists/lazy_lists.dart';
+import 'src/lists/near_screen.dart';
 import 'src/media/camera_view.dart';
 import 'src/media/image_view.dart';
 import 'src/media/media_box.dart';
@@ -118,11 +120,11 @@ import 'src/studio/page_document.dart';
 import 'src/studio/studio_app_shortcuts.dart' show DVStudioAppShortcuts;
 import 'src/studio/studio_host.dart' show DVPagePreviewScope;
 import 'src/widgets/browser_menu.dart';
-import 'src/widgets/password_reveal.dart';
-import 'src/widgets/page_scroll.dart' show DVPageScrollFrame;
 import 'src/widgets/page_safe_box.dart' show DVPageSafeBox, dvMeasurePageOuterBox;
+import 'src/widgets/page_scroll.dart' show DVPageScrollFrame;
 import 'src/widgets/page_viewport.dart' show DVPageViewport, DVLayoutSlots;
 import 'src/timers/timers.dart' show DVTimers;
+import 'src/widgets/password_reveal.dart';
 import 'src/windowing/window.dart';
 
 export 'package:dartvel_core/dartvel.dart'
@@ -841,11 +843,12 @@ export 'src/admin/queue_admin.dart';
 export 'src/admin/route_admin.dart';
 export 'src/admin/route_info.dart';
 export 'src/admin/telemetry_admin.dart';
+export 'src/ai/web_mcp.dart' show DVWebMcp, DVWebMcpTool;
 export 'src/analytics/app_tracking_transparency.dart';
 export 'src/analytics/consent_ui.dart';
 export 'src/seo/capture_hold.dart' show DVCaptureHold;
 export 'src/seo/seo_card_view.dart' show DVSeoCardBuilder, DVSeoCardContent, DVSeoCardView, DVHeadlineFit, dvFitHeadline;
-export 'src/auth/ask_for_code.dart';
+export 'src/auth/ask_for_code.dart' hide dvOneTimeCodeHints;
 export 'src/auth/auth_frame.dart';
 export 'src/auth/qr_code.dart';
 export 'src/auth/session_client.dart';
@@ -862,7 +865,9 @@ export 'src/docs/docs_app.dart';
 export 'src/docs/docs_blocks.dart';
 export 'src/docs/docs_source.dart';
 export 'src/docs/docs_style.dart';
+export 'src/driver/agent_driver.dart';
 export 'src/flags/flag_signal.dart';
+export 'src/gestures/gestures.dart' show DVGesture, dvSwipeVelocity;
 export 'src/kiosk/device_kiosk.dart';
 export 'src/kiosk/kiosk.dart';
 export 'src/motion/motion.dart' show DVMotion, DVMotionSpec, dvDepthShadows;
@@ -870,8 +875,6 @@ export 'src/kiosk/kiosk_host.dart';
 export 'src/kiosk/kiosk_keys.dart';
 export 'src/kiosk/session_clear.dart';
 export 'src/lifecycle/app_lifecycle_bridge.dart';
-export 'src/driver/agent_driver.dart';
-export 'src/gestures/gestures.dart' show DVGesture, dvSwipeVelocity;
 export 'src/logging/logging.dart';
 export 'src/media/camera_view.dart' hide DVCameraView;
 // The renderer behind DVBox.image is not a second image widget, so it is
@@ -922,7 +925,6 @@ export 'src/platform/webcrypto_key_store_io.dart'
     if (dart.library.js_interop) 'src/platform/webcrypto_key_store_web.dart';
 export 'src/platform/windows/windows_bindings.dart';
 export 'src/progress/top_progress.dart' show DVTopProgress, DVTopProgressBar;
-export 'src/ai/web_mcp.dart' show DVWebMcp, DVWebMcpTool;
 export 'src/purchases/purchases_runtime.dart'
     show DVPurchasesWatch, dvPurchaseChannel, dvInstallPurchaseRuntime;
 export 'src/push/device_push.dart';
@@ -933,7 +935,6 @@ export 'src/timers/timer_delivery.dart';
 export 'src/timers/timers.dart';
 export 'src/routing/account_pages.dart';
 export 'src/routing/client_hosts.dart';
-export 'src/routing/sitemap_page.dart' show DVSitemapPage, dvSitemapDate;
 export 'src/routing/config_routes.dart';
 export 'src/routing/host_routers.dart';
 export 'src/routing/mount.dart';
@@ -947,11 +948,13 @@ export 'src/routing/page_policy.dart';
 export 'src/routing/route_prefetch.dart';
 export 'src/routing/link_summary_preview.dart' show DVLinkSummaries, DVLinkSummaryPreview;
 export 'src/routing/router.dart';
+export 'src/routing/sitemap_page.dart' show DVSitemapPage, dvSitemapDate;
 export 'src/routing/url_strategy.dart';
 export 'src/run/application.dart' show DVAppParts, dvRunApplication, dvResetApplicationEntryForTest, dvLaunchArguments, dvSetLaunchArguments;
 export 'src/scene3d/model_viewer.dart';
 export 'src/scene3d/scene_nodes.dart';
 export 'src/scene3d/scene_viewport.dart';
+export 'src/seo/capture_hold.dart' show DVCaptureHold;
 export 'src/studio/functions/function_editor.dart';
 export 'src/studio/functions/function_section.dart'
     show dvFunctionStudioSections, dvWorkflowStudioSection;
@@ -968,8 +971,8 @@ export 'src/studio/studio_first_run.dart' show DVStudioFirstRunScreen;
 export 'src/studio/studio_host.dart';
 export 'src/studio/studio_mark.dart';
 export 'src/studio/studio_modules.dart';
-export 'src/studio/studio_repository_section.dart';
 export 'src/studio/studio_platforms_section.dart';
+export 'src/studio/studio_repository_section.dart';
 export 'src/studio/studio_routes.dart';
 export 'src/studio/studio_screen.dart';
 export 'src/studio/studio_server.dart';
@@ -985,8 +988,8 @@ export 'src/widgets/context_menu.dart';
 export 'src/widgets/described_paint.dart'
     show DVDescribedPainter, DVDescribedShape, DVGradientPainter, DVShape, DVGradientSpan, DVGradientText, DVRadialGradient;
 export 'src/widgets/home_widgets.dart';
-export 'src/widgets/shortcuts.dart';
 export 'src/widgets/page_scroll.dart' show DVPageScrollFrame;
+export 'src/widgets/shortcuts.dart';
 export 'src/widgets/widget_span.dart' show DVWidgetSpan;
 export 'src/windowing/app_launch.dart';
 export 'src/windowing/browser_window.dart';
@@ -2416,6 +2419,9 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
   final List<T>? _items;
   final Widget Function(BuildContext, T)? _itemBuilder;
 
+  /// For [DVBox.scrollableList]: each row's extent, by row index.
+  final double Function(int index, SliverLayoutDimensions dimensions)? _itemExtentBuilder;
+
   /// The widgets this box was handed, for reading the words on a control
   /// without building it. Not for application code.
   List<Widget> get labelChildren => <Widget>[
@@ -2436,7 +2442,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         _scrollable = false,
         _items = null,
         _itemBuilder = null,
-        _oneFold = DVThreePaneFold.firstAlone;
+        _oneFold = DVThreePaneFold.firstAlone,
+        _itemExtentBuilder = null;
 
   const DVBox.list(
     List<Widget> children, {
@@ -2456,7 +2463,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         _scrollable = false,
         _items = null,
         _itemBuilder = null,
-        _oneFold = DVThreePaneFold.firstAlone;
+        _oneFold = DVThreePaneFold.firstAlone,
+        _itemExtentBuilder = null;
 
   const DVBox.row(
     List<Widget> children, {
@@ -2478,17 +2486,27 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         _scrollable = false,
         _items = null,
         _itemBuilder = null,
-        _oneFold = DVThreePaneFold.firstAlone;
+        _oneFold = DVThreePaneFold.firstAlone,
+        _itemExtentBuilder = null;
 
   /// A vertical list that scrolls when its children do not fit.
   ///
   /// [DVBox.list] is a plain column: a collection whose length is not known
   /// in advance — every record, every route, every failed job — overflows it
   /// and the overflowing entries simply cannot be seen.
+  ///
+  /// [itemExtentBuilder] gives each row's height (along the scroll) by its
+  /// index among [children], so the list can place a row it has not built
+  /// -- a long jump, a scrollbar drag -- without building every row before
+  /// it (Flutter 3.50's `itemExtentBuilder` on separated lists). It is asked
+  /// only about rows, never about the gaps between them, which are
+  /// [spacing] tall, and never about an index past the end. A row is laid
+  /// out at the height it is given whatever it would have measured.
   const DVBox.scrollableList(
     List<Widget> children, {
     DVModifier? modifier,
     double spacing = 8,
+    double Function(int index, SliverLayoutDimensions dimensions)? itemExtentBuilder,
   })  : _child = null,
         _children = children,
         _modifier = modifier,
@@ -2501,7 +2519,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         _scrollable = true,
         _items = null,
         _itemBuilder = null,
-        _oneFold = DVThreePaneFold.firstAlone;
+        _oneFold = DVThreePaneFold.firstAlone,
+        _itemExtentBuilder = itemExtentBuilder;
 
   /// Canonical wrap layout for a static collection of [children].
   const DVBox.wrapLine(
@@ -2522,7 +2541,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         _scrollable = false,
         _items = null,
         _itemBuilder = null,
-        _oneFold = DVThreePaneFold.firstAlone;
+        _oneFold = DVThreePaneFold.firstAlone,
+        _itemExtentBuilder = null;
 
   /// Compatibility alias for [DVBox.wrapLine]; prefer `wrapLine` in new code.
   const DVBox.wrap(
@@ -2543,7 +2563,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         _scrollable = false,
         _items = null,
         _itemBuilder = null,
-        _oneFold = DVThreePaneFold.firstAlone;
+        _oneFold = DVThreePaneFold.firstAlone,
+        _itemExtentBuilder = null;
 
   const DVBox.stack(List<Widget> children, {DVModifier? modifier})
       : _child = null,
@@ -2558,7 +2579,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         _scrollable = false,
         _items = null,
         _itemBuilder = null,
-        _oneFold = DVThreePaneFold.firstAlone;
+        _oneFold = DVThreePaneFold.firstAlone,
+        _itemExtentBuilder = null;
 
   /// Cells in rows of [columns]. Each row is as tall as its tallest cell; a
   /// cell keeps its own height at the top of the row unless [crossAlign] says
@@ -2584,7 +2606,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         _scrollable = false,
         _items = null,
         _itemBuilder = null,
-        _oneFold = DVThreePaneFold.firstAlone;
+        _oneFold = DVThreePaneFold.firstAlone,
+        _itemExtentBuilder = null;
 
   const DVBox.horizontalScrollable(
     List<Widget> children, {
@@ -2602,7 +2625,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         _scrollable = false,
         _items = null,
         _itemBuilder = null,
-        _oneFold = DVThreePaneFold.firstAlone;
+        _oneFold = DVThreePaneFold.firstAlone,
+        _itemExtentBuilder = null;
 
   /// Two panes, one each side of the fold on a foldable.
   ///
@@ -2632,7 +2656,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         _scrollable = false,
         _items = null,
         _itemBuilder = null,
-        _oneFold = DVThreePaneFold.firstAlone;
+        _oneFold = DVThreePaneFold.firstAlone,
+        _itemExtentBuilder = null;
 
   /// Three panes, one per panel of a tri-fold.
   ///
@@ -2667,7 +2692,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         _scrollable = false,
         _items = null,
         _itemBuilder = null,
-        _oneFold = oneFold;
+        _oneFold = oneFold,
+        _itemExtentBuilder = null;
 
   const DVBox.masonry(
     List<Widget> children, {
@@ -2687,7 +2713,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         _scrollable = false,
         _items = null,
         _itemBuilder = null,
-        _oneFold = DVThreePaneFold.firstAlone;
+        _oneFold = DVThreePaneFold.firstAlone,
+        _itemExtentBuilder = null;
 
   /// An image, as a box.
   ///
@@ -2845,7 +2872,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         _scrollable = scrollable,
         _items = items,
         _itemBuilder = itemBuilder,
-        _oneFold = DVThreePaneFold.firstAlone;
+        _oneFold = DVThreePaneFold.firstAlone,
+        _itemExtentBuilder = null;
 
   static DVBox<T> builder<T>(
     Iterable<T> items,
@@ -3779,6 +3807,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
     return DVLazyListView(
       itemCount: children.length,
       itemBuilder: (BuildContext context, int index) => row(index),
+      itemExtentBuilder: _itemExtentBuilder,
+      separatorExtent: _spacing,
       separatorBuilder: _spacing <= 0 ? null : (BuildContext context, int index) => SizedBox(height: _spacing),
     );
   }
@@ -7496,8 +7526,11 @@ class DVScreenInfo {
 
   final Orientation orientation;
 
-  /// True when the reader has asked for less movement, either through the
-  /// platform setting or an explicit [DVAccessibility.useReducedMotion].
+  /// True when the reader has asked for less movement: Remove animations
+  /// (Android, the web's prefers-reduced-motion), Reduce Motion (iOS,
+  /// `MediaQueryData.reduceMotion`), or an explicit
+  /// [DVAccessibility.useReducedMotion]. Every animation Dartvel runs itself
+  /// jumps to its end state when this is true.
   final bool reducedMotion;
 
   final double textScale;
@@ -7590,8 +7623,10 @@ extension DVScreenContextX on BuildContext {
         size: MediaQuery.sizeOf(this),
         safeArea: MediaQuery.paddingOf(this),
         orientation: MediaQuery.orientationOf(this),
-        reducedMotion: MediaQuery.disableAnimationsOf(this) ||
-            const DVAccessibility().reducedMotion,
+        // Either platform setting -- Remove animations (Android, the web's
+        // prefers-reduced-motion) or Reduce Motion (iOS, Flutter 3.50) -- or
+        // the application's own override.
+        reducedMotion: dvReducedMotion(this),
         textScale: MediaQuery.textScalerOf(this).scale(1),
         folds: <DVFold>[
           for (final ui.DisplayFeature feature
@@ -9141,18 +9176,33 @@ class DVAuth {
   /// [verify] to check it without closing: answer with what to tell the
   /// person, and they can try again. For a flow with a page of its own,
   /// [AskForCodePage] asks the same thing without a dialog.
+  ///
+  /// [sentBy] says how the code went out, so the field offers it from the
+  /// right app: a mailed code ([DVNotificationChannel.email], the default)
+  /// from the mail app on Android, a texted one ([DVNotificationChannel.sms])
+  /// from messages; iOS and the web fill both from `one-time-code`.
+  ///
+  /// [barrierBuilder] draws the barrier behind the dialog (Flutter 3.50's
+  /// `RouteBarrierBuilder`): it is handed the default barrier to wrap -- in a
+  /// blur, say -- or to replace. Whatever it draws, a tap outside still
+  /// dismisses and a screen reader still announces "Dismiss": Dartvel keeps
+  /// a clear barrier with those over what the app drew.
   Future<String?> askForCode(
     BuildContext context, {
     int length = 6,
     String title = 'Enter your code',
     String? message,
     DVCodeCheck? verify,
+    DVNotificationChannel sentBy = DVNotificationChannel.email,
+    RouteBarrierBuilder? barrierBuilder,
   }) => dvAskForCode(
     context,
     length: length,
     title: title,
     message: message,
     verify: verify,
+    sentBy: sentBy,
+    barrierBuilder: barrierBuilder,
   );
 
   /// The same question as a whole page.
@@ -9161,11 +9211,13 @@ class DVAuth {
     int length = 6,
     String title = 'Enter your code',
     String? message,
+    DVNotificationChannel sentBy = DVNotificationChannel.email,
     required Future<String?> Function(String code) onCode,
   }) => DVAskForCodePage(
     length: length,
     title: title,
     message: message,
+    sentBy: sentBy,
     onCode: onCode,
   );
 
@@ -10910,7 +10962,7 @@ class _ProfilePageState extends State<_ProfilePage> {
           controller: _code,
           decoration: const InputDecoration(labelText: 'Code from the e-mail'),
           keyboardType: TextInputType.number,
-          autofillHints: const <String>[AutofillHints.oneTimeCode],
+          autofillHints: dvOneTimeCodeHints(DVNotificationChannel.email),
           textInputAction: .done,
           onSubmitted: (_) => unawaited(_run(() async {
                 await widget.auth.confirmEmailChange(_code.text.trim());
@@ -12983,7 +13035,7 @@ CustomTransitionPage<T> dvTransitionPage<T>({
   required PageTransitionSpec spec,
 }) {
   if (spec.type == DvTransition.none) {
-    return CustomTransitionPage<T>(
+    return _DVTransitionPage<T>(
       key: key,
       child: child,
       transitionsBuilder: (c, a, sA, ch) => ch,
@@ -13034,13 +13086,96 @@ CustomTransitionPage<T> dvTransitionPage<T>({
     }
   }
 
-  return CustomTransitionPage<T>(
+  return _DVTransitionPage<T>(
     key: key,
     child: child,
     transitionsBuilder: builder,
     transitionDuration: spec.duration,
     reverseTransitionDuration: spec.duration,
   );
+}
+
+/// A [CustomTransitionPage] whose route takes no time at all when the reader
+/// has asked for less movement (Remove animations, iOS Reduce Motion or the
+/// application's override): the page is there on the next frame, in its
+/// final place, and leaves the same way.
+///
+/// go_router's own route reads the duration from the page, fixed when the
+/// page was built, with no context to ask; this route asks the navigator's
+/// context as it is pushed and popped.
+class _DVTransitionPage<T> extends CustomTransitionPage<T> {
+  const _DVTransitionPage({
+    super.key,
+    required super.child,
+    required super.transitionsBuilder,
+    super.transitionDuration,
+    super.reverseTransitionDuration,
+  });
+
+  @override
+  PageRoute<T> createRoute(BuildContext context) => _DVTransitionRoute<T>(this);
+}
+
+class _DVTransitionRoute<T> extends PageRoute<T> {
+  _DVTransitionRoute(_DVTransitionPage<T> page) : super(settings: page);
+
+  _DVTransitionPage<T> get _page => settings as _DVTransitionPage<T>;
+
+  bool get _still {
+    final BuildContext? context = navigator?.context;
+    return context != null && dvReducedMotion(context, listen: false);
+  }
+
+  @override
+  Color? get barrierColor => _page.barrierColor;
+
+  @override
+  String? get barrierLabel => _page.barrierLabel;
+
+  @override
+  bool get barrierDismissible => _page.barrierDismissible;
+
+  @override
+  Duration get transitionDuration =>
+      _still ? Duration.zero : _page.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      _still ? Duration.zero : _page.reverseTransitionDuration;
+
+  @override
+  bool get maintainState => _page.maintainState;
+
+  @override
+  bool get fullscreenDialog => _page.fullscreenDialog;
+
+  @override
+  bool get opaque => _page.opaque;
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) =>
+      Semantics(
+        scopesRoute: true,
+        explicitChildNodes: true,
+        child: _page.child,
+      );
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) =>
+      // Drawn at its end state too, in case the setting came on while the
+      // route was already moving.
+      dvReducedMotion(context)
+          ? child
+          : _page.transitionsBuilder(context, animation, secondaryAnimation, child);
 }
 
 class DvDefaultLoading extends StatelessWidget {
@@ -13583,13 +13718,13 @@ class DVAccessibility {
   /// every app that did not explicitly wire it up. The platform is the source
   /// of truth; an application may override it, and can now take that override
   /// back off again.
-  static bool? _reducedMotionOverride;
-
+  ///
+  /// The platform answers through either of its settings: Remove animations
+  /// (Android, and the web's prefers-reduced-motion) or Reduce Motion (iOS,
+  /// which Flutter 3.50 reports separately and its own animations ignore).
   const DVAccessibility();
 
-  bool get reducedMotion =>
-      _reducedMotionOverride ??
-      ui.PlatformDispatcher.instance.accessibilityFeatures.disableAnimations;
+  bool get reducedMotion => dvPlatformReducedMotion();
 
   /// Switch control, on or off, for the whole application. See
   /// [DVSwitchControl] and [DVAccessibilityToggle].
@@ -13605,12 +13740,12 @@ class DVAccessibility {
   DVSpeech get speech => DVSpeech.instance;
 
   void useReducedMotion(bool value) {
-    _reducedMotionOverride = value;
+    dvReducedMotionOverride = value;
   }
 
   /// Drops the override and goes back to following the platform.
   void clearReducedMotion() {
-    _reducedMotionOverride = null;
+    dvReducedMotionOverride = null;
   }
 
   DVContrastCheck contrast({

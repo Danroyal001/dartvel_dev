@@ -85,7 +85,7 @@ void main() {
 
   test('an app that places the button itself has no floating one, and its own root is framed', () async {
     final Directory root = _project(appRoot: '''
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'dartvel_client/dartvel_client.dart';
 
 @DVAppRoot()

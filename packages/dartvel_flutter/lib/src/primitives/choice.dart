@@ -12,7 +12,7 @@
 // ([DVChoiceStyle.menu]) for a longer list. Either way each option has its
 // name, the selected one is marked for the eye and for a screen reader, and
 // the keyboard reaches and picks every option.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../dartvel_flutter.dart' show DVBox, DVModifier, DVText;
 import 'modifier_chain.dart';

@@ -10,7 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 /// A project whose `dartvel.web.wasm` is [wasm], or that has none.
-Directory _project(String? wasm) {
+Directory _project(String? wasm, {String extraWeb = ''}) {
   final Directory temp = Directory.systemTemp.createTempSync('dv_web_renderer_');
   File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync('''
 name: renderer_app
@@ -21,7 +21,7 @@ dependencies:
     sdk: flutter
 dartvel:
   org: com.example
-${wasm == null ? '' : '  web:\n    wasm: $wasm\n'}''');
+${wasm == null && extraWeb.isEmpty ? '' : '  web:\n${wasm == null ? '' : '    wasm: $wasm\n'}$extraWeb'}''');
   Directory(p.join(temp.path, 'lib')).createSync(recursive: true);
   File(p.join(temp.path, 'lib', 'main.dart')).writeAsStringSync('void main() {}');
   Directory(p.join(temp.path, 'web')).createSync();
@@ -86,20 +86,18 @@ void main() {
     expect(build, isNot(contains('--wasm')));
   });
 
-  // Flutter's --wasm compiles the app twice over: dart2js, and one dart2wasm
-  // module the build then throws away for its own deferred-loading compile.
-  // Flutter's module is asked for unoptimised, which skips binaryen, and
-  // dart2js is pinned to the level it had anyway, so dart2js is unchanged and
-  // the deferred compile gets the optimisation Flutter's module used to have.
-  test('a WebAssembly release build asks for an unoptimised throwaway module '
-      'and leaves dart2js as it was', () async {
+  // Flutter 3.50 splits the wasm app itself (--enable-wasm-deferred-loading),
+  // so its module is the one shipped: it keeps Flutter's release
+  // optimisation, and dart2js keeps its own level.
+  test('a WebAssembly release build keeps Flutter\'s optimisation levels',
+      () async {
     final Directory root = _project(null);
     addTearDown(() => root.deleteSync(recursive: true));
     final List<List<String>> started = await _build(root);
     final List<String> build = started.singleWhere(
         (List<String> args) => args.take(2).join(' ') == 'build web');
-    expect(build, contains('--optimization-level=0'));
-    expect(build, contains('--dart2js-optimization=O4'));
+    expect(build, contains('--enable-wasm-deferred-loading'));
+    expect(build.where((String a) => a.contains('optimization')), isEmpty);
   });
 
   test('a JavaScript-only build skips the WebAssembly dry run and keeps its '
@@ -111,6 +109,36 @@ void main() {
         (List<String> args) => args.take(2).join(' ') == 'build web');
     expect(build, contains('--no-wasm-dry-run'));
     expect(build.where((String a) => a.contains('optimization')), isEmpty);
+  });
+
+  test('dart2js refuses the deprecated JS interop libraries by default',
+      () async {
+    final Directory root = _project(null);
+    addTearDown(() => root.deleteSync(recursive: true));
+    final List<String> build = (await _build(root)).singleWhere(
+        (List<String> args) => args.take(2).join(' ') == 'build web');
+    expect(build, contains('--no-deprecated-js-interop'));
+  });
+
+  test('dartvel.web.deprecatedJsInterop: true leaves them allowed', () async {
+    final Directory root =
+        _project(null, extraWeb: '    deprecatedJsInterop: true\n');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final List<String> build = (await _build(root)).singleWhere(
+        (List<String> args) => args.take(2).join(' ') == 'build web');
+    expect(build.where((String a) => a.contains('deprecated-js-interop')),
+        isEmpty);
+  });
+
+  test('a deprecatedJsInterop it cannot read is refused before generation',
+      () async {
+    final Directory root =
+        _project(null, extraWeb: '    deprecatedJsInterop: "yes"\n');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final List<List<String>> started = await _build(root);
+    expect(started, isEmpty);
+    expect(_exit, 1);
+    expect(_ran.where((String run) => run.contains('routes')), isEmpty);
   });
 
   test('a value it cannot read is refused before anything is generated', () async {
