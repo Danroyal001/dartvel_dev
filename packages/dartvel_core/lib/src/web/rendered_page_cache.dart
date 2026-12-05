@@ -129,18 +129,77 @@ bool _varies(String header) {
   return tenants.source == DVTenantSource.header && header == tenants.headerName;
 }
 
+/// Query parameters an ad network, a mail tool or an analytics library adds
+/// to a link, for the page's client code to read: never for its server
+/// render. A click id (`fbclid`, `gclid`, ...) is unique per click, so a kept
+/// page keyed on it was never served twice, and every ad visitor waited for
+/// a render of a document that came out byte for byte the same
+/// (sigmadev.digital, 5 Dec 2026: 9-11 s per Facebook ad click). `utm_*` is
+/// matched by prefix; names compare without case.
+const Set<String> dvTrackingQueryParameters = <String>{
+  // Google Ads, Display & Video, Analytics' cross-domain linker.
+  'gclid', 'gclsrc', 'gbraid', 'wbraid', 'dclid', '_ga', '_gl',
+  // Meta (Facebook, Instagram, WhatsApp ads), Microsoft, TikTok, X, LinkedIn.
+  'fbclid', 'igshid', 'msclkid', 'ttclid', 'twclid', 'li_fat_id',
+  // Yandex, Pinterest, Reddit, Snapchat, Impact, Adobe.
+  'yclid', 'epik', 'rdt_cid', 'sccid', 'irclid', 's_kwcid',
+  // Mailchimp, HubSpot, Marketo, Vero.
+  'mc_cid', 'mc_eid', '_hsenc', '_hsmi', 'mkt_tok', 'vero_id',
+};
+
+/// Whether [name] is one of [dvTrackingQueryParameters] or a `utm_` one.
+bool dvIsTrackingQueryParameter(String name) {
+  final String lower = name.toLowerCase();
+  return lower.startsWith('utm_') || dvTrackingQueryParameters.contains(lower);
+}
+
+/// [query] without its tracking parameters: what a server render may read.
+Map<String, String> dvWithoutTrackingQuery(Map<String, String> query) =>
+    query.keys.any(dvIsTrackingQueryParameter)
+        ? <String, String>{
+            for (final MapEntry<String, String> e in query.entries)
+              if (!dvIsTrackingQueryParameter(e.key)) e.key: e.value,
+          }
+        : query;
+
+/// The language an Accept-Language header asks for first, as its primary
+/// subtag (`en-NG,en;q=0.9` is `en`), or empty for none or `*`. Every phone
+/// sends a string of its own, and keyed on the whole string each one was an
+/// entry -- a render -- of its own.
+String _language(String header) {
+  for (final String part in header.split(',')) {
+    final String tag = part.split(';').first.trim();
+    if (tag.isEmpty || tag == '*') continue;
+    return tag.split(RegExp('[-_]')).first.toLowerCase();
+  }
+  return '';
+}
+
 /// The URL and every header in [dvRenderedPageVaryingHeaders]. Conditional
 /// validators don't change the document and must not create a separate entry.
-String dvRenderedPageKey(String site, Uri uri, Map<String, String> headers) {
+///
+/// The query counts without its tracking parameters and in name order. With
+/// [pageReadsQuery] false -- a page whose server render reads no query, which
+/// is every page [dvMayCacheRenderedPage] lets the cache keep, since no data
+/// resolver runs for it -- the query does not count at all: a made-up
+/// parameter is the same document, not a render per request on demand.
+/// Accept-Language counts as the language it asks for first.
+String dvRenderedPageKey(String site, Uri uri, Map<String, String> headers, {bool pageReadsQuery = true}) {
   final variants = <String, String>{
     for (final e in headers.entries)
       if (_varies(e.key.toLowerCase()))
-        e.key.toLowerCase(): e.value,
+        e.key.toLowerCase(): e.key.toLowerCase() == 'accept-language' ? _language(e.value) : e.value,
   };
   final keys = variants.keys.toList()..sort();
+  final List<MapEntry<String, List<String>>> query = !pageReadsQuery
+      ? const <MapEntry<String, List<String>>>[]
+      : (uri.queryParametersAll.entries.where((e) => !dvIsTrackingQueryParameter(e.key)).toList()
+          ..sort((a, b) => a.key.compareTo(b.key)));
+  final Uri bare = Uri(scheme: uri.scheme, userInfo: uri.userInfo, host: uri.host, port: uri.hasPort ? uri.port : null, path: uri.path);
   return jsonEncode([
     site,
-    uri.toString(),
+    bare.toString(),
+    [for (final e in query) [e.key, e.value]],
     for (final k in keys) [k, variants[k]],
   ]);
 }

@@ -15,6 +15,7 @@ import '../tenancy/tenants.dart';
 import 'asset_http_policy.dart';
 import 'model_page_access.dart';
 import 'page_text.dart';
+import 'rendered_page_cache.dart' show dvIsTrackingQueryParameter, dvWithoutTrackingQuery;
 import 'route_page.dart' show DVRoutePage, dvRenderRoutePage;
 import 'seo_head.dart';
 import 'ssr_first.dart' show dvIsSsrFirst;
@@ -488,11 +489,15 @@ Map<String, String>? dvRouteParams(String pattern, String path) {
   return params;
 }
 
-/// The first of [patterns] that [path] matches, with its parameters.
+/// The first of [patterns] that [path] matches, with its parameters, and
+/// [query] without its tracking parameters ([dvIsTrackingQueryParameter]):
+/// an ad's click id and utm_* tags are for the page's client code, and a
+/// resolver handed them -- and the data cache keyed on them -- kept a page
+/// per click.
 DVPageRequest? dvMatchRoute(String path, Iterable<String> patterns, {Map<String, String> headers = const <String, String>{}, Map<String, String> query = const <String, String>{}}) {
   for (final String pattern in patterns) {
     final Map<String, String>? params = dvRouteParams(pattern, path);
-    if (params != null) return DVPageRequest(path: path, pattern: pattern, params: params, headers: headers, query: query);
+    if (params != null) return DVPageRequest(path: path, pattern: pattern, params: params, headers: headers, query: dvWithoutTrackingQuery(query));
   }
   return null;
 }

@@ -163,4 +163,64 @@ void main() {
     const DVTenants().configure(resolver: (Uri uri, Map<String, String> headers) => headers['x-anything']);
     expect(key(<String, String>{'x-anything': 'one'}), isNot(key(<String, String>{'x-anything': 'two'})));
   });
+
+  // Every click on an ad carries a click id of its own (fbclid, gclid, ...),
+  // so keyed on the whole URL each ad visitor missed the kept page and
+  // waited for a render of a page that came out byte for byte the same
+  // (sigmadev.digital, 5 Dec 2026: 9-11 s in the Facebook in-app browser).
+  test('tracking parameters never partition entries', () {
+    String key(String uri) => dvRenderedPageKey('site', Uri.parse(uri), const <String, String>{});
+    final String plain = key('http://a/pricing');
+    for (final String tracked in <String>[
+      'http://a/pricing?fbclid=IwAR0abc',
+      'http://a/pricing?gclid=one&gbraid=two&wbraid=three',
+      'http://a/pricing?msclkid=1&ttclid=2&twclid=3&li_fat_id=4&igshid=5',
+      'http://a/pricing?mc_cid=1&mc_eid=2&_ga=3&_gl=4&dclid=5&yclid=6',
+      'http://a/pricing?utm_source=facebook&utm_medium=paid&utm_campaign=dec&UTM_Content=x',
+    ]) {
+      expect(key(tracked), plain, reason: tracked);
+    }
+    expect(key('http://a/search?q=one&fbclid=x'), key('http://a/search?q=one'));
+    expect(key('http://a/search?q=one&fbclid=x'), isNot(key('http://a/search?q=two&fbclid=x')));
+  });
+
+  test('the order of query parameters does not partition entries', () {
+    String key(String uri) => dvRenderedPageKey('site', Uri.parse(uri), const <String, String>{});
+    expect(key('http://a/search?q=one&page=2'), key('http://a/search?page=2&q=one'));
+  });
+
+  // A page whose server render reads no query (every page the cache may
+  // keep: no data resolver runs for it) is one document whatever the query
+  // says, so a made-up parameter cannot be used to force a render per request.
+  test('a page that reads no query is kept once for every query', () {
+    String key(String uri) =>
+        dvRenderedPageKey('site', Uri.parse(uri), const <String, String>{}, pageReadsQuery: false);
+    expect(key('http://a/pricing?x=1'), key('http://a/pricing'));
+    expect(key('http://a/pricing?x=2&y=3'), key('http://a/pricing'));
+    expect(key('http://a/pricing?x=1'), isNot(key('http://a/about?x=1')));
+  });
+
+  // Every phone sends its own Accept-Language string ('en-NG,en;q=0.9',
+  // 'en-GB,en-US;q=0.9,en;q=0.8', ...), and each string was an entry of its
+  // own: a render per visitor again. The language a page can be served in
+  // is what partitions.
+  test('Accept-Language partitions by the language asked for, not by the whole header', () {
+    String key(String language) =>
+        dvRenderedPageKey('site', Uri.parse('http://a/pricing'), <String, String>{'accept-language': language});
+    expect(key('en-NG,en;q=0.9'), key('en-US'));
+    expect(key('en-GB,en-US;q=0.9,en;q=0.8'), key('EN'));
+    expect(key('fr-FR,fr;q=0.9,en;q=0.8'), isNot(key('en-US')));
+    expect(key('*'), key(''));
+  });
+
+  test('tracking parameters are named in one place, utm_ by prefix', () {
+    for (final String name in <String>['fbclid', 'gclid', 'gbraid', 'wbraid', 'msclkid', 'ttclid', 'twclid',
+        'li_fat_id', 'igshid', 'mc_cid', 'mc_eid', '_ga', 'utm_source', 'utm_whatever', 'FBCLID']) {
+      expect(dvIsTrackingQueryParameter(name), isTrue, reason: name);
+    }
+    for (final String name in <String>['q', 'page', 'ref', 'id', 'utm', 'source', 'locale']) {
+      expect(dvIsTrackingQueryParameter(name), isFalse, reason: name);
+    }
+    expect(dvWithoutTrackingQuery(<String, String>{'q': 'a', 'fbclid': 'b', 'utm_source': 'c'}), <String, String>{'q': 'a'});
+  });
 }

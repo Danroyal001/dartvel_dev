@@ -107,6 +107,12 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
                 'routes and runtime data bypass this cache. Studio saves and '
                 'publishes and successful OTA updates purge it. Set cache: '
                 'false on a DVRoute in route config to opt out.'),
+            DocsText('The address bar\'s query does not split this cache: an ad '
+                'click\'s fbclid or gclid, utm_ tags or any other parameter get '
+                'the kept page at once, and the page\'s own code still reads '
+                'them, so analytics keeps its attribution. Visitors\' '
+                'Accept-Language counts only as the language they ask for '
+                'first.'),
             DocsText('Safe pages send an ETag and require revalidation. Browsers '
                 'and CDNs can reuse the same document with a 304 response, '
                 'while a content change reaches the next request. The cache '
