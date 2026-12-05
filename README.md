@@ -204,6 +204,44 @@ dartvel:
       config: { storeUrl: https://shop.example.com }
 ```
 
+### First-party interaction analytics
+
+`dartvel.analytics.interactions` counts visits, page views, link and button
+clicks and the referrer of each visit on your own server, only after the
+visitor accepts measurement in the consent banner (Do Not Track and Global
+Privacy Control count as no). Nothing is stored before consent, not even a
+session entry, and withdrawing consent stops it at once.
+
+```yaml
+dartvel:
+  analytics:
+    consent:
+      version: "2026-12-04"
+      categories:
+        essential: { required: true }
+        analytics: { default: denied }
+    interactions:
+      retentionDays: 395   # daily counts; a raw sample is kept 30 days at most
+      # category: analytics, clicks: true, pageViews: true,
+      # respectDoNotTrack: true, googleAnalytics: true, exclude: [/admin]
+```
+
+```dart
+// A press counted as an event, not a plain click (also sent to GA4 by name).
+DVText('Book on WhatsApp').onTap(openWhatsApp).track('book_whatsapp');
+DVNavLink.external(whatsappLink, track: 'book_whatsapp', child: ...);
+// Left out of the counts; a page that counts nothing.
+DVText('Delete account').onTap(confirm).untracked();
+@DVPage(analytics: DVPageAnalytics.off)
+```
+
+Studio's Analytics screen (`/__studio/analytics`) shows the totals, named
+events per 100 visits, top pages, top clicks, referrers and each day, and
+`/__studio/api/analytics/export` downloads the counts as JSON.
+`DVInteractionSettings.privacyNotice()` gives the paragraphs for your privacy
+page. With the Google Analytics module mounted, clicks are also sent as
+`click`, `outbound_click` and each named event.
+
 ---
 
 ## 🛠️ CLI Commands

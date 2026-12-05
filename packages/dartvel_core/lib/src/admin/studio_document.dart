@@ -132,6 +132,13 @@ const List<DVStudioScreenSpec> dvStudioScreens = <DVStudioScreenSpec>[
         'one runs.',
   ),
   DVStudioScreenSpec(
+    id: 'analytics',
+    label: 'Analytics',
+    summary:
+        'Which pages people read, where they came from, and which links '
+        'and buttons they press, counted with their consent.',
+  ),
+  DVStudioScreenSpec(
     id: 'modules',
     label: 'Modules',
     summary: 'The modules this application mounts, and what each one adds.',
@@ -308,7 +315,12 @@ class DVStudioProjectData {
     this.queues = const <String>[],
     this.modules = const <String>[],
     this.platforms = const <String, Object?>{},
+    this.analytics,
   });
+
+  /// The interaction counts for the Analytics screen (see
+  /// `DVInteractionStore.report`), or null where the server has none to show.
+  final Map<String, Object?>? analytics;
 
   /// The routes a build compiled, as the graph writes them.
   ///
@@ -621,6 +633,106 @@ DVStudioDocument _screenDocument(
             ),
         ],
       );
+    case 'analytics':
+      final Map<String, Object?>? report = data.analytics;
+      if (report == null) {
+        html.writeln('<p>${_escape.convert(_noAnalytics)}</p>');
+        text.add(_noAnalytics);
+        break;
+      }
+      List<Map<String, Object?>> list(String key) => <Map<String, Object?>>[
+        for (final Object? e in (report[key] as List?) ?? const <Object?>[])
+          if (e is Map) e.cast<String, Object?>(),
+      ];
+      String count(Object? value) => '${value ?? 0}';
+      final Map<Object?, Object?> totals =
+          (report['totals'] as Map?) ?? const <Object?, Object?>{};
+      final String period = 'Last ${report['days'] ?? 30} days '
+          '(${report['from']} to ${report['to']})';
+      html.writeln('<p>${_escape.convert(period)}. '
+          '<a href="$mount/api/analytics/export">Download the counts as '
+          'JSON</a>.</p>');
+      text.add(period);
+      table('Totals', <DVStudioColumn>[
+        const DVStudioColumn('Measure'),
+        const DVStudioColumn('Count'),
+      ], <DVStudioRow>[
+        for (final (String label, String key) in const <(String, String)>[
+          ('Visits', 'visits'),
+          ('Page views', 'pageViews'),
+          ('Clicks', 'clicks'),
+          ('Named events', 'events'),
+        ])
+          DVStudioRow(
+              label: label, href: '', head: true, detail: count(totals[key])),
+      ]);
+      table('Named events', <DVStudioColumn>[
+        const DVStudioColumn('Event'),
+        const DVStudioColumn('Count'),
+        const DVStudioColumn('Per 100 visits'),
+      ], <DVStudioRow>[
+        for (final Map<String, Object?> e in list('events'))
+          DVStudioRow(
+            label: '${e['name']}',
+            href: '',
+            head: true,
+            detail: count(e['count']),
+            extra: _perHundred(e['count'], totals['visits']),
+          ),
+      ]);
+      table('Top pages', <DVStudioColumn>[
+        const DVStudioColumn('Page'),
+        const DVStudioColumn('Views'),
+      ], <DVStudioRow>[
+        for (final Map<String, Object?> e in list('topPages'))
+          DVStudioRow(
+              label: '${e['route']}', href: '', head: true, detail: count(e['count'])),
+      ]);
+      table('Top clicks', <DVStudioColumn>[
+        const DVStudioColumn('Link or button'),
+        const DVStudioColumn('On page, goes to'),
+        const DVStudioColumn('Count'),
+      ], <DVStudioRow>[
+        for (final Map<String, Object?> e in list('topClicks'))
+          DVStudioRow(
+            label: e['event'] == null ? '${e['name']}' : '${e['name']} (${e['event']})',
+            href: '',
+            head: true,
+            detail: '${e['route']}'
+                '${e['destination'] == null ? '' : ' to ${e['destination']}'}',
+            extra: count(e['count']),
+          ),
+      ]);
+      table('Where visitors came from', <DVStudioColumn>[
+        const DVStudioColumn('Referrer'),
+        const DVStudioColumn('Campaign'),
+        const DVStudioColumn('Visits'),
+      ], <DVStudioRow>[
+        for (final Map<String, Object?> e in list('referrers'))
+          DVStudioRow(
+            label: '${e['referrer']}',
+            href: '',
+            head: true,
+            detail: <Object?>[e['source'], e['medium'], e['campaign']]
+                .whereType<String>()
+                .join(' / '),
+            extra: count(e['count']),
+          ),
+      ]);
+      table('By day', <DVStudioColumn>[
+        const DVStudioColumn('Day'),
+        const DVStudioColumn('Visits / page views'),
+        const DVStudioColumn('Clicks / named events'),
+      ], <DVStudioRow>[
+        for (final Map<String, Object?> d in list('byDay').reversed)
+          DVStudioRow(
+            label: '${d['day']}',
+            href: '',
+            head: true,
+            detail: '${count(d['visits'])} / ${count(d['pageViews'])}',
+            extra: '${count(d['clicks'])} / ${count(d['events'])}',
+          ),
+      ]);
     case 'platforms':
       table(
         'Platforms',
@@ -899,6 +1011,20 @@ String _rail(DVStudioTarget target, String mount) {
 const String _decidedAtRuntime =
     'What is in this screen is the running application\'s own, decided at '
     'runtime. This document carries what the build wrote.';
+
+/// What the Analytics screen says where there is nothing to count from.
+const String _noAnalytics =
+    'Nothing has been counted yet. Turn on dartvel.analytics.interactions '
+    'in pubspec.yaml; visits are counted once a visitor accepts measurement '
+    'in the consent banner.';
+
+/// [count] per hundred [visits], to one decimal place, or empty.
+String _perHundred(Object? count, Object? visits) {
+  final num? c = count is num ? count : num.tryParse('$count');
+  final num? v = visits is num ? visits : num.tryParse('$visits');
+  if (c == null || v == null || v == 0) return '';
+  return (c * 100 / v).toStringAsFixed(1);
+}
 
 /// How a page's kind is named to a person, rather than the enum's word.
 String _kind(DVStudioPageKind kind) => switch (kind) {

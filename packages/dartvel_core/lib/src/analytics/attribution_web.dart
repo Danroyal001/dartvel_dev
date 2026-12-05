@@ -43,4 +43,9 @@ final class _LocalStorage implements DVAttributionStorage {
   void write(String key, String value) {
     _storage?.callMethod<JSAny?>('setItem'.toJS, key.toJS, value.toJS);
   }
+
+  @override
+  void remove(String key) {
+    _storage?.callMethod<JSAny?>('removeItem'.toJS, key.toJS);
+  }
 }

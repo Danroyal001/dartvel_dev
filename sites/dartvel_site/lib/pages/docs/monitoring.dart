@@ -205,6 +205,54 @@ Widget _docsMonitoringPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'interactions',
+          title: 'Visits, clicks and referrers, counted on your own server',
+          children: <Widget>[
+            Bullets(<String>[
+              'Add interactions: true under dartvel.analytics. Every page the '
+                  'shell shows is a page view, and every DVNavLink and every '
+                  'control with .onTap() is a click, named by its tooltip or '
+                  'its words, with the page it was on and where it goes.',
+              'Nothing is counted, stored or sent, not even a session entry, '
+                  'until the visitor accepts measurement in the consent '
+                  'banner. Withdrawing consent drops what is queued and stops '
+                  'at once. Do Not Track and Global Privacy Control count as '
+                  'no (respectDoNotTrack: false turns that off).',
+              'The first page of a session carries the referring site and the '
+                  'utm_source, utm_medium and utm_campaign of the link, once. '
+                  'Routes lose their ids, links lose their query, and a '
+                  'mailto:, tel: or sms: link keeps only its scheme. Form '
+                  'contents are never read.',
+              'Mark what matters with .track(\'book_whatsapp\') on a control, '
+                  'or track: \'book_whatsapp\' on a DVNavLink; .untracked() '
+                  'leaves one out. A page wins over the app: '
+                  '@DVPage(analytics: DVPageAnalytics.off) counts nothing on '
+                  'it, DVPageAnalytics(clicks: false) counts only the view.',
+              'Events reach your backend in small batches (sendBeacon when '
+                  'the page is hidden) and are kept as daily counts for '
+                  'retentionDays (395 by default), with a capped sample of '
+                  'raw events for at most 30 days.',
+              'With the Google Analytics module mounted, the same clicks go to '
+                  'GA4 as click, outbound_click (with link_domain) and each '
+                  'named event under its own name, under the module\'s own '
+                  'consent category.',
+              'Studio has an Analytics screen at /__studio/analytics: visits, '
+                  'page views, clicks, named events per 100 visits, top pages, '
+                  'top clicks, referrers and each day, with a JSON download.',
+              'DVInteractionSettings.privacyNotice() writes the paragraphs '
+                  'for your privacy page from the settings in force.',
+            ]),
+            DocsStatus('Interaction analytics', missing: <String>[
+              'A click on the server-rendered page before the app has taken '
+                  'over is not counted.',
+              'On phones and desktops batches are sent every few seconds; '
+                  'there is no send when the app goes to the background yet.',
+              'The Studio screen shows the last 7, 30 or 90 days; there is no '
+                  'chart or date picker yet.',
+            ]),
+          ],
+        ),
+        DocsSection(
           id: 'status',
           title: 'Status',
           children: <Widget>[

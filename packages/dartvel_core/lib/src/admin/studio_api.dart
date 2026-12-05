@@ -35,6 +35,7 @@ import '../crypto/field_cipher.dart' show DVFieldEncryption;
 import '../data/change_capture.dart' show DVCapture;
 import '../data/record_history.dart';
 import '../database/adapter.dart';
+import '../analytics/interactions_store.dart' show DVInteractionStore;
 import '../database/records.dart';
 import '../http/wintercg.dart';
 import '../modules/modules.dart'
@@ -553,6 +554,8 @@ class DVStudioApi {
             return await _queuesAt(method, segments.sublist(1));
           case 'cache':
             return await _cacheAt(method, segments.sublist(1));
+          case 'analytics':
+            return await _analyticsAt(request, method, segments.sublist(1));
           case 'graph':
             if (segments.length == 1) return _graph(method);
           case 'me':
@@ -1910,6 +1913,39 @@ class DVStudioApi {
     throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
   }
 
+  // ---- analytics ---------------------------------------------------------
+
+  /// `GET analytics?days=30`: the interaction counts the Analytics screen
+  /// shows. `GET analytics/export?days=395`: the daily counts as a JSON
+  /// download. Rolled-up numbers only; nothing about any one visitor.
+  Future<Response> _analyticsAt(
+    Request request,
+    String method,
+    List<String> path,
+  ) async {
+    if (method != 'GET' && method != 'HEAD') _notAllowed();
+    final int? asked = int.tryParse(request.url.queryParameters['days'] ?? '');
+    final DVInteractionStore store =
+        DVInteractionStore(records: DVRecordAdapter.over(_database));
+    if (path.isEmpty) {
+      return _reply(await store.report(days: (asked ?? 30).clamp(1, 395)));
+    }
+    if (path.length == 1 && path.first == 'export') {
+      final Map<String, Object?> export =
+          await store.export(days: (asked ?? 395).clamp(1, 3650));
+      return Response(
+        200,
+        headers: Headers(<String, String>{
+          ..._headers,
+          'content-disposition':
+              'attachment; filename="analytics-${export['generatedAt'].toString().substring(0, 10)}.json"',
+        }),
+        body: Stream<List<int>>.value(utf8.encode(jsonEncode(export))),
+      );
+    }
+    throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
+  }
+
   // ---- cache -------------------------------------------------------------
 
   Future<Response> _cacheAt(String method, List<String> path) async {
@@ -2084,5 +2120,20 @@ class DVStudioApi {
   static String _tenantOf(Object? value) {
     final String named = '${value ?? ''}'.trim();
     return named.isEmpty ? const DVTenants().currentTenant : named;
+  }
+}
+
+/// The last [days] days of interaction counts in [database], for the
+/// Analytics screen's server-rendered document; null when there is nothing
+/// to read (no table yet, a database that refuses).
+Future<Map<String, Object?>?> dvStudioAnalyticsReport(
+  DVDatabaseAdapter database, {
+  int days = 30,
+}) async {
+  try {
+    return await DVInteractionStore(records: DVRecordAdapter.over(database))
+        .report(days: days);
+  } on Object {
+    return null;
   }
 }

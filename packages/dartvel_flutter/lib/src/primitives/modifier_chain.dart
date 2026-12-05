@@ -180,6 +180,12 @@ mixin DVModifierChain<W extends Widget> {
   /// [DVModifier.onPressed] on this widget.
   W onPressed(VoidCallback callback) => withModifier(_base.onPressed(callback));
 
+  /// [DVModifier.track] on this widget.
+  W track(String name) => withModifier(_base.track(name));
+
+  /// [DVModifier.untracked] on this widget.
+  W untracked() => withModifier(_base.untracked());
+
   /// [DVModifier.onLongPress] on this widget.
   W onLongPress(VoidCallback callback) => withModifier(_base.onLongPress(callback));
 

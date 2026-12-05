@@ -618,7 +618,7 @@ class DVAdminServer {
       dvStudioDocumentFor(
         target,
         mount: mount.path,
-        data: await _projectData(),
+        data: await _projectData(analytics: target.screen.id == 'analytics'),
         models: models,
       );
 
@@ -627,7 +627,7 @@ class DVAdminServer {
   /// A server that started before a build finished would otherwise describe
   /// the project as it was when it started, so the graph is read on each
   /// request rather than kept.
-  Future<DVStudioProjectData> _projectData() async {
+  Future<DVStudioProjectData> _projectData({bool analytics = false}) async {
     final DVStudioProjectData graph = DVStudioProjectData.fromGraph(root);
     // The platform settings as the Platforms screen shows them: a change
     // saved in Studio and not yet sent, over what the build used.
@@ -652,6 +652,11 @@ class DVAdminServer {
       jobs: graph.jobs,
       queues: graph.queues,
       modules: graph.modules,
+      // The Analytics screen's counts, read only for that screen: the last
+      // 30 days, rolled up, nothing about any one visitor.
+      analytics: analytics && database != null
+          ? await dvStudioAnalyticsReport(database)
+          : null,
     );
   }
 

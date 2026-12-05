@@ -57,6 +57,9 @@ class MapStorage implements DVAttributionStorage {
   String? read(String key) => values[key];
   @override
   void write(String key, String value) => values[key] = value;
+
+  @override
+  void remove(String key) => values.remove(key);
 }
 
 void main() {
