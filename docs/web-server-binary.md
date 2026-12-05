@@ -310,9 +310,21 @@ Known public GET routes with compiled content keep their rendered UTF-8 HTML
 and headers after the first render, in a process-local LRU cache (256 entries,
 32 MiB). The existing shared renderer still produces the document; cache hits
 send those same bytes, including the semantic content and Flutter bootstrap.
-Path, query, host and request headers partition entries, including theme and
-locale inputs. The directory server also keys by shell, manifest and preload
-content hashes.
+Path, host and the headers a page can depend on partition entries: theme,
+locale, Global Privacy Control, and Accept-Language as the language it asks for
+first (`en-NG,en;q=0.9` and `en-US` are one entry, `fr` another). The query
+does not: a page the cache may keep runs no data resolver, so its server render
+reads no query, and `?fbclid=...`, `?utm_source=...` or a made-up `?x=1` is
+served the kept page instead of a render per request. Client code still sees
+the whole URL, so analytics attribution is unchanged. The directory server also
+keys by shell, manifest and preload content hashes.
+
+Tracking parameters (`dvTrackingQueryParameters`: `fbclid`, `gclid`,
+`gbraid`, `wbraid`, `msclkid`, `ttclid`, `twclid`, `li_fat_id`, `igshid`,
+`mc_cid`, `mc_eid`, `_ga`, `_gl` and others, plus every `utm_*`) are never
+handed to a page data resolver either, and so never split the page-data cache:
+an ad's click id is unique per click and is for the page's client code. A
+redirect still carries the whole query, click ids included.
 
 Requests with cookies or authorization bypass this cache. Guarded routes
 (including Studio), unknown routes, redirects, responses other than 200 and

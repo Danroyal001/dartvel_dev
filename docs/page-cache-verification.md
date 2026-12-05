@@ -46,7 +46,9 @@ The screenshots are byte-identical before/after too:
 ## Tests
 
 Behavioral coverage includes immutable bytes/headers, Set-Cookie/non-200
-refusal, bounded eviction, query/host/theme/locale partitioning, weak validator
+refusal, bounded eviction, host/theme/locale partitioning (Accept-Language by
+language), tracking parameters and made-up query parameters served the kept
+page without a render, weak validator
 comparison, purging every cache and preventing an older in-flight fill.
 Studio API saves/deletes and successful OTA installation were first observed
 failing to purge, then passed after the shared hook was connected.
