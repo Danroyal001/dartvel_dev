@@ -1,3 +1,7 @@
+## 3.50.2 — 2026-12-06
+
+- A link's preview card is drawn in the theme the link is drawn in; `dvProjectTheme` applies a project's `dartvel.theme` colours. Booking and outbound taps never wait for analytics. See the root CHANGELOG.md.
+
 ## 3.50.1 — 2026-12-05
 
 - Controls with `.onTap()` and `DVNavLink`s report presses to interaction analytics, named by their accessible name; `.track('name')` (or `DVNavLink(track:)`) counts a named event and `.untracked()` leaves a control out. Studio has an Analytics screen.

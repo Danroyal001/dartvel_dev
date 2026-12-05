@@ -1,3 +1,7 @@
+## 3.50.2 — 2026-12-06
+
+- The page cache ignores query and tracking parameters (`fbclid`, `gclid`, `utm_*`) on cacheable pages, so ad clicks get the cached page at once; the CSS minifier is linear; `dartvel.hosts` `keepPath` makes host and path redirects one 301. See the root CHANGELOG.md.
+
 ## 3.50.1 — 2026-12-05
 
 - Released with Dartvel 3.50.1: consented first-party analytics (visits, referrers, clicks and named events counted on your own server, Studio Analytics, GA4 forwarding), and site search that reads page text, not styling. See the root CHANGELOG.md.

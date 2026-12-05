@@ -1,3 +1,7 @@
+## 3.50.2 — 2026-12-06
+
+- The generated root theme reads `dartvel.theme` (light and dark colours) from pubspec.yaml. Released with Dartvel 3.50.2; see the root CHANGELOG.md.
+
 ## 3.50.1 — 2026-12-05
 
 - `dartvel.analytics.interactions` generates the interaction settings, starts the collector in the client, serves `<api>/_dartvel/analytics/collect` and carries `@DVPage(analytics:)`. A consent category the policy does not declare stops the build.

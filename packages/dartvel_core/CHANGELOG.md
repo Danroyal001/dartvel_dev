@@ -1,3 +1,7 @@
+## 3.50.2 — 2026-12-06
+
+- Interaction analytics never block: a booking or outbound tap is sent on the next event-loop turn by beacon, never awaited. `dartvel.billing.referencePrefix` lets several apps share one Flutterwave or Paystack merchant; `DV.Billing.refundOrder` and `DV.Billing.returnReference`. See the root CHANGELOG.md.
+
 ## 3.50.1 — 2026-12-05
 
 - `DVInteractions` and `DVInteractionSettings`: first-party, consent-gated interaction analytics (page views with referrer and campaign, clicks, named events), cleaned on the page and again on the server, kept as daily counts with a capped raw sample; the collector at `<api>/_dartvel/analytics/collect`; the Studio Analytics screen and its JSON export. `@DVPage(analytics:)` with `DVPageAnalytics`. Attribution is held in memory until the measurement category is granted. See the root CHANGELOG.md.
