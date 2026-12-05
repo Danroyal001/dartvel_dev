@@ -1,3 +1,8 @@
+## Unreleased
+
+- **Site search reads what a page says, not its styling or its menu.** A page's text for search (`DVSitePages`) dropped the SSR-first document's inline CSS and scripts, and recognises the shared header and navigation as chrome even though the layout capture gives each page's links their own ids: dartvel.dev's snippets read "...overflow:visible;clip-path:none... Search the site Dartvel, home Docs Features...".
+- **`tool/deploy_site_server.sh` never rolls dartvel.dev back by itself.** A release that fails its checks stays live and the script exits non-zero (fix forward; `--rollback` when the owner asks), and a `dart` below the repository's floor stops the deploy before anything is installed: the 3.50.0 deploy's page check ran on Dart 3.13 and swapped the old release back.
+
 ## 3.50.0 — 2026-12-05
 
 - **A widget test can show any generated page.** On Flutter 3.50 a deferred page library finishes loading in real time while a widget test runs in fake time, so a page a test pumped without loading it first never left its loading state (sigmadev's cart test). The generated client lists every page loader (`dartvelDeferredPageLoaders`), and `dartvel routes` writes `test/flutter_test_config.dart` to load them all first, unless the app has its own.

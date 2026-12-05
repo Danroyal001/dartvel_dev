@@ -88,6 +88,7 @@ class DVSitePages {
         description: description is String ? description.trim() : '',
         lines: html is String
             ? html
+                .replaceAll(_notText, ' ')
                 .split('\n')
                 .map((String l) => l.trim())
                 .where((String l) => l.isNotEmpty)
@@ -100,12 +101,33 @@ class DVSitePages {
     final Map<String, int> seenOn = <String, int>{};
     for (final ({String path, String title, String description, List<String> lines}) p
         in found) {
-      for (final String line in p.lines.toSet()) {
+      for (final String line in p.lines.map(_chromeKey).toSet()) {
         seenOn[line] = (seenOn[line] ?? 0) + 1;
       }
     }
+    // The same for a phrase inside a line: a line can carry the search box
+    // beside the page's own section label, and a decorative block whose
+    // size differs per page. A phrase of two or more words on more than half
+    // the pages is chrome; a single word only when every page has it, so the
+    // tokens of a code sample (`await`, `DV`, `(`) are never taken for chrome.
+    final Map<String, int> phraseOn = <String, int>{};
+    for (final ({String path, String title, String description, List<String> lines}) p
+        in found) {
+      for (final String phrase in p.lines.expand(_phrases).toSet()) {
+        phraseOn[phrase] = (phraseOn[phrase] ?? 0) + 1;
+      }
+    }
     final bool shared = found.length >= 2;
-    bool chrome(String line) => shared && seenOn[line]! * 2 > found.length;
+    bool chrome(String line) =>
+        shared && seenOn[_chromeKey(line)]! * 2 > found.length;
+    final Set<String> chromePhrases = <String>{
+      if (shared)
+        for (final MapEntry<String, int> e in phraseOn.entries)
+          if (e.key.contains(' ')
+              ? e.value * 2 > found.length
+              : found.length >= 3 && e.value == found.length)
+            e.key,
+    };
 
     return <DVSitePage>[
       for (final ({String path, String title, String description, List<String> lines}) p
@@ -117,14 +139,38 @@ class DVSitePages {
           sections: _sections(<String>[
             for (final String line in p.lines)
               if (!chrome(line)) line,
-          ]),
+          ], chromePhrases),
         ),
     ];
   }
 
+  /// Elements whose content is never page text: the SSR-first document opens
+  /// with an inline <style>, and a page can carry scripts and templates.
+  static final RegExp _notText = RegExp(
+    r'<(style|script|template)\b[^>]*>.*?</\1\s*>',
+    caseSensitive: false,
+    dotAll: true,
+  );
+
+  /// A line as the pages share it: the ids, classes and inline styles the
+  /// layout capture writes differ per page (dva1, dvr87), and a navigation
+  /// link is the same link on every page whatever its id.
+  /// Text between two tags.
+  static final RegExp _phrase = RegExp(r'>([^<>]+)<');
+
+  /// The text pieces of [line].
+  static Iterable<String> _phrases(String line) => _phrase
+      .allMatches(line)
+      .map((Match m) => _text(m.group(1)!))
+      .where((String t) => t.isNotEmpty);
+
+  static String _chromeKey(String line) =>
+      line.replaceAll(RegExp(r'\s(?:id|class|style)="[^"]*"'), '');
+
   static final RegExp _heading = RegExp(r'^<h([12])\b[^>]*>(.*?)</h\1>$', dotAll: true);
 
-  static List<DVSitePageSection> _sections(List<String> lines) {
+  static List<DVSitePageSection> _sections(
+      List<String> lines, Set<String> chromePhrases) {
     final List<DVSitePageSection> out = <DVSitePageSection>[];
     String heading = '';
     final List<String> body = <String>[];
@@ -143,7 +189,12 @@ class DVSitePages {
         heading = _text(match.group(2)!);
         continue;
       }
-      final String text = _text(line);
+      final String text = chromePhrases.isEmpty
+          ? _text(line)
+          : _text(line.replaceAllMapped(_phrase, (Match m) {
+              final String phrase = _text(m.group(1)!);
+              return chromePhrases.contains(phrase) ? '> <' : m.group(0)!;
+            }));
       if (text.isNotEmpty) body.add(text);
     }
     close();
