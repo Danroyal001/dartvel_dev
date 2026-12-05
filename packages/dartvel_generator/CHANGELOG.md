@@ -1,4 +1,4 @@
-## Unreleased
+## 3.50.0 — 2026-12-05
 
 - The retired router builder writes `package:material_ui/material_ui.dart`, not the `package:flutter/material.dart` Flutter 3.50 deprecates.
 

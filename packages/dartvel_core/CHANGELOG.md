@@ -1,4 +1,4 @@
-## Unreleased
+## 3.50.0 — 2026-12-05
 
 - `DVWasmEngines` and `dvWasmAppRunsHereJs`: which engines besides Chromium a build lets run its wasm app (Safari 26.2+, Firefox 147+ by default), and the one JavaScript test every Dartvel script uses to guess the loader's pick. A web-server binary names a route's wasm modules behind the engines the build wrote into `dartvel_prefetch.json` (`wasmEngines`; Chromium only when absent, as builds before did).
 
