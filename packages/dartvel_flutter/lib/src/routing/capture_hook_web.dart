@@ -41,6 +41,9 @@ void dvInstallCaptureHook(GoRouter router, {bool? automated}) {
   hook.setProperty(
     'go'.toJS,
     ((JSString path) {
+      // The next page says what its card is; a page that says nothing must
+      // not wear the one before it.
+      DVSeoCardPage.current = null;
       PaintingBinding.instance.imageCache
         ..clear()
         ..clearLiveImages();

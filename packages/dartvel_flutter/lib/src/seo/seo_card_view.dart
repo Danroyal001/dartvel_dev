@@ -534,16 +534,21 @@ class DVSeoCardPage {
 
   /// The page most recently shown.
   static DVSeoCardPage? current;
+
+  /// The app's own card settings (`dartvel.seo.card`), for a page that
+  /// applies no SEO of its own: a sign-in or sitemap page the framework draws.
+  static DVSeoCard? appDefaults;
 }
 
 /// What the build should do for the page on screen: `{state: 'off'}` when
 /// its card is turned off, `{state: 'image', image}` when the page set its own
-/// picture, `{state: 'render', scheme, card}` to draw one, and
-/// `{state: 'none'}` when no page has applied its SEO (an app the framework
-/// does not route).
+/// picture, `{state: 'render', scheme, card}` to draw one: in the app's settings
+/// when the page applied no SEO of its own.
 Map<String, Object?> dvSeoCardPlan([DVSeoCardPage? page]) {
-  final DVSeoCardPage? shown = page ?? DVSeoCardPage.current;
-  if (shown == null) return const <String, Object?>{'state': 'none'};
+  // A page that applied no SEO of its own still gets a card, in the app's
+  // settings, with the title its head carries.
+  final DVSeoCardPage shown =
+      page ?? DVSeoCardPage.current ?? DVSeoCardPage(card: DVSeoCardPage.appDefaults);
   final DVSeoCard card = shown.card ?? const DVSeoCard();
   if (!card.isEnabled) return const <String, Object?>{'state': 'off'};
   final String? image = shown.pageImage;
@@ -582,7 +587,7 @@ void dvSeoCardShow(GoRouter router, String input) {
     title: data['title'] as String? ?? page?.title ?? '',
     description: data['description'] as String? ?? page?.description,
     siteName: data['siteName'] as String? ?? page?.siteName ?? '',
-    card: page?.card,
+    card: page?.card ?? DVSeoCardPage.appDefaults,
     logo: bytes(data['logo']),
     screenshot: bytes(data['screenshot']),
   );

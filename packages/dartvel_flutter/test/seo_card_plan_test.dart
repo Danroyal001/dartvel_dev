@@ -16,8 +16,13 @@ void main() {
   });
 
   group('dvSeoCardPlan', () {
-    test('no page has applied its SEO: nothing to draw', () {
-      expect(dvSeoCardPlan(), <String, Object?>{'state': 'none'});
+    test('a page that applies no SEO of its own (sign-in, the sitemap) still gets a card, in the app\'s settings', () {
+      expect(dvSeoCardPlan()['state'], 'render');
+      DVSeoCardPage.appDefaults = const DVSeoCard(eyebrow: 'Shop');
+      addTearDown(() => DVSeoCardPage.appDefaults = null);
+      expect((dvSeoCardPlan()['card']! as Map<Object?, Object?>)['eyebrow'], 'Shop');
+      DVSeoCardPage.appDefaults = const DVSeoCard(enabled: false);
+      expect(dvSeoCardPlan()['state'], 'off');
     });
 
     test('a page turning its card off is off, whatever the app says', () {

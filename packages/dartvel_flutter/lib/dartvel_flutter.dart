@@ -12779,6 +12779,7 @@ class DartvelSeo extends StatelessWidget {
     if (kIsWeb && !DVPagePreviewScope.of(context)) {
       final merged = defaults.merge(props);
       seo_platform.applySeo(merged);
+      DVSeoCardPage.appDefaults = defaults.card;
       DVSeoCardPage.current = DVSeoCardPage(
         title: merged.title,
         description: merged.description,
