@@ -17508,8 +17508,20 @@ libraries rather than re-exports, it also adds `material_ui` (and
 versions Dartvel was tested with, resolves, and runs
 `dart fix --apply --code=migrate_design_widgets` in the project and each
 module that imports either library; an import the fix leaves behind is named
-and the command exits 1. The rest of the plan is
+and the command exits 1. The generated client (`lib/dartvel_client`) is not counted: the next
+`dartvel routes` writes it again in `material_ui`. Widget tests in `test/` and
+`integration_test/` move from `find.byTooltip`, which under Flutter 3.50 finds
+nothing on a Dartvel control (its tooltip is excluded from semantics), to
+`find.dvTooltip` from `package:dartvel_flutter/testing.dart`, which finds
+those and every tooltip `find.byTooltip` did. The rest of the plan is
 applied by hand.
+
+`dartvel routes` writes `test/flutter_test_config.dart` in a project with a
+`test/` folder and no config of its own. Under Flutter 3.50 a deferred page
+library finishes loading in real time while a widget test runs in fake time,
+so the config loads every page (`dvLoadDeferredPages(dartvelDeferredPageLoaders)`)
+before each test file. A config whose first line is not the generated marker
+is the application's and is never touched.
 
 A Dartvel version is `<Flutter major>.<Flutter minor>.<Dartvel release>` from
 3.47.0, the release after 0.13.51. A caret does not cross that line, so
