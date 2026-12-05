@@ -4397,8 +4397,12 @@ void startDartvelKiosk() {
     } on ArgumentError catch (error) {
       throw StateError('${error.name}: ${error.message}');
     }
-    final String defaultRoot = "MaterialApp.router(title: '${esc(title)}', theme: dartvelDefaultTheme(.light), darkTheme: dartvelDefaultTheme(.dark)"
-        "${accessibilityDefaultControls.enabled ? ', highContrastTheme: dvHighContrastTheme(dartvelDefaultTheme(.light)), highContrastDarkTheme: dvHighContrastTheme(dartvelDefaultTheme(.dark))' : ''}"
+    // dartvel.theme: the project's own colours, so everything the framework
+    // draws for it (pages, link preview cards, menus, Studio) is in them.
+    final String lightTheme = _rootThemeSource(dv, 'light');
+    final String darkTheme = _rootThemeSource(dv, 'dark');
+    final String defaultRoot = "MaterialApp.router(title: '${esc(title)}', theme: $lightTheme, darkTheme: $darkTheme"
+        "${accessibilityDefaultControls.enabled ? ', highContrastTheme: dvHighContrastTheme($lightTheme), highContrastDarkTheme: dvHighContrastTheme($darkTheme)' : ''}"
         ', themeMode: .system, routerConfig: router)';
     final String rootWidget = appRoot == null ? defaultRoot : 'Builder(builder: $appRoot)';
     final out = StringBuffer('// GENERATED – do not edit.\n// ignore_for_file: non_constant_identifier_names, unused_import\n')
@@ -5863,4 +5867,63 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
 ''';
   if (config.existsSync() && config.readAsStringSync() == text) return;
   config.writeAsStringSync(text);
+}
+
+/// The colours `dartvel.theme` may name for each brightness, in the order the
+/// generated `DVThemeColors` lists them.
+const List<String> _themeColourNames = <String>[
+  'background',
+  'surface',
+  'sunken',
+  'text',
+  'muted',
+  'outline',
+  'primary',
+  'onPrimary',
+];
+
+/// The app root's theme for [brightness] (`light` or `dark`): the framework
+/// default, painted in the project's own colours when `dartvel.theme` names
+/// any for it.
+///
+/// A misspelt colour or a colour that is not `#RRGGBB` stops the build. Left
+/// out, it would leave that surface in the framework default, which is the
+/// bug this setting exists to end: preview cards on a navy site coming up in
+/// someone else's black and white.
+String _rootThemeSource(Map<Object?, Object?> dv, String brightness) {
+  final String base = 'dartvelDefaultTheme(.$brightness)';
+  final Object? theme = dv['theme'];
+  if (theme == null) return base;
+  if (theme is! Map) {
+    throw StateError('DV-THEME-001: dartvel.theme must be a map with light and/or dark colours.');
+  }
+  for (final Object? key in theme.keys) {
+    if (key != 'light' && key != 'dark') {
+      throw StateError('DV-THEME-001: dartvel.theme.$key is not a brightness; use light or dark.');
+    }
+  }
+  final Object? declared = theme[brightness];
+  if (declared == null) return base;
+  if (declared is! Map) {
+    throw StateError('DV-THEME-001: dartvel.theme.$brightness must be a map of colours '
+        '(${_themeColourNames.join(', ')}).');
+  }
+  for (final Object? key in declared.keys) {
+    if (!_themeColourNames.contains(key)) {
+      throw StateError('DV-THEME-001: dartvel.theme.$brightness.$key is not a theme colour; '
+          'the colours are ${_themeColourNames.join(', ')}.');
+    }
+  }
+  final RegExp hex = RegExp(r'^#?([0-9a-fA-F]{6})$');
+  final List<String> args = <String>[
+    for (final String name in _themeColourNames)
+      if (declared[name] case final Object value)
+        switch (hex.firstMatch('$value'.trim())) {
+          final RegExpMatch match => '$name: Color(0xFF${match.group(1)!.toUpperCase()})',
+          null => throw StateError('DV-THEME-001: dartvel.theme.$brightness.$name is "$value"; '
+              'a theme colour is written #RRGGBB.'),
+        },
+  ];
+  if (args.isEmpty) return base;
+  return 'dvProjectTheme($base, const DVThemeColors(${args.join(', ')}))';
 }

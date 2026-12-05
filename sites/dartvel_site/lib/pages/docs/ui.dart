@@ -332,15 +332,30 @@ Widget _docsUiPage(BuildContext context) => const DocsArticle(
     ),
     DocsSection(
       id: 'theme',
-      title: 'Switch light and dark mode',
+      title: 'Theme: your colours, light and dark',
       children: <Widget>[
         DocsCode('ui-theme'),
+        DocsText(
+          'Give the app its own colours once, under dartvel.theme in '
+          'pubspec.yaml, for light and dark. Everything the framework draws '
+          'for the app then uses them: pages, the preview card a link shows on '
+          'hover, menus, tooltips and Studio. Each colour is optional and '
+          'keeps the default when left out. A misspelt name or a colour that '
+          'is not #RRGGBB stops the build. An app with its own @DVAppRoot sets '
+          'its theme there instead, and can start from dvProjectTheme.',
+        ),
+        DocsYaml('yaml-theme'),
+        DocsText(
+          'A link preview card always uses the app\'s theme, the one the link '
+          'itself is drawn in, including a module\'s or a page\'s own theme. A '
+          'card about another site shows that site\'s title and picture, never '
+          'its colours.',
+        ),
         DocsStatus(
           'Theme',
           missing: <String>[
-            'Only the light, dark and system mode switch is built.',
-            'Design tokens, fonts, per-tenant themes and icon generation are '
-                'not built yet.',
+            'Design tokens beyond colours, fonts, per-tenant themes and icon '
+                'generation are not built yet.',
           ],
         ),
       ],

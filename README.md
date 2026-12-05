@@ -627,7 +627,26 @@ nothing off.
 
 Studio inherits the application’s effective Material theme. New projects use
 `dartvelDefaultTheme(.light)` and `dartvelDefaultTheme(.dark)`, shared with the
-Dartvel site, including its bundled Manrope font. Full theme parity is still
+Dartvel site, including its bundled Manrope font.
+
+A project gives itself its own colours once, under `dartvel.theme` in
+`pubspec.yaml`, and everything the framework draws for it uses them: pages,
+the card a link previews on hover, menus, tooltips and Studio. Each colour is
+optional; a misspelt name or a colour that is not `#RRGGBB` stops the build.
+An app with its own `@DVAppRoot` sets its theme there, and can build it with
+`dvProjectTheme(base, DVThemeColors(...))`.
+
+```yaml
+dartvel:
+  theme:
+    light: { background: "#F6F8FE", surface: "#FFFFFF", sunken: "#EAF0FC", text: "#13235B", muted: "#4A5680", outline: "#D5DEF5", primary: "#2B4FBF", onPrimary: "#FFFFFF" }
+    dark:  { background: "#0D173D", surface: "#14214F", sunken: "#1B2A60", text: "#F2F5FF", muted: "#B7C3E8", outline: "#2A3A75", primary: "#9DB4F2", onPrimary: "#0D173D" }
+```
+
+A link's preview card is always drawn in the theme the link is drawn in,
+including a module's or a page's own theme below the app's, light and dark. A
+card about another site shows that site's title and picture, never its
+colours. Full theme parity is still
 partial: Studio’s control colour tokens now resolve against the application’s colour
 scheme. Complete browser-flow and server-rendered first-frame parity remain
 unverified.

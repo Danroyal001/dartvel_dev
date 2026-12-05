@@ -3876,7 +3876,32 @@ DV.Theme.setMode(ThemeMode.dark);
 
 Light is the fallback where the platform reports no system preference — an
 embedded panel, a kiosk — and system is the default everywhere else. This much
-is built; everything below is designed.
+is built.
+
+## Project colours, which also ship
+
+```yaml
+dartvel:
+  theme:
+    light: { background: "#F6F8FE", surface: "#FFFFFF", sunken: "#EAF0FC", text: "#13235B", primary: "#2B4FBF" }
+    dark:  { background: "#0D173D", surface: "#14214F", text: "#F2F5FF" }
+```
+
+The generated root paints `dartvelDefaultTheme` in these colours through
+`dvProjectTheme(base, DVThemeColors(...))`, light, dark and the high-contrast
+pair built from them. Every surface the framework draws for the project reads
+them: pages, a link's preview card, menus, tooltips, Studio. The names are
+`background`, `surface`, `sunken`, `text`, `muted`, `outline`, `primary` and
+`onPrimary`; each is optional and a missing one keeps the default. A misspelt
+name or a value that is not `#RRGGBB` stops the build (`DV-THEME-001`), since a
+dropped colour silently leaves that surface in someone else's look. An app with
+its own `@DVAppRoot` owns its theme and can start from `dvProjectTheme`.
+
+Overlays carry the theme of the widget that opened them. A link's preview card
+lives in the root overlay, above every theme set below the `MaterialApp` (a
+module's, a page's), so it captures the link's themes and is drawn in them; a
+card about another site shows that site's title and picture, never its
+colours. Everything below is designed.
 
 ## Tokens
 
