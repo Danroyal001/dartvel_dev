@@ -22,7 +22,7 @@
 /// this route live.
 library;
 
-import 'page_data.dart' show dvSignInLocation;
+import 'page_data.dart' show DVConfiguredRedirect, dvConfiguredRedirect, dvRedirectLocation, dvSignInLocation;
 
 /// One `dartvel.hosts` entry.
 ///
@@ -64,17 +64,21 @@ final class const DVHostEntry({
 /// A `dartvel.hosts` entry that only redirects: a domain kept for its links
 /// that now lives elsewhere. [paths] are exact paths sent somewhere of their
 /// own; every other path goes to [to], or is not redirected when [to] is null.
-/// Answered with a 301 before any routing, and invisible to everything else
-/// hosts do: mounts, canonical URLs, sitemaps.
+/// With [keepPath] (`keepPath: true`, [to] an address with no path) every
+/// other path goes to the same path on [to]: `www.example.com` ->
+/// `example.com`. Answered with a 301 before any routing, and invisible to
+/// everything else hosts do: mounts, canonical URLs, sitemaps.
 final class const DVHostRedirect({
   required final String pattern,
   final String? to,
   final Map<String, String> paths = const <String, String>{},
+  final bool keepPath = false,
 }) {
   Map<String, Object?> toJson() => <String, Object?>{
     'pattern': pattern,
     if (to != null) 'to': to,
     if (paths.isNotEmpty) 'paths': paths,
+    if (keepPath) 'keepPath': true,
   };
 
   /// What [DVHosts.redirectsToJson] wrote; empty for anything else.
@@ -89,6 +93,7 @@ final class const DVHostRedirect({
                 paths: e['paths'] is Map
                     ? <String, String>{for (final MapEntry<Object?, Object?> p in (e['paths'] as Map).entries) '${p.key}': '${p.value}'}
                     : const <String, String>{},
+                keepPath: e['keepPath'] == true,
               ),
         ];
 }
@@ -100,9 +105,41 @@ String? dvHostRedirectTarget(List<DVHostRedirect> redirects, {required String? h
   if (name == null || redirects.isEmpty) return null;
   for (final DVHostRedirect redirect in redirects) {
     if (redirect.pattern != name) continue;
-    return redirect.paths[rawPath] ?? redirect.to;
+    final String? to = redirect.to;
+    return redirect.paths[rawPath] ??
+        (redirect.keepPath && to != null ? '${to.replaceAll(RegExp(r'/+$'), '')}$rawPath' : to);
   }
   return null;
+}
+
+/// A redirecting host's answer: where to and with which status.
+typedef DVHostRedirectAnswer = ({String location, int status});
+
+/// The answer a redirecting host gives a request for [rawPath] with [query],
+/// or null when [host] does not redirect it.
+///
+/// For a host that keeps the path, a path the site itself redirects
+/// ([siteRedirects], the manifest's `dartvel.redirects`) goes straight to
+/// where that redirect ends, with its status, in one hop rather than two:
+/// an ad on `www.example.com/build?fbclid=...` was a 301 to
+/// `example.com/build?...` and another to `/pricing?...` before anything
+/// started to load. The query is carried by [dvRedirectLocation]'s rule.
+DVHostRedirectAnswer? dvHostRedirectAnswer(
+  List<DVHostRedirect> redirects, {
+  required String? host,
+  required String rawPath,
+  required String query,
+  Object? siteRedirects,
+}) {
+  final String? target = dvHostRedirectTarget(redirects, host: host, rawPath: rawPath);
+  if (target == null) return null;
+  final String? name = dvNormaliseHost(host);
+  final DVHostRedirect redirect = redirects.firstWhere((DVHostRedirect r) => r.pattern == name);
+  final DVConfiguredRedirect? onSite =
+      redirect.keepPath && !redirect.paths.containsKey(rawPath) ? dvConfiguredRedirect(siteRedirects, rawPath) : null;
+  if (onSite == null) return (location: dvRedirectLocation(target, query), status: 301);
+  final String to = onSite.to.startsWith('/') ? '${redirect.to!.replaceAll(RegExp(r'/+$'), '')}${onSite.to}' : onSite.to;
+  return (location: dvRedirectLocation(to, query), status: onSite.status);
 }
 
 /// The entries of `dartvel.hosts`, and the problems found reading them.
@@ -173,6 +210,12 @@ final class const DVHosts(final List<DVHostEntry> entries, {final List<DVHostRed
         if (to != null && !('$to'.startsWith('https://') || '$to'.startsWith('http://')) ) {
           problems.add('${where('redirect')} must be a full http(s) address, not "$to".');
         }
+        final Object? keepPath = settings['keepPath'];
+        if (keepPath != null && keepPath is! bool) {
+          problems.add('${where('keepPath')} must be true or false, not "$keepPath".');
+        } else if (keepPath == true && (to == null || _origin('$to') == null)) {
+          problems.add('${where('keepPath')}: keeping the path needs a redirect to an address with no path of its own, such as https://example.com.');
+        }
         final Map<String, String> paths = <String, String>{};
         final Object? rawPaths = settings['redirects'];
         if (rawPaths != null && rawPaths is! Map) {
@@ -191,7 +234,7 @@ final class const DVHosts(final List<DVHostEntry> entries, {final List<DVHostRed
           }
         }
         if (problems.length == before.length) {
-          redirectHosts.add(DVHostRedirect(pattern: pattern, to: to == null ? null : '$to', paths: paths));
+          redirectHosts.add(DVHostRedirect(pattern: pattern, to: to == null ? null : '$to', paths: paths, keepPath: keepPath == true));
         }
         continue;
       }

@@ -30,6 +30,7 @@ const Map<String, Object?> _hosts = <String, Object?>{
     'redirect': 'https://example.com/pricing',
     'redirects': <String, Object?>{'/docs': 'https://docs.example.com/'},
   },
+  'www.example.com': <String, Object?>{'redirect': 'https://example.com', 'keepPath': true},
   '*.apps.example.com': <String, Object?>{
     'mount': '/apps/{label}',
     'siteUrl': 'https://{label}.apps.example.com',
@@ -78,6 +79,9 @@ Directory site({bool hosts = true}) {
       if (hosts) 'hosts': DVHosts.parse(_hosts).hosts.toJson(),
       if (hosts) 'hostRedirects': DVHosts.parse(_hosts).hosts.redirectsToJson(),
       'server': <String, Object?>{},
+      'redirects': <String, Object?>{
+        '/build': <String, Object?>{'to': '/pricing', 'status': 301},
+      },
       'routes': <String, Object?>{
         '/': <String, Object?>{'title': 'Home'},
         '/pricing': <String, Object?>{'title': 'Pricing'},
@@ -162,6 +166,22 @@ String? siteName(String html) =>
 void main() {
   setUp(dvPurgeRenderedPages);
   tearDown(DVClientAddress.reset);
+
+  // An ad on www.example.com/build?fbclid=... was a 301 to the bare host
+  // and another to /pricing before anything loaded; one hop now.
+  group('a host that keeps the path', () {
+    test('sends a path to the same path on its target, query kept', () async {
+      final Response r = await handleSsrFallback(request('https://www.example.com/pricing?fbclid=IwAR1'), site().path);
+      expect(r.status, 301);
+      expect(r.headers.get('location'), 'https://example.com/pricing?fbclid=IwAR1');
+    });
+
+    test('a path the site redirects goes to where that redirect ends, in one hop', () async {
+      final Response r = await handleSsrFallback(request('https://www.example.com/build?fbclid=IwAR2&utm_source=fb'), site().path);
+      expect(r.status, 301);
+      expect(r.headers.get('location'), 'https://example.com/pricing?fbclid=IwAR2&utm_source=fb');
+    });
+  });
 
   group('a host that only redirects', () {
     test('every path goes to its target with a 301, query kept', () async {

@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'package:dartvel_core/dartvel.dart'
-    show DVOffSwitches, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, dvHostRedirectTarget, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute;
+    show DVOffSwitches, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute;
 import 'package:dartvel_core/dv.dart' show DV;
 import 'package:dartvel_core/http.dart';
 import 'package:dartvel_core/framework.dart' show dvAssetPath;
@@ -185,14 +185,17 @@ Future<Response> _fromManifest(
 
   // dartvel.hosts redirecting hosts: a domain kept for its links that now
   // lives elsewhere. First of all, since nothing on that host is served.
-  final String? hostTarget = dvHostRedirectTarget(
+  // A host that keeps the path answers a path the site redirects in the
+  // same hop.
+  final DVHostRedirectAnswer? hostMoved = dvHostRedirectAnswer(
     DVHostRedirect.listFromJson(manifest['hostRedirects']),
     host: _requestHost(req),
     rawPath: raw,
+    query: req.url.query,
+    siteRedirects: manifest['redirects'],
   );
-  if (hostTarget != null) {
-    final String target = dvRedirectLocation(hostTarget, req.url.query);
-    return Response(301, headers: Headers()..set('location', target), body: const Stream<List<int>>.empty());
+  if (hostMoved != null) {
+    return Response(hostMoved.status, headers: Headers()..set('location', hostMoved.location), body: const Stream<List<int>>.empty());
   }
 
   // dartvel.redirects: answered before routing, the guard or any rendering, so

@@ -62,4 +62,73 @@ void main() {
     expect(dvHostRedirectTarget(back, host: 'danieleffiong.com', rawPath: '/tools'), 'https://sigmadev.digital/tools');
     expect(DVHostRedirect.listFromJson(null), isEmpty);
   });
+
+  // www.example.com -> example.com keeps the path, and a path the site
+  // itself redirects goes straight to where that redirect ends: an ad on
+  // www.sigmadev.digital/build?fbclid=... took two 301s (www, then /build)
+  // in the Facebook in-app browser before the page started.
+  group('a host that keeps the path', () {
+    final DVHostsParse parsed = DVHosts.parse(<String, Object?>{
+      'example.com': <String, Object?>{'siteUrl': 'https://example.com'},
+      'www.example.com': <String, Object?>{'redirect': 'https://example.com', 'keepPath': true},
+    });
+    final List<DVHostRedirect> redirects = parsed.hosts.redirectHosts;
+    const Map<String, Object?> site = <String, Object?>{
+      '/build': <String, Object?>{'to': '/pricing', 'status': 301},
+      '/book': <String, Object?>{'to': 'https://calendar.example/meet', 'status': 302},
+    };
+
+    test('is read without problems', () => expect(parsed.problems, isEmpty));
+
+    test('sends each path to the same path on the target', () {
+      expect(dvHostRedirectTarget(redirects, host: 'www.example.com', rawPath: '/about'), 'https://example.com/about');
+      expect(dvHostRedirectTarget(redirects, host: 'www.example.com', rawPath: '/'), 'https://example.com/');
+    });
+
+    test('answers a path the site redirects in one hop, query kept', () {
+      final DVHostRedirectAnswer? moved = dvHostRedirectAnswer(redirects,
+          host: 'www.example.com', rawPath: '/build', query: 'fbclid=IwAR1&utm_source=fb', siteRedirects: site);
+      expect(moved?.location, 'https://example.com/pricing?fbclid=IwAR1&utm_source=fb');
+      expect(moved?.status, 301);
+    });
+
+    test('takes the status of the site redirect it ends at', () {
+      final DVHostRedirectAnswer? moved =
+          dvHostRedirectAnswer(redirects, host: 'www.example.com', rawPath: '/book', query: '', siteRedirects: site);
+      expect(moved?.location, 'https://calendar.example/meet');
+      expect(moved?.status, 302);
+    });
+
+    test('a path the site does not redirect is the plain 301', () {
+      final DVHostRedirectAnswer? moved =
+          dvHostRedirectAnswer(redirects, host: 'www.example.com', rawPath: '/about', query: 'x=1', siteRedirects: site);
+      expect(moved?.location, 'https://example.com/about?x=1');
+      expect(moved?.status, 301);
+      expect(dvHostRedirectAnswer(redirects, host: 'example.com', rawPath: '/build', query: '', siteRedirects: site), isNull);
+    });
+
+    test('survives the manifest', () {
+      final List<DVHostRedirect> back = DVHostRedirect.listFromJson(parsed.hosts.redirectsToJson());
+      expect(dvHostRedirectTarget(back, host: 'www.example.com', rawPath: '/about'), 'https://example.com/about');
+    });
+
+    test('needs a target that is an address with no path of its own', () {
+      final List<String> problems = DVHosts.parse(<String, Object?>{
+        'example.com': <String, Object?>{'siteUrl': 'https://example.com'},
+        'a.example.com': <String, Object?>{'redirect': 'https://example.com/x', 'keepPath': true},
+        'b.example.com': <String, Object?>{'keepPath': true, 'redirects': <String, Object?>{'/a': '/b'}},
+        'c.example.com': <String, Object?>{'redirect': 'https://example.com', 'keepPath': 'yes'},
+      }).problems;
+      expect(problems, hasLength(3));
+    });
+  });
+
+  test('a host that does not keep the path still sends every path to its target', () {
+    final List<DVHostRedirect> redirects = DVHosts.parse(_yaml).hosts.redirectHosts;
+    final DVHostRedirectAnswer? moved = dvHostRedirectAnswer(redirects,
+        host: 'danieleffiong.com', rawPath: '/build', query: 'a=1',
+        siteRedirects: const <String, Object?>{'/build': <String, Object?>{'to': '/pricing'}});
+    expect(moved?.location, 'https://sigmadev.digital/danieleffiong?a=1');
+    expect(moved?.status, 301);
+  });
 }
