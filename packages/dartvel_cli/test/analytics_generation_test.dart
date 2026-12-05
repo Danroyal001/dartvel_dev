@@ -255,6 +255,21 @@ $_validAnalytics    interactions:
       expect(generated, contains('void startDartvelInteractions('));
     });
 
+    test('with no consent policy at all, attribution is kept from the first '
+        'page, as before', () async {
+      final Directory dir = project('');
+      await routes.generate(root_: dir.path);
+      expect(_read(dir, 'analytics.g.dart'),
+          contains('DVAttribution.current.allowPersistence();'));
+    });
+
+    test('with a consent policy, nothing grants attribution at start',
+        () async {
+      final Directory dir = project(_validAnalytics);
+      await routes.generate(root_: dir.path);
+      expect(_read(dir, 'analytics.g.dart'), isNot(contains('allowPersistence')));
+    });
+
     test('a category the consent policy does not declare stops the build',
         () async {
       final Directory dir = project('''

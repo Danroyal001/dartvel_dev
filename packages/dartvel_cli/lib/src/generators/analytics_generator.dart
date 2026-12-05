@@ -138,7 +138,11 @@ class AnalyticsGenerator {
         ..writeln('/// Starts nothing: this project declares no `dartvel.analytics`.')
         ..writeln('void configureDartvelAnalytics({')
         ..writeln('  required FutureOr<DVDatabaseAdapter> Function() database,')
-        ..writeln('}) {}')
+        ..writeln('}) {')
+        ..writeln('  // No consent policy is declared, so none is asked for: where a visitor')
+        ..writeln('  // came from is kept on the device from the first page, as before.')
+        ..writeln('  DVAttribution.current.allowPersistence();')
+        ..writeln('}')
         ..writeln()
         ..writeln('/// Starts nothing: this project declares no `dartvel.analytics`.')
         ..writeln('void startDartvelInteractions({required Uri Function(String path) api}) {}');
