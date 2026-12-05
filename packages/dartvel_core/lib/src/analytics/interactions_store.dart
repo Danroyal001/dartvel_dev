@@ -322,7 +322,9 @@ class DVInteractionStore {
           _add(named, <String, Object?>{'name': row['name']}, n);
           _add(taps, <String, Object?>{
             'name': row['element'] ?? row['name'],
-            'event': row['name'],
+            // The control's own words when it had any; the event alone, once,
+            // when it had none.
+            if (row['element'] != null) 'event': row['name'],
             'route': row['route'],
             'destination': ?row['destination'],
             'outbound': ?row['outbound'],
