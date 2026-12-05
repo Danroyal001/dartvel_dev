@@ -81,11 +81,27 @@ Widget _docsBillingPage(BuildContext context) => const DocsArticle(
               'HMAC-SHA512 of the body; Flutterwave counts naira and sends '
               'the secret hash in verif-hash. Choose one with provider: '
               'bachs, paystack or flutterwave.',
+          'Several applications can share one Paystack or Flutterwave '
+              'account: referencePrefix: chop- in dartvel.billing makes every '
+              'order reference start with chop-, refuses an order under any '
+              'other prefix, and acknowledges a signed event for another '
+              'application\'s order (DVBillingWebhookResult.foreign) without '
+              'acting on it. Flutterwave keeps one webhook address per '
+              'account, so the other applications confirm from the buyer\'s '
+              'return: DV.Billing.returnReference(query) names the order, '
+              'orderStatus says whether it is paid.',
+          'DV.Billing.refundOrder(transactionId:, amount:) sends a charge\'s '
+              'money back, in full or in part, on Paystack and Flutterwave '
+              '(DVBillingRefund with pending, completed or failed); a '
+              'provider without a refund API says so rather than pretending.',
+          'Orders are in naira or US dollars alike: amounts stay in minor '
+              'units in Dartvel and each provider is sent its own unit.',
         ]),
         DocsStatus(
           'Billing',
           missing: <String>[
-            'Paystack and Flutterwave are tested against fakes only.',
+            'Flutterwave runs against its test mode (a tagged live suite); '
+                'Paystack against recorded answers only.',
             'Fulfilment is the application\'s: Dartvel says which order '
                 'and whether it is paid, the application marks it paid.',
           ],

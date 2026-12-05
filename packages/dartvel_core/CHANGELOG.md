@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- `dartvel.billing.referencePrefix`, `DVBillingRefunds` and `DVBillingRefund`, `DV.Billing.refundOrder`, `DV.Billing.referencePrefix`, `DV.Billing.returnReference` and `dvBillingReturnReference`, `DVBillingWebhookResult.foreign`: Paystack and Flutterwave refund through their APIs, and several applications share one merchant account. See the root CHANGELOG.md.
 - `DVSitePages.parse`: `<style>`, `<script>` and `<template>` content is never page text; a line or a phrase shared by more than half the pages is chrome when compared without the per-page `id`/`class`/`style` the layout capture writes (a single word only when every page has it, so code tokens stay).
 
 ## 3.50.0 — 2026-12-05
