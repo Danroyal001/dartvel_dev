@@ -59,7 +59,7 @@ const List<SpecCoverage> kSpecCoverage = <SpecCoverage>[
       anchor: 'box'),
   SpecCoverage('Styling', 'App', DVRoutes.docsui,
       'Style anything with DVModifier', anchor: 'modifiers'),
-  SpecCoverage('Theme', 'App', DVRoutes.docsui, 'Switch light and dark mode',
+  SpecCoverage('Theme', 'App', DVRoutes.docsui, 'Theme: your colours, light and dark',
       anchor: 'theme'),
   SpecCoverage('Pages', 'App', DVRoutes.docsrouting, 'Add a page with a file',
       anchor: 'file-pages'),
