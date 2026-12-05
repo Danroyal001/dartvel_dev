@@ -13,6 +13,7 @@ import '../../dartvel.dart' show Entitlement, DVBillingProvider;
 import '../secrets/secrets.dart';
 import 'bachs.dart';
 import 'flutterwave.dart';
+import 'one_time.dart' show dvBillingReferencePrefixPattern;
 import 'paddle.dart';
 import 'paystack.dart';
 import 'stripe.dart';
@@ -70,6 +71,7 @@ class DVBillingConfig {
     String? webhookSecret,
     this.successUrl,
     this.cancelUrl,
+    this.referencePrefix = '',
   })  : _apiKey = apiKey,
         _webhookSecret = webhookSecret;
 
@@ -89,6 +91,12 @@ class DVBillingConfig {
   /// (Stripe, Bachs). Paddle's checkout settings live in its dashboard.
   final String? successUrl;
   final String? cancelUrl;
+
+  /// What every order reference this application creates starts with, for
+  /// a merchant account several applications share (Paystack, Flutterwave):
+  /// orders under another prefix are refused, and signed events for them are
+  /// acknowledged without being acted on. Empty takes every reference.
+  final String referencePrefix;
 
   /// The secret holding the API key, defaulting per provider.
   String get apiKeySecret => _apiKey ?? _defaultApiKey[provider]!;
@@ -125,6 +133,7 @@ class DVBillingConfig {
     'webhookSecret',
     'successUrl',
     'cancelUrl',
+    'referencePrefix',
   };
 
   /// What a credential looks like when someone pastes the value where the
@@ -239,6 +248,13 @@ class DVBillingConfig {
           'dartvel.billing needs successUrl and cancelUrl.');
     }
 
+    final Object? prefix = block['referencePrefix'] ?? '';
+    if (prefix is! String || !dvBillingReferencePrefixPattern.hasMatch(prefix)) {
+      throw DVBillingConfigException(
+          'dartvel.billing.referencePrefix is letters, digits, - and _ only, '
+          'such as "SD-"; "$prefix" could not start a transaction reference.');
+    }
+
     return DVBillingConfig(
       provider: provider,
       prices: prices,
@@ -247,6 +263,7 @@ class DVBillingConfig {
       webhookSecret: secretName('webhookSecret'),
       successUrl: success,
       cancelUrl: cancel,
+      referencePrefix: prefix,
     );
   }
 
@@ -260,6 +277,7 @@ class DVBillingConfig {
         'webhookSecret': webhookSecretName,
         if (successUrl != null) 'successUrl': successUrl,
         if (cancelUrl != null) 'cancelUrl': cancelUrl,
+        if (referencePrefix.isNotEmpty) 'referencePrefix': referencePrefix,
       };
 
   /// Builds the configured provider, resolving its secrets now.
@@ -315,6 +333,7 @@ class DVBillingConfig {
           plans: prices,
           entitlements: byProviderId,
           callbackUrl: Uri.parse(successUrl!),
+          referencePrefix: referencePrefix,
           fetch: fetch,
         );
       case DVBillingProviderName.flutterwave:
@@ -324,6 +343,7 @@ class DVBillingConfig {
           plans: prices,
           entitlements: byProviderId,
           redirectUrl: Uri.parse(successUrl!),
+          referencePrefix: referencePrefix,
           fetch: fetch,
         );
     }

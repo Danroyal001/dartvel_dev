@@ -18,6 +18,7 @@
 library dartvel.billing.one_time;
 
 import 'money.dart';
+import 'webhooks.dart' show DVBillingError;
 
 /// One line of an order: what it is, what one costs in the order currency's
 /// minor units, and how many.
@@ -157,3 +158,79 @@ abstract interface class DVOneTimeCheckout {
 /// developer's machine leaves the return addresses out.
 bool dvBillingLoopback(Uri address) =>
     const <String>['localhost', '127.0.0.1', '::1', '[::1]'].contains(address.host);
+
+/// Where a refund stands at the provider.
+enum DVBillingRefundStatus {
+  /// Accepted and queued; the money has not reached the buyer yet.
+  pending,
+
+  /// Sent back to the buyer.
+  completed,
+
+  /// The provider gave up on it.
+  failed,
+}
+
+/// A refund the provider accepted.
+class DVBillingRefund {
+  const DVBillingRefund({
+    required this.id,
+    required this.transactionId,
+    required this.status,
+    this.amount,
+  });
+
+  /// The provider's id for the refund.
+  final String id;
+
+  /// The charge it refunds ([DVBillingOrderStatus.transactionId]).
+  final String transactionId;
+  final DVBillingRefundStatus status;
+
+  /// What is being returned; null when the provider did not say exactly.
+  final DVMoney? amount;
+}
+
+/// A billing provider that can send a charge's money back.
+abstract interface class DVBillingRefunds {
+  /// Refunds the charge [transactionId] (the id [DVOneTimeCheckout.orderStatus]
+  /// read), in full, or only [amount] of it.
+  ///
+  /// Throws [DVBillingError] when the provider refuses: a refund that did not
+  /// happen must never look like one that did.
+  Future<DVBillingRefund> refundOrder({
+    required String transactionId,
+    DVMoney? amount,
+  });
+}
+
+/// What a reference prefix may be: letters, digits, `-` and `_`, so it can
+/// stand at the front of every provider's transaction reference.
+final RegExp dvBillingReferencePrefixPattern = RegExp(r'^[A-Za-z0-9_-]*$');
+
+/// The order reference a provider appended to the buyer's return address:
+/// Flutterwave's `tx_ref`, Paystack's `reference`/`trxref`, Bachs'
+/// `reference`. Null when there is none, or when [prefix] is given and the
+/// reference is not under it (another application on the same merchant).
+///
+/// The reference says which order to ask about; it proves nothing. Ask
+/// [DVOneTimeCheckout.orderStatus] before treating the order as paid.
+String? dvBillingReturnReference(Map<String, String> query, {String prefix = ''}) {
+  for (final String name in const <String>['tx_ref', 'reference', 'trxref']) {
+    final String value = (query[name] ?? '').trim();
+    if (value.isEmpty) continue;
+    return value.startsWith(prefix) ? value : null;
+  }
+  return null;
+}
+
+/// Refuses [reference] when it is not under [prefix]: an application that
+/// shares a merchant account takes orders only under its own prefix, so two
+/// applications can never create the same transaction reference.
+void dvBillingRequirePrefix(String reference, String prefix, String provider) {
+  if (!reference.startsWith(prefix)) {
+    throw DVBillingError(
+        'Order "$reference" is not under this application\'s reference prefix '
+        '"$prefix", so $provider was not asked to charge it.');
+  }
+}

@@ -8184,6 +8184,15 @@ Every billing provider answers the same lifecycle calls, acting on the customer'
 The local provider refuses each with a message naming what it cannot do. Lemon Squeezy, Paystack,
 Flutterwave and RevenueCat follow the same calls (planned).
 
+One-time orders through Paystack and Flutterwave can be refunded through the provider's API
+(`DV.Billing.refundOrder(transactionId:, amount:)`, in full or in part), and one merchant account can
+serve several applications: `dartvel.billing.referencePrefix` is the start of every order reference an
+application creates, an order under another prefix is refused before the provider is asked, and a
+signed webhook for another application's order is acknowledged as `foreign` and acted on by no one.
+Because Flutterwave keeps a single webhook address per account, the other applications confirm from the
+buyer's return (`DV.Billing.returnReference(query)`, then `orderStatus`) and by asking the API about
+orders still pending.
+
 # Purchases and Entitlements
 
 Stability: `Draft` · Status: `Partial`

@@ -33,6 +33,7 @@ class DVBillingWebhookResult {
     this.reference,
     this.checkoutId,
     this.eventId,
+    this.foreign = false,
   });
 
   final String type;
@@ -44,6 +45,14 @@ class DVBillingWebhookResult {
   final String? reference;
   final String? checkoutId;
   final String? eventId;
+
+  /// Whether the event was signed correctly but is about another
+  /// application's order: several applications can share one merchant
+  /// account, and a provider such as Flutterwave sends every event to the one
+  /// webhook address its dashboard holds. Acknowledge it (so the provider
+  /// stops retrying) and act on nothing; the application it belongs to
+  /// confirms its own orders from the buyer's return and by asking the API.
+  final bool foreign;
 
   /// Whether this provider acted on the event. False is still an
   /// acknowledgement: Stripe retries an unacknowledged webhook for days.
