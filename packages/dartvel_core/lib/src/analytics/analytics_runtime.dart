@@ -325,6 +325,9 @@ class DVAnalyticsRuntime {
 
     apply();
     consent.addListener((DVConsentChange _) => apply());
+    // A refusal of what was already denied changes nothing, and is still the
+    // answer the touches in memory were waiting for.
+    consent.addAnswerListener(apply);
   }
 
   static Future<String> _installId(DVDatabaseAdapter db) async {

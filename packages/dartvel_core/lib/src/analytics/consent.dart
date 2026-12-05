@@ -541,6 +541,15 @@ class DVConsent {
   void removeListener(void Function(DVConsentChange change) listener) =>
       _listeners.remove(listener);
 
+  final List<void Function()> _answerListeners = <void Function()>[];
+
+  /// Calls [listener] after every answer is recorded, including one that
+  /// changes nothing -- a "No thanks" to categories that were denied by
+  /// default is still an answer, and what was waiting for one (a first touch
+  /// held in memory) has to hear it. [addListener] hears changes only.
+  void addAnswerListener(void Function() listener) =>
+      _answerListeners.add(listener);
+
   /// Records a choice, and returns whether it was written.
   ///
   /// A grant that cannot be written is not treated as consent
@@ -619,6 +628,10 @@ class DVConsent {
     _lastPrompt = prompt;
     if (share) _writeShared(when);
     _notify(before);
+    for (final void Function() listener
+        in List<void Function()>.of(_answerListeners)) {
+      listener();
+    }
     return true;
   }
 

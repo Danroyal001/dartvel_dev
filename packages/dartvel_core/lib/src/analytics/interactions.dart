@@ -581,6 +581,7 @@ class DVInteractions {
       analytics.whenReady(() {
         analytics.loadedConsent
             ?.addListener((DVConsentChange _) => collector.consentChanged());
+        analytics.loadedConsent?.addAnswerListener(collector.consentChanged);
         collector.consentChanged();
       });
     });
