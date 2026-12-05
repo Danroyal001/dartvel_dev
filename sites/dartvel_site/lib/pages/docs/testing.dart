@@ -114,6 +114,20 @@ Widget _docsTestingPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'tooltips',
+          title: 'Find a control by its tooltip',
+          children: <Widget>[
+            DocsText('In a widget test, find a Dartvel control by its tooltip '
+                'with `find.dvTooltip(\'Save\')` from '
+                '`package:dartvel_flutter/testing.dart`. Flutter 3.50\'s '
+                '`find.byTooltip` finds nothing there: every control names '
+                'itself once, by its own label, and the tooltip adds nothing to '
+                'the semantics tree. `find.dvTooltip` also finds every tooltip '
+                '`find.byTooltip` did. `dartvel upgrade --project` moves your '
+                'tests to it.'),
+          ],
+        ),
+        DocsSection(
           id: 'status',
           title: 'Status',
           children: <Widget>[

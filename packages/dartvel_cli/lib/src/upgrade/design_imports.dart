@@ -94,6 +94,11 @@ const Set<String> _skipped = <String>{
   'windows',
 };
 
+/// The client Dartvel generates into an application. It is written again by
+/// every `dartvel routes` and `dartvel build`, in material_ui, so an import
+/// left in it by an older release is not one the upgrade has to move.
+const String _generatedClient = 'lib/dartvel_client';
+
 /// Each Dart file under [root] that imports or exports a deprecated design
 /// library, relative to [root] with `/` separators, mapped to the libraries
 /// it names. A nested package (one with its own pubspec.yaml) is its own
@@ -114,6 +119,9 @@ Map<String, Set<String>> dvFindDesignImports(String root) {
       final String name = p.basename(entry.path);
       if (entry is Directory) {
         if (_skipped.contains(name)) continue;
+        if (p.equals(p.relative(entry.path, from: root), _generatedClient)) {
+          continue;
+        }
         walk(entry, top: false);
       } else if (entry is File && name.endsWith('.dart')) {
         final String text;
@@ -237,4 +245,57 @@ Future<String?> dvRunDesignFix(String directory) async {
       ? '${result.stdout}'
       : '${result.stderr}';
   return '`${dvDesignFixCommand.join(' ')}` failed:\n$said';
+}
+
+/// The import that brings dartvel_flutter's widget-test helpers into a test.
+const String dvTestingImport =
+    "import 'package:dartvel_flutter/testing.dart';";
+
+final RegExp _byTooltip = RegExp(r'\bfind\.byTooltip\(');
+final RegExp _lastImport = RegExp(
+  r'''^[ \t]*import[ \t]+['"][^'"]+['"][^;]*;[ \t]*$''',
+  multiLine: true,
+);
+
+/// Moves the widget tests under [root] (`test/` and `integration_test/`) from
+/// `find.byTooltip` to `find.dvTooltip`, adding [dvTestingImport] once, and
+/// returns the files it changed, relative to [root] with `/` separators.
+///
+/// flutter_test 3.50's `find.byTooltip` matches only flutter/material's
+/// `Tooltip` when the tooltip adds nothing to the semantics tree, and every
+/// Dartvel control names itself once, by its own label, with a material_ui
+/// `Tooltip` excluded from semantics. So after the move to material_ui the
+/// finder finds nothing; `find.dvTooltip` is the same rule read off
+/// material_ui's class, and finds everything `find.byTooltip` did.
+List<String> dvMoveTooltipFinders(String root) {
+  final List<String> moved = <String>[];
+  for (final String folder in const <String>['test', 'integration_test']) {
+    final Directory dir = Directory(p.join(root, folder));
+    if (!dir.existsSync()) continue;
+    final List<File> files = <File>[
+      for (final FileSystemEntity entry
+          in dir.listSync(recursive: true, followLinks: false))
+        if (entry is File && entry.path.endsWith('.dart')) entry,
+    ]..sort((File a, File b) => a.path.compareTo(b.path));
+    for (final File file in files) {
+      final String text;
+      try {
+        text = file.readAsStringSync();
+      } on FileSystemException {
+        continue;
+      }
+      if (!_byTooltip.hasMatch(text)) continue;
+      String next = text.replaceAll(_byTooltip, 'find.dvTooltip(');
+      if (!next.contains(dvTestingImport)) {
+        final List<RegExpMatch> imports = _lastImport.allMatches(next).toList();
+        next = imports.isEmpty
+            ? '$dvTestingImport\n$next'
+            : next.replaceRange(
+                imports.last.end, imports.last.end, '\n$dvTestingImport');
+      }
+      file.writeAsStringSync(next);
+      moved.add(p.relative(file.path, from: root).replaceAll(r'\', '/'));
+    }
+  }
+  return moved;
 }

@@ -244,6 +244,26 @@ Future<int> _upgradeProject(
     for (final File file in files)
       if (designImports[file]!.isNotEmpty) file,
   ];
+  // Widget tests of a Dartvel Flutter app move from find.byTooltip, which
+  // flutter_test 3.50 no longer lets find a Dartvel control's tooltip, to
+  // dartvel_flutter's find.dvTooltip.
+  final List<String> tooltipTests = <String>[
+    for (final File file in files)
+      if (RegExp(r'^\s+dartvel_flutter:', multiLine: true)
+          .hasMatch(before[file]!))
+        for (final String moved in dvMoveTooltipFinders(file.parent.path))
+          p.equals(file.parent.path, root)
+              ? moved
+              : '${p.relative(file.parent.path, from: root).replaceAll(r'\', '/')}/$moved',
+  ];
+  if (tooltipTests.isNotEmpty) {
+    out('');
+    out('Widget tests moved from find.byTooltip to find.dvTooltip '
+        '(package:dartvel_flutter/testing.dart):');
+    for (final String path in tooltipTests) {
+      out('  $path');
+    }
+  }
   // A constraint that admits the release does not move the lock: `^3.47.0`
   // admits 3.47.1, and pub keeps the 3.47.0 it already resolved. So the
   // lock is read too, and a Dartvel package resolved below this release is
@@ -253,7 +273,7 @@ Future<int> _upgradeProject(
       if (locked.value < Version.parse(_releaseOf(locked.key)))
         '${locked.key} ${locked.value} → ${_releaseOf(locked.key)}',
   ];
-  if (!changed && behind.isEmpty && toFix.isEmpty) {
+  if (!changed && behind.isEmpty && toFix.isEmpty && tooltipTests.isEmpty) {
     out('');
     out(
       'Every Dartvel constraint already admits $dartvelPackageVersion '
