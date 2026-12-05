@@ -498,9 +498,27 @@ void main() {
       expect((report['referrers']! as List).first, containsPair('count', 2));
       expect((report['events']! as List).single,
           <String, Object?>{'name': 'book_whatsapp', 'count': 1});
+      expect((report['topClicks']! as List).firstWhere((Object? c) => (c! as Map)['event'] != null),
+          containsPair('name', 'Book on WhatsApp'));
       final List<Object?> byDay = report['byDay']! as List<Object?>;
       expect(byDay.map((Object? d) => (d! as Map)['day']),
           containsAll(<String>['2026-12-03', '2026-12-04']));
+    });
+
+    test('a named event with no words of its own is listed once, by its name',
+        () async {
+      final DVInteractionStore store = DVInteractionStore(
+          records: DVMemoryRecordEngine(),
+          clock: () => DateTime.utc(2026, 12, 4));
+      await store.ingest(const <DVInteraction>[
+        DVInteraction(
+            kind: DVInteractionKind.event, name: 'get_in_touch', route: '/'),
+      ]);
+      final Map<Object?, Object?> click =
+          ((await store.report(days: 1))['topClicks']! as List).single!
+              as Map<Object?, Object?>;
+      expect(click['name'], 'get_in_touch');
+      expect(click.containsKey('event'), isFalse);
     });
 
     test('the raw sample is capped per day; the counts are not', () async {
