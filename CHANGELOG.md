@@ -1,5 +1,6 @@
 ## 3.50.0 — 2026-12-05
 
+- **A widget test can show any generated page.** On Flutter 3.50 a deferred page library finishes loading in real time while a widget test runs in fake time, so a page a test pumped without loading it first never left its loading state (sigmadev's cart test). The generated client lists every page loader (`dartvelDeferredPageLoaders`), and `dartvel routes` writes `test/flutter_test_config.dart` to load them all first, unless the app has its own.
 - **Dartvel 3.50 is built on Flutter 3.50.2 and Dart 3.14.2.** Dart 3.14.0 and Flutter 3.50.0 are the new floor of every package and of `dartvel create`. Android projects get Flutter 3.50's defaults (AGP 9.3.1, Gradle 9.5, compile and target SDK 36, minimum SDK 24), and a release build ignores Intent extras another app sends to the Flutter activity.
 - **The wasm app is code-split by Flutter itself.** Web builds pass `--enable-wasm-deferred-loading`; the second dart2wasm compile Dartvel used to run beside Flutter's is gone, so a wasm build compiles once. Each page still loads only its own modules (`main.dart_module<N>.wasm`).
 - **Safari 26.2+ and Firefox 147+ run the wasm app** (Chromium already did). `dartvel.web.wasm` still turns wasm off.

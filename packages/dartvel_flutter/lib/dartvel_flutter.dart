@@ -12137,6 +12137,22 @@ void dvResetDeferredPages() {
   }
 }
 
+/// Loads every generated page's deferred library in real time, then drops
+/// the cached futures (see [dvResetDeferredPages]).
+///
+/// For test/flutter_test_config.dart, which `dartvel routes` writes: a widget
+/// test runs in fake time and, on Flutter 3.50, a deferred load finishes in
+/// real time, so a page a test pumps without loading it first never leaves its
+/// loading state. Once loaded here, each page's own load completes within the
+/// test's fake time.
+Future<void> dvLoadDeferredPages(
+    Iterable<Future<void> Function()> loaders) async {
+  for (final Future<void> Function() load in loaders) {
+    await load();
+  }
+  dvResetDeferredPages();
+}
+
 abstract class DartvelLayout extends StatelessWidget {
   final Widget child;
   const DartvelLayout({super.key, required this.child, this.pageScrollToTop = true});

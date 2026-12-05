@@ -1652,6 +1652,10 @@ ${shell.branches.map((b) => '        StatefulShellBranch(routes: <RouteBase>[\n$
       ..parent.createSync(recursive: true)
       ..writeAsStringSync(jsonEncode(routeText));
 
+    final String deferredPageLoadersSrc = <String>{
+      for (final e in pageEntries)
+        '  ${_generatedPageWidgetName(e.publicName)}.loadLibrary,\n',
+    }.join();
     final routeCapabilities = pageEntries
         .map((e) {
           final widgetName = _generatedPageWidgetName(e.publicName);
@@ -2297,6 +2301,16 @@ const List<DVAccountPageEntry> dartvelAccountPages = $accountEntriesSrc;
 /// Read by the build that writes sitemap.xml. A route that is not here said
 /// nothing, and takes the project's defaults.
 const Map<String, DVPageSitemap> dartvelSitemapEntries = $sitemapEntriesSrc;
+
+/// Every generated page's deferred-library loader.
+///
+/// A widget test runs in fake time and, on Flutter 3.50, a deferred load
+/// finishes in real time, so a page a test pumps without loading it first
+/// never leaves its loading state. test/flutter_test_config.dart, which
+/// `dartvel routes` writes when the application has none, loads them all in
+/// real time before each test file.
+const List<Future<void> Function()> dartvelDeferredPageLoaders = <Future<void> Function()>[
+$deferredPageLoadersSrc];
 $hostsTableSrc
 /// What the routes need before the first one is built, whichever router
 /// they end up in.
@@ -2673,6 +2687,7 @@ ${(() {
     File(
       p.join(libClientDir.path, 'router.g.dart'),
     ).writeAsStringSync(router);
+    _writeTestConfig(root, pkgName);
 
     // Every bundled file, as DVAsset: a page names one rather than typing a
     // path, so a renamed file is a compile error.
@@ -5796,4 +5811,42 @@ String dvMotionInstallSource(Object? motion) {
     fields.add('focusRingColor: Color(0xFF${text.substring(1).toUpperCase()})');
   }
   return '  DVMotion.app = const DVMotion(${fields.join(', ')});\n';
+}
+
+/// The first line of the test/flutter_test_config.dart `dartvel routes`
+/// writes; a file without it is the application's own and is never touched.
+const String _dvTestConfigMarker =
+    '// Written by dartvel routes. Delete this line to keep your own version.';
+
+/// Writes test/flutter_test_config.dart for a project with a test folder and
+/// no config of its own: before each test file, every generated page's
+/// deferred library is loaded in real time, which a widget test running in
+/// fake time cannot do (Flutter 3.50).
+void _writeTestConfig(String root, String pkgName) {
+  final Directory tests = Directory(p.join(root, 'test'));
+  if (!tests.existsSync()) return;
+  final File config = File(p.join(tests.path, 'flutter_test_config.dart'));
+  if (config.existsSync() &&
+      !config.readAsStringSync().startsWith(_dvTestConfigMarker)) {
+    return;
+  }
+  final String text = '''
+$_dvTestConfigMarker
+//
+// flutter test runs testExecutable around every test file in this folder.
+// Each generated page is a deferred library, and a widget test runs in fake
+// time while, on Flutter 3.50, a deferred load finishes in real time: a page
+// a test pumps without loading it first would never leave its loading state.
+// So every page's library is loaded here, in real time, first.
+import 'dart:async';
+
+import 'package:$pkgName/dartvel_client/dartvel_client.dart';
+
+Future<void> testExecutable(FutureOr<void> Function() testMain) async {
+  await dvLoadDeferredPages(dartvelDeferredPageLoaders);
+  await testMain();
+}
+''';
+  if (config.existsSync() && config.readAsStringSync() == text) return;
+  config.writeAsStringSync(text);
 }

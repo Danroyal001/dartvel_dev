@@ -125,6 +125,10 @@ Widget _docsTestingPage(BuildContext context) => const DocsArticle(
                 'the semantics tree. `find.dvTooltip` also finds every tooltip '
                 '`find.byTooltip` did. `dartvel upgrade --project` moves your '
                 'tests to it.'),
+            DocsText('`dartvel routes` writes `test/flutter_test_config.dart`, which '
+                'loads every page before your tests run, so a widget test can '
+                'show any page. Keep your own version by deleting its first '
+                'line.'),
           ],
         ),
         DocsSection(
