@@ -599,6 +599,24 @@ void main() {
       expect(all, contains('/orders/:id'));
     });
 
+    test('an outbound destination cleaned on the page is kept as it was sent',
+        () async {
+      final DVMemoryRecordEngine records = DVMemoryRecordEngine();
+      await ingest(records: records).accept(batch(<Map<String, Object?>>[
+        <String, Object?>{
+          'kind': 'event',
+          'name': 'book_whatsapp',
+          'route': '/',
+          'destination': 'wa.me/:id',
+          'outbound': 'wa.me',
+        },
+      ]));
+      final List<Map<String, Object?>> rows =
+          await records.find(DVInteractionStore.dailyCollection);
+      expect(rows.single['destination'], 'wa.me/:id');
+      expect(DVInteractionPrivacy.destination('/services/nails'), '/services/nails');
+    });
+
     test('too large, not JSON, unknown kinds and too many events are refused',
         () async {
       final DVInteractionIngest i = ingest();

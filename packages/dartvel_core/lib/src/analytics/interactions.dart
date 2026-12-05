@@ -419,7 +419,16 @@ abstract final class DVInteractionPrivacy {
     if (scheme == 'mailto' || scheme == 'tel' || scheme == 'sms') {
       return '$scheme:';
     }
-    if (scheme.isEmpty && !uri.hasAuthority) return route(uri.path);
+    if (scheme.isEmpty && !uri.hasAuthority) {
+      // `host/path`, as this function itself writes an outbound link: what
+      // the page cleaned arrives at the server in this form and is cleaned
+      // again there, so it must come out the same.
+      final String first = t.split('/').first;
+      if (!t.startsWith('/') && first.contains('.') && host(first) != null) {
+        return destination('https://$t');
+      }
+      return route(uri.path);
+    }
     if (scheme != 'http' && scheme != 'https') {
       return scheme.isEmpty ? null : '$scheme:';
     }
