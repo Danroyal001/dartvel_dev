@@ -8,7 +8,8 @@ import 'package:dartvel_core/dartvel.dart'
         DVConsentBannerText,
         DVConsentDeclaration,
         DVConsentPrompt,
-        DVConsentTarget;
+        DVConsentTarget,
+        DVInteractionSettings;
 import 'package:path/path.dart' as p;
 
 import 'privacy_declarations.dart';
@@ -137,7 +138,14 @@ class AnalyticsGenerator {
         ..writeln('/// Starts nothing: this project declares no `dartvel.analytics`.')
         ..writeln('void configureDartvelAnalytics({')
         ..writeln('  required FutureOr<DVDatabaseAdapter> Function() database,')
-        ..writeln('}) {}');
+        ..writeln('}) {')
+        ..writeln('  // No consent policy is declared, so none is asked for: where a visitor')
+        ..writeln('  // came from is kept on the device from the first page, as before.')
+        ..writeln('  DVAttribution.current.allowPersistence();')
+        ..writeln('}')
+        ..writeln()
+        ..writeln('/// Starts nothing: this project declares no `dartvel.analytics`.')
+        ..writeln('void startDartvelInteractions({required Uri Function(String path) api}) {}');
       return sb.toString();
     }
 
@@ -203,6 +211,9 @@ class AnalyticsGenerator {
       sb.writeln('  flagExposureCategory: '
           'ConsentCategories.${settings.flagExposureCategory!.name},');
     }
+    if (settings.interactions case final DVInteractionSettings interactions) {
+      sb.writeln('  interactions: ${interactions.toSource()},');
+    }
     sb
       ..writeln('  sessionCap: ${settings.sessionCap},')
       ..writeln(');')
@@ -221,7 +232,23 @@ class AnalyticsGenerator {
       ..writeln('    settings: dartvelAnalyticsSettings!,')
       ..writeln('    database: database,')
       ..writeln('  );')
-      ..writeln('}');
+      ..writeln('}')
+      ..writeln()
+      ..writeln('/// Starts first-party interaction analytics in a client, posting to')
+      ..writeln("/// the application's own backend at [DVInteractionIngest.path].");
+    if (settings.interactions == null) {
+      sb
+        ..writeln('/// `dartvel.analytics.interactions` is not declared, so nothing.')
+        ..writeln('void startDartvelInteractions({required Uri Function(String path) api}) {}');
+    } else {
+      sb
+        ..writeln('void startDartvelInteractions({required Uri Function(String path) api}) {')
+        ..writeln('  DVInteractions.start(')
+        ..writeln('    settings: dartvelAnalyticsSettings!.interactions!,')
+        ..writeln('    endpoint: () => api(DVInteractionIngest.path),')
+        ..writeln('  );')
+        ..writeln('}');
+    }
     return sb.toString();
   }
 

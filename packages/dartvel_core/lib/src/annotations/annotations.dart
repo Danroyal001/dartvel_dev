@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../analytics/interactions.dart' show DVPageAnalytics;
 import '../auth/sessions.dart' show DVMfa;
 import '../data/record_history.dart' show DVConflict, DVHistory;
 import '../privacy/privacy.dart' show DVRetention;
@@ -119,6 +120,12 @@ class DVPage {
   /// the interface; the backend functions it calls enforce their own `mfa`.
   final DVMfa? mfa;
 
+  /// This page's own interaction analytics, over
+  /// `dartvel.analytics.interactions`: the page wins. `DVPageAnalytics.off`
+  /// counts nothing on it; `DVPageAnalytics(clicks: false)` counts the view
+  /// and none of its clicks. Null follows the application.
+  final DVPageAnalytics? analytics;
+
   const DVPage({
     this.middleware = const <DVMiddlewareKey>[],
     this.path,
@@ -141,6 +148,7 @@ class DVPage {
     this.backgroundColor,
     this.appBarBackgroundColor,
     this.sitemap,
+    this.analytics,
   });
 }
 

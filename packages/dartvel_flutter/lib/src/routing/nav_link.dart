@@ -16,7 +16,8 @@ library dartvel_flutter.routing.nav_link;
 
 import 'dart:async';
 
-import 'package:dartvel_core/dartvel.dart' show dvKioskAllowsExternalUrl;
+import 'package:dartvel_core/dartvel.dart'
+    show dvInteractionTapped, dvKioskAllowsExternalUrl;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
@@ -121,6 +122,8 @@ class DVNavLink extends StatefulWidget {
     this.semanticLabel,
     this.focusNode,
     this.autofocus = false,
+    this.track,
+    this.tracked = true,
   }) : externalUrl = null,
        assert(true);
 
@@ -155,6 +158,8 @@ class DVNavLink extends StatefulWidget {
     this.semanticLabel,
     this.focusNode,
     this.autofocus = false,
+    this.track,
+    this.tracked = true,
   }) : externalUrl = url,
        to = const DVRouteTarget('/'),
        preload = DVLinkPreload.none,
@@ -209,6 +214,14 @@ class DVNavLink extends StatefulWidget {
   /// Whether this link takes focus when it appears. For the first link on a
   /// page a keyboard user has just arrived at.
   final bool autofocus;
+
+  /// The event following this link is counted as -- `book_whatsapp` --
+  /// instead of a click, in `dartvel.analytics.interactions` and in Google
+  /// Analytics. Counted only with the visitor's consent.
+  final String? track;
+
+  /// False leaves this link out of interaction analytics.
+  final bool tracked;
 
   @override
   State<DVNavLink> createState() => _DVNavLinkState();
@@ -673,8 +686,23 @@ class _DVNavLinkState extends State<DVNavLink> {
     }
   }
 
+  /// Counts following this link, with the visitor's consent: its name, the
+  /// page and where it goes (see `dartvel.analytics.interactions`).
+  void _count() {
+    final String? label = widget.semanticLabel?.trim();
+    dvInteractionTapped(
+      name: label != null && label.isNotEmpty
+          ? label
+          : dvTooltipWithin(context) ?? dvDeriveLabel(widget.child),
+      destination: widget.externalUrl ?? _href,
+      track: widget.track,
+      untracked: !widget.tracked,
+    );
+  }
+
   void _activate({bool fromPointer = false}) {
     if (!widget.enabled) return;
+    _count();
     _previewTimer?.cancel();
     _previewPending = false;
     _removePreview();
@@ -719,6 +747,7 @@ class _DVNavLinkState extends State<DVNavLink> {
     // nothing on a Flutter one. It is handled on the down event because a
     // middle button never produces a tap.
     if (event.buttons == kMiddleMouseButton) {
+      _count();
       _openBeside(fromPointer: true);
       return;
     }
@@ -749,6 +778,7 @@ class _DVNavLinkState extends State<DVNavLink> {
     if (event.kind == PointerDeviceKind.mouse &&
         event.buttons == kPrimaryMouseButton) {
       if (_wantsNewTab) {
+        _count();
         _openBeside(fromPointer: true);
         return;
       }

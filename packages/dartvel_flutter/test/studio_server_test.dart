@@ -655,6 +655,10 @@ void main() {
       await tester.pumpWidget(_host(client));
       await tester.pumpAndSettle();
 
+      // The rail scrolls once it holds more screens than the window is tall.
+      await tester.ensureVisible(
+          find.byKey(const ValueKey<String>('dv-studio-section-access')));
+      await tester.pumpAndSettle();
       await tester
           .tap(find.byKey(const ValueKey<String>('dv-studio-section-access')));
       await tester.pumpAndSettle();
@@ -796,6 +800,10 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(_host(client));
+      await tester.pumpAndSettle();
+      // The rail scrolls once it holds more screens than the window is tall.
+      await tester.ensureVisible(
+          find.byKey(const ValueKey<String>('dv-studio-section-access')));
       await tester.pumpAndSettle();
       await tester
           .tap(find.byKey(const ValueKey<String>('dv-studio-section-access')));

@@ -7566,6 +7566,66 @@ What is bounded is a runaway: a per-session event cap catches a loop firing the
 same event thousands of times, drops the excess, and says so, which is a
 different thing from quietly keeping one event in ten (`DV-ANALYTICS-003`).
 
+## Interactions: visits, clicks and referrers, first-party
+
+```yaml
+dartvel:
+  analytics:
+    interactions: true   # or { category, pageViews, clicks, respectDoNotTrack,
+                         #      retentionDays, sampleCap, googleAnalytics, exclude }
+```
+
+Product events say what the application decided to measure. Interactions are
+what every site owner asks first — how many visits, from where, and which
+links and buttons they pressed — and no application should have to write a
+call per button to answer it. With the section on, the page shell reports
+every page it shows, every `DVNavLink` and every control with `.onTap()`
+reports its press, named by the same words that are its tooltip and its
+accessible name, with the page and the destination.
+
+**Consent first, and nothing before it.** Nothing is queued, sent or written to
+the device — not a cookie, not a session entry — until the declared category
+(`analytics` by default, refused at build time when the consent policy does
+not declare it) is granted. Withdrawal drops the queue and clears the session
+at once. Do Not Track and Global Privacy Control in the browser, and `Sec-GPC`
+or `DNT` on the request, count as no unless `respectDoNotTrack: false`.
+The same holds for attribution (`DV.Analytics.attribution`, the first and
+last touch): under a consent policy it is held in memory until the
+measurement category is granted, written on the grant and removed on a
+refusal or a withdrawal.
+
+**What leaves the page is small by construction.** A route loses its query
+and every segment that looks like an id, an email address or a long number; a
+link keeps its host and cleaned path and never its query; `mailto:`, `tel:`
+and `sms:` keep the scheme alone; a name holding an email address or a phone
+number is dropped. Form contents are never read. The first page of a session
+carries the referring host and `utm_source`, `utm_medium` and `utm_campaign`,
+once. The server cleans every event again before it is kept.
+
+**Marked events, opt-outs, and the page wins.** `.track('book_whatsapp')` on
+the `DVModifier` chain, or `track:` on a `DVNavLink`, counts a press as that
+event instead of a click; `.untracked()` leaves a control out.
+`@DVPage(analytics: DVPageAnalytics(...))` sets `pageViews`, `clicks` and
+`events` for one page over the application's setting; `DVPageAnalytics.off`
+counts nothing there. Framework paths (`/__…`) are never counted.
+
+**Kept as counts.** Batches reach `<api>/_dartvel/analytics/collect` (by
+`sendBeacon` when the page is hidden), budgeted per client source, and are
+rolled up into daily counts per day, kind, route, element, destination and
+referrer, kept for `retentionDays`; a raw sample capped at `sampleCap` a day
+is kept for at most 30 days, and distinct counts per day are capped so a
+client inventing routes folds into one row. Through the storage-neutral
+record operations, so the same counts live in any engine. With the Google
+Analytics module mounted the same presses are published on the analytics
+topic as `click`, `outbound_click` (with `link_domain`) and each named event,
+under the module's own consent category; page views stay the module's own.
+
+**Read in Studio.** The Analytics screen (`<studio>/analytics`) is rendered by
+the server like every screen, with totals, named events per 100 visits, top
+pages, top clicks, referrers and each day; `<studio>/api/analytics/export` is
+the counts as JSON. `DVInteractionSettings.privacyNotice()` writes the
+privacy-page paragraphs from the settings in force.
+
 ## Funnels and retention
 
 Funnels, retention and cohorts are queries over the store, and Studio renders

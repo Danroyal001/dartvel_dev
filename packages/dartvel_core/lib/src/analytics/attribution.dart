@@ -13,8 +13,10 @@
 /// - **last touch**, overwritten by any later visit that brings a campaign
 ///   parameter, a click id or a referrer from another site.
 ///
-/// Kept as functional, first-party storage (`localStorage` in a browser, the
-/// process's memory elsewhere). Nothing here sends it anywhere: the
+/// Held in memory until the visitor grants measurement (`DV.Analytics` calls
+/// [DVAttribution.allowPersistence] on a grant and [DVAttribution.forget] on a
+/// refusal or withdrawal); only then kept in `localStorage` (the process's
+/// memory outside a browser). Nothing here sends it anywhere: the
 /// application attaches `DV.Analytics.attribution` to what it sends its own
 /// backend, and an analytics module adds the campaign to a page view only
 /// once the visitor has consented to that module.
@@ -29,6 +31,9 @@ import 'attribution_none.dart'
 abstract interface class DVAttributionStorage {
   String? read(String key);
   void write(String key, String value);
+
+  /// Removes what is kept under [key]: a refusal or a withdrawal of consent.
+  void remove(String key);
 }
 
 /// One visit's source.
@@ -128,7 +133,9 @@ final class DVAttribution {
     required DVAttributionStorage storage,
     DateTime Function()? clock,
     this.firstTouchFor = const Duration(days: 90),
-  })  : _storage = storage,
+    bool persist = false,
+  })  : _persist = persist,
+        _storage = storage,
         _clock = clock ?? DateTime.now;
 
   /// The name the touches are kept under.
@@ -159,6 +166,56 @@ final class DVAttribution {
 
   /// Forgets [current], for tests.
   static void resetForTest() => _current = null;
+
+  /// Makes [attribution] the process's [current], for tests.
+  static void installForTest(DVAttribution attribution) =>
+      _current = attribution;
+
+  /// Whether the touches may be kept on the device. False until the visitor
+  /// grants the measurement category (`DV.Analytics` decides, see
+  /// [allowPersistence]): until then they are held in memory for this page
+  /// load only, and nothing is read from or written to storage.
+  bool _persist;
+
+  /// The touch this page load captured, and whether it brought a new source,
+  /// kept so a grant later in the page load can apply it to what is stored.
+  (DVTouch, bool)? _landing;
+
+  /// Whether the touches are being kept on the device.
+  bool get persisting => _persist;
+
+  /// The visitor granted measurement: what is stored from earlier visits is
+  /// read, this page load's touch is applied to it, and the result is kept.
+  void allowPersistence() {
+    if (_persist) return;
+    _persist = true;
+    _read = false;
+    _first = null;
+    _last = null;
+    final (DVTouch, bool)? landing = _landing;
+    if (landing != null) {
+      _apply(landing.$1, newSource: landing.$2);
+    } else {
+      _load();
+    }
+  }
+
+  /// The visitor refused or withdrew measurement: the stored touches are
+  /// removed and the ones in memory forgotten. Nothing is kept again until
+  /// [allowPersistence].
+  void forget() {
+    _persist = false;
+    _first = null;
+    _last = null;
+    _visit = null;
+    _landing = null;
+    _read = true;
+    try {
+      _storage.remove(storageKey);
+    } on Object {
+      // Storage turned off: there is nothing in it to remove.
+    }
+  }
 
   final DVAttributionStorage _storage;
   final DateTime Function() _clock;
@@ -201,7 +258,6 @@ final class DVAttribution {
   void capture(Uri page, {String? referrer}) {
     if (_captured) return;
     _captured = true;
-    _load();
     final DateTime now = _clock().toUtc();
     final Map<String, String> query = page.queryParameters;
     String? param(String name) {
@@ -227,7 +283,15 @@ final class DVAttribution {
     );
     final bool newSource = touch.isTagged || from != null;
     if (newSource) _visit = touch;
+    _landing = (touch, newSource);
+    _apply(touch, newSource: newSource);
+  }
 
+  /// Applies [touch] to the first and last touch known -- the stored ones
+  /// when persisting -- and keeps the result when persisting.
+  void _apply(DVTouch touch, {required bool newSource}) {
+    _load();
+    final DateTime now = touch.at;
     final DVTouch? first = _first;
     final bool firstExpired =
         first == null || now.difference(first.at) > firstTouchFor;
@@ -252,7 +316,7 @@ final class DVAttribution {
   }
 
   void _load() {
-    if (_read) return;
+    if (_read || !_persist) return;
     _read = true;
     try {
       final String? kept = _storage.read(storageKey);
@@ -267,6 +331,7 @@ final class DVAttribution {
   }
 
   void _save() {
+    if (!_persist) return;
     try {
       _storage.write(storageKey, jsonEncode(toJson()));
     } on Object {

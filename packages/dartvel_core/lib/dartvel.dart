@@ -52,6 +52,8 @@ export 'src/analytics/consent.dart';
 export 'src/analytics/local_database.dart';
 export 'src/analytics/product_analytics.dart';
 export 'src/analytics/standard_events.dart';
+export 'src/analytics/interactions.dart';
+export 'src/analytics/interactions_store.dart';
 export 'src/annotations/annotations.dart';
 export 'src/annotations/model_access.dart';
 export 'src/auth/account_deletions.dart';

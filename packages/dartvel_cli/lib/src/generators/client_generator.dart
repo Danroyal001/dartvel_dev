@@ -821,7 +821,7 @@ import 'dartvel_config.g.dart' as cfg;
 ${_runtimeImportSource(runtimePackages)}import 'home_widgets.g.dart' show dartvelHomeWidgets;
 import 'flags.g.dart' show registerDartvelFlags;
 import 'http.g.dart' show configureDartvelHttp;
-import 'analytics.g.dart' show configureDartvelAnalytics;
+import 'analytics.g.dart' show configureDartvelAnalytics, startDartvelInteractions;
 import 'client_jobs.g.dart' show registerDartvelClientJobs;
 import 'models.g.dart' show registerDartvelModels;
 import 'device_models.g.dart' show registerDartvelDeviceModels;
@@ -972,6 +972,10 @@ ${restoresSession ? '  unawaited(const DVAuth().restore().then<void>((_) {}, onE
   // sink it connects is for flags the runtime knows. Nothing in a project
   // that declares no analytics.
   configureDartvelAnalytics(database: () => dvLocalAnalyticsDatabase('$pkgName', androidStateDirectory: DVDeviceRuntime.stateDirectory));
+  // First-party interaction analytics from dartvel.analytics.interactions:
+  // page views, clicks and named events, sent to this application's own
+  // backend once the visitor consents. Nothing where the section is absent.
+  startDartvelInteractions(api: DV.api);
   // The arguments this process was started with -- a file association, a
   // dartvel:// link, a second launch -- and the launches that come after it.
   startDartvelLaunch(arguments);
@@ -3920,6 +3924,16 @@ void startDartvelKiosk() {
     for (final name in ['backgroundColor', 'appBarBackgroundColor']) {
       final value = _namedIntArg(args, name);
       if (value != null) fields.add('$name: $value');
+    }
+
+    // The page's own interaction analytics, re-emitted as written (inside the
+    // spec's const) so `DVPageAnalytics.off` and `DVPageAnalytics(clicks:
+    // false)` both survive.
+    for (final String arg in dvSplitArgs(args)) {
+      if (!RegExp(r'^analytics\s*:').hasMatch(arg)) continue;
+      final String value = arg.substring(arg.indexOf(':') + 1).trim()
+          .replaceFirst(RegExp(r'^const\s+'), '');
+      if (value.isNotEmpty && value != 'null') fields.add('analytics: $value');
     }
 
     if (fields.isEmpty) return 'const DVPageScaffoldSpec()';

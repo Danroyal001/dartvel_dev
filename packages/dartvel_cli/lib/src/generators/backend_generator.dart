@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:dartvel_core/dartvel.dart'
     show
+        DVAnalyticsConfigurationError,
+        DVAnalyticsSettings,
         DVCacheConfig,
         DVCacheConfigException,
         DVBillingConfig,
@@ -11,6 +13,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVCrashConfig,
         DVCrashSinkChoice,
         DVHosts,
+        DVInteractionSettings,
         DVHostsParse,
         DVSessionScope,
         DVSessionScopeResolution,
@@ -186,6 +189,63 @@ class BackendGenerator {
         headers: dv.Headers({'content-type': 'application/json; charset=utf-8'}),
         body: Stream<List<int>>.value(conv.utf8.encode(conv.jsonEncode(result.toJson()))));
   }), maxBodyBytes: ${logging.ingestMaxBytes});
+''';
+
+  /// `dartvel.analytics.interactions`, read with the runtime's parser, or
+  /// null when the project does not count interactions.
+  static DVInteractionSettings? _dvInteractionSettings(String root) {
+    final File pubspec = File(p.join(root, 'pubspec.yaml'));
+    if (!pubspec.existsSync()) return null;
+    final Object? doc = loadYaml(pubspec.readAsStringSync());
+    final Object? dartvel = doc is Map ? doc['dartvel'] : null;
+    final Object? analytics = dartvel is Map ? dartvel['analytics'] : null;
+    if (analytics is! Map) return null;
+    try {
+      return DVAnalyticsSettings.fromConfig(analytics).interactions;
+    } on DVAnalyticsConfigurationError catch (error) {
+      throw StateError(error.message);
+    }
+  }
+
+  /// The interactions endpoint: the batches this application's pages send
+  /// once a visitor consents, counted into daily totals in the application's
+  /// own database. Public, like the page; the ingest takes a small body,
+  /// cleans every event again, budgets each client source and keeps nothing
+  /// from a request carrying Sec-GPC or DNT unless the application said so.
+  static String _dvInteractionsRouteSource(DVInteractionSettings settings) =>
+      '''
+  // Interactions from this application's pages: dartvel.analytics.interactions.
+  router.post(cfg.apiBasePath + core.DVInteractionIngest.path, (dv.Request req) => _dvStaged(req, () async {
+    core.DVInteractionIngestResult result;
+    try {
+      final core.DVInteractionIngest ingest = _dartvelInteractionIngest ??= core.DVInteractionIngest(
+        store: core.DVInteractionStore(
+          records: const core.DVDatabase().records,
+          retentionDays: ${settings.retentionDays},
+          sampleCap: ${settings.sampleCap},
+        ),
+        respectDoNotTrack: ${settings.respectDoNotTrack},
+      );
+      if (core.dvDeclaredTooLarge(contentLength: req.headers.get('content-length'), limit: ingest.maxBytes)) {
+        result = const core.DVInteractionIngestResult(413);
+      } else {
+        final body = await core.dvReadCapped(req.body.stream, ingest.maxBytes);
+        result = body == null
+            ? const core.DVInteractionIngestResult(413)
+            : await ingest.accept(body,
+                source: core.DVClientAddress.sourceOf(req),
+                headers: <String, String>{
+                  for (final String name in const <String>['sec-gpc', 'dnt'])
+                    if (req.headers.get(name) case final String value) name: value,
+                });
+      }
+    } on Object {
+      result = const core.DVInteractionIngestResult(503);
+    }
+    return dv.Response(result.status,
+        headers: dv.Headers({'cache-control': 'no-store'}),
+        body: const Stream<List<int>>.empty());
+  }), maxBodyBytes: 16384);
 ''';
 
   /// Whether pubspec.yaml turns Studio off outright (`dartvel.admin.enabled:
@@ -1013,6 +1073,9 @@ $openApiJson\'\'\';
     // serves the crash endpoint, and what it accepts there.
     final DVCrashConfig crashes = _dvCrashConfig(root);
     final bool servesCrashes = crashes.sink == DVCrashSinkChoice.dartvel;
+    // dartvel.analytics.interactions: whether this backend counts its pages'
+    // interactions, and how long it keeps them.
+    final DVInteractionSettings? interactions = _dvInteractionSettings(root);
     // dartvel.logging: whether this backend receives its devices' records.
     final DVLogConfig logging = _dvLogConfig(root);
     // dartvel.openTelemetry: embedded as the build read it, so the server
@@ -1556,7 +1619,7 @@ dv.Response _dvExportResponse(core.DVExportResult export) => dv.Response(200,
     }),
     body: Stream<List<int>>.value(export.bytes));
 
-${servesCrashes ? '/// The crash endpoint\'s ingest, built on the first report.\ncore.DVCrashIngest? _dartvelCrashIngest;\n\n/// Reads a report with the symbols uploaded for its release.\ncore.DVRepositoryCrashSymbolicator? _dartvelSymbolicator;\n\n/// The symbols endpoint\'s ingest, built on the first upload.\ncore.DVSymbolIngest? _dartvelSymbolIngest;\n\n/// Where this process keeps symbols: DARTVEL_SYMBOLS_DIR, else beside the\n/// application (.dartvel/symbols), which survives the restart a deploy causes.\ncore.DVSymbolRepository _dartvelSymbolRepository() => core.DVDirectorySymbolRepository(\n  core.dvServerSymbolsDirectoryFor(\n    appId: \'$pkgName\',\n    environment: Platform.environment,\n    currentDirectory: Directory.current.path,\n    tempDirectory: Directory.systemTemp.path,\n  ),\n);\n\n' : ''}${servesClientLogs ? '/// The client-logs endpoint\'s ingest, built on the first batch.\ncore.DVLogIngest? _dartvelLogIngest;\n\n' : ''}dv.Response _dvCsrfForbidden() => dv.Response(403,
+${servesCrashes ? '/// The crash endpoint\'s ingest, built on the first report.\ncore.DVCrashIngest? _dartvelCrashIngest;\n\n/// Reads a report with the symbols uploaded for its release.\ncore.DVRepositoryCrashSymbolicator? _dartvelSymbolicator;\n\n/// The symbols endpoint\'s ingest, built on the first upload.\ncore.DVSymbolIngest? _dartvelSymbolIngest;\n\n/// Where this process keeps symbols: DARTVEL_SYMBOLS_DIR, else beside the\n/// application (.dartvel/symbols), which survives the restart a deploy causes.\ncore.DVSymbolRepository _dartvelSymbolRepository() => core.DVDirectorySymbolRepository(\n  core.dvServerSymbolsDirectoryFor(\n    appId: \'$pkgName\',\n    environment: Platform.environment,\n    currentDirectory: Directory.current.path,\n    tempDirectory: Directory.systemTemp.path,\n  ),\n);\n\n' : ''}${servesClientLogs ? '/// The client-logs endpoint\'s ingest, built on the first batch.\ncore.DVLogIngest? _dartvelLogIngest;\n\n' : ''}${interactions != null ? '/// The interactions endpoint\'s ingest, built on the first batch.\ncore.DVInteractionIngest? _dartvelInteractionIngest;\n\n' : ''}dv.Response _dvCsrfForbidden() => dv.Response(403,
     headers: dv.Headers({'content-type': 'text/plain; charset=utf-8'}),
     body: Stream<List<int>>.value(conv.utf8.encode('CSRF token missing')));
 
@@ -2055,7 +2118,7 @@ ${dvModuleRpcRegistrations(moduleRpcRoutes)}  // Writes a device made while it c
       }),
     );
   }));
-${platformApi?.oauth != null ? _dvOAuthRouteSource() : ''}${servesCrashes ? _dvCrashRouteSource(crashes) : ''}${servesCrashes ? _dvSymbolsRouteSource(crashes) : ''}${servesClientLogs ? _dvClientLogsRouteSource(logging) : ''}${servesPurchases ? _dvPurchasesRouteSource() : ''}  // The API reference is public documentation, so a partner's tooling that
+${platformApi?.oauth != null ? _dvOAuthRouteSource() : ''}${servesCrashes ? _dvCrashRouteSource(crashes) : ''}${servesCrashes ? _dvSymbolsRouteSource(crashes) : ''}${servesClientLogs ? _dvClientLogsRouteSource(logging) : ''}${interactions != null ? _dvInteractionsRouteSource(interactions) : ''}${servesPurchases ? _dvPurchasesRouteSource() : ''}  // The API reference is public documentation, so a partner's tooling that
   // sends its key with every request is answered; a bad credential is not.
   router.get(cfg.apiBasePath + '/openapi.json', (dv.Request req) => _dvStaged(req, () async =>
       dv.Response(200,

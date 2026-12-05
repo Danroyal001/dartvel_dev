@@ -11,9 +11,15 @@
 /// the client: it cannot import Flutter to hear about a route.
 library;
 
+import '../analytics/interactions.dart' show DVPageAnalytics;
+
 /// One page shown to one reader.
 final class DVPageView {
-  const DVPageView({required this.location, this.title});
+  const DVPageView({required this.location, this.title, this.analytics});
+
+  /// The page's own interaction analytics setting (`@DVPage(analytics: ...)`),
+  /// which wins over the application's, or null to follow it.
+  final DVPageAnalytics? analytics;
 
   /// The page's address, without its fragment.
   final Uri location;
@@ -36,10 +42,10 @@ abstract final class DVPageViews {
   /// The same address twice running is one view: a shell rebuilds, and its
   /// router repeats itself. A fragment names a place within a page, so it is
   /// dropped and following one is not a view either.
-  static void report(Uri location, {String? title}) {
+  static void report(Uri location, {String? title, DVPageAnalytics? analytics}) {
     final Uri page = location.removeFragment();
     if (_last?.location == page) return;
-    final DVPageView view = DVPageView(location: page, title: title);
+    final DVPageView view = DVPageView(location: page, title: title, analytics: analytics);
     _last = view;
     for (final void Function(DVPageView view) listener
         in List<void Function(DVPageView view)>.of(_listeners)) {
