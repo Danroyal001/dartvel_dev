@@ -1,3 +1,7 @@
+## 3.50.1 — 2026-12-05
+
+- Released with Dartvel 3.50.1: consented first-party analytics (visits, referrers, clicks and named events counted on your own server, Studio Analytics, GA4 forwarding), and site search that reads page text, not styling. See the root CHANGELOG.md.
+
 ## 3.50.0 — 2026-12-05
 
 - Released with Dartvel 3.50.0 on Flutter 3.50.2 and Dart 3.14.2. The six prebuilt libraries in lib/native are rebuilt from the new Cargo.lock (rustls 0.23.48, rustls-webpki 0.103.17, webpki-roots 1.0.12, tokio 1.54.1, quinn-proto 0.11.19, zstd): 3.47.28's were built from the old lock, so the fixes did not reach a server. See the root CHANGELOG.md.

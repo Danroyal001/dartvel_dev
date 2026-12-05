@@ -1,3 +1,7 @@
+## 3.50.1 — 2026-12-05
+
+- `dartvel.analytics.interactions` generates the interaction settings, starts the collector in the client, serves `<api>/_dartvel/analytics/collect` and carries `@DVPage(analytics:)`. A consent category the policy does not declare stops the build.
+
 ## 3.50.0 — 2026-12-05
 
 - `dartvel routes` writes `test/flutter_test_config.dart` (when the project has a test folder and no config of its own) that loads every page's deferred library with `dvLoadDeferredPages(dartvelDeferredPageLoaders)` before each test file: on Flutter 3.50 a widget test cannot finish a deferred load in fake time.

@@ -1,3 +1,7 @@
+## 3.50.1 — 2026-12-05
+
+- Controls with `.onTap()` and `DVNavLink`s report presses to interaction analytics, named by their accessible name; `.track('name')` (or `DVNavLink(track:)`) counts a named event and `.untracked()` leaves a control out. Studio has an Analytics screen.
+
 ## 3.50.0 — 2026-12-05
 
 - `dvLoadDeferredPages(loaders)`: loads every generated page's deferred library in real time, then drops the cached futures. Called by the `test/flutter_test_config.dart` that `dartvel routes` writes.

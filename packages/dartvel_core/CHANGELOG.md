@@ -1,3 +1,7 @@
+## 3.50.1 — 2026-12-05
+
+- `DVInteractions` and `DVInteractionSettings`: first-party, consent-gated interaction analytics (page views with referrer and campaign, clicks, named events), cleaned on the page and again on the server, kept as daily counts with a capped raw sample; the collector at `<api>/_dartvel/analytics/collect`; the Studio Analytics screen and its JSON export. `@DVPage(analytics:)` with `DVPageAnalytics`. Attribution is held in memory until the measurement category is granted. See the root CHANGELOG.md.
+
 ## Unreleased
 
 - `DVSitePages.parse`: `<style>`, `<script>` and `<template>` content is never page text; a line or a phrase shared by more than half the pages is chrome when compared without the per-page `id`/`class`/`style` the layout capture writes (a single word only when every page has it, so code tokens stay).
