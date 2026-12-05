@@ -757,6 +757,19 @@ class DVInteractions {
     _queue.add(interaction);
     if (_queue.length > maxQueued) _queue.removeAt(0);
     _forwardToGoogle(interaction);
+    // Nothing here is ever awaited by the control that was pressed: the tap
+    // only queues, and returns before anything is sent. A press that leaves
+    // the site (an outbound link) or names an event (a booking) is sent on
+    // the next turn of the event loop -- after the control has opened where
+    // it goes -- by sendBeacon, which the browser keeps going after the page
+    // is left, so the visitor reaches WhatsApp at once and the count is not
+    // lost on the way. A dead or slow endpoint holds up nothing.
+    if (autoFlush &&
+        (interaction.outbound != null ||
+            interaction.kind == DVInteractionKind.event)) {
+      Timer.run(() => unawaited(flush(beacon: true)));
+      return;
+    }
     if (_queue.length >= settings.batchSize) {
       unawaited(flush());
     } else if (autoFlush) {
