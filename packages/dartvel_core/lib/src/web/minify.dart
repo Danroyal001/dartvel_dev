@@ -252,6 +252,15 @@ String dvMinifyCss(String css) {
   // Nothing needs a space before it at the start of a file, and nothing needs
   // one after a brace, a semicolon or a comma.
   bool tightAfter = true;
+  // A semicolon is held back until the next token: before a `}` it closes
+  // nothing and is dropped. Taking it back out of the buffer meant copying
+  // everything written so far, once per closing brace -- seconds for the
+  // layout stylesheet a captured page carries.
+  bool semicolon = false;
+  void release() {
+    if (semicolon) out.write(';');
+    semicolon = false;
+  }
 
   for (int i = 0; i < css.length; i++) {
     final String c = css[i];
@@ -279,13 +288,11 @@ String dvMinifyCss(String css) {
     final bool nowTightAfter =
         c == '{' || c == '}' || c == ';' || c == ',' || c == '(' || (c == ':' && inValue) || combinator;
 
+    // The last declaration's semicolon closes nothing.
     if (c == '}') {
-      // The last declaration's semicolon closes nothing.
-      final String written = out.toString();
-      if (written.endsWith(';')) {
-        out.clear();
-        out.write(written.substring(0, written.length - 1));
-      }
+      semicolon = false;
+    } else {
+      release();
     }
 
     if (space && !tightBefore && !tightAfter && out.isNotEmpty) out.write(' ');
@@ -299,7 +306,11 @@ String dvMinifyCss(String css) {
       continue;
     }
 
-    out.write(c);
+    if (c == ';') {
+      semicolon = true;
+    } else {
+      out.write(c);
+    }
     tightAfter = nowTightAfter;
 
     if (c == '{') depth++;
@@ -307,6 +318,7 @@ String dvMinifyCss(String css) {
     if (c == '(') parens++;
     if (c == ')' && parens > 0) parens--;
   }
+  release();
   return out.toString().trim();
 }
 
