@@ -270,6 +270,36 @@ Widget saveButton(VoidCallback onSave) => DVText('Save')
     .onTap(onSave);
 ```
 
+### Depth and motion
+
+Cards that lift under the mouse, controls that give under a press, hero
+pictures that turn toward the pointer, and one shadow scale, all on the
+chain:
+
+```dart
+DVBox(card).depth(1).interactive();            // lift on hover + press scale
+DVBox.stack([
+  DVBox(backdrop).parallax(-6),
+  DVBox.image(photo).depth(4).parallax(12),
+]).tilt();                                      // mouse-driven 3D tilt with layers
+DVBox(section).revealOnScroll(order: index);    // staggered by DVMotion.revealStep
+DVBox(page).motion(const DVMotion(enabled: false));
+```
+
+- Only transform and opacity change, so a sibling never moves (no layout
+  shift) and the motion stays on the compositor.
+- Reduced motion (the system setting or `DV.Accessibility`) turns every one
+  of them off, and so does `DVMotion(enabled: false)` for the app
+  (`dartvel.motion.enabled: false`) or a subtree (`.motion(...)`). Page
+  transitions follow the same switch.
+- `tilt()` and the lift follow a mouse only: a phone never tilts.
+- None of them adds a semantics node, a focus stop or a tooltip, and at rest
+  the transform is the identity, so the server-rendered document is unchanged.
+- A `revealOnScroll` box already on the first screen is shown as it is, never
+  faded out and back in, so the SSR-first page does not flash at takeover.
+- `.focusRing(color)` (or `dartvel.motion.focusRingColor`) colours the
+  keyboard focus ring.
+
 The Styling section is `Partial`: the chain covers padding, borders, radius,
 colour, gradients, type, shadows, opacity, blur, rotation, hover and
 animation, and the named design tokens the spec describes are not built yet.

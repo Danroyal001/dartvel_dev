@@ -1,3 +1,10 @@
+## Unreleased
+
+- **Depth and motion on the modifier chain.** `.liftOnHover()` raises a box a few pixels and deepens its shadow under the mouse, `.pressScale()` gives it a little under a press, `.interactive()` is both (the card and link preset), `.tilt()` turns hero media toward the mouse in 3D with `.parallax(depth)` layers drifting inside it, and `.depth(0..5)` is one soft shadow scale for every surface. `.revealOnScroll(order: n)` staggers a row, `.focusRing(color)` colours the keyboard ring, and `.motion(const DVMotion(...))` sets the values for a page or section. App-wide defaults come from `dartvel.motion` in `pubspec.yaml`.
+- **All of it respects reduced motion and never shifts the layout.** Only transform and opacity change, so nothing around a box moves; the system's reduced-motion setting, `DV.Accessibility`, `dartvel.motion.enabled: false` and `.motion(DVMotion(enabled: false))` keep every box still. The tilt and the lift follow a mouse only, so a phone never tilts. No semantics node, focus stop or tooltip is added, so keyboard and screen-reader behaviour and the server-rendered page are unchanged.
+- **Page transitions follow reduced motion.** With it on (or motion turned off for the app), the next page simply appears.
+- **A revealed section on the first screen is never hidden.** `revealOnScroll` used to start every section at opacity 0, so on an SSR-first page the content already on screen blanked and faded back in when the app took over. What is on screen at the first layout now stays as it is; only sections below the fold rise in when scrolled to.
+
 ## 3.47.27 — 2026-12-04
 
 - **A data model with a nullable list, map or nested model field compiles again.** 3.47.26 generated a `save()` for such a field that Dart refused to compile (a class field does not count as non-null after a null check), so an app with one could not build. If you are on 3.47.26, move to 3.47.27.
