@@ -167,6 +167,19 @@ dartvel:
     highlightPost: "</em>"
   # docs:end
 
+  # docs:start yaml-seo-card
+  seo:
+    card:
+      layout: screenshot
+      scheme: dark
+      eyebrow: Open source
+      background: "#0B1020"
+      foreground: "#FFFFFF"
+      accent: "#5B8CFF"
+      headlineSize: 68
+      padding: 64
+  # docs:end
+
   # docs:start yaml-images
   images:
     widths: [320, 640, 1080, 1920]

@@ -7,9 +7,11 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
 import 'package:flutter/painting.dart';
+import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../seo/paint_snapshot.dart';
+import '../seo/seo_card_view.dart';
 
 /// The page global the build reads.
 const String _global = '__dartvelCapture';
@@ -39,6 +41,9 @@ void dvInstallCaptureHook(GoRouter router, {bool? automated}) {
   hook.setProperty(
     'go'.toJS,
     ((JSString path) {
+      // The next page says what its card is; a page that says nothing must
+      // not wear the one before it.
+      DVSeoCardPage.current = null;
       PaintingBinding.instance.imageCache
         ..clear()
         ..clearLiveImages();
@@ -60,5 +65,14 @@ void dvInstallCaptureHook(GoRouter router, {bool? automated}) {
   // capture reads each picture once both are so.
   hook.setProperty('idle'.toJS, (() => dvPaintIdle().toJS).toJS);
   hook.setProperty('brightness'.toJS, (() => dvPaintBrightness().toJS).toJS);
+  // The page's link-preview card (DVSeoCardView): what the page asks for,
+  // then the card drawn over it at the size the build set, then gone.
+  hook.setProperty('cardPlan'.toJS, (() => jsonEncode(dvSeoCardPlan()).toJS).toJS);
+  hook.setProperty(
+    'cardShow'.toJS,
+    ((JSString input) => dvSeoCardShow(router, input.toDart)).toJS,
+  );
+  hook.setProperty('cardReady'.toJS, (() => dvSeoCardReady.toJS).toJS);
+  hook.setProperty('cardHide'.toJS, (() => dvSeoCardHide()).toJS);
   globalContext.setProperty(_global.toJS, hook);
 }

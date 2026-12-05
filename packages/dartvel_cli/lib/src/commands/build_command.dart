@@ -121,6 +121,8 @@ import '../build/page_text.dart';
 import '../build/semantic_html.dart';
 import '../build/removed_web_options.dart';
 import '../build/semantics_capture.dart';
+import '../build/seo_cards.dart'
+    show DVSeoCardInputs, dvPlaceSeoCard, dvSeoCardAppCode, dvSeoCardLogo, dvSeoCardPathFor, dvSeoCardPlanPathFor;
 import '../build/ssr_first_capture.dart' show dvLayoutCapturePathFor, dvLayoutFonts, dvWithSsrFirstThemeInParallel;
 import '../build/server_config.dart';
 import '../build/supervisor_unit.dart';
@@ -4698,6 +4700,10 @@ class BuildCommand extends Command<void> {
       images.copySync(p.join(outputs.path, 'images.json'));
     final File layout = File(dvLayoutCapturePathFor(root, route));
     if (layout.existsSync()) layout.copySync(p.join(outputs.path, 'layout.json'));
+    final File cardPlan = File(dvSeoCardPlanPathFor(root, route));
+    if (cardPlan.existsSync()) cardPlan.copySync(p.join(outputs.path, 'card.json'));
+    final File card = File(dvSeoCardPathFor(root, route));
+    if (card.existsSync()) card.copySync(p.join(outputs.path, 'card.jpg'));
     return outputs;
   }
 
@@ -4717,6 +4723,66 @@ class BuildCommand extends Command<void> {
     } else if (layoutTarget.existsSync()) {
       layoutTarget.deleteSync();
     }
+    // The route's link-preview card: an unchanged page keeps the card drawn
+    // for it, and is not drawn again.
+    for (final (String name, String target) in <(String, String)>[
+      ('card.json', dvSeoCardPlanPathFor(root, route)),
+      ('card.jpg', dvSeoCardPathFor(root, route)),
+    ]) {
+      final File cached = File(p.join(outputs.path, name));
+      final File placed = File(target);
+      if (cached.existsSync()) {
+        cached.copySync(placed.path);
+      } else if (placed.existsSync()) {
+        placed.deleteSync();
+      }
+    }
+  }
+
+  /// [route]'s link-preview picture for its head: the page's own image or the
+  /// card the capture drew, copied into [web] (`og/<route>.<hash>.jpg`). Null
+  /// when it has neither, and `dartvel.seo.image` applies.
+  ({String image, int? width, int? height})? _seoCardImage(
+          String root, Directory web, String route) =>
+      dvPlaceSeoCard(root, web.path, route);
+
+  /// What the capture hands the app for each route's card: the title and
+  /// description its head carries, the site name and the app icon.
+  DVSeoCardInputs _seoCardInputs(String root, List<String> routes, String webRoot) {
+    final Map<Object?, Object?> dartvel = _dartvelSection(root);
+    final Object? seo = dartvel['seo'];
+    final Map<Object?, Object?> settings = seo is Map ? seo : const <Object?, Object?>{};
+    final Object? pwa = dartvel['pwa'];
+    final Map<Object?, Object?> pwaSettings = pwa is Map ? pwa : const <Object?, Object?>{};
+    final String baseTitle = dvSeoTitle(settings, _packageName(root) ?? 'Dartvel');
+    final String siteName = settings['siteName'] as String? ?? baseTitle;
+    final String routerSource = _routerSource(root);
+    final Map<String, String> declared = dvRouteTitles(routerSource);
+    final Map<String, String> declaredDescriptions = dvRouteDescriptions(routerSource);
+    final ({String title, String? description}) rootHead = dvRootHead(
+      routerSource: routerSource,
+      fallbackTitle: dvSeoTitle(settings, '${pwaSettings['name'] ?? _packageName(root) ?? 'Dartvel'}'),
+      fallbackDescription: dvSeoDescription(settings) ??
+          (pwaSettings['description'] == null ? null : '${pwaSettings['description']}'),
+    );
+    final String webDir = p.join(root, 'build', 'web');
+    return DVSeoCardInputs(
+      siteName: siteName,
+      logo: dvSeoCardLogo(webRoot),
+      appCode: dvSeoCardAppCode(webRoot),
+      cacheDir: p.join(root, '.dart_tool', 'dartvel_seo_cards'),
+      heads: <String, ({String title, String? description})>{
+        for (final String route in routes)
+          route: route == '/'
+              ? rootHead
+              : (
+                  title: _prerendered(webDir, route)?.title ??
+                      declared[route] ??
+                      '${_routeLabel(route)} | $baseTitle',
+                  description: declaredDescriptions[route] ?? dvSeoDescription(settings),
+                ),
+      },
+    );
   }
 
   Future<void> _captureSemantics(String root) async {
@@ -4761,6 +4827,9 @@ class BuildCommand extends Command<void> {
     final DVBuildCache cache = _buildCache;
     final String webHash = cache.enabled ? _captureStaticHash(web) : '';
     final String browser = cache.enabled ? await _browserIdentity() : '';
+    // What each route's link-preview card is drawn from besides the page:
+    // its head, the site name and the app icon.
+    final DVSeoCardInputs cards = _seoCardInputs(root, routes, web.path);
     DVContentHash captureKey(String route) => DVContentHash()
       ..addText('stage', 'semantics')
       ..addText('web', webHash)
@@ -4768,7 +4837,9 @@ class BuildCommand extends Command<void> {
       ..addText('capture', '$dvSemanticsCaptureVersion')
       ..addText('layout', DVSplash.of(root).ssrFirstWidths.join(','))
       ..addText('dartvel', dartvelCliVersion)
-      ..addText('browser', browser);
+      ..addText('browser', browser)
+      ..addText('cards', cards.identity)
+      ..addText('head', '${cards.heads[route]?.title}|${cards.heads[route]?.description}');
     // One stage per web output: every route's capture of one build is a
     // group, and the newest three groups are kept.
     final String captureStage =
@@ -4816,6 +4887,7 @@ class BuildCommand extends Command<void> {
         ),
         inApp: argResults?['capture-in-app'] as bool? ?? true,
         layoutWidths: DVSplash.of(root).ssrFirstWidths,
+        cards: cards,
       );
       captured = fresh.captured;
       browserAvailable = fresh.browserAvailable;
@@ -5011,6 +5083,8 @@ class BuildCommand extends Command<void> {
           dvTemplateFor(route, modelSchemaTypes.keys);
       final (Map<String, String> alternates, String? defaultAlternate) =
           _alternatesFor(root, route);
+      final ({String image, int? width, int? height})? card =
+          _seoCardImage(root, web, route);
       pages[route] = DVRoutePage(
         route: route,
         title: home
@@ -5025,7 +5099,11 @@ class BuildCommand extends Command<void> {
                 site: dvSeoDescription(settings)),
         content: meta?.content,
         siteUrl: siteUrl,
-        image: settings['image'] as String?,
+        // The page's own picture, else the card the capture drew for it, else
+        // the app's seo.image: per page before global, as every SEO field.
+        image: card?.image ?? settings['image'] as String?,
+        imageWidth: card?.width,
+        imageHeight: card?.height,
         siteName: dvHostPageSiteName(hosts, route, siteName),
         alternates: alternates,
         defaultAlternate: defaultAlternate,

@@ -557,6 +557,24 @@ out of the sitemap. A page can tune its own entry:
 Widget _pricingPage(BuildContext context) => const DVText('Plans');
 ```
 
+Every page also unfurls as a link-preview card the build draws for it: the
+page title as a large headline beside a screenshot of the page, in the app's
+theme and fonts. Set it for the app under `dartvel.seo.card` in pubspec.yaml
+and for one page in `@DVPage`; the page wins field by field:
+
+```dart
+@DVPage(
+  title: 'Launch week',
+  card: DVSeoCard(eyebrow: 'Launch week', layout: DVSeoCardLayout.fullBleed),
+)
+Widget _launchPage(BuildContext context) => const DVText('Launch week');
+```
+
+`@DVPage(image: ...)` uses your own picture instead, `DVSeoCard(enabled:
+false)` turns a page's card off, and `DVSeoCard(builder: myCard)` (or
+`DVSeoCardView.template = myCard` for every page) draws the card with your own
+widget.
+
 The same build writes the PWA: manifest, icons, service worker and an offline
 page. A same-origin request other than a GET that cannot be sent while
 offline is queued by the worker and sent in order when the network returns. The install prompt is on `DV.Platform`:

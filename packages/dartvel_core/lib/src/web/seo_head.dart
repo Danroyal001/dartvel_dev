@@ -15,6 +15,9 @@ String dvSeoHead({
   String? description,
   String? siteUrl,
   String? image,
+  int? imageWidth,
+  int? imageHeight,
+  String? imageAlt,
   String? siteName,
   Map<String, String> alternates = const <String, String>{},
   String? defaultAlternate,
@@ -46,11 +49,19 @@ String dvSeoHead({
     _meta('property', 'og:url', siteUrl),
     _meta('property', 'og:site_name', siteName),
     _meta('property', 'og:image', _absolute(image, siteUrl)),
+    // The size lets a consumer lay the card out before it has fetched it,
+    // and the alt text is what a screen reader says for it in a feed.
+    if (image != null && imageWidth != null)
+      _meta('property', 'og:image:width', '$imageWidth'),
+    if (image != null && imageHeight != null)
+      _meta('property', 'og:image:height', '$imageHeight'),
+    if (image != null) _meta('property', 'og:image:alt', imageAlt),
     _meta('name', 'twitter:card',
         image == null ? 'summary' : 'summary_large_image'),
     _meta('name', 'twitter:title', title),
     _meta('name', 'twitter:description', description),
     _meta('name', 'twitter:image', _absolute(image, siteUrl)),
+    if (image != null) _meta('name', 'twitter:image:alt', imageAlt),
   ];
 
   return tags.where((String tag) => tag.isNotEmpty).join('\n');
