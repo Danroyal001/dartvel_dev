@@ -37,6 +37,7 @@ import '../secrets/secrets_unsupported.dart'
     if (dart.library.io) '../secrets/secrets_io.dart' as env;
 import 'config.dart';
 import 'invoice.dart';
+import 'money.dart';
 import 'one_time.dart';
 import 'webhooks.dart';
 
@@ -134,6 +135,7 @@ class DVBilling {
       webhookSecret: same ? declared.webhookSecretName : null,
       successUrl: _moved(declared.successUrl),
       cancelUrl: _moved(declared.cancelUrl),
+      referencePrefix: declared.referencePrefix,
     );
   }
 
@@ -274,6 +276,36 @@ class DVBilling {
     String checkoutId = '',
   }) async =>
       _oneTime.orderStatus(reference: reference, checkoutId: checkoutId);
+
+  /// What this application's order references start with
+  /// (`dartvel.billing.referencePrefix`), for a merchant account several
+  /// applications share; empty when none is declared.
+  String get referencePrefix => config?.referencePrefix ?? '';
+
+  /// The order reference the provider appended to the buyer's return
+  /// address, when it is one of this application's ([referencePrefix]).
+  /// It names the order to ask [orderStatus] about; it proves nothing.
+  String? returnReference(Map<String, String> query) =>
+      dvBillingReturnReference(query, prefix: referencePrefix);
+
+  /// Sends the money of charge [transactionId] back, in full or only
+  /// [amount], through the configured provider.
+  ///
+  /// Throws [DVBillingError] when billing is not set up, the provider
+  /// refuses, or the provider cannot refund through its API.
+  Future<DVBillingRefund> refundOrder({
+    required String transactionId,
+    DVMoney? amount,
+  }) async {
+    final DVBillingProvider configured = _configuredProvider;
+    if (configured is! DVBillingRefunds) {
+      throw DVBillingError(
+          '${configured.runtimeType} cannot refund through its API; refund '
+          'from the provider\'s dashboard.');
+    }
+    return (configured as DVBillingRefunds)
+        .refundOrder(transactionId: transactionId, amount: amount);
+  }
 
   DVOneTimeCheckout get _oneTime {
     final DVBillingProvider configured = _configuredProvider;

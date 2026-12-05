@@ -29,13 +29,18 @@ import 'one_time.dart';
 import 'webhooks.dart';
 
 class DVFlutterwaveBillingProvider
-    implements DVBillingProvider, DVBillingWebhookReceiver, DVOneTimeCheckout {
+    implements
+        DVBillingProvider,
+        DVBillingWebhookReceiver,
+        DVOneTimeCheckout,
+        DVBillingRefunds {
   DVFlutterwaveBillingProvider({
     required String secretKey,
     required String webhookHash,
     required this.plans,
     required this.entitlements,
     required this.redirectUrl,
+    this.referencePrefix = '',
     DVBillingFetch? fetch,
     Uri? apiBase,
   })  : _secretKey = secretKey,
@@ -55,6 +60,15 @@ class DVFlutterwaveBillingProvider
 
   /// Where Flutterwave sends a subscriber after paying for a plan.
   final Uri redirectUrl;
+
+  /// What every reference this application creates starts with, such as
+  /// `SD-`. Several applications can share one Flutterwave account, and it
+  /// sends every event to the single webhook address on its dashboard: an
+  /// order under another prefix is refused here (two applications must never
+  /// create the same tx_ref), and a signed event under another prefix is
+  /// acknowledged as [DVBillingWebhookResult.foreign] and acted on by no one
+  /// here. Empty takes every reference.
+  final String referencePrefix;
 
   /// Flutterwave's API; another address only for a local stand-in.
   final Uri apiBase;
@@ -129,6 +143,7 @@ class DVFlutterwaveBillingProvider
 
   @override
   Future<DVBillingOrderCheckout> checkoutOrder(DVBillingOrder order) async {
+    dvBillingRequirePrefix(order.reference, referencePrefix, 'Flutterwave');
     final Uri page = await _pay(<String, Object?>{
       'tx_ref': order.reference,
       'amount': _major(order.totalMinorUnits, order.currency),
@@ -178,6 +193,43 @@ class DVFlutterwaveBillingProvider
     );
   }
 
+  /// `POST /v3/transactions/:id/refund`, the amount in the major unit (left
+  /// out for a full refund). https://developer.flutterwave.com/reference/refund-a-transaction
+  @override
+  Future<DVBillingRefund> refundOrder({
+    required String transactionId,
+    DVMoney? amount,
+  }) async {
+    if (!RegExp(r'^[0-9]+$').hasMatch(transactionId)) {
+      throw DVBillingError(
+          'A Flutterwave transaction id is a number; "$transactionId" is not one.');
+    }
+    final Map<String, Object?> json = await _request(
+        'POST', '/v3/transactions/$transactionId/refund',
+        body: <String, Object?>{
+          if (amount != null) 'amount': _major(amount.amount, amount.currency),
+        });
+    final Object? data = json['data'];
+    if (data is! Map) {
+      throw const DVBillingError('Flutterwave accepted the refund but described none.');
+    }
+    final Object? refunded = data['amount_refunded'];
+    return DVBillingRefund(
+      id: '${data['id'] ?? ''}',
+      transactionId: '${data['tx_id'] ?? transactionId}',
+      status: switch ('${data['status'] ?? ''}'.toLowerCase()) {
+        'completed' || 'successful' => DVBillingRefundStatus.completed,
+        'failed' => DVBillingRefundStatus.failed,
+        _ => DVBillingRefundStatus.pending,
+      },
+      amount: refunded is num && amount != null
+          ? DVMoney(
+              amount: (refunded * _pow10(dvCurrencyExponent(amount.currency))).round(),
+              currency: amount.currency)
+          : amount,
+    );
+  }
+
   @override
   Future<DVBillingCheckoutSession> checkout({
     required BillingPlan plan,
@@ -192,7 +244,7 @@ class DVFlutterwaveBillingProvider
       throw DVBillingError(
           'Flutterwave bills a customer by email address, and "$email" is not one.');
     }
-    final String reference = 'plan-${plan.id}-${DateTime.now().toUtc().microsecondsSinceEpoch}';
+    final String reference = '${referencePrefix}plan-${plan.id}-${DateTime.now().toUtc().microsecondsSinceEpoch}';
     final Uri page = await _pay(<String, Object?>{
       'tx_ref': reference,
       'amount': _major(plan.priceMinorUnits, plan.currency),
@@ -251,6 +303,15 @@ class DVFlutterwaveBillingProvider
     final Object? data = decoded['data'];
     if (data is! Map) return DVBillingWebhookResult(type: type, handled: false);
     final String reference = '${data['tx_ref'] ?? data['txRef'] ?? ''}';
+    final Object? planField = data['payment_plan'];
+    if (reference.isNotEmpty &&
+        !reference.startsWith(referencePrefix) &&
+        !entitlements.containsKey(planField == null ? null : '$planField')) {
+      // Another application's order on the same account. A renewal of one
+      // of our own payment plans carries a tx_ref Flutterwave made up, so it
+      // is known by its plan instead.
+      return DVBillingWebhookResult(type: type, handled: false, foreign: true);
+    }
     final Object? customerObject = data['customer'];
     final String? email = customerObject is Map && customerObject['email'] is String
         ? customerObject['email'] as String

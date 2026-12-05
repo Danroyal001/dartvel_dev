@@ -32,12 +32,17 @@ import 'one_time.dart';
 import 'webhooks.dart';
 
 class DVPaystackBillingProvider
-    implements DVBillingProvider, DVBillingWebhookReceiver, DVOneTimeCheckout {
+    implements
+        DVBillingProvider,
+        DVBillingWebhookReceiver,
+        DVOneTimeCheckout,
+        DVBillingRefunds {
   DVPaystackBillingProvider({
     required String secretKey,
     required this.plans,
     required this.entitlements,
     required this.callbackUrl,
+    this.referencePrefix = '',
     DVBillingFetch? fetch,
     Uri? apiBase,
   })  : _secretKey = secretKey,
@@ -56,6 +61,13 @@ class DVPaystackBillingProvider
   /// Where Paystack sends a subscriber after paying for a plan. Paystack
   /// appends `reference` and `trxref`.
   final Uri callbackUrl;
+
+  /// What every reference this application creates starts with, for a
+  /// Paystack account several applications share: an order under another
+  /// prefix is refused, and a signed event under another prefix is
+  /// acknowledged as [DVBillingWebhookResult.foreign] and acted on by no one
+  /// here. Empty takes every reference.
+  final String referencePrefix;
 
   /// Paystack's API; another address only for a local stand-in.
   final Uri apiBase;
@@ -116,6 +128,7 @@ class DVPaystackBillingProvider
 
   @override
   Future<DVBillingOrderCheckout> checkoutOrder(DVBillingOrder order) async {
+    dvBillingRequirePrefix(order.reference, referencePrefix, 'Paystack');
     final Uri page = await _initialise(<String, Object?>{
       'email': order.customerEmail,
       'amount': order.totalMinorUnits,
@@ -165,6 +178,46 @@ class DVPaystackBillingProvider
     );
   }
 
+  /// `POST /refund` with the transaction and, for part of it, the amount in
+  /// minor units. Paystack queues it (`pending`) and later marks it
+  /// `processed`. https://paystack.com/docs/api/refund
+  @override
+  Future<DVBillingRefund> refundOrder({
+    required String transactionId,
+    DVMoney? amount,
+  }) async {
+    if (transactionId.trim().isEmpty) {
+      throw const DVBillingError('A refund needs the Paystack transaction it refunds.');
+    }
+    final Map<String, Object?> json =
+        await _request('POST', '/refund', body: <String, Object?>{
+      'transaction': transactionId,
+      if (amount != null) 'amount': amount.amount,
+      if (amount != null) 'currency': amount.currency,
+    });
+    final Object? data = json['data'];
+    if (data is! Map) {
+      throw const DVBillingError('Paystack accepted the refund but described none.');
+    }
+    final Object? refunded = data['amount'];
+    final Object? currency = data['currency'];
+    final Object? transaction = data['transaction'];
+    return DVBillingRefund(
+      id: '${data['id'] ?? ''}',
+      transactionId: transaction is Map && transaction['id'] != null
+          ? '${transaction['id']}'
+          : transactionId,
+      status: switch ('${data['status'] ?? ''}'.toLowerCase()) {
+        'processed' => DVBillingRefundStatus.completed,
+        'failed' => DVBillingRefundStatus.failed,
+        _ => DVBillingRefundStatus.pending,
+      },
+      amount: refunded is int && currency is String
+          ? DVMoney(amount: refunded, currency: currency)
+          : amount,
+    );
+  }
+
   @override
   Future<DVBillingCheckoutSession> checkout({
     required BillingPlan plan,
@@ -184,6 +237,9 @@ class DVPaystackBillingProvider
       'amount': plan.priceMinorUnits,
       'currency': plan.currency,
       'plan': code,
+      if (referencePrefix.isNotEmpty)
+        'reference':
+            '${referencePrefix}plan-${plan.id}-${DateTime.now().toUtc().microsecondsSinceEpoch}',
       'callback_url': callbackUrl.toString(),
       'metadata': <String, Object?>{'dartvel_plan': plan.id},
     });
@@ -248,6 +304,15 @@ class DVPaystackBillingProvider
     final String? code = plan is Map && plan['plan_code'] is String
         ? plan['plan_code'] as String
         : null;
+    final String eventReference = '${data['reference'] ?? ''}';
+    if (eventReference.isNotEmpty &&
+        !eventReference.startsWith(referencePrefix) &&
+        !entitlements.containsKey(code)) {
+      // Another application's order on the same account. A renewal of one
+      // of our own plans carries a reference Paystack made up, so it is
+      // known by its plan code instead.
+      return DVBillingWebhookResult(type: type, handled: false, foreign: true);
+    }
     switch (type) {
       case 'charge.success':
       case 'subscription.create':
