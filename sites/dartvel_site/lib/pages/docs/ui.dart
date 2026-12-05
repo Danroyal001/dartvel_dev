@@ -66,7 +66,7 @@ Widget _docsUiPage(BuildContext context) => const DocsArticle(
             <String>['DVBox.list', 'A vertical column'],
             <String>['DVBox.row', 'A row that stacks when it does not fit'],
             <String>['DVBox.wrapLine', 'A row that wraps onto new lines'],
-            <String>['DVBox.grid', 'Columns that step down on narrow screens'],
+            <String>['DVBox.grid', 'Columns that step down on narrow screens; crossAlign: stretch makes the cards of a row one height'],
             <String>['DVBox.masonry', 'A grid of uneven heights'],
             <String>['DVBox.stack', 'Children on top of each other'],
             <String>[

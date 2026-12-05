@@ -242,6 +242,11 @@ Widget layouts(BuildContext context) => DVBox.list(<Widget>[
     ], spacing: 24);
 ```
 
+A grid row is as tall as its tallest cell, and each cell keeps its own height
+at the top of the row. `crossAlign: DVCrossAlign.stretch` gives every cell of
+a row the row's height, so cards in a row end level (as in a CSS grid);
+`center` and `end` place shorter cells in the middle or at the bottom.
+
 The whole app is drawn at a size that suits the screen: unchanged on phones,
 tablets and desktops, laid out as a 1280 x 720 screen and drawn larger on a
 television or a 4K signage panel, and laid out 320 wide on a watch.
