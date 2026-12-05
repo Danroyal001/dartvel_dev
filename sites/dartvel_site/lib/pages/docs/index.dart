@@ -23,7 +23,7 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
       title: 'Install the CLI',
       children: <Widget>[
         DocsText(
-          'You need Flutter 3.47 or newer, which ships Dart 3.13. '
+          'You need Flutter 3.50 or newer, which ships Dart 3.14. '
           'Pick one install method.',
         ),
         DocsShell(<String>[
