@@ -7,10 +7,12 @@ library;
 import 'package:dartvel_flutter/dartvel_flutter.dart';
 import 'dart:ui' show Tristate;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/tooltip_finder.dart';
 
 enum _Size { standard, large, larger }
 
@@ -42,7 +44,7 @@ void main() {
       await tester.tap(find.text('Large'));
       await tester.pumpAndSettle();
       expect(picked, _Size.large);
-      expect(find.byTooltip('Larger text'), findsOneWidget);
+      expect(find.dvTooltip('Larger text'), findsOneWidget);
     });
 
     testWidgets('each option is a selectable button a screen reader hears, in a named group', (WidgetTester tester) async {
@@ -134,7 +136,7 @@ void main() {
       expect(node.label, 'High contrast');
       expect(node.hint, 'Pure black and white with strong outlines.');
       expect(node.getSemanticsData().flagsCollection.isToggled, Tristate.isTrue);
-      expect(find.byTooltip('High contrast'), findsOneWidget);
+      expect(find.dvTooltip('High contrast'), findsOneWidget);
       semantics.dispose();
     });
 

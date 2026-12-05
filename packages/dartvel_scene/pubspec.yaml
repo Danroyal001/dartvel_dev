@@ -1,13 +1,13 @@
 name: dartvel_scene
 description: The 3D renderer for Dartvel's DVBox.scene, backed by Flutter Scene on Flutter GPU (WebGL2 on the web).
-version: 3.47.28
+version: 3.50.0
 repository: https://github.com/Danroyal001/dartvel_dev
 homepage: https://dartvel.dev
 environment:
   # One floor for every Dartvel package, deliberately.
-  sdk: ">=3.13.0 <4.0.0"
+  sdk: ">=3.14.0 <4.0.0"
   # Flutter Scene needs the Flutter GPU of Flutter 3.47.
-  flutter: ">=3.47.0"
+  flutter: ">=3.50.0"
 
 platforms:
   android:
@@ -20,8 +20,8 @@ platforms:
 dependencies:
   flutter:
     sdk: flutter
-  dartvel_core: ^3.47.28
-  dartvel_flutter: ^3.47.28
+  dartvel_core: ^3.50.0
+  dartvel_flutter: ^3.50.0
   flutter_scene: ^0.24.1
   vector_math: ^2.1.4
 

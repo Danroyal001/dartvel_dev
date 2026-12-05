@@ -72,7 +72,7 @@ chmod +x ~/.dartvel/bin/dartvel
 **For 0.11.5, only the Linux binaries are attached until the CI release
 workflow has run.** Until then, npm on macOS or Windows fails on the download
 and prints the release URL. Use the per-project route below on those hosts,
-using Dart 3.13 or newer.
+using Dart 3.14 or newer.
 
 ### From pub, per project
 
@@ -171,7 +171,7 @@ had.
 | `init` | Add Dartvel to an existing project: the dependency and the `dartvel:` key, then the same coding-agent files. `--dry-run`, `--yes`. |
 | `doctor` | Check the environment and the project. `--target <t>` checks one build target's toolchain. |
 | `upgrade --plan` | Report what upgrading this project to this CLI's release changes. Writes nothing. |
-| `upgrade --project` | Move the Dartvel packages in `pubspec.yaml`, and in the project's local modules, to this CLI's release and resolve them. How a project on 0.13.x moves to 3.47 and later. |
+| `upgrade --project` | Move the Dartvel packages in `pubspec.yaml`, and in the project's local modules, to this CLI's release and resolve them. How a project on 0.13.x moves to 3.47 and later. Also adds material_ui/cupertino_ui and rewrites flutter/material and flutter/cupertino imports with `dart fix --code=migrate_design_widgets`. |
 | `migrate-code` | Rewrite deprecated Dartvel names. A dry run unless `--apply`. |
 | `update` | Update the CLI itself. `--check` reports without installing. |
 | `version` | Print the CLI version. |
@@ -624,8 +624,8 @@ gone too: build `--profile development` for the platform instead.
 `dartvel init` to add Dartvel to that project.
 
 **`flutter pub get failed` during `create`.** The scaffold is still written.
-Fix what pub reports (usually network or an SDK older than Dart 3.13 /
-Flutter 3.47) and run `flutter pub get` in the project.
+Fix what pub reports (usually network or an SDK older than Dart 3.14 /
+Flutter 3.50) and run `flutter pub get` in the project.
 
 **`dartvel build web` exits 1 with an accessibility finding.** A web build reads
 each page's semantics tree and fails on a page a screen reader cannot use,

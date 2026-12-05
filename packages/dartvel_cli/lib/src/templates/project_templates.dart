@@ -1,3 +1,5 @@
+import '../build/sdk_floor.dart';
+
 /// The version a scaffolded project asks pub.dev for.
 ///
 /// One number for the whole family, because they are released together. It was
@@ -8,7 +10,7 @@
 ///
 /// A test asserts this admits the version each package declares, so the two
 /// cannot drift again without the suite saying so.
-const String dartvelPackageVersion = '3.47.28';
+const String dartvelPackageVersion = '3.50.0';
 
 /// The same, for dartvel_shelf, which is versioned on its own.
 ///
@@ -17,7 +19,21 @@ const String dartvelPackageVersion = '3.47.28';
 /// because it was a literal, nothing bumped it and nothing checked it: the
 /// scaffold asked for a shelf from three releases back while the other three
 /// constraints tracked correctly.
-const String dartvelShelfVersion = '3.47.28';
+const String dartvelShelfVersion = '3.50.0';
+
+/// The material_ui release a scaffolded project, its generated client and
+/// `dartvel upgrade --project` ask for: the floor dartvel_flutter was
+/// tested on.
+///
+/// Flutter 3.50 deprecates package:flutter/material.dart for this package,
+/// which is its own copy of the library rather than a re-export: one
+/// project importing both builds two Material libraries whose themes and
+/// ancestors cannot see each other. A test asserts this matches what
+/// dartvel_flutter declares.
+const String dvMaterialUiVersion = '1.11.1';
+
+/// The same, for cupertino_ui, which replaces package:flutter/cupertino.dart.
+const String dvCupertinoUiVersion = '1.1.7';
 
 class ProjectTemplates {
   static String pubspecTemplate({
@@ -60,12 +76,13 @@ publish_to: "none"
 version: 0.0.1
 
 environment:
-  sdk: ">=3.13.0 <4.0.0"
-  flutter: ">=3.47.0"
+  sdk: ">=$dvDartFloor <4.0.0"
+  flutter: ">=$dvFlutterFloor"
 ${platformsYaml.toString()}
 dependencies:
   flutter:
     sdk: flutter
+  material_ui: ^$dvMaterialUiVersion
   go_router: ^14.2.0
   dio: ^5.5.0
   dartvel_core: ${localPackagesDir == null ? '^$dartvelPackageVersion' : '\n    path: $localPackagesDir/dartvel_core'}
@@ -159,7 +176,7 @@ Widget _indexPage(BuildContext context) => DVBox.list([
   /// `_indexPageLoading` generates `IndexPageLoading`, which the router
   /// renders. A class is for the rare widget a function cannot express.
   static String loadingTemplate(String className) =>
-      '''import 'package:flutter/material.dart';
+      '''import 'package:material_ui/material_ui.dart';
 import '../dartvel_client/dartvel_client.dart';
 
 @DVFunctionalWidget()
@@ -174,7 +191,7 @@ Widget ${_inputName(className)}(BuildContext context) => const DVBox(
 
   /// The page shown when a page's data fails to load.
   static String errorTemplate(String className) =>
-      '''import 'package:flutter/material.dart';
+      '''import 'package:material_ui/material_ui.dart';
 import '../dartvel_client/dartvel_client.dart';
 
 @DVFunctionalWidget()
@@ -312,8 +329,8 @@ A new Dartvel project.
 
 ### Prerequisites
 
-- Flutter SDK \u003e= 3.47.0
-- Dart SDK \u003e= 3.13.0
+- Flutter SDK \u003e= $dvFlutterFloor
+- Dart SDK \u003e= $dvDartFloor
 
 ### Installation
 
@@ -371,7 +388,7 @@ Create a new file in `lib/pages/`:
 ```dart
 // lib/pages/about.dart
 import '../dartvel_client/dartvel_client.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 
 @DVPage(

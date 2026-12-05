@@ -60,7 +60,7 @@ String _currentApp({String core = '^$_target'}) =>
     '''
 name: shop
 environment:
-  sdk: ">=3.13.0 <4.0.0"
+  sdk: ">=3.14.0 <4.0.0"
 dependencies:
   flutter:
     sdk: flutter
@@ -69,8 +69,8 @@ dependencies:
 ''';
 
 const DVToolchainVersions _modernToolchain = DVToolchainVersions(
-  dart: '3.13.4',
-  flutter: '3.47.5',
+  dart: '3.14.0',
+  flutter: '3.50.1',
 );
 
 void main() {
@@ -189,6 +189,29 @@ void main() {
       final DVUpgradeItem router = item(await plan(), 'go_router');
       expect(router.outcome, DVUpgradeOutcome.blocked);
       expect(router.detail, contains('^13.0.0'));
+    });
+
+    test(
+      'imports of flutter/material and flutter/cupertino are counted and '
+      'pointed at upgrade --project',
+      () async {
+        oldProject();
+        write('lib/pages/about.dart', "import 'package:flutter/material.dart';\n");
+        write('test/a_test.dart', "import 'package:flutter/cupertino.dart';\n");
+        final DVUpgradeItem design = item(await plan(), 'design libraries');
+        expect(design.outcome, DVUpgradeOutcome.changes);
+        expect(design.detail, contains('lib/pages/about.dart'));
+        expect(design.detail, contains('test/a_test.dart'));
+        expect(design.detail, contains('material_ui'));
+        expect(design.detail, contains('dartvel upgrade --project'));
+      },
+    );
+
+    test('a project on material_ui has nothing to move', () async {
+      oldProject();
+      write('lib/pages/about.dart', "import 'package:material_ui/material_ui.dart';\n");
+      final DVUpgradeItem design = item(await plan(), 'design libraries');
+      expect(design.outcome, DVUpgradeOutcome.unchanged);
     });
 
     test('deprecated names are counted and pointed at migrate-code', () async {

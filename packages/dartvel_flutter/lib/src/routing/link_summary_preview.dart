@@ -29,7 +29,7 @@ import 'package:dartvel_core/dartvel.dart'
         dvLinkKindOf,
         dvParseLinkPreview;
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 
 import '../../dartvel_flutter.dart' show DV;

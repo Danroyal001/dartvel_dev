@@ -5,8 +5,10 @@
 // off took a 25-minute rebuild.
 import 'package:dartvel_core/dartvel.dart' show DVOffSwitches;
 import 'package:dartvel_flutter/dartvel_flutter.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/tooltip_finder.dart';
 
 class _Page extends DVClassWidget {
   const _Page() : super(pageScrollToTop: true);
@@ -28,7 +30,7 @@ void main() {
     DVOffSwitches.current = DVOffSwitches.parse('page-scroll-button');
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: _Page())));
     await tester.pump();
-    expect(find.byTooltip('To the bottom'), findsNothing);
+    expect(find.dvTooltip('To the bottom'), findsNothing);
     expect(find.byKey(const ValueKey<String>('dv-page-scroll')), findsNothing);
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -2000));
     await tester.pumpAndSettle();
@@ -40,7 +42,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
         home: DVPageShell(spec: const DVPageScaffoldSpec(title: 'Long'), child: DVPageScrollFrame(child: _longColumn()))));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('To the bottom'), findsNothing);
+    expect(find.dvTooltip('To the bottom'), findsNothing);
     expect(find.byKey(const ValueKey<String>('dv-page-scroll')), findsNothing);
   });
 
@@ -48,6 +50,6 @@ void main() {
     DVOffSwitches.current = DVOffSwitches.parse('analytics ssr-first');
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: _Page())));
     await tester.pump();
-    expect(find.byTooltip('To the bottom'), findsOneWidget);
+    expect(find.dvTooltip('To the bottom'), findsOneWidget);
   });
 }

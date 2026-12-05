@@ -8,9 +8,11 @@ library;
 import 'dart:io';
 
 import 'package:dartvel_flutter/dartvel_flutter.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/tooltip_finder.dart';
 
 import '../tool/modifier_chain_source.dart';
 
@@ -80,7 +82,7 @@ void main() {
       await tester.pumpWidget(_host(DVBox(const Icon(Icons.close)).padding(12).minimumTapTarget().tooltip('Close').onTap(() => taps++)));
       await tester.tap(find.byIcon(Icons.close));
       expect(taps, 1);
-      expect(find.byTooltip('Close'), findsOneWidget);
+      expect(find.dvTooltip('Close'), findsOneWidget);
     });
 
     testWidgets('a list and a row take the chain too', (WidgetTester tester) async {

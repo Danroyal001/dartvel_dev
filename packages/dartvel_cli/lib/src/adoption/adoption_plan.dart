@@ -67,6 +67,10 @@ const Map<String, Map<String, String>> dvDartvelDependencyConstraints =
   },
   'dartvel_flutter': <String, String>{
     'path': '^1.9.0',
+    // The design libraries Flutter 3.50 moved out of the SDK; dartvel_flutter
+    // is built on them.
+    'material_ui': '^$dvMaterialUiVersion',
+    'cupertino_ui': '^$dvCupertinoUiVersion',
     'web': '^1.0.0',
     'seo': '^0.0.10',
     'go_router': '^14.2.0',

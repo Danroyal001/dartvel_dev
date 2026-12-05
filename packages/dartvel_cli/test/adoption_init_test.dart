@@ -14,6 +14,7 @@ import 'dart:io';
 
 import 'package:args/command_runner.dart';
 import 'package:dartvel_cli/src/adoption/adoption_plan.dart';
+import 'package:dartvel_cli/src/build/sdk_floor.dart' show dvDartFloor;
 import 'package:dartvel_cli/src/commands/adopt_command.dart';
 import 'package:dartvel_cli/src/commands/init_command.dart';
 import 'package:path/path.dart' as p;
@@ -245,7 +246,7 @@ void main() {
       final DVAdoptionPlan plan = dvPlanAdoption(root.path);
 
       expect(plan.blocked, isTrue);
-      expect(plan.render(), contains('3.13.0'));
+      expect(plan.render(), contains(dvDartFloor));
       final DVAdoptionApplyResult result = dvApplyAdoption(plan);
       expect(result.written, isFalse);
       expect(pubspec().readAsStringSync(), isNot(contains('dartvel')));

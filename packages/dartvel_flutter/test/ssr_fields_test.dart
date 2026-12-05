@@ -10,7 +10,7 @@
 // document), or, where the names say nothing and both pages have the same
 // fields, by order.
 import 'package:dartvel_flutter/src/seo/ssr_fields.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Form extends StatelessWidget {

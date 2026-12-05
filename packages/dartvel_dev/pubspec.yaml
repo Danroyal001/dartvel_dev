@@ -3,7 +3,7 @@ description: >-
   Dartvel: a batteries-included, AI-native full-stack application platform
   built around Flutter. Pages, models, backend functions, UI and business
   logic; everything else is generated, compiled or served.
-version: 3.47.28
+version: 3.50.0
 repository: https://github.com/Danroyal001/dartvel_dev
 homepage: https://dartvel.dev
 
@@ -14,7 +14,7 @@ environment:
   # the lower number was the one that got reasoned from.
   # 3.13 is the first Dart with primary constructors, which every
   # scaffold, sample and generated data model is written with.
-  sdk: ">=3.13.0 <4.0.0"
+  sdk: ">=3.14.0 <4.0.0"
 
 # Declared, because pub.dev infers platforms from imports and follows
 # ones that only run on their own platform (see
@@ -31,13 +31,13 @@ dependencies:
   flutter:
     sdk: flutter
   dartvel_core:
-    version: ^3.47.28
+    version: ^3.50.0
   dartvel_flutter:
-    version: ^3.47.28
+    version: ^3.50.0
   dartvel_shelf:
-    version: ^3.47.28
+    version: ^3.50.0
   dartvel_cli:
-    version: ^3.47.28
+    version: ^3.50.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -1,6 +1,6 @@
 name: dartvel_shelf
 description: A Fetch-style HTTP server for Dart backed by a Rust (Axum/Tokio) runtime over FFI, with routing, middleware, streaming, request limits and TLS.
-version: 3.47.28
+version: 3.50.0
 repository: https://github.com/Danroyal001/dartvel_dev
 homepage: https://dartvel.dev
 environment:
@@ -10,7 +10,7 @@ environment:
   # the lower number was the one that got reasoned from.
   # 3.13 is the first Dart with primary constructors, which every
   # scaffold, sample and generated data model is written with.
-  sdk: ">=3.13.0 <4.0.0"
+  sdk: ">=3.14.0 <4.0.0"
 
 # Declared, because pub.dev infers platforms from imports and follows
 # ones that only run on their own platform (see
@@ -26,7 +26,7 @@ platforms:
 dependencies:
   # The wire types live in dartvel_core, which is on both sides of the
   # wire. This package is the server half and depends on them.
-  dartvel_core: ^3.47.28
+  dartvel_core: ^3.50.0
   meta: ^1.12.0
   ffi: ^2.1.0
   hooks: ^2.0.0

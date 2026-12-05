@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../dartvel_client/dartvel_client.dart';
 
@@ -111,6 +111,24 @@ Widget _docsTestingPage(BuildContext context) => const DocsArticle(
             DocsText('DV.Test has resetQueues, resetMail, resetNotifications, '
                 'resetPolicies, resetCacheTags, resetAuth, resetStorage, resetAI '
                 'and resetNativeBindings. Call DVHttp.reset after an HTTP fake.'),
+          ],
+        ),
+        DocsSection(
+          id: 'tooltips',
+          title: 'Find a control by its tooltip',
+          children: <Widget>[
+            DocsText('In a widget test, find a Dartvel control by its tooltip '
+                'with `find.dvTooltip(\'Save\')` from '
+                '`package:dartvel_flutter/testing.dart`. Flutter 3.50\'s '
+                '`find.byTooltip` finds nothing there: every control names '
+                'itself once, by its own label, and the tooltip adds nothing to '
+                'the semantics tree. `find.dvTooltip` also finds every tooltip '
+                '`find.byTooltip` did. `dartvel upgrade --project` moves your '
+                'tests to it.'),
+            DocsText('`dartvel routes` writes `test/flutter_test_config.dart`, which '
+                'loads every page before your tests run, so a widget test can '
+                'show any page. Keep your own version by deleting its first '
+                'line.'),
           ],
         ),
         DocsSection(

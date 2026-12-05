@@ -14,7 +14,7 @@ import 'dart:math' as math;
 
 import 'package:dartvel_core/dartvel.dart'
     show DVSeoCard, DVSeoCardLayout, dvSeoCardHeadline, dvSeoCardSubline;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 /// Draws a whole card from its [DVSeoCardContent].

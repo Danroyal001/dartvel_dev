@@ -1,6 +1,6 @@
 name: dartvel_flutter
 description: The Flutter runtime for Dartvel apps, with pages, DVBox/DVText UI primitives, signals, typed routing, Studio, and SEO and PWA on the web.
-version: 3.47.28
+version: 3.50.0
 repository: https://github.com/Danroyal001/dartvel_dev
 homepage: https://dartvel.dev
 environment:
@@ -10,7 +10,7 @@ environment:
   # the lower number was the one that got reasoned from.
   # 3.13 is the first Dart with primary constructors, which every
   # scaffold, sample and generated data model is written with.
-  sdk: ">=3.13.0 <4.0.0"
+  sdk: ">=3.14.0 <4.0.0"
 
 # Declared, because pub.dev infers platforms from imports and follows
 # ones that only run on their own platform (see
@@ -33,6 +33,12 @@ dependencies:
   # no non-web target pulls it in.
   flutter_web_plugins:
     sdk: flutter
+  # Material and Cupertino, from their own packages: Flutter 3.50 deprecates
+  # package:flutter/material.dart and package:flutter/cupertino.dart for them.
+  # They are separate copies of those libraries, not re-exports, so nothing
+  # Dartvel builds may import the old ones beside them (tool/ci/design_imports_check.dart).
+  material_ui: ^1.11.1
+  cupertino_ui: ^1.1.7
   go_router: ^14.2.0
   web: ^1.0.0
   seo: ^0.0.10
@@ -54,13 +60,15 @@ dependencies:
   # useless if dropped.
   meta: ^1.15.0
   dartvel_core:
-    version: ^3.47.28
+    version: ^3.50.0
   jni: ^1.0.3
   dbus: ^0.7.15
   http: ^1.6.0
-dev_dependencies:
+  # package:dartvel_flutter/testing.dart (find.dvTooltip) is for an
+  # application's widget tests; nothing in the app itself imports it.
   flutter_test:
     sdk: flutter
+dev_dependencies:
   # The billing webhook tests sign payloads to check the signature is verified
   # rather than trusted. Declared because publishing checks test imports too:
   # a package that resolves only inside this workspace is not publishable.

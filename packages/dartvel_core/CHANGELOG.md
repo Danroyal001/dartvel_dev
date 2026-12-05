@@ -1,3 +1,7 @@
+## 3.50.0 — 2026-12-05
+
+- `DVWasmEngines` and `dvWasmAppRunsHereJs`: which engines besides Chromium a build lets run its wasm app (Safari 26.2+, Firefox 147+ by default), and the one JavaScript test every Dartvel script uses to guess the loader's pick. A web-server binary names a route's wasm modules behind the engines the build wrote into `dartvel_prefetch.json` (`wasmEngines`; Chromium only when absent, as builds before did).
+
 ## 3.47.28 — 2026-12-05
 
 - Link-preview cards for every public route, drawn by the app in its own theme during the SSR-first capture and named in og:image with its size; `dartvel.seo.card` and `@DVPage(card:, image:)` resolve field by field like every SEO setting. See the root CHANGELOG.md.

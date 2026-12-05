@@ -25,7 +25,7 @@ import 'dart:js_interop_unsafe';
 import 'package:dartvel_core/src/web/ssr_first.dart' show dvSsrFirstHead;
 import 'package:dartvel_flutter/src/seo/ssr_fields_web.dart';
 import 'package:dartvel_flutter/src/widgets/password_reveal.dart' show dvTakeOverServerField;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:web/web.dart' as web;
 

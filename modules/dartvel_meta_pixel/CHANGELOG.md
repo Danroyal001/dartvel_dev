@@ -1,3 +1,7 @@
+## 3.50.0 — 2026-12-05
+
+- Released with Dartvel 3.50.0, built on Flutter 3.50.2 and Dart 3.14.2 (the new floor: Dart 3.14.0, Flutter 3.50.0). See the root CHANGELOG.md.
+
 ## 3.47.28 — 2026-12-05
 
 - Depends on Dartvel 3.47.28.
