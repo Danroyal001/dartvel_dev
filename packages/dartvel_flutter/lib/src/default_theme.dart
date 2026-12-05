@@ -90,3 +90,64 @@ ThemeData dvWithPageScrollbars(ThemeData theme) {
     ),
   );
 }
+
+/// A project's own colours for one brightness, as `dartvel.theme.light` or
+/// `dartvel.theme.dark` in `pubspec.yaml` declares them.
+///
+/// [background] is the page behind everything; [surface] anything raised above
+/// it (cards, menus, a link's preview card, dialogs); [sunken] a band set into
+/// a surface (a preview card's address band, a field); [text] and [muted] the
+/// ink on those; [outline] rules and borders; [primary] and [onPrimary] the
+/// brand colour and the ink on it. Every one is optional: what a project
+/// leaves out keeps the base theme's.
+final class const DVThemeColors({
+  final Color? background,
+  final Color? surface,
+  final Color? sunken,
+  final Color? text,
+  final Color? muted,
+  final Color? outline,
+  final Color? primary,
+  final Color? onPrimary,
+});
+
+/// [base] painted in a project's own [colors].
+///
+/// The generated app root uses it when `dartvel.theme` is declared, so every
+/// surface the framework draws for the project -- its pages, a link's preview
+/// card, menus, tooltips, Studio -- is in the project's colours rather than
+/// the framework default. Without it a project that painted its pages from a
+/// palette of its own left Flutter's theme at the default, and everything the
+/// framework drew for it came up in someone else's colours.
+///
+/// Every raised container is the project's [DVThemeColors.surface] and the
+/// highest one its [DVThemeColors.sunken], instead of Material's tints of a
+/// seed the project never chose. The framework's other defaults (its font,
+/// its always-visible scrollbars) are kept.
+ThemeData dvProjectTheme(ThemeData base, DVThemeColors colors) {
+  final Color? surface = colors.surface;
+  final Color? text = colors.text;
+  return base.copyWith(
+    scaffoldBackgroundColor: colors.background,
+    canvasColor: surface,
+    cardColor: surface,
+    dividerColor: colors.outline,
+    colorScheme: base.colorScheme.copyWith(
+      primary: colors.primary,
+      onPrimary: colors.onPrimary,
+      surface: surface,
+      onSurface: text,
+      onSurfaceVariant: colors.muted,
+      outline: colors.outline,
+      surfaceContainerLowest: surface,
+      surfaceContainerLow: surface,
+      surfaceContainer: surface,
+      surfaceContainerHigh: surface,
+      surfaceContainerHighest: colors.sunken,
+    ),
+    textTheme: text == null
+        ? null
+        : base.textTheme.apply(bodyColor: text, displayColor: text),
+    iconTheme: text == null ? null : base.iconTheme.copyWith(color: text),
+  );
+}
