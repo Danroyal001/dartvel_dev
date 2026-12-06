@@ -1,3 +1,7 @@
+## 3.50.3 — 2026-12-06
+
+- Released with Dartvel 3.50.3: `dartvel.server.requestTimeoutSeconds` for long uploads. See the root CHANGELOG.md.
+
 ## 3.50.2 — 2026-12-06
 
 - The page cache ignores query and tracking parameters (`fbclid`, `gclid`, `utm_*`) on cacheable pages, so ad clicks get the cached page at once; the CSS minifier is linear; `dartvel.hosts` `keepPath` makes host and path redirects one 301. See the root CHANGELOG.md.

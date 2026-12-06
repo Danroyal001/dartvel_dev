@@ -1,3 +1,7 @@
+## 3.50.3 — 2026-12-06
+
+- Released with Dartvel 3.50.3: `dartvel.server.requestTimeoutSeconds` for long uploads. See the root CHANGELOG.md.
+
 ## 3.50.2 — 2026-12-06
 
 - Released with Dartvel 3.50.2: ad clicks served from the page cache, a linear CSS minifier, one-hop redirects, analytics that never block, previews in the app's theme, and shared payment merchants with refunds. See the root CHANGELOG.md.

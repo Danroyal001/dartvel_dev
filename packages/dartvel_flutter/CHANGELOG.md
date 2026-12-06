@@ -1,3 +1,7 @@
+## 3.50.3 — 2026-12-06
+
+- Released with Dartvel 3.50.3: `dartvel.server.requestTimeoutSeconds` for long uploads. See the root CHANGELOG.md.
+
 ## 3.50.2 — 2026-12-06
 
 - A link's preview card is drawn in the theme the link is drawn in; `dvProjectTheme` applies a project's `dartvel.theme` colours. Booking and outbound taps never wait for analytics. See the root CHANGELOG.md.

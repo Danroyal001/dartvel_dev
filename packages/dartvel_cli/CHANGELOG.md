@@ -1,3 +1,7 @@
+## 3.50.3 — 2026-12-06
+
+- `dartvel.server.requestTimeoutSeconds` in pubspec.yaml sets how long one request may take (default 60), emitted into the generated serve call. See the root CHANGELOG.md.
+
 ## 3.50.2 — 2026-12-06
 
 - The generated root theme reads `dartvel.theme` (light and dark colours) from pubspec.yaml. Released with Dartvel 3.50.2; see the root CHANGELOG.md.

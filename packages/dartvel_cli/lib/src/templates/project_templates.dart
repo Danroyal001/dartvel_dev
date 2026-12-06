@@ -10,7 +10,7 @@ import '../build/sdk_floor.dart';
 ///
 /// A test asserts this admits the version each package declares, so the two
 /// cannot drift again without the suite saying so.
-const String dartvelPackageVersion = '3.50.2';
+const String dartvelPackageVersion = '3.50.3';
 
 /// The same, for dartvel_shelf, which is versioned on its own.
 ///
@@ -19,7 +19,7 @@ const String dartvelPackageVersion = '3.50.2';
 /// because it was a literal, nothing bumped it and nothing checked it: the
 /// scaffold asked for a shelf from three releases back while the other three
 /// constraints tracked correctly.
-const String dartvelShelfVersion = '3.50.2';
+const String dartvelShelfVersion = '3.50.3';
 
 /// The material_ui release a scaffolded project, its generated client and
 /// `dartvel upgrade --project` ask for: the floor dartvel_flutter was

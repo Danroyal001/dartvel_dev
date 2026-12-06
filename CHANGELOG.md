@@ -1,5 +1,8 @@
 ## Unreleased
 
+
+## 3.50.3 — 2026-12-06
+
 - **`dartvel.server.requestTimeoutSeconds`.** The generated server read no configuration for how long one request may take, so every app had the runtime's 60 seconds: a 40 MB file uploaded from a slow connection was answered 408 (found on a Dartvel Cloud macOS build). The setting is a positive whole number of seconds and reaches the serve call; unset keeps 60. See docs/web-server-binary.md.
 
 ## 3.50.2 — 2026-12-06
