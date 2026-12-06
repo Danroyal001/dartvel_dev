@@ -353,6 +353,58 @@ dartvel:
       }
     });
 
+    test('a project that sets no request timeout gets the runtime default, and a number of seconds is read', () {
+      expect(
+        DVServerOptions.parse(YamlMap.wrap(<String, Object?>{})).requestTimeoutSeconds,
+        isNull,
+      );
+      expect(
+        DVServerOptions.parse(_dv(<String, Object?>{'requestTimeoutSeconds': 600}))
+            .requestTimeoutSeconds,
+        600,
+      );
+    });
+
+    test('a request timeout that is not a positive whole number of seconds stops the build', () {
+      // "10m" is text, 0 would time every request out at once, and 1.5 is not
+      // a count of seconds: each carried on as the default would be a limit
+      // somebody wrote down and did not get.
+      for (final Object value in <Object>['10m', '600', 0, -1, 1.5, true]) {
+        expect(
+          () => DVServerOptions.parse(_dv(<String, Object?>{'requestTimeoutSeconds': value})),
+          throwsA(isA<FormatException>().having((FormatException e) => e.message,
+              'message', contains('dartvel.server.requestTimeoutSeconds'))),
+          reason: '$value',
+        );
+      }
+    });
+
+    test('the request timeout reaches the serve call', () async {
+      // A build upload from a slow uplink takes longer than the runtime's
+      // 60 seconds (6 Dec 2026: a 40 MB file from a Mac answered 408). Emitted
+      // and passed, or a setting that reads nothing.
+      final String routes = await routesFor('''
+name: server_options_app
+dartvel:
+  server:
+    requestTimeoutSeconds: 600
+''');
+
+      expect(routes, contains('const int? dartvelRequestTimeoutSeconds = 600;'));
+      expect(routes, contains('requestTimeout: dartvelRequestTimeoutSeconds == null ? const Duration(seconds: 60)'));
+    });
+
+    test('a project that sets none leaves the runtime default in the serve call', () async {
+      final String routes = await routesFor('''
+name: server_options_app
+dartvel:
+  server:
+    compression: true
+''');
+
+      expect(routes, contains('const int? dartvelRequestTimeoutSeconds = null;'));
+    });
+
     test('the trusted proxies reach the resolver the server installs',
         () async {
       // Emitted and installed, before serve: a list emitted into a constant
