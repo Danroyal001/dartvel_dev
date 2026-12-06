@@ -57,11 +57,19 @@ class DVServerOptions {
     this.forwardedHeader,
     this.ipv6SourcePrefix = DVClientAddress.defaultIpv6SourcePrefix,
     this.maxBodyBytes = dvDefaultMaxBodyBytes,
+    this.requestTimeoutSeconds,
     this.crossOriginIsolated = false,
     this.crossOriginIsolationDecided = true,
   });
 
   final int maxBodyBytes;
+
+  /// How long one request may take, in seconds, from
+  /// `dartvel.server.requestTimeoutSeconds`; null leaves the runtime's 60. A
+  /// request is its headers, its body and its answer, so a large upload from
+  /// a slow uplink needs more (a 40 MB build file from a Mac took longer than
+  /// 60 s and was answered 408).
+  final int? requestTimeoutSeconds;
 
   /// Whether every response carries `Cross-Origin-Opener-Policy:
   /// same-origin` and `Cross-Origin-Embedder-Policy: credentialless`, which
@@ -81,6 +89,7 @@ class DVServerOptions {
         forwardedHeader: forwardedHeader,
         ipv6SourcePrefix: ipv6SourcePrefix,
         maxBodyBytes: maxBodyBytes,
+        requestTimeoutSeconds: requestTimeoutSeconds,
         crossOriginIsolated: on,
       );
 
@@ -208,9 +217,24 @@ class DVServerOptions {
       forwardedHeader: _forwardedHeader(_value(server, 'forwardedHeader')),
       ipv6SourcePrefix: _ipv6SourcePrefix(_value(server, 'ipv6SourcePrefix')),
       maxBodyBytes: _maxBodyBytes(_value(server, 'maxBodyBytes')),
+      requestTimeoutSeconds: _requestTimeoutSeconds(_value(server, 'requestTimeoutSeconds')),
       crossOriginIsolated: crossOriginIsolated,
       crossOriginIsolationDecided: decided,
     );
+  }
+
+  static int? _requestTimeoutSeconds(Object? node) {
+    if (node == null) return null;
+    // A whole number of seconds only: "10m" is text and 0 would time every
+    // request out at once.
+    if (node is! int || node <= 0) {
+      throw FormatException(
+        'dartvel.server.requestTimeoutSeconds must be a positive whole number '
+        'of seconds, such as 600, not "$node". It is how long one request may '
+        'take to arrive and be answered; the default is 60.',
+      );
+    }
+    return node;
   }
 
   static int _maxBodyBytes(Object? node) {

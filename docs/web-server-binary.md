@@ -182,6 +182,25 @@ Limits: a path on a mounted host that itself begins with the mount (`docs.exampl
 `/docs/x`. Code that calls `DV.Navigation` or `GoRouter.go` with a route of another host routes there in the
 app on the current host; use `DVNavLink`, or `dvPublicLocation`, to leave for the host that owns it.
 
+## Request timeout and body size
+
+One request may take 60 seconds to arrive and be answered (its headers, its body and
+the handler); past that the server answers 408 or 504 and closes the connection.
+A route that takes large uploads from slow connections needs longer, and a proxy in
+front of the binary has its own limit to match (nginx `client_body_timeout` and
+`proxy_read_timeout`):
+
+```yaml
+dartvel:
+  server:
+    requestTimeoutSeconds: 600   # whole seconds, applies to every request
+    maxBodyBytes: 1048576        # for a route that declares no limit of its own
+```
+
+A value that is not a positive whole number stops the build. Dartvel Cloud sets 600 for
+its worker uploads: a 40 MB macOS framework from a Mac build machine took longer than
+60 seconds and was answered 408.
+
 ## Assets
 
 Each file is kept the smallest way the build finds it
