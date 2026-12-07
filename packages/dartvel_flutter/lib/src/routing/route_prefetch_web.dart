@@ -42,7 +42,7 @@ Future<List<String>> dvPrefetchDocument(String path) async {
   final String href = dvPrefetchHref(path);
   // Not the page that is open: the browser already has it, and a prefetch
   // is a second download of it.
-  if (!dvIsOpenDocument(href,
+  if (dvPrefetchesDocument(href,
       base: Uri.parse(web.document.baseURI),
       open: Uri.parse(web.window.location.href))) {
     unawaited(_prefetch(href));

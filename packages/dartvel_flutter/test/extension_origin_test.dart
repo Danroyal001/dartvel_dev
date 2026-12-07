@@ -3,6 +3,7 @@
 // without looking at the scheme crashed the popup of an extension built on
 // 3.50 (found 7 Dec 2026 on Dartvel Authenticator).
 import 'package:dartvel_flutter/src/routing/link_interception.dart';
+import 'package:dartvel_flutter/src/routing/route_prefetch_paths.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -28,5 +29,30 @@ void main() {
       () => dvKioskRefusesLink(DVLinkActivation(href: 'https://pub.dev/packages/x', currentUrl: popup.toString())),
       returnsNormally,
     );
+  });
+
+  test('a link to a page of the extension is routed in the popup', () {
+    expect(dvRoutedLinkPath(DVLinkActivation(href: '/security', currentUrl: popup.toString())), '/security');
+    expect(dvLinkLeavesTheSite(DVLinkActivation(href: '/security', currentUrl: popup.toString())), isFalse);
+  });
+
+  test('a web link in the popup is left to the browser, in its own tab', () {
+    final DVLinkActivation web = DVLinkActivation(href: 'https://pub.dev/packages/x', currentUrl: popup.toString());
+    expect(dvRoutedLinkPath(web), isNull);
+    expect(dvLinkLeavesTheSite(web), isTrue);
+  });
+
+  test('prefetch can tell which document is open in the popup without throwing', () {
+    final Uri base = Uri.parse('chrome-extension://abcdefgh/');
+    expect(dvIsOpenDocument('index.html', base: base, open: popup), isTrue);
+    expect(dvIsOpenDocument('extension', base: base, open: popup), isFalse);
+    expect(dvIsOpenDocument('index.html', base: Uri.parse('chrome-extension://other/'), open: popup), isFalse);
+  });
+
+  test('an extension has no page documents to prefetch', () {
+    expect(dvPrefetchesDocument('extension', base: Uri.parse('chrome-extension://abcdefgh/'), open: popup), isFalse);
+    final Uri site = Uri.parse('https://example.com/');
+    expect(dvPrefetchesDocument('contact', base: site, open: Uri.parse('https://example.com/pricing')), isTrue);
+    expect(dvPrefetchesDocument('pricing', base: site, open: Uri.parse('https://example.com/pricing')), isFalse);
   });
 }
