@@ -133,7 +133,7 @@ String? dvRoutedLinkPath(DVLinkActivation activation) {
   final Uri? here = Uri.tryParse(activation.currentUrl);
   if (here == null) return null;
   final Uri resolved = here.resolveUri(destination);
-  if (resolved.origin != here.origin) return null;
+  if (!dvSameOrigin(resolved, here)) return null;
 
   if (resolved.path == here.path && resolved.fragment.isNotEmpty) return null;
 
@@ -190,7 +190,7 @@ bool dvLinkLeavesTheSite(DVLinkActivation activation) {
   final Uri? here = Uri.tryParse(activation.currentUrl);
   if (here == null) return false;
   final Uri resolved = here.resolveUri(destination);
-  if (resolved.origin == here.origin) return false;
+  if (dvSameOrigin(resolved, here)) return false;
   // Another host of this application (dartvel.hosts) is not somewhere else:
   // the reader follows the link in this tab, as between two pages.
   return dvInstalledHosts.isEmpty || dvInstalledHosts.match(resolved.host) == null;
@@ -206,6 +206,19 @@ bool dvSameWebOrigin(Uri first, Uri second) {
       (address.isScheme('http') || address.isScheme('https')) &&
       address.host.isNotEmpty;
   return web(first) && web(second) && first.origin == second.origin;
+}
+
+/// Whether [first] and [second] are the same origin, whatever the scheme.
+///
+/// Web addresses compare as [dvSameWebOrigin] does. Anything else with an
+/// authority (a browser extension's `chrome-extension://id/...` pages) is the
+/// same origin when scheme and authority match, as the browser counts it.
+bool dvSameOrigin(Uri first, Uri second) {
+  if (dvSameWebOrigin(first, second)) return true;
+  if (first.isScheme('http') || first.isScheme('https')) return false;
+  return first.scheme == second.scheme &&
+      first.authority.isNotEmpty &&
+      first.authority == second.authority;
 }
 
 /// Whether the running kiosk policy refuses this activation, so the browser

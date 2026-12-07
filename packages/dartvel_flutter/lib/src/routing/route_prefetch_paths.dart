@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'package:dartvel_core/dartvel.dart' show DVImageVariants;
 
 import 'client_hosts.dart' show dvPublicLocation;
+import 'link_interception.dart' show dvSameOrigin;
 
 /// The manifest `dartvel build web` writes next to index.html.
 const String dvPrefetchManifestPath = 'dartvel_prefetch.json';
@@ -34,7 +35,7 @@ String dvPrefetchHref(String path) {
 /// trailing slash is the same page.
 bool dvIsOpenDocument(String href, {required Uri base, required Uri open}) {
   final Uri target = base.resolve(href);
-  if (target.origin != open.origin) return false;
+  if (!dvSameOrigin(target, open)) return false;
   return _routeKey(target.path) == _routeKey(open.path);
 }
 
@@ -101,3 +102,12 @@ String _routeKey(String path) {
   }
   return route;
 }
+
+/// Whether a link to [href] has a document worth prefetching.
+///
+/// Not the page that is open, which the browser already has. And only on the
+/// web: a browser extension's popup has one document of its own and no page
+/// per route, so asking for one is a request for a file that is not there.
+bool dvPrefetchesDocument(String href, {required Uri base, required Uri open}) =>
+    (open.isScheme('http') || open.isScheme('https')) &&
+    !dvIsOpenDocument(href, base: base, open: open);
