@@ -196,6 +196,18 @@ bool dvLinkLeavesTheSite(DVLinkActivation activation) {
   return dvInstalledHosts.isEmpty || dvInstalledHosts.match(resolved.host) == null;
 }
 
+/// Whether [first] and [second] are on the same web origin.
+///
+/// `Uri.origin` throws for anything but http and https, and a browser
+/// extension's pages are `chrome-extension://` addresses, so an address
+/// without a web origin is simply not on the same one.
+bool dvSameWebOrigin(Uri first, Uri second) {
+  bool web(Uri address) =>
+      (address.isScheme('http') || address.isScheme('https')) &&
+      address.host.isNotEmpty;
+  return web(first) && web(second) && first.origin == second.origin;
+}
+
 /// Whether the running kiosk policy refuses this activation, so the browser
 /// must not be allowed to act on the anchor.
 ///
@@ -219,7 +231,7 @@ bool dvKioskRefusesLink(DVLinkActivation activation) {
   final Uri? here = Uri.tryParse(activation.currentUrl);
   if (here != null &&
       (destination.scheme == 'http' || destination.scheme == 'https') &&
-      here.resolveUri(destination).origin == here.origin) {
+      dvSameWebOrigin(here.resolveUri(destination), here)) {
     return false;
   }
 

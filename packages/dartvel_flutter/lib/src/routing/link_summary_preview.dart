@@ -33,6 +33,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 
 import '../../dartvel_flutter.dart' show DV;
+import 'link_interception.dart' show dvSameWebOrigin;
 
 /// Where a link's card gets what its destination says about itself.
 abstract final class DVLinkSummaries {
@@ -70,7 +71,10 @@ abstract final class DVLinkSummaries {
     final Uri? target = Uri.tryParse(href);
     if (target == null) return null;
     final bool sameSite = !target.hasScheme ||
-        (kIsWeb && target.hasAuthority && target.origin == Uri.base.origin);
+        (kIsWeb && dvSameWebOrigin(target, Uri.base));
+    // An address with another scheme and not on this site (an extension's own
+    // pages, say) has no web page to summarise.
+    if (!sameSite && !target.isScheme('http') && !target.isScheme('https')) return null;
     if (sameSite) {
       // A page of this app: its own server-rendered document says what it
       // is. Only on the web, where there is a document on this origin.
@@ -89,7 +93,7 @@ abstract final class DVLinkSummaries {
       String? local(String? image) {
         if (image == null) return null;
         final Uri? parsed = Uri.tryParse(image);
-        return parsed != null && parsed.origin == Uri.base.origin ? image : null;
+        return parsed != null && dvSameWebOrigin(parsed, Uri.base) ? image : null;
       }
 
       return DVLinkPreviewData(
