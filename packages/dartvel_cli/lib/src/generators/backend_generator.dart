@@ -215,6 +215,12 @@ ${inputs.join('\n')}
       );
     } on core.DVValidationFailed catch (refusal) {
       // Every refused field, as {"error": ..., "errors": {field: [messages]}}.
+      // A form post is answered with a redirect back by the page that made it,
+      // so what was typed and what was refused wait for it in the session.
+      final String _dvFormType = req.headers.get('content-type') ?? '';
+      if (body is Map && (_dvFormType.contains('x-www-form-urlencoded') || _dvFormType.contains('multipart/form-data'))) {
+        await core.dvFlashRefusedForm(refusal, Map<String, Object?>.from(body));
+      }
       return dv.Response(refusal.responseStatus,
           headers: dv.Headers({'content-type': 'application/json; charset=utf-8'}),
           body: Stream<List<int>>.value(conv.utf8.encode(refusal.responseBody)));
@@ -1730,6 +1736,13 @@ Future<dv.Response> _dvGuarded(
   return _dvAfterMiddleware(mw, response);
 }
 
+/// Puts the cookie of the request's session on the answer, when the route
+/// used DV.Session and so made one.
+void _dvSetSessionCookie(Object? result, String cookie) {
+  if (result is dv.Response) result.headers.append('set-cookie', cookie);
+}
+
+
 /// Runs the response stage of the application middleware a route declared.
 ///
 /// A hook sees the status, the headers and, if it replaces it, the body. A
@@ -1877,6 +1890,10 @@ ${backendEntries.map((e) {
             // that never opens the scope answers normally, collects normally,
             // and shows no symptom at all.
             ('core.dvWithRequestPrivacy(req, ', '()'),
+            // The request's session (DV.Session): values, flash data and old
+            // input. A scope and nothing else until a route touches it; the
+            // cookie is set only then.
+            ('core.dvWithRequestSession(req, onCookie: _dvSetSessionCookie, ', '()'),
             if (traces) ('core.dvTraced(dvapi.DV.ObservabilityAndLogging.tracer, req, ', '(dv.Request req)'),
             // On every route, with or without dartvel.platformApi: the
             // application's own sessions authenticate here too.

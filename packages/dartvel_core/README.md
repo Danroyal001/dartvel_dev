@@ -154,6 +154,10 @@ it 422 with every refused field); the generated client throws
 `DVValidationException` with the same `errors` bag. See
 [Validation](../../NEW_SPEC.md#validation).
 
+## The request's session
+
+`DV.Session` keeps values between requests and leaves a message for the next one: `put`/`get`, `flash` (the next request only), and after a refused form `flashInput`, `old(field)` and `errors()`. It is stored in `DV.Cache` under an HttpOnly cookie that is issued only when something is stored. See [Sessions](../../NEW_SPEC.md#values-flash-data-and-old-input).
+
 ## Jobs
 
 ```dart

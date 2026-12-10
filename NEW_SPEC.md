@@ -4073,6 +4073,48 @@ the last screen is a data leak with a plausible explanation. The server half is
 built, and signing out on the device empties every offline data model's copy
 and queue. A revocation made elsewhere does not yet reach the device's copy.
 
+## Values, flash data and old input
+
+`DV.Session.current` is who is signed in. A request also has a session of
+values, which is where the post-then-redirect flow leaves a message for the next
+request. It follows a browser whether or not anyone is signed in, and it is not
+a credential: it opens nothing but its own values.
+
+```dart
+await DV.Session.put('cart', {'items': 2});
+final Map<String, Object?>? cart = await DV.Session.get('cart');
+
+await DV.Session.flash('status', 'Profile saved.');   // the next request only
+
+// A refused form post, before redirecting back:
+await DV.Session.flashInput(input);                   // never a password
+// The page it goes back to:
+final String? typed = await DV.Session.old('email');
+final DVErrorBag errors = await DV.Session.errors();
+```
+
+`get`, `put`, `has`, `all`, `pull`, `forget`, `flush`, `regenerate`, `flash`,
+`flashNow`, `reflash`, `keep`, `flashInput`, `old`, `hasOld`, `errors`. A value
+is JSON. Flash data lives for the request after the one that set it, whether or
+not that request read it. Everything throws a `StateError` outside a request.
+
+The values are kept in `DV.Cache` (a store the application can replace with
+`DVSessionDataStore.current`), under an id the browser holds in `dv_data`
+(`__Host-dv_data`, `Secure`, over https): `HttpOnly`, `SameSite=Lax`, 256 random
+bits, issued only when something is stored. An id nobody stored is not adopted,
+so a browser handed a chosen id cannot fill a session someone else will read;
+`regenerate()` moves a session to a new id and retires the old one. Data lasts
+`DVSessionData.lifetime` (two hours) after the last write. A generated route
+that refuses a form-encoded post for validation flashes the post's input (minus
+`DVSessionData.dontFlash`) and its errors on its own.
+
+Built: all of the above, on the server. Not built: the same members on
+`DV.Session` in the Flutter layer (a flash across in-app navigation), a
+`DVForm` or server-rendered form that draws itself from `old()` and `errors()`
+(the no-script form is itself unbuilt), a session id that follows a sign-in
+without the application calling `regenerate()`, and clearing the session on
+sign-out.
+
 ## Multi-factor as a policy
 
 The second factor is declared where the risk is, not at sign-in:
