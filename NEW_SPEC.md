@@ -160,7 +160,7 @@ static Future<void> run([List<String> args = const <String>[]]);
 - Calling `DV.run` twice in one isolate is `DV-RUN-002`, and the second call
   does nothing.
 - This replaces the earlier `DV.run(Widget app)`, a thin wrapper around
-  `runApp`. Dartvel is alpha, so the old signature is removed rather than
+  `runApp`. The old signature is removed rather than
   deprecated; `dartvel migrate-code` rewrites `DV.run(MyApp())` and
   `runApp(...)` into `DV.run()` plus an `@DVAppRoot` holding the old root.
 

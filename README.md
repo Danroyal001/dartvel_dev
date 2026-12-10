@@ -9,10 +9,11 @@ https://dartvel.dev/
 
 ---
 
-## ⚠️ Alpha status: read this first
+## Status: read this first
 
-Dartvel is an **alpha**. It is usable and much of it is real, but it is not
-finished, and this section exists so you can tell the difference without
+Dartvel is released software: it is published on pub.dev and npm, and each
+release is tagged on GitHub. Much of it is shipped. Some parts are partial or
+only designed, and this section exists so you can tell the difference without
 reading the source.
 
 **[NEW_SPEC.md](NEW_SPEC.md) is a design specification.** It describes where
