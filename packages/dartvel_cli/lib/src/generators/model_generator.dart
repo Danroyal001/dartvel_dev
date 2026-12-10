@@ -2226,14 +2226,33 @@ class ModelGenerator {
         // the version is NOT NULL DEFAULT 1 so that no row, created here or
         // migrated from before, holds a version a conditional write can
         // never match.
+        // Typed columns: a number is a number to the database, so it orders
+        // and compares as one (a TEXT column answers 9 > 10000). A column
+        // that is a key or in an index is VARCHAR(255), because MySQL cannot
+        // index TEXT. The key is the primary key, except on a tenant-scoped
+        // table, where keys are unique per tenant: a composite unique index.
+        final Set<String> indexedColumns = <String>{
+          if (keyField != null) keyField,
+          for (final f in fields)
+            if (fieldRules[f['name']]?['unique'] == true) f['name']!,
+          for (final ({List<String> fields, bool unique}) index in modelIndexes)
+            ...index.fields,
+        };
         final fieldColumns = <DVRecordColumn>[
           for (final field in fields)
-            DVRecordColumn(field['name']!, type: 'TEXT', nullable: true,
+            DVRecordColumn(field['name']!,
+              type: _columnSqlType(
+                field['type']!,
+                studioEnums,
+                indexed: indexedColumns.contains(field['name']),
+              ),
+              nullable: true,
+              primaryKey: !tenantScoped && field['name'] == keyField,
               defaultSql: dvModelDefaultSql(field,
                 encrypted: encryptedFieldNames.contains(field['name']))),
         ];
         final cols = <String>[
-          if (tenantScoped) '$tenantColumn TEXT',
+          if (tenantScoped) '$tenantColumn VARCHAR(255)',
           ...fieldColumns.map((c) => c.definition),
           ...dvRecordColumns.map((DVRecordColumn c) => c.definition),
         ].join(', ');
@@ -2353,6 +2372,23 @@ class ModelGenerator {
               for (final DVRecordColumn c in dvRecordColumns)
                 c.name: c.toJson(),
             },
+            // Indexes the model asks for: declared ones, unique fields, and
+            // the composite key of a tenant-scoped table.
+            'indexes': <Map<String, Object?>>[
+              if (tenantScoped && keyField != null)
+                <String, Object?>{
+                  'columns': <String>[tenantColumn, keyField],
+                  'unique': true,
+                },
+              for (final f in fields)
+                if (fieldRules[f['name']]?['unique'] == true && f['name'] != keyField)
+                  <String, Object?>{
+                    'columns': <String>[f['name']!],
+                    'unique': true,
+                  },
+              for (final ({List<String> fields, bool unique}) index in modelIndexes)
+                <String, Object?>{'columns': index.fields, 'unique': index.unique},
+            ],
             // The plain table name, not tableRef: tableRef is a Dart
             // interpolation that resolves the tenant's schema at run time,
             // and the migration is SQL somebody runs. Under
@@ -3672,6 +3708,27 @@ class ModelGenerator {
 
   /// [source] written as JSON when [type] is an enum, a model, or a list or
   /// map holding one; null for any other type, which goes out as it is.
+  /// The SQL type a field's column is declared with. Numbers and booleans are
+  /// numbers; a `DateTime` is its ISO 8601 text, which orders as time does;
+  /// everything else (text, an enum's name, a list, a map, a nested model) is
+  /// text, bounded when [indexed] because MySQL cannot index an unbounded one.
+  static String _columnSqlType(
+    String dartType,
+    Map<String, List<String>> enums, {
+    required bool indexed,
+  }) {
+    final String base = dartType.trim().replaceAll('?', '');
+    switch (base) {
+      case 'int' || 'bool':
+        return 'BIGINT';
+      case 'double' || 'num':
+        return 'DOUBLE PRECISION';
+    }
+    final bool scalarText =
+        base == 'String' || base == 'DateTime' || enums.containsKey(base);
+    return indexed && scalarText ? 'VARCHAR(255)' : 'TEXT';
+  }
+
   /// The names a model's generated query members take, so a field called
   /// one of them is refused rather than shadowed (DV-QUERY-017).
   static const List<String> _queryMemberNames = <String>[

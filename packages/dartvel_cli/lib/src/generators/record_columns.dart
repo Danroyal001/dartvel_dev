@@ -10,6 +10,7 @@ class DVRecordColumn {
     required this.type,
     required this.nullable,
     this.defaultSql,
+    this.primaryKey = false,
   });
 
   final String name;
@@ -19,9 +20,12 @@ class DVRecordColumn {
   /// The default as SQL, or null for none.
   final String? defaultSql;
 
+  /// Whether the column is the table's primary key.
+  final bool primaryKey;
+
   /// The column as it is written in `CREATE TABLE` and `ADD COLUMN`.
   String get definition =>
-      '$name $type${nullable ? '' : ' NOT NULL'}'
+      '$name $type${primaryKey ? ' PRIMARY KEY' : ''}${nullable ? '' : ' NOT NULL'}'
       '${defaultSql == null ? '' : ' DEFAULT $defaultSql'}';
 
   /// How `.dart_tool/dartvel_schema.g.json` records the column's type, so

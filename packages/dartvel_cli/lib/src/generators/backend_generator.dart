@@ -1541,6 +1541,15 @@ Future<void> _dartvelPrepareDatabase(core.DVProcessStores stores) async {
   for (final String table in report.needsTenant) {
     stderr.writeln('dartvel: \$table has rows and no tenant column; run dartvel db migrate --tenant to say whose they are.');
   }
+  for (final String index in report.indexes) {
+    stdout.writeln('dartvel: created index \$index');
+  }
+  for (final String failure in report.failedIndexes) {
+    stderr.writeln('dartvel: index not created: \$failure');
+  }
+  if (report.typeMismatches.isNotEmpty) {
+    stderr.writeln('dartvel: \${report.typeMismatches.join(', ')} are numbers stored as text; run dartvel db migrate --upgrade-column-types so they order and compare as numbers.');
+  }
 }
 
 
