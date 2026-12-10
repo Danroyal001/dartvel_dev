@@ -5585,10 +5585,11 @@ extension Activity$$Methods on Activity {
     ).check();
   }
 
-  static final _id_startIntentSenderForResult$1 = Activity._class.instanceMethodId(
-    r'startIntentSenderForResult',
-    r'(Landroid/content/IntentSender;ILandroid/content/Intent;IIILandroid/os/Bundle;)V',
-  );
+  static final _id_startIntentSenderForResult$1 = Activity._class
+      .instanceMethodId(
+        r'startIntentSenderForResult',
+        r'(Landroid/content/IntentSender;ILandroid/content/Intent;IIILandroid/os/Bundle;)V',
+      );
 
   static final _startIntentSenderForResult$1 =
       jni$_.ProtectedJniExtensions.lookup<
@@ -6292,10 +6293,11 @@ extension Activity$$Methods on Activity {
     ).check();
   }
 
-  static final _id_startIntentSenderFromChild = Activity._class.instanceMethodId(
-    r'startIntentSenderFromChild',
-    r'(Landroid/app/Activity;Landroid/content/IntentSender;ILandroid/content/Intent;III)V',
-  );
+  static final _id_startIntentSenderFromChild = Activity._class
+      .instanceMethodId(
+        r'startIntentSenderFromChild',
+        r'(Landroid/app/Activity;Landroid/content/IntentSender;ILandroid/content/Intent;III)V',
+      );
 
   static final _startIntentSenderFromChild =
       jni$_.ProtectedJniExtensions.lookup<
@@ -6359,10 +6361,11 @@ extension Activity$$Methods on Activity {
     ).check();
   }
 
-  static final _id_startIntentSenderFromChild$1 = Activity._class.instanceMethodId(
-    r'startIntentSenderFromChild',
-    r'(Landroid/app/Activity;Landroid/content/IntentSender;ILandroid/content/Intent;IIILandroid/os/Bundle;)V',
-  );
+  static final _id_startIntentSenderFromChild$1 = Activity._class
+      .instanceMethodId(
+        r'startIntentSenderFromChild',
+        r'(Landroid/app/Activity;Landroid/content/IntentSender;ILandroid/content/Intent;IIILandroid/os/Bundle;)V',
+      );
 
   static final _startIntentSenderFromChild$1 =
       jni$_.ProtectedJniExtensions.lookup<
@@ -7827,7 +7830,7 @@ extension Activity$$Methods on Activity {
 
   /// from: `public void setTaskDescription(android.app.ActivityManager$TaskDescription taskDescription)`
   set taskDescription(
-    activitymanager$_.ActivityManager$$TaskDescription? taskDescription,
+    activitymanager$_.ActivityManager$TaskDescription? taskDescription,
   ) {
     final _$$selfRef = reference;
     final _$taskDescription =
@@ -9340,10 +9343,11 @@ extension Activity$$Methods on Activity {
     ).object<onbackinvokeddispatcher$_.OnBackInvokedDispatcher?>();
   }
 
-  static final _id_registerScreenCaptureCallback = Activity._class.instanceMethodId(
-    r'registerScreenCaptureCallback',
-    r'(Ljava/util/concurrent/Executor;Landroid/app/Activity$ScreenCaptureCallback;)V',
-  );
+  static final _id_registerScreenCaptureCallback = Activity._class
+      .instanceMethodId(
+        r'registerScreenCaptureCallback',
+        r'(Ljava/util/concurrent/Executor;Landroid/app/Activity$ScreenCaptureCallback;)V',
+      );
 
   static final _registerScreenCaptureCallback =
       jni$_.ProtectedJniExtensions.lookup<

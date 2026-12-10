@@ -4,6 +4,7 @@ export 'ApkChecksum.dart';
 export 'ApplicationInfo.dart';
 export 'ChangedPackages.dart';
 export 'ComponentInfo.dart';
+export 'ConfigurationInfo.dart';
 export 'FeatureInfo.dart';
 export 'InstallSourceInfo.dart';
 export 'InstrumentationInfo.dart';
