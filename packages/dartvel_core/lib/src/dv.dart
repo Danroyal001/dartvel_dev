@@ -124,6 +124,13 @@ abstract final class DV {
   // ignore: non_constant_identifier_names -- the specification's spelling.
   static const DVBilling Billing = DVBilling();
 
+  /// Application events: `DV.Events.listen<OrderPlaced>(...)` and
+  /// `DV.Events.dispatch(OrderPlaced(id))`, with queued listeners, delivery
+  /// after commit, and `DV.Test.fakeEvents()` in tests. The same
+  /// DV.Events a page reaches.
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVEvents Events = DVEvents();
+
   /// One structured log stream: `DV.log('message', tag: ..., context: ...)`,
   /// `DV.log.warn(...)` and the other levels, `DV.log.export()`.
   static const DVLog log = DVLog();

@@ -159,6 +159,8 @@ export 'src/docs/docs_server.dart';
 export 'src/edge/bot_protection.dart';
 export 'src/edge/credentials.dart';
 export 'src/edge/waf.dart';
+export 'src/events/events.dart';
+export 'src/events/model_observers.dart';
 export 'src/graphql/graphql.dart';
 export 'src/http/aws_sigv4.dart';
 export 'src/http/client_address.dart'
@@ -2503,6 +2505,17 @@ class DVJobPayloadCodecs {
 
   /// The runtime type registered under [name], for rebuilding an envelope.
   Type? typeNamed(String name) => _byName[name]?.type;
+
+  /// Decodes the payload stored under [name] back to the [TPayload] it was
+  /// registered for, or null when nothing is registered under [name] or it
+  /// was registered for another type. A queued event listener uses it to read
+  /// its event back out of a durable queue.
+  TPayload? decodeValueNamed<TPayload>(String name, Map<String, Object?> json) {
+    final _DVRegisteredCodec? codec = _byName[name];
+    if (codec == null || codec.type != TPayload) return null;
+    final DVJobPayload stored = codec.decode(json);
+    return stored is _DVStoredJobPayload<TPayload> ? stored.value : null;
+  }
 
   void register<TPayload>(DVJobPayloadCodec<TPayload> codec) {
     if (codec.name.trim().isEmpty) {
@@ -5071,6 +5084,16 @@ class DVTestHarness {
     DVQueues._handlers.clear();
     return adapter;
   }
+
+  /// Records every dispatched `DV.Events` event instead of delivering it, so
+  /// a test asks what happened rather than what the listeners did:
+  /// `fake.assertDispatched<OrderPlaced>()`. With [callListeners] the events
+  /// are recorded and still delivered. [resetEvents] puts delivery back.
+  DVEventFake fakeEvents({bool callListeners = false}) =>
+      DVEvents.installFake(callListeners: callListeners);
+
+  /// Puts real event delivery back after [fakeEvents].
+  void resetEvents() => DVEvents.removeFake();
 
   DVMemoryMailProvider fakeMail() {
     final provider = DVMemoryMailProvider();

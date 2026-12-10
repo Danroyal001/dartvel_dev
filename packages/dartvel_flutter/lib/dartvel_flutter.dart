@@ -387,6 +387,19 @@ export 'package:dartvel_core/dartvel.dart'
         DVContextLifecycle,
         DVCompensationException,
         DVTransactionRunner,
+        // DV.Events and the model observers behind Model.observe.
+        DVAfterCommitEvent,
+        DVEventFake,
+        DVEventListener,
+        DVEventSubscriber,
+        DVEventSubscription,
+        DVEvents,
+        DVModelAfterHook,
+        DVModelBeforeHook,
+        DVModelGuardHook,
+        DVModelObservation,
+        DVModelVetoed,
+        DVStopPropagation,
         // Model pages and static generation
         DVModelPageDataMode,
         DVPublicPathsResolver,
@@ -11673,6 +11686,12 @@ class DV {
   static DVStorage get BlobStorage => const DVStorage();
   static DVQueues get Queues => const DVQueues();
   static DVQueues get Jobs => const DVQueues();
+
+  /// `DV.Events`: application events and their listeners. `listen<E>(...)`
+  /// registers a typed listener (queued with `queue:`), `dispatch(event)`
+  /// delivers it, and an event dispatched inside `DV.transaction` with
+  /// `afterCommit: true` is held until the transaction commits.
+  static DVEvents get Events => const DVEvents();
 
   /// `DV.Workers`: declared offloadable work off the UI isolate, on a pool
   /// sized from the device rather than by the application. In-process and
