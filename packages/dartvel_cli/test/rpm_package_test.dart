@@ -315,6 +315,46 @@ void main() {
     });
   });
 
+  group('directories the system already owns', () {
+    // Fedora's filesystem package owns /usr/bin as 0555; a package that also
+    // owns it at 0755 cannot be installed ("file /usr/bin conflicts with
+    // package filesystem"), found installing the first real package.
+    test('are not in the file list, and a directory of the package\'s own is', () {
+      final DVPackageSpec base = _hello();
+      final DVPackageSpec spec = DVPackageSpec(
+        name: base.name,
+        version: base.version,
+        arch: base.arch,
+        maintainer: base.maintainer,
+        summary: base.summary,
+        description: base.description,
+        sourceDateEpoch: _epoch,
+        entries: <DVPackageEntry>[
+          const DVPackageEntry.directory('/usr'),
+          const DVPackageEntry.directory('/usr/bin'),
+          const DVPackageEntry.directory('/usr/lib'),
+          const DVPackageEntry.directory('/usr/share'),
+          const DVPackageEntry.directory('/usr/share/doc'),
+          const DVPackageEntry.directory('/usr/share/applications'),
+          const DVPackageEntry.directory('/usr/share/icons/hicolor/256x256/apps'),
+          const DVPackageEntry.directory('/usr/share/doc/hello-dv'),
+          ...base.entries,
+        ],
+      );
+      final Directory dir = _scratch('owned');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final _Header h = _readRpm(File(dvWriteRpm(spec, dir.path)).readAsBytesSync()).header;
+      final List<String> dirs = h.strings(1118);
+      final List<String> bases = h.strings(1117);
+      final List<int> dirIndex = h.ints(1116);
+      final Set<String> paths = <String>{for (int i = 0; i < bases.length; i++) '${dirs[dirIndex[i]]}${bases[i]}'};
+      for (final String system in <String>['/usr', '/usr/bin', '/usr/lib', '/usr/share', '/usr/share/doc', '/usr/share/applications', '/usr/share/icons/hicolor/256x256/apps']) {
+        expect(paths, isNot(contains(system)), reason: '$system belongs to the filesystem package');
+      }
+      expect(paths, containsAll(<String>['/usr/lib/hello-dv', '/usr/share/doc/hello-dv', '/usr/bin/hello-dv']));
+    });
+  });
+
   group('the written package', () {
     late Directory out;
     late String path;

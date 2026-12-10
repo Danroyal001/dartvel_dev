@@ -541,8 +541,34 @@ const int _typeDirectory = 0x4000;
 const int _typeRegular = 0x8000;
 const int _typeSymlink = 0xA000;
 
+/// Directories the distribution's own packages own (Fedora's and SUSE's
+/// `filesystem`), with the modes they give them: /usr/bin is 0555 there, so a
+/// package that lists it at 0755 conflicts with `filesystem` and cannot be
+/// installed (found installing the first real package). A package owns the
+/// directories that are its own (`/usr/lib/<name>`, `/usr/share/doc/<name>`),
+/// never these. Files below them still install; rpm creates a missing parent
+/// without owning it.
+bool dvRpmSystemDirectory(String path) {
+  const Set<String> exact = <String>{
+    '/usr', '/usr/bin', '/usr/sbin', '/usr/lib', '/usr/lib64', '/usr/libexec', '/usr/include',
+    '/usr/share', '/usr/share/doc', '/usr/share/applications', '/usr/share/icons',
+    '/usr/share/icons/hicolor', '/usr/share/mime', '/usr/share/mime/packages', '/usr/share/metainfo',
+    '/usr/share/man', '/usr/share/licenses', '/usr/share/pixmaps', '/usr/share/bash-completion',
+    '/usr/share/bash-completion/completions', '/usr/share/zsh', '/usr/share/zsh/site-functions',
+    '/usr/local', '/opt', '/etc', '/var', '/var/lib', '/var/log', '/var/cache', '/lib', '/bin', '/sbin',
+  };
+  if (exact.contains(path)) return true;
+  // hicolor's size and category directories (256x256, 256x256/apps, scalable/apps)
+  // and the man sections.
+  return RegExp(r'^/usr/share/icons/hicolor/[^/]+(/[^/]+)?$').hasMatch(path) ||
+      RegExp(r'^/usr/share/man/man[0-9]$').hasMatch(path);
+}
+
 List<_File> _files(DVPackageSpec spec) {
-  final List<DVPackageEntry> sorted = List<DVPackageEntry>.of(spec.entries)
+  final List<DVPackageEntry> sorted = <DVPackageEntry>[
+    for (final DVPackageEntry entry in spec.entries)
+      if (!(entry.kind == DVEntryKind.directory && dvRpmSystemDirectory(entry.path))) entry,
+  ]
     ..sort((DVPackageEntry a, DVPackageEntry b) => a.path.compareTo(b.path));
   final List<_File> files = <_File>[];
   String? previous;
