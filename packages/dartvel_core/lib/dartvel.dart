@@ -13,6 +13,7 @@ import 'src/auth/api_scopes.dart';
 import 'src/secrets/secrets.dart';
 import 'src/database/adapter.dart';
 import 'src/database/framework_tables.dart';
+import 'src/events/events.dart' show DVEventFake, DVEvents;
 import 'src/billing/invoice.dart';
 import 'src/billing/subscription_lifecycle.dart';
 import 'src/http/aws_sigv4.dart';
