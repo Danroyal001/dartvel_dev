@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../components/site.dart';
 import '../dartvel_client/dartvel_client.dart';
 
 @DVPage(
@@ -22,11 +23,10 @@ Widget _termsPage(BuildContext context) => const SiteScroll(<Widget>[
       Heading('The terms for dartvel.dev and Dartvel.', level: 1),
       Body('Last updated 10 December 2026.'),
       Body(
-        'Dartvel and dartvel.dev are made by SigmaDev Digital, a '
-        'business registered in Nigeria with the Corporate Affairs '
-        'Commission (BN 8969161). Contact us at info@sigmadev.digital. '
-        'By using the site you agree to these terms.',
+        'Dartvel and dartvel.dev are made by SigmaDev Digital. Contact us at '
+        'info@sigmadev.digital. By using the site you agree to these terms.',
       ),
+      ExternalLink('Registration details', kRegistrationUrl),
     ],
   ),
   Section(

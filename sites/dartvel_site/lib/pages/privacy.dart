@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../components/site.dart';
 import '../dartvel_client/dartvel_client.dart';
 
 @DVPage(
@@ -22,11 +23,10 @@ Widget _privacyPage(BuildContext context) => const SiteScroll(<Widget>[
       Heading('What dartvel.dev and Dartvel collect, and why.', level: 1),
       Body('Last updated 10 December 2026.'),
       Body(
-        'Dartvel and dartvel.dev are made by SigmaDev Digital, a '
-        'business registered in Nigeria with the Corporate Affairs '
-        'Commission (BN 8969161). For anything in this policy, email '
-        'info@sigmadev.digital.',
+        'Dartvel and dartvel.dev are made by SigmaDev Digital. For anything in '
+        'this policy, email info@sigmadev.digital.',
       ),
+      ExternalLink('Registration details', kRegistrationUrl),
     ],
   ),
   Section(

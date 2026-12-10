@@ -79,6 +79,10 @@ const String kFindInPageProposalUrl =
     'https://github.com/Danroyal001/dartvel_dev/blob/main/docs/proposals/2026-09-find-in-page.md';
 
 /// Where the self-contained dartvel binaries are published.
+/// Where SigmaDev Digital's registration details are kept, so no page here
+/// repeats a registration number.
+const String kRegistrationUrl = 'https://sigmadev.digital/cac';
+
 const String kReleasesUrl =
     'https://github.com/Danroyal001/dartvel_dev/releases';
 
