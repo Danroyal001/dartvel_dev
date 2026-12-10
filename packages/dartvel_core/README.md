@@ -74,6 +74,7 @@ yet exist.
 | Authorization: policies, default deny | `DV.Auth.authorization` | Shipped |
 | Cache: get, set, has and delete, with named options; the store named in `dartvel.cache` | `DV.Cache` | Partial |
 | Queues and jobs, seven adapters | `DV.Jobs`, `@DVJob` | Partial |
+| Application events, queued and after-commit listeners; model lifecycle observers | `DV.Events`, `Model.observe(...)` | Partial |
 | Mail and notifications | `DV.Notifications`, `DV.Notifications.mail` | Partial |
 | Privacy: subject paths, retention, erasure, export | `DV.Privacy` | Partial |
 | Outbound webhooks | `DV.Webhooks` | Partial |
@@ -146,6 +147,40 @@ runs it. Without the generator, the same queue is `const DVQueues()`:
 The in-memory adapter is the default; `DVDatabaseQueueAdapter`,
 `DVRedisQueueAdapter`, `DVSqsQueueAdapter`, `DVAmqpQueueAdapter`,
 `DVPubSubQueueAdapter` and `DVKafkaQueueAdapter` survive a restart.
+
+## Events and observers
+
+An event is a class; a listener is a function of it.
+
+```dart
+class const OrderPlaced(final String orderId) implements DVAfterCommitEvent;
+
+DV.Events.listen<OrderPlaced>((OrderPlaced event) => reserveStock(event.orderId));
+DV.Events.listen<OrderPlaced>(sendReceipt, queue: 'mail', name: 'order-receipt');
+
+await DV.transaction((DVContext context) async {
+  final order = await Order(...).save();
+  await DV.Events.dispatch(OrderPlaced(order.id)); // held until commit
+});
+```
+
+A queued listener (`queue:`) is a job on `DV.Jobs`, so it has the retries and
+dead letters of every job; an event that implements `DVAfterCommitEvent` (or is
+dispatched with `afterCommit: true`) is delivered after the transaction
+commits and dropped if it rolls back. `DV.Test.fakeEvents()` records instead of
+delivering. A model's lifecycle is observed with its own member:
+
+```dart
+Article.observe(
+  saving: (Article article) => article.copyWith(title: article.title.trim()),
+  deleting: (Article article) {
+    if (article.pinned) throw const DVModelVetoed('Unpin it first.');
+  },
+  created: (Article article) => DV.Events.dispatch(ArticlePublished(article.id)),
+);
+```
+
+The full contract is in `NEW_SPEC.md` ("Events and listeners", "Model observers").
 
 ## Authorization
 
