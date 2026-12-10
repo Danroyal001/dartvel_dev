@@ -110,6 +110,14 @@ class DVSqlCompiler {
         if (present.isEmpty) return '1 = 0';
         params.addAll(present);
         return '${name(field)} IN (${List<String>.filled(present.length, '?').join(', ')})';
+      case DVSubqueryFilter(
+        :final String field,
+        :final String table,
+        :final String keyColumn,
+        :final DVFilter? filter,
+      ):
+        return '${name(field)} IN (SELECT ${name(keyColumn)} FROM '
+            '${collection(table)}${where(filter, params)})';
       case DVNotFilter(:final DVFilter filter):
         if (filter.isEmpty) return '1 = 0';
         return 'NOT (${condition(filter, params)})';

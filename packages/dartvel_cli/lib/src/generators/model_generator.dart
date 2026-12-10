@@ -49,6 +49,7 @@ class _Relation {
     required this.nullable,
     required this.targetTenantScoped,
     required this.inverse,
+    this.typed = false,
   });
 
   final String source;
@@ -63,6 +64,11 @@ class _Relation {
   final String targetKey;
   final bool nullable;
   final bool targetTenantScoped;
+
+  /// True when the field's type is the related model itself (`final Customer
+  /// customer`): the column holds its key and every read loads it. False for a
+  /// key field (`customerId`), which the model reads through `order.customer`.
+  final bool typed;
 
   /// What the target calls the models that point at it, such as `orders`, or
   /// null when that name would be ambiguous or clash with a field.
@@ -557,6 +563,24 @@ class ModelGenerator {
             }
             encryptedFieldNames.add(name);
           }
+        }
+        // A field whose type is another data model is a relationship: the
+        // column holds the related model's key, the database has a foreign
+        // key on it, and reading loads the model. `@DVModel.embedded()` keeps
+        // the old storage (the model as JSON text in the record).
+        final Map<String, _Relation> referenceFields = <String, _Relation>{
+          for (final _Relation r in relations)
+            if (r.source == className && r.typed) r.field: r,
+        };
+        for (final _Relation r in referenceFields.values) {
+          stderr.writeln(
+            'dartvel: DV-REL-001 $className.${r.field} (${r.target}) is a '
+            'relationship: its column holds ${r.target}\'s key, with a foreign '
+            'key, and reading $className loads the ${r.target}. Before '
+            'relationships it was stored inside the record as JSON. To keep '
+            'that, mark it @DVModel.embedded(); `dartvel migrate-code --apply` '
+            'does so for every such field in the project.',
+          );
         }
 
         // Whether this model gets a page per record, keyed by what, and which
@@ -1287,6 +1311,12 @@ class ModelGenerator {
           String toParam(Map<String, String> f) {
             final base = f['type']!.replaceAll('?', '');
             final name = f['name']!;
+            final _Relation? reference = referenceFields[name];
+            if (reference != null) {
+              return f['type']!.trim().endsWith('?')
+                  ? 'model.$name?.${reference.targetKey}'
+                  : 'model.$name.${reference.targetKey}';
+            }
             // Sealed before it reaches the statement, so the plaintext is
             // never a bound parameter -- a driver that logs its statements,
             // or a database that logs slow ones, would otherwise write the
@@ -1343,7 +1373,9 @@ class ModelGenerator {
           sb.writeln();
           sb.writeln('  /// Reads a row back into a [$className].');
           sb.writeln(
-            '  static $className _fromRow(Map<String, Object?> row) {',
+            referenceFields.isEmpty
+                ? '  static $className _fromRow(Map<String, Object?> row) {'
+                : '  static $className _fromRow(Map<String, Object?> row, Map<String, Object?> refs) {',
           );
           sb.writeln('    return $className(');
           for (final field in fields) {
@@ -1352,7 +1384,13 @@ class ModelGenerator {
             final base = type.replaceAll('?', '');
             final nullable = type.endsWith('?');
             String read;
-            if (encryptedFieldNames.contains(name)) {
+            final _Relation? reference = referenceFields[name];
+            if (reference != null) {
+              final String related = "(refs['$name'] as ${reference.target}?)";
+              read = nullable
+                  ? related
+                  : "$related ?? (throw StateError('Dartvel: $className.$name points at a ${reference.target} that cannot be read (key \${row['$name']}); the record it names is missing.'))";
+            } else if (encryptedFieldNames.contains(name)) {
               // Reading the column through unchanged would hand back the
               // ciphertext: still a String, still non-null, and wrong
               // everywhere downstream without anything failing.
@@ -1389,7 +1427,7 @@ class ModelGenerator {
               read = "row['$name'] as $type";
             }
             final declaredDefault = field['default'];
-            if (declaredDefault != null || !nullable) {
+            if (reference == null && (declaredDefault != null || !nullable)) {
               final fallback = declaredDefault ??
                   "throw StateError('Dartvel: $className.$name is missing or null in record \${row['$keyField']}; declare a default or backfill the record.')";
               read = "row['$name'] == null ? ($fallback) : ($read)";
@@ -1485,11 +1523,49 @@ class ModelGenerator {
             sb.writeln('  );');
             sb.writeln();
           }
+          if (referenceFields.isNotEmpty) {
+            sb.writeln('  /// The models each record\'s references load, until it is built.');
+            sb.writeln(
+              "  static final Expando<Map<String, Object?>> _dvRefs = Expando<Map<String, Object?>>('$className references');",
+            );
+            sb.writeln();
+          }
           sb.writeln('  static $className _dvLoaded(DVRecord record) {');
-          sb.writeln('    final model = _fromRow(record.values);');
+          sb.writeln(
+            referenceFields.isEmpty
+                ? '    final model = _fromRow(record.values);'
+                : '    final model = _fromRow(record.values, _dvRefs[record] ?? (throw StateError(\'Dartvel: $className was built from a record whose references were not loaded.\')));',
+          );
           sb.writeln('    _dvRead[model] = record;');
           sb.writeln('    return model;');
           sb.writeln('  }');
+          sb.writeln();
+          sb.writeln('  /// [records] as models, with the models they reference loaded:');
+          sb.writeln('  /// one statement per reference however many records there are.');
+          sb.writeln(
+            '  static Future<core.List<$className>> _dvLoadAll(core.List<DVRecord> records) async {',
+          );
+          for (final _Relation r in referenceFields.values) {
+            sb.writeln(
+              "    final ${r.field}Found = await dvLoadReferences<${r.target}>(<Object?>[for (final record in records) record.values['${r.field}']], () => ${r.target}.query, '${r.targetKey}', (${r.target} related) => related.${r.targetKey});",
+            );
+          }
+          if (referenceFields.isNotEmpty) {
+            sb.writeln('    for (final record in records) {');
+            sb.writeln('      _dvRefs[record] = <String, Object?>{');
+            for (final _Relation r in referenceFields.values) {
+              sb.writeln(
+                "        '${r.field}': ${r.field}Found[dvReferenceKey(record.values['${r.field}'], '${r.targetKey}')],",
+              );
+            }
+            sb.writeln('      };');
+            sb.writeln('    }');
+          }
+          sb.writeln('    return <$className>[for (final record in records) _dvLoaded(record)];');
+          sb.writeln('  }');
+          sb.writeln();
+          sb.writeln('  static Future<$className> _dvLoadOne(DVRecord record) async =>');
+          sb.writeln('      (await _dvLoadAll(<DVRecord>[record])).single;');
           sb.writeln();
           _writeObserve(sb, className: className, softDelete: softDelete);
           if (offlineStrategy != null) {
@@ -1506,16 +1582,14 @@ class ModelGenerator {
           sb.writeln('  /// Every stored [$className].');
           sb.writeln('  static Future<core.List<$className>> all() async {');
           sb.writeln('    final records = await _dvRecords().all();');
-          sb.writeln(
-            '    return records.map(_dvLoaded).toList(growable: false);',
-          );
+          sb.writeln('    return _dvLoadAll(records);');
           sb.writeln('  }');
           sb.writeln();
           sb.writeln('  /// The stored [$className] whose $keyField matches,');
           sb.writeln('  /// or null.');
           sb.writeln('  static Future<$className?> find(String $keyField) async {');
           sb.writeln('    final record = await _dvRecords().read($keyField);');
-          sb.writeln('    return record == null ? null : _dvLoaded(record);');
+          sb.writeln('    return record == null ? null : _dvLoadOne(record);');
           sb.writeln('  }');
           sb.writeln();
           _writeQueryMembers(sb, className, fields, softDelete);
@@ -1633,9 +1707,9 @@ class ModelGenerator {
             sb.writeln('  static Future<$className> restore(String $keyField) async {');
             sb.writeln('    final records = _dvRecords();');
             sb.writeln('    final before = await records.read($keyField, withDeleted: true);');
-            sb.writeln('    if (before != null) await DVModelObservers.beforeRestore<$className>(_dvLoaded(before));');
+            sb.writeln('    if (before != null) await DVModelObservers.beforeRestore<$className>(await _dvLoadOne(before));');
             sb.writeln('    final record = await records.restore($keyField);');
-            sb.writeln('    final model = _dvLoaded(record);');
+            sb.writeln('    final model = await _dvLoadOne(record);');
             // Only a restore that happened is published: a live record asked
             // to be restored was not deleted, and watchers saw nothing change.
             sb.writeln('    if (before?.deletedAt != null) {');
@@ -1662,7 +1736,15 @@ class ModelGenerator {
           sb.writeln('    return DVModelAdmin<$className>(');
           sb.writeln('      as: as,');
           sb.writeln("      title: '$className',");
-          sb.writeln('      load: all,');
+          // A model with a query is read a page at a time, in the order of its
+          // key; one without (offline) still lists what its device holds.
+          if (offlineStrategy == null && _hasKeyField(fields)) {
+            sb.writeln('      loadPage: (int page, int perPage) => query');
+            sb.writeln('          .orderBy((row) => <DVOrder<$className>>[row.$keyField.asc])');
+            sb.writeln('          .paginate(page: page, perPage: perPage),');
+          } else {
+            sb.writeln('      load: all,');
+          }
           sb.writeln('      save: save,');
           sb.writeln('      destroy: destroy,');
           // The registered factory is the same blank the form falls back to,
@@ -2256,7 +2338,7 @@ class ModelGenerator {
             }
             sb.writeln('    final result = await records.revert($keyField, to: to, base: read);');
             sb.writeln(
-              '    await DVModelSync.publish<$className>($className._dvLoaded(result.record), kind: DVModelChangeKind.updated);',
+              '    await DVModelSync.publish<$className>(await $className._dvLoadOne(result.record), kind: DVModelChangeKind.updated);',
             );
             sb.writeln('    return result;');
             sb.writeln('  }');
@@ -2298,6 +2380,7 @@ class ModelGenerator {
                 field['type']!,
                 studioEnums,
                 indexed: indexedColumns.contains(field['name']),
+                reference: referenceFields.containsKey(field['name']),
               ),
               nullable: true,
               primaryKey: !tenantScoped && field['name'] == keyField,
@@ -3785,6 +3868,7 @@ class ModelGenerator {
     String dartType,
     Map<String, List<String>> enums, {
     required bool indexed,
+    bool reference = false,
   }) {
     final String base = dartType.trim().replaceAll('?', '');
     switch (base) {
@@ -3794,8 +3878,21 @@ class ModelGenerator {
         return 'DOUBLE PRECISION';
     }
     final bool scalarText =
-        base == 'String' || base == 'DateTime' || enums.containsKey(base);
+        reference || base == 'String' || base == 'DateTime' || enums.containsKey(base);
     return indexed && scalarText ? 'VARCHAR(255)' : 'TEXT';
+  }
+
+  /// Whether the model has a key field, which is what gives it a query.
+  static bool _hasKeyField(List<Map<String, String>> fields) {
+    if (fields.isEmpty) return false;
+    try {
+      _publicPathField(fields);
+      return true;
+    } on StateError {
+      return const <String>{'int', 'double', 'num', 'bool', 'DateTime'}.contains(
+        fields.first['type']!.replaceAll('?', '').trim(),
+      );
+    }
   }
 
   static String _capital(String name) =>
@@ -3810,7 +3907,7 @@ class ModelGenerator {
     List<_Relation> relations,
   ) {
     for (final _Relation r in relations) {
-      if (r.source == className) {
+      if (r.source == className && !r.typed) {
         sb.writeln('  /// What [${r.field}] points at: `await ${_lower(className)}.${r.property}.load()`,');
         sb.writeln('  /// or `.value` once `include` has loaded it.');
         sb.writeln(
@@ -3843,7 +3940,9 @@ class ModelGenerator {
         sb.writeln('        this,');
         sb.writeln('        _dv${_capital(r.inverse!)}Slot,');
         sb.writeln(
-          '        ${r.source}.where((DVRow<${r.source}> row) => row.${r.field}.equals(${r.targetKey})),',
+          r.typed
+              ? '        ${r.source}.where((DVRow<${r.source}> row) => row.${r.field}.equals(this)),'
+              : '        ${r.source}.where((DVRow<${r.source}> row) => row.${r.field}.equals(${r.targetKey})),',
         );
         sb.writeln('      );');
         sb.writeln();
@@ -3853,6 +3952,25 @@ class ModelGenerator {
 
   static String _lower(String name) =>
       '${name[0].toLowerCase()}${name.substring(1)}';
+
+  /// `@DVModel.embedded()` over a field, as the annotation, the type and the name.
+  static final RegExp _embeddedFieldPattern = RegExp(
+    r'@DVModel\.embedded\s*\(\s*\)\s*(?:@[A-Za-z0-9_.]+\s*(?:\([^)]*\))?\s*)*final\s+(.+?)\s+([A-Za-z0-9_]+)\s*(?:=|;)',
+    dotAll: true,
+  );
+
+  /// The model a field refers to by its type, when the field is a reference:
+  /// a single declared model with a String key, not marked embedded. A list
+  /// or a map of models is never one.
+  static String? _typedTarget(
+    Map<String, String> field,
+    Map<String, _ModelFacts> facts,
+    Set<String> embedded,
+  ) {
+    if (embedded.contains(field['name'])) return null;
+    final String base = field['type']!.trim().replaceAll('?', '');
+    return facts.containsKey(base) ? base : null;
+  }
 
   /// The relations among the models in [files]: a field `customerId` that
   /// names a declared model `Customer` whose key is a `String`.
@@ -3865,6 +3983,7 @@ class ModelGenerator {
     // one by name.
     if (ownModuleId != null) return const <_Relation>[];
     final Map<String, _ModelFacts> facts = <String, _ModelFacts>{};
+    final Map<String, Set<String>> embeddedOf = <String, Set<String>>{};
     final Map<String, List<Map<String, String>>> fieldsOf = <String, List<Map<String, String>>>{};
     for (final FileSystemEntity entity in files) {
       if (entity is! File) continue;
@@ -3895,6 +4014,9 @@ class ModelGenerator {
           RegExp(r'\boffline\s*:\s*DVConflict\.').hasMatch(args),
         );
         fieldsOf[name] = fields;
+        embeddedOf[name] = <String>{
+          for (final RegExpMatch e in _embeddedFieldPattern.allMatches(content)) e.group(2)!,
+        };
       }
     }
     final List<_Relation> out = <_Relation>[];
@@ -3905,8 +4027,9 @@ class ModelGenerator {
       for (final Map<String, String> field in entry.value) {
         final String type = field['type']!.trim();
         final String base = type.replaceAll('?', '');
-        final String? target = dvStudioRelationOf(field['name']!, base, modelNames, source);
-        if (target == null || base != 'String') continue;
+        final String? target = _typedTarget(field, facts, embeddedOf[source]!) ??
+            (base == 'String' ? dvStudioRelationOf(field['name']!, base, modelNames, source) : null);
+        if (target == null) continue;
         final _ModelFacts? t = facts[target];
         if (t == null || t.offline) continue;
         pointsAt['$source>$target'] = (pointsAt['$source>$target'] ?? 0) + 1;
@@ -3919,16 +4042,25 @@ class ModelGenerator {
       for (final Map<String, String> field in entry.value) {
         final String type = field['type']!.trim();
         final String base = type.replaceAll('?', '');
-        final String? target = dvStudioRelationOf(field['name']!, base, modelNames, source);
-        if (target == null || base != 'String') continue;
+        final String? typedTarget = _typedTarget(field, facts, embeddedOf[source]!);
+        final String? target = typedTarget ??
+            (base == 'String' ? dvStudioRelationOf(field['name']!, base, modelNames, source) : null);
+        if (target == null) continue;
         final _ModelFacts? t = facts[target];
         if (t == null || t.offline) continue;
         final String name = field['name']!;
-        final String property = name.replaceFirst(RegExp(r'(Id|Key|Slug)$'), '');
+        final String property = typedTarget != null ? name : name.replaceFirst(RegExp(r'(Id|Key|Slug)$'), '');
         // A name the model already uses, or two relations to one target
         // (where `customerId` and `customerKey` would both be `customer`),
         // gets no relation members rather than a guess.
-        if (names.contains(property) || pointsAt['$source>$target'] != 1) continue;
+        // A model-typed field is always a reference, however many fields of
+        // the model point at one target (a buyer and a seller). A key field is
+        // only a relation when it is the one, because its member name is
+        // taken from the field.
+        final bool several = pointsAt['$source>$target'] != 1;
+        if (typedTarget == null && (names.contains(property) || several)) {
+          continue;
+        }
         final String inverse = '${_lower(source)}s';
         final Set<String> targetNames = <String>{
           for (final Map<String, String> f in fieldsOf[target]!) f['name']!,
@@ -3941,7 +4073,8 @@ class ModelGenerator {
           targetKey: t.key,
           nullable: type.endsWith('?'),
           targetTenantScoped: t.tenantScoped,
-          inverse: targetNames.contains(inverse) ? null : inverse,
+          inverse: targetNames.contains(inverse) || several ? null : inverse,
+          typed: typedTarget != null,
         ));
       }
     }
@@ -3984,7 +4117,7 @@ class ModelGenerator {
     sb.writeln('  static DVQuery<$className> get query =>');
     sb.writeln('      DVQuery<$className>(DVQuerySource<$className>(');
     sb.writeln('        table: _dvRecords,');
-    sb.writeln('        load: _dvLoaded,');
+    sb.writeln('        loadMany: _dvLoadAll,');
     sb.writeln('      ));');
     sb.writeln();
     sb.writeln('  /// The [$className] rows [predicate] picks, as a query. The');
@@ -4054,24 +4187,39 @@ class ModelGenerator {
         members.writeln('  DVBelongsTo<$className, ${r.target}> get ${r.property} =>');
         members.writeln('      DVBelongsTo<$className, ${r.target}>(');
         members.writeln("        column: '${r.field}',");
-        members.writeln('        foreignKeyOf: ($className owner) => owner.${r.field},');
+        members.writeln(
+          r.typed
+              ? '        foreignKeyOf: ($className owner) => owner.${r.field}${r.nullable ? '?' : ''}.${r.targetKey},'
+              : '        foreignKeyOf: ($className owner) => owner.${r.field},',
+        );
         members.writeln('        keyOf: (${r.target} related) => related.${r.targetKey},');
         members.writeln("        targetKeyColumn: '${r.targetKey}',");
         members.writeln('        target: () => ${r.target}.query,');
-        members.writeln(
-          '        store: ($className owner, ${r.target}? related) =>',
-        );
-        members.writeln(
-          '            $className._dv${_capital(r.property)}Slot[owner] = DVLoaded<${r.target}>(related),',
-        );
+        if (r.typed) {
+          // The field is the related model, loaded with every read.
+          members.writeln('        eager: true,');
+          members.writeln('        store: ($className owner, ${r.target}? related) {},');
+        } else {
+          members.writeln(
+            '        store: ($className owner, ${r.target}? related) =>',
+          );
+          members.writeln(
+            '            $className._dv${_capital(r.property)}Slot[owner] = DVLoaded<${r.target}>(related),',
+          );
+        }
         members.writeln('      );');
       }
       if (r.target == className && r.inverse != null) {
         members.writeln('  DVHasMany<$className, ${r.source}> get ${r.inverse} =>');
         members.writeln('      DVHasMany<$className, ${r.source}>(');
         members.writeln('        parentKeyOf: ($className parent) => parent.${r.targetKey},');
+        members.writeln("        parentKeyColumn: '${r.targetKey}',");
         members.writeln("        childColumn: '${r.field}',");
-        members.writeln('        childForeignKeyOf: (${r.source} child) => child.${r.field},');
+        members.writeln(
+          r.typed
+              ? '        childForeignKeyOf: (${r.source} child) => child.${r.field}${r.nullable ? '?' : ''}.${r.targetKey},'
+              : '        childForeignKeyOf: (${r.source} child) => child.${r.field},',
+        );
         members.writeln('        child: () => ${r.source}.query,');
         members.writeln(
           '        store: ($className parent, core.List<${r.source}> children) =>',
@@ -4087,6 +4235,27 @@ class ModelGenerator {
     sb.writeln('/// application code reaches them through the query lambda.');
     sb.writeln('extension \$${className}Fields on DVRow<$className> {');
     sb.write(members);
+    sb.writeln('}');
+    // A query draws itself a page at a time: `Order.where(...).List()`.
+    sb.writeln();
+    sb.writeln('/// A query of [$className] drawn a page at a time: `$className.where(...).List()`');
+    sb.writeln('/// reads [pageSize] records, and "Load more" reads the next by cursor.');
+    sb.writeln('extension \$${className}Views on DVQuery<$className> {');
+    sb.writeln('  /// The records as a lazy list, a page at a time.');
+    sb.writeln('  Widget List({Widget Function($className)? builder, int pageSize = 25}) =>');
+    sb.writeln('      DVPagedModels<$className>(');
+    sb.writeln('        query: this,');
+    sb.writeln('        perPage: pageSize,');
+    sb.writeln('        builder: (loaded) => $className.List(loaded, builder: builder),');
+    sb.writeln('      );');
+    sb.writeln();
+    sb.writeln('  /// The records as a table, a page at a time.');
+    sb.writeln('  Widget Table({int columns = 2, Widget Function($className)? builder, int pageSize = 25}) =>');
+    sb.writeln('      DVPagedModels<$className>(');
+    sb.writeln('        query: this,');
+    sb.writeln('        perPage: pageSize,');
+    sb.writeln('        builder: (loaded) => $className.Table(loaded, columns: columns, builder: builder),');
+    sb.writeln('      );');
     sb.writeln('}');
   }
 

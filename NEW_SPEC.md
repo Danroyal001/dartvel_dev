@@ -4484,9 +4484,18 @@ Automatic relationships: a field named `<model>Id`, `<model>Key` or `<model>Slug
 that names a declared model is a relation. The model that holds the key gets a
 typed predicate (`order.customer.equals(ada)`), a lazy `order.customer`, a
 foreign key and an index; the model it points at gets `customer.orders`. A
-relation is never read as null when it was not loaded
+relation by key field is never read as null when it was not loaded
 (`DVRelationNotLoadedError`), and `include` loads one relation for a whole
 result in one statement.
+
+A field whose type is another data model is a relationship as well: the record
+stores the related model's key, the database has a foreign key on it, and
+reading the record loads the related model (`final Customer customer`,
+`final Customer? seller`; several fields may point at one model). A model that
+is a value with no life of its own, or one that must stay as it was when it was
+written, says `@DVModel.embedded()` and is stored inside the record as before.
+A list of models is embedded. `dartvel migrate-code` marks every existing
+nested model field embedded, so nothing changes until a field is chosen to.
 Automatic model sync.
 
 Local development database:

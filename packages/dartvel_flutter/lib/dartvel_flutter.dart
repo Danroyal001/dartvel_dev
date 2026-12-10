@@ -129,6 +129,34 @@ import 'src/windowing/window.dart';
 
 export 'package:dartvel_core/dartvel.dart'
     show
+        // Model queries and relationships: what a query returns and what an
+        // application may name -- a reusable predicate is a function of
+        // DVRow<Order>, a page is a DVPaginator<Order>.
+        DVBelongsTo,
+        DVBoolField,
+        DVCursorError,
+        DVCursorPage,
+        DVDateField,
+        DVEnumField,
+        DVHasMany,
+        DVInclude,
+        DVNotFoundError,
+        DVNullableBoolField,
+        DVNullableDateField,
+        DVNullableEnumField,
+        DVNullableNumberField,
+        DVNullableTextField,
+        DVNumberField,
+        DVOrder,
+        DVPaginator,
+        DVQuery,
+        DVRelation,
+        DVRelationList,
+        DVRelationNotLoadedError,
+        DVRow,
+        DVSimplePage,
+        DVTextField,
+        DVWhere,
         // Validation: the rules a field or a function parameter carries, the
         // per-field errors, and what a refused call is heard as.
         DVErrorBag,
@@ -862,6 +890,7 @@ export 'src/accessibility/tooltips.dart'
     show DVTooltipTarget, dvDeriveLabel;
 export 'src/admin/cache_admin.dart';
 export 'src/admin/model_admin.dart';
+export 'src/admin/paged_models.dart';
 export 'src/admin/outbox_admin.dart';
 export 'src/admin/policy_admin.dart';
 export 'src/admin/queue_admin.dart';

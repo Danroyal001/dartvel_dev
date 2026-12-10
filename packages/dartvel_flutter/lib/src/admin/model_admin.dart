@@ -30,8 +30,17 @@ class DVModelAdmin<T> extends StatefulWidget {
   /// What the model is called, for the heading.
   final String title;
 
-  /// Every stored record.
-  final Future<List<T>> Function() load;
+  /// Every stored record. The admin of a model that can page uses
+  /// [loadPage] instead, which reads one page at a time.
+  final Future<List<T>> Function()? load;
+
+  /// One page of records and the count of them all: the admin reads
+  /// [perPage] at a time and moves between pages, rather than loading every
+  /// record to show a screenful. When both are given, this wins.
+  final Future<DVPaginator<T>> Function(int page, int perPage)? loadPage;
+
+  /// How many records a page holds.
+  final int perPage;
 
   /// Upserts a record. Returns what was stored.
   final Future<T> Function(T model) save;
@@ -53,13 +62,15 @@ class DVModelAdmin<T> extends StatefulWidget {
     super.key,
     this.as,
     required this.title,
-    required this.load,
+    this.load,
+    this.loadPage,
+    this.perPage = 25,
     required this.save,
     required this.destroy,
     required this.blank,
     required this.label,
     required this.form,
-  });
+  }) : assert(load != null || loadPage != null, 'give load or loadPage');
 
   @override
   State<DVModelAdmin<T>> createState() => _DVModelAdminState<T>();
@@ -67,6 +78,9 @@ class DVModelAdmin<T> extends StatefulWidget {
 
 class _DVModelAdminState<T> extends State<DVModelAdmin<T>> {
   List<T> _records = <T>[];
+  int _page = 1;
+  int _lastPage = 1;
+  int _total = 0;
   T? _editing;
   String? _error;
   String? _notice;
@@ -127,9 +141,29 @@ class _DVModelAdminState<T> extends State<DVModelAdmin<T>> {
     });
   }
 
+  Future<void> _goTo(int page) {
+    _page = page;
+    return _reload();
+  }
+
   Future<void> _reload() async {
     try {
-      final records = await widget.load();
+      final List<T> records;
+      final DVPaginator<T>? pageOf = widget.loadPage == null
+          ? null
+          : await widget.loadPage!(_page, widget.perPage);
+      if (pageOf != null) {
+        records = pageOf.items;
+        _lastPage = pageOf.lastPage;
+        _total = pageOf.total;
+        // A page that emptied (its last record deleted) steps back.
+        if (records.isEmpty && _page > 1 && _page > pageOf.lastPage) {
+          _page = pageOf.lastPage;
+          return _reload();
+        }
+      } else {
+        records = await widget.load!();
+      }
       final bool mayCreate = await _may('create', widget.blank());
       if (!mounted) return;
       setState(() {
@@ -237,6 +271,22 @@ class _DVModelAdminState<T> extends State<DVModelAdmin<T>> {
         ),
       if (_records.isEmpty && _error == null)
         DVText('No ${widget.title} records yet.'),
+      if (widget.loadPage != null && _lastPage > 1)
+        DVBox.wrapLine(<Widget>[
+          if (_page > 1)
+            GestureDetector(
+              key: const ValueKey<String>('dv-admin-previous'),
+              onTap: () => _goTo(_page - 1),
+              child: const DVText('Previous'),
+            ),
+          DVText('Page $_page of $_lastPage ($_total in all)'),
+          if (_page < _lastPage)
+            GestureDetector(
+              key: const ValueKey<String>('dv-admin-next'),
+              onTap: () => _goTo(_page + 1),
+              child: const DVText('Next'),
+            ),
+        ]),
       if (_mayCreate)
         GestureDetector(
           key: const ValueKey<String>('dv-admin-new'),

@@ -546,6 +546,9 @@ class DVRecordTable {
 
   /// [where] narrowed to what this table may show: its tenant's rows, and
   /// the live ones unless [withDeleted].
+  DVFilter visibleFilter(DVFilter? where, {bool withDeleted = false}) =>
+      _visible(where, withDeleted);
+
   DVFilter _visible(DVFilter? where, bool withDeleted) {
     final DVRecordScope? scoped = scope;
     return DVFilter.all(<DVFilter>[

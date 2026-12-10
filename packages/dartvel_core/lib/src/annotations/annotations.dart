@@ -808,6 +808,18 @@ class DVModel {
   /// `@DVModel.sensitiveField()` for data that must not reach clients at all.
   const DVModel.hideFromPage() : this._page(DVModelPageRole.hidden);
 
+  /// Keeps a model-typed field stored inside the record, as JSON text, the
+  /// way every nested model was before relationships: `@DVModel.embedded()
+  /// final Address address`.
+  ///
+  /// Without it a field whose type is another data model is a relationship:
+  /// the column holds the related model's key, the database has a foreign key
+  /// on it, and reading the record loads the related model. Embed a value
+  /// that has no life of its own (a postal address, a line of an invoice), or
+  /// one that must stay as it was when it was written. `dartvel migrate-code`
+  /// writes this on every existing nested field, so upgrading changes nothing.
+  const DVModel.embedded() : this._page(null);
+
   /// Sets where the field appears among a generated page's remaining fields:
   /// `@DVModel.pageOrder(3)`.
   ///

@@ -145,6 +145,17 @@ sealed class DVFilter {
     String other,
   ) = DVColumnFilter;
 
+  /// [field] is the [keyColumn] of one of the records of [table] that
+  /// [filter] picks: a relation's condition, `customer in (select id from
+  /// customers where region = 'EU')`. Only an engine that runs SQL can answer
+  /// it; a record engine without joins refuses, naming it.
+  const factory DVFilter.in_(
+    String field,
+    String table,
+    String keyColumn,
+    DVFilter? filter,
+  ) = DVSubqueryFilter;
+
   /// Whether [record] is one of the records this filter picks.
   bool matches(Map<String, Object?> record) => evaluate(record) == true;
 
@@ -251,6 +262,23 @@ final class DVInFilter extends DVFilter {
     }
     return false;
   }
+}
+
+/// A field that is the key of a record another table's filter picks.
+final class DVSubqueryFilter extends DVFilter {
+  const DVSubqueryFilter(this.field, this.table, this.keyColumn, this.filter);
+
+  final String field;
+  final String table;
+  final String keyColumn;
+  final DVFilter? filter;
+
+  @override
+  bool? evaluate(Map<String, Object?> record) => throw UnsupportedError(
+    'A condition on a related model ($field is a key of $table) needs a '
+    'database that runs SQL: SQLite, PostgreSQL or MySQL. This one answers '
+    'records only, and an answer it guessed would look exactly like a right one.',
+  );
 }
 
 /// The records a filter does not pick.
