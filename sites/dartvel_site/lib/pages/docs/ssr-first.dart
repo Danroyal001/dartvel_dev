@@ -1,14 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../components/site.dart';
 import '../../dartvel_client/dartvel_client.dart';
 
 // SSR-first rendering. The behaviour is on by default for every web and
 // web-server build; the facts here come from README.md, CHANGELOG.md and
 // docs/web-performance.md, and every class named below exists in
 // packages/dartvel_flutter or packages/dartvel_core.
-const String _performanceUrl =
-    'https://github.com/Danroyal001/dartvel_dev/blob/main/docs/web-performance.md';
-
 @DVPage(
   title: 'SSR-first rendering',
   description: 'Every page is a real document from the first frame, and Flutter takes over in place.',
@@ -238,7 +236,7 @@ Widget _docsSsrFirstPage(BuildContext context) => const DocsArticle(
         ),
         ExternalLink(
           'Read the measurements in web-performance.md',
-          _performanceUrl,
+          kWebPerformanceUrl,
         ),
       ],
     ),

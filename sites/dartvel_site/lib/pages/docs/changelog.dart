@@ -38,7 +38,7 @@ Widget _docsChangelogPage(BuildContext context) => DocsArticle(
         DVBox.wrapLine(
           <Widget>[
             ExternalLink('Releases on GitHub', kReleasesUrl),
-            ExternalLink('The full CHANGELOG.md', _changelogUrl),
+            ExternalLink('The full CHANGELOG.md', kChangelogUrl),
             GhostLink('Upgrading and version numbers', '/docs/upgrading'),
           ],
           spacing: 20,
@@ -63,6 +63,3 @@ Widget _docsChangelogPage(BuildContext context) => DocsArticle(
   ],
 );
 
-/// The full changelog in the repository.
-const String _changelogUrl =
-    'https://github.com/Danroyal001/dartvel_dev/blob/main/CHANGELOG.md';

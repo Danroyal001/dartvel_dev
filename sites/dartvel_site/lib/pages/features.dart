@@ -94,9 +94,10 @@ const List<(String, String, String)> shipped = <(String, String, String)>[
   ),
   (
     'SEO',
-    'Head tags and a sitemap',
-    '`dartvel build web` writes title, description, canonical and Open Graph '
-        'tags. The sitemap leaves out guarded routes.',
+    'Head tags, social cards, sitemap',
+    '`dartvel build web` writes head tags and a 1200 by 630 social card for '
+        'each public route. Every link shows a preview card, and the sitemap '
+        'leaves out guarded routes.',
   ),
   (
     'PWA',
@@ -125,10 +126,11 @@ const List<(String, String, String)> shipped = <(String, String, String)>[
   (
     'Dartvel Studio',
     'Visual page builder',
-    'Drag and drop, an inspector, undo and export to an ordinary @DVPage. '
-        'Frontend and backend functions are built from steps, and data models '
-        'are designed in the browser. Figma import, history and multi-user editing '
-        'are in the paid Pro tier.',
+    'A visual page builder with an inspector, undo and export to an ordinary '
+        '@DVPage. Frontend and backend functions are built from steps, and '
+        'data models are designed in the browser. Figma import, page history '
+        'and multi-user editing are Studio Pro. Studio Pro is built and is '
+        'part of Dartvel Cloud plans, but Cloud does not deliver it yet.',
   ),
   (
     'Admin, Devtools, and Scaffolding',
@@ -271,8 +273,9 @@ const List<(String, String, String)> partial = <(String, String, String)>[
   (
     'Platform',
     'DV.Platform',
-    'Present: native bindings through FFI and jnigen, 63 on Linux and 36 on '
-        'Android. Absent: most bindings on iOS, which has 7.',
+    'Present: native bindings through FFI and jnigen, 69 on Linux and 61 on '
+        'Android, of 118 names. Absent: the iOS Swift shim has not been '
+        'compiled or run, and 20 of the 41 iOS bindings need it.',
   ),
   (
     'Storage-Neutral Records',
@@ -394,8 +397,9 @@ const List<(String, String, String)> partial = <(String, String, String)>[
   (
     'Product Analytics and Consent',
     'DVAnalytics, DVConsent',
-    'Present: typed events that drop what consent denies. Absent: generated '
-        'page-view and model events.',
+    'Present: typed events that drop what consent denies, and visits and '
+        'clicks counted on your own server. Absent: generated typed events for '
+        'page views and model actions.',
   ),
   (
     'Semantic Search and Embeddings',
@@ -639,8 +643,9 @@ const List<(String, String, String)> partial = <(String, String, String)>[
   (
     'Web Server Rendering',
     '`dartvel build web-server`',
-    'Present: pages rendered on request from model data, with head tags and '
-        'streaming. Absent: Flutter widgets rendered to HTML.',
+    'Present: SSR-first documents in the app\'s own theme, and pages rendered '
+        'on request from model data. Absent: a request-time widget renderer; a '
+        'static route uses the layout captured at build time.',
   ),
   (
     'Embedded, Television, and Extension Build Targets',
@@ -677,8 +682,9 @@ const List<(String, String, String)> partial = <(String, String, String)>[
   (
     'Dartvel Cloud',
     '`dartvel build ios --cloud`',
-    'Present: the --cloud options on build, deploy and key. Absent: the '
-        'hosted machines that run cloud builds.',
+    'Present: the --cloud options on build, deploy and key, with hosting and '
+        'hosted builds at cloud.dartvel.dev. Absent: store upload from Cloud, '
+        'managed iOS signing, and builds for Tizen, eLinux and extensions.',
   ),
   (
     'Coding Agent Documentation',
@@ -728,9 +734,11 @@ Widget _featuresPage(BuildContext context) => const SiteScroll(<Widget>[
     Section(
       children: <Widget>[
         Eyebrow('WHAT WORKS TODAY'),
-        Heading('Twenty-four shipped sections.', level: 1),
+        Heading('$kSpecShipped shipped sections.', level: 1),
         Bullets(<String>[
-          'Eighty-three more are partial, and each card says what is missing.',
+          '$kSpecPartial more are partial, and each card says what is missing.',
+          '$kSpecDesigned more are designed and not built, so they have no '
+              'card.',
           'Every card summarises an entry in docs/spec-status.json, and CI '
               'fails when they disagree.',
         ]),

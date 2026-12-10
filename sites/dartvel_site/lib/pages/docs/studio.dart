@@ -1,14 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../components/site.dart';
 import '../../dartvel_client/dartvel_client.dart';
 
 // The Studio guide. Every verdict on this page is the one in
 // docs/studio/PARITY.md, and the screen table and the counts are held to the
 // repository by test/docs_studio_page_test.dart: the screens to
 // dvStudioScreens, the counts to the rows of PARITY.md.
-const String _parityUrl =
-    'https://github.com/Danroyal001/dartvel_dev/blob/main/docs/studio/PARITY.md';
-
 @DVPage(
   title: 'Dartvel Studio guide',
   description: 'Open Studio, grant access, and see what each screen does and does not do.',
@@ -351,7 +349,7 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           'import, team review transport, enterprise SSO) is not '
           'counted.',
         ),
-        ExternalLink('Read PARITY.md', _parityUrl),
+        ExternalLink('Read PARITY.md', kStudioParityDocUrl),
       ],
     ),
     DocsSection(

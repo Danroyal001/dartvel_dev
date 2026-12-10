@@ -66,6 +66,13 @@ const String kSpecStatusUrl =
 const String kBuildTargetsUrl =
     'https://github.com/Danroyal001/dartvel_dev/blob/main/docs/build-targets.md';
 
+const String kChangelogUrl =
+    'https://github.com/Danroyal001/dartvel_dev/blob/main/CHANGELOG.md';
+const String kWebPerformanceUrl =
+    'https://github.com/Danroyal001/dartvel_dev/blob/main/docs/web-performance.md';
+const String kStudioParityDocUrl =
+    'https://github.com/Danroyal001/dartvel_dev/blob/main/docs/studio/PARITY.md';
+
 /// Designs that are not built yet, linked where a docs page says what is
 /// planned so the reader can see the whole proposal and its open questions.
 const String kFindInPageProposalUrl =
@@ -87,7 +94,20 @@ const String kDartvelVersion = '3.50.4';
 /// test/docs_version_test.dart.
 const int kSpecShipped = 24;
 const int kSpecPartial = 83;
-const int kSpecDesigned = 1;
+const int kSpecDesigned = 2;
+
+/// How many Dartvel packages are on pub.dev: every pubspec under packages/ and
+/// modules/ that does not say `publish_to: none`. Held to those files by
+/// test/docs_version_test.dart, because a count typed into the home page said
+/// six when pub.dev served ten.
+const int kPubPackages = 10;
+
+/// The oldest Dart and Flutter a Dartvel app builds on. Dart is the sdk floor
+/// every package declares; Flutter is the major.minor of the Dartvel release,
+/// since Dartvel's version follows Flutter's. Both are held to the packages by
+/// test/docs_version_test.dart.
+const String kFlutterFloor = '3.50';
+const String kDartFloor = '3.14';
 
 /// The sizes the site sets type at, and the only ones it may.
 ///
