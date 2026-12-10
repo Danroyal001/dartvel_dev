@@ -6967,6 +6967,149 @@ abstract final class _DVSystemKeys {
 ///
 /// Seeing other apps needs the `<queries>` declaration Android 11 requires,
 /// which `dartvel.android.launcher: true` writes into the manifest.
+/// What a home app is told when it asks the phone to stop an app, with enough
+/// about the phone to see why it did or did not: for a diagnostics screen.
+/// [DVApps.closeAppReport] returns one; nothing in it is private to the
+/// person (the phone's make, Android's version, one app's package).
+class DVAppCloseReport {
+  const DVAppCloseReport({
+    required this.package,
+    this.sdkInt = 0,
+    this.manufacturer = '',
+    this.brand = '',
+    this.display = '',
+    this.permissionGranted,
+    this.requested = false,
+    this.skipped,
+    this.error,
+    this.wasStopped,
+    this.isSystemApp,
+  });
+
+  factory DVAppCloseReport.fromMap(String package, Map<Object?, Object?>? map) {
+    if (map == null) return DVAppCloseReport(package: package);
+    bool? flag(String name) => map[name] is bool ? map[name] as bool : null;
+    String text(String name) => map[name] is String ? map[name] as String : '';
+    String? note(String name) => map[name] is String && (map[name] as String).isNotEmpty ? map[name] as String : null;
+    return DVAppCloseReport(
+      package: package,
+      sdkInt: map['sdk'] is num ? (map['sdk'] as num).toInt() : 0,
+      manufacturer: text('manufacturer'),
+      brand: text('brand'),
+      display: text('display'),
+      permissionGranted: flag('permissionGranted'),
+      requested: map['requested'] == true,
+      skipped: note('skipped'),
+      error: note('error'),
+      wasStopped: flag('stopped'),
+      isSystemApp: flag('system'),
+    );
+  }
+
+  /// The app asked about.
+  final String package;
+
+  /// Android's API level (Build.VERSION.SDK_INT); 0 when the phone did not say.
+  final int sdkInt;
+
+  /// Build.MANUFACTURER, Build.BRAND and Build.DISPLAY (the phone maker's build id).
+  final String manufacturer;
+  final String brand;
+  final String display;
+
+  /// Whether `android.permission.KILL_BACKGROUND_PROCESSES` is granted to this
+  /// app; null when the phone did not say.
+  final bool? permissionGranted;
+
+  /// Whether the system was asked to stop the app's background processes.
+  final bool requested;
+
+  /// Why no request was made, when none was (an empty package, this app, Android 14 and later).
+  final String? skipped;
+
+  /// The error the system raised for the request, when it raised one.
+  final String? error;
+
+  /// Whether the system had the app in its stopped state before the call (set
+  /// by Force stop; a background kill does not set it); null when unknown.
+  final bool? wasStopped;
+
+  /// Whether the app is part of the phone's system image; null when unknown.
+  final bool? isSystemApp;
+
+  /// The request was made and the system raised nothing. The system does not
+  /// say whether the app stopped.
+  bool get worked => requested && error == null;
+}
+
+/// What the system says about one installed app, with no special permission:
+/// [DVApps.appState].
+class DVAppState {
+  const DVAppState({this.isInstalled = false, this.isStopped, this.isSystemApp});
+
+  factory DVAppState.fromMap(Map<Object?, Object?>? map) {
+    if (map == null) return const DVAppState();
+    return DVAppState(
+      isInstalled: map['installed'] == true,
+      isStopped: map['stopped'] is bool ? map['stopped'] as bool : null,
+      isSystemApp: map['system'] is bool ? map['system'] as bool : null,
+    );
+  }
+
+  /// False for an app that is gone or that this app is not allowed to see.
+  final bool isInstalled;
+
+  /// The system's stopped state: true after Force stop, until the app is
+  /// started again. A background kill does not set it. Null when unknown.
+  final bool? isStopped;
+
+  /// Whether the app is part of the phone's system image; null when unknown.
+  final bool? isSystemApp;
+}
+
+/// How [DVApps.forceStop] ended.
+enum DVForceStopResult {
+  /// The app's App info page was opened, Force stop and its dialog pressed,
+  /// and the phone now has the app in its stopped state.
+  stopped('The app was force stopped.'),
+
+  /// Force stop stayed disabled: the phone says the app is not running.
+  wasNotRunning('The phone says the app was not running.'),
+
+  /// The accessibility service is off, so nothing can press the buttons.
+  serviceOff('The Recents service is off, so Force stop cannot be pressed for you.'),
+
+  /// The service is on but sees no window: Android asks the person to turn it
+  /// off and on again after an update that adds a capability.
+  noWindowAccess('The service cannot read windows yet. Turn Dev Launcher Recents off and on again in Accessibility settings.'),
+
+  /// The App info page did not open or was never in front.
+  settingsNotShown('The app\'s info page did not come up.'),
+
+  /// The App info page was open and no Force stop button was found on it.
+  buttonNotFound('No Force stop button was found on this phone\'s app info page.'),
+
+  /// Force stop was pressed and the phone did not confirm the app stopped.
+  notConfirmed('Force stop was pressed but the phone did not confirm the app stopped.'),
+
+  /// The App info page could not be started.
+  openFailed('The phone would not open the app\'s info page.'),
+
+  /// Another Force stop was already under way.
+  busy('Another app was still being closed.'),
+
+  /// Nothing answered, or the answer was one this version does not know.
+  unavailable('Force stop is not available on this phone.');
+
+  const DVForceStopResult(this.explanation);
+
+  /// One plain sentence for the person.
+  final String explanation;
+
+  /// The app is stopped, or was not running: nothing more to do.
+  bool get didStop => this == stopped || this == wasNotRunning;
+}
+
 class DVApps {
   const DVApps();
 
@@ -7374,6 +7517,68 @@ class DVApps {
     }
     if (packageName.isEmpty) return false;
     return await DVNativeBridge.require<bool>('apps.closeApp', <String, Object?>{'package': packageName});
+  }
+
+  /// [closeApp] with everything the phone says about it, for a diagnostics
+  /// screen: the phone and Android version, whether the permission is granted,
+  /// whether the app was already stopped, whether the request was made, and
+  /// the error the system raised. The error is in the report, not thrown. An
+  /// empty package is a report that says so, without asking the phone.
+  Future<DVAppCloseReport> closeAppReport(String packageName) async {
+    if (!DVNativeBridge.isRegistered('apps.closeReport')) {
+      throw UnsupportedError('Closing other apps is available on Android only.');
+    }
+    if (packageName.isEmpty) return const DVAppCloseReport(package: '', skipped: 'no package');
+    final Object? raw = await DVNativeBridge.require<Object?>('apps.closeReport', <String, Object?>{'package': packageName});
+    return DVAppCloseReport.fromMap(packageName, raw is Map ? raw : null);
+  }
+
+  /// What the system says about [packageName]: installed, stopped, a system
+  /// app. No special permission; Android hides other apps' processes, so
+  /// whether an app is running is not among the answers.
+  Future<DVAppState> appState(String packageName) async {
+    if (!DVNativeBridge.isRegistered('apps.state')) {
+      throw UnsupportedError('Reading an app\'s state is available on Android only.');
+    }
+    final Object? raw = await DVNativeBridge.require<Object?>('apps.state', <String, Object?>{'package': packageName});
+    return DVAppState.fromMap(raw is Map ? raw : null);
+  }
+
+  /// Stops [packageName] the way the person does in Settings: opens its App
+  /// info page, presses Force stop and then the dialog's button, checks that
+  /// the phone has the app in its stopped state, and goes back. It works for
+  /// any app on any Android version, including the ones [closeApp] cannot
+  /// stop (a foreground service, Android 14 and later), and it needs the
+  /// opt-in Recents accessibility service (`dartvel.android.recentsService:
+  /// true`, turned on by the person), which then reads the Settings screen
+  /// while this runs and not otherwise. Takes up to about 15 seconds and shows
+  /// Settings for a moment. Buttons are found by resource id first, then by
+  /// their English label; a phone with other wording answers
+  /// [DVForceStopResult.buttonNotFound]. The result says what happened; this
+  /// does not throw for a phone that would not.
+  Future<DVForceStopResult> forceStop(String packageName) async {
+    if (!DVNativeBridge.isRegistered('apps.homePressedAt')) {
+      throw UnsupportedError('Force stopping apps is available on Android only.');
+    }
+    if (packageName.isEmpty) return DVForceStopResult.unavailable;
+    final String? answer = await _DVSystemKeys.ask('forceStop:$packageName');
+    return DVForceStopResult.values.where((DVForceStopResult each) => each.name == answer).firstOrNull ?? DVForceStopResult.unavailable;
+  }
+
+  /// The apps that show a foreground-service notification right now: an app
+  /// with one is the kind [closeApp] cannot stop. Read from the notification
+  /// listener (`dartvel.android.notificationBadges: true`, with the person's
+  /// notification access); null while that is off, when the phone cannot say.
+  Future<Set<String>?> get foregroundServiceApps async {
+    final String? text = await _askHomeApp('foreground.current');
+    if (text == null || text == 'off') return null;
+    try {
+      final Object? decoded = jsonDecode(text);
+      if (decoded is! List) return null;
+      return <String>{for (final Object? each in decoded) if (each is String && each.isNotEmpty) each};
+    } on FormatException {
+      return null;
+    }
   }
 
   Future<void> _ask(String binding, String packageName, String verb) async {

@@ -736,6 +736,19 @@ d.dispose();
   later, where Android lets an app stop only its own processes, and for an app
   that is in the foreground or kept alive by a foreground service it stops
   nothing; `canClose` says whether the platform has the call at all;
+  `closeAppReport(package)` makes the same request and returns what the phone said (Android's
+  version, the maker's build id, whether the permission is granted, the app's stopped
+  state, the error raised) for a diagnostics screen; `appState(package)` reads
+  the stopped and system-app flags; `foregroundServiceApps` lists the apps showing a
+  foreground-service notification (needs the badge service); and
+  `forceStop(package)` does what the person does in Settings, for any app on any
+  Android version: it opens the App info page, presses Force stop and the dialog's
+  button, checks the phone has the app in its stopped state, and goes back. It needs
+  `dartvel.android.recentsService: true` and the person turning that accessibility
+  service on; the service then reads the Settings screen only while a force stop
+  runs. Buttons are found by resource id first, then by their English label, and the
+  answer (`DVForceStopResult`) says what happened. Verified only by string tests of
+  the generated Kotlin and by the APK build, not on a device;
   `pickWallpaper()` opens the wallpaper picker; `openSystemSettings(page)`
   opens a page of the phone's Settings (each `DVSystemSettingsPage` carries
   the words a search finds it by); and with

@@ -2,3 +2,4 @@
 export 'Comparator.dart';
 export 'Date.dart';
 export 'Enumeration.dart';
+export 'UUID.dart';
