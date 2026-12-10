@@ -183,28 +183,37 @@ class AccountGenerator {
     required String root,
     required String appName,
     Duration deletionGrace = Duration.zero,
+    String? siteUrl,
   }) {
     final Directory out = Directory(p.join(root, 'lib', 'dartvel_client'))
       ..createSync(recursive: true);
     File(p.join(out.path, 'account.g.dart')).writeAsStringSync(
-        render(appName: appName, deletionGrace: deletionGrace));
+        render(appName: appName, deletionGrace: deletionGrace, siteUrl: siteUrl));
   }
 
   /// The source of `account.g.dart`.
   static String render({
     required String appName,
     Duration deletionGrace = Duration.zero,
+    String? siteUrl,
   }) {
     final String name = _literal(appName);
+    final String site = siteUrl == null || siteUrl.trim().isEmpty ? 'null' : _literal(siteUrl.trim());
     return '''
 // GENERATED CODE - DO NOT MODIFY BY HAND
 
 import 'dart:async';
+import 'dart:io';
 
-import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/dartvel.dart' hide Platform;
 
 /// The name mail about a person's account is sent under.
 const String dartvelAccountAppName = $name;
+
+/// The public address of the site, `dartvel.seo.siteUrl`: what a link in a
+/// mail is made under, since a mail is read away from the application. Null
+/// makes a link a path and a query.
+const String? dartvelAccountSiteUrl = $site;
 
 /// How long a deleted account waits before it is erased --
 /// `dartvel.auth.deletionGraceDays`. Signing in within it cancels the
@@ -244,6 +253,40 @@ void configureDartvelBackendAccounts() {
   }
 }
 
+/// Installs the keys signed links -- verification, reset, one-time -- are made
+/// and checked with, and where single-use links are recorded as spent.
+///
+/// `DARTVEL_SIGNING_KEYS` first (`id:secret`, more after commas are retired
+/// keys that still verify); otherwise keys the server makes once and keeps in
+/// [database], shared by every process. With neither, a development run makes
+/// up throwaway keys and says so, and any other run installs nothing: the
+/// features that sign a link then refuse, naming the variable, rather than
+/// signing with a key somebody could guess. A key that is too weak stops the
+/// start. An application that installed its own keys first keeps them.
+Future<void> configureDartvelBackendSigning({
+  DVDatabaseAdapter? database,
+  required Map<String, String> environment,
+}) async {
+  if (DVSignedRoutes.isInstalled) return;
+  DVSigningKeys? keys = DVSigningKeys.fromEnvironment(environment);
+  keys ??= database == null ? null : await DVDatabaseSigningKeys(database).load();
+  if (keys == null) {
+    if (environment['DARTVEL_ENVIRONMENT'] != 'development') return;
+    keys = DVSigningKeys(current: DVSigningKey.random('dev'));
+    stderr.writeln('dartvel: no DARTVEL_SIGNING_KEYS and no database, so signed links '
+        'use throwaway keys that end with this process.');
+  }
+  final String? site = dartvelAccountSiteUrl;
+  final Uri? origin = site == null ? null : Uri.tryParse(site);
+  DVSignedRoutes.install(DVSignedRoutes(
+    keys: keys,
+    store: database == null
+        ? DVMemorySignedRouteStore()
+        : DVDatabaseSignedRouteStore(database),
+    origin: origin != null && origin.hasScheme && origin.hasAuthority ? origin : null,
+  ));
+}
+
 /// Erases the accounts whose deletion window has closed, every [every], in a
 /// process that ticks the schedules.
 ///
@@ -255,6 +298,10 @@ void configureDartvelBackendAccounts() {
 Timer dartvelStartAccountDeletionSweep({required Duration every}) =>
     Timer.periodic(every, (Timer _) {
       unawaited(DVAuthEndpoints.eraseDueDeletions());
+      // Single-use links whose expiry has passed need no record any more.
+      if (DVSignedRoutes.isInstalled) {
+        unawaited(DVSignedRoutes.current.store.purge().then<void>((int _) {}, onError: (Object _) {}));
+      }
     });
 ''';
   }

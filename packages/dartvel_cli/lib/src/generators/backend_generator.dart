@@ -2538,6 +2538,9 @@ Future<dv.ServerHandle> startBackend({String? host, int? port, dv.TlsConfig? tls
   // through the DV.Privacy just configured -- each refused, naming what to
   // configure, where this process has no mail or no DARTVEL_PRIVACY_KEY.
   configureDartvelBackendAccounts();
+  // The keys signed links -- verification, reset, one-time -- are made with, and
+  // where single-use links are recorded as spent. Before the first request.
+  await configureDartvelBackendSigning(database: dartvelDatabase, environment: Platform.environment);
   // The application's own sessions authenticate on every route. Over this
   // process's database when it has one, so a session outlives a restart and
   // is seen by every web process; in memory otherwise. An application that
@@ -2843,6 +2846,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       final core.DVProcessStores workerStores = core.DVProcessStores.install(fallback: defaultDatabase);
       await _dartvelPrepareDatabase(workerStores);
       await _dartvelInstallCache(workerStores.database);
+      await configureDartvelBackendSigning(database: workerStores.database, environment: Platform.environment);
       await framework.dvRunBoot(boot.dartvelBootSteps, core.DVBoot(entry: const core.DVEntry.server(role: core.DVServerRole.worker), args: arguments));
       // DV.Privacy, so an erasure or a retention sweep queued elsewhere runs
       // here -- the account erasure job included.
@@ -2890,6 +2894,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       final core.DVProcessStores stores = core.DVProcessStores.install(fallback: defaultDatabase);
       await _dartvelPrepareDatabase(stores);
       await _dartvelInstallCache(stores.database);
+      await configureDartvelBackendSigning(database: stores.database, environment: Platform.environment);
       await framework.dvRunBoot(boot.dartvelBootSteps, core.DVBoot(entry: const core.DVEntry.server(role: core.DVServerRole.cron), args: arguments));
       // Each occurrence claimed in the shared database, so a second cron
       // process fires nothing twice. With none shared this throws rather than
