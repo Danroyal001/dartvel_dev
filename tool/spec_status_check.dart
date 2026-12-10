@@ -230,6 +230,7 @@ List<String> _readmeDisagreements(String root, Map<String, Object?> decoded) {
     'Billing': 'Billing',
     'File Storage': 'File Storage',
     'Queues & Jobs': 'Queues, Jobs, and Signals',
+    'Events & Observers': 'Queues, Jobs, and Signals',
     'Authentication': 'Authentication',
     'Sessions & Second Factor': 'Sessions and Account Management',
     'Outbound HTTP': 'Outbound HTTP',

@@ -2465,6 +2465,49 @@ it is specified. Restoring is refused rather than forced when a unique field
 has since been taken by a live record, because the alternative is two rows
 claiming one invoice number (`DV-HISTORY-006`).
 
+## Model observers
+
+A model's lifecycle hooks are a member of the model, not a companion class:
+
+```dart
+final observation = Article.observe(
+  saving: (Article article) => article.copyWith(title: article.title.trim()),
+  creating: (Article article) => article.copyWith(slug: slugify(article.title)),
+  deleting: (Article article) {
+    if (article.pinned) throw const DVModelVetoed('Unpin it first.', status: 409);
+  },
+  created: (Article article) =>
+      DV.Events.dispatch(ArticlePublished(article.id), afterCommit: true),
+  afterCommit: true,
+);
+observation.cancel();   // removes every hook it registered
+```
+
+- **Before a write.** `saving` runs on every `save()`, then `creating` for a
+  record that does not exist yet or `updating` for one that does. A before-hook
+  returns `null` to keep the model or a replacement (usually `copyWith`) to
+  write that one instead; the replacement keeps the version the original was
+  read at, so conflict checks still apply. It refuses by throwing
+  `DVModelVetoed`, a `DVRefusal` (422 by default), after which nothing is
+  written and a backend function answers with it.
+- **Before a delete or restore.** `deleting` (and `restoring`, for a model with
+  `softDelete: true`) cannot change the model, only let it go ahead or throw.
+- **After.** `created` or `updated`, then `saved`; `deleted`; `restored`. They
+  run after the change is stored and published. A throwing after-hook fails the
+  call but does not undo the write; inside `DV.transaction` the transaction's
+  rollback does.
+- **After commit.** With `afterCommit: true` the after-hooks wait for the open
+  `DV.transaction` to commit and are dropped on rollback; with none open they
+  run at once.
+- **Order.** Observers run in registration order; each sees the replacement the
+  one before returned. Register them in `@DVBoot`.
+- Covers `save`, `destroy` and `restore` of database and offline models.
+
+Not built: hooks for `Model.importCsv`, history `revert` and Studio or data API
+writes (they write through the record layer, below the model), `forceDeleting`,
+and observers declared on the model's source class.
+
+
 ## Studio
 
 Studio inherits the application’s effective Material theme. New projects use
@@ -3277,6 +3320,68 @@ Signal guarantees:
   delivery.
 - Signals can bridge to native platform events through generated FFI/ffigen or
   JNI/jnigen bindings only. No Flutter platform channels.
+
+## Events and listeners
+
+Signals are for state a screen reads. An **event** is for something that
+happened, which other code wants to hear about without the code that caused it
+knowing who. It is an ordinary Dart class (a class per event), a listener is a
+function of that class, and `DV.Events` carries one to the other. There is no
+event annotation and no standalone `DV.Signals`:
+
+```dart
+class const OrderPlaced(final String orderId) implements DVAfterCommitEvent;
+
+DV.Events.listen<OrderPlaced>((OrderPlaced event) async {
+  await reserveStock(event.orderId);
+});
+
+DV.Events.listen<OrderPlaced>(
+  (OrderPlaced event) => DV.Notifications.mail.send(...),
+  queue: 'mail',
+  name: 'order-receipt',
+  maxAttempts: 5,
+);
+
+await DV.Events.dispatch(OrderPlaced(order.id));
+```
+
+- **Typed.** A listener hears every event that is its type, so a listener for
+  a base class or interface hears its subtypes and `listen<Object>` hears
+  everything. `hasListeners<E>()` asks whether anything would.
+- **Order.** Listeners run in descending `priority`, then in the order they
+  were registered, each awaited. A listener that throws fails the dispatch.
+  Returning `DV.Events.stop` keeps the later listeners from hearing the event.
+- **Queued listeners are jobs, not a second queue.** With `queue:` dispatch
+  enqueues one job per listener on `DV.Jobs`, with that queue's retries, backoff
+  and dead letters, and the tenant of the dispatch. A queued listener needs a
+  `name` that stays the same across releases (a durable queue stores which
+  listener to run by name), is registered in every process that works the
+  queue, and cannot stop propagation. The event is the job payload, so on a
+  durable queue it must be a registered payload (a `@DVJob` class); the
+  in-memory queue keeps the object. A durable queue given an event that is not
+  a payload refuses at dispatch with a message saying so.
+- **After commit.** An event dispatched with `afterCommit: true`, or one that
+  implements `DVAfterCommitEvent`, is held while a `DV.transaction` (or the
+  `DVContext` a backend function was handed, passed as `context:`) is open. It
+  is delivered after the outermost transaction commits and dropped if it rolls
+  back; with nothing open it is delivered at once. An ordinary event inside a
+  transaction is delivered at once.
+- **Groups.** A `DVEventSubscriber` registers several listeners in one
+  `subscribe(events)`, and `DV.Events.subscribe(subscriber)` runs it.
+  `listen` returns a subscription whose `cancel()` removes the listener.
+- **Tests.** `DV.Test.fakeEvents()` records instead of delivering
+  (`assertDispatched<E>(where:, times:)`, `assertNotDispatched<E>()`,
+  `assertNothingDispatched()`, `dispatched`); `fakeEvents(callListeners: true)`
+  records and still delivers; `DV.Test.resetEvents()` puts delivery back. An
+  event held for a commit that never happens is not recorded.
+
+Built: everything above, in `packages/dartvel_core/lib/src/events/events.dart`.
+Not built: wildcard patterns over event *names* (events are types, so a
+listener for `Object` or a base class is the wildcard), authentication events
+(sign-in, failed sign-in, lockout), exception report and render hooks,
+listener-level `afterCommit`, and discovering listeners from files (a listener
+is registered by calling `listen`, normally in `@DVBoot`).
 
 ---
 

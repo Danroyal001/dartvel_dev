@@ -1409,6 +1409,7 @@ class ModelGenerator {
           sb.writeln('    return model;');
           sb.writeln('  }');
           sb.writeln();
+          _writeObserve(sb, className: className, softDelete: softDelete);
           if (offlineStrategy != null) {
             _writeOfflinePersistence(
               sb,
@@ -1446,6 +1447,7 @@ class ModelGenerator {
           sb.writeln('  /// replace. Pass [onConflict] to decide otherwise at the');
           sb.writeln('  /// call, such as DVConflict.lastWriteWins to replace it.');
           sb.writeln('  static Future<$className> save($className model, {DVConflict onConflict = DVConflict.ask}) async {');
+          _writeBeforeSave(sb, className, isNew: '_dvRead[model] == null');
           // The rules the model declares, checked before anything is
           // written: the same check Studio and the data API make.
           final List<Map<String, String>> ruled = <Map<String, String>>[
@@ -1487,6 +1489,7 @@ class ModelGenerator {
           sb.writeln('          ? DVModelChangeKind.created');
           sb.writeln('          : DVModelChangeKind.updated,');
           sb.writeln('    );');
+          sb.writeln('    await DVModelObservers.afterSave<$className>(model, isNew: written.inserted);');
           if (semantic) {
             // Saving is what indexes it. The queue does the embedding, so
             // this returns as soon as the job is written.
@@ -1499,6 +1502,7 @@ class ModelGenerator {
           sb.writeln('  /// with [DVConflictError] when a loaded model\'s row has');
           sb.writeln('  /// moved since it was read.');
           sb.writeln('  static Future<void> destroy($className model) async {');
+          sb.writeln('    await DVModelObservers.beforeDelete<$className>(model);');
           sb.writeln(
             '    await _dvRecords().delete(model.$keyField, base: _dvRead[model]);',
           );
@@ -1506,6 +1510,7 @@ class ModelGenerator {
           sb.writeln(
             '    await DVModelSync.publish<$className>(model, kind: DVModelChangeKind.deleted);',
           );
+          sb.writeln('    await DVModelObservers.afterDelete<$className>(model);');
           if (semantic) {
             sb.writeln(
               '    await _dvSemanticIndex?.removed(model.$keyField);',
@@ -1531,6 +1536,7 @@ class ModelGenerator {
             sb.writeln('  static Future<$className> restore(String $keyField) async {');
             sb.writeln('    final records = _dvRecords();');
             sb.writeln('    final before = await records.read($keyField, withDeleted: true);');
+            sb.writeln('    if (before != null) await DVModelObservers.beforeRestore<$className>(_dvLoaded(before));');
             sb.writeln('    final record = await records.restore($keyField);');
             sb.writeln('    final model = _dvLoaded(record);');
             // Only a restore that happened is published: a live record asked
@@ -1539,6 +1545,7 @@ class ModelGenerator {
             sb.writeln(
               '      await DVModelSync.publish<$className>(model, kind: DVModelChangeKind.restored);',
             );
+            sb.writeln('      await DVModelObservers.afterRestore<$className>(model);');
             sb.writeln('    }');
             sb.writeln('    return model;');
             sb.writeln('  }');
@@ -3774,6 +3781,7 @@ class ModelGenerator {
     );
     sb.writeln('    final store = await _dvOffline();');
     sb.writeln('    final existed = await store.read(model.$keyField) != null;');
+    _writeBeforeSave(sb, className, isNew: '!existed');
     sb.writeln('    final written = await store.write(<String, Object?>{');
     for (final Map<String, String> f in fields) {
       sb.writeln("      '${f['name']}': ${toParam(f)},");
@@ -3787,6 +3795,7 @@ class ModelGenerator {
       '      kind: existed ? DVModelChangeKind.updated : DVModelChangeKind.created,',
     );
     sb.writeln('    );');
+    sb.writeln('    await DVModelObservers.afterSave<$className>(model, isNew: !existed);');
     if (semantic) sb.writeln('    await _dvSemanticIndex?.indexed(model);');
     sb.writeln('    return model;');
     sb.writeln('  }');
@@ -3794,16 +3803,73 @@ class ModelGenerator {
     sb.writeln('  /// Removes [model] from this device at once and publishes');
     sb.writeln('  /// the deletion; the server is told when it can be reached.');
     sb.writeln('  static Future<void> destroy($className model) async {');
+    sb.writeln('    await DVModelObservers.beforeDelete<$className>(model);');
     sb.writeln('    await (await _dvOffline()).delete(model.$keyField);');
     sb.writeln('    _dvRead[model] = null;');
     sb.writeln("    DVOfflineSync.written('$offlineId');");
     sb.writeln(
       '    await DVModelSync.publish<$className>(model, kind: DVModelChangeKind.deleted);',
     );
+    sb.writeln('    await DVModelObservers.afterDelete<$className>(model);');
     if (semantic) {
       sb.writeln('    await _dvSemanticIndex?.removed(model.$keyField);');
     }
     sb.writeln('  }');
+  }
+
+  /// The `observe` member: one call registers any of the lifecycle hooks of
+  /// this model, and the returned observation cancels them.
+  static void _writeObserve(
+    StringBuffer sb, {
+    required String className,
+    required bool softDelete,
+  }) {
+    sb.writeln('  /// Hooks into this model\'s lifecycle. `saving`, `creating` and');
+    sb.writeln('  /// `updating` run before a write and may return a replacement');
+    final String guards = softDelete ? 'deleting` and `restoring' : 'deleting';
+    sb.writeln('  /// model (null keeps it); `$guards` run before and');
+    sb.writeln('  /// can only let it go ahead. Any of them refuses by throwing');
+    sb.writeln('  /// [DVModelVetoed]; nothing is written then. The past-tense hooks');
+    sb.writeln('  /// run after the change is stored. With [afterCommit] they wait');
+    sb.writeln('  /// for the open DV.transaction to commit and are dropped if it');
+    sb.writeln('  /// rolls back. Cancel the returned observation to remove them.');
+    sb.writeln('  static DVModelObservation observe({');
+    for (final String hook in <String>['saving', 'creating', 'updating']) {
+      sb.writeln('    FutureOr<$className?> Function($className model)? $hook,');
+    }
+    sb.writeln('    FutureOr<void> Function($className model)? deleting,');
+    sb.writeln('    FutureOr<void> Function($className model)? restoring,');
+    for (final String hook in <String>['saved', 'created', 'updated', 'deleted', 'restored']) {
+      sb.writeln('    FutureOr<void> Function($className model)? $hook,');
+    }
+    sb.writeln('    bool afterCommit = false,');
+    sb.writeln('  }) =>');
+    sb.writeln('      DVModelObservers.add<$className>(');
+    for (final String hook in <String>[
+      'saving', 'creating', 'updating', 'deleting', 'restoring',
+      'saved', 'created', 'updated', 'deleted', 'restored',
+    ]) {
+      sb.writeln('        $hook: $hook,');
+    }
+    sb.writeln('        afterCommit: afterCommit,');
+    sb.writeln('      );');
+    sb.writeln();
+  }
+
+  /// The start of a generated `save`: the before-hooks, and a replacement they
+  /// return inheriting the version the model was read at.
+  static void _writeBeforeSave(
+    StringBuffer sb,
+    String className, {
+    required String isNew,
+  }) {
+    sb.writeln(
+      '    final $className next = await DVModelObservers.beforeSave<$className>(model, isNew: $isNew);',
+    );
+    sb.writeln('    if (!identical(next, model)) {');
+    sb.writeln('      _dvRead[next] = _dvRead[model];');
+    sb.writeln('      model = next;');
+    sb.writeln('    }');
   }
 
   static String? _ownModuleId(String root) {
