@@ -12,6 +12,9 @@
 /// `docs/proposals/2026-09-model-queries.md` section 1.6.
 library dartvel_core.data.model_relations;
 
+import 'dart:async';
+import 'dart:convert';
+
 import '../database/records.dart';
 import '../database/sql_compiler.dart';
 import 'model_query.dart';
@@ -59,7 +62,12 @@ final class DVBelongsTo<M extends Object, R extends Object>
     required this.targetKeyColumn,
     required this.target,
     required this.store,
+    this.eager = false,
   });
+
+  /// True for a model-typed field: the related model is the field itself,
+  /// loaded with every read, so `include` has nothing to add.
+  final bool eager;
 
   /// The column on the owner that holds the related model's key.
   final String column;
@@ -90,6 +98,14 @@ final class DVBelongsTo<M extends Object, R extends Object>
     DVFilter.inList(_column, <Object?>[for (final R r in related) keyOf(r)]),
   );
 
+  /// Owners whose related model [predicate] picks:
+  /// `Order.where((o) => o.customer.has((c) => c.region.equals('EU')))`. One
+  /// statement, with the condition on the other model inside it.
+  DVWhere<M> has(DVWhere<R> Function(DVRow<R> row) predicate) =>
+      DVWhere<M>.of(
+        target().where(predicate).asKeyCondition(column, targetKeyColumn).filter,
+      );
+
   /// Owners that point at nothing.
   DVWhere<M> get isNull => DVWhere<M>.of(DVFilter.isNull(_column));
 
@@ -98,6 +114,7 @@ final class DVBelongsTo<M extends Object, R extends Object>
 
   @override
   Future<void> attach(List<M> models) async {
+    if (eager) return;
     final Set<Object> keys = <Object>{
       for (final M owner in models)
         if (foreignKeyOf(owner) case final Object key) key,
@@ -134,6 +151,7 @@ final class DVHasMany<M extends Object, R extends Object>
     implements DVInclude<M> {
   const DVHasMany({
     required this.parentKeyOf,
+    required this.parentKeyColumn,
     required this.childColumn,
     required this.childForeignKeyOf,
     required this.child,
@@ -141,6 +159,9 @@ final class DVHasMany<M extends Object, R extends Object>
   });
 
   final Object Function(M parent) parentKeyOf;
+
+  /// The column on the parent that holds its key.
+  final String parentKeyColumn;
 
   /// The column on the child that holds the parent's key.
   final String childColumn;
@@ -152,6 +173,20 @@ final class DVHasMany<M extends Object, R extends Object>
 
   /// Remembers the children loaded for a parent.
   final void Function(M parent, List<R> children) store;
+
+  /// Parents with at least one child [predicate] picks (all of them when no
+  /// predicate is given):
+  /// `Customer.where((c) => c.orders.any((o) => o.total > 100))`.
+  DVWhere<M> any([DVWhere<R> Function(DVRow<R> row)? predicate]) => DVWhere<M>.of(
+    (predicate == null ? child() : child().where(predicate))
+        .asKeyCondition(parentKeyColumn, childColumn)
+        .filter,
+  );
+
+  /// Parents none of whose children [predicate] picks (those with no child at
+  /// all when no predicate is given).
+  DVWhere<M> none([DVWhere<R> Function(DVRow<R> row)? predicate]) =>
+      DVWhere<M>.of(DVFilter.not(any(predicate).filter));
 
   @override
   Future<void> attach(List<M> models) async {
@@ -243,4 +278,86 @@ final class DVRelationList<M extends Object, R extends Object> {
     _slot[_owner] = loaded;
     return loaded;
   }
+}
+
+/// The key a stored reference holds.
+///
+/// A column that held an embedded model as JSON text, from before a field
+/// became a reference, is read as the key inside it: such rows keep reading
+/// until they are next saved.
+Object? dvReferenceKey(Object? stored, String keyColumn) {
+  if (stored == null) return null;
+  if (stored is String) {
+    final String text = stored.trim();
+    if (text.isEmpty) return null;
+    if (text.startsWith('{')) {
+      try {
+        final Object? decoded = jsonDecode(text);
+        if (decoded is Map) return decoded[keyColumn];
+      } on FormatException {
+        return text;
+      }
+    }
+    return text;
+  }
+  return stored;
+}
+
+/// The models the stored references of a result point at, by key, fetched in
+/// one statement per [_keysPerStatement] keys.
+///
+/// Soft-deleted models are included: a record that points at one still reads,
+/// as it would if the reference were embedded.
+Future<Map<Object, R>> dvLoadReferences<R extends Object>(
+  Iterable<Object?> stored,
+  DVQuery<R> Function() target,
+  String keyColumn,
+  Object Function(R related) keyOf,
+) async {
+  final Set<Object> keys = <Object>{
+    for (final Object? value in stored)
+      if (dvReferenceKey(value, keyColumn) case final Object key) key,
+  };
+  final Map<Object, R> found = <Object, R>{};
+  if (keys.isEmpty) return found;
+  // Loading a reference loads the references of what it loaded, and so on. A
+  // cycle in the data (an order whose customer's favourite is that order)
+  // would never end: it is stopped, and named.
+  final int depth = (Zone.current[_referenceDepth] as int?) ?? 0;
+  if (depth > _maxReferenceDepth) {
+    throw StateError(
+      'Dartvel: references are nested more than $_maxReferenceDepth deep while '
+      'loading $R, which means the data points round in a circle. Make one '
+      'side of it @DVModel.embedded(), or a key field rather than a model.',
+    );
+  }
+  return runZoned(
+    () => _loadReferenceChunks<R>(keys, target, keyColumn, keyOf, found),
+    zoneValues: <Object, Object>{_referenceDepth: depth + 1},
+  );
+}
+
+const int _maxReferenceDepth = 8;
+final Object _referenceDepth = Object();
+
+Future<Map<Object, R>> _loadReferenceChunks<R extends Object>(
+  Set<Object> keys,
+  DVQuery<R> Function() target,
+  String keyColumn,
+  Object Function(R related) keyOf,
+  Map<Object, R> found,
+) async {
+  final List<Object> pending = keys.toList();
+  for (int from = 0; from < pending.length; from += _keysPerStatement) {
+    final List<Object> chunk = pending.sublist(
+      from,
+      from + _keysPerStatement > pending.length ? pending.length : from + _keysPerStatement,
+    );
+    for (final R related in await target().withDeleted
+        .where((DVRow<R> _) => DVWhere<R>.of(DVFilter.inList(DVSqlCompiler.name(keyColumn), chunk)))
+        .all()) {
+      found[keyOf(related)] = related;
+    }
+  }
+  return found;
 }

@@ -133,6 +133,16 @@ void main() {
     expect(generated, contains('return (await Post.all())'));
   });
 
+  test('List and Table read a query a page at a time, and the admin pages', () {
+    expect(generated, contains(r'extension $PostViews on DVQuery<Post>'));
+    expect(generated, contains('Widget List({Widget Function(Post)? builder, int pageSize = 25})'));
+    expect(generated, contains('Widget Table({int columns = 2'));
+    expect(generated, contains('DVPagedModels<Post>('));
+    expect(generated, contains('loadPage: (int page, int perPage) => query'));
+    expect(generated, contains('.paginate(page: page, perPage: perPage)'));
+    expect(generated, isNot(contains('load: all,')));
+  });
+
   test('a model without soft delete has no withDeleted', () async {
     final String plain = await _generate(_plain);
     expect(plain, contains('static DVQuery<Tag> get query =>'));

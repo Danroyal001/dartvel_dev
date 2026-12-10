@@ -247,6 +247,80 @@ DVSourceMigration dvMigrateDartSource(
   return DVSourceMigration(source, out.toString(), rewrites);
 }
 
+/// The rewrite that keeps a nested model embedded.
+const DVCodeMigrationRule dvEmbedNestedModelRule = DVCodeMigrationRule(
+  id: 'embed-nested-model',
+  match: DVCodeMigrationMatch.identifier,
+  from: 'a field typed with a data model',
+  to: '@DVModel.embedded() on it',
+  evidence: r'const DVModel\.embedded\(\)',
+);
+
+/// Marks every field of [migration]'s source that is typed with one of
+/// [modelNames] as `@DVModel.embedded()`, so its storage and behaviour stay
+/// what they were: the model as JSON inside the record.
+///
+/// Only a data model's file is read, and only a single model (a list or map
+/// of models was always embedded and still is). A field already marked is
+/// left alone, so running it twice writes nothing the second time. A line
+/// keeps its number: the annotation goes on the same line, before `final`.
+DVSourceMigration dvEmbedNestedModels(
+  DVSourceMigration migration,
+  Set<String> modelNames,
+) {
+  final String source = migration.source;
+  if (modelNames.isEmpty || !RegExp(r'@DVModel\b').hasMatch(source)) {
+    return migration;
+  }
+  // Comments blanked, offsets kept, so a field named in a comment is not one.
+  final String code = source.replaceAllMapped(
+    RegExp(r'//[^\n]*|/\*[\s\S]*?\*/'),
+    (Match m) => m.group(0)!.replaceAll(RegExp(r'[^\n]'), ' '),
+  );
+  final List<(int, String)> inserts = <(int, String)>[];
+  for (final RegExpMatch m in RegExp(
+    r'(?<![\w.$])((?:required\s+)?final)\s+([A-Z][A-Za-z0-9_]*)(\?)?\s+([a-z_][A-Za-z0-9_]*)\s*(?=[,;)])',
+  ).allMatches(code)) {
+    if (!modelNames.contains(m.group(2))) continue;
+    final int start = m.start;
+    // `required final` is one declaration; the annotation goes first.
+    final int from = start > 0 ? (start - 60 < 0 ? 0 : start - 60) : 0;
+    final String before = code.substring(from, start);
+    if (RegExp(r'@DVModel\.embedded\s*\(\s*\)\s*(@[\w.]+\s*(\([^)]*\))?\s*)*$').hasMatch(before)) {
+      continue;
+    }
+    inserts.add((start, '@DVModel.embedded() '));
+  }
+  if (inserts.isEmpty) return migration;
+  final List<int> lineStarts = <int>[0];
+  for (int i = 0; i < source.length; i++) {
+    if (source.codeUnitAt(i) == 0x0A) lineStarts.add(i + 1);
+  }
+  (int, int) position(int offset) {
+    int line = 0;
+    while (line + 1 < lineStarts.length && lineStarts[line + 1] <= offset) {
+      line++;
+    }
+    return (line + 1, offset - lineStarts[line] + 1);
+  }
+
+  final StringBuffer out = StringBuffer();
+  final List<DVCodeRewrite> rewrites = <DVCodeRewrite>[...migration.rewrites];
+  int cursor = 0;
+  for (final (int at, String text) in inserts) {
+    out
+      ..write(source.substring(cursor, at))
+      ..write(text);
+    cursor = at;
+    final (int line, int column) = position(at);
+    rewrites.add(
+      DVCodeRewrite(rule: dvEmbedNestedModelRule, offset: at, line: line, column: column),
+    );
+  }
+  out.write(source.substring(cursor));
+  return DVSourceMigration(migration.original, out.toString(), rewrites);
+}
+
 /// What migrating a project would change.
 class DVCodeMigrationPlan {
   const DVCodeMigrationPlan(this.root, this.files);
@@ -335,6 +409,27 @@ DVCodeMigrationPlan dvPlanCodeMigration(
 
   if (project.existsSync()) walk(project);
   final Map<String, DVSourceMigration> files = <String, DVSourceMigration>{};
+  // The data models the project declares, so a field typed with one can be
+  // told from any other field. Before relationships such a field was stored
+  // inside its record as JSON; now it is a reference, unless it says it is
+  // embedded -- so the rewrite adds that to every one that exists.
+  final Set<String> modelNames = <String>{};
+  final Map<File, String> sources = <File, String>{};
+  for (final File file in dartFiles) {
+    try {
+      final String text = file.readAsStringSync();
+      sources[file] = text;
+      for (final RegExpMatch m in RegExp(
+        r'@DVModel\b[\s\S]*?class\s+(?:const\s+)?_([A-Za-z0-9]+)',
+      ).allMatches(text)) {
+        modelNames.add(m.group(1)!);
+      }
+    } on FileSystemException {
+      continue;
+    } on FormatException {
+      continue;
+    }
+  }
   for (final File file in dartFiles) {
     final String source;
     try {
@@ -345,10 +440,16 @@ DVCodeMigrationPlan dvPlanCodeMigration(
       // Not UTF-8, so not a Dart library the analyzer would read either.
       continue;
     }
-    final DVSourceMigration migration = dvMigrateDartSource(
+    DVSourceMigration migration = dvMigrateDartSource(
       source,
       rules: rules,
     );
+    final String relative = p.relative(file.path, from: project.path).replaceAll(r'\', '/');
+    // Data models are declared under lib/models, where the generator reads
+    // them; a local variable or a page's field elsewhere is not one.
+    if (relative.startsWith('lib/models/') || relative.contains('/lib/models/')) {
+      migration = dvEmbedNestedModels(migration, modelNames);
+    }
     if (migration.rewrites.isEmpty) continue;
     files[p.relative(file.path, from: project.path).replaceAll(r'\', '/')] =
         migration;

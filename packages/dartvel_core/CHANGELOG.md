@@ -20,6 +20,8 @@
 
 ## Unreleased
 
+- `DVQuerySource.loadMany`, `dvLoadReferences`, `dvReferenceKey`, `DVBelongsTo.has/eager`, `DVHasMany.any/none`, `DVFilter.in_`, `DVQuery.asKeyCondition`, `@DVModel.embedded()`. See the root CHANGELOG.md.
+
 - `DVBelongsTo`, `DVHasMany`, `DVRelation`, `DVRelationList`, `DVInclude`, `DVLoaded`, `DVRelationNotLoadedError`; `DVQuery.include`. See the root CHANGELOG.md.
 
 - `DVPaginator`, `DVSimplePage`, `DVCursorPage`, `DVCursorError`; `DVQuery.paginate`, `simplePaginate`, `cursorPaginate`, `page`. See the root CHANGELOG.md.

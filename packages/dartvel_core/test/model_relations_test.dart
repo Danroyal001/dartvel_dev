@@ -92,6 +92,7 @@ extension $CustomerFields on DVRow<Customer> {
   DVBoolField<Customer> get vip => const DVBoolField<Customer>('vip');
   DVHasMany<Customer, Order> get orders => DVHasMany<Customer, Order>(
     parentKeyOf: (Customer c) => c.id,
+    parentKeyColumn: 'id',
     childColumn: 'customerId',
     childForeignKeyOf: (Order o) => o.customerId,
     child: () => Order.query,
@@ -273,6 +274,38 @@ Future<void> main() async {
             .include((DVRow<Order> o) => <DVInclude<Order>>[o.customer])
             .all();
         expect(all.single.customer.value, isNull);
+      });
+
+      test('a condition on the related model is one statement: has, any and none', () async {
+        // Ada (c1) is a vip with three orders; Grace (c2) has one; Lin (c3) none.
+        Future<List<String>> ordersOf(DVWhere<Order> Function(DVRow<Order>) p) async =>
+            <String>[for (final Order o in await Order.query.where(p).orderBy((DVRow<Order> r) => <DVOrder<Order>>[r.id.asc]).all()) o.id];
+        Future<List<String>> customersOf(DVWhere<Customer> Function(DVRow<Customer>) p) async =>
+            <String>[for (final Customer c in await Customer.query.where(p).orderBy((DVRow<Customer> r) => <DVOrder<Customer>>[r.id.asc]).all()) c.id];
+        if (e.engine == null) {
+          await expectLater(
+            ordersOf((DVRow<Order> o) => o.customer.has((DVRow<Customer> c) => c.vip.isTrue)),
+            throwsA(anything),
+            reason: 'the in-memory development database runs no subqueries, and says so',
+          );
+          return;
+        }
+        rec.statements.clear();
+        expect(await ordersOf((DVRow<Order> o) => o.customer.has((DVRow<Customer> c) => c.vip.isTrue)), <String>['o1', 'o2', 'o5']);
+        expect(selects(), 1, reason: 'one statement, not the customers loaded and filtered');
+        expect(await ordersOf((DVRow<Order> o) => o.customer.has((DVRow<Customer> c) => c.vip.isFalse)), <String>['o3']);
+        expect(await customersOf((DVRow<Customer> c) => c.orders.any((DVRow<Order> o) => o.total > 250)), <String>['c1', 'c2']);
+        expect(await customersOf((DVRow<Customer> c) => c.orders.any()), <String>['c1', 'c2']);
+        expect(await customersOf((DVRow<Customer> c) => c.orders.none()), <String>['c3']);
+        expect(await customersOf((DVRow<Customer> c) => c.orders.none((DVRow<Order> o) => o.total > 250)), <String>['c3']);
+        // Composes with other conditions.
+        expect(
+          await customersOf((DVRow<Customer> c) => c.vip.isTrue & c.orders.any((DVRow<Order> o) => o.total < 150)),
+          <String>['c1'],
+        );
+        // A soft-deleted customer is not one the condition sees.
+        await customers(db).delete('c1');
+        expect(await ordersOf((DVRow<Order> o) => o.customer.has((DVRow<Customer> c) => c.vip.isTrue)), isEmpty);
       });
 
       test('a customer filter and its orders compose: customers who have a big order', () async {

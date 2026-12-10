@@ -86,6 +86,33 @@ class _Invoice {
 }
 ''';
 
+const String _team = '''
+import 'package:dartvel_core/dartvel.dart';
+
+@DVModel()
+@pragma('vm:entry-point')
+class _Team {
+  final String id;
+  final String name;
+  const _Team({required this.id, required this.name});
+}
+''';
+
+const String _member = '''
+import 'package:dartvel_core/dartvel.dart';
+
+@DVModel()
+@pragma('vm:entry-point')
+class _Member {
+  final String id;
+  final Team team;
+  final Team? mentorTeam;
+  @DVModel.embedded()
+  final Team snapshot;
+  const _Member({required this.id, required this.team, this.mentorTeam, required this.snapshot});
+}
+''';
+
 const String _tally = '''
 import 'package:dartvel_core/dartvel.dart';
 
@@ -403,12 +430,49 @@ void main() {
     expect((await lazy.user.load())?.id, 'rel1');
 
     expect(await owner.orders.query.count(), 2);
+    expect(await User.where((row) => row.orders.any((o) => o.note.equals('b'))).count(), 1);
+    expect(await User.where((row) => row.id.equals('rel1') & row.orders.none((o) => o.note.equals('b'))).count(), 0);
     final List<User> withOrders = await User.where((row) => row.id.equals('rel1')).include((row) => [row.orders]).all();
     expect(withOrders.single.orders.items.length, 2);
 
     // The database refuses an order that points at nobody.
     await expectLater(const Order(id: 'rel-bad', userId: 'nobody', note: 'x').save(), throwsA(anything));
     expect(await Order.find('rel-bad'), isNull);
+  });
+
+  test('references: a model-typed field is a stored key, loaded with every read, enforced by a foreign key; embedded keeps JSON', () async {
+    const Team red = Team(id: 'red', name: 'Red');
+    const Team blue = Team(id: 'blue', name: 'Blue');
+    await red.save();
+    await blue.save();
+    await const Member(id: 'm1', team: red, snapshot: red).save();
+    await const Member(id: 'm2', team: blue, mentorTeam: red, snapshot: blue).save();
+
+    final DVDatabaseAdapter db = const DVDatabase().adapter;
+    final List<Map<String, Object?>> rows = await db.query('SELECT id, team, mentorTeam, snapshot FROM members ORDER BY id');
+    expect(rows[0]['team'], 'red', reason: 'the column holds the key, not the model');
+    expect(rows[1]['mentorTeam'], 'red');
+    expect(rows[0]['mentorTeam'], isNull);
+    expect('${rows[0]['snapshot']}', contains('"name":"Red"'), reason: 'embedded stays JSON text');
+
+    final Member read = (await Member.find('m2'))!;
+    expect(read.team.name, 'Blue', reason: 'loaded, typed, no await');
+    expect(read.mentorTeam?.name, 'Red');
+
+    final List<Member> all = await Member.query.orderBy((row) => [row.id.asc]).all();
+    expect(all.map((Member m) => m.team.id), <String>['red', 'blue']);
+    expect((await Member.where((row) => row.team.equals(blue)).all()).single.id, 'm2');
+    expect((await Member.where((row) => row.mentorTeam.isNull).all()).single.id, 'm1');
+    expect(await Member.where((row) => row.mentorTeam.isNotNull).count(), 1);
+    // A condition on the related model, in one statement.
+    expect((await Member.where((row) => row.team.has((t) => t.name.equals('Blue'))).all()).single.id, 'm2');
+
+    // The database refuses a member of a team that does not exist.
+    await expectLater(const Member(id: 'bad', team: Team(id: 'ghost', name: 'Ghost'), snapshot: red).save(), throwsA(anything));
+    expect(await Member.find('bad'), isNull);
+
+    // A soft-less delete of a team that has members is refused by the key.
+    await expectLater(blue.destroy(), throwsA(anything));
   });
 
   test('history records the generated writes', () async {
@@ -475,6 +539,8 @@ void main() {
     write(p.join(project.path, 'lib', 'models', 'order.dart'), _order);
     write(p.join(project.path, 'lib', 'models', 'invoice.dart'), _invoice);
     write(p.join(project.path, 'lib', 'models', 'tally.dart'), _tally);
+    write(p.join(project.path, 'lib', 'models', 'team.dart'), _team);
+    write(p.join(project.path, 'lib', 'models', 'member.dart'), _member);
     write(p.join(project.path, 'test', 'writes_test.dart'), _writes);
     write(p.join(project.path, 'pubspec.yaml'), '''
 name: model_versions_probe
@@ -618,6 +684,8 @@ dependency_overrides:
           'success',
       'relations: a key that names a model is a relation, loaded, included and '
           'enforced': 'success',
+      'references: a model-typed field is a stored key, loaded with every read, '
+          'enforced by a foreign key; embedded keeps JSON': 'success',
       'history records the generated writes': 'success',
       'an order moved to someone else between the walk and its write is not '
           'erased': 'success',

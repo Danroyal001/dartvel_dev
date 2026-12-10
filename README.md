@@ -1242,6 +1242,29 @@ final customers = await Customer.query.include((c) => [c.orders]).all();
 customers.first.orders.items;
 ```
 
+A field whose type is another data model is a relationship too, and the
+plainest one: `final Customer customer` stores the customer's key (a foreign
+key in the database), and every read loads the customer, one statement per
+reference however many records, so `order.customer.name` needs no `await`:
+
+```dart
+@DVModel()
+class const _Order({required final String id, required final Customer buyer, final Customer? seller});
+
+await Order.where((o) => o.buyer.equals(ada)).all();
+await Order.where((o) => o.buyer.has((c) => c.region.equals('EU'))).count();  // one statement
+await Customer.where((c) => c.orders.any((o) => o.total > 100)).all();         // has-many, one statement
+```
+
+Two fields may point at one model (a buyer and a seller). `@DVModel.embedded()`
+keeps a nested model the way every one used to be stored, as JSON inside the
+record, for a value with no life of its own (an address on an invoice). It is
+what `dartvel migrate-code --apply` writes on every nested model field that
+exists, so upgrading changes no one's data: the build names each field that
+would change meaning (`DV-REL-001`). A list of models stays embedded. In-memory
+development databases cannot answer `has`/`any`/`none` (they run no
+subqueries) and say so.
+
 A relation that is not loaded says so (`DVRelationNotLoadedError`) instead of
 answering null, which would read as "this order has no customer". The database
 enforces the key: a record that points at nobody is refused. A model whose key

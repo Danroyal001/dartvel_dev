@@ -346,14 +346,22 @@ class DVNullableEnumField<M, E extends Enum> extends DVEnumField<M, E>
 /// Where a model's queries read: its table and how a record becomes a model.
 /// The generated model supplies one; an application never builds it.
 class DVQuerySource<M> {
-  const DVQuerySource({required this.table, required this.load});
+  /// A source that turns records into models with [load], or -- for a model
+  /// whose stored references have to be fetched first -- with [loadMany],
+  /// which sees every record of a result at once so one statement loads each
+  /// reference however many records there are.
+  const DVQuerySource({required this.table, this.load, this.loadMany})
+    : assert(load != null || loadMany != null, 'give load or loadMany');
 
   /// The record table under the model, resolved when a query runs so the
   /// tenant it is scoped to is the one current then.
   final DVRecordTable Function() table;
 
   /// A stored record as the model, remembering the version it was read at.
-  final M Function(DVRecord record) load;
+  final M Function(DVRecord record)? load;
+
+  /// All of a result's records as models, references loaded.
+  final Future<List<M>> Function(List<DVRecord> records)? loadMany;
 }
 
 /// A page found by number, with the total count: `paginate`.
@@ -514,6 +522,26 @@ final class DVQuery<M> {
     return _copy(offset: () => count);
   }
 
+  /// "[column] is the [keyColumn] of one of this query's records": the
+  /// condition a relation makes of a query on the other model. Includes what
+  /// the other model's table hides (another tenant's rows, soft-deleted ones).
+  DVWhere<Object?> asKeyCondition(String column, String keyColumn) {
+    final DVRecordTable table = _source.table();
+    return DVWhere<Object?>.of(
+      DVFilter.in_(
+        DVSqlCompiler.name(column),
+        table.table,
+        DVSqlCompiler.name(keyColumn),
+        // Never a null among the keys: one would make "not in" answer
+        // unknown for every row.
+        DVFilter.all(<DVFilter>[
+          DVFilter.isNotNull(DVSqlCompiler.name(keyColumn)),
+          table.visibleFilter(_where, withDeleted: _withDeleted),
+        ]),
+      ),
+    );
+  }
+
   /// Loads the related models [pick] names for every record the query
   /// returns, one extra statement per relation however many records there are:
   /// `Order.where(...).include((o) => [o.customer])`. Without it a relation
@@ -523,7 +551,11 @@ final class DVQuery<M> {
 
   /// The records as models, with the included relations loaded.
   Future<List<M>> _models(Iterable<DVRecord> records) async {
-    final List<M> models = <M>[for (final DVRecord r in records) _source.load(r)];
+    final List<DVRecord> list = records.toList();
+    final Future<List<M>> Function(List<DVRecord>)? many = _source.loadMany;
+    final List<M> models = many != null
+        ? await many(list)
+        : <M>[for (final DVRecord r in list) _source.load!(r)];
     if (models.isNotEmpty) {
       for (final DVInclude<M> include in _includes) {
         await include.attach(models);
@@ -751,6 +783,8 @@ final class DVQuery<M> {
     DVAnyFilter(:final filters) => <Object?>['any', for (final DVFilter f in filters) _describe(f)],
     DVInFilter(:final field, :final values) => <Object?>['in', field, for (final Object? v in values) '$v'],
     DVNotFilter(:final filter) => <Object?>['not', _describe(filter)],
+    DVSubqueryFilter(:final field, :final table, :final keyColumn, :final filter) =>
+      <Object?>['in', field, table, keyColumn, _describe(filter)],
     DVTextFilter(:final field, :final match, :final value, :final caseSensitive) =>
       <Object?>['text', field, match.name, value, caseSensitive],
     DVColumnFilter(:final field, :final compare, :final other) =>
