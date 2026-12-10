@@ -20,7 +20,7 @@ reading the source.
 Dartvel is going. Where the spec or this README disagrees with the code, the
 code wins.
 
-**Published**, and installable three ways. See
+**Published**, and installable by pub, Homebrew, npm, apt, dnf, pacman, apk, AppImage and a tarball. See
 [Getting Started](#-getting-started).
 
 [dartvel.dev](https://dartvel.dev) is built with Dartvel, which is the reason
@@ -425,7 +425,27 @@ dart run dartvel_cli:dartvel --help
 
 # npm — downloads the same prebuilt binary
 npx dartvel_dev --help
+
+# Debian, Ubuntu (apt): add the signed repository once, then install
+sudo install -d -m 0755 /usr/share/keyrings
+curl -fsSL https://apt.dartvel.dev/dartvel.gpg | sudo tee /usr/share/keyrings/dartvel.gpg >/dev/null
+curl -fsSL https://apt.dartvel.dev/dartvel.sources | sudo tee /etc/apt/sources.list.d/dartvel.sources >/dev/null
+sudo apt update && sudo apt install dartvel
+
+# Fedora, RHEL and clones, Amazon Linux 2023 (dnf)
+sudo curl -fsSL https://rpm.dartvel.dev/dartvel.repo -o /etc/yum.repos.d/dartvel.repo
+sudo dnf install dartvel
+
+# Any Linux: a tarball with a checksum- and signature-checked installer
+curl -fsSL https://dl.dartvel.dev/install.sh | sh
 ```
+
+Arch (pacman), Alpine (apk), AppImage, Nix, openSUSE and the exact commands for
+each are in [docs/linux-package-repositories.md](docs/linux-package-repositories.md)
+and [docs/build-targets.md](docs/build-targets.md#linux-packages---format);
+the same code packages your own app with `dartvel build linux --format deb|rpm|snap|pacman|apk|appimage|tarball|nix|flatpak|docker-distroless`.
+
+```bash
 
 Activate `dartvel_cli`, not `dartvel_dev`: `dartvel_dev` is the package an
 application depends on, and it depends on the Flutter SDK, which pub does not

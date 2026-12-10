@@ -993,6 +993,85 @@ bug in the local build too:
 
 ---
 
+## Linux packages (`--format`)
+
+`dartvel build linux --format <name>` packages a Flutter Linux bundle, and
+`dartvel build web-server --format <name>` packages the server executable, for
+the Linux distributions' own installers. The output is `build/packages/`. Every
+format is written by Dartvel itself (no `dpkg`, `rpmbuild`, `makepkg`, `abuild`
+or `snapcraft` is needed on the build machine) from one description of the
+package, so the version, licence, dependencies and files are decided once and
+cannot differ between a `.deb` and an `.rpm` of the same build. Building twice
+gives the same bytes. Dependencies are read from the ELF files (the libraries
+they load, the newest glibc symbol they use), never guessed; a library with no
+known package name is refused by name, and `dartvel.package.depends` adds the
+rest. A bundle or binary built for another architecture than the package is
+refused: nothing here cross-compiles, so build the arm64 package on an arm64
+machine.
+
+Set the package facts in `pubspec.yaml`:
+
+```yaml
+dartvel:
+  package:
+    maintainer: "Shop Team <shop@example.com>"   # required
+    license: MIT                                  # SPDX; optional
+    homepage: https://shop.example.com
+    depends: [git]                                # extra, as Debian names
+    appId: com.example.Shop                       # reverse DNS; flatpak, appstream
+    release: 1                                    # packaging revision of one version
+```
+
+| `--format` | For | Written by Dartvel | Checked in a clean container or sandbox | Not checked |
+|---|---|---|---|---|
+| `deb` | Debian, Ubuntu and derivatives (apt) | yes | Debian and Ubuntu amd64: install, run, `dpkg -V`, upgrade, remove; read back by `dpkg-deb` | arm64 run |
+| `rpm` | Fedora, RHEL and clones, Amazon Linux 2023, openSUSE | yes | Fedora and Amazon Linux 2023: install, `rpm -V`, upgrade, remove, signed | arm64 run, openSUSE |
+| `pacman` | Arch and derivatives | yes, with a PKGBUILD for the AUR | Arch: `pacman -U`, `-Qkk`, upgrade, `-R`; `makepkg` with a checked sha256 | arm64 run, the AUR push (needs an AUR account) |
+| `apk` | Alpine | yes | Alpine 3.21: signed install, refused without the key, upgrade, `apk del` | arm64 run; a graphical Flutter bundle (musl) |
+| `snap` | any distribution with snapd | yes (`snap pack`) | `snap install --dangerous --classic` on this machine: runs, `snap remove` | the Snap Store upload (needs the owner's login and a classic-confinement approval) |
+| `appimage` | any distribution | yes | Debian with no FUSE: `--appimage-extract-and-run` | arm64 run, `.zsync` update file |
+| `tarball` | any distribution | yes, with `install.sh` and `SHA256SUMS` | host shell (dash), local release server | busybox, Alpine, Fedora shells |
+| `nix` | Nix and NixOS | yes (a flake and a derivation) | `nixos/nix`: `nix build`, `nix run` | NixOS itself, a graphical app, macOS |
+| `flatpak` | any distribution with Flatpak | yes (manifest, metainfo, remote files) | the pure text generators | `flatpak-builder` and an install (the runtime is about 1 GB) |
+| `docker-distroless` | containers | yes (a Dockerfile with no `RUN`, and its layer) | `docker build` and `run` on amd64, an arm64 image built without emulation | running arm64, a registry push |
+
+Docker has one base on purpose, distroless: nothing of a distribution is in the
+image, and anyone who wants Alpine or Debian underneath can write that from the
+same description.
+
+The Dartvel CLI itself is packaged by the same code (`tool/ci/package_cli.dart`)
+and published in Dartvel's own signed repositories: `apt.dartvel.dev`,
+`rpm.dartvel.dev`, `arch.dartvel.dev` and `apk.dartvel.dev`
+(`docs/linux-package-repositories.md`), plus the tarball and AppImage at
+`dl.dartvel.dev`. They are Dartvel's own because the Debian, Fedora, Arch and
+Alpine archives do not take the Functional Source License.
+
+Coverage, plainly: Debian family, Fedora and RHEL family with Amazon Linux and
+openSUSE, Arch, Alpine, NixOS and anyone using Nix, and any distribution
+through snap, AppImage, Flatpak, the tarball, Homebrew on Linux, or a
+container. "Every possible distribution" is not a finite list: Void, Gentoo,
+Slackware, Guix, Solus, and the BSDs are not covered. For them the tarball is
+the way until a format is added.
+
+Next formats, each one more row in `lib/src/packaging/formats.dart` and a
+writer beside the others:
+
+| Distribution | Format | What it needs |
+|---|---|---|
+| Void | `xbps` | an xbps package writer and a signed repo (`xbps-rindex`) |
+| Gentoo | ebuild | an ebuild in our own overlay fetching the release binary |
+| Slackware | `txz` | a `.txz` with `install/slack-desc` and a SlackBuild |
+| Guix | package definition | a channel carrying the binary with its hash |
+| Solus | `eopkg` | an `.eopkg` writer and a repo index |
+
+A known limit that affects several rows: the published `dartvel-linux-arm64`
+(3.50.4) carries an x86-64 launcher, so an arm64 package cannot be made from it
+and the packager refuses. The release has to be built on an arm64 machine
+(docs/releasing.md).
+
+See `docs/packaging/` for each format's layout, what is verified and what is
+not.
+
 ## Distribution images
 
 `sony-elinux-iso` and `sony-elinux-img` build the bundle and then report that
