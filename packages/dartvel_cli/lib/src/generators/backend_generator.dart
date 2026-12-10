@@ -22,7 +22,10 @@ import 'package:dartvel_core/dartvel.dart'
         DVPlatformApiConfig,
         DVWebhooksConfig,
         DVWebhooksConfigException,
+        DVMiddlewareToken,
         dvAddContentSecurityPolicySources,
+        dvIsMiddlewareName,
+        dvMiddlewareKeysAll,
         dvMiddlewareKeysAlwaysOn,
         dvMiddlewareKeysAtRequest,
         dvMiddlewareKeysBuilt,
@@ -47,6 +50,7 @@ import 'backend_parameter_types.dart';
 import 'function_body.dart';
 import 'raw_path.dart';
 import 'job_generator.dart';
+import 'middleware_config.dart';
 import 'symbol_qualifier.dart';
 import 'client_generator.dart' show ClientGenerator, DVBootHook;
 
@@ -563,7 +567,17 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
     final backendOut = Directory(p.join(root, '.dart_tool'));
     final libClientDir = Directory(p.join(root, 'lib', 'dartvel_client'));
     final List<String> declaredModels = dvDeclaredModelNames(root);
-    await _validateMiddlewareAnnotations(root);
+    // dartvel.middleware (global list, groups) and the application's own
+    // middleware, read before anything is written: a route naming a group or a
+    // middleware nobody declared stops the build here.
+    final DVMiddlewareConfig middlewareConfig = dvReadMiddlewareConfig(root);
+    final List<_DVMiddlewareDefinition> middlewareDefinitions =
+        _discoverMiddlewareDefinitions(root, backendDir);
+    await _validateMiddlewareAnnotations(
+      root,
+      config: middlewareConfig,
+      defined: <String>{for (final _DVMiddlewareDefinition d in middlewareDefinitions) d.name},
+    );
     // dartvel.webhooks and the declared webhook events, read before anything
     // is written: a block the runtime could not honour (DV-WEBHOOK-009) or an
     // event the AsyncAPI document could not list (DV-WEBHOOK-010) stops here.
@@ -585,10 +599,29 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
     // the next one could be mistaken for.
     for (final FileSystemEntity stale in backendOut.listSync()) {
       if (stale is File &&
-          RegExp(r'^dartvel_backend_fn\d+\.g\.dart$')
+          RegExp(r'^dartvel_backend_(?:fn|mw)\d+\.g\.dart$')
               .hasMatch(p.basename(stale.path))) {
         stale.deleteSync();
       }
+    }
+
+    // The application's own middleware, each in a library of its own with its
+    // source file's imports, as a backend function is.
+    for (int j = 0; j < middlewareDefinitions.length; j++) {
+      final _DVMiddlewareDefinition definition = middlewareDefinitions[j];
+      File(p.join(backendOut.path, 'dartvel_backend_mw$j.g.dart'))
+          .writeAsStringSync(
+            _loweredFunctionLibrary(
+              source: definition.source,
+              sourcePath: definition.absolutePath,
+              relative: definition.relative,
+              packageName: pkgName,
+              sourceImport: definition.importPath(pkgName),
+              qualified: definition.qualified,
+              function: definition.function(j),
+              outDir: backendOut.path,
+            ),
+          );
     }
 
     // Backend routes (functions): the application's own, and every mounted
@@ -907,7 +940,7 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
         // here for the same reason: @DVUseMiddleware had one reader in the
         // repository and it was a spelling check, so nineteen keys were
         // accepted and dropped.
-        'middleware': dvMiddlewareKeysFromSource(src).join(' '),
+        'middleware': dvMiddlewareKeysFromSource(src, config: middlewareConfig, backend: true).join(' '),
         // Whether to build a DVContext and pass it first.
         'ctx': injectsContext ? '1' : '0',
       });
@@ -943,6 +976,36 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
       backendDir: backendDir,
     );
     _refuseUnanswerableRoutePolicies(backendEntries, policies);
+    // The application middleware a route names, each of which must be
+    // defined before the first request, as a route's policy must be.
+    final List<String> middlewareNames = <String>{
+      for (final Map<String, String> e in backendEntries)
+        for (final String token in (e['middleware'] ?? '').split(' '))
+          if (token.isNotEmpty &&
+              !dvMiddlewareKeysAll.contains(DVMiddlewareToken.parse(token).name))
+            DVMiddlewareToken.parse(token).name,
+    }.toList()..sort();
+    // Nothing is emitted for an application that defines and uses none, so
+    // its generated router is the one it had.
+    final List<String> middlewareImports = <String>[
+      for (int j = 0; j < middlewareDefinitions.length; j++)
+        "import 'dartvel_backend_mw$j.g.dart' as mw$j;",
+    ];
+    final String middlewareRegistration = middlewareDefinitions.isEmpty
+        ? ''
+        : 'bool _dvMiddlewareRegistered = false;\n\n'
+              "/// Registers the application's own middleware once, however many routers are\n"
+              '/// built.\n'
+              'void _dvRegisterApplicationMiddleware() {\n'
+              '  if (_dvMiddlewareRegistered) return;\n'
+              '  _dvMiddlewareRegistered = true;\n'
+              '${<String>[for (int j = 0; j < middlewareDefinitions.length; j++) "  core.DVMiddlewareRegistry.define(\'${middlewareDefinitions[j].name}\', mw$j.dvMiddlewareFn$j);"].join('\n')}\n'
+              '}\n\n';
+    final String middlewareVerification =
+        (middlewareDefinitions.isEmpty ? '' : '\n  _dvRegisterApplicationMiddleware();') +
+        (middlewareNames.isEmpty
+            ? ''
+            : "\n  core.DVMiddlewareRegistry.verifyDefined(const <String>[${middlewareNames.map((String n) => "'$n'").join(', ')}]);");
     final List<String> routeActions = <String>{
       for (final Map<String, String> e in backendEntries)
         if (e['policyAction'] == '1') e['policy']!,
@@ -1320,7 +1383,7 @@ import 'package:$pkgName/dartvel_client/account.g.dart' show configureDartvelBac
 import 'package:$pkgName/dartvel_client/privacy.g.dart' show configureDartvelBackendPrivacy;
 import 'package:$pkgName/dartvel_client/jobs.g.dart' show dartvelClientOnlyJobHandlers, registerDartvelJobs;
 import 'package:$pkgName/dartvel_client/backend_policies.g.dart' show dartvelRegisterBackendPolicies, dartvelOfflineResources;
-${authenticates ? "import 'package:$pkgName/dartvel_client/platform_api.g.dart' show dartvelPlatformApi;\n" : ''}${backendImports.join('\n')}
+${authenticates ? "import 'package:$pkgName/dartvel_client/platform_api.g.dart' show dartvelPlatformApi;\n" : ''}${backendImports.join('\n')}${middlewareImports.isEmpty ? '' : '\n${middlewareImports.join('\n')}'}
 ${parameterClassImports.join('\n')}
 ${declaredModels.isEmpty ? '' : "import 'package:$pkgName/dartvel_client/models.g.dart';\n"}${dvModuleRpcImports(moduleRpcRoutes)}
 
@@ -1591,7 +1654,43 @@ Future<dv.Response> _dvGuarded(
   }
   final dv.Response response = await run();
   mw.headers.forEach(response.headers.set);
-  return response;
+  if (mw.afterHooks.isEmpty) return response;
+  return _dvAfterMiddleware(mw, response);
+}
+
+/// Runs the response stage of the application middleware a route declared.
+///
+/// A hook sees the status, the headers and, if it replaces it, the body. A
+/// response nobody changed is returned as it was, so a stream the function is
+/// still writing is not buffered to be looked at.
+Future<dv.Response> _dvAfterMiddleware(
+  core.DVMiddlewareResult mw,
+  dv.Response response,
+) async {
+  final core.DVMiddlewareResponse view = core.DVMiddlewareResponse(
+    status: response.status,
+    headers: response.headers.singleValueMap,
+  );
+  final Map<String, String> before = Map<String, String>.of(view.headers);
+  await mw.runAfter(view);
+  final List<int>? replaced = view.replacementBody;
+  if (view.status == response.status && replaced == null) {
+    for (final String name in before.keys) {
+      if (!view.headers.containsKey(name)) response.headers.delete(name);
+    }
+    view.headers.forEach((String name, String value) {
+      if (before[name] != value) response.headers.set(name, value);
+    });
+    return response;
+  }
+  final dv.Headers headers = dv.Headers(view.headers);
+  if (replaced != null) {
+    headers.delete('content-length');
+    return dv.Response.bytes(view.status, Uint8List.fromList(replaced), headers: headers);
+  }
+  final dv.Body? kept = response.body;
+  return dv.Response(view.status,
+      headers: headers, body: kept?.stream, isStream: response.isStream);
 }
 
 /// A body bigger than the route said it would read.
@@ -1623,7 +1722,7 @@ ${servesCrashes ? '/// The crash endpoint\'s ingest, built on the first report.\
     headers: dv.Headers({'content-type': 'text/plain; charset=utf-8'}),
     body: Stream<List<int>>.value(conv.utf8.encode('CSRF token missing')));
 
-${serverModels ? "bool _dvServerModelsRegistered = false;\n\n/// Registers the application's models once, however many routers are built.\nvoid dartvelRegisterServerModels() {\n  if (_dvServerModelsRegistered) return;\n  _dvServerModelsRegistered = true;\n  dv_server_models.registerDartvelModels();\n}\n" : ''}
+$middlewareRegistration${serverModels ? "bool _dvServerModelsRegistered = false;\n\n/// Registers the application's models once, however many routers are built.\nvoid dartvelRegisterServerModels() {\n  if (_dvServerModelsRegistered) return;\n  _dvServerModelsRegistered = true;\n  dv_server_models.registerDartvelModels();\n}\n" : ''}
 dv.Router buildBackendRouter() {
   // The application's models, so a function returning one encodes through
   // its serializer (core.dvToEncodable) the way the client decodes it.
@@ -1636,7 +1735,7 @@ dv.Router buildBackendRouter() {
   // served: the build has already refused an action no policy class defines,
   // and what is left is a framework action the application registers itself.
   dartvelRegisterBackendPolicies();
-  core.DVBackendPolicy.verifyRegistered(const <String>[${routeActions.map((String a) => "'$a'").join(', ')}]);
+  core.DVBackendPolicy.verifyRegistered(const <String>[${routeActions.map((String a) => "'$a'").join(', ')}]);$middlewareVerification
 ${graphqlOptions?.installSource ?? ''}  final router = dv.Router();
 ${_dvAuthRouteSource(authApi)}  bool _hasHealth = false;
 ${backendEntries.map((e) {
@@ -4612,7 +4711,11 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
     String parameters,
     DVFunctionBody body,
   })?
-  _privateBackendExpression(String source, String rel) {
+  _privateBackendExpression(
+    String source,
+    String rel, {
+    String annotationName = '@DVBackendFunction',
+  }) {
     // Scanned over indices rather than lines. The old extractor matched a
     // single line, so a block body was refused and a multi-line expression
     // body was refused with it.
@@ -4623,7 +4726,7 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
 
     int cursor = 0;
     while (true) {
-      final int annotation = source.indexOf('@DVBackendFunction', cursor);
+      final int annotation = source.indexOf(annotationName, cursor);
       if (annotation == -1) return null;
 
       // Step past the annotation's own argument list, then any further
@@ -4632,7 +4735,7 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
       // wraps `@DVBackendFunction(mfa: DVMfa.recent(Duration(minutes: 15)))`
       // across lines, and reading the next line as the declaration missed
       // the function, so its route called a name that did not exist.
-      int argsEnd = annotation + '@DVBackendFunction'.length;
+      int argsEnd = annotation + annotationName.length;
       final int open = _firstNonSpace(source, argsEnd);
       if (open < source.length && source[open] == '(') {
         final int close = _matchingParen(source, open);
@@ -4738,14 +4841,114 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
     Set<String> symbols,
   ) => dvQualifySourceSymbols(expression, alias, symbols);
 
-  static Future<void> _validateMiddlewareAnnotations(String root) async {
+  /// Every `@DVMiddleware.define('name')` function in
+  /// `<backendDir>/middleware/`, one per file, in path order.
+  ///
+  /// Refused here, with the file named, when the function is not private, takes
+  /// anything but one DVMiddlewareCall, has no body, or shares a built-in
+  /// key's name: defining `auth` would shadow nothing and a route naming it
+  /// would run the built-in, so the definition could never be reached.
+  static List<_DVMiddlewareDefinition> _discoverMiddlewareDefinitions(
+    String root,
+    String backendDir,
+  ) {
+    final Directory directory = Directory(p.join(root, backendDir, 'middleware'));
+    if (!directory.existsSync()) return const <_DVMiddlewareDefinition>[];
+    final List<File> files = directory
+        .listSync(recursive: true, followLinks: false)
+        .whereType<File>()
+        .where((File file) => file.path.endsWith('.dart'))
+        .toList()
+      ..sort((File a, File b) => a.path.compareTo(b.path));
+    final RegExp definition = RegExp(
+      "@DVMiddleware\\.define\\(\\s*(['\"])([^'\"]*)\\1\\s*\\)",
+    );
+    final List<_DVMiddlewareDefinition> found = <_DVMiddlewareDefinition>[];
+    final Set<String> names = <String>{};
+    for (final File file in files) {
+      final String source = file.readAsStringSync();
+      final String relative = p.relative(file.path, from: root).replaceAll(r'\', '/');
+      final RegExpMatch? declared = definition.firstMatch(source);
+      if (declared == null) continue;
+      final String name = declared.group(2)!;
+      if (!dvIsMiddlewareName(name)) {
+        throw StateError(
+          "dartvel: @DVMiddleware.define('$name') in $relative is not a "
+          'middleware name. It starts with a lower case letter and holds '
+          'letters, digits and underscores.',
+        );
+      }
+      if (dvMiddlewareKeysAll.contains(name)) {
+        throw StateError(
+          "dartvel: @DVMiddleware.define('$name') in $relative has the name "
+          'of a built-in middleware (DVMiddlewares.$name). A route naming it '
+          'runs the built-in, so this definition could never run. Choose '
+          'another name.',
+        );
+      }
+      if (!names.add(name)) {
+        throw StateError(
+          "dartvel: the middleware '$name' is defined twice; the second is in "
+          '$relative.',
+        );
+      }
+      final privateExpression = _privateBackendExpression(
+        source,
+        relative,
+        annotationName: '@DVMiddleware.define',
+      );
+      if (privateExpression == null) {
+        throw StateError(
+          "dartvel: @DVMiddleware.define('$name') in $relative has to sit on a "
+          'private function with a body, like '
+          'Future<void> _$name(DVMiddlewareCall call) async { ... }.',
+        );
+      }
+      if (!RegExp(
+        r'^(?:[A-Za-z_][A-Za-z0-9_]*\.)?DVMiddlewareCall\s+[A-Za-z_][A-Za-z0-9_]*$',
+      ).hasMatch(privateExpression.parameters.trim())) {
+        throw StateError(
+          "dartvel: the middleware '$name' in $relative takes "
+          '(${privateExpression.parameters}). It takes exactly one '
+          'DVMiddlewareCall, which carries the request, the arguments and '
+          'refuse(...).',
+        );
+      }
+      final Set<String> symbols = _topLevelPublicSourceSymbols(source);
+      final String bodySource = privateExpression.body.isBlock
+          ? privateExpression.body.statements!
+          : privateExpression.body.expression!;
+      final String qualifiedBody = _qualifySourceSymbols(bodySource, _dvSourcePrefix, symbols);
+      found.add(
+        _DVMiddlewareDefinition(
+          name: name,
+          source: source,
+          absolutePath: file.path,
+          relative: relative,
+          returnType: privateExpression.returnType,
+          parameters: privateExpression.parameters,
+          isBlock: privateExpression.body.isBlock,
+          modifier: privateExpression.body.modifier,
+          body: qualifiedBody,
+          qualified: qualifiedBody != bodySource,
+        ),
+      );
+    }
+    return found;
+  }
+
+  static Future<void> _validateMiddlewareAnnotations(
+    String root, {
+    required DVMiddlewareConfig config,
+    required Set<String> defined,
+  }) async {
     // The whitelist used to be the whole story: nineteen names, checked for
     // spelling and then dropped. Every one of them changed nothing, so a
     // developer who wrote bodyLimit got a green build and no limit.
     //
-    // The three sets come from the runtime, so the check and the behaviour
-    // cannot drift apart -- a key the runtime learns to run stops being a
-    // build error in the same commit.
+    // The sets come from the runtime, so the check and the behaviour cannot
+    // drift apart -- a key the runtime learns to run stops being a build
+    // error in the same commit.
     final Set<String> supported = <String>{
       ...dvMiddlewareKeysBuilt,
       ...dvMiddlewareKeysAlwaysOn,
@@ -4753,6 +4956,100 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
       ...dvMiddlewareKeysWrapping,
       ...dvMiddlewareKeysUnbuiltReason.keys,
     };
+
+    /// One declaration's resolved tokens, judged in its scope.
+    void judge(
+      List<String> tokens, {
+      required bool isPage,
+      required String where,
+      required String root,
+    }) {
+      for (final String token in tokens) {
+        final DVMiddlewareToken parsed = DVMiddlewareToken.parse(token);
+        final String name = parsed.name;
+        if (!supported.contains(name)) {
+          // Not a built-in key: an application's own, or a misspelling.
+          if (defined.contains(name)) {
+            if (isPage) {
+              throw StateError(
+                'dartvel: the application middleware "$name" in $where is '
+                'declared on a page. Application middleware is written on the '
+                'server and runs around a backend function, and a page runs '
+                'only the built-in page keys (auth, maintenance) before its '
+                'route activates. Declare "$name" on the @DVBackendFunction '
+                'the page calls, or guard the page with @DVPage(policy: ...).',
+              );
+            }
+            continue;
+          }
+          if (parsed.arguments.isNotEmpty) {
+            throw StateError(
+              'dartvel: the middleware "$name" in $where is defined by '
+              'nothing. Write it as a private function under '
+              'lib/backend/middleware/: '
+              "@DVMiddleware.define('$name') "
+              'Future<void> _$name(DVMiddlewareCall call) async { ... }.',
+            );
+          }
+          throw StateError(
+            'dartvel: unsupported middleware "DVMiddlewares.$name" in '
+            '$where. Supported middleware: ${supported.join(', ')}. If "$name" '
+            'is an application middleware, define it with '
+            "@DVMiddleware.define('$name') in lib/backend/middleware/ and name "
+            "it with DVMiddlewares.use('$name').",
+          );
+        }
+        if (isPage) {
+          final String? refusal = dvPageMiddlewareRefusal(name);
+          if (refusal != null) {
+            // Refused rather than accepted and dropped. Somebody who wrote
+            // bodyLimit on a page believes something is being capped, and
+            // nothing is: a route activation reads no body. The message
+            // carries somewhere to put it instead, because a build that only
+            // says no leaves them with a green tree and no feature.
+            throw StateError(
+              'dartvel: DVMiddlewares.$name in $where cannot be page '
+              'middleware. $refusal',
+            );
+          }
+          continue;
+        }
+        if (name == 'csp' && _dvContentSecurityPolicy(root) == null) {
+          // A policy is a statement about one application's own scripts and
+          // origins. There is no default that could be right, and sending no
+          // header while the key says one is sent is the silence this whole
+          // set exists to end.
+          throw StateError(
+            'dartvel: DVMiddlewares.csp in $where needs a policy. Set '
+            'dartvel.security.csp in pubspec.yaml to the '
+            'Content-Security-Policy this application should send. There is '
+            'no default: a policy permissive enough to suit every '
+            'application would protect none of them.',
+          );
+        }
+        final String? unbuilt = dvMiddlewareKeysUnbuiltReason[name];
+        if (unbuilt != null) {
+          // Refused rather than ignored. Somebody who declared bodyLimit has
+          // decided large bodies are rejected, and serving them is not a
+          // smaller failure for having been quiet about it.
+          throw StateError(
+            'dartvel: DVMiddlewares.$name in $where is declared and not '
+            'implemented. $unbuilt',
+          );
+        }
+      }
+    }
+
+    // The project's global list, judged as a backend function's.
+    if (config.global.isNotEmpty) {
+      judge(
+        dvResolveMiddleware(const <DVMiddlewareEntry>[], config, global: true, where: 'dartvel.middleware.global'),
+        isPage: false,
+        where: 'dartvel.middleware.global in pubspec.yaml',
+        root: root,
+      );
+    }
+
     final fs = const LocalFileSystem();
     for (final entity in Glob(
       'lib/**.dart',
@@ -4779,73 +5076,17 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
         );
       }
       for (final annotation in annotations) {
-        // Which scope this declaration is in. The sets differ, and until now
-        // there was one set: this loop walks every file under lib/, pages
-        // included, and measured a page's keys against the ones written for
-        // the HTTP chain. Nine of them were accepted on a page and ran
-        // nothing.
+        // Which scope this declaration is in. The sets differ: this loop
+        // walks every file under lib/, pages included, and a page's keys are
+        // not the HTTP chain's.
         final bool isPage = annotation.isPage;
-        final body = annotation.body;
-        final constants = RegExp(r'DVMiddlewares\.([A-Za-z_][A-Za-z0-9_]*)')
-            .allMatches(body)
-            .map((match) => match.group(1)!)
-            .toList();
-        if (dvSplitArgs(body).any(
-          (entry) =>
-              !RegExp(r'^DVMiddlewares\.[A-Za-z_][A-Za-z0-9_]*$')
-                  .hasMatch(entry.trim()),
-        )) {
-          throw StateError(
-            'dartvel: unsupported middleware annotation in $relativePath. '
-            'Use typed DVMiddlewares constants.',
-          );
-        }
-        for (final name in constants) {
-          if (!supported.contains(name)) {
-            throw StateError(
-              'dartvel: unsupported middleware "DVMiddlewares.$name" in '
-              '$relativePath. Supported middleware: ${supported.join(', ')}.',
-            );
-          }
-          if (isPage) {
-            final String? refusal = dvPageMiddlewareRefusal(name);
-            if (refusal != null) {
-              // Refused rather than accepted and dropped. Somebody who wrote
-              // bodyLimit on a page believes something is being capped, and
-              // nothing is: a route activation reads no body. The message
-              // carries somewhere to put it instead, because a build that
-              // only says no leaves them with a green tree and no feature.
-              throw StateError(
-                'dartvel: DVMiddlewares.$name in $relativePath cannot be page '
-                'middleware. $refusal',
-              );
-            }
-            continue;
-          }
-          if (name == 'csp' && _dvContentSecurityPolicy(root) == null) {
-            // A policy is a statement about one application's own scripts
-            // and origins. There is no default that could be right, and
-            // sending no header while the key says one is sent is the
-            // silence this whole set exists to end.
-            throw StateError(
-              'dartvel: DVMiddlewares.csp in $relativePath needs a policy. '
-              'Set dartvel.security.csp in pubspec.yaml to the '
-              'Content-Security-Policy this application should send. There '
-              'is no default: a policy permissive enough to suit every '
-              'application would protect none of them.',
-            );
-          }
-          final String? unbuilt = dvMiddlewareKeysUnbuiltReason[name];
-          if (unbuilt != null) {
-            // Refused rather than ignored. Somebody who declared bodyLimit
-            // has decided large bodies are rejected, and serving them is not
-            // a smaller failure for having been quiet about it.
-            throw StateError(
-              'dartvel: DVMiddlewares.$name in $relativePath is declared and '
-              'not implemented. $unbuilt',
-            );
-          }
-        }
+        final List<String> tokens = dvResolveMiddleware(
+          dvParseMiddlewareList(annotation.body, where: relativePath),
+          config,
+          global: !isPage,
+          where: relativePath,
+        );
+        judge(tokens, isPage: isPage, where: relativePath, root: root);
       }
     }
   }
@@ -5220,6 +5461,47 @@ class _AIToolEntry {
 /// one router, and everything about a file that the generator needs -- the
 /// package that imports it, the backend directory its route is measured from
 /// -- is its own project's rather than the parent's.
+/// One `@DVMiddleware.define` function, read from its source file.
+class _DVMiddlewareDefinition {
+  _DVMiddlewareDefinition({
+    required this.name,
+    required this.source,
+    required this.absolutePath,
+    required this.relative,
+    required this.returnType,
+    required this.parameters,
+    required this.isBlock,
+    required this.modifier,
+    required this.body,
+    required this.qualified,
+  });
+
+  final String name;
+  final String source;
+  final String absolutePath;
+  final String relative;
+  final String returnType;
+  final String parameters;
+  final bool isBlock;
+  final String? modifier;
+
+  /// The body, with the source file's own public names reached through the
+  /// prefix the lowered library imports it under.
+  final String body;
+  final bool qualified;
+
+  String importPath(String packageName) =>
+      relative.replaceFirst(RegExp(r'^lib/'), 'package:$packageName/');
+
+  /// The function as the lowered library declares it.
+  String function(int index) {
+    final String suffix = modifier == null ? '' : ' $modifier';
+    return isBlock
+        ? '$returnType dvMiddlewareFn$index($parameters)$suffix {\n$body\n}'
+        : '$returnType dvMiddlewareFn$index($parameters)$suffix => $body;';
+  }
+}
+
 class _DVBackendFunctionFile {
   const _DVBackendFunctionFile({
     required this.file,

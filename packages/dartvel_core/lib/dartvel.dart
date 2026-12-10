@@ -262,6 +262,7 @@ export 'src/media/player_backend.dart';
 export 'src/metering/meters.dart';
 export 'src/metering/reporting.dart';
 export 'src/memory/memory.dart';
+export 'src/middleware/app_middleware.dart';
 export 'src/middleware/body_limit.dart';
 export 'src/middleware/middleware.dart';
 export 'src/middleware/middleware_runtime.dart';
