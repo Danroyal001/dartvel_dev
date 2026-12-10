@@ -1,3 +1,7 @@
+## 3.50.4 — 2026-12-10
+
+- Released with Dartvel 3.50.4: `DV.Platform.apps.closeApp` for a home app's Recents, and extension popup fixes. See the root CHANGELOG.md.
+
 ## 3.50.3 — 2026-12-06
 
 - Released with Dartvel 3.50.3: `dartvel.server.requestTimeoutSeconds` for long uploads. See the root CHANGELOG.md.
