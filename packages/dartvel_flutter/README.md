@@ -729,6 +729,13 @@ d.dispose();
   uninstall, update or change as Android broadcasts it;
   `expandNotifications()` pulls the shade down; `lockScreen()` locks the
   screen through the Recents service while the person has it on;
+  `closeApp(package)` asks the system to stop an app's background processes
+  (`ActivityManager.killBackgroundProcesses`; `dartvel.android.launcher: true`
+  declares the normal `KILL_BACKGROUND_PROCESSES` permission), as a Recents
+  screen does when a card is swiped away. It answers `false` on Android 14 and
+  later, where Android lets an app stop only its own processes, and for an app
+  that is in the foreground or kept alive by a foreground service it stops
+  nothing; `canClose` says whether the platform has the call at all;
   `pickWallpaper()` opens the wallpaper picker; `openSystemSettings(page)`
   opens a page of the phone's Settings (each `DVSystemSettingsPage` carries
   the words a search finds it by); and with

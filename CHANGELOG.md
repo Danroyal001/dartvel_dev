@@ -1,5 +1,6 @@
 ## Unreleased
 
+- **`DV.Platform.apps.closeApp(package)`: a home app's Recents can close an app, not only forget its card.** It calls `ActivityManager.killBackgroundProcesses`, and `dartvel.android.launcher: true` now declares the normal `android.permission.KILL_BACKGROUND_PROCESSES` in the generated manifest. Android's own limit, stated in its docs: from Android 14 an app can stop only its own processes, so there the call answers `false` and does nothing to other apps; before that it stops the package's background processes only (not a foreground app, not one a foreground service keeps alive). `canClose` says whether the platform has the call; elsewhere `closeApp` throws `UnsupportedError`. The Android bindings now include `android.app.ActivityManager`.
 
 ## 3.50.3 — 2026-12-06
 
