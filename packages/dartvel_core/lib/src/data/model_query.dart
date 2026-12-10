@@ -16,6 +16,7 @@ import 'dart:convert';
 
 import '../database/records.dart';
 import '../database/sql_compiler.dart';
+import 'model_relations.dart' show DVInclude;
 import 'record_history.dart' show DVRecord, DVRecordTable;
 
 /// Thrown by [DVQuery.first] when no record matches.
@@ -448,7 +449,8 @@ final class DVQuery<M> {
       _order = const <DVOrder<Never>>[],
       _limit = null,
       _offset = null,
-      _withDeleted = false;
+      _withDeleted = false,
+      _includes = const <Never>[];
 
   const DVQuery._(
     this._source,
@@ -457,6 +459,7 @@ final class DVQuery<M> {
     this._limit,
     this._offset,
     this._withDeleted,
+    this._includes,
   );
 
   final DVQuerySource<M> _source;
@@ -465,6 +468,7 @@ final class DVQuery<M> {
   final int? _limit;
   final int? _offset;
   final bool _withDeleted;
+  final List<DVInclude<M>> _includes;
 
   DVQuery<M> _copy({
     DVFilter? where,
@@ -472,6 +476,7 @@ final class DVQuery<M> {
     int? Function()? limit,
     int? Function()? offset,
     bool? withDeleted,
+    List<DVInclude<M>>? includes,
   }) => DVQuery<M>._(
     _source,
     where ?? _where,
@@ -479,6 +484,7 @@ final class DVQuery<M> {
     limit == null ? _limit : limit(),
     offset == null ? _offset : offset(),
     withDeleted ?? _withDeleted,
+    includes ?? _includes,
   );
 
   /// Only the records [predicate] picks, together with any earlier `where`.
@@ -508,6 +514,24 @@ final class DVQuery<M> {
     return _copy(offset: () => count);
   }
 
+  /// Loads the related models [pick] names for every record the query
+  /// returns, one extra statement per relation however many records there are:
+  /// `Order.where(...).include((o) => [o.customer])`. Without it a relation
+  /// is loaded one record at a time, on request.
+  DVQuery<M> include(List<DVInclude<M>> Function(DVRow<M> row) pick) =>
+      _copy(includes: <DVInclude<M>>[..._includes, ...pick(DVRow<M>())]);
+
+  /// The records as models, with the included relations loaded.
+  Future<List<M>> _models(Iterable<DVRecord> records) async {
+    final List<M> models = <M>[for (final DVRecord r in records) _source.load(r)];
+    if (models.isNotEmpty) {
+      for (final DVInclude<M> include in _includes) {
+        await include.attach(models);
+      }
+    }
+    return models;
+  }
+
   /// Soft-deleted records included.
   DVQuery<M> get withDeleted => _copy(withDeleted: true);
 
@@ -524,14 +548,12 @@ final class DVQuery<M> {
   );
 
   /// Every record the query picks.
-  Future<List<M>> all() async => <M>[
-    for (final DVRecord record in await _select()) _source.load(record),
-  ];
+  Future<List<M>> all() async => _models(await _select());
 
   /// The first record, or null when there is none.
   Future<M?> firstOrNull() async {
     final List<DVRecord> records = await _select(limit: 1);
-    return records.isEmpty ? null : _source.load(records.first);
+    return records.isEmpty ? null : (await _models(records)).single;
   }
 
   /// The first record; throws [DVNotFoundError] when there is none.
@@ -592,7 +614,7 @@ final class DVQuery<M> {
       withDeleted: _withDeleted,
     );
     return DVPaginator<M>(
-      items: <M>[for (final DVRecord r in records) _source.load(r)],
+      items: await _models(records),
       total: total,
       perPage: perPage,
       currentPage: page,
@@ -612,7 +634,7 @@ final class DVQuery<M> {
       withDeleted: _withDeleted,
     );
     return DVSimplePage<M>(
-      items: <M>[for (final DVRecord r in records.take(perPage)) _source.load(r)],
+      items: await _models(records.take(perPage)),
       perPage: perPage,
       currentPage: page,
       hasMorePages: records.length > perPage,
@@ -654,7 +676,7 @@ final class DVQuery<M> {
       ]);
     }
     return DVCursorPage<M>(
-      items: <M>[for (final DVRecord r in page) _source.load(r)],
+      items: await _models(page),
       perPage: perPage,
       next: next,
     );
