@@ -182,6 +182,7 @@ export 'src/http/security_headers.dart'
     show dvApplySecurityHeaders, dvDefaultSecurityHeaders, dvDefaultStrictTransportSecurity;
 export 'src/http/refusal.dart';
 export 'src/validation/validator.dart';
+export 'src/session/session_data.dart';
 export 'src/http/link_preview.dart';
 export 'src/http/link_preview_server.dart';
 export 'src/http/transport.dart';
