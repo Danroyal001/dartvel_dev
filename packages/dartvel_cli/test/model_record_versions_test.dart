@@ -305,6 +305,58 @@ void main() {
     await sub.cancel();
   });
 
+  test('observers see every write: a hook replaces, a veto writes nothing, after-hooks follow the stored change', () async {
+    final List<String> seen = <String>[];
+    final DVModelObservation observation = Invoice.observe(
+      saving: (Invoice i) {
+        seen.add('saving ${i.number}');
+        return i.number == ' obs ' ? i.copyWith(number: 'OBS') : null;
+      },
+      creating: (Invoice i) {
+        seen.add('creating ${i.number}');
+        return null;
+      },
+      updating: (Invoice i) {
+        seen.add('updating ${i.number}');
+        if (i.number == 'veto') throw const DVModelVetoed('No.');
+        return null;
+      },
+      created: (Invoice i) => seen.add('created ${i.number}'),
+      updated: (Invoice i) => seen.add('updated ${i.number}'),
+      saved: (Invoice i) => seen.add('saved ${i.number}'),
+      deleting: (Invoice i) => seen.add('deleting ${i.number}'),
+      deleted: (Invoice i) => seen.add('deleted ${i.number}'),
+      restoring: (Invoice i) => seen.add('restoring ${i.number}'),
+      restored: (Invoice i) => seen.add('restored ${i.number}'),
+    );
+
+    await const Invoice(id: 'obs1', number: ' obs ').save();
+    expect((await Invoice.find('obs1'))!.number, 'OBS', reason: 'the replacement was written');
+    expect(seen, <String>['saving  obs ', 'creating OBS', 'created OBS', 'saved OBS']);
+
+    seen.clear();
+    final Invoice stored = (await Invoice.find('obs1'))!;
+    await expectLater(stored.copyWith(number: 'veto').save(), throwsA(isA<DVModelVetoed>()));
+    expect((await Invoice.find('obs1'))!.number, 'OBS', reason: 'a veto writes nothing');
+    expect(seen, <String>['saving veto', 'updating veto']);
+
+    seen.clear();
+    // A replacement keeps the version it was read at, so an update still saves.
+    await stored.copyWith(number: 'OBS2').save();
+    expect((await Invoice.find('obs1'))!.number, 'OBS2');
+    expect(seen, <String>['saving OBS2', 'updating OBS2', 'updated OBS2', 'saved OBS2']);
+
+    seen.clear();
+    await (await Invoice.find('obs1'))!.destroy();
+    await Invoice.restore('obs1');
+    expect(seen, <String>['deleting OBS2', 'deleted OBS2', 'restoring OBS2', 'restored OBS2']);
+
+    observation.cancel();
+    seen.clear();
+    await const Invoice(id: 'obs2', number: 'after cancel').save();
+    expect(seen, isEmpty);
+  });
+
   test('a model declared version: false writes without a version check', () async {
     await const Tally(id: 't', count: 1).save();
     final Tally stale = (await Tally.find('t'))!;
@@ -535,6 +587,8 @@ dependency_overrides:
           'success',
       'a soft-deleted invoice is marked, hidden, found withDeleted, and restored':
           'success',
+      'observers see every write: a hook replaces, a veto writes nothing, '
+          'after-hooks follow the stored change': 'success',
       'a model declared version: false writes without a version check':
           'success',
       'revert puts an order back as a new change, checked like any write':
