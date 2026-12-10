@@ -808,6 +808,139 @@ Future<void> main() async {
         expect(recording.statements, isEmpty);
       });
 
+      test('paginate counts, pages by number and says where it is', () async {
+        final DVQuery<Order> byTotal = orders.orderBy(
+          (DVRow<Order> o) => <DVOrder<Order>>[o.totalCents.asc],
+        );
+        final DVPaginator<Order> second = await byTotal.paginate(
+          page: 2,
+          perPage: 2,
+        );
+        expect(<String>[for (final Order o in second.items) o.id], <String>['o2', 'o6']);
+        expect(second.total, 6);
+        expect(second.perPage, 2);
+        expect(second.currentPage, 2);
+        expect(second.lastPage, 3);
+        expect(second.hasMorePages, isTrue);
+        expect(second.from, 3);
+        expect(second.to, 4);
+
+        final DVPaginator<Order> last = await byTotal.paginate(page: 3, perPage: 2);
+        expect(<String>[for (final Order o in last.items) o.id], <String>['o3', 'o5']);
+        expect(last.hasMorePages, isFalse);
+
+        final DVPaginator<Order> beyond = await byTotal.paginate(page: 9, perPage: 2);
+        expect(beyond.items, isEmpty);
+        expect(beyond.total, 6);
+
+        final DVPaginator<Order> none = await orders
+            .where((DVRow<Order> o) => o.totalCents > 1000000)
+            .paginate();
+        expect(none.items, isEmpty);
+        expect(none.total, 0);
+        expect(none.lastPage, 1);
+        expect(none.from, isNull);
+
+        expect(() => byTotal.paginate(page: 0), throwsArgumentError);
+        expect(() => byTotal.paginate(perPage: 0), throwsArgumentError);
+      });
+
+      test('pages are stable across ties: the key is the last sort key', () async {
+        final DVQuery<Order> byCustomer = orders.orderBy(
+          (DVRow<Order> o) => <DVOrder<Order>>[o.customerId.asc],
+        );
+        final List<String> seen = <String>[];
+        for (int page = 1; page <= 3; page++) {
+          seen.addAll(<String>[
+            for (final Order o in (await byCustomer.paginate(page: page, perPage: 2)).items) o.id,
+          ]);
+        }
+        expect(seen, <String>['o1', 'o2', 'o3', 'o4', 'o5', 'o6']);
+      });
+
+      test('simplePaginate skips the count and learns whether there is more', () async {
+        final DVQuery<Order> byTotal = orders.orderBy(
+          (DVRow<Order> o) => <DVOrder<Order>>[o.totalCents.asc],
+        );
+        recording.statements.clear();
+        final DVSimplePage<Order> first = await byTotal.simplePaginate(perPage: 4);
+        expect(first.items.length, 4);
+        expect(first.hasMorePages, isTrue);
+        expect(
+          recording.statements.where((String s) => s.toUpperCase().contains('COUNT')),
+          isEmpty,
+        );
+        final DVSimplePage<Order> next = await byTotal.simplePaginate(page: 2, perPage: 4);
+        expect(<String>[for (final Order o in next.items) o.id], <String>['o3', 'o5']);
+        expect(next.hasMorePages, isFalse);
+        expect(next.currentPage, 2);
+      });
+
+      test('cursorPaginate walks every row once, whatever the order', () async {
+        for (final List<DVOrder<Order>> Function(DVRow<Order>) order in <List<DVOrder<Order>> Function(DVRow<Order>)>[
+          (DVRow<Order> o) => <DVOrder<Order>>[o.totalCents.desc],
+          (DVRow<Order> o) => <DVOrder<Order>>[o.customerId.asc],
+          (DVRow<Order> o) => <DVOrder<Order>>[o.shippedAt.asc, o.id.desc],
+          (DVRow<Order> o) => <DVOrder<Order>>[o.shippedAt.desc, o.id.asc],
+          (DVRow<Order> o) => <DVOrder<Order>>[o.shippedAt.asc.nullsLast, o.id.asc],
+          (DVRow<Order> o) => <DVOrder<Order>>[o.shippedAt.desc.putNullsFirst, o.id.asc],
+          (DVRow<Order> o) => <DVOrder<Order>>[o.vip.desc, o.placedAt.asc],
+        ]) {
+          final DVQuery<Order> query = orders.orderBy(order);
+          final List<String> expected = await ids(query);
+          final List<String> walked = <String>[];
+          String? token;
+          int pages = 0;
+          do {
+            final DVCursorPage<Order> page = await query.cursorPaginate(
+              perPage: 2,
+              after: token,
+            );
+            walked.addAll(<String>[for (final Order o in page.items) o.id]);
+            token = page.next;
+            expect(page.hasMorePages, token != null);
+            pages++;
+          } while (token != null && pages < 10);
+          expect(walked, expected);
+          expect(pages, 3);
+        }
+      });
+
+      test('a cursor from another query is refused, not followed', () async {
+        final DVQuery<Order> byTotal = orders.orderBy(
+          (DVRow<Order> o) => <DVOrder<Order>>[o.totalCents.asc],
+        );
+        final DVCursorPage<Order> page = await byTotal.cursorPaginate(perPage: 2);
+        final DVQuery<Order> other = orders
+            .where((DVRow<Order> o) => o.vip.isTrue)
+            .orderBy((DVRow<Order> o) => <DVOrder<Order>>[o.totalCents.asc]);
+        await expectLater(
+          other.cursorPaginate(perPage: 2, after: page.next),
+          throwsA(isA<DVCursorError>()),
+        );
+        await expectLater(
+          byTotal.cursorPaginate(perPage: 2, after: 'not-a-cursor'),
+          throwsA(isA<DVCursorError>()),
+        );
+        expect(
+          (await byTotal.cursorPaginate(perPage: 2, after: page.next)).items.length,
+          2,
+        );
+      });
+
+      test('cursorPaginate pages in the database: no offset, a keyset filter', () async {
+        final DVQuery<Order> byTotal = orders.orderBy(
+          (DVRow<Order> o) => <DVOrder<Order>>[o.totalCents.asc],
+        );
+        final DVCursorPage<Order> first = await byTotal.cursorPaginate(perPage: 2);
+        recording.statements.clear();
+        await byTotal.cursorPaginate(perPage: 2, after: first.next);
+        final String sql = recording.statements.single.toUpperCase();
+        expect(sql, contains('WHERE'));
+        expect(sql, contains('LIMIT 3'));
+        expect(sql, isNot(contains('OFFSET')));
+      });
+
       test('field names are checked, not trusted', () {
         expect(
           () => const DVTextField<Order>('id; DROP TABLE x').equals('a'),

@@ -1220,6 +1220,26 @@ first ascending on every engine, and `.nullsLast` moves them. `Order.withDeleted
 is a query that includes soft-deleted rows. A field named `where`, `orderBy` or
 `query` is refused (DV-QUERY-017), since it would clash with these.
 
+Pages of a query are read by the database too. `paginate` counts and pages by
+number, `simplePaginate` skips the count and learns only whether another page
+follows, and `cursorPaginate` pages by a keyset filter on the order, so page
+5,000 costs what page 1 does and no row is skipped or repeated when rows change
+behind it:
+
+```dart
+final DVPaginator<Order> page = await Order.where((o) => o.vip.isTrue).paginate(page: 2, perPage: 25);
+page.items; page.total; page.lastPage; page.hasMorePages;
+
+DVCursorPage<Order> cursor = await Order.query.orderBy((o) => [o.placedAt.desc]).cursorPaginate(perPage: 25);
+cursor = await Order.query.orderBy((o) => [o.placedAt.desc]).cursorPaginate(perPage: 25, after: cursor.next);
+```
+
+The key is appended to the order, so it is always total. A cursor carries the
+last row's values and a digest of the query: one from a different query is a
+`DVCursorError` (DV-QUERY-014) rather than a quietly wrong page. The generated
+GraphQL list takes `perPage`, `page` and `after`, and `usersPage` returns the
+items with `total`, `lastPage`, `hasMorePages` and `next`.
+
 Raw SQL (`DV.Database.query` and `execute`) is being removed from the
 application surface in favour of model queries: a SQL string is wrong for
 every engine that is not SQL.

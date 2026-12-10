@@ -16,6 +16,8 @@
 
 ## Unreleased
 
+- `DVPaginator`, `DVSimplePage`, `DVCursorPage`, `DVCursorError`; `DVQuery.paginate`, `simplePaginate`, `cursorPaginate`, `page`. See the root CHANGELOG.md.
+
 - `DVTransactional` (`transaction`, `isRetryable`) on the SQLite, PostgreSQL and MySQL adapters; `DVTransactionRunner.call(attempts:, retryIf:)`; `DVModelSync.publish` waits for the commit inside a transaction. See the root CHANGELOG.md.
 - `DVQuery`, `DVWhere`, `DVRow`, `DVOrder`, the typed field classes and `DVNotFoundError`: typed model queries compiled to SQL. `DVFilter.not/inList/text/columns`, `DVSort.nullsFirst`, `DVSqlDialect`, `DVRecordTable.select/countWhere/aggregate`. See the root CHANGELOG.md.
 

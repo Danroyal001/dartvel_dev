@@ -12,6 +12,8 @@
 /// See Models in NEW_SPEC.md and `docs/proposals/2026-09-model-queries.md`.
 library dartvel_core.data.model_query;
 
+import 'dart:convert';
+
 import '../database/records.dart';
 import '../database/sql_compiler.dart';
 import 'record_history.dart' show DVRecord, DVRecordTable;
@@ -353,6 +355,88 @@ class DVQuerySource<M> {
   final M Function(DVRecord record) load;
 }
 
+/// A page found by number, with the total count: `paginate`.
+final class DVPaginator<M> {
+  const DVPaginator({
+    required this.items,
+    required this.total,
+    required this.perPage,
+    required this.currentPage,
+  });
+
+  /// The records on this page.
+  final List<M> items;
+
+  /// How many records the query picks in all.
+  final int total;
+
+  final int perPage;
+
+  /// The page number, from 1.
+  final int currentPage;
+
+  /// The last page number; 1 when there are no records.
+  int get lastPage => total == 0 ? 1 : (total + perPage - 1) ~/ perPage;
+
+  /// Whether a later page has records.
+  bool get hasMorePages => currentPage < lastPage;
+
+  /// The one-based position of the first record on this page, or null.
+  int? get from => items.isEmpty ? null : (currentPage - 1) * perPage + 1;
+
+  /// The one-based position of the last record on this page, or null.
+  int? get to => items.isEmpty ? null : (currentPage - 1) * perPage + items.length;
+}
+
+/// A page found by number without counting: `simplePaginate`.
+final class DVSimplePage<M> {
+  const DVSimplePage({
+    required this.items,
+    required this.perPage,
+    required this.currentPage,
+    required this.hasMorePages,
+  });
+
+  final List<M> items;
+  final int perPage;
+  final int currentPage;
+
+  /// Whether a record follows this page, learned by reading one more than
+  /// the page holds.
+  final bool hasMorePages;
+}
+
+/// A page found by the last record seen: `cursorPaginate`. Costs the same
+/// however deep it goes, and does not skip or repeat a row when rows are
+/// added or removed behind it.
+final class DVCursorPage<M> {
+  const DVCursorPage({
+    required this.items,
+    required this.perPage,
+    required this.next,
+  });
+
+  final List<M> items;
+  final int perPage;
+
+  /// The cursor for the page after this one, or null on the last page. Opaque:
+  /// pass it back as `after`.
+  final String? next;
+
+  bool get hasMorePages => next != null;
+}
+
+/// Thrown when a cursor is malformed or belongs to a different query
+/// (DV-QUERY-014). Following it would skip or repeat rows without saying so.
+class DVCursorError implements Exception {
+  const DVCursorError(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'DVCursorError (DV-QUERY-014): $message';
+}
+
 /// A query on [M]: immutable, lazy, and answered by the database.
 ///
 /// Each builder returns a new query, so one can be kept and extended in two
@@ -479,6 +563,203 @@ final class DVQuery<M> {
         where: _where,
         withDeleted: _withDeleted,
       );
+
+  /// [_order] with the key appended when it is not there, so the order is
+  /// total: ties would otherwise page differently each time.
+  List<DVOrder<Object?>> _totalOrder(String key) => <DVOrder<Object?>>[
+    ..._order,
+    if (!_order.any((DVOrder<Object?> o) => o.column == key))
+      DVOrder<Object?>(key),
+  ];
+
+  static void _checkPaging(int page, int perPage) {
+    if (page < 1) throw ArgumentError.value(page, 'page', 'starts at 1');
+    if (perPage < 1) throw ArgumentError.value(perPage, 'perPage', 'is below 1');
+  }
+
+  /// Page [page] of [perPage] records with the total count: two statements,
+  /// one for the count and one for the page. Ordered by the query's order
+  /// and then the key, so a record is on one page only.
+  Future<DVPaginator<M>> paginate({int page = 1, int perPage = 15}) async {
+    _checkPaging(page, perPage);
+    final DVRecordTable table = _source.table();
+    final int total = await count();
+    final List<DVRecord> records = await table.select(
+      where: _where,
+      orderBy: <DVSort>[for (final DVOrder<Object?> o in _totalOrder(table.key)) o._sort],
+      limit: perPage,
+      offset: (page - 1) * perPage,
+      withDeleted: _withDeleted,
+    );
+    return DVPaginator<M>(
+      items: <M>[for (final DVRecord r in records) _source.load(r)],
+      total: total,
+      perPage: perPage,
+      currentPage: page,
+    );
+  }
+
+  /// Page [page] of [perPage] records without counting: one statement, which
+  /// reads one record past the page to learn whether another follows.
+  Future<DVSimplePage<M>> simplePaginate({int page = 1, int perPage = 15}) async {
+    _checkPaging(page, perPage);
+    final DVRecordTable table = _source.table();
+    final List<DVRecord> records = await table.select(
+      where: _where,
+      orderBy: <DVSort>[for (final DVOrder<Object?> o in _totalOrder(table.key)) o._sort],
+      limit: perPage + 1,
+      offset: (page - 1) * perPage,
+      withDeleted: _withDeleted,
+    );
+    return DVSimplePage<M>(
+      items: <M>[for (final DVRecord r in records.take(perPage)) _source.load(r)],
+      perPage: perPage,
+      currentPage: page,
+      hasMorePages: records.length > perPage,
+    );
+  }
+
+  /// [perPage] records after the cursor [after] (the first page when null),
+  /// found by a keyset filter on the order rather than an offset.
+  ///
+  /// The cursor carries the last record's values for the order and the key,
+  /// and a digest of the query it came from: one from a different query is a
+  /// [DVCursorError]. It holds values the caller has already seen, so it is
+  /// not a secret, and it is applied beneath the query's own conditions and
+  /// the tenant scope, never instead of them.
+  Future<DVCursorPage<M>> cursorPaginate({int perPage = 15, String? after}) async {
+    if (perPage < 1) throw ArgumentError.value(perPage, 'perPage', 'is below 1');
+    final DVRecordTable table = _source.table();
+    final List<DVOrder<Object?>> order = _totalOrder(table.key);
+    final String digest = _digest(order);
+    DVFilter? narrowed = _where;
+    if (after != null) {
+      final List<Object?> values = _readCursor(after, digest, order.length);
+      final DVFilter beyond = _keyset(order, values);
+      narrowed = narrowed == null
+          ? beyond
+          : DVFilter.all(<DVFilter>[narrowed, beyond]);
+    }
+    final List<DVRecord> records = await table.select(
+      where: narrowed,
+      orderBy: <DVSort>[for (final DVOrder<Object?> o in order) o._sort],
+      limit: perPage + 1,
+      withDeleted: _withDeleted,
+    );
+    final List<DVRecord> page = records.take(perPage).toList();
+    String? next;
+    if (records.length > perPage) {
+      next = _writeCursor(digest, <Object?>[
+        for (final DVOrder<Object?> o in order) _stored(page.last, o.column, table.key),
+      ]);
+    }
+    return DVCursorPage<M>(
+      items: <M>[for (final DVRecord r in page) _source.load(r)],
+      perPage: perPage,
+      next: next,
+    );
+  }
+
+  /// Cursor pages of [size]; the name the model-queries design gives
+  /// [cursorPaginate].
+  Future<DVCursorPage<M>> page({int size = 15, String? after}) =>
+      cursorPaginate(perPage: size, after: after);
+
+  static Object? _stored(DVRecord record, String column, String key) =>
+      column == key ? record.key : record.values[column];
+
+  /// "Strictly after the row with [values]" in [order]: for each key, every
+  /// earlier key equal and this one past.
+  DVFilter _keyset(List<DVOrder<Object?>> order, List<Object?> values) {
+    DVFilter same(DVOrder<Object?> o, Object? v) => v == null
+        ? DVFilter.isNull(DVSqlCompiler.name(o.column))
+        : DVFilter.equals(DVSqlCompiler.name(o.column), v);
+
+    DVFilter past(DVOrder<Object?> o, Object? v) {
+      final String column = DVSqlCompiler.name(o.column);
+      final bool nullsFirst = o.nullsFirst ?? !o.descending;
+      if (v == null) {
+        // After a null: everything with a value when nulls come first, and
+        // nothing when they come last.
+        return nullsFirst ? DVFilter.isNotNull(column) : const DVFilter.any(<DVFilter>[]);
+      }
+      final DVFilter beyond = DVFilter.compare(
+        column,
+        o.descending ? DVCompare.less : DVCompare.greater,
+        v,
+      );
+      // When nulls come last, they are after every value.
+      return nullsFirst
+          ? beyond
+          : DVFilter.any(<DVFilter>[beyond, DVFilter.isNull(column)]);
+    }
+
+    return DVFilter.any(<DVFilter>[
+      for (int i = 0; i < order.length; i++)
+        DVFilter.all(<DVFilter>[
+          for (int j = 0; j < i; j++) same(order[j], values[j]),
+          past(order[i], values[i]),
+        ]),
+    ]);
+  }
+
+  /// A short fingerprint of what the cursor's keys mean: the conditions, the
+  /// order and whether deleted rows are in.
+  String _digest(List<DVOrder<Object?>> order) {
+    final String shape = jsonEncode(<Object?>[
+      _describe(_where),
+      <Object?>[
+        for (final DVOrder<Object?> o in order) '${o.column}/${o.descending}/${o.nullsFirst}',
+      ],
+      _withDeleted,
+    ]);
+    int hash = 0xcbf29ce484222325 & 0x7fffffffffffffff;
+    for (final int unit in shape.codeUnits) {
+      hash = ((hash ^ unit) * 0x100000001b3) & 0x7fffffffffffffff;
+    }
+    return hash.toRadixString(36);
+  }
+
+  static Object? _describe(DVFilter? filter) => switch (filter) {
+    null => null,
+    DVFieldFilter(:final field, :final compare, :final value) =>
+      <Object?>['cmp', field, compare.name, '$value'],
+    DVNullFilter(:final field, :final negate) => <Object?>['null', field, negate],
+    DVAllFilter(:final filters) => <Object?>['all', for (final DVFilter f in filters) _describe(f)],
+    DVAnyFilter(:final filters) => <Object?>['any', for (final DVFilter f in filters) _describe(f)],
+    DVInFilter(:final field, :final values) => <Object?>['in', field, for (final Object? v in values) '$v'],
+    DVNotFilter(:final filter) => <Object?>['not', _describe(filter)],
+    DVTextFilter(:final field, :final match, :final value, :final caseSensitive) =>
+      <Object?>['text', field, match.name, value, caseSensitive],
+    DVColumnFilter(:final field, :final compare, :final other) =>
+      <Object?>['col', field, compare.name, other],
+  };
+
+  static String _writeCursor(String digest, List<Object?> values) =>
+      base64Url.encode(utf8.encode(jsonEncode(<String, Object?>{'d': digest, 'v': values})));
+
+  static List<Object?> _readCursor(String cursor, String digest, int length) {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(cursor))));
+    } on Object {
+      throw const DVCursorError('the cursor is not one this query issued');
+    }
+    if (decoded is! Map || decoded['v'] is! List || decoded['d'] is! String) {
+      throw const DVCursorError('the cursor is not one this query issued');
+    }
+    if (decoded['d'] != digest) {
+      throw const DVCursorError(
+        'the cursor came from a different query (other conditions or order); '
+        'following it would skip or repeat rows',
+      );
+    }
+    final List<Object?> values = (decoded['v'] as List).cast<Object?>();
+    if (values.length != length) {
+      throw const DVCursorError('the cursor does not fit this query\'s order');
+    }
+    return values;
+  }
 
   /// The sum of a numeric field, computed by the database; zero over no
   /// records. An `int` field gives an `int`, a `double` field a `double`.

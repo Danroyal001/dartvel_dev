@@ -119,6 +119,20 @@ void main() {
     expect(generated, isNot(contains('class PostWithDeleted')));
   });
 
+  test('the GraphQL list pages in the database when told how big a page is', () {
+    expect(
+      generated,
+      contains("args: const <String, String>{'perPage': 'Int', 'page': 'Int', 'after': 'String'}"),
+    );
+    expect(generated, contains('Post.query.cursorPaginate(perPage: perPage, after: after)'));
+    expect(generated, contains('Post.query.paginate('));
+    expect(generated, contains("'PostPage'"));
+    expect(generated, contains("'postsPage'"));
+    expect(generated, contains("DVGraphQLField('hasMorePages', 'Boolean!')"));
+    // The list a client sent no page size to is the whole list, as before.
+    expect(generated, contains('return (await Post.all())'));
+  });
+
   test('a model without soft delete has no withDeleted', () async {
     final String plain = await _generate(_plain);
     expect(plain, contains('static DVQuery<Tag> get query =>'));

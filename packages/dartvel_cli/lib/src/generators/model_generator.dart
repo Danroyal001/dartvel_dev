@@ -2720,13 +2720,33 @@ class ModelGenerator {
           // the request's caller when a server authenticated one, and
           // DV.Auth.currentUser otherwise; a model no policy answers refuses.
           const String caller = 'user: const DVAuth().currentUser';
+          // The list pages in the database when the caller says how big a
+          // page is: perPage (with page, or after for a cursor). Without it
+          // the whole list comes back, as it always did, and the cost limits
+          // price it at the default page size.
+          final bool paged = offlineStrategy == null;
           sb.writeln('  DVGraphQL.registerQuery(DVGraphQLField(');
           sb.writeln("    '$tableName',");
           sb.writeln("    '[$className!]!',");
+          if (paged) {
+            sb.writeln(
+              "    args: const <String, String>{'perPage': 'Int', 'page': 'Int', 'after': 'String'},",
+            );
+          }
           sb.writeln('    resolve: (args, parent) async {');
           sb.writeln(
             "      await DVGraphQL.authorizeModel('$className.viewAny', $caller);",
           );
+          if (paged) {
+            sb.writeln("      final perPage = args['perPage'];");
+            sb.writeln('      if (perPage is int) {');
+            sb.writeln("        final after = args['after'];");
+            sb.writeln('        final items = after is String');
+            sb.writeln('            ? (await $className.query.cursorPaginate(perPage: perPage, after: after)).items');
+            sb.writeln("            : (await $className.query.paginate(page: (args['page'] as int?) ?? 1, perPage: perPage)).items;");
+            sb.writeln('        return items.map(_dvGraphQL$className).toList();');
+            sb.writeln('      }');
+          }
           sb.writeln('      return (await $className.all())');
           sb.writeln(
             '          .map(_dvGraphQL$className)',
@@ -2734,6 +2754,54 @@ class ModelGenerator {
           sb.writeln('          .toList();');
           sb.writeln('    },');
           sb.writeln('  ));');
+          if (paged) {
+            // The same list with what a pager needs beside it.
+            sb.writeln('  DVGraphQL.registerType(DVGraphQLObjectType(');
+            sb.writeln("    '${className}Page',");
+            sb.writeln('    const <DVGraphQLField>[');
+            sb.writeln("      DVGraphQLField('items', '[$className!]!'),");
+            sb.writeln("      DVGraphQLField('total', 'Int'),");
+            sb.writeln("      DVGraphQLField('currentPage', 'Int'),");
+            sb.writeln("      DVGraphQLField('perPage', 'Int!'),");
+            sb.writeln("      DVGraphQLField('lastPage', 'Int'),");
+            sb.writeln("      DVGraphQLField('hasMorePages', 'Boolean!'),");
+            sb.writeln("      DVGraphQLField('next', 'String'),");
+            sb.writeln('    ],');
+            sb.writeln('  ));');
+            sb.writeln('  DVGraphQL.registerQuery(DVGraphQLField(');
+            sb.writeln("    '${tableName}Page',");
+            sb.writeln("    '${className}Page!',");
+            sb.writeln(
+              "    args: const <String, String>{'perPage': 'Int', 'page': 'Int', 'after': 'String'},",
+            );
+            sb.writeln('    resolve: (args, parent) async {');
+            sb.writeln(
+              "      await DVGraphQL.authorizeModel('$className.viewAny', $caller);",
+            );
+            sb.writeln("      final perPage = (args['perPage'] as int?) ?? 15;");
+            // A page number asks for numbered pages with the total; without
+            // one the page is a cursor page, the first when no cursor is sent.
+            sb.writeln("      if (args['page'] is! int) {");
+            sb.writeln('        final page = await $className.query.cursorPaginate(perPage: perPage, after: args[\'after\'] as String?);');
+            sb.writeln('        return <String, Object?>{');
+            sb.writeln("          'items': page.items.map(_dvGraphQL$className).toList(),");
+            sb.writeln("          'perPage': perPage,");
+            sb.writeln("          'hasMorePages': page.hasMorePages,");
+            sb.writeln("          'next': page.next,");
+            sb.writeln('        };');
+            sb.writeln('      }');
+            sb.writeln("      final page = await $className.query.paginate(page: (args['page'] as int?) ?? 1, perPage: perPage);");
+            sb.writeln('      return <String, Object?>{');
+            sb.writeln("        'items': page.items.map(_dvGraphQL$className).toList(),");
+            sb.writeln("        'total': page.total,");
+            sb.writeln("        'currentPage': page.currentPage,");
+            sb.writeln("        'perPage': page.perPage,");
+            sb.writeln("        'lastPage': page.lastPage,");
+            sb.writeln("        'hasMorePages': page.hasMorePages,");
+            sb.writeln('      };');
+            sb.writeln('    },');
+            sb.writeln('  ));');
+          }
           sb.writeln('  DVGraphQL.registerQuery(DVGraphQLField(');
           sb.writeln("    '$singular',");
           sb.writeln("    '$className',");
