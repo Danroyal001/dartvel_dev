@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import '../generators/backend_generator.dart';
+import '../generators/middleware_config.dart';
 import '../generators/page_policy.dart';
 import '../generators/policy_classes.dart';
 import '../generators/static_paths_generator.dart';
@@ -346,7 +347,7 @@ class _Builder {
           policy: file == null ? null : dvPagePolicyFromSource(file),
           middleware: file == null
               ? const <String>[]
-              : dvMiddlewareKeysFromSource(file),
+              : dvMiddlewareKeysFromSource(file, config: dvReadMiddlewareConfig(root)),
           unmapped: mapping == null,
         ),
       );
@@ -925,7 +926,11 @@ class _Builder {
           DVDocsList(true, <DVDocsListItem>[
             for (final (String id, List<DVDocsSpan> spans) in _stages(
               method: f.method,
-              middleware: dvMiddlewareKeysFromSource(file),
+              middleware: dvMiddlewareKeysFromSource(
+                file,
+                config: dvReadMiddlewareConfig(root),
+                backend: true,
+              ),
               policy: policy,
               typed: declaration?.typed ?? false,
               context:

@@ -602,7 +602,17 @@ class RouteMiddleware {
   }
 }
 
-/// Global middleware manager
+/// Global middleware manager.
+///
+/// Nothing in `packages` or `apps` ever called it: the generated backend runs
+/// the keys a route declares through `dvRunMiddlewares`, so a middleware added
+/// here was a second chain that no request passed through. Write the
+/// middleware with `@DVMiddleware.define` and name it on the route, or list it
+/// under `dartvel.middleware.global`.
+@Deprecated(
+  'Nothing runs this chain. Define the middleware with @DVMiddleware.define '
+  'and name it on the route, or under dartvel.middleware.global.',
+)
 class MiddlewareManager {
   static final _instance = MiddlewareManager._();
   MiddlewareManager._();

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../analytics/interactions.dart' show DVPageAnalytics;
 import '../auth/sessions.dart' show DVMfa;
 import '../data/record_history.dart' show DVConflict, DVHistory;
+import '../middleware/app_middleware.dart' show DVMiddlewareToken;
 import '../privacy/privacy.dart' show DVRetention;
 import '../web/seo_card.dart' show DVSeoCard;
 import 'model_access.dart' show DVIndex, DVModelAccess;
@@ -1060,10 +1061,23 @@ class DVJob {
 }
 
 /// Annotation for backend function/page middleware.
+///
+/// `@DVMiddleware.define('role')` on a private function in
+/// `lib/backend/middleware/` defines a middleware an application writes
+/// itself; see `DVMiddlewareCall`. The function takes one `DVMiddlewareCall`
+/// and is named on a route with `DVMiddlewares.use('role', args: [...])`.
 class DVMiddleware {
   final List<String> names;
 
-  const DVMiddleware(this.names);
+  /// The name an application-defined middleware is declared under, or null
+  /// on the plain list form.
+  final String? name;
+
+  const DVMiddleware(this.names) : name = null;
+
+  /// Defines the application middleware [name] (lower camel case, and not one
+  /// of the built-in keys), on a private function taking a `DVMiddlewareCall`.
+  const DVMiddleware.define(String this.name) : names = const <String>[];
 }
 
 class DVMiddlewareKey {
@@ -1103,6 +1117,28 @@ class DVMiddlewares {
   static const cacheTags = DVMiddlewareKey('cacheTags');
   static const featureFlags = DVMiddlewareKey('featureFlags');
   static const maintenance = DVMiddlewareKey('maintenance');
+
+  /// An application-defined middleware, with arguments:
+  /// `DVMiddlewares.use('role', args: ['admin'])` runs the middleware defined
+  /// with `@DVMiddleware.define('role')` and hands it `['admin']`.
+  ///
+  /// Written inside the annotation, not kept in a constant: the generator
+  /// reads the literal at build time, so the order and the arguments of every
+  /// route are fixed before anything runs. Arguments are string literals.
+  static DVMiddlewareKey use(String name, {List<String> args = const <String>[]}) =>
+      DVMiddlewareKey(DVMiddlewareToken(name, args).encoded);
+
+  /// A named list of middleware, declared once under `dartvel.middleware.groups`
+  /// in `pubspec.yaml` and expanded where it is named, in its own order.
+  /// A group with one entry is an alias.
+  static DVMiddlewareKey group(String name) => DVMiddlewareKey('@$name');
+
+  /// Takes [key] off this route although a group or the global list adds it.
+  /// Excluding a group removes every middleware in it; excluding
+  /// `DVMiddlewares.use('role')` without arguments removes `role` whatever
+  /// arguments it was given.
+  static DVMiddlewareKey without(DVMiddlewareKey key) =>
+      DVMiddlewareKey('!${key.name}');
 }
 
 /// Annotation for model/resource authorization policies.

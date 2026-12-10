@@ -3487,6 +3487,74 @@ Backend middleware:
 Middleware must be typed and generated. Unsupported middleware configuration
 fails validation during `dartvel build`.
 
+## Middleware an application writes
+
+The built-in keys are a closed set. An application's own ("only an admin",
+"stamp every response with the build") is defined once and named like a
+built-in, with arguments:
+
+```dart
+// lib/backend/middleware/role.dart
+@DVMiddleware.define('role')
+Future<void> _role(DVMiddlewareCall call) async {
+  if (call.data['role'] != call.argument(0)) {
+    call.refuse(403, 'That needs the ${call.argument(0)} role.');
+  }
+  call.afterResponse((DVMiddlewareResponse response) {
+    response.headers['x-checked-role'] = call.argument(0);
+  });
+}
+
+// a backend function
+@DVBackendFunction(
+  middleware: [DVMiddlewares.auth, DVMiddlewares.use('role', args: ['admin'])],
+)
+Future<Order> _refund(String id) async => Order.refund(id);
+```
+
+- **One definition per file** under `lib/backend/middleware/`, on a private
+  function taking one `DVMiddlewareCall`. The generated backend lowers it into
+  a library of its own, registers it once, and calls
+  `DVMiddlewareRegistry.verifyDefined` for every name a route uses before it
+  serves, as it does for a policy: a route naming a middleware nobody defined
+  fails `dartvel build`, and a stale generated file fails at start.
+- **Request stage.** The call carries the request, the route's arguments
+  (`call.arguments`, `call.argument(0)`) and a `data` map shared by every
+  middleware on the route. `call.refuse(status, message)` stops the request
+  before the function runs; throwing `DVRefusal` does the same. Any other
+  exception is a 500, as it is in a function.
+- **Response stage.** `call.afterResponse(hook)` runs `hook` after the function
+  has answered, last registered first, with a `DVMiddlewareResponse` whose
+  `status` and `headers` can change and whose body `replaceBody` can replace. A
+  response nobody changed is sent as it was, so a stream is not buffered.
+- **Arguments are string literals**, read at build time, so the order and the
+  arguments of every route are fixed before anything runs.
+- **Global, groups, aliases.** `pubspec.yaml` declares what the build expands:
+
+  ```yaml
+  dartvel:
+    middleware:
+      global: [requestLogging]           # first on every backend function
+      groups:
+        admin: [auth, "role:admin"]      # a group of one is an alias
+        secure: ["@admin", securityHeaders]
+  ```
+
+  `DVMiddlewares.group('secure')` expands in place, in the group's order, and a
+  group may name another. `DVMiddlewares.without(DVMiddlewares.requestLogging)`
+  removes a key, a group's members or a middleware (`without(use('role'))`
+  removes `role` whatever its arguments) wherever it came from. The order is
+  the global list, then the route's own list as written, with a token that
+  already appeared dropped, and it is the same on every build.
+- **Pages** take groups and exclusions of the page keys (`auth`,
+  `maintenance`). Application middleware on a page is refused at build time
+  and the message says where to put it: it is server code and a page's
+  middleware runs in the client's router.
+- **Not built:** application middleware on a page, layout-scoped, model-scoped
+  and storage-scoped middleware, and a middleware written as a class.
+  `MiddlewareManager` had no caller anywhere; it is deprecated and the
+  generated route is the one place a chain runs.
+
 ---
 
 

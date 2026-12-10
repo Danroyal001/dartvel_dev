@@ -21,6 +21,7 @@
 library;
 
 import 'annotation_args.dart';
+import 'middleware_config.dart';
 
 /// A policy reference has to be a Dart identifier, possibly dotted.
 ///
@@ -398,11 +399,26 @@ List<({int start, int end, String body, bool isPage})> dvMiddlewareDeclarations(
   return result;
 }
 
-List<String> dvMiddlewareKeysFromSource(String source) {
+/// The middleware a declaration in [source] runs, in the order it runs them.
+///
+/// Groups are expanded, exclusions applied and duplicates dropped against
+/// [config] (see `dvResolveMiddleware`). [backend] puts the project's global
+/// list first, which only a backend function has: a page's middleware runs in
+/// the router, where a global list of server concerns means nothing.
+List<String> dvMiddlewareKeysFromSource(
+  String source, {
+  DVMiddlewareConfig config = DVMiddlewareConfig.empty,
+  bool backend = false,
+}) {
   final declarations = dvMiddlewareDeclarations(source);
-  if (declarations.isEmpty) return const <String>[];
-  return RegExp(r'DVMiddlewares\.([A-Za-z_][A-Za-z0-9_]*)')
-      .allMatches(declarations.first.body)
-      .map((m) => m.group(1)!)
-      .toList(growable: false);
+  if (declarations.isEmpty) {
+    return backend && config.global.isNotEmpty
+        ? dvResolveMiddleware(const <DVMiddlewareEntry>[], config, global: true)
+        : const <String>[];
+  }
+  return dvResolveMiddleware(
+    dvParseMiddlewareList(declarations.first.body),
+    config,
+    global: backend,
+  );
 }

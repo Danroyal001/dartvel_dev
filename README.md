@@ -1851,4 +1851,10 @@ Pure Dartvel apps use the generated themed root and `pages/index.dart`. Startup
 functions use `@DVBoot()` and may call the app's generated functions and data models; `@DVAppRoot()` is optional for an existing Flutter host.
 Backend function callers pass typed arguments and receive generated data models;
 serialization belongs to generation. Page and backend middleware is the
-annotation's `middleware: [...]` field.
+annotation's `middleware: [...]` field. Your own middleware is a private function
+marked `@DVMiddleware.define('role')` under `lib/backend/middleware/`, named on a
+function with `DVMiddlewares.use('role', args: ['admin'])`; it can refuse before the
+function runs and change the response after it. `dartvel.middleware.global` and
+`dartvel.middleware.groups` in `pubspec.yaml` set what runs first and name reusable
+lists, and `DVMiddlewares.without(...)` takes one off a route (the Middleware section
+of `NEW_SPEC.md` has the rules).
