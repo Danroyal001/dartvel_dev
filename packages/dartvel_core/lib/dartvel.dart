@@ -124,6 +124,7 @@ export 'src/auth/one_time_code.dart';
 export 'src/auth/password.dart';
 export 'src/auth/saml.dart';
 export 'src/auth/second_factor.dart';
+export 'src/auth/signed_routes.dart';
 export 'src/auth/sessions.dart';
 export 'src/auth/step_up.dart';
 export 'src/auth/tokens.dart';

@@ -171,6 +171,36 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'signed-links',
+          title: 'Send a link that expires, or works once',
+          children: <Widget>[
+            DocsText('An e-mail verification link, a password reset, a preview '
+                'of an unpublished page, a one-time download: each is a route '
+                'plus an expiry plus a signature. '
+                'DV.FileStorage.signedRoute makes one for any route of your '
+                'app, so you keep no token table and write no cleanup job.'),
+            DocsCode('auth-signed-route'),
+            Bullets(<String>[
+              'Changing the path, any parameter or the expiry breaks the '
+                  'signature, and the check compares it in constant time.',
+              'once: true records the link as spent in your database, so of '
+                  'any number of simultaneous requests exactly one succeeds. '
+                  'Another process sees it too.',
+              'Page the link opens, then post to confirm: verifySignedRoute '
+                  'with consume: false looks without spending, so a mail '
+                  'scanner that fetches every link cannot use it up.',
+              'A refused link is the same answer whether it was forged, '
+                  'expired or already used; the reason is for your logs.',
+              'Keys come from DARTVEL_SIGNING_KEYS ("id:secret", at least 32 '
+                  'characters; more after commas are retired keys that still '
+                  'verify), or the server makes and keeps one in your '
+                  'database. Rotate by putting the new key first.',
+              'A link lives at most 30 days. The route must be a path on your '
+                  'app: a host, //, a backslash or a fragment is refused.',
+            ]),
+          ],
+        ),
+        DocsSection(
           id: 'restore',
           title: 'Know who is signed in when the app starts',
           children: <Widget>[

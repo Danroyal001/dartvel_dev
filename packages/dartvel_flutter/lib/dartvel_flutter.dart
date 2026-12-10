@@ -169,6 +169,12 @@ export 'package:dartvel_core/dartvel.dart'
         DVValidationFailed,
         DVValidationMessages,
         DVValidationResult,
+        // DV.FileStorage.signedRoute and the result of verifying one.
+        DVSignedRouteFailure,
+        DVSignedRouteResult,
+        DVSignedRoutes,
+        DVSigningKey,
+        DVSigningKeys,
         // DV.log: one structured log stream, the same on every target.
         DVLog,
         DVLogConfig,
@@ -11700,6 +11706,37 @@ class DVStorage {
   }
 
   Future<bool> exists(String key) => adapter.exists(key);
+
+  /// A temporary link to [route] that stops working after [expires], and
+  /// after one use when [once] is set -- an e-mail verification link, a
+  /// password reset, a preview, a one-time download.
+  ///
+  /// ```dart
+  /// final String link = DV.FileStorage.signedRoute(
+  ///   DVRoutes.verifyEmail.withQuery(<String, String>{'token': id}),
+  ///   expires: const Duration(hours: 24),
+  ///   once: true,
+  /// );
+  /// ```
+  ///
+  /// Signing needs the server's key, so this runs where one is installed (a
+  /// backend function, a job); a device without one throws a [StateError]
+  /// naming `DARTVEL_SIGNING_KEYS`. See [DVSignedRoutes] for what a link
+  /// carries and the ways one is refused.
+  String signedRoute(
+    DVRouteTarget route, {
+    required Duration expires,
+    bool once = false,
+  }) =>
+      DVSignedRoutes.current.sign(route.path, expires: expires, once: once);
+
+  /// Checks a link [signedRoute] made, spending it when it was single use and
+  /// [consume] is true.
+  Future<DVSignedRouteResult> verifySignedRoute(
+    Object link, {
+    bool consume = true,
+  }) =>
+      DVSignedRoutes.current.verify(link, consume: consume);
 
   Future<List<String>> list({String prefix = ''}) =>
       adapter.list(prefix: prefix);
