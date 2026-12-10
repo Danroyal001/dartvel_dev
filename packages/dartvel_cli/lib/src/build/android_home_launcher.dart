@@ -350,6 +350,7 @@ final List<String> _earlierActivities = <String>[
   'class MainActivity : FlutterActivity() {\n$_wallpaperAndBack}',
   _activity01351,
   _activity3478,
+  _transparentActivityBeforeForceStop,
 ];
 
 /// [activity] (MainActivity.kt) with a transparent Flutter surface, or as
@@ -410,15 +411,18 @@ String dvAndroidRecentsServiceManifest(String manifest, {required bool enabled})
 
 /// res/xml/dartvel_recents_service.xml: what the service asks the system for.
 /// Window changes and clicks (the Recents window opening, the Recents button)
-/// and key events (the Recents key, where the phone sends it). It never asks
-/// to read what is on the screen.
+/// and key events (the Recents key, where the phone sends it). It can also
+/// read a window's buttons (canRetrieveWindowContent), which Force stop needs
+/// to press them; the service reads a screen only while it is closing an app
+/// (DV.Platform.apps.forceStop), and the description Settings shows says so.
 const String dvAndroidRecentsServiceConfig = '<?xml version="1.0" encoding="utf-8"?>\n'
     '<!-- Written by dartvel build (dartvel.android.recentsService). -->\n'
     '<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"\n'
     '    android:accessibilityEventTypes="typeWindowStateChanged|typeViewClicked"\n'
     '    android:accessibilityFeedbackType="feedbackGeneric"\n'
-    '    android:accessibilityFlags="flagRequestFilterKeyEvents"\n'
+    '    android:accessibilityFlags="flagRequestFilterKeyEvents|flagReportViewIds"\n'
     '    android:canRequestFilterKeyEvents="true"\n'
+    '    android:canRetrieveWindowContent="true"\n'
     '    android:notificationTimeout="0"\n'
     '    android:description="@string/dartvel_recents_service_description"\n'
     '    android:summary="@string/dartvel_recents_service_summary"/>\n';
@@ -432,7 +436,7 @@ String dvAndroidRecentsServiceStrings(String appName) {
       '<resources>\n'
       '    <string name="dartvel_recents_service_label">$name Recents</string>\n'
       '    <string name="dartvel_recents_service_summary">Show $name\\\'s recent apps when you press Recents</string>\n'
-      '    <string name="dartvel_recents_service_description">While $name is your home app, pressing the Recents button shows $name\\\'s own recent apps instead of the phone\\\'s. It can also lock the screen when you double-tap the home screen. It only notices the Recents button and which window opens. It does not read what is on your screen or what you type.</string>\n'
+      '    <string name="dartvel_recents_service_description">While $name is your home app, pressing the Recents button shows $name\\\'s own recent apps instead of the phone\\\'s. It can also lock the screen when you double-tap the home screen. When you close an app in $name\\\'s Recents and its setting Force stop apps when closing them is on, it opens that app\\\'s App info page in Settings and presses Force stop and OK for you. For that it can read what is on the screen, but it looks at the screen only while it is doing this, and it keeps and sends nothing. Otherwise it only notices the Recents button and which window opens, and it does not read what you type.</string>\n'
       '</resources>\n';
 }
 
@@ -459,10 +463,12 @@ String dvAndroidRecentsServiceSource(String package) => 'package $package\n'
     '    override fun onServiceConnected() {\n'
     '        super.onServiceConnected()\n'
     '        MainActivity.dartvelGlobalAction = { action -> performGlobalAction(action) }\n'
+    '        MainActivity.dartvelForceStop = { target, done -> dartvelForceStop(target, done) }\n'
     '    }\n'
     '\n'
     '    override fun onUnbind(intent: android.content.Intent?): Boolean {\n'
     '        MainActivity.dartvelGlobalAction = null\n'
+    '        MainActivity.dartvelForceStop = null\n'
     '        return super.onUnbind(intent)\n'
     '    }\n'
     '\n'
@@ -515,6 +521,146 @@ String dvAndroidRecentsServiceSource(String package) => 'package $package\n'
     '        val id = resources.getIdentifier(name, "string", "com.android.systemui")\n'
     '        if (id == 0) null else resources.getString(id)\n'
     '    } catch (notThere: android.content.pm.PackageManager.NameNotFoundException) { null }\n'
+    '\n'
+    '    // Force stop (DV.Platform.apps.forceStop). While a close is under way the\n'
+    '    // service opens the app\'s App info page, presses Force stop and then the\n'
+    '    // dialog\'s button, checks on the phone that the app is stopped, and goes\n'
+    '    // back. It reads a screen only between the call and its answer.\n'
+    '    private val forceStopHandler = android.os.Handler(android.os.Looper.getMainLooper())\n'
+    '    private var forceStopping = false\n'
+    '\n'
+    '    // Force stop, FORCE STOP and Force-stop are one label once squashed.\n'
+    '    private fun squash(text: CharSequence?): String = (text?.toString() ?: "").lowercase().filter { it.isLetterOrDigit() }\n'
+    '\n'
+    '    private fun walkNodes(node: android.view.accessibility.AccessibilityNodeInfo?, depth: Int, visit: (android.view.accessibility.AccessibilityNodeInfo) -> Unit) {\n'
+    '        if (node == null || depth > 25) return\n'
+    '        visit(node)\n'
+    '        for (index in 0 until node.childCount) walkNodes(node.getChild(index), depth + 1, visit)\n'
+    '    }\n'
+    '\n'
+    '    private fun clickableOrSelf(node: android.view.accessibility.AccessibilityNodeInfo): android.view.accessibility.AccessibilityNodeInfo {\n'
+    '        var up: android.view.accessibility.AccessibilityNodeInfo? = node\n'
+    '        var levels = 0\n'
+    '        while (up != null && levels < 4) {\n'
+    '            if (up.isClickable) return up\n'
+    '            up = up.parent\n'
+    '            levels++\n'
+    '        }\n'
+    '        return node\n'
+    '    }\n'
+    '\n'
+    '    // The Force stop button of an App info page: by resource id first, then by\n'
+    '    // its label (the labels of the phones tested; a phone with another word\n'
+    '    // is answered as buttonNotFound, never guessed).\n'
+    '    private fun findForceStop(root: android.view.accessibility.AccessibilityNodeInfo): android.view.accessibility.AccessibilityNodeInfo? {\n'
+    '        val ids = listOf("force_stop", "forcestop")\n'
+    '        val labels = listOf("forcestop")\n'
+    '        var byId: android.view.accessibility.AccessibilityNodeInfo? = null\n'
+    '        var byLabel: android.view.accessibility.AccessibilityNodeInfo? = null\n'
+    '        walkNodes(root, 0) { node ->\n'
+    '            val id = (node.viewIdResourceName ?: "").lowercase()\n'
+    '            if (byId == null && ids.any { id.contains(it) }) byId = clickableOrSelf(node)\n'
+    '            if (byLabel == null && (labels.contains(squash(node.text)) || labels.contains(squash(node.contentDescription)))) byLabel = clickableOrSelf(node)\n'
+    '        }\n'
+    '        return byId ?: byLabel\n'
+    '    }\n'
+    '\n'
+    '    // The dialog\'s confirming button: an AlertDialog\'s positive button is\n'
+    '    // android:id/button1 on AOSP and the skins built on it; else a button\n'
+    '    // worded as a confirmation.\n'
+    '    private fun findConfirm(root: android.view.accessibility.AccessibilityNodeInfo): android.view.accessibility.AccessibilityNodeInfo? {\n'
+    '        val positive = root.findAccessibilityNodeInfosByViewId("android:id/button1")?.firstOrNull { it.isEnabled }\n'
+    '        if (positive != null) return positive\n'
+    '        val labels = listOf("ok", "forcestop", "yes", "stop")\n'
+    '        var found: android.view.accessibility.AccessibilityNodeInfo? = null\n'
+    '        walkNodes(root, 0) { node ->\n'
+    '            if (found == null && node.isClickable && node.isEnabled && (node.className?.toString() ?: "").contains("Button") && labels.contains(squash(node.text))) found = node\n'
+    '        }\n'
+    '        return found\n'
+    '    }\n'
+    '\n'
+    '    fun dartvelForceStop(target: String, done: (String) -> Unit) {\n'
+    '        if (forceStopping) { done("busy"); return }\n'
+    '        forceStopping = true\n'
+    '        val began = android.os.SystemClock.elapsedRealtime()\n'
+    '        // 0 looking for Force stop, 1 pressed and looking for the dialog\'s button, 2 confirmed and waiting for the phone to say stopped.\n'
+    '        var phase = 0\n'
+    '        var phaseAt = began\n'
+    '        var sawWindow = false\n'
+    '        var sawSettings = false\n'
+    '        var buttonSeenAt = 0L\n'
+    '        fun stoppedNow(): Boolean = try {\n'
+    '            packageManager.getApplicationInfo(target, 0).flags and 0x200000 != 0\n'
+    '        } catch (gone: Exception) { false }\n'
+    '        fun finish(result: String) {\n'
+    '            forceStopping = false\n'
+    '            performGlobalAction(GLOBAL_ACTION_BACK)\n'
+    '            // If Back did not land on this app (a dialog was still up), Home does.\n'
+    '            forceStopHandler.postDelayed({\n'
+    '                val shown = try { rootInActiveWindow?.packageName?.toString() } catch (unreadable: Exception) { null }\n'
+    '                if (shown != null && shown != packageName) performGlobalAction(GLOBAL_ACTION_HOME)\n'
+    '            }, 700)\n'
+    '            done(result)\n'
+    '        }\n'
+    '        try {\n'
+    '            startActivity(\n'
+    '                android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", target, null))\n'
+    '                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)\n'
+    '            )\n'
+    '        } catch (refused: Exception) {\n'
+    '            forceStopping = false\n'
+    '            done("openFailed")\n'
+    '            return\n'
+    '        }\n'
+    '        fun step() {\n'
+    '            val now = android.os.SystemClock.elapsedRealtime()\n'
+    '            val root = try { rootInActiveWindow } catch (unreadable: Exception) { null }\n'
+    '            val from = root?.packageName?.toString()\n'
+    '            if (root != null) sawWindow = true\n'
+    '            if (from != null && from != packageName && from != "com.android.systemui") sawSettings = true\n'
+    '            if (phase == 0 && root != null && from != packageName) {\n'
+    '                val button = findForceStop(root)\n'
+    '                if (button != null) {\n'
+    '                    if (buttonSeenAt == 0L) buttonSeenAt = now\n'
+    '                    if (button.isEnabled) {\n'
+    '                        button.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)\n'
+    '                        phase = 1\n'
+    '                        phaseAt = now\n'
+    '                    } else if (now - buttonSeenAt > 1500) {\n'
+    '                        // The page asks the system whether the app is running before it enables\n'
+    '                        // the button; still off after that means it is not running.\n'
+    '                        finish("wasNotRunning")\n'
+    '                        return\n'
+    '                    }\n'
+    '                }\n'
+    '            } else if (phase == 1 && root != null) {\n'
+    '                val confirm = findConfirm(root)\n'
+    '                if (confirm != null) {\n'
+    '                    confirm.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)\n'
+    '                    phase = 2\n'
+    '                    phaseAt = now\n'
+    '                } else if (now - phaseAt > 2500 && stoppedNow()) {\n'
+    '                    finish("stopped")\n'
+    '                    return\n'
+    '                }\n'
+    '            } else if (phase == 2) {\n'
+    '                if (stoppedNow()) {\n'
+    '                    finish("stopped")\n'
+    '                    return\n'
+    '                }\n'
+    '                if (now - phaseAt > 3500) {\n'
+    '                    finish("notConfirmed")\n'
+    '                    return\n'
+    '                }\n'
+    '            }\n'
+    '            if (now - began > 14000) {\n'
+    '                finish(if (phase >= 1) "notConfirmed" else if (!sawWindow) "noWindowAccess" else if (!sawSettings) "settingsNotShown" else "buttonNotFound")\n'
+    '                return\n'
+    '            }\n'
+    '            forceStopHandler.postDelayed({ step() }, 250)\n'
+    '        }\n'
+    '        forceStopHandler.postDelayed({ step() }, 400)\n'
+    '    }\n'
     '\n'
     '    override fun onInterrupt() {}\n'
     '}\n';
@@ -639,8 +785,26 @@ const String _newQuestions = '                when {\n'
     '                        reply.reply(if (declared) "true" else "false")\n'
     '                    }\n';
 
-/// What `dartvel.android.launcher: true` writes as the MainActivity now.
-final String _transparentActivity = _activity3478
+// Force stop. The service presses Force stop on the app's App info page and
+// answers over the same channel as the other questions, once it is done (the
+// answer can take several seconds). The badge service tells which apps show a
+// foreground-service notification, for the close diagnostics.
+const String _forceStopCompanion = '        @JvmStatic var dartvelGlobalAction: ((Int) -> Boolean)? = null\n'
+    '        // The service\'s Force stop (DV.Platform.apps.forceStop) while it is on; null while it is off.\n'
+    '        @JvmStatic var dartvelForceStop: ((String, (String) -> Unit) -> Unit)? = null\n'
+    '        // Apps showing a foreground-service notification, as a JSON list, from the badge\n'
+    '        // service; null while it is off, when the phone cannot say.\n'
+    '        @JvmStatic var dartvelForegroundPackages: String? = null\n';
+
+const String _forceStopQuestions = '                    question != null && question.startsWith("forceStop:") -> {\n'
+    '                        val forceStopper = dartvelForceStop\n'
+    '                        if (forceStopper == null) reply.reply("serviceOff") else forceStopper(question.removePrefix("forceStop:")) { answer -> reply.reply(answer) }\n'
+    '                    }\n'
+    '                    question == "foreground.current" -> reply.reply(dartvelForegroundPackages ?: "off")\n';
+
+/// What `dartvel.android.launcher: true` wrote as the MainActivity before Force
+/// stop: recognised as Dartvel's own, so a build updates it.
+final String _transparentActivityBeforeForceStop = _activity3478
     .replaceFirst('        @JvmStatic var dartvelHomeFromServiceUntil = 0L\n', _companionAdditions)
     .replaceFirst('    override fun onCreate(savedInstanceState: android.os.Bundle?) {\n', '$_packageReceiver    override fun onCreate(savedInstanceState: android.os.Bundle?) {\n')
     .replaceFirst('            registerReceiver(dartvelSystemKeys, filter)\n        }\n', '            registerReceiver(dartvelSystemKeys, filter)\n        }\n$_packageRegistration')
@@ -648,6 +812,19 @@ final String _transparentActivity = _activity3478
     .replaceFirst('                when (question) {\n', _newQuestions)
     .replaceFirst('                    "recentsService.isOn" ->', '                    question == "recentsService.isOn" ->')
     .replaceFirst('                    "recentsService.settings" ->', '                    question == "recentsService.settings" ->');
+
+/// What `dartvel.android.launcher: true` writes as the MainActivity now: the
+/// one before Force stop, with its two questions (forceStop and foreground.current)
+/// and the two things they ask of the service and the badge service.
+final String _transparentActivity = _transparentActivityBeforeForceStop
+    .replaceFirst('        @JvmStatic var dartvelGlobalAction: ((Int) -> Boolean)? = null\n', _forceStopCompanion)
+    .replaceFirst('                    question == "notifications.expand" -> ', '$_forceStopQuestions                    question == "notifications.expand" -> ');
+
+/// [_transparentActivityBeforeForceStop], for the test that it is updated.
+final String dvAndroidHomeLauncherActivityBeforeForceStopForTest = _transparentActivityBeforeForceStop;
+
+/// What the build writes as the MainActivity now, for tests.
+final String dvAndroidHomeLauncherActivityForTest = _transparentActivity;
 
 // Notification badges. A launcher shows a dot (or a count) on an app with
 // unread notifications. Android keeps the shade's notifications for itself
@@ -709,9 +886,12 @@ String dvAndroidBadgeServiceSource(String package) => 'package $package\n'
     'class DartvelBadgeService : android.service.notification.NotificationListenerService() {\n'
     '    private fun publish() {\n'
     '        val counts = HashMap<String, Int>()\n'
+    '        val foreground = HashSet<String>()\n'
     '        val active = try { activeNotifications } catch (notReady: Exception) { null } ?: emptyArray()\n'
     '        val ranking = android.service.notification.NotificationListenerService.Ranking()\n'
     '        for (shown in active) {\n'
+    '            // A foreground service shows a notification flagged so; the diagnostics read which apps have one.\n'
+    '            if (shown.notification.flags and android.app.Notification.FLAG_FOREGROUND_SERVICE != 0) foreground.add(shown.packageName)\n'
     '            // Music, downloads and calls in progress are not unread.\n'
     '            if (shown.isOngoing) continue\n'
     '            val notification = shown.notification\n'
@@ -724,6 +904,9 @@ String dvAndroidBadgeServiceSource(String package) => 'package $package\n'
     '        val json = org.json.JSONObject()\n'
     '        for ((name, count) in counts) json.put(name, count)\n'
     '        MainActivity.dartvelNotificationCounts = json.toString()\n'
+    '        val foregroundList = org.json.JSONArray()\n'
+    '        for (name in foreground) foregroundList.put(name)\n'
+    '        MainActivity.dartvelForegroundPackages = foregroundList.toString()\n'
     '        MainActivity.dartvelCurrent?.dartvelSystemKey("badges", detail = MainActivity.dartvelNotificationCounts)\n'
     '    }\n'
     '\n'
@@ -731,6 +914,7 @@ String dvAndroidBadgeServiceSource(String package) => 'package $package\n'
     '\n'
     '    override fun onListenerDisconnected() {\n'
     '        MainActivity.dartvelNotificationCounts = "{}"\n'
+    '        MainActivity.dartvelForegroundPackages = null\n'
     '        MainActivity.dartvelCurrent?.dartvelSystemKey("badges", detail = "{}")\n'
     '    }\n'
     '\n'
