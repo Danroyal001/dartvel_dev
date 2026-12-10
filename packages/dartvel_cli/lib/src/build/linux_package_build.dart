@@ -12,6 +12,7 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import '../config/dartvel_section.dart';
+import 'server_binary.dart' show dvHostServerLibrary, dvLocateServerLibrary;
 import '../packaging/deb_package.dart' show dvDebName;
 import '../packaging/formats.dart';
 import '../packaging/linux_package.dart';
@@ -77,6 +78,7 @@ DVLinuxPackageResult dvBuildLinuxPackage({
   required String format,
   required DVLinuxArch arch,
   String? buildName,
+  String? serverLibrary,
 }) {
   final DVPackageFormat? writer = dvPackageFormat(format);
   if (writer == null) {
@@ -112,11 +114,27 @@ DVLinuxPackageResult dvBuildLinuxPackage({
           'There is no build/server: the web-server build did not write the executable (see the warning above it).',
         );
       }
+      // The server carries dartvel_shelf's native library inside itself and
+      // writes it out at start, so no ELF header of build/server names what it
+      // needs: the library's own needs (glibc 2.34, libgcc_s) are the package's.
+      // Read from the library the build used, never assumed.
+      String? library = serverLibrary;
+      if (library == null) {
+        final host = dvHostServerLibrary();
+        final found = dvLocateServerLibrary(root, subdir: host.subdir, name: host.name);
+        if (found.file == null) {
+          return DVLinuxPackageResult.failed(
+            "Cannot tell what the server's native library needs, so its dependencies would be a guess: ${found.problem}",
+          );
+        }
+        library = found.file!.path;
+      }
       spec = dvPlanBinaryPackage(
         config: config,
         binaryPath: binary,
         kind: DVPackageKind.server,
         arch: arch,
+        needsFrom: <String>[binary, library],
         sourceDateEpoch: epoch,
       );
     }

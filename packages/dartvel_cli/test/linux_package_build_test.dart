@@ -76,16 +76,47 @@ void main() {
     });
     tearDown(() => project.deleteSync(recursive: true));
 
-    test('web-server becomes build/packages/<name>_<version>_<arch>.deb', () {
+    test('without the server library it is a problem, not a guess at the dependencies', () {
       final DVLinuxPackageResult result = dvBuildLinuxPackage(
         root: project.path,
         platform: 'web-server',
         format: 'deb',
         arch: DVLinuxArch.host,
       );
+      expect(result.path, isNull);
+      expect(result.problem, contains('native library'));
+    });
+
+    test('web-server becomes build/packages/<name>_<version>_<arch>.deb', () {
+      final DVLinuxPackageResult result = dvBuildLinuxPackage(
+        root: project.path,
+        platform: 'web-server',
+        format: 'deb',
+        arch: DVLinuxArch.host,
+        serverLibrary: '../dartvel_shelf/lib/native/linux-${DVLinuxArch.host.cli}/libdartvel_shelf.so',
+      );
       expect(result.problem, isNull, reason: result.problem);
       expect(result.path, '${project.path}/build/packages/shop-server_2.4.1-1_${DVLinuxArch.host.deb}.deb');
       expect(File(result.path!).existsSync(), isTrue);
+    });
+
+    test('the server\'s embedded native library counts: its glibc and libgcc_s are the package\'s too', () {
+      final String library = '../dartvel_shelf/lib/native/linux-${DVLinuxArch.host.cli}/libdartvel_shelf.so';
+      if (!File(library).existsSync()) {
+        markTestSkipped('run from packages/dartvel_cli with the repository checked out');
+        return;
+      }
+      final DVLinuxPackageResult result = dvBuildLinuxPackage(
+        root: project.path,
+        platform: 'web-server',
+        format: 'deb',
+        arch: DVLinuxArch.host,
+        serverLibrary: library,
+      );
+      expect(result.problem, isNull, reason: result.problem);
+      final String control = Process.runSync('dpkg-deb', <String>['--field', result.path!, 'Depends']).stdout as String;
+      expect(control, contains('libc6 (>= 2.34)'));
+      expect(control, contains('libgcc-s1'));
     });
 
     test('a missing maintainer is a problem, not a stack trace', () {
@@ -95,6 +126,7 @@ void main() {
         platform: 'web-server',
         format: 'deb',
         arch: DVLinuxArch.host,
+        serverLibrary: '../dartvel_shelf/lib/native/linux-${DVLinuxArch.host.cli}/libdartvel_shelf.so',
       );
       expect(result.path, isNull);
       expect(result.problem, contains('dartvel.package.maintainer'));
