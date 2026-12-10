@@ -1,5 +1,7 @@
 ## Unreleased
 
+- **`DV.Platform.apps.forceStop(package)`: stop any app the way the person does in Settings.** `closeApp` cannot stop an app that holds a foreground service, and from Android 14 cannot stop another app at all, and an Android that restarts a killed app undoes it. `forceStop` opens the app's App info page, presses Force stop and the dialog's button, checks the phone has the app in its stopped state (`ApplicationInfo.FLAG_STOPPED`), and goes back. It needs the opt-in Recents accessibility service (`dartvel.android.recentsService: true`), which now declares `canRetrieveWindowContent` and `flagReportViewIds` (so the service can read Settings' buttons) and whose description in Accessibility settings says so plainly; it reads a screen only while a force stop runs. Buttons are found by resource id, then by the English label; the dialog's button is `android:id/button1`. A disabled button after a short wait means the phone says the app is not running. `DVForceStopResult` says what happened. Also `closeAppReport` (the close request with the phone's make, build id, SDK level, permission and stopped state), `appState`, and `foregroundServiceApps` (from the badge service). Not tested on a device.
+
 ## 3.50.4 — 2026-12-10
 
 - **Browser extension popups.** Links in a browser extension no longer crash on `chrome-extension://` addresses, and the route and prefetch checks no longer throw in an extension popup (#391, #392).
