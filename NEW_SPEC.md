@@ -4454,6 +4454,15 @@ place the application reads from.
 
 Automatic migrations.
 
+A model's table is typed: `int` and `bool` are `BIGINT`, `double` is `DOUBLE
+PRECISION`, a key is the primary key (unique per tenant on a tenant-scoped
+table), and the indexes a model declares, its unique fields and its foreign
+keys are created by `dartvel db migrate` and by a web-server binary's first
+run. A number is a number to the database, so it orders and compares as one.
+Migrations are declarative and roll forward: the schema is derived from the
+models, a change is classified (see Schema Evolution), and a mistake is fixed
+by the next release rather than by inverting the last.
+
 Adding a data model field with a declared default preserves records saved
 before that field existed. The generator keeps defaults from primary
 constructor parameters, classic optional `this.field` parameters, and field
