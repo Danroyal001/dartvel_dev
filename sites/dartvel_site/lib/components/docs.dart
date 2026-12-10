@@ -43,6 +43,12 @@ const List<DocsPageInfo> kDocsPages = <DocsPageInfo>[
     'Getting started',
   ),
   DocsPageInfo(
+    DVRoutes.docsupgrading,
+    'Upgrading',
+    'Move a project to a new release and read the version number',
+    'Getting started',
+  ),
+  DocsPageInfo(
     DVRoutes.docsui,
     'UI and styling',
     'DVBox, DVText, modifiers and layouts',
@@ -271,6 +277,12 @@ const List<DocsPageInfo> kDocsPages = <DocsPageInfo>[
     'Operations',
   ),
   DocsPageInfo(
+    DVRoutes.docsanalytics,
+    'Analytics and consent',
+    'Count visits and clicks on your own server, with consent',
+    'Operations',
+  ),
+  DocsPageInfo(
     DVRoutes.docsopentelemetry,
     'OpenTelemetry',
     'Traces, metrics and logs to any OTLP collector',
@@ -279,7 +291,7 @@ const List<DocsPageInfo> kDocsPages = <DocsPageInfo>[
 
   DocsPageInfo(
     DVRoutes.docsreleases,
-    'Releases',
+    'Rollouts and flags',
     'Flags, branch previews, rollouts and old clients',
     'Operations',
   ),
@@ -302,9 +314,39 @@ const List<DocsPageInfo> kDocsPages = <DocsPageInfo>[
     'Shipping',
   ),
   DocsPageInfo(
+    DVRoutes.docsssrfirst,
+    'SSR-first rendering',
+    'Every page is a real document from the first frame',
+    'Shipping',
+  ),
+  DocsPageInfo(
+    DVRoutes.docscloudbuilds,
+    'Build on Dartvel Cloud',
+    'Build for a target whose toolchain is not on your machine',
+    'Shipping',
+  ),
+  DocsPageInfo(
+    DVRoutes.docsupdates,
+    'Over-the-air updates',
+    'Ship a Dart fix to installed apps without a store release',
+    'Shipping',
+  ),
+  DocsPageInfo(
+    DVRoutes.docsstudio,
+    'Studio',
+    'Open Studio, grant access, and see what each screen does',
+    'Studio',
+  ),
+  DocsPageInfo(
     DVRoutes.docstesting,
     'Testing',
     'DV.Test fakes, model factories and test modes',
+    'Reference',
+  ),
+  DocsPageInfo(
+    DVRoutes.docschangelog,
+    'Changelog',
+    'What changed in each release, newest first',
     'Reference',
   ),
   DocsPageInfo(
