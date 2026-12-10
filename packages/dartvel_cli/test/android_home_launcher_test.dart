@@ -339,6 +339,13 @@ class MainActivity : FlutterActivity() {
       expect(dvAndroidHomeLauncherManifest(dvAndroidHomeLauncherManifest(_manifest, enabled: true), enabled: false), _manifest, reason: 'turning it off removes the permission too');
     });
 
+    test('closing another app needs the normal KILL_BACKGROUND_PROCESSES permission, and turning the launcher off removes it', () {
+      final String on = dvAndroidHomeLauncherManifest(_manifest, enabled: true);
+      expect(on, contains('<uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES"/>'));
+      expect(RegExp('KILL_BACKGROUND_PROCESSES').allMatches(dvAndroidHomeLauncherManifest(on, enabled: true)).length, 1, reason: 'a second build does not declare it twice');
+      expect(dvAndroidHomeLauncherManifest(on, enabled: false), _manifest);
+    });
+
     test('the screen is locked through the opt-in accessibility service, when it is on', () {
       expect(out, contains('"screen.lock"'));
       expect(out, contains('var dartvelGlobalAction'));

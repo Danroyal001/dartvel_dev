@@ -25,6 +25,7 @@ export 'android_capabilities.dart'
         dvAndroidNotificationChannelId,
         dvAndroidNotificationChannelName,
         dvAndroidNotificationNeedsChannel,
+        dvAndroidCanCloseOtherApps,
         dvAndroidNotificationId,
         dvAndroidStateDirectory,
         dvAndroidFilesRoot;

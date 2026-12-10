@@ -88,6 +88,8 @@ String dvAndroidHomeLauncherManifest(String manifest, {required bool enabled}) {
       '    </queries>\n'
       '    <!-- Pulling the notification shade down on a swipe (DV.Platform.apps.expandNotifications). -->\n'
       '    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR"/>\n'
+      '    <!-- Closing an app from Recents (DV.Platform.apps.closeApp): a normal permission, granted at install. -->\n'
+      '    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES"/>\n'
       // A TV has no touchscreen; required features would keep it off one.
       '    <uses-feature android:name="android.software.leanback" android:required="false"/>\n'
       '    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n'

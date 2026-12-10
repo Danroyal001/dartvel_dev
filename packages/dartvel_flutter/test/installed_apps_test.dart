@@ -64,6 +64,42 @@ void main() {
     expect(calls, ['apps.open com.termux', 'apps.openSettings com.termux', 'apps.uninstall com.termux']);
   });
 
+  group('closing an app', () {
+    // The system's Recents closes an app as well as dropping its card. A
+    // home app gets ActivityManager.killBackgroundProcesses for that, which
+    // Android 14 and later restrict to the caller's own processes.
+    tearDown(() => DVNativeBridge.unregister('apps.closeApp'));
+
+    test('asks the binding to close the package and says whether the system took the request', () async {
+      Object? sent;
+      DVNativeBridge.register('apps.closeApp', (Object? arguments) {
+        sent = arguments;
+        return true;
+      });
+      expect(await const DVApps().closeApp('com.termux'), isTrue);
+      expect(sent, {'package': 'com.termux'});
+      DVNativeBridge.register('apps.closeApp', (Object? _) => false);
+      expect(await const DVApps().closeApp('com.termux'), isFalse, reason: 'false is "this phone would not", not an error');
+    });
+
+    test('is unsupported where no binding is registered, so a non-Android build can tell', () async {
+      await expectLater(const DVApps().closeApp('com.termux'), throwsA(isA<UnsupportedError>()));
+      expect(const DVApps().canClose, isFalse);
+      DVNativeBridge.register('apps.closeApp', (Object? _) => true);
+      expect(const DVApps().canClose, isTrue);
+    });
+
+    test('a binding that throws reaches the caller, so a launcher can keep the card', () async {
+      DVNativeBridge.register('apps.closeApp', (Object? _) => throw StateError('SecurityException'));
+      await expectLater(const DVApps().closeApp('com.termux'), throwsA(isA<StateError>()));
+    });
+
+    test('an empty package is refused before it reaches the phone', () async {
+      DVNativeBridge.register('apps.closeApp', (Object? _) => fail('an empty package was sent'));
+      expect(await const DVApps().closeApp(''), isFalse);
+    });
+  });
+
   test('an app that cannot be opened is an error, not a silent no-op', () async {
     DVNativeBridge.register('apps.open', (Object? _) => false);
     await expectLater(const DVApps().open('com.gone'), throwsA(isA<StateError>()));

@@ -122,6 +122,11 @@ classes:
   # application by `dartvel build android`, beside the Context provider.
   - android.hardware.biometrics.BiometricManager
 
+  # Stopping another app's background processes for a home app's Recents:
+  # killBackgroundProcesses, with KILL_BACKGROUND_PROCESSES in the manifest.
+  # Android 14 and later restrict it to the caller's own processes.
+  - android.app.ActivityManager
+
   # Local notifications. A channel is required from API 26 and a notification
   # posted without one is dropped by the system with only a log line, so the
   # channel classes are as load-bearing as the manager.

@@ -6,5 +6,6 @@ export 'LongSparseArray.dart';
 export 'Pair.dart';
 export 'Printer.dart';
 export 'Property.dart';
+export 'Size.dart';
 export 'SparseArray.dart';
 export 'TypedValue.dart';

@@ -7280,6 +7280,31 @@ class DVApps {
   /// confirmation; nothing is removed without it.
   Future<void> uninstall(String packageName) => _ask('apps.uninstall', packageName, 'uninstall');
 
+  /// Whether this platform has a way to ask the phone to stop another app.
+  /// True on Android, whatever its version; [closeApp] says whether this
+  /// phone's Android would do it.
+  bool get canClose => DVNativeBridge.isRegistered('apps.closeApp');
+
+  /// Asks the system to stop [packageName], as the system's Recents does when
+  /// an app is swiped away (`ActivityManager.killBackgroundProcesses`, with
+  /// `android.permission.KILL_BACKGROUND_PROCESSES`, a normal permission that
+  /// `dartvel.android.launcher: true` declares). True when the request was
+  /// made; false when this phone would not: Android 14 and later let an app
+  /// stop only its own processes, so there it is false for every other app,
+  /// and an empty name or this app's own package is false too. The system
+  /// does not say whether the process was running or has stopped. It stops
+  /// background processes only: an app in the foreground, or kept alive by a
+  /// foreground service, is not one, and the system may start a stopped app's
+  /// services again as after a memory kill. An error the system raises
+  /// reaches the caller, so a launcher can keep the app's card.
+  Future<bool> closeApp(String packageName) async {
+    if (!canClose) {
+      throw UnsupportedError('Closing other apps is available on Android only.');
+    }
+    if (packageName.isEmpty) return false;
+    return await DVNativeBridge.require<bool>('apps.closeApp', <String, Object?>{'package': packageName});
+  }
+
   Future<void> _ask(String binding, String packageName, String verb) async {
     if (!DVNativeBridge.isRegistered(binding)) {
       throw UnsupportedError('Opening installed apps is available on Android only.');

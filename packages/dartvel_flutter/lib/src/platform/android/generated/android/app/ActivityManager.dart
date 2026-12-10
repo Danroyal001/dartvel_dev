@@ -36,23 +36,4106 @@ import 'dart:core' show Object, String;
 import 'package:jni/_internal.dart' as jni$_;
 import 'package:jni/jni.dart' as jni$_;
 
-/// from: `android.app.ActivityManager$TaskDescription`
-///
-/// WARNING: ActivityManager$$TaskDescription is a stub. To generate bindings for this class, include
-/// android.app.ActivityManager$TaskDescription in your config's classes list.
-///
-extension type ActivityManager$$TaskDescription._(jni$_.JObject _$this)
+import '../../java/io/FileDescriptor.dart' as filedescriptor$_;
+
+import '../../java/lang/CharSequence.dart' as charsequence$_;
+
+import '../content/ComponentName.dart' as componentname$_;
+
+import '../content/Context.dart' as context$_;
+
+import '../content/Intent.dart' as intent$_;
+
+import '../content/pm/ConfigurationInfo.dart' as configurationinfo$_;
+
+import '../graphics/Bitmap.dart' as bitmap$_;
+
+import '../os/Bundle.dart' as bundle$_;
+
+import '../os/Debug.dart' as debug$_;
+
+import '../os/Parcel.dart' as parcel$_;
+
+import '../os/Parcelable.dart' as parcelable$_;
+
+import '../util/Size.dart' as size$_;
+
+import 'Activity.dart' as activity$_;
+
+import 'ApplicationExitInfo.dart' as applicationexitinfo$_;
+
+import 'PendingIntent.dart' as pendingintent$_;
+
+import 'TaskInfo.dart' as taskinfo$_;
+
+/// from: `android.app.ActivityManager$AppTask`
+extension type ActivityManager$AppTask._(jni$_.JObject _$this)
     implements jni$_.JObject {
-  static const jni$_.JType<ActivityManager$$TaskDescription> type =
-      $ActivityManager$$TaskDescription$Type$();
+  static final _class = jni$_.JClass.forName(
+    r'android/app/ActivityManager$AppTask',
+  );
+
+  /// The type which includes information such as the signature of this class.
+  static const jni$_.JType<ActivityManager$AppTask> type =
+      $ActivityManager$AppTask$Type$();
 }
 
-final class $ActivityManager$$TaskDescription$Type$
-    extends jni$_.JType<ActivityManager$$TaskDescription> {
+extension ActivityManager$AppTask$$Methods on ActivityManager$AppTask {
+  static final _id_finishAndRemoveTask = ActivityManager$AppTask._class
+      .instanceMethodId(r'finishAndRemoveTask', r'()V');
+
+  static final _finishAndRemoveTask =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public void finishAndRemoveTask()`
+  void finishAndRemoveTask() {
+    final _$$selfRef = reference;
+    _finishAndRemoveTask(
+      _$$selfRef.pointer,
+      _id_finishAndRemoveTask.pointer,
+    ).check();
+  }
+
+  static final _id_get$taskInfo = ActivityManager$AppTask._class
+      .instanceMethodId(
+        r'getTaskInfo',
+        r'()Landroid/app/ActivityManager$RecentTaskInfo;',
+      );
+
+  static final _get$taskInfo =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public android.app.ActivityManager$RecentTaskInfo getTaskInfo()`
+  /// The returned object must be released after use, by calling the [release] method.
+  ActivityManager$RecentTaskInfo? get taskInfo {
+    final _$$selfRef = reference;
+    return _get$taskInfo(
+      _$$selfRef.pointer,
+      _id_get$taskInfo.pointer,
+    ).object<ActivityManager$RecentTaskInfo?>();
+  }
+
+  static final _id_moveToFront = ActivityManager$AppTask._class
+      .instanceMethodId(r'moveToFront', r'()V');
+
+  static final _moveToFront =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public void moveToFront()`
+  void moveToFront() {
+    final _$$selfRef = reference;
+    _moveToFront(_$$selfRef.pointer, _id_moveToFront.pointer).check();
+  }
+
+  static final _id_startActivity = ActivityManager$AppTask._class
+      .instanceMethodId(
+        r'startActivity',
+        r'(Landroid/content/Context;Landroid/content/Intent;Landroid/os/Bundle;)V',
+      );
+
+  static final _startActivity =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Pointer<jni$_.Void>,
+                  )
+                >,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void startActivity(android.content.Context context, android.content.Intent intent, android.os.Bundle bundle)`
+  void startActivity(
+    context$_.Context? context,
+    intent$_.Intent? intent,
+    bundle$_.Bundle? bundle,
+  ) {
+    final _$$selfRef = reference;
+    final _$context = context?.reference ?? jni$_.jNullReference;
+    final _$intent = intent?.reference ?? jni$_.jNullReference;
+    final _$bundle = bundle?.reference ?? jni$_.jNullReference;
+    _startActivity(
+      _$$selfRef.pointer,
+      _id_startActivity.pointer,
+      _$context.pointer,
+      _$intent.pointer,
+      _$bundle.pointer,
+    ).check();
+  }
+
+  static final _id_set$excludeFromRecents = ActivityManager$AppTask._class
+      .instanceMethodId(r'setExcludeFromRecents', r'(Z)V');
+
+  static final _set$excludeFromRecents =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void setExcludeFromRecents(boolean z)`
+  set excludeFromRecents(core$_.bool z) {
+    final _$$selfRef = reference;
+    _set$excludeFromRecents(
+      _$$selfRef.pointer,
+      _id_set$excludeFromRecents.pointer,
+      z ? 1 : 0,
+    ).check();
+  }
+}
+
+final class $ActivityManager$AppTask$Type$
+    extends jni$_.JType<ActivityManager$AppTask> {
   @jni$_.internal
-  const $ActivityManager$$TaskDescription$Type$();
+  const $ActivityManager$AppTask$Type$();
+
+  @jni$_.internal
+  @core$_.override
+  String get signature => r'Landroid/app/ActivityManager$AppTask;';
+}
+
+/// from: `android.app.ActivityManager$MemoryInfo`
+extension type ActivityManager$MemoryInfo._(jni$_.JObject _$this)
+    implements jni$_.JObject, parcelable$_.Parcelable {
+  static final _class = jni$_.JClass.forName(
+    r'android/app/ActivityManager$MemoryInfo',
+  );
+
+  /// The type which includes information such as the signature of this class.
+  static const jni$_.JType<ActivityManager$MemoryInfo> type =
+      $ActivityManager$MemoryInfo$Type$();
+  static final _id_CREATOR = _class.staticFieldId(
+    r'CREATOR',
+    r'Landroid/os/Parcelable$Creator;',
+  );
+
+  /// from: `static public final android.os.Parcelable$Creator<android.app.ActivityManager$MemoryInfo> CREATOR`
+  /// The returned object must be released after use, by calling the [release] method.
+  static parcelable$_.Parcelable$$Creator? get CREATOR =>
+      _id_CREATOR.getNullable(_class, parcelable$_.Parcelable$$Creator.type)
+          as parcelable$_.Parcelable$$Creator?;
+
+  static final _id_new$ = _class.constructorId(r'()V');
+
+  static final _new$ =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public void <init>()`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory ActivityManager$MemoryInfo() {
+    final _$$classRef = _class.reference;
+    return _new$(
+      _$$classRef.pointer,
+      _id_new$.pointer,
+    ).object<ActivityManager$MemoryInfo>();
+  }
+}
+
+extension ActivityManager$MemoryInfo$$Methods on ActivityManager$MemoryInfo {
+  static final _id_advertisedMem = ActivityManager$MemoryInfo._class
+      .instanceFieldId(r'advertisedMem', r'J');
+
+  /// from: `public long advertisedMem`
+  core$_.int get advertisedMem =>
+      _id_advertisedMem.getNullable(this, jni$_.jlong.type) as core$_.int;
+
+  /// from: `public long advertisedMem`
+  set advertisedMem(core$_.int value) =>
+      _id_advertisedMem.set(this, jni$_.jlong.type, value);
+
+  static final _id_availMem = ActivityManager$MemoryInfo._class.instanceFieldId(
+    r'availMem',
+    r'J',
+  );
+
+  /// from: `public long availMem`
+  core$_.int get availMem =>
+      _id_availMem.getNullable(this, jni$_.jlong.type) as core$_.int;
+
+  /// from: `public long availMem`
+  set availMem(core$_.int value) =>
+      _id_availMem.set(this, jni$_.jlong.type, value);
+
+  static final _id_lowMemory = ActivityManager$MemoryInfo._class
+      .instanceFieldId(r'lowMemory', r'Z');
+
+  /// from: `public boolean lowMemory`
+  core$_.bool get lowMemory =>
+      _id_lowMemory.getNullable(this, jni$_.jboolean.type) as core$_.bool;
+
+  /// from: `public boolean lowMemory`
+  set lowMemory(core$_.bool value) =>
+      _id_lowMemory.set(this, jni$_.jboolean.type, value);
+
+  static final _id_threshold = ActivityManager$MemoryInfo._class
+      .instanceFieldId(r'threshold', r'J');
+
+  /// from: `public long threshold`
+  core$_.int get threshold =>
+      _id_threshold.getNullable(this, jni$_.jlong.type) as core$_.int;
+
+  /// from: `public long threshold`
+  set threshold(core$_.int value) =>
+      _id_threshold.set(this, jni$_.jlong.type, value);
+
+  static final _id_totalMem = ActivityManager$MemoryInfo._class.instanceFieldId(
+    r'totalMem',
+    r'J',
+  );
+
+  /// from: `public long totalMem`
+  core$_.int get totalMem =>
+      _id_totalMem.getNullable(this, jni$_.jlong.type) as core$_.int;
+
+  /// from: `public long totalMem`
+  set totalMem(core$_.int value) =>
+      _id_totalMem.set(this, jni$_.jlong.type, value);
+
+  static final _id_describeContents = ActivityManager$MemoryInfo._class
+      .instanceMethodId(r'describeContents', r'()I');
+
+  static final _describeContents =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int describeContents()`
+  core$_.int describeContents() {
+    final _$$selfRef = reference;
+    return _describeContents(
+      _$$selfRef.pointer,
+      _id_describeContents.pointer,
+    ).integer;
+  }
+
+  static final _id_writeToParcel = ActivityManager$MemoryInfo._class
+      .instanceMethodId(r'writeToParcel', r'(Landroid/os/Parcel;I)V');
+
+  static final _writeToParcel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>, jni$_.Int32)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void writeToParcel(android.os.Parcel parcel, int i)`
+  void writeToParcel(parcel$_.Parcel? parcel, core$_.int i) {
+    final _$$selfRef = reference;
+    final _$parcel = parcel?.reference ?? jni$_.jNullReference;
+    _writeToParcel(
+      _$$selfRef.pointer,
+      _id_writeToParcel.pointer,
+      _$parcel.pointer,
+      i,
+    ).check();
+  }
+
+  static final _id_readFromParcel = ActivityManager$MemoryInfo._class
+      .instanceMethodId(r'readFromParcel', r'(Landroid/os/Parcel;)V');
+
+  static final _readFromParcel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void readFromParcel(android.os.Parcel parcel)`
+  void readFromParcel(parcel$_.Parcel? parcel) {
+    final _$$selfRef = reference;
+    final _$parcel = parcel?.reference ?? jni$_.jNullReference;
+    _readFromParcel(
+      _$$selfRef.pointer,
+      _id_readFromParcel.pointer,
+      _$parcel.pointer,
+    ).check();
+  }
+}
+
+final class $ActivityManager$MemoryInfo$Type$
+    extends jni$_.JType<ActivityManager$MemoryInfo> {
+  @jni$_.internal
+  const $ActivityManager$MemoryInfo$Type$();
+
+  @jni$_.internal
+  @core$_.override
+  String get signature => r'Landroid/app/ActivityManager$MemoryInfo;';
+}
+
+/// from: `android.app.ActivityManager$ProcessErrorStateInfo`
+extension type ActivityManager$ProcessErrorStateInfo._(jni$_.JObject _$this)
+    implements jni$_.JObject, parcelable$_.Parcelable {
+  static final _class = jni$_.JClass.forName(
+    r'android/app/ActivityManager$ProcessErrorStateInfo',
+  );
+
+  /// The type which includes information such as the signature of this class.
+  static const jni$_.JType<ActivityManager$ProcessErrorStateInfo> type =
+      $ActivityManager$ProcessErrorStateInfo$Type$();
+
+  /// from: `static public final int CRASHED`
+  static const CRASHED = 1;
+  static final _id_CREATOR = _class.staticFieldId(
+    r'CREATOR',
+    r'Landroid/os/Parcelable$Creator;',
+  );
+
+  /// from: `static public final android.os.Parcelable$Creator<android.app.ActivityManager$ProcessErrorStateInfo> CREATOR`
+  /// The returned object must be released after use, by calling the [release] method.
+  static parcelable$_.Parcelable$$Creator? get CREATOR =>
+      _id_CREATOR.getNullable(_class, parcelable$_.Parcelable$$Creator.type)
+          as parcelable$_.Parcelable$$Creator?;
+
+  /// from: `static public final int NOT_RESPONDING`
+  static const NOT_RESPONDING = 2;
+
+  /// from: `static public final int NO_ERROR`
+  static const NO_ERROR = 0;
+  static final _id_new$ = _class.constructorId(r'()V');
+
+  static final _new$ =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public void <init>()`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory ActivityManager$ProcessErrorStateInfo() {
+    final _$$classRef = _class.reference;
+    return _new$(
+      _$$classRef.pointer,
+      _id_new$.pointer,
+    ).object<ActivityManager$ProcessErrorStateInfo>();
+  }
+}
+
+extension ActivityManager$ProcessErrorStateInfo$$Methods
+    on ActivityManager$ProcessErrorStateInfo {
+  static final _id_condition = ActivityManager$ProcessErrorStateInfo._class
+      .instanceFieldId(r'condition', r'I');
+
+  /// from: `public int condition`
+  core$_.int get condition =>
+      _id_condition.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int condition`
+  set condition(core$_.int value) =>
+      _id_condition.set(this, jni$_.jint.type, value);
+
+  static final _id_crashData = ActivityManager$ProcessErrorStateInfo._class
+      .instanceFieldId(r'crashData', r'[B');
+
+  /// from: `public byte[] crashData`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JByteArray? get crashData =>
+      _id_crashData.getNullable(this, jni$_.JByteArray.type)
+          as jni$_.JByteArray?;
+
+  /// from: `public byte[] crashData`
+  /// The returned object must be released after use, by calling the [release] method.
+  set crashData(jni$_.JByteArray? value) =>
+      _id_crashData.set(this, jni$_.JByteArray.type, value);
+
+  static final _id_longMsg = ActivityManager$ProcessErrorStateInfo._class
+      .instanceFieldId(r'longMsg', r'Ljava/lang/String;');
+
+  /// from: `public java.lang.String longMsg`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get longMsg =>
+      _id_longMsg.getNullable(this, jni$_.JString.type) as jni$_.JString?;
+
+  /// from: `public java.lang.String longMsg`
+  /// The returned object must be released after use, by calling the [release] method.
+  set longMsg(jni$_.JString? value) =>
+      _id_longMsg.set(this, jni$_.JString.type, value);
+
+  static final _id_pid = ActivityManager$ProcessErrorStateInfo._class
+      .instanceFieldId(r'pid', r'I');
+
+  /// from: `public int pid`
+  core$_.int get pid =>
+      _id_pid.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int pid`
+  set pid(core$_.int value) => _id_pid.set(this, jni$_.jint.type, value);
+
+  static final _id_processName = ActivityManager$ProcessErrorStateInfo._class
+      .instanceFieldId(r'processName', r'Ljava/lang/String;');
+
+  /// from: `public java.lang.String processName`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get processName =>
+      _id_processName.getNullable(this, jni$_.JString.type) as jni$_.JString?;
+
+  /// from: `public java.lang.String processName`
+  /// The returned object must be released after use, by calling the [release] method.
+  set processName(jni$_.JString? value) =>
+      _id_processName.set(this, jni$_.JString.type, value);
+
+  static final _id_shortMsg = ActivityManager$ProcessErrorStateInfo._class
+      .instanceFieldId(r'shortMsg', r'Ljava/lang/String;');
+
+  /// from: `public java.lang.String shortMsg`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get shortMsg =>
+      _id_shortMsg.getNullable(this, jni$_.JString.type) as jni$_.JString?;
+
+  /// from: `public java.lang.String shortMsg`
+  /// The returned object must be released after use, by calling the [release] method.
+  set shortMsg(jni$_.JString? value) =>
+      _id_shortMsg.set(this, jni$_.JString.type, value);
+
+  static final _id_stackTrace = ActivityManager$ProcessErrorStateInfo._class
+      .instanceFieldId(r'stackTrace', r'Ljava/lang/String;');
+
+  /// from: `public java.lang.String stackTrace`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get stackTrace =>
+      _id_stackTrace.getNullable(this, jni$_.JString.type) as jni$_.JString?;
+
+  /// from: `public java.lang.String stackTrace`
+  /// The returned object must be released after use, by calling the [release] method.
+  set stackTrace(jni$_.JString? value) =>
+      _id_stackTrace.set(this, jni$_.JString.type, value);
+
+  static final _id_tag = ActivityManager$ProcessErrorStateInfo._class
+      .instanceFieldId(r'tag', r'Ljava/lang/String;');
+
+  /// from: `public java.lang.String tag`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get tag =>
+      _id_tag.getNullable(this, jni$_.JString.type) as jni$_.JString?;
+
+  /// from: `public java.lang.String tag`
+  /// The returned object must be released after use, by calling the [release] method.
+  set tag(jni$_.JString? value) => _id_tag.set(this, jni$_.JString.type, value);
+
+  static final _id_uid = ActivityManager$ProcessErrorStateInfo._class
+      .instanceFieldId(r'uid', r'I');
+
+  /// from: `public int uid`
+  core$_.int get uid =>
+      _id_uid.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int uid`
+  set uid(core$_.int value) => _id_uid.set(this, jni$_.jint.type, value);
+
+  static final _id_describeContents = ActivityManager$ProcessErrorStateInfo
+      ._class
+      .instanceMethodId(r'describeContents', r'()I');
+
+  static final _describeContents =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int describeContents()`
+  core$_.int describeContents() {
+    final _$$selfRef = reference;
+    return _describeContents(
+      _$$selfRef.pointer,
+      _id_describeContents.pointer,
+    ).integer;
+  }
+
+  static final _id_writeToParcel = ActivityManager$ProcessErrorStateInfo._class
+      .instanceMethodId(r'writeToParcel', r'(Landroid/os/Parcel;I)V');
+
+  static final _writeToParcel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>, jni$_.Int32)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void writeToParcel(android.os.Parcel parcel, int i)`
+  void writeToParcel(parcel$_.Parcel? parcel, core$_.int i) {
+    final _$$selfRef = reference;
+    final _$parcel = parcel?.reference ?? jni$_.jNullReference;
+    _writeToParcel(
+      _$$selfRef.pointer,
+      _id_writeToParcel.pointer,
+      _$parcel.pointer,
+      i,
+    ).check();
+  }
+
+  static final _id_readFromParcel = ActivityManager$ProcessErrorStateInfo._class
+      .instanceMethodId(r'readFromParcel', r'(Landroid/os/Parcel;)V');
+
+  static final _readFromParcel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void readFromParcel(android.os.Parcel parcel)`
+  void readFromParcel(parcel$_.Parcel? parcel) {
+    final _$$selfRef = reference;
+    final _$parcel = parcel?.reference ?? jni$_.jNullReference;
+    _readFromParcel(
+      _$$selfRef.pointer,
+      _id_readFromParcel.pointer,
+      _$parcel.pointer,
+    ).check();
+  }
+}
+
+final class $ActivityManager$ProcessErrorStateInfo$Type$
+    extends jni$_.JType<ActivityManager$ProcessErrorStateInfo> {
+  @jni$_.internal
+  const $ActivityManager$ProcessErrorStateInfo$Type$();
+
+  @jni$_.internal
+  @core$_.override
+  String get signature =>
+      r'Landroid/app/ActivityManager$ProcessErrorStateInfo;';
+}
+
+/// from: `android.app.ActivityManager$RecentTaskInfo`
+extension type ActivityManager$RecentTaskInfo._(jni$_.JObject _$this)
+    implements taskinfo$_.TaskInfo, parcelable$_.Parcelable {
+  static final _class = jni$_.JClass.forName(
+    r'android/app/ActivityManager$RecentTaskInfo',
+  );
+
+  /// The type which includes information such as the signature of this class.
+  static const jni$_.JType<ActivityManager$RecentTaskInfo> type =
+      $ActivityManager$RecentTaskInfo$Type$();
+  static final _id_CREATOR = _class.staticFieldId(
+    r'CREATOR',
+    r'Landroid/os/Parcelable$Creator;',
+  );
+
+  /// from: `static public final android.os.Parcelable$Creator<android.app.ActivityManager$RecentTaskInfo> CREATOR`
+  /// The returned object must be released after use, by calling the [release] method.
+  static parcelable$_.Parcelable$$Creator? get CREATOR =>
+      _id_CREATOR.getNullable(_class, parcelable$_.Parcelable$$Creator.type)
+          as parcelable$_.Parcelable$$Creator?;
+
+  static final _id_new$ = _class.constructorId(r'()V');
+
+  static final _new$ =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public void <init>()`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory ActivityManager$RecentTaskInfo() {
+    final _$$classRef = _class.reference;
+    return _new$(
+      _$$classRef.pointer,
+      _id_new$.pointer,
+    ).object<ActivityManager$RecentTaskInfo>();
+  }
+}
+
+extension ActivityManager$RecentTaskInfo$$Methods
+    on ActivityManager$RecentTaskInfo {
+  static final _id_affiliatedTaskId = ActivityManager$RecentTaskInfo._class
+      .instanceFieldId(r'affiliatedTaskId', r'I');
+
+  /// from: `public int affiliatedTaskId`
+  core$_.int get affiliatedTaskId =>
+      _id_affiliatedTaskId.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int affiliatedTaskId`
+  set affiliatedTaskId(core$_.int value) =>
+      _id_affiliatedTaskId.set(this, jni$_.jint.type, value);
+
+  static final _id_description = ActivityManager$RecentTaskInfo._class
+      .instanceFieldId(r'description', r'Ljava/lang/CharSequence;');
+
+  /// from: `public java.lang.CharSequence description`
+  /// The returned object must be released after use, by calling the [release] method.
+  charsequence$_.CharSequence? get description =>
+      _id_description.getNullable(this, charsequence$_.CharSequence.type)
+          as charsequence$_.CharSequence?;
+
+  /// from: `public java.lang.CharSequence description`
+  /// The returned object must be released after use, by calling the [release] method.
+  set description(charsequence$_.CharSequence? value) =>
+      _id_description.set(this, charsequence$_.CharSequence.type, value);
+
+  static final _id_id = ActivityManager$RecentTaskInfo._class.instanceFieldId(
+    r'id',
+    r'I',
+  );
+
+  /// from: `public int id`
+  core$_.int get id => _id_id.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int id`
+  set id(core$_.int value) => _id_id.set(this, jni$_.jint.type, value);
+
+  static final _id_persistentId = ActivityManager$RecentTaskInfo._class
+      .instanceFieldId(r'persistentId', r'I');
+
+  /// from: `public int persistentId`
+  core$_.int get persistentId =>
+      _id_persistentId.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int persistentId`
+  set persistentId(core$_.int value) =>
+      _id_persistentId.set(this, jni$_.jint.type, value);
+
+  static final _id_describeContents = ActivityManager$RecentTaskInfo._class
+      .instanceMethodId(r'describeContents', r'()I');
+
+  static final _describeContents =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int describeContents()`
+  core$_.int describeContents() {
+    final _$$selfRef = reference;
+    return _describeContents(
+      _$$selfRef.pointer,
+      _id_describeContents.pointer,
+    ).integer;
+  }
+
+  static final _id_readFromParcel = ActivityManager$RecentTaskInfo._class
+      .instanceMethodId(r'readFromParcel', r'(Landroid/os/Parcel;)V');
+
+  static final _readFromParcel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void readFromParcel(android.os.Parcel parcel)`
+  void readFromParcel(parcel$_.Parcel? parcel) {
+    final _$$selfRef = reference;
+    final _$parcel = parcel?.reference ?? jni$_.jNullReference;
+    _readFromParcel(
+      _$$selfRef.pointer,
+      _id_readFromParcel.pointer,
+      _$parcel.pointer,
+    ).check();
+  }
+
+  static final _id_writeToParcel = ActivityManager$RecentTaskInfo._class
+      .instanceMethodId(r'writeToParcel', r'(Landroid/os/Parcel;I)V');
+
+  static final _writeToParcel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>, jni$_.Int32)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void writeToParcel(android.os.Parcel parcel, int i)`
+  void writeToParcel(parcel$_.Parcel? parcel, core$_.int i) {
+    final _$$selfRef = reference;
+    final _$parcel = parcel?.reference ?? jni$_.jNullReference;
+    _writeToParcel(
+      _$$selfRef.pointer,
+      _id_writeToParcel.pointer,
+      _$parcel.pointer,
+      i,
+    ).check();
+  }
+}
+
+final class $ActivityManager$RecentTaskInfo$Type$
+    extends jni$_.JType<ActivityManager$RecentTaskInfo> {
+  @jni$_.internal
+  const $ActivityManager$RecentTaskInfo$Type$();
+
+  @jni$_.internal
+  @core$_.override
+  String get signature => r'Landroid/app/ActivityManager$RecentTaskInfo;';
+}
+
+/// from: `android.app.ActivityManager$RunningAppProcessInfo`
+extension type ActivityManager$RunningAppProcessInfo._(jni$_.JObject _$this)
+    implements jni$_.JObject, parcelable$_.Parcelable {
+  static final _class = jni$_.JClass.forName(
+    r'android/app/ActivityManager$RunningAppProcessInfo',
+  );
+
+  /// The type which includes information such as the signature of this class.
+  static const jni$_.JType<ActivityManager$RunningAppProcessInfo> type =
+      $ActivityManager$RunningAppProcessInfo$Type$();
+  static final _id_CREATOR = _class.staticFieldId(
+    r'CREATOR',
+    r'Landroid/os/Parcelable$Creator;',
+  );
+
+  /// from: `static public final android.os.Parcelable$Creator<android.app.ActivityManager$RunningAppProcessInfo> CREATOR`
+  /// The returned object must be released after use, by calling the [release] method.
+  static parcelable$_.Parcelable$$Creator? get CREATOR =>
+      _id_CREATOR.getNullable(_class, parcelable$_.Parcelable$$Creator.type)
+          as parcelable$_.Parcelable$$Creator?;
+
+  /// from: `static public final int IMPORTANCE_BACKGROUND`
+  static const IMPORTANCE_BACKGROUND = 400;
+
+  /// from: `static public final int IMPORTANCE_CACHED`
+  static const IMPORTANCE_CACHED = 400;
+
+  /// from: `static public final int IMPORTANCE_CANT_SAVE_STATE`
+  static const IMPORTANCE_CANT_SAVE_STATE = 350;
+
+  /// from: `static public final int IMPORTANCE_EMPTY`
+  static const IMPORTANCE_EMPTY = 500;
+
+  /// from: `static public final int IMPORTANCE_FOREGROUND`
+  static const IMPORTANCE_FOREGROUND = 100;
+
+  /// from: `static public final int IMPORTANCE_FOREGROUND_SERVICE`
+  static const IMPORTANCE_FOREGROUND_SERVICE = 125;
+
+  /// from: `static public final int IMPORTANCE_GONE`
+  static const IMPORTANCE_GONE = 1000;
+
+  /// from: `static public final int IMPORTANCE_PERCEPTIBLE`
+  static const IMPORTANCE_PERCEPTIBLE = 230;
+
+  /// from: `static public final int IMPORTANCE_PERCEPTIBLE_PRE_26`
+  static const IMPORTANCE_PERCEPTIBLE_PRE_26 = 130;
+
+  /// from: `static public final int IMPORTANCE_SERVICE`
+  static const IMPORTANCE_SERVICE = 300;
+
+  /// from: `static public final int IMPORTANCE_TOP_SLEEPING`
+  static const IMPORTANCE_TOP_SLEEPING = 325;
+
+  /// from: `static public final int IMPORTANCE_TOP_SLEEPING_PRE_28`
+  static const IMPORTANCE_TOP_SLEEPING_PRE_28 = 150;
+
+  /// from: `static public final int IMPORTANCE_VISIBLE`
+  static const IMPORTANCE_VISIBLE = 200;
+
+  /// from: `static public final int REASON_PROVIDER_IN_USE`
+  static const REASON_PROVIDER_IN_USE = 1;
+
+  /// from: `static public final int REASON_SERVICE_IN_USE`
+  static const REASON_SERVICE_IN_USE = 2;
+
+  /// from: `static public final int REASON_UNKNOWN`
+  static const REASON_UNKNOWN = 0;
+  static final _id_new$ = _class.constructorId(r'()V');
+
+  static final _new$ =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public void <init>()`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory ActivityManager$RunningAppProcessInfo() {
+    final _$$classRef = _class.reference;
+    return _new$(
+      _$$classRef.pointer,
+      _id_new$.pointer,
+    ).object<ActivityManager$RunningAppProcessInfo>();
+  }
+
+  static final _id_new$1 = _class.constructorId(
+    r'(Ljava/lang/String;I[Ljava/lang/String;)V',
+  );
+
+  static final _new$1 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Int32,
+                    jni$_.Pointer<jni$_.Void>,
+                  )
+                >,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void <init>(java.lang.String string, int i, java.lang.String[] strings)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory ActivityManager$RunningAppProcessInfo.new$1(
+    jni$_.JString? string,
+    core$_.int i,
+    jni$_.JArray<jni$_.JString?>? strings,
+  ) {
+    final _$$classRef = _class.reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    final _$strings = strings?.reference ?? jni$_.jNullReference;
+    return _new$1(
+      _$$classRef.pointer,
+      _id_new$1.pointer,
+      _$string.pointer,
+      i,
+      _$strings.pointer,
+    ).object<ActivityManager$RunningAppProcessInfo>();
+  }
+}
+
+extension ActivityManager$RunningAppProcessInfo$$Methods
+    on ActivityManager$RunningAppProcessInfo {
+  static final _id_importance = ActivityManager$RunningAppProcessInfo._class
+      .instanceFieldId(r'importance', r'I');
+
+  /// from: `public int importance`
+  core$_.int get importance =>
+      _id_importance.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int importance`
+  set importance(core$_.int value) =>
+      _id_importance.set(this, jni$_.jint.type, value);
+
+  static final _id_importanceReasonCode = ActivityManager$RunningAppProcessInfo
+      ._class
+      .instanceFieldId(r'importanceReasonCode', r'I');
+
+  /// from: `public int importanceReasonCode`
+  core$_.int get importanceReasonCode =>
+      _id_importanceReasonCode.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int importanceReasonCode`
+  set importanceReasonCode(core$_.int value) =>
+      _id_importanceReasonCode.set(this, jni$_.jint.type, value);
+
+  static final _id_importanceReasonComponent =
+      ActivityManager$RunningAppProcessInfo._class.instanceFieldId(
+        r'importanceReasonComponent',
+        r'Landroid/content/ComponentName;',
+      );
+
+  /// from: `public android.content.ComponentName importanceReasonComponent`
+  /// The returned object must be released after use, by calling the [release] method.
+  componentname$_.ComponentName? get importanceReasonComponent =>
+      _id_importanceReasonComponent.getNullable(
+        this,
+        componentname$_.ComponentName.type,
+      ) as componentname$_.ComponentName?;
+
+  /// from: `public android.content.ComponentName importanceReasonComponent`
+  /// The returned object must be released after use, by calling the [release] method.
+  set importanceReasonComponent(componentname$_.ComponentName? value) =>
+      _id_importanceReasonComponent.set(
+        this,
+        componentname$_.ComponentName.type,
+        value,
+      );
+
+  static final _id_importanceReasonPid = ActivityManager$RunningAppProcessInfo
+      ._class
+      .instanceFieldId(r'importanceReasonPid', r'I');
+
+  /// from: `public int importanceReasonPid`
+  core$_.int get importanceReasonPid =>
+      _id_importanceReasonPid.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int importanceReasonPid`
+  set importanceReasonPid(core$_.int value) =>
+      _id_importanceReasonPid.set(this, jni$_.jint.type, value);
+
+  static final _id_lastTrimLevel = ActivityManager$RunningAppProcessInfo._class
+      .instanceFieldId(r'lastTrimLevel', r'I');
+
+  /// from: `public int lastTrimLevel`
+  core$_.int get lastTrimLevel =>
+      _id_lastTrimLevel.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int lastTrimLevel`
+  set lastTrimLevel(core$_.int value) =>
+      _id_lastTrimLevel.set(this, jni$_.jint.type, value);
+
+  static final _id_lru = ActivityManager$RunningAppProcessInfo._class
+      .instanceFieldId(r'lru', r'I');
+
+  /// from: `public int lru`
+  core$_.int get lru =>
+      _id_lru.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int lru`
+  set lru(core$_.int value) => _id_lru.set(this, jni$_.jint.type, value);
+
+  static final _id_pid = ActivityManager$RunningAppProcessInfo._class
+      .instanceFieldId(r'pid', r'I');
+
+  /// from: `public int pid`
+  core$_.int get pid =>
+      _id_pid.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int pid`
+  set pid(core$_.int value) => _id_pid.set(this, jni$_.jint.type, value);
+
+  static final _id_pkgList = ActivityManager$RunningAppProcessInfo._class
+      .instanceFieldId(r'pkgList', r'[Ljava/lang/String;');
+
+  /// from: `public java.lang.String[] pkgList`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JArray<jni$_.JString?>? get pkgList => _id_pkgList.getNullable(
+    this,
+    jni$_.JArray.type<jni$_.JString?>(jni$_.JString.type),
+  ) as jni$_.JArray<jni$_.JString?>?;
+
+  /// from: `public java.lang.String[] pkgList`
+  /// The returned object must be released after use, by calling the [release] method.
+  set pkgList(jni$_.JArray<jni$_.JString?>? value) => _id_pkgList.set(
+    this,
+    jni$_.JArray.type<jni$_.JString?>(jni$_.JString.type),
+    value,
+  );
+
+  static final _id_processName = ActivityManager$RunningAppProcessInfo._class
+      .instanceFieldId(r'processName', r'Ljava/lang/String;');
+
+  /// from: `public java.lang.String processName`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get processName =>
+      _id_processName.getNullable(this, jni$_.JString.type) as jni$_.JString?;
+
+  /// from: `public java.lang.String processName`
+  /// The returned object must be released after use, by calling the [release] method.
+  set processName(jni$_.JString? value) =>
+      _id_processName.set(this, jni$_.JString.type, value);
+
+  static final _id_uid = ActivityManager$RunningAppProcessInfo._class
+      .instanceFieldId(r'uid', r'I');
+
+  /// from: `public int uid`
+  core$_.int get uid =>
+      _id_uid.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int uid`
+  set uid(core$_.int value) => _id_uid.set(this, jni$_.jint.type, value);
+
+  static final _id_describeContents = ActivityManager$RunningAppProcessInfo
+      ._class
+      .instanceMethodId(r'describeContents', r'()I');
+
+  static final _describeContents =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int describeContents()`
+  core$_.int describeContents() {
+    final _$$selfRef = reference;
+    return _describeContents(
+      _$$selfRef.pointer,
+      _id_describeContents.pointer,
+    ).integer;
+  }
+
+  static final _id_writeToParcel = ActivityManager$RunningAppProcessInfo._class
+      .instanceMethodId(r'writeToParcel', r'(Landroid/os/Parcel;I)V');
+
+  static final _writeToParcel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>, jni$_.Int32)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void writeToParcel(android.os.Parcel parcel, int i)`
+  void writeToParcel(parcel$_.Parcel? parcel, core$_.int i) {
+    final _$$selfRef = reference;
+    final _$parcel = parcel?.reference ?? jni$_.jNullReference;
+    _writeToParcel(
+      _$$selfRef.pointer,
+      _id_writeToParcel.pointer,
+      _$parcel.pointer,
+      i,
+    ).check();
+  }
+
+  static final _id_readFromParcel = ActivityManager$RunningAppProcessInfo._class
+      .instanceMethodId(r'readFromParcel', r'(Landroid/os/Parcel;)V');
+
+  static final _readFromParcel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void readFromParcel(android.os.Parcel parcel)`
+  void readFromParcel(parcel$_.Parcel? parcel) {
+    final _$$selfRef = reference;
+    final _$parcel = parcel?.reference ?? jni$_.jNullReference;
+    _readFromParcel(
+      _$$selfRef.pointer,
+      _id_readFromParcel.pointer,
+      _$parcel.pointer,
+    ).check();
+  }
+}
+
+final class $ActivityManager$RunningAppProcessInfo$Type$
+    extends jni$_.JType<ActivityManager$RunningAppProcessInfo> {
+  @jni$_.internal
+  const $ActivityManager$RunningAppProcessInfo$Type$();
+
+  @jni$_.internal
+  @core$_.override
+  String get signature =>
+      r'Landroid/app/ActivityManager$RunningAppProcessInfo;';
+}
+
+/// from: `android.app.ActivityManager$RunningServiceInfo`
+extension type ActivityManager$RunningServiceInfo._(jni$_.JObject _$this)
+    implements jni$_.JObject, parcelable$_.Parcelable {
+  static final _class = jni$_.JClass.forName(
+    r'android/app/ActivityManager$RunningServiceInfo',
+  );
+
+  /// The type which includes information such as the signature of this class.
+  static const jni$_.JType<ActivityManager$RunningServiceInfo> type =
+      $ActivityManager$RunningServiceInfo$Type$();
+  static final _id_CREATOR = _class.staticFieldId(
+    r'CREATOR',
+    r'Landroid/os/Parcelable$Creator;',
+  );
+
+  /// from: `static public final android.os.Parcelable$Creator<android.app.ActivityManager$RunningServiceInfo> CREATOR`
+  /// The returned object must be released after use, by calling the [release] method.
+  static parcelable$_.Parcelable$$Creator? get CREATOR =>
+      _id_CREATOR.getNullable(_class, parcelable$_.Parcelable$$Creator.type)
+          as parcelable$_.Parcelable$$Creator?;
+
+  /// from: `static public final int FLAG_FOREGROUND`
+  static const FLAG_FOREGROUND = 2;
+
+  /// from: `static public final int FLAG_PERSISTENT_PROCESS`
+  static const FLAG_PERSISTENT_PROCESS = 8;
+
+  /// from: `static public final int FLAG_STARTED`
+  static const FLAG_STARTED = 1;
+
+  /// from: `static public final int FLAG_SYSTEM_PROCESS`
+  static const FLAG_SYSTEM_PROCESS = 4;
+  static final _id_new$ = _class.constructorId(r'()V');
+
+  static final _new$ =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public void <init>()`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory ActivityManager$RunningServiceInfo() {
+    final _$$classRef = _class.reference;
+    return _new$(
+      _$$classRef.pointer,
+      _id_new$.pointer,
+    ).object<ActivityManager$RunningServiceInfo>();
+  }
+}
+
+extension ActivityManager$RunningServiceInfo$$Methods
+    on ActivityManager$RunningServiceInfo {
+  static final _id_activeSince = ActivityManager$RunningServiceInfo._class
+      .instanceFieldId(r'activeSince', r'J');
+
+  /// from: `public long activeSince`
+  core$_.int get activeSince =>
+      _id_activeSince.getNullable(this, jni$_.jlong.type) as core$_.int;
+
+  /// from: `public long activeSince`
+  set activeSince(core$_.int value) =>
+      _id_activeSince.set(this, jni$_.jlong.type, value);
+
+  static final _id_clientCount = ActivityManager$RunningServiceInfo._class
+      .instanceFieldId(r'clientCount', r'I');
+
+  /// from: `public int clientCount`
+  core$_.int get clientCount =>
+      _id_clientCount.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int clientCount`
+  set clientCount(core$_.int value) =>
+      _id_clientCount.set(this, jni$_.jint.type, value);
+
+  static final _id_clientLabel = ActivityManager$RunningServiceInfo._class
+      .instanceFieldId(r'clientLabel', r'I');
+
+  /// from: `public int clientLabel`
+  core$_.int get clientLabel =>
+      _id_clientLabel.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int clientLabel`
+  set clientLabel(core$_.int value) =>
+      _id_clientLabel.set(this, jni$_.jint.type, value);
+
+  static final _id_clientPackage = ActivityManager$RunningServiceInfo._class
+      .instanceFieldId(r'clientPackage', r'Ljava/lang/String;');
+
+  /// from: `public java.lang.String clientPackage`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get clientPackage =>
+      _id_clientPackage.getNullable(this, jni$_.JString.type) as jni$_.JString?;
+
+  /// from: `public java.lang.String clientPackage`
+  /// The returned object must be released after use, by calling the [release] method.
+  set clientPackage(jni$_.JString? value) =>
+      _id_clientPackage.set(this, jni$_.JString.type, value);
+
+  static final _id_crashCount = ActivityManager$RunningServiceInfo._class
+      .instanceFieldId(r'crashCount', r'I');
+
+  /// from: `public int crashCount`
+  core$_.int get crashCount =>
+      _id_crashCount.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int crashCount`
+  set crashCount(core$_.int value) =>
+      _id_crashCount.set(this, jni$_.jint.type, value);
+
+  static final _id_flags = ActivityManager$RunningServiceInfo._class
+      .instanceFieldId(r'flags', r'I');
+
+  /// from: `public int flags`
+  core$_.int get flags =>
+      _id_flags.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int flags`
+  set flags(core$_.int value) => _id_flags.set(this, jni$_.jint.type, value);
+
+  static final _id_foreground = ActivityManager$RunningServiceInfo._class
+      .instanceFieldId(r'foreground', r'Z');
+
+  /// from: `public boolean foreground`
+  core$_.bool get foreground =>
+      _id_foreground.getNullable(this, jni$_.jboolean.type) as core$_.bool;
+
+  /// from: `public boolean foreground`
+  set foreground(core$_.bool value) =>
+      _id_foreground.set(this, jni$_.jboolean.type, value);
+
+  static final _id_lastActivityTime = ActivityManager$RunningServiceInfo._class
+      .instanceFieldId(r'lastActivityTime', r'J');
+
+  /// from: `public long lastActivityTime`
+  core$_.int get lastActivityTime =>
+      _id_lastActivityTime.getNullable(this, jni$_.jlong.type) as core$_.int;
+
+  /// from: `public long lastActivityTime`
+  set lastActivityTime(core$_.int value) =>
+      _id_lastActivityTime.set(this, jni$_.jlong.type, value);
+
+  static final _id_pid = ActivityManager$RunningServiceInfo._class
+      .instanceFieldId(r'pid', r'I');
+
+  /// from: `public int pid`
+  core$_.int get pid =>
+      _id_pid.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int pid`
+  set pid(core$_.int value) => _id_pid.set(this, jni$_.jint.type, value);
+
+  static final _id_process = ActivityManager$RunningServiceInfo._class
+      .instanceFieldId(r'process', r'Ljava/lang/String;');
+
+  /// from: `public java.lang.String process`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get process =>
+      _id_process.getNullable(this, jni$_.JString.type) as jni$_.JString?;
+
+  /// from: `public java.lang.String process`
+  /// The returned object must be released after use, by calling the [release] method.
+  set process(jni$_.JString? value) =>
+      _id_process.set(this, jni$_.JString.type, value);
+
+  static final _id_restarting = ActivityManager$RunningServiceInfo._class
+      .instanceFieldId(r'restarting', r'J');
+
+  /// from: `public long restarting`
+  core$_.int get restarting =>
+      _id_restarting.getNullable(this, jni$_.jlong.type) as core$_.int;
+
+  /// from: `public long restarting`
+  set restarting(core$_.int value) =>
+      _id_restarting.set(this, jni$_.jlong.type, value);
+
+  static final _id_service = ActivityManager$RunningServiceInfo._class
+      .instanceFieldId(r'service', r'Landroid/content/ComponentName;');
+
+  /// from: `public android.content.ComponentName service`
+  /// The returned object must be released after use, by calling the [release] method.
+  componentname$_.ComponentName? get service =>
+      _id_service.getNullable(this, componentname$_.ComponentName.type)
+          as componentname$_.ComponentName?;
+
+  /// from: `public android.content.ComponentName service`
+  /// The returned object must be released after use, by calling the [release] method.
+  set service(componentname$_.ComponentName? value) =>
+      _id_service.set(this, componentname$_.ComponentName.type, value);
+
+  static final _id_started = ActivityManager$RunningServiceInfo._class
+      .instanceFieldId(r'started', r'Z');
+
+  /// from: `public boolean started`
+  core$_.bool get started =>
+      _id_started.getNullable(this, jni$_.jboolean.type) as core$_.bool;
+
+  /// from: `public boolean started`
+  set started(core$_.bool value) =>
+      _id_started.set(this, jni$_.jboolean.type, value);
+
+  static final _id_uid = ActivityManager$RunningServiceInfo._class
+      .instanceFieldId(r'uid', r'I');
+
+  /// from: `public int uid`
+  core$_.int get uid =>
+      _id_uid.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int uid`
+  set uid(core$_.int value) => _id_uid.set(this, jni$_.jint.type, value);
+
+  static final _id_describeContents = ActivityManager$RunningServiceInfo._class
+      .instanceMethodId(r'describeContents', r'()I');
+
+  static final _describeContents =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int describeContents()`
+  core$_.int describeContents() {
+    final _$$selfRef = reference;
+    return _describeContents(
+      _$$selfRef.pointer,
+      _id_describeContents.pointer,
+    ).integer;
+  }
+
+  static final _id_writeToParcel = ActivityManager$RunningServiceInfo._class
+      .instanceMethodId(r'writeToParcel', r'(Landroid/os/Parcel;I)V');
+
+  static final _writeToParcel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>, jni$_.Int32)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void writeToParcel(android.os.Parcel parcel, int i)`
+  void writeToParcel(parcel$_.Parcel? parcel, core$_.int i) {
+    final _$$selfRef = reference;
+    final _$parcel = parcel?.reference ?? jni$_.jNullReference;
+    _writeToParcel(
+      _$$selfRef.pointer,
+      _id_writeToParcel.pointer,
+      _$parcel.pointer,
+      i,
+    ).check();
+  }
+
+  static final _id_readFromParcel = ActivityManager$RunningServiceInfo._class
+      .instanceMethodId(r'readFromParcel', r'(Landroid/os/Parcel;)V');
+
+  static final _readFromParcel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void readFromParcel(android.os.Parcel parcel)`
+  void readFromParcel(parcel$_.Parcel? parcel) {
+    final _$$selfRef = reference;
+    final _$parcel = parcel?.reference ?? jni$_.jNullReference;
+    _readFromParcel(
+      _$$selfRef.pointer,
+      _id_readFromParcel.pointer,
+      _$parcel.pointer,
+    ).check();
+  }
+}
+
+final class $ActivityManager$RunningServiceInfo$Type$
+    extends jni$_.JType<ActivityManager$RunningServiceInfo> {
+  @jni$_.internal
+  const $ActivityManager$RunningServiceInfo$Type$();
+
+  @jni$_.internal
+  @core$_.override
+  String get signature => r'Landroid/app/ActivityManager$RunningServiceInfo;';
+}
+
+/// from: `android.app.ActivityManager$RunningTaskInfo`
+extension type ActivityManager$RunningTaskInfo._(jni$_.JObject _$this)
+    implements taskinfo$_.TaskInfo, parcelable$_.Parcelable {
+  static final _class = jni$_.JClass.forName(
+    r'android/app/ActivityManager$RunningTaskInfo',
+  );
+
+  /// The type which includes information such as the signature of this class.
+  static const jni$_.JType<ActivityManager$RunningTaskInfo> type =
+      $ActivityManager$RunningTaskInfo$Type$();
+  static final _id_CREATOR = _class.staticFieldId(
+    r'CREATOR',
+    r'Landroid/os/Parcelable$Creator;',
+  );
+
+  /// from: `static public final android.os.Parcelable$Creator<android.app.ActivityManager$RunningTaskInfo> CREATOR`
+  /// The returned object must be released after use, by calling the [release] method.
+  static parcelable$_.Parcelable$$Creator? get CREATOR =>
+      _id_CREATOR.getNullable(_class, parcelable$_.Parcelable$$Creator.type)
+          as parcelable$_.Parcelable$$Creator?;
+
+  static final _id_new$ = _class.constructorId(r'()V');
+
+  static final _new$ =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public void <init>()`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory ActivityManager$RunningTaskInfo() {
+    final _$$classRef = _class.reference;
+    return _new$(
+      _$$classRef.pointer,
+      _id_new$.pointer,
+    ).object<ActivityManager$RunningTaskInfo>();
+  }
+}
+
+extension ActivityManager$RunningTaskInfo$$Methods
+    on ActivityManager$RunningTaskInfo {
+  static final _id_description = ActivityManager$RunningTaskInfo._class
+      .instanceFieldId(r'description', r'Ljava/lang/CharSequence;');
+
+  /// from: `public java.lang.CharSequence description`
+  /// The returned object must be released after use, by calling the [release] method.
+  charsequence$_.CharSequence? get description =>
+      _id_description.getNullable(this, charsequence$_.CharSequence.type)
+          as charsequence$_.CharSequence?;
+
+  /// from: `public java.lang.CharSequence description`
+  /// The returned object must be released after use, by calling the [release] method.
+  set description(charsequence$_.CharSequence? value) =>
+      _id_description.set(this, charsequence$_.CharSequence.type, value);
+
+  static final _id_id = ActivityManager$RunningTaskInfo._class.instanceFieldId(
+    r'id',
+    r'I',
+  );
+
+  /// from: `public int id`
+  core$_.int get id => _id_id.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int id`
+  set id(core$_.int value) => _id_id.set(this, jni$_.jint.type, value);
+
+  static final _id_numRunning = ActivityManager$RunningTaskInfo._class
+      .instanceFieldId(r'numRunning', r'I');
+
+  /// from: `public int numRunning`
+  core$_.int get numRunning =>
+      _id_numRunning.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int numRunning`
+  set numRunning(core$_.int value) =>
+      _id_numRunning.set(this, jni$_.jint.type, value);
+
+  static final _id_thumbnail = ActivityManager$RunningTaskInfo._class
+      .instanceFieldId(r'thumbnail', r'Landroid/graphics/Bitmap;');
+
+  /// from: `public android.graphics.Bitmap thumbnail`
+  /// The returned object must be released after use, by calling the [release] method.
+  bitmap$_.Bitmap? get thumbnail =>
+      _id_thumbnail.getNullable(this, bitmap$_.Bitmap.type) as bitmap$_.Bitmap?;
+
+  /// from: `public android.graphics.Bitmap thumbnail`
+  /// The returned object must be released after use, by calling the [release] method.
+  set thumbnail(bitmap$_.Bitmap? value) =>
+      _id_thumbnail.set(this, bitmap$_.Bitmap.type, value);
+
+  static final _id_describeContents = ActivityManager$RunningTaskInfo._class
+      .instanceMethodId(r'describeContents', r'()I');
+
+  static final _describeContents =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int describeContents()`
+  core$_.int describeContents() {
+    final _$$selfRef = reference;
+    return _describeContents(
+      _$$selfRef.pointer,
+      _id_describeContents.pointer,
+    ).integer;
+  }
+
+  static final _id_readFromParcel = ActivityManager$RunningTaskInfo._class
+      .instanceMethodId(r'readFromParcel', r'(Landroid/os/Parcel;)V');
+
+  static final _readFromParcel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void readFromParcel(android.os.Parcel parcel)`
+  void readFromParcel(parcel$_.Parcel? parcel) {
+    final _$$selfRef = reference;
+    final _$parcel = parcel?.reference ?? jni$_.jNullReference;
+    _readFromParcel(
+      _$$selfRef.pointer,
+      _id_readFromParcel.pointer,
+      _$parcel.pointer,
+    ).check();
+  }
+
+  static final _id_writeToParcel = ActivityManager$RunningTaskInfo._class
+      .instanceMethodId(r'writeToParcel', r'(Landroid/os/Parcel;I)V');
+
+  static final _writeToParcel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>, jni$_.Int32)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void writeToParcel(android.os.Parcel parcel, int i)`
+  void writeToParcel(parcel$_.Parcel? parcel, core$_.int i) {
+    final _$$selfRef = reference;
+    final _$parcel = parcel?.reference ?? jni$_.jNullReference;
+    _writeToParcel(
+      _$$selfRef.pointer,
+      _id_writeToParcel.pointer,
+      _$parcel.pointer,
+      i,
+    ).check();
+  }
+}
+
+final class $ActivityManager$RunningTaskInfo$Type$
+    extends jni$_.JType<ActivityManager$RunningTaskInfo> {
+  @jni$_.internal
+  const $ActivityManager$RunningTaskInfo$Type$();
+
+  @jni$_.internal
+  @core$_.override
+  String get signature => r'Landroid/app/ActivityManager$RunningTaskInfo;';
+}
+
+/// from: `android.app.ActivityManager$TaskDescription$Builder`
+extension type ActivityManager$TaskDescription$Builder._(jni$_.JObject _$this)
+    implements jni$_.JObject {
+  static final _class = jni$_.JClass.forName(
+    r'android/app/ActivityManager$TaskDescription$Builder',
+  );
+
+  /// The type which includes information such as the signature of this class.
+  static const jni$_.JType<ActivityManager$TaskDescription$Builder> type =
+      $ActivityManager$TaskDescription$Builder$Type$();
+  static final _id_new$ = _class.constructorId(r'()V');
+
+  static final _new$ =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public void <init>()`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory ActivityManager$TaskDescription$Builder() {
+    final _$$classRef = _class.reference;
+    return _new$(
+      _$$classRef.pointer,
+      _id_new$.pointer,
+    ).object<ActivityManager$TaskDescription$Builder>();
+  }
+}
+
+extension ActivityManager$TaskDescription$Builder$$Methods
+    on ActivityManager$TaskDescription$Builder {
+  static final _id_setLabel = ActivityManager$TaskDescription$Builder._class
+      .instanceMethodId(
+        r'setLabel',
+        r'(Ljava/lang/String;)Landroid/app/ActivityManager$TaskDescription$Builder;',
+      );
+
+  static final _setLabel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public android.app.ActivityManager$TaskDescription$Builder setLabel(java.lang.String string)`
+  /// The returned object must be released after use, by calling the [release] method.
+  ActivityManager$TaskDescription$Builder? setLabel(jni$_.JString? string) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    return _setLabel(
+      _$$selfRef.pointer,
+      _id_setLabel.pointer,
+      _$string.pointer,
+    ).object<ActivityManager$TaskDescription$Builder?>();
+  }
+
+  static final _id_setIcon = ActivityManager$TaskDescription$Builder._class
+      .instanceMethodId(
+        r'setIcon',
+        r'(I)Landroid/app/ActivityManager$TaskDescription$Builder;',
+      );
+
+  static final _setIcon =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public android.app.ActivityManager$TaskDescription$Builder setIcon(int i)`
+  /// The returned object must be released after use, by calling the [release] method.
+  ActivityManager$TaskDescription$Builder? setIcon(core$_.int i) {
+    final _$$selfRef = reference;
+    return _setIcon(
+      _$$selfRef.pointer,
+      _id_setIcon.pointer,
+      i,
+    ).object<ActivityManager$TaskDescription$Builder?>();
+  }
+
+  static final _id_setPrimaryColor = ActivityManager$TaskDescription$Builder
+      ._class
+      .instanceMethodId(
+        r'setPrimaryColor',
+        r'(I)Landroid/app/ActivityManager$TaskDescription$Builder;',
+      );
+
+  static final _setPrimaryColor =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public android.app.ActivityManager$TaskDescription$Builder setPrimaryColor(int i)`
+  /// The returned object must be released after use, by calling the [release] method.
+  ActivityManager$TaskDescription$Builder? setPrimaryColor(core$_.int i) {
+    final _$$selfRef = reference;
+    return _setPrimaryColor(
+      _$$selfRef.pointer,
+      _id_setPrimaryColor.pointer,
+      i,
+    ).object<ActivityManager$TaskDescription$Builder?>();
+  }
+
+  static final _id_setBackgroundColor = ActivityManager$TaskDescription$Builder
+      ._class
+      .instanceMethodId(
+        r'setBackgroundColor',
+        r'(I)Landroid/app/ActivityManager$TaskDescription$Builder;',
+      );
+
+  static final _setBackgroundColor =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public android.app.ActivityManager$TaskDescription$Builder setBackgroundColor(int i)`
+  /// The returned object must be released after use, by calling the [release] method.
+  ActivityManager$TaskDescription$Builder? setBackgroundColor(core$_.int i) {
+    final _$$selfRef = reference;
+    return _setBackgroundColor(
+      _$$selfRef.pointer,
+      _id_setBackgroundColor.pointer,
+      i,
+    ).object<ActivityManager$TaskDescription$Builder?>();
+  }
+
+  static final _id_setStatusBarColor = ActivityManager$TaskDescription$Builder
+      ._class
+      .instanceMethodId(
+        r'setStatusBarColor',
+        r'(I)Landroid/app/ActivityManager$TaskDescription$Builder;',
+      );
+
+  static final _setStatusBarColor =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public android.app.ActivityManager$TaskDescription$Builder setStatusBarColor(int i)`
+  /// The returned object must be released after use, by calling the [release] method.
+  ActivityManager$TaskDescription$Builder? setStatusBarColor(core$_.int i) {
+    final _$$selfRef = reference;
+    return _setStatusBarColor(
+      _$$selfRef.pointer,
+      _id_setStatusBarColor.pointer,
+      i,
+    ).object<ActivityManager$TaskDescription$Builder?>();
+  }
+
+  static final _id_setNavigationBarColor =
+      ActivityManager$TaskDescription$Builder._class.instanceMethodId(
+        r'setNavigationBarColor',
+        r'(I)Landroid/app/ActivityManager$TaskDescription$Builder;',
+      );
+
+  static final _setNavigationBarColor =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public android.app.ActivityManager$TaskDescription$Builder setNavigationBarColor(int i)`
+  /// The returned object must be released after use, by calling the [release] method.
+  ActivityManager$TaskDescription$Builder? setNavigationBarColor(core$_.int i) {
+    final _$$selfRef = reference;
+    return _setNavigationBarColor(
+      _$$selfRef.pointer,
+      _id_setNavigationBarColor.pointer,
+      i,
+    ).object<ActivityManager$TaskDescription$Builder?>();
+  }
+
+  static final _id_build = ActivityManager$TaskDescription$Builder._class
+      .instanceMethodId(
+        r'build',
+        r'()Landroid/app/ActivityManager$TaskDescription;',
+      );
+
+  static final _build =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public android.app.ActivityManager$TaskDescription build()`
+  /// The returned object must be released after use, by calling the [release] method.
+  ActivityManager$TaskDescription? build() {
+    final _$$selfRef = reference;
+    return _build(
+      _$$selfRef.pointer,
+      _id_build.pointer,
+    ).object<ActivityManager$TaskDescription?>();
+  }
+}
+
+final class $ActivityManager$TaskDescription$Builder$Type$
+    extends jni$_.JType<ActivityManager$TaskDescription$Builder> {
+  @jni$_.internal
+  const $ActivityManager$TaskDescription$Builder$Type$();
+
+  @jni$_.internal
+  @core$_.override
+  String get signature =>
+      r'Landroid/app/ActivityManager$TaskDescription$Builder;';
+}
+
+/// from: `android.app.ActivityManager$TaskDescription`
+extension type ActivityManager$TaskDescription._(jni$_.JObject _$this)
+    implements jni$_.JObject, parcelable$_.Parcelable {
+  static final _class = jni$_.JClass.forName(
+    r'android/app/ActivityManager$TaskDescription',
+  );
+
+  /// The type which includes information such as the signature of this class.
+  static const jni$_.JType<ActivityManager$TaskDescription> type =
+      $ActivityManager$TaskDescription$Type$();
+  static final _id_CREATOR = _class.staticFieldId(
+    r'CREATOR',
+    r'Landroid/os/Parcelable$Creator;',
+  );
+
+  /// from: `static public final android.os.Parcelable$Creator<android.app.ActivityManager$TaskDescription> CREATOR`
+  /// The returned object must be released after use, by calling the [release] method.
+  static parcelable$_.Parcelable$$Creator? get CREATOR =>
+      _id_CREATOR.getNullable(_class, parcelable$_.Parcelable$$Creator.type)
+          as parcelable$_.Parcelable$$Creator?;
+
+  static final _id_new$ = _class.constructorId(r'(Ljava/lang/String;II)V');
+
+  static final _new$ =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (jni$_.Pointer<jni$_.Void>, jni$_.Int32, jni$_.Int32)
+                >,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void <init>(java.lang.String string, int i, int i1)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory ActivityManager$TaskDescription(
+    jni$_.JString? string,
+    core$_.int i,
+    core$_.int i1,
+  ) {
+    final _$$classRef = _class.reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    return _new$(
+      _$$classRef.pointer,
+      _id_new$.pointer,
+      _$string.pointer,
+      i,
+      i1,
+    ).object<ActivityManager$TaskDescription>();
+  }
+
+  static final _id_new$1 = _class.constructorId(r'(Ljava/lang/String;I)V');
+
+  static final _new$1 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>, jni$_.Int32)>,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void <init>(java.lang.String string, int i)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory ActivityManager$TaskDescription.new$1(
+    jni$_.JString? string,
+    core$_.int i,
+  ) {
+    final _$$classRef = _class.reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    return _new$1(
+      _$$classRef.pointer,
+      _id_new$1.pointer,
+      _$string.pointer,
+      i,
+    ).object<ActivityManager$TaskDescription>();
+  }
+
+  static final _id_new$2 = _class.constructorId(r'(Ljava/lang/String;)V');
+
+  static final _new$2 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void <init>(java.lang.String string)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory ActivityManager$TaskDescription.new$2(jni$_.JString? string) {
+    final _$$classRef = _class.reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    return _new$2(
+      _$$classRef.pointer,
+      _id_new$2.pointer,
+      _$string.pointer,
+    ).object<ActivityManager$TaskDescription>();
+  }
+
+  static final _id_new$3 = _class.constructorId(r'()V');
+
+  static final _new$3 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public void <init>()`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory ActivityManager$TaskDescription.new$3() {
+    final _$$classRef = _class.reference;
+    return _new$3(
+      _$$classRef.pointer,
+      _id_new$3.pointer,
+    ).object<ActivityManager$TaskDescription>();
+  }
+
+  static final _id_new$4 = _class.constructorId(
+    r'(Ljava/lang/String;Landroid/graphics/Bitmap;I)V',
+  );
+
+  static final _new$4 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Int32,
+                  )
+                >,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void <init>(java.lang.String string, android.graphics.Bitmap bitmap, int i)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory ActivityManager$TaskDescription.new$4(
+    jni$_.JString? string,
+    bitmap$_.Bitmap? bitmap,
+    core$_.int i,
+  ) {
+    final _$$classRef = _class.reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    final _$bitmap = bitmap?.reference ?? jni$_.jNullReference;
+    return _new$4(
+      _$$classRef.pointer,
+      _id_new$4.pointer,
+      _$string.pointer,
+      _$bitmap.pointer,
+      i,
+    ).object<ActivityManager$TaskDescription>();
+  }
+
+  static final _id_new$5 = _class.constructorId(
+    r'(Ljava/lang/String;Landroid/graphics/Bitmap;)V',
+  );
+
+  static final _new$5 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (jni$_.Pointer<jni$_.Void>, jni$_.Pointer<jni$_.Void>)
+                >,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void <init>(java.lang.String string, android.graphics.Bitmap bitmap)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory ActivityManager$TaskDescription.new$5(
+    jni$_.JString? string,
+    bitmap$_.Bitmap? bitmap,
+  ) {
+    final _$$classRef = _class.reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    final _$bitmap = bitmap?.reference ?? jni$_.jNullReference;
+    return _new$5(
+      _$$classRef.pointer,
+      _id_new$5.pointer,
+      _$string.pointer,
+      _$bitmap.pointer,
+    ).object<ActivityManager$TaskDescription>();
+  }
+
+  static final _id_new$6 = _class.constructorId(
+    r'(Landroid/app/ActivityManager$TaskDescription;)V',
+  );
+
+  static final _new$6 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void <init>(android.app.ActivityManager$TaskDescription taskDescription)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory ActivityManager$TaskDescription.new$6(
+    ActivityManager$TaskDescription? taskDescription,
+  ) {
+    final _$$classRef = _class.reference;
+    final _$taskDescription =
+        taskDescription?.reference ?? jni$_.jNullReference;
+    return _new$6(
+      _$$classRef.pointer,
+      _id_new$6.pointer,
+      _$taskDescription.pointer,
+    ).object<ActivityManager$TaskDescription>();
+  }
+}
+
+extension ActivityManager$TaskDescription$$Methods
+    on ActivityManager$TaskDescription {
+  static final _id_get$label = ActivityManager$TaskDescription._class
+      .instanceMethodId(r'getLabel', r'()Ljava/lang/String;');
+
+  static final _get$label =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public java.lang.String getLabel()`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get label {
+    final _$$selfRef = reference;
+    return _get$label(
+      _$$selfRef.pointer,
+      _id_get$label.pointer,
+    ).object<jni$_.JString?>();
+  }
+
+  static final _id_get$icon = ActivityManager$TaskDescription._class
+      .instanceMethodId(r'getIcon', r'()Landroid/graphics/Bitmap;');
+
+  static final _get$icon =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public android.graphics.Bitmap getIcon()`
+  /// The returned object must be released after use, by calling the [release] method.
+  @core$_.Deprecated('This Java method is deprecated.')
+  bitmap$_.Bitmap? get icon {
+    final _$$selfRef = reference;
+    return _get$icon(
+      _$$selfRef.pointer,
+      _id_get$icon.pointer,
+    ).object<bitmap$_.Bitmap?>();
+  }
+
+  static final _id_get$primaryColor = ActivityManager$TaskDescription._class
+      .instanceMethodId(r'getPrimaryColor', r'()I');
+
+  static final _get$primaryColor =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int getPrimaryColor()`
+  core$_.int get primaryColor {
+    final _$$selfRef = reference;
+    return _get$primaryColor(
+      _$$selfRef.pointer,
+      _id_get$primaryColor.pointer,
+    ).integer;
+  }
+
+  static final _id_get$backgroundColor = ActivityManager$TaskDescription._class
+      .instanceMethodId(r'getBackgroundColor', r'()I');
+
+  static final _get$backgroundColor =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int getBackgroundColor()`
+  core$_.int get backgroundColor {
+    final _$$selfRef = reference;
+    return _get$backgroundColor(
+      _$$selfRef.pointer,
+      _id_get$backgroundColor.pointer,
+    ).integer;
+  }
+
+  static final _id_get$statusBarColor = ActivityManager$TaskDescription._class
+      .instanceMethodId(r'getStatusBarColor', r'()I');
+
+  static final _get$statusBarColor =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int getStatusBarColor()`
+  core$_.int get statusBarColor {
+    final _$$selfRef = reference;
+    return _get$statusBarColor(
+      _$$selfRef.pointer,
+      _id_get$statusBarColor.pointer,
+    ).integer;
+  }
+
+  static final _id_get$navigationBarColor = ActivityManager$TaskDescription
+      ._class
+      .instanceMethodId(r'getNavigationBarColor', r'()I');
+
+  static final _get$navigationBarColor =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int getNavigationBarColor()`
+  core$_.int get navigationBarColor {
+    final _$$selfRef = reference;
+    return _get$navigationBarColor(
+      _$$selfRef.pointer,
+      _id_get$navigationBarColor.pointer,
+    ).integer;
+  }
+
+  static final _id_describeContents = ActivityManager$TaskDescription._class
+      .instanceMethodId(r'describeContents', r'()I');
+
+  static final _describeContents =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int describeContents()`
+  core$_.int describeContents() {
+    final _$$selfRef = reference;
+    return _describeContents(
+      _$$selfRef.pointer,
+      _id_describeContents.pointer,
+    ).integer;
+  }
+
+  static final _id_writeToParcel = ActivityManager$TaskDescription._class
+      .instanceMethodId(r'writeToParcel', r'(Landroid/os/Parcel;I)V');
+
+  static final _writeToParcel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>, jni$_.Int32)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void writeToParcel(android.os.Parcel parcel, int i)`
+  void writeToParcel(parcel$_.Parcel? parcel, core$_.int i) {
+    final _$$selfRef = reference;
+    final _$parcel = parcel?.reference ?? jni$_.jNullReference;
+    _writeToParcel(
+      _$$selfRef.pointer,
+      _id_writeToParcel.pointer,
+      _$parcel.pointer,
+      i,
+    ).check();
+  }
+
+  static final _id_readFromParcel = ActivityManager$TaskDescription._class
+      .instanceMethodId(r'readFromParcel', r'(Landroid/os/Parcel;)V');
+
+  static final _readFromParcel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void readFromParcel(android.os.Parcel parcel)`
+  void readFromParcel(parcel$_.Parcel? parcel) {
+    final _$$selfRef = reference;
+    final _$parcel = parcel?.reference ?? jni$_.jNullReference;
+    _readFromParcel(
+      _$$selfRef.pointer,
+      _id_readFromParcel.pointer,
+      _$parcel.pointer,
+    ).check();
+  }
+
+  static final _id_toString$1 = ActivityManager$TaskDescription._class
+      .instanceMethodId(r'toString', r'()Ljava/lang/String;');
+
+  static final _toString$1 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public java.lang.String toString()`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? toString$1() {
+    final _$$selfRef = reference;
+    return _toString$1(
+      _$$selfRef.pointer,
+      _id_toString$1.pointer,
+    ).object<jni$_.JString?>();
+  }
+
+  static final _id_equals = ActivityManager$TaskDescription._class
+      .instanceMethodId(r'equals', r'(Ljava/lang/Object;)Z');
+
+  static final _equals =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public boolean equals(java.lang.Object object)`
+  core$_.bool equals(jni$_.JObject? object) {
+    final _$$selfRef = reference;
+    final _$object = object?.reference ?? jni$_.jNullReference;
+    return _equals(
+      _$$selfRef.pointer,
+      _id_equals.pointer,
+      _$object.pointer,
+    ).boolean;
+  }
+}
+
+final class $ActivityManager$TaskDescription$Type$
+    extends jni$_.JType<ActivityManager$TaskDescription> {
+  @jni$_.internal
+  const $ActivityManager$TaskDescription$Type$();
 
   @jni$_.internal
   @core$_.override
   String get signature => r'Landroid/app/ActivityManager$TaskDescription;';
+}
+
+/// from: `android.app.ActivityManager`
+extension type ActivityManager._(jni$_.JObject _$this)
+    implements jni$_.JObject {
+  static final _class = jni$_.JClass.forName(r'android/app/ActivityManager');
+
+  /// The type which includes information such as the signature of this class.
+  static const jni$_.JType<ActivityManager> type = $ActivityManager$Type$();
+  static final _id_ACTION_REPORT_HEAP_LIMIT = _class.staticFieldId(
+    r'ACTION_REPORT_HEAP_LIMIT',
+    r'Ljava/lang/String;',
+  );
+
+  /// from: `static public final java.lang.String ACTION_REPORT_HEAP_LIMIT`
+  /// The returned object must be released after use, by calling the [release] method.
+  static jni$_.JString? get ACTION_REPORT_HEAP_LIMIT =>
+      _id_ACTION_REPORT_HEAP_LIMIT.getNullable(_class, jni$_.JString.type)
+          as jni$_.JString?;
+
+  /// from: `static public final int LOCK_TASK_MODE_LOCKED`
+  static const LOCK_TASK_MODE_LOCKED = 1;
+
+  /// from: `static public final int LOCK_TASK_MODE_NONE`
+  static const LOCK_TASK_MODE_NONE = 0;
+
+  /// from: `static public final int LOCK_TASK_MODE_PINNED`
+  static const LOCK_TASK_MODE_PINNED = 2;
+  static final _id_META_HOME_ALTERNATE = _class.staticFieldId(
+    r'META_HOME_ALTERNATE',
+    r'Ljava/lang/String;',
+  );
+
+  /// from: `static public final java.lang.String META_HOME_ALTERNATE`
+  /// The returned object must be released after use, by calling the [release] method.
+  static jni$_.JString? get META_HOME_ALTERNATE =>
+      _id_META_HOME_ALTERNATE.getNullable(_class, jni$_.JString.type)
+          as jni$_.JString?;
+
+  /// from: `static public final int MOVE_TASK_NO_USER_ACTION`
+  static const MOVE_TASK_NO_USER_ACTION = 2;
+
+  /// from: `static public final int MOVE_TASK_WITH_HOME`
+  static const MOVE_TASK_WITH_HOME = 1;
+
+  /// from: `static public final int RECENT_IGNORE_UNAVAILABLE`
+  static const RECENT_IGNORE_UNAVAILABLE = 2;
+
+  /// from: `static public final int RECENT_WITH_EXCLUDED`
+  static const RECENT_WITH_EXCLUDED = 1;
+  static final _id_get$isLowMemoryKillReportSupported = _class.staticMethodId(
+    r'isLowMemoryKillReportSupported',
+    r'()Z',
+  );
+
+  static final _get$isLowMemoryKillReportSupported =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallStaticBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `static public boolean isLowMemoryKillReportSupported()`
+  static core$_.bool get isLowMemoryKillReportSupported {
+    final _$$classRef = _class.reference;
+    return _get$isLowMemoryKillReportSupported(
+      _$$classRef.pointer,
+      _id_get$isLowMemoryKillReportSupported.pointer,
+    ).boolean;
+  }
+
+  static final _id_getMyMemoryState = _class.staticMethodId(
+    r'getMyMemoryState',
+    r'(Landroid/app/ActivityManager$RunningAppProcessInfo;)V',
+  );
+
+  static final _getMyMemoryState =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallStaticVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `static public void getMyMemoryState(android.app.ActivityManager$RunningAppProcessInfo runningAppProcessInfo)`
+  static void getMyMemoryState(
+    ActivityManager$RunningAppProcessInfo? runningAppProcessInfo,
+  ) {
+    final _$$classRef = _class.reference;
+    final _$runningAppProcessInfo =
+        runningAppProcessInfo?.reference ?? jni$_.jNullReference;
+    _getMyMemoryState(
+      _$$classRef.pointer,
+      _id_getMyMemoryState.pointer,
+      _$runningAppProcessInfo.pointer,
+    ).check();
+  }
+
+  static final _id_get$isUserAMonkey = _class.staticMethodId(
+    r'isUserAMonkey',
+    r'()Z',
+  );
+
+  static final _get$isUserAMonkey =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallStaticBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `static public boolean isUserAMonkey()`
+  static core$_.bool get isUserAMonkey {
+    final _$$classRef = _class.reference;
+    return _get$isUserAMonkey(
+      _$$classRef.pointer,
+      _id_get$isUserAMonkey.pointer,
+    ).boolean;
+  }
+
+  static final _id_get$isRunningInTestHarness = _class.staticMethodId(
+    r'isRunningInTestHarness',
+    r'()Z',
+  );
+
+  static final _get$isRunningInTestHarness =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallStaticBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `static public boolean isRunningInTestHarness()`
+  @core$_.Deprecated('This Java method is deprecated.')
+  static core$_.bool get isRunningInTestHarness {
+    final _$$classRef = _class.reference;
+    return _get$isRunningInTestHarness(
+      _$$classRef.pointer,
+      _id_get$isRunningInTestHarness.pointer,
+    ).boolean;
+  }
+
+  static final _id_get$isRunningInUserTestHarness = _class.staticMethodId(
+    r'isRunningInUserTestHarness',
+    r'()Z',
+  );
+
+  static final _get$isRunningInUserTestHarness =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallStaticBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `static public boolean isRunningInUserTestHarness()`
+  static core$_.bool get isRunningInUserTestHarness {
+    final _$$classRef = _class.reference;
+    return _get$isRunningInUserTestHarness(
+      _$$classRef.pointer,
+      _id_get$isRunningInUserTestHarness.pointer,
+    ).boolean;
+  }
+
+  static final _id_set$vrThread = _class.staticMethodId(
+    r'setVrThread',
+    r'(I)V',
+  );
+
+  static final _set$vrThread =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallStaticVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `static public void setVrThread(int i)`
+  static set vrThread(core$_.int i) {
+    final _$$classRef = _class.reference;
+    _set$vrThread(_$$classRef.pointer, _id_set$vrThread.pointer, i).check();
+  }
+}
+
+extension ActivityManager$$Methods on ActivityManager {
+  static final _id_get$memoryClass = ActivityManager._class.instanceMethodId(
+    r'getMemoryClass',
+    r'()I',
+  );
+
+  static final _get$memoryClass =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int getMemoryClass()`
+  core$_.int get memoryClass {
+    final _$$selfRef = reference;
+    return _get$memoryClass(
+      _$$selfRef.pointer,
+      _id_get$memoryClass.pointer,
+    ).integer;
+  }
+
+  static final _id_get$largeMemoryClass = ActivityManager._class
+      .instanceMethodId(r'getLargeMemoryClass', r'()I');
+
+  static final _get$largeMemoryClass =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int getLargeMemoryClass()`
+  core$_.int get largeMemoryClass {
+    final _$$selfRef = reference;
+    return _get$largeMemoryClass(
+      _$$selfRef.pointer,
+      _id_get$largeMemoryClass.pointer,
+    ).integer;
+  }
+
+  static final _id_get$isLowRamDevice = ActivityManager._class.instanceMethodId(
+    r'isLowRamDevice',
+    r'()Z',
+  );
+
+  static final _get$isLowRamDevice =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public boolean isLowRamDevice()`
+  core$_.bool get isLowRamDevice {
+    final _$$selfRef = reference;
+    return _get$isLowRamDevice(
+      _$$selfRef.pointer,
+      _id_get$isLowRamDevice.pointer,
+    ).boolean;
+  }
+
+  static final _id_getRecentTasks = ActivityManager._class.instanceMethodId(
+    r'getRecentTasks',
+    r'(II)Ljava/util/List;',
+  );
+
+  static final _getRecentTasks =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32, jni$_.Int32)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public java.util.List<android.app.ActivityManager$RecentTaskInfo> getRecentTasks(int i, int i1)`
+  /// The returned object must be released after use, by calling the [release] method.
+  @core$_.Deprecated('This Java method is deprecated.')
+  jni$_.JList<ActivityManager$RecentTaskInfo?>? getRecentTasks(
+    core$_.int i,
+    core$_.int i1,
+  ) {
+    final _$$selfRef = reference;
+    return _getRecentTasks(
+      _$$selfRef.pointer,
+      _id_getRecentTasks.pointer,
+      i,
+      i1,
+    ).object<jni$_.JList<ActivityManager$RecentTaskInfo?>?>();
+  }
+
+  static final _id_get$appTasks = ActivityManager._class.instanceMethodId(
+    r'getAppTasks',
+    r'()Ljava/util/List;',
+  );
+
+  static final _get$appTasks =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public java.util.List<android.app.ActivityManager$AppTask> getAppTasks()`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JList<ActivityManager$AppTask?>? get appTasks {
+    final _$$selfRef = reference;
+    return _get$appTasks(
+      _$$selfRef.pointer,
+      _id_get$appTasks.pointer,
+    ).object<jni$_.JList<ActivityManager$AppTask?>?>();
+  }
+
+  static final _id_get$appTaskThumbnailSize = ActivityManager._class
+      .instanceMethodId(r'getAppTaskThumbnailSize', r'()Landroid/util/Size;');
+
+  static final _get$appTaskThumbnailSize =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public android.util.Size getAppTaskThumbnailSize()`
+  /// The returned object must be released after use, by calling the [release] method.
+  size$_.Size? get appTaskThumbnailSize {
+    final _$$selfRef = reference;
+    return _get$appTaskThumbnailSize(
+      _$$selfRef.pointer,
+      _id_get$appTaskThumbnailSize.pointer,
+    ).object<size$_.Size?>();
+  }
+
+  static final _id_addAppTask = ActivityManager._class.instanceMethodId(
+    r'addAppTask',
+    r'(Landroid/app/Activity;Landroid/content/Intent;Landroid/app/ActivityManager$TaskDescription;Landroid/graphics/Bitmap;)I',
+  );
+
+  static final _addAppTask =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Pointer<jni$_.Void>,
+                  )
+                >,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public int addAppTask(android.app.Activity activity, android.content.Intent intent, android.app.ActivityManager$TaskDescription taskDescription, android.graphics.Bitmap bitmap)`
+  core$_.int addAppTask(
+    activity$_.Activity? activity,
+    intent$_.Intent? intent,
+    ActivityManager$TaskDescription? taskDescription,
+    bitmap$_.Bitmap? bitmap,
+  ) {
+    final _$$selfRef = reference;
+    final _$activity = activity?.reference ?? jni$_.jNullReference;
+    final _$intent = intent?.reference ?? jni$_.jNullReference;
+    final _$taskDescription =
+        taskDescription?.reference ?? jni$_.jNullReference;
+    final _$bitmap = bitmap?.reference ?? jni$_.jNullReference;
+    return _addAppTask(
+      _$$selfRef.pointer,
+      _id_addAppTask.pointer,
+      _$activity.pointer,
+      _$intent.pointer,
+      _$taskDescription.pointer,
+      _$bitmap.pointer,
+    ).integer;
+  }
+
+  static final _id_getRunningTasks = ActivityManager._class.instanceMethodId(
+    r'getRunningTasks',
+    r'(I)Ljava/util/List;',
+  );
+
+  static final _getRunningTasks =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public java.util.List<android.app.ActivityManager$RunningTaskInfo> getRunningTasks(int i)`
+  /// The returned object must be released after use, by calling the [release] method.
+  @core$_.Deprecated('This Java method is deprecated.')
+  jni$_.JList<ActivityManager$RunningTaskInfo?>? getRunningTasks(core$_.int i) {
+    final _$$selfRef = reference;
+    return _getRunningTasks(
+      _$$selfRef.pointer,
+      _id_getRunningTasks.pointer,
+      i,
+    ).object<jni$_.JList<ActivityManager$RunningTaskInfo?>?>();
+  }
+
+  static final _id_moveTaskToFront = ActivityManager._class.instanceMethodId(
+    r'moveTaskToFront',
+    r'(II)V',
+  );
+
+  static final _moveTaskToFront =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32, jni$_.Int32)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void moveTaskToFront(int i, int i1)`
+  void moveTaskToFront(core$_.int i, core$_.int i1) {
+    final _$$selfRef = reference;
+    _moveTaskToFront(
+      _$$selfRef.pointer,
+      _id_moveTaskToFront.pointer,
+      i,
+      i1,
+    ).check();
+  }
+
+  static final _id_moveTaskToFront$1 = ActivityManager._class.instanceMethodId(
+    r'moveTaskToFront',
+    r'(IILandroid/os/Bundle;)V',
+  );
+
+  static final _moveTaskToFront$1 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (jni$_.Int32, jni$_.Int32, jni$_.Pointer<jni$_.Void>)
+                >,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+              core$_.int,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void moveTaskToFront(int i, int i1, android.os.Bundle bundle)`
+  void moveTaskToFront$1(core$_.int i, core$_.int i1, bundle$_.Bundle? bundle) {
+    final _$$selfRef = reference;
+    final _$bundle = bundle?.reference ?? jni$_.jNullReference;
+    _moveTaskToFront$1(
+      _$$selfRef.pointer,
+      _id_moveTaskToFront$1.pointer,
+      i,
+      i1,
+      _$bundle.pointer,
+    ).check();
+  }
+
+  static final _id_isActivityStartAllowedOnDisplay = ActivityManager._class
+      .instanceMethodId(
+        r'isActivityStartAllowedOnDisplay',
+        r'(Landroid/content/Context;ILandroid/content/Intent;)Z',
+      );
+
+  static final _isActivityStartAllowedOnDisplay =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Int32,
+                    jni$_.Pointer<jni$_.Void>,
+                  )
+                >,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public boolean isActivityStartAllowedOnDisplay(android.content.Context context, int i, android.content.Intent intent)`
+  core$_.bool isActivityStartAllowedOnDisplay(
+    context$_.Context? context,
+    core$_.int i,
+    intent$_.Intent? intent,
+  ) {
+    final _$$selfRef = reference;
+    final _$context = context?.reference ?? jni$_.jNullReference;
+    final _$intent = intent?.reference ?? jni$_.jNullReference;
+    return _isActivityStartAllowedOnDisplay(
+      _$$selfRef.pointer,
+      _id_isActivityStartAllowedOnDisplay.pointer,
+      _$context.pointer,
+      i,
+      _$intent.pointer,
+    ).boolean;
+  }
+
+  static final _id_getRunningServices = ActivityManager._class.instanceMethodId(
+    r'getRunningServices',
+    r'(I)Ljava/util/List;',
+  );
+
+  static final _getRunningServices =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public java.util.List<android.app.ActivityManager$RunningServiceInfo> getRunningServices(int i)`
+  /// The returned object must be released after use, by calling the [release] method.
+  @core$_.Deprecated('This Java method is deprecated.')
+  jni$_.JList<ActivityManager$RunningServiceInfo?>? getRunningServices(
+    core$_.int i,
+  ) {
+    final _$$selfRef = reference;
+    return _getRunningServices(
+      _$$selfRef.pointer,
+      _id_getRunningServices.pointer,
+      i,
+    ).object<jni$_.JList<ActivityManager$RunningServiceInfo?>?>();
+  }
+
+  static final _id_getRunningServiceControlPanel = ActivityManager._class
+      .instanceMethodId(
+        r'getRunningServiceControlPanel',
+        r'(Landroid/content/ComponentName;)Landroid/app/PendingIntent;',
+      );
+
+  static final _getRunningServiceControlPanel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public android.app.PendingIntent getRunningServiceControlPanel(android.content.ComponentName componentName)`
+  /// The returned object must be released after use, by calling the [release] method.
+  pendingintent$_.PendingIntent? getRunningServiceControlPanel(
+    componentname$_.ComponentName? componentName,
+  ) {
+    final _$$selfRef = reference;
+    final _$componentName = componentName?.reference ?? jni$_.jNullReference;
+    return _getRunningServiceControlPanel(
+      _$$selfRef.pointer,
+      _id_getRunningServiceControlPanel.pointer,
+      _$componentName.pointer,
+    ).object<pendingintent$_.PendingIntent?>();
+  }
+
+  static final _id_getMemoryInfo = ActivityManager._class.instanceMethodId(
+    r'getMemoryInfo',
+    r'(Landroid/app/ActivityManager$MemoryInfo;)V',
+  );
+
+  static final _getMemoryInfo =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void getMemoryInfo(android.app.ActivityManager$MemoryInfo memoryInfo)`
+  void getMemoryInfo(ActivityManager$MemoryInfo? memoryInfo) {
+    final _$$selfRef = reference;
+    final _$memoryInfo = memoryInfo?.reference ?? jni$_.jNullReference;
+    _getMemoryInfo(
+      _$$selfRef.pointer,
+      _id_getMemoryInfo.pointer,
+      _$memoryInfo.pointer,
+    ).check();
+  }
+
+  static final _id_clearApplicationUserData = ActivityManager._class
+      .instanceMethodId(r'clearApplicationUserData', r'()Z');
+
+  static final _clearApplicationUserData =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public boolean clearApplicationUserData()`
+  core$_.bool clearApplicationUserData() {
+    final _$$selfRef = reference;
+    return _clearApplicationUserData(
+      _$$selfRef.pointer,
+      _id_clearApplicationUserData.pointer,
+    ).boolean;
+  }
+
+  static final _id_get$processesInErrorState = ActivityManager._class
+      .instanceMethodId(r'getProcessesInErrorState', r'()Ljava/util/List;');
+
+  static final _get$processesInErrorState =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public java.util.List<android.app.ActivityManager$ProcessErrorStateInfo> getProcessesInErrorState()`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JList<ActivityManager$ProcessErrorStateInfo?>?
+  get processesInErrorState {
+    final _$$selfRef = reference;
+    return _get$processesInErrorState(
+      _$$selfRef.pointer,
+      _id_get$processesInErrorState.pointer,
+    ).object<jni$_.JList<ActivityManager$ProcessErrorStateInfo?>?>();
+  }
+
+  static final _id_get$isBackgroundRestricted = ActivityManager._class
+      .instanceMethodId(r'isBackgroundRestricted', r'()Z');
+
+  static final _get$isBackgroundRestricted =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public boolean isBackgroundRestricted()`
+  core$_.bool get isBackgroundRestricted {
+    final _$$selfRef = reference;
+    return _get$isBackgroundRestricted(
+      _$$selfRef.pointer,
+      _id_get$isBackgroundRestricted.pointer,
+    ).boolean;
+  }
+
+  static final _id_get$runningAppProcesses = ActivityManager._class
+      .instanceMethodId(r'getRunningAppProcesses', r'()Ljava/util/List;');
+
+  static final _get$runningAppProcesses =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public java.util.List<android.app.ActivityManager$RunningAppProcessInfo> getRunningAppProcesses()`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JList<ActivityManager$RunningAppProcessInfo?>? get runningAppProcesses {
+    final _$$selfRef = reference;
+    return _get$runningAppProcesses(
+      _$$selfRef.pointer,
+      _id_get$runningAppProcesses.pointer,
+    ).object<jni$_.JList<ActivityManager$RunningAppProcessInfo?>?>();
+  }
+
+  static final _id_getHistoricalProcessExitReasons = ActivityManager._class
+      .instanceMethodId(
+        r'getHistoricalProcessExitReasons',
+        r'(Ljava/lang/String;II)Ljava/util/List;',
+      );
+
+  static final _getHistoricalProcessExitReasons =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (jni$_.Pointer<jni$_.Void>, jni$_.Int32, jni$_.Int32)
+                >,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public java.util.List<android.app.ApplicationExitInfo> getHistoricalProcessExitReasons(java.lang.String string, int i, int i1)`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JList<applicationexitinfo$_.ApplicationExitInfo?>?
+  getHistoricalProcessExitReasons(
+    jni$_.JString? string,
+    core$_.int i,
+    core$_.int i1,
+  ) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    return _getHistoricalProcessExitReasons(
+      _$$selfRef.pointer,
+      _id_getHistoricalProcessExitReasons.pointer,
+      _$string.pointer,
+      i,
+      i1,
+    ).object<jni$_.JList<applicationexitinfo$_.ApplicationExitInfo?>?>();
+  }
+
+  static final _id_set$processStateSummary = ActivityManager._class
+      .instanceMethodId(r'setProcessStateSummary', r'([B)V');
+
+  static final _set$processStateSummary =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void setProcessStateSummary(byte[] bs)`
+  set processStateSummary(jni$_.JByteArray? bs) {
+    final _$$selfRef = reference;
+    final _$bs = bs?.reference ?? jni$_.jNullReference;
+    _set$processStateSummary(
+      _$$selfRef.pointer,
+      _id_set$processStateSummary.pointer,
+      _$bs.pointer,
+    ).check();
+  }
+
+  static final _id_getProcessMemoryInfo = ActivityManager._class
+      .instanceMethodId(
+        r'getProcessMemoryInfo',
+        r'([I)[Landroid/os/Debug$MemoryInfo;',
+      );
+
+  static final _getProcessMemoryInfo =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public android.os.Debug$MemoryInfo[] getProcessMemoryInfo(int[] is)`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JArray<debug$_.Debug$$MemoryInfo?>? getProcessMemoryInfo(
+    jni$_.JIntArray? is$,
+  ) {
+    final _$$selfRef = reference;
+    final _$is$ = is$?.reference ?? jni$_.jNullReference;
+    return _getProcessMemoryInfo(
+      _$$selfRef.pointer,
+      _id_getProcessMemoryInfo.pointer,
+      _$is$.pointer,
+    ).object<jni$_.JArray<debug$_.Debug$$MemoryInfo?>?>();
+  }
+
+  static final _id_restartPackage = ActivityManager._class.instanceMethodId(
+    r'restartPackage',
+    r'(Ljava/lang/String;)V',
+  );
+
+  static final _restartPackage =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void restartPackage(java.lang.String string)`
+  @core$_.Deprecated('This Java method is deprecated.')
+  void restartPackage(jni$_.JString? string) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    _restartPackage(
+      _$$selfRef.pointer,
+      _id_restartPackage.pointer,
+      _$string.pointer,
+    ).check();
+  }
+
+  static final _id_killBackgroundProcesses = ActivityManager._class
+      .instanceMethodId(r'killBackgroundProcesses', r'(Ljava/lang/String;)V');
+
+  static final _killBackgroundProcesses =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void killBackgroundProcesses(java.lang.String string)`
+  void killBackgroundProcesses(jni$_.JString? string) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    _killBackgroundProcesses(
+      _$$selfRef.pointer,
+      _id_killBackgroundProcesses.pointer,
+      _$string.pointer,
+    ).check();
+  }
+
+  static final _id_get$deviceConfigurationInfo = ActivityManager._class
+      .instanceMethodId(
+        r'getDeviceConfigurationInfo',
+        r'()Landroid/content/pm/ConfigurationInfo;',
+      );
+
+  static final _get$deviceConfigurationInfo =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public android.content.pm.ConfigurationInfo getDeviceConfigurationInfo()`
+  /// The returned object must be released after use, by calling the [release] method.
+  configurationinfo$_.ConfigurationInfo? get deviceConfigurationInfo {
+    final _$$selfRef = reference;
+    return _get$deviceConfigurationInfo(
+      _$$selfRef.pointer,
+      _id_get$deviceConfigurationInfo.pointer,
+    ).object<configurationinfo$_.ConfigurationInfo?>();
+  }
+
+  static final _id_get$launcherLargeIconDensity = ActivityManager._class
+      .instanceMethodId(r'getLauncherLargeIconDensity', r'()I');
+
+  static final _get$launcherLargeIconDensity =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int getLauncherLargeIconDensity()`
+  core$_.int get launcherLargeIconDensity {
+    final _$$selfRef = reference;
+    return _get$launcherLargeIconDensity(
+      _$$selfRef.pointer,
+      _id_get$launcherLargeIconDensity.pointer,
+    ).integer;
+  }
+
+  static final _id_get$launcherLargeIconSize = ActivityManager._class
+      .instanceMethodId(r'getLauncherLargeIconSize', r'()I');
+
+  static final _get$launcherLargeIconSize =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int getLauncherLargeIconSize()`
+  core$_.int get launcherLargeIconSize {
+    final _$$selfRef = reference;
+    return _get$launcherLargeIconSize(
+      _$$selfRef.pointer,
+      _id_get$launcherLargeIconSize.pointer,
+    ).integer;
+  }
+
+  static final _id_dumpPackageState = ActivityManager._class.instanceMethodId(
+    r'dumpPackageState',
+    r'(Ljava/io/FileDescriptor;Ljava/lang/String;)V',
+  );
+
+  static final _dumpPackageState =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (jni$_.Pointer<jni$_.Void>, jni$_.Pointer<jni$_.Void>)
+                >,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void dumpPackageState(java.io.FileDescriptor fileDescriptor, java.lang.String string)`
+  void dumpPackageState(
+    filedescriptor$_.FileDescriptor? fileDescriptor,
+    jni$_.JString? string,
+  ) {
+    final _$$selfRef = reference;
+    final _$fileDescriptor = fileDescriptor?.reference ?? jni$_.jNullReference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    _dumpPackageState(
+      _$$selfRef.pointer,
+      _id_dumpPackageState.pointer,
+      _$fileDescriptor.pointer,
+      _$string.pointer,
+    ).check();
+  }
+
+  static final _id_set$watchHeapLimit = ActivityManager._class.instanceMethodId(
+    r'setWatchHeapLimit',
+    r'(J)V',
+  );
+
+  static final _set$watchHeapLimit =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int64,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void setWatchHeapLimit(long j)`
+  set watchHeapLimit(core$_.int j) {
+    final _$$selfRef = reference;
+    _set$watchHeapLimit(
+      _$$selfRef.pointer,
+      _id_set$watchHeapLimit.pointer,
+      j,
+    ).check();
+  }
+
+  static final _id_clearWatchHeapLimit = ActivityManager._class
+      .instanceMethodId(r'clearWatchHeapLimit', r'()V');
+
+  static final _clearWatchHeapLimit =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public void clearWatchHeapLimit()`
+  void clearWatchHeapLimit() {
+    final _$$selfRef = reference;
+    _clearWatchHeapLimit(
+      _$$selfRef.pointer,
+      _id_clearWatchHeapLimit.pointer,
+    ).check();
+  }
+
+  static final _id_get$isInLockTaskMode = ActivityManager._class
+      .instanceMethodId(r'isInLockTaskMode', r'()Z');
+
+  static final _get$isInLockTaskMode =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public boolean isInLockTaskMode()`
+  @core$_.Deprecated('This Java method is deprecated.')
+  core$_.bool get isInLockTaskMode {
+    final _$$selfRef = reference;
+    return _get$isInLockTaskMode(
+      _$$selfRef.pointer,
+      _id_get$isInLockTaskMode.pointer,
+    ).boolean;
+  }
+
+  static final _id_get$lockTaskModeState = ActivityManager._class
+      .instanceMethodId(r'getLockTaskModeState', r'()I');
+
+  static final _get$lockTaskModeState =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int getLockTaskModeState()`
+  core$_.int get lockTaskModeState {
+    final _$$selfRef = reference;
+    return _get$lockTaskModeState(
+      _$$selfRef.pointer,
+      _id_get$lockTaskModeState.pointer,
+    ).integer;
+  }
+
+  static final _id_appNotResponding = ActivityManager._class.instanceMethodId(
+    r'appNotResponding',
+    r'(Ljava/lang/String;)V',
+  );
+
+  static final _appNotResponding =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void appNotResponding(java.lang.String string)`
+  void appNotResponding(jni$_.JString? string) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    _appNotResponding(
+      _$$selfRef.pointer,
+      _id_appNotResponding.pointer,
+      _$string.pointer,
+    ).check();
+  }
+}
+
+final class $ActivityManager$Type$ extends jni$_.JType<ActivityManager> {
+  @jni$_.internal
+  const $ActivityManager$Type$();
+
+  @jni$_.internal
+  @core$_.override
+  String get signature => r'Landroid/app/ActivityManager;';
 }

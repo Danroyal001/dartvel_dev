@@ -3,6 +3,7 @@ export 'Build.dart';
 export 'Bundle.dart';
 export 'CancellationSignal.dart';
 export 'CombinedVibration.dart';
+export 'Debug.dart';
 export 'Handler.dart';
 export 'IBinder.dart';
 export 'Looper.dart';

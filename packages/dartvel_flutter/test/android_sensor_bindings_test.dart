@@ -67,6 +67,18 @@ void main() {
     });
   });
 
+  group('closing other apps', () {
+    test('a home app may stop another app\'s processes up to Android 13 and not from 14', () {
+      // ActivityManager.killBackgroundProcesses: "On devices that run Android
+      // 14 or higher, third party applications can only use this API to kill
+      // their own processes." Called anyway it does nothing and says nothing.
+      expect(dvAndroidCanCloseOtherApps(33), isTrue);
+      expect(dvAndroidCanCloseOtherApps(34), isFalse);
+      expect(dvAndroidCanCloseOtherApps(36), isFalse);
+      expect(dvAndroidCanCloseOtherApps(21), isTrue);
+    });
+  });
+
   group('local notifications', () {
     test('a channel is needed from Oreo onwards and not before', () {
       // Posting without a channel on API 26+ is dropped by the system with

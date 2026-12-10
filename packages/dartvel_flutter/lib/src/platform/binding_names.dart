@@ -41,6 +41,7 @@ const Set<String> dvNativeBindingNames = <String>{
   'apps.open',
   'apps.openSettings',
   'apps.uninstall',
+  'apps.closeApp',
   'apps.icon',
   'apps.isDefaultLauncher',
   'apps.requestDefaultLauncher',
