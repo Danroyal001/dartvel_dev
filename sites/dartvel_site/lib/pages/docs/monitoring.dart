@@ -198,8 +198,9 @@ Widget _docsMonitoringPage(BuildContext context) => const DocsArticle(
                   'and asks again when your policy version changes.',
             ]),
             DocsStatus('Product Analytics and Consent', missing: <String>[
-              'Events from the app stay on the device. No backend endpoint '
-                  'receives them yet.',
+              'Typed events you track with DV.Analytics.track stay on the '
+                  'device; no backend endpoint receives them yet. Page views, '
+                  'clicks and referrers (next section) do reach your server.',
               'No PostHog or Mixpanel adapter, and the banner is English only.',
             ]),
           ],
@@ -250,6 +251,7 @@ Widget _docsMonitoringPage(BuildContext context) => const DocsArticle(
               'The Studio screen shows the last 7, 30 or 90 days; there is no '
                   'chart or date picker yet.',
             ]),
+            GhostLink('Analytics and consent in one place', '/docs/analytics'),
           ],
         ),
         DocsSection(

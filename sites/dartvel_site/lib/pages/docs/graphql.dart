@@ -4,18 +4,20 @@ import '../../dartvel_client/dartvel_client.dart';
 
 @DVPage(
   title: 'Dartvel GraphQL and OpenAPI endpoints',
-  description: 'Your models already have a GraphQL API and your backend '
-      'functions already have an OpenAPI document. The generated '
-      'backend serves both with no setup.',
+  description: 'Your backend functions already have an OpenAPI document, '
+      'and the generated backend serves a GraphQL endpoint for the fields '
+      'you register. Models get generated GraphQL fields in the app\'s '
+      'client.',
   showAppBar: false,
 )
 @pragma('vm:entry-point')
 Widget _docsGraphqlPage(BuildContext context) => const DocsArticle(
       page: DVRoutes.docsgraphql,
       lead: <String>[
-        'Your models already have a GraphQL API, and your backend functions '
-            'already have an OpenAPI document.',
-        'Both are served by the generated backend with no setup.',
+        'Your backend functions already have an OpenAPI document, and the '
+            'generated backend serves a GraphQL endpoint for the fields you '
+            'register.',
+        'Both are served with no setup.',
         'The webhook events you send get an AsyncAPI document the same way.',
       ],
       sections: <DocsSection>[
@@ -43,10 +45,16 @@ Widget _docsGraphqlPage(BuildContext context) => const DocsArticle(
           title: 'Query your models',
           children: <Widget>[
             Bullets(<String>[
-              'Each model with a key gets a type, list and single queries, and '
-                  'save and delete mutations.',
+              'Each model with a key gets a generated type, list and single '
+                  'queries, and save and delete mutations. They are '
+                  'registered in the app\'s client today; a server route does '
+                  'not read or write a model through them yet.',
               'Sensitive fields are left out of the schema.',
               'Every resolver checks the model\'s policy.',
+            ]),
+            DocsStatus('Authorization', missing: <String>[
+              'The generated GraphQL fields are registered in the client '
+                  'only, so the server\'s /api/graphql does not serve them.',
             ]),
           ],
         ),

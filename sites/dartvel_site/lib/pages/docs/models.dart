@@ -82,6 +82,18 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
               <String>['access: DVModelAccess(...)', 'Who may view, create, '
                   'update and delete through the data API, where no @DVPolicy '
                   'class says'],
+              <String>['capture: true', 'Records every write for a warehouse. '
+                  'See Change capture'],
+              <String>['semantic: true', 'Gives the model '
+                  'Article.semanticSearch. See Search'],
+              <String>['storage: DVModelStorage.device', 'Keeps the model on '
+                  'the reader\'s device instead of the database'],
+              <String>['schemaType: \'Product\'', 'The schema.org type of the '
+                  'record\'s page. Without it the page is a Thing'],
+              <String>['pageDataMode:', 'How Article.Page loads its record: '
+                  'auto, sync, async, reactive, cached or staleWhileRevalidate'],
+              <String>['favicon:', 'The icon for the model\'s pages, as a file '
+                  'the build can read'],
             ]),
           ],
         ),

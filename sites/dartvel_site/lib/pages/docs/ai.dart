@@ -34,7 +34,7 @@ Widget _docsAiPage(BuildContext context) => const DocsArticle(
                   'transcription'],
               <String>['OpenRouterDVAIAdapter', 'OpenRouter, with the OpenAI '
                   'request shape'],
-              <String>['GeminiDVAIAdapter', 'Google Gemini'],
+              <String>['GeminiDVAIAdapter', 'Google Gemini, with embeddings and transcription'],
               <String>['OllamaDVAIAdapter', 'A local Ollama server, '
                   'localhost:11434 by default'],
               <String>['LocalDVAIAdapter', 'Nothing. A predictable answer for tests '

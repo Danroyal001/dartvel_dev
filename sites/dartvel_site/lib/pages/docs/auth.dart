@@ -37,9 +37,11 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
                 'Sign-in and sign-up links follow configured account routes '
                 'and carry the internal from destination. Pending requests '
                 'disable submission and errors are announced.'),
-            DocsText('There is no public password-reset endpoint yet. '
-                'Interactive server HTML forms and visual parity before '
-                'Flutter loads are not delivered by the current fallback renderer.'),
+            DocsText('There is no public password-reset endpoint yet: '
+                'dartvel.auth.forgotPassword links to a reset page you write. '
+                'The sign-in and sign-up pages are in the server-rendered page '
+                'from the first paint, and what a visitor types there before the '
+                'app loads goes into the app\'s field when it takes over.'),
           ],
         ),
         DocsSection(

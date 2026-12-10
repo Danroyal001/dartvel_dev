@@ -33,6 +33,8 @@ Widget _docsAdoptingPage(BuildContext context) => const DocsArticle(
               'package you share with Dartvel against its constraint.',
           'When lib/pages or lib/backend already hold your files, it picks '
               'other directories so nothing of yours is claimed.',
+          'It asks before it writes. Where there is no terminal to ask at, '
+              'such as CI, `--yes` is required.',
         ]),
         DocsNote(
           'Add the CLI yourself',
@@ -40,6 +42,33 @@ Widget _docsAdoptingPage(BuildContext context) => const DocsArticle(
               'binary you installed, or add dartvel_cli as a dev dependency '
               'and use `dart run dartvel_cli:dartvel`.',
         ),
+      ],
+    ),
+    DocsSection(
+      id: 'material-ui',
+      title: 'Move your imports to material_ui',
+      children: <Widget>[
+        DocsText(
+          'Flutter 3.50 deprecates package:flutter/material.dart and '
+          'package:flutter/cupertino.dart for the material_ui and '
+          'cupertino_ui packages. Dartvel 3.50 is built on them, and they '
+          'are separate copies, and neither re-exports the other. Theme, '
+          'Material, MaterialApp and TextField from one are different classes '
+          'from the other\'s. '
+          'An app that still imports flutter/material.dart builds on a second '
+          'Material library that its Dartvel pages never theme.',
+        ),
+        DocsShell(<String>[
+          'dartvel upgrade --plan      # lists files still on the old imports',
+          'dartvel upgrade --project',
+        ]),
+        Bullets(<String>[
+          'upgrade --project adds the packages, then runs Flutter\'s own '
+              '`dart fix --apply --code=migrate_design_widgets` in the project '
+              'and in each local module. It keeps every show, hide and prefix.',
+          'An import the fix left behind is named, and the command exits 1. '
+              'upgrade --plan lists those files under "design libraries".',
+        ]),
       ],
     ),
     DocsSection(

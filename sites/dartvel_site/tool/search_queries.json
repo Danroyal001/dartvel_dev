@@ -97,6 +97,36 @@
     ]
   },
   {
+    "q": "dartvel vs flutter",
+    "want": [
+      "/vs/flutter"
+    ]
+  },
+  {
+    "q": "next.js alternative for flutter",
+    "want": [
+      "/vs/nextjs"
+    ]
+  },
+  {
+    "q": "flutterflow alternative",
+    "want": [
+      "/vs/flutterflow"
+    ]
+  },
+  {
+    "q": "supabase alternative for flutter",
+    "want": [
+      "/vs/supabase"
+    ]
+  },
+  {
+    "q": "firebase alternative for flutter",
+    "want": [
+      "/vs/firebase"
+    ]
+  },
+  {
     "q": "build ios app without a mac",
     "want": [
       "/flutter-without-a-mac"
@@ -295,9 +325,118 @@
     ]
   },
   {
+    "q": "who can open studio",
+    "want": [
+      "/docs/studio"
+    ]
+  },
+  {
+    "q": "studio compared with figma and webflow",
+    "want": [
+      "/docs/studio"
+    ]
+  },
+  {
+    "q": "show the page instead of the splash",
+    "want": [
+      "/docs/ssr-first"
+    ]
+  },
+  {
+    "q": "type in a form before the app loads",
+    "want": [
+      "/docs/ssr-first"
+    ]
+  },
+  {
+    "q": "cookie consent banner",
+    "want": [
+      "/docs/analytics"
+    ]
+  },
+  {
+    "q": "count clicks and visits",
+    "want": [
+      "/docs/analytics"
+    ]
+  },
+  {
     "q": "HMAC",
     "want": [
       "/docs/webhooks"
+    ]
+  },
+  {
+    "q": "push a fix without store review",
+    "want": [
+      "/docs/updates"
+    ]
+  },
+  {
+    "q": "code push",
+    "want": [
+      "/docs/updates"
+    ]
+  },
+  {
+    "q": "patch an installed app",
+    "want": [
+      "/docs/updates"
+    ]
+  },
+  {
+    "q": "roll back a bad patch",
+    "want": [
+      "/docs/updates"
+    ]
+  },
+  {
+    "q": "dartvel build --cloud",
+    "want": [
+      "/docs/cloud-builds"
+    ]
+  },
+  {
+    "q": "build on a mac in the cloud",
+    "want": [
+      "/docs/cloud-builds"
+    ]
+  },
+  {
+    "q": "DARTVEL_CLOUD_TOKEN",
+    "want": [
+      "/docs/cloud-builds"
+    ]
+  },
+  {
+    "q": "what changed in the latest release",
+    "want": [
+      "/docs/changelog"
+    ]
+  },
+  {
+    "q": "breaking changes in 3.50",
+    "want": [
+      "/docs/changelog",
+      "/docs/upgrading"
+    ]
+  },
+  {
+    "q": "material_ui migration",
+    "want": [
+      "/docs/upgrading"
+    ]
+  },
+  {
+    "q": "upgrade a project to a new version",
+    "want": [
+      "/docs/upgrading"
+    ]
+  },
+  {
+    "q": "why does pub upgrade stay on 0.13",
+    "want": [
+      "/docs/upgrading"
     ]
   }
 ]

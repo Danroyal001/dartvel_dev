@@ -33,10 +33,12 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
             ]),
             DocsNote('Backend files import dartvel_core',
                 'The backend runs without Flutter. Import '
-                'package:dartvel_core/dartvel.dart there, and leave DV and the '
-                'generated client barrel to the app. The generated data models '
-                'import Flutter, so a backend function cannot call '
-                'Order.find() or order.save() yet.'),
+                'package:dartvel_core/dartvel.dart there. For DV.Cache, '
+                'DV.Billing and DV.log, import package:dartvel_core/dv.dart as '
+                'well. The rest of DV, and the generated client barrel, belong '
+                'to the app. The generated data models import Flutter, so a '
+                'backend function cannot call Order.find() or order.save() '
+                'yet.'),
           ],
         ),
         DocsSection(
@@ -137,7 +139,7 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
           children: <Widget>[
             DocsCode('backend-refusal'),
             Bullets(<String>[
-              'throw DVRefusal(message) answers 422 with {\"error\": message}. '
+              'throw DVRefusal(message) answers 422 with {"error": message}. '
                   'Pass status: for another refusal, such as 409 for a name '
                   'already taken or 404 for something that is not there.',
               'Write the message for the reader. It is shown as it stands.',
@@ -288,9 +290,20 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
               '    maxBodyBytes: 2097152',
               '    compression: true',
               '    trustedProxies: [10.0.0.0/8]',
+              '    requestTimeoutSeconds: 120',
             ]),
             DocsText('CORS sits in the same server block. Every key there is '
                 'checked when `dartvel routes` runs.'),
+            Bullets(<String>[
+              'requestTimeoutSeconds is how long one request may take, '
+                  'headers, body and answer together. Unset keeps 60. Raise '
+                  'it for large uploads from slow connections: a 40 MB file '
+                  'from a slow link was answered 408.',
+              'forwardedHeader names the header the trusted proxies write, '
+                  'x-forwarded-for or forwarded. ipv6SourcePrefix is how many '
+                  'leading bits of an IPv6 address count as one client, from '
+                  '32 to 128 and 64 by default.',
+            ]),
             DocsStatus('Middleware', missing: <String>[
               'Page middleware cannot preload data or set SEO context.',
               'No layout, model or storage scopes, and no global middleware '

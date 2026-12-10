@@ -9,9 +9,7 @@ class const PriceTag(final int cents, {super.key, final String currency = 'USD'}
     extends DVClassWidget {
   @override
   Widget build(BuildContext context) =>
-      DVText('$currency ${(cents / 100).toStringAsFixed(2)}').modifier(
-        const DVModifier().fontWeight(.w600),
-      );
+      DVText('$currency ${(cents / 100).toStringAsFixed(2)}').fontWeight(.w600);
 }
 
 // Used anywhere as a widget: PriceTag(2499, currency: 'EUR')

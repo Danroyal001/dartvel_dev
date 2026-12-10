@@ -23,8 +23,9 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
       title: 'Install the CLI',
       children: <Widget>[
         DocsText(
-          'You need Flutter 3.50 or newer, which ships Dart 3.14. '
-          'Pick one install method.',
+          'To build an app you need Flutter 3.50 or newer, which ships Dart '
+          '3.14. The prebuilt dartvel binary runs without either. Pick one '
+          'install method.',
         ),
         DocsShell(<String>[
           '# pub: the CLI as a global command',
@@ -55,14 +56,25 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
               'dev_dependencies, which `dartvel create` writes. The first '
               'run compiles the CLI, so it is slower than the binary.',
           '`dartvel update` installs the latest release later.',
+          'Versions follow Flutter. Dartvel 3.50.x is built on Flutter 3.50.x, '
+              'and the last number counts our own releases. '
+              'Releases until 0.13.51 were numbered 0.x.',
         ]),
         DocsNote(
           'Prebuilt binaries are Linux only for now',
           'The release binaries behind Homebrew and npm (v$kDartvelVersion) are Linux '
               'only, for x64 and arm64. The macOS and Windows binaries follow '
-              'when the release workflow can run again.',
+              'when the release workflow can run again. On macOS and Windows, '
+              'install with pub: `dart pub global activate dartvel_cli`.',
         ),
-        ExternalLink('Download a release', kReleasesUrl),
+        DVBox.wrapLine(
+          <Widget>[
+            ExternalLink('Download a release', kReleasesUrl),
+            GhostLink('Upgrading and version numbers', '/docs/upgrading'),
+          ],
+          spacing: 20,
+          crossAlign: .center,
+        ),
       ],
     ),
     DocsSection(
@@ -71,10 +83,14 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
       children: <Widget>[
         DocsShell(<String>['dartvel create my_app', 'cd my_app']),
         Bullets(<String>[
-          'It runs `flutter create`, then adds pages, a backend and the '
-              'Dartvel dependencies.',
-          'Web and mobile are on by default. Add --desktop for Windows, '
-              'macOS and Linux.',
+          'It writes pubspec.yaml, a first page, a backend function, `.env` '
+              'and a test, then runs `flutter pub get`.',
+          'Web, mobile and desktop are all on by default. Leave one out with '
+              '--no-web, --no-mobile or --no-desktop.',
+          '`dartvel create` writes no android, ios or desktop folders. '
+              '`dartvel build <platform>` and `dartvel dev` generate them when '
+              'needed. Your launcher name and icon come from `dartvel.pwa` in '
+              'pubspec.yaml.',
           '`dartvel init` adds Dartvel to a Flutter project you already have.',
         ]),
       ],
@@ -196,7 +212,9 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
       id: 'services',
       title: 'Choose your services at startup',
       children: <Widget>[
-        DocsText('Keep `main.dart` to one line, `void main() => DV.run()`. Set up auth and mail in a private @DVBoot() function; it may call your generated functions and data models. It runs in every entry its code can run in: the app, and the web server, worker and cron processes. A hook in a file that imports Flutter stays in the app. Pure Dartvel apps use the generated root; @DVAppRoot() is optional for an existing Flutter host.'),
+        DocsText(
+          'Keep `main.dart` to one line, `void main() => DV.run()`. Set up auth and mail in a private @DVBoot() function; it may call your generated functions and data models. It runs in every entry its code can run in: the app, and the web server, worker and cron processes. A hook in a file that imports Flutter stays in the app. Pure Dartvel apps use the generated root; @DVAppRoot() is optional for an existing Flutter host.',
+        ),
         DocsCode('start-configure'),
         DocsStatus(
           'Application Entry',
@@ -221,6 +239,7 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
       title: 'Go from idea to production with one CLI',
       children: <Widget>[
         DocsShell(<String>[
+          'dartvel doctor',
           'dartvel create shop',
           'cd shop && dartvel dev',
           'dartvel db migrate',
@@ -232,6 +251,9 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
         Bullets(<String>[
           'Every step is one command, from a new project to a deployed '
               'server.',
+          '`dartvel doctor` lists the toolchains each target is missing before '
+              'a build fails on them. `dartvel doctor --target tizen` checks one '
+              'target.',
           'upgrade --plan lists what a new Dartvel release would change in '
               'your project, and `dartvel migrate-code --apply` rewrites the '
               'source for you.',

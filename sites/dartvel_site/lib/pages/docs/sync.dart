@@ -120,8 +120,9 @@ Widget _docsSyncPage(BuildContext context) => const DocsArticle(
               'since is when it last changed, so an offline banner can say '
                   'how long. A platform that re-reports the same status does '
                   'not move it.',
-              'The browser binding is built. Other targets report unknown '
-                  'until theirs is.',
+              'The browser reports it, and iOS through its Swift shim, which '
+                  'has not been run on a device yet. Other targets report '
+                  'unknown until theirs does.',
             ]),
           ],
         ),

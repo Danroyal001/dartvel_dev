@@ -70,9 +70,9 @@ class const TeamPage({super.key}) extends DVClassWidget {
 
     return DVBox.list(<Widget>[
       for (final String name in shown) DVText(name),
-      DVText(showAll.value ? 'Show fewer' : 'Show everyone').modifier(
-        DVModifier().semanticButton().onTap(() => showAll.value = !showAll.value),
-      ),
+      DVText(showAll.value ? 'Show fewer' : 'Show everyone')
+          .semanticButton()
+          .onTap(() => showAll.value = !showAll.value),
     ]);
   }
 }
@@ -94,9 +94,7 @@ class const CartPage({super.key}) extends DVClassWidget {
       // Reading .value in build redraws this page when a source changes.
       DVText('Total: ${total.value}'),
       DVText(inStock.value ? 'Ready to order' : 'Add something first'),
-      DVText('Add one').modifier(
-        DVModifier().onTap(() => quantity.value = quantity.value + 1),
-      ),
+      DVText('Add one').onTap(() => quantity.value = quantity.value + 1),
     ]);
   }
 }
