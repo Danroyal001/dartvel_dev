@@ -111,7 +111,7 @@ block starts and the space after each kind of block.
 | **UI Primitives** | `DVBox`, `DVText`, `DVNavLink`, and fluent styling through `DVModifier`; scrollable lists build only the rows on screen with no builder to write | ⚠️ Partial |
 | **Routing** | File-based pages with strongly-typed navigation targets, generated onto `go_router`. Path URLs on the web, and `DVNavLink` for links that preload and preview (every link previews by default: pages live, other sites from their title, description and image, files and addresses by kind) | ⚠️ Partial |
 | **State Management** | Riverpod-powered signals (`context.signal`, reactive models, `DV.global`) | ⚠️ Partial |
-| **Data models & Forms** | `@DVModel` generates schema, CRUD, validation, serialization, `User.Form()` to create, `user.Form()` to edit, `User.Table(...)` and `User.Page(...)`. Search, import and export are members of the model too | ⚠️ Partial |
+| **Data models & Forms** | `@DVModel` generates schema, CRUD, validation, serialization, `User.Form()` to create, `user.Form()` to edit, `User.Table(...)` and `User.Page(...)`. Search, import and export are members of the model too, and so are typed queries (`where`, `orderBy`, `count`, `sum`, ...). No relationships yet, no generated `==`/`hashCode`/`merge` | ⚠️ Partial |
 | **Record History** | Versioned writes refused on conflict, opt-in history with revert, soft delete and restore on generated models. No Studio history view or scheduled retention yet | ⚠️ Partial |
 | **Offline-First Models** | `@DVModel(offline:)`: `Order.save()`, `destroy()` and reads work with no network; the queue goes to the generated backend by itself on reconnect (SQLite on devices, IndexedDB on the web) and sign-out clears it. `encrypt: true` is not applied yet | ⚠️ Partial |
 | **Backend Runtime** | Axum/Tokio Rust server calling Dart over FFI, with SSE streams | ⚠️ Partial |
@@ -1190,6 +1190,35 @@ final Article? found = await Article.find('hello-world');
 final Article published = await found!.copyWith(published: true).save();
 await published.destroy();
 ```
+
+A model also queries. `where` takes a typed lambda, so a misspelt field or a
+comparison the field's type does not have is a compile error, and the filter,
+the order, the paging and the aggregate all run in the database:
+
+```dart
+final int open = await Order.where((order) => order.status.equals(.open)).count();
+final int overdue = await Order
+    .where((order) => (order.dueAt < DateTime.now()) & order.paidAt.isNull)
+    .sum((order) => order.totalCents);
+final List<Order> newest = await Order
+    .where((order) => order.totalCents.between(1000, 5000))
+    .orderBy((order) => [order.placedAt.desc, order.id.asc])
+    .limit(20)
+    .all();
+final Order? one = await Order.query.firstOrNull();
+```
+
+A query is immutable and lazy: `where`, `orderBy`, `limit` and `offset` return
+a new one and nothing runs until `all`, `first`, `firstOrNull`, `find`,
+`count`, `exists`, `sum`, `avg`, `min` or `max`. Conditions combine with `&`,
+`|` and `~` (write the comparison in parentheses: `(a > 1) & b.isNull`),
+successive `where` calls join with and, and a captured Dart value is a bound
+parameter, never SQL. Text fields have `contains`, `startsWith` and `endsWith`
+(case-insensitive unless asked; `%` and `_` in the value are themselves), and a
+field the model declares nullable has `isNull` and `isNotNull`. Nulls sort
+first ascending on every engine, and `.nullsLast` moves them. `Order.withDeleted`
+is a query that includes soft-deleted rows. A field named `where`, `orderBy` or
+`query` is refused (DV-QUERY-017), since it would clash with these.
 
 Raw SQL (`DV.Database.query` and `execute`) is being removed from the
 application surface in favour of model queries: a SQL string is wrong for
