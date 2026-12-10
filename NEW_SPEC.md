@@ -1122,7 +1122,7 @@ Each section of this specification names the keys it reads.
 
 # UI
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Two primitives. Dartvel keeps the primitive surface area small:
 
@@ -1446,7 +1446,7 @@ No manual `.wrap()`. Dartvel builds the wrapping widgets itself.
 
 # Pages
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Pages are private generation inputs. A page input is a private function, with
 either an expression body or a block body — the generator lowers the body into
@@ -1633,7 +1633,7 @@ the way:
 
 # Routing
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Pages Router.
 
@@ -2150,7 +2150,7 @@ remainder against pages meanwhile.
 
 # State
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Local
 
@@ -2243,7 +2243,7 @@ previous value for that type.
 
 # Models
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 ```dart
 @DVModel()
@@ -2536,7 +2536,7 @@ generated and can be called from application code.
 
 # Forms
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Automatic
 
@@ -2722,7 +2722,7 @@ showing its text has nothing to reveal.
 
 # Backend
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Backend code is ordinary Dart.
 
@@ -2829,7 +2829,7 @@ Developers continue writing only Dart.
 
 # Streaming Functions
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Backend functions may return
 
@@ -3282,7 +3282,7 @@ Signal guarantees:
 
 # Authorization
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Authentication identifies users. Authorization decides what they can do.
 
@@ -3540,7 +3540,7 @@ runs on a schedule nobody watches is a security check that runs never.
 
 # Authentication
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Like Firebase, WorkOS and Clerk.
 
@@ -4097,7 +4097,7 @@ Firefox extension local storage behavior, with `DV.BlobStorage.*` as an alias.
 
 # Database
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Operational database adapters:
 
@@ -7866,7 +7866,7 @@ app flows.
 
 # Search
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Dartvel should provide a generated search abstraction for models and content.
 
@@ -8826,7 +8826,7 @@ with a person who expected money; a held one is a task.
 
 # Internationalization and Localization
 
-Stability: `Draft` · Status: `Shipped`
+Stability: `Draft` · Status: `Partial`
 
 Qt treats internationalization as a core app concern; Dartvel should too.
 
@@ -11624,7 +11624,7 @@ one.
 
 # Dartvel Studio
 
-Stability: `Draft` · Status: `Shipped`
+Stability: `Draft` · Status: `Partial`
 
 Dartvel Studio is the admin section every Dartvel application ships with —
 WordPress's admin for a Flutter platform. Every app is fully self-contained,
@@ -11992,7 +11992,7 @@ system that shipped it.
 
 # Admin, Devtools, and Scaffolding
 
-Stability: `Draft` · Status: `Shipped`
+Stability: `Draft` · Status: `Partial`
 
 Other batteries-included frameworks provide strong admin and tooling surfaces.
 Dartvel should generate them from the same metadata used by models, pages,
@@ -12560,7 +12560,7 @@ environment and a forgotten override cannot leak into the next test.
 
 # Deployment
 
-Stability: `Draft` · Status: `Shipped`
+Stability: `Draft` · Status: `Partial`
 
 The server binary's generated `main` hands its arguments to `DV.run`; its `ready` state is the readiness the deploy gate reads (*Application Entry*).
 
@@ -14185,7 +14185,7 @@ ongoing notifications on Android, their equivalents elsewhere.
 
 # CSRF Protection
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 In:
 - Backend functions
@@ -16362,7 +16362,7 @@ first finding.
 
 # Reversible Transactions
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 The canonical transaction API is:
 
@@ -16416,7 +16416,7 @@ await DV.transaction((context) async {
 
 # Background and Durable Work
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Signals and cron functions remain the primary reactive and scheduled
 primitives, and `@DVJob`/`DV.Jobs`/`DVQueues` (see Queues, Jobs, and Signals)
