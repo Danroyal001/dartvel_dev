@@ -91,3 +91,23 @@ git), the expiry (2031-12-09) and how to renew or replace them are in
 key makes every client's update fail. The secret keys are not backed up off the
 server, which is a gap; copy those two directories somewhere encrypted that is
 not this machine.
+
+### Snap Store and AUR: what only the owner can do
+
+Neither can be finished without an account of his, and neither account exists in
+`~/.config/agent-secrets.env` or in the shared Chrome's saved logins (searched
+10 Dec 2026).
+
+- **Snap Store.** Sign in at snapcraft.io with Google or Ubuntu One (on the
+  CAPTCHA desk, https://captcha.sigmadev.digital). Then, on the server:
+  `snapcraft login` (or `snapcraft export-login --snaps dartvel --channels stable creds`
+  and keep the file in the secrets file as `SNAPCRAFT_STORE_CREDENTIALS`),
+  `snapcraft register dartvel`, and post the classic-confinement request
+  (docs/packaging/snap.md says what to write). `tool/release_linux_packages.sh`
+  then uploads and releases each release. `snapcraft` is installed with
+  `sudo snap install snapcraft --classic`.
+- **AUR.** Register at https://aur.archlinux.org/register with an SSH public key,
+  put the private key's path in `~/.config/agent-secrets.env` as
+  `AUR_SSH_KEY_FILE`, and the script pushes `dartvel-bin`.
+- **Container image.** `gh auth refresh -s write:packages` (a browser step),
+  `docker login ghcr.io`, and make the `dartvel` package public once.
