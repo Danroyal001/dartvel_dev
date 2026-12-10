@@ -11,6 +11,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import '../database/adapter.dart';
+import '../database/records.dart' show DVFilter, DVSort;
+import '../database/sql_compiler.dart';
 import '../database/framework_tables.dart' show dvIsSqlType;
 import '../observability/logging.dart' show DVLogLevel;
 import '../observability/observability.dart' show DVObservability;
@@ -535,6 +537,85 @@ class DVRecordTable {
       for (final Map<String, Object?> row in rows)
         if (withDeleted || _fromRow(row).deletedAt == null) _fromRow(row),
     ];
+  }
+
+  /// The compiler for the database these rows live in.
+  DVSqlCompiler get _compiler => DVSqlCompiler(
+        dvSqlDialectOf(_database ?? const DVDatabase().adapter),
+      );
+
+  /// [where] narrowed to what this table may show: its tenant's rows, and
+  /// the live ones unless [withDeleted].
+  DVFilter _visible(DVFilter? where, bool withDeleted) {
+    final DVRecordScope? scoped = scope;
+    return DVFilter.all(<DVFilter>[
+      if (scoped != null) DVFilter.equals(scoped.column, scoped.value),
+      if (softDelete && !withDeleted) const DVFilter.isNull(deletedColumn),
+      if (where != null) where,
+    ]);
+  }
+
+  /// The records [where] picks, in [orderBy], at most [limit] of them after
+  /// skipping [offset].
+  ///
+  /// The filter, the order and the paging are the database's: nothing is
+  /// loaded to be filtered here. The tenant scope and soft delete apply as
+  /// they do to [all].
+  Future<List<DVRecord>> select({
+    DVFilter? where,
+    List<DVSort> orderBy = const <DVSort>[],
+    int? limit,
+    int? offset,
+    bool withDeleted = false,
+  }) async {
+    final DVSqlCompiler compiler = _compiler;
+    final List<Object?> params = <Object?>[];
+    final StringBuffer sql = StringBuffer('SELECT * FROM $table')
+      ..write(compiler.where(_visible(where, withDeleted), params))
+      ..write(compiler.orderBy(orderBy));
+    if (limit != null) sql.write(' LIMIT ${DVSqlCompiler.count(limit)}');
+    if (offset != null) {
+      // MySQL and SQLite accept OFFSET only after a LIMIT.
+      if (limit == null) sql.write(' LIMIT 9223372036854775807');
+      sql.write(' OFFSET ${DVSqlCompiler.count(offset)}');
+    }
+    final List<Map<String, Object?>> rows =
+        await database.query(sql.toString(), params);
+    return <DVRecord>[for (final Map<String, Object?> row in rows) _fromRow(row)];
+  }
+
+  /// How many records [where] picks.
+  Future<int> countWhere({DVFilter? where, bool withDeleted = false}) async {
+    final List<Object?> params = <Object?>[];
+    final List<Map<String, Object?>> rows = await database.query(
+      'SELECT COUNT(*) AS n FROM $table'
+      '${_compiler.where(_visible(where, withDeleted), params)}',
+      params,
+    );
+    return rows.isEmpty ? 0 : _asInt(rows.first['n']);
+  }
+
+  /// `SUM`, `AVG`, `MIN` or `MAX` ([function]) of [column] over the records
+  /// [where] picks, as the database computes it: null where none has a value.
+  Future<Object?> aggregate(
+    String function,
+    String column, {
+    DVFilter? where,
+    bool withDeleted = false,
+  }) async {
+    if (!const <String>{'sum', 'avg', 'min', 'max'}.contains(function)) {
+      throw ArgumentError.value(function, 'function', 'is not an aggregate');
+    }
+    if (!_identifier.hasMatch(column)) {
+      throw ArgumentError.value(column, 'column', 'not a plain SQL identifier');
+    }
+    final List<Object?> params = <Object?>[];
+    final List<Map<String, Object?>> rows = await database.query(
+      'SELECT ${function.toUpperCase()}($column) AS v FROM $table'
+      '${_compiler.where(_visible(where, withDeleted), params)}',
+      params,
+    );
+    return rows.isEmpty ? null : rows.first['v'];
   }
 
   /// Stores [values]: inserts a new record, or updates an existing one
@@ -1082,11 +1163,15 @@ class DVRecordTable {
 
   DVRecord _fromRow(Map<String, Object?> row) {
     final Object? deleted = row[deletedColumn];
+    // PostgreSQL folds an unquoted column name to lower case, so `placedAt`
+    // comes back as `placedat`: a column is read by either spelling.
+    Object? read(String column) =>
+        row.containsKey(column) ? row[column] : row[column.toLowerCase()];
     return DVRecord(
-      key: row[key] ?? '',
+      key: read(key) ?? '',
       version: _asInt(row[versionColumn]),
       values: <String, Object?>{
-        for (final String column in columns) column: row[column],
+        for (final String column in columns) column: read(column),
       },
       deletedAt: deleted == null ? null : DateTime.parse('$deleted'),
     );

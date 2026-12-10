@@ -12,6 +12,7 @@ import '../observability/database_telemetry.dart';
 import '../schema/schema_change.dart';
 import 'adapter.dart';
 import 'transactions.dart';
+import 'sql_compiler.dart';
 import 'mysql_socket_unsupported.dart'
     if (dart.library.io) 'mysql_socket_io.dart';
 import 'mysql_tls.dart';
@@ -72,7 +73,10 @@ class DVMySqlException implements Exception {
 /// `?` is MySQL's own placeholder, so the adapter contract's SQL needs no
 /// translation at all here.
 class DVMySqlDatabaseAdapter
-    implements DVDatabaseAdapter, DVSchemaClassifier, DVTransactional {
+    implements DVDatabaseAdapter, DVSchemaClassifier, DVTransactional, DVSqlDialectAware {
+  @override
+  DVSqlDialect get sqlDialect => DVSqlDialect.mysql;
+
   final String host;
   final int port;
   final String database;

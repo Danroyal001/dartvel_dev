@@ -7,9 +7,13 @@ library dartvel_core.database.sqlite_unsupported;
 
 import '../schema/schema_change.dart';
 import 'adapter.dart';
+import 'sql_compiler.dart';
 
 class SqliteDVDatabaseAdapter
-    implements DVDatabaseAdapter, DVSchemaClassifier {
+    implements DVDatabaseAdapter, DVSchemaClassifier, DVSqlDialectAware {
+  @override
+  DVSqlDialect get sqlDialect => DVSqlDialect.sqlite;
+
   final String location;
 
   DVSqliteSchemaRules get schemaRules =>

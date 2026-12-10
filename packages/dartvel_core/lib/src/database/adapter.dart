@@ -32,9 +32,13 @@ abstract class DVDatabaseAdapter {
 /// * `UPDATE t SET col = ... [WHERE ...]` and `DELETE FROM t [WHERE ...]`
 /// * `SELECT [DISTINCT] * | cols | COUNT(*) [AS alias] FROM t`
 ///   `[WHERE ...] [ORDER BY col [ASC|DESC], ...] [LIMIT n] [OFFSET n]`
-/// * a `WHERE` of comparisons -- `= != <> < <= > >=`, `IS NULL` and
-///   `IS NOT NULL` -- joined by `AND` and `OR` and grouped by parentheses,
-///   with `AND` binding tighter as it does in SQL
+/// * a `WHERE` of comparisons -- `= != <> < <= > >=` against a value or a
+///   second column, `IS NULL` and `IS NOT NULL`, `IN (...)`, `LIKE` with
+///   `ESCAPE` (case-insensitive, or `LIKE BINARY` for case-sensitive) and
+///   `NOT` -- joined by `AND` and `OR` and grouped by parentheses, with `AND`
+///   binding tighter as it does in SQL, and null compared as SQL has it
+/// * `COUNT(col)`, `SUM`, `AVG`, `MIN` and `MAX` of one column, as the only
+///   thing selected, and `NULLS FIRST` or `NULLS LAST` in `ORDER BY`
 ///
 /// Anything else -- a join, a subquery, SQLite's FTS5 `MATCH`, an
 /// `ALTER TABLE` -- throws an [ArgumentError] naming the statement. An
@@ -97,7 +101,22 @@ class MemoryDVDatabaseAdapter implements DVDatabaseAdapter {
   static final RegExp _comparison =
       RegExp(r'^([A-Za-z_]\w*)\s*(=|!=|<>|<=|>=|<|>)\s*(.+)$');
   static final RegExp _sortKey = RegExp(
-    r'^([A-Za-z_]\w*)(?:\s+(asc|desc))?$',
+    r'^([A-Za-z_]\w*)(?:\s+(asc|desc))?(?:\s+nulls\s+(first|last))?$',
+    caseSensitive: false,
+  );
+  static final RegExp _inList = RegExp(
+    r'^([A-Za-z_]\w*)\s+(not\s+)?in\s*\((.*)\)$',
+    caseSensitive: false,
+  );
+  static final RegExp _like = RegExp(
+    r"^([A-Za-z_]\w*)\s+(not\s+)?like\s+(binary\s+)?(\?|'(?:[^']|'')*')"
+    r"(?:\s+escape\s+'(.)')?$",
+    caseSensitive: false,
+  );
+  static final RegExp _constant = RegExp(r'^1\s*=\s*([01])$');
+  static final RegExp _identifierOnly = RegExp(r'^[A-Za-z_]\w*$');
+  static final RegExp _aggregateItem = RegExp(
+    r'^(count|sum|avg|min|max)\s*\(\s*([A-Za-z_]\w*)\s*\)(?:\s+as\s+([A-Za-z_]\w*))?$',
     caseSensitive: false,
   );
 
@@ -356,8 +375,38 @@ class MemoryDVDatabaseAdapter implements DVDatabaseAdapter {
         null,
       );
     }
+    final RegExpMatch? constant = _constant.firstMatch(trimmed);
+    if (constant != null) return _Constant(constant.group(1) == '1');
+    final RegExpMatch? inList = _inList.firstMatch(trimmed);
+    if (inList != null) {
+      final values = <Object?>[
+        for (final item in _splitTopLevel(inList.group(3)!))
+          _readValue(item, binding, statement),
+      ];
+      final found = _InCondition(inList.group(1)!, values);
+      return inList.group(2) == null ? found : _Not(found);
+    }
+    final RegExpMatch? like = _like.firstMatch(trimmed);
+    if (like != null) {
+      final pattern = _readValue(like.group(4)!, binding, statement);
+      final found = _LikeCondition(
+        like.group(1)!,
+        pattern is String ? pattern : null,
+        caseSensitive: like.group(3) != null,
+        escape: like.group(5),
+      );
+      return like.group(2) == null ? found : _Not(found);
+    }
     final RegExpMatch? comparison = _comparison.firstMatch(trimmed);
     if (comparison == null) throw _unsupported(statement);
+    final String right = comparison.group(3)!.trim();
+    if (_identifierOnly.hasMatch(right) && right.toLowerCase() != 'null') {
+      return _ColumnCondition(
+        comparison.group(1)!,
+        comparison.group(2)!,
+        right,
+      );
+    }
     return _Condition(
       comparison.group(1)!,
       comparison.group(2)!,
@@ -373,6 +422,7 @@ class MemoryDVDatabaseAdapter implements DVDatabaseAdapter {
       keys.add(_SortKey(
         match.group(1)!,
         (match.group(2) ?? 'asc').toLowerCase() == 'desc',
+        match.group(3) == null ? null : match.group(3)!.toLowerCase() == 'first',
       ));
     }
     return keys;
@@ -386,7 +436,14 @@ class MemoryDVDatabaseAdapter implements DVDatabaseAdapter {
     final indexed = rows.indexed.toList();
     indexed.sort((a, b) {
       for (final key in order) {
-        final comparison = _compareValues(a.$2[key.column], b.$2[key.column]);
+        final x = a.$2[key.column];
+        final y = b.$2[key.column];
+        if ((x == null) != (y == null)) {
+          // Nulls are the smallest value unless the key says where they go.
+          final nullsFirst = key.nullsFirst ?? !key.descending;
+          return (x == null) == nullsFirst ? -1 : 1;
+        }
+        final comparison = _compareValues(x, y);
         if (comparison != 0) return key.descending ? -comparison : comparison;
       }
       return a.$1.compareTo(b.$1);
@@ -417,6 +474,20 @@ class MemoryDVDatabaseAdapter implements DVDatabaseAdapter {
       }
     }
 
+    if (items.length == 1) {
+      final aggregate = _aggregateItem.firstMatch(items.single);
+      if (aggregate != null) {
+        return <Map<String, Object?>>[
+          <String, Object?>{
+            aggregate.group(3) ?? items.single: _aggregate(
+              aggregate.group(1)!.toLowerCase(),
+              [for (final row in rows) row[aggregate.group(2)!]],
+            ),
+          },
+        ];
+      }
+    }
+
     final columns = <String, String>{};
     for (final item in items) {
       final aliased = _aliased.firstMatch(item);
@@ -433,6 +504,32 @@ class MemoryDVDatabaseAdapter implements DVDatabaseAdapter {
           for (final column in columns.entries) column.key: row[column.value],
         },
     ];
+  }
+
+  /// `COUNT(col)`, `SUM`, `AVG`, `MIN` and `MAX` over [values], which skip
+  /// nulls as SQL's do; all but `COUNT` answer null over nothing.
+  static Object? _aggregate(String function, List<Object?> values) {
+    final present = <Object>[
+      for (final value in values)
+        if (value != null) value,
+    ];
+    if (function == 'count') return present.length;
+    if (present.isEmpty) return null;
+    switch (function) {
+      case 'min':
+      case 'max':
+        var best = present.first;
+        for (final value in present.skip(1)) {
+          final order = _compareValues(value, best);
+          if (function == 'min' ? order < 0 : order > 0) best = value;
+        }
+        return best;
+    }
+    final numbers = <num>[
+      for (final value in present) value is num ? value : num.parse('$value'),
+    ];
+    final sum = numbers.fold<num>(0, (total, value) => total + value);
+    return function == 'sum' ? sum : sum / numbers.length;
   }
 
   static List<Map<String, Object?>> _distinct(List<Map<String, Object?>> rows) {
@@ -540,7 +637,11 @@ class _MemoryTable {
 abstract class _Predicate {
   const _Predicate();
 
-  bool matches(_MemoryRow row);
+  /// True, false, or null where the answer is unknown, as SQL's is when a
+  /// null is compared.
+  bool? eval(_MemoryRow row);
+
+  bool matches(_MemoryRow row) => eval(row) == true;
 }
 
 /// No `WHERE` at all: every row.
@@ -548,7 +649,106 @@ class _Always extends _Predicate {
   const _Always();
 
   @override
-  bool matches(_MemoryRow row) => true;
+  bool? eval(_MemoryRow row) => true;
+}
+
+/// `1 = 1` or `1 = 0`.
+class _Constant extends _Predicate {
+  const _Constant(this.value);
+
+  final bool value;
+
+  @override
+  bool? eval(_MemoryRow row) => value;
+}
+
+/// `NOT (...)`: unknown stays unknown.
+class _Not extends _Predicate {
+  const _Not(this.inner);
+
+  final _Predicate inner;
+
+  @override
+  bool? eval(_MemoryRow row) {
+    final answer = inner.eval(row);
+    return answer == null ? null : !answer;
+  }
+}
+
+/// `col IN (...)`.
+class _InCondition extends _Predicate {
+  const _InCondition(this.column, this.values);
+
+  final String column;
+  final List<Object?> values;
+
+  @override
+  bool? eval(_MemoryRow row) {
+    final actual = row[column];
+    if (actual == null) return null;
+    for (final value in values) {
+      if (value != null && _compareValues(actual, value) == 0) return true;
+    }
+    return false;
+  }
+}
+
+/// `col op other`, two columns of one row.
+class _ColumnCondition extends _Predicate {
+  const _ColumnCondition(this.column, this.operator, this.other);
+
+  final String column;
+  final String operator;
+  final String other;
+
+  @override
+  bool? eval(_MemoryRow row) {
+    final actual = row[column];
+    final expected = row[other];
+    if (actual == null || expected == null) return null;
+    return _Condition._test(operator, _compareValues(actual, expected));
+  }
+}
+
+/// `col LIKE pattern [ESCAPE c]`, case-insensitive unless `BINARY`.
+class _LikeCondition extends _Predicate {
+  _LikeCondition(
+    this.column,
+    String? pattern, {
+    required this.caseSensitive,
+    String? escape,
+  }) : _pattern = pattern == null ? null : _compile(pattern, escape, caseSensitive);
+
+  final String column;
+  final bool caseSensitive;
+  final RegExp? _pattern;
+
+  static RegExp _compile(String pattern, String? escape, bool caseSensitive) {
+    final buffer = StringBuffer('^');
+    final runes = pattern.runes.map(String.fromCharCode).toList();
+    for (var i = 0; i < runes.length; i++) {
+      final c = runes[i];
+      if (escape != null && c == escape && i + 1 < runes.length) {
+        buffer.write(RegExp.escape(runes[++i]));
+      } else if (c == '%') {
+        buffer.write('[\\s\\S]*');
+      } else if (c == '_') {
+        buffer.write('[\\s\\S]');
+      } else {
+        buffer.write(RegExp.escape(c));
+      }
+    }
+    buffer.write(r'$');
+    return RegExp(buffer.toString(), caseSensitive: caseSensitive);
+  }
+
+  @override
+  bool? eval(_MemoryRow row) {
+    final actual = row[column];
+    final pattern = _pattern;
+    if (actual == null || pattern == null) return null;
+    return pattern.hasMatch('$actual');
+  }
 }
 
 /// Every branch, or any branch.
@@ -559,9 +759,15 @@ class _Junction extends _Predicate {
   final bool all;
 
   @override
-  bool matches(_MemoryRow row) => all
-      ? parts.every((_Predicate part) => part.matches(row))
-      : parts.any((_Predicate part) => part.matches(row));
+  bool? eval(_MemoryRow row) {
+    bool? result = all;
+    for (final part in parts) {
+      final answer = part.eval(row);
+      if (answer == !all) return !all;
+      if (answer == null) result = null;
+    }
+    return result;
+  }
 }
 
 /// Reads `a = ? AND (b = ? OR c IS NULL)` into a tree.
@@ -603,6 +809,7 @@ class _WhereParser {
 
   _Predicate _readTerm() {
     _skipSpace();
+    if (_take(_notWord)) return _Not(_readTerm());
     if (_at < text.length && text[_at] == '(') {
       _at++;
       final _Predicate inside = _readOr();
@@ -617,12 +824,19 @@ class _WhereParser {
     // not inside a quoted string: 'Smith and Sons' is a value, not a join.
     final int from = _at;
     bool quoted = false;
+    int depth = 0;
     while (_at < text.length) {
       final String character = text[_at];
       if (character == "'") quoted = !quoted;
       if (!quoted) {
-        if (character == ')') break;
-        if (_startsWith(_andWord) || _startsWith(_orWord)) break;
+        if (character == '(') depth++;
+        if (character == ')') {
+          if (depth == 0) break;
+          depth--;
+        }
+        if (depth == 0 && (_startsWith(_andWord) || _startsWith(_orWord))) {
+          break;
+        }
       }
       _at++;
     }
@@ -635,6 +849,7 @@ class _WhereParser {
 
   static final RegExp _andWord = RegExp(r'^and\b', caseSensitive: false);
   static final RegExp _orWord = RegExp(r'^or\b', caseSensitive: false);
+  static final RegExp _notWord = RegExp(r'^not\b', caseSensitive: false);
 
   /// Whether a keyword starts here, as a word.
   ///
@@ -672,7 +887,7 @@ class _Condition extends _Predicate {
   final Object? value;
 
   @override
-  bool matches(_MemoryRow row) {
+  bool? eval(_MemoryRow row) {
     final actual = row[column];
     switch (operator) {
       case 'is null':
@@ -682,8 +897,11 @@ class _Condition extends _Predicate {
     }
     // SQL's null: a comparison against it is unknown and never matches, which
     // is why the cache sweep tests IS NOT NULL before comparing the expiry.
-    if (actual == null || value == null) return false;
-    final order = _compareValues(actual, value);
+    if (actual == null || value == null) return null;
+    return _test(operator, _compareValues(actual, value));
+  }
+
+  static bool _test(String operator, int order) {
     switch (operator) {
       case '=':
         return order == 0;
@@ -704,10 +922,11 @@ class _Condition extends _Predicate {
 }
 
 class _SortKey {
-  _SortKey(this.column, this.descending);
+  _SortKey(this.column, this.descending, [this.nullsFirst]);
 
   final String column;
   final bool descending;
+  final bool? nullsFirst;
 }
 
 /// Parameters consumed in the order the statement writes them, so a `?` in a

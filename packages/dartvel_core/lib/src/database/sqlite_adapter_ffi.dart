@@ -10,11 +10,15 @@ import '../observability/database_telemetry.dart';
 import '../schema/schema_change.dart';
 import 'adapter.dart';
 import 'transactions.dart';
+import 'sql_compiler.dart';
 
 /// A real SQLite adapter. Unlike [MemoryDVDatabaseAdapter] — which interprets
 /// the subset of SQL Dartvel itself issues — this executes arbitrary SQL.
 class SqliteDVDatabaseAdapter
-    implements DVDatabaseAdapter, DVSchemaClassifier, DVTransactional {
+    implements DVDatabaseAdapter, DVSchemaClassifier, DVTransactional, DVSqlDialectAware {
+  @override
+  DVSqlDialect get sqlDialect => DVSqlDialect.sqlite;
+
   final sqlite.Database _db;
   final String location;
 
