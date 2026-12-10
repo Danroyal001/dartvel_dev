@@ -238,6 +238,35 @@ Future<void> main() async {
         }
       });
 
+      test('a parent made without a primary key is given a unique key so the foreign key can be enforced', () async {
+        await db.execute('CREATE TABLE ts_customers (id VARCHAR(255), name TEXT)');
+        await db.execute("INSERT INTO ts_customers (id, name) VALUES ('c1', 'Ada')");
+        final DVGeneratedSchemaReport report = await apply(<Map<String, Object?>>[
+          _customersJson(),
+          _tableJson(foreignKeys: <Map<String, Object?>>[
+            <String, Object?>{'column': 'customer', 'references': 'ts_customers', 'referencesColumn': 'id', 'onDelete': 'restrict'},
+          ]),
+        ]);
+        expect(report.failedForeignKeys, isEmpty);
+        await db.execute("INSERT INTO ts_orders (id, customer) VALUES ('o1', 'c1')");
+        await expectLater(db.execute("INSERT INTO ts_orders (id, customer) VALUES ('o2', 'nobody')"), throwsA(anything));
+      });
+
+      test('a parent whose key repeats cannot be pointed at: said, and the table still works', () async {
+        await db.execute('CREATE TABLE ts_customers (id VARCHAR(255), name TEXT)');
+        await db.execute("INSERT INTO ts_customers (id, name) VALUES ('c1', 'Ada')");
+        await db.execute("INSERT INTO ts_customers (id, name) VALUES ('c1', 'Ada again')");
+        final DVGeneratedSchemaReport report = await apply(<Map<String, Object?>>[
+          _customersJson(),
+          _tableJson(foreignKeys: <Map<String, Object?>>[
+            <String, Object?>{'column': 'customer', 'references': 'ts_customers', 'referencesColumn': 'id', 'onDelete': 'restrict'},
+          ]),
+        ]);
+        expect(report.failedForeignKeys, hasLength(1));
+        expect(report.failedForeignKeys.single, contains('ts_orders.customer'));
+        await db.execute("INSERT INTO ts_orders (id, customer) VALUES ('o1', 'anyone')");
+      });
+
       test('a column the model gained is added to an existing table, on every engine', () async {
         await apply(<Map<String, Object?>>[_tableJson()]);
         final DVGeneratedSchemaReport report = await apply(<Map<String, Object?>>[

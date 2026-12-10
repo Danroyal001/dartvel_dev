@@ -27,6 +27,48 @@ import '../utils/helpers.dart';
 /// field lands ahead of every unordered one regardless of the value used.
 const int _unorderedPageField = 1 << 30;
 
+/// A model's facts a relation needs from the model it points at.
+class _ModelFacts {
+  const _ModelFacts(this.key, this.tenantScoped, this.offline);
+
+  final String key;
+  final bool tenantScoped;
+  final bool offline;
+}
+
+/// `Order.customerId` pointing at `Customer`: the relation Studio already
+/// infers from the field's name, now carried through to queries, loading and
+/// the database.
+class _Relation {
+  const _Relation({
+    required this.source,
+    required this.field,
+    required this.property,
+    required this.target,
+    required this.targetKey,
+    required this.nullable,
+    required this.targetTenantScoped,
+    required this.inverse,
+  });
+
+  final String source;
+
+  /// The field holding the key, such as `customerId`.
+  final String field;
+
+  /// What the source calls the related model, such as `customer`.
+  final String property;
+
+  final String target;
+  final String targetKey;
+  final bool nullable;
+  final bool targetTenantScoped;
+
+  /// What the target calls the models that point at it, such as `orders`, or
+  /// null when that name would be ambiguous or clash with a field.
+  final String? inverse;
+}
+
 class ModelGenerator {
   /// Generates every data model, and answers the class names of those
   /// declared `@DVModel(capture: true)`, which the build checks
@@ -181,6 +223,14 @@ class ModelGenerator {
         studioModelNames.add(m.group(1)!);
       }
     }
+
+    // Relations are read up front for the same reason: the model a field
+    // points at may be declared in a file read after its own.
+    final List<_Relation> relations = await _collectRelations(
+      files,
+      studioModelNames,
+      ownModuleId,
+    );
 
     for (final file in files) {
       final content = dvDesugarPrimaryConstructors(await file.readAsString());
@@ -1469,6 +1519,7 @@ class ModelGenerator {
           sb.writeln('  }');
           sb.writeln();
           _writeQueryMembers(sb, className, fields, softDelete);
+          _writeRelationMembers(sb, className, relations);
           sb.writeln('  /// Stores [model] and publishes the change.');
           sb.writeln('  ///');
           sb.writeln('  /// A model loaded from the database, or copied from one, is');
@@ -2237,6 +2288,8 @@ class ModelGenerator {
             if (fieldRules[f['name']]?['unique'] == true) f['name']!,
           for (final ({List<String> fields, bool unique}) index in modelIndexes)
             ...index.fields,
+          for (final _Relation r in relations)
+            if (r.source == className) r.field,
         };
         final fieldColumns = <DVRecordColumn>[
           for (final field in fields)
@@ -2372,6 +2425,18 @@ class ModelGenerator {
               for (final DVRecordColumn c in dvRecordColumns)
                 c.name: c.toJson(),
             },
+            // A foreign key per relation to a model whose key is its primary
+            // key: the database refuses a record that points at nothing.
+            'foreignKeys': <Map<String, Object?>>[
+              for (final _Relation r in relations)
+                if (r.source == className && !r.targetTenantScoped)
+                  <String, Object?>{
+                    'column': r.field,
+                    'references': '${r.target.toLowerCase()}s',
+                    'referencesColumn': r.targetKey,
+                    'onDelete': 'restrict',
+                  },
+            ],
             // Indexes the model asks for: declared ones, unique fields, and
             // the composite key of a tenant-scoped table.
             'indexes': <Map<String, Object?>>[
@@ -2386,6 +2451,10 @@ class ModelGenerator {
                     'columns': <String>[f['name']!],
                     'unique': true,
                   },
+              // Reading a customer's orders is a query on this column.
+              for (final _Relation r in relations)
+                if (r.source == className)
+                  <String, Object?>{'columns': <String>[r.field], 'unique': false},
               for (final ({List<String> fields, bool unique}) index in modelIndexes)
                 <String, Object?>{'columns': index.fields, 'unique': index.unique},
             ],
@@ -2953,7 +3022,7 @@ class ModelGenerator {
         sb.writeln('}');
 
         if (keyField != null && offlineStrategy == null) {
-          _writeQueryFields(sb, className, fields, studioEnums, encryptedFieldNames);
+          _writeQueryFields(sb, className, fields, studioEnums, encryptedFieldNames, relations);
         }
         sb.writeln();
         sb.writeln('/// How [$className] reads a file. Reached through the model.');
@@ -3729,6 +3798,159 @@ class ModelGenerator {
     return indexed && scalarText ? 'VARCHAR(255)' : 'TEXT';
   }
 
+  static String _capital(String name) =>
+      '${name[0].toUpperCase()}${name.substring(1)}';
+
+  /// The lazy relation members of [className]: `order.customer` for each
+  /// relation it holds a key for, and `customer.orders` for each that points
+  /// at it. Read what `include` loaded, or load.
+  static void _writeRelationMembers(
+    StringBuffer sb,
+    String className,
+    List<_Relation> relations,
+  ) {
+    for (final _Relation r in relations) {
+      if (r.source == className) {
+        sb.writeln('  /// What [${r.field}] points at: `await ${_lower(className)}.${r.property}.load()`,');
+        sb.writeln('  /// or `.value` once `include` has loaded it.');
+        sb.writeln(
+          '  static final Expando<DVLoaded<${r.target}>> _dv${_capital(r.property)}Slot =',
+        );
+        sb.writeln("      Expando<DVLoaded<${r.target}>>('$className.${r.property}');");
+        sb.writeln('  DVRelation<$className, ${r.target}> get ${r.property} =>');
+        sb.writeln('      DVRelation<$className, ${r.target}>(');
+        sb.writeln('        this,');
+        sb.writeln('        _dv${_capital(r.property)}Slot,');
+        if (r.nullable) {
+          sb.writeln(
+            '        () => ${r.field} == null ? Future<${r.target}?>.value() : ${r.target}.find(${r.field}!),',
+          );
+        } else {
+          sb.writeln('        () => ${r.target}.find(${r.field}),');
+        }
+        sb.writeln('      );');
+        sb.writeln();
+      }
+      if (r.target == className && r.inverse != null) {
+        sb.writeln('  /// Every [${r.source}] whose [${r.field}] is this one, as a query');
+        sb.writeln('  /// (`.query`, `.where(...)`) and as the list `include` loaded.');
+        sb.writeln(
+          '  static final Expando<core.List<${r.source}>> _dv${_capital(r.inverse!)}Slot =',
+        );
+        sb.writeln("      Expando<core.List<${r.source}>>('$className.${r.inverse}');");
+        sb.writeln('  DVRelationList<$className, ${r.source}> get ${r.inverse} =>');
+        sb.writeln('      DVRelationList<$className, ${r.source}>(');
+        sb.writeln('        this,');
+        sb.writeln('        _dv${_capital(r.inverse!)}Slot,');
+        sb.writeln(
+          '        ${r.source}.where((DVRow<${r.source}> row) => row.${r.field}.equals(${r.targetKey})),',
+        );
+        sb.writeln('      );');
+        sb.writeln();
+      }
+    }
+  }
+
+  static String _lower(String name) =>
+      '${name[0].toLowerCase()}${name.substring(1)}';
+
+  /// The relations among the models in [files]: a field `customerId` that
+  /// names a declared model `Customer` whose key is a `String`.
+  static Future<List<_Relation>> _collectRelations(
+    List<FileSystemEntity> files,
+    Set<String> modelNames,
+    String? ownModuleId,
+  ) async {
+    // A module's tables are named at run time, so nothing here can point at
+    // one by name.
+    if (ownModuleId != null) return const <_Relation>[];
+    final Map<String, _ModelFacts> facts = <String, _ModelFacts>{};
+    final Map<String, List<Map<String, String>>> fieldsOf = <String, List<Map<String, String>>>{};
+    for (final FileSystemEntity entity in files) {
+      if (entity is! File) continue;
+      final String content = dvDesugarPrimaryConstructors(await entity.readAsString());
+      final String masked = dvMaskAnnotationArgs(content, 'DVModel');
+      for (final RegExpMatch match in RegExp(
+        r'@DVModel\s*\(([^)]*)\)\s*(?:@pragma\([^)]*\)\s*)*class\s+(_[A-Za-z0-9_]+)\b',
+        dotAll: true,
+      ).allMatches(masked)) {
+        final String args =
+            dvAnnotationArgs(content.substring(match.start), 'DVModel') ?? '';
+        final String source = match.group(2)!;
+        final String name = source.substring(1);
+        final List<Map<String, String>> fields = dvModelFields(content, source);
+        if (fields.isEmpty) continue;
+        String? key;
+        try {
+          key = _publicPathField(fields);
+        } on StateError {
+          continue;
+        }
+        if (fields.firstWhere((Map<String, String> f) => f['name'] == key)['type']!.trim() != 'String') {
+          continue;
+        }
+        facts[name] = _ModelFacts(
+          key,
+          RegExp(r'\btenantScoped\s*:\s*true\b').hasMatch(args),
+          RegExp(r'\boffline\s*:\s*DVConflict\.').hasMatch(args),
+        );
+        fieldsOf[name] = fields;
+      }
+    }
+    final List<_Relation> out = <_Relation>[];
+    final Map<String, int> pointsAt = <String, int>{};
+    for (final MapEntry<String, List<Map<String, String>>> entry in fieldsOf.entries) {
+      final String source = entry.key;
+      if (facts[source]!.offline) continue;
+      for (final Map<String, String> field in entry.value) {
+        final String type = field['type']!.trim();
+        final String base = type.replaceAll('?', '');
+        final String? target = dvStudioRelationOf(field['name']!, base, modelNames, source);
+        if (target == null || base != 'String') continue;
+        final _ModelFacts? t = facts[target];
+        if (t == null || t.offline) continue;
+        pointsAt['$source>$target'] = (pointsAt['$source>$target'] ?? 0) + 1;
+      }
+    }
+    for (final MapEntry<String, List<Map<String, String>>> entry in fieldsOf.entries) {
+      final String source = entry.key;
+      if (facts[source]!.offline) continue;
+      final Set<String> names = <String>{for (final Map<String, String> f in entry.value) f['name']!};
+      for (final Map<String, String> field in entry.value) {
+        final String type = field['type']!.trim();
+        final String base = type.replaceAll('?', '');
+        final String? target = dvStudioRelationOf(field['name']!, base, modelNames, source);
+        if (target == null || base != 'String') continue;
+        final _ModelFacts? t = facts[target];
+        if (t == null || t.offline) continue;
+        final String name = field['name']!;
+        final String property = name.replaceFirst(RegExp(r'(Id|Key|Slug)$'), '');
+        // A name the model already uses, or two relations to one target
+        // (where `customerId` and `customerKey` would both be `customer`),
+        // gets no relation members rather than a guess.
+        if (names.contains(property) || pointsAt['$source>$target'] != 1) continue;
+        final String inverse = '${_lower(source)}s';
+        final Set<String> targetNames = <String>{
+          for (final Map<String, String> f in fieldsOf[target]!) f['name']!,
+        };
+        out.add(_Relation(
+          source: source,
+          field: name,
+          property: property,
+          target: target,
+          targetKey: t.key,
+          nullable: type.endsWith('?'),
+          targetTenantScoped: t.tenantScoped,
+          inverse: targetNames.contains(inverse) ? null : inverse,
+        ));
+      }
+    }
+    // A target pointed at from one model by two relations of different
+    // names gets an inverse for each only when the names differ, and they do:
+    // the source class name decides it.
+    return out;
+  }
+
   /// The names a model's generated query members take, so a field called
   /// one of them is refused rather than shadowed (DV-QUERY-017).
   static const List<String> _queryMemberNames = <String>[
@@ -3792,6 +4014,7 @@ class ModelGenerator {
     List<Map<String, String>> fields,
     Map<String, List<String>> enums,
     Set<String> encrypted,
+    List<_Relation> relations,
   ) {
     final StringBuffer members = StringBuffer();
     for (final Map<String, String> field in fields) {
@@ -3823,6 +4046,41 @@ class ModelGenerator {
       final String extra = enums.containsKey(base) ? ", $base.values" : '';
       members.writeln('  $declaration get $name =>');
       members.writeln("      const $declaration('$name'$extra);");
+    }
+    // The relations: what a query can ask of a model that points at another,
+    // and the inverse on the model that is pointed at.
+    for (final _Relation r in relations) {
+      if (r.source == className) {
+        members.writeln('  DVBelongsTo<$className, ${r.target}> get ${r.property} =>');
+        members.writeln('      DVBelongsTo<$className, ${r.target}>(');
+        members.writeln("        column: '${r.field}',");
+        members.writeln('        foreignKeyOf: ($className owner) => owner.${r.field},');
+        members.writeln('        keyOf: (${r.target} related) => related.${r.targetKey},');
+        members.writeln("        targetKeyColumn: '${r.targetKey}',");
+        members.writeln('        target: () => ${r.target}.query,');
+        members.writeln(
+          '        store: ($className owner, ${r.target}? related) =>',
+        );
+        members.writeln(
+          '            $className._dv${_capital(r.property)}Slot[owner] = DVLoaded<${r.target}>(related),',
+        );
+        members.writeln('      );');
+      }
+      if (r.target == className && r.inverse != null) {
+        members.writeln('  DVHasMany<$className, ${r.source}> get ${r.inverse} =>');
+        members.writeln('      DVHasMany<$className, ${r.source}>(');
+        members.writeln('        parentKeyOf: ($className parent) => parent.${r.targetKey},');
+        members.writeln("        childColumn: '${r.field}',");
+        members.writeln('        childForeignKeyOf: (${r.source} child) => child.${r.field},');
+        members.writeln('        child: () => ${r.source}.query,');
+        members.writeln(
+          '        store: ($className parent, core.List<${r.source}> children) =>',
+        );
+        members.writeln(
+          '            $className._dv${_capital(r.inverse!)}Slot[parent] = children,',
+        );
+        members.writeln('      );');
+      }
     }
     sb.writeln();
     sb.writeln('/// The typed fields of [$className] a query reads. Generated;');

@@ -20,6 +20,8 @@
 
 ## Unreleased
 
+- `DVBelongsTo`, `DVHasMany`, `DVRelation`, `DVRelationList`, `DVInclude`, `DVLoaded`, `DVRelationNotLoadedError`; `DVQuery.include`. See the root CHANGELOG.md.
+
 - `DVPaginator`, `DVSimplePage`, `DVCursorPage`, `DVCursorError`; `DVQuery.paginate`, `simplePaginate`, `cursorPaginate`, `page`. See the root CHANGELOG.md.
 - `dvApplyGeneratedSchema` (indexes, foreign keys, `upgradeColumnTypes`, MySQL adds columns), `DVGeneratedSchemaReport` (indexes, failedIndexes, foreignKeys, foreignKeysNotAdded, failedForeignKeys, typeMismatches, upgraded), `dvTableColumnTypes`, `dvTableIndexes`, `dvIndexName`. See the root CHANGELOG.md.
 

@@ -4480,7 +4480,13 @@ without a declared default still refuses a missing or null stored value with
 an error naming the data model, field and record key. Declare a default or
 backfill those records deliberately; Dartvel does not invent their data.
 Automatic CRUD.
-Automatic relationships.
+Automatic relationships: a field named `<model>Id`, `<model>Key` or `<model>Slug`
+that names a declared model is a relation. The model that holds the key gets a
+typed predicate (`order.customer.equals(ada)`), a lazy `order.customer`, a
+foreign key and an index; the model it points at gets `customer.orders`. A
+relation is never read as null when it was not loaded
+(`DVRelationNotLoadedError`), and `include` loads one relation for a whole
+result in one statement.
 Automatic model sync.
 
 Local development database:

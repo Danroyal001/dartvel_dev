@@ -111,7 +111,7 @@ block starts and the space after each kind of block.
 | **UI Primitives** | `DVBox`, `DVText`, `DVNavLink`, and fluent styling through `DVModifier`; scrollable lists build only the rows on screen with no builder to write | ⚠️ Partial |
 | **Routing** | File-based pages with strongly-typed navigation targets, generated onto `go_router`. Path URLs on the web, and `DVNavLink` for links that preload and preview (every link previews by default: pages live, other sites from their title, description and image, files and addresses by kind) | ⚠️ Partial |
 | **State Management** | Riverpod-powered signals (`context.signal`, reactive models, `DV.global`) | ⚠️ Partial |
-| **Data models & Forms** | `@DVModel` generates schema, CRUD, validation, serialization, `User.Form()` to create, `user.Form()` to edit, `User.Table(...)` and `User.Page(...)`. Search, import and export are members of the model too, and so are typed queries (`where`, `orderBy`, `count`, `sum`, ...). No relationships yet, no generated `==`/`hashCode`/`merge` | ⚠️ Partial |
+| **Data models & Forms** | `@DVModel` generates schema, CRUD, validation, serialization, `User.Form()` to create, `user.Form()` to edit, `User.Table(...)` and `User.Page(...)`. Search, import and export are members of the model too, and so are typed queries (`where`, `orderBy`, `count`, `sum`, ...). Relationships by key field (`customerId`), no relationships by model-typed field yet, no generated `==`/`hashCode`/`merge` | ⚠️ Partial |
 | **Record History** | Versioned writes refused on conflict, opt-in history with revert, soft delete and restore on generated models. No Studio history view or scheduled retention yet | ⚠️ Partial |
 | **Offline-First Models** | `@DVModel(offline:)`: `Order.save()`, `destroy()` and reads work with no network; the queue goes to the generated backend by itself on reconnect (SQLite on devices, IndexedDB on the web) and sign-out clears it. `encrypt: true` is not applied yet | ⚠️ Partial |
 | **Backend Runtime** | Axum/Tokio Rust server calling Dart over FFI, with SSE streams | ⚠️ Partial |
@@ -1219,6 +1219,34 @@ field the model declares nullable has `isNull` and `isNotNull`. Nulls sort
 first ascending on every engine, and `.nullsLast` moves them. `Order.withDeleted`
 is a query that includes soft-deleted rows. A field named `where`, `orderBy` or
 `query` is refused (DV-QUERY-017), since it would clash with these.
+
+A field named `<model>Id`, `<model>Key` or `<model>Slug` that names a declared
+model is a relation, and the models say so without any wiring. The model that
+holds the key gets a typed predicate, a lazy accessor and a foreign key in the
+schema; the model it points at gets the inverse:
+
+```dart
+await Order.where((order) => order.customer.equals(ada)).count();     // by the related model
+await Order.where((order) => order.customer.isNull).all();            // pointing at nothing
+
+final order = await Order.find('o1');
+order.customer.value;          // throws DVRelationNotLoadedError: it was not loaded
+await order.customer.load();   // one statement
+await ada.orders.query.count();                       // the inverse, as a query
+await ada.orders.where((o) => o.totalCents > 100).all();
+
+// No N+1: one extra statement per relation, however many orders.
+final orders = await Order.where((o) => o.status.equals(.open)).include((o) => [o.customer]).all();
+orders.first.customer.value;   // loaded, no await
+final customers = await Customer.query.include((c) => [c.orders]).all();
+customers.first.orders.items;
+```
+
+A relation that is not loaded says so (`DVRelationNotLoadedError`) instead of
+answering null, which would read as "this order has no customer". The database
+enforces the key: a record that points at nobody is refused. A model whose key
+is unique per tenant cannot be a foreign key target (the database cannot
+enforce a composite one), so its relations are queries and loads only.
 
 Pages of a query are read by the database too. `paginate` counts and pages by
 number, `simplePaginate` skips the count and learns only whether another page
