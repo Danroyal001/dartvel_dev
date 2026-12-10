@@ -11624,11 +11624,24 @@ class DV {
   /// register the inverse of an external effect Dartvel cannot reverse itself.
   ///
   /// Nested calls join the active transaction unless [isolated] is set.
+  ///
+  /// On SQLite, PostgreSQL and MySQL the body's database writes are inside a
+  /// real BEGIN and COMMIT, so they happen together or not at all. [attempts]
+  /// runs the body again after a rollback when the database chose it as a
+  /// deadlock victim (or when [retryIf] says so); a body that is run again
+  /// must be safe to run again.
   static Future<T> transaction<T>(
     FutureOr<T> Function(DVContext context) body, {
     bool isolated = false,
+    int attempts = 1,
+    bool Function(Object error)? retryIf,
   }) =>
-      _transactionRunner.call<T>(body, isolated: isolated);
+      _transactionRunner.call<T>(
+        body,
+        isolated: isolated,
+        attempts: attempts,
+        retryIf: retryIf,
+      );
 
   static DVPlatform get Platform => const DVPlatform();
   static DVNavigation get Navigation => const DVNavigation();

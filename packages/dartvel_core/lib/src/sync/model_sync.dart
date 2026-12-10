@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../tenancy/tenants.dart';
+import '../transaction/transaction.dart';
 
 /// What happened to a model.
 enum DVModelChangeKind { created, updated, deleted, restored, synced }
@@ -135,7 +136,24 @@ class DVModelSync {
     T model, {
     DVModelChangeKind kind = DVModelChangeKind.updated,
   }) async {
+    // Inside DV.transaction a change is only true once the transaction
+    // commits: told sooner, a watcher holds a record that a rollback then
+    // removes, and nothing corrects it.
+    // The change is made now, so it carries the tenant of the writer.
     final change = DVModelChange<T>(kind: kind, model: model);
+    final DVContext? transaction = DVTransactionRunner.activeContext;
+    if (transaction != null) {
+      transaction.afterCommit(() => _publishNow<T>(change, model, kind));
+      return;
+    }
+    await _publishNow<T>(change, model, kind);
+  }
+
+  static Future<void> _publishNow<T>(
+    DVModelChange<T> change,
+    T model,
+    DVModelChangeKind kind,
+  ) async {
     _controllerFor(T).add(change);
 
     final transport = _transport;

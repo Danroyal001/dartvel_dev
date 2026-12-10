@@ -2189,9 +2189,12 @@
       "stability": "Contract",
       "status": "Partial",
       "evidence": [
-        "packages/dartvel_core/test/transaction_test.dart"
+        "packages/dartvel_core/test/transaction_test.dart",
+        "packages/dartvel_core/test/sql_transactions_test.dart",
+        "packages/dartvel_core/test/transaction_model_sync_test.dart",
+        "packages/dartvel_core/lib/src/database/transactions.dart"
       ],
-      "absent": "Missing, found by the spec coverage audit (docs/spec-coverage-audit.md, 10 Dec 2026): DB-native begin, commit and rollback (the runner is a compensation log); automatic inverses for file writes, cache changes, relationship changes and model-sync mutations (only record history and content workflow register compensations)."
+      "absent": "Built (2026-12-10): database-native BEGIN, COMMIT and ROLLBACK for DV.transaction on SQLite, PostgreSQL and MySQL, tested on all three including a real deadlock on PostgreSQL and MySQL that the victim retries through; nested transactions as savepoints; DV.transaction attempts and retryIf; other requests waiting for an open transaction rather than joining it; model-sync changes delivered at commit and dropped on rollback. Still missing: automatic inverses for file writes and cache changes (only record history, content workflow and the model-sync publish above are wired; the rest register compensations by hand); relationship changes, which wait for relationships to exist; an isolated transaction on its own connection (isolated: true inside a transaction is a savepoint, and nothing selects an isolation level); a pool, so one long transaction holds the adapter while others wait; transactions that span two databases; the in-memory development database, which has none; and queue dispatch inside a transaction, which does not yet wait for the commit."
     },
     {
       "section": "Background and Durable Work",

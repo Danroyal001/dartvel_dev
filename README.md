@@ -1095,6 +1095,18 @@ final order = await DV.transaction((context) async {
 });
 ```
 
+On SQLite, PostgreSQL and MySQL the body's database writes are inside a real
+`BEGIN` and `COMMIT`: they all happen or none do, and a failure rolls them back
+before the compensations run. Another request's statements wait for the
+transaction instead of joining it. A model change published inside is delivered
+when the transaction commits, and never if it rolls back. A nested call is a
+savepoint at the database. `attempts: 3` runs the body again, from a clean
+rollback, when the database picked it as a deadlock victim:
+
+```dart
+await DV.transaction((context) async { ... }, attempts: 3);
+```
+
 Compensations run in **reverse registration order**, so each unwinds while what
 it depended on still stands. Nested `DV.transaction` calls join the active
 transaction (pass `isolated: true` to opt out), and a failing compensation
