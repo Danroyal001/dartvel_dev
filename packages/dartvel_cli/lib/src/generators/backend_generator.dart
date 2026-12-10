@@ -49,6 +49,7 @@ import 'client_type_imports.dart';
 import 'backend_parameter_types.dart';
 import 'function_body.dart';
 import 'raw_path.dart';
+import 'validation_rules.dart';
 import 'job_generator.dart';
 import 'middleware_config.dart';
 import 'symbol_qualifier.dart';
@@ -158,6 +159,66 @@ class BackendGenerator {
         'pubspec.yaml ${error.name}: ${error.message} (got ${error.invalidValue})',
       );
     }
+  }
+
+  /// The validation a route makes before it calls its function, as source, or
+  /// an empty string when there is nothing to check.
+  ///
+  /// What is checked is what the request carried for each parameter as it
+  /// arrived, not what the coercion made of it: a missing number coerces to
+  /// zero and a missing text to the empty string, and a rule has to see that
+  /// the value was never there. A number parameter is checked for being one
+  /// (`int` is `DVRule.integer`, `double` is `DVRule.numeric`) before the
+  /// function's own rules, since a coercion that turns `abc` into 0 is how a
+  /// bad request becomes a wrong answer.
+  static String _validationGate({
+    required List<String> tparams,
+    required List<String> ttypes,
+    required List<String> declaredModels,
+    required String rules,
+    required String messages,
+    required String attributes,
+    required bool injectsContext,
+  }) {
+    final List<String> inputs = <String>[];
+    final List<String> typeRules = <String>[];
+    final List<String> models = <String>[];
+    for (int index = 0; index < tparams.length; index++) {
+      final String name = tparams[index];
+      final String type = (index < ttypes.length ? ttypes[index] : '')
+          .replaceAll('?', '')
+          .trim();
+      if (type.endsWith('Request') || type.endsWith('RequestType')) continue;
+      inputs.add(
+        "        '$name': (req.params['$name'] ?? req.url.queryParameters['$name'] ?? ((body is Map) ? (body['$name']) : null)),",
+      );
+      if (type == 'int') typeRules.add("        '$name': [core.DVRule.integer],");
+      if (type == 'double') typeRules.add("        '$name': [core.DVRule.numeric],");
+      if (declaredModels.contains(type)) {
+        models.add(
+          '        if (body is Map) core.DVModelInput($type, '
+          'Map<String, Object?>.from(body["$name"] is Map ? body["$name"] as Map : body), '
+          'prefix: body["$name"] is Map ? "$name" : ""),',
+        );
+      }
+    }
+    if (rules.isEmpty && typeRules.isEmpty && models.isEmpty) return '';
+    return '''
+
+    try {
+      await core.dvValidateRequest(
+        <String, Object?>{
+${inputs.join('\n')}
+        },
+        ${rules.isEmpty ? 'const <String, List<core.DVRule>>{}' : rules},${typeRules.isEmpty ? '' : '\n        typeRules: const <String, List<core.DVRule>>{\n${typeRules.join('\n')}\n        },'}${messages.isEmpty ? '' : '\n        messages: $messages,'}${attributes.isEmpty ? '' : '\n        attributes: $attributes,'}
+        acceptLanguage: req.headers.get('accept-language'),${models.isEmpty ? '' : '\n        models: <core.DVModelInput>[\n${models.join('\n')}\n        ],'}
+      );
+    } on core.DVValidationFailed catch (refusal) {
+      // Every refused field, as {"error": ..., "errors": {field: [messages]}}.
+      return dv.Response(refusal.responseStatus,
+          headers: dv.Headers({'content-type': 'application/json; charset=utf-8'}),
+          body: Stream<List<int>>.value(conv.utf8.encode(refusal.responseBody)));
+    }''';
   }
 
   /// The client-logs endpoint, for an application whose devices send their
@@ -888,6 +949,13 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
           'rawPathSuffix.',
         );
       }
+      // The rules the function declares for its inputs, refused here when they
+      // name an input it does not have.
+      final DVFunctionValidation validation = dvBackendValidationFromSource(
+        src,
+        rel: rel,
+        parameters: typedParams.isEmpty ? const <String>[] : typedParams.split(','),
+      );
       // The generated client function takes its own query, body and headers
       // arguments; a parameter with one of those names would be declared
       // twice there, and the compile error would point into a generated file.
@@ -943,6 +1011,10 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
         'middleware': dvMiddlewareKeysFromSource(src, config: middlewareConfig, backend: true).join(' '),
         // Whether to build a DVContext and pass it first.
         'ctx': injectsContext ? '1' : '0',
+        // What it declares for the validation of its inputs, as source.
+        'valRules': validation.rules,
+        'valMessages': validation.messages,
+        'valAttributes': validation.attributes,
       });
     }
 
@@ -1928,6 +2000,21 @@ ${backendEntries.map((e) {
                     '\n        }'
                     '\n      }' : '';
 
+          // The check on what the request carried, before the function and before
+          // its context exists: the rules the function declared, a number
+          // parameter being a number, and each model parameter held to that
+          // model's own rules. Its own response, like the policy gate: the
+          // route's try block starts after the context is built.
+          final String validationGate = _validationGate(
+            tparams: tparams,
+            ttypes: ttypes,
+            declaredModels: declaredModels,
+            rules: e['valRules'] ?? '',
+            messages: e['valMessages'] ?? '',
+            attributes: e['valAttributes'] ?? '',
+            injectsContext: injectsContext,
+          );
+
           final bool takesOnlyRequest = tparams.length == 1 && !tnamed && (ttypes[0].trim() == 'Request' || ttypes[0].trim() == 'RequestType' || ttypes[0].trim() == 'dv.Request' || ttypes[0].trim() == 'core.Request');
           final bool isRawHandler = typed.isEmpty || takesOnlyRequest;
 
@@ -2022,7 +2109,7 @@ $readBody
           if (path == '/health' && method.toLowerCase() == 'get') {
             return "  _hasHealth = true;\n"
                 '''$limitDeclarations  router.$method($routeTarget, $handlerOpen
-$requestPrelude$mfaGate$policyGate$contextPrelude
+$requestPrelude$mfaGate$policyGate$validationGate$contextPrelude
     try {
       Object? result = await $invocation($callArgs);$contextDone
       if (result is dv.Response) return result;
@@ -2064,7 +2151,7 @@ $contextFailed
 $routeClose''';
           }
           return '''$limitDeclarations  router.$method($routeTarget, $handlerOpen
-$requestPrelude$mfaGate$policyGate$contextPrelude
+$requestPrelude$mfaGate$policyGate$validationGate$contextPrelude
     try {
       Object? result = await $invocation($callArgs);$contextDone
       if (result is dv.Response) return result;

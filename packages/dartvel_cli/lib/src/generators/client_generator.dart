@@ -707,7 +707,11 @@ export 'package:dartvel_core/dartvel.dart'
         DVRedisClient,
         DVRedisConnect,
         DVRedisConnection,
-        DVRedisException${modelNames.map((String n) => ",\n        $n").join()};
+        DVRedisException,
+        DVModelProbe,
+        DVModelInput,
+        DVModelRules,
+        DVFieldRules${modelNames.map((String n) => ",\n        $n").join()};
 export 'package:dartvel_flutter/dartvel_flutter.dart' hide DV${hideModels.isEmpty ? '' : ', ' + hideModels.substring(6)};
 export 'application.g.dart' hide dartvelRunEmbedded;
 export 'account.g.dart';

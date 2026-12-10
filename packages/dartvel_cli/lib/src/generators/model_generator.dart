@@ -442,6 +442,17 @@ class ModelGenerator {
         // writes a designed model out with.
         final Map<String, Map<String, Object?>> fieldRules =
             dvModelFieldRules(content);
+        // What each field declares beyond those five: the rules list, the label
+        // and the messages, as the source they were written as.
+        final Map<String, DVFieldValidationSource> validationSources =
+            dvModelValidationSources(content);
+        final bool declaresRuleList = validationSources.values.any(
+          (DVFieldValidationSource s) => s.rules != null || s.messages != null || s.label != null,
+        );
+        final bool declaresAnyRule = declaresRuleList ||
+            fieldRules.values.any(
+              (Map<String, Object?> r) => r.keys.any((String k) => k != 'unique'),
+            );
         final List<({List<String> fields, bool unique})> modelIndexes =
             dvModelIndexes(modelArgs);
         final Map<String, String>? modelAccess = dvModelAccess(modelArgs);
@@ -1403,6 +1414,27 @@ class ModelGenerator {
             "  static final Expando<DVRecord> _dvRead = Expando<DVRecord>('$className record');",
           );
           sb.writeln();
+          if (declaresAnyRule) {
+            // Every rule the model declares, as one constant. save() checks it,
+            // and it is registered so that a backend function taking this model
+            // as a parameter holds a request body to the same rules.
+            sb.writeln('  /// The rules of every field of [$className], checked when it is');
+            sb.writeln('  /// saved and when it arrives as a request body.');
+            sb.writeln('  static const DVModelRules _dvRules = DVModelRules(');
+            sb.writeln("    model: '$className',");
+            sb.writeln("    key: '$keyField',");
+            sb.writeln('    type: $className,');
+            sb.writeln('    fields: <String, DVFieldRules>{');
+            for (final Map<String, String> f in fields) {
+              final Map<String, Object?>? attributes = fieldRules[f['name']];
+              final DVFieldValidationSource? declared = validationSources[f['name']];
+              if ((attributes == null || attributes.keys.every((String k) => k == 'unique')) && declared == null) continue;
+              sb.writeln("      '${f['name']}': ${dvFieldRulesSource(attributes, declared)},");
+            }
+            sb.writeln('    },');
+            sb.writeln('  );');
+            sb.writeln();
+          }
           sb.writeln('  static $className _dvLoaded(DVRecord record) {');
           sb.writeln('    final model = _fromRow(record.values);');
           sb.writeln('    _dvRead[model] = record;');
@@ -1457,7 +1489,20 @@ class ModelGenerator {
                   .any((String k) => k != 'unique'))
                 f,
           ];
-          if (ruled.isNotEmpty) {
+          if (declaresRuleList) {
+            // The whole set, on every field at once: the person is told each
+            // field that is wrong, not the first. Checked on what the model
+            // holds, an enum as its name, a secret as typed (never as stored).
+            sb.writeln('    await _dvRules.check(<String, Object?>{');
+            for (final Map<String, String> f in fields) {
+              final String base = f['type']!.replaceAll('?', '').trim();
+              final String access = studioEnums.containsKey(base)
+                  ? (f['type']!.endsWith('?') ? 'model.${f['name']}?.name' : 'model.${f['name']}.name')
+                  : 'model.${f['name']}';
+              sb.writeln("      '${f['name']}': $access,");
+            }
+            sb.writeln('    });');
+          } else if (ruled.isNotEmpty) {
             sb.writeln("    dvCheckModelRules('$className', const <DVStudioFieldSpec>[");
             for (final Map<String, String> f in ruled) {
               sb.writeln("      DVStudioFieldSpec(name: '${f['name']}', type: '${f['type']}'${dvStudioFieldRulesSource(fieldRules[f['name']])}),");
@@ -2534,6 +2579,19 @@ class ModelGenerator {
             '      unawaited(DVModelSync.publish<$className>($className._dvLoaded(record), kind: DVModelChangeKind.updated));',
           );
           sb.writeln('    },');
+          sb.writeln('  ));');
+        }
+        if (keyField != null && declaresAnyRule) {
+          // The rules, for a request body that decodes to this model; and how
+          // DVRule.unique and DVRule.exists ask this model's table, without
+          // ever naming it.
+          sb.writeln('  dvRegisterModelRules<$className>($className._dvRules);');
+        }
+        if (keyField != null) {
+          sb.writeln('  dvRegisterModelProbe<$className>(DVModelProbe(');
+          sb.writeln("    key: '$keyField',");
+          sb.writeln('    has: (String field, Object? value, {Object? exceptKey}) =>');
+          sb.writeln('        $className._dvRecords().hasValue(field, value, exceptKey: exceptKey),');
           sb.writeln('  ));');
         }
         if (keyField != null) {

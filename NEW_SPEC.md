@@ -2334,7 +2334,7 @@ model designed there is written out to source (Dartvel Studio). The generated
 `save()` checks the value rules before it writes and throws
 `DVModelRuleError`; uniqueness is checked on Studio's and the data API's
 writes and by the unique index Studio asks the database for, and the
-generated `save()` does not check it itself yet.
+generated `save()` does not check it itself yet. A field that lists `rules:` (see [Validation](#validation)) gets the wider rule set, including `DVRule.unique(Model)`, checked by `save()` before it writes.
 
 ---
 
@@ -2774,7 +2774,7 @@ Backend code is ordinary Dart.
 Future<User> _getUser(String id) async => User.find(id);
 ```
 
-Parameters are automatically validated by type, with automatic validation messages generated. The messages can be customized if needed. Automatic request and response conversion.
+Parameters are automatically validated by type, with automatic validation messages generated. The messages can be customized if needed. A number parameter that is not a number is a 422 with the field named, a function lists further `rules:` for its inputs, and a parameter that is a data model is held to the model's own rules: see [Validation](#validation). Automatic request and response conversion.
 
 Call it like
 
@@ -2869,6 +2869,109 @@ Developers continue writing only Dart.
 
 ---
 
+
+# Validation
+
+Stability: `Draft` · Status: `Partial`
+
+A data model declares the rules its values meet, a backend function declares
+the rules its inputs meet, and both are the same rules, checked on the server
+for every call whether or not the client checked first.
+
+```dart
+@DVModel()
+class const _Member({
+  required final String id,
+  @DVModel.uniqueField()
+  @DVModel.validate(
+    label: 'email address',
+    rules: [DVRule.required, DVRule.email, DVRule.max(120), DVRule.unique(Member)],
+    messages: {'required': 'We need your email.'},
+  )
+  required final String email,
+  @DVModel.validate(rules: [DVRule.between(18, 120)])
+  final int age = 18,
+});
+
+@DVBackendFunction(rules: {
+  'email': [DVRule.required, DVRule.email],
+  'items.*.qty': [DVRule.min(1)],
+})
+Future<Order> _checkout(String email, List<Line> items, int page) async => ...;
+```
+
+## Rules
+
+`DVRule` is the vocabulary. Built-in rules are constants and `const`
+constructors, so an annotation can carry them:
+
+| Kind | Rules |
+|---|---|
+| presence | `required`, `nullable`, `sometimes`, `bail`, `present`, `filled`, `prohibited`, `requiredIf`, `requiredUnless`, `requiredWith`, `requiredWithAll`, `requiredWithout`, `prohibitedIf`, `accepted`, `declined` |
+| types | `string`, `integer`, `numeric`, `boolean`, `list`, `date`, `before`, `beforeOrEqual`, `after`, `afterOrEqual` |
+| size | `min`, `max`, `between`, `size`, `digits`, `digitsBetween`, `multipleOf` (a number's size, a text's length, a list's count) |
+| text | `email`, `url`, `uuid`, `ip`, `ipv4`, `ipv6`, `json`, `regex`, `notRegex`, `alpha`, `alphaNum`, `alphaDash`, `lowercase`, `uppercase`, `startsWith`, `endsWith` |
+| sets and fields | `oneOf` (Laravel's `in`), `noneOf` (`not_in`), `distinct`, `confirmed`, `same`, `different` |
+| the database | `unique(Model, {field, ignoreField})`, `exists(Model, {field})` |
+| structure | `each([...])`, `nested({...})`, and wildcard paths (`items.*.sku`) |
+| custom | a class extending `DVRule` and overriding `check` (may be async), `DVRule.custom((value, context) => message)`, `DVRule.when(condition, [...])`, and `DVRule.named('phone')` for a rule registered once with `DV.Validation.extend` |
+
+Most rules skip an empty value (null, or text of only spaces), so an optional
+field with a format rule can be left blank; the presence rules do not. A
+numeric string is read as a number once the field also says `integer` or
+`numeric`. `regex` has to match the whole text, as `@DVModel.validate(pattern:)`
+does. `unique` and `exists` name a model, never a table: the generated model
+registers how it is asked.
+
+## Where the rules live
+
+- **A model field:** `@DVModel.validate(rules:, label:, messages:)` beside the
+  older `min`, `max`, `minLength`, `maxLength` and `pattern`, which mean what
+  they meant. The generated `save()` checks the whole set before it writes and
+  throws `DVModelRuleError` carrying every refused field. A model that
+  declares only the older attributes keeps the `save()` it had.
+- **A backend function:** `@DVBackendFunction(rules:, messages:, attributes:)`,
+  by parameter name or a path into one. A key that names no parameter fails
+  `dartvel build`. A parameter that is a data model is also held to that
+  model's own rules, with nothing written twice. An `int` parameter is checked
+  for being a whole number and a `double` for being a number, so `?page=abc` is
+  a 422 and no longer a page 0.
+- **Anything else:** `DV.Validation.validate(data, rules)` returns the error
+  bag and the validated data; `check` throws instead.
+
+## Errors
+
+The bag is per field: `errors.has('email')`, `first`, `get`, `all`, `fields`,
+`count`, with a list element or a nested key named by its path
+(`items.1.sku`). A function that fails answers **422** with
+`{"error": "<first message> (and N more errors)", "errors": {"field": ["message"]}}`,
+so a client that knows nothing of validation still has a sentence. The
+generated client function throws `DVValidationException`, a
+`DVBackendFunctionException` that carries `errors`. `DVValidationFailed` is the
+server's half and a `DVRefusal`, so a function may throw one itself.
+`DVForm` shows each message under the input it is about, announces the
+summary, and puts the focus on the first.
+
+## Messages
+
+`messages` override by `field.rule`, then `rule.type`, then `rule`;
+`attributes` and `label` rename a field in a message. English is built in;
+`DV.Validation.addMessages('fr', {...})` or an `I18n` catalogue with
+`validation.<rule>` keys adds a language, and a route answers in the language
+`Accept-Language` asks for among them.
+
+## Built and not built
+
+Built: everything above. Not built: Studio's and the data API's own checks
+still cover only the five older attributes (a rule written with `rules:` is
+checked on `save()` and on a request, not on a Studio write); the form values a
+person is told about before they press Save (client-side, as they type); a
+generated form for the no-script path showing the same messages (that section
+is itself new work); builder forms (`DVForm.builder`) get the summary, not
+per-field errors; build-time checks that a rule fits its field's type; rules
+named in `DVPage`; and the 422 in the OpenAPI document.
+
+---
 
 # Streaming Functions
 

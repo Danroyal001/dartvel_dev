@@ -494,6 +494,31 @@ class DVRecordTable {
     return record;
   }
 
+  /// Whether a live record holds [value] in [column], leaving out the record
+  /// whose key is [exceptKey]: the question `DVRule.unique` and `DVRule.exists`
+  /// ask a model before a write. Scoped like every other read, so one tenant's
+  /// value is not taken by another's.
+  Future<bool> hasValue(
+    String column,
+    Object? value, {
+    Object? exceptKey,
+  }) async {
+    if (!columns.contains(column)) {
+      throw ArgumentError.value(column, 'column', 'is not one of the columns');
+    }
+    final List<Map<String, Object?>> rows = await database.query(
+      'SELECT * FROM $table WHERE $column = ?$_scopeAnd',
+      <Object?>[value, ..._scopeParams],
+    );
+    for (final Map<String, Object?> row in rows) {
+      final DVRecord record = _fromRow(row);
+      if (record.deletedAt != null) continue;
+      if (exceptKey != null && '${record.values[key]}' == '$exceptKey') continue;
+      return true;
+    }
+    return false;
+  }
+
   /// Every record, excluding soft-deleted ones unless [withDeleted].
   Future<List<DVRecord>> all({bool withDeleted = false}) async {
     final List<String> where = <String>[
