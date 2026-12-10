@@ -5,6 +5,7 @@ import '../auth/sessions.dart' show DVMfa;
 import '../data/record_history.dart' show DVConflict, DVHistory;
 import '../middleware/app_middleware.dart' show DVMiddlewareToken;
 import '../privacy/privacy.dart' show DVRetention;
+import '../validation/rule.dart' show DVRule;
 import '../web/seo_card.dart' show DVSeoCard;
 import 'model_access.dart' show DVIndex, DVModelAccess;
 
@@ -507,6 +508,21 @@ class DVModel {
   final int? maxLength;
   final String? pattern;
 
+  /// `@DVModel.validate(rules: [...])`: the rules beyond the five above, from
+  /// the [DVRule] vocabulary (`DVRule.required`, `DVRule.email`,
+  /// `DVRule.between(1, 5)`, `DVRule.unique(User)`...). The same rules run when
+  /// the model is saved, when a backend function takes the model as a
+  /// parameter, and on the client in a form.
+  final List<DVRule> rules;
+
+  /// `@DVModel.validate(label: ...)`: what a message calls the field instead
+  /// of its name: `date of birth is required.`
+  final String? label;
+
+  /// `@DVModel.validate(messages: {...})`: the field's own wording by rule
+  /// (`'required': 'We need your email.'`, `'min.string': ...`).
+  final Map<String, String> messages;
+
   const DVModel({
     this.searchable = false,
     this.billable = false,
@@ -536,6 +552,9 @@ class DVModel {
        minLength = null,
        maxLength = null,
        pattern = null,
+       rules = const <DVRule>[],
+       label = null,
+       messages = const <String, String>{},
        retainYears = null,
        retainBecause = null,
        onErase = DVErase.delete,
@@ -586,6 +605,9 @@ class DVModel {
        minLength = null,
        maxLength = null,
        pattern = null,
+       rules = const <DVRule>[],
+       label = null,
+       messages = const <String, String>{},
        searchable = false,
        subject = null,
        history = null,
@@ -625,6 +647,9 @@ class DVModel {
     this.minLength,
     this.maxLength,
     this.pattern,
+    this.rules = const <DVRule>[],
+    this.label,
+    this.messages = const <String, String>{},
   }) : access = null,
        indexes = const <DVIndex>[],
        storage = DVModelStorage.database,
@@ -675,6 +700,9 @@ class DVModel {
       minLength = null,
       maxLength = null,
       pattern = null,
+      rules = const <DVRule>[],
+      label = null,
+      messages = const <String, String>{},
       searchable = false,
       subject = null,
       history = null,
@@ -718,6 +746,9 @@ class DVModel {
       minLength = null,
       maxLength = null,
       pattern = null,
+      rules = const <DVRule>[],
+      label = null,
+      messages = const <String, String>{},
       searchable = true,
       subject = null,
       history = null,
@@ -807,6 +838,9 @@ class DVModel {
        minLength = null,
        maxLength = null,
        pattern = null,
+       rules = const <DVRule>[],
+       label = null,
+       messages = const <String, String>{},
        isModel3dField = true,
        subject = null,
        history = null,
@@ -855,6 +889,9 @@ class DVModel {
       minLength = null,
       maxLength = null,
       pattern = null,
+      rules = const <DVRule>[],
+      label = null,
+      messages = const <String, String>{},
       retainYears = years,
       retainBecause = because,
       subject = null,
@@ -896,6 +933,9 @@ class DVModel {
       minLength = null,
       maxLength = null,
       pattern = null,
+      rules = const <DVRule>[],
+      label = null,
+      messages = const <String, String>{},
       searchable = false,
       subject = null,
       history = null,
@@ -986,6 +1026,32 @@ class DVBackendFunction {
   /// Functions are planned to read this one registry; none exists yet.
   final DVAITool? aiTool;
 
+  /// The rules the function's inputs have to meet, by parameter name, checked
+  /// on the server on every call before the function runs, whatever the client
+  /// checked. A refusal answers 422 with every refused field:
+  /// `{"error": "...", "errors": {"email": ["email is required."]}}`.
+  ///
+  /// ```dart
+  /// @DVBackendFunction(rules: {
+  ///   'email': [DVRule.required, DVRule.email],
+  ///   'items.*.qty': [DVRule.min(1)],
+  /// })
+  /// Future<Order> _createOrder(String email, List<Line> items) async => ...
+  /// ```
+  ///
+  /// A key is a parameter name, or a path into one (`address.zip`,
+  /// `items.*.sku`). A parameter that is a data model is also held to that
+  /// model's own `@DVModel.validate` rules without writing them again. A key
+  /// naming no parameter fails `dartvel build`.
+  final Map<String, List<DVRule>> rules;
+
+  /// Wording for this function's refusals, most specific first:
+  /// `'email.required'`, `'min.string'`, `'required'`. See [DVValidationMessages].
+  final Map<String, String> messages;
+
+  /// What a message calls an input instead of its name: `{'dob': 'date of birth'}`.
+  final Map<String, String> attributes;
+
   const DVBackendFunction({
     this.middleware = const <DVMiddlewareKey>[],
     this.policy,
@@ -993,6 +1059,9 @@ class DVBackendFunction {
     this.rawPath,
     this.rawPathSuffix,
     this.aiTool,
+    this.rules = const <String, List<DVRule>>{},
+    this.messages = const <String, String>{},
+    this.attributes = const <String, String>{},
   }) : assert(
          rawPath == null || rawPathSuffix == null,
          'rawPath and rawPathSuffix are mutually exclusive',

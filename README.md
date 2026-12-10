@@ -604,6 +604,24 @@ show. Any other exception is a 500 that names nothing, and a client function
 never returns an error answer as its result. See
 [Refuse a request with a reason](https://dartvel.dev/docs/backend-functions#refuse).
 
+A function checks its inputs the same way a data model checks its fields: by
+the rules written beside them, on the server, on every call.
+
+```dart
+@DVBackendFunction(rules: {
+  'email': [DVRule.required, DVRule.email],
+  'items.*.qty': [DVRule.min(1)],
+})
+Future<Order> _checkout(String email, List<Line> items) async => ...;
+```
+
+A refusal answers 422 with `{"error": "...", "errors": {"email": ["email is required."]}}`.
+The generated client function throws `DVValidationException`, which carries the
+messages by field, and `DVForm` shows each one under its input. A model field
+carries the same rules with `@DVModel.validate(rules: [...])`, and
+`DV.Validation.validate(data, rules)` checks anything else. See
+[Validation](NEW_SPEC.md#validation).
+
 ---
 
 ## 🖥️ One binary: web-server and Studio

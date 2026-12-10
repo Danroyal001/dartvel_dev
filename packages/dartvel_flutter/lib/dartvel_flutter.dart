@@ -129,6 +129,18 @@ import 'src/windowing/window.dart';
 
 export 'package:dartvel_core/dartvel.dart'
     show
+        // Validation: the rules a field or a function parameter carries, the
+        // per-field errors, and what a refused call is heard as.
+        DVErrorBag,
+        DVModelRuleError,
+        DVRule,
+        DVRuleContext,
+        DVRuleFailure,
+        DVValidation,
+        DVValidationException,
+        DVValidationFailed,
+        DVValidationMessages,
+        DVValidationResult,
         // DV.log: one structured log stream, the same on every target.
         DVLog,
         DVLogConfig,
@@ -5197,6 +5209,12 @@ class _DVFormState<T> extends State<DVForm<T>> {
 
   /// The field [_problem] is about, named as the form labels it.
   String? _problemField;
+
+  /// What the last submit was refused for, field by field: the model's own
+  /// rules ([DVModelRuleError]) or the server's ([DVValidationException]).
+  /// Each message is drawn under the input it is about, which announces it
+  /// with the field and marks the field invalid.
+  DVErrorBag _fieldErrors = DVErrorBag.empty;
   bool _busy = false;
 
   @override
@@ -5369,7 +5387,10 @@ class _DVFormState<T> extends State<DVForm<T>> {
 
   /// The refusal shown on [field], or null when this form has none, or it is
   /// about another field.
-  String? _errorFor(String field) => _problemField == field ? _problem : null;
+  String? _errorFor(String field) =>
+      _fieldErrors.has(field)
+          ? _fieldErrors.get(field).join(' ')
+          : (_problemField == field ? _problem : null);
 
   /// The model the fields currently describe.
   ///
@@ -5456,6 +5477,7 @@ class _DVFormState<T> extends State<DVForm<T>> {
         // An accepted submit takes any previous refusal with it.
         _problem = null;
         _problemField = null;
+        _fieldErrors = DVErrorBag.empty;
       });
     } on _DVFormRefusal catch (refusal) {
       _refuse(refusal.message, field: refusal.field);
@@ -5465,8 +5487,13 @@ class _DVFormState<T> extends State<DVForm<T>> {
       // words meant for a person; this makes sure the person is told, is told
       // where the focus should be, and is not left with a form that silently
       // did nothing.
-      if (error is DVModelRuleError) {
-        _refuse(error.message, field: error.field);
+      if (error is DVValidationFailed) {
+        // The model's rules, every field at once. [DVModelRuleError] is one.
+        _refuseFields(error.errors, error.message);
+      } else if (error is DVValidationException) {
+        // The server's rules, heard through the generated client function:
+        // the same bag, so the same fields light up.
+        _refuseFields(error.errors, error.message);
       } else {
         final named = _fieldNamedBy('$error');
         _refuse(
@@ -5479,6 +5506,36 @@ class _DVFormState<T> extends State<DVForm<T>> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Shows each message of [errors] under the input it is about, announces
+  /// [summary], and puts the focus on the first input that has one.
+  ///
+  /// A message for a path inside a field (`address.zip`) belongs to the field
+  /// it starts with. A message for a field this form has no input for is not
+  /// lost: the summary says it, and so does the live region.
+  void _refuseFields(DVErrorBag errors, String summary) {
+    if (!mounted) return;
+    final Map<String, List<String>> byInput = <String, List<String>>{};
+    String? first;
+    for (final String path in errors.fields) {
+      final String input = path.split('.').first;
+      if (_shows(input)) {
+        byInput.putIfAbsent(input, () => <String>[]).addAll(errors.get(path));
+        first ??= input;
+      }
+    }
+    final _DVFormScopeState? scope = _scopeKey.currentState;
+    final FocusNode? target = scope?.fieldNamed(first?.toUpperCase()) ?? scope?.first;
+    setState(() {
+      _fieldErrors = DVErrorBag(byInput);
+      _problem = summary;
+      _problemField = null;
+    });
+    if (target == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) target.requestFocus();
+    });
   }
 
   /// Shows [message] on the field it names, announces it, and puts the focus
@@ -5534,6 +5591,7 @@ class _DVFormState<T> extends State<DVForm<T>> {
       // about what was typed into it is no longer true.
       _problem = null;
       _problemField = null;
+      _fieldErrors = DVErrorBag.empty;
     });
   }
 }
@@ -11690,6 +11748,9 @@ class DV {
   static DVDatabase get DB => const DVDatabase();
   static DVDatabase get Database => const DVDatabase();
   static DVCache get Cache => const DVCache();
+  /// `DV.Validation`: the rules a data model field and a backend function
+  /// parameter carry, for input that is neither. See [DVRule].
+  static DVValidation get Validation => const DVValidation();
   // One storage, three names. FileStorage is canonical and BlobStorage is the
   // documented alias; Storage is the third name nothing needed, deprecated
   // rather than removed because 0.5.0 shipped with it.

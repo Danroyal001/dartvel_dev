@@ -67,6 +67,71 @@ Map<String, Map<String, Object?>> dvModelFieldRules(String content) {
   return rules;
 }
 
+/// The validation a field declares beyond the five attributes above: the rules
+/// list, the label and the messages, as the source text of what was written.
+///
+/// Kept as source because the rules are constants the generated model carries
+/// over as they are, `DVRule.email` staying `DVRule.email`; reading them into
+/// a structure only to write them out again would be a second parser of the
+/// same list. Keyed by field name; a field with none is absent.
+Map<String, DVFieldValidationSource> dvModelValidationSources(String content) {
+  final Map<String, DVFieldValidationSource> sources =
+      <String, DVFieldValidationSource>{};
+  int from = 0;
+  while (true) {
+    final int at = content.indexOf('@DVModel.validate', from);
+    if (at < 0) break;
+    from = at + 1;
+    int open = at + '@DVModel.validate'.length;
+    while (open < content.length && content[open].trim().isEmpty) {
+      open++;
+    }
+    if (open >= content.length || content[open] != '(') continue;
+    final int close = _closing(content.substring(open + 1)) + open + 1;
+    if (close >= content.length) continue;
+    final String args = content.substring(open + 1, close);
+    final RegExpMatch? field = RegExp(
+      r'^\s*(?:@[A-Za-z0-9_.]+\s*(?:\([^)]*\))?\s*)*(?:required\s+)?final\s+(.+?)\s+([A-Za-z0-9_]+)\s*[;,})=]',
+      dotAll: true,
+    ).firstMatch(content.substring(close + 1));
+    if (field == null) continue;
+    String? rules;
+    String? label;
+    String? messages;
+    for (final String part in dvSplitArgs(args)) {
+      final int colon = part.indexOf(':');
+      if (colon < 0) continue;
+      final String name = part.substring(0, colon).trim();
+      final String value = part.substring(colon + 1).trim();
+      switch (name) {
+        case 'rules':
+          rules = value;
+        case 'label':
+          label = dvDartStringLiteral(value);
+        case 'messages':
+          messages = value;
+      }
+    }
+    if (rules == null && label == null && messages == null) continue;
+    sources[field.group(2)!] = DVFieldValidationSource(rules: rules, label: label, messages: messages);
+  }
+  return sources;
+}
+
+/// What `@DVModel.validate(rules:, label:, messages:)` said for one field.
+class DVFieldValidationSource {
+  const DVFieldValidationSource({this.rules, this.label, this.messages});
+
+  /// The `rules:` list as written, `[DVRule.required, DVRule.email]`.
+  final String? rules;
+
+  /// The `label:` text.
+  final String? label;
+
+  /// The `messages:` map as written.
+  final String? messages;
+}
+
 /// The indexes `@DVModel(indexes: <DVIndex>[...])` declares, from the
 /// annotation's arguments.
 List<({List<String> fields, bool unique})> dvModelIndexes(String modelArgs) {
@@ -175,4 +240,39 @@ String dvStudioFieldRulesSource(Map<String, Object?>? rules) {
       if (rules[key] != null) ', $key: ${rules[key]}',
     if (rules['pattern'] case final String pattern) ', pattern: ${quote(pattern)}',
   ].join();
+}
+
+/// The `DVFieldRules(...)` a field's whole rule set is generated as: its five
+/// older attributes written as the rules they have always meant, then the
+/// rules the field lists beside them.
+///
+/// `minLength: 3` is `DVRule.min(3)`, which on text measures its length and
+/// says "at least 3 characters", the words the older check used; `pattern:` is
+/// `DVRule.regex`, which also matches the whole text. A model that declares
+/// both gets one set, in one order, checked in one place.
+String dvFieldRulesSource(
+  Map<String, Object?>? attributes,
+  DVFieldValidationSource? declared,
+) {
+  String quote(String value) =>
+      "'${value.replaceAll(r'\', r'\\').replaceAll("'", r"\'").replaceAll(r'$', r'\$').replaceAll('\n', r'\n')}'";
+  final List<String> rules = <String>[
+    for (final String key in const <String>['min', 'minLength'])
+      if (attributes?[key] != null) 'DVRule.min(${attributes![key]})',
+    for (final String key in const <String>['max', 'maxLength'])
+      if (attributes?[key] != null) 'DVRule.max(${attributes![key]})',
+    if (attributes?['pattern'] case final String pattern) 'DVRule.regex(${quote(pattern)})',
+  ];
+  final String? listed = declared?.rules;
+  if (listed != null && listed.startsWith('[') && listed.endsWith(']')) {
+    final String inner = listed.substring(1, listed.length - 1).trim();
+    if (inner.isNotEmpty) rules.add(inner);
+  }
+  final StringBuffer out = StringBuffer('DVFieldRules(<DVRule>[${rules.join(', ')}]');
+  if (declared?.label != null) out.write(', label: ${quote(declared!.label!)}');
+  if (declared?.messages != null) {
+    out.write(', messages: <String, String>${declared!.messages}');
+  }
+  out.write(')');
+  return out.toString();
 }

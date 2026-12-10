@@ -126,6 +126,34 @@ cannot silently overwrite each other; the second is refused with
 row on purpose. Sensitive fields are recorded in history as changed, never as
 values.
 
+## Validation
+
+`DVRule` is the rule vocabulary (`required`, `email`, `min`, `between`,
+`regex`, `oneOf`, `confirmed`, `unique(Model)`, `each`, wildcard paths such as
+`items.*.sku`, and your own classes or closures). The same rules are written on
+a data model field and on a backend function's inputs, and are checked on the
+server for every call.
+
+```dart
+@DVModel()
+class const _Member({
+  required final String id,
+  @DVModel.validate(label: 'email address', rules: [DVRule.required, DVRule.email, DVRule.unique(Member)])
+  required final String email,
+});
+
+final DVValidationResult result = await DV.Validation.validate(
+  <String, Object?>{'age': '17'},
+  <String, List<DVRule>>{'age': [DVRule.integer, DVRule.min(18)]},
+);
+result.errors.first('age'); // age has to be at least 18.
+```
+
+A failure is a `DVValidationFailed` (a `DVRefusal`, so a generated route answers
+it 422 with every refused field); the generated client throws
+`DVValidationException` with the same `errors` bag. See
+[Validation](../../NEW_SPEC.md#validation).
+
 ## Jobs
 
 ```dart

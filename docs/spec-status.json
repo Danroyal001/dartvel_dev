@@ -186,6 +186,20 @@
       "absent": "Missing, found by the spec coverage audit (docs/spec-coverage-audit.md, 10 Dec 2026): Parameters are not validated by type with generated, customisable messages: the generated route turns a missing or malformed int into 0, a missing String into an empty string and any bool word other than true, 1 or yes into false (route_utils.dart coerce); only class-typed parameters are refused with 400. Stream<DVExportResult> is not a download; the flat-buffer body is decoded by the server and never sent by the generated client."
     },
     {
+      "section": "Validation",
+      "stability": "Draft",
+      "status": "Partial",
+      "evidence": [
+        "packages/dartvel_core/lib/src/validation/rule.dart",
+        "packages/dartvel_core/lib/src/validation/validator.dart",
+        "packages/dartvel_core/test/validation_test.dart",
+        "packages/dartvel_cli/test/backend_validation_generation_test.dart",
+        "packages/dartvel_cli/test/model_validation_generation_test.dart",
+        "packages/dartvel_flutter/test/form_validation_errors_test.dart"
+      ],
+      "absent": "Built: the rule vocabulary (presence, type, size, text, set and field, database, nested and list, custom class, closure and registered-by-name rules), a per-field error bag, validated-data extraction, custom messages, attribute names and a locale catalogue negotiated from Accept-Language, rules on data model fields (`@DVModel.validate(rules:, label:, messages:)`, checked by the generated save()) and on backend function inputs (`@DVBackendFunction(rules:, messages:, attributes:)`, checked in the generated route before the function and answered as a 422 with every refused field), a parameter that is a data model held to the model's own rules, int and double parameters checked for being numbers, the typed DVValidationException on the generated client, and DVForm showing each refused field under its input. Absent: Studio's and the data API's own write checks still cover the five older attributes only, so a rule written with rules: is not checked on a Studio write; client-side checking while a person types; per-field errors in a DVForm.builder form (it shows the summary); the no-script form post that redraws the form with its messages (that part of Backend Functions as Server State is itself unbuilt); a build-time check that a rule fits its field type; the 422 in the OpenAPI document; validation ordered before the policy gate (the route checks the policy first, then validates, where the specification's pipeline lists validation before authorization). Verified by tests of the rules, the generated source and the form widget; a real-browser check of the form on a web-server build has not been run."
+    },
+    {
       "section": "Streaming Functions",
       "stability": "Contract",
       "status": "Partial",

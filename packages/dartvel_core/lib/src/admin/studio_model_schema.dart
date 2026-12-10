@@ -11,6 +11,7 @@ library;
 
 import '../annotations/model_access.dart';
 import '../database/records.dart';
+import '../validation/validator.dart';
 import 'studio_api.dart';
 
 /// The collection model definitions designed in Studio are kept in.
@@ -422,17 +423,30 @@ String dvStudioModelDartSource(DVStudioModelSpec spec) {
 }
 
 /// A value a data model's rules refuse: the model, the field and why.
-class DVModelRuleError implements Exception {
-  const DVModelRuleError(this.model, this.field, this.message);
+/// A [DVValidationFailed], so a backend function that saves a model and lets
+/// this go answers the client a 422 with every refused field, and a form
+/// shows each one beside its input. [field] and [message] are the first one.
+class DVModelRuleError extends DVValidationFailed {
+  /// One field of [model] refused with [message].
+  DVModelRuleError(this.model, this.field, String message)
+      : super(DVErrorBag(<String, List<String>>{field: <String>[message]}));
+
+  /// Every field [errors] names refused, as [DVModelRules.check] reports them.
+  DVModelRuleError.fromBag(this.model, DVErrorBag errors)
+      : field = errors.fields.first,
+        super(errors);
 
   final String model;
+
+  /// The first refused field.
   final String field;
 
-  /// Said as Studio says it: `title has to be at least 3 characters.`
-  final String message;
+  /// Said as Studio says it: `title has to be at least 3 characters.` The
+  /// first message; [errors] holds all of them.
+  String get firstMessage => errors.all.first;
 
   @override
-  String toString() => '$model: $message';
+  String toString() => '$model: ${errors.all.first}';
 }
 
 /// Refuses [values] that break a rule of [fields] with a [DVModelRuleError].
