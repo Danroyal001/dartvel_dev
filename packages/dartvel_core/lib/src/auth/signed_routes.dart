@@ -419,7 +419,7 @@ class DVDatabaseSignedRouteStore implements DVSignedRouteStore {
       }
     } finally {
       mine.complete();
-      if (identical(_inFlight[lock], mine.future)) _inFlight.remove(lock);
+      if (identical(_inFlight[lock], mine.future)) unawaited(_inFlight.remove(lock));
     }
   }
 

@@ -1457,7 +1457,7 @@ import 'package:$pkgName/dartvel_client/schedules.g.dart' show dartvelBackendCro
 import 'package:$pkgName/dartvel_client/ai_tools.g.dart' show registerDartvelAITools;
 import 'package:$pkgName/dartvel_client/analytics.g.dart' show configureDartvelAnalytics;
 import 'package:$pkgName/dartvel_client/http.g.dart' show configureDartvelHttp;
-import 'package:$pkgName/dartvel_client/account.g.dart' show configureDartvelBackendAccounts, dartvelStartAccountDeletionSweep;
+import 'package:$pkgName/dartvel_client/account.g.dart' show configureDartvelBackendAccounts, configureDartvelBackendSigning, dartvelStartAccountDeletionSweep;
 import 'package:$pkgName/dartvel_client/privacy.g.dart' show configureDartvelBackendPrivacy;
 import 'package:$pkgName/dartvel_client/jobs.g.dart' show dartvelClientOnlyJobHandlers, registerDartvelJobs;
 import 'package:$pkgName/dartvel_client/backend_policies.g.dart' show dartvelRegisterBackendPolicies, dartvelOfflineResources;

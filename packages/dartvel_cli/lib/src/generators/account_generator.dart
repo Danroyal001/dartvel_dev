@@ -270,12 +270,12 @@ Future<void> configureDartvelBackendSigning({
   if (DVSignedRoutes.isInstalled) return;
   DVSigningKeys? keys = DVSigningKeys.fromEnvironment(environment);
   keys ??= database == null ? null : await DVDatabaseSigningKeys(database).load();
-  if (keys == null) {
-    if (environment['DARTVEL_ENVIRONMENT'] != 'development') return;
+  if (keys == null && environment['DARTVEL_ENVIRONMENT'] == 'development') {
     keys = DVSigningKeys(current: DVSigningKey.random('dev'));
     stderr.writeln('dartvel: no DARTVEL_SIGNING_KEYS and no database, so signed links '
         'use throwaway keys that end with this process.');
   }
+  if (keys == null) return;
   final String? site = dartvelAccountSiteUrl;
   final Uri? origin = site == null ? null : Uri.tryParse(site);
   DVSignedRoutes.install(DVSignedRoutes(

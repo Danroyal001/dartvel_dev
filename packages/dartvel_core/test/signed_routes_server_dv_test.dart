@@ -1,4 +1,4 @@
-import 'package:dartvel_core/dartvel.dart' hide DV;
+import 'package:dartvel_core/dartvel.dart';
 import 'package:dartvel_core/dv.dart';
 import 'package:test/test.dart';
 
