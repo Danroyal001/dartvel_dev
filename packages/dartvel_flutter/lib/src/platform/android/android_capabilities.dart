@@ -88,6 +88,7 @@ const Set<String> dvAndroidImplementedBindings = <String>{
   'apps.open',
   'apps.openSettings',
   'apps.uninstall',
+  'apps.closeApp',
   'apps.icon',
   'apps.isDefaultLauncher',
   'apps.requestDefaultLauncher',
@@ -455,3 +456,13 @@ const Set<String> dvAndroidPushBindings = <String>{
   'push.subscribeToTopic',
   'push.unsubscribeFromTopic',
 };
+
+/// Whether a home app may stop another app's processes on this API level.
+///
+/// `ActivityManager.killBackgroundProcesses` is what a third-party app has
+/// for it, and from Android 14 (API 34) it "can only be used to kill their own
+/// processes": called with another package it does nothing and says nothing
+/// but a Logcat line. Below 34 it stops the package's background processes
+/// (not a foreground one, which is no longer a background process). The
+/// answer is the platform's, not a guess from a call that returned.
+bool dvAndroidCanCloseOtherApps(int sdkInt) => sdkInt < 34;

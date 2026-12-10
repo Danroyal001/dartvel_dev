@@ -58,6 +58,7 @@ import 'generated/android/content/Context.dart';
 import 'generated/android/content/Intent.dart';
 import 'generated/android/hardware/Sensor.dart';
 import 'generated/android/net/Uri.dart';
+import 'generated/android/os/Build.dart';
 import 'generated/android/os/VibrationEffect.dart';
 import 'generated/android/os/Vibrator.dart';
 import 'generated/android/os/VibratorManager.dart';
@@ -229,6 +230,7 @@ class DVAndroidBindings {
     DVNativeBridge.register('apps.open', (Object? arguments) => DVAndroidApps.open(context, packageOf(arguments)));
     DVNativeBridge.register('apps.openSettings', (Object? arguments) => DVAndroidApps.openSettings(context, packageOf(arguments)));
     DVNativeBridge.register('apps.uninstall', (Object? arguments) => DVAndroidApps.uninstall(context, packageOf(arguments)));
+    DVNativeBridge.register('apps.closeApp', (Object? arguments) => DVAndroidApps.closeApp(context, packageOf(arguments), Build$VERSION.SDK_INT));
     DVNativeBridge.register('apps.icon', (Object? arguments) => _appIconOffMainThread(packageOf(arguments)));
     DVNativeBridge.register('apps.isDefaultLauncher', (Object? _) => DVAndroidApps.isDefaultLauncher(context));
     DVNativeBridge.register('apps.defaultFor', (Object? arguments) => DVAndroidApps.defaultFor(context, arguments is Map ? '${arguments['role'] ?? ''}' : ''));

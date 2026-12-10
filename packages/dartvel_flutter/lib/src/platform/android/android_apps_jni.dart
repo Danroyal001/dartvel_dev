@@ -11,7 +11,9 @@ import 'dart:typed_data';
 
 import 'package:jni/jni.dart';
 
+import 'android_capabilities.dart' show dvAndroidCanCloseOtherApps;
 import 'generated/android/app/Activity.dart';
+import 'generated/android/app/ActivityManager.dart';
 import 'generated/android/content/Context.dart';
 import 'generated/android/content/Intent.dart';
 import 'generated/android/content/pm/PackageItemInfo.dart';
@@ -256,6 +258,25 @@ class DVAndroidApps {
     if (intent == null) return false;
     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     context.startActivity(intent);
+    return true;
+  }
+
+  /// Asks the system to stop [package]'s background processes, as the
+  /// system's own Recents does when an app is swiped away. True when the
+  /// request was made; false when this Android would ignore it (Android 14
+  /// and later let an app stop only its own processes), or [package] is this
+  /// app itself or empty. Needs KILL_BACKGROUND_PROCESSES (a normal
+  /// permission, which `dartvel.android.launcher: true` declares). A
+  /// foreground app, and one a foreground service keeps alive, is not a
+  /// background process; the system restarts a stopped app's sticky services
+  /// as it does after a memory kill. An error from the system reaches the
+  /// caller.
+  static bool closeApp(Context context, String package, int sdkInt) {
+    if (package.isEmpty || !dvAndroidCanCloseOtherApps(sdkInt)) return false;
+    if (package == context.packageName?.toDartString(releaseOriginal: true)) return false;
+    final service = context.getSystemService('activity'.toJString());
+    if (service == null) return false;
+    service.as(ActivityManager.type).killBackgroundProcesses(package.toJString());
     return true;
   }
 
