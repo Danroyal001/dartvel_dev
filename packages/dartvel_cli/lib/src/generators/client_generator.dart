@@ -39,6 +39,7 @@ import 'route_blocks.dart';
 import 'page_names.dart';
 import 'model_names.dart';
 import 'primary_constructors.dart';
+import 'middleware_config.dart';
 import 'page_policy.dart';
 import 'push_runtime.dart';
 import 'symbol_qualifier.dart';
@@ -280,6 +281,9 @@ class ClientGenerator {
     // names its body library rather than the file somebody wrote.
     final pageSourceByAlias = <String, String>{};
     final pageEntries = <_PageEntry>[];
+    // dartvel.middleware: the groups a page may name. A page takes no global
+    // list; that is for backend functions.
+    final DVMiddlewareConfig middlewareConfig = dvReadMiddlewareConfig(root);
     final layoutImports = <String>[];
     final layoutMapByDir = <String, Map<String, String>>{}; // dir -> {i, class}
 
@@ -484,7 +488,7 @@ class ClientGenerator {
           // which walks every file under lib/ and so validated the names on
           // a page against the sets written for an HTTP chain -- a green
           // build, a whitelisted key, and a route that ran nothing.
-          middleware: _pageMiddleware(src),
+          middleware: _pageMiddleware(src, config: middlewareConfig),
           sitemap: _pageSitemap(src),
           description: _pageDescription(src),
           seoImage: _pageSeoImage(src),
@@ -703,7 +707,11 @@ export 'package:dartvel_core/dartvel.dart'
         DVRedisClient,
         DVRedisConnect,
         DVRedisConnection,
-        DVRedisException${modelNames.map((String n) => ",\n        $n").join()};
+        DVRedisException,
+        DVModelProbe,
+        DVModelInput,
+        DVModelRules,
+        DVFieldRules${modelNames.map((String n) => ",\n        $n").join()};
 export 'package:dartvel_flutter/dartvel_flutter.dart' hide DV${hideModels.isEmpty ? '' : ', ' + hideModels.substring(6)};
 export 'application.g.dart' hide dartvelRunEmbedded;
 export 'account.g.dart';
@@ -3797,8 +3805,10 @@ void startDartvelKiosk() {
   /// The same parser the backend generator uses on the same annotation, for
   /// the reason the policy parser is shared: one annotation read by two
   /// parsers is two answers waiting to disagree.
-  static List<String> _pageMiddleware(String source) =>
-      dvMiddlewareKeysFromSource(source);
+  static List<String> _pageMiddleware(
+    String source, {
+    DVMiddlewareConfig config = DVMiddlewareConfig.empty,
+  }) => dvMiddlewareKeysFromSource(source, config: config);
 
   /// The `DVPageSitemap(...)` a page declares, as written, or null.
   ///

@@ -16,6 +16,8 @@ Even backup retirement has compensations. An already-current CLI changes nothing
 Windows keeps a running image renamed aside until a later CLI invocation can
 remove it. Open a new terminal to refresh PATH after upgrading.
 
+If the CLI was installed by a package manager (apt, dnf, pacman, apk, snap), upgrade it with that package manager (`sudo apt upgrade dartvel`, `sudo dnf upgrade dartvel`, ...): the package manager owns those files, and the repositories at `apt.dartvel.dev`, `rpm.dartvel.dev`, `arch.dartvel.dev` and `apk.dartvel.dev` carry every release (`docs/linux-package-repositories.md`).
+
 `dartvel update` uses this same flow. `--check` only reports availability;
 `--force` reinstalls the published binary even when versions match.
 `dartvel upgrade --plan` keeps its existing read-only project planning behavior.

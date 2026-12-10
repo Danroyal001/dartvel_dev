@@ -16,6 +16,11 @@
 
 ## Unreleased
 
+- `DVPaginator`, `DVSimplePage`, `DVCursorPage`, `DVCursorError`; `DVQuery.paginate`, `simplePaginate`, `cursorPaginate`, `page`. See the root CHANGELOG.md.
+
+- `DVTransactional` (`transaction`, `isRetryable`) on the SQLite, PostgreSQL and MySQL adapters; `DVTransactionRunner.call(attempts:, retryIf:)`; `DVModelSync.publish` waits for the commit inside a transaction. See the root CHANGELOG.md.
+- `DVQuery`, `DVWhere`, `DVRow`, `DVOrder`, the typed field classes and `DVNotFoundError`: typed model queries compiled to SQL. `DVFilter.not/inList/text/columns`, `DVSort.nullsFirst`, `DVSqlDialect`, `DVRecordTable.select/countWhere/aggregate`. See the root CHANGELOG.md.
+
 - `dartvel.billing.referencePrefix`, `DVBillingRefunds` and `DVBillingRefund`, `DV.Billing.refundOrder`, `DV.Billing.referencePrefix`, `DV.Billing.returnReference` and `dvBillingReturnReference`, `DVBillingWebhookResult.foreign`: Paystack and Flutterwave refund through their APIs, and several applications share one merchant account. See the root CHANGELOG.md.
 - `DVSitePages.parse`: `<style>`, `<script>` and `<template>` content is never page text; a line or a phrase shared by more than half the pages is chrome when compared without the per-page `id`/`class`/`style` the layout capture writes (a single word only when every page has it, so code tokens stay).
 

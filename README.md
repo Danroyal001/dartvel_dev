@@ -20,7 +20,7 @@ reading the source.
 Dartvel is going. Where the spec or this README disagrees with the code, the
 code wins.
 
-**Published**, and installable three ways. See
+**Published**, and installable by pub, Homebrew, npm, apt, dnf, pacman, apk, AppImage and a tarball. See
 [Getting Started](#-getting-started).
 
 [dartvel.dev](https://dartvel.dev) is built with Dartvel, which is the reason
@@ -108,25 +108,26 @@ block starts and the space after each kind of block.
 
 | Feature | Description | Status |
 | :--- | :--- | :--- |
-| **UI Primitives** | `DVBox`, `DVText`, `DVNavLink`, and fluent styling through `DVModifier`; scrollable lists build only the rows on screen with no builder to write | ✅ Shipped |
-| **Routing** | File-based pages with strongly-typed navigation targets, generated onto `go_router`. Path URLs on the web, and `DVNavLink` for links that preload and preview (every link previews by default: pages live, other sites from their title, description and image, files and addresses by kind) | ✅ Shipped |
-| **State Management** | Riverpod-powered signals (`context.signal`, reactive models, `DV.global`) | ✅ Shipped |
-| **Data models & Forms** | `@DVModel` generates schema, CRUD, validation, serialization, `User.Form()` to create, `user.Form()` to edit, `User.Table(...)` and `User.Page(...)`. Search, import and export are members of the model too | ✅ Shipped |
+| **UI Primitives** | `DVBox`, `DVText`, `DVNavLink`, and fluent styling through `DVModifier`; scrollable lists build only the rows on screen with no builder to write | ⚠️ Partial |
+| **Routing** | File-based pages with strongly-typed navigation targets, generated onto `go_router`. Path URLs on the web, and `DVNavLink` for links that preload and preview (every link previews by default: pages live, other sites from their title, description and image, files and addresses by kind) | ⚠️ Partial |
+| **State Management** | Riverpod-powered signals (`context.signal`, reactive models, `DV.global`) | ⚠️ Partial |
+| **Data models & Forms** | `@DVModel` generates schema, CRUD, validation, serialization, `User.Form()` to create, `user.Form()` to edit, `User.Table(...)` and `User.Page(...)`. Search, import and export are members of the model too, and so are typed queries (`where`, `orderBy`, `count`, `sum`, ...). No relationships yet, no generated `==`/`hashCode`/`merge` | ⚠️ Partial |
 | **Record History** | Versioned writes refused on conflict, opt-in history with revert, soft delete and restore on generated models. No Studio history view or scheduled retention yet | ⚠️ Partial |
 | **Offline-First Models** | `@DVModel(offline:)`: `Order.save()`, `destroy()` and reads work with no network; the queue goes to the generated backend by itself on reconnect (SQLite on devices, IndexedDB on the web) and sign-out clears it. `encrypt: true` is not applied yet | ⚠️ Partial |
-| **Backend Runtime** | Axum/Tokio Rust server calling Dart over FFI, with SSE streams | ✅ Shipped |
+| **Backend Runtime** | Axum/Tokio Rust server calling Dart over FFI, with SSE streams | ⚠️ Partial |
 | **Platform APIs** | `DV.Platform` through `dart:ffi` and jnigen, never platform channels. Coverage differs per target; iOS now binds about what Android does (most of it through a Swift shim `dartvel build ios` compiles in, not yet run on an iPhone); `dart tool/binding_coverage.dart` counts it from the source | ⚠️ Partial |
-| **Authentication** | Local provider with salted password hashes, OAuth2 (PKCE) presets for Google, GitHub, GitLab, Bitbucket and Microsoft, LDAP, SAML 2.0, passkeys (WebAuthn) and Sign-In with Ethereum | ✅ Shipped |
+| **Authentication** | Local provider with salted password hashes, OAuth2 (PKCE) presets for Google, GitHub, GitLab, Bitbucket and Microsoft, LDAP, SAML 2.0, passkeys (WebAuthn) and Sign-In with Ethereum | ⚠️ Partial |
 | **Sessions & Second Factor** | Hashed session tokens rotated at every privilege change, device lists and revocation, TOTP with recovery codes, served by the generated backend. No passkey second factor or per-tenant MFA policy yet | ⚠️ Partial |
 | **Outbound HTTP** | `DV.Http` with declared hosts, retries, a per-host circuit breaker and test fakes. A native client speaks HTTP/2 and HTTP/3 ([details](docs/http-transport.md)). No provider adapters use `DV.Http` yet | ⚠️ Partial |
 | **Outbound Webhooks** | `DVWebhooks`: durable deliveries on queues, HMAC signing with key rotation, private-address refusal on every hop, dead letters. Subscriptions are not generated models yet | ⚠️ Partial |
-| **Database** | SQLite (file and in-memory, WAL), PostgreSQL and MySQL, each on its own wire protocol, with TLS on both network engines | ✅ Shipped |
+| **Database** | SQLite (file and in-memory, WAL), PostgreSQL and MySQL, each on its own wire protocol, with TLS on both network engines | ⚠️ Partial |
 | **Queues & Jobs** | `@DVJob` with typed dispatch and handlers on seven adapters: in-memory, database, Redis, SQS, RabbitMQ, Pub/Sub and Kafka. The four hosted ones are tested in CI against a real broker. No delayed jobs, backoff schedule or uniqueness keys yet | ⚠️ Partial |
+| **Events & Observers** | `DV.Events`: typed events and listeners with priority and stop, queued listeners that run as jobs, delivery after a `DV.transaction` commits (dropped on rollback), `DV.Test.fakeEvents()`. `Model.observe(...)`: saving, creating, updating, deleting, restoring and their past tenses, with replace and veto. No sign-in events yet | ⚠️ Partial |
 | **Cache** | `DV.Cache.get/set/has/delete`, with read-through (`compute:`), tags and a stale window as options, on a server and a device alike. The default store is `dartvel.cache` in pubspec.yaml: memory, database, Redis or Memcached; `DV.Cache.withAdapter` switches store in code. No model query cache or invalidation generated from model writes yet | ⚠️ Partial |
 | **Billing** | `DV.Billing` on a server and a device: subscriptions through Stripe, Paddle or Bachs, one-time orders through Bachs, Paystack or Flutterwave (naira or dollars, refunds on Paystack and Flutterwave, one merchant account shared by several apps through `referencePrefix`), signed webhooks. The provider is `dartvel.billing` in pubspec.yaml, built at first use with its keys from the environment; `DARTVEL_BILLING_PROVIDER` switches provider and `DARTVEL_BILLING_SITE_URL` moves the return addresses without a rebuild. Bachs one-time orders run against its sandbox and Flutterwave against its test mode; the rest against fakes | ⚠️ Partial |
 | **File Storage** | One surface on both sides: the filesystem this process is standing on (a server's disk, or the directory an app owns on a device), memory, S3 and S3-compatible stores (R2, MinIO), Azure Blob and Google Cloud Storage. No streaming put and get yet | ⚠️ Partial |
 | **Notifications** | SMTP and HTTP mail (Resend, SendGrid, Postmark, Mailgun, SES), FCM (service-account tokens from Secrets, topics, data messages; the Android and web device halves are built from `dartvel.push`), APNS over HTTP/2, Web Push (RFC 8291/8292) and Twilio SMS. No push has met a real FCM or browser push service yet. No bounce webhooks, attachments or durable inbox | ⚠️ Partial |
-| **Search** | SQLite FTS5, PostgreSQL full-text, Meilisearch, Algolia and OpenSearch/Elasticsearch behind one provider contract | ✅ Shipped |
+| **Search** | SQLite FTS5, PostgreSQL full-text, Meilisearch, Algolia and OpenSearch/Elasticsearch behind one provider contract | ⚠️ Partial |
 | **Semantic Search** | `@DVModel(semantic: true)` gives a data model `useSemanticSearch` and `semanticSearch`: embeddings queued on save, keyword, semantic and hybrid modes, tenant scoping pushed into the vector query. The only vector adapter is in-memory | ⚠️ Partial |
 | **SEO** | `dartvel build web` writes head tags, JSON-LD, per-route HTML from the semantics tree, a link-preview card per page, `sitemap.xml` and `robots.txt` | ✅ Shipped |
 | **PWA** | Manifest, icons, a service worker that keeps the app, its fonts, renderer and page parts so a second visit loads from the device, applies a release on the next visit and replays writes made offline (tested in a real Chrome on every push), an offline page, and `DV.Platform.install` | ✅ Shipped |
@@ -144,16 +145,16 @@ block starts and the space after each kind of block.
 | **Module Sources** | `dartvel add <source>` resolves a source into a module. A Dartvel project is mounted directly; a local OpenAPI document or GraphQL schema is generated into a pure Dart module whose calls go over `DV.Http`. Dart, npm, C, Rust, WebAssembly, Maven/jar and Swift/pod sources are wrapped automatically; native C, Cargo and Swift directories are detected. PyPI, Go and .proto wrapping are planned | ⚠️ Partial |
 | **Native Binding Graph** | Five binding kinds beneath modules — FFI, JNI, web, WASM, Node — with carriers chosen per environment. The set is closed and checked; none of the kinds is built | ⚠️ Partial |
 | **Module Health** | Watched upstreams, scheduled regeneration, mechanical health signals, `dartvel modules export`. Designed, not built | 📐 Designed |
-| **Reversible Transactions** | `DV.transaction(...)` with `context.afterCommit(...)` and `context.compensate(...)` | ✅ Shipped |
+| **Reversible Transactions** | `DV.transaction(...)` with `context.afterCommit(...)` and `context.compensate(...)` | ⚠️ Partial |
 | **Scheduling** | `@DVBackendCron` and `@DVClientCron`, a cron evaluator, and database leases so one process runs each occurrence. No per-target capability report yet | ⚠️ Partial |
 | **Testing** | `dartvel test` with unit, e2e, golden, native, accessibility and release modes; generated model factories with sequences . `dartvel test --impacted` and `--evals` are designed, not built | ⚠️ Partial |
-| **Deployment** | `dartvel build web-server` makes one executable with the backend, the web app and Studio. `dartvel deploy` ships to Firebase, Vercel, Netlify and Cloudflare, or writes a per-function artifact | ✅ Shipped |
-| **Dartvel Studio** | The admin dashboard and visual page editor. The web-server binary serves it at `/__studio`: always in a development build, and in a release build only when `dartvel.admin.enabled` is set | ✅ Shipped |
+| **Deployment** | `dartvel build web-server` makes one executable with the backend, the web app and Studio. `dartvel deploy` ships to Firebase, Vercel, Netlify and Cloudflare, or writes a per-function artifact | ⚠️ Partial |
+| **Dartvel Studio** | The admin dashboard and visual page editor. The web-server binary serves it at `/__studio`: always in a development build, and in a release build only when `dartvel.admin.enabled` is set | ⚠️ Partial |
 | **Development Builds & Preview** | Development builds pair with `dartvel dev` over TLS. **Dartvel Preview** (`apps/dartvel_preview`) runs any project on Android and desktops without building it first, with instant hot reload. iPhone, TV/embedded and store builds not built yet | ⚠️ Partial |
 | **Dartvel Cloud** | The CLI side of hosted builds and store deploys (`--cloud`). The hosted service has not launched | ⚠️ Partial |
 | **Data Workflows** | CSV, NDJSON and Excel import and export, resumable chunked imports on queues, scheduled reports. No PDF export | ⚠️ Partial |
 | **Secrets** | Declared under `dartvel.secrets`, with `DV-SECRETS-001` failing a build that reaches a backend secret from client code, and the application key held in the Windows, macOS, Android and iOS key stores. No Vault or KMS adapters | ⚠️ Partial |
-| **i18n** | CLDR plural rules, typed translation keys, route locale negotiation, and `dartvel i18n extract`/`check` over ARB catalogues | ✅ Shipped |
+| **i18n** | CLDR plural rules, typed translation keys, route locale negotiation, and `dartvel i18n extract`/`check` over ARB catalogues | ⚠️ Partial |
 | **Accessibility** | Contrast and tap-target checks, `DVTable` keyboard navigation, and keyboard, D-pad and switch control on every page with nothing added; opt-in reader controls (`dartvel.accessibility.defaultControls: true`: an accessibility button and panel with text size, high contrast and reduced motion, plus voice mode's position and language with `voice:`, applied app-wide, kept per visitor as data models on the device, the system's settings respected, and already in the server-rendered first frame), plus a release gate in `dartvel build web` that audits the semantics tree a real browser produced. Every form is a keyboard form too: Tab walks it, Enter submits from the last field, and password fields get a `DVVisibilityToggle` eye by default, everywhere (forms, account pages, Studio) and already in the server-rendered HTML: one "Show password" button with `aria-pressed`. Everything hoverable has a tooltip that is also its screen-reader name and its HTML `title`/`aria-label` (`.tooltip('...')` on a `DVBox`); a nameless icon control fails `dartvel build` with its file and line. Tab and Shift+Tab reach every control on a long page, including rows a lazy list has not built yet and the footer after them; on the web, with `dartvel.web.lazyBackfill: true` (off by default), a screen reader reading line by line and the browser's find reach those rows too (they are built while the page is idle), a link is named by its own words, and what a reader selects is also the document's selection, so `window.getSelection()` and the browser's own Copy see it | ✅ Shipped |
 | **Terminal Rendering** | Build-time backend selection (`dartvel.terminal`), terminal size and graphics detection. The terminal-only `-cli`/`-tui` targets are paid | ⚠️ Partial |
 | **Multi-Window** | A window is a route and `open()` never fails. Real OS windows open on Linux through `dartvel_windowing`; elsewhere `DV.Window` degrades and reports a stable code | ⚠️ Partial |
@@ -425,7 +426,27 @@ dart run dartvel_cli:dartvel --help
 
 # npm — downloads the same prebuilt binary
 npx dartvel_dev --help
+
+# Debian, Ubuntu (apt): add the signed repository once, then install
+sudo install -d -m 0755 /usr/share/keyrings
+curl -fsSL https://apt.dartvel.dev/dartvel.gpg | sudo tee /usr/share/keyrings/dartvel.gpg >/dev/null
+curl -fsSL https://apt.dartvel.dev/dartvel.sources | sudo tee /etc/apt/sources.list.d/dartvel.sources >/dev/null
+sudo apt update && sudo apt install dartvel
+
+# Fedora, RHEL and clones, Amazon Linux 2023 (dnf)
+sudo curl -fsSL https://rpm.dartvel.dev/dartvel.repo -o /etc/yum.repos.d/dartvel.repo
+sudo dnf install dartvel
+
+# Any Linux: a tarball with a checksum- and signature-checked installer
+curl -fsSL https://dl.dartvel.dev/install.sh | sh
 ```
+
+Arch (pacman), Alpine (apk), AppImage, Nix, openSUSE and the exact commands for
+each are in [docs/linux-package-repositories.md](docs/linux-package-repositories.md)
+and [docs/build-targets.md](docs/build-targets.md#linux-packages---format);
+the same code packages your own app with `dartvel build linux --format deb|rpm|snap|pacman|apk|appimage|tarball|nix|flatpak|docker-distroless`.
+
+```bash
 
 Activate `dartvel_cli`, not `dartvel_dev`: `dartvel_dev` is the package an
 application depends on, and it depends on the Flutter SDK, which pub does not
@@ -582,6 +603,24 @@ function throws `DVBackendFunctionException` carrying that message, ready to
 show. Any other exception is a 500 that names nothing, and a client function
 never returns an error answer as its result. See
 [Refuse a request with a reason](https://dartvel.dev/docs/backend-functions#refuse).
+
+A function checks its inputs the same way a data model checks its fields: by
+the rules written beside them, on the server, on every call.
+
+```dart
+@DVBackendFunction(rules: {
+  'email': [DVRule.required, DVRule.email],
+  'items.*.qty': [DVRule.min(1)],
+})
+Future<Order> _checkout(String email, List<Line> items) async => ...;
+```
+
+A refusal answers 422 with `{"error": "...", "errors": {"email": ["email is required."]}}`.
+The generated client function throws `DVValidationException`, which carries the
+messages by field, and `DVForm` shows each one under its input. A model field
+carries the same rules with `@DVModel.validate(rules: [...])`, and
+`DV.Validation.validate(data, rules)` checks anything else. See
+[Validation](NEW_SPEC.md#validation).
 
 ---
 
@@ -1074,6 +1113,18 @@ final order = await DV.transaction((context) async {
 });
 ```
 
+On SQLite, PostgreSQL and MySQL the body's database writes are inside a real
+`BEGIN` and `COMMIT`: they all happen or none do, and a failure rolls them back
+before the compensations run. Another request's statements wait for the
+transaction instead of joining it. A model change published inside is delivered
+when the transaction commits, and never if it rolls back. A nested call is a
+savepoint at the database. `attempts: 3` runs the body again, from a clean
+rollback, when the database picked it as a deadlock victim:
+
+```dart
+await DV.transaction((context) async { ... }, attempts: 3);
+```
+
 Compensations run in **reverse registration order**, so each unwinds while what
 it depended on still stands. Nested `DV.transaction` calls join the active
 transaction (pass `isolated: true` to opt out), and a failing compensation
@@ -1139,6 +1190,55 @@ final Article? found = await Article.find('hello-world');
 final Article published = await found!.copyWith(published: true).save();
 await published.destroy();
 ```
+
+A model also queries. `where` takes a typed lambda, so a misspelt field or a
+comparison the field's type does not have is a compile error, and the filter,
+the order, the paging and the aggregate all run in the database:
+
+```dart
+final int open = await Order.where((order) => order.status.equals(.open)).count();
+final int overdue = await Order
+    .where((order) => (order.dueAt < DateTime.now()) & order.paidAt.isNull)
+    .sum((order) => order.totalCents);
+final List<Order> newest = await Order
+    .where((order) => order.totalCents.between(1000, 5000))
+    .orderBy((order) => [order.placedAt.desc, order.id.asc])
+    .limit(20)
+    .all();
+final Order? one = await Order.query.firstOrNull();
+```
+
+A query is immutable and lazy: `where`, `orderBy`, `limit` and `offset` return
+a new one and nothing runs until `all`, `first`, `firstOrNull`, `find`,
+`count`, `exists`, `sum`, `avg`, `min` or `max`. Conditions combine with `&`,
+`|` and `~` (write the comparison in parentheses: `(a > 1) & b.isNull`),
+successive `where` calls join with and, and a captured Dart value is a bound
+parameter, never SQL. Text fields have `contains`, `startsWith` and `endsWith`
+(case-insensitive unless asked; `%` and `_` in the value are themselves), and a
+field the model declares nullable has `isNull` and `isNotNull`. Nulls sort
+first ascending on every engine, and `.nullsLast` moves them. `Order.withDeleted`
+is a query that includes soft-deleted rows. A field named `where`, `orderBy` or
+`query` is refused (DV-QUERY-017), since it would clash with these.
+
+Pages of a query are read by the database too. `paginate` counts and pages by
+number, `simplePaginate` skips the count and learns only whether another page
+follows, and `cursorPaginate` pages by a keyset filter on the order, so page
+5,000 costs what page 1 does and no row is skipped or repeated when rows change
+behind it:
+
+```dart
+final DVPaginator<Order> page = await Order.where((o) => o.vip.isTrue).paginate(page: 2, perPage: 25);
+page.items; page.total; page.lastPage; page.hasMorePages;
+
+DVCursorPage<Order> cursor = await Order.query.orderBy((o) => [o.placedAt.desc]).cursorPaginate(perPage: 25);
+cursor = await Order.query.orderBy((o) => [o.placedAt.desc]).cursorPaginate(perPage: 25, after: cursor.next);
+```
+
+The key is appended to the order, so it is always total. A cursor carries the
+last row's values and a digest of the query: one from a different query is a
+`DVCursorError` (DV-QUERY-014) rather than a quietly wrong page. The generated
+GraphQL list takes `perPage`, `page` and `after`, and `usersPage` returns the
+items with `total`, `lastPage`, `hasMorePages` and `next`.
 
 Raw SQL (`DV.Database.query` and `execute`) is being removed from the
 application surface in favour of model queries: a SQL string is wrong for
@@ -1830,4 +1930,10 @@ Pure Dartvel apps use the generated themed root and `pages/index.dart`. Startup
 functions use `@DVBoot()` and may call the app's generated functions and data models; `@DVAppRoot()` is optional for an existing Flutter host.
 Backend function callers pass typed arguments and receive generated data models;
 serialization belongs to generation. Page and backend middleware is the
-annotation's `middleware: [...]` field.
+annotation's `middleware: [...]` field. Your own middleware is a private function
+marked `@DVMiddleware.define('role')` under `lib/backend/middleware/`, named on a
+function with `DVMiddlewares.use('role', args: ['admin'])`; it can refuse before the
+function runs and change the response after it. `dartvel.middleware.global` and
+`dartvel.middleware.groups` in `pubspec.yaml` set what runs first and name reusable
+lists, and `DVMiddlewares.without(...)` takes one off a route (the Middleware section
+of `NEW_SPEC.md` has the rules).

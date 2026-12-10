@@ -11,6 +11,7 @@ library dartvel_core.database.records;
 
 import 'adapter.dart';
 import 'framework_tables.dart' show dvEnsureFrameworkTable;
+import 'sql_compiler.dart';
 
 /// How a field is stored, for engines that declare types.
 enum DVFieldType {
@@ -81,11 +82,17 @@ enum DVCompare {
   final String sql;
 }
 
+/// How a text field is matched by [DVFilter.text].
+enum DVTextMatch { contains, startsWith, endsWith }
+
 /// Which records an operation applies to: a tree of comparisons, rather than
 /// a WHERE string only a SQL engine could run.
 ///
 /// It compares as SQL does: a comparison against a missing or null value
-/// never matches, [DVFilter.isNull] is how null is found.
+/// never matches, [DVFilter.isNull] is how null is found. Beneath [not] the
+/// same three-valued logic holds -- `not (note = 'x')` does not pick a record
+/// whose note is null, because whether null equals `'x'` is unknown, and not
+/// unknown is unknown.
 sealed class DVFilter {
   const DVFilter();
 
@@ -113,8 +120,37 @@ sealed class DVFilter {
   /// At least one of [filters].
   const factory DVFilter.any(List<DVFilter> filters) = DVAnyFilter;
 
+  /// [field] equal to one of [values]. None at all picks nothing.
+  const factory DVFilter.inList(String field, List<Object?> values) =
+      DVInFilter;
+
+  /// Every record [filter] does not pick, with SQL's rule that a record whose
+  /// answer is unknown (a null compared) is not picked either.
+  const factory DVFilter.not(DVFilter filter) = DVNotFilter;
+
+  /// [field], a text, containing, starting or ending with [value], as
+  /// [match] says. Case-insensitive unless [caseSensitive]. A `%` or `_` in
+  /// [value] is itself, not a wildcard.
+  const factory DVFilter.text(
+    String field,
+    DVTextMatch match,
+    String value, {
+    bool caseSensitive,
+  }) = DVTextFilter;
+
+  /// [field] compared with [other], a second field of the same record.
+  const factory DVFilter.columns(
+    String field,
+    DVCompare compare,
+    String other,
+  ) = DVColumnFilter;
+
   /// Whether [record] is one of the records this filter picks.
-  bool matches(Map<String, Object?> record);
+  bool matches(Map<String, Object?> record) => evaluate(record) == true;
+
+  /// True, false, or null where the answer is unknown, as SQL's is when a
+  /// null is compared.
+  bool? evaluate(Map<String, Object?> record);
 
   /// True when the filter picks every record.
   bool get isEmpty => false;
@@ -129,20 +165,21 @@ final class DVFieldFilter extends DVFilter {
   final Object? value;
 
   @override
-  bool matches(Map<String, Object?> record) {
-    final Object? actual = record[field];
-    final Object? expected = value;
-    if (actual == null || expected == null) return false;
-    final int order = _compareValues(actual, expected);
-    return switch (compare) {
-      DVCompare.equal => order == 0,
-      DVCompare.notEqual => order != 0,
-      DVCompare.less => order < 0,
-      DVCompare.lessOrEqual => order <= 0,
-      DVCompare.greater => order > 0,
-      DVCompare.greaterOrEqual => order >= 0,
-    };
-  }
+  bool? evaluate(Map<String, Object?> record) =>
+      _compareOutcome(record[field], value, compare);
+}
+
+bool? _compareOutcome(Object? actual, Object? expected, DVCompare compare) {
+  if (actual == null || expected == null) return null;
+  final int order = _compareValues(actual, expected);
+  return switch (compare) {
+    DVCompare.equal => order == 0,
+    DVCompare.notEqual => order != 0,
+    DVCompare.less => order < 0,
+    DVCompare.lessOrEqual => order <= 0,
+    DVCompare.greater => order > 0,
+    DVCompare.greaterOrEqual => order >= 0,
+  };
 }
 
 /// A field that is, or is not, null.
@@ -155,7 +192,7 @@ final class DVNullFilter extends DVFilter {
   final bool negate;
 
   @override
-  bool matches(Map<String, Object?> record) =>
+  bool? evaluate(Map<String, Object?> record) =>
       (record[field] == null) != negate;
 }
 
@@ -166,8 +203,15 @@ final class DVAllFilter extends DVFilter {
   final List<DVFilter> filters;
 
   @override
-  bool matches(Map<String, Object?> record) =>
-      filters.every((DVFilter f) => f.matches(record));
+  bool? evaluate(Map<String, Object?> record) {
+    bool? result = true;
+    for (final DVFilter filter in filters) {
+      final bool? answer = filter.evaluate(record);
+      if (answer == false) return false;
+      if (answer == null) result = null;
+    }
+    return result;
+  }
 
   @override
   bool get isEmpty => filters.every((DVFilter f) => f.isEmpty);
@@ -180,16 +224,108 @@ final class DVAnyFilter extends DVFilter {
   final List<DVFilter> filters;
 
   @override
-  bool matches(Map<String, Object?> record) =>
-      filters.any((DVFilter f) => f.matches(record));
+  bool? evaluate(Map<String, Object?> record) {
+    bool? result = false;
+    for (final DVFilter filter in filters) {
+      final bool? answer = filter.evaluate(record);
+      if (answer == true) return true;
+      if (answer == null) result = null;
+    }
+    return result;
+  }
+}
+
+/// A field equal to one of a list of values.
+final class DVInFilter extends DVFilter {
+  const DVInFilter(this.field, this.values);
+
+  final String field;
+  final List<Object?> values;
+
+  @override
+  bool? evaluate(Map<String, Object?> record) {
+    final Object? actual = record[field];
+    if (actual == null) return values.isEmpty ? false : null;
+    for (final Object? value in values) {
+      if (value != null && _compareValues(actual, value) == 0) return true;
+    }
+    return false;
+  }
+}
+
+/// The records a filter does not pick.
+final class DVNotFilter extends DVFilter {
+  const DVNotFilter(this.filter);
+
+  final DVFilter filter;
+
+  @override
+  bool? evaluate(Map<String, Object?> record) {
+    final bool? answer = filter.evaluate(record);
+    return answer == null ? null : !answer;
+  }
+}
+
+/// A text field containing, starting or ending with a value.
+final class DVTextFilter extends DVFilter {
+  const DVTextFilter(
+    this.field,
+    this.match,
+    this.value, {
+    this.caseSensitive = false,
+  });
+
+  final String field;
+  final DVTextMatch match;
+  final String value;
+  final bool caseSensitive;
+
+  @override
+  bool? evaluate(Map<String, Object?> record) {
+    final Object? actual = record[field];
+    if (actual == null) return null;
+    String text = '$actual';
+    String wanted = value;
+    if (!caseSensitive) {
+      text = text.toLowerCase();
+      wanted = wanted.toLowerCase();
+    }
+    return switch (match) {
+      DVTextMatch.contains => text.contains(wanted),
+      DVTextMatch.startsWith => text.startsWith(wanted),
+      DVTextMatch.endsWith => text.endsWith(wanted),
+    };
+  }
+}
+
+/// A field compared with another field of the same record.
+final class DVColumnFilter extends DVFilter {
+  const DVColumnFilter(this.field, this.compare, this.other);
+
+  final String field;
+  final DVCompare compare;
+  final String other;
+
+  @override
+  bool? evaluate(Map<String, Object?> record) =>
+      _compareOutcome(record[field], record[other], compare);
 }
 
 /// An order to return records in.
+///
+/// Nulls count as the smallest value, so they come first ascending and last
+/// descending, on every engine: [nullsFirst] says otherwise. PostgreSQL
+/// sorts them the other way unless told, which is why the choice is always
+/// written out for it.
 class DVSort {
-  const DVSort(this.field, {this.descending = false});
+  const DVSort(this.field, {this.descending = false, this.nullsFirst});
 
   final String field;
   final bool descending;
+
+  /// Where records with no value for [field] go: true first, false last,
+  /// null for the default above.
+  final bool? nullsFirst;
 }
 
 /// The operations every database engine implements.
@@ -340,17 +476,8 @@ class DVSqlRecordAdapter implements DVRecordAdapter {
     final StringBuffer sql = StringBuffer('SELECT ')
       ..write(fields == null ? '*' : fields.map(_name).join(', '))
       ..write(' FROM ${_collection(collection)}')
-      ..write(_where(where, params));
-    if (orderBy.isNotEmpty) {
-      sql.write(' ORDER BY ');
-      sql.write(
-        orderBy
-            .map(
-              (DVSort s) => '${_name(s.field)}${s.descending ? ' DESC' : ''}',
-            )
-            .join(', '),
-      );
-    }
+      ..write(_sql.where(where, params));
+    sql.write(_sql.orderBy(orderBy));
     if (limit != null) sql.write(' LIMIT ${_count(limit)}');
     if (offset != null) sql.write(' OFFSET ${_count(offset)}');
     return _query(sql.toString(), params);
@@ -360,7 +487,7 @@ class DVSqlRecordAdapter implements DVRecordAdapter {
   Future<int> count(String collection, {DVFilter? where}) async {
     final List<Object?> params = <Object?>[];
     final List<Map<String, Object?>> rows = await _query(
-      'SELECT COUNT(*) AS n FROM ${_collection(collection)}${_where(where, params)}',
+      'SELECT COUNT(*) AS n FROM ${_collection(collection)}${_sql.where(where, params)}',
       params,
     );
     final Object? n = rows.isEmpty ? 0 : rows.first['n'];
@@ -389,7 +516,7 @@ class DVSqlRecordAdapter implements DVRecordAdapter {
         .map((String k) => '${_name(k)} = ?')
         .join(', ');
     return _execute(
-      'UPDATE ${_collection(collection)} SET $assignments${_where(where, params)}',
+      'UPDATE ${_collection(collection)} SET $assignments${_sql.where(where, params)}',
       params,
     );
   }
@@ -399,7 +526,7 @@ class DVSqlRecordAdapter implements DVRecordAdapter {
     _refuseEverything(where, 'delete');
     final List<Object?> params = <Object?>[];
     return _execute(
-      'DELETE FROM ${_collection(collection)}${_where(where, params)}',
+      'DELETE FROM ${_collection(collection)}${_sql.where(where, params)}',
       params,
     );
   }
@@ -416,76 +543,15 @@ class DVSqlRecordAdapter implements DVRecordAdapter {
     }
   }
 
-  static String _where(DVFilter? where, List<Object?> params) {
-    if (where == null || where.isEmpty) return '';
-    // A top-level AND needs no parentheses, and the in-memory development
-    // database reads a WHERE as conditions joined by AND.
-    if (where is DVAllFilter) {
-      return ' WHERE ${<String>[for (final DVFilter f in where.filters)
-        if (!f.isEmpty) _compile(f, params)].join(' AND ')}';
-    }
-    return ' WHERE ${_compile(where, params)}';
-  }
+  /// The compiler for the database this adapter writes to.
+  DVSqlCompiler get _sql => DVSqlCompiler(
+    dvSqlDialectOf(_database ?? const DVDatabase().adapter),
+  );
 
-  static String _compile(DVFilter filter, List<Object?> params) {
-    switch (filter) {
-      case DVFieldFilter(
-        :final String field,
-        :final DVCompare compare,
-        :final Object? value,
-      ):
-        params.add(_value(value));
-        return '${_name(field)} ${compare.sql} ?';
-      case DVNullFilter(:final String field, :final bool negate):
-        return '${_name(field)} IS ${negate ? 'NOT ' : ''}NULL';
-      case DVAllFilter(:final List<DVFilter> filters):
-        return _join(filters, 'AND', params);
-      case DVAnyFilter(:final List<DVFilter> filters):
-        // An empty "any" picks nothing, which SQL has no bare word for.
-        if (filters.isEmpty) return '1 = 0';
-        return _join(filters, 'OR', params);
-    }
-  }
-
-  static String _join(
-    List<DVFilter> filters,
-    String word,
-    List<Object?> params,
-  ) {
-    final List<String> parts = <String>[
-      for (final DVFilter f in filters)
-        if (!f.isEmpty) _compile(f, params),
-    ];
-    return parts.length == 1 ? parts.single : '(${parts.join(' $word ')})';
-  }
-
-  static final RegExp _identifier = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
-
-  static String _name(String name) {
-    if (!_identifier.hasMatch(name)) {
-      throw ArgumentError.value(name, 'name', 'Not a collection or field name');
-    }
-    return name;
-  }
-
-  /// A collection's name, which may be qualified by a schema: a tenant's
-  /// tables sit in its own under schema-per-tenant.
-  static String _collection(String name) {
-    final List<String> parts = name.split('.');
-    if (parts.length > 2) {
-      throw ArgumentError.value(name, 'name', 'Not a collection name');
-    }
-    parts.forEach(_name);
-    return name;
-  }
-
-  static int _count(int n) {
-    if (n < 0) throw ArgumentError.value(n, 'n', 'Must not be negative');
-    return n;
-  }
-
-  static Object? _value(Object? value) =>
-      value is bool ? (value ? 1 : 0) : value;
+  static String _name(String name) => DVSqlCompiler.name(name);
+  static String _collection(String name) => DVSqlCompiler.collection(name);
+  static int _count(int n) => DVSqlCompiler.count(n);
+  static Object? _value(Object? value) => DVSqlCompiler.value(value);
 }
 
 int _compareValues(Object a, Object b) {
@@ -547,12 +613,14 @@ class DVMemoryRecordEngine implements DVDatabaseAdapter, DVRecordAdapter {
         for (final DVSort sort in orderBy) {
           final Object? x = a[sort.field];
           final Object? y = b[sort.field];
-          // Nulls first ascending, as SQLite and PostgreSQL's NULLS FIRST.
-          final int order = x == null
-              ? (y == null ? 0 : -1)
-              : y == null
-              ? 1
-              : _compareValues(x, y);
+          if (x == null || y == null) {
+            if (x == null && y == null) continue;
+            // Nulls are the smallest value: first ascending, last
+            // descending, unless the sort says where they go.
+            final bool nullsFirst = sort.nullsFirst ?? !sort.descending;
+            return (x == null) == nullsFirst ? -1 : 1;
+          }
+          final int order = _compareValues(x, y);
           if (order != 0) return sort.descending ? -order : order;
         }
         return 0;

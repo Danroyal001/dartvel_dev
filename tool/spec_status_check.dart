@@ -46,6 +46,11 @@ int main(List<String> arguments) {
   final problems = <String>[];
   final seen = <String>{};
 
+  // The Dart sources an evidence symbol is looked up in, read once and only
+  // when some entry names a symbol.
+  List<String>? sourceCache;
+  List<String> sources() => sourceCache ??= _dartSources(root);
+
   for (final entry in decoded['sections']! as List<Object?>) {
     if (entry is! Map<String, Object?>) {
       problems.add('A "sections" entry is not an object.');
@@ -86,12 +91,35 @@ int main(List<String> arguments) {
         problems.add('$name: "$status" must cite at least one evidence path.');
       }
       for (final path in paths) {
+        // A promised API name, not a file: it has to be declared in the
+        // sources, or the section is claiming a member nobody wrote.
+        final String? symbol = dvEvidenceSymbol(path);
+        if (symbol != null) {
+          if (!dvSymbolExists(symbol, sources())) {
+            problems.add('$name: evidence symbol "$symbol" is not declared '
+                'in packages/*/lib, modules/ or lib/.');
+          }
+          continue;
+        }
         final exists = File('$root/$path').existsSync() ||
             Directory('$root/$path').existsSync();
         if (!exists) problems.add('$name: evidence "$path" does not exist.');
       }
     } else if (paths.isNotEmpty) {
       problems.add('$name: "Designed" cites evidence; use Partial or Shipped.');
+    }
+
+    // The opposite lie: a Shipped entry whose own text lists what is not
+    // built. Routing, Authorization, Database, Admin and Deployment were all
+    // Shipped with "Absent:" and "Not built:" in the entry, and the label is
+    // what a reader sees. A Shipped section has nothing absent.
+    if (status == 'Shipped') {
+      final absent = entry['absent'];
+      if (absent is String && dvAbsentContradictsShipped(absent)) {
+        problems.add('$name: "Shipped" but the entry still lists something '
+            'absent or not built. Mark it Partial, or remove what has been '
+            'built from the text.');
+      }
     }
 
     // "Partial" without saying which part is missing is indistinguishable from
@@ -152,6 +180,19 @@ int main(List<String> arguments) {
   // second place is where a claim goes stale. It said PWA was implemented
   // while the index recorded it as having no service worker at all -- which
   // is most of what a PWA is -- and nothing noticed, because nothing checked.
+  // A Shipped section whose own subsection prints Designed or Partial is
+  // Shipped only in its heading: State held "Signals outside Flutter",
+  // Forms held autosave, Admin held its logs and traces views, each labelled
+  // Designed under a Shipped h1.
+  problems.addAll(dvSubsectionContradictions(
+    statusBySection: <String, String>{
+      for (final entry in (decoded['sections']! as List).whereType<Map<String, Object?>>())
+        if (entry['section'] is String && entry['status'] is String)
+          entry['section']! as String: entry['status']! as String,
+    },
+    subsections: dvSpecSubsectionLabels(specFile.readAsStringSync()),
+  ));
+
   problems.addAll(_readmeDisagreements(root, decoded));
   if (problems.isNotEmpty) return _fail(problems);
 
@@ -189,6 +230,7 @@ List<String> _readmeDisagreements(String root, Map<String, Object?> decoded) {
     'Billing': 'Billing',
     'File Storage': 'File Storage',
     'Queues & Jobs': 'Queues, Jobs, and Signals',
+    'Events & Observers': 'Queues, Jobs, and Signals',
     'Authentication': 'Authentication',
     'Sessions & Second Factor': 'Sessions and Account Management',
     'Outbound HTTP': 'Outbound HTTP',
@@ -278,6 +320,30 @@ List<String> _readmeDisagreements(String root, Map<String, Object?> decoded) {
     }
   }
   return problems;
+}
+
+/// Every Dart source an API symbol can be declared in.
+List<String> _dartSources(String root) {
+  final List<String> sources = <String>[];
+  final List<Directory> roots = <Directory>[
+    Directory('$root/modules'),
+    Directory('$root/lib'),
+    for (final FileSystemEntity package
+        in Directory('$root/packages').listSync())
+      if (package is Directory) Directory('${package.path}/lib'),
+  ];
+  for (final Directory directory in roots) {
+    if (!directory.existsSync()) continue;
+    for (final FileSystemEntity file
+        in directory.listSync(recursive: true, followLinks: false)) {
+      if (file is! File || !file.path.endsWith('.dart')) continue;
+      if (file.path.contains('/build/') || file.path.contains('/.dart_tool/')) {
+        continue;
+      }
+      sources.add(file.readAsStringSync());
+    }
+  }
+  return sources;
 }
 
 int _fail(List<String> problems) {

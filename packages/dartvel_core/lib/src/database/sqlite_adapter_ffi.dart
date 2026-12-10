@@ -9,11 +9,16 @@ import 'package:sqlite3/sqlite3.dart' as sqlite;
 import '../observability/database_telemetry.dart';
 import '../schema/schema_change.dart';
 import 'adapter.dart';
+import 'transactions.dart';
+import 'sql_compiler.dart';
 
 /// A real SQLite adapter. Unlike [MemoryDVDatabaseAdapter] — which interprets
 /// the subset of SQL Dartvel itself issues — this executes arbitrary SQL.
 class SqliteDVDatabaseAdapter
-    implements DVDatabaseAdapter, DVSchemaClassifier {
+    implements DVDatabaseAdapter, DVSchemaClassifier, DVTransactional, DVSqlDialectAware {
+  @override
+  DVSqlDialect get sqlDialect => DVSqlDialect.sqlite;
+
   final sqlite.Database _db;
   final String location;
 
@@ -76,9 +81,31 @@ class SqliteDVDatabaseAdapter
     return mode is String && mode.toLowerCase() == 'wal';
   }
 
+  /// Keeps another request's statements out of an open transaction: see
+  /// [DVTransactionGate].
+  late final DVTransactionGate _gate = DVTransactionGate(
+    raw: (String sql) async {
+      await _executeNow(sql);
+    },
+    retryable: isRetryable,
+    begin: 'BEGIN',
+  );
+
+  @override
+  Future<T> transaction<T>(
+    Future<T> Function() body, {
+    int attempts = 1,
+    bool Function(Object error)? retryIf,
+  }) => _gate.run<T>(body, attempts: attempts, retryIf: retryIf);
+
+  @override
+  bool isRetryable(Object error) => error is sqlite.SqliteException && (error.resultCode == 5 || error.resultCode == 6);
+
   @override
   Future<List<Map<String, Object?>>> query(String sql, [List<Object?>? params]) =>
-      dvTracedDatabaseCall('sqlite', sql, () => _queryNow(sql, params));
+      _gate.guard(
+        () => dvTracedDatabaseCall('sqlite', sql, () => _queryNow(sql, params)),
+      );
 
   Future<List<Map<String, Object?>>> _queryNow(
     String sql, [
@@ -95,8 +122,9 @@ class SqliteDVDatabaseAdapter
   }
 
   @override
-  Future<int> execute(String sql, [List<Object?>? params]) =>
-      dvTracedDatabaseCall('sqlite', sql, () => _executeNow(sql, params));
+  Future<int> execute(String sql, [List<Object?>? params]) => _gate.guard(
+    () => dvTracedDatabaseCall('sqlite', sql, () => _executeNow(sql, params)),
+  );
 
   Future<int> _executeNow(String sql, [List<Object?>? params]) async {
     _assertOpen();

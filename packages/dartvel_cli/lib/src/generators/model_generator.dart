@@ -442,6 +442,17 @@ class ModelGenerator {
         // writes a designed model out with.
         final Map<String, Map<String, Object?>> fieldRules =
             dvModelFieldRules(content);
+        // What each field declares beyond those five: the rules list, the label
+        // and the messages, as the source they were written as.
+        final Map<String, DVFieldValidationSource> validationSources =
+            dvModelValidationSources(content);
+        final bool declaresRuleList = validationSources.values.any(
+          (DVFieldValidationSource s) => s.rules != null || s.messages != null || s.label != null,
+        );
+        final bool declaresAnyRule = declaresRuleList ||
+            fieldRules.values.any(
+              (Map<String, Object?> r) => r.keys.any((String k) => k != 'unique'),
+            );
         final List<({List<String> fields, bool unique})> modelIndexes =
             dvModelIndexes(modelArgs);
         final Map<String, String>? modelAccess = dvModelAccess(modelArgs);
@@ -1403,12 +1414,34 @@ class ModelGenerator {
             "  static final Expando<DVRecord> _dvRead = Expando<DVRecord>('$className record');",
           );
           sb.writeln();
+          if (declaresAnyRule) {
+            // Every rule the model declares, as one constant. save() checks it,
+            // and it is registered so that a backend function taking this model
+            // as a parameter holds a request body to the same rules.
+            sb.writeln('  /// The rules of every field of [$className], checked when it is');
+            sb.writeln('  /// saved and when it arrives as a request body.');
+            sb.writeln('  static const DVModelRules _dvRules = DVModelRules(');
+            sb.writeln("    model: '$className',");
+            sb.writeln("    key: '$keyField',");
+            sb.writeln('    type: $className,');
+            sb.writeln('    fields: <String, DVFieldRules>{');
+            for (final Map<String, String> f in fields) {
+              final Map<String, Object?>? attributes = fieldRules[f['name']];
+              final DVFieldValidationSource? declared = validationSources[f['name']];
+              if ((attributes == null || attributes.keys.every((String k) => k == 'unique')) && declared == null) continue;
+              sb.writeln("      '${f['name']}': ${dvFieldRulesSource(attributes, declared)},");
+            }
+            sb.writeln('    },');
+            sb.writeln('  );');
+            sb.writeln();
+          }
           sb.writeln('  static $className _dvLoaded(DVRecord record) {');
           sb.writeln('    final model = _fromRow(record.values);');
           sb.writeln('    _dvRead[model] = record;');
           sb.writeln('    return model;');
           sb.writeln('  }');
           sb.writeln();
+          _writeObserve(sb, className: className, softDelete: softDelete);
           if (offlineStrategy != null) {
             _writeOfflinePersistence(
               sb,
@@ -1435,6 +1468,7 @@ class ModelGenerator {
           sb.writeln('    return record == null ? null : _dvLoaded(record);');
           sb.writeln('  }');
           sb.writeln();
+          _writeQueryMembers(sb, className, fields, softDelete);
           sb.writeln('  /// Stores [model] and publishes the change.');
           sb.writeln('  ///');
           sb.writeln('  /// A model loaded from the database, or copied from one, is');
@@ -1446,6 +1480,7 @@ class ModelGenerator {
           sb.writeln('  /// replace. Pass [onConflict] to decide otherwise at the');
           sb.writeln('  /// call, such as DVConflict.lastWriteWins to replace it.');
           sb.writeln('  static Future<$className> save($className model, {DVConflict onConflict = DVConflict.ask}) async {');
+          _writeBeforeSave(sb, className, isNew: '_dvRead[model] == null');
           // The rules the model declares, checked before anything is
           // written: the same check Studio and the data API make.
           final List<Map<String, String>> ruled = <Map<String, String>>[
@@ -1455,7 +1490,20 @@ class ModelGenerator {
                   .any((String k) => k != 'unique'))
                 f,
           ];
-          if (ruled.isNotEmpty) {
+          if (declaresRuleList) {
+            // The whole set, on every field at once: the person is told each
+            // field that is wrong, not the first. Checked on what the model
+            // holds, an enum as its name, a secret as typed (never as stored).
+            sb.writeln('    await _dvRules.check(<String, Object?>{');
+            for (final Map<String, String> f in fields) {
+              final String base = f['type']!.replaceAll('?', '').trim();
+              final String access = studioEnums.containsKey(base)
+                  ? (f['type']!.endsWith('?') ? 'model.${f['name']}?.name' : 'model.${f['name']}.name')
+                  : 'model.${f['name']}';
+              sb.writeln("      '${f['name']}': $access,");
+            }
+            sb.writeln('    });');
+          } else if (ruled.isNotEmpty) {
             sb.writeln("    dvCheckModelRules('$className', const <DVStudioFieldSpec>[");
             for (final Map<String, String> f in ruled) {
               sb.writeln("      DVStudioFieldSpec(name: '${f['name']}', type: '${f['type']}'${dvStudioFieldRulesSource(fieldRules[f['name']])}),");
@@ -1487,6 +1535,7 @@ class ModelGenerator {
           sb.writeln('          ? DVModelChangeKind.created');
           sb.writeln('          : DVModelChangeKind.updated,');
           sb.writeln('    );');
+          sb.writeln('    await DVModelObservers.afterSave<$className>(model, isNew: written.inserted);');
           if (semantic) {
             // Saving is what indexes it. The queue does the embedding, so
             // this returns as soon as the job is written.
@@ -1499,6 +1548,7 @@ class ModelGenerator {
           sb.writeln('  /// with [DVConflictError] when a loaded model\'s row has');
           sb.writeln('  /// moved since it was read.');
           sb.writeln('  static Future<void> destroy($className model) async {');
+          sb.writeln('    await DVModelObservers.beforeDelete<$className>(model);');
           sb.writeln(
             '    await _dvRecords().delete(model.$keyField, base: _dvRead[model]);',
           );
@@ -1506,6 +1556,7 @@ class ModelGenerator {
           sb.writeln(
             '    await DVModelSync.publish<$className>(model, kind: DVModelChangeKind.deleted);',
           );
+          sb.writeln('    await DVModelObservers.afterDelete<$className>(model);');
           if (semantic) {
             sb.writeln(
               '    await _dvSemanticIndex?.removed(model.$keyField);',
@@ -1514,7 +1565,7 @@ class ModelGenerator {
           sb.writeln('  }');
           }
           if (softDelete) {
-            for (final String member in <String>['restore', 'withDeleted']) {
+            for (final String member in <String>['restore']) {
               if (fields.any((Map<String, String> f) => f['name'] == member)) {
                 throw StateError(
                   'Dartvel: $sourceClassName declares softDelete: true and a '
@@ -1531,6 +1582,7 @@ class ModelGenerator {
             sb.writeln('  static Future<$className> restore(String $keyField) async {');
             sb.writeln('    final records = _dvRecords();');
             sb.writeln('    final before = await records.read($keyField, withDeleted: true);');
+            sb.writeln('    if (before != null) await DVModelObservers.beforeRestore<$className>(_dvLoaded(before));');
             sb.writeln('    final record = await records.restore($keyField);');
             sb.writeln('    final model = _dvLoaded(record);');
             // Only a restore that happened is published: a live record asked
@@ -1539,15 +1591,11 @@ class ModelGenerator {
             sb.writeln(
               '      await DVModelSync.publish<$className>(model, kind: DVModelChangeKind.restored);',
             );
+            sb.writeln('      await DVModelObservers.afterRestore<$className>(model);');
             sb.writeln('    }');
             sb.writeln('    return model;');
             sb.writeln('  }');
             sb.writeln();
-            sb.writeln('  /// Reads that include soft-deleted records, which [find]');
-            sb.writeln('  /// and [all] leave out.');
-            sb.writeln(
-              '  static ${className}WithDeleted get withDeleted => const ${className}WithDeleted._();',
-            );
           }
           sb.writeln();
           sb.writeln('  /// Generated CRUD admin for [$className].');
@@ -2529,6 +2577,19 @@ class ModelGenerator {
           sb.writeln('    },');
           sb.writeln('  ));');
         }
+        if (keyField != null && declaresAnyRule) {
+          // The rules, for a request body that decodes to this model; and how
+          // DVRule.unique and DVRule.exists ask this model's table, without
+          // ever naming it.
+          sb.writeln('  dvRegisterModelRules<$className>($className._dvRules);');
+        }
+        if (keyField != null) {
+          sb.writeln('  dvRegisterModelProbe<$className>(DVModelProbe(');
+          sb.writeln("    key: '$keyField',");
+          sb.writeln('    has: (String field, Object? value, {Object? exceptKey}) =>');
+          sb.writeln('        $className._dvRecords().hasValue(field, value, exceptKey: exceptKey),');
+          sb.writeln('  ));');
+        }
         if (keyField != null) {
           // A form rebuilds the model it returns from JSON; the edit inherits
           // the read of the model it edits, or it saves as unread.
@@ -2659,13 +2720,33 @@ class ModelGenerator {
           // the request's caller when a server authenticated one, and
           // DV.Auth.currentUser otherwise; a model no policy answers refuses.
           const String caller = 'user: const DVAuth().currentUser';
+          // The list pages in the database when the caller says how big a
+          // page is: perPage (with page, or after for a cursor). Without it
+          // the whole list comes back, as it always did, and the cost limits
+          // price it at the default page size.
+          final bool paged = offlineStrategy == null;
           sb.writeln('  DVGraphQL.registerQuery(DVGraphQLField(');
           sb.writeln("    '$tableName',");
           sb.writeln("    '[$className!]!',");
+          if (paged) {
+            sb.writeln(
+              "    args: const <String, String>{'perPage': 'Int', 'page': 'Int', 'after': 'String'},",
+            );
+          }
           sb.writeln('    resolve: (args, parent) async {');
           sb.writeln(
             "      await DVGraphQL.authorizeModel('$className.viewAny', $caller);",
           );
+          if (paged) {
+            sb.writeln("      final perPage = args['perPage'];");
+            sb.writeln('      if (perPage is int) {');
+            sb.writeln("        final after = args['after'];");
+            sb.writeln('        final items = after is String');
+            sb.writeln('            ? (await $className.query.cursorPaginate(perPage: perPage, after: after)).items');
+            sb.writeln("            : (await $className.query.paginate(page: (args['page'] as int?) ?? 1, perPage: perPage)).items;");
+            sb.writeln('        return items.map(_dvGraphQL$className).toList();');
+            sb.writeln('      }');
+          }
           sb.writeln('      return (await $className.all())');
           sb.writeln(
             '          .map(_dvGraphQL$className)',
@@ -2673,6 +2754,54 @@ class ModelGenerator {
           sb.writeln('          .toList();');
           sb.writeln('    },');
           sb.writeln('  ));');
+          if (paged) {
+            // The same list with what a pager needs beside it.
+            sb.writeln('  DVGraphQL.registerType(DVGraphQLObjectType(');
+            sb.writeln("    '${className}Page',");
+            sb.writeln('    const <DVGraphQLField>[');
+            sb.writeln("      DVGraphQLField('items', '[$className!]!'),");
+            sb.writeln("      DVGraphQLField('total', 'Int'),");
+            sb.writeln("      DVGraphQLField('currentPage', 'Int'),");
+            sb.writeln("      DVGraphQLField('perPage', 'Int!'),");
+            sb.writeln("      DVGraphQLField('lastPage', 'Int'),");
+            sb.writeln("      DVGraphQLField('hasMorePages', 'Boolean!'),");
+            sb.writeln("      DVGraphQLField('next', 'String'),");
+            sb.writeln('    ],');
+            sb.writeln('  ));');
+            sb.writeln('  DVGraphQL.registerQuery(DVGraphQLField(');
+            sb.writeln("    '${tableName}Page',");
+            sb.writeln("    '${className}Page!',");
+            sb.writeln(
+              "    args: const <String, String>{'perPage': 'Int', 'page': 'Int', 'after': 'String'},",
+            );
+            sb.writeln('    resolve: (args, parent) async {');
+            sb.writeln(
+              "      await DVGraphQL.authorizeModel('$className.viewAny', $caller);",
+            );
+            sb.writeln("      final perPage = (args['perPage'] as int?) ?? 15;");
+            // A page number asks for numbered pages with the total; without
+            // one the page is a cursor page, the first when no cursor is sent.
+            sb.writeln("      if (args['page'] is! int) {");
+            sb.writeln('        final page = await $className.query.cursorPaginate(perPage: perPage, after: args[\'after\'] as String?);');
+            sb.writeln('        return <String, Object?>{');
+            sb.writeln("          'items': page.items.map(_dvGraphQL$className).toList(),");
+            sb.writeln("          'perPage': perPage,");
+            sb.writeln("          'hasMorePages': page.hasMorePages,");
+            sb.writeln("          'next': page.next,");
+            sb.writeln('        };');
+            sb.writeln('      }');
+            sb.writeln("      final page = await $className.query.paginate(page: (args['page'] as int?) ?? 1, perPage: perPage);");
+            sb.writeln('      return <String, Object?>{');
+            sb.writeln("        'items': page.items.map(_dvGraphQL$className).toList(),");
+            sb.writeln("        'total': page.total,");
+            sb.writeln("        'currentPage': page.currentPage,");
+            sb.writeln("        'perPage': page.perPage,");
+            sb.writeln("        'lastPage': page.lastPage,");
+            sb.writeln("        'hasMorePages': page.hasMorePages,");
+            sb.writeln('      };');
+            sb.writeln('    },');
+            sb.writeln('  ));');
+          }
           sb.writeln('  DVGraphQL.registerQuery(DVGraphQLField(');
           sb.writeln("    '$singular',");
           sb.writeln("    '$className',");
@@ -2787,25 +2916,8 @@ class ModelGenerator {
         }
         sb.writeln('}');
 
-        if (keyField != null && softDelete) {
-          sb.writeln();
-          sb.writeln('/// Reads of [$className] that include soft-deleted records.');
-          sb.writeln('class ${className}WithDeleted {');
-          sb.writeln('  const ${className}WithDeleted._();');
-          sb.writeln();
-          sb.writeln('  /// Every stored [$className], deleted or not.');
-          sb.writeln('  Future<core.List<$className>> all() async {');
-          sb.writeln('    final records = await $className._dvRecords().all(withDeleted: true);');
-          sb.writeln('    return records.map($className._dvLoaded).toList(growable: false);');
-          sb.writeln('  }');
-          sb.writeln();
-          sb.writeln('  /// The stored [$className] whose $keyField matches, deleted');
-          sb.writeln('  /// or not, or null.');
-          sb.writeln('  Future<$className?> find(String $keyField) async {');
-          sb.writeln('    final record = await $className._dvRecords().read($keyField, withDeleted: true);');
-          sb.writeln('    return record == null ? null : $className._dvLoaded(record);');
-          sb.writeln('  }');
-          sb.writeln('}');
+        if (keyField != null && offlineStrategy == null) {
+          _writeQueryFields(sb, className, fields, studioEnums, encryptedFieldNames);
         }
         sb.writeln();
         sb.writeln('/// How [$className] reads a file. Reached through the model.');
@@ -3560,6 +3672,109 @@ class ModelGenerator {
 
   /// [source] written as JSON when [type] is an enum, a model, or a list or
   /// map holding one; null for any other type, which goes out as it is.
+  /// The names a model's generated query members take, so a field called
+  /// one of them is refused rather than shadowed (DV-QUERY-017).
+  static const List<String> _queryMemberNames = <String>[
+    'where',
+    'orderBy',
+    'query',
+    'withDeleted',
+  ];
+
+  /// `Model.query`, `Model.where`, `Model.orderBy` and, for a soft-delete
+  /// model, `Model.withDeleted`: the typed query entry points.
+  static void _writeQueryMembers(
+    StringBuffer sb,
+    String className,
+    List<Map<String, String>> fields,
+    bool softDelete,
+  ) {
+    for (final String member in _queryMemberNames) {
+      if (member == 'withDeleted' && !softDelete) continue;
+      if (fields.any((Map<String, String> f) => f['name'] == member)) {
+        throw StateError(
+          'Dartvel DV-QUERY-017: $className has a field named $member, which '
+          'the generated $className.$member query member would clash with. '
+          'Rename the field.',
+        );
+      }
+    }
+    sb.writeln('  /// Every [$className] the caller may see, as a query:');
+    sb.writeln('  /// `$className.query.count()`. Nothing runs until a terminal');
+    sb.writeln('  /// method such as `all`, `first` or `count` is called.');
+    sb.writeln('  static DVQuery<$className> get query =>');
+    sb.writeln('      DVQuery<$className>(DVQuerySource<$className>(');
+    sb.writeln('        table: _dvRecords,');
+    sb.writeln('        load: _dvLoaded,');
+    sb.writeln('      ));');
+    sb.writeln();
+    sb.writeln('  /// The [$className] rows [predicate] picks, as a query. The');
+    sb.writeln('  /// filter runs in the database:');
+    sb.writeln('  /// `$className.where((row) => row.field > 10).count()`.');
+    sb.writeln('  static DVQuery<$className> where(');
+    sb.writeln('    DVWhere<$className> Function(DVRow<$className> row) predicate,');
+    sb.writeln('  ) => query.where(predicate);');
+    sb.writeln();
+    sb.writeln('  /// Every [$className], ordered by the keys [order] lists.');
+    sb.writeln('  static DVQuery<$className> orderBy(');
+    sb.writeln('    core.List<DVOrder<$className>> Function(DVRow<$className> row) order,');
+    sb.writeln('  ) => query.orderBy(order);');
+    sb.writeln();
+    if (softDelete) {
+      sb.writeln('  /// Queries that include soft-deleted records, which [find]');
+      sb.writeln('  /// and [all] leave out.');
+      sb.writeln('  static DVQuery<$className> get withDeleted => query.withDeleted;');
+      sb.writeln();
+    }
+  }
+
+  /// The extension that gives a query's row one typed member per field.
+  static void _writeQueryFields(
+    StringBuffer sb,
+    String className,
+    List<Map<String, String>> fields,
+    Map<String, List<String>> enums,
+    Set<String> encrypted,
+  ) {
+    final StringBuffer members = StringBuffer();
+    for (final Map<String, String> field in fields) {
+      final String name = field['name']!;
+      // Ciphertext is randomised, so it matches nothing: no predicate.
+      if (encrypted.contains(name)) continue;
+      final String type = field['type']!.trim();
+      final bool nullable = type.endsWith('?');
+      final String base = nullable ? type.substring(0, type.length - 1) : type;
+      final String? declaration = switch (base) {
+        'String' => nullable
+            ? 'DVNullableTextField<$className>'
+            : 'DVTextField<$className>',
+        'int' || 'double' || 'num' => nullable
+            ? 'DVNullableNumberField<$className, $base>'
+            : 'DVNumberField<$className, $base>',
+        'bool' => nullable
+            ? 'DVNullableBoolField<$className>'
+            : 'DVBoolField<$className>',
+        'DateTime' => nullable
+            ? 'DVNullableDateField<$className>'
+            : 'DVDateField<$className>',
+        _ when enums.containsKey(base) => nullable
+            ? 'DVNullableEnumField<$className, $base>'
+            : 'DVEnumField<$className, $base>',
+        _ => null,
+      };
+      if (declaration == null) continue;
+      final String extra = enums.containsKey(base) ? ", $base.values" : '';
+      members.writeln('  $declaration get $name =>');
+      members.writeln("      const $declaration('$name'$extra);");
+    }
+    sb.writeln();
+    sb.writeln('/// The typed fields of [$className] a query reads. Generated;');
+    sb.writeln('/// application code reaches them through the query lambda.');
+    sb.writeln('extension \$${className}Fields on DVRow<$className> {');
+    sb.write(members);
+    sb.writeln('}');
+  }
+
   static String? _structuredWrite(String source, String type, Map<String, List<String>> enums, Set<String> models) {
     if (enums.containsKey(type)) return '$source.name';
     if (models.contains(type)) return '$source.toJson()';
@@ -3774,6 +3989,7 @@ class ModelGenerator {
     );
     sb.writeln('    final store = await _dvOffline();');
     sb.writeln('    final existed = await store.read(model.$keyField) != null;');
+    _writeBeforeSave(sb, className, isNew: '!existed');
     sb.writeln('    final written = await store.write(<String, Object?>{');
     for (final Map<String, String> f in fields) {
       sb.writeln("      '${f['name']}': ${toParam(f)},");
@@ -3787,6 +4003,7 @@ class ModelGenerator {
       '      kind: existed ? DVModelChangeKind.updated : DVModelChangeKind.created,',
     );
     sb.writeln('    );');
+    sb.writeln('    await DVModelObservers.afterSave<$className>(model, isNew: !existed);');
     if (semantic) sb.writeln('    await _dvSemanticIndex?.indexed(model);');
     sb.writeln('    return model;');
     sb.writeln('  }');
@@ -3794,16 +4011,73 @@ class ModelGenerator {
     sb.writeln('  /// Removes [model] from this device at once and publishes');
     sb.writeln('  /// the deletion; the server is told when it can be reached.');
     sb.writeln('  static Future<void> destroy($className model) async {');
+    sb.writeln('    await DVModelObservers.beforeDelete<$className>(model);');
     sb.writeln('    await (await _dvOffline()).delete(model.$keyField);');
     sb.writeln('    _dvRead[model] = null;');
     sb.writeln("    DVOfflineSync.written('$offlineId');");
     sb.writeln(
       '    await DVModelSync.publish<$className>(model, kind: DVModelChangeKind.deleted);',
     );
+    sb.writeln('    await DVModelObservers.afterDelete<$className>(model);');
     if (semantic) {
       sb.writeln('    await _dvSemanticIndex?.removed(model.$keyField);');
     }
     sb.writeln('  }');
+  }
+
+  /// The `observe` member: one call registers any of the lifecycle hooks of
+  /// this model, and the returned observation cancels them.
+  static void _writeObserve(
+    StringBuffer sb, {
+    required String className,
+    required bool softDelete,
+  }) {
+    sb.writeln('  /// Hooks into this model\'s lifecycle. `saving`, `creating` and');
+    sb.writeln('  /// `updating` run before a write and may return a replacement');
+    final String guards = softDelete ? 'deleting` and `restoring' : 'deleting';
+    sb.writeln('  /// model (null keeps it); `$guards` run before and');
+    sb.writeln('  /// can only let it go ahead. Any of them refuses by throwing');
+    sb.writeln('  /// [DVModelVetoed]; nothing is written then. The past-tense hooks');
+    sb.writeln('  /// run after the change is stored. With [afterCommit] they wait');
+    sb.writeln('  /// for the open DV.transaction to commit and are dropped if it');
+    sb.writeln('  /// rolls back. Cancel the returned observation to remove them.');
+    sb.writeln('  static DVModelObservation observe({');
+    for (final String hook in <String>['saving', 'creating', 'updating']) {
+      sb.writeln('    FutureOr<$className?> Function($className model)? $hook,');
+    }
+    sb.writeln('    FutureOr<void> Function($className model)? deleting,');
+    sb.writeln('    FutureOr<void> Function($className model)? restoring,');
+    for (final String hook in <String>['saved', 'created', 'updated', 'deleted', 'restored']) {
+      sb.writeln('    FutureOr<void> Function($className model)? $hook,');
+    }
+    sb.writeln('    bool afterCommit = false,');
+    sb.writeln('  }) =>');
+    sb.writeln('      DVModelObservers.add<$className>(');
+    for (final String hook in <String>[
+      'saving', 'creating', 'updating', 'deleting', 'restoring',
+      'saved', 'created', 'updated', 'deleted', 'restored',
+    ]) {
+      sb.writeln('        $hook: $hook,');
+    }
+    sb.writeln('        afterCommit: afterCommit,');
+    sb.writeln('      );');
+    sb.writeln();
+  }
+
+  /// The start of a generated `save`: the before-hooks, and a replacement they
+  /// return inheriting the version the model was read at.
+  static void _writeBeforeSave(
+    StringBuffer sb,
+    String className, {
+    required String isNew,
+  }) {
+    sb.writeln(
+      '    final $className next = await DVModelObservers.beforeSave<$className>(model, isNew: $isNew);',
+    );
+    sb.writeln('    if (!identical(next, model)) {');
+    sb.writeln('      _dvRead[next] = _dvRead[model];');
+    sb.writeln('      model = next;');
+    sb.writeln('    }');
   }
 
   static String? _ownModuleId(String root) {

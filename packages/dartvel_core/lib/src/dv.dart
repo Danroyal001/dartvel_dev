@@ -9,7 +9,10 @@ library dartvel_core.dv;
 
 import 'billing/dv_billing.dart';
 import 'cache/dv_cache.dart';
+import 'events/events.dart' show DVEvents;
 import 'observability/observability.dart';
+import 'session/session_data.dart';
+import 'validation/validator.dart';
 
 /// Logs, events, errors, metrics, health and traces, as the specification
 /// names them: `DV.ObservabilityAndLogging`.
@@ -119,10 +122,28 @@ abstract final class DV {
   // ignore: non_constant_identifier_names -- the specification's spelling.
   static const DVCache Cache = DVCache();
 
+  /// Validation: the rule set a data model field and a backend function
+  /// parameter carry, for input that is neither. `validate`, `check`,
+  /// `extend` and `addMessages`; see [DVRule].
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVValidation Validation = DVValidation();
+
+  /// The request's session: `put`, `get`, `flash`, `old` and `errors`, for
+  /// the post-then-redirect flow. See [DVRequestSession].
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVRequestSession Session = DVRequestSession();
+
   /// Billing: the provider `dartvel.billing` declares, built at first use
   /// with its keys from the environment. The same DV.Billing a page reaches.
   // ignore: non_constant_identifier_names -- the specification's spelling.
   static const DVBilling Billing = DVBilling();
+
+  /// Application events: `DV.Events.listen<OrderPlaced>(...)` and
+  /// `DV.Events.dispatch(OrderPlaced(id))`, with queued listeners, delivery
+  /// after commit, and `DV.Test.fakeEvents()` in tests. The same
+  /// DV.Events a page reaches.
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVEvents Events = DVEvents();
 
   /// One structured log stream: `DV.log('message', tag: ..., context: ...)`,
   /// `DV.log.warn(...)` and the other levels, `DV.log.export()`.

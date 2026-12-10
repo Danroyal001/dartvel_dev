@@ -159,9 +159,25 @@ for p in "${NPM_PACKAGES[@]}"; do
   fi
 done
 
+# The install channels pub.dev and npm do not cover: apt, dnf, pacman, apk,
+# tarball, AppImage, snap, AUR and the container image. A release is not done
+# until tool/release_linux_packages.sh has updated them (docs/releasing.md), so
+# this says what each serves and what to run, every time, rather than leaving
+# it to be remembered.
+linux_channels_note() {
+  local version
+  version="$(local_npm_version dartvel_cli)"
+  echo
+  echo "── Linux install channels ──────────────────────────────"
+  tool/release_linux_packages.sh "v$version" --check || true
+  echo
+  red "Not done until: tool/release_linux_packages.sh v$version   (on the server that holds the signing keys)"
+}
+
 if [[ ${#PUB_TODO[@]} -eq 0 && ${#NPM_TODO[@]} -eq 0 ]]; then
   echo
   green "Everything is already published."
+  linux_channels_note
   exit 0
 fi
 
@@ -276,3 +292,4 @@ done
 
 echo
 green "Done."
+linux_channels_note

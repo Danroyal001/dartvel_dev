@@ -11,6 +11,8 @@ import 'package:crypto/crypto.dart' as crypto;
 import '../observability/database_telemetry.dart';
 import '../schema/schema_change.dart';
 import 'adapter.dart';
+import 'transactions.dart';
+import 'sql_compiler.dart';
 import 'postgres_socket_unsupported.dart'
     if (dart.library.io) 'postgres_socket_io.dart';
 import 'postgres_tls.dart';
@@ -52,7 +54,10 @@ class DVPostgresException implements Exception {
 /// SQLite adapter runs unchanged. Parameters travel through the extended
 /// query protocol — never interpolated into SQL.
 class DVPostgresDatabaseAdapter
-    implements DVDatabaseAdapter, DVSchemaClassifier {
+    implements DVDatabaseAdapter, DVSchemaClassifier, DVTransactional, DVSqlDialectAware {
+  @override
+  DVSqlDialect get sqlDialect => DVSqlDialect.postgres;
+
   final String host;
   final int port;
   final String database;
@@ -211,9 +216,31 @@ class DVPostgresDatabaseAdapter
 
   // --- public adapter surface -----------------------------------------------
 
+  /// Keeps another request's statements out of an open transaction: see
+  /// [DVTransactionGate].
+  late final DVTransactionGate _gate = DVTransactionGate(
+    raw: (String sql) async {
+      await _executeNow(sql);
+    },
+    retryable: isRetryable,
+    begin: 'BEGIN',
+  );
+
+  @override
+  Future<T> transaction<T>(
+    Future<T> Function() body, {
+    int attempts = 1,
+    bool Function(Object error)? retryIf,
+  }) => _gate.run<T>(body, attempts: attempts, retryIf: retryIf);
+
+  @override
+  bool isRetryable(Object error) => error is DVPostgresException && (error.code == '40P01' || error.code == '40001');
+
   @override
   Future<List<Map<String, Object?>>> query(String sql, [List<Object?>? params]) =>
-      dvTracedDatabaseCall('postgresql', sql, () => _queryNow(sql, params));
+      _gate.guard(
+        () => dvTracedDatabaseCall('postgresql', sql, () => _queryNow(sql, params)),
+      );
 
   Future<List<Map<String, Object?>>> _queryNow(
     String sql, [
@@ -224,8 +251,9 @@ class DVPostgresDatabaseAdapter
   }
 
   @override
-  Future<int> execute(String sql, [List<Object?>? params]) =>
-      dvTracedDatabaseCall('postgresql', sql, () => _executeNow(sql, params));
+  Future<int> execute(String sql, [List<Object?>? params]) => _gate.guard(
+    () => dvTracedDatabaseCall('postgresql', sql, () => _executeNow(sql, params)),
+  );
 
   Future<int> _executeNow(String sql, [List<Object?>? params]) async {
     final reply = await _run(sql, params ?? const <Object?>[]);

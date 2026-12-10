@@ -1122,7 +1122,7 @@ Each section of this specification names the keys it reads.
 
 # UI
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Two primitives. Dartvel keeps the primitive surface area small:
 
@@ -1446,7 +1446,7 @@ No manual `.wrap()`. Dartvel builds the wrapping widgets itself.
 
 # Pages
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Pages are private generation inputs. A page input is a private function, with
 either an expression body or a block body — the generator lowers the body into
@@ -1633,7 +1633,7 @@ the way:
 
 # Routing
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Pages Router.
 
@@ -2150,7 +2150,7 @@ remainder against pages meanwhile.
 
 # State
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Local
 
@@ -2243,7 +2243,7 @@ previous value for that type.
 
 # Models
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 ```dart
 @DVModel()
@@ -2310,6 +2310,28 @@ A data model automatically generates:
 
 Generated `==`, `hashCode` and `.merge` are designed and not built.
 
+### Queries
+
+A model is the query surface: `Order.where(...)`, `Order.orderBy(...)`,
+`Order.query` and, for a soft-delete model, `Order.withDeleted` return an
+immutable `DVQuery<Order>`. The lambda is typed (a misspelt field or a
+comparison the field's type lacks is a compile error) and runs once, when the
+query is built; a captured Dart value is a bound parameter. Nothing runs until
+a terminal method: `all`, `first`, `firstOrNull`, `find`, `count`, `exists`,
+`sum`, `avg`, `min`, `max`, or a page (`paginate`, `simplePaginate`,
+`cursorPaginate`). The filter, order, paging and aggregate are the database's;
+no row is loaded to be filtered in Dart.
+
+```dart
+await Order.where((order) => order.status.equals(.open)).count();
+await Order.where((order) => order.isOverdue).sum((order) => order.cost);
+```
+
+Conditions combine with `&`, `|` and `~`; text fields have `contains`,
+`startsWith` and `endsWith`; a field the model declares nullable has `isNull`
+and `isNotNull`. Nulls sort as the smallest value on every engine. A model
+field named `where`, `orderBy` or `query` is refused (`DV-QUERY-017`).
+
 A model declares the rules its values meet, which fields no two records share,
 the indexes it asks for and who may use its data beside its fields:
 
@@ -2334,7 +2356,7 @@ model designed there is written out to source (Dartvel Studio). The generated
 `save()` checks the value rules before it writes and throws
 `DVModelRuleError`; uniqueness is checked on Studio's and the data API's
 writes and by the unique index Studio asks the database for, and the
-generated `save()` does not check it itself yet.
+generated `save()` does not check it itself yet. A field that lists `rules:` (see [Validation](#validation)) gets the wider rule set, including `DVRule.unique(Model)`, checked by `save()` before it writes.
 
 ---
 
@@ -2465,6 +2487,49 @@ it is specified. Restoring is refused rather than forced when a unique field
 has since been taken by a live record, because the alternative is two rows
 claiming one invoice number (`DV-HISTORY-006`).
 
+## Model observers
+
+A model's lifecycle hooks are a member of the model, not a companion class:
+
+```dart
+final observation = Article.observe(
+  saving: (Article article) => article.copyWith(title: article.title.trim()),
+  creating: (Article article) => article.copyWith(slug: slugify(article.title)),
+  deleting: (Article article) {
+    if (article.pinned) throw const DVModelVetoed('Unpin it first.', status: 409);
+  },
+  created: (Article article) =>
+      DV.Events.dispatch(ArticlePublished(article.id), afterCommit: true),
+  afterCommit: true,
+);
+observation.cancel();   // removes every hook it registered
+```
+
+- **Before a write.** `saving` runs on every `save()`, then `creating` for a
+  record that does not exist yet or `updating` for one that does. A before-hook
+  returns `null` to keep the model or a replacement (usually `copyWith`) to
+  write that one instead; the replacement keeps the version the original was
+  read at, so conflict checks still apply. It refuses by throwing
+  `DVModelVetoed`, a `DVRefusal` (422 by default), after which nothing is
+  written and a backend function answers with it.
+- **Before a delete or restore.** `deleting` (and `restoring`, for a model with
+  `softDelete: true`) cannot change the model, only let it go ahead or throw.
+- **After.** `created` or `updated`, then `saved`; `deleted`; `restored`. They
+  run after the change is stored and published. A throwing after-hook fails the
+  call but does not undo the write; inside `DV.transaction` the transaction's
+  rollback does.
+- **After commit.** With `afterCommit: true` the after-hooks wait for the open
+  `DV.transaction` to commit and are dropped on rollback; with none open they
+  run at once.
+- **Order.** Observers run in registration order; each sees the replacement the
+  one before returned. Register them in `@DVBoot`.
+- Covers `save`, `destroy` and `restore` of database and offline models.
+
+Not built: hooks for `Model.importCsv`, history `revert` and Studio or data API
+writes (they write through the record layer, below the model), `forceDeleting`,
+and observers declared on the model's source class.
+
+
 ## Studio
 
 Studio inherits the application’s effective Material theme. New projects use
@@ -2536,7 +2601,7 @@ generated and can be called from application code.
 
 # Forms
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Automatic
 
@@ -2722,7 +2787,7 @@ showing its text has nothing to reveal.
 
 # Backend
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Backend code is ordinary Dart.
 
@@ -2731,7 +2796,7 @@ Backend code is ordinary Dart.
 Future<User> _getUser(String id) async => User.find(id);
 ```
 
-Parameters are automatically validated by type, with automatic validation messages generated. The messages can be customized if needed. Automatic request and response conversion.
+Parameters are automatically validated by type, with automatic validation messages generated. The messages can be customized if needed. A number parameter that is not a number is a 422 with the field named, a function lists further `rules:` for its inputs, and a parameter that is a data model is held to the model's own rules: see [Validation](#validation). Automatic request and response conversion.
 
 Call it like
 
@@ -2827,9 +2892,112 @@ Developers continue writing only Dart.
 ---
 
 
+# Validation
+
+Stability: `Draft` · Status: `Partial`
+
+A data model declares the rules its values meet, a backend function declares
+the rules its inputs meet, and both are the same rules, checked on the server
+for every call whether or not the client checked first.
+
+```dart
+@DVModel()
+class const _Member({
+  required final String id,
+  @DVModel.uniqueField()
+  @DVModel.validate(
+    label: 'email address',
+    rules: [DVRule.required, DVRule.email, DVRule.max(120), DVRule.unique(Member)],
+    messages: {'required': 'We need your email.'},
+  )
+  required final String email,
+  @DVModel.validate(rules: [DVRule.between(18, 120)])
+  final int age = 18,
+});
+
+@DVBackendFunction(rules: {
+  'email': [DVRule.required, DVRule.email],
+  'items.*.qty': [DVRule.min(1)],
+})
+Future<Order> _checkout(String email, List<Line> items, int page) async => ...;
+```
+
+## Rules
+
+`DVRule` is the vocabulary. Built-in rules are constants and `const`
+constructors, so an annotation can carry them:
+
+| Kind | Rules |
+|---|---|
+| presence | `required`, `nullable`, `sometimes`, `bail`, `present`, `filled`, `prohibited`, `requiredIf`, `requiredUnless`, `requiredWith`, `requiredWithAll`, `requiredWithout`, `prohibitedIf`, `accepted`, `declined` |
+| types | `string`, `integer`, `numeric`, `boolean`, `list`, `date`, `before`, `beforeOrEqual`, `after`, `afterOrEqual` |
+| size | `min`, `max`, `between`, `size`, `digits`, `digitsBetween`, `multipleOf` (a number's size, a text's length, a list's count) |
+| text | `email`, `url`, `uuid`, `ip`, `ipv4`, `ipv6`, `json`, `regex`, `notRegex`, `alpha`, `alphaNum`, `alphaDash`, `lowercase`, `uppercase`, `startsWith`, `endsWith` |
+| sets and fields | `oneOf` (Laravel's `in`), `noneOf` (`not_in`), `distinct`, `confirmed`, `same`, `different` |
+| the database | `unique(Model, {field, ignoreField})`, `exists(Model, {field})` |
+| structure | `each([...])`, `nested({...})`, and wildcard paths (`items.*.sku`) |
+| custom | a class extending `DVRule` and overriding `check` (may be async), `DVRule.custom((value, context) => message)`, `DVRule.when(condition, [...])`, and `DVRule.named('phone')` for a rule registered once with `DV.Validation.extend` |
+
+Most rules skip an empty value (null, or text of only spaces), so an optional
+field with a format rule can be left blank; the presence rules do not. A
+numeric string is read as a number once the field also says `integer` or
+`numeric`. `regex` has to match the whole text, as `@DVModel.validate(pattern:)`
+does. `unique` and `exists` name a model, never a table: the generated model
+registers how it is asked.
+
+## Where the rules live
+
+- **A model field:** `@DVModel.validate(rules:, label:, messages:)` beside the
+  older `min`, `max`, `minLength`, `maxLength` and `pattern`, which mean what
+  they meant. The generated `save()` checks the whole set before it writes and
+  throws `DVModelRuleError` carrying every refused field. A model that
+  declares only the older attributes keeps the `save()` it had.
+- **A backend function:** `@DVBackendFunction(rules:, messages:, attributes:)`,
+  by parameter name or a path into one. A key that names no parameter fails
+  `dartvel build`. A parameter that is a data model is also held to that
+  model's own rules, with nothing written twice. An `int` parameter is checked
+  for being a whole number and a `double` for being a number, so `?page=abc` is
+  a 422 and no longer a page 0.
+- **Anything else:** `DV.Validation.validate(data, rules)` returns the error
+  bag and the validated data; `check` throws instead.
+
+## Errors
+
+The bag is per field: `errors.has('email')`, `first`, `get`, `all`, `fields`,
+`count`, with a list element or a nested key named by its path
+(`items.1.sku`). A function that fails answers **422** with
+`{"error": "<first message> (and N more errors)", "errors": {"field": ["message"]}}`,
+so a client that knows nothing of validation still has a sentence. The
+generated client function throws `DVValidationException`, a
+`DVBackendFunctionException` that carries `errors`. `DVValidationFailed` is the
+server's half and a `DVRefusal`, so a function may throw one itself.
+`DVForm` shows each message under the input it is about, announces the
+summary, and puts the focus on the first.
+
+## Messages
+
+`messages` override by `field.rule`, then `rule.type`, then `rule`;
+`attributes` and `label` rename a field in a message. English is built in;
+`DV.Validation.addMessages('fr', {...})` or an `I18n` catalogue with
+`validation.<rule>` keys adds a language, and a route answers in the language
+`Accept-Language` asks for among them.
+
+## Built and not built
+
+Built: everything above. Not built: Studio's and the data API's own checks
+still cover only the five older attributes (a rule written with `rules:` is
+checked on `save()` and on a request, not on a Studio write); the form values a
+person is told about before they press Save (client-side, as they type); a
+generated form for the no-script path showing the same messages (that section
+is itself new work); builder forms (`DVForm.builder`) get the summary, not
+per-field errors; build-time checks that a rule fits its field's type; rules
+named in `DVPage`; and the 422 in the OpenAPI document.
+
+---
+
 # Streaming Functions
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Backend functions may return
 
@@ -3278,11 +3446,73 @@ Signal guarantees:
 - Signals can bridge to native platform events through generated FFI/ffigen or
   JNI/jnigen bindings only. No Flutter platform channels.
 
+## Events and listeners
+
+Signals are for state a screen reads. An **event** is for something that
+happened, which other code wants to hear about without the code that caused it
+knowing who. It is an ordinary Dart class (a class per event), a listener is a
+function of that class, and `DV.Events` carries one to the other. There is no
+event annotation and no standalone `DV.Signals`:
+
+```dart
+class const OrderPlaced(final String orderId) implements DVAfterCommitEvent;
+
+DV.Events.listen<OrderPlaced>((OrderPlaced event) async {
+  await reserveStock(event.orderId);
+});
+
+DV.Events.listen<OrderPlaced>(
+  (OrderPlaced event) => DV.Notifications.mail.send(...),
+  queue: 'mail',
+  name: 'order-receipt',
+  maxAttempts: 5,
+);
+
+await DV.Events.dispatch(OrderPlaced(order.id));
+```
+
+- **Typed.** A listener hears every event that is its type, so a listener for
+  a base class or interface hears its subtypes and `listen<Object>` hears
+  everything. `hasListeners<E>()` asks whether anything would.
+- **Order.** Listeners run in descending `priority`, then in the order they
+  were registered, each awaited. A listener that throws fails the dispatch.
+  Returning `DV.Events.stop` keeps the later listeners from hearing the event.
+- **Queued listeners are jobs, not a second queue.** With `queue:` dispatch
+  enqueues one job per listener on `DV.Jobs`, with that queue's retries, backoff
+  and dead letters, and the tenant of the dispatch. A queued listener needs a
+  `name` that stays the same across releases (a durable queue stores which
+  listener to run by name), is registered in every process that works the
+  queue, and cannot stop propagation. The event is the job payload, so on a
+  durable queue it must be a registered payload (a `@DVJob` class); the
+  in-memory queue keeps the object. A durable queue given an event that is not
+  a payload refuses at dispatch with a message saying so.
+- **After commit.** An event dispatched with `afterCommit: true`, or one that
+  implements `DVAfterCommitEvent`, is held while a `DV.transaction` (or the
+  `DVContext` a backend function was handed, passed as `context:`) is open. It
+  is delivered after the outermost transaction commits and dropped if it rolls
+  back; with nothing open it is delivered at once. An ordinary event inside a
+  transaction is delivered at once.
+- **Groups.** A `DVEventSubscriber` registers several listeners in one
+  `subscribe(events)`, and `DV.Events.subscribe(subscriber)` runs it.
+  `listen` returns a subscription whose `cancel()` removes the listener.
+- **Tests.** `DV.Test.fakeEvents()` records instead of delivering
+  (`assertDispatched<E>(where:, times:)`, `assertNotDispatched<E>()`,
+  `assertNothingDispatched()`, `dispatched`); `fakeEvents(callListeners: true)`
+  records and still delivers; `DV.Test.resetEvents()` puts delivery back. An
+  event held for a commit that never happens is not recorded.
+
+Built: everything above, in `packages/dartvel_core/lib/src/events/events.dart`.
+Not built: wildcard patterns over event *names* (events are types, so a
+listener for `Object` or a base class is the wildcard), authentication events
+(sign-in, failed sign-in, lockout), exception report and render hooks,
+listener-level `afterCommit`, and discovering listeners from files (a listener
+is registered by calling `listen`, normally in `@DVBoot`).
+
 ---
 
 # Authorization
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Authentication identifies users. Authorization decides what they can do.
 
@@ -3381,6 +3611,74 @@ Backend middleware:
 
 Middleware must be typed and generated. Unsupported middleware configuration
 fails validation during `dartvel build`.
+
+## Middleware an application writes
+
+The built-in keys are a closed set. An application's own ("only an admin",
+"stamp every response with the build") is defined once and named like a
+built-in, with arguments:
+
+```dart
+// lib/backend/middleware/role.dart
+@DVMiddleware.define('role')
+Future<void> _role(DVMiddlewareCall call) async {
+  if (call.data['role'] != call.argument(0)) {
+    call.refuse(403, 'That needs the ${call.argument(0)} role.');
+  }
+  call.afterResponse((DVMiddlewareResponse response) {
+    response.headers['x-checked-role'] = call.argument(0);
+  });
+}
+
+// a backend function
+@DVBackendFunction(
+  middleware: [DVMiddlewares.auth, DVMiddlewares.use('role', args: ['admin'])],
+)
+Future<Order> _refund(String id) async => Order.refund(id);
+```
+
+- **One definition per file** under `lib/backend/middleware/`, on a private
+  function taking one `DVMiddlewareCall`. The generated backend lowers it into
+  a library of its own, registers it once, and calls
+  `DVMiddlewareRegistry.verifyDefined` for every name a route uses before it
+  serves, as it does for a policy: a route naming a middleware nobody defined
+  fails `dartvel build`, and a stale generated file fails at start.
+- **Request stage.** The call carries the request, the route's arguments
+  (`call.arguments`, `call.argument(0)`) and a `data` map shared by every
+  middleware on the route. `call.refuse(status, message)` stops the request
+  before the function runs; throwing `DVRefusal` does the same. Any other
+  exception is a 500, as it is in a function.
+- **Response stage.** `call.afterResponse(hook)` runs `hook` after the function
+  has answered, last registered first, with a `DVMiddlewareResponse` whose
+  `status` and `headers` can change and whose body `replaceBody` can replace. A
+  response nobody changed is sent as it was, so a stream is not buffered.
+- **Arguments are string literals**, read at build time, so the order and the
+  arguments of every route are fixed before anything runs.
+- **Global, groups, aliases.** `pubspec.yaml` declares what the build expands:
+
+  ```yaml
+  dartvel:
+    middleware:
+      global: [requestLogging]           # first on every backend function
+      groups:
+        admin: [auth, "role:admin"]      # a group of one is an alias
+        secure: ["@admin", securityHeaders]
+  ```
+
+  `DVMiddlewares.group('secure')` expands in place, in the group's order, and a
+  group may name another. `DVMiddlewares.without(DVMiddlewares.requestLogging)`
+  removes a key, a group's members or a middleware (`without(use('role'))`
+  removes `role` whatever its arguments) wherever it came from. The order is
+  the global list, then the route's own list as written, with a token that
+  already appeared dropped, and it is the same on every build.
+- **Pages** take groups and exclusions of the page keys (`auth`,
+  `maintenance`). Application middleware on a page is refused at build time
+  and the message says where to put it: it is server code and a page's
+  middleware runs in the client's router.
+- **Not built:** application middleware on a page, layout-scoped, model-scoped
+  and storage-scoped middleware, and a middleware written as a class.
+  `MiddlewareManager` had no caller anywhere; it is deprecated and the
+  generated route is the one place a chain runs.
 
 ---
 
@@ -3540,7 +3838,7 @@ runs on a schedule nobody watches is a security check that runs never.
 
 # Authentication
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Like Firebase, WorkOS and Clerk.
 
@@ -3774,6 +4072,48 @@ models that session's policies gated — a signed-out device that still renders
 the last screen is a data leak with a plausible explanation. The server half is
 built, and signing out on the device empties every offline data model's copy
 and queue. A revocation made elsewhere does not yet reach the device's copy.
+
+## Values, flash data and old input
+
+`DV.Session.current` is who is signed in. A request also has a session of
+values, which is where the post-then-redirect flow leaves a message for the next
+request. It follows a browser whether or not anyone is signed in, and it is not
+a credential: it opens nothing but its own values.
+
+```dart
+await DV.Session.put('cart', {'items': 2});
+final Map<String, Object?>? cart = await DV.Session.get('cart');
+
+await DV.Session.flash('status', 'Profile saved.');   // the next request only
+
+// A refused form post, before redirecting back:
+await DV.Session.flashInput(input);                   // never a password
+// The page it goes back to:
+final String? typed = await DV.Session.old('email');
+final DVErrorBag errors = await DV.Session.errors();
+```
+
+`get`, `put`, `has`, `all`, `pull`, `forget`, `flush`, `regenerate`, `flash`,
+`flashNow`, `reflash`, `keep`, `flashInput`, `old`, `hasOld`, `errors`. A value
+is JSON. Flash data lives for the request after the one that set it, whether or
+not that request read it. Everything throws a `StateError` outside a request.
+
+The values are kept in `DV.Cache` (a store the application can replace with
+`DVSessionDataStore.current`), under an id the browser holds in `dv_data`
+(`__Host-dv_data`, `Secure`, over https): `HttpOnly`, `SameSite=Lax`, 256 random
+bits, issued only when something is stored. An id nobody stored is not adopted,
+so a browser handed a chosen id cannot fill a session someone else will read;
+`regenerate()` moves a session to a new id and retires the old one. Data lasts
+`DVSessionData.lifetime` (two hours) after the last write. A generated route
+that refuses a form-encoded post for validation flashes the post's input (minus
+`DVSessionData.dontFlash`) and its errors on its own.
+
+Built: all of the above, on the server. Not built: the same members on
+`DV.Session` in the Flutter layer (a flash across in-app navigation), a
+`DVForm` or server-rendered form that draws itself from `old()` and `errors()`
+(the no-script form is itself unbuilt), a session id that follows a sign-in
+without the application calling `regenerate()`, and clearing the session on
+sign-out.
 
 ## Multi-factor as a policy
 
@@ -4097,7 +4437,7 @@ Firefox extension local storage behavior, with `DV.BlobStorage.*` as an alias.
 
 # Database
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Operational database adapters:
 
@@ -4156,9 +4496,11 @@ with is not a test double; it is a fake that agrees with nothing.
 It interprets the statements the generated code emits: `CREATE TABLE` and
 `DROP TABLE`, parameterised `INSERT`, `UPDATE ... WHERE` and `DELETE ...
 WHERE`, and `SELECT` with `DISTINCT`, a column subset, aliases, `COUNT(*)`,
-`ORDER BY`, `LIMIT` and `OFFSET`; a `WHERE` joins conditions with `AND` over
-the six comparisons, `IS NULL` and `IS NOT NULL`, and a comparison against
-null never matches, as in SQL.
+`ORDER BY` (with `NULLS FIRST` or `LAST`), `LIMIT` and `OFFSET`, and one
+`COUNT`, `SUM`, `AVG`, `MIN` or `MAX`; a `WHERE` joins conditions with `AND`
+and `OR` over the six comparisons (against a value or another column),
+`IS NULL` and `IS NOT NULL`, `IN (...)`, `LIKE ... ESCAPE` and `NOT`, and a
+comparison against null never matches, as in SQL.
 
 Anything past that subset — a join, a subquery, `OR`, FTS5 `MATCH`, `ALTER
 TABLE`, `CREATE INDEX` — needs a real adapter, and **fails loudly naming the
@@ -7866,7 +8208,7 @@ app flows.
 
 # Search
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Dartvel should provide a generated search abstraction for models and content.
 
@@ -8826,7 +9168,7 @@ with a person who expected money; a held one is a task.
 
 # Internationalization and Localization
 
-Stability: `Draft` · Status: `Shipped`
+Stability: `Draft` · Status: `Partial`
 
 Qt treats internationalization as a core app concern; Dartvel should too.
 
@@ -11624,7 +11966,7 @@ one.
 
 # Dartvel Studio
 
-Stability: `Draft` · Status: `Shipped`
+Stability: `Draft` · Status: `Partial`
 
 Dartvel Studio is the admin section every Dartvel application ships with —
 WordPress's admin for a Flutter platform. Every app is fully self-contained,
@@ -11992,7 +12334,7 @@ system that shipped it.
 
 # Admin, Devtools, and Scaffolding
 
-Stability: `Draft` · Status: `Shipped`
+Stability: `Draft` · Status: `Partial`
 
 Other batteries-included frameworks provide strong admin and tooling surfaces.
 Dartvel should generate them from the same metadata used by models, pages,
@@ -12560,7 +12902,7 @@ environment and a forgotten override cannot leak into the next test.
 
 # Deployment
 
-Stability: `Draft` · Status: `Shipped`
+Stability: `Draft` · Status: `Partial`
 
 The server binary's generated `main` hands its arguments to `DV.run`; its `ready` state is the readiness the deploy gate reads (*Application Entry*).
 
@@ -14185,7 +14527,7 @@ ongoing notifications on Android, their equivalents elsewhere.
 
 # CSRF Protection
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 In:
 - Backend functions
@@ -16362,7 +16704,7 @@ first finding.
 
 # Reversible Transactions
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 The canonical transaction API is:
 
@@ -16416,7 +16758,7 @@ await DV.transaction((context) async {
 
 # Background and Durable Work
 
-Stability: `Contract` · Status: `Shipped`
+Stability: `Contract` · Status: `Partial`
 
 Signals and cron functions remain the primary reactive and scheduled
 primitives, and `@DVJob`/`DV.Jobs`/`DVQueues` (see Queues, Jobs, and Signals)

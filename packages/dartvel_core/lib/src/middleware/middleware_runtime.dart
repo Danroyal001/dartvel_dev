@@ -26,6 +26,8 @@ library;
 import 'dart:async';
 
 import '../cache/adapters.dart';
+import '../http/refusal.dart' show DVRefusal;
+import 'app_middleware.dart';
 import 'middleware.dart';
 
 /// Configuration the built middleware need, with defaults that are safe when
@@ -219,6 +221,7 @@ class DVMiddlewareResult {
     required this.message,
     required this.headers,
     required this.data,
+    this.afterHooks = const <FutureOr<void> Function(DVMiddlewareResponse)>[],
   });
 
   /// Whether the handler should run.
@@ -237,7 +240,24 @@ class DVMiddlewareResult {
   /// What the chain resolved, for the handler to read: the locale, the
   /// tenant, the enabled flags.
   final Map<String, Object?> data;
+
+  /// What application middleware asked to run on the response, in the order
+  /// they registered. [runAfter] runs them in reverse.
+  final List<FutureOr<void> Function(DVMiddlewareResponse)> afterHooks;
+
+  /// Runs the response-stage hooks on [response], last registered first, so
+  /// the first middleware to run sees the response last, as it saw the
+  /// request first.
+  Future<void> runAfter(DVMiddlewareResponse response) async {
+    for (final FutureOr<void> Function(DVMiddlewareResponse) hook
+        in afterHooks.reversed) {
+      await hook(response);
+    }
+  }
 }
+
+/// What an application middleware's refusal leaves in `context.data`.
+const String _appRefusalKey = '_appMiddlewareRefusal';
 
 /// Built middleware, kept between requests.
 ///
@@ -319,7 +339,18 @@ Future<DVMiddlewareResult> dvRunMiddlewares(
   Object? request,
 ) async {
   final MiddlewareChain chain = MiddlewareChain();
+  final List<FutureOr<void> Function(DVMiddlewareResponse)> afterHooks =
+      <FutureOr<void> Function(DVMiddlewareResponse)>[];
   for (final String key in keys) {
+    // A name nothing built-in answers to is an application's own, possibly
+    // with arguments: `role:admin`.
+    final DVMiddlewareToken token = DVMiddlewareToken.parse(key);
+    if (token.arguments.isNotEmpty ||
+        (!dvMiddlewareKeysAll.contains(token.name) &&
+            DVMiddlewareRegistry.isDefined(token.name))) {
+      chain.use(_applicationMiddleware(token, afterHooks));
+      continue;
+    }
     if (dvMiddlewareKeysAlwaysOn.contains(key)) continue;
     // Enforced by the generated prelude, before this chain is reached.
     if (dvMiddlewareKeysAtRequest.contains(key)) continue;
@@ -338,6 +369,17 @@ Future<DVMiddlewareResult> dvRunMiddlewares(
   }
 
   final MiddlewareContext context = await chain.execute(request);
+
+  final Object? applicationRefusal = context.data[_appRefusalKey];
+  if (applicationRefusal is _ApplicationRefusal) {
+    return DVMiddlewareResult(
+      allowed: false,
+      status: applicationRefusal.status,
+      message: applicationRefusal.message,
+      headers: const <String, String>{},
+      data: const <String, Object?>{},
+    );
+  }
 
   for (final MapEntry<String, int> refusal in _refusalStatus.entries) {
     if (!context.data.containsKey(refusal.key)) continue;
@@ -373,7 +415,66 @@ Future<DVMiddlewareResult> dvRunMiddlewares(
     message: '',
     headers: headers,
     data: Map<String, Object?>.unmodifiable(context.data),
+    afterHooks: List<FutureOr<void> Function(DVMiddlewareResponse)>.unmodifiable(
+      afterHooks,
+    ),
   );
+}
+
+class _ApplicationRefusal {
+  const _ApplicationRefusal(this.status, this.message);
+
+  final int status;
+  final String message;
+}
+
+/// The chain entry for an application-defined middleware.
+///
+/// A middleware that is not defined throws, as a built-in nothing implements
+/// does: the generated router verifies every name at start, so reaching this
+/// means a generated file is older than the framework running it, and serving
+/// the route as though the middleware applied is the silence this file exists
+/// to end.
+Middleware _applicationMiddleware(
+  DVMiddlewareToken token,
+  List<FutureOr<void> Function(DVMiddlewareResponse)> afterHooks,
+) {
+  final DVMiddlewareHandler? handler = DVMiddlewareRegistry.handlerFor(token.name);
+  if (handler == null) {
+    throw ArgumentError.value(
+      token.name,
+      'middleware',
+      'is named by a route and defined by nothing. Define it with '
+          '@DVMiddleware.define(...) in lib/backend/middleware/.',
+    );
+  }
+  return (Object? request, MiddlewareContext context) async {
+    void refuse(int status, String message) {
+      if (status < 400 || status > 599) {
+        throw ArgumentError.value(
+          status,
+          'status',
+          'a middleware refuses with an error status, 400 to 599.',
+        );
+      }
+      context.data[_appRefusalKey] = _ApplicationRefusal(status, message);
+      context.abort();
+    }
+
+    final DVMiddlewareCall call = DVMiddlewareCall(
+      request: request,
+      arguments: token.arguments,
+      data: context.data,
+      onRefuse: refuse,
+      onAfter: afterHooks.add,
+    );
+    try {
+      await handler(call);
+    } on DVRefusal catch (refusal) {
+      // A middleware may refuse the way a function does.
+      refuse(refusal.responseStatus, refusal.message);
+    }
+  };
 }
 
 /// Forgets every built middleware and restores the default settings.
@@ -383,6 +484,7 @@ Future<DVMiddlewareResult> dvRunMiddlewares(
 /// fresh one.
 void dvResetMiddlewareRuntime() {
   _built.clear();
+  DVMiddlewareRegistry.reset();
   DVMiddlewareSettings.maintenanceIsDown = DVMiddlewareSettings._notDown;
   DVMiddlewareSettings.maintenanceAllows = const <String>['/health'];
   DVMiddlewareSettings.maintenanceBypassSecret = null;
