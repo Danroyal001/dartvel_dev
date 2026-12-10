@@ -17,12 +17,24 @@ class AuthUser {
   final String email;
   final String? name;
   final Map<String, Object?>? metadata;
+  /// Whether the person proved they receive mail at [email]: true after they
+  /// followed the link or typed the code sent there, false for an address
+  /// nobody has confirmed, and null when the provider does not keep track.
+  /// Null is not false: an application whose provider cannot say must not be
+  /// locked out for it.
+  /// Whether the person proved they receive mail at [email]: true after they
+  /// followed the link or typed the code sent there, false for an address
+  /// nobody has confirmed, and null when the provider does not keep track.
+  /// Null is not false: an application whose provider cannot say must not be
+  /// locked out for it.
+  final bool? emailVerified;
 
   const AuthUser({
     required this.id,
     required this.email,
     this.name,
     this.metadata,
+    this.emailVerified,
   });
 
   factory AuthUser.fromJson(Map<String, Object?> json) {
@@ -34,6 +46,7 @@ class AuthUser {
       metadata: metadata is Map<Object?, Object?>
           ? Map<String, Object?>.from(metadata)
           : null,
+      emailVerified: json['emailVerified'] as bool?,
     );
   }
 
@@ -43,8 +56,18 @@ class AuthUser {
       'email': email,
       if (name != null) 'name': name,
       if (metadata != null) 'metadata': metadata,
+      if (emailVerified != null) 'emailVerified': emailVerified,
     };
   }
+
+  /// This user with [emailVerified] set.
+  AuthUser withEmailVerified(bool verified) => AuthUser(
+        id: id,
+        email: email,
+        name: name,
+        metadata: metadata,
+        emailVerified: verified,
+      );
 }
 
 /// Auth state
@@ -209,7 +232,12 @@ class _StoredCredential {
 /// in memory and has no account recovery, e-mail verification, or session
 /// expiry, so it remains a development and test adapter — configure a real
 /// [AuthProvider] for production.
-class LocalAuthProvider implements AuthProvider, DVAccountProvider, DVPasswordProvider {
+class LocalAuthProvider
+    implements
+        AuthProvider,
+        DVAccountProvider,
+        DVPasswordProvider,
+        DVEmailVerificationProvider {
   static const int minimumPasswordLength = 8;
 
   final _controller = StreamController<AuthUser?>.broadcast();
@@ -285,7 +313,8 @@ class LocalAuthProvider implements AuthProvider, DVAccountProvider, DVPasswordPr
       );
     }
 
-    final user = AuthUser(id: 'local_${_nextId++}', email: key, name: name);
+    final user = AuthUser(
+        id: 'local_${_nextId++}', email: key, name: name, emailVerified: false);
     _accounts[key] = _StoredCredential(user, passwordHash);
 
     _currentUser = user;
@@ -325,6 +354,8 @@ class LocalAuthProvider implements AuthProvider, DVAccountProvider, DVPasswordPr
       email: key,
       name: current.value.user.name,
       metadata: current.value.user.metadata,
+      // The new address has proved nothing yet.
+      emailVerified: false,
     );
     _accounts.remove(current.key);
     _accounts[key] = _StoredCredential(moved, current.value.passwordHash);
@@ -345,6 +376,16 @@ class LocalAuthProvider implements AuthProvider, DVAccountProvider, DVPasswordPr
         .firstWhere((MapEntry<String, _StoredCredential> e) => e.value.user.id == id,
             orElse: () => throw StateError('No account has that id.'));
     _accounts[current.key] = _StoredCredential(current.value.user, passwordHash);
+  }
+
+  @override
+  Future<void> markEmailVerified(String id) async {
+    final MapEntry<String, _StoredCredential> current = _accounts.entries
+        .firstWhere((MapEntry<String, _StoredCredential> e) => e.value.user.id == id,
+            orElse: () => throw StateError('No account has that id.'));
+    final AuthUser verified = current.value.user.withEmailVerified(true);
+    _accounts[current.key] = _StoredCredential(verified, current.value.passwordHash);
+    if (_currentUser?.id == id) _currentUser = verified;
   }
 
   @override
@@ -415,4 +456,18 @@ class JwtTokenManager {
     _refreshToken = null;
     _expiresAt = null;
   }
+}
+
+/// A provider that remembers whether an account's address was confirmed, for
+/// the generated e-mail verification endpoints.
+///
+/// The endpoints decide when: an address is marked only after a signed link
+/// sent to it came back, or after the code of an address change did. The
+/// provider only remembers, and reports it as [AuthUser.emailVerified] from
+/// every call that returns an account. An address change must leave the new
+/// address unverified.
+abstract interface class DVEmailVerificationProvider implements DVAccountDirectory {
+  /// Records that the account with [id] confirmed its present address.
+  /// Throws [StateError] when there is no such account.
+  Future<void> markEmailVerified(String id);
 }

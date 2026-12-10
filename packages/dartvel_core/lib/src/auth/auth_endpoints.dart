@@ -45,6 +45,7 @@ import '../analytics/analytics_runtime.dart' show DVPrivacyRuntime;
 import '../edge/bot_protection.dart';
 import '../edge/credentials.dart';
 import '../http/client_address.dart';
+import '../http/refusal.dart' show DVRefusal;
 import '../http/wintercg.dart';
 import '../middleware/body_limit.dart';
 import '../observability/observability.dart';
@@ -56,11 +57,34 @@ import 'api_scopes.dart' show DVApiPrincipal;
 import 'auth.dart';
 import 'first_run_owner.dart';
 import 'second_factor.dart';
+import 'secret_hash.dart';
 import 'session_authentication.dart';
 import 'session_scope.dart';
 import 'sessions.dart';
+import 'signed_routes.dart';
 import 'tokens.dart'
     show DVAuthTokenFailure, DVAuthTokenRecord, DVAuthTokenResult, DVAuthTokens;
+
+/// What the application asks of an address at sign-up
+/// (`dartvel.auth.emailVerification`).
+enum DVEmailVerificationPolicy {
+  /// Nothing is sent, nothing is tracked, and the verification endpoints are
+  /// not served (404).
+  off,
+
+  /// A mail with a signed link goes to the new address when mail and signing
+  /// keys are configured, and the account is tracked as unverified until it is
+  /// followed. Nothing is blocked; a function that wants a verified account
+  /// asks for one with `DVAuthEndpoints.requireVerifiedEmail`. The default.
+  optional,
+
+  /// As [optional], and an account that has not confirmed its address cannot
+  /// sign in: sign-up answers 202 and issues no session, sign-in answers 403
+  /// `email_not_verified` after the password was right. Sign-up refuses (503,
+  /// before anything is created) where the mail could not be sent, because an
+  /// account nobody can confirm is a lock-out.
+  required,
+}
 
 /// Handlers for the generated auth routes.
 ///
@@ -91,6 +115,8 @@ class DVAuthEndpoints {
   static const String emailVerifyPath = '/auth/account/email/verify';
   static const String deleteAccountPath = '/auth/account/delete';
   static const String passwordPath = '/auth/account/password';
+  static const String verifyEmailPath = '/auth/verify-email';
+  static const String resendVerificationPath = '/auth/verify-email/resend';
 
   /// Every path these endpoints are served under, below the API base path.
   static const List<String> paths = <String>[
@@ -112,6 +138,8 @@ class DVAuthEndpoints {
     emailVerifyPath,
     deleteAccountPath,
     passwordPath,
+    verifyEmailPath,
+    resendVerificationPath,
   ];
 
   /// Sent as `token` by a native client that keeps the session token itself.
@@ -138,6 +166,65 @@ class DVAuthEndpoints {
   static Duration _secondFactorWindow = const Duration(minutes: 10);
   static Duration _stepUpWindow = const Duration(minutes: 10);
   static Future<void> Function(String email, String code)? _sendEmailVerification;
+  static DVEmailVerificationPolicy _verification = DVEmailVerificationPolicy.optional;
+  static String _verificationPage = '/verify-email';
+  static DVAddressConfirmationMail? _addressConfirmationMail;
+  static DVAddressConfirmationMail? _generatedAddressConfirmationMail;
+  static final Set<Future<void>> _mailInFlight = <Future<void>>{};
+
+  /// How long a confirmation link works.
+  static const Duration confirmationLinkLifetime = Duration(hours: 24);
+
+  /// Sets what is asked of an address at sign-up, and the path of the page
+  /// the link in the mail opens. Called by the generated server from
+  /// `dartvel.auth.emailVerification`; survives [install], because the
+  /// application installs its provider without knowing the server did this.
+  static void useEmailVerification(
+    DVEmailVerificationPolicy policy, {
+    String page = '/verify-email',
+  }) {
+    if (!page.startsWith('/') || page.contains('?') || page.contains('#')) {
+      throw ArgumentError.value(page, 'page', 'must be a path such as /verify-email.');
+    }
+    _verification = policy;
+    _verificationPage = page;
+  }
+
+  /// The policy in force.
+  static DVEmailVerificationPolicy get emailVerification => _verification;
+
+  /// The confirmation mail the generated server builds from the project, with
+  /// its name in the subject. An `addressConfirmationMail` passed to
+  /// [install] wins over it.
+  static void useGeneratedAddressConfirmationMail(DVAddressConfirmationMail template) {
+    _generatedAddressConfirmationMail = template;
+  }
+
+  /// The mail a confirmation link goes out in when nothing more specific is
+  /// installed.
+  static DVMailMessage defaultAddressConfirmationMail(DVAddressConfirmation c) =>
+      DVMailMessage(
+        from: c.from,
+        to: <DVMailAddress>[DVMailAddress(c.to)],
+        subject: 'Confirm your e-mail address',
+        text: 'Open this link to confirm this address for your account:\n\n'
+            '${c.link}\n\n'
+            'It works once, for ${c.validFor.inHours} hours. If you did not '
+            'create an account, ignore this message: nothing happens until '
+            'the link is opened.',
+      );
+
+  /// Completes when every confirmation mail these endpoints started has been
+  /// handed to the mail provider, or failed. The endpoints do not wait for
+  /// the provider before answering -- how long a mail server takes must not
+  /// tell a caller whether an address has an account -- so a test, or a
+  /// server shutting down, waits here instead.
+  static Future<void> mailIdle() async {
+    while (_mailInFlight.isNotEmpty) {
+      await Future.wait(_mailInFlight.toList());
+    }
+  }
+
   static DVPrivacy? _privacy;
   static DVEmailVerificationMail? _emailVerificationMail;
   static DVEmailVerificationMail? _generatedEmailVerificationMail;
@@ -172,7 +259,9 @@ class DVAuthEndpoints {
     DVPrivacy? privacy,
     DVAuthTokens? verificationTokens,
     DVEmailVerificationMail? emailVerificationMail,
+    DVAddressConfirmationMail? addressConfirmationMail,
   }) {
+    _addressConfirmationMail = addressConfirmationMail;
     _credentials = credentials;
     _secondFactors = secondFactors;
     _secondFactorWindow = secondFactorWindow;
@@ -194,6 +283,10 @@ class DVAuthEndpoints {
     _privacy = null;
     _emailVerificationMail = null;
     _generatedEmailVerificationMail = null;
+    _addressConfirmationMail = null;
+    _generatedAddressConfirmationMail = null;
+    _verification = DVEmailVerificationPolicy.optional;
+    _verificationPage = '/verify-email';
     _verificationTokens = DVAuthTokens(lifetime: const Duration(minutes: 30));
   }
 
@@ -462,6 +555,14 @@ class DVAuthEndpoints {
         final String? email = body.string('email');
         final String? password = body.string('password');
         if (email == null || password == null) return _missingCredentials();
+        // Before the account is made: one nobody could confirm is a lock-out.
+        final bool tracks = _verification != DVEmailVerificationPolicy.off &&
+            guard.provider is DVEmailVerificationProvider;
+        if (_verification == DVEmailVerificationPolicy.required) {
+          if (!tracks) return _verificationNotTracked();
+          final String? why = _confirmationUnavailable();
+          if (why != null) return _confirmationNotConfigured(why);
+        }
         final AuthUser? user;
         try {
           user = await guard.signUp(
@@ -475,6 +576,13 @@ class DVAuthEndpoints {
           return _credentialError(error);
         }
         if (user == null) return _credentialError(AuthException.invalidCredentials);
+        if (tracks && _confirmationUnavailable() == null) _sendConfirmation(user);
+        if (_verification == DVEmailVerificationPolicy.required) {
+          return _json(202, <String, Object?>{
+            'user': _userFields(user),
+            'verificationRequired': true,
+          });
+        }
         return _issue(request, user);
       });
 
@@ -495,6 +603,13 @@ class DVAuthEndpoints {
           return _credentialError(error);
         }
         if (user == null) return _credentialError(AuthException.invalidCredentials);
+        // After the password was right, so this says nothing to somebody who
+        // only guessed an address.
+        if (_verification == DVEmailVerificationPolicy.required &&
+            user.emailVerified == false) {
+          return _error(403, 'email_not_verified',
+              'Confirm your e-mail address first: open the link we sent you.');
+        }
         return _issue(request, user);
       });
 
@@ -1071,6 +1186,11 @@ class DVAuthEndpoints {
         await _verificationTokens.store.delete(_emailTargetKey(userId));
         try {
           await provider.changeEmail(userId, target);
+          // The code was typed from a mail at this address: that is the proof.
+          final Object accounts = provider;
+          if (accounts is DVEmailVerificationProvider) {
+            await accounts.markEmailVerified(userId);
+          }
         } on AuthException catch (error) {
           return switch (error.failure) {
             AuthFailure.accountExists => _error(409, 'account_exists',
@@ -1324,6 +1444,16 @@ class DVAuthEndpoints {
     };
   }
 
+  /// The account as sign-up and sign-in answer it: who, and whether the
+  /// address is confirmed, where that is tracked and asked for.
+  static Map<String, Object?> _userFields(AuthUser user) => <String, Object?>{
+        'id': user.id,
+        'email': user.email,
+        if (user.name != null) 'name': user.name,
+        if (_verification != DVEmailVerificationPolicy.off && user.emailVerified != null)
+          'emailVerified': user.emailVerified,
+      };
+
   static Future<Map<String, Object?>> _accountJson(
       DVSessionPrincipal principal) async {
     AuthUser? user;
@@ -1338,6 +1468,8 @@ class DVAuthEndpoints {
       'id': principal.userId,
       if (user != null) 'email': user.email,
       if (user?.name != null) 'name': user!.name,
+      if (_verification != DVEmailVerificationPolicy.off && user?.emailVerified != null)
+        'emailVerified': user!.emailVerified,
       if (pending != null) 'pendingEmail': pending,
     };
   }
@@ -1379,6 +1511,204 @@ class DVAuthEndpoints {
             'pass privacy to DVAuthEndpoints.install.',
       );
 
+  // --- confirming an address -------------------------------------------------
+
+  /// `POST /auth/verify-email`: `query`, the query string of the link in the
+  /// mail, which the confirm page posts. Spends the link and marks the
+  /// account verified; answers 200 `{verified: true}`.
+  ///
+  /// The page opens on GET and only this POST spends the link, so a mail
+  /// scanner that fetches every URL in a message cannot use it up. Every way
+  /// of being refused -- forged, edited, expired, spent, another route's
+  /// link, an account since deleted, an address since changed -- is one 400
+  /// `invalid_link`, and failures count against the source, so this is not a
+  /// way to guess. When the request carries a session of the account that was
+  /// confirmed, the session rotates: the account's standing changed.
+  static Future<Response> verifyEmail(Request request) => _guard(() async {
+        if (_verification == DVEmailVerificationPolicy.off) return _text(404, 'Not Found');
+        final DVCredentialGuard? guard = _credentials;
+        if (guard == null) return _notConfigured();
+        final Object? provider = guard.provider;
+        if (provider is! DVEmailVerificationProvider) return _verificationNotTracked();
+        if (!DVSignedRoutes.isInstalled) return _signingNotConfigured();
+        final _Body body = await _body(request);
+        final Response? refused = body.refused;
+        if (refused != null) return refused;
+        final String source = sourceOf(request);
+        final DVVelocityRefusal? locked = await guard.velocity.checkSource(source: source);
+        if (locked != null) return _velocity(locked);
+        final String query = (body.string('query') ?? '').trim().replaceFirst(RegExp(r'^\?'), '');
+        final DVSignedRouteResult result = query.isEmpty
+            ? await DVSignedRoutes.current.verify('/', consume: false)
+            : await DVSignedRoutes.current.verify('$_verificationPage?$query');
+        final String? userId = result.parameters['uid'];
+        final String? binding = result.parameters['a'];
+        final AuthUser? user = result.isValid && userId != null
+            ? await provider.userById(userId)
+            : null;
+        if (user == null || binding == null || !DVSecretHash.equals(_binding(user.email), binding)) {
+          await guard.velocity.recordSourceFailure(source: source);
+          return _error(400, 'invalid_link',
+              'This link is not valid, has expired or was already used.');
+        }
+        await provider.markEmailVerified(user.id);
+        final DVSessionAuthentication? stage = DVSessionAuthentication.installed;
+        final _Presented? presented = stage == null ? null : _presented(request, stage);
+        if (stage != null && presented != null) {
+          final DVSession? carried = (await DVSessionAuthentication.sessions.check(
+            presented.token,
+            tenant: const DVTenants().currentTenant,
+          ))
+              .session;
+          if (carried != null && carried.userId == user.id && !carried.mfaPending) {
+            final _Rotated? rotated = await _rotate(request, factorPresented: false);
+            if (rotated != null) {
+              return _deliver(request, rotated.stage, rotated.issued,
+                  <String, Object?>{'verified': true},
+                  bearer: rotated.bearer);
+            }
+          }
+        }
+        return _json(200, <String, Object?>{'verified': true});
+      });
+
+  /// `POST /auth/verify-email/resend`: `email`. Sends a new link to an
+  /// address that has an account which is not yet verified, and answers 202
+  /// `{sent: true}` whatever happened, so it says nothing about whether the
+  /// address has an account or whether it is already verified.
+  ///
+  /// The mail is sent after the answer, so how long a mail server takes
+  /// cannot tell either. Counted per address and per source: a request
+  /// counts whether or not it sends anything.
+  static Future<Response> resendVerification(Request request) => _guard(() async {
+        if (_verification == DVEmailVerificationPolicy.off) return _text(404, 'Not Found');
+        final DVCredentialGuard? guard = _credentials;
+        if (guard == null) return _notConfigured();
+        final Object? provider = guard.provider;
+        if (provider is! DVEmailVerificationProvider || provider is! DVAccountLookup) {
+          return _verificationNotTracked();
+        }
+        final String? unavailable = _confirmationUnavailable();
+        if (unavailable != null) return _confirmationNotConfigured(unavailable);
+        final _Body body = await _body(request);
+        final Response? refused = body.refused;
+        if (refused != null) return refused;
+        final String? email = body.string('email')?.trim().toLowerCase();
+        if (email == null || !_address.hasMatch(email)) {
+          return _error(400, 'invalid_email', 'That e-mail address is not valid.');
+        }
+        final String account = 'verify-resend:$email';
+        final String source = sourceOf(request);
+        final DVVelocityRefusal? locked = await guard.velocity.check(account: account, source: source);
+        if (locked != null) return _velocity(locked);
+        await guard.velocity.recordFailure(account: account, source: source);
+        final AuthUser? user = await (provider as DVAccountLookup).userByEmail(email);
+        if (user != null && user.emailVerified == false) _sendConfirmation(user);
+        return _json(202, <String, Object?>{'sent': true});
+      });
+
+  /// Throws a [DVRefusal] unless the signed-in person's address is confirmed:
+  /// 401 for nobody signed in, 403 for an account that has not confirmed.
+  /// For a backend function that wants a verified account:
+  ///
+  /// ```dart
+  /// await DV.Auth.requireVerifiedEmail();
+  /// ```
+  ///
+  /// A provider that does not track verification (`emailVerified` is null)
+  /// passes: an application whose provider cannot say must not be locked out.
+  static Future<void> requireVerifiedEmail() async {
+    final DVSessionPrincipal? principal = DVSessionPrincipal.current;
+    if (principal == null) {
+      throw const DVRefusal('Sign in first.', status: 401);
+    }
+    final Object? provider = _credentials?.provider;
+    if (provider is! DVAccountDirectory) return;
+    final AuthUser? user = await provider.userById(principal.userId);
+    if (user == null) throw const DVRefusal('Sign in first.', status: 401);
+    if (user.emailVerified == false) {
+      throw const DVRefusal(
+        'Confirm your e-mail address first: open the link we sent you.',
+        status: 403,
+      );
+    }
+  }
+
+  /// Why a confirmation mail cannot be sent right now, or null when it can:
+  /// what to configure, in a sentence.
+  static String? _confirmationUnavailable() {
+    if (!DVSignedRoutes.isInstalled) {
+      return 'no signing key is configured: set ${DVSigningKeys.environmentVariable}';
+    }
+    if (!const DVNotificationMail().isConfigured ||
+        const DVNotificationsService().mailSender == null) {
+      return 'mail is not configured: register a provider with '
+          'DV.Notifications.mail.useProvider(...) and a sender with '
+          'DV.Notifications.useMailSender(...)';
+    }
+    return null;
+  }
+
+  /// Sends [user] a confirmation link, after the caller has answered. A
+  /// failure is logged by type and goes nowhere else: the answer was already
+  /// given, and what a mail server said can quote the address.
+  static void _sendConfirmation(AuthUser user) {
+    late final Future<void> sending;
+    sending = Future<void>.sync(() async {
+      try {
+        final DVMailAddress? from = const DVNotificationsService().mailSender;
+        if (from == null || !DVSignedRoutes.isInstalled) return;
+        final String link = DVSignedRoutes.current.sign(
+          '$_verificationPage?${Uri(queryParameters: <String, String>{
+            'uid': user.id,
+            'a': _binding(user.email),
+          }).query}',
+          expires: confirmationLinkLifetime,
+          once: true,
+        );
+        final DVAddressConfirmationMail template = _addressConfirmationMail ??
+            _generatedAddressConfirmationMail ??
+            defaultAddressConfirmationMail;
+        await const DVNotificationMail().send(template(DVAddressConfirmation(
+          from: from,
+          to: user.email,
+          link: link,
+          validFor: confirmationLinkLifetime,
+        )));
+      } on Object catch (error) {
+        DVObservability.logger.warn(
+            'A confirmation mail could not be sent (${error.runtimeType}).');
+      }
+    }).whenComplete(() => _mailInFlight.remove(sending));
+    _mailInFlight.add(sending);
+  }
+
+  /// A short fingerprint of an address, so a link made for one address does
+  /// not confirm another, without the address being in the link.
+  static String _binding(String email) =>
+      DVSecretHash.of(email.trim().toLowerCase()).substring(0, 16);
+
+  static Response _verificationNotTracked() => _error(
+        503,
+        'email_verification_unavailable',
+        'E-mail verification needs a provider that is a '
+            'DVEmailVerificationProvider and a DVAccountLookup, passed to '
+            'DVAuthEndpoints.install, or dartvel.auth.emailVerification: off.',
+      );
+
+  static Response _signingNotConfigured() => _error(
+        503,
+        'signing_not_configured',
+        'No signing key is configured, so no link can be checked. Set '
+            '${DVSigningKeys.environmentVariable}.',
+      );
+
+  static Response _confirmationNotConfigured(String why) => _error(
+        503,
+        'mail_not_configured',
+        'A confirmation link could not be sent: $why. Nothing was created.',
+      );
+
   // --- issuing ---------------------------------------------------------------
 
   static Future<Response> _issue(Request request, AuthUser user) async {
@@ -1412,11 +1742,7 @@ class DVAuthEndpoints {
           : const <String, Object?>{},
     );
     return _deliver(request, stage, issued, <String, Object?>{
-      'user': <String, Object?>{
-        'id': user.id,
-        'email': user.email,
-        if (user.name != null) 'name': user.name,
-      },
+      'user': _userFields(user),
       'mfaRequired': mfaRequired,
       if (deletionCancelled) 'deletionCancelled': true,
     });

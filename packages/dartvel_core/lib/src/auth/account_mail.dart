@@ -33,3 +33,37 @@ class DVEmailVerification {
 /// Builds the verification mail.
 typedef DVEmailVerificationMail = DVMailMessage Function(
     DVEmailVerification verification);
+
+/// What the mail that confirms an address at sign-up is built from.
+///
+/// Where [DVEmailVerification] carries a code to type, this carries a link to
+/// follow: a signed, single-use route (see `DVSignedRoutes`) that opens the
+/// confirm page.
+class DVAddressConfirmation {
+  const DVAddressConfirmation({
+    required this.from,
+    required this.to,
+    required this.link,
+    required this.validFor,
+  });
+
+  /// The configured sender, `DV.Notifications.useMailSender`.
+  final DVMailAddress from;
+
+  /// The address being confirmed.
+  final String to;
+
+  /// The signed link. Goes in the body of the mail and nowhere else: not the
+  /// subject, which mail clients show in notifications and lists.
+  final String link;
+
+  /// How long the link works.
+  final Duration validFor;
+
+  @override
+  String toString() => 'DVAddressConfirmation(to: $to)';
+}
+
+/// Builds the mail that confirms an address at sign-up.
+typedef DVAddressConfirmationMail = DVMailMessage Function(
+    DVAddressConfirmation confirmation);
