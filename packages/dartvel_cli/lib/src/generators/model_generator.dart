@@ -1468,6 +1468,7 @@ class ModelGenerator {
           sb.writeln('    return record == null ? null : _dvLoaded(record);');
           sb.writeln('  }');
           sb.writeln();
+          _writeQueryMembers(sb, className, fields, softDelete);
           sb.writeln('  /// Stores [model] and publishes the change.');
           sb.writeln('  ///');
           sb.writeln('  /// A model loaded from the database, or copied from one, is');
@@ -1564,7 +1565,7 @@ class ModelGenerator {
           sb.writeln('  }');
           }
           if (softDelete) {
-            for (final String member in <String>['restore', 'withDeleted']) {
+            for (final String member in <String>['restore']) {
               if (fields.any((Map<String, String> f) => f['name'] == member)) {
                 throw StateError(
                   'Dartvel: $sourceClassName declares softDelete: true and a '
@@ -1595,11 +1596,6 @@ class ModelGenerator {
             sb.writeln('    return model;');
             sb.writeln('  }');
             sb.writeln();
-            sb.writeln('  /// Reads that include soft-deleted records, which [find]');
-            sb.writeln('  /// and [all] leave out.');
-            sb.writeln(
-              '  static ${className}WithDeleted get withDeleted => const ${className}WithDeleted._();',
-            );
           }
           sb.writeln();
           sb.writeln('  /// Generated CRUD admin for [$className].');
@@ -2852,25 +2848,8 @@ class ModelGenerator {
         }
         sb.writeln('}');
 
-        if (keyField != null && softDelete) {
-          sb.writeln();
-          sb.writeln('/// Reads of [$className] that include soft-deleted records.');
-          sb.writeln('class ${className}WithDeleted {');
-          sb.writeln('  const ${className}WithDeleted._();');
-          sb.writeln();
-          sb.writeln('  /// Every stored [$className], deleted or not.');
-          sb.writeln('  Future<core.List<$className>> all() async {');
-          sb.writeln('    final records = await $className._dvRecords().all(withDeleted: true);');
-          sb.writeln('    return records.map($className._dvLoaded).toList(growable: false);');
-          sb.writeln('  }');
-          sb.writeln();
-          sb.writeln('  /// The stored [$className] whose $keyField matches, deleted');
-          sb.writeln('  /// or not, or null.');
-          sb.writeln('  Future<$className?> find(String $keyField) async {');
-          sb.writeln('    final record = await $className._dvRecords().read($keyField, withDeleted: true);');
-          sb.writeln('    return record == null ? null : $className._dvLoaded(record);');
-          sb.writeln('  }');
-          sb.writeln('}');
+        if (keyField != null && offlineStrategy == null) {
+          _writeQueryFields(sb, className, fields, studioEnums, encryptedFieldNames);
         }
         sb.writeln();
         sb.writeln('/// How [$className] reads a file. Reached through the model.');
@@ -3625,6 +3604,109 @@ class ModelGenerator {
 
   /// [source] written as JSON when [type] is an enum, a model, or a list or
   /// map holding one; null for any other type, which goes out as it is.
+  /// The names a model's generated query members take, so a field called
+  /// one of them is refused rather than shadowed (DV-QUERY-017).
+  static const List<String> _queryMemberNames = <String>[
+    'where',
+    'orderBy',
+    'query',
+    'withDeleted',
+  ];
+
+  /// `Model.query`, `Model.where`, `Model.orderBy` and, for a soft-delete
+  /// model, `Model.withDeleted`: the typed query entry points.
+  static void _writeQueryMembers(
+    StringBuffer sb,
+    String className,
+    List<Map<String, String>> fields,
+    bool softDelete,
+  ) {
+    for (final String member in _queryMemberNames) {
+      if (member == 'withDeleted' && !softDelete) continue;
+      if (fields.any((Map<String, String> f) => f['name'] == member)) {
+        throw StateError(
+          'Dartvel DV-QUERY-017: $className has a field named $member, which '
+          'the generated $className.$member query member would clash with. '
+          'Rename the field.',
+        );
+      }
+    }
+    sb.writeln('  /// Every [$className] the caller may see, as a query:');
+    sb.writeln('  /// `$className.query.count()`. Nothing runs until a terminal');
+    sb.writeln('  /// method such as `all`, `first` or `count` is called.');
+    sb.writeln('  static DVQuery<$className> get query =>');
+    sb.writeln('      DVQuery<$className>(DVQuerySource<$className>(');
+    sb.writeln('        table: _dvRecords,');
+    sb.writeln('        load: _dvLoaded,');
+    sb.writeln('      ));');
+    sb.writeln();
+    sb.writeln('  /// The [$className] rows [predicate] picks, as a query. The');
+    sb.writeln('  /// filter runs in the database:');
+    sb.writeln('  /// `$className.where((row) => row.field > 10).count()`.');
+    sb.writeln('  static DVQuery<$className> where(');
+    sb.writeln('    DVWhere<$className> Function(DVRow<$className> row) predicate,');
+    sb.writeln('  ) => query.where(predicate);');
+    sb.writeln();
+    sb.writeln('  /// Every [$className], ordered by the keys [order] lists.');
+    sb.writeln('  static DVQuery<$className> orderBy(');
+    sb.writeln('    core.List<DVOrder<$className>> Function(DVRow<$className> row) order,');
+    sb.writeln('  ) => query.orderBy(order);');
+    sb.writeln();
+    if (softDelete) {
+      sb.writeln('  /// Queries that include soft-deleted records, which [find]');
+      sb.writeln('  /// and [all] leave out.');
+      sb.writeln('  static DVQuery<$className> get withDeleted => query.withDeleted;');
+      sb.writeln();
+    }
+  }
+
+  /// The extension that gives a query's row one typed member per field.
+  static void _writeQueryFields(
+    StringBuffer sb,
+    String className,
+    List<Map<String, String>> fields,
+    Map<String, List<String>> enums,
+    Set<String> encrypted,
+  ) {
+    final StringBuffer members = StringBuffer();
+    for (final Map<String, String> field in fields) {
+      final String name = field['name']!;
+      // Ciphertext is randomised, so it matches nothing: no predicate.
+      if (encrypted.contains(name)) continue;
+      final String type = field['type']!.trim();
+      final bool nullable = type.endsWith('?');
+      final String base = nullable ? type.substring(0, type.length - 1) : type;
+      final String? declaration = switch (base) {
+        'String' => nullable
+            ? 'DVNullableTextField<$className>'
+            : 'DVTextField<$className>',
+        'int' || 'double' || 'num' => nullable
+            ? 'DVNullableNumberField<$className, $base>'
+            : 'DVNumberField<$className, $base>',
+        'bool' => nullable
+            ? 'DVNullableBoolField<$className>'
+            : 'DVBoolField<$className>',
+        'DateTime' => nullable
+            ? 'DVNullableDateField<$className>'
+            : 'DVDateField<$className>',
+        _ when enums.containsKey(base) => nullable
+            ? 'DVNullableEnumField<$className, $base>'
+            : 'DVEnumField<$className, $base>',
+        _ => null,
+      };
+      if (declaration == null) continue;
+      final String extra = enums.containsKey(base) ? ", $base.values" : '';
+      members.writeln('  $declaration get $name =>');
+      members.writeln("      const $declaration('$name'$extra);");
+    }
+    sb.writeln();
+    sb.writeln('/// The typed fields of [$className] a query reads. Generated;');
+    sb.writeln('/// application code reaches them through the query lambda.');
+    sb.writeln('extension \$${className}Fields on DVRow<$className> {');
+    sb.write(members);
+    sb.writeln('}');
+  }
+
   static String? _structuredWrite(String source, String type, Map<String, List<String>> enums, Set<String> models) {
     if (enums.containsKey(type)) return '$source.name';
     if (models.contains(type)) return '$source.toJson()';

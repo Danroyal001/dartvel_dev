@@ -2310,6 +2310,28 @@ A data model automatically generates:
 
 Generated `==`, `hashCode` and `.merge` are designed and not built.
 
+### Queries
+
+A model is the query surface: `Order.where(...)`, `Order.orderBy(...)`,
+`Order.query` and, for a soft-delete model, `Order.withDeleted` return an
+immutable `DVQuery<Order>`. The lambda is typed (a misspelt field or a
+comparison the field's type lacks is a compile error) and runs once, when the
+query is built; a captured Dart value is a bound parameter. Nothing runs until
+a terminal method: `all`, `first`, `firstOrNull`, `find`, `count`, `exists`,
+`sum`, `avg`, `min`, `max`, or a page (`paginate`, `simplePaginate`,
+`cursorPaginate`). The filter, order, paging and aggregate are the database's;
+no row is loaded to be filtered in Dart.
+
+```dart
+await Order.where((order) => order.status.equals(.open)).count();
+await Order.where((order) => order.isOverdue).sum((order) => order.cost);
+```
+
+Conditions combine with `&`, `|` and `~`; text fields have `contains`,
+`startsWith` and `endsWith`; a field the model declares nullable has `isNull`
+and `isNotNull`. Nulls sort as the smallest value on every engine. A model
+field named `where`, `orderBy` or `query` is refused (`DV-QUERY-017`).
+
 A model declares the rules its values meet, which fields no two records share,
 the indexes it asks for and who may use its data beside its fields:
 
@@ -4432,9 +4454,11 @@ with is not a test double; it is a fake that agrees with nothing.
 It interprets the statements the generated code emits: `CREATE TABLE` and
 `DROP TABLE`, parameterised `INSERT`, `UPDATE ... WHERE` and `DELETE ...
 WHERE`, and `SELECT` with `DISTINCT`, a column subset, aliases, `COUNT(*)`,
-`ORDER BY`, `LIMIT` and `OFFSET`; a `WHERE` joins conditions with `AND` over
-the six comparisons, `IS NULL` and `IS NOT NULL`, and a comparison against
-null never matches, as in SQL.
+`ORDER BY` (with `NULLS FIRST` or `LAST`), `LIMIT` and `OFFSET`, and one
+`COUNT`, `SUM`, `AVG`, `MIN` or `MAX`; a `WHERE` joins conditions with `AND`
+and `OR` over the six comparisons (against a value or another column),
+`IS NULL` and `IS NOT NULL`, `IN (...)`, `LIKE ... ESCAPE` and `NOT`, and a
+comparison against null never matches, as in SQL.
 
 Anything past that subset — a join, a subquery, `OR`, FTS5 `MATCH`, `ALTER
 TABLE`, `CREATE INDEX` — needs a real adapter, and **fails loudly naming the

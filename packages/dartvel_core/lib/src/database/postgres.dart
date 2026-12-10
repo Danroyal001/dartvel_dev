@@ -12,6 +12,7 @@ import '../observability/database_telemetry.dart';
 import '../schema/schema_change.dart';
 import 'adapter.dart';
 import 'transactions.dart';
+import 'sql_compiler.dart';
 import 'postgres_socket_unsupported.dart'
     if (dart.library.io) 'postgres_socket_io.dart';
 import 'postgres_tls.dart';
@@ -53,7 +54,10 @@ class DVPostgresException implements Exception {
 /// SQLite adapter runs unchanged. Parameters travel through the extended
 /// query protocol — never interpolated into SQL.
 class DVPostgresDatabaseAdapter
-    implements DVDatabaseAdapter, DVSchemaClassifier, DVTransactional {
+    implements DVDatabaseAdapter, DVSchemaClassifier, DVTransactional, DVSqlDialectAware {
+  @override
+  DVSqlDialect get sqlDialect => DVSqlDialect.postgres;
+
   final String host;
   final int port;
   final String database;
