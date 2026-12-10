@@ -388,6 +388,29 @@ void main() {
     expect((await Order.find('rev'))!.note, 'one');
   });
 
+  test('relations: a key that names a model is a relation, loaded, included and enforced', () async {
+    await const User(id: 'rel1', email: 'rel@example.com', nationalId: 'X-9').save();
+    await const Order(id: 'rel-a', userId: 'rel1', note: 'a').save();
+    await const Order(id: 'rel-b', userId: 'rel1', note: 'b').save();
+    final User owner = (await User.find('rel1'))!;
+
+    final List<Order> theirs = await Order.where((row) => row.user.equals(owner)).include((row) => [row.user]).all();
+    expect(theirs.map((Order o) => o.id), unorderedEquals(<String>['rel-a', 'rel-b']));
+    expect(theirs.every((Order o) => o.user.value?.email == 'rel@example.com'), isTrue);
+
+    final Order lazy = (await Order.find('rel-a'))!;
+    expect(() => lazy.user.value, throwsA(isA<DVRelationNotLoadedError>()));
+    expect((await lazy.user.load())?.id, 'rel1');
+
+    expect(await owner.orders.query.count(), 2);
+    final List<User> withOrders = await User.where((row) => row.id.equals('rel1')).include((row) => [row.orders]).all();
+    expect(withOrders.single.orders.items.length, 2);
+
+    // The database refuses an order that points at nobody.
+    await expectLater(const Order(id: 'rel-bad', userId: 'nobody', note: 'x').save(), throwsA(anything));
+    expect(await Order.find('rel-bad'), isNull);
+  });
+
   test('history records the generated writes', () async {
     final Order order = (await Order.find('o1'))!;
     final List<DVHistoryEntry> log = await order.history();
@@ -593,6 +616,8 @@ dependency_overrides:
           'success',
       'revert puts an order back as a new change, checked like any write':
           'success',
+      'relations: a key that names a model is a relation, loaded, included and '
+          'enforced': 'success',
       'history records the generated writes': 'success',
       'an order moved to someone else between the walk and its write is not '
           'erased': 'success',

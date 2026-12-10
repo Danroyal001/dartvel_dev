@@ -291,10 +291,20 @@ Future<DVGeneratedSchemaReport> dvApplyGeneratedSchema(
           in (table['columns'] as List<Object?>? ?? const <Object?>[]))
         '$column',
     ];
-    final List<Map<Object?, Object?>> keys = <Map<Object?, Object?>>[
-      for (final Object? k in (table['foreignKeys'] as List<Object?>? ?? const <Object?>[]))
-        if (k is Map) k,
-    ];
+    // A foreign key needs a unique parent key. A parent made by an earlier
+    // release has none, so one is made if its values allow it, and a key
+    // that cannot be enforced is reported rather than left to fail the first
+    // write that touches it.
+    final List<Map<Object?, Object?>> keys = await _enforceableKeys(
+      database,
+      engine,
+      <Map<Object?, Object?>>[
+        for (final Object? k in (table['foreignKeys'] as List<Object?>? ?? const <Object?>[]))
+          if (k is Map) k,
+      ],
+      failedForeignKeys,
+      name,
+    );
 
     final Map<String, String> before = await dvTableColumnTypes(database, engine, name);
     if (before.isEmpty) {
@@ -386,6 +396,88 @@ Future<DVGeneratedSchemaReport> dvApplyGeneratedSchema(
     typeMismatches: typeMismatches,
     upgraded: upgraded,
   );
+}
+
+/// Whether [table].[column] is a primary key or has a unique index on its own.
+Future<bool> _isUniqueColumn(
+  DVDatabaseAdapter database,
+  DVDatabaseEngine engine,
+  String table,
+  String column,
+) async {
+  switch (engine) {
+    case DVDatabaseEngine.sqlite:
+      final List<Map<String, Object?>> info = await database.query('PRAGMA table_info($table)');
+      final List<Map<String, Object?>> pk = <Map<String, Object?>>[
+        for (final Map<String, Object?> r in info)
+          if (r['pk'] is num && (r['pk']! as num) > 0) r,
+      ];
+      if (pk.length == 1 && '${pk.single['name']}'.toLowerCase() == column.toLowerCase()) {
+        return true;
+      }
+      for (final Map<String, Object?> index in await database.query('PRAGMA index_list($table)')) {
+        if (index['unique'] != 1 && index['unique'] != true) continue;
+        final List<Map<String, Object?>> columns =
+            await database.query('PRAGMA index_info(${index['name']})');
+        if (columns.length == 1 && '${columns.single['name']}'.toLowerCase() == column.toLowerCase()) {
+          return true;
+        }
+      }
+      return false;
+    case DVDatabaseEngine.postgres:
+      return (await database.query(
+        'SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid '
+        'JOIN pg_namespace n ON n.oid = c.relnamespace '
+        'WHERE c.relname = ? AND n.nspname = current_schema() '
+        'AND i.indisunique AND i.indnatts = 1 AND '
+        '(SELECT attname FROM pg_attribute WHERE attrelid = c.oid AND attnum = i.indkey[0]) = ?',
+        <Object?>[table, column],
+      )).isNotEmpty;
+    case DVDatabaseEngine.mysql:
+      return (await database.query(
+        'SELECT 1 FROM information_schema.statistics s '
+        'WHERE s.table_schema = DATABASE() AND s.table_name = ? AND s.column_name = ? '
+        'AND s.non_unique = 0 AND (SELECT COUNT(*) FROM information_schema.statistics t '
+        'WHERE t.table_schema = s.table_schema AND t.table_name = s.table_name '
+        'AND t.index_name = s.index_name) = 1',
+        <Object?>[table, column],
+      )).isNotEmpty;
+  }
+}
+
+/// The foreign keys of [table] that the database can enforce, making the
+/// parent's key unique when it is not and the values allow it.
+Future<List<Map<Object?, Object?>>> _enforceableKeys(
+  DVDatabaseAdapter database,
+  DVDatabaseEngine engine,
+  List<Map<Object?, Object?>> keys,
+  List<String> failed,
+  String table,
+) async {
+  final List<Map<Object?, Object?>> usable = <Map<Object?, Object?>>[];
+  for (final Map<Object?, Object?> key in keys) {
+    final String parent = '${key['references']}';
+    final String parentKey = '${key['referencesColumn']}';
+    if ((await dvTableColumnTypes(database, engine, parent)).isEmpty) {
+      // Not made yet: it comes later in this run, or is not part of it.
+      usable.add(key);
+      continue;
+    }
+    if (await _isUniqueColumn(database, engine, parent, parentKey)) {
+      usable.add(key);
+      continue;
+    }
+    try {
+      await database.execute(
+        'CREATE UNIQUE INDEX ${dvIndexName(parent, <String>[parentKey], unique: true)} '
+        'ON $parent ($parentKey)',
+      );
+      usable.add(key);
+    } on Object catch (error) {
+      failed.add('$table.${key['column']}: $parent.$parentKey is not unique, so a foreign key cannot point at it ($error)');
+    }
+  }
+  return usable;
 }
 
 List<Map<String, Object?>> _byDependency(List<Map<String, Object?>> tables) {

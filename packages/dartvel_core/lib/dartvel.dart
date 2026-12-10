@@ -152,6 +152,7 @@ export 'src/database/postgres.dart';
 export 'src/database/records.dart';
 export 'src/database/transactions.dart' show DVTransactional;
 export 'src/data/model_query.dart' hide DVQuerySource;
+export 'src/data/model_relations.dart';
 export 'src/database/sql_compiler.dart' show DVSqlDialect, DVSqlDialectAware;
 export 'src/diagnostics/startup_profile.dart';
 // The documentation document `dartvel docs` writes and DVDocsApp draws.
