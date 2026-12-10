@@ -3,8 +3,9 @@
 Every command on this page was run against a fresh project before it was
 written. Where something is unfinished, it says so rather than being left out.
 
-Dartvel is **alpha**. Read [the alpha section of the README](../README.md) for
-what that means before building anything you have to keep.
+Dartvel is released software. Some parts are partial or only designed; read
+[the status section of the README](../README.md#status-read-this-first) to tell which before
+you depend on one.
 
 ---
 
