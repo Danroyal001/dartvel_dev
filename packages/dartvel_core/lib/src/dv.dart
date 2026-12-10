@@ -9,6 +9,7 @@ library dartvel_core.dv;
 
 import 'billing/dv_billing.dart';
 import 'cache/dv_cache.dart';
+import 'events/events.dart' show DVEvents;
 import 'observability/observability.dart';
 import 'validation/validator.dart';
 
