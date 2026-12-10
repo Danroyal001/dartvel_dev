@@ -16,7 +16,7 @@ application runs on the device, in the browser and on the desktop.
 - Dartvel Studio's page builder and admin sections, which a web-server build
   serves.
 
-Dartvel is alpha. Each part of it is labelled in
+Each part of Dartvel is labelled in
 [`docs/spec-status.json`](https://github.com/Danroyal001/dartvel_dev/blob/main/docs/spec-status.json)
 as `Shipped`, `Partial` or `Designed`, and a check in the repository fails when a
 section claims evidence that does not exist. This page shows `Shipped`
