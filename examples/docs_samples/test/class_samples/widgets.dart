@@ -63,3 +63,15 @@ class const ConnectionBanner({super.key}) extends DVClassWidget {
   }
 }
 // docs:end
+
+// docs:start models-device-use-class
+// The reader's choice, kept for their next visit.
+void preferSerif(bool serif) => ReadingSettings.kept.copyWith(serif: serif).keep();
+
+// A widget that reads it rebuilds when it changes.
+class const ReadingScale({super.key}) extends DVClassWidget {
+  @override
+  Widget build(BuildContext context) =>
+      DVText('Text at ${context.global<ReadingSettings>().scale}x');
+}
+// docs:end

@@ -138,3 +138,21 @@ class const CodePage({super.key}) extends DVClassWidget {
       );
 }
 // docs:end
+
+// docs:start seo-card-page-class
+// What this page sets wins over dartvel.seo.card; what it leaves unset is the
+// app's, then the default.
+@DVPage(
+  title: 'Launch week',
+  description: 'Five new features in five days. Today: offline sync.',
+  card: DVSeoCard(
+    eyebrow: 'Launch week',
+    headline: 'Offline sync, in one line',
+    layout: DVSeoCardLayout.fullBleed,
+  ),
+)
+class const LaunchPage({super.key}) extends DVClassWidget {
+  @override
+  Widget build(BuildContext context) => const DVText('Launch week');
+}
+// docs:end

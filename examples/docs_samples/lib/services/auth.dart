@@ -40,6 +40,24 @@ Future<void> account() async {
   DV.log('$me $enrollment $codes $signedOut');
 }
 
+Future<void> signedLink(String id) async {
+  // docs:start auth-signed-route
+  /// In a backend function: a link for an e-mail, good for a day and once.
+  final String link = DV.FileStorage.signedRoute(
+    DVRoutes.accountsecurity.withQuery(<String, String>{'token': id}),
+    expires: const Duration(hours: 24),
+    once: true,
+  );
+
+  /// On the page the link opens: look without spending, then spend.
+  final DVSignedRouteResult shown =
+      await DV.FileStorage.verifySignedRoute(link, consume: false);
+  final DVSignedRouteResult spent = await DV.FileStorage.verifySignedRoute(link);
+  if (!spent.isValid) return; // the same answer whether forged, expired or used
+  // docs:end
+  DV.log('${shown.isValid}');
+}
+
 // docs:start auth-credentialed-origin
 void allowApiOrigin() {
   // Send the session cookie to your API when it is on another origin.
