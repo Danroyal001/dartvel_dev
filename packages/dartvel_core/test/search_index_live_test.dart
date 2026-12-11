@@ -52,7 +52,7 @@ Future<Map<String, Object?>> _call(
   final io.HttpClient client = io.HttpClient();
   try {
     final io.HttpClientRequest request =
-        await client.openUrl(method, base.replace(path: path));
+        await client.openUrl(method, base.resolve(path));
     request.headers.set('content-type', 'application/json');
     if (body != null) request.add(utf8.encode(jsonEncode(body)));
     final io.HttpClientResponse response = await request.close();
