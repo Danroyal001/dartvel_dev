@@ -31,7 +31,7 @@ double db(double amplitude) => 20 * math.log(amplitude) / math.ln10;
 
 const String tone =
     'audiotestsrc name=tone is-live=true wave=sine freq=440 volume=0.5 ! '
-    'audio/x-raw,rate=48000,channels=2 ! '
+    'audio/x-raw,rate=48000,channels=2 ! volume name=fader ! '
     'level name=meter interval=50000000 ! fakesink sync=true';
 
 void main() {
@@ -114,7 +114,7 @@ void main() {
       await until(() => levels.length > after + 6 ? true : null);
       expect(levels.last.peakDb[0], closeTo(db(0.25), 0.3));
 
-      pipeline.setProperty('tone', 'mute', true);
+      pipeline.setProperty('fader', 'mute', true); // a boolean property
       final int muted = levels.length;
       await until(() => levels.length > muted + 6 ? true : null);
       expect(levels.last.isSilent || levels.last.peakDb[0] < -80, isTrue);
