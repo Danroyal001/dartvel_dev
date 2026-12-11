@@ -52,8 +52,8 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           'A development build serves Studio with no setup. '
           '`dartvel dev` prints a link that carries a grant for that '
           'run. Opening the link sets a cookie, and Studio serves only '
-          'a browser that holds it. `dartvel dev --release` works the '
-          'same way.',
+          'a browser that holds it. Serving a production build through '
+          '`dartvel dev` works the same way.',
         ),
         DocsText(
           'A release build includes Studio only when your pubspec '

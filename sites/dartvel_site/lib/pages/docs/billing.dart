@@ -97,7 +97,7 @@ Widget _docsBillingPage(BuildContext context) => const DocsArticle(
           'DV.Billing.refundOrder(transactionId:, amount:) sends a charge\'s '
               'money back, in full or in part, on Paystack and Flutterwave '
               '(DVBillingRefund with pending, completed or failed); a '
-              'provider without a refund API says so rather than pretending.',
+              'provider without a refund API says so and does not pretend.',
           'Orders are in naira or US dollars alike: amounts stay in minor '
               'units in Dartvel and each provider is sent its own unit.',
         ]),

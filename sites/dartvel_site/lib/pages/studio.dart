@@ -298,7 +298,7 @@ Widget _studioPage(BuildContext context) => const SiteScroll(<Widget>[
             section: 'Content Workflow',
           ),
           SiteCard(
-            'Keyboard shortcuts',
+            'Shortcuts',
             'Keys that open a page of your app from anywhere in it, set '
                 'without code; press ? in the app to see them.',
             section: 'Dartvel Studio',

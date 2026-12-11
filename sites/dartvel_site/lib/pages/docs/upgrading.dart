@@ -10,8 +10,8 @@ import '../../dartvel_client/dartvel_client.dart';
 @DVPage(
   title: 'Upgrading Dartvel and its version numbers',
   description:
-      'Move a project to a new Dartvel release with dartvel update '
-      'and dartvel upgrade --project, and read what the version number '
+      'Move a project to a new Dartvel release with the update and upgrade '
+      'commands, and read what the version number '
       'means: Flutter\'s major and minor, then our own release count.',
   showAppBar: false,
 )
@@ -77,7 +77,7 @@ Widget _docsUpgradingPage(BuildContext context) => const DocsArticle(
           rows: <List<String>>[
             <String>[
               'pub',
-              'dart pub global activate dartvel_cli',
+              '`dart pub global activate dartvel_cli`',
               'Dart and Flutter on your machine, at the release\'s floor. '
                   'Works on every operating system',
             ],
@@ -90,19 +90,19 @@ Widget _docsUpgradingPage(BuildContext context) => const DocsArticle(
             ],
             <String>[
               'npm',
-              'npm install -g dartvel_dev@latest',
+              '`npm install -g dartvel_dev@latest`',
               'Node, and the same Linux binary as Homebrew',
             ],
             <String>[
               'Release binary',
-              'dartvel update',
+              '`dartvel update`',
               'Nothing else. Download it from the GitHub releases, which '
                   'list SHA-256 sums. `dartvel ensure-path` adds it to '
                   'your PATH',
             ],
             <String>[
               'In a project',
-              'dart run dartvel_cli:dartvel',
+              '`dart run dartvel_cli:dartvel`',
               'dartvel_cli in dev_dependencies. It runs the version the '
                   'project pins, and the first run compiles it',
             ],

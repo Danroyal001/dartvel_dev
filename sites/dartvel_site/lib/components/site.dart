@@ -96,8 +96,8 @@ const String kDartvelVersion = '3.50.5';
 /// How many spec sections the current release ships in full, in part, and
 /// only as a design, held to docs/spec-status.json by
 /// test/docs_version_test.dart.
-const int kSpecShipped = 24;
-const int kSpecPartial = 83;
+const int kSpecShipped = 5;
+const int kSpecPartial = 103;
 const int kSpecDesigned = 2;
 
 /// How many Dartvel packages are on pub.dev: every pubspec under packages/ and

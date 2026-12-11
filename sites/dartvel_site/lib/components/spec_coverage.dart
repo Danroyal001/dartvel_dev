@@ -58,7 +58,7 @@ const List<SpecCoverage> kSpecCoverage = <SpecCoverage>[
   SpecCoverage('UI', 'App', DVRoutes.docsui, 'Wrap one child with DVBox',
       anchor: 'box'),
   SpecCoverage('Styling', 'App', DVRoutes.docsui,
-      'Style anything with DVModifier', anchor: 'modifiers'),
+      'Style anything with a chain of modifiers', anchor: 'modifiers'),
   SpecCoverage('Theme', 'App', DVRoutes.docsui, 'Theme: your colours, light and dark',
       anchor: 'theme'),
   SpecCoverage('Pages', 'App', DVRoutes.docsrouting, 'Add a page with a file',
@@ -84,6 +84,8 @@ const List<SpecCoverage> kSpecCoverage = <SpecCoverage>[
   // Data
   SpecCoverage('Models', 'Data', DVRoutes.docsmodels, 'Declare a data model',
       anchor: 'declare'),
+  SpecCoverage('Validation', 'Data', DVRoutes.docsmodels,
+      'Check input with validation rules', anchor: 'validation'),
   SpecCoverage('Forms', 'Data', DVRoutes.docsforms,
       'Generate a form from a model', anchor: 'automatic'),
   SpecCoverage('Generated Model Pages', 'Data', DVRoutes.docsmodels,
@@ -312,6 +314,9 @@ const Map<String, String> kSpecKnownGaps = <String, String>{
   // App
 
   // Backend
+
+  // Reference
+  'Side Effort: The Dart and Flutter Stack in Rust': 'Reference',
 
   // Operations
 };

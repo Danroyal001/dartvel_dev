@@ -214,7 +214,7 @@ Widget _docsMonitoringPage(BuildContext context) => const DocsArticle(
                   'shell shows is a page view, and every DVNavLink and every '
                   'control with .onTap() is a click, named by its tooltip or '
                   'its words, with the page it was on and where it goes.',
-              'Nothing is counted, stored or sent, not even a session entry, '
+              'Nothing is counted, stored or sent (no session entry either) '
                   'until the visitor accepts measurement in the consent '
                   'banner. Withdrawing consent drops what is queued and stops '
                   'at once. Do Not Track and Global Privacy Control count as '
@@ -243,7 +243,8 @@ Widget _docsMonitoringPage(BuildContext context) => const DocsArticle(
               'DVInteractionSettings.privacyNotice() writes the paragraphs '
                   'for your privacy page from the settings in force.',
             ]),
-            DocsStatus('Interaction analytics', missing: <String>[
+            DocsText('Not built yet:'),
+            Bullets(<String>[
               'A click on the server-rendered page before the app has taken '
                   'over is not counted.',
               'On phones and desktops batches are sent every few seconds; '

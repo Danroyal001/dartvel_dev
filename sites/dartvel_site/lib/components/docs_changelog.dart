@@ -17,6 +17,24 @@ class const DocsChangelogRelease(
 /// Every release from 3.47.0 on, newest first.
 const List<DocsChangelogRelease> kChangelog = <DocsChangelogRelease>[
   DocsChangelogRelease(
+    '3.50.5',
+    '2026-12-10',
+    <DocsChangelogItem>[
+      DocsChangelogItem('`DV.Platform.apps.forceStop(package)`: stop any app the way the person does in Settings.'),
+      DocsChangelogItem('Typed columns, indexes and foreign keys in the generated schema.'),
+      DocsChangelogItem('A request\'s session: values, flash data and old input.'),
+      DocsChangelogItem('Pagination of database reads.'),
+      DocsChangelogItem('`dartvel build linux --format <name>` (and `web-server`): your app as a Linux package for the main distribution families.'),
+      DocsChangelogItem('The Dartvel CLI is packaged by the same code and published in its own signed repositories.'),
+      DocsChangelogItem('Application events and listeners: `DV.Events`.'),
+      DocsChangelogItem('Model lifecycle observers: `Model.observe(...)`.'),
+      DocsChangelogItem('Middleware an application writes, with arguments and a response stage.'),
+      DocsChangelogItem('Real SQL transactions.'),
+      DocsChangelogItem('Validation: rules on a model field and on a backend function, one error bag, a typed 422.'),
+      DocsChangelogItem('Typed model queries (NEW_SPEC Models: "Queries").'),
+    ],
+  ),
+  DocsChangelogRelease(
     '3.50.4',
     '2026-12-10',
     <DocsChangelogItem>[

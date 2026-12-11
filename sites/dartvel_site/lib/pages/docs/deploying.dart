@@ -165,7 +165,7 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
               'keepPath: true on a redirecting domain (www.example.com, '
                   'redirect: https://example.com) keeps the path, and a path '
                   'the site redirects goes straight to where it ends in one '
-                  'redirect, not two.',
+                  'redirect instead of two.',
               'Each domain has its own robots.txt and sitemap.xml. The pages '
                   'of a wildcard domain (*.tools.example.com) are also listed '
                   'by the domain above it (tools.example.com), whose sitemap '
@@ -240,7 +240,7 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
                   'public page. A changed card gets a new address, and it is '
                   'served immutable.'],
             ]),
-            DocsText('With `dartvel.crashes` set to the dartvel sink, the '
+            DocsText('With `dartvel.crashes` set to the `dartvel` sink, the '
                 'backend also answers <api>/_dartvel/crashes for crash '
                 'reports. See Monitoring.'),
           ],

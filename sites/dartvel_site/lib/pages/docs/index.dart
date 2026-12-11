@@ -48,12 +48,39 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
           '# Fedora, RHEL and clones, Amazon Linux: dnf',
           'sudo curl -fsSL https://rpm.dartvel.dev/dartvel.repo -o /etc/yum.repos.d/dartvel.repo',
           'sudo dnf install dartvel',
+          '',
+          '# Arch Linux: pacman',
+          'curl -fsSL https://arch.dartvel.dev/dartvel.asc | sudo pacman-key --add -',
+          'sudo pacman-key --lsign-key 90E541549E54A48B5834D976C249694E4FABD2A8',
+          'curl -fsSL https://arch.dartvel.dev/dartvel.conf | sudo tee -a /etc/pacman.conf >/dev/null',
+          'sudo pacman -Sy dartvel',
+          '',
+          '# Alpine: apk',
+          'wget -O /etc/apk/keys/dartvel@apk.dartvel.dev-058bae61.rsa.pub https://apk.dartvel.dev/keys/dartvel@apk.dartvel.dev-058bae61.rsa.pub',
+          'echo https://apk.dartvel.dev/v3/main >> /etc/apk/repositories',
+          'apk update && apk add dartvel',
+          '',
+          '# Any Linux: a checked tarball (signature, then digest)',
+          'curl -fsSL https://dl.dartvel.dev/install.sh | sh',
         ]),
         Bullets(<String>[
           'The command is `dartvel`, whichever way you install it.',
-          'Arch (pacman), Alpine (apk), the AppImage and a checked tarball '
-              'installer are in the packaging docs on GitHub; the same code '
-              'packages your own app with dartvel build linux --format.',
+          'Every Linux repository is signed. apt, dnf, zypper and pacman '
+              'share one OpenPGP key; apk has a key of its own. zypper '
+              '(openSUSE) and the AppImage (`dl.dartvel.dev`) are in the '
+              'packaging docs on GitHub. The same code packages your own app '
+              'with `dartvel build linux --format`.',
+          'Not published yet: a Flatpak remote (`flatpak.dartvel.dev` has no '
+              'repository), a Snap Store listing (a classic snap builds and '
+              'installs from a file, the store listing waits on a Snap Store '
+              'login), a Nix flake repository and a container image. Their '
+              'packaging docs say what is built and what is not.',
+          'The Linux package repositories carry the release they were last '
+              'published with, which can be one release behind pub.dev. '
+              '`dartvel --version` says which you have.',
+          'On Alpine the CLI runs through the `gcompat` layer, because the '
+              'release binary is built against glibc. Only `--version`, '
+              '`--help`, `doctor` and `update --check` have been run there.',
           'You can also download the binary from the GitHub releases '
               'page. `dartvel ensure-path` adds it to your PATH if your shell '
               'cannot find it.',
@@ -330,7 +357,7 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
           'Dartvel $kDartvelVersion ships $kSpecShipped spec sections in full '
               'and $kSpecPartial in part; $kSpecDesigned are designed and not '
               'built yet.',
-          'Twenty-five sections are a frozen public contract with unfinished '
+          'Forty sections are a frozen public contract with unfinished '
               'code behind them. Contract stability and implementation '
               'status are tracked separately.',
           'Pages in these docs mark partial features and say what is '

@@ -129,6 +129,44 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'validation',
+          title: 'Check input with validation rules',
+          children: <Widget>[
+            DocsText(
+              'A rule is a `DVRule`. Put a list of them on a model field '
+              'with `@DVModel.validate(rules: [...])`, or a map of them on a '
+              'backend function with `@DVBackendFunction(rules: {...})`.',
+            ),
+            Bullets(<String>[
+              'The rules cover presence, type, size, text, sets of values, '
+                  'the database (`unique` and `exists`), nested and list '
+                  'fields, and your own rule as a class, a closure or a '
+                  'registered name.',
+              'A model\'s rules are checked by the generated `save()` before '
+                  'anything is written.',
+              'A backend function\'s rules are checked in the generated route '
+                  'before the function runs. A refusal answers 422 and names '
+                  'every refused field.',
+              'The generated client throws a `DVValidationException` that '
+                  'carries the messages by field, and `DVForm` shows each one '
+                  'under its input.',
+              'Messages, field names and a locale catalogue are yours to set '
+                  'with `messages:`, `label:` and `attributes:`. The catalogue '
+                  'follows Accept-Language.',
+            ]),
+            DocsStatus('Validation', missing: <String>[
+              'Studio\'s and the data API\'s own write checks cover only the '
+                  'older attributes, so a rule written with `rules:` is not '
+                  'checked on a Studio write.',
+              'Nothing checks while a person types, and a `DVForm.builder` '
+                  'form shows one summary and no message per field.',
+              'The form post that works without a script, the 422 in the '
+                  'OpenAPI document and a build-time check that a rule fits '
+                  'its field type are not built.',
+            ]),
+          ],
+        ),
+        DocsSection(
           id: 'crud',
           title: 'Save, find and delete records',
           children: <Widget>[
