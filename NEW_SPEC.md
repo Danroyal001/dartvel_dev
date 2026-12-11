@@ -16924,6 +16924,19 @@ changes, database writes, file creation/replacement, cache changes,
 tenant-scoped mutations, and generated model-sync mutations by recording the
 previous state or inverse operation.
 
+**Built for files and cache:** `DV.FileStorage.put` and `delete` inside a
+`DV.transaction` are reversed on failure: a file the transaction created is
+deleted again, one it replaced is written back as it was, and one it deleted is
+restored (the content type is not kept, since an adapter does not report it; a
+nested transaction joins, so the outermost decides). `DV.Cache.set` inside one
+drops its entry on rollback, whether or not it replaced one, because a store
+cannot report an entry's remaining ttl to restore it with and a value built from
+work that was taken back must not be served; the next read recomputes it.
+Deleting a cache entry is not undone, since it only has to be built again.
+Model-sync changes were already held until commit. Not built: reversal of a
+bucket's object versions or ACLs, and of a cache tag deleted or `DVCache.all`
+cleared.
+
 - **Database-local** — one transactional database uses its native
   begin/execute/commit, rollback on failure.
 - **Distributed** — spanning systems uses a compensation log: execute → record
