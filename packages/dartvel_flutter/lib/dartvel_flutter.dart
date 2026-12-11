@@ -966,6 +966,7 @@ export 'src/platform/incoming_file.dart';
 export 'src/platform/ios/ios_bindings.dart';
 export 'src/platform/launch_at_login.dart';
 export 'src/platform/linux/linux_bindings.dart';
+export 'src/platform/linux/gstreamer.dart';
 export 'src/platform/macos/macos_bindings.dart';
 // The application-facing half only. Reporting connectivity is the platform
 // binding's job and lives in src/platform/network_source.dart, which is not
