@@ -59,7 +59,7 @@ class _Note {
 
 /// The text of the class [name]'s generated model, up to the next one.
 String _model(String code, String name) {
-  final int start = code.indexOf('class $name {');
+  final int start = code.indexOf('class const $name(');
   expect(start, isNonNegative, reason: 'no generated class $name');
   final int next = code.indexOf('\nclass ', start + 10);
   return code.substring(start, next == -1 ? code.length : next);
