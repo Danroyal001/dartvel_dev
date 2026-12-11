@@ -8,6 +8,8 @@ import 'package:ffi/ffi.dart';
 
 import 'documents.dart';
 import 'pdfium_ffi.dart';
+import 'pptx/pptx_document.dart';
+import 'pptx/pptx_reader.dart';
 
 /// The PDFium backend: every target with `dart:ffi`.
 final class _Pdfium {
@@ -46,9 +48,15 @@ final class _Pdfium {
   /// Opens [path]: a PDF directly, a presentation or office document by
   /// converting it to PDF with LibreOffice. Throws [DVDocumentUnavailable]
   /// with the reason when it cannot.
-  static Future<DVDocument> open(String path) async {
+  static Future<DVDocument> open(String path, DVPresentationRenderer renderer) async {
+    if (Directory(path).existsSync()) return _openFolder(path);
     if (!File(path).existsSync()) throw DVDocumentUnavailable(path, 'There is no file there.');
     final String extension = path.contains('.') ? path.split('.').last.toLowerCase() : '';
+    if (dvNativePresentationExtensions.contains(extension)) return _openPowerPoint(path, renderer);
+    return _openPdf(path, extension);
+  }
+
+  static Future<DVDocument> _openPdf(String path, String extension) async {
     final String pdf = dvConvertedExtensions.contains(extension) ? await _convert(path) : path;
     return _serial(() {
       _init();
@@ -70,6 +78,48 @@ final class _Pdfium {
         6 => 'A page could not be read.',
         _ => 'PDFium could not open it (error $code).',
       };
+
+  static Future<DVDocument> _openFolder(String path) async {
+    final List<File> files = Directory(path)
+        .listSync()
+        .whereType<File>()
+        .where((File file) => dvSlidePictureExtensions.contains(file.path.split('.').last.toLowerCase()))
+        .toList()
+      ..sort((File a, File b) => dvNaturalCompare(a.uri.pathSegments.last, b.uri.pathSegments.last));
+    if (files.isEmpty) throw DVDocumentUnavailable(path, 'There are no pictures in it.');
+    return DVPictureDocument(path, <String>[for (final File file in files) file.uri.pathSegments.last],
+        <Uint8List>[for (final File file in files) file.readAsBytesSync()]);
+  }
+
+  /// A .pptx: read natively for its notes and text always, drawn by Dartvel
+  /// or by LibreOffice as [renderer] says.
+  static Future<DVDocument> _openPowerPoint(String path, DVPresentationRenderer renderer) async {
+    DVPptxDocument? native;
+    DVDocumentUnavailable? unreadable;
+    try {
+      native = DVPptxDocument(path, PptxReader.read(path, File(path).readAsBytesSync()));
+    } on DVDocumentUnavailable catch (error) {
+      unreadable = error;
+    }
+    final bool wantsLibreOffice = renderer == DVPresentationRenderer.libreOffice ||
+        (renderer == DVPresentationRenderer.auto && (native == null || !native.isComplete) && findLibreOffice() != null);
+    if (!wantsLibreOffice) {
+      if (native == null) throw unreadable!;
+      return native;
+    }
+    final DVDocument drawn;
+    try {
+      drawn = await _openPdf(path, 'pptx');
+    } on DVDocumentUnavailable {
+      // LibreOffice is wanted only for fidelity: a deck it cannot convert is
+      // still shown as far as Dartvel can draw it, unless it was asked for.
+      if (native != null && renderer == DVPresentationRenderer.auto) return native;
+      rethrow;
+    }
+    // Notes and text are only kept when both readers saw the same slides.
+    if (native == null || native.pageCount != drawn.pageCount) return drawn;
+    return DVNotedDocument(drawn, native);
+  }
 
   /// Converted copies, by source path and modification time, so a deck is
   /// converted once per change.
@@ -120,7 +170,7 @@ final class _Pdfium {
   }
 }
 
-final class _PdfiumDocument implements DVDocument {
+final class _PdfiumDocument extends DVDocument {
   _PdfiumDocument(this.path, this._handle, this.pageCount);
 
   @override
@@ -129,6 +179,10 @@ final class _PdfiumDocument implements DVDocument {
   @override
   final int pageCount;
   bool _closed = false;
+
+  @override
+  DVPresentationRenderer? get renderedBy =>
+      dvConvertedExtensions.contains(path.contains('.') ? path.split('.').last.toLowerCase() : '') ? DVPresentationRenderer.libreOffice : null;
 
   @override
   Future<ui.Size> pageSize(int index) => _Pdfium._serial(() {
@@ -184,7 +238,7 @@ final class _PdfiumDocument implements DVDocument {
 }
 
 /// What [DVDocuments.open] calls on this target.
-Future<DVDocument> dvOpenDocument(String path) => _Pdfium.open(path);
+Future<DVDocument> dvOpenDocument(String path, DVPresentationRenderer renderer) => _Pdfium.open(path, renderer);
 
 /// What [DVDocuments.dvFindLibreOffice] calls on this target.
 String? dvFindLibreOffice() => _Pdfium.findLibreOffice();
