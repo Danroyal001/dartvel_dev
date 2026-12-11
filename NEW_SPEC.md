@@ -5288,14 +5288,32 @@ imports. `DVPresence` keeps channel membership by identity, scoped by
 tenant and expiring when heartbeats stop. The generated backend also serves
 GraphQL subscriptions over Server-Sent Events.
 
-Carrying a change between processes and clients is the framework's own job and
-is not built. An application never writes that part and has no object to
-implement: a model opted into syncing is read and written like any other, and
-saving a record is what publishes the change. The carriers each hub uses
-internally are not in the surface an application imports. So a change made on
-one server instance, or on one device, does not reach another yet. A WebSocket
-carrier, a reconnect policy, backpressure, collaborative editing and fanout
-through Redis, NATS or Kafka are designed and not built.
+Carrying a change between server instances is built for Redis (and Valkey)
+and is the framework's own job. An application never writes that part and has
+no object to implement: a model opted into syncing is read and written like any
+other, and saving a record is what publishes the change.
+`dartvel.sync.driver: redis` with `url: ${REDIS_URL}` is the whole of the
+configuration. Every instance publishes the changes it makes to a channel and is
+subscribed to everyone else's, so a save on one instance reaches the watchers of
+all the others, in the tenant it was made in; presence travels the same way. An
+instance does not hear itself, so nothing is delivered twice, and a message
+that is not one of ours is ignored. A dropped connection is made again with
+backoff and subscribed again; what was sent while it was away is not replayed,
+because Redis pub/sub does not keep it, and a watcher that must be exact reads
+the model again. A save is never failed because the carrier was down: the loss
+is logged (`DV-SYNC-001`) and local watchers were already told. The build
+refuses a block it cannot honour (`DV-SYNC-002`, `003`) and a server that
+cannot reach its Redis does not start (`DV-SYNC-004`). The carriers are not in
+the surface an application imports. Fanout through NATS or Kafka, a WebSocket
+carrier to a device, backpressure and collaborative editing are designed and
+not built, so a change made on one device still does not reach another.
+
+| Code | Reason | Level |
+|---|---|---|
+| `DV-SYNC-001` | a model change could not be sent to the other instances; local watchers were told | `warning` |
+| `DV-SYNC-002` | a `dartvel.sync` block names a driver or key Dartvel does not have, or a Redis driver with no usable url | `error` |
+| `DV-SYNC-003` | `dartvel.sync.url` has a password written into pubspec.yaml rather than read from an environment variable | `error` |
+| `DV-SYNC-004` | the sync carrier could not connect at startup: its url variable is unset or unusable, or the server cannot be reached | `error` |
 
 ---
 

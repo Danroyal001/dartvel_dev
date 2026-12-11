@@ -599,9 +599,14 @@
       "evidence": [
         "packages/dartvel_core/test/model_sync_test.dart",
         "packages/dartvel_core/test/presence_test.dart",
+        "packages/dartvel_core/lib/src/sync/redis_fanout.dart",
+        "packages/dartvel_core/lib/src/sync/sync_config.dart",
+        "packages/dartvel_core/test/model_sync_redis_test.dart",
+        "packages/dartvel_core/test/model_sync_config_test.dart",
+        "packages/dartvel_cli/test/model_sync_redis_backend_test.dart",
         "packages/dartvel_cli/test/model_record_versions_test.dart"
       ],
-      "absent": "Partial since 2026-09-17: DVModelSync and DVPresence deliver inside one process. Carrying a change further is the framework's own job and is not built, so a change on one server instance or device reaches no other. An application writes no part of it: the carriers are hidden from the barrel it imports, and a model opted into syncing is read and written like any other. Built: generated models publish created, updated, deleted, restored and synced changes; Model.changes, Model.watch and sync(); presence keyed on identity, tenant-scoped, expiring when heartbeats stop; GraphQL subscriptions over Server-Sent Events. Absent: a WebSocket carrier, a reconnect policy, backpressure, collaborative editing, and fanout through Redis, NATS or Kafka. DVModelChangeKind.restored is published by the generated Model.restore(id) of a @DVModel(softDelete: true) model, and only when the record it restores was deleted."
+      "absent": "Partial: DVModelSync and DVPresence deliver inside one process, and between server instances over Redis or Valkey (dartvel.sync.driver: redis). Each instance publishes its changes to a channel and is subscribed to the others', so a save on one instance reaches the watchers of every other in the tenant it was made in, and presence travels the same way; an instance does not hear itself, a message that is not ours is ignored, a dropped connection is made again with backoff (what was sent meanwhile is not replayed: pub/sub keeps nothing), a save is never failed because the carrier was down (DV-SYNC-001), the build refuses a block it cannot honour (DV-SYNC-002, 003) and a server that cannot reach its Redis does not start (DV-SYNC-004). A change on one device still reaches no other. An application writes no part of it: the carriers are hidden from the barrel it imports, and a model opted into syncing is read and written like any other. Built: generated models publish created, updated, deleted, restored and synced changes; Model.changes, Model.watch and sync(); presence keyed on identity, tenant-scoped, expiring when heartbeats stop; GraphQL subscriptions over Server-Sent Events. Absent: a WebSocket carrier to devices, backpressure, collaborative editing, replay of what a disconnected instance missed (a watcher reads the model again), and fanout through NATS or Kafka. DVModelChangeKind.restored is published by the generated Model.restore(id) of a @DVModel(softDelete: true) model, and only when the record it restores was deleted."
     },
     {
       "section": "Offline-First Models",

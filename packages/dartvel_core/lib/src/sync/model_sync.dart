@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../observability/observability.dart';
 import '../tenancy/tenants.dart';
 import '../transaction/transaction.dart';
 
@@ -160,12 +161,25 @@ class DVModelSync {
     final encode = _encoders[T];
     final name = _codecNames[T];
     if (transport != null && encode != null && name != null) {
-      await transport.send(<String, Object?>{
-        'type': name,
-        'kind': kind.name,
-        'tenant': change.tenant,
-        'model': encode(model),
-      });
+      try {
+        await transport.send(<String, Object?>{
+          'type': name,
+          'kind': kind.name,
+          'tenant': change.tenant,
+          'model': encode(model),
+        });
+      } on Object catch (error) {
+        // The record is already written and local watchers have been told.
+        // A carrier that is down must not turn a successful save into a
+        // failed request, so the loss is logged, not thrown.
+        DVObservability.log(
+          'A $name change could not be sent to the other instances: '
+          '${error.runtimeType}. Local watchers were told; other instances '
+          'will see the record on their next read.',
+          level: DVLogLevel.warn,
+          code: 'DV-SYNC-001',
+        );
+      }
     }
   }
 
