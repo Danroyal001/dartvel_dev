@@ -69,8 +69,8 @@ Widget _docsSearchPage(BuildContext context) => const DocsArticle(
               'Article.reindexSearch() queues every stored record: use it '
                   'for the first fill, or to refill an index the engine '
                   'lost. It answers how many it queued.',
-              'Algolia writes need a key that can write, not the search-only '
-                  'key.',
+              'Algolia writes need a key that can write. The search-only '
+                  'key is refused.',
             ]),
             DocsText('For a tenant-scoped model, give the provider a '
                 'tenantField. Documents then carry their tenant, and every '
