@@ -24,8 +24,18 @@ final class DVFrameEncoderTarget {
   const DVFrameEncoderTarget.file(String this.path) : url = null;
   const DVFrameEncoderTarget.stream(Uri this.url) : path = null;
 
+  /// Nowhere the recorder knows of: the application's own encoder decides
+  /// what it records and where it streams (several destinations at once, a
+  /// split recording), and the recorder only supplies the frames.
+  const DVFrameEncoderTarget.custom()
+      : path = null,
+        url = null;
+
   final String? path;
   final Uri? url;
+
+  /// Whether this is [DVFrameEncoderTarget.custom].
+  bool get isCustom => path == null && url == null;
 }
 
 /// What a target's encoder can do. Reported, never assumed.
@@ -128,7 +138,14 @@ final class DVWidgetRecorder {
   /// `rtmp://` or `rtmps://` URL with its key, as a streaming service gives
   /// it. Throws [DVRecordingUnavailable] where this target cannot, and a
   /// [StateError] when no `DVBox.recorded` with this recorder is on screen.
-  Future<void> start({Uri? streamTo}) async {
+  ///
+  /// With [encoder] the application brings its own: the recorder reserves no
+  /// file, asks nothing of the bound encoder, and hands the frames and a
+  /// [DVFrameEncoderTarget.custom] to it, so one start can record to a split
+  /// file and stream to several services at once. The state is then
+  /// `streaming`, and [stop] returns null.
+  Future<void> start({Uri? streamTo, DVFrameEncoder? encoder}) async {
+    final DVFrameEncoder? brought = encoder;
     if (_state.value == DVWidgetRecorderState.recording ||
         _state.value == DVWidgetRecorderState.streaming) {
       return;
@@ -138,7 +155,7 @@ final class DVWidgetRecorder {
           streamTo, 'streamTo', 'a live stream is an rtmp:// or rtmps:// URL');
     }
     final DVFrameEncoderCapabilities can = DVMediaBackends.frameEncoderCapabilities;
-    if (streamTo == null ? !can.file : !can.stream) {
+    if (brought == null && (streamTo == null ? !can.file : !can.stream)) {
       throw DVRecordingUnavailable(streamTo == null
           ? 'this target cannot record video'
           : 'this target cannot stream video');
@@ -148,26 +165,32 @@ final class DVWidgetRecorder {
       throw StateError('Nothing to record: no DVBox.recorded with this '
           'recorder is on screen.');
     }
-    final DVFrameEncoder? encoder = DVMediaBackends.createFrameEncoder();
-    if (encoder == null) {
+    final DVFrameEncoder? chosen = brought ?? DVMediaBackends.createFrameEncoder();
+    if (chosen == null) {
       throw const DVRecordingUnavailable('no video encoder is bound');
     }
     _height = _lines;
     _width = (render.size.width / render.size.height * _height).round();
     if (_width.isOdd) _width++;
     String? path;
-    if (streamTo == null) path = await DVMediaBackends.captureFiles.reserve('mp4');
+    if (streamTo == null && brought == null) {
+      path = await DVMediaBackends.captureFiles.reserve('mp4');
+    }
     _path = path;
-    _encoder = encoder;
+    _encoder = chosen;
     _error.set(null);
-    _failures = encoder.failures.listen(_fail);
+    _failures = chosen.failures.listen(_fail);
     try {
-      await encoder.start(
-          path == null ? DVFrameEncoderTarget.stream(streamTo!) : DVFrameEncoderTarget.file(path),
+      await chosen.start(
+          brought != null
+              ? const DVFrameEncoderTarget.custom()
+              : path == null
+                  ? DVFrameEncoderTarget.stream(streamTo!)
+                  : DVFrameEncoderTarget.file(path),
           width: _width,
           height: _height,
           fps: fps,
-          audio: audio && can.audio);
+          audio: audio && (brought != null || can.audio));
     } on Object catch (error) {
       await _release();
       if (path != null) await DVMediaBackends.captureFiles.discard(path);
