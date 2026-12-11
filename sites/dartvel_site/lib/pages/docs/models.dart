@@ -182,6 +182,32 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'relations',
+          title: 'Query through a relation',
+          children: <Widget>[
+            DocsText('A field named like another data model with Id, Key or '
+                'Slug on the end, or a field typed as that model, is a '
+                'relation. A query can reach through it as if the fields of '
+                'the other model were its own: Order.where((o) => '
+                'o.customer.region.equals(\'EU\')).all() reads the orders '
+                'whose customer is in the EU, in one statement.'),
+            Bullets(<String>[
+              'Every field of the other model is there, typed as itself, and '
+                  'combines with the order\'s own fields: (o.total > 100) & '
+                  'o.customer.name.startsWith(\'A\').',
+              'An order with no customer is never picked by a condition on '
+                  'the customer, including "name is not Ada".',
+              'A customer that was soft-deleted is not found through the '
+                  'order.',
+              'You cannot order by a field across a relation, or compare it '
+                  'with another field of the order: both need a join, and '
+                  'you are told so.',
+              'customer.has((c) => ...) is the same thing written out, and '
+                  'customer.orders.any((o) => ...) goes the other way.',
+            ]),
+          ],
+        ),
+        DocsSection(
           id: 'widgets',
           title: 'Use the generated form, table and page',
           children: <Widget>[
