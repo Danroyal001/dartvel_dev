@@ -4091,7 +4091,12 @@ session.mfaSatisfiedAt; // null until a second factor was presented
 Drivers follow the pattern the rest of the platform uses — SQLite by default so
 a new project needs no infrastructure, Redis or a database table when there is
 more than one backend process, and the driver is configuration rather than
-code. The memory and database drivers are built; the Redis driver is not.
+code. The memory, database and Redis drivers are built: `dartvel.sessions.driver`
+names one (`memory`, `database` or `redis`, with `url: ${REDIS_URL}` read from
+the environment and an optional `prefix`), the build refuses a block it cannot
+honour (`DV-SESSION-005`, `006`), and a server whose store cannot be opened
+does not start (`DV-SESSION-007`) rather than sign people out on sessions of
+its own.
 Server-rendered targets get a cookie whose attributes are not left to
 the application: `HttpOnly`, `SameSite=Lax`, `Secure` outside development, and
 a host-prefixed name (`__Host-`, or `__Secure-` for the session an application's
@@ -4286,6 +4291,9 @@ is an account takeover with a password reset attached.
 | `DV-SESSION-002` | session revoked elsewhere; this device was signed out | `info` |
 | `DV-SESSION-003` | cookie configuration weaker than the deployment allows | gate `error` |
 | `DV-SESSION-004` | recovery codes generated but never downloaded | `warning` |
+| `DV-SESSION-005` | a `dartvel.sessions` block names a driver or key Dartvel does not have, or a Redis driver with no usable url | `error` |
+| `DV-SESSION-006` | `dartvel.sessions.url` has a password written into pubspec.yaml rather than read from an environment variable | `error` |
+| `DV-SESSION-007` | the session store could not be opened at startup: its url variable is unset or unusable, the server cannot be reached, or a database driver has no database | `error` |
 
 ## Deliberately absent
 
