@@ -31,6 +31,12 @@ class DVFlutterWindowSurfaceFactory implements DVWindowSurfaceFactory {
 
   static bool _enabled = false;
 
+  /// A surface that destroys through [destroyWindow] instead of a window controller, so the destroy path can
+  /// be tested without an engine.
+  @visibleForTesting
+  static DVWindowSurface debugSurface(DVWindow window, {required void Function() destroyWindow}) =>
+      _FlutterWindowSurface.withoutController(window, destroyWindow);
+
   /// Used when a window is opened without a size.
   ///
   /// `DVWindowOptions.size` is optional, so the gap has to be filled
@@ -94,15 +100,23 @@ class DVFlutterWindowSurfaceFactory implements DVWindowSurfaceFactory {
 }
 
 class _FlutterWindowSurface implements DVWindowSurface {
-  _FlutterWindowSurface(this.window, this._child, this._controller);
+  _FlutterWindowSurface(this.window, this._child, WindowController this._controller)
+      : _destroyWindow = _controller.destroy;
+
+  /// A surface with no engine behind it, for tests: [destroyWindow] stands in for the controller's destroy.
+  _FlutterWindowSurface.withoutController(this.window, void Function() destroyWindow)
+      : _child = const SizedBox.shrink(),
+        _controller = null,
+        _destroyWindow = destroyWindow;
 
   @override
   final DVWindow window;
   final Widget _child;
-  final WindowController _controller;
+  final WindowController? _controller;
+  final void Function() _destroyWindow;
 
   @override
-  Widget get content => Window(controller: _controller, child: _child);
+  Widget get content => Window(controller: _controller!, child: _child);
 
   /// The GtkWindow behind the controller, on Linux.
   ffi.Pointer<ffi.Void>? get _gtkWindow {
@@ -137,10 +151,10 @@ class _FlutterWindowSurface implements DVWindowSurface {
     // promise to honour a display. Refused rather than fullscreened on
     // whichever display the window is on.
     if (fullscreen && on != null) return false;
-    _controller.setFullscreen(fullscreen);
+    _controller!.setFullscreen(fullscreen);
     return true;
   }
 
   @override
-  void destroy() => _controller.destroy();
+  void destroy() => _destroyWindow();
 }
