@@ -98,7 +98,7 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
               'A value that is not of its type is refused with a 422 that '
                   'names the parameter (`?page=abc`, `flag=maybe`, `ids=1,x`).',
               'A parameter that is not nullable and has no default has to be '
-                  'sent; a missing one is a 422 too, not a 0 or an empty '
+                  'sent; a missing one is a 422 too, never a 0 or an empty '
                   'string. Write `int? page` or `int page = 1` to make it '
                   'optional.',
               'A parameter of a class of your own is decoded with its fromJson '
@@ -267,7 +267,7 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
                   'lives only in the process. Set `DATABASE_URL` and it is '
                   'taken.',
               'The function returns `Future<void>`, and its arguments have to be '
-                  'JSON: pass a file\'s key, not the file.',
+                  'JSON: pass a file\'s key instead of the file.',
               'A server with no `DARTVEL_ROLE` runs the calls itself; with a '
                   'role declared, a worker process does.',
             ]),

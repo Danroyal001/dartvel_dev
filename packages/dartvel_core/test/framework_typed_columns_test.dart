@@ -197,6 +197,10 @@ const Map<String, String> _dynamicSites = <String, String>{
       'The history table is built from dvHistoryColumns, each with a type.',
   'dartvel_cli/lib/src/generators/model_generator.dart':
       "A model's columns are TEXT and dvRecordColumns, each with a type.",
+  'dartvel_cli/lib/src/generators/backend_generator.dart':
+      "A mounted module's table gets its prefix in the statement the module's "
+      'own model generator wrote; the columns and their types are not touched '
+      '(module_server_schema_test).',
   'dartvel_core/lib/src/schema/generated_schema.dart':
       "dvAddColumnSql writes the change's type, TEXT when none is recorded.",
   'dartvel_core/lib/src/database/records.dart':
