@@ -11,16 +11,23 @@ import 'package:dartvel_site/components/studio_sections.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// The labels of `dvStudioScreens`, the screens Studio's server serves.
-List<String> studioScreenLabels() => <String>[
-  for (final Match m
-      in RegExp(
-        r"DVStudioScreenSpec\(\s*id: '[^']+',\s*label: '([^']+)'",
-      ).allMatches(
-        File('../../packages/dartvel_core/lib/src/admin/studio_document.dart')
-            .readAsStringSync(),
-      ))
-    m[1]!,
-];
+List<String> studioScreenLabels() {
+  final String source = File(
+    '../../packages/dartvel_core/lib/src/admin/studio_document.dart',
+  ).readAsStringSync();
+  // Only dvStudioScreens: the sign-in and setup pages declared after it are
+  // the exceptions to the rail, not screens on it.
+  final int start = source.indexOf(
+    'const List<DVStudioScreenSpec> dvStudioScreens',
+  );
+  final String list = source.substring(start, source.indexOf('];', start));
+  return <String>[
+    for (final Match m in RegExp(
+      r"DVStudioScreenSpec\(\s*id: '[^']+',\s*label: '([^']+)'",
+    ).allMatches(list))
+      m[1]!,
+  ];
+}
 
 /// How many verdict cells of each kind the four "Against ..." tables hold.
 Map<String, int> parityVerdicts() {

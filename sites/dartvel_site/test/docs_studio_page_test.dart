@@ -124,9 +124,11 @@ void main() {
         counts.values.fold(0, (int sum, List<int> c) => sum + c[i]),
     ];
     final int rows = total.reduce((int a, int b) => a + b);
-    expect(page, contains('PARITY.md lists $rows features'));
+    // Adjacent string literals are one sentence: join the source's line breaks.
+    final String flat = page.replaceAll(RegExp(r"'\s*\n\s*'"), '');
+    expect(flat, contains('PARITY.md lists $rows features'));
     expect(
-      page,
+      flat,
       contains(
         'where ${total[1]} rows of $rows are Partial and '
         '${total[2]} are Missing',

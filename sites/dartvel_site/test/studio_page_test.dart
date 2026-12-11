@@ -183,10 +183,19 @@ void main() {
     final String document = File(
       '../../packages/dartvel_core/lib/src/admin/studio_document.dart',
     ).readAsStringSync();
+    // Only dvStudioScreens: the sign-in and setup pages declared after it are
+    // the exceptions to the rail, not screens on it.
+    final int listStart = document.indexOf(
+      'const List<DVStudioScreenSpec> dvStudioScreens',
+    );
+    final String list = document.substring(
+      listStart,
+      document.indexOf('];', listStart),
+    );
     final List<String> labels = <String>[
       for (final Match m in RegExp(
         r"DVStudioScreenSpec\(\s*id: '[^']+',\s*label: '([^']+)'",
-      ).allMatches(document))
+      ).allMatches(list))
         m[1]!,
     ];
     expect(labels, hasLength(15), reason: 'dvStudioScreens changed size');

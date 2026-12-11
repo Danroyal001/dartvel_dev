@@ -66,8 +66,8 @@ void main() {
   testWidgets('and one for a shipped section is badged Built', (tester) async {
     await pump(
       tester,
-      const SiteCard('Page builder', 'Drag and drop.',
-          section: 'Dartvel Studio'),
+      const SiteCard('Audited at build time', 'A control with no name fails.',
+          section: 'Accessibility'),
     );
 
     expect(find.text('Built'), findsOneWidget);
