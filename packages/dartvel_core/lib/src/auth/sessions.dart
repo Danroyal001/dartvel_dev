@@ -22,6 +22,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart' as crypto;
 
+import '../cache/redis.dart';
 import '../database/adapter.dart';
 import '../database/framework_tables.dart';
 import '../tenancy/tenants.dart';
@@ -278,7 +279,8 @@ class DVSessionRecord {
 ///
 /// Memory for one process and tests; [DVDatabaseSessionStore] over any
 /// [DVDatabaseAdapter] — SQLite by default — when a session has to survive a
-/// restart or be seen by more than one backend process.
+/// restart or be seen by more than one backend process; [DVRedisSessionStore]
+/// when several processes share a Redis.
 abstract class DVSessionStore {
   Future<void> insert(DVSessionRecord record);
 
@@ -479,6 +481,252 @@ class DVDatabaseSessionStore implements DVSessionStore {
   Future<List<Map<String, Object?>>> debugRows() async {
     await _ensure();
     return adapter.query('SELECT * FROM $table');
+  }
+}
+
+/// Sessions in Redis (or Valkey), for a deployment of several backend
+/// processes that must all see the same sign-ins and sign-outs.
+///
+/// A session is a hash, so a use of it, a sign-out and a rotation each change
+/// the fields they own and none of them rewrites the whole record: a request
+/// that touches a session in the same moment another process revokes it does
+/// not bring it back. Every change that spans keys -- a new session, a
+/// rotation, a use -- is one Lua script, which Redis runs without anything
+/// in between, so there is no moment when the old token and the new one both
+/// authenticate.
+///
+/// Keys, under [keyPrefix]:
+///
+/// * `h:<token hash>` the session, a hash of its columns;
+/// * `i:<id>` the token hash of the session with that listed id;
+/// * `u:<user id>` the listed ids of one person's sessions.
+///
+/// The token itself is in none of them, as in every store. Every key expires
+/// [retention] after the session was last written, so sessions nobody signs
+/// out of do not accumulate; a use renews it. Keep [retention] at or above
+/// the sessions' idle timeout, or a session ends early as an unknown token
+/// rather than as an expired one.
+class DVRedisSessionStore implements DVSessionStore {
+  DVRedisSessionStore(
+    this.client, {
+    this.keyPrefix = 'dartvel:session:',
+    this.retention = const Duration(days: 90),
+  });
+
+  final DVRedisClient client;
+
+  /// What this application's keys start with on a shared Redis.
+  final String keyPrefix;
+
+  /// How long a session record outlives its last write.
+  final Duration retention;
+
+  String get _retentionMs => '${retention.inMilliseconds}';
+
+  String _hashKey(String tokenHash) => '${keyPrefix}h:$tokenHash';
+
+  static const List<String> _integerColumns = <String>[
+    'created_at',
+    'last_seen_at',
+    'mfa_at',
+    'revoked_at',
+  ];
+
+  Future<Object?> _run(String script, List<String> keys, List<String> args) =>
+      client.command(<String>['EVAL', script, '${keys.length}', ...keys, ...args]);
+
+  static List<String> _pairs(Map<String, Object?> row) => <String>[
+        for (final MapEntry<String, Object?> entry in row.entries)
+          if (entry.value != null) ...<String>[entry.key, '${entry.value}'],
+      ];
+
+  static DVSessionRecord? _record(Object? reply) {
+    if (reply is! List<Object?> || reply.isEmpty) return null;
+    final Map<String, Object?> row = <String, Object?>{};
+    for (int i = 0; i + 1 < reply.length; i += 2) {
+      final String column = reply[i]! as String;
+      final String value = reply[i + 1]! as String;
+      row[column] =
+          _integerColumns.contains(column) ? int.parse(value) : value;
+    }
+    return _DVSessionRows.fromRow(row);
+  }
+
+  static const String _insertScript = '''
+local p = ARGV[1]
+redis.call('HSET', KEYS[1], unpack(ARGV, 6))
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
+redis.call('SET', p .. 'i:' .. ARGV[3], ARGV[5], 'PX', ARGV[2])
+redis.call('SADD', p .. 'u:' .. ARGV[4], ARGV[3])
+redis.call('PEXPIRE', p .. 'u:' .. ARGV[4], ARGV[2])
+return 1
+''';
+
+  @override
+  Future<void> insert(DVSessionRecord record) async {
+    final Map<String, Object?> row = _DVSessionRows.toRow(record);
+    await _run(_insertScript, <String>[_hashKey(record.tokenHash)], <String>[
+      keyPrefix,
+      _retentionMs,
+      '${row['id']}',
+      '${row['user_id']}',
+      record.tokenHash,
+      ..._pairs(row),
+    ]);
+  }
+
+  @override
+  Future<DVSessionRecord?> byTokenHash(String tokenHash) async =>
+      _record(await client.command(<String>['HGETALL', _hashKey(tokenHash)]));
+
+  @override
+  Future<DVSessionRecord?> byId(String id) async {
+    final Object? tokenHash =
+        await client.command(<String>['GET', '${keyPrefix}i:$id']);
+    return tokenHash is String ? byTokenHash(tokenHash) : null;
+  }
+
+  // A rotation: the old record's fields carry over, the changed ones are set,
+  // and the old token, its id and its place in the person's list go in the
+  // same step the new ones arrive. Nothing happens when the old token is gone.
+  static const String _replaceScript = '''
+local p = ARGV[1]
+if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+local oldId = redis.call('HGET', KEYS[1], 'id')
+local userId = redis.call('HGET', KEYS[1], 'user_id')
+local carried = redis.call('HGETALL', KEYS[1])
+redis.call('DEL', KEYS[1])
+redis.call('DEL', p .. 'i:' .. oldId)
+redis.call('SREM', p .. 'u:' .. userId, oldId)
+redis.call('HSET', KEYS[2], unpack(carried))
+local sets = tonumber(ARGV[5])
+redis.call('HSET', KEYS[2], unpack(ARGV, 6, 5 + sets))
+for i = 6 + sets, #ARGV do redis.call('HDEL', KEYS[2], ARGV[i]) end
+redis.call('PEXPIRE', KEYS[2], ARGV[2])
+redis.call('SET', p .. 'i:' .. ARGV[3], ARGV[4], 'PX', ARGV[2])
+redis.call('SADD', p .. 'u:' .. userId, ARGV[3])
+redis.call('PEXPIRE', p .. 'u:' .. userId, ARGV[2])
+return 1
+''';
+
+  @override
+  Future<void> replace(String oldTokenHash, DVSessionRecord record) async {
+    final Map<String, Object?> row = _DVSessionRows.toRow(record);
+    // The columns a rotation changes: the rest of the session stays as it was.
+    const List<String> changed = <String>[
+      'token_hash',
+      'id',
+      'last_seen_at',
+      'mfa_at',
+      'claims',
+    ];
+    final List<String> sets = _pairs(<String, Object?>{
+      for (final String column in changed) column: row[column],
+    });
+    await _run(
+      _replaceScript,
+      <String>[_hashKey(oldTokenHash), _hashKey(record.tokenHash)],
+      <String>[
+        keyPrefix,
+        _retentionMs,
+        '${row['id']}',
+        record.tokenHash,
+        '${sets.length}',
+        ...sets,
+        for (final String column in changed)
+          if (row[column] == null) column,
+      ],
+    );
+  }
+
+  // A use: only when the session still exists (a hash written for a session
+  // that was removed would be a half a record), and it renews every key.
+  static const String _touchScript = '''
+if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+local p = ARGV[1]
+redis.call('HSET', KEYS[1], 'last_seen_at', ARGV[3])
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
+local id = redis.call('HGET', KEYS[1], 'id')
+local userId = redis.call('HGET', KEYS[1], 'user_id')
+redis.call('PEXPIRE', p .. 'i:' .. id, ARGV[2])
+redis.call('PEXPIRE', p .. 'u:' .. userId, ARGV[2])
+return 1
+''';
+
+  @override
+  Future<void> touch(String tokenHash, DateTime lastSeenAt) async {
+    await _run(_touchScript, <String>[_hashKey(tokenHash)], <String>[
+      keyPrefix,
+      _retentionMs,
+      '${lastSeenAt.millisecondsSinceEpoch}',
+    ]);
+  }
+
+  static const String _revokeScript = '''
+local hash = redis.call('GET', ARGV[1] .. 'i:' .. ARGV[2])
+if not hash then return 0 end
+local key = ARGV[1] .. 'h:' .. hash
+if redis.call('EXISTS', key) == 0 then return 0 end
+redis.call('HSET', key, 'revoked_at', ARGV[3])
+return 1
+''';
+
+  @override
+  Future<void> revoke(String id, DateTime at) async {
+    await _run(_revokeScript, const <String>[], <String>[
+      keyPrefix,
+      id,
+      '${at.millisecondsSinceEpoch}',
+    ]);
+  }
+
+  @override
+  Future<List<DVSessionRecord>> forUser(String userId) async {
+    final String listKey = '${keyPrefix}u:$userId';
+    final List<Object?> ids = await client.command(
+      <String>['SMEMBERS', listKey],
+    ) as List<Object?>;
+    final List<DVSessionRecord?> found = await Future.wait(<Future<DVSessionRecord?>>[
+      for (final Object? id in ids) byId('$id'),
+    ]);
+    final List<DVSessionRecord> records = <DVSessionRecord>[];
+    for (int i = 0; i < found.length; i++) {
+      final DVSessionRecord? record = found[i];
+      if (record == null) {
+        // Expired or rotated away: the list forgets it.
+        await client.command(<String>['SREM', listKey, '${ids[i]}']);
+      } else {
+        records.add(record);
+      }
+    }
+    return records;
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> debugRows() async {
+    final List<Map<String, Object?>> rows = <Map<String, Object?>>[];
+    String cursor = '0';
+    do {
+      final List<Object?> reply = await client.command(<String>[
+        'SCAN',
+        cursor,
+        'MATCH',
+        '${keyPrefix}h:*',
+        'COUNT',
+        '500',
+      ]) as List<Object?>;
+      cursor = reply[0]! as String;
+      for (final Object? key in reply[1]! as List<Object?>) {
+        final Object? hash = await client.command(<String>['HGETALL', '$key']);
+        if (hash is List<Object?>) {
+          rows.add(<String, Object?>{
+            for (int i = 0; i + 1 < hash.length; i += 2)
+              hash[i]! as String: hash[i + 1],
+          });
+        }
+      }
+    } while (cursor != '0');
+    return rows;
   }
 }
 
