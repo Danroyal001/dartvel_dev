@@ -164,7 +164,11 @@ Two Linux traps are handled here so that no application meets them:
   Mesa and NVIDIA both ship, so this is not a software-GL quirk.
   `DVWindowHost` releases the context right after creating each window; Dart
   runs on the GTK main thread on Linux, and the engine makes its context
-  current again whenever it uses it.
+  current again whenever it uses it. Destroying a window does the same thing
+  (the embedder's unrealize and dispose handlers make the context current
+  and leave it), so closing the projector took the operator window with it;
+  `destroy` releases the context at once and again on the next few turns of
+  the event loop. `test/egl_release_on_destroy_live_test.dart` is the test.
 
 A window cannot be created before the first frame has been rasterized:
 creating one earlier ends the process with an X `BadAccess` rather than

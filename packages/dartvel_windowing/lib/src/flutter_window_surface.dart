@@ -156,5 +156,12 @@ class _FlutterWindowSurface implements DVWindowSurface {
   }
 
   @override
-  void destroy() => _destroyWindow();
+  void destroy() {
+    _destroyWindow();
+    // Destroying a view runs the embedder's unrealize and dispose handlers on this (the GTK main) thread. Like the
+    // realize handler (see create), they make the engine's EGL context current here to free the view's GL resources
+    // and do not release it, and GDK's next GLX paint of any window -- the operator's, a moment later -- ends the
+    // process with a BadAccess. Closing the projector took the whole desk with it. See _DVLinuxEgl.
+    if (Platform.isLinux) _DVLinuxEgl.releaseAfterTeardown();
+  }
 }
