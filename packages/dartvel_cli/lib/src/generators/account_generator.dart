@@ -394,13 +394,31 @@ void configureDartvelBackendAccounts() {
 /// features that sign a link then refuse, naming the variable, rather than
 /// signing with a key somebody could guess. A key that is too weak stops the
 /// start. An application that installed its own keys first keeps them.
+///
+/// A database that cannot be reached, or refuses the table, does not stop the
+/// start: a server whose database is down starts and answers each route that
+/// needs it with that failure, as it did before signed links. Signing is then
+/// off, so a route that signs or checks a link refuses naming
+/// `DARTVEL_SIGNING_KEYS`, and a restart once the database is back installs
+/// the keys. The line says that signing is off and never the database's own
+/// error, which can carry what it was writing.
 Future<void> configureDartvelBackendSigning({
   DVDatabaseAdapter? database,
   required Map<String, String> environment,
 }) async {
   if (DVSignedRoutes.isInstalled) return;
   DVSigningKeys? keys = DVSigningKeys.fromEnvironment(environment);
-  keys ??= database == null ? null : await DVDatabaseSigningKeys(database).load();
+  if (keys == null && database != null) {
+    try {
+      keys = await DVDatabaseSigningKeys(database).load();
+    } on Object catch (error) {
+      stderr.writeln('dartvel: the database could not give the signing keys '
+          '(\${error.runtimeType}), so signed links are off in this process: '
+          'set DARTVEL_SIGNING_KEYS to use them without it, or restart once '
+          'the database is back.');
+      return;
+    }
+  }
   if (keys == null && environment['DARTVEL_ENVIRONMENT'] == 'development') {
     keys = DVSigningKeys(current: DVSigningKey.random('dev'));
     stderr.writeln('dartvel: no DARTVEL_SIGNING_KEYS and no database, so signed links '
