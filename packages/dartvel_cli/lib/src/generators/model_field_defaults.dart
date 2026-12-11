@@ -16,13 +16,10 @@ Iterable<String> dvModelEnumDeclarations(String source) sync* {
 /// for discovery only; expressions are copied from the original source.
 List<Map<String, String>> dvModelFields(String source, String className) {
   final mask = dvModelCodeMask(source);
-  final declaration = RegExp('\\bclass\\s+${RegExp.escape(className)}\\b')
-      .firstMatch(mask);
-  if (declaration == null) return [];
-  final open = mask.indexOf('{', declaration.end);
-  final close = _close(mask, open, '{', '}');
-  final body = source.substring(open + 1, close);
-  final bodyMask = mask.substring(open + 1, close);
+  final range = _classBodyRange(mask, className);
+  if (range == null) return [];
+  final body = source.substring(range.start, range.end);
+  final bodyMask = mask.substring(range.start, range.end);
   final fields = <Map<String, String>>[];
   final fieldPattern = RegExp(
     r'\bfinal\s+([^;={}]+?)\s+([A-Za-z_$][\w$]*)\s*(=|;)',
@@ -65,6 +62,26 @@ List<Map<String, String>> dvModelFields(String source, String className) {
     }
   }
   return fields;
+}
+
+/// The offsets between the braces of [className]'s declaration in [mask], or
+/// null when the file declares no such class.
+({int start, int end})? _classBodyRange(String mask, String className) {
+  final declaration = RegExp('\\bclass\\s+${RegExp.escape(className)}\\b')
+      .firstMatch(mask);
+  if (declaration == null) return null;
+  final open = mask.indexOf('{', declaration.end);
+  return (start: open + 1, end: _close(mask, open, '{', '}'));
+}
+
+/// What stands between the braces of [className]'s declaration in [source]:
+/// its fields, with the annotations written over them. A field annotation is
+/// read from here and never from the whole file, because a file can declare
+/// several models and an annotation over one model's field says nothing about
+/// another's. Empty when the file declares no such class.
+String dvModelClassBody(String source, String className) {
+  final range = _classBodyRange(dvModelCodeMask(source), className);
+  return range == null ? '' : source.substring(range.start, range.end);
 }
 
 int _close(String mask, int open, String left, String right) {
