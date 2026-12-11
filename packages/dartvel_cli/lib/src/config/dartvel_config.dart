@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:dartvel_core/dartvel.dart' show DVCacheConfig;
+import 'package:dartvel_core/dartvel.dart' show DVCacheConfig, DVSessionsConfig;
 import 'package:dartvel_core/framework.dart' show DVCaptureConfig;
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
@@ -36,6 +36,11 @@ class DartvelConfig {
   /// `dartvel.cache`: where the generated server keeps `DV.Cache` entries.
   /// Null when the project names no store, which leaves them in memory.
   final DVCacheConfig? cache;
+
+  /// `dartvel.sessions`: where the generated server keeps sessions. Null when
+  /// the project names no driver, which leaves them in the database it has,
+  /// or in memory.
+  final DVSessionsConfig? sessions;
   final Map<String, Object?>? telegram;
 
   /// `dartvel.capture`: where captured data models are delivered, or null
@@ -67,6 +72,7 @@ class DartvelConfig {
     required this.raw,
     this.dartConfigReference,
     this.cache,
+    this.sessions,
     this.telegram,
     this.capture,
   });
@@ -149,6 +155,8 @@ class DartvelConfig {
       // build accepts is one the server can honour. Throws
       // DVCacheConfigException, DV-CACHE-001 to 003, for one it cannot.
       cache: DVCacheConfig.read(raw['cache']),
+      // The same, for DVSessionsConfigException, DV-SESSION-005 and 006.
+      sessions: DVSessionsConfig.read(raw['sessions']),
       capture: DVCaptureConfig.parse(raw['capture']),
       telegram: raw['telegram'] == null ? null : dvReadRuntimeSection('telegram', raw['telegram']),
     );

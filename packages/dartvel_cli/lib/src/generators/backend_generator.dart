@@ -8,6 +8,8 @@ import 'package:dartvel_core/dartvel.dart'
         DVAnalyticsSettings,
         DVCacheConfig,
         DVCacheConfigException,
+        DVSessionsConfig,
+        DVSessionsConfigException,
         DVBillingConfig,
         DVBillingConfigException,
         DVCrashConfig,
@@ -1337,6 +1339,8 @@ $openApiJson\'\'\';
     // dartvel.cache: the store DV.Cache keeps its entries in, opened by
     // every role before it serves, works or ticks anything.
     final String cacheInstaller = _dvCacheInstaller(root);
+    // dartvel.sessions: where the sessions that authenticate every route live.
+    final String sessionStoreOpener = _dvSessionStoreOpener(root);
     final String? csp = _dvContentSecurityPolicy(root);
     // shorebird.yaml: a base_url naming anything but Shorebird's service
     // says the patches come from this application's own server.
@@ -1576,6 +1580,7 @@ Future<void> _dartvelPrepareDatabase(core.DVProcessStores stores) async {
 
 
 $cacheInstaller
+$sessionStoreOpener
 $webhooksConfiguration
 $billingConfiguration
 // Multipart structures and parser (bytes): collects text fields and files
@@ -2565,13 +2570,14 @@ Future<dv.ServerHandle> startBackend({String? host, int? port, dv.TlsConfig? tls
   await configureDartvelBackendSigning(database: dartvelDatabase, environment: Platform.environment);
   // DV.RateLimiter counts in the same database as the sign-in limits.
   configureDartvelBackendLimits(dartvelDatabase);
-  // The application's own sessions authenticate on every route. Over this
-  // process's database when it has one, so a session outlives a restart and
-  // is seen by every web process; in memory otherwise. An application that
+  // The application's own sessions authenticate on every route. In the store
+  // dartvel.sessions names; with no block, over this process's database when
+  // it has one, so a session outlives a restart and is seen by every web
+  // process, and in memory otherwise. An application that
   // installed its own stage first -- to resolve its user -- keeps it.
   if (core.DVSessionAuthentication.installed == null) {
     core.DVSessionAuthentication.install(
-      sessions: core.DVSessions(store: dartvelDatabase == null ? core.DVMemorySessionStore() : core.DVDatabaseSessionStore(dartvelDatabase)),
+      sessions: core.DVSessions(store: await _dartvelOpenSessionStore(dartvelDatabase)),
       development: Platform.environment['DARTVEL_ENVIRONMENT'] == 'development',
       cookie: const core.DVSessionCookie(scope: dartvelSessionScope),
     );
@@ -5977,6 +5983,49 @@ Future<void> _dartvelInstallCache(core.DVDatabaseAdapter? database) async {}
 Future<void> _dartvelInstallCache(core.DVDatabaseAdapter? database) =>
     core.DVCacheConfig.read(const <String, Object?>{$entries})!
         .install(database: database);
+''';
+}
+
+/// The generated `_dartvelOpenSessionStore`, from `dartvel.sessions`.
+///
+/// With no block it is the store a server always had: this process's database
+/// when it has one, memory otherwise. With one, the block is carried as the
+/// map it was written as and read again at startup by the reader that checked
+/// it here, so the build and the process cannot disagree about a key. A block
+/// the reader refuses (DV-SESSION-005, 006) fails the build, and a store the
+/// process cannot open (DV-SESSION-007) stops it starting rather than leaving
+/// each instance with sessions of its own.
+String _dvSessionStoreOpener(String root) {
+  const String none = '''
+/// `dartvel.sessions` names no driver: this process's database when it has
+/// one, memory otherwise.
+Future<core.DVSessionStore> _dartvelOpenSessionStore(core.DVDatabaseAdapter? database) async =>
+    database == null ? core.DVMemorySessionStore() : core.DVDatabaseSessionStore(database);
+''';
+  final File pubspec = File(p.join(root, 'pubspec.yaml'));
+  if (!pubspec.existsSync()) return none;
+  final Object? parsed = loadYaml(pubspec.readAsStringSync());
+  if (parsed is! YamlMap) return none;
+  final Object? dartvel = parsed['dartvel'];
+  if (dartvel is! YamlMap) return none;
+  final DVSessionsConfig? sessions;
+  try {
+    sessions = DVSessionsConfig.read(dartvel['sessions']);
+  } on DVSessionsConfigException catch (error) {
+    throw StateError('$error');
+  }
+  if (sessions == null) return none;
+  final String entries = <String>[
+    for (final MapEntry<String, Object?> entry in sessions.toMap().entries)
+      "'${esc(entry.key)}': '${esc('${entry.value}')}'",
+  ].join(', ');
+  return '''
+/// `dartvel.sessions` from pubspec.yaml: where sessions live, opened before
+/// this process serves anything. Refuses to start (DV-SESSION-007) rather than
+/// fall back to sessions of this process's own.
+Future<core.DVSessionStore> _dartvelOpenSessionStore(core.DVDatabaseAdapter? database) =>
+    core.DVSessionsConfig.read(const <String, Object?>{$entries})!
+        .open(database: database);
 ''';
 }
 
