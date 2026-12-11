@@ -5370,6 +5370,54 @@ policy is written against, which the generated backend builds from the
 record's values by the constructor the application wrote. What is not built
 is `encrypt:`.
 
+## Local-only models
+
+An application with no backend -- a desktop song library, an imported Bible of
+31,102 verses, a usage log -- has data that no server will ever hold. Declaring
+it `offline:` would queue every save for a server that is not there, and the
+bound above (`DV-OFFLINE-002`) would refuse the 10,001st write. It declares what
+it is instead:
+
+```dart
+@DVModel(local: true)
+class const _Song({
+  required final String id,
+  required final String title,
+  required final int timesUsed,
+});
+```
+
+A local model is a data model like any other: `Song.all`, `Song.find`,
+`Song.where`, `Song.orderBy`, `Song.query` (with `count`, `first`, `paginate`),
+`song.save()` and `song.destroy()`, `Song.watch`, forms and tables. What is
+different is where the records are and what does not exist:
+
+- The records are in the device's own database -- SQLite in the application's
+  data directory, IndexedDB in a browser -- in a file of their own
+  (`<app>.local.sqlite`, `DARTVEL_LOCAL_DIR` to move it), apart from the offline
+  copies. Under `flutter test` they are in memory, as the offline store is.
+- `save()` returns once the record is stored. There is no mutation log, no
+  copy of a server's row and no applied-ids table, so there is no bound on how
+  many records the model holds or how long they stay, and nothing waits to be
+  sent. The device has one writer: saving a record built by hand replaces the
+  one under its key, and nothing is checked against a version somebody else
+  moved.
+- The table is made the first time it is used, with a unique index on the key
+  and the indexes the model declares (`indexes:`), so a lookup by key does not
+  read the table. There is no migration, because there is no server schema.
+- Signing out leaves it alone. An offline model is a copy and goes with the
+  session; a local model is the only copy there is.
+- The server build does not know it: no table in the generated schema, no data
+  API, GraphQL or admin route, no replay route and no public pages, so a
+  backend neither exposes nor reads it.
+
+`local: true` with `offline:`, with `tenantScoped: true` (a tenant is a
+server's idea), with `capture: true` (the capture log is the server's) or with
+`generatePages: true` stops the build. Not built: a text search over a local
+model's fields, relations between local models (a typed model field is stored
+as JSON), `encrypt:`, and on the web a save rewrites the model's whole snapshot
+in IndexedDB, so importing tens of thousands of records there is slow.
+
 ## The local store
 
 The generated store is per target, and its schema comes from the same schema

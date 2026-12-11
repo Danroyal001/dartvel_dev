@@ -188,5 +188,34 @@ Widget _docsSyncPage(BuildContext context) => const DocsArticle(
             ]),
           ],
         ),
+        DocsSection(
+          id: 'local-models',
+          title: 'Keep data on the device only',
+          children: <Widget>[
+            DocsText('An app with no backend, such as a song library or an '
+                'imported Bible, has data no server will ever hold. Say so on '
+                'the data model, and nothing is queued for a server.'),
+            DocsCode('local-model'),
+            DocsText('It is saved, found and queried like any other data '
+                'model.'),
+            DocsCode('local-store'),
+            Bullets(<String>[
+              'The records are in the device\'s own database, in a file apart '
+                  'from the offline copies: SQLite on desktops and phones, '
+                  'IndexedDB in a browser.',
+              'A save returns once the record is stored. There is no queue, so '
+                  'there is no limit of 10,000 writes or seven days, and '
+                  'signing out leaves the records alone.',
+              'The generated backend does not know the data model: no table, '
+                  'API, admin or public page.',
+              'local: true with offline:, tenantScoped, capture or '
+                  'generatePages: true stops the build.',
+            ]),
+            DocsText('Not built yet: text search over a local data model, '
+                'relations between local data models, encrypt: true, and a '
+                'fast bulk import on the web, where every save rewrites the '
+                'data model\'s whole snapshot in IndexedDB.'),
+          ],
+        ),
       ],
     );
