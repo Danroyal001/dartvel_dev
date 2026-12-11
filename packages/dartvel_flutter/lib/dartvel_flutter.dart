@@ -9934,6 +9934,40 @@ class DVAuth {
   /// all the others.
   Widget SessionsPage() => _SessionsPage(auth: this);
 
+  /// Confirms the address a mailed link was made for; [query] is the link's
+  /// query string, as the page it opens received it. Spent here and nowhere
+  /// else, so opening the page spends nothing. Throws [DVInvalidLink] for
+  /// every way a link is refused. A device signed in as the person confirmed
+  /// keeps the session the server rotated to, and reads as verified.
+  Future<void> confirmEmail(String query) async {
+    final bool thisPerson = await _sessionClient.confirmEmail(query);
+    final DVAuthUser? current = _currentUser;
+    if (current != null && thisPerson) {
+      _currentUser = DVAuthUser(
+        id: current.id,
+        email: current.email,
+        provider: current.provider,
+        metadata: current.metadata,
+        createdAt: current.createdAt,
+        emailVerified: true,
+      );
+    }
+  }
+
+  /// Asks for a new confirmation link for [email]. The same answer whether or
+  /// not the address has an account, and whether or not it is confirmed.
+  Future<void> resendVerification(String email) async =>
+      _sessionClient.resendVerification(email);
+
+  /// The page a mailed confirmation link opens, served at `/verify-email`.
+  ///
+  /// [query] is the link's query string. Opening the page spends nothing --
+  /// a mail scanner or a link preview fetches pages -- and the button posts.
+  /// A refused link reads the same whatever the reason, and offers a new one;
+  /// without a link the page asks for the address to send one to.
+  // ignore: non_constant_identifier_names -- a prebuilt page, as the others.
+  Widget VerifyEmailPage({String query = ''}) => _VerifyEmailPage(auth: this, query: query);
+
   /// Creating an account with an e-mail address and a password.
   Widget SignUpPage({String? from}) => _SignUpPage(auth: this, from: from);
 
@@ -10160,12 +10194,17 @@ class DVAuthUser {
   final Map<String, Object?> metadata;
   final DateTime createdAt;
 
+  /// Whether the person proved they receive mail at [email]. Null when the
+  /// server does not keep track, which is not the same as false.
+  final bool? emailVerified;
+
   const DVAuthUser({
     required this.id,
     this.email,
     required this.provider,
     this.metadata = const {},
     required this.createdAt,
+    this.emailVerified,
   });
 
   Map<String, Object?> toJson() => {
@@ -10174,6 +10213,7 @@ class DVAuthUser {
         'provider': provider,
         'metadata': metadata,
         'createdAt': createdAt.toIso8601String(),
+        if (emailVerified != null) 'emailVerified': emailVerified,
       };
 }
 
@@ -10325,6 +10365,10 @@ class _EmailPasswordAuthPageState extends State<_EmailPasswordAuthPage> {
   /// Whether this sign-in cancelled a deletion the account was waiting out.
   bool _deletionCancelled = false;
 
+  /// The password was right and the address is not confirmed yet.
+  bool _unverified = false;
+  bool _resent = false;
+
   @override
   void dispose() {
     _email.dispose();
@@ -10338,8 +10382,11 @@ class _EmailPasswordAuthPageState extends State<_EmailPasswordAuthPage> {
     setState(() {
       _busy = true;
       _error = null;
+      _unverified = false;
+      _resent = false;
     });
     String? error;
+    bool unverified = false;
     try {
       if (_awaitingCode) {
         await widget.auth.completeSecondFactor(code: _code.text.trim());
@@ -10368,6 +10415,8 @@ class _EmailPasswordAuthPageState extends State<_EmailPasswordAuthPage> {
       // The password was right; the second factor is a separate question.
       _savePassword();
       _awaitingCode = true;
+    } on DVEmailNotVerified {
+      unverified = true;
     } on DVAccountDeleted catch (refusal) {
       error = refusal.message;
     } on AuthException catch (refusal) {
@@ -10384,6 +10433,28 @@ class _EmailPasswordAuthPageState extends State<_EmailPasswordAuthPage> {
     if (!mounted) return;
     setState(() {
       _busy = false;
+      _error = error;
+      _unverified = unverified;
+    });
+  }
+
+  Future<void> _resendLink() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    String? error;
+    bool sent = false;
+    try {
+      await widget.auth.resendVerification(_email.text.trim());
+      sent = true;
+    } on DVVelocityRefusal {
+      error = 'Too many attempts. Try again later.';
+    } on Object {
+      error = 'We could not send the link. Try again.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _resent = sent;
       _error = error;
     });
   }
@@ -10446,6 +10517,32 @@ class _EmailPasswordAuthPageState extends State<_EmailPasswordAuthPage> {
                 textInputAction: .done,
                 onSubmitted: (_) => unawaited(_submit()),
               ),
+            if (_unverified) ...<Widget>[
+              _dvAccountKeyed(
+                'dv-auth-unverified',
+                Semantics(
+                  liveRegion: true,
+                  child: const DVText(
+                      'Confirm your e-mail address first: open the link we sent you.'),
+                ),
+              ),
+              if (_resent)
+                _dvAccountKeyed(
+                  'dv-auth-resend-sent',
+                  Semantics(
+                    liveRegion: true,
+                    child: const DVText(
+                        'If that address has an account that is not confirmed yet, a new link is on its way.'),
+                  ),
+                )
+              else
+                _dvAccountButton(
+                  'dv-auth-resend',
+                  'Send the link again',
+                  () => unawaited(_resendLink()),
+                  busy: _busy,
+                ),
+            ],
             if (_deletionCancelled)
             _dvAccountKeyed(
               'dv-auth-deletion-cancelled',
@@ -11142,6 +11239,9 @@ class _SignUpPageState extends State<_SignUpPage> {
   }
   bool _busy = false;
   bool _done = false;
+  /// The server made the account and is holding it until the address is
+  /// confirmed: nobody is signed in.
+  bool _checkMail = false;
   String? _error;
 
   /// One text for an address that has an account and for every failure that
@@ -11192,6 +11292,9 @@ class _SignUpPageState extends State<_SignUpPage> {
         AuthFailure.invalidEmail => 'That e-mail address is not valid.',
         _ => _unavailable,
       };
+    } on DVEmailVerificationRequired {
+      TextInput.finishAutofillContext();
+      _checkMail = true;
     } on DVBreachedPasswordRefusal {
       error = 'That password has appeared in a data breach. Choose another.';
     } on DVVelocityRefusal {
@@ -11209,6 +11312,20 @@ class _SignUpPageState extends State<_SignUpPage> {
   @override
   Widget build(BuildContext context) {
     final String? error = _error;
+    if (_checkMail) {
+      return _dvAccountFrame(<Widget>[
+        _dvAccountHeading(widget.auth.appearance.titleFor(DVAuthScreen.signUp)),
+        _dvAccountKeyed(
+          'dv-signup-check-mail',
+          Semantics(
+            liveRegion: true,
+            child: const DVText(
+                'Check your e-mail: we sent a link to confirm your address. Then sign in.'),
+          ),
+        ),
+        _dvAuthSwitch(context, signUp: false, from: widget.from),
+      ]);
+    }
     if (_done) {
       return _dvAccountFrame(<Widget>[
         _dvAccountKeyed(
@@ -11267,6 +11384,163 @@ class _SignUpPageState extends State<_SignUpPage> {
           _dvAuthSwitch(context, signUp: false, from: widget.from),
         ],
       ),
+    );
+  }
+}
+
+// --- VerifyEmailPage ----------------------------------------------------------
+
+class _VerifyEmailPage extends StatefulWidget {
+  const _VerifyEmailPage({required this.auth, required this.query});
+
+  final DVAuth auth;
+  final String query;
+
+  @override
+  State<_VerifyEmailPage> createState() => _VerifyEmailPageState();
+}
+
+class _VerifyEmailPageState extends State<_VerifyEmailPage> {
+  final TextEditingController _email = TextEditingController();
+  bool _busy = false;
+  bool _done = false;
+  bool _refused = false;
+  bool _sent = false;
+
+  /// Fixed text chosen here. Nothing a server said is shown.
+  String? _resendError;
+
+  bool get _hasLink => widget.query.trim().isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    // What was typed into the server-rendered form before the app painted.
+    dvTakeOverServerField('Email', _email);
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _confirm() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    bool done = false;
+    bool refused = false;
+    try {
+      await widget.auth.confirmEmail(widget.query);
+      done = true;
+    } on Object {
+      // Every failure reads as a link that did not work: a page that told
+      // "expired" from "forged" from "used" would be an oracle.
+      refused = true;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _done = done;
+      _refused = refused;
+    });
+  }
+
+  Future<void> _resend() async {
+    if (_busy) return;
+    final String email = _email.text.trim();
+    if (email.isEmpty) {
+      setState(() => _resendError = 'Enter the e-mail address you signed up with.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _resendError = null;
+      _sent = false;
+    });
+    String? error;
+    bool sent = false;
+    try {
+      await widget.auth.resendVerification(email);
+      sent = true;
+    } on DVVelocityRefusal {
+      error = 'Too many attempts. Try again later.';
+    } on AuthException catch (refusal) {
+      error = refusal.failure == AuthFailure.invalidEmail
+          ? 'That e-mail address is not valid.'
+          : 'We could not send the link. Try again.';
+    } on Object {
+      error = 'We could not send the link. Try again.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _sent = sent;
+      _resendError = error;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool offerResend = !_done && (_refused || !_hasLink);
+    final String? resendError = _resendError;
+    return _dvAutofillForm(
+      _dvAccountFrame(<Widget>[
+        _dvAccountHeading('Confirm your e-mail address'),
+        if (_done) ...<Widget>[
+          _dvAccountKeyed(
+            'dv-verify-done',
+            Semantics(liveRegion: true, child: const DVText('Your e-mail address is confirmed.')),
+          ),
+          if (DVAuth._signInTarget case final DVRouteTarget signIn)
+            DVNavLink(to: signIn, child: const Text('Continue to sign in')),
+        ] else if (_hasLink && !_refused) ...<Widget>[
+          const DVText('Press the button to confirm this address for your account.'),
+          _dvAccountButton(
+            'dv-verify-confirm',
+            'Confirm e-mail address',
+            () => unawaited(_confirm()),
+            busy: _busy,
+          ),
+        ],
+        if (_refused)
+          _dvAccountKeyed(
+            'dv-verify-error',
+            const DVText('This link is not valid, has expired or was already used. '
+                'Enter your address to get a new one.'),
+          ),
+        if (offerResend) ...<Widget>[
+          if (!_refused)
+            const DVText('Enter the address you signed up with and we will send a link to confirm it.'),
+          TextField(
+            key: const ValueKey<String>('dv-verify-email'),
+            controller: _email,
+            decoration: const InputDecoration(labelText: 'Email'),
+            autocorrect: false,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.done,
+            autofillHints: const <String>[AutofillHints.username, AutofillHints.email],
+            onSubmitted: (_) => unawaited(_resend()),
+          ),
+          _dvAccountButton(
+            'dv-verify-resend',
+            'Send a new link',
+            () => unawaited(_resend()),
+            busy: _busy,
+          ),
+          if (resendError != null)
+            _dvAccountKeyed('dv-verify-resend-error', DVText(resendError)),
+          if (_sent)
+            _dvAccountKeyed(
+              'dv-verify-sent',
+              Semantics(
+                liveRegion: true,
+                child: const DVText('If that address has an account that is not confirmed yet, '
+                    'a new link is on its way.'),
+              ),
+            ),
+        ],
+      ]),
     );
   }
 }
@@ -11349,6 +11623,18 @@ class _ProfilePageState extends State<_ProfilePage> {
         if (account.name != null) DVText(account.name!),
         const DVText('Email'),
         _dvAccountKeyed('dv-profile-email', DVText(account.email ?? '')),
+        if (account.emailVerified == false && account.email != null) ...<Widget>[
+          _dvAccountKeyed(
+            'dv-profile-unverified',
+            const DVText('This address is not confirmed yet. Open the link we sent you.'),
+          ),
+          _dvAccountButton(
+            'dv-profile-resend',
+            'Send the link again',
+            () => unawaited(_run(() => widget.auth.resendVerification(account.email!))),
+            busy: _busy,
+          ),
+        ],
         if (pending != null) ...<Widget>[
           _dvAccountKeyed(
             'dv-profile-pending',

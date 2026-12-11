@@ -89,6 +89,43 @@ class DVAccountDeleted implements Exception {
   String toString() => 'DVAccountDeleted: $message';
 }
 
+/// A sign-up the server accepted but holds until the address is confirmed
+/// (`dartvel.auth.emailVerification: required`): the account exists, a link
+/// is on its way, and nobody is signed in.
+class DVEmailVerificationRequired implements Exception {
+  const DVEmailVerificationRequired();
+
+  String get message =>
+      'Check your e-mail: we sent a link to confirm your address. Then sign in.';
+
+  @override
+  String toString() => 'DVEmailVerificationRequired: $message';
+}
+
+/// A sign-in refused because the account's address is not confirmed yet
+/// (`dartvel.auth.emailVerification: required`). The password was right.
+class DVEmailNotVerified implements Exception {
+  const DVEmailNotVerified();
+
+  String get message =>
+      'Confirm your e-mail address first: open the link we sent you.';
+
+  @override
+  String toString() => 'DVEmailNotVerified: $message';
+}
+
+/// A confirmation link the server refused. One exception for a forged, edited,
+/// expired or already used link, so a page cannot tell them apart.
+class DVInvalidLink implements Exception {
+  const DVInvalidLink();
+
+  String get message =>
+      'This link is not valid, has expired or was already used.';
+
+  @override
+  String toString() => 'DVInvalidLink: $message';
+}
+
 /// What second factors the signed-in person has.
 class DVSecondFactorStatus {
   const DVSecondFactorStatus({required this.totp, required this.recoveryCodes});
@@ -113,7 +150,13 @@ class DVSecondFactorStatus {
 
 /// The signed-in person's account, as the server describes it.
 class DVAccount {
-  const DVAccount({required this.id, this.email, this.name, this.pendingEmail});
+  const DVAccount({
+    required this.id,
+    this.email,
+    this.name,
+    this.pendingEmail,
+    this.emailVerified,
+  });
 
   final String id;
 
@@ -125,6 +168,10 @@ class DVAccount {
   /// A new address waiting for its code, or null.
   final String? pendingEmail;
 
+  /// Whether the address is confirmed: null when the server does not keep
+  /// track, which is not the same as false.
+  final bool? emailVerified;
+
   factory DVAccount.fromJson(Object? json, String path) {
     if (json is! Map || json['id'] is! String) {
       throw DVSessionRequestFailed(200, path);
@@ -134,6 +181,7 @@ class DVAccount {
       email: json['email'] as String?,
       name: json['name'] as String?,
       pendingEmail: json['pendingEmail'] as String?,
+      emailVerified: json['emailVerified'] as bool?,
     );
   }
 
@@ -416,6 +464,7 @@ class DVSessionClient {
           ? <String, Object?>{'name': name}
           : const <String, Object?>{},
       createdAt: session.createdAt,
+      emailVerified: described is Map ? described['emailVerified'] as bool? : null,
     );
     _session.set(session);
     return session;
@@ -562,6 +611,36 @@ class DVSessionClient {
     return DVAccount.fromJson(json['account'], path);
   }
 
+  /// Confirms the address a mailed link was made for. [query] is the query
+  /// string of the link, as the page the link opens received it.
+  ///
+  /// The link is spent here and nowhere else: opening the page spends
+  /// nothing, so a mail scanner that fetches every link cannot use it up.
+  /// Throws [DVInvalidLink] for every way a link is refused. Answers true when
+  /// this device was signed in as the person who was confirmed: the server
+  /// rotated its session, and this device keeps the rotated one.
+  Future<bool> confirmEmail(String query) async {
+    const String path = DVAuthEndpoints.verifyEmailPath;
+    final Map<String, Object?> json = _decode(
+        await _request('POST', path,
+            body: <String, Object?>{'query': query}, bearer: _token),
+        path);
+    // The server rotates a session only for the person who was confirmed.
+    if (json['session'] is! Map) return false;
+    await _adopt(web ? null : json['token'] as String?, _sessionOf(json, path), path);
+    return true;
+  }
+
+  /// Asks for a new confirmation link for [email]. The answer is the same
+  /// whether or not the address has an account, and whether or not it is
+  /// already confirmed; only a limit says anything else.
+  Future<void> resendVerification(String email) async {
+    const String path = DVAuthEndpoints.resendVerificationPath;
+    _decode(
+        await _request('POST', path, body: <String, Object?>{'email': email}),
+        path);
+  }
+
   /// Changes the password, presenting the current one -- and a [code] or
   /// [recoveryCode] when the account has a second factor. This device adopts
   /// the rotated session; the answer is how many other sessions the server
@@ -638,12 +717,18 @@ class DVSessionClient {
     final DVHttpResponse response =
         await _request('POST', path, body: body, bearer: _token);
     final Map<String, Object?> json = _decode(response, path);
+    // Accepted, and held: the account exists and nobody is signed in.
+    if (json['verificationRequired'] == true) {
+      await _forget();
+      throw const DVEmailVerificationRequired();
+    }
     final DVSession session = _sessionOf(json, path);
     final Object? described = json['user'];
     final DVAuthUser user = DVAuthUser(
       id: described is Map ? '${described['id']}' : session.userId,
       email: described is Map ? described['email'] as String? : null,
       provider: 'email',
+      emailVerified: described is Map ? described['emailVerified'] as bool? : null,
       createdAt: session.createdAt,
     );
     final String? token = web ? null : json['token'] as String?;
@@ -766,6 +851,8 @@ class DVSessionClient {
       'challenge_failed' => const DVBotRefusal('the server refused the challenge'),
       'invalid_code' => const DVSecondFactorRefused(),
       'account_deleted' => const DVAccountDeleted(),
+      'email_not_verified' => const DVEmailNotVerified(),
+      'invalid_link' => const DVInvalidLink(),
       // Not a revoked session: the session is live and wants a code. It is
       // kept, and the caller asks for one.
       'mfa_required' => DVMfaRequired(DVMfa.required, current?.id ?? ''),
