@@ -11,6 +11,7 @@ import 'auth/auth_endpoints.dart' show DVAuthEndpoints;
 import 'auth/signed_routes.dart';
 import 'billing/dv_billing.dart';
 import 'cache/dv_cache.dart';
+import 'edge/rate_limiter.dart';
 import 'events/events.dart' show DVEvents;
 import 'observability/observability.dart';
 import 'session/session_data.dart';
@@ -188,6 +189,12 @@ abstract final class DV {
   /// DV.Events a page reaches.
   // ignore: non_constant_identifier_names -- the specification's spelling.
   static const DVEvents Events = DVEvents();
+
+  /// The rate limiter: `DV.RateLimiter.attempt(key, limit, callback)`,
+  /// `hit`, `availableIn`, `remaining`, `clear` and named limits. One for the
+  /// process, over the application's database where it has one.
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static DVRateLimiter get RateLimiter => DVRateLimiter.shared;
 
   /// Authentication's server half: `DV.Auth.requireVerifiedEmail()`.
   // ignore: non_constant_identifier_names -- the specification's spelling.

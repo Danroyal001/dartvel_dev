@@ -9,6 +9,7 @@ import 'package:dartvel_cli/src/generators/account_generator.dart';
 import 'package:test/test.dart';
 
 void main() {
+  group('rate limits', rateLimitTests);
   final String source = AccountGenerator.render(
     appName: 'Bank',
     siteUrl: 'https://bank.example/',
@@ -41,5 +42,28 @@ void main() {
 
   test('only a development run makes up throwaway keys, and says so', () {
     expect(source, contains("environment['DARTVEL_ENVIRONMENT'] == 'development'"));
+  });
+}
+
+// Failed sign-ins and DV.RateLimiter hits are counted in the application's
+// database where it has one, so a limit holds across every process; in a
+// process's memory a second instance behind a load balancer doubles every
+// budget and a restart hands everybody a fresh one.
+void rateLimitTests() {
+  final String source = AccountGenerator.render(appName: 'Bank');
+
+  test('the velocity store is the database\'s when there is one, and memory otherwise', () {
+    expect(source, contains('DVVelocityStore dartvelVelocityStore(DVDatabaseAdapter? database)'));
+    expect(source, contains('DVDatabaseVelocityStore(database)'));
+    expect(source, contains('DVMemoryVelocityStore()'));
+  });
+
+  test('DV.RateLimiter counts in the same store', () {
+    expect(source, contains('void configureDartvelBackendLimits(DVDatabaseAdapter? database)'));
+    expect(source, contains('DVRateLimiter.shared.useStore(dartvelVelocityStore(database))'));
+  });
+
+  test('expired hits are swept with the account sweep', () {
+    expect(source, contains('_dartvelRateHits?.purge()'));
   });
 }

@@ -1479,7 +1479,7 @@ import 'package:$pkgName/dartvel_client/schedules.g.dart' show dartvelBackendCro
 import 'package:$pkgName/dartvel_client/ai_tools.g.dart' show registerDartvelAITools;
 import 'package:$pkgName/dartvel_client/analytics.g.dart' show configureDartvelAnalytics;
 import 'package:$pkgName/dartvel_client/http.g.dart' show configureDartvelHttp;
-import 'package:$pkgName/dartvel_client/account.g.dart' show configureDartvelBackendAccounts, configureDartvelBackendSigning, dartvelStartAccountDeletionSweep;
+import 'package:$pkgName/dartvel_client/account.g.dart' show configureDartvelBackendAccounts, configureDartvelBackendLimits, configureDartvelBackendSigning, dartvelStartAccountDeletionSweep, dartvelVelocityStore;
 import 'package:$pkgName/dartvel_client/privacy.g.dart' show configureDartvelBackendPrivacy;
 import 'package:$pkgName/dartvel_client/jobs.g.dart' show dartvelClientOnlyJobHandlers, registerDartvelJobs;
 import 'package:$pkgName/dartvel_client/backend_policies.g.dart' show dartvelRegisterBackendPolicies, dartvelOfflineResources;
@@ -2563,6 +2563,8 @@ Future<dv.ServerHandle> startBackend({String? host, int? port, dv.TlsConfig? tls
   // The keys signed links -- verification, reset, one-time -- are made with, and
   // where single-use links are recorded as spent. Before the first request.
   await configureDartvelBackendSigning(database: dartvelDatabase, environment: Platform.environment);
+  // DV.RateLimiter counts in the same database as the sign-in limits.
+  configureDartvelBackendLimits(dartvelDatabase);
   // The application's own sessions authenticate on every route. Over this
   // process's database when it has one, so a session outlives a restart and
   // is seen by every web process; in memory otherwise. An application that
@@ -2603,7 +2605,11 @@ ${telegramProvider == null ? '' : '''  if (!core.DVAuthEndpoints.installed) {
       provider: ${telegramProvider.name}.${telegramProvider.authProviders['telegram']}));
   }'''}
   if (dartvelDatabase != null && !core.DVAuthEndpoints.installed) {
-    core.DVAuthEndpoints.install(credentials: core.DVCredentialGuard(provider: core.DVDatabaseAuthProvider(dartvelDatabase)));
+    core.DVAuthEndpoints.install(credentials: core.DVCredentialGuard(
+      provider: core.DVDatabaseAuthProvider(dartvelDatabase),
+      // Counted in the database: a limit that lived in each process's memory
+      // would be doubled by a second instance and reset by a restart.
+      velocity: core.DVVelocityLimiter(store: dartvelVelocityStore(dartvelDatabase))));
   }${authenticates ? '''
   // dartvel.platformApi: API keys and OAuth tokens authenticate on every
   // route, over the database this process resolves on the first request
@@ -2869,6 +2875,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       await _dartvelPrepareDatabase(workerStores);
       await _dartvelInstallCache(workerStores.database);
       await configureDartvelBackendSigning(database: workerStores.database, environment: Platform.environment);
+      configureDartvelBackendLimits(workerStores.database);
       await framework.dvRunBoot(boot.dartvelBootSteps, core.DVBoot(entry: const core.DVEntry.server(role: core.DVServerRole.worker), args: arguments));
       // DV.Privacy, so an erasure or a retention sweep queued elsewhere runs
       // here -- the account erasure job included.
@@ -2917,6 +2924,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       await _dartvelPrepareDatabase(stores);
       await _dartvelInstallCache(stores.database);
       await configureDartvelBackendSigning(database: stores.database, environment: Platform.environment);
+      configureDartvelBackendLimits(stores.database);
       await framework.dvRunBoot(boot.dartvelBootSteps, core.DVBoot(entry: const core.DVEntry.server(role: core.DVServerRole.cron), args: arguments));
       // Each occurrence claimed in the shared database, so a second cron
       // process fires nothing twice. With none shared this throws rather than
