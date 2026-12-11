@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use dartvel_media_windows::core::Item;
 use dartvel_media_windows::win::decoder::Decoder;
 use dartvel_media_windows::win::engine::Player;
-use dartvel_media_windows::win::mp4::write_test_clip;
+use dartvel_media_windows::win::mp4::{write_test_clip, write_test_clip_with};
 use dartvel_media_windows::win::{devices, start_media_foundation, ComGuard};
 
 struct Report {
@@ -125,6 +125,11 @@ fn windows_media_end_to_end() {
         written.is_ok(),
         format!("{written:?}"),
     );
+    if written.is_err() {
+        // Go on with a picture-only clip, so one missing encoder does not hide everything after it.
+        let silent = write_test_clip_with(clip.to_str().unwrap(), 320, 240, 2, false);
+        report.line(format!("picture-only clip instead: {silent:?}"));
+    }
     let size = std::fs::metadata(&clip).map(|m| m.len()).unwrap_or(0);
     report.check(
         "test clip has content",

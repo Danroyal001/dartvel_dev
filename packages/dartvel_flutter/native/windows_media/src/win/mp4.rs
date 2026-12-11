@@ -208,8 +208,20 @@ pub fn write_test_clip(
     height: u32,
     seconds: u32,
 ) -> windows::core::Result<()> {
+    write_test_clip_with(path, width, height, seconds, true)
+}
+
+/// The same, with or without the sound track (a machine with no AAC encoder
+/// can still make the picture).
+pub fn write_test_clip_with(
+    path: &str,
+    width: u32,
+    height: u32,
+    seconds: u32,
+    audio: bool,
+) -> windows::core::Result<()> {
     let fps = 25;
-    let writer = Mp4Writer::create(path, width, height, fps, 1_500_000, true)?;
+    let writer = Mp4Writer::create(path, width, height, fps, 1_500_000, audio)?;
     let total = seconds * fps;
     let per_picture = 48_000 / fps as usize;
     for index in 0..total {
