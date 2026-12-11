@@ -12218,14 +12218,12 @@ class DVStorage {
   DVFileStorageAdapter? get _host =>
       _bound == null ? DVPlatformHosts.fileStorage : null;
 
-  Future<void> put(String key, List<int> bytes, {String? contentType}) async {
-    final DVFileStorageAdapter? host = _host;
-    if (host != null) {
-      await host.put(key, bytes, contentType: contentType);
-      return;
-    }
-    await adapter.put(key, bytes, contentType: contentType);
-  }
+  /// Writes [bytes] under [key]. Inside a `DV.transaction` the write is taken
+  /// back if the transaction fails: a file it created is deleted again and one
+  /// it replaced comes back as it was (without its content type, which an
+  /// adapter does not report).
+  Future<void> put(String key, List<int> bytes, {String? contentType}) =>
+      dvTransactionalPut(_host ?? adapter, key, bytes, contentType: contentType);
 
   Future<List<int>> get(String key) async {
     final DVFileStorageAdapter? host = _host;
@@ -12233,14 +12231,9 @@ class DVStorage {
     return adapter.get(key);
   }
 
-  Future<void> delete(String key) async {
-    final DVFileStorageAdapter? host = _host;
-    if (host != null) {
-      await host.delete(key);
-      return;
-    }
-    await adapter.delete(key);
-  }
+  /// Deletes [key]. Inside a `DV.transaction` a failure brings the file back.
+  Future<void> delete(String key) =>
+      dvTransactionalDelete(_host ?? adapter, key);
 
   Future<bool> exists(String key) => adapter.exists(key);
 

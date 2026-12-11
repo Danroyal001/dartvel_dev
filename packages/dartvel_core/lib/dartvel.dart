@@ -334,6 +334,7 @@ export 'src/secrets/public_env_library.dart';
 export 'src/secrets/secrets.dart';
 export 'src/shell/shell.dart';
 export 'src/storage/adapters.dart';
+export 'src/storage/transactional.dart';
 export 'src/storage/azure_blob.dart';
 export 'src/storage/device_storage_config.dart';
 export 'src/storage/file.dart';
