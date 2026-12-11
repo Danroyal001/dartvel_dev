@@ -425,6 +425,34 @@ class ModelGenerator {
           );
         }
 
+        // @DVModel(local: true): the records live on this device and nowhere
+        // else. Nothing is queued, so the contradictory declarations are
+        // refused here rather than doing one of them silently.
+        final bool local = flagArg('local', false);
+        if (local) {
+          if (offlineStrategy != null) {
+            throw StateError(
+              'Dartvel: $sourceClassName: local: true and offline: cannot be '
+              'declared together. offline: keeps a copy of a server\'s rows '
+              'and queues writes for it; local: true has no server.',
+            );
+          }
+          if (tenantScoped) {
+            throw StateError(
+              'Dartvel: $sourceClassName: local: true and tenantScoped: true '
+              'cannot be declared together. A tenant is a server\'s idea and '
+              'a device has one owner.',
+            );
+          }
+          if (capture) {
+            throw StateError(
+              'Dartvel: $sourceClassName: local: true and capture: true '
+              'cannot be declared together. Change capture is the server\'s '
+              'log, and a local model never reaches a server.',
+            );
+          }
+        }
+
         // billable and nativePrice, which the specification writes as
         //
         //     @DVModel(billable: true, nativePrice: 100)
@@ -1466,6 +1494,42 @@ class ModelGenerator {
             sb.writeln(
               "  static Future<DVOfflineStore> _dvOffline() => DVOfflineSync.store('$offlineId');",
             );
+          } else if (local) {
+            // A local data model's rows are in this device's own database,
+            // and the table is made the first time one is used: there is no
+            // migration, because there is no server schema.
+            sb.writeln('  /// [$className]\'s table, over [database].');
+            sb.writeln(
+              '  static DVRecordTable _dvLocalTable(DVDatabaseAdapter database) => DVRecordTable(',
+            );
+            sb.writeln("        table: '$tableName',");
+            sb.writeln("        key: '$keyField',");
+            sb.writeln('        columns: const <String>[$storedColumns],');
+            if (sensitiveFieldNames.isNotEmpty) {
+              sb.writeln(
+                "        sensitive: const <String>{${sensitiveFieldNames.map((String n) => "'$n'").join(', ')}},",
+              );
+            }
+            if (history != null) {
+              sb.writeln('        history: const ${history.source},');
+            }
+            if (!versioned) sb.writeln('        versioned: false,');
+            if (softDelete) sb.writeln('        softDelete: true,');
+            sb.writeln('        database: database,');
+            sb.writeln('      );');
+            sb.writeln();
+            sb.writeln('  /// Where [$className] rows are read and written: this');
+            sb.writeln('  /// device\'s local database.');
+            sb.writeln('  static DVRecordTable _dvRecords() => _dvLocalTable(');
+            sb.writeln("        DVLocalModels.database('$className',");
+            sb.writeln('          table: _dvLocalTable,');
+            if (modelIndexes.isNotEmpty) {
+              sb.writeln(
+                '          indexes: const <DVIndex>[${modelIndexes.map((({List<String> fields, bool unique}) i) => "DVIndex(<String>[${i.fields.map((String f) => "'$f'").join(', ')}]${i.unique ? ', unique: true' : ''})").join(', ')}],',
+              );
+            }
+            sb.writeln('        ),');
+            sb.writeln('      );');
           } else {
           sb.writeln('  static DVRecordTable _dvRecords() => DVRecordTable(');
           sb.writeln(
@@ -1644,7 +1708,14 @@ class ModelGenerator {
             }
             sb.writeln('    });');
           }
-          sb.writeln('    final read = _dvRead[model];');
+          if (local) {
+            // The device has one writer, so a record built by hand replaces
+            // the one stored under its key, as an offline model's save does,
+            // and nothing is checked against a version somebody else moved.
+            sb.writeln('    final read = _dvRead[model] ?? await _dvRecords().read(model.$keyField);');
+          } else {
+            sb.writeln('    final read = _dvRead[model];');
+          }
           sb.writeln('    final written = await _dvRecords().write(');
           sb.writeln('      <String, Object?>{');
           for (final Map<String, String> f in fields) {
@@ -1654,7 +1725,11 @@ class ModelGenerator {
           sb.writeln('      base: read,');
           // A write with no read version used to replace the row at whatever
           // version it found: the lost update, for every model built by hand.
-          sb.writeln('      onConflict: onConflict,');
+          sb.writeln(
+            local
+                ? '      onConflict: DVConflict.lastWriteWins,'
+                : '      onConflict: onConflict,',
+          );
           sb.writeln('    );');
           // The writer that created or wrote the row knows its version, so it
           // saves again against that; a discarded write left the row alone.
@@ -1683,7 +1758,9 @@ class ModelGenerator {
           sb.writeln('  static Future<void> destroy($className model) async {');
           sb.writeln('    await DVModelObservers.beforeDelete<$className>(model);');
           sb.writeln(
-            '    await _dvRecords().delete(model.$keyField, base: _dvRead[model]);',
+            local
+                ? '    await _dvRecords().delete(model.$keyField);'
+                : '    await _dvRecords().delete(model.$keyField, base: _dvRead[model]);',
           );
           sb.writeln('    _dvRead[model] = null;');
           sb.writeln(
@@ -2463,7 +2540,7 @@ class ModelGenerator {
         // module's table is its parent's decision, made at run time, so its
         // spec names the module and resolves the table through the mount the
         // way the model does.
-        if (keyField != null && ownModuleId == null) {
+        if (keyField != null && ownModuleId == null && !local) {
           studioManifest.add(DVStudioModelSpec(
             model: className,
             table: tableName,
@@ -2502,7 +2579,7 @@ class ModelGenerator {
                 : DVModelAccess.fromJson(modelAccess),
           ).toManifest());
         }
-        if (keyField != null) {
+        if (keyField != null && !local) {
           studioSpecs.add(
             '  DVStudioModelSpec(\n'
             "    model: '$className',\n"
@@ -2545,7 +2622,7 @@ class ModelGenerator {
             'createSql': 'CREATE TABLE IF NOT EXISTS $tableName ($cols)',
           });
         }
-        if (ownModuleId == null) {
+        if (ownModuleId == null && !local) {
           if (tenantScoped) scopedTables.add(tableName);
           schemaTables.add(<String, Object?>{
             'table': tableName,
@@ -2781,7 +2858,7 @@ class ModelGenerator {
         }
         sb.writeln('}');
         sb.writeln();
-        if (keyField != null) {
+        if (keyField != null && !local) {
           sb.writeln('/// [model] as GraphQL returns it: its public fields, and the');
           sb.writeln('/// version it was read at for the client to send back.');
           sb.writeln(
@@ -2916,7 +2993,7 @@ class ModelGenerator {
         // stay out of the type and the resolvers -- GraphQL is a public API,
         // so it reads through toPublicJson -- and are write-only arguments of
         // the save mutation.
-        if (keyField != null) {
+        if (keyField != null && !local) {
           String sdlType(Map<String, String> f) {
             final base = f['type']!.replaceAll('?', '');
             final nullable = f['type']!.endsWith('?');
@@ -4065,7 +4142,8 @@ class ModelGenerator {
         facts[name] = _ModelFacts(
           key,
           RegExp(r'\btenantScoped\s*:\s*true\b').hasMatch(args),
-          RegExp(r'\boffline\s*:\s*DVConflict\.').hasMatch(args),
+          RegExp(r'\boffline\s*:\s*DVConflict\.').hasMatch(args) ||
+          RegExp(r'\blocal\s*:\s*true\b').hasMatch(args),
         );
         fieldsOf[name] = fields;
         embeddedOf[name] = <String>{
