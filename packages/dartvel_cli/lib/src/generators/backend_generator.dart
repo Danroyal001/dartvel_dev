@@ -43,7 +43,7 @@ import '../build/android_billing_bridge.dart'
 
 // dartvel.capture, read with the parser the generated server reads it with.
 import 'package:dartvel_core/framework.dart'
-    show DVCaptureConfig, DVCaptureConfigError;
+    show DVCaptureConfig, DVCaptureConfigError, DVSyncConfig, DVSyncConfigException;
 import 'package:file/local.dart';
 
 import 'model_names.dart';
@@ -1472,6 +1472,8 @@ $openApiJson\'\'\';
     // dartvel.cache: the store DV.Cache keeps its entries in, opened by
     // every role before it serves, works or ticks anything.
     final String cacheInstaller = _dvCacheInstaller(root);
+    // dartvel.sync: how model changes and presence reach the other instances.
+    final String syncInstaller = _dvSyncInstaller(root);
     // dartvel.sessions: where the sessions that authenticate every route live.
     final String sessionStoreOpener = _dvSessionStoreOpener(root);
     final String? csp = _dvContentSecurityPolicy(root);
@@ -1713,6 +1715,7 @@ Future<void> _dartvelPrepareDatabase(core.DVProcessStores stores) async {
 
 
 $cacheInstaller
+$syncInstaller
 $sessionStoreOpener
 $webhooksConfiguration
 $billingConfiguration
@@ -2729,6 +2732,8 @@ Future<dv.ServerHandle> startBackend({String? host, int? port, dv.TlsConfig? tls
   await _dartvelPrepareDatabase(stores);
   // The store dartvel.cache names, before anything reads or writes DV.Cache.
   await _dartvelInstallCache(stores.database);
+  // How changes reach the other instances, before anything is saved.
+  await _dartvelInstallSync();
   if (processConfiguration.roleDeclared && !const core.DVQueues().adapterConfigured) {
     stderr.writeln('dartvel: DARTVEL_ROLE=web and DATABASE_URL is not set, so a job dispatched here goes on a queue inside this process and no DARTVEL_ROLE=worker process will run it.');
   }
@@ -3083,6 +3088,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       final core.DVProcessStores workerStores = core.DVProcessStores.install(fallback: defaultDatabase);
       await _dartvelPrepareDatabase(workerStores);
       await _dartvelInstallCache(workerStores.database);
+      await _dartvelInstallSync();
       await configureDartvelBackendSigning(database: workerStores.database, environment: Platform.environment);
       configureDartvelBackendLimits(workerStores.database);
       await framework.dvRunBoot(boot.dartvelBootSteps, core.DVBoot(entry: const core.DVEntry.server(role: core.DVServerRole.worker), args: arguments));
@@ -3133,6 +3139,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       final core.DVProcessStores stores = core.DVProcessStores.install(fallback: defaultDatabase);
       await _dartvelPrepareDatabase(stores);
       await _dartvelInstallCache(stores.database);
+      await _dartvelInstallSync();
       await configureDartvelBackendSigning(database: stores.database, environment: Platform.environment);
       configureDartvelBackendLimits(stores.database);
       await framework.dvRunBoot(boot.dartvelBootSteps, core.DVBoot(entry: const core.DVEntry.server(role: core.DVServerRole.cron), args: arguments));
@@ -6230,6 +6237,47 @@ Future<core.DVSessionStore> _dartvelOpenSessionStore(core.DVDatabaseAdapter? dat
 Future<core.DVSessionStore> _dartvelOpenSessionStore(core.DVDatabaseAdapter? database) =>
     core.DVSessionsConfig.read(const <String, Object?>{$entries})!
         .open(database: database);
+''';
+}
+
+/// The generated `_dartvelInstallSync`, from `dartvel.sync`.
+///
+/// With no block it does nothing: a change reaches the watchers of the process
+/// that saved it. With one, the block is carried as the map it was written as
+/// and read again at startup by the reader that checked it here, so the build
+/// and the process cannot disagree about a key. A block the reader refuses
+/// (DV-SYNC-002, 003) fails the build, and a Redis the process cannot reach
+/// (DV-SYNC-004) stops it starting rather than leaving it sharing nothing.
+String _dvSyncInstaller(String root) {
+  const String none = '''
+/// `dartvel.sync` names no driver: changes stay in this process.
+Future<void> _dartvelInstallSync() async {}
+''';
+  final File pubspec = File(p.join(root, 'pubspec.yaml'));
+  if (!pubspec.existsSync()) return none;
+  final Object? parsed = loadYaml(pubspec.readAsStringSync());
+  if (parsed is! YamlMap) return none;
+  final Object? dartvel = parsed['dartvel'];
+  if (dartvel is! YamlMap) return none;
+  final DVSyncConfig? sync;
+  try {
+    sync = DVSyncConfig.read(dartvel['sync']);
+  } on DVSyncConfigException catch (error) {
+    throw StateError('$error');
+  }
+  if (sync == null) return none;
+  final String entries = <String>[
+    for (final MapEntry<String, Object?> entry in sync.toMap().entries)
+      "'${esc(entry.key)}': '${esc('${entry.value}')}'",
+  ].join(', ');
+  return '''
+/// `dartvel.sync` from pubspec.yaml: how model changes and presence reach the
+/// other instances, connected before this process serves anything. Refuses to
+/// start (DV-SYNC-004) rather than share nothing.
+Future<void> _dartvelInstallSync() async {
+  await framework.DVSyncConfig.read(const <String, Object?>{$entries})!
+      .install();
+}
 ''';
 }
 

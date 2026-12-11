@@ -9,7 +9,8 @@ import 'package:dartvel_core/dartvel.dart'
         DVSessionDriver,
         DVSessionsConfig,
         DVSessionsConfigException;
-import 'package:dartvel_core/framework.dart' show DVCaptureConfigError;
+import 'package:dartvel_core/framework.dart'
+    show DVCaptureConfigError, DVSyncConfig, DVSyncConfigException, DVSyncDriver;
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -142,6 +143,40 @@ dartvel:
             (DVSessionsConfigException e) => '$e',
             'text',
             allOf(contains('DV-SESSION-005'), contains('memcached')),
+          ),
+        ),
+      );
+    });
+
+    test('reads dartvel.sync: driver, env-referenced url and prefix', () async {
+      File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync(r'''
+name: sync_app
+dartvel:
+  sync:
+    driver: redis
+    url: ${REDIS_URL}
+''');
+
+      final DVSyncConfig sync = (await DartvelConfig.load(temp)).sync!;
+
+      expect(sync.driver, DVSyncDriver.redis);
+      expect(sync.urlVariable, 'REDIS_URL');
+    });
+
+    test('a sync driver Dartvel does not have stops the load with its code', () async {
+      File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync('''
+name: sync_app
+dartvel:
+  sync:
+    driver: kafka
+''');
+      await expectLater(
+        DartvelConfig.load(temp),
+        throwsA(
+          isA<DVSyncConfigException>().having(
+            (DVSyncConfigException e) => '$e',
+            'text',
+            allOf(contains('DV-SYNC-002'), contains('kafka')),
           ),
         ),
       );

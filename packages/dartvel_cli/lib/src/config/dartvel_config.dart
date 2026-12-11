@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:dartvel_core/dartvel.dart' show DVCacheConfig, DVSessionsConfig;
-import 'package:dartvel_core/framework.dart' show DVCaptureConfig;
+import 'package:dartvel_core/framework.dart' show DVCaptureConfig, DVSyncConfig;
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
@@ -41,6 +41,10 @@ class DartvelConfig {
   /// the project names no driver, which leaves them in the database it has,
   /// or in memory.
   final DVSessionsConfig? sessions;
+
+  /// `dartvel.sync`: how the generated server shares model changes and
+  /// presence with its other instances. Null keeps them in this process.
+  final DVSyncConfig? sync;
   final Map<String, Object?>? telegram;
 
   /// `dartvel.capture`: where captured data models are delivered, or null
@@ -73,6 +77,7 @@ class DartvelConfig {
     this.dartConfigReference,
     this.cache,
     this.sessions,
+    this.sync,
     this.telegram,
     this.capture,
   });
@@ -157,6 +162,8 @@ class DartvelConfig {
       cache: DVCacheConfig.read(raw['cache']),
       // The same, for DVSessionsConfigException, DV-SESSION-005 and 006.
       sessions: DVSessionsConfig.read(raw['sessions']),
+      // And DVSyncConfigException, DV-SYNC-002 and 003.
+      sync: DVSyncConfig.read(raw['sync']),
       capture: DVCaptureConfig.parse(raw['capture']),
       telegram: raw['telegram'] == null ? null : dvReadRuntimeSection('telegram', raw['telegram']),
     );
