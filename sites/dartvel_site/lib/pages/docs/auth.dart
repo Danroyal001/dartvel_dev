@@ -289,7 +289,9 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
               'Keys come from DARTVEL_SIGNING_KEYS ("id:secret", at least 32 '
                   'characters; more after commas are retired keys that still '
                   'verify), or the server makes and keeps one in your '
-                  'database. Rotate by putting the new key first.',
+                  'database. Rotate by putting the new key first. If the database is '
+                  'down when the server starts, it still starts, with signed '
+                  'links off until you restart it or set the variable.',
               'A link lives at most 30 days. The route must be a path on your '
                   'app: a host, //, a backslash or a fragment is refused.',
             ]),
