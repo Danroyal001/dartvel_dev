@@ -58,14 +58,34 @@ Widget _docsSyncPage(BuildContext context) => const DocsArticle(
                 'the way any other model is. There is nothing to wire up and '
                 'no object to implement: saving a record is what publishes the '
                 'change, and watching one is what receives it.'),
-            DocsText('Today that delivery happens inside one process. Carrying '
-                'it between servers and devices is the framework\'s job and is '
-                'not built yet, so a change on one instance does not reach '
-                'another.'),
+            DocsText('Run more than one instance of your server and point them '
+                'at one Redis (or Valkey), and a save on any instance reaches '
+                'the watchers of all of them.'),
+            DocsShell(<String>[
+              'sync:',
+              r'  driver: redis       # memory (the default) | redis',
+              r'  url: ${REDIS_URL}   # read from the environment',
+              '  prefix: "shop:"     # default dartvel:',
+            ]),
+            Bullets(<String>[
+              'A watcher sees a change in the tenant it was made in, and '
+                  'nobody else\'s.',
+              'An instance does not hear itself, so nothing is delivered '
+                  'twice. Presence is carried the same way.',
+              'A dropped connection is made again with backoff. What was sent '
+                  'while an instance was away is not replayed, because Redis '
+                  'does not keep it: read the data model again when it matters.',
+              'A save never fails because Redis was down. The loss is logged '
+                  '(DV-SYNC-001).',
+              'The build refuses a driver it does not have and a password '
+                  'written into pubspec.yaml. A server that cannot reach its '
+                  'Redis does not start, rather than share nothing.',
+            ]),
             DocsStatus('Model Sync and Presence', missing: <String>[
-              'Delivery is in-process only. Nothing carries a change to '
-                  'another server or to a phone yet.',
-              'No reconnect policy, backpressure or collaborative editing.',
+              'A change on one phone or browser does not reach another device '
+                  'yet: Redis connects servers, not devices.',
+              'No NATS or Kafka, no backpressure, and no collaborative '
+                  'editing.',
             ]),
           ],
         ),

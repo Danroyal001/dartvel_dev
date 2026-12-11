@@ -108,7 +108,7 @@ Widget _vsSupabasePage(BuildContext context) => const SiteScroll(<Widget>[
           <String>[
             'Realtime',
             'Broadcast, Presence and Postgres Changes',
-            'Model change streams in one process. Models do not sync to devices on their own yet',
+            'Model change streams, shared between server instances through Redis. Models do not sync to devices on their own yet',
           ],
           <String>[
             'Files',

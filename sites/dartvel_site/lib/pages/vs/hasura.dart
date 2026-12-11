@@ -66,7 +66,7 @@ Widget _vsHasuraPage(BuildContext context) => const SiteScroll(<Widget>[
           <String>[
             'Realtime',
             'GraphQL subscriptions, generated for each model, in beta',
-            'Model change streams in one process. Models do not sync to devices on their own yet',
+            'Model change streams, shared between server instances through Redis. Models do not sync to devices on their own yet',
           ],
           <String>[
             'Offline',

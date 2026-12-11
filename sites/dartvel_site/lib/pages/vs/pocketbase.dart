@@ -77,7 +77,7 @@ Widget _vsPocketbasePage(BuildContext context) => const SiteScroll(<Widget>[
           <String>[
             'Realtime',
             'Subscriptions over SSE, in both SDKs',
-            'Model change streams in one process. Delivery to devices is not built yet',
+            'Model change streams, shared between server instances through Redis. Delivery to devices is not built yet',
           ],
           <String>[
             'Offline',
