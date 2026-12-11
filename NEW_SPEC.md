@@ -1148,7 +1148,7 @@ DVBox(DVText('Open')).padding(12).rounded(8).tooltip('Open the report').onTap(op
 - Buttons: `DVBox(...).onTap(...)`, or its alias `.onPressed(...)`
 - One of a few values: `DVChoice<T>(options: ..., selected: ..., name: ..., onChanged: ...)`, chips that wrap, or `style: .menu` for a longer list
 - On or off: `DVSwitch(label: ..., explanation: ..., value: ..., onChanged: ...)`, one row that is one control
-- Gestures: `.onLongPress(...)`, `.onDoubleTap(...)`, `.onSwipeLeft/Right/Up/Down(...)`, and `.onGesture(DVGesture(onStart:, onUpdate:, onEnd:))` for a custom drag, pinch or rotate. A long press is the action's (the tooltip then shows on hover and focus); each swipe is a fling faster than `dvSwipeVelocity` and is offered to a screen reader as the matching scroll action, so no gesture is touch-only.
+- Gestures: `.onLongPress(...)`, `.onHold(onStart:, onEnd:)` (works while held), `.onDoubleTap(...)`, `.onSwipeLeft/Right/Up/Down(...)`, and `.onGesture(DVGesture(onStart:, onUpdate:, onEnd:))` for a custom drag, pinch or rotate. A long press is the action's (the tooltip then shows on hover and focus); each swipe is a fling faster than `dvSwipeVelocity` and is offered to a screen reader as the matching scroll action, so no gesture is touch-only.
 - Rows: `DVBox.row(children)`
 - Columns and lists: `DVBox.list(children)`
 - Grids: `DVBox.grid(children)`, rows as tall as their tallest cell, never square cells that clip what is taller than it is wide
