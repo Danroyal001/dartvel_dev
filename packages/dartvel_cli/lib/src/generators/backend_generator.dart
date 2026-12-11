@@ -177,6 +177,7 @@ class BackendGenerator {
     required List<String> tparams,
     required List<String> ttypes,
     required List<String> declaredModels,
+    required Map<String, Map<String, Object?>> details,
     required String rules,
     required String messages,
     required String attributes,
@@ -184,6 +185,8 @@ class BackendGenerator {
   }) {
     final List<String> inputs = <String>[];
     final List<String> typeRules = <String>[];
+    final List<String> mustBeThere = <String>[];
+    final List<String> mustBeGiven = <String>[];
     final List<String> models = <String>[];
     for (int index = 0; index < tparams.length; index++) {
       final String name = tparams[index];
@@ -191,11 +194,40 @@ class BackendGenerator {
           .replaceAll('?', '')
           .trim();
       if (type.endsWith('Request') || type.endsWith('RequestType')) continue;
-      inputs.add(
-        "        '$name': (req.params['$name'] ?? req.url.queryParameters['$name'] ?? ((body is Map) ? (body['$name']) : null)),",
+      final String? elementRule = RouteUtils.listElementRule(
+        index < ttypes.length ? ttypes[index] : '',
       );
-      if (type == 'int') typeRules.add("        '$name': [core.DVRule.integer],");
-      if (type == 'double') typeRules.add("        '$name': [core.DVRule.numeric],");
+      inputs.add(
+        elementRule != null
+            ? "        '$name': ${RouteUtils.listValue(name)},"
+            : "        '$name': ${RouteUtils.requestValue(name)},",
+      );
+      // What the parameter's type implies. A parameter the caller may leave
+      // out (a nullable type, or a default) is checked only when it is sent;
+      // one that may not is also refused when it is missing, where it used to
+      // arrive as 0, "" or false.
+      final bool optional = details[name]?['optional'] == true;
+      switch (type) {
+        case 'int':
+          typeRules.add("        '$name': [core.DVRule.integer],");
+          if (!optional) mustBeThere.add("'$name'");
+        case 'double' || 'num':
+          typeRules.add("        '$name': [core.DVRule.numeric],");
+          if (!optional) mustBeThere.add("'$name'");
+        case 'bool':
+          typeRules.add("        '$name': [core.DVRule.flag],");
+          if (!optional) mustBeThere.add("'$name'");
+        case 'DateTime':
+          typeRules.add("        '$name': [core.DVRule.date],");
+          if (!optional) mustBeThere.add("'$name'");
+        case 'String':
+          typeRules.add("        '$name': [core.DVRule.text],");
+          if (!optional) mustBeGiven.add("'$name'");
+        default:
+          if (elementRule != null) {
+            typeRules.add("        '$name': [core.DVRule.list, core.DVRule.each([$elementRule])],");
+          }
+      }
       if (declaredModels.contains(type)) {
         models.add(
           '        if (body is Map) core.DVModelInput($type, '
@@ -212,7 +244,7 @@ class BackendGenerator {
         <String, Object?>{
 ${inputs.join('\n')}
         },
-        ${rules.isEmpty ? 'const <String, List<core.DVRule>>{}' : rules},${typeRules.isEmpty ? '' : '\n        typeRules: const <String, List<core.DVRule>>{\n${typeRules.join('\n')}\n        },'}${messages.isEmpty ? '' : '\n        messages: $messages,'}${attributes.isEmpty ? '' : '\n        attributes: $attributes,'}
+        ${rules.isEmpty ? 'const <String, List<core.DVRule>>{}' : rules},${mustBeThere.isEmpty ? '' : '\n        required: const <String>[${mustBeThere.join(', ')}],'}${mustBeGiven.isEmpty ? '' : '\n        given: const <String>[${mustBeGiven.join(', ')}],'}${typeRules.isEmpty ? '' : '\n        typeRules: const <String, List<core.DVRule>>{\n${typeRules.join('\n')}\n        },'}${messages.isEmpty ? '' : '\n        messages: $messages,'}${attributes.isEmpty ? '' : '\n        attributes: $attributes,'}
         acceptLanguage: req.headers.get('accept-language'),${models.isEmpty ? '' : '\n        models: <core.DVModelInput>[\n${models.join('\n')}\n        ],'}
       );
     } on core.DVValidationFailed catch (refusal) {
@@ -827,6 +859,12 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
       // nothing built.
       bool injectsContext = false;
       var parameterIndex = 0;
+      // Whether the caller may leave each parameter out, and the default the
+      // function gives it, as the parameter list wrote them.
+      final Map<String, Map<String, Object?>> parameterDetails = <String, Map<String, Object?>>{};
+      ({bool optional, String? defaultSource}) pendingDetail = (optional: false, defaultSource: null);
+      void detail(String n, bool optional, String? defaultSource) =>
+          pendingDetail = (optional: optional, defaultSource: defaultSource);
       void collect(String n, String t) {
         final String bare = t.trim().replaceAll('?', '');
         if (parameterIndex == 0 &&
@@ -836,6 +874,10 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
           return;
         }
         parameterIndex++;
+        parameterDetails[n] = <String, Object?>{
+          'optional': pendingDetail.optional,
+          if (pendingDetail.defaultSource != null) 'default': pendingDetail.defaultSource,
+        };
         if (typedParams.isNotEmpty) {
           typedParams += ',';
           typedTypes += ',';
@@ -852,6 +894,7 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
           privateExpression.parameters,
           collect,
           onNamed: (v) => tnamed = v,
+          onDetail: detail,
         );
         final String modifier = privateExpression.body.modifier == null
             ? ''
@@ -910,6 +953,7 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
             mm.group(1) ?? '',
             collect,
             onNamed: (v) => tnamed = v,
+            onDetail: detail,
           );
         } else if (hasHandler) {
           // Defer to `handler(...)` style; leave untyped so router uses fN.handler
@@ -943,6 +987,7 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
               m2.group(2) ?? '',
               collect,
               onNamed: (v) => tnamed = v,
+              onDetail: detail,
             );
             break;
           }
@@ -1010,6 +1055,7 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
         'typed': typedName,
         'tparams': typedParams,
         'ttypes': typedTypes,
+        'tmeta': jsonEncode(parameterDetails),
         'tnamed': tnamed,
         'rtype': rtype,
         'src': src,
@@ -2011,12 +2057,17 @@ ${backendEntries.map((e) {
           final tparams = (e['tparams'] ?? '').split(',').where((s) => s.isNotEmpty).toList();
           final ttypes = RouteUtils.splitTopLevel(e['ttypes'] ?? '');
           final tnamed = e['tnamed'] == '1';
+          final Map<String, Map<String, Object?>> details = <String, Map<String, Object?>>{
+            for (final MapEntry<String, Object?> entry in (jsonDecode(e['tmeta'] ?? '{}') as Map<String, Object?>).entries)
+              entry.key: (entry.value! as Map).cast<String, Object?>(),
+          };
 
           final argList = <String>[];
           for (var idx = 0; idx < tparams.length; idx++) {
             final pn = tparams[idx];
             final pt = idx < ttypes.length ? ttypes[idx] : '';
-            final expr = RouteUtils.coerce(pn, pt, declaredModels: declaredModels, classAliases: parameterClassAliases[e['i']] ?? const <String, String>{});
+            final Map<String, Object?> detail = details[pn] ?? const <String, Object?>{};
+            final expr = RouteUtils.coerce(pn, pt, declaredModels: declaredModels, classAliases: parameterClassAliases[e['i']] ?? const <String, String>{}, optional: detail['optional'] == true, defaultSource: detail['default'] as String?);
             argList.add(tnamed ? ('$pn: $expr') : expr);
           }
           // The injected context, first and positional, ahead of whatever the
@@ -2062,6 +2113,7 @@ ${backendEntries.map((e) {
             tparams: tparams,
             ttypes: ttypes,
             declaredModels: declaredModels,
+            details: details,
             rules: e['valRules'] ?? '',
             messages: e['valMessages'] ?? '',
             attributes: e['valAttributes'] ?? '',

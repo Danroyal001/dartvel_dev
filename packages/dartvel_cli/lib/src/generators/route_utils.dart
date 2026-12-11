@@ -152,23 +152,103 @@ class RouteUtils {
     return names.map((n) => 'required String $n').join(', ');
   }
 
+  /// A default value written in a parameter list, when it is one the generated
+  /// router can repeat without importing the application: a number, a bool,
+  /// `null`, or a text without interpolation. Anything else (a constant, an
+  /// enum member) stays the function's own, which it cannot be asked for from
+  /// here.
+  static String? literalDefault(String? source) {
+    if (source == null) return null;
+    final String text = source.trim();
+    if (RegExp(r'^-?\d+(\.\d+)?$').hasMatch(text) || text == 'true' || text == 'false' || text == 'null') {
+      return text;
+    }
+    if (RegExp(r"^'[^'\\$]*'$").hasMatch(text) || RegExp(r'^"[^"\\$]*"$').hasMatch(text)) {
+      return text;
+    }
+    return null;
+  }
+
+  /// Source that reads parameter [name] as it arrived in the request.
+  static String requestValue(String name) =>
+      "(req.params['$name'] ?? req.url.queryParameters['$name'] ?? ((body is Map) ? (body['$name']) : null))";
+
+  /// A list parameter as the check reads it: a list stays one, and the text a
+  /// query string carries (`1,2,3`, or the `/` form) is split the way [coerce]
+  /// splits it, so every element can be checked.
+  static String listValue(String name) =>
+      '((){ final v = ${requestValue(name)}; if (v is String) { if (v.isEmpty) return <Object?>[]; '
+      'return v.contains("/") ? v.split("/") : v.split(","); } return v; }())';
+
+  /// The element types of a list parameter that is read element by element, by
+  /// the rule each element has to satisfy. Null for any other type.
+  static String? listElementRule(String type) {
+    final RegExpMatch? match = RegExp(r'^List<(int|double|num|bool|DateTime)>\??$').firstMatch(type.trim());
+    if (match == null) return null;
+    return switch (match.group(1)) {
+      'int' => 'core.DVRule.integer',
+      'bool' => 'core.DVRule.flag',
+      'DateTime' => 'core.DVRule.date',
+      _ => 'core.DVRule.numeric',
+    };
+  }
+
   static String coerce(String name, String type,
       {Iterable<String> declaredModels = const <String>[],
-      Map<String, String> classAliases = const <String, String>{}}) {
-    final src =
-        "(req.params['$name'] ?? req.url.queryParameters['$name'] ?? ((body is Map) ? (body['$name']) : null))";
+      Map<String, String> classAliases = const <String, String>{},
+      bool optional = false,
+      String? defaultSource}) {
+    final src = requestValue(name);
     final t = type.replaceAll('?', '').trim();
+    final bool nullable = type.trim().endsWith('?');
+    // What a parameter the request left out (or left blank, for a number, a
+    // bool or a date) becomes: the default the function wrote when that is a
+    // literal, null when the type allows it. Anything else is a required
+    // parameter, which the check ahead of the call already refused.
+    String fallback(String zero) {
+      if (!optional) return zero;
+      return literalDefault(defaultSource) ?? (nullable ? 'null' : zero);
+    }
+
+    const String blank = 'v == null || (v is String && v.trim().isEmpty)';
     if (t == 'String' || t.isEmpty || t == 'dynamic') {
+      if (t == 'String' && optional) {
+        return '((){ final v = $src; if (v == null) return ${fallback('""')}; return v.toString(); }())';
+      }
       return '(($src)?.toString() ?? "")';
     }
     if (t == 'int') {
-      return '((){ final v = $src; if (v is int) return v; return int.tryParse((v)?.toString() ?? "") ?? 0; }())';
+      return '((){ final v = $src; if ($blank) return ${fallback('0')}; if (v is int) return v; '
+          'return int.tryParse(v.toString().trim()) ?? ${fallback('0')}; }())';
     }
-    if (t == 'double') {
-      return '((){ final v = $src; if (v is double) return v; return double.tryParse((v)?.toString() ?? "") ?? 0.0; }())';
+    if (t == 'double' || t == 'num') {
+      final String zero = t == 'double' ? '0.0' : '0';
+      final String number = t == 'double' ? 'v.toDouble()' : 'v';
+      final String parse = t == 'double' ? 'double.tryParse' : 'num.tryParse';
+      return '((){ final v = $src; if ($blank) return ${fallback(zero)}; if (v is num) return $number; '
+          'return $parse(v.toString().trim()) ?? ${fallback(zero)}; }())';
     }
     if (t == 'bool') {
-      return '((){ final s = ($src )?.toString().toLowerCase() ?? ""; return s=="true"||s=="1"||s=="1"||s=="yes"; }())';
+      return '((){ final v = $src; if ($blank) return ${fallback('false')}; if (v is bool) return v; '
+          'final s = v.toString().trim().toLowerCase(); return s == "true" || s == "1" || s == "yes" || s == "on"; }())';
+    }
+    if (t == 'DateTime') {
+      return '((){ final v = $src; if ($blank) return ${fallback('DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)')}; '
+          'if (v is DateTime) return v; return DateTime.tryParse(v.toString().trim()) ?? '
+          '${fallback('DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)')}; }())';
+    }
+    final String? elementRule = listElementRule(type);
+    if (elementRule != null) {
+      final String element = t.substring(5, t.length - 1);
+      final String parse = switch (element) {
+        'int' => 'e is int ? e : (int.tryParse(e.toString().trim()) ?? 0)',
+        'double' => 'e is num ? e.toDouble() : (double.tryParse(e.toString().trim()) ?? 0.0)',
+        'num' => 'e is num ? e : (num.tryParse(e.toString().trim()) ?? 0)',
+        'bool' => 'e is bool ? e : (const <String>{"true", "1", "yes", "on"}.contains(e.toString().trim().toLowerCase()))',
+        _ => 'e is DateTime ? e : (DateTime.tryParse(e.toString().trim()) ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true))',
+      };
+      return '((){ final v = ${listValue(name)}; if (v == null) return ${nullable ? 'null' : '<$element>[]'}; '
+          'return <$element>[for (final e in (v as List)) $parse]; }())';
     }
     if (t.startsWith('List<String>')) {
       return '((){ final v = $src; if (v is List) return v.map((e)=>e.toString()).toList(); final s = (v)?.toString() ?? ""; if (s.isEmpty) return <String>[]; return s.contains("/") ? s.split("/") : s.split(","); }())';
@@ -239,8 +319,12 @@ class RouteUtils {
     return parts;
   }
 
+  /// Each parameter of [rawFull] as [onParam] (name, type). [onDetail] is told,
+  /// just before, whether the caller may leave it out -- its type is nullable
+  /// or it has a default -- and the default's source when it has one.
   static void extractParams(String rawFull, Function(String, String) onParam,
-      {Function(String)? onNamed}) {
+      {Function(String)? onNamed,
+      void Function(String name, bool optional, String? defaultSource)? onDetail}) {
     // Comments first: a `// note` beside a parameter otherwise becomes part
     // of the next parameter's type once the list is split on commas.
     final String uncommented = stripComments(rawFull);
@@ -252,7 +336,11 @@ class RouteUtils {
       var pstr = pstr0.replaceAll(RegExp(r'^required\s+'), '');
       // strip default value
       final eq = pstr.indexOf('=');
-      if (eq != -1) pstr = pstr.substring(0, eq).trim();
+      String? defaultSource;
+      if (eq != -1) {
+        defaultSource = pstr.substring(eq + 1).trim();
+        pstr = pstr.substring(0, eq).trim();
+      }
       final toks =
           pstr.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
       if (toks.isEmpty) continue;
@@ -262,6 +350,7 @@ class RouteUtils {
               : 'dynamic')
           .trim();
       if (nameTok.isEmpty) continue;
+      onDetail?.call(nameTok, defaultSource != null || typeTok.endsWith('?'), defaultSource);
       onParam(nameTok, typeTok);
     }
   }
