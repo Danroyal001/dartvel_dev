@@ -49,7 +49,7 @@ Size for a real application. Small = a toy or a brochure site, medium = a SaaS o
 
 | # | Missing or partial promise | Spec line | Needed by | Evidence |
 |---|---|---|---|---|
-| 1 | Backend parameters validated by type with generated, customisable messages. Today a missing `int` is `0`, a missing `String` is `""`, and a bad `bool` is `false`, silently. | 2734 | small, medium, large | `route_utils.dart` `coerce()` |
+| 1 | ~~Backend parameters validated by type with generated, customisable messages.~~ Built 11 Dec 2026: a missing or mistyped `int`, `double`, `bool`, `DateTime`, `String` or number list is a 422 naming the parameter; nullable and defaulted parameters may be left out. Not covered: enum parameters. | 2734 | small, medium, large | `backend_parameter_types_backend_test.dart` |
 | 2 | Keyword search indexing: model lifecycle signals enqueue index, update and delete jobs. Hosted providers can only query, so Meilisearch, Algolia and OpenSearch have no way to receive a document. | 7889 | medium, large | `DVSearchProvider` has `query` only |
 | 3 | `@DVBackendFunction(background: true, durable: true, retries: 5)` | 16429 | medium, large | annotation has no such arguments |
 | 4 | Queue behaviour the spec lists: delayed execution, retry-until, an exponential backoff schedule (retry is immediate today), replay, concurrency limits, pause and resume, uniqueness and idempotency keys, progress, cancellation, checkpoints, debounce | 3187 | medium, large | spec says designed, not built |
@@ -103,7 +103,7 @@ Next, below the top 25: inbound mail (`DVInboundMail`), real FCM and APNS runs, 
 | Forms | DVForm(autosave: true) draft recovery | 2597-2617 | Spec-only | subsection prints Designed; DVForm has no autosave argument | no code |
 | Forms | Keyboard form, DVFormScope, show-password toggle | 2619-2720 | Built | form tests, DVFormScope, DVVisibilityToggle | DVVisibilityToggle has no test file |
 | Backend | @DVBackendFunction typed call, same from client and server, OpenAPI generated, DVRefusal, DVExportResult | 2723-2830 | Built | backend_client_generation_test, wire_contract_test, openapi_generator_test | none |
-| Backend | Parameters validated by type with generated, customisable messages | 2734 | Missing | route_utils.dart coerce(): missing int becomes 0, missing String becomes "", bool lenient, no 400; only class-typed parameters give DVRefusal 400 | no validation messages and no customisation |
+| Backend | Parameters validated by type with generated, customisable messages | 2734 | Built | backend_parameter_types_backend_test.dart (real generated server), parameter_type_validation_test.dart | enum parameters still unchecked |
 | Backend | Stream<DVExportResult> as a download | 2818 | Spec-only | spec says not yet | no code |
 | Backend | Flat-buffer request bodies sent by the client | 2857 | Partial | dvFlatEncode and server decode exist; client sends JSON | client half missing |
 | Streaming | SSE for Stream<T> | 2830-2850 | Built | http_streaming_test.dart | none |
