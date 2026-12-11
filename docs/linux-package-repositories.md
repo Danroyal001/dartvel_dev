@@ -145,20 +145,24 @@ fingerprint it carries, then the digest. Options and what it needs are in
 `docs/packaging/tarball.md`. `https://dl.dartvel.dev/latest` is the newest
 version on one line; it only ever moves forward.
 
-### Flatpak (not live yet)
+### Flatpak
 
-The host and the key are in place, but no repository has been built or
-published: `flatpak-builder` and the GNOME runtime are not on this server, so
-the remote below does not exist until a release builds one on a machine that
-has them.
+The Dartvel CLI is published as the Flatpak `dev.dartvel.Dartvel` (x86_64; the arm64 release asset
+is not an arm64 build, see below), signed with the same OpenPGP key. It runs on the
+freedesktop runtime (`org.freedesktop.Platform//25.08`), which comes from Flathub, so Flathub
+must be set up as a remote (it is on most distributions that ship Flatpak). The Flatpak has
+the network and the home folder, nothing else.
 
 ```sh
 flatpak remote-add --if-not-exists dartvel https://flatpak.dartvel.dev/dartvel.flatpakrepo
+flatpak install dartvel dev.dartvel.Dartvel
+flatpak run dev.dartvel.Dartvel --version
 ```
 
 `dartvel.flatpakrepo` carries the public key. The repository itself is
-`https://flatpak.dartvel.dev/repo/`. See `docs/packaging/flatpak.md` for what is
-and is not checked.
+`https://flatpak.dartvel.dev/repo/`. It is built by `tool/linux-packages/build_flatpak.sh`
+(flatpak-builder in a throwaway Fedora container; the server itself has no Flatpak) and
+published by `tool/publish_linux_packages.sh`. See `docs/packaging/flatpak.md`.
 
 ### Snap
 
@@ -294,9 +298,8 @@ Not verified:
   The repositories carry an empty `arm64`/`aarch64` directory for it.
 - zypper (openSUSE) and yum on RHEL 7 or older; the `.repo` file is standard but
   neither was run.
-- Flatpak: no ostree repository has been built (the GNOME runtime and
-  `flatpak-builder` are not on the host), so `flatpak_repository.dart` is
-  covered by unit tests only, and `flatpak remote-add` has not been tried.
+- Flatpak: installed and run from the live remote in a Fedora container (root and an ordinary
+  user) on 2026-12-11; GNOME-runtime graphical applications and aarch64 were not built.
 - `uninstall.sh` and `--version`/`--system` variants of `install.sh` against the
   live site; they were checked against a local server (`docs/packaging/tarball.md`).
 - The behaviour of apk-tools 3 (Alpine 3.22 and later) with the index, which

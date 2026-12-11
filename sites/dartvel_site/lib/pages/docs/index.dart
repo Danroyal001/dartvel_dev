@@ -60,6 +60,15 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
           'echo https://apk.dartvel.dev/v3/main >> /etc/apk/repositories',
           'apk update && apk add dartvel',
           '',
+          '# Any distribution with Flatpak (Flathub is needed for the runtime)',
+          'flatpak remote-add --if-not-exists dartvel https://flatpak.dartvel.dev/dartvel.flatpakrepo',
+          'flatpak install dartvel dev.dartvel.Dartvel',
+          'flatpak run dev.dartvel.Dartvel --version',
+          '',
+          '# Nix and NixOS: a flake',
+          'nix run github:Danroyal001/dartvel-nix',
+          'nix profile install github:Danroyal001/dartvel-nix',
+          '',
           '# Any Linux: a checked tarball (signature, then digest)',
           'curl -fsSL https://dl.dartvel.dev/install.sh | sh',
         ]),
@@ -70,10 +79,11 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
               '(openSUSE) and the AppImage (`dl.dartvel.dev`) are in the '
               'packaging docs on GitHub. The same code packages your own app '
               'with `dartvel build linux --format`.',
-          'Not published yet: a Flatpak remote (`flatpak.dartvel.dev` has no '
-              'repository), a Snap Store listing (a classic snap builds and '
+          'Not published yet: a Snap Store listing (a classic snap builds and '
               'installs from a file, the store listing waits on a Snap Store '
-              'login), a Nix flake repository and a container image. Their '
+              'login) and a container image on ghcr.io (built but not pushed yet). '
+              'On x86_64 only for now: the arm64 release binary has to be '
+              'rebuilt on an arm64 machine before it can be packaged. The '
               'packaging docs say what is built and what is not.',
           'The Linux package repositories carry the release they were last '
               'published with, which can be one release behind pub.dev. '
