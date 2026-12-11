@@ -43,6 +43,25 @@ Widget _docsQueuesPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'scheduling',
+          title: 'Delay, deduplicate and pause',
+          children: <Widget>[
+            DocsCode('jobs-scheduling'),
+            Bullets(<String>[
+              'delay: or runAt: holds a job back until then.',
+              'retryUntil: stops retrying after that moment, whatever attempts '
+                  'are left.',
+              'uniqueKey: returns the job already waiting or running with that '
+                  'key instead of queueing a second. The key is free again when '
+                  'the job completes or is dead-lettered.',
+              'pause() holds a queue back in every process that shares it, and '
+                  'jobs can still be dispatched to it.',
+              'These need the database or in-memory queue. Another adapter '
+                  'throws UnsupportedError and queues nothing.',
+            ]),
+          ],
+        ),
+        DocsSection(
           id: 'workers',
           title: 'Run workers',
           children: <Widget>[
@@ -57,8 +76,9 @@ Widget _docsQueuesPage(BuildContext context) => const DocsArticle(
               'A worker needs DATABASE_URL and at least one handler, or it '
                   'refuses to start.',
               'A failed job goes back on its queue until maxAttempts, then to '
-                  'dead letters. Only the SQS and Pub/Sub adapters wait out the '
-                  'backoff first.',
+                  'dead letters. It waits first: the job\'s backoff after the '
+                  'first failure, double that after the second, never more than '
+                  'an hour (the SQS and Pub/Sub adapters wait in the broker).',
               'DARTVEL_HEALTH_PORT serves /healthz for a worker.',
             ]),
             DocsSubheading('Work a queue by hand'),
@@ -131,8 +151,11 @@ Widget _docsQueuesPage(BuildContext context) => const DocsArticle(
           title: 'Status',
           children: <Widget>[
             DocsStatus('Queues, Jobs, and Signals', missing: <String>[
-              'Delayed jobs, exponential backoff, unique jobs and pausing a '
-                  'queue are not built.',
+              'Replay, concurrency limits, progress, cancellation, checkpoints '
+                  'and debounced jobs are not built.',
+              'Delays, retry deadlines, unique keys and pausing are on the '
+                  'database and in-memory queues only; the other adapters '
+                  'refuse them.',
               'The queue failed, retry and flush commands act on the CLI\'s own '
                   'process queue.',
               'Only the database is chosen from configuration. Redis, SQS, '
