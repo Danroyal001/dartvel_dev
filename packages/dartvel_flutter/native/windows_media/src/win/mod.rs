@@ -10,6 +10,7 @@ pub mod audio_out;
 pub mod decoder;
 pub mod devices;
 pub mod engine;
+pub mod mp4;
 
 /// COM for the current thread, undone when it ends. Every thread this library
 /// starts holds one; a thread of Dart's must never be asked to.
@@ -42,5 +43,9 @@ pub fn start_media_foundation() -> Result<()> {
 
 /// An HRESULT as people search for it: `0x80070005`.
 pub fn describe(error: &windows::core::Error) -> String {
-    format!("{} (0x{:08X})", error.message().trim(), error.code().0 as u32)
+    format!(
+        "{} (0x{:08X})",
+        error.message().trim(),
+        error.code().0 as u32
+    )
 }

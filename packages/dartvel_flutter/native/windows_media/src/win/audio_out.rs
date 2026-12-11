@@ -8,11 +8,14 @@
 use windows::core::Result;
 use windows::Win32::Media::Audio::{
     IAudioClient, IAudioRenderClient, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
-    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, WAVEFORMATEX, WAVE_FORMAT_IEEE_FLOAT,
+    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, WAVEFORMATEX,
 };
 use windows::Win32::System::Com::CLSCTX_ALL;
 
 use super::devices;
+
+/// `WAVE_FORMAT_IEEE_FLOAT`: 32-bit float samples.
+const WAVE_FORMAT_IEEE_FLOAT: u16 = 3;
 
 /// Buffer length asked of the device: long enough that a decoder that is a
 /// little slow does not crackle, short enough that a seek or a pause is heard
@@ -34,7 +37,7 @@ impl AudioOut {
             let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
             let block = channels * 4;
             let format = WAVEFORMATEX {
-                wFormatTag: WAVE_FORMAT_IEEE_FLOAT as u16,
+                wFormatTag: WAVE_FORMAT_IEEE_FLOAT,
                 nChannels: channels,
                 nSamplesPerSec: rate,
                 nAvgBytesPerSec: rate * block as u32,
@@ -52,7 +55,13 @@ impl AudioOut {
             )?;
             let buffer_frames = client.GetBufferSize()?;
             let render: IAudioRenderClient = client.GetService()?;
-            Ok(Self { client, render, buffer_frames, channels: channels as usize, started: false })
+            Ok(Self {
+                client,
+                render,
+                buffer_frames,
+                channels: channels as usize,
+                started: false,
+            })
         }
     }
 

@@ -44,12 +44,16 @@ impl Event {
             Event::Playing => r#"{"e":"playing"}"#.to_string(),
             Event::Paused => r#"{"e":"paused"}"#.to_string(),
             Event::Buffering => r#"{"e":"buffering"}"#.to_string(),
-            Event::Position { ms, seek } => format!(r#"{{"e":"position","ms":{ms},"seek":{seek}}}"#),
+            Event::Position { ms, seek } => {
+                format!(r#"{{"e":"position","ms":{ms},"seek":{seek}}}"#)
+            }
             Event::SeekCompleted { generation, ms } => {
                 format!(r#"{{"e":"seeked","generation":{generation},"ms":{ms}}}"#)
             }
             Event::Completed => r#"{"e":"completed"}"#.to_string(),
-            Event::Failed { message } => format!(r#"{{"e":"failed","message":{}}}"#, json_string(message)),
+            Event::Failed { message } => {
+                format!(r#"{{"e":"failed","message":{}}}"#, json_string(message))
+            }
             Event::VideoSize { width, height } => {
                 format!(r#"{{"e":"size","width":{width},"height":{height}}}"#)
             }
@@ -74,7 +78,9 @@ impl EventQueue {
     }
 
     pub fn push(&mut self, event: Event) {
-        if matches!(event, Event::Position { .. }) && matches!(self.events.back(), Some(Event::Position { .. })) {
+        if matches!(event, Event::Position { .. })
+            && matches!(self.events.back(), Some(Event::Position { .. }))
+        {
             self.events.pop_back();
         }
         self.events.push_back(event);
@@ -110,22 +116,39 @@ mod tests {
 
     #[test]
     fn each_event_names_itself_and_carries_its_numbers() {
-        assert_eq!(Event::Ready { duration_ms: 1500 }.to_json(), r#"{"e":"ready","duration":1500}"#);
+        assert_eq!(
+            Event::Ready { duration_ms: 1500 }.to_json(),
+            r#"{"e":"ready","duration":1500}"#
+        );
         assert_eq!(Event::Playing.to_json(), r#"{"e":"playing"}"#);
         assert_eq!(Event::Paused.to_json(), r#"{"e":"paused"}"#);
         assert_eq!(Event::Buffering.to_json(), r#"{"e":"buffering"}"#);
-        assert_eq!(Event::Position { ms: 40, seek: 2 }.to_json(), r#"{"e":"position","ms":40,"seek":2}"#);
         assert_eq!(
-            Event::SeekCompleted { generation: 3, ms: 900 }.to_json(),
+            Event::Position { ms: 40, seek: 2 }.to_json(),
+            r#"{"e":"position","ms":40,"seek":2}"#
+        );
+        assert_eq!(
+            Event::SeekCompleted {
+                generation: 3,
+                ms: 900
+            }
+            .to_json(),
             r#"{"e":"seeked","generation":3,"ms":900}"#
         );
         assert_eq!(Event::Completed.to_json(), r#"{"e":"completed"}"#);
         assert_eq!(
-            Event::Failed { message: "no \"codec\"".into() }.to_json(),
+            Event::Failed {
+                message: "no \"codec\"".into()
+            }
+            .to_json(),
             r#"{"e":"failed","message":"no \"codec\""}"#
         );
         assert_eq!(
-            Event::VideoSize { width: 1920, height: 1080 }.to_json(),
+            Event::VideoSize {
+                width: 1920,
+                height: 1080
+            }
+            .to_json(),
             r#"{"e":"size","width":1920,"height":1080}"#
         );
     }
@@ -166,7 +189,10 @@ mod tests {
         let mut queue = EventQueue::new();
         for n in 0..2000 {
             queue.push(Event::Buffering);
-            queue.push(Event::SeekCompleted { generation: n, ms: 0 });
+            queue.push(Event::SeekCompleted {
+                generation: n,
+                ms: 0,
+            });
         }
         assert!(queue.len() <= 512);
         // The newest survived.
@@ -174,6 +200,12 @@ mod tests {
         while let Some(event) = queue.pop() {
             last = Some(event);
         }
-        assert_eq!(last, Some(Event::SeekCompleted { generation: 1999, ms: 0 }));
+        assert_eq!(
+            last,
+            Some(Event::SeekCompleted {
+                generation: 1999,
+                ms: 0
+            })
+        );
     }
 }

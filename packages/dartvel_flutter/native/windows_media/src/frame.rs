@@ -121,7 +121,10 @@ mod tests {
     #[test]
     fn the_serial_changes_with_every_picture_even_an_identical_one() {
         let mut slot = FrameSlot::new();
-        assert!(slot.newer_than(0).is_none(), "nothing before the first picture");
+        assert!(
+            slot.newer_than(0).is_none(),
+            "nothing before the first picture"
+        );
         slot.set(1, 1, vec![1, 2, 3, 255]);
         let first = slot.serial();
         slot.set(1, 1, vec![1, 2, 3, 255]);

@@ -86,7 +86,8 @@ pub fn open(id: Option<&str>, capture: bool) -> Result<IMMDevice> {
                 let wide: Vec<u16> = id.encode_utf16().chain(std::iter::once(0)).collect();
                 enumerator.GetDevice(PCWSTR(wide.as_ptr()))
             }
-            None => enumerator.GetDefaultAudioEndpoint(if capture { eCapture } else { eRender }, eConsole),
+            None => enumerator
+                .GetDefaultAudioEndpoint(if capture { eCapture } else { eRender }, eConsole),
         }
     }
 }

@@ -70,7 +70,8 @@ impl AudioTimeline {
             // a real gap or overlap.
             let tolerance = (self.rate / 500) as i64;
             if pts > end + tolerance {
-                self.queue.extend(std::iter::repeat(0.0).take((pts - end) as usize * channels));
+                self.queue
+                    .extend(std::iter::repeat(0.0).take((pts - end) as usize * channels));
             } else if pts < end - tolerance {
                 let overlap = ((end - pts) as usize * channels).min(samples.len());
                 samples = &samples[overlap..];
@@ -187,7 +188,10 @@ mod tests {
         line.push(3000, &tone(1000, 0.5)); // frames 1000..3000 never came
         let out = line.pull(4000);
         assert!(out[..2000].iter().all(|s| *s == 0.5));
-        assert!(out[2000..6000].iter().all(|s| *s == 0.0), "the gap is silent");
+        assert!(
+            out[2000..6000].iter().all(|s| *s == 0.0),
+            "the gap is silent"
+        );
         assert!(out[6000..].iter().all(|s| *s == 0.5));
     }
 
@@ -221,6 +225,9 @@ mod tests {
         let line = AudioTimeline::new(48_000, 2);
         assert_eq!(line.micros_to_frames(1_000_000), 48_000);
         assert_eq!(line.frames_to_micros(48_000), 1_000_000);
-        assert_eq!(line.frames_to_micros(line.micros_to_frames(2_500_000)), 2_500_000);
+        assert_eq!(
+            line.frames_to_micros(line.micros_to_frames(2_500_000)),
+            2_500_000
+        );
     }
 }

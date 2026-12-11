@@ -11,30 +11,21 @@ use windows::Win32::Media::MediaFoundation::{
     IMF2DBuffer, IMFAttributes, IMFSourceReader, MFAudioFormat_Float, MFCreateAttributes,
     MFCreateMediaType, MFCreateSourceReaderFromURL, MFMediaType_Audio, MFMediaType_Video,
     MFVideoFormat_RGB32, MFVideoInterlace_Progressive, MF_E_INVALIDSTREAMNUMBER,
-    MF_MT_ALL_SAMPLES_INDEPENDENT, MF_MT_AUDIO_AVG_BYTES_PER_SECOND,
-    MF_MT_AUDIO_BITS_PER_SAMPLE, MF_MT_AUDIO_BLOCK_ALIGNMENT, MF_MT_AUDIO_NUM_CHANNELS,
-    MF_MT_AUDIO_SAMPLES_PER_SECOND, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_SIZE, MF_MT_INTERLACE_MODE,
-    MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE, MF_PD_DURATION, MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED,
-    MF_SOURCE_READERF_ENDOFSTREAM, MF_SOURCE_READER_ALL_STREAMS, MF_SOURCE_READER_ANY_STREAM,
+    MF_MT_ALL_SAMPLES_INDEPENDENT, MF_MT_AUDIO_AVG_BYTES_PER_SECOND, MF_MT_AUDIO_BITS_PER_SAMPLE,
+    MF_MT_AUDIO_BLOCK_ALIGNMENT, MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND,
+    MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_SIZE, MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE,
+    MF_PD_DURATION, MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED, MF_SOURCE_READERF_ENDOFSTREAM,
+    MF_SOURCE_READER_ALL_STREAMS, MF_SOURCE_READER_ANY_STREAM,
     MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, MF_SOURCE_READER_MEDIASOURCE,
 };
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Variant::VT_I8;
 
+use crate::core::Item;
 use crate::frame::bgrx_rows_to_rgba;
 
 pub const SAMPLE_RATE: u32 = 48_000;
 pub const CHANNELS: u16 = 2;
-
-/// What one read produced.
-pub enum Item {
-    Audio { pts_us: i64, samples: Vec<f32> },
-    Video { pts_us: i64, width: u32, height: u32, rgba: Vec<u8> },
-    /// Nothing usable this time (a gap marker); read again.
-    Nothing,
-    /// Every selected stream has ended.
-    End,
-}
 
 pub struct Decoder {
     reader: IMFSourceReader,
@@ -75,7 +66,8 @@ impl Decoder {
                         let major = native.GetGUID(&MF_MT_MAJOR_TYPE)?;
                         if major == MFMediaType_Audio && audio_stream.is_none() {
                             audio_stream = Some(index);
-                        } else if major == MFMediaType_Video && want_video && video_stream.is_none() {
+                        } else if major == MFMediaType_Video && want_video && video_stream.is_none()
+                        {
                             video_stream = Some(index);
                         }
                     }
@@ -100,7 +92,10 @@ impl Decoder {
                 wanted.SetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND, SAMPLE_RATE)?;
                 wanted.SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 32)?;
                 wanted.SetUINT32(&MF_MT_AUDIO_BLOCK_ALIGNMENT, CHANNELS as u32 * 4)?;
-                wanted.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, SAMPLE_RATE * CHANNELS as u32 * 4)?;
+                wanted.SetUINT32(
+                    &MF_MT_AUDIO_AVG_BYTES_PER_SECOND,
+                    SAMPLE_RATE * CHANNELS as u32 * 4,
+                )?;
                 wanted.SetUINT32(&MF_MT_ALL_SAMPLES_INDEPENDENT, 1)?;
                 match reader
                     .SetCurrentMediaType(index, None, &wanted)
@@ -157,7 +152,10 @@ impl Decoder {
     ) -> windows::core::Result<(u32, u32, Option<i32>)> {
         let current = reader.GetCurrentMediaType(index)?;
         let size = current.GetUINT64(&MF_MT_FRAME_SIZE)?;
-        let stride = current.GetUINT32(&MF_MT_DEFAULT_STRIDE).ok().map(|value| value as i32);
+        let stride = current
+            .GetUINT32(&MF_MT_DEFAULT_STRIDE)
+            .ok()
+            .map(|value| value as i32);
         Ok(((size >> 32) as u32, size as u32, stride))
     }
 
@@ -255,7 +253,12 @@ impl Decoder {
                     buffer.Unlock()?;
                     rgba
                 };
-                return Ok(Item::Video { pts_us, width: self.width, height: self.height, rgba });
+                return Ok(Item::Video {
+                    pts_us,
+                    width: self.width,
+                    height: self.height,
+                    rgba,
+                });
             }
             Ok(Item::Nothing)
         }

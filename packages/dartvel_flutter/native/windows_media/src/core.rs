@@ -19,8 +19,16 @@ use crate::video_queue::{Picture, VideoQueue};
 
 /// What one read of the source produced.
 pub enum Item {
-    Audio { pts_us: i64, samples: Vec<f32> },
-    Video { pts_us: i64, width: u32, height: u32, rgba: Vec<u8> },
+    Audio {
+        pts_us: i64,
+        samples: Vec<f32>,
+    },
+    Video {
+        pts_us: i64,
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+    },
     /// A gap marker or a sample with nothing in it.
     Nothing,
     /// Every stream has ended.
@@ -80,6 +88,7 @@ pub struct Core {
     sink_lost: bool,
 
     peak: f32,
+    decoded_peak: f32,
     pictures_shown: u64,
     pictures_decoded: u64,
     audio_frames_decoded: u64,
@@ -128,6 +137,7 @@ impl Core {
             last_position_event_us: 0,
             sink_lost: false,
             peak: 0.0,
+            decoded_peak: 0.0,
             pictures_shown: 0,
             pictures_decoded: 0,
             audio_frames_decoded: 0,
@@ -139,7 +149,9 @@ impl Core {
     pub fn open(&mut self, info: SourceInfo, sink: Option<Box<dyn AudioSink + Send>>) {
         self.info = Some(info);
         self.sink = if info.has_audio { sink } else { None };
-        self.events.push(Event::Ready { duration_ms: info.duration_us / 1000 });
+        self.events.push(Event::Ready {
+            duration_ms: info.duration_us / 1000,
+        });
     }
 
     pub fn is_open(&self) -> bool {
@@ -190,7 +202,11 @@ impl Core {
 
     fn seek_inner(&mut self, us: i64, generation: Option<u64>, now_us: u64) {
         let Some(info) = self.info else { return };
-        let target = if info.duration_us > 0 { us.clamp(0, info.duration_us) } else { us.max(0) };
+        let target = if info.duration_us > 0 {
+            us.clamp(0, info.duration_us)
+        } else {
+            us.max(0)
+        };
         self.reset_output();
         let frames = self.us_to_frames(target);
         self.timeline.reset(frames);
@@ -260,7 +276,8 @@ impl Core {
         if audio && self.audio_buffered_ms() >= AUDIO_LIMIT_MS {
             return false;
         }
-        (video && self.video.len() < VIDEO_TARGET) || (audio && self.audio_buffered_ms() < AUDIO_TARGET_MS)
+        (video && self.video.len() < VIDEO_TARGET)
+            || (audio && self.audio_buffered_ms() < AUDIO_TARGET_MS)
     }
 
     /// A position the source must be moved to before the next read.
@@ -271,7 +288,10 @@ impl Core {
     fn confirm_seek(&mut self) {
         if let Some((generation, target)) = self.pending_seek.take() {
             self.completed_seek = generation;
-            self.events.push(Event::SeekCompleted { generation, ms: target / 1000 });
+            self.events.push(Event::SeekCompleted {
+                generation,
+                ms: target / 1000,
+            });
         }
     }
 
@@ -281,15 +301,28 @@ impl Core {
                 self.confirm_seek();
                 let frames = samples.len() / self.channels;
                 self.audio_frames_decoded += frames as u64;
+                for sample in &samples {
+                    self.decoded_peak = self.decoded_peak.max(sample.abs());
+                }
                 if self.has_sink() {
                     let pts = self.us_to_frames(pts_us);
                     self.timeline.push(pts, &samples);
                 }
             }
-            Item::Video { pts_us, width, height, rgba } => {
+            Item::Video {
+                pts_us,
+                width,
+                height,
+                rgba,
+            } => {
                 self.confirm_seek();
                 self.pictures_decoded += 1;
-                let picture = Picture { pts_us, width, height, rgba };
+                let picture = Picture {
+                    pts_us,
+                    width,
+                    height,
+                    rgba,
+                };
                 if pts_us <= self.skip_before_us {
                     // At or before the place that was asked for: the latest such
                     // picture is what is on screen at that moment.
@@ -427,7 +460,9 @@ impl Core {
         if self.decode_ended && self.timeline.buffered_frames() == 0 && self.video.is_empty() {
             return;
         }
-        let Some(sink) = self.sink.as_mut() else { return };
+        let Some(sink) = self.sink.as_mut() else {
+            return;
+        };
         match sink.writable_frames() {
             Ok(room) if room >= self.rate as usize / 100 => {
                 let mut out = self.timeline.pull(room);
@@ -444,7 +479,10 @@ impl Core {
     fn show(&mut self, picture: Picture) {
         if self.shown_size != (picture.width, picture.height) {
             self.shown_size = (picture.width, picture.height);
-            self.events.push(Event::VideoSize { width: picture.width, height: picture.height });
+            self.events.push(Event::VideoSize {
+                width: picture.width,
+                height: picture.height,
+            });
         }
         self.frame.set(picture.width, picture.height, picture.rgba);
         self.pictures_shown += 1;
@@ -481,7 +519,10 @@ impl Core {
             && now_us.saturating_sub(self.last_position_event_us) >= POSITION_EVERY_US
         {
             self.last_position_event_us = now_us;
-            self.events.push(Event::Position { ms: position_us / 1000, seek: self.completed_seek });
+            self.events.push(Event::Position {
+                ms: position_us / 1000,
+                seek: self.completed_seek,
+            });
         }
     }
 
@@ -522,13 +563,15 @@ impl Core {
     /// Counters for a test run or a diagnostics page, as JSON.
     pub fn stats_json(&mut self, now_us: u64) -> String {
         let position = self.position_us(now_us);
-        let peak = std::mem::take(&mut self.peak);
+        let peak = self.peak;
+        let decoded_peak = self.decoded_peak;
         format!(
-            "{{\"positionMs\":{},\"audioPeak\":{},\"picturesDecoded\":{},\"picturesShown\":{},\
+            "{{\"positionMs\":{},\"audioPeak\":{},\"decodedPeak\":{},\"picturesDecoded\":{},\"picturesShown\":{},\
              \"picturesDropped\":{},\"audioFramesDecoded\":{},\"underruns\":{},\"speaker\":{},\
              \"playing\":{},\"completed\":{}}}",
             position / 1000,
             peak,
+            decoded_peak,
             self.pictures_decoded,
             self.pictures_shown,
             self.video.dropped(),
@@ -544,7 +587,9 @@ impl Core {
         if let Some(sink) = self.sink.as_mut() {
             let _ = sink.stop();
         }
+        let volume = self.volume;
         *self = Core::new(self.rate, self.channels);
+        self.volume = volume;
     }
 }
 
@@ -676,12 +721,22 @@ mod tests {
 
     impl Rig {
         fn new(total_ms: i64, video: bool, audio: bool) -> Self {
-            let speaker = Arc::new(Mutex::new(SpeakerState { buffer: 9600, ..Default::default() }));
+            let speaker = Arc::new(Mutex::new(SpeakerState {
+                buffer: 9600,
+                ..Default::default()
+            }));
             let mut core = Core::new(RATE, 2);
-            let sink: Option<Box<dyn AudioSink + Send>> =
-                if audio { Some(Box::new(FakeSpeaker(speaker.clone()))) } else { None };
+            let sink: Option<Box<dyn AudioSink + Send>> = if audio {
+                Some(Box::new(FakeSpeaker(speaker.clone())))
+            } else {
+                None
+            };
             core.open(
-                SourceInfo { duration_us: total_ms * 1000, has_audio: audio, has_video: video },
+                SourceInfo {
+                    duration_us: total_ms * 1000,
+                    has_audio: audio,
+                    has_video: video,
+                },
                 sink,
             );
             Self {
@@ -731,7 +786,10 @@ mod tests {
         }
 
         fn shown_picture(&self) -> Option<u8> {
-            self.core.frame().newer_than(0).map(|(_, _, _, rgba)| rgba[0])
+            self.core
+                .frame()
+                .newer_than(0)
+                .map(|(_, _, _, rgba)| rgba[0])
         }
     }
 
@@ -765,7 +823,11 @@ mod tests {
     fn a_paused_player_decodes_ahead_and_shows_its_first_picture() {
         let mut rig = Rig::new(5_000, true, true);
         rig.run(100);
-        assert_eq!(rig.shown_picture(), Some(0), "a cued video is not a black box");
+        assert_eq!(
+            rig.shown_picture(),
+            Some(0),
+            "a cued video is not a black box"
+        );
     }
 
     #[test]
@@ -775,7 +837,10 @@ mod tests {
         rig.core.play(rig.now);
         rig.run(1_000);
         let position = rig.position_ms();
-        assert!((970..=1010).contains(&position), "position was {position} ms");
+        assert!(
+            (970..=1010).contains(&position),
+            "position was {position} ms"
+        );
     }
 
     #[test]
@@ -786,8 +851,14 @@ mod tests {
         rig.run(1_000);
         let s = rig.speaker.lock().unwrap();
         assert!(s.starts >= 1);
-        assert!(s.played.len() > 48_000 * 2, "about a second and the buffer was written");
-        assert!(s.played.iter().all(|v| *v == 0.5), "no silence inserted into a steady stream");
+        assert!(
+            s.played.len() > 48_000 * 2,
+            "about a second and the buffer was written"
+        );
+        assert!(
+            s.played.iter().all(|v| *v == 0.5),
+            "no silence inserted into a steady stream"
+        );
     }
 
     #[test]
@@ -805,7 +876,11 @@ mod tests {
     fn the_size_is_reported_once_when_the_first_picture_shows() {
         let mut rig = Rig::new(10_000, true, true);
         rig.run(300);
-        let sizes = rig.events().into_iter().filter(|e| matches!(e, Event::VideoSize { .. })).count();
+        let sizes = rig
+            .events()
+            .into_iter()
+            .filter(|e| matches!(e, Event::VideoSize { .. }))
+            .count();
         assert_eq!(sizes, 1);
     }
 
@@ -846,7 +921,10 @@ mod tests {
         rig.core.play(rig.now);
         rig.run(500);
         let position = rig.position_ms();
-        assert!((held + 470..=held + 510).contains(&position), "held {held}, now {position}");
+        assert!(
+            (held + 470..=held + 510).contains(&position),
+            "held {held}, now {position}"
+        );
     }
 
     #[test]
@@ -859,10 +937,22 @@ mod tests {
         rig.core.seek(5_000_000, 7, rig.now);
         rig.run(400);
         let events = rig.events();
-        let seeks: Vec<_> = events.iter().filter(|e| matches!(e, Event::SeekCompleted { .. })).collect();
-        assert_eq!(seeks, vec![&Event::SeekCompleted { generation: 7, ms: 5_000 }]);
+        let seeks: Vec<_> = events
+            .iter()
+            .filter(|e| matches!(e, Event::SeekCompleted { .. }))
+            .collect();
+        assert_eq!(
+            seeks,
+            vec![&Event::SeekCompleted {
+                generation: 7,
+                ms: 5_000
+            }]
+        );
         let position = rig.position_ms();
-        assert!((5_100..=5_400).contains(&position), "position was {position} ms");
+        assert!(
+            (5_100..=5_400).contains(&position),
+            "position was {position} ms"
+        );
         let picture = rig.shown_picture().unwrap() as i64;
         // Picture 125 is the one at 5.000 s; 5.3 s is picture 132.
         assert!((125..=135).contains(&picture), "picture {picture}");
@@ -894,7 +984,10 @@ mod tests {
         rig.core.play(rig.now);
         rig.run(300);
         rig.core.seek(8_000_000, 1, rig.now);
-        assert!(rig.speaker.lock().unwrap().resets >= 1, "old sound must not play after the jump");
+        assert!(
+            rig.speaker.lock().unwrap().resets >= 1,
+            "old sound must not play after the jump"
+        );
     }
 
     #[test]
@@ -919,8 +1012,15 @@ mod tests {
         let events = rig.events();
         let completed = events.iter().filter(|e| **e == Event::Completed).count();
         assert_eq!(completed, 1);
-        let after: Vec<_> = events.iter().skip_while(|e| **e != Event::Completed).skip(1).collect();
-        assert!(after.is_empty(), "nothing is reported after the end: {after:?}");
+        let after: Vec<_> = events
+            .iter()
+            .skip_while(|e| **e != Event::Completed)
+            .skip(1)
+            .collect();
+        assert!(
+            after.is_empty(),
+            "nothing is reported after the end: {after:?}"
+        );
     }
 
     #[test]
@@ -940,7 +1040,10 @@ mod tests {
         rig.core.play(rig.now);
         rig.run(1_000);
         let position = rig.position_ms();
-        assert!((990..=1010).contains(&position), "position was {position} ms");
+        assert!(
+            (990..=1010).contains(&position),
+            "position was {position} ms"
+        );
         let picture = rig.shown_picture().unwrap() as i64;
         assert!((24..=26).contains(&picture), "picture {picture}");
     }
@@ -954,7 +1057,10 @@ mod tests {
         rig.stalled = true;
         rig.run(1_500); // more than the buffer holds
         let position = rig.position_ms();
-        assert!((1_650..=1_750).contains(&position), "time kept passing: {position} ms");
+        assert!(
+            (1_650..=1_750).contains(&position),
+            "time kept passing: {position} ms"
+        );
         rig.stalled = false;
         rig.run(500);
         let mut stats = rig.core.stats_json(rig.now);
@@ -975,7 +1081,10 @@ mod tests {
         assert!(rig.core.take_sink_lost());
         assert!(!rig.core.take_sink_lost(), "reported once");
         let position = rig.position_ms();
-        assert!((960..=1_060).contains(&position), "playback went on: {position} ms");
+        assert!(
+            (960..=1_060).contains(&position),
+            "playback went on: {position} ms"
+        );
     }
 
     #[test]
@@ -999,7 +1108,9 @@ mod tests {
         rig.core.on_source_error("the network went away".into());
         rig.run(100);
         let events = rig.events();
-        assert!(events.contains(&Event::Failed { message: "the network went away".into() }));
+        assert!(events.contains(&Event::Failed {
+            message: "the network went away".into()
+        }));
         assert!(!rig.speaker.lock().unwrap().started);
         assert!(!rig.core.wants_read());
     }
@@ -1011,12 +1122,19 @@ mod tests {
         rig.core.play(rig.now);
         rig.run(1_000);
         let before = rig.position_ms();
-        let fresh = Arc::new(Mutex::new(SpeakerState { buffer: 9600, ..Default::default() }));
-        rig.core.replace_sink(Some(Box::new(FakeSpeaker(fresh.clone()))), rig.now);
+        let fresh = Arc::new(Mutex::new(SpeakerState {
+            buffer: 9600,
+            ..Default::default()
+        }));
+        rig.core
+            .replace_sink(Some(Box::new(FakeSpeaker(fresh.clone()))), rig.now);
         rig.speaker = fresh;
         rig.run(300);
         let after = rig.position_ms();
-        assert!((before + 250..=before + 330).contains(&after), "{before} then {after}");
+        assert!(
+            (before + 250..=before + 330).contains(&after),
+            "{before} then {after}"
+        );
         assert!(rig.speaker.lock().unwrap().started);
     }
 

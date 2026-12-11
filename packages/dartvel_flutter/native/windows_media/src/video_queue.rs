@@ -71,7 +71,12 @@ mod tests {
     use super::*;
 
     fn picture(pts_us: i64) -> Picture {
-        Picture { pts_us, width: 1, height: 1, rgba: vec![pts_us as u8, 0, 0, 255] }
+        Picture {
+            pts_us,
+            width: 1,
+            height: 1,
+            rgba: vec![pts_us as u8, 0, 0, 255],
+        }
     }
 
     #[test]
