@@ -23,6 +23,7 @@ on:
       - 'packages/dartvel_core/lib/dartvel.dart'
       - 'packages/dartvel_core/lib/src/search/**'
       - 'packages/dartvel_core/test/meilisearch_live_test.dart'
+      - 'packages/dartvel_core/test/search_index_live_test.dart'
       - 'packages/dartvel_core/test/opensearch_live_test.dart'
       - '.github/workflows/search-engines.yml'
   workflow_dispatch:
@@ -81,7 +82,7 @@ jobs:
         working-directory: packages/dartvel_core
         env:
           DARTVEL_MEILISEARCH: http://localhost:7700
-        run: dart test test/meilisearch_live_test.dart
+        run: dart test test/meilisearch_live_test.dart test/search_index_live_test.dart
 
   opensearch:
     name: OpenSearch — aggregations over keyword fields
@@ -135,4 +136,4 @@ jobs:
         working-directory: packages/dartvel_core
         env:
           DARTVEL_OPENSEARCH: http://localhost:9200
-        run: dart test test/opensearch_live_test.dart
+        run: dart test test/opensearch_live_test.dart test/search_index_live_test.dart

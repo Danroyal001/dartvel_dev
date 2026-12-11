@@ -489,6 +489,10 @@ class ModelGenerator {
         for (final m in searchableFieldRegex.allMatches(content)) {
           searchableFields.add({'type': m.group(1)!, 'name': m.group(2)!});
         }
+        // A searchable model is kept in its search engine by saving it, for
+        // any provider the engine can be written to through.
+        final bool searchIndexed =
+            isSearchableModel || searchableFields.isNotEmpty;
         // Fields marked @DVModel.sensitiveField(...): excluded from public
         // serialization and generated display by default. The deprecated
         // @DVSensitiveModelField spelling is still accepted.
@@ -1577,6 +1581,7 @@ class ModelGenerator {
               fields: fields,
               toParam: toParam,
               semantic: semantic,
+              searchIndexed: searchIndexed,
             );
           } else {
           sb.writeln('  /// Every stored [$className].');
@@ -1666,6 +1671,9 @@ class ModelGenerator {
             // this returns as soon as the job is written.
             sb.writeln('    await _dvSemanticIndex?.indexed(model);');
           }
+          if (searchIndexed) {
+            sb.writeln('    await _dvSearchIndex?.indexed(model);');
+          }
           sb.writeln('    return model;');
           sb.writeln('  }');
           sb.writeln();
@@ -1686,6 +1694,9 @@ class ModelGenerator {
             sb.writeln(
               '    await _dvSemanticIndex?.removed(model.$keyField);',
             );
+          }
+          if (searchIndexed) {
+            sb.writeln('    await _dvSearchIndex?.removed(model.$keyField);');
           }
           sb.writeln('  }');
           }
@@ -1717,6 +1728,9 @@ class ModelGenerator {
               '      await DVModelSync.publish<$className>(model, kind: DVModelChangeKind.restored);',
             );
             sb.writeln('      await DVModelObservers.afterRestore<$className>(model);');
+            if (searchIndexed) {
+              sb.writeln('      await _dvSearchIndex?.indexed(model);');
+            }
             sb.writeln('    }');
             sb.writeln('    return model;');
             sb.writeln('  }');
@@ -1870,11 +1884,51 @@ class ModelGenerator {
             '  static DVSearchProvider<$className, ${className}Facets> _searchProvider = const DVUnconfiguredSearchProvider<$className, ${className}Facets>();',
           );
           sb.writeln();
-          sb.writeln('  /// Where searching this model goes.');
+          sb.writeln('  static DVSearchIndex<$className>? _dvSearchIndex;');
+          sb.writeln();
+          sb.writeln('  /// Where searching this model goes. A provider that can');
+          sb.writeln('  /// be written to (Meilisearch, Algolia, OpenSearch) is also');
+          sb.writeln('  /// where saving a [$className] puts its document, through a');
+          sb.writeln('  /// queued job, and destroying one removes it.');
           sb.writeln(
             '  static void useSearchProvider(DVSearchProvider<$className, ${className}Facets> provider) {',
           );
           sb.writeln('    _searchProvider = provider;');
+          sb.writeln('    _dvSearchIndex = null;');
+          sb.writeln('    if (provider is DVSearchIndexWriter) {');
+          sb.writeln('      _dvSearchIndex = DVSearchIndex<$className>(');
+          sb.writeln("        name: '${className.toLowerCase()}',");
+          sb.writeln('        writer: provider as DVSearchIndexWriter,');
+          sb.writeln("        idField: '$keyField',");
+          sb.writeln('        idOf: ($className record) => record.$keyField,');
+          sb.writeln(
+            '        document: ($className record) => record.toPublicJson(),',
+          );
+          sb.writeln('        load: $className.find,');
+          if (tenantScoped) {
+            // The job runs as the tenant that saved the record, so the
+            // tenant now is the record's.
+            sb.writeln(
+              '        tenantOf: ($className record) => $tenantValue,',
+            );
+          }
+          sb.writeln('      );');
+          sb.writeln('    }');
+          sb.writeln('  }');
+          sb.writeln();
+          sb.writeln('  /// Queues every stored [$className] to be indexed: the');
+          sb.writeln('  /// first fill of an engine, or a refill after it lost the');
+          sb.writeln('  /// index. Answers how many were queued.');
+          sb.writeln('  static Future<int> reindexSearch() async {');
+          sb.writeln('    final index = _dvSearchIndex;');
+          sb.writeln('    if (index == null) {');
+          sb.writeln('      throw StateError(');
+          sb.writeln(
+            "        '$className.reindexSearch needs $className.useSearchProvider(...) with a provider that can be written to.',",
+          );
+          sb.writeln('      );');
+          sb.writeln('    }');
+          sb.writeln('    return index.reindex(await all());');
           sb.writeln('  }');
           sb.writeln();
           sb.writeln('  /// Searches [$className].');
@@ -4491,6 +4545,7 @@ class ModelGenerator {
     required List<Map<String, String>> fields,
     required String Function(Map<String, String>) toParam,
     required bool semantic,
+    required bool searchIndexed,
   }) {
     sb.writeln('  /// Every [$className] on this device, including writes not');
     sb.writeln('  /// yet sent.');
@@ -4534,6 +4589,7 @@ class ModelGenerator {
     sb.writeln('    );');
     sb.writeln('    await DVModelObservers.afterSave<$className>(model, isNew: !existed);');
     if (semantic) sb.writeln('    await _dvSemanticIndex?.indexed(model);');
+    if (searchIndexed) sb.writeln('    await _dvSearchIndex?.indexed(model);');
     sb.writeln('    return model;');
     sb.writeln('  }');
     sb.writeln();
@@ -4550,6 +4606,9 @@ class ModelGenerator {
     sb.writeln('    await DVModelObservers.afterDelete<$className>(model);');
     if (semantic) {
       sb.writeln('    await _dvSemanticIndex?.removed(model.$keyField);');
+    }
+    if (searchIndexed) {
+      sb.writeln('    await _dvSearchIndex?.removed(model.$keyField);');
     }
     sb.writeln('  }');
   }
