@@ -37,7 +37,7 @@ Widget _docsPlatformIndex(BuildContext context) {
                 key: ValueKey<String>('spec:$section'),
                 child: DocsIndexRow(
                   section: section,
-                  shipped: kDocsSpecStatus[section] == 'Shipped',
+                  status: kDocsSpecStatus[section]!,
                   href: covered[section]?.href,
                 ),
               ),
@@ -50,10 +50,11 @@ Widget _docsPlatformIndex(BuildContext context) {
 Widget _docsIndexRow(
   BuildContext context, {
   required String section,
-  required bool shipped,
+  required String status,
   String? href,
 }) {
   final Palette palette = Palette.of(context);
+  final bool shipped = status == 'Shipped';
   final Widget name = Prose(section, const DVModifier()
       .fontSize(15)
       .fontWeight(.w500)
@@ -68,7 +69,13 @@ Widget _docsIndexRow(
               child: name,
             ),
     ),
-    DVText(shipped ? 'Shipped' : 'Partly built').modifier(const DVModifier()
+    DVText(
+      shipped
+          ? 'Shipped'
+          : status == 'Designed'
+          ? 'Planned'
+          : 'Partly built',
+    ).modifier(const DVModifier()
         .fontSize(12)
         .fontWeight(.w700)
         .color(shipped ? palette.accent : palette.ink)

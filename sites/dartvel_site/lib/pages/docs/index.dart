@@ -23,8 +23,9 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
       title: 'Install the CLI',
       children: <Widget>[
         DocsText(
-          'You need Flutter 3.50 or newer, which ships Dart 3.14. '
-          'Pick one install method.',
+          'To build an app you need Flutter 3.50 or newer, which ships Dart '
+          '3.14. The prebuilt dartvel binary runs without either. Pick one '
+          'install method.',
         ),
         DocsShell(<String>[
           '# pub: the CLI as a global command',
@@ -47,12 +48,39 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
           '# Fedora, RHEL and clones, Amazon Linux: dnf',
           'sudo curl -fsSL https://rpm.dartvel.dev/dartvel.repo -o /etc/yum.repos.d/dartvel.repo',
           'sudo dnf install dartvel',
+          '',
+          '# Arch Linux: pacman',
+          'curl -fsSL https://arch.dartvel.dev/dartvel.asc | sudo pacman-key --add -',
+          'sudo pacman-key --lsign-key 90E541549E54A48B5834D976C249694E4FABD2A8',
+          'curl -fsSL https://arch.dartvel.dev/dartvel.conf | sudo tee -a /etc/pacman.conf >/dev/null',
+          'sudo pacman -Sy dartvel',
+          '',
+          '# Alpine: apk',
+          'wget -O /etc/apk/keys/dartvel@apk.dartvel.dev-058bae61.rsa.pub https://apk.dartvel.dev/keys/dartvel@apk.dartvel.dev-058bae61.rsa.pub',
+          'echo https://apk.dartvel.dev/v3/main >> /etc/apk/repositories',
+          'apk update && apk add dartvel',
+          '',
+          '# Any Linux: a checked tarball (signature, then digest)',
+          'curl -fsSL https://dl.dartvel.dev/install.sh | sh',
         ]),
         Bullets(<String>[
           'The command is `dartvel`, whichever way you install it.',
-          'Arch (pacman), Alpine (apk), the AppImage and a checked tarball '
-              'installer are in the packaging docs on GitHub; the same code '
-              'packages your own app with dartvel build linux --format.',
+          'Every Linux repository is signed. apt, dnf, zypper and pacman '
+              'share one OpenPGP key; apk has a key of its own. zypper '
+              '(openSUSE) and the AppImage (`dl.dartvel.dev`) are in the '
+              'packaging docs on GitHub. The same code packages your own app '
+              'with `dartvel build linux --format`.',
+          'Not published yet: a Flatpak remote (`flatpak.dartvel.dev` has no '
+              'repository), a Snap Store listing (a classic snap builds and '
+              'installs from a file, the store listing waits on a Snap Store '
+              'login), a Nix flake repository and a container image. Their '
+              'packaging docs say what is built and what is not.',
+          'The Linux package repositories carry the release they were last '
+              'published with, which can be one release behind pub.dev. '
+              '`dartvel --version` says which you have.',
+          'On Alpine the CLI runs through the `gcompat` layer, because the '
+              'release binary is built against glibc. Only `--version`, '
+              '`--help`, `doctor` and `update --check` have been run there.',
           'You can also download the binary from the GitHub releases '
               'page. `dartvel ensure-path` adds it to your PATH if your shell '
               'cannot find it.',
@@ -67,14 +95,25 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
               'dev_dependencies, which `dartvel create` writes. The first '
               'run compiles the CLI, so it is slower than the binary.',
           '`dartvel update` installs the latest release later.',
+          'Versions follow Flutter. Dartvel 3.50.x is built on Flutter 3.50.x, '
+              'and the last number counts our own releases. '
+              'Releases until 0.13.51 were numbered 0.x.',
         ]),
         DocsNote(
           'Prebuilt binaries are Linux only for now',
           'The release binaries behind Homebrew and npm (v$kDartvelVersion) are Linux '
               'only, for x64 and arm64. The macOS and Windows binaries follow '
-              'when the release workflow can run again.',
+              'when the release workflow can run again. On macOS and Windows, '
+              'install with pub: `dart pub global activate dartvel_cli`.',
         ),
-        ExternalLink('Download a release', kReleasesUrl),
+        DVBox.wrapLine(
+          <Widget>[
+            ExternalLink('Download a release', kReleasesUrl),
+            GhostLink('Upgrading and version numbers', '/docs/upgrading'),
+          ],
+          spacing: 20,
+          crossAlign: .center,
+        ),
       ],
     ),
     DocsSection(
@@ -83,10 +122,14 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
       children: <Widget>[
         DocsShell(<String>['dartvel create my_app', 'cd my_app']),
         Bullets(<String>[
-          'It runs `flutter create`, then adds pages, a backend and the '
-              'Dartvel dependencies.',
-          'Web and mobile are on by default. Add --desktop for Windows, '
-              'macOS and Linux.',
+          'It writes pubspec.yaml, a first page, a backend function, `.env` '
+              'and a test, then runs `flutter pub get`.',
+          'Web, mobile and desktop are all on by default. Leave one out with '
+              '--no-web, --no-mobile or --no-desktop.',
+          '`dartvel create` writes no android, ios or desktop folders. '
+              '`dartvel build <platform>` and `dartvel dev` generate them when '
+              'needed. Your launcher name and icon come from `dartvel.pwa` in '
+              'pubspec.yaml.',
           '`dartvel init` adds Dartvel to a Flutter project you already have.',
         ]),
       ],
@@ -208,7 +251,9 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
       id: 'services',
       title: 'Choose your services at startup',
       children: <Widget>[
-        DocsText('Keep `main.dart` to one line, `void main() => DV.run()`. Set up auth and mail in a private @DVBoot() function; it may call your generated functions and data models. It runs in every entry its code can run in: the app, and the web server, worker and cron processes. A hook in a file that imports Flutter stays in the app. Pure Dartvel apps use the generated root; @DVAppRoot() is optional for an existing Flutter host.'),
+        DocsText(
+          'Keep `main.dart` to one line, `void main() => DV.run()`. Set up auth and mail in a private @DVBoot() function; it may call your generated functions and data models. It runs in every entry its code can run in: the app, and the web server, worker and cron processes. A hook in a file that imports Flutter stays in the app. Pure Dartvel apps use the generated root; @DVAppRoot() is optional for an existing Flutter host.',
+        ),
         DocsCode('start-configure'),
         DocsStatus(
           'Application Entry',
@@ -233,6 +278,7 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
       title: 'Go from idea to production with one CLI',
       children: <Widget>[
         DocsShell(<String>[
+          'dartvel doctor',
           'dartvel create shop',
           'cd shop && dartvel dev',
           'dartvel db migrate',
@@ -244,6 +290,9 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
         Bullets(<String>[
           'Every step is one command, from a new project to a deployed '
               'server.',
+          '`dartvel doctor` lists the toolchains each target is missing before '
+              'a build fails on them. `dartvel doctor --target tizen` checks one '
+              'target.',
           'upgrade --plan lists what a new Dartvel release would change in '
               'your project, and `dartvel migrate-code --apply` rewrites the '
               'source for you.',
@@ -308,7 +357,7 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
           'Dartvel $kDartvelVersion ships $kSpecShipped spec sections in full '
               'and $kSpecPartial in part; $kSpecDesigned are designed and not '
               'built yet.',
-          'Twenty-five sections are a frozen public contract with unfinished '
+          'Forty sections are a frozen public contract with unfinished '
               'code behind them. Contract stability and implementation '
               'status are tracked separately.',
           'Pages in these docs mark partial features and say what is '

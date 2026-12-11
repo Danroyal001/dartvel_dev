@@ -122,6 +122,19 @@ Widget _docsSearchPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'pages',
+          title: 'Search your own pages',
+          children: <Widget>[
+            DocsText('A web-server app can read its own pages with '
+                '`DVSitePages.load()`: each page\'s path, title, description and '
+                'sections, taken from the manifest the server renders from, with '
+                'styling and the shared header left out. Use it for a site '
+                'search, an llms.txt or a related-pages list. A route with '
+                'parameters has no single address, so it is not listed. '
+                'dartvel.dev\'s own search is built on it.'),
+          ],
+        ),
+        DocsSection(
           id: 'status',
           title: 'Status',
           children: <Widget>[

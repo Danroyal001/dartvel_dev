@@ -46,6 +46,9 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
                   'models\' tables in it. Back up that one folder.',
               'DARTVEL_DATA_DIR moves dartvel_data somewhere else, such as a '
                   'mounted volume.',
+              'A service that may write only to its data directory keeps its '
+                  'crash records in `crashes` inside DARTVEL_DATA_DIR, or in '
+                  'DARTVEL_CRASH_DIR when that is set.',
               'Set DATABASE_URL to use PostgreSQL or MySQL. The binary does '
                   'not migrate those on start: run `dartvel db migrate`.',
               'With dartvel.admin.enabled on, the binary serves the admin at '
@@ -80,7 +83,9 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
                 'built on. CI builds and runs it on Linux x64 and arm64, '
                 'macOS arm64 and x64, and Windows x64 and arm64, where the '
                 'file is build/server.exe. To deploy to a Linux arm64 server, '
-                'build on Linux arm64.'),
+                'build on Linux arm64. With no machine of that kind, '
+                '`dartvel build web-server --cloud --cloud-os macos` builds '
+                'on a Dartvel Cloud worker of that system.'),
             DocsNote('macOS signing',
                 'The macOS binary has only the ad-hoc signature the Dart '
                 'compiler gives it. CI runs a copy of it on the Mac that built '
@@ -123,6 +128,9 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
                 '(as crawlers ask) and, for a site with locales, once in the '
                 'default locale. The log says how many pages it warmed and how '
                 'long it took. DARTVEL_OFF=cache-warm turns this off.'),
+            DocsText('A page with route parameters is written from the page\'s '
+                'data on each request, and laid out in the app\'s look from the '
+                'build\'s capture of the page\'s shape.'),
             DocsStatus('Web Server Rendering', missing: <String>[
               'Widgets are not rendered to HTML on each request. Crawlers get '
                   'the text, links and headings the build captured from each '
@@ -157,7 +165,7 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
               'keepPath: true on a redirecting domain (www.example.com, '
                   'redirect: https://example.com) keeps the path, and a path '
                   'the site redirects goes straight to where it ends in one '
-                  'redirect, not two.',
+                  'redirect instead of two.',
               'Each domain has its own robots.txt and sitemap.xml. The pages '
                   'of a wildcard domain (*.tools.example.com) are also listed '
                   'by the domain above it (tools.example.com), whose sitemap '
@@ -194,6 +202,47 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
             ]),
             DocsText('A value it cannot use, such as a port that is not a '
                 'number, stops the process at startup.'),
+            DocsSubheading('Give a slow upload more time'),
+            DocsText('A request may take 60 seconds, headers, body and answer '
+                'together. Past that the server answers 408 or 504. A route that '
+                'takes large uploads from slow connections needs longer, and a '
+                'proxy in front of the binary needs a matching limit.'),
+            DocsShell(<String>[
+              '# pubspec.yaml',
+              'dartvel:',
+              '  server:',
+              '    requestTimeoutSeconds: 600   # whole seconds, every request',
+            ]),
+            DocsText('A value that is not a positive whole number stops the '
+                'build.'),
+          ],
+        ),
+        DocsSection(
+          id: 'endpoints',
+          title: 'Know what the server answers on its own',
+          children: <Widget>[
+            DocsText('Every Dartvel server answers a few addresses you did not '
+                'write. A firewall or a WAF rule in front of it has to let them '
+                'through.'),
+            DocsTable(columns: <String>[
+              'Address',
+              'What it does',
+            ], rows: <List<String>>[
+              <String>['GET /_dartvel/link-preview?url=', 'Reads another '
+                  'site\'s page for the card that shows when a visitor hovers '
+                  'a link to it. Http and https only, never an address inside '
+                  'your network, five seconds, 512 KB, 30 new pages a minute '
+                  'per visitor.'],
+              <String>['<api>/_dartvel/analytics/collect', 'Receives the '
+                  'interaction batches of `dartvel.analytics.interactions`, '
+                  'after the visitor accepts consent.'],
+              <String>['og/<route>.<hash>.jpg', 'The link-preview card of each '
+                  'public page. A changed card gets a new address, and it is '
+                  'served immutable.'],
+            ]),
+            DocsText('With `dartvel.crashes` set to the `dartvel` sink, the '
+                'backend also answers <api>/_dartvel/crashes for crash '
+                'reports. See Monitoring.'),
           ],
         ),
         DocsSection(

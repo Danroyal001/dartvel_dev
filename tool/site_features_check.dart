@@ -92,10 +92,22 @@ int _check() {
   }
 
   // The heading states a number; it has to be the number.
-  final RegExp heading = RegExp(r"Heading\('([A-Za-z-]+) shipped sections?\.'");
+  //
+  // The number is written as a word, or interpolates one of the counts
+  // declared in components/site.dart (kSpecShipped), and then that count is
+  // held to the index.
+  final RegExp heading = RegExp(
+    r"Heading\('(?:([A-Za-z-]+)|\$(k\w+)) shipped sections?\.'",
+  );
   final RegExpMatch? h = heading.firstMatch(source);
   if (h == null) {
     problems.add('the page heading no longer states the shipped count');
+  } else if (h.group(2) != null) {
+    final int? declared = _siteCount(root, h.group(2)!);
+    if (declared != shipped.length) {
+      problems.add('the heading says ${h.group(2)} = $declared shipped '
+          'sections; the index has ${shipped.length}');
+    }
   } else if (_word(shipped.length) != h.group(1)!.toLowerCase()) {
     problems.add('the heading says "${h.group(1)}" shipped sections; the '
         'index has ${shipped.length} (${_word(shipped.length)})');
@@ -113,9 +125,15 @@ int _check() {
       .where((Object? e) => e is Map && e['status'] == 'Partial')
       .length;
   final RegExpMatch? p =
-      RegExp(r"'([A-Za-z-]+) more\b").firstMatch(source);
+      RegExp(r"'(?:([A-Za-z-]+)|\$(k\w+)) more\b").firstMatch(source);
   if (p == null) {
     problems.add('the page no longer states the partial count');
+  } else if (p.group(2) != null) {
+    final int? declared = _siteCount(root, p.group(2)!);
+    if (declared != partial) {
+      problems.add('the page says ${p.group(2)} = $declared partial '
+          'sections; the index has $partial');
+    }
   } else if (_word(partial) != p.group(1)!.toLowerCase()) {
     problems.add('the page says "${p.group(1)}" partial sections; the index '
         'has $partial (${_word(partial)})');
@@ -189,6 +207,15 @@ int _check() {
   stdout.writeln('site features: ${listed.length} listed, '
       '${shipped.length} shipped, in agreement.');
   return 0;
+}
+
+/// The value of `const int [name] = N;` in components/site.dart, or null.
+int? _siteCount(Directory root, String name) {
+  final RegExpMatch? m = RegExp('const int $name = (\\d+);').firstMatch(
+    File('${root.path}/sites/dartvel_site/lib/components/site.dart')
+        .readAsStringSync(),
+  );
+  return m == null ? null : int.parse(m.group(1)!);
 }
 
 /// The source of the `const List<...> [name] = <...>[ ... ];` literal.

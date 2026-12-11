@@ -37,7 +37,7 @@ Widget _docsBillingPage(BuildContext context) => const DocsArticle(
               'matches within five minutes.',
           'Trials and usage meters are passed through to the provider.',
           'Choose the provider in pubspec.yaml under dartvel.billing '
-              '(provider: stripe, paddle or bachs). The block names the '
+              '(provider: stripe, paddle, bachs, paystack or flutterwave). The block names the '
               'secrets that hold the keys, never the keys themselves.',
           'Bachs charges cards in dollars or naira, and takes bank '
               'transfer and mobile money in local currencies. A sandbox '
@@ -47,6 +47,10 @@ Widget _docsBillingPage(BuildContext context) => const DocsArticle(
               'drops nothing.',
         ]),
         DocsCode('billing-plans'),
+        DocsText(
+          'A subscription provider you set up by hand is built in '
+          'code, as here, instead of in pubspec.yaml.',
+        ),
         DocsCode('billing-provider'),
         DocsCode('billing-checkout'),
         DocsCode('billing-entitlement'),
@@ -93,7 +97,7 @@ Widget _docsBillingPage(BuildContext context) => const DocsArticle(
           'DV.Billing.refundOrder(transactionId:, amount:) sends a charge\'s '
               'money back, in full or in part, on Paystack and Flutterwave '
               '(DVBillingRefund with pending, completed or failed); a '
-              'provider without a refund API says so rather than pretending.',
+              'provider without a refund API says so and does not pretend.',
           'Orders are in naira or US dollars alike: amounts stay in minor '
               'units in Dartvel and each provider is sent its own unit.',
         ]),

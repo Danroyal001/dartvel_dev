@@ -87,8 +87,12 @@ void main() {
       expect(
         find.descendant(
           of: row,
-          matching:
-              find.text(e.value == 'Shipped' ? 'Shipped' : 'Partly built'),
+          matching: find.text(switch (e.value) {
+            'Shipped' => 'Shipped',
+            // A section with no code is planned, not partly built.
+            'Designed' => 'Planned',
+            _ => 'Partly built',
+          }),
         ),
         findsOneWidget,
         reason: e.key,

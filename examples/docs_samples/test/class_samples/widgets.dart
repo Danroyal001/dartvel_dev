@@ -9,9 +9,7 @@ class const PriceTag(final int cents, {super.key, final String currency = 'USD'}
     extends DVClassWidget {
   @override
   Widget build(BuildContext context) =>
-      DVText('$currency ${(cents / 100).toStringAsFixed(2)}').modifier(
-        const DVModifier().fontWeight(.w600),
-      );
+      DVText('$currency ${(cents / 100).toStringAsFixed(2)}').fontWeight(.w600);
 }
 
 // Used anywhere as a widget: PriceTag(2499, currency: 'EUR')
@@ -63,5 +61,17 @@ class const ConnectionBanner({super.key}) extends DVClassWidget {
       DVText('Since ${DV.Platform.network.since}'),
     ]);
   }
+}
+// docs:end
+
+// docs:start models-device-use-class
+// The reader's choice, kept for their next visit.
+void preferSerif(bool serif) => ReadingSettings.kept.copyWith(serif: serif).keep();
+
+// A widget that reads it rebuilds when it changes.
+class const ReadingScale({super.key}) extends DVClassWidget {
+  @override
+  Widget build(BuildContext context) =>
+      DVText('Text at ${context.global<ReadingSettings>().scale}x');
 }
 // docs:end

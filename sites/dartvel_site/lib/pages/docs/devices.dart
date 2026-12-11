@@ -85,6 +85,40 @@ Widget _docsDevicesPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'android-home-app',
+          title: 'Make your app the phone\'s home screen on Android',
+          children: <Widget>[
+            DocsShell(<String>[
+              '# pubspec.yaml',
+              'dartvel:',
+              '  android:',
+              '    launcher: true         # the app can be the home screen',
+              '    recentsService: true   # opt-in Recents for some phones',
+            ]),
+            Bullets(<String>[
+              'With launcher: true your app can be the phone\'s home screen. '
+                  '`DV.Platform.apps.list()` gives the installed apps with '
+                  'their icons, `open(package)` starts one, and '
+                  '`homeAppSignals` carries Home and Recents as they happen.',
+              '`apps.shortcuts(package)` lists an app\'s own shortcuts and '
+                  '`openShortcut` starts one. `apps.packageChanges` reports '
+                  'each install, removal and update as Android broadcasts it.',
+              'recentsService: true adds an accessibility service for phones '
+                  'whose Recents button never reaches a third-party home app. '
+                  'The person turns it on in Accessibility settings, and '
+                  '`apps.isRecentsServiceOn` says whether they did.',
+            ]),
+            DocsText(
+              '`apps.closeApp(package)` stops an app\'s background processes. '
+              'Android limits it: from Android 14 an app can stop only its '
+              'own processes, so there closeApp answers false and changes '
+              'nothing. `apps.canClose` says whether the platform has the '
+              'call, and elsewhere closeApp throws UnsupportedError.',
+            ),
+            DocsText('These calls exist on Android only.'),
+          ],
+        ),
+        DocsSection(
           id: 'kiosk',
           title: 'Lock a screen to your app',
           children: <Widget>[

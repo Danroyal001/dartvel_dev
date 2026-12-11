@@ -40,7 +40,13 @@ Widget _docsWebHostingPage(BuildContext context) => const DocsArticle(
             <String>[
               'index.html',
               'The app shell, with the title, '
-                  'description, Open Graph tags and splash',
+                  'description, Open Graph tags and, with SSR-first off, '
+                  'the splash',
+            ],
+            <String>[
+              'og/<route>.<hash>.jpg',
+              'The 1200 by 630 link-preview card of each public page, about '
+                  '100 KB. A changed card gets a new address',
             ],
             <String>[
               '<route>/index.html',
@@ -96,18 +102,19 @@ Widget _docsWebHostingPage(BuildContext context) => const DocsArticle(
           'Set pwa.enabled: false to leave out the manifest and worker.',
         ]),
         DocsText(
-          'Until the app has loaded, a visitor sees the splash: '
-          'your logo, a pulsing Loading line and a loading bar that '
-          'follows the real downloads. They go when the app has drawn '
-          'its first screen. Earlier versions showed a picture of each '
+          'With SSR-first, on by default, a visitor sees the page itself '
+          'from the first paint and the app takes over in place. The splash '
+          '(your logo, a pulsing Loading line and a loading bar that follows '
+          'the real downloads) shows only when you turn SSR-first off with '
+          'web.ssrFirst: false. Earlier versions showed a picture of each '
           'page instead; it was removed because it looked finished but '
           'did nothing when tapped. If your pubspec still has '
           'web.firstFrame, the build ignores it and says so: delete it.',
         ),
         DocsText(
-          'On a slow phone network that wait can be half a minute. '
-          'With SSR-first, on by default, each page shows its own text and '
-          'links from the first moment instead of the splash, laid out '
+          'On a slow phone network the app can take half a minute to load. '
+          'SSR-first shows each page\'s own text and '
+          'links from the first moment, laid out '
           "as your app draws the page: the same places, fonts, colours, "
           'surfaces and images, light and dark, at phone, tablet and '
           'desktop widths. The build records what your app painted at '
@@ -143,6 +150,7 @@ Widget _docsWebHostingPage(BuildContext context) => const DocsArticle(
           '  web:',
           '    ssrFirst: true   # the default; false shows the splash instead',
         ]),
+        GhostLink('How SSR-first works', '/docs/ssr-first'),
         DocsText(
           'Every web build is compiled twice: Chrome, Edge, Chrome for '
           'Android, Safari 26.2 and later (and every iPhone browser on it) '
@@ -368,6 +376,11 @@ Widget _docsWebHostingPage(BuildContext context) => const DocsArticle(
           'Ctrl+F (Cmd+F on a Mac), and Find in page from a phone '
           'browser\'s menu, find text on a Dartvel web page. The page '
           'scrolls to the paragraph that matched and highlights it.',
+        ),
+        DocsText(
+          'Until the app has taken over, the server-rendered page is the '
+          'page: it is visible, so Ctrl+F, selection, Tab and screen readers '
+          'use it as it is. After the handover the steps below apply.',
         ),
         DocsText(
           'Flutter draws the page\'s words on a canvas, and the '

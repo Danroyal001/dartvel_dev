@@ -58,7 +58,7 @@ const List<SpecCoverage> kSpecCoverage = <SpecCoverage>[
   SpecCoverage('UI', 'App', DVRoutes.docsui, 'Wrap one child with DVBox',
       anchor: 'box'),
   SpecCoverage('Styling', 'App', DVRoutes.docsui,
-      'Style anything with DVModifier', anchor: 'modifiers'),
+      'Style anything with a chain of modifiers', anchor: 'modifiers'),
   SpecCoverage('Theme', 'App', DVRoutes.docsui, 'Theme: your colours, light and dark',
       anchor: 'theme'),
   SpecCoverage('Pages', 'App', DVRoutes.docsrouting, 'Add a page with a file',
@@ -84,6 +84,8 @@ const List<SpecCoverage> kSpecCoverage = <SpecCoverage>[
   // Data
   SpecCoverage('Models', 'Data', DVRoutes.docsmodels, 'Declare a data model',
       anchor: 'declare'),
+  SpecCoverage('Validation', 'Data', DVRoutes.docsmodels,
+      'Check input with validation rules', anchor: 'validation'),
   SpecCoverage('Forms', 'Data', DVRoutes.docsforms,
       'Generate a form from a model', anchor: 'automatic'),
   SpecCoverage('Generated Model Pages', 'Data', DVRoutes.docsmodels,
@@ -250,8 +252,8 @@ const List<SpecCoverage> kSpecCoverage = <SpecCoverage>[
   SpecCoverage('Alerting, SLOs and Status Pages', 'Operations', DVRoutes.docsmonitoring,
       'Alert on error budgets and open incidents', anchor: 'alerts'),
 
-  SpecCoverage('Product Analytics and Consent', 'Operations', DVRoutes.docsmonitoring,
-      'Product analytics that respect consent', anchor: 'analytics'),
+  SpecCoverage('Product Analytics and Consent', 'Operations', DVRoutes.docsanalytics,
+      'Declare consent before counting anything', anchor: 'consent'),
 
   SpecCoverage('Feature Flags and Staged Rollout', 'Operations', DVRoutes.docsreleases,
       'Roll a feature out with typed flags', anchor: 'flags'),
@@ -277,17 +279,17 @@ const List<SpecCoverage> kSpecCoverage = <SpecCoverage>[
       'Paid targets', anchor: 'paid'),
   SpecCoverage('App Store Deployment and Privacy Manifests', 'Shipping',
       DVRoutes.cloud,
-      'Build and upload to Google Play or the App Store in one step.'),
-  SpecCoverage('OTA Updates', 'Shipping', DVRoutes.cloud,
-      'Push a fix to phones without waiting for store review.'),
+      'Upload to the stores from your own machine.'),
+  SpecCoverage('OTA Updates', 'Shipping', DVRoutes.docsupdates,
+      'Release, patch and roll back', anchor: 'commands'),
   SpecCoverage('Dartvel Cloud', 'Shipping', DVRoutes.cloud,
-      'Build for Android, iOS, Apple TV, Samsung TVs, Linux devices and browser extensions from any computer.'),
+      'Host your Dartvel web app, and build Android, Linux, macOS and web apps without setting up the toolchain.'),
 
   // Studio
   SpecCoverage('Admin, Devtools, and Scaffolding', 'Studio',
       DVRoutes.docsmodels, 'Add an admin screen', anchor: 'admin'),
-  SpecCoverage('Dartvel Studio', 'Studio', DVRoutes.studio,
-      'Drag a page together, then keep it as an ordinary @DVPage.'),
+  SpecCoverage('Dartvel Studio', 'Studio', DVRoutes.docsstudio,
+      'What Studio is', anchor: 'what'),
   SpecCoverage('Content Workflow', 'Data', DVRoutes.studio, 'Content review'),
   SpecCoverage('Documentation Generation', 'Reference', DVRoutes.studio,
       'Project docs'),
@@ -312,6 +314,9 @@ const Map<String, String> kSpecKnownGaps = <String, String>{
   // App
 
   // Backend
+
+  // Reference
+  'Side Effort: The Dart and Flutter Stack in Rust': 'Reference',
 
   // Operations
 };

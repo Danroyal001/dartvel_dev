@@ -82,6 +82,10 @@ Widget _docsShortcutsPage(BuildContext context) => const DocsArticle(
           'Shift+right-click goes straight to the browser. With text selected '
           'it steps aside, so Copy and Select all still open.',
         ),
+        DocsText(
+          'A right-click on an image offers Open image in a new tab, Save image '
+          'and Copy image address, above your own items.',
+        ),
         DocsCode('context-menu'),
       ],
     ),

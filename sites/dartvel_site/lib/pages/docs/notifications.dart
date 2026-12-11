@@ -188,7 +188,7 @@ Widget _docsNotificationsPage(BuildContext context) => const DocsArticle(
           title: 'Status',
           children: <Widget>[
             DocsStatus('Mail and Notifications', missing: <String>[
-              'Timers on Android have been built and compiled, not rung on a '
+              'Timers on Android have been built and compiled but never rung on a '
                   'phone. iOS and the desktop do not schedule a timer with the '
                   'system, so they ring only while the app runs.',
               'Web Push has been run against Chrome\'s real push service. FCM '

@@ -70,9 +70,9 @@ class const TeamPage({super.key}) extends DVClassWidget {
 
     return DVBox.list(<Widget>[
       for (final String name in shown) DVText(name),
-      DVText(showAll.value ? 'Show fewer' : 'Show everyone').modifier(
-        DVModifier().semanticButton().onTap(() => showAll.value = !showAll.value),
-      ),
+      DVText(showAll.value ? 'Show fewer' : 'Show everyone')
+          .semanticButton()
+          .onTap(() => showAll.value = !showAll.value),
     ]);
   }
 }
@@ -94,9 +94,7 @@ class const CartPage({super.key}) extends DVClassWidget {
       // Reading .value in build redraws this page when a source changes.
       DVText('Total: ${total.value}'),
       DVText(inStock.value ? 'Ready to order' : 'Add something first'),
-      DVText('Add one').modifier(
-        DVModifier().onTap(() => quantity.value = quantity.value + 1),
-      ),
+      DVText('Add one').onTap(() => quantity.value = quantity.value + 1),
     ]);
   }
 }
@@ -138,5 +136,23 @@ class const CodePage({super.key}) extends DVClassWidget {
         onCode: (String code) async =>
             await confirmCode(code) ? null : 'That code is wrong.',
       );
+}
+// docs:end
+
+// docs:start seo-card-page-class
+// What this page sets wins over dartvel.seo.card; what it leaves unset is the
+// app's, then the default.
+@DVPage(
+  title: 'Launch week',
+  description: 'Five new features in five days. Today: offline sync.',
+  card: DVSeoCard(
+    eyebrow: 'Launch week',
+    headline: 'Offline sync, in one line',
+    layout: DVSeoCardLayout.fullBleed,
+  ),
+)
+class const LaunchPage({super.key}) extends DVClassWidget {
+  @override
+  Widget build(BuildContext context) => const DVText('Launch week');
 }
 // docs:end

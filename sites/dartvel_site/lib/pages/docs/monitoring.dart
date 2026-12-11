@@ -198,8 +198,9 @@ Widget _docsMonitoringPage(BuildContext context) => const DocsArticle(
                   'and asks again when your policy version changes.',
             ]),
             DocsStatus('Product Analytics and Consent', missing: <String>[
-              'Events from the app stay on the device. No backend endpoint '
-                  'receives them yet.',
+              'Typed events you track with DV.Analytics.track stay on the '
+                  'device; no backend endpoint receives them yet. Page views, '
+                  'clicks and referrers (next section) do reach your server.',
               'No PostHog or Mixpanel adapter, and the banner is English only.',
             ]),
           ],
@@ -213,7 +214,7 @@ Widget _docsMonitoringPage(BuildContext context) => const DocsArticle(
                   'shell shows is a page view, and every DVNavLink and every '
                   'control with .onTap() is a click, named by its tooltip or '
                   'its words, with the page it was on and where it goes.',
-              'Nothing is counted, stored or sent, not even a session entry, '
+              'Nothing is counted, stored or sent (no session entry either) '
                   'until the visitor accepts measurement in the consent '
                   'banner. Withdrawing consent drops what is queued and stops '
                   'at once. Do Not Track and Global Privacy Control count as '
@@ -242,7 +243,8 @@ Widget _docsMonitoringPage(BuildContext context) => const DocsArticle(
               'DVInteractionSettings.privacyNotice() writes the paragraphs '
                   'for your privacy page from the settings in force.',
             ]),
-            DocsStatus('Interaction analytics', missing: <String>[
+            DocsText('Not built yet:'),
+            Bullets(<String>[
               'A click on the server-rendered page before the app has taken '
                   'over is not counted.',
               'On phones and desktops batches are sent every few seconds; '
@@ -250,6 +252,7 @@ Widget _docsMonitoringPage(BuildContext context) => const DocsArticle(
               'The Studio screen shows the last 7, 30 or 90 days; there is no '
                   'chart or date picker yet.',
             ]),
+            GhostLink('Analytics and consent in one place', '/docs/analytics'),
           ],
         ),
         DocsSection(

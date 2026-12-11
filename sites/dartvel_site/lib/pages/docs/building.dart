@@ -42,6 +42,27 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
       ],
     ),
     DocsSection(
+      id: 'build-flags',
+      title: 'Stop a stalled build and tighten the checks',
+      children: <Widget>[
+        DocsShell(<String>[
+          'dartvel build android --build-timeout 45',
+          'dartvel build web --strict',
+          'dartvel build android --upload-symbols',
+        ]),
+        Bullets(<String>[
+          '--build-timeout takes minutes. A build that stops producing '
+              'output looks like a slow one, so this kills it after that '
+              'long. 0 turns it off.',
+          '--strict treats convention warnings (the DV-CONV codes) as '
+              'errors, which is how a CI job keeps them at zero.',
+          '--upload-symbols sends the mapping and debug symbols of an '
+              'Android release build to your crash backend, so crashes read '
+              'in your own code. See Monitoring.',
+        ]),
+      ],
+    ),
+    DocsSection(
       id: 'build-cache',
       title: 'Repeat web builds',
       children: <Widget>[
@@ -203,6 +224,30 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
       ],
     ),
     DocsSection(
+      id: 'cloud',
+      title: 'Build on Dartvel Cloud when your machine cannot',
+      children: <Widget>[
+        DocsShell(<String>[
+          'export DARTVEL_CLOUD_TOKEN=...',
+          'dartvel build android --cloud',
+          'dartvel build ios --cloud',
+          'dartvel build web-server --cloud --cloud-os macos',
+        ]),
+        Bullets(<String>[
+          '--cloud sends the project to a worker of the target\'s own '
+              'operating system, which runs the same build. An iOS build '
+              'needs no Mac of yours.',
+          'Cloud builds web, web-server, Android, Linux, iOS, macOS and the '
+              'tvOS simulator today. Windows, Tizen, Sony eLinux and the '
+              'extension targets are not open on Cloud yet; build those on '
+              'your own machine.',
+          'Every cloud build is paid and there is no free tier. Building on '
+              'your own machines stays free.',
+        ]),
+        GhostLink('Build on Dartvel Cloud', '/docs/cloud-builds'),
+      ],
+    ),
+    DocsSection(
       id: 'android-release',
       title: 'Android release builds',
       children: <Widget>[
@@ -237,6 +282,27 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
       ],
     ),
     DocsSection(
+      id: 'store-packages',
+      title: 'Build the package a store takes',
+      children: <Widget>[
+        DocsShell(<String>[
+          'dartvel build android --format aab',
+          'dartvel build ios --format ipa --export-options-plist ExportOptions.plist',
+          'dartvel build ios --format ipa --no-codesign',
+        ]),
+        Bullets(<String>[
+          '--format aab builds the Android App Bundle that Google Play '
+              'takes. It is signed with your own key like any Android '
+              'release.',
+          '--format ipa builds the IPA that App Store Connect takes. It is '
+              'signed with the signing Xcode is set up with, or with the '
+              'method, team and profile in the ExportOptions.plist you pass.',
+          '--no-codesign stops at the unsigned archive in build/ios/archive.',
+          'Upload with `dartvel deploy --store`. See Servers and deploying.',
+        ]),
+      ],
+    ),
+    DocsSection(
       id: 'embedded',
       title: 'TVs and embedded devices use vendor embedders',
       children: <Widget>[
@@ -251,8 +317,11 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
         ]),
         DocsNote(
           'sony-elinux-iso and sony-elinux-img',
-          'These names are accepted. Today they build the same bundle as '
-              'sony-elinux, with no disk image.',
+          '--format iso and --format img, or the names sony-elinux-iso and '
+              'sony-elinux-img, build the bundle and then stop with '
+              'DV-ELINUX-IMG. Dartvel does not bundle an imaging toolchain, '
+              'so no disk image is written and the target is reported as '
+              'skipped.',
         ),
         UpstreamCredits(
           ids: <String>['tizen', 'elinux', 'webos', 'tvos'],
@@ -291,15 +360,22 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
             <String>['vscode', 'A VS Code extension'],
             <String>['telegram', 'A Telegram Mini App'],
             <String>[
-              'linux-cli, macos-cli, windows-cli, fuchsia-cli',
+              'linux-cli, macos-cli, windows-cli, fuchsia-cli (aliases '
+                  'linux-tui, macos-tui, windows-tui, fuchsia-tui)',
               'The app in a terminal, with no window',
             ],
             <String>['fuchsia', 'A Fuchsia package'],
+            <String>[
+              'mcu',
+              'C and LVGL for an ESP32-S3, as an ESP-IDF project. The app '
+                  'must use only DVBox, DVText, DVModifier and signals; '
+                  'anything else stops the build with its file and line',
+            ],
           ],
         ),
         DocsShell(<String>[
-          'dartvel build visionos --cloud   # build it on Dartvel Cloud',
-          'dartvel targets add pro          # or add the package and build here',
+          'dartvel targets add pro          # add the package',
+          'dartvel build visionos           # build here',
           'dartvel targets                  # what this install can build',
         ]),
         Bullets(<String>[

@@ -23,7 +23,7 @@ class const MemberCard(final String name, {super.key, final String role = ''})
     extends DVClassWidget {
   @override
   Widget build(BuildContext context) => DVBox.list(<Widget>[
-        DVText(name).modifier(const DVModifier().fontWeight(.w600)),
+        DVText(name).fontWeight(.w600),
         if (role.isNotEmpty) DVText(role),
       ]);
 }
@@ -35,9 +35,7 @@ class const LikeButton({super.key}) extends DVClassWidget {
   @override
   Widget build(BuildContext context) {
     final DVSignal<int> likes = context.signal(0);
-    return DVText('Like (${likes.value})').modifier(
-      DVModifier().onTap(() => likes.value = likes.value + 1),
-    );
+    return DVText('Like (${likes.value})').onTap(() => likes.value = likes.value + 1);
   }
 }
 // docs:end

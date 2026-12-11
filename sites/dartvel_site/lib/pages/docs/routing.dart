@@ -369,13 +369,23 @@ Widget _docsRoutingPage(BuildContext context) => const DocsArticle(
               'A data model page uses the record\'s featured image when it has '
                   'one.',
             ]),
+            DocsSubheading('Links to other sites, files and contacts'),
+            DocsText('Hovering, focusing or long-pressing any DVNavLink shows a '
+                'preview card. A link to another site shows that page\'s title, '
+                'description, site name, icon and picture. A link to a file, an '
+                'email address or a phone number shows what it is and where it '
+                'goes. Your server reads the other site for you, with the limits '
+                'listed in Servers and deploying.'),
+            DocsText('`preview: DVLinkPreview.none` turns the card off for one '
+                'link.'),
             DocsSubheading('Your own card design'),
             DocsCode('seo-card-builder'),
             Bullets(<String>[
-              'Cards are 1200 by 630 PNGs in og/ with a hash in the name, so a '
-                  'changed card gets a new address and X, WhatsApp and Slack '
-                  'show the new one.',
-              'An unchanged page keeps its card from the last build.',
+              'Cards are 1200 by 630 JPEGs in og/ with a hash in the name, '
+                  'about 100 KB each, so a changed card gets a new address and '
+                  'X, WhatsApp and Slack show the new one.',
+              'An unchanged page keeps its card from the last build. Cards '
+                  'add about 2.5 seconds per route to a build.',
               'Pages with parameters on a web-server build use the record\'s '
                   'image or dartvel.seo.image.',
             ]),

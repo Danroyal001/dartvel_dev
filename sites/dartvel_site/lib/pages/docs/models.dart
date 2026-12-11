@@ -82,6 +82,18 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
               <String>['access: DVModelAccess(...)', 'Who may view, create, '
                   'update and delete through the data API, where no @DVPolicy '
                   'class says'],
+              <String>['capture: true', 'Records every write for a warehouse. '
+                  'See Change capture'],
+              <String>['semantic: true', 'Gives the model '
+                  'Article.semanticSearch. See Search'],
+              <String>['storage: DVModelStorage.device', 'Keeps the model on '
+                  'the reader\'s device instead of the database'],
+              <String>['schemaType: \'Product\'', 'The schema.org type of the '
+                  'record\'s page. Without it the page is a Thing'],
+              <String>['pageDataMode:', 'How Article.Page loads its record: '
+                  'auto, sync, async, reactive, cached or staleWhileRevalidate'],
+              <String>['favicon:', 'The icon for the model\'s pages, as a file '
+                  'the build can read'],
             ]),
           ],
         ),
@@ -113,6 +125,44 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
                   'and by Studio'],
               <String>['@DVModel.uniqueField()', 'A unique index, and a write '
                   'that repeats a value is refused'],
+            ]),
+          ],
+        ),
+        DocsSection(
+          id: 'validation',
+          title: 'Check input with validation rules',
+          children: <Widget>[
+            DocsText(
+              'A rule is a `DVRule`. Put a list of them on a model field '
+              'with `@DVModel.validate(rules: [...])`, or a map of them on a '
+              'backend function with `@DVBackendFunction(rules: {...})`.',
+            ),
+            Bullets(<String>[
+              'The rules cover presence, type, size, text, sets of values, '
+                  'the database (`unique` and `exists`), nested and list '
+                  'fields, and your own rule as a class, a closure or a '
+                  'registered name.',
+              'A model\'s rules are checked by the generated `save()` before '
+                  'anything is written.',
+              'A backend function\'s rules are checked in the generated route '
+                  'before the function runs. A refusal answers 422 and names '
+                  'every refused field.',
+              'The generated client throws a `DVValidationException` that '
+                  'carries the messages by field, and `DVForm` shows each one '
+                  'under its input.',
+              'Messages, field names and a locale catalogue are yours to set '
+                  'with `messages:`, `label:` and `attributes:`. The catalogue '
+                  'follows Accept-Language.',
+            ]),
+            DocsStatus('Validation', missing: <String>[
+              'Studio\'s and the data API\'s own write checks cover only the '
+                  'older attributes, so a rule written with `rules:` is not '
+                  'checked on a Studio write.',
+              'Nothing checks while a person types, and a `DVForm.builder` '
+                  'form shows one summary and no message per field.',
+              'The form post that works without a script, the 422 in the '
+                  'OpenAPI document and a build-time check that a rule fits '
+                  'its field type are not built.',
             ]),
           ],
         ),

@@ -191,7 +191,7 @@ Widget _docsUiPage(BuildContext context) => const DocsArticle(
           'Only transform and opacity change, so nothing around a box moves, '
               'and a screen reader or keyboard meets the same control.',
           'Reduced motion turns all of it off. So does motion: enabled: false '
-              'under dartvel in pubspec.yaml, for the app, or .motion(...) for one page.',
+              'under `dartvel` in pubspec.yaml, for the app, or .motion(...) for one page.',
           'A revealed section that is already on the first screen is never '
               'hidden: the server-rendered page stays as it is when the app takes over.',
         ]),

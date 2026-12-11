@@ -35,7 +35,11 @@ Widget _docsDevClientPage(BuildContext context) => const DocsArticle(
                   'ships in your app.',
               'Install it the usual way. You rebuild it only when your native '
                   'plugins change.',
+              'Without the Android SDK on your machine, `dartvel build '
+                  'android --profile development --cloud` builds it on a '
+                  'Dartvel Cloud worker. Cloud builds are paid.',
             ]),
+            GhostLink('Build on Dartvel Cloud', '/docs/cloud-builds'),
           ],
         ),
         DocsSection(

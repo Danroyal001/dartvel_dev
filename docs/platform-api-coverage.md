@@ -1,6 +1,6 @@
 # Platform API coverage
 
-What `DV.Platform` can actually do, per platform.
+What `DV.Platform` can actually do, per platform. The headline table below is the count of `dart tool/binding_coverage.dart` on 2026-12-10; the sections after it describe each platform as it was when it was written, and the tool wins where they disagree.
 
 This page exists because "Platform APIs — implemented" is true of the
 registration mechanism and says nothing about the capability behind it, and
@@ -11,15 +11,15 @@ platform of seven had any bindings at all. Six do now.
 
 | Platform | Bindings | Reaching native through |
 | --- | --- | --- |
-| Linux | **9** | `dart:ffi` to libX11, libgtk-3, GDBus |
-| web | **5** | `dart:js_interop` with `package:web` |
-| Windows | **8** | `dart:ffi` to the Win32 API |
-| Android | **6** | jnigen bindings on the Android SDK |
-| iOS | **37** (20 need the Swift shim; unverified on iOS) | `dart:ffi` to the Objective-C runtime, AudioToolbox, and a Swift shim `dartvel build ios` compiles in |
-| macOS | **3** | `dart:ffi` to the Objective-C runtime and CoreGraphics |
+| Linux | **69** of 118 | `dart:ffi` to libX11, libgtk-3, GDBus |
+| web | **50** of 118 | `dart:js_interop` with `package:web` |
+| Windows | **47** of 118 | `dart:ffi` to the Win32 API |
+| Android | **61** of 118 | jnigen bindings on the Android SDK |
+| iOS | **41** of 118 (20 need the Swift shim, which is opt-in with `dartvel.ios.platformShim: true`; unverified on iOS) | `dart:ffi` to the Objective-C runtime, AudioToolbox, and a Swift shim `dartvel build ios` compiles in |
+| macOS | **42** of 118 | `dart:ffi` to the Objective-C runtime and CoreGraphics |
 | Embedded (Tizen, webOS, eLinux, Fuchsia) | none | — |
 
-Thirteen distinct names are bound somewhere. No platform channels anywhere, per
+`dart tool/binding_coverage.dart` counts the table from the source (2026-12-10). No platform channels anywhere, per
 the native integration rule.
 
 **The remaining gaps are constraints, not backlog.** Each platform's
