@@ -11,7 +11,7 @@ import 'package:dartvel_cli/src/generators/model_generator.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-Future<String> _generate(String source, String second) async {
+Future<String> _generate(String source) async {
   final Directory root =
       await Directory.systemTemp.createTemp('dartvel_search_index_gen_');
   addTearDown(() => root.deleteSync(recursive: true));
@@ -20,12 +20,6 @@ Future<String> _generate(String source, String second) async {
       .createSync(recursive: true);
   File(p.join(root.path, 'lib', 'models', 'models.dart'))
       .writeAsStringSync(source);
-  // In a file of its own: a model's searchable fields are read from the whole
-  // file it is declared in, so a plain model beside a searchable one is read
-  // as searchable as well. That is how the generator reads models, and it is
-  // not what this test is about.
-  File(p.join(root.path, 'lib', 'models', 'note.dart'))
-      .writeAsStringSync(second);
   await ModelGenerator.generate(
     root: root.path,
     pkgName: 'search_index_app',
@@ -55,11 +49,6 @@ class _Ticket {
   const _Ticket({required this.id, required this.subject});
 }
 
-''';
-
-const String _plain = '''
-import 'package:dartvel_core/dartvel.dart';
-
 @DVModel()
 class _Note {
   final String id;
@@ -84,7 +73,7 @@ void main() {
   late String note;
 
   setUpAll(() async {
-    code = await _generate(_searchable, _plain);
+    code = await _generate(_searchable);
     article = _model(code, 'Article');
     ticket = _model(code, 'Ticket');
     note = _model(code, 'Note');
