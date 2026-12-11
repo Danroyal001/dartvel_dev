@@ -19,6 +19,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dartvel_core/dartvel.dart' hide Platform;
+import 'package:dartvel_core/dv.dart';
 import 'package:test/test.dart';
 
 const String _password = 'correct horse battery staple';
@@ -485,6 +486,13 @@ void main() {
           await principalFor('ada@example.com', verified: true);
       await DVSessionPrincipal.actingAs(
           principal, () => DVAuthEndpoints.requireVerifiedEmail());
+    });
+
+    test('DV.Auth.requireVerifiedEmail is the same guard, spelled as a backend function writes it', () async {
+      final DVSessionPrincipal principal = await principalFor('ada@example.com');
+      await DVSessionPrincipal.actingAs(principal, () async {
+        await expectLater(DV.Auth.requireVerifiedEmail(), throwsA(isA<DVRefusal>()));
+      });
     });
 
     test('nobody signed in is a 401, not a pass', () async {
