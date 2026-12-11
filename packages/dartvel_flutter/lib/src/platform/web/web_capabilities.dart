@@ -203,6 +203,8 @@ const Map<String, String> dvWebUnavailableBindings = <String, String>{
   'apps.openSettings': 'a web page cannot open the system settings of another app; browsers give pages no route into the operating system\'s settings',
   'apps.uninstall': 'a web page cannot uninstall apps: removing software is the operating system\'s decision and no browser exposes it',
   'apps.closeApp': 'a web page cannot stop another app; browsers give pages no control over what else is running on the device',
+  'apps.closeReport': 'a web page cannot stop another app or read how the device is set up; browsers give pages no control over what else is running',
+  'apps.state': 'a web page cannot see whether another app is stopped; browsers expose no such list',
   'apps.icon': 'a web page cannot read the icons of installed apps; browsers expose no list of them',
   'apps.isDefaultLauncher': 'a web page cannot be the device\'s home screen; only an installed app can',
   'apps.requestDefaultLauncher': 'a web page cannot be the device\'s home screen; only an installed app can',

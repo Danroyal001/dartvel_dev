@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import '../analytics/interactions.dart' show DVPageAnalytics;
 import '../auth/sessions.dart' show DVMfa;
 import '../data/record_history.dart' show DVConflict, DVHistory;
+import '../middleware/app_middleware.dart' show DVMiddlewareToken;
 import '../privacy/privacy.dart' show DVRetention;
+import '../validation/rule.dart' show DVRule;
 import '../web/seo_card.dart' show DVSeoCard;
 import 'model_access.dart' show DVIndex, DVModelAccess;
 
@@ -506,6 +508,21 @@ class DVModel {
   final int? maxLength;
   final String? pattern;
 
+  /// `@DVModel.validate(rules: [...])`: the rules beyond the five above, from
+  /// the [DVRule] vocabulary (`DVRule.required`, `DVRule.email`,
+  /// `DVRule.between(1, 5)`, `DVRule.unique(User)`...). The same rules run when
+  /// the model is saved, when a backend function takes the model as a
+  /// parameter, and on the client in a form.
+  final List<DVRule> rules;
+
+  /// `@DVModel.validate(label: ...)`: what a message calls the field instead
+  /// of its name: `date of birth is required.`
+  final String? label;
+
+  /// `@DVModel.validate(messages: {...})`: the field's own wording by rule
+  /// (`'required': 'We need your email.'`, `'min.string': ...`).
+  final Map<String, String> messages;
+
   const DVModel({
     this.searchable = false,
     this.billable = false,
@@ -535,6 +552,9 @@ class DVModel {
        minLength = null,
        maxLength = null,
        pattern = null,
+       rules = const <DVRule>[],
+       label = null,
+       messages = const <String, String>{},
        retainYears = null,
        retainBecause = null,
        onErase = DVErase.delete,
@@ -585,6 +605,9 @@ class DVModel {
        minLength = null,
        maxLength = null,
        pattern = null,
+       rules = const <DVRule>[],
+       label = null,
+       messages = const <String, String>{},
        searchable = false,
        subject = null,
        history = null,
@@ -624,6 +647,9 @@ class DVModel {
     this.minLength,
     this.maxLength,
     this.pattern,
+    this.rules = const <DVRule>[],
+    this.label,
+    this.messages = const <String, String>{},
   }) : access = null,
        indexes = const <DVIndex>[],
        storage = DVModelStorage.database,
@@ -674,6 +700,9 @@ class DVModel {
       minLength = null,
       maxLength = null,
       pattern = null,
+      rules = const <DVRule>[],
+      label = null,
+      messages = const <String, String>{},
       searchable = false,
       subject = null,
       history = null,
@@ -717,6 +746,9 @@ class DVModel {
       minLength = null,
       maxLength = null,
       pattern = null,
+      rules = const <DVRule>[],
+      label = null,
+      messages = const <String, String>{},
       searchable = true,
       subject = null,
       history = null,
@@ -776,6 +808,18 @@ class DVModel {
   /// `@DVModel.sensitiveField()` for data that must not reach clients at all.
   const DVModel.hideFromPage() : this._page(DVModelPageRole.hidden);
 
+  /// Keeps a model-typed field stored inside the record, as JSON text, the
+  /// way every nested model was before relationships: `@DVModel.embedded()
+  /// final Address address`.
+  ///
+  /// Without it a field whose type is another data model is a relationship:
+  /// the column holds the related model's key, the database has a foreign key
+  /// on it, and reading the record loads the related model. Embed a value
+  /// that has no life of its own (a postal address, a line of an invoice), or
+  /// one that must stay as it was when it was written. `dartvel migrate-code`
+  /// writes this on every existing nested field, so upgrading changes nothing.
+  const DVModel.embedded() : this._page(null);
+
   /// Sets where the field appears among a generated page's remaining fields:
   /// `@DVModel.pageOrder(3)`.
   ///
@@ -806,6 +850,9 @@ class DVModel {
        minLength = null,
        maxLength = null,
        pattern = null,
+       rules = const <DVRule>[],
+       label = null,
+       messages = const <String, String>{},
        isModel3dField = true,
        subject = null,
        history = null,
@@ -854,6 +901,9 @@ class DVModel {
       minLength = null,
       maxLength = null,
       pattern = null,
+      rules = const <DVRule>[],
+      label = null,
+      messages = const <String, String>{},
       retainYears = years,
       retainBecause = because,
       subject = null,
@@ -895,6 +945,9 @@ class DVModel {
       minLength = null,
       maxLength = null,
       pattern = null,
+      rules = const <DVRule>[],
+      label = null,
+      messages = const <String, String>{},
       searchable = false,
       subject = null,
       history = null,
@@ -985,6 +1038,32 @@ class DVBackendFunction {
   /// Functions are planned to read this one registry; none exists yet.
   final DVAITool? aiTool;
 
+  /// The rules the function's inputs have to meet, by parameter name, checked
+  /// on the server on every call before the function runs, whatever the client
+  /// checked. A refusal answers 422 with every refused field:
+  /// `{"error": "...", "errors": {"email": ["email is required."]}}`.
+  ///
+  /// ```dart
+  /// @DVBackendFunction(rules: {
+  ///   'email': [DVRule.required, DVRule.email],
+  ///   'items.*.qty': [DVRule.min(1)],
+  /// })
+  /// Future<Order> _createOrder(String email, List<Line> items) async => ...
+  /// ```
+  ///
+  /// A key is a parameter name, or a path into one (`address.zip`,
+  /// `items.*.sku`). A parameter that is a data model is also held to that
+  /// model's own `@DVModel.validate` rules without writing them again. A key
+  /// naming no parameter fails `dartvel build`.
+  final Map<String, List<DVRule>> rules;
+
+  /// Wording for this function's refusals, most specific first:
+  /// `'email.required'`, `'min.string'`, `'required'`. See [DVValidationMessages].
+  final Map<String, String> messages;
+
+  /// What a message calls an input instead of its name: `{'dob': 'date of birth'}`.
+  final Map<String, String> attributes;
+
   const DVBackendFunction({
     this.middleware = const <DVMiddlewareKey>[],
     this.policy,
@@ -992,6 +1071,9 @@ class DVBackendFunction {
     this.rawPath,
     this.rawPathSuffix,
     this.aiTool,
+    this.rules = const <String, List<DVRule>>{},
+    this.messages = const <String, String>{},
+    this.attributes = const <String, String>{},
   }) : assert(
          rawPath == null || rawPathSuffix == null,
          'rawPath and rawPathSuffix are mutually exclusive',
@@ -1060,10 +1142,23 @@ class DVJob {
 }
 
 /// Annotation for backend function/page middleware.
+///
+/// `@DVMiddleware.define('role')` on a private function in
+/// `lib/backend/middleware/` defines a middleware an application writes
+/// itself; see `DVMiddlewareCall`. The function takes one `DVMiddlewareCall`
+/// and is named on a route with `DVMiddlewares.use('role', args: [...])`.
 class DVMiddleware {
   final List<String> names;
 
-  const DVMiddleware(this.names);
+  /// The name an application-defined middleware is declared under, or null
+  /// on the plain list form.
+  final String? name;
+
+  const DVMiddleware(this.names) : name = null;
+
+  /// Defines the application middleware [name] (lower camel case, and not one
+  /// of the built-in keys), on a private function taking a `DVMiddlewareCall`.
+  const DVMiddleware.define(String this.name) : names = const <String>[];
 }
 
 class DVMiddlewareKey {
@@ -1103,6 +1198,28 @@ class DVMiddlewares {
   static const cacheTags = DVMiddlewareKey('cacheTags');
   static const featureFlags = DVMiddlewareKey('featureFlags');
   static const maintenance = DVMiddlewareKey('maintenance');
+
+  /// An application-defined middleware, with arguments:
+  /// `DVMiddlewares.use('role', args: ['admin'])` runs the middleware defined
+  /// with `@DVMiddleware.define('role')` and hands it `['admin']`.
+  ///
+  /// Written inside the annotation, not kept in a constant: the generator
+  /// reads the literal at build time, so the order and the arguments of every
+  /// route are fixed before anything runs. Arguments are string literals.
+  static DVMiddlewareKey use(String name, {List<String> args = const <String>[]}) =>
+      DVMiddlewareKey(DVMiddlewareToken(name, args).encoded);
+
+  /// A named list of middleware, declared once under `dartvel.middleware.groups`
+  /// in `pubspec.yaml` and expanded where it is named, in its own order.
+  /// A group with one entry is an alias.
+  static DVMiddlewareKey group(String name) => DVMiddlewareKey('@$name');
+
+  /// Takes [key] off this route although a group or the global list adds it.
+  /// Excluding a group removes every middleware in it; excluding
+  /// `DVMiddlewares.use('role')` without arguments removes `role` whatever
+  /// arguments it was given.
+  static DVMiddlewareKey without(DVMiddlewareKey key) =>
+      DVMiddlewareKey('!${key.name}');
 }
 
 /// Annotation for model/resource authorization policies.

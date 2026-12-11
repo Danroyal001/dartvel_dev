@@ -74,6 +74,7 @@ yet exist.
 | Authorization: policies, default deny | `DV.Auth.authorization` | Shipped |
 | Cache: get, set, has and delete, with named options; the store named in `dartvel.cache` | `DV.Cache` | Partial |
 | Queues and jobs, seven adapters | `DV.Jobs`, `@DVJob` | Partial |
+| Application events, queued and after-commit listeners; model lifecycle observers | `DV.Events`, `Model.observe(...)` | Partial |
 | Mail and notifications | `DV.Notifications`, `DV.Notifications.mail` | Partial |
 | Privacy: subject paths, retention, erasure, export | `DV.Privacy` | Partial |
 | Outbound webhooks | `DV.Webhooks` | Partial |
@@ -125,6 +126,38 @@ cannot silently overwrite each other; the second is refused with
 row on purpose. Sensitive fields are recorded in history as changed, never as
 values.
 
+## Validation
+
+`DVRule` is the rule vocabulary (`required`, `email`, `min`, `between`,
+`regex`, `oneOf`, `confirmed`, `unique(Model)`, `each`, wildcard paths such as
+`items.*.sku`, and your own classes or closures). The same rules are written on
+a data model field and on a backend function's inputs, and are checked on the
+server for every call.
+
+```dart
+@DVModel()
+class const _Member({
+  required final String id,
+  @DVModel.validate(label: 'email address', rules: [DVRule.required, DVRule.email, DVRule.unique(Member)])
+  required final String email,
+});
+
+final DVValidationResult result = await DV.Validation.validate(
+  <String, Object?>{'age': '17'},
+  <String, List<DVRule>>{'age': [DVRule.integer, DVRule.min(18)]},
+);
+result.errors.first('age'); // age has to be at least 18.
+```
+
+A failure is a `DVValidationFailed` (a `DVRefusal`, so a generated route answers
+it 422 with every refused field); the generated client throws
+`DVValidationException` with the same `errors` bag. See
+[Validation](../../NEW_SPEC.md#validation).
+
+## The request's session
+
+`DV.Session` keeps values between requests and leaves a message for the next one: `put`/`get`, `flash` (the next request only), and after a refused form `flashInput`, `old(field)` and `errors()`. It is stored in `DV.Cache` under an HttpOnly cookie that is issued only when something is stored. See [Sessions](../../NEW_SPEC.md#values-flash-data-and-old-input).
+
 ## Jobs
 
 ```dart
@@ -146,6 +179,40 @@ runs it. Without the generator, the same queue is `const DVQueues()`:
 The in-memory adapter is the default; `DVDatabaseQueueAdapter`,
 `DVRedisQueueAdapter`, `DVSqsQueueAdapter`, `DVAmqpQueueAdapter`,
 `DVPubSubQueueAdapter` and `DVKafkaQueueAdapter` survive a restart.
+
+## Events and observers
+
+An event is a class; a listener is a function of it.
+
+```dart
+class const OrderPlaced(final String orderId) implements DVAfterCommitEvent;
+
+DV.Events.listen<OrderPlaced>((OrderPlaced event) => reserveStock(event.orderId));
+DV.Events.listen<OrderPlaced>(sendReceipt, queue: 'mail', name: 'order-receipt');
+
+await DV.transaction((DVContext context) async {
+  final order = await Order(...).save();
+  await DV.Events.dispatch(OrderPlaced(order.id)); // held until commit
+});
+```
+
+A queued listener (`queue:`) is a job on `DV.Jobs`, so it has the retries and
+dead letters of every job; an event that implements `DVAfterCommitEvent` (or is
+dispatched with `afterCommit: true`) is delivered after the transaction
+commits and dropped if it rolls back. `DV.Test.fakeEvents()` records instead of
+delivering. A model's lifecycle is observed with its own member:
+
+```dart
+Article.observe(
+  saving: (Article article) => article.copyWith(title: article.title.trim()),
+  deleting: (Article article) {
+    if (article.pinned) throw const DVModelVetoed('Unpin it first.');
+  },
+  created: (Article article) => DV.Events.dispatch(ArticlePublished(article.id)),
+);
+```
+
+The full contract is in `NEW_SPEC.md` ("Events and listeners", "Model observers").
 
 ## Authorization
 

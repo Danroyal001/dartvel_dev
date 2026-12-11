@@ -129,6 +129,52 @@ import 'src/windowing/window.dart';
 
 export 'package:dartvel_core/dartvel.dart'
     show
+        // Model queries and relationships: what a query returns and what an
+        // application may name -- a reusable predicate is a function of
+        // DVRow<Order>, a page is a DVPaginator<Order>.
+        DVBelongsTo,
+        DVBoolField,
+        DVCursorError,
+        DVCursorPage,
+        DVDateField,
+        DVEnumField,
+        DVHasMany,
+        DVInclude,
+        DVNotFoundError,
+        DVNullableBoolField,
+        DVNullableDateField,
+        DVNullableEnumField,
+        DVNullableNumberField,
+        DVNullableTextField,
+        DVNumberField,
+        DVOrder,
+        DVPaginator,
+        DVQuery,
+        DVRelation,
+        DVRelationList,
+        DVRelationNotLoadedError,
+        DVRow,
+        DVSimplePage,
+        DVTextField,
+        DVWhere,
+        // Validation: the rules a field or a function parameter carries, the
+        // per-field errors, and what a refused call is heard as.
+        DVErrorBag,
+        DVModelRuleError,
+        DVRule,
+        DVRuleContext,
+        DVRuleFailure,
+        DVValidation,
+        DVValidationException,
+        DVValidationFailed,
+        DVValidationMessages,
+        DVValidationResult,
+        // DV.FileStorage.signedRoute and the result of verifying one.
+        DVSignedRouteFailure,
+        DVSignedRouteResult,
+        DVSignedRoutes,
+        DVSigningKey,
+        DVSigningKeys,
         // DV.log: one structured log stream, the same on every target.
         DVLog,
         DVLogConfig,
@@ -387,6 +433,19 @@ export 'package:dartvel_core/dartvel.dart'
         DVContextLifecycle,
         DVCompensationException,
         DVTransactionRunner,
+        // DV.Events and the model observers behind Model.observe.
+        DVAfterCommitEvent,
+        DVEventFake,
+        DVEventListener,
+        DVEventSubscriber,
+        DVEventSubscription,
+        DVEvents,
+        DVModelAfterHook,
+        DVModelBeforeHook,
+        DVModelGuardHook,
+        DVModelObservation,
+        DVModelVetoed,
+        DVStopPropagation,
         // Model pages and static generation
         DVModelPageDataMode,
         DVPublicPathsResolver,
@@ -837,6 +896,7 @@ export 'src/accessibility/tooltips.dart'
     show DVTooltipTarget, dvDeriveLabel;
 export 'src/admin/cache_admin.dart';
 export 'src/admin/model_admin.dart';
+export 'src/admin/paged_models.dart';
 export 'src/admin/outbox_admin.dart';
 export 'src/admin/policy_admin.dart';
 export 'src/admin/queue_admin.dart';
@@ -5184,6 +5244,12 @@ class _DVFormState<T> extends State<DVForm<T>> {
 
   /// The field [_problem] is about, named as the form labels it.
   String? _problemField;
+
+  /// What the last submit was refused for, field by field: the model's own
+  /// rules ([DVModelRuleError]) or the server's ([DVValidationException]).
+  /// Each message is drawn under the input it is about, which announces it
+  /// with the field and marks the field invalid.
+  DVErrorBag _fieldErrors = DVErrorBag.empty;
   bool _busy = false;
 
   @override
@@ -5356,7 +5422,10 @@ class _DVFormState<T> extends State<DVForm<T>> {
 
   /// The refusal shown on [field], or null when this form has none, or it is
   /// about another field.
-  String? _errorFor(String field) => _problemField == field ? _problem : null;
+  String? _errorFor(String field) =>
+      _fieldErrors.has(field)
+          ? _fieldErrors.get(field).join(' ')
+          : (_problemField == field ? _problem : null);
 
   /// The model the fields currently describe.
   ///
@@ -5443,6 +5512,7 @@ class _DVFormState<T> extends State<DVForm<T>> {
         // An accepted submit takes any previous refusal with it.
         _problem = null;
         _problemField = null;
+        _fieldErrors = DVErrorBag.empty;
       });
     } on _DVFormRefusal catch (refusal) {
       _refuse(refusal.message, field: refusal.field);
@@ -5452,8 +5522,13 @@ class _DVFormState<T> extends State<DVForm<T>> {
       // words meant for a person; this makes sure the person is told, is told
       // where the focus should be, and is not left with a form that silently
       // did nothing.
-      if (error is DVModelRuleError) {
-        _refuse(error.message, field: error.field);
+      if (error is DVValidationFailed) {
+        // The model's rules, every field at once. [DVModelRuleError] is one.
+        _refuseFields(error.errors, error.message);
+      } else if (error is DVValidationException) {
+        // The server's rules, heard through the generated client function:
+        // the same bag, so the same fields light up.
+        _refuseFields(error.errors, error.message);
       } else {
         final named = _fieldNamedBy('$error');
         _refuse(
@@ -5466,6 +5541,36 @@ class _DVFormState<T> extends State<DVForm<T>> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Shows each message of [errors] under the input it is about, announces
+  /// [summary], and puts the focus on the first input that has one.
+  ///
+  /// A message for a path inside a field (`address.zip`) belongs to the field
+  /// it starts with. A message for a field this form has no input for is not
+  /// lost: the summary says it, and so does the live region.
+  void _refuseFields(DVErrorBag errors, String summary) {
+    if (!mounted) return;
+    final Map<String, List<String>> byInput = <String, List<String>>{};
+    String? first;
+    for (final String path in errors.fields) {
+      final String input = path.split('.').first;
+      if (_shows(input)) {
+        byInput.putIfAbsent(input, () => <String>[]).addAll(errors.get(path));
+        first ??= input;
+      }
+    }
+    final _DVFormScopeState? scope = _scopeKey.currentState;
+    final FocusNode? target = scope?.fieldNamed(first?.toUpperCase()) ?? scope?.first;
+    setState(() {
+      _fieldErrors = DVErrorBag(byInput);
+      _problem = summary;
+      _problemField = null;
+    });
+    if (target == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) target.requestFocus();
+    });
   }
 
   /// Shows [message] on the field it names, announces it, and puts the focus
@@ -5521,6 +5626,7 @@ class _DVFormState<T> extends State<DVForm<T>> {
       // about what was typed into it is no longer true.
       _problem = null;
       _problemField = null;
+      _fieldErrors = DVErrorBag.empty;
     });
   }
 }
@@ -6896,6 +7002,149 @@ abstract final class _DVSystemKeys {
 ///
 /// Seeing other apps needs the `<queries>` declaration Android 11 requires,
 /// which `dartvel.android.launcher: true` writes into the manifest.
+/// What a home app is told when it asks the phone to stop an app, with enough
+/// about the phone to see why it did or did not: for a diagnostics screen.
+/// [DVApps.closeAppReport] returns one; nothing in it is private to the
+/// person (the phone's make, Android's version, one app's package).
+class DVAppCloseReport {
+  const DVAppCloseReport({
+    required this.package,
+    this.sdkInt = 0,
+    this.manufacturer = '',
+    this.brand = '',
+    this.display = '',
+    this.permissionGranted,
+    this.requested = false,
+    this.skipped,
+    this.error,
+    this.wasStopped,
+    this.isSystemApp,
+  });
+
+  factory DVAppCloseReport.fromMap(String package, Map<Object?, Object?>? map) {
+    if (map == null) return DVAppCloseReport(package: package);
+    bool? flag(String name) => map[name] is bool ? map[name] as bool : null;
+    String text(String name) => map[name] is String ? map[name] as String : '';
+    String? note(String name) => map[name] is String && (map[name] as String).isNotEmpty ? map[name] as String : null;
+    return DVAppCloseReport(
+      package: package,
+      sdkInt: map['sdk'] is num ? (map['sdk'] as num).toInt() : 0,
+      manufacturer: text('manufacturer'),
+      brand: text('brand'),
+      display: text('display'),
+      permissionGranted: flag('permissionGranted'),
+      requested: map['requested'] == true,
+      skipped: note('skipped'),
+      error: note('error'),
+      wasStopped: flag('stopped'),
+      isSystemApp: flag('system'),
+    );
+  }
+
+  /// The app asked about.
+  final String package;
+
+  /// Android's API level (Build.VERSION.SDK_INT); 0 when the phone did not say.
+  final int sdkInt;
+
+  /// Build.MANUFACTURER, Build.BRAND and Build.DISPLAY (the phone maker's build id).
+  final String manufacturer;
+  final String brand;
+  final String display;
+
+  /// Whether `android.permission.KILL_BACKGROUND_PROCESSES` is granted to this
+  /// app; null when the phone did not say.
+  final bool? permissionGranted;
+
+  /// Whether the system was asked to stop the app's background processes.
+  final bool requested;
+
+  /// Why no request was made, when none was (an empty package, this app, Android 14 and later).
+  final String? skipped;
+
+  /// The error the system raised for the request, when it raised one.
+  final String? error;
+
+  /// Whether the system had the app in its stopped state before the call (set
+  /// by Force stop; a background kill does not set it); null when unknown.
+  final bool? wasStopped;
+
+  /// Whether the app is part of the phone's system image; null when unknown.
+  final bool? isSystemApp;
+
+  /// The request was made and the system raised nothing. The system does not
+  /// say whether the app stopped.
+  bool get worked => requested && error == null;
+}
+
+/// What the system says about one installed app, with no special permission:
+/// [DVApps.appState].
+class DVAppState {
+  const DVAppState({this.isInstalled = false, this.isStopped, this.isSystemApp});
+
+  factory DVAppState.fromMap(Map<Object?, Object?>? map) {
+    if (map == null) return const DVAppState();
+    return DVAppState(
+      isInstalled: map['installed'] == true,
+      isStopped: map['stopped'] is bool ? map['stopped'] as bool : null,
+      isSystemApp: map['system'] is bool ? map['system'] as bool : null,
+    );
+  }
+
+  /// False for an app that is gone or that this app is not allowed to see.
+  final bool isInstalled;
+
+  /// The system's stopped state: true after Force stop, until the app is
+  /// started again. A background kill does not set it. Null when unknown.
+  final bool? isStopped;
+
+  /// Whether the app is part of the phone's system image; null when unknown.
+  final bool? isSystemApp;
+}
+
+/// How [DVApps.forceStop] ended.
+enum DVForceStopResult {
+  /// The app's App info page was opened, Force stop and its dialog pressed,
+  /// and the phone now has the app in its stopped state.
+  stopped('The app was force stopped.'),
+
+  /// Force stop stayed disabled: the phone says the app is not running.
+  wasNotRunning('The phone says the app was not running.'),
+
+  /// The accessibility service is off, so nothing can press the buttons.
+  serviceOff('The Recents service is off, so Force stop cannot be pressed for you.'),
+
+  /// The service is on but sees no window: Android asks the person to turn it
+  /// off and on again after an update that adds a capability.
+  noWindowAccess('The service cannot read windows yet. Turn Dev Launcher Recents off and on again in Accessibility settings.'),
+
+  /// The App info page did not open or was never in front.
+  settingsNotShown('The app\'s info page did not come up.'),
+
+  /// The App info page was open and no Force stop button was found on it.
+  buttonNotFound('No Force stop button was found on this phone\'s app info page.'),
+
+  /// Force stop was pressed and the phone did not confirm the app stopped.
+  notConfirmed('Force stop was pressed but the phone did not confirm the app stopped.'),
+
+  /// The App info page could not be started.
+  openFailed('The phone would not open the app\'s info page.'),
+
+  /// Another Force stop was already under way.
+  busy('Another app was still being closed.'),
+
+  /// Nothing answered, or the answer was one this version does not know.
+  unavailable('Force stop is not available on this phone.');
+
+  const DVForceStopResult(this.explanation);
+
+  /// One plain sentence for the person.
+  final String explanation;
+
+  /// The app is stopped, or was not running: nothing more to do.
+  bool get didStop => this == stopped || this == wasNotRunning;
+}
+
 class DVApps {
   const DVApps();
 
@@ -7303,6 +7552,68 @@ class DVApps {
     }
     if (packageName.isEmpty) return false;
     return await DVNativeBridge.require<bool>('apps.closeApp', <String, Object?>{'package': packageName});
+  }
+
+  /// [closeApp] with everything the phone says about it, for a diagnostics
+  /// screen: the phone and Android version, whether the permission is granted,
+  /// whether the app was already stopped, whether the request was made, and
+  /// the error the system raised. The error is in the report, not thrown. An
+  /// empty package is a report that says so, without asking the phone.
+  Future<DVAppCloseReport> closeAppReport(String packageName) async {
+    if (!DVNativeBridge.isRegistered('apps.closeReport')) {
+      throw UnsupportedError('Closing other apps is available on Android only.');
+    }
+    if (packageName.isEmpty) return const DVAppCloseReport(package: '', skipped: 'no package');
+    final Object? raw = await DVNativeBridge.require<Object?>('apps.closeReport', <String, Object?>{'package': packageName});
+    return DVAppCloseReport.fromMap(packageName, raw is Map ? raw : null);
+  }
+
+  /// What the system says about [packageName]: installed, stopped, a system
+  /// app. No special permission; Android hides other apps' processes, so
+  /// whether an app is running is not among the answers.
+  Future<DVAppState> appState(String packageName) async {
+    if (!DVNativeBridge.isRegistered('apps.state')) {
+      throw UnsupportedError('Reading an app\'s state is available on Android only.');
+    }
+    final Object? raw = await DVNativeBridge.require<Object?>('apps.state', <String, Object?>{'package': packageName});
+    return DVAppState.fromMap(raw is Map ? raw : null);
+  }
+
+  /// Stops [packageName] the way the person does in Settings: opens its App
+  /// info page, presses Force stop and then the dialog's button, checks that
+  /// the phone has the app in its stopped state, and goes back. It works for
+  /// any app on any Android version, including the ones [closeApp] cannot
+  /// stop (a foreground service, Android 14 and later), and it needs the
+  /// opt-in Recents accessibility service (`dartvel.android.recentsService:
+  /// true`, turned on by the person), which then reads the Settings screen
+  /// while this runs and not otherwise. Takes up to about 15 seconds and shows
+  /// Settings for a moment. Buttons are found by resource id first, then by
+  /// their English label; a phone with other wording answers
+  /// [DVForceStopResult.buttonNotFound]. The result says what happened; this
+  /// does not throw for a phone that would not.
+  Future<DVForceStopResult> forceStop(String packageName) async {
+    if (!DVNativeBridge.isRegistered('apps.homePressedAt')) {
+      throw UnsupportedError('Force stopping apps is available on Android only.');
+    }
+    if (packageName.isEmpty) return DVForceStopResult.unavailable;
+    final String? answer = await _DVSystemKeys.ask('forceStop:$packageName');
+    return DVForceStopResult.values.where((DVForceStopResult each) => each.name == answer).firstOrNull ?? DVForceStopResult.unavailable;
+  }
+
+  /// The apps that show a foreground-service notification right now: an app
+  /// with one is the kind [closeApp] cannot stop. Read from the notification
+  /// listener (`dartvel.android.notificationBadges: true`, with the person's
+  /// notification access); null while that is off, when the phone cannot say.
+  Future<Set<String>?> get foregroundServiceApps async {
+    final String? text = await _askHomeApp('foreground.current');
+    if (text == null || text == 'off') return null;
+    try {
+      final Object? decoded = jsonDecode(text);
+      if (decoded is! List) return null;
+      return <String>{for (final Object? each in decoded) if (each is String && each.isNotEmpty) each};
+    } on FormatException {
+      return null;
+    }
   }
 
   Future<void> _ask(String binding, String packageName, String verb) async {
@@ -11396,6 +11707,37 @@ class DVStorage {
 
   Future<bool> exists(String key) => adapter.exists(key);
 
+  /// A temporary link to [route] that stops working after [expires], and
+  /// after one use when [once] is set -- an e-mail verification link, a
+  /// password reset, a preview, a one-time download.
+  ///
+  /// ```dart
+  /// final String link = DV.FileStorage.signedRoute(
+  ///   DVRoutes.verifyEmail.withQuery(<String, String>{'token': id}),
+  ///   expires: const Duration(hours: 24),
+  ///   once: true,
+  /// );
+  /// ```
+  ///
+  /// Signing needs the server's key, so this runs where one is installed (a
+  /// backend function, a job); a device without one throws a [StateError]
+  /// naming `DARTVEL_SIGNING_KEYS`. See [DVSignedRoutes] for what a link
+  /// carries and the ways one is refused.
+  String signedRoute(
+    DVRouteTarget route, {
+    required Duration expires,
+    bool once = false,
+  }) =>
+      DVSignedRoutes.current.sign(route.path, expires: expires, once: once);
+
+  /// Checks a link [signedRoute] made, spending it when it was single use and
+  /// [consume] is true.
+  Future<DVSignedRouteResult> verifySignedRoute(
+    Object link, {
+    bool consume = true,
+  }) =>
+      DVSignedRoutes.current.verify(link, consume: consume);
+
   Future<List<String>> list({String prefix = ''}) =>
       adapter.list(prefix: prefix);
 }
@@ -11611,11 +11953,24 @@ class DV {
   /// register the inverse of an external effect Dartvel cannot reverse itself.
   ///
   /// Nested calls join the active transaction unless [isolated] is set.
+  ///
+  /// On SQLite, PostgreSQL and MySQL the body's database writes are inside a
+  /// real BEGIN and COMMIT, so they happen together or not at all. [attempts]
+  /// runs the body again after a rollback when the database chose it as a
+  /// deadlock victim (or when [retryIf] says so); a body that is run again
+  /// must be safe to run again.
   static Future<T> transaction<T>(
     FutureOr<T> Function(DVContext context) body, {
     bool isolated = false,
+    int attempts = 1,
+    bool Function(Object error)? retryIf,
   }) =>
-      _transactionRunner.call<T>(body, isolated: isolated);
+      _transactionRunner.call<T>(
+        body,
+        isolated: isolated,
+        attempts: attempts,
+        retryIf: retryIf,
+      );
 
   static DVPlatform get Platform => const DVPlatform();
   static DVNavigation get Navigation => const DVNavigation();
@@ -11664,6 +12019,9 @@ class DV {
   static DVDatabase get DB => const DVDatabase();
   static DVDatabase get Database => const DVDatabase();
   static DVCache get Cache => const DVCache();
+  /// `DV.Validation`: the rules a data model field and a backend function
+  /// parameter carry, for input that is neither. See [DVRule].
+  static DVValidation get Validation => const DVValidation();
   // One storage, three names. FileStorage is canonical and BlobStorage is the
   // documented alias; Storage is the third name nothing needed, deprecated
   // rather than removed because 0.5.0 shipped with it.
@@ -11673,6 +12031,12 @@ class DV {
   static DVStorage get BlobStorage => const DVStorage();
   static DVQueues get Queues => const DVQueues();
   static DVQueues get Jobs => const DVQueues();
+
+  /// `DV.Events`: application events and their listeners. `listen<E>(...)`
+  /// registers a typed listener (queued with `queue:`), `dispatch(event)`
+  /// delivers it, and an event dispatched inside `DV.transaction` with
+  /// `afterCommit: true` is held until the transaction commits.
+  static DVEvents get Events => const DVEvents();
 
   /// `DV.Workers`: declared offloadable work off the UI isolate, on a pool
   /// sized from the device rather than by the application. In-process and

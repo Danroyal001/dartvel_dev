@@ -132,6 +132,9 @@ import '../build/static_seo.dart';
 import '../build/static_paths_runner.dart';
 import '../build/static_generation.dart';
 import '../build/server_binary.dart';
+import '../build/linux_package_build.dart';
+import '../packaging/formats.dart' show dvPackageFormats;
+import '../packaging/package_model.dart' show DVLinuxArch;
 import '../build/server_assets.dart' show dvPreEncodeAssets, dvSharedAssetEncodings, dvSharedBuildCache, dvTrimSharedBuildCache;
 import '../build/server_compile.dart'
     show DVCompiledServer, dvReadCompiledServer, dvServerCompileKey, dvWriteCompiledServer;
@@ -448,8 +451,9 @@ class BuildCommand extends Command<void> {
           help: 'What kind of build to make.')
       ..addOption('target', abbr: 't', help: 'Target entry point')
       ..addOption('format',
-          allowed: ['bundle', 'iso', 'img', 'aab', 'ipa'],
-          allowedHelp: const <String, String>{
+          allowed: <String>['bundle', 'iso', 'img', 'aab', 'ipa', for (final f in dvPackageFormats) f.name],
+          allowedHelp: <String, String>{
+            for (final f in dvPackageFormats) f.name: 'Linux (dartvel build linux or web-server): ',
             'bundle': 'Sony eLinux: a bundle directory.',
             'iso': 'Sony eLinux: a bootable ISO image.',
             'img': 'Sony eLinux: a disk image.',
@@ -659,6 +663,18 @@ class BuildCommand extends Command<void> {
         );
     if (packageProblem != null) {
       Logger.log('❌ $packageProblem');
+      exitCode = 64; // EX_USAGE
+      return;
+    }
+    final String? linuxPackageProblem = dvLinuxPackageProblem(
+      platform: normalizeBuildTarget(rawPlatform).platform,
+      format: packageFormat,
+      requestedArch: (argResults?.wasParsed('arch') ?? false) ? argResults!['arch'] as String : null,
+      profile: argResults?['profile'] as String,
+      host: DVLinuxArch.host,
+    );
+    if (linuxPackageProblem != null) {
+      Logger.log('❌ $linuxPackageProblem');
       exitCode = 64; // EX_USAGE
       return;
     }
@@ -1818,6 +1834,20 @@ class BuildCommand extends Command<void> {
       }
       if (platform == 'android' && format == 'aab') {
         _writeDataSafetyBesideBundle(_projectRoot, buildMode);
+      }
+      if (dvIsLinuxPackageFormat(format) && (platform == 'linux' || platform == 'web-server')) {
+        final DVLinuxPackageResult packaged = dvBuildLinuxPackage(
+          root: _projectRoot,
+          platform: platform,
+          format: format!,
+          arch: DVLinuxArch.host,
+          buildName: _options.buildName,
+        );
+        if (packaged.path == null) {
+          Logger.log('❌ $label packaging ($format) failed: ${packaged.problem}');
+          return DVBuildTargetResult.failed;
+        }
+        Logger.log('   Packaged: ${packaged.path}');
       }
       Logger.log('✅ $label build successful');
       return DVBuildTargetResult.succeeded;

@@ -132,6 +132,49 @@ void main() {
       expect(asked, <String?>['screen.lock', 'screen.lock']);
     });
 
+    test('force stop: the accessibility service opens the app\'s info page and presses the buttons, and the answer says what happened', () async {
+      answer(<String, String?>{
+        'forceStop:com.whatsapp': 'stopped',
+        'forceStop:com.idle': 'wasNotRunning',
+        'forceStop:com.hidden': 'noWindowAccess',
+        'forceStop:com.odd': 'something new',
+      });
+      expect(await const DVApps().forceStop('com.whatsapp'), DVForceStopResult.stopped);
+      expect(await const DVApps().forceStop('com.idle'), DVForceStopResult.wasNotRunning);
+      expect(await const DVApps().forceStop('com.hidden'), DVForceStopResult.noWindowAccess);
+      expect(await const DVApps().forceStop('com.odd'), DVForceStopResult.unavailable, reason: 'an answer this version does not know is not a stop');
+      expect(asked, <String?>['forceStop:com.whatsapp', 'forceStop:com.idle', 'forceStop:com.hidden', 'forceStop:com.odd']);
+    });
+
+    test('force stop says the service is off, and nothing answering is not a stop either', () async {
+      answer(<String, String?>{'forceStop:*': 'serviceOff'});
+      expect(await const DVApps().forceStop('com.termux'), DVForceStopResult.serviceOff);
+      answer(<String, String?>{});
+      expect(await const DVApps().forceStop('com.termux'), DVForceStopResult.unavailable);
+      expect(await const DVApps().forceStop(''), DVForceStopResult.unavailable, reason: 'no package is asked of the phone');
+      DVNativeBridge.unregister('apps.homePressedAt');
+      await expectLater(const DVApps().forceStop('com.termux'), throwsA(isA<UnsupportedError>()));
+    });
+
+    test('every force-stop result has a plain sentence for the person', () {
+      for (final DVForceStopResult result in DVForceStopResult.values) {
+        expect(result.explanation, isNotEmpty, reason: result.name);
+      }
+      expect(DVForceStopResult.stopped.didStop, isTrue);
+      expect(DVForceStopResult.wasNotRunning.didStop, isTrue, reason: 'an app that was not running is as closed as it can be');
+      expect(DVForceStopResult.buttonNotFound.didStop, isFalse);
+      expect(DVForceStopResult.serviceOff.didStop, isFalse);
+    });
+
+    test('apps showing a foreground-service notification come from the badge service, null while it is off', () async {
+      answer(<String, String?>{'foreground.current': jsonEncode(<String>['com.spotify.music', 'com.whatsapp'])});
+      expect(await const DVApps().foregroundServiceApps, <String>{'com.spotify.music', 'com.whatsapp'});
+      answer(<String, String?>{'foreground.current': 'off'});
+      expect(await const DVApps().foregroundServiceApps, isNull, reason: 'without notification access the phone cannot say');
+      answer(<String, String?>{'foreground.current': 'not json'});
+      expect(await const DVApps().foregroundServiceApps, isNull);
+    });
+
     test('opens the wallpaper picker', () async {
       int opened = 0;
       DVNativeBridge.register('apps.pickWallpaper', (Object? _) {

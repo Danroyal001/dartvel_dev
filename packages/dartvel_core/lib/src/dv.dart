@@ -7,9 +7,13 @@
 /// `DVObservability.log`, which is neither.
 library dartvel_core.dv;
 
+import 'auth/signed_routes.dart';
 import 'billing/dv_billing.dart';
 import 'cache/dv_cache.dart';
+import 'events/events.dart' show DVEvents;
 import 'observability/observability.dart';
+import 'session/session_data.dart';
+import 'validation/validator.dart';
 
 /// Logs, events, errors, metrics, health and traces, as the specification
 /// names them: `DV.ObservabilityAndLogging`.
@@ -101,6 +105,37 @@ class DVObservabilityAndLogging {
 
 }
 
+/// What `DV.FileStorage` offers on a server: signed links to any route.
+///
+/// The put, get, delete, exists and list calls are on the Flutter layer's
+/// `DV.FileStorage` today; this is the half a backend function needs to make
+/// an e-mail link, and it is spelled the same way at the call site.
+class DVServerFileStorage {
+  const DVServerFileStorage();
+
+  /// A link to [route] -- `/verify-email?token=abc` -- that stops working
+  /// after [expires], and after one use when [once] is set. Signed with the
+  /// keys `DARTVEL_SIGNING_KEYS` names, or the ones the server keeps in its
+  /// database. Throws [StateError] naming what to set when there are none.
+  String signedRoute(
+    String route, {
+    required Duration expires,
+    bool once = false,
+    String method = 'GET',
+  }) =>
+      DVSignedRoutes.current.sign(route, expires: expires, once: once, method: method);
+
+  /// Checks a signed link, spending it when it was single use and [consume]
+  /// is true. Never throws for a link that is wrong; see
+  /// [DVSignedRouteResult.failure].
+  Future<DVSignedRouteResult> verifySignedRoute(
+    Object link, {
+    String method = 'GET',
+    bool consume = true,
+  }) =>
+      DVSignedRoutes.current.verify(link, method: method, consume: consume);
+}
+
 /// The framework's namespace, on the server side of a Dartvel project.
 ///
 /// The Flutter layer declares its own `DV` with everything an application
@@ -119,10 +154,32 @@ abstract final class DV {
   // ignore: non_constant_identifier_names -- the specification's spelling.
   static const DVCache Cache = DVCache();
 
+  /// Validation: the rule set a data model field and a backend function
+  /// parameter carry, for input that is neither. `validate`, `check`,
+  /// `extend` and `addMessages`; see [DVRule].
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVValidation Validation = DVValidation();
+
+  /// The request's session: `put`, `get`, `flash`, `old` and `errors`, for
+  /// the post-then-redirect flow. See [DVRequestSession].
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVRequestSession Session = DVRequestSession();
+
   /// Billing: the provider `dartvel.billing` declares, built at first use
   /// with its keys from the environment. The same DV.Billing a page reaches.
   // ignore: non_constant_identifier_names -- the specification's spelling.
   static const DVBilling Billing = DVBilling();
+
+  /// Application events: `DV.Events.listen<OrderPlaced>(...)` and
+  /// `DV.Events.dispatch(OrderPlaced(id))`, with queued listeners, delivery
+  /// after commit, and `DV.Test.fakeEvents()` in tests. The same
+  /// DV.Events a page reaches.
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVEvents Events = DVEvents();
+
+  /// File storage's server half: `DV.FileStorage.signedRoute(...)`.
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVServerFileStorage FileStorage = DVServerFileStorage();
 
   /// One structured log stream: `DV.log('message', tag: ..., context: ...)`,
   /// `DV.log.warn(...)` and the other levels, `DV.log.export()`.

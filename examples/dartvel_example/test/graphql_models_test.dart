@@ -52,7 +52,10 @@ void main() {
     final sdl = DVGraphQL.toSdl();
 
     expect(sdl, contains('type User {'));
-    expect(sdl, contains('users: [User!]!'));
+    expect(
+      sdl,
+      contains('users(perPage: Int, page: Int, after: String): [User!]!'),
+    );
     expect(sdl, contains('user(slug: String!): User'));
     expect(sdl, contains('saveUser('));
     expect(sdl, contains('deleteUser(slug: String!): Boolean!'));
@@ -146,6 +149,49 @@ void main() {
       containsPair('message', contains('DV-HISTORY-001')),
     );
     expect((await User.find('ada'))!.name, 'Ada Lovelace');
+  });
+
+  test('the list pages in the database, by number and by cursor', () async {
+    for (final String slug in <String>['a', 'b', 'c', 'd', 'e']) {
+      await DVGraphQL.execute('''
+        mutation { saveUser(slug: "$slug", name: "N$slug", email: "$slug@example.com",
+                            published: true) { slug } }
+      ''');
+    }
+    List<Object?> slugs(Object? page) =>
+        <Object?>[for (final Object? u in (page! as Map)['items'] as List) (u! as Map)['slug']];
+
+    final plain = await DVGraphQL.execute('{ users { slug } }');
+    expect(((plain['data']! as Map)['users'] as List).length, 5,
+        reason: 'no page size: the whole list, as before');
+
+    final sized = await DVGraphQL.execute('{ users(perPage: 2, page: 2) { slug } }');
+    expect(sized['errors'], isNull);
+    expect(<Object?>[for (final Object? u in (sized['data']! as Map)['users'] as List) (u! as Map)['slug']],
+        <Object?>['c', 'd']);
+
+    final byNumber = await DVGraphQL.execute(
+        '{ usersPage(perPage: 2, page: 3) { items { slug } total currentPage lastPage hasMorePages } }');
+    expect(byNumber['errors'], isNull);
+    final Map page = (byNumber['data']! as Map)['usersPage'] as Map;
+    expect(slugs(page), <Object?>['e']);
+    expect(page['total'], 5);
+    expect(page['lastPage'], 3);
+    expect(page['hasMorePages'], false);
+
+    final walked = <Object?>[];
+    String? after;
+    int guard = 0;
+    do {
+      final r = await DVGraphQL.execute(
+          'query(\$after: String) { usersPage(perPage: 2, after: \$after) { items { slug } hasMorePages next } }',
+          variables: <String, Object?>{'after': after});
+      expect(r['errors'], isNull);
+      final Map p = (r['data']! as Map)['usersPage'] as Map;
+      walked.addAll(slugs(p));
+      after = p['next'] as String?;
+    } while (after != null && ++guard < 10);
+    expect(walked, <Object?>['a', 'b', 'c', 'd', 'e']);
   });
 
   test('sensitive fields cannot be selected, even by name', () async {

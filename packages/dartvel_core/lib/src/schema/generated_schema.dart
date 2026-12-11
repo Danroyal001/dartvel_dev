@@ -10,6 +10,7 @@ library;
 
 import '../database/adapter.dart';
 import '../database/connection.dart' show DVDatabaseEngine;
+import '../database/transactions.dart' show DVTransactional;
 import 'schema_change.dart';
 
 /// The column a tenant-scoped model's rows carry.
@@ -27,6 +28,13 @@ final class DVGeneratedSchemaReport {
     this.created = const <String>[],
     this.added = const <String>[],
     this.needsTenant = const <String>[],
+    this.indexes = const <String>[],
+    this.failedIndexes = const <String>[],
+    this.foreignKeys = const <String>[],
+    this.foreignKeysNotAdded = const <String>[],
+    this.failedForeignKeys = const <String>[],
+    this.typeMismatches = const <String>[],
+    this.upgraded = const <String>[],
   });
 
   /// Tables whose statement ran.
@@ -49,6 +57,35 @@ final class DVGeneratedSchemaReport {
   /// predicate on every read hides all of them from everybody: the table
   /// reads as empty, which cannot be told apart from data loss.
   final List<String> needsTenant;
+
+  /// Indexes made, by name.
+  final List<String> indexes;
+
+  /// Indexes that could not be made, with the database's reason: a unique
+  /// index over rows that already repeat, for one. The migration goes on; the
+  /// model's own checks hold the rule meanwhile.
+  final List<String> failedIndexes;
+
+  /// Foreign keys made on a table that already existed, as `table.column`.
+  /// (Those on a new table are part of its `CREATE TABLE`.)
+  final List<String> foreignKeys;
+
+  /// Foreign keys that could not be added because the engine cannot add a
+  /// constraint to an existing table (SQLite), as `table.column`.
+  final List<String> foreignKeysNotAdded;
+
+  /// Foreign keys the database refused, with its reason: existing rows that
+  /// point at nothing, for one.
+  final List<String> failedForeignKeys;
+
+  /// Columns a model declares as a number that the table still holds as
+  /// text, as `table.column`: every earlier release made every column TEXT,
+  /// and a number compared as text answers `9 > 10000`. Left as they are
+  /// until the upgrade is asked for.
+  final List<String> typeMismatches;
+
+  /// Columns converted from text to their declared type, as `table.column`.
+  final List<String> upgraded;
 }
 
 /// The column [column] of a generated [table], as the change that adds it.
@@ -78,27 +115,174 @@ String dvAddColumnSql(DVAddColumn change, {bool ifNotExists = false}) =>
     '${change.nullable ? '' : ' NOT NULL'}'
     '${change.defaultSql == null ? '' : ' DEFAULT ${change.defaultSql}'}';
 
-/// Makes the generated [tables] in [database] and adds the columns a table
-/// made by an earlier release is missing.
+/// The columns of [table] and their types, lower-cased and without a length:
+/// `bigint`, `text`, `varchar`, `double precision`. Empty when the table is
+/// not there.
+Future<Map<String, String>> dvTableColumnTypes(
+  DVDatabaseAdapter database,
+  DVDatabaseEngine engine,
+  String table,
+) async {
+  final Map<String, String> columns = <String, String>{};
+  switch (engine) {
+    case DVDatabaseEngine.sqlite:
+      for (final Map<String, Object?> row
+          in await database.query('PRAGMA table_info($table)')) {
+        columns['${row['name']}'.toLowerCase()] = _plainType('${row['type']}');
+      }
+    case DVDatabaseEngine.postgres:
+      for (final Map<String, Object?> row in await database.query(
+        'SELECT column_name, data_type FROM information_schema.columns '
+        'WHERE table_schema = current_schema() AND table_name = ?',
+        <Object?>[table],
+      )) {
+        columns['${row['column_name']}'.toLowerCase()] =
+            _plainType('${row['data_type']}');
+      }
+    case DVDatabaseEngine.mysql:
+      for (final Map<String, Object?> row in await database.query(
+        'SELECT column_name AS column_name, data_type AS data_type '
+        'FROM information_schema.columns '
+        'WHERE table_schema = DATABASE() AND table_name = ?',
+        <Object?>[table],
+      )) {
+        final Object? name = row['column_name'] ?? row['COLUMN_NAME'];
+        final Object? type = row['data_type'] ?? row['DATA_TYPE'];
+        columns['$name'.toLowerCase()] = _plainType('$type');
+      }
+  }
+  return columns;
+}
+
+String _plainType(String type) {
+  final String lower = type.toLowerCase().replaceAll(RegExp(r'\(.*\)'), '').trim();
+  return switch (lower) {
+    'character varying' => 'varchar',
+    _ => lower,
+  };
+}
+
+/// The names of the indexes on [table], lower-cased.
+Future<List<String>> dvTableIndexes(
+  DVDatabaseAdapter database,
+  DVDatabaseEngine engine,
+  String table,
+) async {
+  final List<Map<String, Object?>> rows;
+  switch (engine) {
+    case DVDatabaseEngine.sqlite:
+      rows = await database.query('PRAGMA index_list($table)');
+      return <String>[for (final Map<String, Object?> r in rows) '${r['name']}'.toLowerCase()];
+    case DVDatabaseEngine.postgres:
+      rows = await database.query(
+        'SELECT indexname FROM pg_indexes '
+        'WHERE schemaname = current_schema() AND tablename = ?',
+        <Object?>[table],
+      );
+      return <String>[for (final Map<String, Object?> r in rows) '${r['indexname']}'.toLowerCase()];
+    case DVDatabaseEngine.mysql:
+      rows = await database.query(
+        'SELECT DISTINCT index_name AS index_name FROM information_schema.statistics '
+        'WHERE table_schema = DATABASE() AND table_name = ?',
+        <Object?>[table],
+      );
+      return <String>[
+        for (final Map<String, Object?> r in rows)
+          '${r['index_name'] ?? r['INDEX_NAME']}'.toLowerCase(),
+      ];
+  }
+}
+
+/// The name an index on [columns] of [table] is given: the same every time,
+/// so asking twice makes one, and short enough for PostgreSQL's 63.
+String dvIndexName(String table, List<String> columns, {bool unique = false}) {
+  final String name = '${table}_${columns.join('_')}_${unique ? 'unique' : 'idx'}';
+  if (name.length <= 60) return name;
+  int hash = 0;
+  for (final int unit in name.codeUnits) {
+    hash = (hash * 31 + unit) & 0xFFFFFF;
+  }
+  return '${name.substring(0, 50)}_${hash.toRadixString(36)}';
+}
+
+String _foreignKeyName(String table, String column) => 'fk_${table}_$column';
+
+String _onDelete(Object? value) => switch ('$value'.toLowerCase()) {
+  'cascade' => 'CASCADE',
+  'setnull' || 'set null' => 'SET NULL',
+  _ => 'RESTRICT',
+};
+
+String _foreignKeyClause(Map<Object?, Object?> fk) =>
+    'FOREIGN KEY (${fk['column']}) REFERENCES ${fk['references']} '
+    '(${fk['referencesColumn']}) ON DELETE ${_onDelete(fk['onDelete'])}';
+
+/// [createSql] with the foreign keys inside its definition, which is the only
+/// place SQLite takes one.
+String _withForeignKeys(String createSql, List<Map<Object?, Object?>> keys) {
+  if (keys.isEmpty) return createSql;
+  final int close = createSql.lastIndexOf(')');
+  return '${createSql.substring(0, close)}, '
+      '${keys.map(_foreignKeyClause).join(', ')}${createSql.substring(close)}';
+}
+
+bool _isTextType(String type) => const <String>{
+  'text', 'varchar', 'char', 'longtext', 'mediumtext', 'tinytext', 'clob',
+  'character', 'string', '',
+}.contains(type);
+
+/// 'integer', 'real' or null (text-like or anything else) for a declared type.
+String? _numericFamily(String declared) {
+  final String type = _plainType(declared);
+  if (const <String>{'bigint', 'integer', 'int', 'smallint', 'tinyint'}.contains(type)) {
+    return 'integer';
+  }
+  if (const <String>{'double precision', 'double', 'real', 'float', 'numeric', 'decimal'}.contains(type)) {
+    return 'real';
+  }
+  return null;
+}
+
+/// Makes the generated [tables] in [database] and brings tables made by an
+/// earlier release up to date.
 ///
-/// On SQLite the table is asked what it has and each missing column is
-/// added; a tenant column is not added to a table that has rows unless
-/// [tenant] says whose they are or [orphanExistingRows] says nobody's. On
-/// PostgreSQL every column is added with `IF NOT EXISTS`. On MySQL, which has
-/// neither, the tables are created and nothing is added.
+/// Every engine now does the same things: a new table is created with its
+/// typed columns, its primary key and its foreign keys; a table that exists
+/// gains the columns its model gained (a tenant column only when [tenant] or
+/// [orphanExistingRows] says whose the existing rows are); each declared
+/// index is created if it is not there; a foreign key is added to an
+/// existing table where the engine can (not SQLite, which says so).
+///
+/// A column a model declares as a number that the table holds as text is
+/// reported in [DVGeneratedSchemaReport.typeMismatches] and left alone.
+/// [upgradeColumnTypes] converts it: PostgreSQL `ALTER ... TYPE ... USING`,
+/// MySQL `MODIFY`, and SQLite by rebuilding the table, copying every row. The
+/// change is `blocking` in the Schema Evolution vocabulary, so it is never
+/// made unasked.
 Future<DVGeneratedSchemaReport> dvApplyGeneratedSchema(
   DVDatabaseAdapter database,
   List<Map<String, Object?>> tables, {
   required DVDatabaseEngine engine,
   String? tenant,
   bool orphanExistingRows = false,
+  bool upgradeColumnTypes = false,
 }) async {
   final List<String> applied = <String>[];
   final List<String> created = <String>[];
   final List<String> added = <String>[];
   final List<String> needsTenant = <String>[];
+  final List<String> indexes = <String>[];
+  final List<String> failedIndexes = <String>[];
+  final List<String> foreignKeys = <String>[];
+  final List<String> foreignKeysNotAdded = <String>[];
+  final List<String> failedForeignKeys = <String>[];
+  final List<String> typeMismatches = <String>[];
+  final List<String> upgraded = <String>[];
 
-  for (final Map<String, Object?> table in tables) {
+  // A table is made after the tables its foreign keys name.
+  final List<Map<String, Object?>> ordered = _byDependency(tables);
+
+  for (final Map<String, Object?> table in ordered) {
     final Object? create = table['createSql'];
     if (create is! String) continue;
     final String name = '${table['table']}';
@@ -107,54 +291,96 @@ Future<DVGeneratedSchemaReport> dvApplyGeneratedSchema(
           in (table['columns'] as List<Object?>? ?? const <Object?>[]))
         '$column',
     ];
+    // A foreign key needs a unique parent key. A parent made by an earlier
+    // release has none, so one is made if its values allow it, and a key
+    // that cannot be enforced is reported rather than left to fail the first
+    // write that touches it.
+    final List<Map<Object?, Object?>> keys = await _enforceableKeys(
+      database,
+      engine,
+      <Map<Object?, Object?>>[
+        for (final Object? k in (table['foreignKeys'] as List<Object?>? ?? const <Object?>[]))
+          if (k is Map) k,
+      ],
+      failedForeignKeys,
+      name,
+    );
 
-    switch (engine) {
-      case DVDatabaseEngine.sqlite:
-        final List<String> before = await _sqliteColumns(database, name);
-        await database.execute(create);
-        applied.add(name);
-        if (before.isEmpty) {
-          created.add(name);
+    final Map<String, String> before = await dvTableColumnTypes(database, engine, name);
+    if (before.isEmpty) {
+      await database.execute(_withForeignKeys(create, keys));
+      applied.add(name);
+      created.add(name);
+    } else {
+      applied.add(name);
+      final List<String> missing =
+          want.where((String c) => !before.containsKey(c.toLowerCase())).toList();
+      final bool holdsTenantRows = missing.contains(dvTenantColumn) &&
+          !orphanExistingRows &&
+          tenant == null &&
+          (await database.query('SELECT 1 FROM $name LIMIT 1')).isNotEmpty;
+      if (holdsTenantRows) {
+        // Nothing altered: the application running the old code still
+        // works, which is the point of stopping before half of it.
+        needsTenant.add(name);
+        continue;
+      }
+      for (final String column in missing) {
+        await database.execute(dvAddColumnSql(dvAddColumnFor(table, column)));
+        added.add('$name.$column');
+      }
+      if (missing.contains(dvTenantColumn) && tenant != null) {
+        await database.execute(
+          'UPDATE $name SET $dvTenantColumn = ? WHERE $dvTenantColumn IS NULL',
+          <Object?>[tenant],
+        );
+      }
+      final List<String> mismatched = _textColumnsDeclaredNumeric(table, before);
+      if (mismatched.isNotEmpty && upgradeColumnTypes) {
+        await _upgradeTypes(database, engine, table, mismatched);
+        upgraded.addAll(<String>[for (final String c in mismatched) '$name.$c']);
+      } else {
+        typeMismatches.addAll(<String>[for (final String c in mismatched) '$name.$c']);
+      }
+    }
+
+    // Indexes: made when not there; one that cannot be made is reported.
+    final Set<String> have = (await dvTableIndexes(database, engine, name)).toSet();
+    for (final Object? entry in (table['indexes'] as List<Object?>? ?? const <Object?>[])) {
+      if (entry is! Map) continue;
+      final List<String> columns = <String>[for (final Object? c in entry['columns'] as List<Object?>) '$c'];
+      final bool unique = entry['unique'] == true;
+      final String indexName = dvIndexName(name, columns, unique: unique);
+      if (have.contains(indexName.toLowerCase())) continue;
+      try {
+        await database.execute(
+          'CREATE ${unique ? 'UNIQUE ' : ''}INDEX $indexName ON $name (${columns.join(', ')})',
+        );
+        indexes.add(indexName);
+      } on Object catch (error) {
+        failedIndexes.add('$indexName: $error');
+      }
+    }
+
+    // Foreign keys on a table that already existed.
+    if (before.isNotEmpty) {
+      for (final Map<Object?, Object?> key in keys) {
+        final String column = '${key['column']}';
+        if (await _hasForeignKey(database, engine, name, column)) continue;
+        if (engine == DVDatabaseEngine.sqlite) {
+          foreignKeysNotAdded.add('$name.$column');
           continue;
         }
-        final List<String> missing =
-            want.where((String c) => !before.contains(c)).toList();
-        if (missing.isEmpty) continue;
-        if (missing.contains(dvTenantColumn) &&
-            !orphanExistingRows &&
-            tenant == null &&
-            (await database.query('SELECT 1 FROM $name LIMIT 1')).isNotEmpty) {
-          // Nothing altered: the application running the old code still
-          // works, which is the point of stopping before half of it.
-          needsTenant.add(name);
-          continue;
-        }
-        for (final String column in missing) {
-          await database.execute(dvAddColumnSql(dvAddColumnFor(table, column)));
-          added.add('$name.$column');
-        }
-        if (missing.contains(dvTenantColumn) && tenant != null) {
+        try {
           await database.execute(
-            'UPDATE $name SET $dvTenantColumn = ? '
-            'WHERE $dvTenantColumn IS NULL',
-            <Object?>[tenant],
+            'ALTER TABLE $name ADD CONSTRAINT ${_foreignKeyName(name, column)} '
+            '${_foreignKeyClause(key)}',
           );
+          foreignKeys.add('$name.$column');
+        } on Object catch (error) {
+          failedForeignKeys.add('$name.$column: $error');
         }
-      case DVDatabaseEngine.postgres:
-        await database.execute(create);
-        applied.add(name);
-        final Object? types = table['columnTypes'];
-        if (types is Map) {
-          for (final Object? column in types.keys) {
-            await database.execute(dvAddColumnSql(
-              dvAddColumnFor(table, '$column'),
-              ifNotExists: true,
-            ));
-          }
-        }
-      case DVDatabaseEngine.mysql:
-        await database.execute(create);
-        applied.add(name);
+      }
     }
   }
   return DVGeneratedSchemaReport(
@@ -162,16 +388,228 @@ Future<DVGeneratedSchemaReport> dvApplyGeneratedSchema(
     created: created,
     added: added,
     needsTenant: needsTenant,
+    indexes: indexes,
+    failedIndexes: failedIndexes,
+    foreignKeys: foreignKeys,
+    foreignKeysNotAdded: foreignKeysNotAdded,
+    failedForeignKeys: failedForeignKeys,
+    typeMismatches: typeMismatches,
+    upgraded: upgraded,
   );
 }
 
-Future<List<String>> _sqliteColumns(
+/// Whether [table].[column] is a primary key or has a unique index on its own.
+Future<bool> _isUniqueColumn(
   DVDatabaseAdapter database,
+  DVDatabaseEngine engine,
+  String table,
+  String column,
+) async {
+  switch (engine) {
+    case DVDatabaseEngine.sqlite:
+      final List<Map<String, Object?>> info = await database.query('PRAGMA table_info($table)');
+      final List<Map<String, Object?>> pk = <Map<String, Object?>>[
+        for (final Map<String, Object?> r in info)
+          if (r['pk'] is num && (r['pk']! as num) > 0) r,
+      ];
+      if (pk.length == 1 && '${pk.single['name']}'.toLowerCase() == column.toLowerCase()) {
+        return true;
+      }
+      for (final Map<String, Object?> index in await database.query('PRAGMA index_list($table)')) {
+        if (index['unique'] != 1 && index['unique'] != true) continue;
+        final List<Map<String, Object?>> columns =
+            await database.query('PRAGMA index_info(${index['name']})');
+        if (columns.length == 1 && '${columns.single['name']}'.toLowerCase() == column.toLowerCase()) {
+          return true;
+        }
+      }
+      return false;
+    case DVDatabaseEngine.postgres:
+      return (await database.query(
+        'SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid '
+        'JOIN pg_namespace n ON n.oid = c.relnamespace '
+        'WHERE c.relname = ? AND n.nspname = current_schema() '
+        'AND i.indisunique AND i.indnatts = 1 AND '
+        '(SELECT attname FROM pg_attribute WHERE attrelid = c.oid AND attnum = i.indkey[0]) = ?',
+        <Object?>[table, column],
+      )).isNotEmpty;
+    case DVDatabaseEngine.mysql:
+      return (await database.query(
+        'SELECT 1 FROM information_schema.statistics s '
+        'WHERE s.table_schema = DATABASE() AND s.table_name = ? AND s.column_name = ? '
+        'AND s.non_unique = 0 AND (SELECT COUNT(*) FROM information_schema.statistics t '
+        'WHERE t.table_schema = s.table_schema AND t.table_name = s.table_name '
+        'AND t.index_name = s.index_name) = 1',
+        <Object?>[table, column],
+      )).isNotEmpty;
+  }
+}
+
+/// The foreign keys of [table] that the database can enforce, making the
+/// parent's key unique when it is not and the values allow it.
+Future<List<Map<Object?, Object?>>> _enforceableKeys(
+  DVDatabaseAdapter database,
+  DVDatabaseEngine engine,
+  List<Map<Object?, Object?>> keys,
+  List<String> failed,
   String table,
 ) async {
-  final List<Map<String, Object?>> rows =
-      await database.query('PRAGMA table_info($table)');
-  return rows
-      .map((Map<String, Object?> row) => '${row['name']}')
-      .toList(growable: false);
+  final List<Map<Object?, Object?>> usable = <Map<Object?, Object?>>[];
+  for (final Map<Object?, Object?> key in keys) {
+    final String parent = '${key['references']}';
+    final String parentKey = '${key['referencesColumn']}';
+    if ((await dvTableColumnTypes(database, engine, parent)).isEmpty) {
+      // Not made yet: it comes later in this run, or is not part of it.
+      usable.add(key);
+      continue;
+    }
+    if (await _isUniqueColumn(database, engine, parent, parentKey)) {
+      usable.add(key);
+      continue;
+    }
+    try {
+      await database.execute(
+        'CREATE UNIQUE INDEX ${dvIndexName(parent, <String>[parentKey], unique: true)} '
+        'ON $parent ($parentKey)',
+      );
+      usable.add(key);
+    } on Object catch (error) {
+      failed.add('$table.${key['column']}: $parent.$parentKey is not unique, so a foreign key cannot point at it ($error)');
+    }
+  }
+  return usable;
+}
+
+List<Map<String, Object?>> _byDependency(List<Map<String, Object?>> tables) {
+  final Map<String, Map<String, Object?>> byName = <String, Map<String, Object?>>{
+    for (final Map<String, Object?> t in tables) '${t['table']}': t,
+  };
+  final List<Map<String, Object?>> out = <Map<String, Object?>>[];
+  final Set<String> done = <String>{};
+  void visit(Map<String, Object?> table, Set<String> path) {
+    final String name = '${table['table']}';
+    if (done.contains(name) || !path.add(name)) return;
+    for (final Object? k in (table['foreignKeys'] as List<Object?>? ?? const <Object?>[])) {
+      final Map<String, Object?>? parent = k is Map ? byName['${k['references']}'] : null;
+      if (parent != null) visit(parent, path);
+    }
+    done.add(name);
+    out.add(table);
+  }
+  for (final Map<String, Object?> t in tables) {
+    visit(t, <String>{});
+  }
+  return out;
+}
+
+/// The columns the table holds as text that the model declares as numbers.
+List<String> _textColumnsDeclaredNumeric(
+  Map<String, Object?> table,
+  Map<String, String> actual,
+) {
+  final Object? types = table['columnTypes'];
+  if (types is! Map) return const <String>[];
+  return <String>[
+    for (final MapEntry<Object?, Object?> e in types.entries)
+      if (e.value is Map &&
+          _numericFamily('${(e.value! as Map)['type']}') != null &&
+          _isTextType(actual['${e.key}'.toLowerCase()] ?? 'n/a'))
+        '${e.key}',
+  ];
+}
+
+Future<bool> _hasForeignKey(
+  DVDatabaseAdapter database,
+  DVDatabaseEngine engine,
+  String table,
+  String column,
+) async {
+  switch (engine) {
+    case DVDatabaseEngine.sqlite:
+      final List<Map<String, Object?>> rows =
+          await database.query('PRAGMA foreign_key_list($table)');
+      return rows.any((Map<String, Object?> r) => '${r['from']}'.toLowerCase() == column.toLowerCase());
+    case DVDatabaseEngine.postgres:
+      return (await database.query(
+        'SELECT 1 FROM information_schema.table_constraints '
+        "WHERE constraint_type = 'FOREIGN KEY' AND table_schema = current_schema() "
+        'AND table_name = ? AND constraint_name = ?',
+        <Object?>[table, _foreignKeyName(table, column)],
+      )).isNotEmpty;
+    case DVDatabaseEngine.mysql:
+      return (await database.query(
+        'SELECT 1 FROM information_schema.table_constraints '
+        "WHERE constraint_type = 'FOREIGN KEY' AND table_schema = DATABASE() "
+        'AND table_name = ? AND constraint_name = ?',
+        <Object?>[table, _foreignKeyName(table, column)],
+      )).isNotEmpty;
+  }
+}
+
+/// Converts [columns] of [table] from text to the type [spec] declares.
+Future<void> _upgradeTypes(
+  DVDatabaseAdapter database,
+  DVDatabaseEngine engine,
+  Map<String, Object?> spec,
+  List<String> columns,
+) async {
+  final String table = '${spec['table']}';
+  final Map<Object?, Object?> types = spec['columnTypes']! as Map<Object?, Object?>;
+  String declared(String c) => '${(types[c]! as Map)['type']}';
+  switch (engine) {
+    case DVDatabaseEngine.postgres:
+      for (final String c in columns) {
+        await database.execute(
+          'ALTER TABLE $table ALTER COLUMN $c TYPE ${declared(c)} '
+          "USING NULLIF($c, '')::${declared(c)}",
+        );
+      }
+    case DVDatabaseEngine.mysql:
+      for (final String c in columns) {
+        await database.execute("UPDATE $table SET $c = NULL WHERE $c = ''");
+        await database.execute('ALTER TABLE $table MODIFY COLUMN $c ${declared(c)} NULL');
+      }
+    case DVDatabaseEngine.sqlite:
+      // SQLite cannot change a column's type: rebuild the table, converting
+      // as the rows are copied, in one transaction.
+      final String create = '${spec['createSql']}';
+      final String fresh = '${table}__dv_new';
+      final String header = 'CREATE TABLE IF NOT EXISTS $table (';
+      if (!create.startsWith(header)) {
+        throw StateError('Cannot rebuild $table: its CREATE TABLE is not in the generated form.');
+      }
+      final List<String> old = (await dvTableColumnTypes(database, engine, table)).keys.toList();
+      final List<String> copy = <String>[
+        for (final Object? c in spec['columns']! as List<Object?>)
+          if (old.contains('$c'.toLowerCase())) '$c',
+      ];
+      String select(String c) {
+        if (!columns.contains(c)) return c;
+        final String cast = _numericFamily(declared(c)) == 'integer' ? 'INTEGER' : 'REAL';
+        return "CAST(NULLIF($c, '') AS $cast)";
+      }
+      final List<Map<Object?, Object?>> keys = <Map<Object?, Object?>>[
+        for (final Object? k in (spec['foreignKeys'] as List<Object?>? ?? const <Object?>[]))
+          if (k is Map) k,
+      ];
+      final DVTransactional? transactional =
+          database is DVTransactional ? database as DVTransactional : null;
+      Future<void> rebuild() async {
+        await database.execute('DROP TABLE IF EXISTS $fresh');
+        await database.execute(
+          _withForeignKeys('CREATE TABLE $fresh (${create.substring(header.length)}', keys),
+        );
+        await database.execute(
+          'INSERT INTO $fresh (${copy.join(', ')}) '
+          'SELECT ${copy.map(select).join(', ')} FROM $table',
+        );
+        await database.execute('DROP TABLE $table');
+        await database.execute('ALTER TABLE $fresh RENAME TO $table');
+      }
+      if (transactional != null) {
+        await transactional.transaction<void>(rebuild);
+      } else {
+        await rebuild();
+      }
+  }
 }

@@ -1,0 +1,3 @@
+tags:
+  docker:
+    description: Runs a clean container (needs docker and the images; skips itself when they are missing).

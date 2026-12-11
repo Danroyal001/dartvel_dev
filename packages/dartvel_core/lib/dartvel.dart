@@ -13,6 +13,7 @@ import 'src/auth/api_scopes.dart';
 import 'src/secrets/secrets.dart';
 import 'src/database/adapter.dart';
 import 'src/database/framework_tables.dart';
+import 'src/events/events.dart' show DVEventFake, DVEvents;
 import 'src/billing/invoice.dart';
 import 'src/billing/subscription_lifecycle.dart';
 import 'src/http/aws_sigv4.dart';
@@ -123,6 +124,7 @@ export 'src/auth/one_time_code.dart';
 export 'src/auth/password.dart';
 export 'src/auth/saml.dart';
 export 'src/auth/second_factor.dart';
+export 'src/auth/signed_routes.dart';
 export 'src/auth/sessions.dart';
 export 'src/auth/step_up.dart';
 export 'src/auth/tokens.dart';
@@ -149,6 +151,10 @@ export 'src/database/connection.dart';
 export 'src/database/mysql.dart';
 export 'src/database/postgres.dart';
 export 'src/database/records.dart';
+export 'src/database/transactions.dart' show DVTransactional;
+export 'src/data/model_query.dart' hide DVQuerySource;
+export 'src/data/model_relations.dart';
+export 'src/database/sql_compiler.dart' show DVSqlDialect, DVSqlDialectAware;
 export 'src/diagnostics/startup_profile.dart';
 // The documentation document `dartvel docs` writes and DVDocsApp draws.
 // Shared rather than declared twice, because the two packages that need it
@@ -159,6 +165,8 @@ export 'src/docs/docs_server.dart';
 export 'src/edge/bot_protection.dart';
 export 'src/edge/credentials.dart';
 export 'src/edge/waf.dart';
+export 'src/events/events.dart';
+export 'src/events/model_observers.dart';
 export 'src/graphql/graphql.dart';
 export 'src/http/aws_sigv4.dart';
 export 'src/http/client_address.dart'
@@ -175,6 +183,8 @@ export 'src/http/peer_address.dart' show DVIpAddress, DVPeerAddress;
 export 'src/http/security_headers.dart'
     show dvApplySecurityHeaders, dvDefaultSecurityHeaders, dvDefaultStrictTransportSecurity;
 export 'src/http/refusal.dart';
+export 'src/validation/validator.dart';
+export 'src/session/session_data.dart';
 export 'src/http/link_preview.dart';
 export 'src/http/link_preview_server.dart';
 export 'src/http/transport.dart';
@@ -259,6 +269,7 @@ export 'src/media/player_backend.dart';
 export 'src/metering/meters.dart';
 export 'src/metering/reporting.dart';
 export 'src/memory/memory.dart';
+export 'src/middleware/app_middleware.dart';
 export 'src/middleware/body_limit.dart';
 export 'src/middleware/middleware.dart';
 export 'src/middleware/middleware_runtime.dart';
@@ -2503,6 +2514,17 @@ class DVJobPayloadCodecs {
 
   /// The runtime type registered under [name], for rebuilding an envelope.
   Type? typeNamed(String name) => _byName[name]?.type;
+
+  /// Decodes the payload stored under [name] back to the [TPayload] it was
+  /// registered for, or null when nothing is registered under [name] or it
+  /// was registered for another type. A queued event listener uses it to read
+  /// its event back out of a durable queue.
+  TPayload? decodeValueNamed<TPayload>(String name, Map<String, Object?> json) {
+    final _DVRegisteredCodec? codec = _byName[name];
+    if (codec == null || codec.type != TPayload) return null;
+    final DVJobPayload stored = codec.decode(json);
+    return stored is _DVStoredJobPayload<TPayload> ? stored.value : null;
+  }
 
   void register<TPayload>(DVJobPayloadCodec<TPayload> codec) {
     if (codec.name.trim().isEmpty) {
@@ -5071,6 +5093,16 @@ class DVTestHarness {
     DVQueues._handlers.clear();
     return adapter;
   }
+
+  /// Records every dispatched `DV.Events` event instead of delivering it, so
+  /// a test asks what happened rather than what the listeners did:
+  /// `fake.assertDispatched<OrderPlaced>()`. With [callListeners] the events
+  /// are recorded and still delivered. [resetEvents] puts delivery back.
+  DVEventFake fakeEvents({bool callListeners = false}) =>
+      DVEvents.installFake(callListeners: callListeners);
+
+  /// Puts real event delivery back after [fakeEvents].
+  void resetEvents() => DVEvents.removeFake();
 
   DVMemoryMailProvider fakeMail() {
     final provider = DVMemoryMailProvider();

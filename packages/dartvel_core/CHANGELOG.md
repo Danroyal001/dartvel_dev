@@ -1,3 +1,7 @@
+## 3.50.5 — 2026-12-10
+
+- Released with Dartvel 3.50.5: `DV.Platform.apps.forceStop` and `closeAppReport` for a home app's Recents, sessions, database pagination and Linux packages. See the root CHANGELOG.md.
+
 ## 3.50.4 — 2026-12-10
 
 - Released with Dartvel 3.50.4: `DV.Platform.apps.closeApp` for a home app's Recents, and extension popup fixes. See the root CHANGELOG.md.
@@ -15,6 +19,16 @@
 - `DVInteractions` and `DVInteractionSettings`: first-party, consent-gated interaction analytics (page views with referrer and campaign, clicks, named events), cleaned on the page and again on the server, kept as daily counts with a capped raw sample; the collector at `<api>/_dartvel/analytics/collect`; the Studio Analytics screen and its JSON export. `@DVPage(analytics:)` with `DVPageAnalytics`. Attribution is held in memory until the measurement category is granted. See the root CHANGELOG.md.
 
 ## Unreleased
+
+- `DVQuerySource.loadMany`, `dvLoadReferences`, `dvReferenceKey`, `DVBelongsTo.has/eager`, `DVHasMany.any/none`, `DVFilter.in_`, `DVQuery.asKeyCondition`, `@DVModel.embedded()`. See the root CHANGELOG.md.
+
+- `DVBelongsTo`, `DVHasMany`, `DVRelation`, `DVRelationList`, `DVInclude`, `DVLoaded`, `DVRelationNotLoadedError`; `DVQuery.include`. See the root CHANGELOG.md.
+
+- `DVPaginator`, `DVSimplePage`, `DVCursorPage`, `DVCursorError`; `DVQuery.paginate`, `simplePaginate`, `cursorPaginate`, `page`. See the root CHANGELOG.md.
+- `dvApplyGeneratedSchema` (indexes, foreign keys, `upgradeColumnTypes`, MySQL adds columns), `DVGeneratedSchemaReport` (indexes, failedIndexes, foreignKeys, foreignKeysNotAdded, failedForeignKeys, typeMismatches, upgraded), `dvTableColumnTypes`, `dvTableIndexes`, `dvIndexName`. See the root CHANGELOG.md.
+
+- `DVTransactional` (`transaction`, `isRetryable`) on the SQLite, PostgreSQL and MySQL adapters; `DVTransactionRunner.call(attempts:, retryIf:)`; `DVModelSync.publish` waits for the commit inside a transaction. See the root CHANGELOG.md.
+- `DVQuery`, `DVWhere`, `DVRow`, `DVOrder`, the typed field classes and `DVNotFoundError`: typed model queries compiled to SQL. `DVFilter.not/inList/text/columns`, `DVSort.nullsFirst`, `DVSqlDialect`, `DVRecordTable.select/countWhere/aggregate`. See the root CHANGELOG.md.
 
 - `dartvel.billing.referencePrefix`, `DVBillingRefunds` and `DVBillingRefund`, `DV.Billing.refundOrder`, `DV.Billing.referencePrefix`, `DV.Billing.returnReference` and `dvBillingReturnReference`, `DVBillingWebhookResult.foreign`: Paystack and Flutterwave refund through their APIs, and several applications share one merchant account. See the root CHANGELOG.md.
 - `DVSitePages.parse`: `<style>`, `<script>` and `<template>` content is never page text; a line or a phrase shared by more than half the pages is chrome when compared without the per-page `id`/`class`/`style` the layout capture writes (a single word only when every page has it, so code tokens stay).

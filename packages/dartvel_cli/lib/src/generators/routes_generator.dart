@@ -89,6 +89,8 @@ Future<void> generate({
   // application believes it configured.
   AccountGenerator.readPages(dv);
   final accountDeletionGrace = AccountGenerator.readDeletionGrace(dv);
+  final Object? accountSeo = dv['seo'];
+  final Object? accountSiteUrl = accountSeo is Map ? accountSeo['siteUrl'] : null;
 
   // dartvel.http, checked before anything is written, through the reader the
   // running application declares its hosts with. A misspelt key would
@@ -319,6 +321,7 @@ Future<void> generate({
     root: root,
     appName: seoSiteName.isNotEmpty ? seoSiteName : pkgName,
     deletionGrace: accountDeletionGrace,
+    siteUrl: accountSiteUrl is String ? accountSiteUrl : null,
   );
 
   // The hosts DV.Http sends to, which the client runtime and every server

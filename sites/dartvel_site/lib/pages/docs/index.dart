@@ -39,9 +39,21 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
           '',
           '# npm: the same prebuilt binary',
           'npm install -g dartvel_dev',
+          '',
+          '# Debian and Ubuntu: apt (the signed repository is added once)',
+          'curl -fsSL https://apt.dartvel.dev/dartvel.gpg | sudo tee /usr/share/keyrings/dartvel.gpg >/dev/null',
+          'curl -fsSL https://apt.dartvel.dev/dartvel.sources | sudo tee /etc/apt/sources.list.d/dartvel.sources >/dev/null',
+          'sudo apt update && sudo apt install dartvel',
+          '',
+          '# Fedora, RHEL and clones, Amazon Linux: dnf',
+          'sudo curl -fsSL https://rpm.dartvel.dev/dartvel.repo -o /etc/yum.repos.d/dartvel.repo',
+          'sudo dnf install dartvel',
         ]),
         Bullets(<String>[
           'The command is `dartvel`, whichever way you install it.',
+          'Arch (pacman), Alpine (apk), the AppImage and a checked tarball '
+              'installer are in the packaging docs on GitHub; the same code '
+              'packages your own app with dartvel build linux --format.',
           'You can also download the binary from the GitHub releases '
               'page. `dartvel ensure-path` adds it to your PATH if your shell '
               'cannot find it.',
