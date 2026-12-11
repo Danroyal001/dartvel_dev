@@ -116,6 +116,9 @@ dartvel:
     # docs:start yaml-email-verification
     emailVerification: required   # off | optional (the default) | required
     # docs:end
+    # docs:start yaml-password-reset
+    passwordReset: true           # false serves no reset endpoint and no reset page
+    # docs:end
 
   # docs:start yaml-theme
   theme:

@@ -3868,7 +3868,8 @@ Every sign-in method except biometrics has a prebuilt page named after it,
 with the first letter uppercase and `Page` added, such as `DV.Auth.SignInWithEmailAndPasswordPage()`
 and `DV.Auth.SignInWithPasskeyPage()`. The account pages are generated as
 routes: `/login`, `/sign-up`, `/verify-email` (where the link in a confirmation mail
-lands, `DV.Auth.VerifyEmailPage()`), and `/account/profile`, `/account/security`,
+lands, `DV.Auth.VerifyEmailPage()`), `/forgot-password` and `/reset-password`
+(`DV.Auth.ForgotPasswordPage()` and `DV.Auth.ResetPasswordPage()`), and `/account/profile`, `/account/security`,
 `/account/sessions` and `/account/delete`. `signInWithFingerprint()` and
 `signInWithFaceRecognition()` call the same biometric flow as
 `signInWithBiometrics()`, which the local provider answers through
@@ -3970,6 +3971,30 @@ dartvel:
   Switching an existing application to `required` therefore asks every
   existing account to confirm once; the 403 on sign-in and the resend form on
   `/verify-email` are how.
+
+**Password reset by an e-mailed link.** `dartvel.auth.passwordReset` is on
+unless the project says `false`. The sign-in form's "Forgot your password?"
+opens `/forgot-password`, which asks for an address and says the same thing
+whatever it is; an account that has it is mailed a signed, single-use link
+(one hour) to `/reset-password`.
+
+- The page spends nothing when opened, for the reason the confirmation page
+  does not, and its button posts the new password (`POST <api>/auth/password/reset`).
+- A password the rules refuse -- too short, in a breach corpus -- is refused
+  **before** the link is spent, so a typo is not a dead end; then the link is
+  spent atomically (of any number of simultaneous posts one sets a password),
+  then the password is set.
+- Every session of the person ends, on every device, and none is issued: a
+  reset that signed somebody in would hand a mailbox a way round a second
+  factor, and signing in with the new password asks for one as always. The
+  address is marked verified, since the link came from it.
+- A link issued before the account's last password change is dead, by
+  whatever route the password changed. Every way of being refused -- forged,
+  edited, expired, spent, another route's link, an account that is gone, an
+  address that changed -- is one answer.
+- Asking is counted per address and per source, the same for an address that
+  has no account, and the mail is sent after the answer, so neither the status,
+  the body, the count nor the time says whether an address has an account.
 
 Asking for a code that was sent: `DV.Auth.askForCode(context, ...)` (a modal)
 and `DV.Auth.AskForCodePage(...)` take `sentBy`, a `DVNotificationChannel`

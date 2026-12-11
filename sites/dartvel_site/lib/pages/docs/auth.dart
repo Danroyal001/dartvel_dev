@@ -202,6 +202,33 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'password-reset',
+          title: 'Reset a forgotten password',
+          children: <Widget>[
+            DocsText('The sign-in form links to /forgot-password, which asks for '
+                'an address and mails a signed, single-use link to '
+                '/reset-password. It is on unless you turn it off, and it '
+                'needs the same mail and signing key as e-mail verification.'),
+            DocsYaml('yaml-password-reset'),
+            Bullets(<String>[
+              'Asking says the same thing for every address, sends after '
+                  'answering, and is counted per address, so nothing tells '
+                  'whether an address has an account.',
+              'The page spends nothing when opened. A password the rules '
+                  'refuse (too short, in a breach) is refused before the link '
+                  'is spent, so a typo is not a dead end.',
+              'Every session of the person ends on every device, and none is '
+                  'issued: a reset never signs anybody in, so a second factor '
+                  'is still asked for at the next sign-in.',
+              'A link issued before the last password change is dead, '
+                  'however the password changed.',
+              'dartvel.auth.forgotPassword still points the form at your own '
+                  'page. DVAuthEndpoints.install(passwordResetMail: ...) '
+                  'replaces the mail.',
+            ]),
+          ],
+        ),
+        DocsSection(
           id: 'signed-links',
           title: 'Send a link that expires, or works once',
           children: <Widget>[

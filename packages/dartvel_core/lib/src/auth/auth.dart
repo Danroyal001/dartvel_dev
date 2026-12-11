@@ -221,7 +221,10 @@ class _StoredCredential {
   final AuthUser user;
   final String passwordHash;
 
-  const _StoredCredential(this.user, this.passwordHash);
+  const _StoredCredential(this.user, this.passwordHash, this.changedAt);
+
+  /// When the password was set.
+  final DateTime changedAt;
 }
 
 /// In-memory auth provider for local development and tests.
@@ -237,6 +240,8 @@ class LocalAuthProvider
         AuthProvider,
         DVAccountProvider,
         DVPasswordProvider,
+        DVPasswordAgeProvider,
+        DVPasswordRules,
         DVEmailVerificationProvider {
   static const int minimumPasswordLength = 8;
 
@@ -256,16 +261,21 @@ class LocalAuthProvider
   AuthUser? _currentUser;
   int _nextId = 1;
 
-  LocalAuthProvider({DVPasswordHasher? hasher})
-      : this._(hasher ??
-            DVPasswordHasher(
-              // Development default: strong enough to exercise the real code
-              // path without making every test sign-in slow.
-              iterations: 10000,
-            ));
+  LocalAuthProvider({DVPasswordHasher? hasher, DateTime Function()? clock})
+      : this._(
+          hasher ??
+              DVPasswordHasher(
+                // Development default: strong enough to exercise the real code
+                // path without making every test sign-in slow.
+                iterations: 10000,
+              ),
+          clock ?? DateTime.now,
+        );
 
-  LocalAuthProvider._(this._hasher)
+  LocalAuthProvider._(this._hasher, this._clock)
       : _dummyHash = _hasher.hash(_dummySecret());
+
+  final DateTime Function() _clock;
 
   /// Registered account e-mails, for test assertions and dev tooling.
   List<String> get accounts => List<String>.unmodifiable(_accounts.keys);
@@ -315,7 +325,7 @@ class LocalAuthProvider
 
     final user = AuthUser(
         id: 'local_${_nextId++}', email: key, name: name, emailVerified: false);
-    _accounts[key] = _StoredCredential(user, passwordHash);
+    _accounts[key] = _StoredCredential(user, passwordHash, _clock().toUtc());
 
     _currentUser = user;
     _controller.add(_currentUser);
@@ -358,7 +368,8 @@ class LocalAuthProvider
       emailVerified: false,
     );
     _accounts.remove(current.key);
-    _accounts[key] = _StoredCredential(moved, current.value.passwordHash);
+    _accounts[key] =
+        _StoredCredential(moved, current.value.passwordHash, current.value.changedAt);
     if (_currentUser?.id == id) _currentUser = moved;
     return moved;
   }
@@ -375,7 +386,26 @@ class LocalAuthProvider
     final MapEntry<String, _StoredCredential> current = _accounts.entries
         .firstWhere((MapEntry<String, _StoredCredential> e) => e.value.user.id == id,
             orElse: () => throw StateError('No account has that id.'));
-    _accounts[current.key] = _StoredCredential(current.value.user, passwordHash);
+    _accounts[current.key] =
+        _StoredCredential(current.value.user, passwordHash, _clock().toUtc());
+  }
+
+  @override
+  Future<DateTime?> passwordChangedAt(String id) async {
+    for (final _StoredCredential stored in _accounts.values) {
+      if (stored.user.id == id) return stored.changedAt;
+    }
+    return null;
+  }
+
+  @override
+  void checkPassword(String password) {
+    if (password.length < minimumPasswordLength) {
+      throw const AuthException(
+        AuthFailure.weakPassword,
+        'Passwords must be at least $minimumPasswordLength characters.',
+      );
+    }
   }
 
   @override
@@ -384,7 +414,8 @@ class LocalAuthProvider
         .firstWhere((MapEntry<String, _StoredCredential> e) => e.value.user.id == id,
             orElse: () => throw StateError('No account has that id.'));
     final AuthUser verified = current.value.user.withEmailVerified(true);
-    _accounts[current.key] = _StoredCredential(verified, current.value.passwordHash);
+    _accounts[current.key] =
+        _StoredCredential(verified, current.value.passwordHash, current.value.changedAt);
     if (_currentUser?.id == id) _currentUser = verified;
   }
 
@@ -470,4 +501,26 @@ abstract interface class DVEmailVerificationProvider implements DVAccountDirecto
   /// Records that the account with [id] confirmed its present address.
   /// Throws [StateError] when there is no such account.
   Future<void> markEmailVerified(String id);
+}
+
+/// A provider that knows when an account's password was last set, which is
+/// what makes a password-reset link worthless the moment the password changes
+/// by any other route: a link in a mailbox is a standing credential otherwise.
+///
+/// A provider that cannot say answers null for every account, and a reset link
+/// then dies only by being used or by expiring.
+abstract interface class DVPasswordAgeProvider implements DVAccountDirectory {
+  /// When the password of the account with [id] was set -- at sign-up or at
+  /// its last change -- or null when there is no such account or the provider
+  /// cannot say.
+  Future<DateTime?> passwordChangedAt(String id);
+}
+
+/// A provider that can say whether it would keep a password, without keeping
+/// it, so a password-reset form can refuse a weak one before the link that
+/// carries it is spent.
+abstract interface class DVPasswordRules {
+  /// Throws [AuthException] with [AuthFailure.weakPassword] for a password the
+  /// provider would refuse.
+  void checkPassword(String password);
 }

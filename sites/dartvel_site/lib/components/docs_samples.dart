@@ -2620,6 +2620,9 @@ const Map<String, List<String>> kDocsSamples = <String, List<String>>{
     '  sampler: parentbased_traceidratio',
     '  ratio: 0.25                          # keep a quarter of new traces',
   ],
+  'yaml-password-reset': <String>[
+    'passwordReset: true           # false serves no reset endpoint and no reset page',
+  ],
   'yaml-platform-api': <String>[
     'platformApi:',
     '  scopes:',
