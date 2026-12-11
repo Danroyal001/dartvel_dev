@@ -767,11 +767,26 @@ final class DVQuery<M> {
       ],
       _withDeleted,
     ]);
-    int hash = 0xcbf29ce484222325 & 0x7fffffffffffffff;
-    for (final int unit in shape.codeUnits) {
-      hash = ((hash ^ unit) * 0x100000001b3) & 0x7fffffffffffffff;
+    // Two seeds, so the fingerprint is 64 bits wide as it was, in arithmetic
+    // a JavaScript number holds exactly.
+    return _fnv1a(shape, 0x811c9dc5).toRadixString(36) +
+        _fnv1a(shape, 0x9e3779b9).toRadixString(36);
+  }
+
+  /// 32-bit FNV-1a.
+  ///
+  /// Written without a 64-bit literal or product: dart2js numbers are doubles
+  /// and refuse an integer literal it cannot represent exactly, which broke
+  /// every web build from this one function. `hash * 0x01000193` is
+  /// `hash * 0x193` plus `hash << 24`, and only the low byte of `hash` survives
+  /// the shift out of 32 bits, so both terms stay under 2^41.
+  static int _fnv1a(String text, int seed) {
+    int hash = seed;
+    for (final int unit in text.codeUnits) {
+      hash = (hash ^ unit) & 0xffffffff;
+      hash = (((hash & 0xff) * 0x1000000) + hash * 0x193) & 0xffffffff;
     }
-    return hash.toRadixString(36);
+    return hash;
   }
 
   static Object? _describe(DVFilter? filter) => switch (filter) {
