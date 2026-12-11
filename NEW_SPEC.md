@@ -4612,6 +4612,18 @@ relation by key field is never read as null when it was not loaded
 (`DVRelationNotLoadedError`), and `include` loads one relation for a whole
 result in one statement.
 
+A relation can be reached through in a condition, as a path: `Order.where((o)
+=> o.customer.region.equals('EU'))` is the orders whose customer is in the EU, in
+one statement with the condition on the customer inside it. Every field of the
+model pointed at is there, typed as its own (text, number, date, bool, enum,
+nullable), and combines with the order's own fields and with other paths. An
+order pointing at nobody is never picked by a path, whatever it says: "the
+customer's name is not Ada" is a statement about a customer, and `~` over a
+path does not turn the absent customer into a match. A customer that was
+soft-deleted is not found through the order. Ordering by a field across a
+relation, and comparing one with another field of the order, need a join and
+are refused with a message saying so.
+
 A field whose type is another data model is a relationship as well: the record
 stores the related model's key, the database has a foreign key on it, and
 reading the record loads the related model (`final Customer customer`,

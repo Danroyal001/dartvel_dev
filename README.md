@@ -1252,7 +1252,9 @@ reference however many records, so `order.customer.name` needs no `await`:
 class const _Order({required final String id, required final Customer buyer, final Customer? seller});
 
 await Order.where((o) => o.buyer.equals(ada)).all();
-await Order.where((o) => o.buyer.has((c) => c.region.equals('EU'))).count();  // one statement
+await Order.where((o) => o.buyer.region.equals('EU')).count();                 // a path: one statement
+await Order.where((o) => (o.total > 100) & o.buyer.name.startsWith('A')).all();
+await Order.where((o) => o.buyer.has((c) => c.region.equals('EU'))).count();  // the same, written out
 await Customer.where((c) => c.orders.any((o) => o.total > 100)).all();         // has-many, one statement
 ```
 
