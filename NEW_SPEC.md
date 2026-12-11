@@ -2796,7 +2796,7 @@ Backend code is ordinary Dart.
 Future<User> _getUser(String id) async => User.find(id);
 ```
 
-Parameters are automatically validated by type, with automatic validation messages generated. The messages can be customized if needed. A number parameter that is not a number is a 422 with the field named, a function lists further `rules:` for its inputs, and a parameter that is a data model is held to the model's own rules: see [Validation](#validation). Automatic request and response conversion.
+Parameters are automatically validated by type, with automatic validation messages generated. The messages can be customized if needed. A parameter that is not there, or is not of its type, is a 422 with the parameter named: a missing `int`, `double`, `bool` or `DateTime` and a missing `String` are refused where they used to arrive as `0`, `false` and `""`, and `abc` for a number or `maybe` for a `bool` is refused rather than read as zero or false. A parameter the caller may leave out says so in Dart: `int? page` is null when it is not sent, and `int page = 1` is 1. A function lists further `rules:` for its inputs, and a parameter that is a data model is held to the model's own rules: see [Validation](#validation). Automatic request and response conversion.
 
 Call it like
 
@@ -2929,8 +2929,8 @@ constructors, so an annotation can carry them:
 
 | Kind | Rules |
 |---|---|
-| presence | `required`, `nullable`, `sometimes`, `bail`, `present`, `filled`, `prohibited`, `requiredIf`, `requiredUnless`, `requiredWith`, `requiredWithAll`, `requiredWithout`, `prohibitedIf`, `accepted`, `declined` |
-| types | `string`, `integer`, `numeric`, `boolean`, `list`, `date`, `before`, `beforeOrEqual`, `after`, `afterOrEqual` |
+| presence | `required`, `nullable`, `sometimes`, `bail`, `present`, `filled`, `prohibited`, `requiredIf`, `requiredUnless`, `requiredWith`, `requiredWithAll`, `requiredWithout`, `prohibitedIf`, `accepted`, `declined`, `given` (not null; an empty text passes) |
+| types | `string`, `text` (text, or a number or bool read as text), `integer`, `numeric`, `boolean`, `flag` (a bool as the server reads one: also `yes`, `no`, `on`, `off`), `list`, `date`, `before`, `beforeOrEqual`, `after`, `afterOrEqual` |
 | size | `min`, `max`, `between`, `size`, `digits`, `digitsBetween`, `multipleOf` (a number's size, a text's length, a list's count) |
 | text | `email`, `url`, `uuid`, `ip`, `ipv4`, `ipv6`, `json`, `regex`, `notRegex`, `alpha`, `alphaNum`, `alphaDash`, `lowercase`, `uppercase`, `startsWith`, `endsWith` |
 | sets and fields | `oneOf` (Laravel's `in`), `noneOf` (`not_in`), `distinct`, `confirmed`, `same`, `different` |
@@ -2955,9 +2955,21 @@ registers how it is asked.
 - **A backend function:** `@DVBackendFunction(rules:, messages:, attributes:)`,
   by parameter name or a path into one. A key that names no parameter fails
   `dartvel build`. A parameter that is a data model is also held to that
-  model's own rules, with nothing written twice. An `int` parameter is checked
-  for being a whole number and a `double` for being a number, so `?page=abc` is
-  a 422 and no longer a page 0.
+  model's own rules, with nothing written twice. Every parameter is also held
+  to its Dart type, with no rules written: `int` is `DVRule.integer`, `double`
+  and `num` `DVRule.numeric`, `bool` `DVRule.flag` (`true`, `false`, `1`, `0`,
+  `yes`, `no`, `on`, `off`), `DateTime` `DVRule.date`, `String` `DVRule.text`
+  and `List<int>` (also `double`, `num`, `bool`, `DateTime`) a list each
+  element of which is checked and named by its path (`ids.1`), so `?page=abc` is
+  a 422 and no longer a page 0, and `?ids=1,x` names the element. A parameter
+  that is neither nullable nor given a default has to be there: missing, null
+  or (for a number, bool or date) blank is `required`, while an empty `String`
+  is a value (`DVRule.given`) and a missing list is an empty one. A function
+  that writes its own presence rule for a parameter (`required`, `nullable`,
+  `sometimes`) is trusted, and the type's is not asked as well. The messages
+  are the rules' own and are customised like any other (`'page.required'`).
+  A nullable parameter that is left out arrives as `null`, and one with a
+  default written as a literal arrives as that default.
 - **Anything else:** `DV.Validation.validate(data, rules)` returns the error
   bag and the validated data; `check` throws instead.
 

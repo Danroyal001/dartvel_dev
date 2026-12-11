@@ -93,7 +93,14 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
             Bullets(<String>[
               'Each parameter is read from the path, then the query string, '
                   'then the body.',
-              'String, int, double and bool values are converted for you.',
+              'String, int, double, num, bool and DateTime values, and '
+                  'lists of numbers, bools and dates, are converted for you.',
+              'A value that is not of its type is refused with a 422 that '
+                  'names the parameter (`?page=abc`, `flag=maybe`, `ids=1,x`).',
+              'A parameter that is not nullable and has no default has to be '
+                  'sent; a missing one is a 422 too, not a 0 or an empty '
+                  'string. Write `int? page` or `int page = 1` to make it '
+                  'optional.',
               'A parameter of a class of your own is decoded with its fromJson '
                   'factory, as are List<YourClass> and YourClass?. The client '
                   'sends it with toJson. A missing or malformed one answers 400. '

@@ -38,7 +38,12 @@ void main() {
         "@DVBackendFunction(rules: {'email': [DVRule.required, DVRule.email], 'age': [DVRule.min(18)]}, "
         "messages: {'email.required': 'We need your email.'}, attributes: {'age': 'your age'})\n"
         'Future<String> _register(String email, int age) async => email;\n');
-    write('plain', '@DVBackendFunction()\nFuture<String> _plain(String name) async => name;\n');
+    // Nothing to check: a parameter list with a text in it is not this, since
+    // a text parameter has to be there.
+    write('plain', "@DVBackendFunction()\nFuture<String> _plain() async => 'ok';\n");
+    write('lenient', '@DVBackendFunction()\nFuture<String> _lenient(String? note, int? limit, bool? on) async => "";\n');
+    write('strict', '@DVBackendFunction()\nFuture<String> _strict(String name, int count, bool on, DateTime when, List<int> ids) async => name;\n');
+    write('defaults', "@DVBackendFunction()\nFuture<String> _defaults({int page = 1, String label = 'x'}) async => label;\n");
     write('paged', '@DVBackendFunction()\nFuture<String> _paged(int page, double ratio) async => "";\n');
     write('signup', '@DVBackendFunction()\nFuture<String> _signupFn(Signup signup) async => signup.email;\n');
     await BackendGenerator.generate(
@@ -92,6 +97,27 @@ void main() {
     final String route = dvRouteSource(server, '/plain');
     expect(route, isNot(contains('dvValidateRequest')));
     expect(route, isNot(contains('DVValidationFailed')));
+  });
+
+  test('a text, number, bool and date parameter has to be there, and is of its type', () {
+    final String route = dvRouteSource(server, '/strict');
+    expect(route, contains("required: const <String>['count', 'on', 'when']"));
+    expect(route, contains("given: const <String>['name']"));
+    expect(route, contains("'name': [core.DVRule.text]"));
+    expect(route, contains("'on': [core.DVRule.flag]"));
+    expect(route, contains("'when': [core.DVRule.date]"));
+    expect(route, contains("'ids': [core.DVRule.list, core.DVRule.each([core.DVRule.integer])]"));
+    expect(route, isNot(contains("'ids'," )), reason: 'a missing list is an empty list, not a refusal');
+  });
+
+  test('a nullable parameter, or one with a default, may be left out', () {
+    final String lenient = dvRouteSource(server, '/lenient');
+    expect(lenient, isNot(contains('required: const')));
+    expect(lenient, isNot(contains('given: const')));
+    expect(lenient, contains("'limit': [core.DVRule.integer]"), reason: 'but it is checked when sent');
+    final String defaults = dvRouteSource(server, '/defaults');
+    expect(defaults, isNot(contains('required: const')));
+    expect(defaults, isNot(contains('given: const')));
   });
 
   test('a model parameter is held to the model\'s own rules, body or nested', () {
