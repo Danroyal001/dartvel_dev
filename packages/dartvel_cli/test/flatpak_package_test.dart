@@ -233,6 +233,30 @@ void main() {
       expect(manifest, isNot(contains('--socket=wayland')));
     });
 
+    test('a command line tool runs on the freedesktop runtime: it needs no GTK, so the runtime is a third of the size', () {
+      final DVPackageSpec cli = DVPackageSpec(
+        name: 'tool', version: '1.0.0', arch: DVLinuxArch.x64, maintainer: 'a <a@b.c>', summary: 's', description: 'd',
+        kind: DVPackageKind.cli, appId: 'dev.dartvel.Tool', mainExecutable: '/usr/bin/tool', sourceDateEpoch: 1,
+        entries: <DVPackageEntry>[DVPackageEntry.generated('/usr/bin/tool', utf8.encode('#!/bin/sh\n'), mode: 493)],
+      );
+      final String manifest = File('${dvWriteFlatpak(cli, out.path, allowCommandLine: true)}/dev.dartvel.Tool.yml').readAsStringSync();
+      expect(manifest, contains('runtime: $dvFlatpakCliRuntime\n'));
+      expect(manifest, contains('runtime-version: "$dvFlatpakCliRuntimeVersion"\n'));
+      expect(manifest, contains('sdk: $dvFlatpakCliSdk\n'));
+      expect(manifest, isNot(contains('org.gnome')));
+    });
+
+    test('a command line tool is described to AppStream as a console application with no launcher', () {
+      final DVPackageSpec cli = DVPackageSpec(
+        name: 'tool', version: '1.0.0', arch: DVLinuxArch.x64, maintainer: 'a <a@b.c>', summary: 's', description: 'd',
+        kind: DVPackageKind.cli, appId: 'dev.dartvel.Tool', mainExecutable: '/usr/bin/tool', sourceDateEpoch: 1,
+        entries: <DVPackageEntry>[DVPackageEntry.generated('/usr/bin/tool', utf8.encode('#!/bin/sh\n'), mode: 493)],
+      );
+      final String metainfo = dvFlatpakMetainfo(cli, date: '2026-12-11');
+      expect(metainfo, contains('<component type="console-application">'));
+      expect(metainfo, isNot(contains('<launchable')));
+    });
+
     test('a command line tool is refused: a sandbox cannot run the host toolchain it exists to drive', () {
       expect(
         () => dvWriteFlatpak(helloCliSpec(), out.path),

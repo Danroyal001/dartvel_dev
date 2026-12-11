@@ -33,10 +33,18 @@ somebody else's name.
 A Flatpak runs in a sandbox that cannot reach the compilers, SDKs and project
 files a tool such as the Dartvel CLI exists to drive. `dartvel build linux
 --format flatpak` therefore refuses a command line application, and the
-Dartvel CLI itself is not published as a Flatpak. A tool that needs none of
+Dartvel CLI itself is published as one anyway, with `allowCommandLine` (see Our own remote). A tool that needs none of
 those can be written with `allowCommandLine`, which adds `--filesystem=home`.
 
 ## Our own remote
+
+The CLI is `dev.dartvel.Dartvel`, written by `tool/ci/package_cli.dart` with `allowCommandLine`: a command line
+tool runs on `org.freedesktop.Platform` 25.08 (it needs no GTK), is described to AppStream as a
+`console-application` with no launcher, and has the network and the home folder. The repository is
+built by `tool/linux-packages/build_flatpak.sh` (flatpak-builder in a privileged Fedora container;
+the runtime and SDK are downloaded for the build and thrown away with it) and published to
+https://flatpak.dartvel.dev with `tool/publish_linux_packages.sh`. Because the runtime comes from
+Flathub, the user needs the `flathub` remote.
 
 The release script builds into an ostree repository with the Dartvel signing
 key and publishes it as a static site:
@@ -62,5 +70,8 @@ not OSI open source, so a Flathub submission would be reviewed and probably does
 not fit. Our own remote is the route.
 
 ## What is verified
+
+Live (2026-12-11): `flatpak remote-add dartvel https://flatpak.dartvel.dev/dartvel.flatpakrepo`, `flatpak install dartvel dev.dartvel.Dartvel` (commit and summary signatures checked by flatpak against the key in the .flatpakrepo file) and `flatpak run dev.dartvel.Dartvel --version` printing `Dartvel CLI: 3.50.5`, in a Fedora container as an ordinary user. As root the launcher's `tar` complains it cannot change file ownership inside a container's user namespace; an ordinary user is the supported case. The remaining paragraphs describe the earlier, graphical-application checks.
+
 
 Unit tests cover the manifest, the exported files, the key and ref text, the builder arguments and the refusals (24 tests). **Not checked in a container**: building with `flatpak-builder`, `appstreamcli validate`, installing from the signed repository and running. The GNOME runtime and SDK are about a gigabyte and the server was below its disk floor, so those checks were skipped, not attempted. Until they are run, treat this format as written but unproven. The runtime branch (`51`) is the newest `org.gnome.Platform` on Flathub on 2026-12-10 (from the Flathub API); whether it still ships GTK 3 was not checked.

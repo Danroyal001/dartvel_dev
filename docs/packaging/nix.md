@@ -40,18 +40,18 @@ the same bytes, so a rebuilt release does not change the hashes.
 
 ## Using it
 
-The flake is meant to live in its own public repository,
-`Danroyal001/dartvel-nix`, and the release script pushes the generated files
-there and uploads the payloads (`sources.json` then carries their `url`). That
-repository does not exist yet; the owner creates it, and until then the
-directory works from a path:
+The flake lives in its own public repository, `Danroyal001/dartvel-nix`.
+`tool/ci/nix_publish.sh` pushes the generated files there at every release (after
+the payload is on `dl.dartvel.dev`, and after checking that the file served there has the
+hash the flake pins), together with a committed `flake.lock` that pins nixpkgs, which a
+remote flake needs. The directory also works from a path:
 
 ```sh
 nix build path:./dartvel-3.50.4-nix
 nix run path:./dartvel-3.50.4-nix -- --version
 ```
 
-Once the repository exists:
+From the repository:
 
 ```sh
 nix run github:Danroyal001/dartvel-nix                # run without installing
@@ -77,12 +77,14 @@ it from `cache.nixos.org`. The flake route works today without that review.
 
 ## What is verified
 
+Live (2026-12-11): `nix run github:Danroyal001/dartvel-nix -- --version` in a clean `nixos/nix` container (x86_64) downloads the payload from dl.dartvel.dev, builds and prints `Dartvel CLI: 3.50.5`.
+
 Checked in a `nixos/nix` container on x86_64 (2026-12-10), nixpkgs `nixos-unstable` at `f13cc226`:
 
 - A sample command line package: `nix build path:.` and `nix run path:.` print its output.
 - The real Dartvel CLI 3.50.4 release binary (`dartvel-linux-amd64`): `nix build path:.` unpacks the embedded bundle at build time, patches it to the store's glibc 2.44 loader, and `bin/dartvel --version` and `nix run path:. -- --version` print `Dartvel CLI: 3.50.4`.
 - aarch64-linux: the flake evaluates and `nix build --system aarch64-linux --dry-run` plans a derivation. It was not built or run (no aarch64 machine here).
 
-Not verified: a graphical application (GTK libraries, `wrapGAppsHook3`), a real NixOS machine (the image is Nix on another Linux, not NixOS), the `github:Danroyal001/dartvel-nix` route (the repository does not exist yet), and macOS (the package is a Linux binary; Dartvel ships no darwin build through this format, so `x86_64-darwin` and `aarch64-darwin` are not offered).
+Not verified: a graphical application (GTK libraries, `wrapGAppsHook3`), a real NixOS machine (the image is Nix on another Linux, not NixOS), macOS (the package is a Linux binary; Dartvel ships no darwin build through this format, so `x86_64-darwin` and `aarch64-darwin` are not offered).
 
 Known release bug found while testing: the published 3.50.4 `dartvel-linux-arm64` file carries an x86-64 launcher (`bin/dartvel` inside it is an x86-64 ELF; only its two `.so` files are aarch64). A package built from it for aarch64 cannot start whatever the format. `dvWrongArchitecture` in `elf_needs.dart` finds this before a package is written.
