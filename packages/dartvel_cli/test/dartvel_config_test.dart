@@ -2,7 +2,13 @@ import 'dart:io';
 
 import 'package:dartvel_cli/src/config/dartvel_config.dart';
 import 'package:dartvel_core/dartvel.dart'
-    show DVCacheConfig, DVCacheConfigException, DVCacheStore;
+    show
+        DVCacheConfig,
+        DVCacheConfigException,
+        DVCacheStore,
+        DVSessionDriver,
+        DVSessionsConfig,
+        DVSessionsConfigException;
 import 'package:dartvel_core/framework.dart' show DVCaptureConfigError;
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -106,6 +112,40 @@ dartvel:
         );
       },
     );
+
+    test('reads dartvel.sessions: driver, env-referenced url and prefix', () async {
+      File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync(r'''
+name: sessions_app
+dartvel:
+  sessions:
+    driver: redis
+    url: ${REDIS_URL}
+''');
+
+      final DVSessionsConfig sessions = (await DartvelConfig.load(temp)).sessions!;
+
+      expect(sessions.driver, DVSessionDriver.redis);
+      expect(sessions.urlVariable, 'REDIS_URL');
+    });
+
+    test('a session driver Dartvel does not have stops the load with its code', () async {
+      File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync('''
+name: sessions_app
+dartvel:
+  sessions:
+    driver: memcached
+''');
+      await expectLater(
+        DartvelConfig.load(temp),
+        throwsA(
+          isA<DVSessionsConfigException>().having(
+            (DVSessionsConfigException e) => '$e',
+            'text',
+            allOf(contains('DV-SESSION-005'), contains('memcached')),
+          ),
+        ),
+      );
+    });
 
     test('a password written into dartvel.cache.url stops the load', () async {
       File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync('''

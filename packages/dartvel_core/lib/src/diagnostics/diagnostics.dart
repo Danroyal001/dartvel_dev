@@ -376,6 +376,25 @@ final class DVDiagnostics {
       level: 'warning',
     ),
     DVDiagnostic(
+      code: 'DV-SESSION-005',
+      reason: 'a `dartvel.sessions` block names a driver or key Dartvel does '
+          'not have, or a Redis driver with no usable url',
+      level: 'error',
+    ),
+    DVDiagnostic(
+      code: 'DV-SESSION-006',
+      reason: '`dartvel.sessions.url` has a password written into '
+          'pubspec.yaml rather than read from an environment variable',
+      level: 'error',
+    ),
+    DVDiagnostic(
+      code: 'DV-SESSION-007',
+      reason: 'the session store could not be opened at startup: its url '
+          'variable is unset or unusable, the server cannot be reached, or a '
+          'database driver has no database',
+      level: 'error',
+    ),
+    DVDiagnostic(
       code: 'DV-CRON-001',
       reason:
           'declared interval finer than the target\'s granularity; coalesced to it',

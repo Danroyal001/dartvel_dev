@@ -11,21 +11,34 @@ import 'dart:convert';
 import 'package:dartvel_core/dartvel.dart';
 import 'package:test/test.dart';
 
-void main() {
-  for (final (String name, DVSessionStore Function() makeStore)
-      in <(String, DVSessionStore Function())>[
-    ('memory', DVMemorySessionStore.new),
-    ('in-memory database', () => DVDatabaseSessionStore(MemoryDVDatabaseAdapter())),
-    ('sqlite', () => DVDatabaseSessionStore(SqliteDVDatabaseAdapter.memory())),
+import 'support/local_redis.dart';
+
+Future<void> main() async {
+  // A real redis-server of this run's own, when the machine has one: the
+  // Redis driver is proven against Redis, not against a map that agrees.
+  final LocalRedis? redis = await LocalRedis.start();
+  tearDownAll(() async => redis?.stop());
+  for (final (String name, Future<DVSessionStore> Function() makeStore)
+      in <(String, Future<DVSessionStore> Function())>[
+    ('memory', () async => DVMemorySessionStore()),
+    ('in-memory database', () async => DVDatabaseSessionStore(MemoryDVDatabaseAdapter())),
+    ('sqlite', () async => DVDatabaseSessionStore(SqliteDVDatabaseAdapter.memory())),
+    if (redis != null)
+      ('redis', () async {
+        final DVRedisClient client =
+            await DVRedisClient.connect(port: redis.port);
+        await client.command(<String>['FLUSHDB']);
+        return DVRedisSessionStore(client);
+      }),
   ]) {
     group('sessions on the $name driver', () {
       late DateTime now;
       late DVSessionStore store;
       late DVSessions sessions;
 
-      setUp(() {
+      setUp(() async {
         now = DateTime.utc(2026, 9, 13, 12);
-        store = makeStore();
+        store = await makeStore();
         sessions = DVSessions(
           store: store,
           idleTimeout: const Duration(days: 14),

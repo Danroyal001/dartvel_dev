@@ -352,6 +352,34 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'session-store',
+          title: 'Choose where sessions live',
+          children: <Widget>[
+            DocsText('With no setting, sessions are kept in your database when '
+                'the server has one and in memory when it has none. Several '
+                'backend processes behind one address share sessions through '
+                'the database or through Redis, so signing out on one signs '
+                'out on all of them.'),
+            DocsShell(<String>[
+              'sessions:',
+              r'  driver: redis        # memory | database | redis',
+              r'  url: ${REDIS_URL}    # redis only, read from the environment',
+              '  prefix: "shop:"      # redis only, default dartvel:',
+            ]),
+            Bullets(<String>[
+              'The build refuses a driver it does not have, a Redis driver '
+                  'with no url, and a password written into pubspec.yaml.',
+              'The server does not start when it cannot reach the store. It '
+                  'never falls back to sessions of its own, which would sign '
+                  'people out whenever they reached another process.',
+              'Redis holds only the hash of each token. Every record expires '
+                  '90 days after it was last written, and using a session '
+                  'renews it.',
+              'A database driver names a table with table:.',
+            ]),
+          ],
+        ),
+        DocsSection(
           id: 'account-pages',
           title: 'Use the generated account pages',
           children: <Widget>[
@@ -409,7 +437,7 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
             DocsStatus('Authentication'),
             DocsStatus('Sessions and Account Management', missing: <String>[
               'No avatar, no way to change the name on the profile page, and passkeys are not a second factor yet.',
-              'No per-tenant MFA policy or Redis session store.',
+              'No per-tenant MFA policy.',
               'session.location is never filled in.',
             ]),
           ],
