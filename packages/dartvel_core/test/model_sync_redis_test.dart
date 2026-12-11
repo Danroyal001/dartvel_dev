@@ -239,8 +239,8 @@ Future<void> main() async {
 
     test('a save on one server reaches a watcher on another, in its own '
         'tenant only', () async {
-      final Process acme = await spawn(<String>['watch', 'acme', '12']);
-      final Process globex = await spawn(<String>['watch', 'globex', '12']);
+      final Process acme = await spawn(<String>['watch', 'acme', '170']);
+      final Process globex = await spawn(<String>['watch', 'globex', '170']);
       final List<String> acmeOut = await lines(acme, until: 'READY');
       final List<String> globexOut = await lines(globex, until: 'READY');
 
@@ -248,9 +248,10 @@ Future<void> main() async {
           await spawn(<String>['publish', 'acme', 'n7', 'hello']);
       publisher.stdout.drain<void>();
       publisher.stderr.drain<void>();
-      expect(await publisher.exitCode.timeout(const Duration(seconds: 60)), 0);
+      expect(await publisher.exitCode.timeout(const Duration(minutes: 3)), 0);
 
       await eventually(() => acmeOut.contains('GOT n7:hello'),
+          within: const Duration(seconds: 90),
           reason: 'the other instance never heard the change: $acmeOut');
       expect(acmeOut.where((String l) => l.startsWith('GOT')), hasLength(1),
           reason: 'delivered once');

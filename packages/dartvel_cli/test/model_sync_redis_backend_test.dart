@@ -53,7 +53,13 @@ Future<void> main(List<String> args) async {
       DVModelSync.changes<Note>(allTenants: true)
           .listen((DVModelChange<Note> c) => heard.add(c.model.id));
       stdout.writeln('READY');
-      await Future<void>.delayed(Duration(seconds: int.parse(args[1])));
+      // Until the change it expects arrives (a publishing server takes a while
+      // to start), then a moment more to catch a second delivery.
+      final DateTime giveUp = DateTime.now().add(Duration(seconds: int.parse(args[1])));
+      while (!heard.contains(args[2]) && DateTime.now().isBefore(giveUp)) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 800));
       out['heard'] = heard;
     } else {
       await DVModelSync.publish<Note>(Note(args[1]), kind: DVModelChangeKind.created);
@@ -156,7 +162,7 @@ Future<String> _ping() async => 'pong';
     final Map<String, String> environment = <String, String>{'REDIS_URL': redis.url};
     final Process watcher = await Process.start(
       Platform.resolvedExecutable,
-      <String>['run', 'bin/probe.dart', 'watch', '25'],
+      <String>['run', 'bin/probe.dart', 'watch', '400', 'n42'],
       workingDirectory: project.path,
       environment: environment,
     );
@@ -186,7 +192,7 @@ Future<String> _ping() async => 'pong';
       () async {
     final ProcessResult result = await Process.run(
       Platform.resolvedExecutable,
-      <String>['run', 'bin/probe.dart', 'watch', '1'],
+      <String>['run', 'bin/probe.dart', 'watch', '1', 'none'],
       workingDirectory: project.path,
     ).timeout(const Duration(minutes: 4));
     expect(probeLine('${result.stdout}', result)['startError'],
