@@ -1021,6 +1021,11 @@ final class DVDiagnostics {
       level: 'error',
     ),
     DVDiagnostic(
+      code: 'DV-SEARCH-001',
+      reason: 'a tenant-scoped model on a search engine with no tenant field',
+      level: 'error',
+    ),
+    DVDiagnostic(
       code: 'DV-SEMANTIC-001',
       reason: 'a `semantic: true` field with no declared embedder',
       level: 'error',

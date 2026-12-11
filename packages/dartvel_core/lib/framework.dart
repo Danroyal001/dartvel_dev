@@ -32,6 +32,7 @@ export 'src/data/record_history.dart'
 export 'src/data/offline_store.dart';
 export 'src/privacy/privacy.dart' show DVOfflineStorePrivacyAdapter;
 export 'src/search/semantic_search.dart' show DVSemanticIndex, DVDeferredSearchProvider;
+export 'src/search/search_index.dart';
 export 'src/sync/model_sync.dart' show DVModelSync, DVModelSyncTransport;
 export 'src/sync/presence.dart' show DVPresenceTransport;
 // Change capture: the log, its consumers, the store destination, the jobs,

@@ -34,6 +34,7 @@ import 'src/preview/process_environment.dart' show dvProcessEnvironment;
 import 'src/scene3d/scene3d.dart' show DV3DDegradation, DVSceneFake;
 import 'src/scheduling/cron.dart';
 import 'src/schema/schema_change.dart' show DVAddColumn;
+import 'src/search/search_index.dart' show DVSearchIndexWriter;
 import 'src/search/search_tuning.dart';
 import 'src/tenancy/tenants.dart';
 
@@ -1066,7 +1067,7 @@ class DVSearchProviderException implements Exception {
 /// The service owns the index, so results arrive as JSON documents; [fromJson]
 /// turns each hit back into the application's model.
 abstract class DVHttpSearchProvider<TModel, TFacets>
-    implements DVSearchProvider<TModel, TFacets> {
+    implements DVSearchProvider<TModel, TFacets>, DVSearchIndexWriter {
   /// Reads facet counts out of an engine-shaped `{facet: {value: count}}`.
   ///
   /// The result page declares these, and until now no hosted provider filled
@@ -1093,12 +1094,20 @@ abstract class DVHttpSearchProvider<TModel, TFacets>
   final DVSearchFacetFilter<TFacets>? facetFilter;
   final DVHttpSend transport;
 
+  /// The document field a tenant-scoped model's documents carry their tenant
+  /// in. When set, every query is filtered to the current tenant in the
+  /// engine itself, so a search never has to be trusted to be post-filtered.
+  /// Leave it null for a model with no tenant.
+  @override
+  final String? tenantField;
+
   const DVHttpSearchProvider({
     required this.baseUrl,
     required this.apiKey,
     required this.indexName,
     required this.fromJson,
     this.facetFilter,
+    this.tenantField,
     this.transport = dvSendHttpRequest,
   });
 
@@ -1130,8 +1139,18 @@ abstract class DVHttpSearchProvider<TModel, TFacets>
     }
 
     final filters = facetFilter?.call(facets) ?? const <String>[];
+    final String? scopedField = tenantField;
     final response = await transport(
-      buildRequest(query, filters, page, perPage),
+      scopedField == null
+          ? buildRequest(query, filters, page, perPage)
+          : buildTenantRequest(
+              query,
+              filters,
+              page,
+              perPage,
+              scopedField,
+              const DVTenants().currentTenant,
+            ),
     );
     if (!response.isSuccess) {
       throw DVSearchProviderException(
@@ -1162,6 +1181,91 @@ abstract class DVHttpSearchProvider<TModel, TFacets>
     return readResponse(decoded, page, perPage);
   }
 
+  /// The request for a query that is limited to [tenant]'s documents on
+  /// [field]. The engine applies the limit, in its own filter syntax.
+  DVHttpRequest buildTenantRequest(
+    String query,
+    List<String> filters,
+    int page,
+    int perPage,
+    String field,
+    String tenant,
+  ) =>
+      buildRequest(
+        query,
+        <String>[...filters, tenantFilter(field, tenant)],
+        page,
+        perPage,
+      );
+
+  /// One filter expression: [field] is exactly [tenant].
+  String tenantFilter(String field, String tenant) =>
+      throw DVSearchProviderException(
+        providerName,
+        'This provider cannot filter on a tenant field.',
+      );
+
+  /// The request that puts [document] in the index under [id].
+  DVHttpRequest buildWriteRequest(
+    String id,
+    Map<String, Object?> document, {
+    required String idField,
+  }) =>
+      throw DVSearchProviderException(
+        providerName,
+        'This provider cannot write documents.',
+      );
+
+  /// The request that removes the document [id].
+  DVHttpRequest buildDeleteRequest(String id) =>
+      throw DVSearchProviderException(
+        providerName,
+        'This provider cannot remove documents.',
+      );
+
+  @override
+  Future<void> prepare() async {}
+
+  @override
+  Future<void> write(
+    String id,
+    Map<String, Object?> document, {
+    required String idField,
+  }) =>
+      _sendChecked(buildWriteRequest(id, document, idField: idField));
+
+  @override
+  Future<void> delete(String id) =>
+      _sendChecked(buildDeleteRequest(id), missingIsFine: true);
+
+  /// Sends a write, and fails loudly on any answer that is not a success: an
+  /// index that quietly stopped accepting documents is a search box that
+  /// slowly stops finding things.
+  Future<DVHttpResponse> _sendChecked(
+    DVHttpRequest request, {
+    bool missingIsFine = false,
+  }) async {
+    final DVHttpResponse response = await transport(request);
+    if (response.isSuccess || (missingIsFine && response.statusCode == 404)) {
+      return response;
+    }
+    throw DVSearchProviderException(
+      providerName,
+      'The search service rejected a ${request.method} to '
+      '${request.url.path}.',
+      statusCode: response.statusCode,
+      responseBody: response.body,
+    );
+  }
+
+  /// [value] as a double-quoted filter string: a backslash or a quote in a
+  /// tenant name must not end the string and add a clause of its own.
+  static String quote(String value) =>
+      value.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
+
+  /// A path segment for a document id.
+  static String segment(String id) => Uri.encodeComponent(id);
+
   List<TModel> readHits(Map<String, Object?> payload, String key) {
     final hits = payload[key];
     if (hits is! List<Object?>) {
@@ -1187,6 +1291,7 @@ class MeilisearchProvider<TModel, TFacets>
     required super.indexName,
     required super.fromJson,
     super.facetFilter,
+    super.tenantField,
     super.transport,
     this.facetFields = const <String>[],
     this.tuning = const DVSearchTuning(),
@@ -1201,6 +1306,76 @@ class MeilisearchProvider<TModel, TFacets>
 
   @override
   String get providerName => 'meilisearch';
+
+  Map<String, String> get _headers => <String, String>{
+        'content-type': 'application/json',
+        if (apiKey.isNotEmpty) 'authorization': 'Bearer $apiKey',
+      };
+
+  Uri get _settingsUrl =>
+      baseUrl.replace(path: '/indexes/$indexName/settings/filterable-attributes');
+
+  @override
+  String tenantFilter(String field, String tenant) =>
+      '$field = "${DVHttpSearchProvider.quote(tenant)}"';
+
+  /// Makes the tenant field filterable, keeping every attribute the index
+  /// already lists: the setting replaces the list, so writing only ours would
+  /// switch off the filters the application's facets use.
+  @override
+  Future<void> prepare() async {
+    final String? field = tenantField;
+    if (field == null) return;
+    final DVHttpResponse current = await transport(
+      DVHttpRequest(url: _settingsUrl, method: 'GET', headers: _headers),
+    );
+    final List<Object?> existing;
+    if (current.statusCode == 404) {
+      existing = const <Object?>[];
+    } else if (current.isSuccess) {
+      existing = (jsonDecode(current.body) as List<Object?>?) ?? const <Object?>[];
+    } else {
+      throw DVSearchProviderException(
+        providerName,
+        'Could not read the filterable attributes.',
+        statusCode: current.statusCode,
+        responseBody: current.body,
+      );
+    }
+    if (existing.contains(field)) return;
+    await _sendChecked(DVHttpRequest(
+      url: _settingsUrl,
+      method: 'PUT',
+      headers: _headers,
+      body: utf8.encode(jsonEncode(<Object?>[...existing, field])),
+    ));
+  }
+
+  @override
+  DVHttpRequest buildWriteRequest(
+    String id,
+    Map<String, Object?> document, {
+    required String idField,
+  }) =>
+      DVHttpRequest(
+        // Named, because with two fields that end in "id" (the key and a
+        // tenant's) Meilisearch refuses to infer which is the key.
+        url: baseUrl.replace(
+          path: '/indexes/$indexName/documents',
+          queryParameters: <String, String>{'primaryKey': idField},
+        ),
+        headers: _headers,
+        body: utf8.encode(jsonEncode(<Object?>[document])),
+      );
+
+  @override
+  DVHttpRequest buildDeleteRequest(String id) => DVHttpRequest(
+        url: baseUrl.replace(
+          path: '/indexes/$indexName/documents/${DVHttpSearchProvider.segment(id)}',
+        ),
+        method: 'DELETE',
+        headers: _headers,
+      );
 
   @override
   DVHttpRequest buildRequest(
@@ -1295,12 +1470,94 @@ class AlgoliaSearchProvider<TModel, TFacets>
     this.facetFields = const <String>[],
     this.tuning = const DVSearchTuning(),
     Uri? baseUrl,
+    Uri? writeBaseUrl,
     super.facetFilter,
+    super.tenantField,
     super.transport,
-  }) : super(baseUrl: baseUrl ?? Uri.https('$applicationId-dsn.algolia.net'));
+  })  : writeBaseUrl = writeBaseUrl ?? Uri.https('$applicationId.algolia.net'),
+        super(baseUrl: baseUrl ?? Uri.https('$applicationId-dsn.algolia.net'));
+
+  /// Where writes go. Algolia answers reads from the `-dsn` host and writes
+  /// from the plain one; a write key sent to the read host is refused.
+  final Uri writeBaseUrl;
 
   @override
   String get providerName => 'algolia';
+
+  Map<String, String> get _headers => <String, String>{
+        'content-type': 'application/json',
+        'x-algolia-api-key': apiKey,
+        'x-algolia-application-id': applicationId,
+      };
+
+  @override
+  String tenantFilter(String field, String tenant) =>
+      '$field:"${DVHttpSearchProvider.quote(tenant)}"';
+
+  /// Lists the tenant field for filtering, keeping the facets the index
+  /// already has: `attributesForFaceting` is replaced as a whole.
+  @override
+  Future<void> prepare() async {
+    final String? field = tenantField;
+    if (field == null) return;
+    final Uri url = writeBaseUrl.replace(path: '/1/indexes/$indexName/settings');
+    final DVHttpResponse current = await transport(
+      DVHttpRequest(url: url, method: 'GET', headers: _headers),
+    );
+    List<Object?> existing = const <Object?>[];
+    if (current.isSuccess) {
+      final Object? decoded = jsonDecode(current.body);
+      if (decoded is Map && decoded['attributesForFaceting'] is List) {
+        existing = decoded['attributesForFaceting']! as List<Object?>;
+      }
+    } else if (current.statusCode != 404) {
+      throw DVSearchProviderException(
+        providerName,
+        'Could not read the index settings.',
+        statusCode: current.statusCode,
+        responseBody: current.body,
+      );
+    }
+    final bool listed = existing.any(
+      (Object? entry) =>
+          entry == field ||
+          entry == 'filterOnly($field)' ||
+          entry == 'searchable($field)',
+    );
+    if (listed) return;
+    await _sendChecked(DVHttpRequest(
+      url: url,
+      method: 'PUT',
+      headers: _headers,
+      body: utf8.encode(jsonEncode(<String, Object?>{
+        'attributesForFaceting': <Object?>[...existing, 'filterOnly($field)'],
+      })),
+    ));
+  }
+
+  @override
+  DVHttpRequest buildWriteRequest(
+    String id,
+    Map<String, Object?> document, {
+    required String idField,
+  }) =>
+      DVHttpRequest(
+        url: writeBaseUrl.replace(
+          path: '/1/indexes/$indexName/${DVHttpSearchProvider.segment(id)}',
+        ),
+        method: 'PUT',
+        headers: _headers,
+        body: utf8.encode(jsonEncode(document)),
+      );
+
+  @override
+  DVHttpRequest buildDeleteRequest(String id) => DVHttpRequest(
+        url: writeBaseUrl.replace(
+          path: '/1/indexes/$indexName/${DVHttpSearchProvider.segment(id)}',
+        ),
+        method: 'DELETE',
+        headers: _headers,
+      );
 
   @override
   DVHttpRequest buildRequest(
@@ -1393,11 +1650,94 @@ class OpenSearchProvider<TModel, TFacets>
     this.username,
     this.password,
     super.facetFilter,
+    super.tenantField,
     super.transport,
   });
 
   @override
   String get providerName => 'opensearch';
+
+  /// An exact `term` on the tenant field, never a `query_string`: a phrase
+  /// over analysed text finds `acme` inside `acme-2`, which is another
+  /// tenant's document.
+  @override
+  DVHttpRequest buildTenantRequest(
+    String query,
+    List<String> filters,
+    int page,
+    int perPage,
+    String field,
+    String tenant,
+  ) =>
+      _request(query, filters, page, perPage, tenantField: field, tenant: tenant);
+
+  @override
+  String tenantFilter(String field, String tenant) =>
+      throw StateError('OpenSearch filters a tenant with a term, not a string.');
+
+  Map<String, String> get _writeHeaders => <String, String>{
+        'content-type': 'application/json',
+        ..._authHeaders,
+      };
+
+  /// Maps the tenant field as a keyword, so a term on it is an exact match.
+  /// An index whose field was already mapped as analysed text refuses, and
+  /// that refusal is the answer: Dartvel does not guess a second mapping.
+  @override
+  Future<void> prepare() async {
+    final String? field = tenantField;
+    if (field == null) return;
+    final String mapping = jsonEncode(<String, Object?>{
+      'properties': <String, Object?>{
+        field: <String, Object?>{'type': 'keyword'},
+      },
+    });
+    final DVHttpResponse updated = await transport(DVHttpRequest(
+      url: baseUrl.replace(path: '/$indexName/_mapping'),
+      method: 'PUT',
+      headers: _writeHeaders,
+      body: utf8.encode(mapping),
+    ));
+    if (updated.isSuccess) return;
+    if (updated.statusCode != 404) {
+      throw DVSearchProviderException(
+        providerName,
+        'Could not map the tenant field "$field" as a keyword.',
+        statusCode: updated.statusCode,
+        responseBody: updated.body,
+      );
+    }
+    await _sendChecked(DVHttpRequest(
+      url: baseUrl.replace(path: '/$indexName'),
+      method: 'PUT',
+      headers: _writeHeaders,
+      body: utf8.encode('{"mappings":$mapping}'),
+    ));
+  }
+
+  @override
+  DVHttpRequest buildWriteRequest(
+    String id,
+    Map<String, Object?> document, {
+    required String idField,
+  }) =>
+      DVHttpRequest(
+        url: baseUrl.replace(
+          path: '/$indexName/_doc/${DVHttpSearchProvider.segment(id)}',
+        ),
+        method: 'PUT',
+        headers: _writeHeaders,
+        body: utf8.encode(jsonEncode(document)),
+      );
+
+  @override
+  DVHttpRequest buildDeleteRequest(String id) => DVHttpRequest(
+        url: baseUrl.replace(
+          path: '/$indexName/_doc/${DVHttpSearchProvider.segment(id)}',
+        ),
+        method: 'DELETE',
+        headers: _writeHeaders,
+      );
 
   Map<String, String> get _authHeaders {
     if (username != null && password != null) {
@@ -1417,6 +1757,16 @@ class OpenSearchProvider<TModel, TFacets>
     int page,
     int perPage,
   ) =>
+      _request(query, filters, page, perPage);
+
+  DVHttpRequest _request(
+    String query,
+    List<String> filters,
+    int page,
+    int perPage, {
+    String? tenantField,
+    String? tenant,
+  }) =>
       DVHttpRequest(
         url: baseUrl.replace(path: '/$indexName/_search'),
         headers: <String, String>{
@@ -1440,12 +1790,16 @@ class OpenSearchProvider<TModel, TFacets>
                     },
                   },
               ],
-              if (filters.isNotEmpty)
+              if (filters.isNotEmpty || tenantField != null)
                 'filter': <Object?>[
                   for (final filter in filters)
                     <String, Object?>{'query_string': <String, Object?>{
                       'query': filter,
                     }},
+                  if (tenantField != null)
+                    <String, Object?>{
+                      'term': <String, Object?>{tenantField: tenant},
+                    },
                 ],
             },
           },
