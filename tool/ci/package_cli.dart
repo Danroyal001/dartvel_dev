@@ -21,7 +21,9 @@ import 'dart:io';
 
 import '../../packages/dartvel_cli/lib/src/packaging/elf_needs.dart';
 import '../../packages/dartvel_cli/lib/src/packaging/formats.dart';
+import '../../packages/dartvel_cli/lib/src/packaging/flatpak_package.dart' show dvWriteFlatpak;
 import '../../packages/dartvel_cli/lib/src/packaging/linux_package.dart';
+import '../../packages/dartvel_cli/lib/src/packaging/nix_package.dart' show dvWriteNix;
 import '../../packages/dartvel_cli/lib/src/packaging/package_model.dart';
 
 const String _description =
@@ -103,7 +105,7 @@ int main(List<String> arguments) {
   };
   final List<String> formats = only ?? <String>[
     for (final String name in dvPackageFormatNames())
-      if (name != 'flatpak') name,
+      name,
   ];
   final DVPackageConfig config = DVPackageConfig(
     name: 'dartvel',
@@ -184,7 +186,15 @@ int main(List<String> arguments) {
           continue;
         }
         try {
-          final String path = format.write(spec, '$out/$name');
+          // The Nix flake downloads its payload from the download site, so its sources.json
+          // carries the address the payload is published at (tool/ci/dl_repository.dart).
+          final String path = name == 'nix'
+              ? dvWriteNix(spec, '$out/$name', urlBase: 'https://dl.dartvel.dev/releases/v$version')
+              // The CLI is a command line tool, which Flatpak refuses unless asked (docs/packaging/flatpak.md):
+              // ours gets the home folder and the network, on the freedesktop runtime.
+              : name == 'flatpak'
+                  ? dvWriteFlatpak(_withAppId(spec, 'dev.dartvel.Dartvel'), '$out/$name', allowCommandLine: true)
+                  : format.write(spec, '$out/$name');
           built.add(path);
           stdout.writeln('built $path');
         } on Object catch (error) {
@@ -201,3 +211,29 @@ int main(List<String> arguments) {
   }
   return failures.isEmpty ? 0 : 1;
 }
+
+/// [spec] with an application id, which only the Flatpak needs: the other
+/// formats are written from the spec as it was, so an id here would change them
+/// (an AppImage grows an AppStream file when it has one).
+DVPackageSpec _withAppId(DVPackageSpec spec, String appId) => DVPackageSpec(
+      name: spec.name,
+      version: spec.version,
+      release: spec.release,
+      arch: spec.arch,
+      maintainer: spec.maintainer,
+      summary: spec.summary,
+      description: spec.description,
+      homepage: spec.homepage,
+      license: spec.license,
+      needs: spec.needs,
+      extraDepends: spec.extraDepends,
+      suggests: spec.suggests,
+      section: spec.section,
+      sourceDateEpoch: spec.sourceDateEpoch,
+      kind: spec.kind,
+      mainExecutable: spec.mainExecutable,
+      desktopFile: spec.desktopFile,
+      iconFile: spec.iconFile,
+      entries: spec.entries,
+      appId: appId,
+    );

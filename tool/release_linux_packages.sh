@@ -16,6 +16,8 @@
 #      tarball, AppImage, installer) with tool/publish_linux_packages.sh,
 #   4. uploads the snap (snapcraft; needs the owner's Snap Store login),
 #   5. updates the AUR recipe (tool/ci/aur_publish.sh; needs the owner's AUR account),
+#   3b. builds the Flatpak repository in a container (tool/linux-packages/build_flatpak.sh) and publishes
+#       the Nix flake to github.com/Danroyal001/dartvel-nix (tool/ci/nix_publish.sh),
 #   6. pushes the container image (tool/linux-packages/publish_image.sh; needs a token
 #      with write:packages).
 #
@@ -93,11 +95,28 @@ else
   FAILED=1
 fi
 
+# The Flatpak repository is built in a container (build_flatpak.sh) before the repositories are published.
+if ! skipped flatpak; then
+  if tool/linux-packages/build_flatpak.sh dist/packages/flatpak; then record flatpak-build DONE "signed ostree repository"
+  else record flatpak-build FAILED "tool/linux-packages/build_flatpak.sh failed"; FAILED=1; rm -rf dist/packages/flatpak; fi
+fi
+
+# The download site takes the tarball, the AppImage and the Nix payload together.
+rm -rf dist/packages/dl; mkdir -p dist/packages/dl
+cp dist/packages/tarball/*.tar.gz dist/packages/appimage/*.AppImage dist/packages/nix/*/*.tar.gz dist/packages/dl/ 2>/dev/null
+
 # --- 3. signed repositories -----------------------------------------------------
 if skipped repos; then record repositories SKIPPED "--skip"; else
   if tool/publish_linux_packages.sh "$TAG" dist/packages; then record repositories DONE "apt rpm pacman apk dl"
   else record repositories FAILED "see tool/publish_linux_packages.sh output"; FAILED=1; fi
 fi
+
+# --- 3b. Nix flake (its payload is on the download site by now) ---------------------
+NIXDIR="$(ls -d dist/packages/nix/*-nix 2>/dev/null | head -1)"
+if skipped nix; then record nix SKIPPED "--skip"
+elif [[ -z "$NIXDIR" ]]; then record nix FAILED "no flake was built"; FAILED=1
+elif tool/ci/nix_publish.sh "$VERSION" "$NIXDIR"; then record nix DONE "github:Danroyal001/dartvel-nix"
+else record nix FAILED "tool/ci/nix_publish.sh failed"; FAILED=1; fi
 
 # --- 4. Snap Store --------------------------------------------------------------
 SNAP="$(ls dist/packages/snap/*_amd64.snap 2>/dev/null | head -1)"
