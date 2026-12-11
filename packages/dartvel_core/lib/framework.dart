@@ -58,3 +58,5 @@ export 'src/web/page_data.dart' show dvPageResolverIsStatic;
 // A form field in a server-rendered document, with the password eye: written
 // by the build's capture and by Studio's own sign-in document.
 export 'src/web/document_fields.dart';
+export 'src/sync/redis_fanout.dart';
+export 'src/sync/sync_config.dart';
