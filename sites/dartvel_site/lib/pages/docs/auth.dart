@@ -408,7 +408,7 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
           children: <Widget>[
             DocsStatus('Authentication'),
             DocsStatus('Sessions and Account Management', missing: <String>[
-              'No avatar, and passkeys are not a second factor yet.',
+              'No avatar, no way to change the name on the profile page, and passkeys are not a second factor yet.',
               'No per-tenant MFA policy or Redis session store.',
               'session.location is never filled in.',
             ]),
