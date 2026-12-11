@@ -113,6 +113,29 @@ dartvel:
       signIn: /sign-in
     deletionGraceDays: 14
   # docs:end
+    # docs:start yaml-email-verification
+    emailVerification: required   # off | optional (the default) | required
+    # docs:end
+
+  # docs:start yaml-theme
+  theme:
+    light:
+      background: "#F6F8FE"   # the page
+      surface: "#FFFFFF"      # cards, menus, link preview cards, dialogs
+      sunken: "#EAF0FC"       # a band set into a surface
+      text: "#13235B"
+      muted: "#4A5680"
+      outline: "#D5DEF5"
+      primary: "#2B4FBF"
+      onPrimary: "#FFFFFF"
+    dark:
+      background: "#0D173D"
+      surface: "#14214F"
+      sunken: "#1B2A60"
+      text: "#F2F5FF"
+      primary: "#9DB4F2"
+      onPrimary: "#0D173D"
+  # docs:end
 
   # docs:start yaml-tenancy
   tenancy:

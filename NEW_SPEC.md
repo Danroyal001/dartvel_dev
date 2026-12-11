@@ -3867,7 +3867,8 @@ DV.Auth.signUp()
 Every sign-in method except biometrics has a prebuilt page named after it,
 with the first letter uppercase and `Page` added, such as `DV.Auth.SignInWithEmailAndPasswordPage()`
 and `DV.Auth.SignInWithPasskeyPage()`. The account pages are generated as
-routes: `/login`, `/sign-up`, and `/account/profile`, `/account/security`,
+routes: `/login`, `/sign-up`, `/verify-email` (where the link in a confirmation mail
+lands, `DV.Auth.VerifyEmailPage()`), and `/account/profile`, `/account/security`,
 `/account/sessions` and `/account/delete`. `signInWithFingerprint()` and
 `signInWithFaceRecognition()` call the same biometric flow as
 `signInWithBiometrics()`, which the local provider answers through
@@ -3928,6 +3929,47 @@ Providers
 * OTP (`DVAuthTokens.issueOtp` / `redeemOtp`)
 * LDAP
 * SAML
+
+**E-mail verification at sign-up.** `dartvel.auth.emailVerification` says what
+is asked of an address, and the answer is `optional` unless the project says
+otherwise:
+
+```yaml
+dartvel:
+  auth:
+    emailVerification: optional   # off | optional | required
+```
+
+- `optional` mails the new address a signed, single-use link
+  (`DV.FileStorage.signedRoute`, 24 hours) when mail and signing keys are
+  configured, and tracks the account as unverified until it is followed.
+  Nothing is blocked. `DVAuthUser.emailVerified` and the account answer carry
+  the state, null where a provider cannot say (which is not false), and a
+  backend function that wants a verified account says
+  `await DV.Auth.requireVerifiedEmail();` (401 for nobody signed in, 403 for
+  an unconfirmed account).
+- `required` is that, and an unconfirmed account cannot sign in: sign-up
+  answers 202 and issues no session, sign-in answers 403 `email_not_verified`
+  after the password was right, and sign-up refuses before it creates anything
+  where the mail cannot be sent, because an account nobody can confirm is a
+  lock-out.
+- `off` sends nothing, tracks nothing and serves no verification endpoint.
+- The link opens `/verify-email`, which spends nothing: a mail scanner fetches
+  every URL in a message, and a link it used up would be dead for the person.
+  Only the page's button posts (`POST <api>/auth/verify-email`), and the post
+  rotates the session when it carries that person's. A forged, edited,
+  expired, spent, other-route's, deleted-account's or changed-address link is
+  one answer. `POST <api>/auth/verify-email/resend` takes an address and
+  answers 202 whether or not it has an account or is already verified, sends
+  after answering so timing says nothing, and counts per address and per
+  source.
+- The link carries an opaque account id and a short fingerprint of the
+  address, never the address. A changed address makes older links worthless,
+  and the code that proves a changed address verifies it.
+- Accounts that existed before verification was tracked read as unverified.
+  Switching an existing application to `required` therefore asks every
+  existing account to confirm once; the 403 on sign-in and the resend form on
+  `/verify-email` are how.
 
 Asking for a code that was sent: `DV.Auth.askForCode(context, ...)` (a modal)
 and `DV.Auth.AskForCodePage(...)` take `sentBy`, a `DVNotificationChannel`
