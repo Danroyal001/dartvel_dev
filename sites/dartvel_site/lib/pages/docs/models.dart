@@ -196,7 +196,7 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
                   'combines with the order\'s own fields: (o.total > 100) & '
                   'o.customer.name.startsWith(\'A\').',
               'An order with no customer is never picked by a condition on '
-                  'the customer, not even by "name is not Ada".',
+                  'the customer, including "name is not Ada".',
               'A customer that was soft-deleted is not found through the '
                   'order.',
               'You cannot order by a field across a relation, or compare it '
