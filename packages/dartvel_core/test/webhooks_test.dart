@@ -414,6 +414,7 @@ void main() {
 
     test('rotation sends both signatures through the overlap, and a retry '
         'after it is not signed with the rotated-out key', () async {
+      DVWebhooks.config = const DVWebhooksConfig(backoff: Duration.zero);
       final _Wire wire = _Wire((_, int n) => _reply(n == 1 ? 500 : 200));
       DVHttp.transport = wire.send;
       final DVWebhookSubscription s = await subscribe('https://hooks.acme.test/in');
@@ -444,6 +445,7 @@ void main() {
 
   group('delivery is partitioned per endpoint', () {
     test('a retry does not let the next event overtake it', () async {
+      DVWebhooks.config = const DVWebhooksConfig(backoff: Duration.zero);
       final List<Object?> delivered = <Object?>[];
       final _Wire wire = _Wire((DVHttpRequest request, int n) {
         if (n == 1) return _reply(500);
@@ -492,7 +494,7 @@ void main() {
 
     test('a delivery that exhausts its attempts is dead-lettered, and the '
         'next one proceeds', () async {
-      DVWebhooks.config = const DVWebhooksConfig(maxAttempts: 3, disableAfter: 50);
+      DVWebhooks.config = const DVWebhooksConfig(maxAttempts: 3, disableAfter: 50, backoff: Duration.zero);
       final _Wire wire = _Wire((DVHttpRequest request, int n) =>
           (_body(request)['data'] as Map<String, Object?>)['id'] == 1
               ? _reply(503)
@@ -513,7 +515,7 @@ void main() {
 
     test('an endpoint that keeps failing is disabled, its owner told, and its '
         'queue stops', () async {
-      DVWebhooks.config = const DVWebhooksConfig(maxAttempts: 10, disableAfter: 3);
+      DVWebhooks.config = const DVWebhooksConfig(maxAttempts: 10, disableAfter: 3, backoff: Duration.zero);
       final _Wire wire = _Wire((_, __) => _reply(500));
       DVHttp.transport = wire.send;
       final DVWebhookSubscription s = await subscribe('https://hooks.acme.test/in');
@@ -617,6 +619,7 @@ void main() {
       final SqliteDVDatabaseAdapter database = SqliteDVDatabaseAdapter.file(path);
       open = database;
       DVWebhooks.reset();
+      DVWebhooks.config = const DVWebhooksConfig(backoff: Duration.zero);
       const DVDatabase().configure(database);
       const DVQueues().useAdapter(durableQueue
           ? DVDatabaseQueueAdapter(database)

@@ -79,7 +79,7 @@ void main() {
     const DVDatabase().configure(app);
     warehouse = _Flaky();
     now = DateTime.now().toUtc();
-    queues.useAdapter(DVInMemoryQueueAdapter());
+    queues.useAdapter(DVInMemoryQueueAdapter(clock: () => now));
     for (final DVStudioModelSpec spec in <DVStudioModelSpec>[
       _orderSpec,
       _refundSpec,
@@ -229,6 +229,8 @@ void main() {
     expect(await copies('refunds'), isEmpty);
 
     warehouse.down = false;
+    // A refused delivery waits its backoff before the queue tries it again.
+    now = now.add(const Duration(minutes: 1));
     await tick();
     expect(await copies('refunds'), hasLength(1),
         reason: 'the refused batch is delivered once the destination is back');

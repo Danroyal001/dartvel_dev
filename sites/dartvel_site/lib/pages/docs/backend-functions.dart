@@ -269,7 +269,6 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
             DocsStatus('Background and Durable Work', missing: <String>[
               '`durable: true` on its own, for a function that hands its result '
                   'back and resumes across restarts, is refused at build time.',
-              'The backoff between attempts is recorded and not applied yet.',
             ]),
           ],
         ),

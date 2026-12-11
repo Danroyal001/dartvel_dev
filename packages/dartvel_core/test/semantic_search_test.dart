@@ -135,15 +135,24 @@ void main() {
     await idx.indexed(t);
   }
 
+  // Time the queue is told it is, so a job that failed is due again when the
+  // next pass starts: a failed attempt now waits its backoff.
+  DateTime now = DateTime.utc(2026, 12, 11, 12);
+
   Future<void> drain() async {
-    while (await queues.work(queue: 'semantic', maxJobs: 50) > 0) {}
+    for (int pass = 0; pass < 10; pass++) {
+      await queues.work(queue: 'semantic', maxJobs: 50);
+      now = now.add(const Duration(hours: 1));
+      if ((await queues.pending('semantic')).isEmpty) return;
+    }
   }
 
   setUp(() {
     store = <String, Ticket>{};
     vectors = DVInMemoryVectorAdapter();
     embedder = WordEmbedder('test/words-v1');
-    queues.useAdapter(DVInMemoryQueueAdapter());
+    now = DateTime.utc(2026, 12, 11, 12);
+    queues.useAdapter(DVInMemoryQueueAdapter(clock: () => now));
     DVSemanticIndex.resetRegistry();
     // The helper's index is tenant-scoped and every ticket defaults to acme.
     const DVTenants().currentTenant = 'acme';

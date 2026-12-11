@@ -79,6 +79,7 @@ void main() {
           'mail',
           const SendWelcomeEmail('a'),
           maxAttempts: 2,
+          backoff: Duration.zero,
         );
 
         await queue.reserve('mail');
@@ -170,6 +171,7 @@ void main() {
           'mail',
           const SendWelcomeEmail('a'),
           maxAttempts: 2,
+          backoff: Duration.zero,
           tenant: 'acme',
         );
         expect(job.tenant, 'acme');

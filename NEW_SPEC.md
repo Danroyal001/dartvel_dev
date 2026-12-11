@@ -3362,13 +3362,36 @@ Queues support:
   RabbitMQ, Kafka, and platform-native task schedulers where available
 
 Built today: named queues with generated `DVJobQueues` constants, priorities,
-max attempts with a backoff value stored on the job, dead letters that the CLI
-lists, retries and flushes (and the adapter can discard), a worker loop that
-stops cleanly, and the seven adapters above other than platform-native
-schedulers. Designed and not built: delayed execution, retry-until
-timestamps, an exponential backoff schedule, replay, concurrency limits and
-pause/resume, uniqueness and idempotency keys, typed progress events and
-cancellation tokens, and the platform-native schedulers. Cron schedules are
+max attempts, dead letters that the CLI lists, retries and flushes (and the
+adapter can discard), a worker loop that stops cleanly, and the seven adapters
+above other than platform-native schedulers. On the in-memory and the database
+queues, which implement `DVScheduledQueueAdapter`:
+
+- **delayed execution**: `dispatch(job, delay: Duration(minutes: 5))` or
+  `runAt: DateTime(...)`, also on a generated `SendWelcomeEmail(...).dispatch(delay: ...)`;
+- **an exponential backoff schedule**: the wait after the first failed attempt
+  is the job's `backoff`, each further failure doubles it, up to an hour, and a
+  zero backoff retries at once (the SQS and Pub/Sub adapters keep waiting out
+  the backoff in the broker, as before);
+- **retry-until timestamps**: `retryUntil:` dead-letters a failure past it, or
+  one whose next attempt would start past it, whatever attempts are left;
+- **uniqueness and idempotency keys**: `uniqueKey:` returns the job already
+  waiting, running or waiting for a retry on that queue instead of queueing a
+  second, and is released when the job completes or is dead-lettered. The
+  database queue looks and then inserts, so two processes dispatching one key in
+  the same instant can both get through: it is idempotent for a caller that
+  retries, not a lock;
+- **pause and resume**: `DVQueues().pause('mail')` holds a queue back in every
+  process that shares its storage (the database queue keeps it in a table), and
+  jobs can still be dispatched to it.
+
+A dispatch that asks for any of the first four on another adapter throws
+`UnsupportedError` and queues nothing, rather than run the job at once and
+ignore it. Designed and not built: replay, concurrency limits, typed progress
+events and cancellation tokens, checkpoints, debounced jobs, the same options on
+the Redis, SQS, RabbitMQ, Pub/Sub and Kafka adapters, `pause` and `resume` as
+CLI commands (the CLI's `failed`, `retry` and `flush` read only its own
+process's queue), and the platform-native schedulers. Cron schedules are
 Scheduling's `@DVBackendCron` and `@DVClientCron`, which call functions
 rather than dispatch jobs.
 
@@ -16953,9 +16976,8 @@ declared, a `DARTVEL_ROLE=worker` process (`dartvel queue work`) does.
 **Not built:** `durable: true` without `background:` (the second example
 below, a durable function that hands its result back to the caller and resumes
 across restarts, is a workflow engine and is refused at build time rather than
-run as a plain call), the backoff between attempts (the queue records it and
-retries at once; see Queues), and a way for the caller to ask how the job went
-beyond the job id.
+run as a plain call), and a way for the caller to ask how the job went beyond
+the job id. A failed attempt waits for the queue's backoff (see Queues).
 
 Workflows are ordinary backend functions composed from other typed backend
 functions inside a transaction; durable state is stored in generated models and
