@@ -245,14 +245,31 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
           id: 'background',
           title: 'Move slow work to a job',
           children: <Widget>[
-            DocsText('Dispatch a job and return straight away. A worker runs it '
-                'with retries.'),
+            DocsText('Mark the function `background: true` and the route answers 202 '
+                'with the job id once the call is on the queue. A worker runs '
+                'the function, retried `retries:` times and dead-lettered after '
+                'that.'),
+            DocsCode('backend-background-function'),
+            Bullets(<String>[
+              'The call is validated, authorised and CSRF-checked in the '
+                  'request, before it is queued.',
+              '`timeout:` ends a longer run as a failed attempt; `queue:` and '
+                  '`backoff:` go on the job.',
+              '`durable: true` answers 503 and queues nothing while the queue '
+                  'lives only in the process. Set `DATABASE_URL` and it is '
+                  'taken.',
+              'The function returns `Future<void>`, and its arguments have to be '
+                  'JSON: pass a file\'s key, not the file.',
+              'A server with no `DARTVEL_ROLE` runs the calls itself; with a '
+                  'role declared, a worker process does.',
+            ]),
+            DocsText('To dispatch a typed job of your own instead, see Queues '
+                'and jobs.'),
             DocsCode('backend-background'),
-            DocsText('See Queues and jobs for declaring the job and running '
-                'workers.'),
             DocsStatus('Background and Durable Work', missing: <String>[
-              'background: and durable: are not parameters of '
-                  '@DVBackendFunction yet. Dispatch a job as shown here.',
+              '`durable: true` on its own, for a function that hands its result '
+                  'back and resumes across restarts, is refused at build time.',
+              'The backoff between attempts is recorded and not applied yet.',
             ]),
           ],
         ),

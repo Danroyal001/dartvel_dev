@@ -16921,6 +16921,30 @@ Future<void> _generateReport(String reportId) async =>
     Reports.generate(reportId);
 ```
 
+**Built:** `background: true` with `retries:`, `queue:`, `backoff:` and
+`timeout:`, and `durable: true` on it. The route validates the call exactly as
+it would in the request (rules, parameter types, policy, CSRF), puts one
+`DVBackgroundCall` on the queue and answers **202** with
+`{"jobId": ..., "queue": ...}`; a worker runs the function from the stored
+arguments, with a `DVContext` of its own where the function takes one, and the
+queue's own retries (`retries: 5` is five attempts after the first), dead
+letters and CLI apply. `timeout:` ends a longer run as a failed attempt.
+`durable: true` refuses the call with a **503** while the queue lives only in
+the process (no `DATABASE_URL`, no persisting adapter), because accepting it
+would promise a run that survives a restart. The function returns
+`Future<void>` and its arguments have to be JSON, so a file or a stream
+parameter fails `dartvel build`, as do `durable:`, `retries:`, `queue:`,
+`backoff:` and `timeout:` without `background: true`. A server given no
+`DARTVEL_ROLE` runs the calls it takes itself, each second; with a role
+declared, a `DARTVEL_ROLE=worker` process (`dartvel queue work`) does.
+
+**Not built:** `durable: true` without `background:` (the second example
+below, a durable function that hands its result back to the caller and resumes
+across restarts, is a workflow engine and is refused at build time rather than
+run as a plain call), the backoff between attempts (the queue records it and
+retries at once; see Queues), and a way for the caller to ask how the job went
+beyond the job id.
+
 Workflows are ordinary backend functions composed from other typed backend
 functions inside a transaction; durable state is stored in generated models and
 resumed by backend cron or durable function execution:

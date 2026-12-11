@@ -2265,9 +2265,11 @@
       "status": "Partial",
       "evidence": [
         "packages/dartvel_core/test/queue_adapters_test.dart",
+        "packages/dartvel_core/test/background_function_test.dart",
+        "packages/dartvel_cli/test/backend_background_function_test.dart",
         "packages/dartvel_cli/test/job_generation_test.dart"
       ],
-      "absent": "Missing, found by the spec coverage audit (docs/spec-coverage-audit.md, 10 Dec 2026): @DVBackendFunction(background:, durable:, retries:) does not exist: the annotation has no such arguments, and the evidence cited is the queue adapters, which belong to Queues."
+      "absent": "Built (11 Dec 2026): @DVBackendFunction(background: true, durable:, retries:, queue:, backoff:, timeout:) compiles onto the queue: the route validates, queues one DVBackgroundCall and answers 202 with the job id, a worker runs the function from the stored arguments, durable is refused with a 503 on a queue that lives in the process, and a build error names an option that has no effect or an argument a queue cannot hold. Not built: durable: true without background: (a durable function that returns its result and resumes across restarts, the specification's fulfilOrder example) is refused at build time; the backoff between attempts is recorded and not applied (Queues); the caller has the job id and no way yet to ask how the job went."
     },
     {
       "section": "Sensitive Model Fields",
