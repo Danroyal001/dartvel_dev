@@ -1321,9 +1321,10 @@ final class DVGStreamerCamera implements DVCameraBackend, DVCameraSurface {
   static String? networkSourceFor(String device) {
     String quoted(String text) => '"${text.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
     if (device.startsWith('rtsp://') || device.startsWith('rtsps://')) {
-      // Video only, and a small jitter buffer: a camera on the same network
-      // should not be a second behind.
-      return 'rtspsrc location=${quoted(device)} latency=200 ! '
+      // Video only, a small jitter buffer (a camera on the same network should
+      // not be a second behind), and over TCP: interleaved on the RTSP
+      // connection, which every camera and every router lets through.
+      return 'rtspsrc location=${quoted(device)} latency=200 protocols=tcp ! '
           'application/x-rtp,media=video ! decodebin';
     }
     if (device.startsWith('srt://')) return 'srtsrc uri=${quoted(device)} ! decodebin';
