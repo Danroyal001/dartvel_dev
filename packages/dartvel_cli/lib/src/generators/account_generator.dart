@@ -23,6 +23,12 @@ class AccountGenerator {
     // mail client, and not somewhere to navigate to.
     AccountPageRoute('verifyEmail', 'VerifyEmailPage', '/verify-email',
         requiresSession: false, listed: false),
+    // Forgot a password: ask for a link, and the page the link lands on. Both
+    // are opened signed out, by somebody who cannot sign in.
+    AccountPageRoute('forgotPassword', 'ForgotPasswordPage', '/forgot-password',
+        requiresSession: false, listed: false),
+    AccountPageRoute('resetPassword', 'ResetPasswordPage', '/reset-password',
+        requiresSession: false, listed: false),
   ];
 
   /// Paths the generated router already serves something else at: the
@@ -84,6 +90,19 @@ class AccountGenerator {
         '${emailVerificationPolicies.join(", ")}, not "$value".');
   }
 
+  /// Whether `dartvel.auth.passwordReset` in [dv] lets a person reset a
+  /// forgotten password by an e-mailed link: on unless the project says
+  /// `false`, and off for an application with no accounts. Throws
+  /// [StateError] naming the key for anything but a boolean.
+  static bool readPasswordReset(Map<Object?, Object?> dv) {
+    final Object? auth = dv['auth'];
+    if (auth == false) return false;
+    if (auth is! Map || !auth.containsKey('passwordReset')) return true;
+    final Object? value = auth['passwordReset'];
+    if (value is bool) return value;
+    throw StateError('dartvel.auth.passwordReset must be true or false, not "$value".');
+  }
+
   /// What `dartvel.auth` in [dv] leaves the generated server serving.
   ///
   /// Nothing declared, `true` or a map is an application with accounts: every
@@ -127,10 +146,12 @@ class AccountGenerator {
     // With sign-up closed the sign-up page would post to a route that is not
     // there: it is left out, and one placed at a path is a contradiction.
     final bool verifies = readEmailVerification(dv) != 'off';
+    final bool resets = readPasswordReset(dv);
     final List<AccountPageRoute> offered = <AccountPageRoute>[
       for (final AccountPageRoute page in defaults)
         if ((api.signUp || page.key != 'signUp') &&
-            (verifies || page.key != 'verifyEmail'))
+            (verifies || page.key != 'verifyEmail') &&
+            (resets || (page.key != 'forgotPassword' && page.key != 'resetPassword')))
           page,
     ];
     if (declared is Map && !api.signUp && declared['signUp'] is String) {
@@ -213,6 +234,8 @@ class AccountGenerator {
     String? siteUrl,
     String emailVerification = 'optional',
     String verifyEmailPage = '/verify-email',
+    bool passwordReset = true,
+    String resetPasswordPage = '/reset-password',
   }) {
     final Directory out = Directory(p.join(root, 'lib', 'dartvel_client'))
       ..createSync(recursive: true);
@@ -223,6 +246,8 @@ class AccountGenerator {
           siteUrl: siteUrl,
           emailVerification: emailVerification,
           verifyEmailPage: verifyEmailPage,
+          passwordReset: passwordReset,
+          resetPasswordPage: resetPasswordPage,
         ));
   }
 
@@ -233,6 +258,8 @@ class AccountGenerator {
     String? siteUrl,
     String emailVerification = 'optional',
     String verifyEmailPage = '/verify-email',
+    bool passwordReset = true,
+    String resetPasswordPage = '/reset-password',
   }) {
     if (!emailVerificationPolicies.contains(emailVerification)) {
       throw ArgumentError.value(emailVerification, 'emailVerification',
@@ -242,7 +269,12 @@ class AccountGenerator {
       throw ArgumentError.value(
           verifyEmailPage, 'verifyEmailPage', 'must be a path such as /verify-email.');
     }
+    if (!RegExp(r'^/[A-Za-z0-9._~/-]*$').hasMatch(resetPasswordPage)) {
+      throw ArgumentError.value(
+          resetPasswordPage, 'resetPasswordPage', 'must be a path such as /reset-password.');
+    }
     final String page = _literal(verifyEmailPage);
+    final String resetPage = _literal(resetPasswordPage);
     final String name = _literal(appName);
     final String site = siteUrl == null || siteUrl.trim().isEmpty ? 'null' : _literal(siteUrl.trim());
     return '''
@@ -266,6 +298,13 @@ const DVEmailVerificationPolicy dartvelEmailVerification = DVEmailVerificationPo
 
 /// The page the link in the confirmation mail opens.
 const String dartvelVerifyEmailPage = $page;
+
+/// Whether a forgotten password can be reset by an e-mailed link,
+/// `dartvel.auth.passwordReset`.
+const bool dartvelPasswordReset = $passwordReset;
+
+/// The page the link in the reset mail opens.
+const String dartvelResetPasswordPage = $resetPage;
 
 /// How long a deleted account waits before it is erased --
 /// `dartvel.auth.deletionGraceDays`. Signing in within it cancels the
@@ -311,6 +350,23 @@ DVMailMessage dartvelAddressConfirmationMail(DVAddressConfirmation confirmation)
           'the link is opened.',
     );
 
+/// The mail that carries a password-reset link, as the generated server sends it
+/// through `DV.Notifications.mail`.
+///
+/// The link is in the body and nowhere else -- not the subject, which mail
+/// clients show in notifications and lists. Replace it with
+/// `DVAuthEndpoints.install(passwordResetMail: ...)`.
+DVMailMessage dartvelPasswordResetMail(DVPasswordReset reset) => DVMailMessage(
+      from: reset.from,
+      to: <DVMailAddress>[DVMailAddress(reset.to)],
+      subject: 'Reset your password for \$dartvelAccountAppName',
+      text: 'Open this link to choose a new password for your \$dartvelAccountAppName '
+          'account:\\n\\n'
+          '\${reset.link}\\n\\n'
+          'It works once, for \${reset.validFor.inMinutes} minutes. If you did not '
+          'ask for this, ignore this message: your password has not changed.',
+    );
+
 /// Installs what the generated server gives the account endpoints: the
 /// verification mail, the deletion window, and the job that erases an
 /// account once its window closes.
@@ -318,6 +374,8 @@ void configureDartvelBackendAccounts() {
   DVAuthEndpoints.useGeneratedEmailVerificationMail(dartvelEmailVerificationMail);
   DVAuthEndpoints.useGeneratedAddressConfirmationMail(dartvelAddressConfirmationMail);
   DVAuthEndpoints.useEmailVerification(dartvelEmailVerification, page: dartvelVerifyEmailPage);
+  DVAuthEndpoints.useGeneratedPasswordResetMail(dartvelPasswordResetMail);
+  DVAuthEndpoints.usePasswordReset(enabled: dartvelPasswordReset, page: dartvelResetPasswordPage);
   DVAuthEndpoints.useDeletionGracePeriod(dartvelAccountDeletionGrace);
   // Only with a window: a worker with no job of the application's own to
   // run still refuses to start.

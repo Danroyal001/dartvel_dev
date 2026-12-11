@@ -631,6 +631,33 @@ class DVSessionClient {
     return true;
   }
 
+  /// Asks for a link to choose a new password, sent to [email]. The answer is
+  /// the same whether or not the address has an account; only a limit says
+  /// anything else.
+  Future<void> forgotPassword(String email) async {
+    const String path = DVAuthEndpoints.forgotPasswordPath;
+    _decode(
+        await _request('POST', path, body: <String, Object?>{'email': email}),
+        path);
+  }
+
+  /// Sets a new password with the link a mail carried. [query] is the link's
+  /// query string, as the page it opens received it, and [password] the new
+  /// password.
+  ///
+  /// Spends the link, and signs nobody in: the server ends every session of
+  /// the person, and signing in with the new password asks for a second
+  /// factor as always. Throws [DVInvalidLink] for every way a link is refused,
+  /// and the usual refusals for a password that is too weak or in a breach --
+  /// which leave the link unspent, so the person chooses another.
+  Future<void> resetPassword({required String query, required String password}) async {
+    const String path = DVAuthEndpoints.resetPasswordPath;
+    _decode(
+        await _request('POST', path,
+            body: <String, Object?>{'query': query, 'password': password}),
+        path);
+  }
+
   /// Asks for a new confirmation link for [email]. The answer is the same
   /// whether or not the address has an account, and whether or not it is
   /// already confirmed; only a limit says anything else.

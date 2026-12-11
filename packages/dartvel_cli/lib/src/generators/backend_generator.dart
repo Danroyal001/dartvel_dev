@@ -553,6 +553,17 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
     if (!_dvValidateCsrf(req, null)) return _dvCsrfForbidden();
     return core.DVAuthEndpoints.resendVerification(req);
   }));
+  // A forgotten password: ask for a link, and spend it with a new password.
+  // Neither needs a session (the person cannot sign in); both answer 404 when
+  // dartvel.auth.passwordReset is false.
+  router.post(cfg.apiBasePath + core.DVAuthEndpoints.forgotPasswordPath, (dv.Request req) => core.dvWithRequestTenant(req, () async {
+    if (!_dvValidateCsrf(req, null)) return _dvCsrfForbidden();
+    return core.DVAuthEndpoints.forgotPassword(req);
+  }));
+  router.post(cfg.apiBasePath + core.DVAuthEndpoints.resetPasswordPath, (dv.Request req) => core.dvWithRequestTenant(req, () async {
+    if (!_dvValidateCsrf(req, null)) return _dvCsrfForbidden();
+    return core.DVAuthEndpoints.resetPassword(req);
+  }));
   router.get(cfg.apiBasePath + core.DVAuthEndpoints.sessionPath, (dv.Request req) => _dvStaged(req, () => core.DVAuthEndpoints.session(req)));
   router.get(cfg.apiBasePath + core.DVAuthEndpoints.sessionsPath, (dv.Request req) => _dvStaged(req, () => core.DVAuthEndpoints.sessions(req)));
   router.post(cfg.apiBasePath + core.DVAuthEndpoints.revokePath, (dv.Request req) => _dvStaged(req, () async {

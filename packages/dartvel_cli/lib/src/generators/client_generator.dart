@@ -1920,7 +1920,7 @@ ${m.auth == 'inherit' ? inheritedGuard : ''}      pageBuilder: (context, state) 
     GoRoute(
       path: '${esc(page.path)}',
 ${page.requiresSession ? '      redirect: (context, state) => DVAccountPages.requireSession(context, state),\n' : ''}      pageBuilder: (context, state) => NoTransitionPage<void>(
-        child: Scaffold(body: SafeArea(child: DV.Auth.${page.widget}(${page.key == 'signIn' || page.key == 'signUp' ? "from: state.uri.queryParameters['from']" : page.key == 'verifyEmail' ? 'query: state.uri.query' : ''}))),
+        child: Scaffold(body: SafeArea(child: DV.Auth.${page.widget}(${page.key == 'signIn' || page.key == 'signUp' ? "from: state.uri.queryParameters['from']" : page.key == 'verifyEmail' || page.key == 'resetPassword' ? 'query: state.uri.query' : ''}))),
       ),
     ),''')
         .join('\n');
@@ -1939,7 +1939,7 @@ ${page.requiresSession ? '      redirect: (context, state) => DVAccountPages.req
     }
     final authPageLinks = '  DV.Auth.configurePageRoutes(\n'
         '${accountPages.where((page) => page.key == 'signIn' || page.key == 'signUp').map((page) => "    ${page.key}: DVRouteTarget('${esc(page.path)}'),\n").join()}'
-        '${forgotPassword is String ? "    forgotPassword: DVRouteTarget('${esc(forgotPassword)}'),\n" : ''}'
+        '${forgotPassword is String ? "    forgotPassword: DVRouteTarget('${esc(forgotPassword)}'),\n" : accountPages.any((page) => page.key == 'forgotPassword') ? "    forgotPassword: DVRouteTarget('${esc(accountPages.firstWhere((page) => page.key == 'forgotPassword').path)}'),\n" : ''}'
         '  );';
     final Object? pwaConfig = dv['pwa'];
     String? authText(Object? value, String key) {

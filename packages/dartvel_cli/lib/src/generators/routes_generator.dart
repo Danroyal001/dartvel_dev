@@ -328,6 +328,12 @@ Future<void> generate({
         .map((AccountPageRoute page) => page.path)
         .followedBy(<String>['/verify-email'])
         .first,
+    passwordReset: AccountGenerator.readPasswordReset(dv),
+    resetPasswordPage: AccountGenerator.readPages(dv)
+        .where((AccountPageRoute page) => page.key == 'resetPassword')
+        .map((AccountPageRoute page) => page.path)
+        .followedBy(<String>['/reset-password'])
+        .first,
   );
 
   // The hosts DV.Http sends to, which the client runtime and every server

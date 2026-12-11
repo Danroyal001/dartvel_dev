@@ -9968,6 +9968,32 @@ class DVAuth {
   // ignore: non_constant_identifier_names -- a prebuilt page, as the others.
   Widget VerifyEmailPage({String query = ''}) => _VerifyEmailPage(auth: this, query: query);
 
+  /// Asks for a link to choose a new password, sent to [email]. The same
+  /// answer whether or not the address has an account.
+  Future<void> forgotPassword(String email) async =>
+      _sessionClient.forgotPassword(email);
+
+  /// Sets a new password with the link a mail carried; [query] is the link's
+  /// query string. Spends the link and signs nobody in. See
+  /// [DVSessionClient.resetPassword].
+  Future<void> resetPassword({required String query, required String password}) async =>
+      _sessionClient.resetPassword(query: query, password: password);
+
+  /// Asking for a link to choose a new password, served at `/forgot-password`
+  /// and linked from the sign-in form. It says the same thing for every
+  /// address.
+  // ignore: non_constant_identifier_names -- a prebuilt page, as the others.
+  Widget ForgotPasswordPage() => _ForgotPasswordPage(auth: this);
+
+  /// The page a mailed reset link opens, served at `/reset-password`.
+  ///
+  /// [query] is the link's query string. Opening the page spends nothing -- a
+  /// mail scanner or a link preview fetches pages -- and the button posts. A
+  /// password the rules refuse leaves the link usable; a refused link reads
+  /// the same whatever the reason and offers a new one.
+  // ignore: non_constant_identifier_names -- a prebuilt page, as the others.
+  Widget ResetPasswordPage({String query = ''}) => _ResetPasswordPage(auth: this, query: query);
+
   /// Creating an account with an e-mail address and a password.
   Widget SignUpPage({String? from}) => _SignUpPage(auth: this, from: from);
 
@@ -11539,6 +11565,231 @@ class _VerifyEmailPageState extends State<_VerifyEmailPage> {
                     'a new link is on its way.'),
               ),
             ),
+        ],
+      ]),
+    );
+  }
+}
+
+// --- ForgotPasswordPage and ResetPasswordPage ---------------------------------
+
+class _ForgotPasswordPage extends StatefulWidget {
+  const _ForgotPasswordPage({required this.auth});
+
+  final DVAuth auth;
+
+  @override
+  State<_ForgotPasswordPage> createState() => _ForgotPasswordPageState();
+}
+
+class _ForgotPasswordPageState extends State<_ForgotPasswordPage> {
+  final TextEditingController _email = TextEditingController();
+  bool _busy = false;
+  bool _sent = false;
+
+  /// Fixed text chosen here. Nothing a server said is shown.
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    // What was typed into the server-rendered form before the app painted.
+    dvTakeOverServerField('Email', _email);
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    final String email = _email.text.trim();
+    if (email.isEmpty) {
+      setState(() => _error = 'Enter the e-mail address you signed up with.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _sent = false;
+    });
+    String? error;
+    bool sent = false;
+    try {
+      await widget.auth.forgotPassword(email);
+      sent = true;
+    } on DVVelocityRefusal {
+      error = 'Too many attempts. Try again later.';
+    } on AuthException catch (refusal) {
+      error = refusal.failure == AuthFailure.invalidEmail
+          ? 'That e-mail address is not valid.'
+          : 'We could not send the link. Try again.';
+    } on Object {
+      error = 'We could not send the link. Try again.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _sent = sent;
+      _error = error;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String? error = _error;
+    return _dvAutofillForm(
+      _dvAccountFrame(<Widget>[
+        _dvAccountHeading('Forgot your password?'),
+        const DVText('Enter the address you signed up with and we will send a link to choose a new password.'),
+        TextField(
+          key: const ValueKey<String>('dv-forgot-email'),
+          controller: _email,
+          decoration: const InputDecoration(labelText: 'Email'),
+          autocorrect: false,
+          keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.done,
+          autofillHints: const <String>[AutofillHints.username, AutofillHints.email],
+          onSubmitted: (_) => unawaited(_submit()),
+        ),
+        _dvAccountButton(
+          'dv-forgot-submit',
+          'Send reset link',
+          () => unawaited(_submit()),
+          busy: _busy,
+        ),
+        if (error != null) _dvAccountKeyed('dv-forgot-error', DVText(error)),
+        if (_sent)
+          _dvAccountKeyed(
+            'dv-forgot-sent',
+            Semantics(
+              liveRegion: true,
+              child: const DVText(
+                  'If that address has an account, a link to choose a new password is on its way.'),
+            ),
+          ),
+        _dvAuthSwitch(context, signUp: false),
+      ]),
+    );
+  }
+}
+
+class _ResetPasswordPage extends StatefulWidget {
+  const _ResetPasswordPage({required this.auth, required this.query});
+
+  final DVAuth auth;
+  final String query;
+
+  @override
+  State<_ResetPasswordPage> createState() => _ResetPasswordPageState();
+}
+
+class _ResetPasswordPageState extends State<_ResetPasswordPage> {
+  final TextEditingController _password = TextEditingController();
+  bool _busy = false;
+  bool _done = false;
+  bool _invalid = false;
+
+  /// Fixed text chosen here. Nothing a server said is shown.
+  String? _error;
+
+  bool get _hasLink => widget.query.trim().isNotEmpty;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    if (_password.text.isEmpty) {
+      setState(() => _error = 'Choose a new password.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    String? error;
+    bool done = false;
+    bool invalid = false;
+    try {
+      await widget.auth.resetPassword(query: widget.query, password: _password.text);
+      done = true;
+    } on DVInvalidLink {
+      // Every way a link fails reads the same.
+      invalid = true;
+    } on AuthException catch (refusal) {
+      error = refusal.failure == AuthFailure.weakPassword
+          ? 'That password is too weak.'
+          : 'We could not set that password. Choose another.';
+    } on DVBreachedPasswordRefusal {
+      error = 'That password has appeared in a data breach. Choose another.';
+    } on DVVelocityRefusal {
+      error = 'Too many attempts. Try again later.';
+    } on Object {
+      error = 'We could not set that password. Try again.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _done = done;
+      _invalid = invalid;
+      _error = error;
+    });
+  }
+
+  Widget _newLink() {
+    final DVRouteTarget? forgot = DVAuth._forgotPasswordTarget;
+    return KeyedSubtree(
+      key: const ValueKey<String>('dv-reset-new-link'),
+      child: forgot == null
+          ? const DVText('Ask for a new link from the sign-in page.')
+          : DVNavLink(to: forgot, child: const Text('Send me a new link')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String? error = _error;
+    return _dvAutofillForm(
+      _dvAccountFrame(<Widget>[
+        _dvAccountHeading('Choose a new password'),
+        if (_done) ...<Widget>[
+          _dvAccountKeyed(
+            'dv-reset-done',
+            Semantics(liveRegion: true, child: const DVText('Your password is changed. Sign in with it.')),
+          ),
+          if (DVAuth._signInTarget case final DVRouteTarget signIn)
+            DVNavLink(to: signIn, child: const Text('Continue to sign in')),
+        ] else if (!_hasLink || _invalid) ...<Widget>[
+          _dvAccountKeyed(
+            'dv-reset-invalid',
+            DVText(_hasLink
+                ? 'This link is not valid, has expired or was already used.'
+                : 'This page needs the link from your e-mail.'),
+          ),
+          _newLink(),
+        ] else ...<Widget>[
+          const DVText('Choose a password you do not use anywhere else.'),
+          _DVPasswordField(
+            fieldKey: const ValueKey<String>('dv-reset-password'),
+            controller: _password,
+            label: 'New password',
+            autofillHints: const <String>[AutofillHints.newPassword],
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => unawaited(_submit()),
+          ),
+          _dvAccountButton(
+            'dv-reset-submit',
+            'Set new password',
+            () => unawaited(_submit()),
+            busy: _busy,
+          ),
+          if (error != null) _dvAccountKeyed('dv-reset-error', DVText(error)),
         ],
       ]),
     );
