@@ -229,6 +229,43 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'events-and-limits',
+          title: 'Hear sign-ins, and limit anything',
+          children: <Widget>[
+            DocsText('Sign-up, sign-in, a lock-out, a password reset and a '
+                'confirmed address are announced through DV.Events, so you '
+                'can audit, notify or count them.'),
+            DocsCode('auth-events'),
+            Bullets(<String>[
+              'DVLoggedIn is announced once a session can act: after the '
+                  'second factor where the account has one.',
+              'DVLoginFailed carries the address as typed and where it came '
+                  'from. It never carries a password and never says whether '
+                  'an account has the address.',
+              'DVLockedOut is announced at the attempt that is refused, '
+                  'before its password is tried, with when to come back.',
+              'A listener that throws is logged by type and never reaches '
+                  'the person signing in.',
+            ]),
+            DocsText('DV.RateLimiter counts anything by a key you choose, '
+                'over a sliding window, in your database where there is '
+                'one, so the count is the same in every process. The '
+                'sign-in limits use the same store.'),
+            DocsCode('rate-limiter'),
+            DocsCode('rate-limiter-named'),
+            Bullets(<String>[
+              'A refused attempt is not counted, so somebody who keeps '
+                  'asking is let back in when the window slides.',
+              'Of simultaneous attempts in one process exactly the limit gets '
+                  'through. Across processes the count can overshoot by the '
+                  'number of processes racing: an exact limit belongs in a '
+                  'database transaction.',
+              '@DVBackendFunction(rateLimit: ...) is specified and not a '
+                  'parameter yet.',
+            ]),
+          ],
+        ),
+        DocsSection(
           id: 'signed-links',
           title: 'Send a link that expires, or works once',
           children: <Widget>[

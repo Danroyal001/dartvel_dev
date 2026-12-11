@@ -44,6 +44,7 @@ import '../../dartvel.dart'
 import '../analytics/analytics_runtime.dart' show DVPrivacyRuntime;
 import '../edge/bot_protection.dart';
 import '../edge/credentials.dart';
+import '../events/events.dart' show DVEvents;
 import '../http/client_address.dart';
 import '../http/refusal.dart' show DVRefusal;
 import '../http/wintercg.dart';
@@ -55,6 +56,7 @@ import 'account_deletions.dart';
 import 'account_mail.dart';
 import 'api_scopes.dart' show DVApiPrincipal;
 import 'auth.dart';
+import 'auth_events.dart';
 import 'first_run_owner.dart';
 import 'second_factor.dart';
 import 'secret_hash.dart';
@@ -628,6 +630,12 @@ class DVAuthEndpoints {
         }
         if (user == null) return _credentialError(AuthException.invalidCredentials);
         if (tracks && _confirmationUnavailable() == null) _sendConfirmation(user);
+        await _announce(DVRegistered(
+          at: clock().toUtc(),
+          tenant: const DVTenants().currentTenant,
+          userId: user.id,
+          email: user.email,
+        ));
         if (_verification == DVEmailVerificationPolicy.required) {
           return _json(202, <String, Object?>{
             'user': _userFields(user),
@@ -651,9 +659,13 @@ class DVAuthEndpoints {
         try {
           user = await guard.signIn(email, password, source: sourceOf(request));
         } on Object catch (error) {
+          await _announceSignInFailure(error, email, sourceOf(request));
           return _credentialError(error);
         }
-        if (user == null) return _credentialError(AuthException.invalidCredentials);
+        if (user == null) {
+          await _announceSignInFailure(AuthException.invalidCredentials, email, sourceOf(request));
+          return _credentialError(AuthException.invalidCredentials);
+        }
         // After the password was right, so this says nothing to somebody who
         // only guessed an address.
         if (_verification == DVEmailVerificationPolicy.required &&
@@ -722,6 +734,8 @@ class DVAuthEndpoints {
         }
         final DVIssuedSession completed =
             await sessions.completeMfa(presented.token);
+        final AuthUser? signedIn = await _userOf(session.userId);
+        if (signedIn != null) await _announceLoggedIn(signedIn, request);
         return _deliver(request, stage, completed, <String, Object?>{
           'mfaRequired': false,
           if (deletionCancelled) 'deletionCancelled': true,
@@ -1603,6 +1617,12 @@ class DVAuthEndpoints {
               'This link is not valid, has expired or was already used.');
         }
         await provider.markEmailVerified(user.id);
+        await _announce(DVEmailVerified(
+          at: clock().toUtc(),
+          tenant: const DVTenants().currentTenant,
+          userId: user.id,
+          email: user.email,
+        ));
         final DVSessionAuthentication? stage = DVSessionAuthentication.installed;
         final _Presented? presented = stage == null ? null : _presented(request, stage);
         if (stage != null && presented != null) {
@@ -1859,6 +1879,12 @@ class DVAuthEndpoints {
         if (accounts is DVEmailVerificationProvider) {
           await accounts.markEmailVerified(user.id);
         }
+        await _announce(DVPasswordWasReset(
+          at: clock().toUtc(),
+          tenant: const DVTenants().currentTenant,
+          userId: user.id,
+          email: user.email,
+        ));
         // Every device, every tenant: a password is the account's.
         final DVSessions sessions = DVSessionAuthentication.sessions;
         for (final DVSession session in await sessions.list(user.id)) {
@@ -1946,6 +1972,62 @@ class DVAuthEndpoints {
         'A reset link could not be sent: $why.',
       );
 
+  // --- announcing ------------------------------------------------------------
+
+  /// Hands [event] to `DV.Events`. A listener that throws -- an audit log that
+  /// is down -- is logged by type and never reaches the person signing in: an
+  /// event is a notification of what happened, not a step it depends on.
+  static Future<void> _announce(DVAuthEvent event) async {
+    try {
+      await const DVEvents().dispatch(event);
+    } on Object catch (error) {
+      DVObservability.logger.warn(
+          'A listener of ${event.runtimeType} failed (${error.runtimeType}); '
+          'the request carried on.');
+    }
+  }
+
+  /// What a refused sign-in is announced as: a failed login for a credential
+  /// that did not match, a lock-out for a limit that tripped before the
+  /// password was tried, and nothing for the rest (a breach refusal, a bot
+  /// challenge). The same event for an address that has an account and one
+  /// that has not.
+  static Future<void> _announceSignInFailure(Object error, String email, String source) async {
+    final DateTime at = clock().toUtc();
+    final String? tenant = const DVTenants().currentTenant;
+    if (error is DVVelocityRefusal) {
+      await _announce(DVLockedOut(
+        at: at,
+        tenant: tenant,
+        scope: error.scope,
+        retryAfter: error.retryAfter,
+        source: source,
+      ));
+    } else if (error is AuthException) {
+      await _announce(DVLoginFailed(
+        at: at,
+        tenant: tenant,
+        email: email.trim().toLowerCase(),
+        source: source,
+      ));
+    }
+  }
+
+  /// The account with [id], when the installed provider can describe it.
+  static Future<AuthUser?> _userOf(String id) async {
+    final Object? provider = _credentials?.provider;
+    return provider is DVAccountDirectory ? provider.userById(id) : null;
+  }
+
+  static Future<void> _announceLoggedIn(AuthUser user, Request request) =>
+      _announce(DVLoggedIn(
+        at: clock().toUtc(),
+        tenant: const DVTenants().currentTenant,
+        userId: user.id,
+        email: user.email,
+        source: sourceOf(request),
+      ));
+
   // --- issuing ---------------------------------------------------------------
 
   static Future<Response> _issue(Request request, AuthUser user) async {
@@ -1978,6 +2060,9 @@ class DVAuthEndpoints {
           ? const <String, Object?>{DVSession.mfaPendingClaim: true}
           : const <String, Object?>{},
     );
+    // A session that cannot act yet -- a second factor still owed -- is not a
+    // login; it is announced when the factor is presented.
+    if (!mfaRequired) await _announceLoggedIn(user, request);
     return _deliver(request, stage, issued, <String, Object?>{
       'user': _userFields(user),
       'mfaRequired': mfaRequired,

@@ -3612,6 +3612,32 @@ Backend middleware:
 Middleware must be typed and generated. Unsupported middleware configuration
 fails validation during `dartvel build`.
 
+## The rate limiter
+
+Rate limiting is also a call, for what a route's middleware cannot reach: a
+job, a form, an invite. `DV.RateLimiter` counts hits by a key the application
+chooses over a sliding window:
+
+```dart
+final DVRateAttempt<void> sent = await DV.RateLimiter.attempt<void>(
+  'invite:${user.id}', DVRateLimit.perHour(10), () => deliver(email));
+if (!sent.allowed) throw DVRefusal('Try again later.', status: 429);
+
+DV.RateLimiter.define('api', DVRateLimit.parse('60/minute'));   // named, shared
+await DV.RateLimiter.availableIn('api:$key', DV.RateLimiter.named('api'));
+```
+
+`attempt`, `hit`, `attempts`, `tooManyAttempts`, `remaining`, `availableIn` and
+`clear`. A refused attempt is not counted, so somebody who keeps asking is let
+back in when the window slides rather than never; of simultaneous attempts in
+one process exactly the limit gets through; a callback that throws still
+counted. Hits are kept in the application's database where it has one, so the
+count is the same in every process -- across processes an attempt landing
+between another's check and its write can overshoot by the number of processes
+racing, and a limit that must be exact belongs in a database transaction. The
+sign-in limits use the same store. `@DVBackendFunction(rateLimit: '100/hour')`
+is specified above and is not a parameter yet.
+
 ## Middleware an application writes
 
 The built-in keys are a closed set. An application's own ("only an admin",
@@ -3995,6 +4021,17 @@ whatever it is; an account that has it is mailed a signed, single-use link
 - Asking is counted per address and per source, the same for an address that
   has no account, and the mail is sent after the answer, so neither the status,
   the body, the count nor the time says whether an address has an account.
+
+**Authentication events.** Sign-up, sign-in, a lock-out, a password reset and a
+confirmed address are announced through `DV.Events`, under the sealed
+`DVAuthEvent`: `DVRegistered`, `DVLoggedIn`, `DVLoginFailed`, `DVLockedOut`,
+`DVPasswordWasReset`, `DVEmailVerified`. A login is announced once a session
+can act -- after the second factor where the account has one -- and a lock-out
+at the attempt that is refused, before its password is tried, with when to come
+back. An event carries ids, the address, the source and the time; it never
+carries a password, a session token, a link or a code, and `DVLoginFailed`
+never says whether an account has the address. A listener that throws is
+logged by type and does not reach the person signing in.
 
 Asking for a code that was sent: `DV.Auth.askForCode(context, ...)` (a modal)
 and `DV.Auth.AskForCodePage(...)` take `sentBy`, a `DVNotificationChannel`

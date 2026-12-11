@@ -418,6 +418,23 @@ Future<void> configureDartvelBackendSigning({
   ));
 }
 
+DVDatabaseVelocityStore? _dartvelRateHits;
+
+/// Where failed sign-ins and `DV.RateLimiter` hits are counted: the
+/// application's database when it has one, so a limit holds across every
+/// process that serves it, and this process's memory otherwise. In memory a
+/// second instance behind a load balancer doubles every budget and a restart
+/// hands everybody a fresh one.
+DVVelocityStore dartvelVelocityStore(DVDatabaseAdapter? database) {
+  if (database == null) return DVMemoryVelocityStore();
+  return _dartvelRateHits ??= DVDatabaseVelocityStore(database);
+}
+
+/// Gives `DV.RateLimiter` the store [dartvelVelocityStore] answers.
+void configureDartvelBackendLimits(DVDatabaseAdapter? database) {
+  if (database != null) DVRateLimiter.shared.useStore(dartvelVelocityStore(database));
+}
+
 /// Erases the accounts whose deletion window has closed, every [every], in a
 /// process that ticks the schedules.
 ///
@@ -429,6 +446,8 @@ Future<void> configureDartvelBackendSigning({
 Timer dartvelStartAccountDeletionSweep({required Duration every}) =>
     Timer.periodic(every, (Timer _) {
       unawaited(DVAuthEndpoints.eraseDueDeletions());
+      // Hits that have left their window need no record any more.
+      unawaited(_dartvelRateHits?.purge().then<void>((int _) {}, onError: (Object _) {}));
       // Single-use links whose expiry has passed need no record any more.
       if (DVSignedRoutes.isInstalled) {
         unawaited(DVSignedRoutes.current.store.purge().then<void>((int _) {}, onError: (Object _) {}));
