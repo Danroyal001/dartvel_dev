@@ -234,9 +234,19 @@ final class DVModelInput {
 /// [DVValidationFailed], status 422, whatever [acceptLanguage] says the reader
 /// speaks. [typeRules] are the rules a parameter's declared type implies; they
 /// run before [rules].
+///
+/// [required] names the parameters the function cannot do without and that are
+/// not text (`int count`, not `int? count` and not `int count = 1`): a missing,
+/// null or blank value is refused as `required`, where it used to arrive as 0.
+/// [given] is the same for a text parameter, where the empty string is a value
+/// and only a missing one is refused. A function that wrote its own presence
+/// rule for a parameter (`required`, `nullable`, `sometimes`...) is trusted to
+/// have meant it, and the type's is not asked as well.
 Future<void> dvValidateRequest(
   Map<String, Object?> input,
   Map<String, List<DVRule>> rules, {
+  List<String> required = const <String>[],
+  List<String> given = const <String>[],
   Map<String, List<DVRule>> typeRules = const <String, List<DVRule>>{},
   Map<String, String> messages = const <String, String>{},
   Map<String, String> attributes = const <String, String>{},
@@ -253,9 +263,20 @@ Future<void> dvValidateRequest(
 
   // The rules the parameter's type implies run first, so `DVRule.integer` puts
   // the numeric reading on a `min` that follows.
+  bool declaresPresence(String field) => (rules[field] ?? const <DVRule>[]).any(
+        (DVRule rule) => rule.implicit || rule.key == 'nullable' || rule.key == 'sometimes',
+      );
+  final Map<String, DVRule> presence = <String, DVRule>{
+    for (final String field in given) if (!declaresPresence(field)) field: DVRule.given,
+    for (final String field in required) if (!declaresPresence(field)) field: DVRule.required,
+  };
   final Map<String, List<DVRule>> merged = <String, List<DVRule>>{
-    for (final String field in <String>{...typeRules.keys, ...rules.keys})
-      field: <DVRule>[...?typeRules[field], ...?rules[field]],
+    for (final String field in <String>{...presence.keys, ...typeRules.keys, ...rules.keys})
+      field: <DVRule>[
+        if (presence[field] != null) presence[field]!,
+        ...?typeRules[field],
+        ...?rules[field],
+      ],
   };
   if (merged.isNotEmpty) {
     add(

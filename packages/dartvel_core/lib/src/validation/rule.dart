@@ -153,7 +153,7 @@ class DVRule {
   bool get implicit => const <String>{
         'required', 'present', 'filled', 'prohibited', 'requiredIf',
         'requiredUnless', 'requiredWith', 'requiredWithAll',
-        'requiredWithout', 'accepted', 'declined', 'prohibitedIf',
+        'requiredWithout', 'accepted', 'declined', 'prohibitedIf', 'given',
       }.contains(key);
 
   /// Checks one value. Null when it passes. A built-in rule is decided by its
@@ -221,6 +221,19 @@ class DVRule {
 
   /// Text.
   static const DVRule string = DVRule('string');
+
+  /// Text, or a number or bool the server reads as text: what a `String`
+  /// parameter implies. A list or an object is refused rather than printed.
+  static const DVRule text = DVRule('text');
+
+  /// A bool as the server reads one: `true`, `false`, `1`, `0`, `yes`, `no`,
+  /// `on`, `off` (any case), or a real bool. What a `bool` parameter implies.
+  static const DVRule flag = DVRule('flag');
+
+  /// The value is not null. Unlike [required] an empty text passes, which is
+  /// what a `String` parameter implies: `?q=` is a search for nothing, and a
+  /// request that left `q` out altogether is not.
+  static const DVRule given = DVRule('given');
 
   /// A whole number, or text that is one.
   static const DVRule integer = DVRule('integer');
@@ -597,6 +610,17 @@ FutureOr<DVRuleFailure?> dvCheckBuiltInRule(DVRule rule, DVRuleContext context) 
       return const <String>{'no', 'off', '0', 'false'}.contains('$value'.toLowerCase())
           ? null
           : refuse();
+    case 'given':
+      return value == null ? const DVRuleFailure('required') : null;
+    case 'text':
+      return value is String || value is num || value is bool ? null : const DVRuleFailure('string');
+    case 'flag':
+      return value is bool ||
+              (value is num && (value == 0 || value == 1)) ||
+              const <String>{'true', 'false', '1', '0', 'yes', 'no', 'on', 'off'}
+                  .contains('$value'.trim().toLowerCase())
+          ? null
+          : const DVRuleFailure('boolean');
     case 'string':
       return value is String ? null : refuse();
     case 'integer':
