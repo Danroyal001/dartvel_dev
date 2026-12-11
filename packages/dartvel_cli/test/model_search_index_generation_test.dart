@@ -57,12 +57,13 @@ class _Note {
 }
 ''';
 
-/// The text of the class [name]'s generated model, up to the next one.
+/// The text of the class [name]'s generated model: up to the brace at the
+/// start of a line that closes it.
 String _model(String code, String name) {
   final int start = code.indexOf('class const $name(');
   expect(start, isNonNegative, reason: 'no generated class $name');
-  final int next = code.indexOf('\nclass ', start + 10);
-  return code.substring(start, next == -1 ? code.length : next);
+  final int end = code.indexOf('\n}\n', start);
+  return code.substring(start, end == -1 ? code.length : end);
 }
 
 void main() {
