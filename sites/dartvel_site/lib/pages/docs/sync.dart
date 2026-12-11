@@ -79,11 +79,12 @@ Widget _docsSyncPage(BuildContext context) => const DocsArticle(
                   '(DV-SYNC-001).',
               'The build refuses a driver it does not have and a password '
                   'written into pubspec.yaml. A server that cannot reach its '
-                  'Redis does not start, rather than share nothing.',
+                  'Redis does not start, since it would share nothing.',
             ]),
             DocsStatus('Model Sync and Presence', missing: <String>[
               'A change on one phone or browser does not reach another device '
-                  'yet: Redis connects servers, not devices.',
+                  'yet. Redis connects servers; devices need a carrier of '
+                  'their own.',
               'No NATS or Kafka, no backpressure, and no collaborative '
                   'editing.',
             ]),
