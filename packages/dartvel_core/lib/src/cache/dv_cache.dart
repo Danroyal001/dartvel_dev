@@ -22,6 +22,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import '../../dartvel.dart' show DVCacheTags, DVTenants;
+import '../transaction/transaction.dart';
 import 'adapters.dart';
 
 /// Which keys each tag covers, for one store.
@@ -252,6 +253,13 @@ class DVCacheView {
   /// With a [ttl] the entry expires after it; without one it stays until it
   /// is deleted or evicted. [tags] name groups that deleting a [DVCacheTag]
   /// drops.
+  ///
+  /// Inside a `DV.transaction` the entry is dropped if the transaction rolls
+  /// back, whether or not it replaced one: a value built from work that was
+  /// taken back must not be served, and a store cannot report the remaining
+  /// ttl of what it held, so the previous entry is dropped rather than put back
+  /// wrong. The next read recomputes it. Deleting is not undone: a deleted
+  /// entry only has to be built again.
   Future<void> set(
     String key,
     Object? value, {
@@ -259,6 +267,8 @@ class DVCacheView {
     List<String> tags = const <String>[],
   }) async {
     final String scoped = _scoped(key);
+    final DVCacheAdapter store = _store;
+    DVTransactionRunner.activeContext?.compensate(() => store.delete(scoped));
     await _store.write(scoped, value, ttl);
     if (tags.isNotEmpty) _tags.tag(scoped, tags);
   }

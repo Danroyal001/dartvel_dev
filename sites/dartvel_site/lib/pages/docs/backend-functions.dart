@@ -238,6 +238,14 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
                   'async { ... }).',
               'A nested transaction joins the outer one unless you pass '
                   'isolated: true.',
+              'DV.FileStorage.put and delete inside it are undone too: a file '
+                  'it created is deleted, one it replaced or deleted comes '
+                  'back. DV.Cache.set drops its entry, so the next read '
+                  'recomputes it.',
+            ]),
+            DocsStatus('Reversible Transactions', missing: <String>[
+              'A cache tag or DVCache.all deleted inside a transaction is not '
+                  'restored, and a restored file loses its content type.',
             ]),
           ],
         ),

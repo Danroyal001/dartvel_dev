@@ -7,6 +7,8 @@
 /// `DVObservability.log`, which is neither.
 library dartvel_core.dv;
 
+import 'dart:async';
+
 import 'auth/auth_endpoints.dart' show DVAuthEndpoints;
 import 'auth/signed_routes.dart';
 import 'billing/dv_billing.dart';
@@ -15,6 +17,9 @@ import 'edge/rate_limiter.dart';
 import 'events/events.dart' show DVEvents;
 import 'observability/observability.dart';
 import 'session/session_data.dart';
+import 'storage/adapters.dart';
+import 'storage/transactional.dart';
+import 'transaction/transaction.dart';
 import 'validation/validator.dart';
 
 /// Logs, events, errors, metrics, health and traces, as the specification
@@ -107,13 +112,42 @@ class DVObservabilityAndLogging {
 
 }
 
-/// What `DV.FileStorage` offers on a server: signed links to any route.
+/// What `DV.FileStorage` offers on a server: put, get, delete, exists and list
+/// on the configured store, and signed links to any route.
 ///
-/// The put, get, delete, exists and list calls are on the Flutter layer's
-/// `DV.FileStorage` today; this is the half a backend function needs to make
-/// an e-mail link, and it is spelled the same way at the call site.
+/// The calls are spelled as the Flutter layer's `DV.FileStorage` spells them.
+/// Inside a `DV.transaction`, `put` and `delete` are taken back if the
+/// transaction fails.
 class DVServerFileStorage {
   const DVServerFileStorage();
+
+  static DVFileStorageAdapter _adapter = DVMemoryFileStorageAdapter();
+
+  /// Swaps the store behind `DV.FileStorage` on this server. Defaults to
+  /// [DVMemoryFileStorageAdapter], which is lost when the process stops; pass
+  /// an [S3FileStorageAdapter] or another adapter for a store that is not.
+  void configure(DVFileStorageAdapter adapter) => _adapter = adapter;
+
+  /// The store behind `DV.FileStorage`.
+  DVFileStorageAdapter get adapter => _adapter;
+
+  /// Writes [bytes] under [key]. Inside a `DV.transaction` the write is taken
+  /// back if it fails: a file it created is deleted, one it replaced comes back
+  /// as it was.
+  Future<void> put(String key, List<int> bytes, {String? contentType}) =>
+      dvTransactionalPut(_adapter, key, bytes, contentType: contentType);
+
+  /// The bytes under [key].
+  Future<List<int>> get(String key) => _adapter.get(key);
+
+  /// Deletes [key]. Inside a `DV.transaction` a failure brings it back.
+  Future<void> delete(String key) => dvTransactionalDelete(_adapter, key);
+
+  /// Whether [key] holds an object.
+  Future<bool> exists(String key) => _adapter.exists(key);
+
+  /// The keys under [prefix].
+  Future<List<String>> list({String prefix = ''}) => _adapter.list(prefix: prefix);
 
   /// A link to [route] -- `/verify-email?token=abc` -- that stops working
   /// after [expires], and after one use when [once] is set. Signed with the
@@ -203,6 +237,28 @@ abstract final class DV {
   /// File storage's server half: `DV.FileStorage.signedRoute(...)`.
   // ignore: non_constant_identifier_names -- the specification's spelling.
   static const DVServerFileStorage FileStorage = DVServerFileStorage();
+
+  static final DVTransactionRunner _transactionRunner = DVTransactionRunner();
+
+  /// Runs [body] as a reversible transaction, the same `DV.transaction` the
+  /// Flutter layer has: `context.afterCommit(...)` for what must not happen
+  /// unless it commits, `context.compensate(...)` for the inverse of an
+  /// external effect, and the files and cache entries written inside it
+  /// (`DV.FileStorage.put`, `DV.Cache.set`) taken back when it fails. On
+  /// SQLite, PostgreSQL and MySQL the body's database writes are between a
+  /// real BEGIN and COMMIT. Nested calls join unless [isolated].
+  static Future<T> transaction<T>(
+    FutureOr<T> Function(DVContext context) body, {
+    bool isolated = false,
+    int attempts = 1,
+    bool Function(Object error)? retryIf,
+  }) =>
+      _transactionRunner.call<T>(
+        body,
+        isolated: isolated,
+        attempts: attempts,
+        retryIf: retryIf,
+      );
 
   /// One structured log stream: `DV.log('message', tag: ..., context: ...)`,
   /// `DV.log.warn(...)` and the other levels, `DV.log.export()`.
