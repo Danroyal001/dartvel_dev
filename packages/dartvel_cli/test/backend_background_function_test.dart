@@ -178,7 +178,7 @@ Future<void> _report(String reportId, int pages) async => record('report:$report
 import 'package:dartvel_core/dartvel.dart';
 import 'package:background_probe/record.dart';
 
-@DVBackendFunction(background: true, retries: 2, queue: 'flaky')
+@DVBackendFunction(background: true, retries: 2, queue: 'flaky', backoff: Duration(milliseconds: 100))
 Future<void> _flaky() async {
   record('flaky');
   throw StateError('always');

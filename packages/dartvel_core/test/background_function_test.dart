@@ -41,7 +41,7 @@ void main() {
       throw StateError('no');
     });
     final DVJobEnvelope<DVBackgroundCall> job =
-        await DVBackgroundFunctions.dispatch('flaky', const <String, Object?>{}, retries: 2);
+        await DVBackgroundFunctions.dispatch('flaky', const <String, Object?>{}, retries: 2, backoff: Duration.zero);
     expect(job.maxAttempts, 3);
 
     for (int pass = 0; pass < 6; pass++) {
@@ -56,7 +56,7 @@ void main() {
     DVBackgroundFunctions.register('eventually', (Map<String, Object?> arguments) async {
       if (++attempts < 3) throw StateError('not yet');
     });
-    await DVBackgroundFunctions.dispatch('eventually', const <String, Object?>{}, retries: 5);
+    await DVBackgroundFunctions.dispatch('eventually', const <String, Object?>{}, retries: 5, backoff: Duration.zero);
     for (int pass = 0; pass < 6; pass++) {
       await queues.work();
     }

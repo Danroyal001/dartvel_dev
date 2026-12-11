@@ -56,6 +56,10 @@ class _SendWelcomeEmail {
     );
     expect(generated, contains('Future<DVJobEnvelope<SendWelcomeEmail>> '
         'dispatch({'));
+    // The scheduling options of a queue that keeps time reach the queue.
+    for (final String option in <String>['delay', 'runAt', 'retryUntil', 'uniqueKey']) {
+      expect(generated, contains('      $option: $option,'), reason: option);
+    }
 
     // Named queues become generated constants.
     expect(generated, contains("static const String mail = 'mail';"));

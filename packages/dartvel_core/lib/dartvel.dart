@@ -2249,6 +2249,17 @@ class DVJobEnvelope<TPayload> {
   /// whatever the worker process, or the job before it, was set to.
   final String? tenant;
 
+  /// When the job may first be worked: a delayed job's time, or the end of the
+  /// backoff after a failed attempt. Null is ready now.
+  final DateTime? availableAt;
+
+  /// The last moment a failed attempt is retried after; a failure past it is
+  /// dead-lettered whatever attempts are left. Null is no deadline.
+  final DateTime? retryUntil;
+
+  /// The key that made dispatching this job idempotent, or null.
+  final String? uniqueKey;
+
   const DVJobEnvelope({
     required this.id,
     required this.queue,
@@ -2262,12 +2273,17 @@ class DVJobEnvelope<TPayload> {
     required this.state,
     this.lastError,
     this.tenant,
+    this.availableAt,
+    this.retryUntil,
+    this.uniqueKey,
   });
 
   DVJobEnvelope<TPayload> copyWith({
     int? attempts,
     DVJobState? state,
     String? lastError,
+    DateTime? availableAt,
+    bool clearAvailableAt = false,
   }) {
     return DVJobEnvelope<TPayload>(
       id: id,
@@ -2282,8 +2298,79 @@ class DVJobEnvelope<TPayload> {
       state: state ?? this.state,
       lastError: lastError ?? this.lastError,
       tenant: tenant,
+      availableAt: clearAvailableAt ? null : availableAt ?? this.availableAt,
+      retryUntil: retryUntil,
+      uniqueKey: uniqueKey,
     );
   }
+}
+
+/// The wait before the next attempt of a job that has failed [failures] times:
+/// [base] after the first, double that after the second, and so on, never more
+/// than an hour. A zero [base] retries at once.
+Duration dvBackoffDelay(Duration base, int failures) {
+  if (base <= Duration.zero || failures < 1) return Duration.zero;
+  const Duration cap = Duration(hours: 1);
+  final int doublings = math.min(failures - 1, 20);
+  final Duration delay = base * (1 << doublings);
+  return delay > cap ? cap : delay;
+}
+
+/// A queue that keeps time: delayed jobs, a backoff between attempts, a
+/// deadline for retrying, a key that makes dispatching idempotent, and
+/// pause/resume.
+///
+/// An adapter that cannot do these does not implement this class, and
+/// [DVQueues] refuses a dispatch that asks for one rather than running the job
+/// at once and dropping the request. The in-memory and the database adapters
+/// implement it.
+abstract class DVScheduledQueueAdapter implements DVQueueAdapter {
+  /// [enqueue], plus the options of a scheduled queue.
+  ///
+  /// [delay] and [runAt] say when the job is first worked (not both; a past
+  /// [runAt] is ready now). [retryUntil] ends the retrying. A job whose
+  /// [uniqueKey] matches one that is waiting, running or waiting to be
+  /// retried on the same queue is not queued again: that job is returned.
+  Future<DVJobEnvelope<TPayload>> enqueueScheduled<TPayload>(
+    String queue,
+    TPayload payload, {
+    int priority,
+    int maxAttempts,
+    Duration backoff,
+    String? tenant,
+    Duration? delay,
+    DateTime? runAt,
+    DateTime? retryUntil,
+    String? uniqueKey,
+  });
+
+  /// Holds back every job on [queue] until [resume]. Jobs may still be added.
+  Future<void> pause(String queue);
+
+  /// Lets [queue] hand out jobs again.
+  Future<void> resume(String queue);
+
+  /// Whether [queue] is paused.
+  Future<bool> isPaused(String queue);
+}
+
+/// The checks every scheduled adapter makes on a dispatch, so they cannot drift.
+DateTime? dvResolveAvailableAt(
+  DateTime now, {
+  Duration? delay,
+  DateTime? runAt,
+}) {
+  if (delay != null && runAt != null) {
+    throw ArgumentError('Give a delay or a runAt, not both.');
+  }
+  if (delay != null) {
+    if (delay.isNegative) {
+      throw ArgumentError.value(delay, 'delay', 'cannot be negative');
+    }
+    return delay == Duration.zero ? null : now.add(delay);
+  }
+  if (runAt != null && runAt.isAfter(now)) return runAt;
+  return null;
 }
 
 abstract class DVQueueAdapter {
@@ -2316,10 +2403,16 @@ abstract class DVQueueAdapter {
   Future<int> flush(String queue);
 }
 
-class DVInMemoryQueueAdapter implements DVQueueAdapter {
+class DVInMemoryQueueAdapter implements DVScheduledQueueAdapter {
+  /// A queue in this process. [clock] is what "now" means to its delays and
+  /// backoff, for a test that moves time by hand.
+  DVInMemoryQueueAdapter({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+
+  final DateTime Function() _clock;
   final Map<String, List<DVJobEnvelope<DVJobPayload>>> _pending = {};
   final Map<String, DVJobEnvelope<DVJobPayload>> _reserved = {};
   final Map<String, List<DVJobEnvelope<DVJobPayload>>> _deadLetters = {};
+  final Set<String> _paused = <String>{};
   int _sequence = 0;
 
   @override
@@ -2330,19 +2423,50 @@ class DVInMemoryQueueAdapter implements DVQueueAdapter {
     int maxAttempts = 3,
     Duration backoff = const Duration(seconds: 30),
     String? tenant,
+  }) =>
+      enqueueScheduled<TPayload>(
+        queue,
+        payload,
+        priority: priority,
+        maxAttempts: maxAttempts,
+        backoff: backoff,
+        tenant: tenant,
+      );
+
+  @override
+  Future<DVJobEnvelope<TPayload>> enqueueScheduled<TPayload>(
+    String queue,
+    TPayload payload, {
+    int priority = 0,
+    int maxAttempts = 3,
+    Duration backoff = const Duration(seconds: 30),
+    String? tenant,
+    Duration? delay,
+    DateTime? runAt,
+    DateTime? retryUntil,
+    String? uniqueKey,
   }) async {
+    final DateTime now = _clock();
+    final DateTime? availableAt = dvResolveAvailableAt(now, delay: delay, runAt: runAt);
+    if (uniqueKey != null) {
+      final DVJobEnvelope<DVJobPayload>? existing = _activeWithKey(queue, uniqueKey);
+      if (existing != null) return dvUnwrapEnvelope<TPayload>(existing, payload);
+    }
     final envelope = DVJobEnvelope<TPayload>(
-      id: 'job-${DateTime.now().microsecondsSinceEpoch}-${_sequence++}',
+      id: 'job-${now.microsecondsSinceEpoch}-${_sequence++}',
       queue: queue,
       payloadType: TPayload,
       payload: payload,
       priority: priority,
       maxAttempts: maxAttempts,
       backoff: backoff,
-      createdAt: DateTime.now(),
+      createdAt: now,
       attempts: 0,
       state: DVJobState.queued,
       tenant: tenant,
+      availableAt: availableAt,
+      retryUntil: retryUntil,
+      uniqueKey: uniqueKey,
     );
     final stored = DVJobEnvelope<DVJobPayload>(
       id: envelope.id,
@@ -2356,17 +2480,36 @@ class DVInMemoryQueueAdapter implements DVQueueAdapter {
       attempts: envelope.attempts,
       state: envelope.state,
       tenant: envelope.tenant,
+      availableAt: availableAt,
+      retryUntil: retryUntil,
+      uniqueKey: uniqueKey,
     );
     (_pending[queue] ??= []).add(stored);
     _pending[queue]!.sort((a, b) => b.priority.compareTo(a.priority));
     return envelope;
   }
 
+  DVJobEnvelope<DVJobPayload>? _activeWithKey(String queue, String key) {
+    for (final DVJobEnvelope<DVJobPayload> job in _pending[queue] ?? const <DVJobEnvelope<DVJobPayload>>[]) {
+      if (job.uniqueKey == key) return job;
+    }
+    for (final DVJobEnvelope<DVJobPayload> job in _reserved.values) {
+      if (job.queue == queue && job.uniqueKey == key) return job;
+    }
+    return null;
+  }
+
   @override
   Future<DVJobEnvelope<DVJobPayload>?> reserve(String queue) async {
+    if (_paused.contains(queue)) return null;
     final list = _pending[queue];
     if (list == null || list.isEmpty) return null;
-    final next = list.removeAt(0).copyWith(state: DVJobState.running);
+    final DateTime now = _clock();
+    final int index = list.indexWhere(
+      (DVJobEnvelope<DVJobPayload> job) => job.availableAt == null || !job.availableAt!.isAfter(now),
+    );
+    if (index == -1) return null;
+    final next = list.removeAt(index).copyWith(state: DVJobState.running, clearAvailableAt: true);
     _reserved[next.id] = next;
     return next;
   }
@@ -2380,18 +2523,22 @@ class DVInMemoryQueueAdapter implements DVQueueAdapter {
   Future<void> fail(String id, String error, StackTrace stackTrace) async {
     final current = _reserved.remove(id);
     if (current == null) return;
+    final DateTime now = _clock();
+    final int attempts = current.attempts + 1;
+    final DateTime retryAt = now.add(dvBackoffDelay(current.backoff, attempts));
+    final bool dead = attempts >= current.maxAttempts ||
+        (current.retryUntil != null && retryAt.isAfter(current.retryUntil!));
     final failed = current.copyWith(
-      attempts: current.attempts + 1,
-      state: current.attempts + 1 >= current.maxAttempts
-          ? DVJobState.deadLettered
-          : DVJobState.failed,
+      attempts: attempts,
+      state: dead ? DVJobState.deadLettered : DVJobState.failed,
       lastError: error,
     );
-    if (failed.state == DVJobState.deadLettered) {
+    if (dead) {
       (_deadLetters[failed.queue] ??= []).add(failed);
     } else {
       (_pending[failed.queue] ??= []).add(failed.copyWith(
         state: DVJobState.queued,
+        availableAt: retryAt.isAfter(now) ? retryAt : null,
       ));
     }
   }
@@ -2419,6 +2566,7 @@ class DVInMemoryQueueAdapter implements DVQueueAdapter {
       (_pending[job.queue] ??= []).add(job.copyWith(
         attempts: 0,
         state: DVJobState.queued,
+        clearAvailableAt: true,
       ));
       _pending[job.queue]!.sort((a, b) => b.priority.compareTo(a.priority));
       return true;
@@ -2443,6 +2591,44 @@ class DVInMemoryQueueAdapter implements DVQueueAdapter {
     final deadLetters = _deadLetters.remove(queue)?.length ?? 0;
     return pending + deadLetters;
   }
+
+  @override
+  Future<void> pause(String queue) async => _paused.add(queue);
+
+  @override
+  Future<void> resume(String queue) async => _paused.remove(queue);
+
+  @override
+  Future<bool> isPaused(String queue) async => _paused.contains(queue);
+}
+
+/// A stored job read back as the typed envelope its dispatcher asked for.
+///
+/// [fallback] stands in for the payload when the stored one is of another type,
+/// which a unique key reused for a different payload produces.
+DVJobEnvelope<TPayload> dvUnwrapEnvelope<TPayload>(
+  DVJobEnvelope<DVJobPayload> stored,
+  TPayload fallback,
+) {
+  final DVJobPayload wrapped = stored.payload;
+  final TPayload payload = wrapped is _DVStoredJobPayload<TPayload> ? wrapped.value : fallback;
+  return DVJobEnvelope<TPayload>(
+    id: stored.id,
+    queue: stored.queue,
+    payloadType: TPayload,
+    payload: payload,
+    priority: stored.priority,
+    maxAttempts: stored.maxAttempts,
+    backoff: stored.backoff,
+    createdAt: stored.createdAt,
+    attempts: stored.attempts,
+    state: stored.state,
+    lastError: stored.lastError,
+    tenant: stored.tenant,
+    availableAt: stored.availableAt,
+    retryUntil: stored.retryUntil,
+    uniqueKey: stored.uniqueKey,
+  );
 }
 
 /// Converts a job payload to and from JSON so a durable queue can store it.
@@ -2572,9 +2758,13 @@ class DVJobPayloadCodecs {
 /// for, sharing one database file with the application and cache.
 ///
 /// Payload types must be registered with [DVJobPayloadCodecs] first.
-class DVDatabaseQueueAdapter implements DVQueueAdapter {
+class DVDatabaseQueueAdapter implements DVScheduledQueueAdapter {
   final DVDatabaseAdapter database;
   final String tableName;
+
+  /// What "now" means to this queue's delays and backoff, for a test that
+  /// moves time by hand.
+  final DateTime Function() _clock;
 
   bool _initialized = false;
   int _sequence = 0;
@@ -2582,7 +2772,8 @@ class DVDatabaseQueueAdapter implements DVQueueAdapter {
   DVDatabaseQueueAdapter(
     this.database, {
     this.tableName = 'dartvel_jobs',
-  }) {
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now {
     if (!RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$').hasMatch(tableName)) {
       throw ArgumentError.value(
         tableName,
@@ -2591,6 +2782,8 @@ class DVDatabaseQueueAdapter implements DVQueueAdapter {
       );
     }
   }
+
+  String get _pausedTable => '${tableName}_paused';
 
   Future<void> initialize() async {
     if (_initialized) return;
@@ -2607,15 +2800,27 @@ class DVDatabaseQueueAdapter implements DVQueueAdapter {
         attempts INTEGER NOT NULL,
         state TEXT NOT NULL,
         last_error TEXT,
-        tenant TEXT
+        tenant TEXT,
+        available_at BIGINT,
+        retry_until BIGINT,
+        unique_key TEXT
       )
     ''');
-    // A table an earlier release made has no tenant column, and CREATE TABLE
-    // IF NOT EXISTS leaves it that way. Its rows were dispatched with no
-    // tenant recorded, so they run with none.
+    // A table an earlier release made has none of the columns added since, and
+    // CREATE TABLE IF NOT EXISTS leaves it that way. Its rows were dispatched
+    // with no tenant recorded, so they run with none, and with no delay,
+    // deadline or key, so they are ready now and unique to nothing.
     await dvEnsureFrameworkColumns(database, <DVAddColumn>[
       DVAddColumn(tableName, 'tenant', type: 'TEXT'),
+      DVAddColumn(tableName, 'available_at', type: 'BIGINT'),
+      DVAddColumn(tableName, 'retry_until', type: 'BIGINT'),
+      DVAddColumn(tableName, 'unique_key', type: 'TEXT'),
     ]);
+    await dvEnsureFrameworkTable(database, '''
+      CREATE TABLE IF NOT EXISTS $_pausedTable (
+        queue VARCHAR(255) PRIMARY KEY
+      )
+    ''');
     _initialized = true;
   }
 
@@ -2627,8 +2832,32 @@ class DVDatabaseQueueAdapter implements DVQueueAdapter {
     int maxAttempts = 3,
     Duration backoff = const Duration(seconds: 30),
     String? tenant,
+  }) =>
+      enqueueScheduled<TPayload>(
+        queue,
+        payload,
+        priority: priority,
+        maxAttempts: maxAttempts,
+        backoff: backoff,
+        tenant: tenant,
+      );
+
+  @override
+  Future<DVJobEnvelope<TPayload>> enqueueScheduled<TPayload>(
+    String queue,
+    TPayload payload, {
+    int priority = 0,
+    int maxAttempts = 3,
+    Duration backoff = const Duration(seconds: 30),
+    String? tenant,
+    Duration? delay,
+    DateTime? runAt,
+    DateTime? retryUntil,
+    String? uniqueKey,
   }) async {
     await initialize();
+    final DateTime now = _clock();
+    final DateTime? availableAt = dvResolveAvailableAt(now, delay: delay, runAt: runAt);
     final codec = DVJobPayloadCodecs._byType[TPayload];
     if (codec == null) {
       throw StateError(
@@ -2636,25 +2865,43 @@ class DVDatabaseQueueAdapter implements DVQueueAdapter {
         'persisted. Register one, or use DVInMemoryQueueAdapter.',
       );
     }
+    if (uniqueKey != null) {
+      // Looked for and then inserted, not one statement: two processes that
+      // dispatch the same key in the same instant can both pass. A key makes
+      // dispatching idempotent for a caller that retries; it is not a lock.
+      final rows = await database.query(
+        'SELECT * FROM $tableName WHERE queue = ? AND unique_key = ? '
+        'AND state IN (?, ?) LIMIT 1',
+        <Object?>[queue, uniqueKey, DVJobState.queued.name, DVJobState.running.name],
+      );
+      if (rows.isNotEmpty) {
+        final DVJobState state = DVJobState.values.byName(rows.first['state'] as String);
+        return dvUnwrapEnvelope<TPayload>(_toEnvelope(rows.first, state: state), payload);
+      }
+    }
 
     final envelope = DVJobEnvelope<TPayload>(
-      id: 'job-${DateTime.now().microsecondsSinceEpoch}-${_sequence++}',
+      id: 'job-${now.microsecondsSinceEpoch}-${_sequence++}',
       queue: queue,
       payloadType: TPayload,
       payload: payload,
       priority: priority,
       maxAttempts: maxAttempts,
       backoff: backoff,
-      createdAt: DateTime.now(),
+      createdAt: now,
       attempts: 0,
       state: DVJobState.queued,
       tenant: tenant,
+      availableAt: availableAt,
+      retryUntil: retryUntil,
+      uniqueKey: uniqueKey,
     );
 
     await database.execute(
       'INSERT INTO $tableName (id, queue, payload_name, payload, priority, '
       'max_attempts, backoff_ms, created_at, attempts, state, last_error, '
-      'tenant) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)',
+      'tenant, available_at, retry_until, unique_key) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)',
       <Object?>[
         envelope.id,
         queue,
@@ -2667,6 +2914,9 @@ class DVDatabaseQueueAdapter implements DVQueueAdapter {
         0,
         DVJobState.queued.name,
         tenant,
+        availableAt?.millisecondsSinceEpoch,
+        retryUntil?.millisecondsSinceEpoch,
+        uniqueKey,
       ],
     );
     return envelope;
@@ -2675,6 +2925,8 @@ class DVDatabaseQueueAdapter implements DVQueueAdapter {
   @override
   Future<DVJobEnvelope<DVJobPayload>?> reserve(String queue) async {
     await initialize();
+    if (await isPaused(queue)) return null;
+    final int now = _clock().millisecondsSinceEpoch;
     // Several workers share this table. The row is claimed by an UPDATE that
     // only matches while it is still queued, and the claim counts only when
     // it changed the row: reading the next row and then marking it by id let
@@ -2685,8 +2937,9 @@ class DVDatabaseQueueAdapter implements DVQueueAdapter {
     while (true) {
       final rows = await database.query(
         'SELECT * FROM $tableName WHERE queue = ? AND state = ? '
+        'AND (available_at IS NULL OR available_at <= ?) '
         'ORDER BY priority DESC, created_at ASC LIMIT 1',
-        <Object?>[queue, DVJobState.queued.name],
+        <Object?>[queue, DVJobState.queued.name, now],
       );
       if (rows.isEmpty) return null;
 
@@ -2714,21 +2967,42 @@ class DVDatabaseQueueAdapter implements DVQueueAdapter {
   Future<void> fail(String id, String error, StackTrace stackTrace) async {
     await initialize();
     final rows = await database.query(
-      'SELECT attempts, max_attempts FROM $tableName WHERE id = ?',
+      'SELECT attempts, max_attempts, backoff_ms, retry_until FROM $tableName '
+      'WHERE id = ?',
       <Object?>[id],
     );
     if (rows.isEmpty) return;
 
-    final attempts = (rows.first['attempts'] as int) + 1;
-    final maxAttempts = rows.first['max_attempts'] as int;
-    final state =
-        attempts >= maxAttempts ? DVJobState.deadLettered : DVJobState.queued;
+    final DateTime now = _clock();
+    final int attempts = (rows.first['attempts'] as int) + 1;
+    final int maxAttempts = rows.first['max_attempts'] as int;
+    final Duration backoff = Duration(milliseconds: rows.first['backoff_ms'] as int);
+    final int? retryUntil = rows.first['retry_until'] as int?;
+    final DateTime retryAt = now.add(dvBackoffDelay(backoff, attempts));
+    final bool dead = attempts >= maxAttempts ||
+        (retryUntil != null && retryAt.millisecondsSinceEpoch > retryUntil);
 
-    await database.execute(
-      'UPDATE $tableName SET attempts = ?, state = ?, last_error = ? '
-      'WHERE id = ?',
-      <Object?>[attempts, state.name, error, id],
-    );
+    if (dead) {
+      // The key is released with the job: a dead letter does not block
+      // dispatching the same work again.
+      await database.execute(
+        'UPDATE $tableName SET attempts = ?, state = ?, last_error = ?, '
+        'available_at = NULL, unique_key = NULL WHERE id = ?',
+        <Object?>[attempts, DVJobState.deadLettered.name, error, id],
+      );
+    } else {
+      await database.execute(
+        'UPDATE $tableName SET attempts = ?, state = ?, last_error = ?, '
+        'available_at = ? WHERE id = ?',
+        <Object?>[
+          attempts,
+          DVJobState.queued.name,
+          error,
+          retryAt.isAfter(now) ? retryAt.millisecondsSinceEpoch : null,
+          id,
+        ],
+      );
+    }
   }
 
   @override
@@ -2743,7 +3017,7 @@ class DVDatabaseQueueAdapter implements DVQueueAdapter {
   Future<bool> retry(String id) async {
     await initialize();
     final moved = await database.execute(
-      'UPDATE $tableName SET state = ?, attempts = 0 '
+      'UPDATE $tableName SET state = ?, attempts = 0, available_at = NULL '
       'WHERE id = ? AND state = ?',
       <Object?>[
         DVJobState.queued.name,
@@ -2773,6 +3047,35 @@ class DVDatabaseQueueAdapter implements DVQueueAdapter {
       'DELETE FROM $tableName WHERE queue = ?',
       <Object?>[queue],
     );
+  }
+
+  @override
+  Future<void> pause(String queue) async {
+    await initialize();
+    if (await isPaused(queue)) return;
+    await database.execute(
+      'INSERT INTO $_pausedTable (queue) VALUES (?)',
+      <Object?>[queue],
+    );
+  }
+
+  @override
+  Future<void> resume(String queue) async {
+    await initialize();
+    await database.execute(
+      'DELETE FROM $_pausedTable WHERE queue = ?',
+      <Object?>[queue],
+    );
+  }
+
+  @override
+  Future<bool> isPaused(String queue) async {
+    await initialize();
+    final rows = await database.query(
+      'SELECT queue FROM $_pausedTable WHERE queue = ?',
+      <Object?>[queue],
+    );
+    return rows.isNotEmpty;
   }
 
   Future<List<DVJobEnvelope<DVJobPayload>>> _select(
@@ -2805,6 +3108,9 @@ class DVDatabaseQueueAdapter implements DVQueueAdapter {
       );
     }
     final decoded = jsonDecode(row['payload'] as String);
+    DateTime? instant(Object? milliseconds) => milliseconds == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(milliseconds as int, isUtc: true);
     return DVJobEnvelope<DVJobPayload>(
       id: row['id'] as String,
       queue: row['queue'] as String,
@@ -2820,6 +3126,9 @@ class DVDatabaseQueueAdapter implements DVQueueAdapter {
       state: state,
       lastError: row['last_error'] as String?,
       tenant: row['tenant'] as String?,
+      availableAt: instant(row['available_at']),
+      retryUntil: instant(row['retry_until']),
+      uniqueKey: row['unique_key'] as String?,
     );
   }
 }
@@ -2952,22 +3261,65 @@ class DVQueues {
     _handlers[TPayload] = _DVTypedRegisteredJobHandler<TPayload>(handler);
   }
 
+  /// Puts [payload] on [queue].
+  ///
+  /// [backoff] is the wait after the first failed attempt; each further failure
+  /// waits twice as long, up to an hour, and a zero [backoff] retries at once.
+  ///
+  /// [delay] or [runAt] holds the job back until then. [retryUntil] is the last
+  /// moment a failure is retried after: a failure past it is dead-lettered
+  /// whatever attempts are left. A job with a [uniqueKey] is not queued again
+  /// while one with the same key on the same queue is waiting, running or
+  /// waiting for a retry; that job is returned. The key is released when the
+  /// job completes or is dead-lettered.
+  ///
+  /// The options after [backoff] need a queue that keeps time (the in-memory
+  /// and the database queues do); on any other this throws [UnsupportedError]
+  /// rather than run the job at once and ignore them.
   Future<DVJobEnvelope<TPayload>> dispatch<TPayload>(
     TPayload payload, {
     String queue = 'default',
     int priority = 0,
     int maxAttempts = 3,
     Duration backoff = const Duration(seconds: 30),
+    Duration? delay,
+    DateTime? runAt,
+    DateTime? retryUntil,
+    String? uniqueKey,
   }) {
     final String qualified = _queue(queue);
-    Future<DVJobEnvelope<TPayload>> enqueue() => _adapter.enqueue<TPayload>(
-          qualified,
-          payload,
-          priority: priority,
-          maxAttempts: maxAttempts,
-          backoff: backoff,
-          tenant: _dispatchTenant(),
-        );
+    final bool scheduled =
+        delay != null || runAt != null || retryUntil != null || uniqueKey != null;
+    if (scheduled && _adapter is! DVScheduledQueueAdapter) {
+      return Future<DVJobEnvelope<TPayload>>.error(UnsupportedError(
+        '${_adapter.runtimeType} cannot delay a job, give it a retry deadline '
+        'or make dispatching it idempotent, and running it at once would '
+        'ignore what was asked. Use the in-memory or the database queue for '
+        'work that needs them.',
+      ));
+    }
+    final DVQueueAdapter adapter = _adapter;
+    Future<DVJobEnvelope<TPayload>> enqueue() => adapter is DVScheduledQueueAdapter
+        ? adapter.enqueueScheduled<TPayload>(
+            qualified,
+            payload,
+            priority: priority,
+            maxAttempts: maxAttempts,
+            backoff: backoff,
+            tenant: _dispatchTenant(),
+            delay: delay,
+            runAt: runAt,
+            retryUntil: retryUntil,
+            uniqueKey: uniqueKey,
+          )
+        : adapter.enqueue<TPayload>(
+            qualified,
+            payload,
+            priority: priority,
+            maxAttempts: maxAttempts,
+            backoff: backoff,
+            tenant: _dispatchTenant(),
+          );
     // A producer span by the messaging semantic conventions, inside a trace
     // only: the request that dispatched the job shows that it did.
     final DVSpan? parent =
@@ -3070,6 +3422,28 @@ class DVQueues {
       }
     }
     return completed;
+  }
+
+  /// Holds back every job on [queue], here and in every process that shares
+  /// the queue's storage, until [resume]. Jobs can still be dispatched to it.
+  Future<void> pause([String queue = 'default']) async =>
+      _scheduled('pause').pause(_queue(queue));
+
+  /// Lets [queue] hand out jobs again.
+  Future<void> resume([String queue = 'default']) async =>
+      _scheduled('resume').resume(_queue(queue));
+
+  /// Whether [queue] is paused.
+  Future<bool> isPaused([String queue = 'default']) async =>
+      _scheduled('read a pause from').isPaused(_queue(queue));
+
+  DVScheduledQueueAdapter _scheduled(String what) {
+    final DVQueueAdapter adapter = _adapter;
+    if (adapter is DVScheduledQueueAdapter) return adapter;
+    throw UnsupportedError(
+      '${adapter.runtimeType} cannot $what a queue. Pausing needs the '
+      'in-memory or the database queue.',
+    );
   }
 
   /// Told about a job whose last attempt failed and was dead-lettered. The
