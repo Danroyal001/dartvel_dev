@@ -52,6 +52,7 @@ import 'backend_parameter_types.dart';
 import 'function_body.dart';
 import 'raw_path.dart';
 import 'validation_rules.dart';
+import 'background_options.dart';
 import 'job_generator.dart';
 import 'middleware_config.dart';
 import 'symbol_qualifier.dart';
@@ -161,6 +162,69 @@ class BackendGenerator {
         'pubspec.yaml ${error.name}: ${error.message} (got ${error.invalidValue})',
       );
     }
+  }
+
+  /// The route half of a background function: the call goes on the queue and
+  /// the answer is 202 with the job's id. [e] is the route's entry.
+  static String _backgroundDispatch(
+    Map<String, String> e, {
+    required List<String> tparams,
+    required List<String> ttypes,
+    required List<String> declaredModels,
+  }) {
+    final List<String> arguments = <String>[];
+    for (int index = 0; index < tparams.length; index++) {
+      final String name = tparams[index];
+      final String declared = index < ttypes.length ? ttypes[index] : '';
+      final String type = declared.replaceAll('?', '').trim();
+      if (type.endsWith('Request') || type.endsWith('RequestType')) continue;
+      final String value = declaredModels.contains(type)
+          ? '((body is Map) ? (body["$name"] is Map ? body["$name"] : body) : null)'
+          : RouteUtils.listElementRule(declared) != null
+              ? RouteUtils.listValue(name)
+              : RouteUtils.requestValue(name);
+      arguments.add("'$name': $value");
+    }
+    final String queue = (e['bgQueue'] ?? '').isEmpty ? 'default' : e['bgQueue']!;
+    final String backoff = (e['bgBackoff'] ?? '').isEmpty ? '' : ', backoff: ${e['bgBackoff']}';
+    return '''final core.DVJobEnvelope<core.DVBackgroundCall> _dvJob;
+      try {
+        _dvJob = await core.DVBackgroundFunctions.dispatch('${_backgroundKey(e)}', <String, Object?>{${arguments.join(', ')}}, queue: '$queue', retries: ${e['bgRetries']}$backoff, durable: ${e['bgDurable'] == '1'});
+      } on core.DVBackgroundUnavailable catch (unavailable) {
+        return dv.Response(503,
+            headers: dv.Headers({'content-type': 'application/json; charset=utf-8'}),
+            body: Stream<List<int>>.value(conv.utf8.encode(conv.jsonEncode(<String, String>{'error': unavailable.reason}))));
+      }
+      Object? result = dv.Response(202,
+          headers: dv.Headers({'content-type': 'application/json; charset=utf-8'}),
+          body: Stream<List<int>>.value(conv.utf8.encode(conv.jsonEncode(<String, Object?>{'jobId': _dvJob.id, 'queue': _dvJob.queue}))));''';
+  }
+
+  /// The name a background function is registered under: its method and path.
+  static String _backgroundKey(Map<String, String> e) =>
+      "${(e['method'] ?? '').toUpperCase()} ${e['path'] ?? ''}".replaceAll("'", "\\'").replaceAll(r'$', r'\$');
+
+  /// The worker half: the function's own call, with the arguments read back as
+  /// the request carried them and the context a request would have had.
+  static String _backgroundRegistration(
+    Map<String, String> e, {
+    required String invocation,
+    required String callArgs,
+    required String contextPrelude,
+    required String contextDone,
+    required String contextFailed,
+  }) {
+    final String timeout = (e['bgTimeout'] ?? '').isEmpty ? '' : ', timeout: ${e['bgTimeout']}';
+    return '''  core.DVBackgroundFunctions.register('${_backgroundKey(e)}', (Map<String, Object?> arguments) async {
+    final Object? body = arguments;
+    final req = (params: const <String, String>{}, url: (queryParameters: const <String, String>{}));$contextPrelude
+    try {
+      await $invocation($callArgs);$contextDone
+    } catch (_) {
+$contextFailed
+      rethrow;
+    }
+  }$timeout);''';
   }
 
   /// The validation a route makes before it calls its function, as source, or
@@ -772,6 +836,8 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
 
     final backendImports = <String>[];
     final backendEntries = <Map<String, String>>[]; // {i, method, path}
+    // The body of each background function a worker runs, filled in as the routes are written.
+    final List<String> backgroundRegistrations = <String>[];
 
     for (var i = 0; i < fnFiles.length; i++) {
       final abs = fnFiles[i].file.path;
@@ -1031,6 +1097,20 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
         rel: rel,
         parameters: typedParams.isEmpty ? const <String>[] : typedParams.split(','),
       );
+      // Whether the function runs in the request or on a worker, refused here
+      // when it asks for something the build cannot give.
+      final List<String> declaredTypes = RouteUtils.splitTopLevel(typedTypes);
+      final DVBackgroundOptions backgroundOptions = dvBackgroundOptionsFromSource(
+        src,
+        rel: rel,
+        returnType: rtype,
+        raw: typedName.isEmpty ||
+            (declaredTypes.length == 1 &&
+                !tnamed.contains('1') &&
+                const <String>['Request', 'RequestType', 'dv.Request', 'core.Request']
+                    .contains(declaredTypes.first.trim())),
+        parameterTypes: declaredTypes,
+      );
       // The generated client function takes its own query, body and headers
       // arguments; a parameter with one of those names would be declared
       // twice there, and the compile error would point into a generated file.
@@ -1091,6 +1171,13 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
         'valRules': validation.rules,
         'valMessages': validation.messages,
         'valAttributes': validation.attributes,
+        // Background: the call goes on the queue and a worker runs it.
+        'bg': backgroundOptions.background ? '1' : '',
+        'bgDurable': backgroundOptions.durable ? '1' : '',
+        'bgRetries': '${backgroundOptions.retries}',
+        'bgQueue': backgroundOptions.queue ?? '',
+        'bgBackoff': backgroundOptions.backoff ?? '',
+        'bgTimeout': backgroundOptions.timeout ?? '',
       });
     }
 
@@ -2077,7 +2164,7 @@ ${backendEntries.map((e) {
           // Built per request, because the lifecycle it carries is this
           // request's. Only where a function asked: a context nothing reads is a
           // cost on every request for the functions that did not.
-          final String contextPrelude = injectsContext ? '\n    final _dvLifecycle = '
+          final String ctxPrelude = injectsContext ? '\n    final _dvLifecycle = '
                     'core.DVMutableLifecycleSignal<core.DVRequestLifecycle>('
                     'core.DVRequestLifecycle.received);'
                     '\n    final _dvCtx = core.DVContext(requestLifecycle: '
@@ -2088,7 +2175,7 @@ ${backendEntries.map((e) {
           // completed: the body may be a stream this handler no longer owns, and
           // reporting a request complete while it is still sending would be a
           // state that lies rather than one that is missing.
-          final String contextDone = injectsContext ? '\n      _dvLifecycle.set('
+          final String ctxDone = injectsContext ? '\n      _dvLifecycle.set('
                     'core.DVRequestLifecycle.preparingResponse);'
                     // The hooks the function registered on its context. The context
                     // is per request and not a DV.transaction, so without this
@@ -2097,12 +2184,19 @@ ${backendEntries.map((e) {
                     // function that already succeeded.
                     '\n      _dvCommitted = true;'
                     '\n      await core.dvCommitContext(_dvCtx);' : '';
-          final String contextFailed = injectsContext ? '      _dvLifecycle.set(core.DVRequestLifecycle.failed);'
+          final String ctxFailed = injectsContext ? '      _dvLifecycle.set(core.DVRequestLifecycle.failed);'
                     '\n      if (!_dvCommitted) {'
                     '\n        for (final _dvFailure in await core.dvCompensateContext(_dvCtx)) {'
                     "\n          stderr.writeln('[dartvel backend] compensation failed: \$_dvFailure');"
                     '\n        }'
                     '\n      }' : '';
+          // A background function runs from the queue, not in this request: its
+          // context is the worker's, built in the registered body below, and
+          // the route has nothing to commit or compensate.
+          final bool background = e['bg'] == '1';
+          final String contextPrelude = background ? '' : ctxPrelude;
+          final String contextDone = background ? '' : ctxDone;
+          final String contextFailed = background ? '' : ctxFailed;
 
           // The check on what the request carried, before the function and before
           // its context exists: the rules the function declared, a number
@@ -2119,6 +2213,25 @@ ${backendEntries.map((e) {
             attributes: e['valAttributes'] ?? '',
             injectsContext: injectsContext,
           );
+
+          final String callStatement = background
+              ? _backgroundDispatch(e, tparams: tparams, ttypes: ttypes, declaredModels: declaredModels)
+              // A function that returns nothing cannot be assigned: `Object? result =
+              // await f()` does not compile when f is Future<void>, so a void
+              // function was a backend that did not build. Its answer is null.
+              : const <String>['Future<void>', 'void'].contains((e['rtype'] ?? '').replaceAll(RegExp(r'\s+'), ''))
+              ? 'await $invocation($callArgs);\n      Object? result;'
+              : 'Object? result = await $invocation($callArgs);';
+          if (background) {
+            backgroundRegistrations.add(_backgroundRegistration(
+              e,
+              invocation: invocation,
+              callArgs: callArgs,
+              contextPrelude: ctxPrelude,
+              contextDone: ctxDone,
+              contextFailed: ctxFailed,
+            ));
+          }
 
           final bool takesOnlyRequest = tparams.length == 1 && !tnamed && (ttypes[0].trim() == 'Request' || ttypes[0].trim() == 'RequestType' || ttypes[0].trim() == 'dv.Request' || ttypes[0].trim() == 'core.Request');
           final bool isRawHandler = typed.isEmpty || takesOnlyRequest;
@@ -2258,7 +2371,7 @@ $routeClose''';
           return '''$limitDeclarations  router.$method($routeTarget, $handlerOpen
 $requestPrelude$mfaGate$policyGate$validationGate$contextPrelude
     try {
-      Object? result = await $invocation($callArgs);$contextDone
+      $callStatement$contextDone
       if (result is dv.Response) return result;
       // The file is the answer, not a JSON description of it.
       if (result is core.DVExportResult) return _dvExportResponse(result);
@@ -2424,6 +2537,38 @@ ${platformApi?.oauth != null ? _dvOAuthRouteSource() : ''}${servesCrashes ? _dvC
   return router;
 }
 
+/// The background functions a worker can run, registered by the process that
+/// takes their calls and by the one that runs them.
+void _dvRegisterBackgroundFunctions() {
+${backgroundRegistrations.join('\n')}
+}
+
+/// The queues the background functions declared.
+const List<String> _dvBackgroundQueues = <String>[${backendEntries.where((Map<String, String> e) => e['bg'] == '1').map((Map<String, String> e) => (e['bgQueue'] ?? '').isEmpty ? 'default' : e['bgQueue']!).toSet().map((String q) => "'$q'").join(', ')}];
+
+Timer? _dartvelBackgroundTimer;
+
+/// Works the queues of the background functions in this process, for a server
+/// given no role: it is the whole deployment, and no worker process exists to
+/// run what it took. With a role declared the worker process does.
+Timer? _dvStartBackgroundWorker({required bool work}) {
+  if (!work || _dvBackgroundQueues.isEmpty) return null;
+  bool busy = false;
+  return Timer.periodic(const Duration(seconds: 1), (Timer timer) async {
+    if (busy) return;
+    busy = true;
+    try {
+      for (final String queue in _dvBackgroundQueues) {
+        await const core.DVQueues().work(queue: queue, maxJobs: 50);
+      }
+    } catch (error, stackTrace) {
+      core.DVServerCrashes.record(error, stackTrace);
+    } finally {
+      busy = false;
+    }
+  });
+}
+
 dv.Router buildBackend() => buildBackendRouter();
 
 /// A public model page's data on request: the row named by the route's
@@ -2573,6 +2718,7 @@ Future<dv.ServerHandle> startBackend({String? host, int? port, dv.TlsConfig? tls
   // dartvel.billing: the provider DV.Billing builds at first use.
   _dartvelConfigureBilling();
   registerDartvelJobs();
+  _dvRegisterBackgroundFunctions();
   // Every @DVPolicy class, before the first await below. The router registers
   // them again when it is built; nothing that runs while the database is
   // made ready -- a job, a preview check -- may meet an empty registry.
@@ -2708,6 +2854,9 @@ ${telegramProvider == null ? '' : '''  if (!core.DVAuthEndpoints.installed) {
     // declared, the worker does. Null where capture is not configured.
     _dartvelCaptureTimer?.cancel();
     _dartvelCaptureTimer = framework.DVCaptureRuntime.startSchedules(every: scheduleTick, work: !processConfiguration.roleDeclared);
+    // Background functions: with no role declared this process runs the calls it takes.
+    _dartvelBackgroundTimer?.cancel();
+    _dartvelBackgroundTimer = _dvStartBackgroundWorker(work: !processConfiguration.roleDeclared);
   } else if (dartvelBackendCronEntries.isNotEmpty) {
     stdout.writeln('dartvel: DARTVEL_ROLE=web, so this process does not tick the \${dartvelBackendCronEntries.length} backend schedule(s); the DARTVEL_ROLE=cron process runs them.');
   }
@@ -2905,6 +3054,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       _dartvelAccountSweepTimer?.cancel();
       _dartvelPrivacyTimer?.cancel();
       _dartvelCaptureTimer?.cancel();
+      _dartvelBackgroundTimer?.cancel();
       await handle.stop();
       // What is still queued for the collector, before the process goes.
       await core.DVOpenTelemetry.shutdown();
@@ -2927,6 +3077,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       // deployment's processes share. Neither was here, because the jobs
       // file imported dartvel_flutter, so every worker refused to start.
       registerDartvelJobs();
+      _dvRegisterBackgroundFunctions();
       // The account erasure job, for a worker given its queue.
       configureDartvelBackendAccounts();
       final core.DVProcessStores workerStores = core.DVProcessStores.install(fallback: defaultDatabase);
@@ -2976,6 +3127,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       registerDartvelAITools();
       // A schedule may dispatch a job, and that job has to reach the worker.
       registerDartvelJobs();
+      _dvRegisterBackgroundFunctions();
       // The account deletion sweep ticks where the schedules do.
       configureDartvelBackendAccounts();
       final core.DVProcessStores stores = core.DVProcessStores.install(fallback: defaultDatabase);
