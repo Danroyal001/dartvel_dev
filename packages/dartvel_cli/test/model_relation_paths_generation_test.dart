@@ -65,7 +65,9 @@ void main() {
     code = await _generate();
     final int start = code.indexOf(r'extension $CustomerPath<M extends Object> on DVBelongsTo<M, Customer>');
     expect(start, isNonNegative, reason: 'the target of a relation has no path extension');
-    path = code.substring(start, code.indexOf('\n}', start));
+    // The generated lines wrap where the formatter likes; what is asserted is
+    // the declaration, not where its line breaks.
+    path = code.substring(start, code.indexOf('\n}', start)).replaceAll(RegExp(r'\s+'), ' ');
   });
 
   test('the model pointed at has one typed member per field, through the relation', () {
