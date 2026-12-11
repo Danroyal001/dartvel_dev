@@ -1136,6 +1136,10 @@
         "packages/dartvel_cli/test/search_tuning_generation_test.dart",
         "packages/dartvel_core/lib/src/search/search_tuning.dart",
         "packages/dartvel_core/test/hosted_search_test.dart",
+        "packages/dartvel_core/lib/src/search/search_index.dart",
+        "packages/dartvel_core/test/search_index_test.dart",
+        "packages/dartvel_core/test/search_index_live_test.dart",
+        "packages/dartvel_cli/test/model_search_index_generation_test.dart",
         "packages/dartvel_core/test/meilisearch_live_test.dart",
         "packages/dartvel_core/test/opensearch_live_test.dart",
         "packages/dartvel_core/test/postgres_search_test.dart",
@@ -1143,7 +1147,7 @@
         "packages/dartvel_core/test/search_tuning_test.dart",
         "packages/dartvel_core/test/sqlite_search_test.dart"
       ],
-      "absent": "Missing, found by the spec coverage audit (docs/spec-coverage-audit.md, 10 Dec 2026): Model lifecycle signals do not enqueue index, update and delete jobs: Meilisearch, Algolia and OpenSearch providers have a query call and no way to write a document (only semantic search enqueues embedding jobs). Algolia is exercised only against a recorded transport: it is a hosted service with no local server, so its request shape is pinned by unit tests rather than by a round trip. Meilisearch and OpenSearch are verified live in CI."
+      "absent": "Built: model lifecycle signals enqueue index and delete jobs for a provider that can be written to (MeilisearchProvider, AlgoliaSearchProvider, OpenSearchProvider implement write, delete and prepare). A save queues a job on the search queue and sends nothing inline; the job loads the record as it is when it runs and writes its public document, never a sensitive field; a destroy and a restore queue the removal or the document; a refused write fails the job, so it is retried and dead-lettered rather than forgotten; Model.reindexSearch queues every stored record. A tenant-scoped model's documents carry their tenant in the provider's tenantField and queries are filtered to the current tenant inside the engine, an exact term on OpenSearch rather than a phrase over analysed text (DV-SEARCH-001 for an engine with none). prepare makes the tenant field filterable without dropping the filterable attributes or facets the index already had. Missing, found by the spec coverage audit (docs/spec-coverage-audit.md, 10 Dec 2026): ranking, facets, typo tolerance and synonyms are not read from pubspec.yaml for the hosted engines' settings (tuning is passed to the provider); results are not post-filtered by the model's view policy; the in-memory, SQLite and Postgres providers are not written through jobs (the database keeps its own index). Reindexing loads every record at once. Algolia is exercised only against a recorded transport: it is a hosted service with no local server, so its request shape is pinned by unit tests rather than by a round trip. Meilisearch and OpenSearch are verified live in CI, for searching and for indexing."
     },
     {
       "section": "Semantic Search and Embeddings",

@@ -8427,6 +8427,23 @@ final results = await User.search('ada');
 Search integrates with queues, model lifecycle signals, tenant scoping, and
 authorization policies.
 
+**A hosted engine is filled by saving.** A model whose provider can be written
+to (`MeilisearchProvider`, `AlgoliaSearchProvider`, `OpenSearchProvider`) is
+indexed from the moment `useSearchProvider` is called: a save queues a job on
+the `search` queue, the job loads the record as it is when it runs and writes
+its public document (never a sensitive field), and a destroy queues the
+removal, so nothing waits on the engine during a save. `Model.reindexSearch()`
+queues every stored record, for the first fill or a refill. A job the engine
+refuses fails and is retried, then dead-lettered, never forgotten. A
+tenant-scoped model's documents carry their tenant in the provider's
+`tenantField`, queries are filtered to the current tenant in the engine itself
+(an exact term, never a phrase over analysed text), and an engine with no
+tenant field is refused for a tenant-scoped model (`DV-SEARCH-001`).
+
+| Code | Reason | Level |
+|---|---|---|
+| `DV-SEARCH-001` | a tenant-scoped model on a search engine with no tenant field | `error` |
+
 Generated behavior:
 - `@DVModel.searchableField()` on model properties generates typed index documents.
 - model lifecycle signals enqueue index, update, and delete jobs.

@@ -42,10 +42,42 @@ Widget _docsSearchPage(BuildContext context) => const DocsArticle(
             ]),
             DocsCode('search-hosted'),
             Bullets(<String>[
-              'Meilisearch and OpenSearch run against real servers in CI.',
+              'Meilisearch and OpenSearch run against real servers in CI, '
+                  'for searching and for indexing.',
               'Algolia has no local server, so its requests are checked '
                   'against recorded ones.',
             ]),
+          ],
+        ),
+        DocsSection(
+          id: 'indexing',
+          title: 'A hosted engine fills itself',
+          children: <Widget>[
+            DocsText('Choose a Meilisearch, Algolia or OpenSearch provider '
+                'and you are done: saving an Article puts its document in '
+                'the engine, and destroying one removes it. You write no '
+                'indexing code.'),
+            Bullets(<String>[
+              'A save queues a job on the search queue and returns. Nothing '
+                  'waits on the engine, so an outage there does not fail a '
+                  'form post. A worker sends the documents: `dartvel queue '
+                  'work --queue search`.',
+              'The job loads the record when it runs and sends its public '
+                  'document. A sensitive field is never sent.',
+              'A job the engine refuses fails and is retried, then '
+                  'dead-lettered. It is never quietly dropped.',
+              'Article.reindexSearch() queues every stored record: use it '
+                  'for the first fill, or to refill an index the engine '
+                  'lost. It answers how many it queued.',
+              'Algolia writes need a key that can write, not the search-only '
+                  'key.',
+            ]),
+            DocsText('For a tenant-scoped model, give the provider a '
+                'tenantField. Documents then carry their tenant, and every '
+                'search is filtered to the current tenant inside the engine, '
+                'as an exact match: tenant acme never sees acme-2. An engine '
+                'with no tenant field is refused for a tenant-scoped model '
+                '(DV-SEARCH-001).'),
           ],
         ),
         DocsSection(
@@ -81,8 +113,9 @@ Widget _docsSearchPage(BuildContext context) => const DocsArticle(
                   'every field is searchable.',
               'A @DVModel.sensitiveField() is never indexed, even when it is '
                   'marked searchable.',
-              'A tenant-scoped model searched through Postgres only returns '
-                  'the current tenant\'s records.',
+              'A tenant-scoped model searched through Postgres, or through a '
+                  'hosted provider with a tenantField, only returns the '
+                  'current tenant\'s records.',
             ]),
           ],
         ),
