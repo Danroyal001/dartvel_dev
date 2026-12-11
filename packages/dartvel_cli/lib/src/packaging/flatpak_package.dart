@@ -34,6 +34,12 @@ const String dvFlatpakRuntimeVersion = '51';
 const String dvFlatpakRuntime = 'org.gnome.Platform';
 const String dvFlatpakSdk = 'org.gnome.Sdk';
 
+/// A command line tool needs no GTK, so it runs on the much smaller
+/// freedesktop runtime (org.freedesktop.Platform) instead of the GNOME one.
+const String dvFlatpakCliRuntime = 'org.freedesktop.Platform';
+const String dvFlatpakCliSdk = 'org.freedesktop.Sdk';
+const String dvFlatpakCliRuntimeVersion = '25.08';
+
 /// The branch our own remote publishes.
 const String dvFlatpakBranch = 'stable';
 
@@ -91,7 +97,7 @@ String dvFlatpakMetainfo(DVPackageSpec spec, {String? date}) {
   final String id = dvFlatpakAppId(spec);
   final StringBuffer out = StringBuffer()
     ..writeln('<?xml version="1.0" encoding="UTF-8"?>')
-    ..writeln('<component type="desktop-application">')
+    ..writeln('<component type="${spec.kind == DVPackageKind.cli ? 'console-application' : 'desktop-application'}">')
     ..writeln('  <id>$id</id>')
     ..writeln('  <metadata_license>CC0-1.0</metadata_license>');
   if (spec.license != null) {
@@ -110,8 +116,8 @@ String dvFlatpakMetainfo(DVPackageSpec spec, {String? date}) {
   }
   out.writeln('  </description>');
   if (spec.homepage != null) out.writeln('  <url type="homepage">${_xml(spec.homepage!)}</url>');
+  if (spec.kind != DVPackageKind.cli) out.writeln('  <launchable type="desktop-id">$id.desktop</launchable>');
   out
-    ..writeln('  <launchable type="desktop-id">$id.desktop</launchable>')
     ..writeln('  <content_rating type="oars-1.1"/>')
     ..writeln('  <releases>')
     ..writeln('    <release version="${_xml(spec.version)}" date="${date ?? _date(spec)}"/>')
@@ -296,9 +302,9 @@ String _manifest(
   final StringBuffer out = StringBuffer()
     ..writeln('# Written by `dartvel build linux --format flatpak`; rebuilt with every release.')
     ..writeln('app-id: $appId')
-    ..writeln('runtime: $dvFlatpakRuntime')
-    ..writeln('runtime-version: ${_yamlString(dvFlatpakRuntimeVersion)}')
-    ..writeln('sdk: $dvFlatpakSdk')
+    ..writeln('runtime: ${spec.kind == DVPackageKind.cli ? dvFlatpakCliRuntime : dvFlatpakRuntime}')
+    ..writeln('runtime-version: ${_yamlString(spec.kind == DVPackageKind.cli ? dvFlatpakCliRuntimeVersion : dvFlatpakRuntimeVersion)}')
+    ..writeln('sdk: ${spec.kind == DVPackageKind.cli ? dvFlatpakCliSdk : dvFlatpakSdk}')
     ..writeln('command: ${_command(spec)}')
     ..writeln('finish-args:');
   if (windowed) {
