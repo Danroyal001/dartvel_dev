@@ -4140,6 +4140,29 @@ class ModelGenerator {
     }
   }
 
+  /// What a relation (`DVBelongsTo`) has itself, which a field reached through
+  /// it cannot be named.
+  static const Set<String> _relationMembers = <String>{
+    'column',
+    'foreignKeyOf',
+    'keyOf',
+    'targetKeyColumn',
+    'target',
+    'store',
+    'eager',
+    'equals',
+    'oneOf',
+    'has',
+    'isNull',
+    'isNotNull',
+    'attach',
+    'through',
+    'hashCode',
+    'runtimeType',
+    'toString',
+    'noSuchMethod',
+  };
+
   /// The extension that gives a query's row one typed member per field.
   static void _writeQueryFields(
     StringBuffer sb,
@@ -4150,6 +4173,8 @@ class ModelGenerator {
     List<_Relation> relations,
   ) {
     final StringBuffer members = StringBuffer();
+    // The same fields again, for reaching them through a relation.
+    final StringBuffer pathMembers = StringBuffer();
     for (final Map<String, String> field in fields) {
       final String name = field['name']!;
       // Ciphertext is randomised, so it matches nothing: no predicate.
@@ -4179,6 +4204,16 @@ class ModelGenerator {
       final String extra = enums.containsKey(base) ? ", $base.values" : '';
       members.writeln('  $declaration get $name =>');
       members.writeln("      const $declaration('$name'$extra);");
+      // Through a relation the model is one of the owner's, so the field's
+      // model type is the owner's (`M`) and its conditions are carried
+      // through the relation. A name the relation already has (`has`,
+      // `equals`, `column` ...) would never be reached: an extension member
+      // loses to the one the class has, and reads as though it worked.
+      if (!_relationMembers.contains(name)) {
+        final String pathDeclaration = declaration.replaceFirst('<$className', '<M');
+        pathMembers.writeln('  $pathDeclaration get $name =>');
+        pathMembers.writeln("      $pathDeclaration('$name'$extra, through: through);");
+      }
     }
     // The relations: what a query can ask of a model that points at another,
     // and the inverse on the model that is pointed at.
@@ -4236,6 +4271,16 @@ class ModelGenerator {
     sb.writeln('extension \$${className}Fields on DVRow<$className> {');
     sb.write(members);
     sb.writeln('}');
+    // The model that other models point at: its fields, reached through the
+    // relation, so `order.customer.region.equals('EU')` reads as it says.
+    if (relations.any((_Relation r) => r.target == className)) {
+      sb.writeln();
+      sb.writeln('/// The fields of [$className], reached through a relation that points at it:');
+      sb.writeln('/// `order.customer.region.equals(\'EU\')`. Generated.');
+      sb.writeln('extension \$${className}Path<M extends Object> on DVBelongsTo<M, $className> {');
+      sb.write(pathMembers);
+      sb.writeln('}');
+    }
     // A query draws itself a page at a time: `Order.where(...).List()`.
     sb.writeln();
     sb.writeln('/// A query of [$className] drawn a page at a time: `$className.where(...).List()`');
