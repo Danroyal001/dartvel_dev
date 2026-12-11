@@ -5754,7 +5754,12 @@ adapter behind the same calls. A key is a path inside the root and often
 comes from a request, so one that climbs out of the root is refused: a `../`
 in a key cannot read or overwrite anything else the process can reach. On the
 web there is no such filesystem, and the adapter says so rather than being
-absent, so code that names it compiles for every target.
+absent, so code that names it compiles for every target. A `put` is atomic:
+the bytes are written to a temporary file in the same directory, flushed, and
+renamed over the target, so a reader, or a crash in the middle of a save,
+finds the old file or the new one and never half of either; a save that fails
+leaves the old file as it was and no temporary file behind. (A temporary file
+a crash did leave, named `.<name>.<id>.dvtmp`, is not listed as a stored file.)
 
 Each adapter puts, gets, deletes, checks and lists objects. In CI the Azure
 adapter runs against Azurite and the GCS adapter against fake-gcs-server, and

@@ -45,6 +45,10 @@ Widget _docsStoragePage(BuildContext context) => const DocsArticle(
                   'request. One that climbs out of the root is refused, so a '
                   '../ in a key cannot read or overwrite anything else the '
                   'process can reach.',
+              'put on the filesystem is atomic: the bytes go to a temporary '
+                  'file beside the target and are renamed over it, so a crash '
+                  'in the middle of a save leaves the old file, never half of '
+                  'a new one.',
               'A browser has no such filesystem, so DVLocalFileStorageAdapter '
                   'there answers every call with a 501. On a device in a '
                   'browser, use DV.Platform.fileStorage below, which is the '

@@ -41,12 +41,48 @@ class DVLocalFileStorageAdapter implements DVFileStorageAdapter {
     return resolved;
   }
 
+  /// Marks a file being written, beside the file it will replace.
+  static const String _temporarySuffix = '.dvtmp';
+
+  /// Writes the whole file or leaves the old one as it was.
+  ///
+  /// The bytes go to a temporary file in the same directory, are flushed to
+  /// the disk, and are renamed over the target. A rename inside one directory
+  /// is a single step: a reader, or a crash in the middle of a save, finds the
+  /// old file or the new one and never half of either. Writing the target in
+  /// place truncates it first, and a power cut after that leaves it empty or
+  /// short with the old content gone.
   @override
   Future<void> put(String key, List<int> bytes, {String? contentType}) async {
     final File file = File(_pathFor(key, 'put'));
     await file.parent.create(recursive: true);
-    await file.writeAsBytes(bytes, flush: true);
+    final File temporary = File(p.join(
+      file.parent.path,
+      '.${p.basename(file.path)}.${_uniqueSuffix()}$_temporarySuffix',
+    ));
+    try {
+      await temporary.writeAsBytes(bytes, flush: true);
+      await temporary.rename(file.path);
+    } catch (_) {
+      // Whatever failed, the old file is untouched; do not leave this half
+      // behind for the next listing to find.
+      if (temporary.existsSync()) {
+        try {
+          await temporary.delete();
+        } on FileSystemException {
+          // Nothing more can be done about a file that will not go.
+        }
+      }
+      rethrow;
+    }
   }
+
+  static int _counter = 0;
+
+  /// Distinct across saves in this process and across processes sharing the
+  /// directory, so two writers never share a temporary file.
+  static String _uniqueSuffix() =>
+      '${pid.toRadixString(16)}-${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}-${_counter++}';
 
   @override
   Future<List<int>> get(String key) async {
@@ -76,7 +112,7 @@ class DVLocalFileStorageAdapter implements DVFileStorageAdapter {
     final List<String> keys = <String>[
       for (final FileSystemEntity entity
           in directory.listSync(recursive: true, followLinks: false))
-        if (entity is File)
+        if (entity is File && !p.basename(entity.path).endsWith(_temporarySuffix))
           // Keys are posix-shaped whatever the platform writes, so the same
           // key reaches the same file on Windows as on Linux.
           p.posix.joinAll(p.split(p.relative(entity.path, from: root))),
