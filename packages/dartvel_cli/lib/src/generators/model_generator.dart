@@ -478,6 +478,10 @@ class ModelGenerator {
         // Primary constructors have been desugared. Keep initializer/formal
         // defaults as well as the type and name, scoped to this model.
         final fields = dvModelFields(content, sourceClassName);
+        // What stands in this model's own class. A field annotation is read
+        // from here, not from the whole file: a file can declare several
+        // models, and an annotation over one model's field is not another's.
+        final String classBody = dvModelClassBody(content, sourceClassName);
         final searchableFields = <Map<String, String>>[];
         // Canonical form is @DVModel.searchableField(); the bare @DVSearchable
         // spelling is still accepted while it remains deprecated.
@@ -486,7 +490,7 @@ class ModelGenerator {
           '${otherAnnotations}final\\s+(.+?)\\s+([A-Za-z0-9_]+)\\s*(?:=|;)',
           dotAll: true,
         );
-        for (final m in searchableFieldRegex.allMatches(content)) {
+        for (final m in searchableFieldRegex.allMatches(classBody)) {
           searchableFields.add({'type': m.group(1)!, 'name': m.group(2)!});
         }
         // A searchable model is kept in its search engine by saving it, for
@@ -501,11 +505,11 @@ class ModelGenerator {
         // data API check writes against, from the same annotations Studio
         // writes a designed model out with.
         final Map<String, Map<String, Object?>> fieldRules =
-            dvModelFieldRules(content);
+            dvModelFieldRules(classBody);
         // What each field declares beyond those five: the rules list, the label
         // and the messages, as the source they were written as.
         final Map<String, DVFieldValidationSource> validationSources =
-            dvModelValidationSources(content);
+            dvModelValidationSources(classBody);
         final bool declaresRuleList = validationSources.values.any(
           (DVFieldValidationSource s) => s.rules != null || s.messages != null || s.label != null,
         );
@@ -544,7 +548,7 @@ class ModelGenerator {
           '${otherAnnotations}final\\s+(.+?)\\s+([A-Za-z0-9_]+)\\s*(?:=|;)',
           dotAll: true,
         );
-        for (final m in sensitiveFieldRegex.allMatches(content)) {
+        for (final m in sensitiveFieldRegex.allMatches(classBody)) {
           final args = m.group(1)!;
           final type = m.group(2)!.trim();
           final name = m.group(3)!;
@@ -620,7 +624,7 @@ class ModelGenerator {
             '@DVModel\\.$constructor\\s*\\(\\s*\\)\\s*'
             '${otherAnnotations}final\\s+.+?\\s+([A-Za-z0-9_]+)\\s*(?:=|;)',
             dotAll: true,
-          ).firstMatch(content);
+          ).firstMatch(classBody);
           return match?.group(1);
         }
 
@@ -640,7 +644,7 @@ class ModelGenerator {
           r'@DVModel\.hideFromPage\s*\(\s*\)\s*'
           '${otherAnnotations}final\\s+.+?\\s+([A-Za-z0-9_]+)\\s*(?:=|;)',
           dotAll: true,
-        ).allMatches(content)) {
+        ).allMatches(classBody)) {
           hiddenPageFields.add(m.group(1)!);
         }
 
@@ -649,7 +653,7 @@ class ModelGenerator {
           r'@DVModel\.pageOrder\s*\(\s*(-?\d+)\s*\)\s*'
           '${otherAnnotations}final\\s+.+?\\s+([A-Za-z0-9_]+)\\s*(?:=|;)',
           dotAll: true,
-        ).allMatches(content)) {
+        ).allMatches(classBody)) {
           pageFieldOrder[m.group(2)!] = int.parse(m.group(1)!);
         }
 
@@ -663,7 +667,7 @@ class ModelGenerator {
           r'@DVModel\.model3dField\s*\(([^)]*)\)\s*'
           '${otherAnnotations}final\\s+(.+?)\\s+([A-Za-z0-9_]+)\\s*(?:=|;)',
           dotAll: true,
-        ).allMatches(content)) {
+        ).allMatches(classBody)) {
           final String declared = m.group(2)!.trim();
           final String name = m.group(3)!;
           if (declared.replaceAll('?', '') != 'DVSceneAsset') {
@@ -4069,7 +4073,7 @@ class ModelGenerator {
         );
         fieldsOf[name] = fields;
         embeddedOf[name] = <String>{
-          for (final RegExpMatch e in _embeddedFieldPattern.allMatches(content)) e.group(2)!,
+          for (final RegExpMatch e in _embeddedFieldPattern.allMatches(dvModelClassBody(content, source))) e.group(2)!,
         };
       }
     }

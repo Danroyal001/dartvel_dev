@@ -4555,6 +4555,8 @@ void startDartvelKiosk() {
   static DVMemory get Memory => runtime.DV.Memory;
   static core.DVHttp get Http => runtime.DV.Http;
   static core.DVWebhooks get Webhooks => runtime.DV.Webhooks;
+  static core.DVValidation get Validation => runtime.DV.Validation;
+  static core.DVEvents get Events => runtime.DV.Events;
   static DVTestHarness get Test => runtime.DV.Test;
   static core.DVCSRF get CSRF => runtime.DV.CSRF;
   static core.DVCSRF get Csrf => runtime.DV.Csrf;
