@@ -317,6 +317,10 @@ dartvel:
   backendHost: 127.0.0.1
   seo:
     siteName: Probe Bank
+  # This suite is about the address-change mail; sign-up mailing a link
+  # would add a second message to every count in it.
+  auth:
+    emailVerification: off
 ''');
     write('pubspec_overrides.yaml', '''
 dependency_overrides:

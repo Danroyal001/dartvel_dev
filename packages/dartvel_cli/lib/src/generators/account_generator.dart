@@ -19,6 +19,10 @@ class AccountGenerator {
     AccountPageRoute('delete', 'DeletePage', '/account/delete', requiresSession: true),
     AccountPageRoute('signUp', 'SignUpPage', '/sign-up', requiresSession: false),
     AccountPageRoute('signIn', 'SignInWithEmailAndPasswordPage', '/login', requiresSession: false),
+    // Where the link in the confirmation mail lands: opened signed out, from a
+    // mail client, and not somewhere to navigate to.
+    AccountPageRoute('verifyEmail', 'VerifyEmailPage', '/verify-email',
+        requiresSession: false, listed: false),
   ];
 
   /// Paths the generated router already serves something else at: the
@@ -56,6 +60,28 @@ class AccountGenerator {
           'erasure past it. Use ${erasureDeadlineDays - 1} or fewer.');
     }
     return Duration(days: days);
+  }
+
+  /// The values `dartvel.auth.emailVerification` takes.
+  static const List<String> emailVerificationPolicies = <String>[
+    'off',
+    'optional',
+    'required',
+  ];
+
+  /// What `dartvel.auth.emailVerification` in [dv] asks of an address at
+  /// sign-up: `off`, `optional` (the default) or `required`. An application
+  /// with no accounts has none. Throws [StateError] naming the key for
+  /// anything else: a policy read as a more lenient one lets unconfirmed
+  /// accounts in, and a more strict one locks people out.
+  static String readEmailVerification(Map<Object?, Object?> dv) {
+    final Object? auth = dv['auth'];
+    if (auth == false) return 'off';
+    if (auth is! Map || !auth.containsKey('emailVerification')) return 'optional';
+    final Object? value = auth['emailVerification'];
+    if (value is String && emailVerificationPolicies.contains(value)) return value;
+    throw StateError('dartvel.auth.emailVerification must be one of '
+        '${emailVerificationPolicies.join(", ")}, not "$value".');
   }
 
   /// What `dartvel.auth` in [dv] leaves the generated server serving.
@@ -100,12 +126,13 @@ class AccountGenerator {
     final Object? declared = auth is Map ? auth['pages'] : null;
     // With sign-up closed the sign-up page would post to a route that is not
     // there: it is left out, and one placed at a path is a contradiction.
-    final List<AccountPageRoute> offered = api.signUp
-        ? defaults
-        : <AccountPageRoute>[
-            for (final AccountPageRoute page in defaults)
-              if (page.key != 'signUp') page,
-          ];
+    final bool verifies = readEmailVerification(dv) != 'off';
+    final List<AccountPageRoute> offered = <AccountPageRoute>[
+      for (final AccountPageRoute page in defaults)
+        if ((api.signUp || page.key != 'signUp') &&
+            (verifies || page.key != 'verifyEmail'))
+          page,
+    ];
     if (declared is Map && !api.signUp && declared['signUp'] is String) {
       throw StateError('dartvel.auth.pages.signUp is ${declared['signUp']}, '
           'and dartvel.auth.signUp is false: the page would post to a sign-up '
@@ -159,7 +186,7 @@ class AccountGenerator {
       }
       claimed[path] = page.key;
       out.add(AccountPageRoute(page.key, page.widget, path,
-          requiresSession: page.requiresSession));
+          requiresSession: page.requiresSession, listed: page.listed));
     }
     // A default path another page was moved onto is two pages at one path
     // too, and is only visible once every page is placed.
@@ -184,11 +211,19 @@ class AccountGenerator {
     required String appName,
     Duration deletionGrace = Duration.zero,
     String? siteUrl,
+    String emailVerification = 'optional',
+    String verifyEmailPage = '/verify-email',
   }) {
     final Directory out = Directory(p.join(root, 'lib', 'dartvel_client'))
       ..createSync(recursive: true);
     File(p.join(out.path, 'account.g.dart')).writeAsStringSync(
-        render(appName: appName, deletionGrace: deletionGrace, siteUrl: siteUrl));
+        render(
+          appName: appName,
+          deletionGrace: deletionGrace,
+          siteUrl: siteUrl,
+          emailVerification: emailVerification,
+          verifyEmailPage: verifyEmailPage,
+        ));
   }
 
   /// The source of `account.g.dart`.
@@ -196,7 +231,18 @@ class AccountGenerator {
     required String appName,
     Duration deletionGrace = Duration.zero,
     String? siteUrl,
+    String emailVerification = 'optional',
+    String verifyEmailPage = '/verify-email',
   }) {
+    if (!emailVerificationPolicies.contains(emailVerification)) {
+      throw ArgumentError.value(emailVerification, 'emailVerification',
+          'must be one of ${emailVerificationPolicies.join(", ")}.');
+    }
+    if (!RegExp(r'^/[A-Za-z0-9._~/-]*$').hasMatch(verifyEmailPage)) {
+      throw ArgumentError.value(
+          verifyEmailPage, 'verifyEmailPage', 'must be a path such as /verify-email.');
+    }
+    final String page = _literal(verifyEmailPage);
     final String name = _literal(appName);
     final String site = siteUrl == null || siteUrl.trim().isEmpty ? 'null' : _literal(siteUrl.trim());
     return '''
@@ -214,6 +260,12 @@ const String dartvelAccountAppName = $name;
 /// mail is made under, since a mail is read away from the application. Null
 /// makes a link a path and a query.
 const String? dartvelAccountSiteUrl = $site;
+
+/// What is asked of an address at sign-up, `dartvel.auth.emailVerification`.
+const DVEmailVerificationPolicy dartvelEmailVerification = DVEmailVerificationPolicy.$emailVerification;
+
+/// The page the link in the confirmation mail opens.
+const String dartvelVerifyEmailPage = $page;
 
 /// How long a deleted account waits before it is erased --
 /// `dartvel.auth.deletionGraceDays`. Signing in within it cancels the
@@ -240,11 +292,32 @@ DVMailMessage dartvelEmailVerificationMail(DVEmailVerification verification) =>
           'nothing changes until the code is entered.',
     );
 
+/// The mail that carries the link confirming an address at sign-up, as the
+/// generated server sends it through `DV.Notifications.mail`.
+///
+/// The link is in the body and nowhere else -- not the subject, which mail
+/// clients show in notifications and lists. Replace it with
+/// `DVAuthEndpoints.install(addressConfirmationMail: ...)`.
+DVMailMessage dartvelAddressConfirmationMail(DVAddressConfirmation confirmation) =>
+    DVMailMessage(
+      from: confirmation.from,
+      to: <DVMailAddress>[DVMailAddress(confirmation.to)],
+      subject: 'Confirm your e-mail address for \$dartvelAccountAppName',
+      text: 'Open this link to confirm this address for your \$dartvelAccountAppName '
+          'account:\\n\\n'
+          '\${confirmation.link}\\n\\n'
+          'It works once, for \${confirmation.validFor.inHours} hours. If you did '
+          'not create an account, ignore this message: nothing happens until '
+          'the link is opened.',
+    );
+
 /// Installs what the generated server gives the account endpoints: the
 /// verification mail, the deletion window, and the job that erases an
 /// account once its window closes.
 void configureDartvelBackendAccounts() {
   DVAuthEndpoints.useGeneratedEmailVerificationMail(dartvelEmailVerificationMail);
+  DVAuthEndpoints.useGeneratedAddressConfirmationMail(dartvelAddressConfirmationMail);
+  DVAuthEndpoints.useEmailVerification(dartvelEmailVerification, page: dartvelVerifyEmailPage);
   DVAuthEndpoints.useDeletionGracePeriod(dartvelAccountDeletionGrace);
   // Only with a window: a worker with no job of the application's own to
   // run still refuses to start.
@@ -324,7 +397,7 @@ class AuthApi {
 /// Where one prebuilt account page is served.
 class AccountPageRoute {
   const AccountPageRoute(this.key, this.widget, this.path,
-      {required this.requiresSession});
+      {required this.requiresSession, this.listed = true});
 
   /// The page's name under `dartvel.auth.pages`, and its `DVAccountPage`.
   final String key;
@@ -336,4 +409,7 @@ class AccountPageRoute {
 
   /// Whether the route is behind `DVAccountPages.requireSession`.
   final bool requiresSession;
+
+  /// Whether navigation lists it. A page a link lands on is not somewhere to go.
+  final bool listed;
 }

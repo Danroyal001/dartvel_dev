@@ -7,6 +7,7 @@
 /// `DVObservability.log`, which is neither.
 library dartvel_core.dv;
 
+import 'auth/auth_endpoints.dart' show DVAuthEndpoints;
 import 'auth/signed_routes.dart';
 import 'billing/dv_billing.dart';
 import 'cache/dv_cache.dart';
@@ -136,6 +137,17 @@ class DVServerFileStorage {
       DVSignedRoutes.current.verify(link, method: method, consume: consume);
 }
 
+/// What `DV.Auth` offers on a server: the guards a backend function asks.
+class DVServerAuth {
+  const DVServerAuth();
+
+  /// Throws a `DVRefusal` -- 401 for nobody signed in, 403 for an account
+  /// whose address is not confirmed -- so a function that must only run for
+  /// a verified account says so in one line. A provider that does not track
+  /// verification passes.
+  Future<void> requireVerifiedEmail() => DVAuthEndpoints.requireVerifiedEmail();
+}
+
 /// The framework's namespace, on the server side of a Dartvel project.
 ///
 /// The Flutter layer declares its own `DV` with everything an application
@@ -176,6 +188,10 @@ abstract final class DV {
   /// DV.Events a page reaches.
   // ignore: non_constant_identifier_names -- the specification's spelling.
   static const DVEvents Events = DVEvents();
+
+  /// Authentication's server half: `DV.Auth.requireVerifiedEmail()`.
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVServerAuth Auth = DVServerAuth();
 
   /// File storage's server half: `DV.FileStorage.signedRoute(...)`.
   // ignore: non_constant_identifier_names -- the specification's spelling.

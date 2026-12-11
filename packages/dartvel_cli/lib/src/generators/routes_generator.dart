@@ -322,6 +322,12 @@ Future<void> generate({
     appName: seoSiteName.isNotEmpty ? seoSiteName : pkgName,
     deletionGrace: accountDeletionGrace,
     siteUrl: accountSiteUrl is String ? accountSiteUrl : null,
+    emailVerification: AccountGenerator.readEmailVerification(dv),
+    verifyEmailPage: AccountGenerator.readPages(dv)
+        .where((AccountPageRoute page) => page.key == 'verifyEmail')
+        .map((AccountPageRoute page) => page.path)
+        .followedBy(<String>['/verify-email'])
+        .first,
   );
 
   // The hosts DV.Http sends to, which the client runtime and every server

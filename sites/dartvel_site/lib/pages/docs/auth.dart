@@ -173,6 +173,35 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'verify-email',
+          title: 'Confirm an e-mail address at sign-up',
+          children: <Widget>[
+            DocsText('Under dartvel.auth, a new account is mailed a link, and is tracked as '
+                'unverified until it is followed. The mail goes through '
+                'DV.Notifications.mail, so a sender and a provider must be '
+                'configured, and the link is signed, so a signing key must '
+                'be (see the next section).'),
+            DocsYaml('yaml-email-verification'),
+            Bullets(<String>[
+              'optional, the default, sends the mail and blocks nothing. '
+                  'required also holds sign-up and refuses sign-in until the '
+                  'address is confirmed. off sends nothing and serves '
+                  'nothing.',
+              'The link opens /verify-email and spends nothing; the button on '
+                  'the page does. A mail scanner that fetches every link '
+                  'cannot use it up.',
+              'Forged, expired, used and edited links are one answer, and the '
+                  'resend form answers the same for every address.',
+              'Accounts made before this existed read as unverified. Moving '
+                  'an app to required asks each to confirm once.',
+            ]),
+            DocsCode('auth-require-verified'),
+            DocsText('A provider that does not track verification passes '
+                'requireVerifiedEmail: an app whose provider cannot say '
+                'is not locked out.'),
+          ],
+        ),
+        DocsSection(
           id: 'signed-links',
           title: 'Send a link that expires, or works once',
           children: <Widget>[

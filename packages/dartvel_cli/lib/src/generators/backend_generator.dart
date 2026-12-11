@@ -542,6 +542,17 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
     if (!_dvValidateCsrf(req, null)) return _dvCsrfForbidden();
     return core.DVAuthEndpoints.signOut(req);
   }));
+  // Confirming an address: the page the mailed link opens posts here, and a
+  // person who lost the mail asks for another. Neither needs a session; both
+  // answer 404 when dartvel.auth.emailVerification is off.
+  router.post(cfg.apiBasePath + core.DVAuthEndpoints.verifyEmailPath, (dv.Request req) => core.dvWithRequestTenant(req, () async {
+    if (!_dvValidateCsrf(req, null)) return _dvCsrfForbidden();
+    return core.DVAuthEndpoints.verifyEmail(req);
+  }));
+  router.post(cfg.apiBasePath + core.DVAuthEndpoints.resendVerificationPath, (dv.Request req) => core.dvWithRequestTenant(req, () async {
+    if (!_dvValidateCsrf(req, null)) return _dvCsrfForbidden();
+    return core.DVAuthEndpoints.resendVerification(req);
+  }));
   router.get(cfg.apiBasePath + core.DVAuthEndpoints.sessionPath, (dv.Request req) => _dvStaged(req, () => core.DVAuthEndpoints.session(req)));
   router.get(cfg.apiBasePath + core.DVAuthEndpoints.sessionsPath, (dv.Request req) => _dvStaged(req, () => core.DVAuthEndpoints.sessions(req)));
   router.post(cfg.apiBasePath + core.DVAuthEndpoints.revokePath, (dv.Request req) => _dvStaged(req, () async {

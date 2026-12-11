@@ -1920,7 +1920,7 @@ ${m.auth == 'inherit' ? inheritedGuard : ''}      pageBuilder: (context, state) 
     GoRoute(
       path: '${esc(page.path)}',
 ${page.requiresSession ? '      redirect: (context, state) => DVAccountPages.requireSession(context, state),\n' : ''}      pageBuilder: (context, state) => NoTransitionPage<void>(
-        child: Scaffold(body: SafeArea(child: DV.Auth.${page.widget}(${page.key == 'signIn' || page.key == 'signUp' ? "from: state.uri.queryParameters['from']" : ''}))),
+        child: Scaffold(body: SafeArea(child: DV.Auth.${page.widget}(${page.key == 'signIn' || page.key == 'signUp' ? "from: state.uri.queryParameters['from']" : page.key == 'verifyEmail' ? 'query: state.uri.query' : ''}))),
       ),
     ),''')
         .join('\n');
@@ -1969,7 +1969,7 @@ ${authIcon == null ? '' : "    icon: '${esc(authIcon)}',\n"}${authHero == null ?
     final String motionInstall = dvMotionInstallSource(dv['motion']);
     final accountEntriesSrc = accountPages.isEmpty
         ? '<DVAccountPageEntry>[]'
-        : '<DVAccountPageEntry>[\n${accountPages.map((page) => "  DVAccountPageEntry(DVAccountPage.${page.key}, DVRouteTarget('${esc(page.path)}')),").join('\n')}\n]';
+        : '<DVAccountPageEntry>[\n${accountPages.where((page) => page.listed).map((page) => "  DVAccountPageEntry(DVAccountPage.${page.key}, DVRouteTarget('${esc(page.path)}')),").join('\n')}\n]';
 
     // Studio: routes of this application at dartvel.admin's mount, not an
     // application of its own. Compiled in only by a build that serves Studio
