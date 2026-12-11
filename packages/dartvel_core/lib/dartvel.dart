@@ -310,6 +310,7 @@ export 'src/process/process_configuration.dart';
 export 'src/process/process_health.dart';
 export 'src/process/process_stores.dart';
 export 'src/process/queue_worker.dart';
+export 'src/queues/background_function.dart';
 export 'src/protocol/protocol.dart';
 export 'src/queues/amqp_queue.dart';
 export 'src/queues/amqp_socket_io.dart';
@@ -2859,6 +2860,12 @@ class DVQueues {
 
   /// Whether any job handler is registered in this process.
   bool get hasHandlers => _handlers.isNotEmpty;
+
+  /// Whether the queue in use keeps its jobs when this process stops: false
+  /// for the in-memory adapter, whose jobs are lost with the process, true for
+  /// every adapter that keeps them somewhere else. Work that promised to be
+  /// durable is refused rather than put where it cannot keep that promise.
+  bool get isDurable => _adapter is! DVInMemoryQueueAdapter;
 
   static String? _namespace;
   static bool _namespaceSettled = false;

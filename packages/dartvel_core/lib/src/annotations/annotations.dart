@@ -1064,6 +1064,34 @@ class DVBackendFunction {
   /// What a message calls an input instead of its name: `{'dob': 'date of birth'}`.
   final Map<String, String> attributes;
 
+  /// Runs the function on a worker instead of in the request: the route
+  /// answers 202 with `{"jobId", "queue"}` once the call is on the queue, and
+  /// the function runs from there, retried by [retries] and dead-lettered when
+  /// they run out. It compiles onto `DVQueues`; it is not a second mechanism.
+  ///
+  /// The function returns `Future<void>` (nothing is left to answer with), and
+  /// its arguments have to be JSON, so a file upload cannot be one. A
+  /// `DARTVEL_ROLE=worker` process, or a server given no role, runs the calls.
+  final bool background;
+
+  /// The call survives a restart: it is refused with a 503, and not queued,
+  /// while the queue lives only in the process. Needs [background]. Without
+  /// it, a durable function that returns its result to the caller is a workflow
+  /// engine, and that is not built.
+  final bool durable;
+
+  /// How many more attempts follow a failed one. Only with [background].
+  final int retries;
+
+  /// The queue the call goes on; `default` when null. Only with [background].
+  final String? queue;
+
+  /// The delay the queue records between attempts. Only with [background].
+  final Duration backoff;
+
+  /// A run that takes longer is a failed attempt. Only with [background].
+  final Duration? timeout;
+
   const DVBackendFunction({
     this.middleware = const <DVMiddlewareKey>[],
     this.policy,
@@ -1074,10 +1102,18 @@ class DVBackendFunction {
     this.rules = const <String, List<DVRule>>{},
     this.messages = const <String, String>{},
     this.attributes = const <String, String>{},
+    this.background = false,
+    this.durable = false,
+    this.retries = 2,
+    this.queue,
+    this.backoff = const Duration(seconds: 30),
+    this.timeout,
   }) : assert(
          rawPath == null || rawPathSuffix == null,
          'rawPath and rawPathSuffix are mutually exclusive',
-       );
+       ),
+       assert(retries >= 0, 'retries cannot be negative'),
+       assert(!durable || background, 'durable needs background: true');
 }
 
 /// Annotation for a Backend Cron Job
