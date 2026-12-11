@@ -150,3 +150,29 @@ mod tests {
         assert_ne!(slot.serial(), before, "Dart must notice the picture went");
     }
 }
+
+/// RGBA to BGRA (what Media Foundation's RGB32 wants), in a new buffer.
+pub fn rgba_to_bgra(rgba: &[u8]) -> Vec<u8> {
+    rgba.chunks_exact(4)
+        .flat_map(|p| [p[2], p[1], p[0], p[3]])
+        .collect()
+}
+
+#[cfg(test)]
+mod conversion_tests {
+    use super::*;
+
+    #[test]
+    fn red_and_blue_trade_places_and_green_and_alpha_stay() {
+        assert_eq!(
+            rgba_to_bgra(&[1, 2, 3, 4, 10, 20, 30, 40]),
+            vec![3, 2, 1, 4, 30, 20, 10, 40]
+        );
+    }
+
+    #[test]
+    fn converting_twice_is_the_identity() {
+        let picture: Vec<u8> = (0..64).collect();
+        assert_eq!(rgba_to_bgra(&rgba_to_bgra(&picture)), picture);
+    }
+}

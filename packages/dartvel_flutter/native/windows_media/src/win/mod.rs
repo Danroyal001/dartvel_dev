@@ -7,10 +7,14 @@ use windows::Win32::Media::MediaFoundation::{MFStartup, MFSTARTUP_FULL, MF_VERSI
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
 
 pub mod audio_out;
+pub mod camera;
+pub mod capture;
 pub mod decoder;
 pub mod devices;
 pub mod engine;
 pub mod mp4;
+pub mod recorder;
+pub mod screen;
 
 /// COM for the current thread, undone when it ends. Every thread this library
 /// starts holds one; a thread of Dart's must never be asked to.

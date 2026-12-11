@@ -361,6 +361,121 @@ fn windows_media_end_to_end() {
     ));
     drop(player);
 
+    capture_sections(&mut report, &out);
+
     std::fs::write(out.join("live-report.txt"), &report.text).unwrap();
     assert!(report.failures.is_empty(), "failed: {:?}", report.failures);
+}
+
+/// Screen, cameras and recording: what this machine has, and what works.
+fn capture_sections(report: &mut Report, out: &std::path::Path) {
+    use dartvel_media_windows::win::camera;
+    use dartvel_media_windows::win::recorder::Recorder;
+    use dartvel_media_windows::win::screen::{monitors, Grabber};
+
+    let screens = monitors();
+    report.line(format!("monitors: {screens:?}"));
+    report.check(
+        "at least one monitor is reported",
+        !screens.is_empty(),
+        format!("{}", screens.len()),
+    );
+    match camera::list() {
+        Ok(list) => report.line(format!(
+            "cameras: {}",
+            if list.is_empty() {
+                "none".into()
+            } else {
+                format!("{list:?}")
+            }
+        )),
+        Err(error) => report.line(format!(
+            "cameras: could not list ({})",
+            dartvel_media_windows::win::describe(&error)
+        )),
+    }
+
+    // The screen. A machine with no desktop answers with an error or a black
+    // picture; both are written down, neither fails the run.
+    if let Some(main) = screens.iter().find(|m| m.primary).or(screens.first()) {
+        match Grabber::new(main.left, main.top, main.width, main.height, true) {
+            Err(error) => report.line(format!("screen grab: could not start ({error})")),
+            Ok(mut grabber) => match grabber.grab() {
+                Err(error) => report.line(format!("screen grab: failed ({error})")),
+                Ok(bgra) => {
+                    let mut colours = std::collections::HashSet::new();
+                    for chunk in bgra.chunks_exact(4).step_by(997) {
+                        colours.insert([chunk[0], chunk[1], chunk[2]]);
+                    }
+                    report.check(
+                        "a screen grab has the monitor's size",
+                        bgra.len() == (main.width * main.height * 4) as usize,
+                        format!("{}x{}", main.width, main.height),
+                    );
+                    report.line(format!(
+                        "screen grab: {} distinct colours in the sample",
+                        colours.len()
+                    ));
+                    let rgba = unsafe {
+                        dartvel_media_windows::frame::bgrx_rows_to_rgba(
+                            bgra.as_ptr(),
+                            main.width as isize * 4,
+                            main.width as usize,
+                            main.height as usize,
+                        )
+                    };
+                    write_bmp(
+                        &out.join("screen-grab.bmp"),
+                        main.width as u32,
+                        main.height as u32,
+                        &rgba,
+                    );
+                }
+            },
+        }
+    }
+
+    // Recording: 25 pictures through the recorder, then read the file back.
+    let file = out.join("recorded.mp4");
+    match Recorder::start(file.to_str().unwrap(), 320, 240, 25, 1_000_000) {
+        Err(error) => report.check("the recorder starts", false, error),
+        Ok(recorder) => {
+            for index in 0..25u32 {
+                let bgra = dartvel_media_windows::win::mp4::test_picture(320, 240, index, 25);
+                let rgba = dartvel_media_windows::frame::rgba_to_bgra(&bgra);
+                while !recorder.push(&rgba) {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                std::thread::sleep(Duration::from_millis(40));
+            }
+            let length = recorder.stop();
+            report.check(
+                "the recording finishes",
+                length.is_ok(),
+                format!("{length:?}"),
+            );
+            match Decoder::open(file.to_str().unwrap(), true) {
+                Err(error) => report.check(
+                    "the recording plays back",
+                    false,
+                    dartvel_media_windows::win::describe(&error),
+                ),
+                Ok(mut decoder) => {
+                    let mut pictures = 0;
+                    for _ in 0..200 {
+                        match decoder.read() {
+                            Ok(Item::Video { .. }) => pictures += 1,
+                            Ok(Item::End) | Err(_) => break,
+                            _ => {}
+                        }
+                    }
+                    report.check(
+                        "the recording has its pictures",
+                        (20..=30).contains(&pictures),
+                        format!("{pictures} pictures, {} us", decoder.duration_us),
+                    );
+                }
+            }
+        }
+    }
 }

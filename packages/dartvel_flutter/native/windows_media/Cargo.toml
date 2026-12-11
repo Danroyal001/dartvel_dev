@@ -6,6 +6,10 @@ description = "Windows media for Dartvel: Media Foundation playback, WASAPI audi
 license = "MIT"
 publish = false
 
+[dependencies]
+# Photos. Pure Rust, MIT or Apache-2.0, so a photo is the same bytes on every host.
+jpeg-encoder = { version = "0.6", default-features = false, features = ["std"] }
+
 [lib]
 crate-type = ["cdylib", "rlib"]
 
