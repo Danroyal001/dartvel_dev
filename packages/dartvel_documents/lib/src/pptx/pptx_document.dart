@@ -138,7 +138,7 @@ final class DVNotedDocument extends DVDocument {
   @override
   int get pageCount => _drawn.pageCount;
   @override
-  DVPresentationRenderer? get renderedBy => _drawn.renderedBy;
+  DVPresentationRenderer? get renderedBy => DVPresentationRenderer.libreOffice;
   @override
   Future<ui.Size> pageSize(int index) => _drawn.pageSize(index);
   @override

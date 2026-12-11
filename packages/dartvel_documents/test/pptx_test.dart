@@ -328,7 +328,20 @@ void main() {
       final DVDocument native = await DVDocuments.open(plain.path);
       addTearDown(native.close);
       expect(native.renderedBy, DVPresentationRenderer.native);
-    });
+      final File charted = File('${dir.path}/charted.pptx')
+        ..writeAsBytesSync(buildPptx(<FakeSlide>[
+          FakeSlide(
+            shapes: titlePlaceholder('Charted') +
+                '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="50" name="Chart 1"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>'
+                    '<p:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></p:xfrm>'
+                    '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"/></a:graphic></p:graphicFrame>',
+          ),
+        ]));
+      final DVDocument fallback = await DVDocuments.open(charted.path);
+      addTearDown(fallback.close);
+      expect(fallback.renderedBy, DVDocuments.dvFindLibreOffice() == null ? DVPresentationRenderer.native : DVPresentationRenderer.libreOffice);
+      expect(await fallback.text(0), 'Charted', reason: 'the words come from the file whichever program drew it');
+    }, timeout: const Timeout(Duration(minutes: 4)));
   });
 
   group('a folder of pictures', () {

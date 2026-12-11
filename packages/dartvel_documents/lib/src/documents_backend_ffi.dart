@@ -181,6 +181,10 @@ final class _PdfiumDocument extends DVDocument {
   bool _closed = false;
 
   @override
+  DVPresentationRenderer? get renderedBy =>
+      dvConvertedExtensions.contains(path.contains('.') ? path.split('.').last.toLowerCase() : '') ? DVPresentationRenderer.libreOffice : null;
+
+  @override
   Future<ui.Size> pageSize(int index) => _Pdfium._serial(() {
         final Pointer<Void> page = _page(index);
         try {
