@@ -194,6 +194,7 @@ export 'src/http/link_preview_server.dart';
 export 'src/http/transport.dart';
 export 'src/http/local_server_stub.dart'
     if (dart.library.io) 'src/http/local_server.dart';
+export 'src/midi/midi.dart';
 // Re-export common types so backends can import only dartvel_core.
 // The wire types live here now. dartvel_core is on both sides of the wire, so
 // owning them is what lets a frontend depend on nothing else -- it used to
