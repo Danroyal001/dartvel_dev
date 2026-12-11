@@ -67,3 +67,32 @@ class DVAddressConfirmation {
 /// Builds the mail that confirms an address at sign-up.
 typedef DVAddressConfirmationMail = DVMailMessage Function(
     DVAddressConfirmation confirmation);
+
+/// What the mail that carries a password-reset link is built from.
+class DVPasswordReset {
+  const DVPasswordReset({
+    required this.from,
+    required this.to,
+    required this.link,
+    required this.validFor,
+  });
+
+  /// The configured sender, `DV.Notifications.useMailSender`.
+  final DVMailAddress from;
+
+  /// The address that asked.
+  final String to;
+
+  /// The signed link. Goes in the body of the mail and nowhere else: not the
+  /// subject, which mail clients show in notifications and lists.
+  final String link;
+
+  /// How long the link works.
+  final Duration validFor;
+
+  @override
+  String toString() => 'DVPasswordReset(to: $to)';
+}
+
+/// Builds the mail that carries a password-reset link.
+typedef DVPasswordResetMail = DVMailMessage Function(DVPasswordReset reset);
