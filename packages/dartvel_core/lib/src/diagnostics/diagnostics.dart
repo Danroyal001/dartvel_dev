@@ -395,6 +395,30 @@ final class DVDiagnostics {
       level: 'error',
     ),
     DVDiagnostic(
+      code: 'DV-SYNC-001',
+      reason: 'a model change could not be sent to the other instances; local '
+          'watchers were told',
+      level: 'warning',
+    ),
+    DVDiagnostic(
+      code: 'DV-SYNC-002',
+      reason: 'a `dartvel.sync` block names a driver or key Dartvel does not '
+          'have, or a Redis driver with no usable url',
+      level: 'error',
+    ),
+    DVDiagnostic(
+      code: 'DV-SYNC-003',
+      reason: '`dartvel.sync.url` has a password written into pubspec.yaml '
+          'rather than read from an environment variable',
+      level: 'error',
+    ),
+    DVDiagnostic(
+      code: 'DV-SYNC-004',
+      reason: 'the sync carrier could not connect at startup: its url '
+          'variable is unset or unusable, or the server cannot be reached',
+      level: 'error',
+    ),
+    DVDiagnostic(
       code: 'DV-CRON-001',
       reason:
           'declared interval finer than the target\'s granularity; coalesced to it',
