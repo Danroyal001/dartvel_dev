@@ -91,10 +91,19 @@ final class DVOrder<M> {
 
 /// A field of [M] holding a [T], and what a query may ask of it.
 abstract class DVField<M, T> {
-  const DVField(this.column);
+  const DVField(this.column, {this.through});
 
   /// The column this field is stored in.
   final String column;
+
+  /// Set when this is a field of another model reached through a relation
+  /// (`order.customer.region`): turns a condition on that model into the
+  /// condition on [M] that picks the records pointing at what it picks.
+  final DVFilter Function(DVFilter condition)? through;
+
+  /// [filter] as a condition on [M]: as it is, or through the relation.
+  DVWhere<M> _where(DVFilter filter) =>
+      DVWhere<M>.of(through == null ? filter : through!(filter));
 
   /// [value] as the database stores it.
   Object? encode(T value);
@@ -106,14 +115,14 @@ abstract class DVField<M, T> {
 
   /// Records where this field equals [value].
   DVWhere<M> equals(T value) =>
-      DVWhere<M>.of(DVFilter.equals(_name, encode(value)));
+      _where(DVFilter.equals(_name, encode(value)));
 
   /// Records where this field is set and differs from [value].
   DVWhere<M> notEquals(T value) =>
-      DVWhere<M>.of(DVFilter.compare(_name, DVCompare.notEqual, encode(value)));
+      _where(DVFilter.compare(_name, DVCompare.notEqual, encode(value)));
 
   /// Records where this field is one of [values]. None at all picks nothing.
-  DVWhere<M> oneOf(Iterable<T> values) => DVWhere<M>.of(
+  DVWhere<M> oneOf(Iterable<T> values) => _where(
     DVFilter.inList(_name, <Object?>[for (final T v in values) encode(v)]),
   );
 
@@ -123,7 +132,7 @@ abstract class DVField<M, T> {
     final List<Object?> encoded = <Object?>[
       for (final T v in values) encode(v),
     ];
-    return DVWhere<M>.of(
+    return _where(
       encoded.isEmpty
           ? DVFilter.isNotNull(_name)
           : DVFilter.all(<DVFilter>[
@@ -134,18 +143,40 @@ abstract class DVField<M, T> {
   }
 
   /// Smallest first.
-  DVOrder<M> get asc => DVOrder<M>(_name);
+  DVOrder<M> get asc => DVOrder<M>(_ordered());
 
   /// Largest first.
-  DVOrder<M> get desc => DVOrder<M>(_name, descending: true);
+  DVOrder<M> get desc => DVOrder<M>(_ordered(), descending: true);
+
+  /// The column an ordering sorts by. A field reached through a relation lives
+  /// in another table, and sorting by it takes a join the query does not make:
+  /// sorting by the order's own column instead would look like it worked.
+  String _ordered() {
+    if (through != null) {
+      throw UnsupportedError(
+        'Cannot order by "$column" across a relation: it is a field of '
+        'another model, which sorting needs a join for, and a query reads one '
+        'table. Order by one of this model\'s own fields.',
+      );
+    }
+    return _name;
+  }
 
   /// Records where this field is [compare]d with [other], a field of the same
   /// record.
-  DVWhere<M> _against(DVCompare compare, DVField<M, Object?> other) =>
-      DVWhere<M>.of(DVFilter.columns(_name, compare, other._name));
+  DVWhere<M> _against(DVCompare compare, DVField<M, Object?> other) {
+    if (through != null || other.through != null) {
+      throw UnsupportedError(
+        'Cannot compare "$column" with another field across a relation: the '
+        'two live in different tables, and the comparison would run against '
+        'the wrong one.',
+      );
+    }
+    return _where(DVFilter.columns(_name, compare, other._name));
+  }
 
   DVWhere<M> _compared(DVCompare compare, T value) =>
-      DVWhere<M>.of(DVFilter.compare(_name, compare, encode(value)));
+      _where(DVFilter.compare(_name, compare, encode(value)));
 }
 
 /// Adds `isNull` and `isNotNull` to the fields a model declares nullable, and
@@ -154,18 +185,25 @@ mixin DVNullableField<M> {
   /// The column this field is stored in.
   String get column;
 
+  /// The relation this field is reached through, if any.
+  DVFilter Function(DVFilter condition)? get through;
+
   /// Records with no value for this field.
-  DVWhere<M> get isNull =>
-      DVWhere<M>.of(DVFilter.isNull(DVSqlCompiler.name(column)));
+  DVWhere<M> get isNull => _nullness(DVFilter.isNull(DVSqlCompiler.name(column)));
 
   /// Records with a value for this field.
   DVWhere<M> get isNotNull =>
-      DVWhere<M>.of(DVFilter.isNotNull(DVSqlCompiler.name(column)));
+      _nullness(DVFilter.isNotNull(DVSqlCompiler.name(column)));
+
+  DVWhere<M> _nullness(DVFilter filter) {
+    final DVFilter Function(DVFilter condition)? relation = through;
+    return DVWhere<M>.of(relation == null ? filter : relation(filter));
+  }
 }
 
 /// A text field.
 class DVTextField<M> extends DVField<M, String> {
-  const DVTextField(super.column);
+  const DVTextField(super.column, {super.through});
 
   @override
   Object? encode(String value) => value;
@@ -176,21 +214,21 @@ class DVTextField<M> extends DVField<M, String> {
   /// Records whose text contains [value]. `%` and `_` in [value] are
   /// themselves. Ignores case unless [caseSensitive].
   DVWhere<M> contains(String value, {bool caseSensitive = false}) =>
-      DVWhere<M>.of(
+      _where(
         DVFilter.text(_name, DVTextMatch.contains, value,
             caseSensitive: caseSensitive),
       );
 
   /// Records whose text starts with [value].
   DVWhere<M> startsWith(String value, {bool caseSensitive = false}) =>
-      DVWhere<M>.of(
+      _where(
         DVFilter.text(_name, DVTextMatch.startsWith, value,
             caseSensitive: caseSensitive),
       );
 
   /// Records whose text ends with [value].
   DVWhere<M> endsWith(String value, {bool caseSensitive = false}) =>
-      DVWhere<M>.of(
+      _where(
         DVFilter.text(_name, DVTextMatch.endsWith, value,
             caseSensitive: caseSensitive),
       );
@@ -198,12 +236,12 @@ class DVTextField<M> extends DVField<M, String> {
 
 /// A text field the model declares nullable.
 class DVNullableTextField<M> extends DVTextField<M> with DVNullableField<M> {
-  const DVNullableTextField(super.column);
+  const DVNullableTextField(super.column, {super.through});
 }
 
 /// A numeric field: `int`, `double` or `num`.
 class DVNumberField<M, N extends num> extends DVField<M, N> {
-  const DVNumberField(super.column);
+  const DVNumberField(super.column, {super.through});
 
   @override
   Object? encode(N value) => value;
@@ -230,7 +268,7 @@ class DVNumberField<M, N extends num> extends DVField<M, N> {
 
   // A comparison takes any number: 2 against a double field is not a cast.
   DVWhere<M> _number(DVCompare compare, num value) =>
-      DVWhere<M>.of(DVFilter.compare(_name, compare, value));
+      _where(DVFilter.compare(_name, compare, value));
 
   /// From [low] to [high], both inclusive.
   DVWhere<M> between(num low, num high) => (this >= low) & (this <= high);
@@ -251,7 +289,7 @@ class DVNumberField<M, N extends num> extends DVField<M, N> {
 /// A numeric field the model declares nullable.
 class DVNullableNumberField<M, N extends num> extends DVNumberField<M, N>
     with DVNullableField<M> {
-  const DVNullableNumberField(super.column);
+  const DVNullableNumberField(super.column, {super.through});
 }
 
 /// A `DateTime` field, stored as ISO 8601 text.
@@ -259,7 +297,7 @@ class DVNullableNumberField<M, N extends num> extends DVNumberField<M, N>
 /// Comparisons are text comparisons of that form, so they are right while
 /// every value is written in one zone; UTC is the one to choose.
 class DVDateField<M> extends DVField<M, DateTime> {
-  const DVDateField(super.column);
+  const DVDateField(super.column, {super.through});
 
   @override
   Object? encode(DateTime value) => value.toIso8601String();
@@ -297,12 +335,12 @@ class DVDateField<M> extends DVField<M, DateTime> {
 
 /// A `DateTime` field the model declares nullable.
 class DVNullableDateField<M> extends DVDateField<M> with DVNullableField<M> {
-  const DVNullableDateField(super.column);
+  const DVNullableDateField(super.column, {super.through});
 }
 
 /// A `bool` field, stored as 1 or 0.
 class DVBoolField<M> extends DVField<M, bool> {
-  const DVBoolField(super.column);
+  const DVBoolField(super.column, {super.through});
 
   @override
   Object? encode(bool value) => value ? 1 : 0;
@@ -320,12 +358,12 @@ class DVBoolField<M> extends DVField<M, bool> {
 
 /// A `bool` field the model declares nullable.
 class DVNullableBoolField<M> extends DVBoolField<M> with DVNullableField<M> {
-  const DVNullableBoolField(super.column);
+  const DVNullableBoolField(super.column, {super.through});
 }
 
 /// An enum field, stored as the value's name.
 class DVEnumField<M, E extends Enum> extends DVField<M, E> {
-  const DVEnumField(super.column, this.values);
+  const DVEnumField(super.column, this.values, {super.through});
 
   /// Every value of the enum.
   final List<E> values;
@@ -340,7 +378,7 @@ class DVEnumField<M, E extends Enum> extends DVField<M, E> {
 /// An enum field the model declares nullable.
 class DVNullableEnumField<M, E extends Enum> extends DVEnumField<M, E>
     with DVNullableField<M> {
-  const DVNullableEnumField(super.column, super.values);
+  const DVNullableEnumField(super.column, super.values, {super.through});
 }
 
 /// Where a model's queries read: its table and how a record becomes a model.

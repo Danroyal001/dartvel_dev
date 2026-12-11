@@ -106,6 +106,16 @@ final class DVBelongsTo<M extends Object, R extends Object>
         target().where(predicate).asKeyCondition(column, targetKeyColumn).filter,
       );
 
+  /// [condition], a condition on the related model, as the condition on the
+  /// owner that picks the owners whose related model it picks. This is what a
+  /// path (`order.customer.region.equals('EU')`) is: a field of the related
+  /// model whose every condition goes through here. An owner pointing at
+  /// nothing is never picked, whatever the condition says.
+  DVFilter through(DVFilter condition) => target()
+      .where((DVRow<R> _) => DVWhere<R>.of(condition))
+      .asKeyCondition(column, targetKeyColumn)
+      .filter;
+
   /// Owners that point at nothing.
   DVWhere<M> get isNull => DVWhere<M>.of(DVFilter.isNull(_column));
 
