@@ -16933,7 +16933,7 @@ drops its entry on rollback, whether or not it replaced one, because a store
 cannot report an entry's remaining ttl to restore it with and a value built from
 work that was taken back must not be served; the next read recomputes it.
 Deleting a cache entry is not undone, since it only has to be built again.
-Model-sync changes were already held until commit. Not built: reversal of a
+Model-sync changes were already held until commit. On a server the same calls are on `package:dartvel_core/dv.dart` (`DV.transaction`, and `DV.FileStorage.put`, `get`, `delete`, `exists`, `list`, `configure`); the default store there is memory, and no `dartvel.storage` key picks another yet. Not built: a `dartvel.storage` key that names the server's store, reversal of a
 bucket's object versions or ACLs, and of a cache tag deleted or `DVCache.all`
 cleared.
 
