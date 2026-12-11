@@ -220,10 +220,15 @@ final List<Map<String, Object?>> _cases = <Map<String, Object?>>[
   // The calls above sit on the in-memory queue; let the server's own worker take
   // them before the queue is swapped for a persistent one.
   <String, Object?>{'step': 'wait', 'ms': 3500},
+  // The dead letters of the queue the calls were on, before it is swapped.
+  <String, Object?>{
+    'step': 'report',
+    'queues': <String>['reports', 'flaky', 'slow', 'default'],
+  },
   <String, Object?>{'step': 'persistentQueue'},
   <String, Object?>{'method': 'POST', 'target': '/api/pay', 'body': <String, Object?>{'orderId': 'o2'}},
   <String, Object?>{'method': 'POST', 'target': '/api/inline', 'body': <String, Object?>{'name': 'x'}},
-  <String, Object?>{'step': 'wait', 'ms': 4500},
+  <String, Object?>{'step': 'wait', 'ms': 2500},
   <String, Object?>{
     'step': 'report',
     'queues': <String>['reports', 'flaky', 'slow', 'default'],
@@ -266,8 +271,8 @@ void main() {
   });
 
   Map<String, Object?> body(int index) => jsonDecode(answers[index]['text']! as String) as Map<String, Object?>;
-  List<String> log() => (answers[10]['log']! as List<Object?>).cast<String>();
-  List<Object?> dead(String queue) => (answers[10]['dead']! as Map<String, Object?>)[queue]! as List<Object?>;
+  List<String> log() => (answers[11]['log']! as List<Object?>).cast<String>();
+  List<Object?> dead(String queue) => (answers[6]['dead']! as Map<String, Object?>)[queue]! as List<Object?>;
 
   test('a background function is taken and answered 202 with the job, on the queue it declared', () {
     expect(answers[0]['status'], 202, reason: '${answers[0]}');
@@ -304,14 +309,14 @@ void main() {
   test('a durable function is refused while the queue lives in the process, and taken once it persists', () {
     expect(answers[4]['status'], 503, reason: '${answers[4]}');
     expect(body(4)['error'], contains('DATABASE_URL'));
-    expect(answers[6]['durable'], isTrue);
-    expect(answers[7]['status'], 202, reason: '${answers[7]}');
+    expect(answers[7]['durable'], isTrue);
+    expect(answers[8]['status'], 202, reason: '${answers[8]}');
     expect(log().where((String l) => l.startsWith('pay:')), <String>['pay:o2'],
         reason: 'the refused call was never queued, so it never ran');
   });
 
   test('a function that is not background still runs in the request', () {
-    expect(answers[8]['status'], 200, reason: '${answers[8]}');
+    expect(answers[9]['status'], 200, reason: '${answers[9]}');
     expect(log(), contains('inline:x'));
   });
 }
