@@ -91,4 +91,64 @@ void main() {
         of: find.byKey(const ValueKey<String>('password')), matching: find.byType(EditableText)));
     expect(passwordField.widget.focusNode.hasPrimaryFocus, isTrue, reason: 'Tab still moves on to the next field');
   });
+  testWidgets('every key typed before Tab is waited for, and the text typed after Tab goes to the next field',
+      (WidgetTester tester) async {
+    final TextEditingController email = TextEditingController();
+    final TextEditingController password = TextEditingController();
+    addTearDown(email.dispose);
+    addTearDown(password.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: DVPageShell(
+        spec: const DVPageScaffoldSpec(title: 'Sign in'),
+        child: Column(children: <Widget>[
+          TextField(key: const ValueKey<String>('email'), controller: email),
+          TextField(key: const ValueKey<String>('password'), controller: password),
+        ]),
+      ),
+    ));
+    await tester.showKeyboard(find.byKey(const ValueKey<String>('email')));
+    final int emailClient = clientOf(tester);
+    for (final String letter in <String>['a', 'b', 'c']) {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey(letter.codeUnitAt(0)), character: letter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey(letter.codeUnitAt(0)));
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+
+    // The text of the three keys arrives one by one, after Tab; the focus must wait for the last of them.
+    await commitAs(tester, emailClient, 'a');
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(email.text, 'a');
+    expect(FocusManager.instance.primaryFocus!.context!.findAncestorStateOfType<EditableTextState>()!.widget.controller, email,
+        reason: 'two more letters are on their way: the focus has not moved');
+    await commitAs(tester, emailClient, 'ab');
+    await commitAs(tester, emailClient, 'abc');
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(email.text, 'abc');
+    final EditableTextState passwordField = tester.state(find.descendant(
+        of: find.byKey(const ValueKey<String>('password')), matching: find.byType(EditableText)));
+    expect(passwordField.widget.focusNode.hasPrimaryFocus, isTrue);
+  });
+
+  testWidgets('a key whose text never comes does not hold Tab for ever', (WidgetTester tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: DVPageShell(
+        spec: const DVPageScaffoldSpec(title: 'Sign in'),
+        child: Column(children: <Widget>[
+          TextField(key: const ValueKey<String>('email')),
+          TextField(key: const ValueKey<String>('password')),
+        ]),
+      ),
+    ));
+    await tester.showKeyboard(find.byKey(const ValueKey<String>('email')));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyQ, character: 'q');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyQ);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+
+    await tester.pump(const Duration(milliseconds: 600));
+
+    final EditableTextState passwordField = tester.state(find.descendant(
+        of: find.byKey(const ValueKey<String>('password')), matching: find.byType(EditableText)));
+    expect(passwordField.widget.focusNode.hasPrimaryFocus, isTrue);
+  });
 }
