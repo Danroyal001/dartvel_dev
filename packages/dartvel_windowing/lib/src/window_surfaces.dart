@@ -136,7 +136,7 @@ class DVWindowSurfaces {
   void _close(DVWindowSurface surface) {
     _closing.add(surface);
     late final Future<void> closing;
-    closing = _rasterFence()
+    closing = Future<void>.sync(_rasterFence)
         .timeout(closeTimeout, onTimeout: () {})
         .catchError((Object _) {})
         .whenComplete(() {
