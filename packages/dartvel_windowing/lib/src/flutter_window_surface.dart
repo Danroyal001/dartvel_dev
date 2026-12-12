@@ -99,7 +99,7 @@ class DVFlutterWindowSurfaceFactory implements DVWindowSurfaceFactory {
   }
 }
 
-class _FlutterWindowSurface implements DVWindowSurface {
+class _FlutterWindowSurface implements DVWindowSurface, DVPlaceableSurface {
   _FlutterWindowSurface(this.window, this._child, WindowController this._controller)
       : _destroyWindow = _controller.destroy;
 
@@ -126,17 +126,43 @@ class _FlutterWindowSurface implements DVWindowSurface {
         : null;
   }
 
-  /// Moves the window onto [display]. Linux only: elsewhere the OS places it.
+  /// The HWND behind the controller, on Windows.
+  ffi.Pointer<ffi.Void>? get _win32Window {
+    final controller = _controller;
+    return controller is WindowControllerWin32 ? controller.windowHandle : null;
+  }
+
+  /// Moves the window onto [display]. Linux and Windows; elsewhere the OS
+  /// places it.
   bool placeOn(DVDisplay display, {Size? size}) {
     final handle = _gtkWindow;
-    return handle != null && _DVLinuxWindows.placeOn(handle, display, size: size);
+    if (handle != null) return _DVLinuxWindows.placeOn(handle, display, size: size);
+    final win32 = _win32Window;
+    return win32 != null && _DVWindowsWindows.placeOn(win32, display);
+  }
+
+  @override
+  bool moveTo(DVDisplay display) => placeOn(display);
+
+  @override
+  ({Rect rect, bool fullscreen})? get nativeBounds {
+    final win32 = _win32Window;
+    if (win32 != null) {
+      final rect = _DVWindowsWindows.boundsOf(win32);
+      return rect == null ? null : (rect: rect, fullscreen: _DVWindowsWindows.isFullscreen(win32));
+    }
+    final gtk = _gtkWindow;
+    if (gtk != null) return _DVLinuxWindows.boundsOf(gtk);
+    return null;
   }
 
   /// Whether the window may take keyboard focus. Linux only; false
   /// elsewhere, where nothing applies it.
   bool setTakesFocus(bool takesFocus) {
     final handle = _gtkWindow;
-    return handle != null && _DVLinuxWindows.setTakesFocus(handle, takesFocus);
+    if (handle != null) return _DVLinuxWindows.setTakesFocus(handle, takesFocus);
+    final win32 = _win32Window;
+    return win32 != null && _DVWindowsWindows.setTakesFocus(win32, takesFocus);
   }
 
   @override
@@ -146,6 +172,12 @@ class _FlutterWindowSurface implements DVWindowSurface {
       return fullscreen
           ? _DVLinuxWindows.fullscreen(handle, on)
           : _DVLinuxWindows.unfullscreen(handle);
+    }
+    final win32 = _win32Window;
+    if (win32 != null) {
+      return fullscreen
+          ? _DVWindowsWindows.fullscreen(win32, on)
+          : _DVWindowsWindows.unfullscreen(win32);
     }
     // Elsewhere Flutter's controller is the only way in, and it does not
     // promise to honour a display. Refused rather than fullscreened on

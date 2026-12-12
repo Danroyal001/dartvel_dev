@@ -224,6 +224,7 @@ List<String> _readmeDisagreements(String root, Map<String, Object?> decoded) {
     'Data models & Forms': 'Models',
     'Record History': 'Record History and Optimistic Concurrency',
     'Offline-First Models': 'Offline-First Models',
+    'Local data models': 'Offline-First Models',
     'Backend Runtime': 'Backend',
     'Database': 'Database',
     'Cache': 'Cache',

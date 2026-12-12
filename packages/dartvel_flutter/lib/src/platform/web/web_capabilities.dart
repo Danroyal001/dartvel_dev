@@ -267,6 +267,10 @@ const Map<String, String> dvWebUnavailableBindings = <String, String>{
   'window.minimize': 'Same wall as maximize: the window belongs to the '
       'browser and a page is not allowed to move it.',
   'window.restore': 'The undo of a maximise a page was never able to do.',
+  'window.moveTo': 'A page cannot move a window to a display: window.moveTo() is '
+      'refused for any window the script did not open, and a popup it did open '
+      'cannot be told which monitor to go to.',
+  'window.bounds': 'A page is not told where its window is on the screen.',
   'window.setTakesFocus': 'A page opens no window that stays in the '
       'background: a popup comes to the front, and a tab cannot be told to '
       'refuse the keyboard. DVWindowOptions(takesFocus: false) opens the window '

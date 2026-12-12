@@ -141,8 +141,8 @@ Widget _docsDevicesPage(BuildContext context) => const DocsArticle(
           title: 'Open more windows and tabs',
           children: <Widget>[
             Bullets(<String>[
-              'DV.Platform.window.open opens a page in its own window on Linux, '
-                  'once: opening it again focuses the one that is open. A second '
+              'DV.Platform.window.open opens a page in its own window on Linux '
+                  'and Windows, once: opening it again focuses the one that is open. A second '
                   'launch of the app hands its arguments to the first.',
               'A window opens on the display you ask for, such as '
                   'DVDisplayHint.secondary for a projector, and '
@@ -152,8 +152,14 @@ Widget _docsDevicesPage(BuildContext context) => const DocsArticle(
               'A projector or stage display opened with '
                   'DVWindowOptions(takesFocus: false) never takes the keyboard '
                   'from the window you are working in, even when it is clicked. '
-                  'That is built on Linux; on Windows, macOS and the web the '
+                  'That is built on Linux and Windows; on macOS and the web the '
                   'window still opens and reports DV-WINDOW-016.',
+              'window.pinToDisplay(DVDisplayHint.secondary) keeps a projector '
+                  'window full screen on its display: it goes there when the '
+                  'display is plugged in, steps back to the main display when '
+                  'the cable is pulled, and goes back when it is plugged in '
+                  'again. window.nativeBounds() reads back where the system '
+                  'really put it.',
               'Tab workspaces keep tabs in order, let you drag one out into a '
                   'window where the target allows it, and restore them per '
                   'user and tenant.',

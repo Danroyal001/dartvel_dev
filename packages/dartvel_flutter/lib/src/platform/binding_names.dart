@@ -203,6 +203,10 @@ const Set<String> dvNativeBindingNames = <String>{
   'window.open',
   'window.restore',
   'window.setFullscreen',
+  // Moves a window onto a display and where a window is (physical pixels,
+  // and whether it is full screen): what pinning a window to a display uses.
+  'window.moveTo',
+  'window.bounds',
   // A window that never takes keyboard focus (DVWindowOptions.takesFocus),
   // registered by dartvel_windowing with the other desktop windowing names.
   'window.setTakesFocus',
