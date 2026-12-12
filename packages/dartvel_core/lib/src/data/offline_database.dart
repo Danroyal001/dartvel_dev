@@ -148,3 +148,35 @@ Future<DVDatabaseAdapter> dvLocalOfflineDatabase(
     androidStateDirectory: androidStateDirectory,
   );
 }
+
+/// Opens this device's store for [appId]'s local data models
+/// (`@DVModel(local: true)`).
+///
+/// The same stores as [dvLocalOfflineDatabase] -- a SQLite file, IndexedDB,
+/// memory under `flutter test` -- in a file of its own
+/// (`<appId>.local.sqlite` in a `dartvel-local` directory, or the one
+/// `DARTVEL_LOCAL_DIR` names). Apart on purpose: everything in the offline
+/// store is a copy of a server's, cleared when the person signs out and
+/// rebuilt when the protocol moves, and a local model is the only copy there
+/// is.
+Future<DVDatabaseAdapter> dvLocalModelDatabase(
+  String appId, {
+  String? directory,
+  String? os,
+  Map<String, String>? environment,
+  String? androidStateDirectory,
+}) {
+  if (!RegExp(r'^[A-Za-z0-9_.-]+$').hasMatch(appId) ||
+      appId == '.' ||
+      appId == '..') {
+    throw ArgumentError.value(appId, 'appId', 'must be a plain name');
+  }
+  return platform.dvOpenLocalOfflineDatabase(
+    appId,
+    directory: directory,
+    os: os,
+    environment: environment,
+    androidStateDirectory: androidStateDirectory,
+    kind: 'local',
+  );
+}

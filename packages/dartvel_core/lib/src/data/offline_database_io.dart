@@ -10,6 +10,7 @@ Future<DVDatabaseAdapter> dvOpenLocalOfflineDatabase(
   String? os,
   Map<String, String>? environment,
   String? androidStateDirectory,
+  String kind = 'offline',
 }) async {
   final Map<String, String> env = environment ?? Platform.environment;
   final String system = os ?? Platform.operatingSystem;
@@ -23,12 +24,12 @@ Future<DVDatabaseAdapter> dvOpenLocalOfflineDatabase(
       os: system,
       environment: env,
       androidStateDirectory: androidStateDirectory,
-      leaf: 'dartvel-offline',
-      variable: 'DARTVEL_OFFLINE_DIR',
+      leaf: 'dartvel-$kind',
+      variable: 'DARTVEL_${kind.toUpperCase()}_DIR',
     );
     if (dir == null) return MemoryDVDatabaseAdapter();
   }
   await Directory(dir).create(recursive: true);
   final String separator = system == 'windows' ? r'\' : '/';
-  return SqliteDVDatabaseAdapter.file('$dir$separator$appId.offline.sqlite');
+  return SqliteDVDatabaseAdapter.file('$dir$separator$appId.$kind.sqlite');
 }

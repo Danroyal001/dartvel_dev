@@ -136,8 +136,15 @@ abstract final class DVMediaBackends {
     _frameEncoderCapabilities = DVFrameEncoderCapabilities.none;
   }
 
-  static DVFrameEncoderCapabilities get frameEncoderCapabilities =>
-      _frameEncoderCapabilities;
+  /// What the bound encoder can do. A [recordingAudioSource] gives it sound
+  /// to carry whether or not a microphone is present.
+  static DVFrameEncoderCapabilities get frameEncoderCapabilities {
+    final DVFrameEncoderCapabilities can = _frameEncoderCapabilities;
+    if (recordingAudioSource == null || can.audio || !(can.file || can.stream)) {
+      return can;
+    }
+    return DVFrameEncoderCapabilities(file: can.file, stream: can.stream, audio: true);
+  }
 
   static DVFrameEncoder? createFrameEncoder() => _frameEncoder?.call();
 
@@ -182,6 +189,17 @@ abstract final class DVMediaBackends {
     return true;
   }
 
+  /// Where a player's sound goes, as a native pipeline description (on Linux a
+  /// GStreamer sink such as `interaudiosink channel=a`), or null for the
+  /// default output. An application that mixes its own sound reads this to
+  /// send each player into its mixer instead of the speakers.
+  static String? Function(DVMediaSource source, DVMediaKind kind)? audioRoute;
+
+  /// What a recording or stream carries as its sound instead of the
+  /// microphone, as a native source description (on Linux a GStreamer
+  /// fragment such as `interaudiosrc channel=a`), or null for the microphone.
+  static String? recordingAudioSource;
+
   static void unregisterPlayer() => _player = null;
 
   static bool get hasPlayer => _player != null;
@@ -222,6 +240,8 @@ abstract final class DVMediaBackends {
   @visibleForTesting
   static void reset() {
     _player = null;
+    audioRoute = null;
+    recordingAudioSource = null;
     _capture = null;
     _camera = null;
     _cameraCapabilities = DVCameraCapabilities.none;

@@ -41,9 +41,14 @@ What is built and tested:
   `DVWindow.setFullscreen(true, on: hint)` fills that display. A display that
   is not there is refused, never "fullscreen wherever the window is". On
   Linux this goes through `gtk_window_fullscreen_on_monitor`, because
-  Flutter's own `setFullscreen(display:)` ignores the display there; on
-  Windows and macOS a fullscreen that names a display is refused until it is
-  built for them.
+  Flutter's own `setFullscreen(display:)` ignores the display there. On Windows
+  the monitor is found by its Windows device name (`\\.\DISPLAY2`, the id
+  `window.displays` reports) and the window is made a borderless window the
+  size of that monitor (`SetWindowLongPtr` without `WS_OVERLAPPEDWINDOW`, then
+  `SetWindowPos` onto the monitor's rectangle), which is what video players and
+  presentation programs do; leaving full screen restores the frame and the
+  placement it had. On macOS a fullscreen that names a display is still refused
+  until it is built for it.
 
 - A window opened with `DVWindowOptions(takesFocus: false)` never takes the
   keyboard: on Linux its GTK window refuses input focus and is not focused on
@@ -53,7 +58,8 @@ What is built and tested:
   `takesFocus: false` left `_NET_ACTIVE_WINDOW` and the X input focus on the
   operator, and keys typed before, after it opened and after clicking it all
   reached the operator's widgets; an ordinary projector (the control) took
-  focus when it opened. Windows and macOS do not apply it yet and the window
+  focus when it opened. Windows applies it with `WS_EX_NOACTIVATE` (written, not
+  yet measured on a real desktop); macOS does not apply it yet and the window
   carries `DV-WINDOW-016`.
 
 What is not settled:
@@ -164,7 +170,11 @@ Two Linux traps are handled here so that no application meets them:
   Mesa and NVIDIA both ship, so this is not a software-GL quirk.
   `DVWindowHost` releases the context right after creating each window; Dart
   runs on the GTK main thread on Linux, and the engine makes its context
-  current again whenever it uses it.
+  current again whenever it uses it. Destroying a window does the same thing
+  (the embedder's unrealize and dispose handlers make the context current
+  and leave it), so closing the projector took the operator window with it;
+  `destroy` releases the context at once and again on the next few turns of
+  the event loop. `test/egl_release_on_destroy_live_test.dart` is the test.
 
 A window cannot be created before the first frame has been rasterized:
 creating one earlier ends the process with an X `BadAccess` rather than
@@ -172,3 +182,17 @@ throwing. `DVWindowHost` handles that. A window opened before then is held
 and created once the first frame is on screen. The bindings are registered
 when the host is mounted, so an `open()` that runs before `runWidget` finds
 no binding and degrades to navigating.
+
+## Pinning a window to a display (projector output)
+
+`DVWindow.pinToDisplay(hint)` (in `dartvel_flutter`) keeps a window full screen
+on one display for as long as it is open: when the display is plugged in after
+the program started, the window goes there; when it is unplugged, the window
+leaves full screen and moves to the primary display, so the output is never
+stranded on a screen that is not there and never fills the operator's screen by
+mistake; when it is plugged back in, the window goes back. The displays are
+looked at every two seconds (there is no portable display-change event to
+subscribe to). The decisions are `DVPinPlanner`, tested without a window; the
+placing is `window.moveTo` and `window.setFullscreen`, which this package
+registers, and `DVWindow.nativeBounds()` reads back where the operating system
+really put the window (`window.bounds`).

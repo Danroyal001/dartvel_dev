@@ -23,12 +23,15 @@ import 'package:flutter/src/foundation/_features.dart';
 import 'package:flutter/src/widgets/_window.dart';
 // ignore: invalid_use_of_internal_member, implementation_imports
 import 'package:flutter/src/widgets/_window_linux.dart' show WindowControllerLinux;
+// ignore: invalid_use_of_internal_member, implementation_imports
+import 'package:flutter/src/widgets/_window_win32.dart' show WindowControllerWin32;
 import 'package:flutter/widgets.dart';
 
 part 'linux_displays_ffi.dart';
 part 'linux_window_ffi.dart';
 part 'macos_displays_ffi.dart';
 part 'windows_displays_ffi.dart';
+part 'windows_placement_ffi.dart';
 part 'flutter_window_surface.dart';
 part 'window_bindings.dart';
 part 'window_host.dart';

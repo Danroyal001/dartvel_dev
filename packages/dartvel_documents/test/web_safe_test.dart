@@ -10,6 +10,10 @@ const List<String> webCompiled = <String>[
   'lib/src/document_page.dart',
   'lib/src/pdfium_release.dart',
   'lib/src/documents_backend_web.dart',
+  'lib/src/pptx/pptx_document.dart',
+  'lib/src/pptx/pptx_model.dart',
+  'lib/src/pptx/pptx_painter.dart',
+  'lib/src/pptx/pptx_reader.dart',
 ];
 
 void main() {

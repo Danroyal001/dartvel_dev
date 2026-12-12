@@ -28,6 +28,9 @@ import '../../media/media_box.dart';
 import '../../media/video_frame.dart';
 import '../../media/widget_recorder.dart';
 import '../../windowing/displays.dart' show DVDisplay;
+import 'gstreamer_values.dart';
+
+part 'linux_gst_pipeline.dart';
 
 typedef _PV = Pointer<Void>;
 
@@ -621,7 +624,9 @@ final class DVGStreamerPlayer implements DVMediaPlayerBackend, DVVideoSurface {
   }
 
   /// The audio output element, or null for the first installed of
-  /// pipewiresink, pulsesink and alsasink that opens.
+  /// pipewiresink, pulsesink and alsasink that opens. A pipeline description
+  /// ('interaudiosink channel=in1') is built as a bin, so an application can
+  /// route a player's sound into its own audio graph instead of the speakers.
   final String? audioSink;
 
   /// The video output element, or null to draw frames into Flutter (or,
@@ -682,6 +687,18 @@ final class DVGStreamerPlayer implements DVMediaPlayerBackend, DVVideoSurface {
   /// The newest decoded frame; null before the first and after [dispose].
   ValueListenable<DVVideoFrame?> get frame => _frame;
 
+  /// Whether [sink] is a pipeline description rather than an element name:
+  /// 'interaudiosink channel=a' or 'volume ! pulsesink'.
+  static bool _isDescription(String sink) => sink.contains(RegExp(r'[\s!]'));
+
+  /// What of [sink] is not installed, or null when it can be built.
+  static String? _sinkMissing(String sink) {
+    if (!_isDescription(sink)) return DVGStreamer.hasElement(sink) ? null : sink;
+    final DVGStreamerPipelineError? error = DVGStreamer.check(sink);
+    if (error == null) return null;
+    return error.missingElements.isNotEmpty ? error.missingElements.join(', ') : sink;
+  }
+
   /// The elements [open] would need that are not installed: playbin, the
   /// audio output -- [audioSink], or every default when none of them is --
   /// and [videoSink] or fakesink. Empty when this machine can play.
@@ -689,8 +706,8 @@ final class DVGStreamerPlayer implements DVMediaPlayerBackend, DVVideoSurface {
     final String video = videoSink ?? (drawsFrames ? 'appsink' : 'fakesink');
     return <String>[
       if (!DVGStreamer.hasElement('playbin')) 'playbin',
-      if (audioSink != null && !DVGStreamer.hasElement(audioSink))
-        audioSink
+      if (audioSink != null && _sinkMissing(audioSink) != null)
+        _sinkMissing(audioSink)!
       else if (audioSink == null && !_audioOutputs.any(DVGStreamer.hasElement))
         ..._audioOutputs,
       if (!DVGStreamer.hasElement(video)) video,
@@ -777,7 +794,17 @@ final class DVGStreamerPlayer implements DVMediaPlayerBackend, DVVideoSurface {
     final bool frames = videoSink == null && drawsFrames;
     final String videoName = frames ? 'the frame sink' : videoSink ?? 'fakesink';
 
-    final _PV audio = gst.make(audioName);
+    final _PV audio;
+    if (audioSink != null && _isDescription(audioSink!)) {
+      try {
+        audio = gst.bin(audioSink!);
+      } on DVGStreamerPipelineError catch (error) {
+        _emit(DVMediaFailed(error.reason));
+        return;
+      }
+    } else {
+      audio = gst.make(audioName);
+    }
     _PV video = nullptr;
     if (frames) {
       try {
@@ -1285,6 +1312,35 @@ final class DVGStreamerCamera implements DVCameraBackend, DVCameraSurface {
         'endx=${at[0] + at[2] - 1} endy=${at[1] + at[3] - 1} ! video/x-raw,framerate=30/1';
   }
 
+  /// The source fragment for a camera that is a network address, or null when
+  /// [device] is not one: `rtsp://` and `rtsps://` (an IP camera), `srt://`
+  /// (a stream from another computer or encoder), and `ndi:<source name>`
+  /// (an NDI source, through the community GStreamer NDI plugin and the
+  /// user's own NDI runtime; Dartvel does not ship NDI). Quotes in the
+  /// address are escaped so credentials and spaces stay one argument.
+  static String? networkSourceFor(String device) {
+    String quoted(String text) => '"${text.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+    if (device.startsWith('rtsp://') || device.startsWith('rtsps://')) {
+      // Video only, a small jitter buffer (a camera on the same network should
+      // not be a second behind), and over TCP: interleaved on the RTSP
+      // connection, which every camera and every router lets through.
+      return 'rtspsrc location=${quoted(device)} latency=200 protocols=tcp ! '
+          'application/x-rtp,media=video ! decodebin';
+    }
+    if (device.startsWith('srt://')) return 'srtsrc uri=${quoted(device)} ! decodebin';
+    if (device.startsWith('ndi:') && device.length > 4) {
+      return 'ndisrc ndi-name=${quoted(device.substring(4))} ! ndisrcdemux name=dvndi dvndi.video';
+    }
+    return null;
+  }
+
+  /// The elements [networkSourceFor] needs that are not installed.
+  static List<String> networkElementsMissing(String device) => <String>[
+        if (device.startsWith('rtsp')) ...<String>['rtspsrc', 'decodebin'],
+        if (device.startsWith('srt://')) ...<String>['srtsrc', 'decodebin'],
+        if (device.startsWith('ndi:')) ...<String>['ndisrc', 'ndisrcdemux'],
+      ].where((String e) => !DVGStreamer.hasElement(e)).toList();
+
   /// A pipeline fragment that replaces every camera device, or null for
   /// `v4l2src`. For tests and for a source a device needs set up a certain
   /// way.
@@ -1449,6 +1505,15 @@ final class DVGStreamerCamera implements DVCameraBackend, DVCameraSurface {
       }
     } else if (videoSource != null) {
       source = videoSource;
+    } else if (device != null && networkSourceFor(device) != null) {
+      final List<String> missing = networkElementsMissing(device);
+      if (missing.isNotEmpty) {
+        _emit(DVCameraFailed(device.startsWith('ndi:')
+            ? 'NDI needs NDI Tools or the NDI Runtime installed and the GStreamer NDI plugin (${missing.join(', ')}); Dartvel does not ship NDI'
+            : 'these GStreamer elements are not installed: ${missing.join(', ')}'));
+        return;
+      }
+      source = networkSourceFor(device);
     } else {
       if (device != null && !_videoNode.hasMatch(device)) {
         _emit(DVCameraFailed('$device is not a camera: a camera here is a '
@@ -1906,8 +1971,9 @@ abstract final class DVLinuxMedia {
     // A desktop process keeps running with its window hidden, so background
     // audio needs nothing declared.
     DVMediaBackends.registerPlayer(
-        (DVMediaSource source, DVMediaKind kind) =>
-            DVGStreamerPlayer(silentVideo: kind == DVMediaKind.video),
+        (DVMediaSource source, DVMediaKind kind) => DVGStreamerPlayer(
+            audioSink: DVMediaBackends.audioRoute?.call(source, kind),
+            silentVideo: kind == DVMediaKind.video),
         backgroundAudioDeclared: true);
     DVMediaBackends.useCache(DVDiskMediaCache(cacheDirectory()));
     DVMediaBackends.registerCapture(
@@ -1915,7 +1981,8 @@ abstract final class DVLinuxMedia {
       backend: DVGStreamerCapture.new,
       directory: captureDirectory(),
     );
-    DVMediaBackends.registerFrameEncoder(DVGStreamerFrameEncoder.new,
+    DVMediaBackends.registerFrameEncoder(
+        () => DVGStreamerFrameEncoder(audioSource: DVMediaBackends.recordingAudioSource),
         capabilities: DVGStreamerFrameEncoder.probe());
     DVMediaBackends.registerCamera(DVGStreamerCamera.new,
         capabilities: DVGStreamerCamera().capabilities,

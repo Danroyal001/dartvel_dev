@@ -29,6 +29,7 @@ import 'package:flutter/services.dart'
         KeyDownEvent,
         KeyEvent,
         KeyRepeatEvent,
+        KeyUpEvent,
         LogicalKeyboardKey,
         TextInput;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -966,6 +967,7 @@ export 'src/platform/incoming_file.dart';
 export 'src/platform/ios/ios_bindings.dart';
 export 'src/platform/launch_at_login.dart';
 export 'src/platform/linux/linux_bindings.dart';
+export 'src/platform/linux/gstreamer.dart';
 export 'src/platform/macos/macos_bindings.dart';
 // The application-facing half only. Reporting connectivity is the platform
 // binding's job and lives in src/platform/network_source.dart, which is not
@@ -1052,6 +1054,7 @@ export 'src/widgets/shortcuts.dart';
 export 'src/widgets/widget_span.dart' show DVWidgetSpan;
 export 'src/windowing/app_launch.dart';
 export 'src/windowing/browser_window.dart';
+export 'src/windowing/display_pin.dart';
 export 'src/windowing/displays.dart';
 export 'src/windowing/performance.dart';
 export 'src/windowing/shared_store.dart';
@@ -1369,6 +1372,11 @@ class DVModifier {
   /// The second thing a control does, on a long press (see [onLongPress]).
   final VoidCallback? onLongPressCallback;
 
+  /// What a held control does while it is held (see [onHold]): [onHoldStartCallback]
+  /// when the press starts, [onHoldEndCallback] when it ends however it ends.
+  final VoidCallback? onHoldStartCallback;
+  final VoidCallback? onHoldEndCallback;
+
   /// Double tap, swipes and a custom gesture (see [onDoubleTap], [onSwipeUp], [onGesture]).
   final DVGestureSet? gestureSet;
   final DecorationImage? bgImage;
@@ -1470,6 +1478,8 @@ class DVModifier {
     this.shadows,
     this.onTapCallback,
     this.onLongPressCallback,
+    this.onHoldStartCallback,
+    this.onHoldEndCallback,
     this.gestureSet,
     this.bgImage,
     this.bgVideo,
@@ -1537,6 +1547,8 @@ class DVModifier {
         shadows = null,
         onTapCallback = null,
         onLongPressCallback = null,
+        onHoldStartCallback = null,
+        onHoldEndCallback = null,
         gestureSet = null,
         bgImage = null,
         bgVideo = null,
@@ -1604,6 +1616,8 @@ class DVModifier {
     List<BoxShadow>? shadows,
     VoidCallback? onTapCallback,
     VoidCallback? onLongPressCallback,
+    VoidCallback? onHoldStartCallback,
+    VoidCallback? onHoldEndCallback,
     DVGestureSet? gestureSet,
     DecorationImage? bgImage,
     DVMediaSource? bgVideo,
@@ -1687,6 +1701,8 @@ class DVModifier {
       onTapCallback:
           clearInteraction ? null : (onTapCallback ?? this.onTapCallback),
       onLongPressCallback: clearInteraction ? null : (onLongPressCallback ?? this.onLongPressCallback),
+      onHoldStartCallback: clearInteraction ? null : (onHoldStartCallback ?? this.onHoldStartCallback),
+      onHoldEndCallback: clearInteraction ? null : (onHoldEndCallback ?? this.onHoldEndCallback),
       gestureSet: clearInteraction ? null : (gestureSet ?? this.gestureSet),
       bgImage: bgImage ?? this.bgImage,
       bgVideo: bgVideo ?? this.bgVideo,
@@ -2143,6 +2159,8 @@ class DVModifier {
         shadows: other.shadows ?? shadows,
         onTapCallback: other.onTapCallback ?? onTapCallback,
         onLongPressCallback: other.onLongPressCallback ?? onLongPressCallback,
+        onHoldStartCallback: other.onHoldStartCallback ?? onHoldStartCallback,
+        onHoldEndCallback: other.onHoldEndCallback ?? onHoldEndCallback,
         gestureSet: gestureSet == null ? other.gestureSet : gestureSet!.merge(other.gestureSet),
         bgImage: other.bgImage ?? bgImage,
         semanticLabelValue: other.semanticLabelValue ?? semanticLabelValue,
@@ -2221,6 +2239,19 @@ class DVModifier {
   /// action's, so the tooltip shows on hover and keyboard focus only. Goes
   /// with [onTap], which names the control and makes it reachable.
   DVModifier onLongPress(VoidCallback callback) => _copyWith(onLongPressCallback: callback);
+
+  /// Makes the box a control that works for as long as it is held: [onStart]
+  /// when the press begins, [onEnd] when it ends -- lifted, dragged off,
+  /// cancelled, the key released, the focus moving on, or the control leaving
+  /// the screen with the press still down, so what it started never runs on.
+  /// A camera pad that pans while it is pressed, a push-to-talk button.
+  ///
+  /// Named and reached like [onTap] (the same refusal for a nameless icon): Tab
+  /// reaches it, Space and Enter hold it (key repeat is not a second press),
+  /// and a screen reader, which cannot hold, is given a short pulse -- [onStart],
+  /// then [onEnd] about a third of a second later. Replaces [onTap] on the same box.
+  DVModifier onHold({required VoidCallback onStart, required VoidCallback onEnd}) =>
+      _copyWith(onHoldStartCallback: onStart, onHoldEndCallback: onEnd, tapSite: dvCallSite());
 
   DVModifier _gesture(DVGestureSet Function(DVGestureSet current) change) =>
       _copyWith(gestureSet: change(gestureSet ?? const DVGestureSet()));
@@ -3323,9 +3354,12 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
       );
     }
 
-    if (m?.onTapCallback != null) {
+    final bool held = m?.onHoldStartCallback != null;
+    if (m?.onTapCallback != null || held) {
       result = _DVPressable(
-        onTap: m!.onTapCallback!,
+        onTap: m!.onTapCallback ?? () {},
+        onHoldStart: m.onHoldStartCallback,
+        onHoldEnd: m.onHoldEndCallback,
         onLongPress: m.onLongPressCallback,
         name: m.semanticLabelValue,
         tooltip: m.tooltipValue,
@@ -3347,7 +3381,7 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
     // A long press with no tap (a clock that opens settings, a tile that offers
     // more): the box answers it. Without a tap there is no pressable to carry
     // it, and it was dropped, so the tooltip took every long press instead.
-    final VoidCallback? longPressOnly = m?.onTapCallback == null ? m?.onLongPressCallback : null;
+    final VoidCallback? longPressOnly = m?.onTapCallback == null && !held ? m?.onLongPressCallback : null;
     if (longPressOnly != null) result = GestureDetector(onLongPress: longPressOnly, child: result);
 
     // Double tap, swipes and a custom gesture, under the control's own tap so
@@ -3357,7 +3391,7 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
 
     final bool dragDrop =
         m?.dropTargetValue != null || m?.draggableValue != null;
-    if (m?.onTapCallback == null && (m?.tooltipValue != null || dragDrop)) {
+    if (m?.onTapCallback == null && !held && (m?.tooltipValue != null || dragDrop)) {
       // Hoverable without being pressable (a status chip, a badge): it still
       // says what it is. A drop zone or a draggable must: a pointer hovers it
       // with something in hand, and a screen reader has to be told what it
@@ -3400,7 +3434,7 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
     // pressable's own node. Declaring them again here wrapped that node in a
     // second, nameless button -- a reader heard "button" twice and the
     // accessibility audit failed the build on it.
-    final bool pressable = m?.onTapCallback != null;
+    final bool pressable = m?.onTapCallback != null || held;
     final String? outerLabel = pressable ? null : m?.semanticLabelValue;
     final bool? outerButton = pressable ? null : m?.semanticButtonValue;
     if (outerLabel != null ||
@@ -4329,6 +4363,8 @@ class _DVPressable extends StatefulWidget {
   const _DVPressable({
     required this.onTap,
     this.onLongPress,
+    this.onHoldStart,
+    this.onHoldEnd,
     required this.child,
     required this.name,
     this.tooltip,
@@ -4361,6 +4397,13 @@ class _DVPressable extends StatefulWidget {
   /// A second action on a long press, or null for none.
   final VoidCallback? onLongPress;
 
+  /// A control that works while held (see `DVModifier.onHold`): started when
+  /// the press starts, ended however it ends. Both or neither.
+  final VoidCallback? onHoldStart;
+  final VoidCallback? onHoldEnd;
+
+  bool get held => onHoldStart != null && onHoldEnd != null;
+
   final Widget child;
 
   /// What a reader is told this control is called. Used as the key for the
@@ -4380,6 +4423,32 @@ class _DVPressable extends StatefulWidget {
 class _DVPressableState extends State<_DVPressable> {
   bool _focused = false;
 
+  bool _holding = false;
+  Timer? _pulse;
+
+  /// How long a screen reader's activation of a held control lasts: a reader
+  /// cannot hold, so it is given a short press.
+  static const Duration _pulseLength = Duration(milliseconds: 350);
+
+  void _holdStart() {
+    if (_holding) return;
+    _holding = true;
+    dvInteractionTapped(
+      name: widget.name ?? _resolved ?? widget.tooltip,
+      track: widget.trackEvent,
+      untracked: widget.untracked,
+    );
+    widget.onHoldStart!();
+  }
+
+  void _holdEnd() {
+    _pulse?.cancel();
+    _pulse = null;
+    if (!_holding) return;
+    _holding = false;
+    widget.onHoldEnd!();
+  }
+
   /// The name [DVTooltipTarget] resolved for this control -- the words inside
   /// it when the application gave none -- which a press is counted under.
   String? _resolved;
@@ -4387,6 +4456,13 @@ class _DVPressableState extends State<_DVPressable> {
   /// A press, by pointer, key or screen reader: counted (with consent, see
   /// `dartvel.analytics.interactions`), then handed to the application.
   void _tap() {
+    if (widget.held) {
+      // Switch control, a screen reader or an `ActivateIntent`: a short press.
+      _holdStart();
+      _pulse?.cancel();
+      _pulse = Timer(_pulseLength, _holdEnd);
+      return;
+    }
     dvInteractionTapped(
       name: widget.name ?? _resolved ?? widget.tooltip,
       track: widget.trackEvent,
@@ -4405,6 +4481,9 @@ class _DVPressableState extends State<_DVPressable> {
 
   @override
   void dispose() {
+    // A press still down when the control goes ends here, so what it started
+    // (a camera panning) never runs on with nothing left to stop it.
+    _holdEnd();
     _focus.dispose();
     super.dispose();
   }
@@ -4430,6 +4509,16 @@ class _DVPressableState extends State<_DVPressable> {
       };
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (widget.held) {
+      final bool pressKey = event.logicalKey == LogicalKeyboardKey.enter ||
+          event.logicalKey == LogicalKeyboardKey.numpadEnter ||
+          event.logicalKey == LogicalKeyboardKey.space;
+      if (!pressKey) return KeyEventResult.ignored;
+      if (event is KeyDownEvent) _holdStart();
+      if (event is KeyUpEvent) _holdEnd();
+      // Key repeat is the same press, not another one.
+      return KeyEventResult.handled;
+    }
     // Key up must not press it again, and neither must a key this control has
     // no business answering -- an arrow key belongs to the page.
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
@@ -4461,7 +4550,7 @@ class _DVPressableState extends State<_DVPressable> {
     return DVTooltipTarget(
       label: widget.tooltip ?? widget.name,
       site: widget.site,
-      longPressShows: widget.onLongPress == null,
+      longPressShows: widget.onLongPress == null && !widget.held,
       builder: _control,
       child: widget.child,
     );
@@ -4469,7 +4558,7 @@ class _DVPressableState extends State<_DVPressable> {
 
   Widget _control(BuildContext context, String? resolved) {
     _resolved = resolved;
-    return Actions(
+    final Widget control = Actions(
       actions: _activate(),
       child: Focus(
         focusNode: _focus,
@@ -4483,6 +4572,7 @@ class _DVPressableState extends State<_DVPressable> {
         // about focus by [focused].
         includeSemantics: false,
         onFocusChange: (bool value) {
+          if (!value) _holdEnd();
           if (value != _focused && mounted) setState(() => _focused = value);
         },
         onKeyEvent: _onKey,
@@ -4513,7 +4603,7 @@ class _DVPressableState extends State<_DVPressable> {
                 // above carries the one action a reader is offered, and two
                 // nodes both claiming the tap is one too many.
                 excludeFromSemantics: true,
-                onTap: _tap,
+                onTap: widget.held ? null : _tap,
                 onLongPress: widget.onLongPress,
                 child: Container(
                   // Keyed by the control rather than only when it holds the
@@ -4544,6 +4634,16 @@ class _DVPressableState extends State<_DVPressable> {
           ),
         ),
       ),
+    );
+    if (!widget.held) return control;
+    // The press is the pointer going down and coming up, wherever it comes up:
+    // dragging off a pad must not leave the camera panning.
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _holdStart(),
+      onPointerUp: (_) => _holdEnd(),
+      onPointerCancel: (_) => _holdEnd(),
+      child: control,
     );
   }
 }
@@ -6522,6 +6622,10 @@ class DVSerialConnection {
 
   /// Waits up to [timeout] for bytes and returns what arrived.
   ///
+  /// The isolate waits with it: nothing else in the app runs until bytes arrive
+  /// or the timeout passes, so a read in a loop belongs to [listen] instead. A
+  /// zero [timeout] looks once and returns what is already there.
+  ///
   /// Empty means the timeout passed with the device quiet, which is a normal
   /// thing for a device to do and not a failure. A port that has been closed
   /// throws instead: no bytes from a shut port and no bytes from a silent
@@ -6542,6 +6646,43 @@ class DVSerialConnection {
       for (final Object? b in bytes)
         if (b is int) b,
     ]);
+  }
+
+  /// What arrives, as it arrives, without ever blocking the isolate.
+  ///
+  /// [read] waits for bytes for up to its timeout, and while it waits nothing else
+  /// in the app runs: no timer, no frame, no tap. A loop of those is an app that
+  /// does not respond. This looks every [every] with no waiting and gives the
+  /// bytes it finds, so the application stays responsive and a device that is
+  /// quiet costs nothing. Cancel the subscription to stop. The stream ends with
+  /// an error when the port is closed or unplugged under it, which is a fault
+  /// and not a quiet device.
+  Stream<Uint8List> listen({Duration every = const Duration(milliseconds: 20), int max = 4096}) {
+    late final StreamController<Uint8List> controller;
+    Timer? timer;
+    bool looking = false;
+    controller = StreamController<Uint8List>(
+      onListen: () {
+        timer = Timer.periodic(every, (_) async {
+          if (looking) return;
+          looking = true;
+          try {
+            final Uint8List bytes = await read(max: max, timeout: Duration.zero);
+            if (bytes.isNotEmpty && !controller.isClosed) controller.add(bytes);
+          } on Object catch (error) {
+            timer?.cancel();
+            if (!controller.isClosed) {
+              controller.addError(error);
+              await controller.close();
+            }
+          } finally {
+            looking = false;
+          }
+        });
+      },
+      onCancel: () => timer?.cancel(),
+    );
+    return controller.stream;
   }
 
   Future<void> close() async {

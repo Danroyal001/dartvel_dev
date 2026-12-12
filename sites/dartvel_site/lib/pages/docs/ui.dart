@@ -134,7 +134,7 @@ Widget _docsUiPage(BuildContext context) => const DocsArticle(
             ],
             <String>[
               'Interaction',
-              'onTap, onPressed, onLongPress, onDoubleTap, '
+              'onTap, onPressed, onLongPress, onHold, onDoubleTap, '
                   'onSwipeLeft, onSwipeRight, onSwipeUp, onSwipeDown, onGesture, '
                   'hover, onHoverChanged, input, minimumTapTarget',
             ],
@@ -238,6 +238,9 @@ Widget _docsUiPage(BuildContext context) => const DocsArticle(
         Bullets(<String>[
           'onLongPress runs the action; the tooltip still shows on hover and '
               'keyboard focus.',
+          'onHold(onStart:, onEnd:) is for a control that works while it is held, '
+              'a camera pad or push-to-talk: it ends however the press ends, and a '
+              'screen reader is given a short pulse.',
           'A swipe is a quick fling. A slow drag is someone reading, so it is '
               'not a swipe.',
           'Each swipe is also offered to a screen reader as a scroll action, so '

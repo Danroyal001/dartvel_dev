@@ -62,6 +62,9 @@ dependencies:
   dartvel_core:
     version: ^3.50.6
   jni: ^1.0.3
+  # The build hook that builds the Windows media library (hook/build.dart).
+  hooks: ^2.0.0
+  code_assets: ^2.0.0
   dbus: ^0.7.15
   http: ^1.6.0
   # package:dartvel_flutter/testing.dart (find.dvTooltip) is for an

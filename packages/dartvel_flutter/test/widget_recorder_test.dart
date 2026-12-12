@@ -143,6 +143,47 @@ void main() {
     expect(file, isNull);
   });
 
+  testWidgets('an encoder the application brings takes the frames, with no file and no URL',
+      (WidgetTester tester) async {
+    // The bound encoder must not be used: the application's own is.
+    final FakeEncoder own = FakeEncoder();
+    final DVWidgetRecorder recorder = DVWidgetRecorder(fps: 20, quality: DVVideoQuality.sd480);
+    addTearDown(recorder.dispose);
+    await tester.pumpWidget(stage(recorder));
+    late DVFile? file;
+    await tester.runAsync(() async {
+      await recorder.start(encoder: own);
+      expect(recorder.state.value, DVWidgetRecorderState.streaming);
+      final DateTime end = DateTime.now().add(const Duration(seconds: 5));
+      while (own.frames.length < 3 && DateTime.now().isBefore(end)) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      file = await recorder.stop();
+    });
+    expect(own.target!.path, isNull);
+    expect(own.target!.url, isNull);
+    expect(own.target!.isCustom, isTrue);
+    expect(own.frames.length, greaterThanOrEqualTo(3));
+    expect(own.stopped, isTrue);
+    expect(encoder.frames, isEmpty);
+    expect(files.reserved, isEmpty);
+    expect(file, isNull);
+    expect(recorder.state.value, DVWidgetRecorderState.idle);
+  });
+
+  testWidgets('a brought encoder is used even where none is bound', (WidgetTester tester) async {
+    DVMediaBackends.resetFrameEncoder();
+    final FakeEncoder own = FakeEncoder();
+    final DVWidgetRecorder recorder = DVWidgetRecorder();
+    addTearDown(recorder.dispose);
+    await tester.pumpWidget(stage(recorder));
+    await tester.runAsync(() async {
+      await recorder.start(encoder: own);
+      expect(recorder.state.value, DVWidgetRecorderState.streaming);
+      await recorder.stop();
+    });
+  });
+
   testWidgets('a stream URL that is not RTMP is refused', (WidgetTester tester) async {
     final DVWidgetRecorder recorder = DVWidgetRecorder();
     addTearDown(recorder.dispose);
