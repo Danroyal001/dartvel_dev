@@ -74,7 +74,6 @@ void main() {
     expect(back.fullscreen, isFalse);
     expect(back.rect.left, lessThan(second.bounds.left), reason: 'back on the first monitor');
   }, skip: skip ?? false);
-}
 
   test('a pin keeps a real window on the second display through an unplug and a replug', () async {
     final lib = gtk!;

@@ -182,7 +182,7 @@ class _DVWindowBindings {
       if (id is! String || !_requests.containsKey(id)) return false;
       final display = displayFor(map['displayId'] as String?);
       if (display == null) return false;
-      final surface = _surfaces?.forNativeId(id);
+      final Object? surface = _surfaces?.forNativeId(id);
       return surface is DVPlaceableSurface && surface.moveTo(display);
     });
 
@@ -192,7 +192,7 @@ class _DVWindowBindings {
       final map = arguments is Map ? arguments : const <Object?, Object?>{};
       final id = map['id'];
       if (id is! String) return null;
-      final surface = _surfaces?.forNativeId(id);
+      final Object? surface = _surfaces?.forNativeId(id);
       final native = surface is DVPlaceableSurface ? surface.nativeBounds : null;
       if (native == null) return null;
       return <String, Object?>{
