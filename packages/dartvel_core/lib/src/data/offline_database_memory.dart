@@ -7,5 +7,6 @@ Future<DVDatabaseAdapter> dvOpenLocalOfflineDatabase(
   String? os,
   Map<String, String>? environment,
   String? androidStateDirectory,
+  String kind = 'offline',
 }) async =>
     MemoryDVDatabaseAdapter();
