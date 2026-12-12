@@ -757,6 +757,7 @@
         "packages/dartvel_flutter/native/windows_media/src/core.rs",
         "packages/dartvel_flutter/lib/src/platform/linux/linux_gst_pipeline.dart",
         "packages/dartvel_flutter/test/linux_gst_pipeline_test.dart",
+        "packages/dartvel_flutter/test/linux_network_camera_test.dart",
         "packages/dartvel_core/lib/src/media/captions.dart",
         "packages/dartvel_core/lib/src/media/now_playing.dart",
         "packages/dartvel_core/lib/src/media/media_cache_io.dart",

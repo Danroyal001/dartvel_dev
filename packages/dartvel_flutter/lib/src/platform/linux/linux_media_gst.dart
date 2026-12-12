@@ -1312,6 +1312,35 @@ final class DVGStreamerCamera implements DVCameraBackend, DVCameraSurface {
         'endx=${at[0] + at[2] - 1} endy=${at[1] + at[3] - 1} ! video/x-raw,framerate=30/1';
   }
 
+  /// The source fragment for a camera that is a network address, or null when
+  /// [device] is not one: `rtsp://` and `rtsps://` (an IP camera), `srt://`
+  /// (a stream from another computer or encoder), and `ndi:<source name>`
+  /// (an NDI source, through the community GStreamer NDI plugin and the
+  /// user's own NDI runtime; Dartvel does not ship NDI). Quotes in the
+  /// address are escaped so credentials and spaces stay one argument.
+  static String? networkSourceFor(String device) {
+    String quoted(String text) => '"${text.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+    if (device.startsWith('rtsp://') || device.startsWith('rtsps://')) {
+      // Video only, a small jitter buffer (a camera on the same network should
+      // not be a second behind), and over TCP: interleaved on the RTSP
+      // connection, which every camera and every router lets through.
+      return 'rtspsrc location=${quoted(device)} latency=200 protocols=tcp ! '
+          'application/x-rtp,media=video ! decodebin';
+    }
+    if (device.startsWith('srt://')) return 'srtsrc uri=${quoted(device)} ! decodebin';
+    if (device.startsWith('ndi:') && device.length > 4) {
+      return 'ndisrc ndi-name=${quoted(device.substring(4))} ! ndisrcdemux name=dvndi dvndi.video';
+    }
+    return null;
+  }
+
+  /// The elements [networkSourceFor] needs that are not installed.
+  static List<String> networkElementsMissing(String device) => <String>[
+        if (device.startsWith('rtsp')) ...<String>['rtspsrc', 'decodebin'],
+        if (device.startsWith('srt://')) ...<String>['srtsrc', 'decodebin'],
+        if (device.startsWith('ndi:')) ...<String>['ndisrc', 'ndisrcdemux'],
+      ].where((String e) => !DVGStreamer.hasElement(e)).toList();
+
   /// A pipeline fragment that replaces every camera device, or null for
   /// `v4l2src`. For tests and for a source a device needs set up a certain
   /// way.
@@ -1476,6 +1505,15 @@ final class DVGStreamerCamera implements DVCameraBackend, DVCameraSurface {
       }
     } else if (videoSource != null) {
       source = videoSource;
+    } else if (device != null && networkSourceFor(device) != null) {
+      final List<String> missing = networkElementsMissing(device);
+      if (missing.isNotEmpty) {
+        _emit(DVCameraFailed(device.startsWith('ndi:')
+            ? 'NDI needs NDI Tools or the NDI Runtime installed and the GStreamer NDI plugin (${missing.join(', ')}); Dartvel does not ship NDI'
+            : 'these GStreamer elements are not installed: ${missing.join(', ')}'));
+        return;
+      }
+      source = networkSourceFor(device);
     } else {
       if (device != null && !_videoNode.hasMatch(device)) {
         _emit(DVCameraFailed('$device is not a camera: a camera here is a '
