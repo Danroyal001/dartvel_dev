@@ -1488,6 +1488,7 @@ final class DVGStreamerCamera implements DVCameraBackend, DVCameraSurface {
 
   @override
   Future<void> open(DVCameraLens lens, {String? device}) async {
+    _traceCam('open lens=${lens.name} device=$device');
     _teardown();
     if (!DVGStreamer.load()) {
       _emit(const DVCameraFailed('GStreamer is not installed'));
@@ -1610,6 +1611,12 @@ final class DVGStreamerCamera implements DVCameraBackend, DVCameraSurface {
     }
   }
 
+  void _traceCam(String what) {
+    if (Platform.environment['DV_MEDIA_TRACE'] == null) return;
+    final String stack = StackTrace.current.toString().split('\n').skip(1).take(7).join(' | ');
+    stderr.writeln('[cam-trace ${DateTime.now().toIso8601String()} #${identityHashCode(this)}] $what :: $stack');
+  }
+
   void _poll() {
     if (_pipeline == nullptr) return;
     final _Gst gst = DVGStreamer._api;
@@ -1620,6 +1627,7 @@ final class DVGStreamerCamera implements DVCameraBackend, DVCameraSurface {
         switch (_Gst.typeOf(message)) {
           case _msgError:
             final String error = gst.errorMessage(message);
+            _traceCam('gst error: $error');
             final bool wasRecording = _recording;
             _teardown();
             _emit(DVCameraFailed(error));
@@ -1754,6 +1762,7 @@ final class DVGStreamerCamera implements DVCameraBackend, DVCameraSurface {
 
   @override
   Future<void> close() async {
+    _traceCam('close');
     final bool wasRecording = _recording;
     _teardown();
     _source = null;
