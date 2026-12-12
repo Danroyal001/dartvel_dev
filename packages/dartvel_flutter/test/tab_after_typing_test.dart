@@ -37,6 +37,27 @@ int clientOf(WidgetTester tester) => tester.testTextInput.log
     .arguments[0] as int;
 
 void main() {
+  // Runs first: the keyboard watcher is process-wide, and a typed key makes the next Tab wait.
+  testWidgets('Tab with nothing typed moves at once', (WidgetTester tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: DVPageShell(
+        spec: const DVPageScaffoldSpec(title: 'Sign in'),
+        child: Column(children: <Widget>[
+          TextField(key: const ValueKey<String>('email')),
+          TextField(key: const ValueKey<String>('password')),
+        ]),
+      ),
+    ));
+    await tester.showKeyboard(find.byKey(const ValueKey<String>('email')));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+
+    final EditableTextState passwordField = tester.state(find.descendant(
+        of: find.byKey(const ValueKey<String>('password')), matching: find.byType(EditableText)));
+    expect(passwordField.widget.focusNode.hasPrimaryFocus, isTrue);
+  });
+
   testWidgets('text that arrives just after Tab still lands in the field it was typed into', (WidgetTester tester) async {
     final TextEditingController email = TextEditingController();
     final TextEditingController password = TextEditingController();
@@ -69,25 +90,5 @@ void main() {
     final EditableTextState passwordField = tester.state(find.descendant(
         of: find.byKey(const ValueKey<String>('password')), matching: find.byType(EditableText)));
     expect(passwordField.widget.focusNode.hasPrimaryFocus, isTrue, reason: 'Tab still moves on to the next field');
-  });
-
-  testWidgets('Tab with nothing typed moves at once', (WidgetTester tester) async {
-    await tester.pumpWidget(MaterialApp(
-      home: DVPageShell(
-        spec: const DVPageScaffoldSpec(title: 'Sign in'),
-        child: Column(children: <Widget>[
-          TextField(key: const ValueKey<String>('email')),
-          TextField(key: const ValueKey<String>('password')),
-        ]),
-      ),
-    ));
-    await tester.showKeyboard(find.byKey(const ValueKey<String>('email')));
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.pump();
-
-    final EditableTextState passwordField = tester.state(find.descendant(
-        of: find.byKey(const ValueKey<String>('password')), matching: find.byType(EditableText)));
-    expect(passwordField.widget.focusNode.hasPrimaryFocus, isTrue);
   });
 }
