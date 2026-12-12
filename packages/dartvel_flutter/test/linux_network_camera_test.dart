@@ -214,6 +214,8 @@ final class FakeRtspCamera {
     ]);
     encoders.add(encoder);
     unawaited(encoder.stderr.drain<void>());
+    // The player hanging up is the end of the picture, not an error.
+    unawaited(socket.done.then((_) => encoder.kill(), onError: (Object _) => encoder.kill()));
     final List<int> pending = <int>[];
     encoder.stdout.listen((List<int> chunk) {
       pending.addAll(chunk);
