@@ -28,6 +28,9 @@ import '../../media/media_box.dart';
 import '../../media/video_frame.dart';
 import '../../media/widget_recorder.dart';
 import '../../windowing/displays.dart' show DVDisplay;
+import 'gstreamer_values.dart';
+
+part 'linux_gst_pipeline.dart';
 
 typedef _PV = Pointer<Void>;
 
@@ -621,7 +624,9 @@ final class DVGStreamerPlayer implements DVMediaPlayerBackend, DVVideoSurface {
   }
 
   /// The audio output element, or null for the first installed of
-  /// pipewiresink, pulsesink and alsasink that opens.
+  /// pipewiresink, pulsesink and alsasink that opens. A pipeline description
+  /// ('interaudiosink channel=in1') is built as a bin, so an application can
+  /// route a player's sound into its own audio graph instead of the speakers.
   final String? audioSink;
 
   /// The video output element, or null to draw frames into Flutter (or,
@@ -682,6 +687,18 @@ final class DVGStreamerPlayer implements DVMediaPlayerBackend, DVVideoSurface {
   /// The newest decoded frame; null before the first and after [dispose].
   ValueListenable<DVVideoFrame?> get frame => _frame;
 
+  /// Whether [sink] is a pipeline description rather than an element name:
+  /// 'interaudiosink channel=a' or 'volume ! pulsesink'.
+  static bool _isDescription(String sink) => sink.contains(RegExp(r'[\s!]'));
+
+  /// What of [sink] is not installed, or null when it can be built.
+  static String? _sinkMissing(String sink) {
+    if (!_isDescription(sink)) return DVGStreamer.hasElement(sink) ? null : sink;
+    final DVGStreamerPipelineError? error = DVGStreamer.check(sink);
+    if (error == null) return null;
+    return error.missingElements.isNotEmpty ? error.missingElements.join(', ') : sink;
+  }
+
   /// The elements [open] would need that are not installed: playbin, the
   /// audio output -- [audioSink], or every default when none of them is --
   /// and [videoSink] or fakesink. Empty when this machine can play.
@@ -689,8 +706,8 @@ final class DVGStreamerPlayer implements DVMediaPlayerBackend, DVVideoSurface {
     final String video = videoSink ?? (drawsFrames ? 'appsink' : 'fakesink');
     return <String>[
       if (!DVGStreamer.hasElement('playbin')) 'playbin',
-      if (audioSink != null && !DVGStreamer.hasElement(audioSink))
-        audioSink
+      if (audioSink != null && _sinkMissing(audioSink) != null)
+        _sinkMissing(audioSink)!
       else if (audioSink == null && !_audioOutputs.any(DVGStreamer.hasElement))
         ..._audioOutputs,
       if (!DVGStreamer.hasElement(video)) video,
@@ -777,7 +794,17 @@ final class DVGStreamerPlayer implements DVMediaPlayerBackend, DVVideoSurface {
     final bool frames = videoSink == null && drawsFrames;
     final String videoName = frames ? 'the frame sink' : videoSink ?? 'fakesink';
 
-    final _PV audio = gst.make(audioName);
+    final _PV audio;
+    if (audioSink != null && _isDescription(audioSink!)) {
+      try {
+        audio = gst.bin(audioSink!);
+      } on DVGStreamerPipelineError catch (error) {
+        _emit(DVMediaFailed(error.reason));
+        return;
+      }
+    } else {
+      audio = gst.make(audioName);
+    }
     _PV video = nullptr;
     if (frames) {
       try {
@@ -1906,8 +1933,9 @@ abstract final class DVLinuxMedia {
     // A desktop process keeps running with its window hidden, so background
     // audio needs nothing declared.
     DVMediaBackends.registerPlayer(
-        (DVMediaSource source, DVMediaKind kind) =>
-            DVGStreamerPlayer(silentVideo: kind == DVMediaKind.video),
+        (DVMediaSource source, DVMediaKind kind) => DVGStreamerPlayer(
+            audioSink: DVMediaBackends.audioRoute?.call(source, kind),
+            silentVideo: kind == DVMediaKind.video),
         backgroundAudioDeclared: true);
     DVMediaBackends.useCache(DVDiskMediaCache(cacheDirectory()));
     DVMediaBackends.registerCapture(
@@ -1915,7 +1943,8 @@ abstract final class DVLinuxMedia {
       backend: DVGStreamerCapture.new,
       directory: captureDirectory(),
     );
-    DVMediaBackends.registerFrameEncoder(DVGStreamerFrameEncoder.new,
+    DVMediaBackends.registerFrameEncoder(
+        () => DVGStreamerFrameEncoder(audioSource: DVMediaBackends.recordingAudioSource),
         capabilities: DVGStreamerFrameEncoder.probe());
     DVMediaBackends.registerCamera(DVGStreamerCamera.new,
         capabilities: DVGStreamerCamera().capabilities,
