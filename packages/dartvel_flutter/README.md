@@ -560,7 +560,13 @@ With several cameras, `DV.Platform.media.cameras()` lists them and
 `DVBox.recorded(recorder: r, child: ...)` makes whatever a subtree draws
 recordable: `r.start()` records an MP4, `r.start(streamTo: rtmpUrl)` streams
 it live. On Linux, video frames, webcams, the X11 screen and the encoder all
-go through GStreamer.
+go through GStreamer. On Windows they go through Media Foundation, WASAPI and
+GDI in `dartvel_media_windows.dll` (Rust, built from `native/windows_media` by
+this package's build hook, so the build machine needs `cargo`): files and URLs
+play with sound, `DVWindowsMedia.audioOutputs()` and `selectAudioOutput(id)`
+choose the speaker, cameras and the screen preview and take photos, and
+`DVWidgetRecorder` records to an MP4 with no sound track; RTMP streaming and
+HLS/DASH playback are not there yet.
 
 Captions are text over the picture, so screen readers and Ctrl+F reach them.
 The standard controls are labelled and keyboard-operable. A `DVMediaSession`

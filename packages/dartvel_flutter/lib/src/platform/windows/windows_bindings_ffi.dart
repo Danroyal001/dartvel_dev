@@ -23,6 +23,7 @@ import 'windows_dnd_ffi.dart';
 import 'windows_fonts_ffi.dart';
 import 'windows_kiosk_ffi.dart';
 import 'windows_launch_at_login_ffi.dart';
+import 'windows_media_ffi.dart';
 import 'windows_menus_ffi.dart';
 import 'windows_printing_ffi.dart';
 import 'windows_serial_ffi.dart';
@@ -35,6 +36,8 @@ export 'windows_device_ffi.dart' show DVWindowsDeviceProbes;
 export 'windows_dialogs_ffi.dart' show DVWindowsDialog, DVWindowsDialogAutomation, DVWindowsDialogSeen, DVWindowsDialogs;
 export 'windows_dnd_ffi.dart' show DVWindowsDragDrop;
 export 'windows_kiosk_ffi.dart' show DVWindowsKiosk;
+export 'windows_capture_ffi.dart' show DVWindowsCamera, DVWindowsFrameEncoder;
+export 'windows_media_ffi.dart' show DVAudioOutput, DVWindowsMedia, DVWindowsMediaLibrary, DVWindowsPlayer;
 export 'windows_menus_ffi.dart' show DVWindowsMenus;
 export 'windows_printing_ffi.dart' show DVWindowsPrinting;
 export 'windows_shortcuts_ffi.dart' show DVWindowsShortcuts;
@@ -114,6 +117,10 @@ class DVWindowsBindings {
     } on ArgumentError {
       return false;
     }
+
+    // Playback through Media Foundation: nothing to register when the library
+    // is not in the build (see windows_media_ffi.dart).
+    DVWindowsMedia.register();
 
     DVNativeBridge.register('clipboard.copy', (Object? arguments) {
       final text = arguments is Map ? '${arguments['text'] ?? ''}' : '';
