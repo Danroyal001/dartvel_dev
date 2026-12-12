@@ -195,8 +195,24 @@ final class DVCameraEnvironment {
     DVLifecycleSignal<DVAppLifecycle>? lifecycle,
     this.timers = const DVSystemMediaTimers(),
     DVMediaDiagnosticSink? diagnostics,
+    this.openRetryDelays = defaultOpenRetryDelays,
   })  : lifecycle = lifecycle ?? dvLifecycle.app,
         diagnostics = diagnostics ?? dvLogMediaDiagnostic;
+
+  /// How long a camera that refused to open waits before each new try. A
+  /// capture device is exclusive: one that was just closed (a pipeline
+  /// rebuilt, another window's view of it let go) can say it is busy for a
+  /// moment, and a real webcam can take longer than a virtual one to let go.
+  static const List<Duration> defaultOpenRetryDelays = <Duration>[
+    Duration(milliseconds: 150),
+    Duration(milliseconds: 300),
+    Duration(milliseconds: 600),
+    Duration(milliseconds: 1200),
+    Duration(milliseconds: 2400),
+  ];
+
+  /// One entry per new try after a refused open; empty never retries.
+  final List<Duration> openRetryDelays;
 
   final DVCapturePermissions permissions;
   final DVCaptureFiles files;
@@ -248,6 +264,8 @@ final class DVCameraController {
   DVCaptureSession? _recording;
   _DVCameraRecorder? _recorder;
   bool _wantOpen = false;
+  DVMediaTimer? _retryTimer;
+  int _retries = 0;
 
   DVCameraCapabilities get capabilities => backend.capabilities;
 
@@ -318,10 +336,39 @@ final class DVCameraController {
   }
 
   Future<void> _openDevice() async {
+    _cancelRetry();
+    _retries = 0;
     _state.set(DVCameraState.opening);
     final Completer<void> opened = _opened = Completer<void>();
     await backend.open(_lens.value, device: _device);
     await opened.future;
+  }
+
+  void _cancelRetry() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+  }
+
+  /// Whether a refused open is to be tried again, and if so schedules it. The
+  /// camera stays "opening" meanwhile: a busy device is not a failed one yet.
+  bool _retryOpen(String message) {
+    if (!_wantOpen || _disposed || _retries >= environment.openRetryDelays.length) return false;
+    if (_state.value != DVCameraState.opening && _state.value != DVCameraState.ready) return false;
+    final Duration wait = environment.openRetryDelays[_retries++];
+    environment.diagnostics('DV-MEDIA-105',
+        'the camera did not open ("$message"); trying again in ${wait.inMilliseconds} ms (try $_retries of ${environment.openRetryDelays.length})');
+    _error.set(message);
+    _state.set(DVCameraState.opening);
+    _opened ??= Completer<void>();
+    _cancelRetry();
+    _retryTimer = environment.timers.start(wait, () {
+      _retryTimer = null;
+      if (!_wantOpen || _disposed || _state.value != DVCameraState.opening) return;
+      unawaited(backend.open(_lens.value, device: _device).catchError((Object error) {
+        if (!_retryOpen('$error')) _fail('$error');
+      }));
+    });
+    return true;
   }
 
   static bool _inBackground(DVAppLifecycle app) =>
@@ -336,6 +383,7 @@ final class DVCameraController {
       if (now == DVCameraState.paused || now == DVCameraState.refused) return;
       // The recording ends as interrupted through its own session; the
       // device closes here either way, so the light goes off.
+      _cancelRetry();
       _state.set(DVCameraState.paused);
       _torch.set(false);
       unawaited(backend.close());
@@ -349,6 +397,8 @@ final class DVCameraController {
     if (_disposed) return;
     switch (event) {
       case DVCameraOpened(:final DVCameraLens lens, :final width, :final height):
+        _cancelRetry();
+        _retries = 0;
         _lens.set(lens);
         if (width != null && height != null) _previewSize.set((width, height));
         _error.set(null);
@@ -381,6 +431,7 @@ final class DVCameraController {
         _recorder?.emit(const DVCaptureDeviceLost());
         _fail('the camera was disconnected');
       case DVCameraFailed(:final String message):
+        if (_recording == null && _retryOpen(message)) return;
         _recorder?.emit(DVCaptureFailed(message));
         _fail(message);
     }
@@ -505,6 +556,7 @@ final class DVCameraController {
   Future<void> dispose() async {
     if (_disposed) return;
     _wantOpen = false;
+    _cancelRetry();
     final DVCaptureSession? recording = _recording;
     _recording = null;
     if (recording != null) await recording.dispose();
