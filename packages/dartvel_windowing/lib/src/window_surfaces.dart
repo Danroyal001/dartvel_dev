@@ -116,3 +116,16 @@ class DVWindowSurfaces {
     _pending = <DVWindow>[];
   }
 }
+
+/// What a surface that can be placed on a display and read back offers, beyond
+/// [DVWindowSurface]. A separate interface so a surface that never learned to
+/// (a test's, a platform's without the calls) is still a surface.
+abstract class DVPlaceableSurface {
+  /// Moves the window onto [display], leaving it as large as it was. False
+  /// where the platform cannot.
+  bool moveTo(DVDisplay display);
+
+  /// Where the window is on the virtual desktop, in physical pixels, and
+  /// whether it is full screen; null where the platform cannot say.
+  ({Rect rect, bool fullscreen})? get nativeBounds;
+}
