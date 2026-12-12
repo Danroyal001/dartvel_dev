@@ -16,6 +16,7 @@ library;
 // cooked mode delivers the right bytes for text and mangles the first 0x1a
 // in a binary frame. And a device that is not there has to come back as a
 // refusal with the reason, not as a handle that fails on first use.
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
@@ -134,6 +135,59 @@ void main() {
         reason: 'it waited rather than returning at once');
     expect(clock.elapsedMilliseconds, lessThan(2000),
         reason: 'and it stopped waiting');
+  });
+
+  test('a read with no timeout returns what is already waiting, and does not wait', () async {
+    final DVSerialConnection port = await const DVSerial().open(pty.slavePath);
+    addTearDown(port.close);
+
+    pty.writeToPort(<int>[0x90, 0x41, 0xff]);
+    final Stopwatch clock = Stopwatch()..start();
+    final Uint8List waiting = await port.read(timeout: Duration.zero);
+    final Uint8List nothing = await port.read(timeout: Duration.zero);
+    clock.stop();
+
+    expect(waiting, <int>[0x90, 0x41, 0xff], reason: 'a zero timeout used to return empty without looking');
+    expect(nothing, isEmpty);
+    expect(clock.elapsedMilliseconds, lessThan(100), reason: 'it did not block');
+  });
+
+  test('listening delivers bytes as they arrive and never blocks the isolate', () async {
+    final DVSerialConnection port = await const DVSerial().open(pty.slavePath);
+    addTearDown(port.close);
+
+    final List<int> heard = <int>[];
+    final StreamSubscription<Uint8List> subscription =
+        port.listen(every: const Duration(milliseconds: 5)).listen(heard.addAll);
+    addTearDown(subscription.cancel);
+
+    // A timer must keep firing while the port is being listened to: a read
+    // that blocks the isolate for its timeout starves every timer, frame and
+    // pointer event in the app.
+    int ticks = 0;
+    final Timer ticker = Timer.periodic(const Duration(milliseconds: 10), (_) => ticks++);
+    addTearDown(ticker.cancel);
+
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    pty.writeToPort(<int>[1, 2, 3]);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    pty.writeToPort(<int>[4, 5]);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+
+    expect(heard, <int>[1, 2, 3, 4, 5]);
+    expect(ticks, greaterThan(15), reason: 'the isolate stayed free');
+  });
+
+  test('listening ends with an error when the port is closed under it', () async {
+    final DVSerialConnection port = await const DVSerial().open(pty.slavePath);
+    final Future<Object?> outcome = port
+        .listen(every: const Duration(milliseconds: 5))
+        .toList()
+        .then<Object?>((List<Uint8List> _) => null, onError: (Object error) => error);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    await port.close();
+    expect(await outcome.timeout(const Duration(seconds: 2)), isNotNull,
+        reason: 'a shut port is a fault, not a quiet device');
   });
 
   test('the speed asked for is the speed the line is set to', () async {

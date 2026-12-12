@@ -189,6 +189,9 @@ mixin DVModifierChain<W extends Widget> {
   /// [DVModifier.onLongPress] on this widget.
   W onLongPress(VoidCallback callback) => withModifier(_base.onLongPress(callback));
 
+  /// [DVModifier.onHold] on this widget.
+  W onHold({required VoidCallback onStart, required VoidCallback onEnd}) => withModifier(_base.onHold(onStart: onStart, onEnd: onEnd));
+
   /// [DVModifier.onDoubleTap] on this widget.
   W onDoubleTap(VoidCallback callback) => withModifier(_base.onDoubleTap(callback));
 

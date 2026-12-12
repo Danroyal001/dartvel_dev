@@ -165,6 +165,12 @@ DVBox(page).onSwipeUp(openDrawer);
 DVText(app.label).onTap(open).onLongPress(showMenu);
 ```
 
+`.onHold(onStart:, onEnd:)` is for a control that works while it is held, such as a
+camera pad or a push-to-talk button: it starts on the press and ends however the
+press ends (lifted, cancelled, the key released, the focus moving on, the control
+leaving the screen). Tab, Space and Enter work, and a screen reader is given a
+short pulse, since it cannot hold.
+
 `.offset(dx, dy)` moves a box after layout without changing its size, and its
 taps move with it; with `.animate(...)` it slides. A panel that waits
 off-screen is the box moved by the screen height:

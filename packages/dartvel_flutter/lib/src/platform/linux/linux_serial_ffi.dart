@@ -293,16 +293,21 @@ class DVLinuxSerial {
     // read that waits far longer than it was asked to, or never returns.
     final Stopwatch clock = Stopwatch()..start();
     final Pointer<_PollFd> poll = calloc<_PollFd>();
+    // A zero timeout is a look, not a wait: it polls once with no waiting and
+    // returns what is already there. It used to return empty without looking,
+    // so a caller that did not want to block the isolate could never read.
+    bool looked = false;
     try {
       while (true) {
         final int remaining = timeoutMs - clock.elapsedMilliseconds;
-        if (remaining <= 0) return const <int>[];
+        if (remaining <= 0 && looked) return const <int>[];
+        looked = true;
         poll.ref
           ..fd = fd
           ..events = _pollIn
           ..revents = 0;
         final int ready =
-            _c.lookupFunction<_PollN, _PollD>('poll')(poll, 1, remaining);
+            _c.lookupFunction<_PollN, _PollD>('poll')(poll, 1, remaining < 0 ? 0 : remaining);
         if (ready > 0) break;
         if (ready == 0) return const <int>[];
         if (_errnoCode() == _eintr) continue;
