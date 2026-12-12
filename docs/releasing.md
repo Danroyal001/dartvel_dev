@@ -72,12 +72,29 @@ summary of DONE, BLOCKED (an account step only the owner can take) or FAILED
 per channel. The release is not done while a channel is FAILED, and a BLOCKED
 one is reported to the owner with the exact step.
 
-Two things stop an arm64 package today and must be fixed at the source, not
-worked around: the published `dartvel-linux-arm64` asset has an x86-64
-`bin/dartvel` launcher inside (only its libraries are aarch64), so it cannot
-start on an arm64 machine, and the packager refuses to package it. The arm64
-binary has to be built on an arm64 machine (or with a launcher of that
-architecture), the same way for npm, Homebrew and every package.
+### The Linux release binaries (amd64 and arm64)
+
+Each `dartvel-linux-<arch>` asset is one file: a shell launcher plus the
+`dart build cli` bundle (`bin/dartvel`, `lib/*.so`), written by
+`dart tool/ci/self_extracting_cli.dart <version> <amd64|arm64> <bundle-dir> <out>`.
+
+- amd64: the steps above (`dart run tool/embed_syntax_helper.dart`, then
+  `dart build cli --target bin/dartvel.dart`), packed with the tool.
+- arm64 (cross-built on the x86-64 server, run before release): embed the helper
+  for the target (`dart run tool/embed_syntax_helper.dart --rust-target
+  aarch64-unknown-linux-gnu`; needs the rustup target and `aarch64-linux-gnu-gcc`),
+  then `dart build cli --target bin/dartvel.dart --target-os linux --target-arch arm64`.
+  Its libraries are aarch64 but `dart build` writes the host's launcher as
+  `bin/dartvel` (an x86-64 `dartcliruntime`), which is why the 3.50.5 asset could not
+  start on arm64. Replace `bin/dartvel` with `bin/dartcliruntime` from the Dart SDK
+  archive for linux-arm64 **of the same revision as the SDK that built the bundle**
+  (`dart-sdk/revision` in `dartsdk-linux-arm64-release.zip` at
+  `https://storage.googleapis.com/dart-archive/channels/stable/release/<dart version>/sdk/`),
+  then pack. Check it by running it: `docker run --rm --platform linux/arm64 -v
+  <dir>:/d:ro debian:stable-slim /d/dartvel-linux-arm64 --version` (needs
+  `docker run --privileged tonistiigi/binfmt --install arm64` once; undo with
+  `--uninstall qemu-aarch64`). 3.50.6 was the first release with a working arm64 asset.
+- Always `file -b` the launcher after unpacking: the architecture must match the name.
 
 ### The signing keys: rotation and backup
 

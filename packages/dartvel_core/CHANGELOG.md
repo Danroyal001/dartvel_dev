@@ -2,6 +2,10 @@
 
 - Local-only data models, `@DVModel(local: true)`, and the runtime under them (`DVLocalModels`, `dvLocalModelDatabase`). See the root CHANGELOG.md.
 
+## 3.50.6 — 2026-12-12
+
+- Released with Dartvel 3.50.6: web builds work again (3.50.5 failed in dart2js on a 64-bit literal), plus the data layer (relations, references, pagination, validation), middleware, events, sessions (Redis), model sync across instances, hosted search indexing, signed routes, e-mail verification, password reset, auth events and the rate limiter, backend function parameter validation, background and durable functions, queue scheduling, reversible file and cache transactions, and Linux packaging channels. See the root CHANGELOG.md.
+
 ## 3.50.5 — 2026-12-10
 
 - Released with Dartvel 3.50.5: `DV.Platform.apps.forceStop` and `closeAppReport` for a home app's Recents, sessions, database pagination and Linux packages. See the root CHANGELOG.md.
