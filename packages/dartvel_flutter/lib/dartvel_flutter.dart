@@ -6622,6 +6622,10 @@ class DVSerialConnection {
 
   /// Waits up to [timeout] for bytes and returns what arrived.
   ///
+  /// The isolate waits with it: nothing else in the app runs until bytes arrive
+  /// or the timeout passes, so a read in a loop belongs to [listen] instead. A
+  /// zero [timeout] looks once and returns what is already there.
+  ///
   /// Empty means the timeout passed with the device quiet, which is a normal
   /// thing for a device to do and not a failure. A port that has been closed
   /// throws instead: no bytes from a shut port and no bytes from a silent
@@ -6642,6 +6646,43 @@ class DVSerialConnection {
       for (final Object? b in bytes)
         if (b is int) b,
     ]);
+  }
+
+  /// What arrives, as it arrives, without ever blocking the isolate.
+  ///
+  /// [read] waits for bytes for up to its timeout, and while it waits nothing else
+  /// in the app runs: no timer, no frame, no tap. A loop of those is an app that
+  /// does not respond. This looks every [every] with no waiting and gives the
+  /// bytes it finds, so the application stays responsive and a device that is
+  /// quiet costs nothing. Cancel the subscription to stop. The stream ends with
+  /// an error when the port is closed or unplugged under it, which is a fault
+  /// and not a quiet device.
+  Stream<Uint8List> listen({Duration every = const Duration(milliseconds: 20), int max = 4096}) {
+    late final StreamController<Uint8List> controller;
+    Timer? timer;
+    bool looking = false;
+    controller = StreamController<Uint8List>(
+      onListen: () {
+        timer = Timer.periodic(every, (_) async {
+          if (looking) return;
+          looking = true;
+          try {
+            final Uint8List bytes = await read(max: max, timeout: Duration.zero);
+            if (bytes.isNotEmpty && !controller.isClosed) controller.add(bytes);
+          } on Object catch (error) {
+            timer?.cancel();
+            if (!controller.isClosed) {
+              controller.addError(error);
+              await controller.close();
+            }
+          } finally {
+            looking = false;
+          }
+        });
+      },
+      onCancel: () => timer?.cancel(),
+    );
+    return controller.stream;
   }
 
   Future<void> close() async {
