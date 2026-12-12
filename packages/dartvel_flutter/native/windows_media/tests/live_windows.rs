@@ -119,7 +119,7 @@ fn windows_media_end_to_end() {
 
     // A clip made by Windows' own encoders.
     let clip = out.join("clip.mp4");
-    let written = write_test_clip(clip.to_str().unwrap(), 320, 240, 2);
+    let written = write_test_clip(clip.to_str().unwrap(), 320, 180, 2);
     report.check(
         "test clip is written (H.264 + AAC)",
         written.is_ok(),
@@ -127,7 +127,7 @@ fn windows_media_end_to_end() {
     );
     if written.is_err() {
         // Go on with a picture-only clip, so one missing encoder does not hide everything after it.
-        let silent = write_test_clip_with(clip.to_str().unwrap(), 320, 240, 2, false);
+        let silent = write_test_clip_with(clip.to_str().unwrap(), 320, 180, 2, false);
         report.line(format!("picture-only clip instead: {silent:?}"));
     }
     let size = std::fs::metadata(&clip).map(|m| m.len()).unwrap_or(0);
@@ -145,6 +145,12 @@ fn windows_media_end_to_end() {
             dartvel_media_windows::win::describe(&error),
         ),
         Ok(mut decoder) => {
+            // 180 lines is not a whole number of 16-line blocks: the picture must be 180 lines, not the 192 the codec pads it to.
+            report.check(
+                "the picture is its real size, without the codec's padding",
+                (decoder.width, decoder.height) == (320, 180),
+                format!("{}x{}", decoder.width, decoder.height),
+            );
             report.check(
                 "decoder finds sound and picture",
                 decoder.audio_stream.is_some() && decoder.video_stream.is_some(),

@@ -13,8 +13,9 @@ use windows::Win32::Media::MediaFoundation::{
     MFVideoFormat_RGB32, MFVideoInterlace_Progressive, MF_E_INVALIDSTREAMNUMBER,
     MF_MT_ALL_SAMPLES_INDEPENDENT, MF_MT_AUDIO_AVG_BYTES_PER_SECOND, MF_MT_AUDIO_BITS_PER_SAMPLE,
     MF_MT_AUDIO_BLOCK_ALIGNMENT, MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND,
-    MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_SIZE, MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE,
-    MF_PD_DURATION, MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED, MF_SOURCE_READERF_ENDOFSTREAM,
+    MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_SIZE, MF_MT_GEOMETRIC_APERTURE, MF_MT_INTERLACE_MODE,
+    MF_MT_MAJOR_TYPE, MF_MT_MINIMUM_DISPLAY_APERTURE, MF_MT_SUBTYPE, MF_PD_DURATION,
+    MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED, MF_SOURCE_READERF_ENDOFSTREAM,
     MF_SOURCE_READER_ALL_STREAMS, MF_SOURCE_READER_ANY_STREAM,
     MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, MF_SOURCE_READER_MEDIASOURCE,
 };
@@ -32,12 +33,17 @@ pub struct Decoder {
     pub audio_stream: Option<u32>,
     pub video_stream: Option<u32>,
     pub duration_us: i64,
+    /// The size of the picture as shown (the decoded size without the padding
+    /// the codec adds to reach a whole number of blocks).
     pub width: u32,
     pub height: u32,
+    /// Which part of the decoded picture that is: left, top, width, height.
+    visible: crate::crop::Area,
     /// Why the sound track could not be played, when the file has one and it
     /// could not: the picture still plays.
     pub audio_warning: Option<String>,
     stride: Option<i32>,
+    decoded: (u32, u32),
     audio_ended: bool,
     video_ended: bool,
 }
@@ -109,7 +115,7 @@ impl Decoder {
                 }
             }
 
-            let (mut width, mut height, mut stride) = (0, 0, None);
+            let (mut visible, mut decoded, mut stride) = ((0, 0, 0, 0), (0, 0), None);
             if let Some(index) = video_stream {
                 let wanted = MFCreateMediaType()?;
                 wanted.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
@@ -117,7 +123,7 @@ impl Decoder {
                 wanted.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)?;
                 reader.SetCurrentMediaType(index, None, &wanted)?;
                 reader.SetStreamSelection(index, true)?;
-                (width, height, stride) = Self::video_geometry(&reader, index)?;
+                (visible, decoded, stride) = Self::video_geometry(&reader, index)?;
             }
             if audio_stream.is_none() && video_stream.is_none() {
                 return Err(windows::core::Error::new(
@@ -136,8 +142,10 @@ impl Decoder {
                 audio_stream,
                 video_stream,
                 duration_us,
-                width,
-                height,
+                width: visible.2,
+                height: visible.3,
+                visible,
+                decoded,
                 audio_warning,
                 stride,
                 audio_ended: audio_stream.is_none(),
@@ -149,14 +157,28 @@ impl Decoder {
     unsafe fn video_geometry(
         reader: &IMFSourceReader,
         index: u32,
-    ) -> windows::core::Result<(u32, u32, Option<i32>)> {
+    ) -> windows::core::Result<(crate::crop::Area, (u32, u32), Option<i32>)> {
         let current = reader.GetCurrentMediaType(index)?;
         let size = current.GetUINT64(&MF_MT_FRAME_SIZE)?;
+        let decoded = ((size >> 32) as u32, size as u32);
+        let blob = |key: &windows::core::GUID| -> Option<crate::crop::Area> {
+            let mut bytes = [0u8; 16];
+            current.GetBlob(key, &mut bytes, None).ok()?;
+            crate::crop::parse_video_area(&bytes)
+        };
+        let aperture =
+            blob(&MF_MT_MINIMUM_DISPLAY_APERTURE).or_else(|| blob(&MF_MT_GEOMETRIC_APERTURE));
+        let native = reader
+            .GetNativeMediaType(index, 0)
+            .ok()
+            .and_then(|kind| kind.GetUINT64(&MF_MT_FRAME_SIZE).ok())
+            .map(|size| ((size >> 32) as u32, size as u32));
+        let visible = crate::crop::visible_area(decoded, aperture, native);
         let stride = current
             .GetUINT32(&MF_MT_DEFAULT_STRIDE)
             .ok()
             .map(|value| value as i32);
-        Ok(((size >> 32) as u32, size as u32, stride))
+        Ok((visible, decoded, stride))
     }
 
     /// Moves to `us`. Media sources land on the key frame at or before it, so
@@ -208,9 +230,11 @@ impl Decoder {
             if flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED.0 as u32 != 0
                 && Some(actual) == self.video_stream
             {
-                let (width, height, stride) = Self::video_geometry(&self.reader, actual)?;
-                self.width = width;
-                self.height = height;
+                let (visible, decoded, stride) = Self::video_geometry(&self.reader, actual)?;
+                self.visible = visible;
+                self.decoded = decoded;
+                self.width = visible.2;
+                self.height = visible.3;
                 self.stride = stride;
             }
             let Some(sample) = sample else {
@@ -228,12 +252,19 @@ impl Decoder {
                 return Ok(Item::Audio { pts_us, samples });
             }
             if Some(actual) == self.video_stream {
-                let (width, height) = (self.width as usize, self.height as usize);
+                let (left, top, width, height) = (
+                    self.visible.0 as isize,
+                    self.visible.1 as isize,
+                    self.visible.2 as usize,
+                    self.visible.3 as usize,
+                );
+                let decoded_height = self.decoded.1 as isize;
                 let rgba = if let Ok(two_d) = buffer.cast::<IMF2DBuffer>() {
                     let mut scanline0 = std::ptr::null_mut();
                     let mut pitch = 0i32;
                     two_d.Lock2D(&mut scanline0, &mut pitch)?;
-                    let rgba = bgrx_rows_to_rgba(scanline0, pitch as isize, width, height);
+                    let origin = scanline0.offset(top * pitch as isize + left * 4);
+                    let rgba = bgrx_rows_to_rgba(origin, pitch as isize, width, height);
                     two_d.Unlock2D()?;
                     rgba
                 } else {
@@ -243,13 +274,15 @@ impl Decoder {
                     // RGB32 type that does not say.
                     let mut data = std::ptr::null_mut();
                     buffer.Lock(&mut data, None, None)?;
-                    let stride = self.stride.unwrap_or(-(width as i32 * 4));
+                    let stride = self.stride.unwrap_or(-(self.decoded.0 as i32 * 4));
+                    let top_row = top;
                     let top = if stride < 0 {
-                        data.offset((height as isize - 1) * -(stride as isize))
+                        data.offset((decoded_height - 1) * -(stride as isize))
                     } else {
                         data
                     };
-                    let rgba = bgrx_rows_to_rgba(top, stride as isize, width, height);
+                    let origin = top.offset(top_row * stride as isize + left * 4);
+                    let rgba = bgrx_rows_to_rgba(origin, stride as isize, width, height);
                     buffer.Unlock()?;
                     rgba
                 };
