@@ -20,6 +20,8 @@
 # And for the workspace the CLI's syntax helper is built from: the release
 # build passes --locked, so the file has to be here.
 !rust/Cargo.lock
+# And the Windows media library: its pinned windows-rs is what the build compiles.
+!packages/dartvel_flutter/native/windows_media/Cargo.lock
 /rust/target/
 *.log
 *.pyc

@@ -1,0 +1,42 @@
+[package]
+name = "dartvel_media_windows"
+version = "0.1.0"
+edition = "2021"
+description = "Windows media for Dartvel: Media Foundation playback, WASAPI audio out, camera, screen capture and MP4 recording, behind a small C ABI that Dart reaches through dart:ffi."
+license = "MIT"
+publish = false
+
+[dependencies]
+# Photos. Pure Rust, MIT or Apache-2.0, so a photo is the same bytes on every host.
+jpeg-encoder = { version = "0.6", default-features = false, features = ["std"] }
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Only Windows has Media Foundation. Everywhere else the crate still compiles
+# (the pure parts -- audio timeline, frame conversion, events -- are tested on
+# any host) and every exported call answers "unsupported".
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62"
+features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_Media_Audio",
+  "Win32_Media_MediaFoundation",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Threading",
+  "Win32_System_Variant",
+  "Win32_UI_Shell_PropertiesSystem",
+  "Win32_Devices_FunctionDiscovery",
+  "Win32_UI_WindowsAndMessaging",
+]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+# Kept on purpose: every exported function catches a panic at the boundary and
+# answers an error code, because a panic unwinding into Dart ends the process.
+panic = "unwind"
+strip = true
