@@ -83,7 +83,7 @@ abstract final class DVLazyTraversal {
     if (_settling) return true;
     if (DVTypedText.waitsFor(current)) {
       _settling = true;
-      unawaited(DVTypedText.settle(current).whenComplete(() {
+      unawaited(DVTypedText.settle().whenComplete(() {
         _settling = false;
         // The reader may have moved the focus meanwhile; then it stays there.
         if (!identical(FocusManager.instance.primaryFocus, current)) return;
