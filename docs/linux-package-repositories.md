@@ -147,8 +147,7 @@ version on one line; it only ever moves forward.
 
 ### Flatpak
 
-The Dartvel CLI is published as the Flatpak `dev.dartvel.Dartvel` (x86_64; the arm64 release asset
-is not an arm64 build, see below), signed with the same OpenPGP key. It runs on the
+The Dartvel CLI is published as the Flatpak `dev.dartvel.Dartvel` (x86_64 only for now), signed with the same OpenPGP key. It runs on the
 freedesktop runtime (`org.freedesktop.Platform//25.08`), which comes from Flathub, so Flathub
 must be set up as a remote (it is on most distributions that ship Flatpak). The Flatpak has
 the network and the home folder, nothing else.
@@ -293,9 +292,10 @@ Details worth knowing:
 
 Not verified:
 
-- Any arm64 or aarch64 run. The published arm64 release asset holds an x86-64
-  bundle, so no arm64 package exists to publish, and the host has no qemu-user.
-  The repositories carry an empty `arm64`/`aarch64` directory for it.
+- arm64 / aarch64 (3.50.6, the first release with a real arm64 binary): the release asset runs
+  (checked under qemu in a Debian arm64 container, `--version`), and the `.deb`, `.rpm`, `.apk`
+  and pacman packages for it are published; the rpm and apk signatures verify, but no package was
+  installed and run on arm64 hardware or under emulation, and the Flatpak is x86_64 only.
 - zypper (openSUSE) and yum on RHEL 7 or older; the `.repo` file is standard but
   neither was run.
 - Flatpak: installed and run from the live remote in a Fedora container (root and an ordinary
