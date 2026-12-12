@@ -36,7 +36,6 @@ abstract final class DVTypedText {
   /// Most looks the wait takes, so a field that keeps changing cannot hold Tab.
   static const int mostTicks = 40;
 
-  static bool _tracking = false;
   static DateTime? _lastTyped;
 
   /// Keys and changes seen so far; the wait is over when it stops moving.
@@ -46,10 +45,11 @@ abstract final class DVTypedText {
   @visibleForTesting
   static DateTime Function() now = DateTime.now;
 
-  /// Starts watching the keyboard for printable keys. Safe to call again.
+  /// Starts watching the keyboard for printable keys. Safe to call again: the
+  /// handler is put back each time rather than remembered, because a keyboard
+  /// that was reset (a test's, a hot restart's) forgets its handlers.
   static void ensureTracking() {
-    if (_tracking) return;
-    _tracking = true;
+    HardwareKeyboard.instance.removeHandler(_onKey);
     HardwareKeyboard.instance.addHandler(_onKey);
   }
 

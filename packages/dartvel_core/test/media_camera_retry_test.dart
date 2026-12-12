@@ -17,24 +17,50 @@ Future<void> pump() async {
 }
 
 /// A backend whose first opens are refused ("device busy"), as a V4L2 device is while another reader holds it.
-final class _BusyCamera extends DVFakeCameraBackend {
-  _BusyCamera(this.busyFor) : super(autoConfirm: false);
+final class _BusyCamera implements DVCameraBackend {
+  _BusyCamera(this.busyFor);
 
   /// How many opens are refused before one works.
   final int busyFor;
   int attempts = 0;
+  final StreamController<DVCameraEvent> _events = StreamController<DVCameraEvent>.broadcast();
+
+  @override
+  DVCameraCapabilities get capabilities => const DVCameraCapabilities(lenses: <DVCameraLens>{DVCameraLens.external}, preview: true);
+
+  @override
+  Stream<DVCameraEvent> get events => _events.stream;
+
+  @override
+  Future<List<DVCameraDevice>> devices() async => const <DVCameraDevice>[];
 
   @override
   Future<void> open(DVCameraLens lens, {String? device}) async {
     attempts++;
-    calls.add('open:${lens.name}');
     if (attempts <= busyFor) {
-      emit(const DVCameraFailed("Device '/dev/video41' is busy"));
+      _events.add(const DVCameraFailed("Device '/dev/video41' is busy"));
       return;
     }
-    isOpen = true;
-    emit(DVCameraOpened(lens, width: 1280, height: 720));
+    _events.add(DVCameraOpened(lens, width: 1280, height: 720));
   }
+
+  @override
+  Future<void> close() async => _events.add(const DVCameraClosed());
+
+  @override
+  Future<void> takePhoto(String path, {DVFlashMode flash = DVFlashMode.off}) async {}
+
+  @override
+  Future<void> startRecording(String path, {DVVideoQuality quality = DVVideoQuality.hd720, bool audio = true}) async {}
+
+  @override
+  Future<void> stopRecording() async {}
+
+  @override
+  Future<void> setTorch(bool on) async {}
+
+  @override
+  Future<void> dispose() async => _events.close();
 }
 
 void main() {
