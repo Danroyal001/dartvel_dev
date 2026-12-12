@@ -1,3 +1,8 @@
+## Unreleased
+
+- **A window pinned to a display.** `DVWindow.pinToDisplay(hint)` keeps a window full screen on one display for as long as it is open: it goes there when the display is plugged in, leaves full screen and moves to the primary display when it is unplugged (never left on a screen that is not there, never full screen on the wrong one), and goes back when the display returns (`DVDisplayPin`, `DVPinPlanner`). `DVWindow.moveTo(hint)` and `DVWindow.nativeBounds()` (where Windows or X really put the window) are new, with the `window.moveTo` and `window.bounds` bindings.
+- `dartvel_windowing`: on Windows a window opens on the display `DVWindowOptions.display` names and `setFullscreen(true, on: ...)` fills that monitor (a borderless window the size of the monitor, found by its Windows device name); `takesFocus: false` is applied with `WS_EX_NOACTIVATE`. They were refused on Windows before.
+
 ## 3.50.5 — 2026-12-10
 
 - Released with Dartvel 3.50.5: `DV.Platform.apps.forceStop` and `closeAppReport` for a home app's Recents, sessions, database pagination and Linux packages. See the root CHANGELOG.md.

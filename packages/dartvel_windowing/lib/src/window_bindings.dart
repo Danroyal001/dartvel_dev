@@ -165,12 +165,43 @@ class _DVWindowBindings {
       // Recorded everywhere: the window's own widgets are kept from taking
       // focus on every platform (see contentFor). Only the OS half is Linux.
       _requests[id] = _requests[id]!.withTakesFocus(takesFocus);
-      if (!Platform.isLinux) return false;
+      if (!Platform.isLinux && !Platform.isWindows) return false;
       final surface = _surfaces?.forNativeId(id);
       if (surface is _FlutterWindowSurface) {
         return surface.setTakesFocus(takesFocus);
       }
       return true;
+    });
+
+    // Moves a window onto a display and leaves it as large as it was: where a
+    // pinned window goes when its own display is unplugged, so the output is
+    // never left on a screen that is not there.
+    DVNativeBridge.register('window.moveTo', (Object? arguments) {
+      final map = arguments is Map ? arguments : const <Object?, Object?>{};
+      final id = map['id'];
+      if (id is! String || !_requests.containsKey(id)) return false;
+      final display = displayFor(map['displayId'] as String?);
+      if (display == null) return false;
+      final Object? surface = _surfaces?.forNativeId(id);
+      return surface is DVPlaceableSurface && surface.moveTo(display);
+    });
+
+    // Where a window is on the virtual desktop, in physical pixels, and
+    // whether it is full screen; null before its surface exists.
+    DVNativeBridge.register('window.bounds', (Object? arguments) {
+      final map = arguments is Map ? arguments : const <Object?, Object?>{};
+      final id = map['id'];
+      if (id is! String) return null;
+      final Object? surface = _surfaces?.forNativeId(id);
+      final native = surface is DVPlaceableSurface ? surface.nativeBounds : null;
+      if (native == null) return null;
+      return <String, Object?>{
+        'x': native.rect.left,
+        'y': native.rect.top,
+        'width': native.rect.width,
+        'height': native.rect.height,
+        'fullscreen': native.fullscreen,
+      };
     });
 
     DVNativeBridge.register('window.close', (Object? arguments) {
@@ -221,6 +252,8 @@ class _DVWindowBindings {
     DVNativeBridge.unregister('window.displays');
     DVNativeBridge.unregister('window.setFullscreen');
     DVNativeBridge.unregister('window.setTakesFocus');
+    DVNativeBridge.unregister('window.moveTo');
+    DVNativeBridge.unregister('window.bounds');
     _requests.clear();
     _pendingFullscreen.clear();
     _surfaces = null;
