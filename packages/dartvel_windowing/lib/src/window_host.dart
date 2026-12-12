@@ -65,6 +65,30 @@ class DVWindowHost extends StatefulWidget {
   @visibleForTesting
   static DVWindowRequest? debugRequestFor(String? nativeId) =>
       _DVWindowBindings.requestFor(nativeId);
+
+  /// The displays the running desktop reports, as `window.displays` does.
+  @visibleForTesting
+  static List<Map<String, Object?>> debugEnumerateDisplays() =>
+      _DVWindowBindings.enumerateDisplays();
+
+  /// Fills [display] with a GTK window, as the host does. Linux only.
+  @visibleForTesting
+  static bool debugFullscreenLinux(ffi.Pointer<ffi.Void> gtkWindow, DVDisplay? display) =>
+      _DVLinuxWindows.fullscreen(gtkWindow, display);
+
+  @visibleForTesting
+  static bool debugUnfullscreenLinux(ffi.Pointer<ffi.Void> gtkWindow) =>
+      _DVLinuxWindows.unfullscreen(gtkWindow);
+
+  /// Moves a GTK window onto [display]. Linux only.
+  @visibleForTesting
+  static bool debugPlaceOnLinux(ffi.Pointer<ffi.Void> gtkWindow, DVDisplay display) =>
+      _DVLinuxWindows.placeOn(gtkWindow, display);
+
+  /// Where a GTK window is and whether it is full screen. Linux only.
+  @visibleForTesting
+  static ({Rect rect, bool fullscreen})? debugBoundsLinux(ffi.Pointer<ffi.Void> gtkWindow) =>
+      _DVLinuxWindows.boundsOf(gtkWindow);
 }
 
 class _DVWindowHostState extends State<DVWindowHost> {

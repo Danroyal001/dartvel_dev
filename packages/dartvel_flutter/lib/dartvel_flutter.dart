@@ -1052,6 +1052,7 @@ export 'src/widgets/shortcuts.dart';
 export 'src/widgets/widget_span.dart' show DVWidgetSpan;
 export 'src/windowing/app_launch.dart';
 export 'src/windowing/browser_window.dart';
+export 'src/windowing/display_pin.dart';
 export 'src/windowing/displays.dart';
 export 'src/windowing/performance.dart';
 export 'src/windowing/shared_store.dart';
