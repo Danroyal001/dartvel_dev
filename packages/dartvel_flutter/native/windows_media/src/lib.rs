@@ -17,6 +17,7 @@ pub mod core;
 pub mod events;
 pub mod frame;
 pub mod jpeg;
+pub mod location;
 pub mod video_queue;
 
 #[cfg(windows)]

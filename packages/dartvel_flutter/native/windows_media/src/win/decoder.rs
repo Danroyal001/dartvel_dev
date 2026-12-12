@@ -55,7 +55,7 @@ impl Decoder {
             // Lets the reader put the video processor between the decoder and
             // us, which is what turns YUV into RGB32 and fixes the stride.
             attributes.SetUINT32(&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1)?;
-            let url = wide(location);
+            let url = wide(&crate::location::media_location(location));
             let reader = MFCreateSourceReaderFromURL(PCWSTR(url.as_ptr()), &attributes)?;
 
             let mut audio_stream = None;
