@@ -13,15 +13,6 @@ abstract class DVWindowSurface {
   /// that display, so the caller can refuse rather than fill the wrong one.
   bool setFullscreen(bool fullscreen, {DVDisplay? on});
 
-  /// Moves the window onto [display], leaving it as large as it was. False
-  /// where the platform cannot, which is the answer for a surface that never
-  /// learned to.
-  bool moveTo(DVDisplay display) => false;
-
-  /// Where the window is on the virtual desktop, in physical pixels, and
-  /// whether it is full screen; null where the platform cannot say.
-  ({Rect rect, bool fullscreen})? get nativeBounds => null;
-
   /// Releases the OS window. Called when the window leaves the manager's list.
   void destroy();
 }
@@ -124,4 +115,17 @@ class DVWindowSurfaces {
     _live.clear();
     _pending = <DVWindow>[];
   }
+}
+
+/// What a surface that can be placed on a display and read back offers, beyond
+/// [DVWindowSurface]. A separate interface so a surface that never learned to
+/// (a test's, a platform's without the calls) is still a surface.
+abstract class DVPlaceableSurface {
+  /// Moves the window onto [display], leaving it as large as it was. False
+  /// where the platform cannot.
+  bool moveTo(DVDisplay display);
+
+  /// Where the window is on the virtual desktop, in physical pixels, and
+  /// whether it is full screen; null where the platform cannot say.
+  ({Rect rect, bool fullscreen})? get nativeBounds;
 }

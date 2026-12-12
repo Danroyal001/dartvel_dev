@@ -8,7 +8,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../dartvel_flutter.dart';
-import 'display_pin.dart';
 
 /// What a target can actually do with windows.
 ///

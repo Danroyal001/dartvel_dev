@@ -6,6 +6,7 @@
 // controller understands, that pictures reach the box, that every command goes
 // across as asked and that nothing is left running after dispose. The stand-in
 // scripts what the library would answer.
+import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -214,7 +215,7 @@ void main() {
       expect(player.capabilities.video, isTrue);
       expect(player.capabilities.backgroundAudio, isTrue);
       expect(player.capabilities.adaptiveStreaming, isFalse);
-      player.dispose();
+      unawaited(player.dispose());
     });
   });
 

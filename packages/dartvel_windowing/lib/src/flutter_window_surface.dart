@@ -93,7 +93,7 @@ class DVFlutterWindowSurfaceFactory implements DVWindowSurfaceFactory {
   }
 }
 
-class _FlutterWindowSurface implements DVWindowSurface {
+class _FlutterWindowSurface implements DVWindowSurface, DVPlaceableSurface {
   _FlutterWindowSurface(this.window, this._child, this._controller);
 
   @override
