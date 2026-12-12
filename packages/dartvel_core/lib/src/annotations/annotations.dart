@@ -468,6 +468,28 @@ class DVModel {
   /// stops the build rather than failing on a device.
   final DVConflict? offline;
 
+  /// Whether this model lives on the device and nowhere else. Set, its
+  /// records are kept in the device's own database -- a SQLite file in the
+  /// application's data directory, IndexedDB in a browser -- and `save()`
+  /// returns once the record is stored there. Nothing is queued for a
+  /// server, so the log [offline] keeps and its bounds (`DV-OFFLINE-002`)
+  /// do not exist: the model holds as many records as the disk does, for as
+  /// long as the application is installed.
+  ///
+  /// It is a data model like any other. `all`, `find`, `where`, `orderBy`,
+  /// `query` (with `count`, `first`, `paginate`...), `save` and `destroy`
+  /// are the same calls, and `watch` hears the same changes. What it does
+  /// not have is a server: no table in the generated backend, no migration,
+  /// no API, GraphQL or admin route, no replay route and no public pages,
+  /// so a server build neither exposes nor reads it. Signing out leaves it
+  /// alone, because it is the only copy and an offline cache is not.
+  ///
+  /// For what an application with no backend keeps -- a song library, a
+  /// recording log, an imported Bible. `local` and [offline] together stop
+  /// the build, as does `tenantScoped`: a tenant is a server's idea, and a
+  /// device has one owner.
+  final bool local;
+
   /// Whether every write is checked against the version it read: on by
   /// default, because a lost update is silent. `version: false` is for
   /// append-only data whose writes never contend, and says so here.
@@ -539,6 +561,7 @@ class DVModel {
     this.capture = false,
     this.semantic = false,
     this.offline,
+    this.local = false,
     this.version = true,
     this.softDelete = false,
     this.access,
@@ -614,6 +637,7 @@ class DVModel {
        capture = false,
        semantic = false,
        offline = null,
+       local = false,
        version = true,
        softDelete = false,
        retain = null,
@@ -661,6 +685,7 @@ class DVModel {
        capture = false,
        semantic = false,
        offline = null,
+       local = false,
        version = true,
        softDelete = false,
        retain = null,
@@ -709,6 +734,7 @@ class DVModel {
       capture = false,
       semantic = false,
       offline = null,
+      local = false,
       version = true,
       softDelete = false,
       retain = null,
@@ -755,6 +781,7 @@ class DVModel {
       capture = false,
       semantic = false,
       offline = null,
+      local = false,
       version = true,
       softDelete = false,
       retain = null,
@@ -859,6 +886,7 @@ class DVModel {
        capture = false,
        semantic = false,
        offline = null,
+       local = false,
        version = true,
        softDelete = false,
        retain = null,
@@ -911,6 +939,7 @@ class DVModel {
       capture = false,
       semantic = false,
       offline = null,
+      local = false,
       version = true,
       softDelete = false,
       retain = null,
@@ -954,6 +983,7 @@ class DVModel {
       capture = false,
       semantic = false,
       offline = null,
+      local = false,
       version = true,
       softDelete = false,
       retain = null,

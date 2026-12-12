@@ -464,6 +464,31 @@ corrected clock. Signing out sends what it can and empties the device's copy.
 device copy's schema from the migration diff; replay through the job queue;
 queue bounds and clock tolerance read from `pubspec.yaml`.
 
+## Local-only models
+
+An application with no backend keeps its data in a model that says so:
+
+```dart
+@DVModel(local: true)
+class const _Song({
+  required final String id,
+  required final String title,
+  required final int timesUsed,
+});
+```
+
+It is saved, found and queried like any other data model (`song.save()`,
+`Song.find('a')`, `Song.where((row) => row.timesUsed > 3).count()`,
+`Song.orderBy(...)`). The records are in the device's own database -- SQLite on
+desktops and phones, IndexedDB in a browser -- in a file apart from the offline
+copies, and `save()` returns once the record is stored. Nothing is queued for a
+server, so the offline bounds (`DV-OFFLINE-002`) do not apply, and signing out
+leaves it alone. The generated backend does not know it: no table, API,
+GraphQL, admin, replay route or public page.
+
+**Not built yet:** text search over a local model, relations between local
+models, `encrypt:`, and a fast bulk import on the web.
+
 ## Logs, metrics, health and traces
 
 Server code imports `package:dartvel_core/dv.dart` for the same two names an

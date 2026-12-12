@@ -22,6 +22,7 @@ export 'src/data/model_query.dart' show DVQuerySource;
 export 'src/database/sql_compiler.dart' show DVSqlCompiler, dvSqlDialectOf;
 export 'src/data/offline_replay.dart';
 export 'src/data/offline_sync.dart';
+export 'src/data/local_models.dart';
 // The record layer, which the generated models are built on and an
 // application does not name. See the note in dartvel.dart.
 export 'src/data/record_history.dart'

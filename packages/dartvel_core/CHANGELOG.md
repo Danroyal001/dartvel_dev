@@ -1,3 +1,7 @@
+## Unreleased
+
+- Local-only data models, `@DVModel(local: true)`, and the runtime under them (`DVLocalModels`, `dvLocalModelDatabase`). See the root CHANGELOG.md.
+
 ## 3.50.5 — 2026-12-10
 
 - Released with Dartvel 3.50.5: `DV.Platform.apps.forceStop` and `closeAppReport` for a home app's Recents, sessions, database pagination and Linux packages. See the root CHANGELOG.md.
