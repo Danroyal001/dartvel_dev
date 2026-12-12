@@ -325,6 +325,29 @@ void main() {
       );
     });
 
+    test('signing keeps every byte of a data member that holds a gzip magic inside it', () {
+      if (!_tool('openssl')) {
+        markTestSkipped('openssl is not installed');
+        return;
+      }
+      final String key = '${out.path}/dartvel.rsa';
+      expect(Process.runSync('openssl', <String>['genrsa', '-out', key, '2048']).exitCode, 0);
+      // A real package, with its data member swapped for a stored (uncompressed) stream whose
+      // bytes include 1f 8b 08: a release binary's compressed data holds such a run about once
+      // in sixteen megabytes, and the member scan took the run for the start of another stream
+      // and dropped the rest of the data (an aarch64 CLI package came out truncated, BAD archive).
+      final List<int> original = File(dvWriteApk(_withNeeds(helloCliSpec(), _glibcCli), out.path)).readAsBytesSync();
+      final List<({List<int> gz, List<int> tar})> parts = _members(original);
+      final List<int> payload = List<int>.filled(200000, 0x41);
+      payload.setRange(100000, 100003, <int>[0x1f, 0x8b, 0x08]);
+      final List<int> data = GZipCodec(level: 0).encode(payload);
+      final String path = '${out.path}/stored.apk';
+      File(path).writeAsBytesSync(<int>[...parts[0].gz, ...data]);
+      dvApkSignFile(path, privateKeyPath: key, keyName: 'dartvel@apk.dartvel.dev-1234abcd.rsa.pub');
+      final List<int> signed = File(path).readAsBytesSync();
+      expect(signed.sublist(signed.length - parts[0].gz.length - data.length), <int>[...parts[0].gz, ...data]);
+    });
+
     test('a key name that is not a plain file name is refused', () {
       expect(
         () => dvWriteApk(_withNeeds(helloCliSpec(), _glibcCli), out.path, signingKeyPath: '/nonexistent', signingKeyName: '../evil'),

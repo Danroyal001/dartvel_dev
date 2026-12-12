@@ -250,15 +250,47 @@ List<List<int>> _gzipMembers(Uint8List bytes) {
   int begin = 0;
   for (final int next in <int>[...starts.skip(1), bytes.length]) {
     final List<int> candidate = bytes.sublist(begin, next);
-    try {
-      GZipCodec().decode(candidate);
-    } on Object {
-      continue;
-    }
+    if (!_isWholeGzipStream(candidate)) continue;
     members.add(candidate);
     begin = next;
   }
   return members;
+}
+
+/// Whether [candidate] is exactly one gzip stream. Decoding is not enough: dart:io's decoder
+/// accepts a stream cut short and returns what it had read, so a gzip magic that happens to sit
+/// inside compressed data made the part before it look like a whole member and the rest of the
+/// data was dropped. A whole stream ends with the CRC-32 and the length of what it decoded to.
+bool _isWholeGzipStream(List<int> candidate) {
+  if (candidate.length < 18) return false;
+  final List<int> decoded;
+  try {
+    decoded = GZipCodec().decode(candidate);
+  } on Object {
+    return false;
+  }
+  final int end = candidate.length;
+  int little(int at) => candidate[at] | (candidate[at + 1] << 8) | (candidate[at + 2] << 16) | (candidate[at + 3] << 24);
+  return little(end - 8) == _crc32(decoded) && little(end - 4) == (decoded.length & 0xffffffff);
+}
+
+final List<int> _crcTable = <int>[
+  for (int n = 0; n < 256; n++)
+    () {
+      int c = n;
+      for (int k = 0; k < 8; k++) {
+        c = (c & 1) != 0 ? 0xedb88320 ^ (c >> 1) : c >> 1;
+      }
+      return c;
+    }(),
+];
+
+int _crc32(List<int> data) {
+  int c = 0xffffffff;
+  for (final int byte in data) {
+    c = _crcTable[(c ^ byte) & 0xff] ^ (c >> 8);
+  }
+  return c ^ 0xffffffff;
 }
 
 String _firstEntryName(List<int> member) {
