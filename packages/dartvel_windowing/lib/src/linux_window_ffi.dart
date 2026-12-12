@@ -241,6 +241,16 @@ class _DVLinuxEgl {
   static ffi.DynamicLibrary? _egl;
   static bool _loadFailed = false;
 
+  /// Releases the context now and again on the next few turns of the event loop. The embedder finishes tearing a
+  /// view down in steps, some of them queued behind the call that destroyed it, and each one that makes the context
+  /// current leaves it there; a release that ran before the last step would not be enough.
+  static void releaseAfterTeardown() {
+    releaseCurrentContext();
+    for (final delay in const <Duration>[Duration.zero, Duration(milliseconds: 50), Duration(milliseconds: 250)]) {
+      Timer(delay, releaseCurrentContext);
+    }
+  }
+
   /// Releases the calling thread's current EGL context, if there is one.
   /// True when one was released.
   static bool releaseCurrentContext() {
