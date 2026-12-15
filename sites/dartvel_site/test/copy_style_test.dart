@@ -175,6 +175,8 @@ List<Literal> literalsIn(String file, String source) {
 const List<String> _quoted = <String>[
   'components/docs_samples.dart',
   'components/docs_cli_reference.dart',
+  // The release entries are CHANGELOG.md's own words, generated from it.
+  'components/docs_changelog.dart',
 ];
 
 List<Literal> siteCopy() => <Literal>[

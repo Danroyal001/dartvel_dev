@@ -136,3 +136,21 @@ void configureTenantDatabases() {
   );
 }
 // docs:end
+
+Future<void> scheduling(({String id}) user, ({String id}) order) async {
+  // docs:start jobs-scheduling
+  // In ten minutes, once per user.
+  await SendWelcomeEmail(userId: user.id).dispatch(
+    delay: const Duration(minutes: 10),
+    uniqueKey: 'welcome:${user.id}',
+  );
+
+  // Stop retrying after an hour.
+  await SendInvoice(orderId: order.id).dispatch(
+    retryUntil: DateTime.now().add(const Duration(hours: 1)),
+  );
+
+  await const DVQueues().pause(DVJobQueues.mail);
+  await const DVQueues().resume(DVJobQueues.mail);
+  // docs:end
+}

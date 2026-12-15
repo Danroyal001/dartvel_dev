@@ -26,6 +26,35 @@ List<String> buildingTargets() {
   return targets;
 }
 
+/// The paid targets `dartvel build` names, from dvPaidTargets, without the
+/// `-tui` spellings that are another name for a `-cli` target.
+List<String> paidTargets() {
+  final String source = File(
+    '../../packages/dartvel_cli/lib/src/build/build_target.dart',
+  ).readAsStringSync();
+  List<String> keysOf(String declaration) {
+    final int start = source.indexOf(declaration);
+    final int end = source.indexOf('};', start);
+    return <String>[
+      for (final RegExpMatch m in RegExp(
+        r"^  '([a-z-]+)':",
+        multiLine: true,
+      ).allMatches(source.substring(start, end)))
+        m.group(1)!,
+    ];
+  }
+
+  final List<String> aliases = keysOf(
+    'const Map<String, String> dvPaidTargetAliases',
+  );
+  return <String>[
+    for (final String target in keysOf(
+      'const Map<String, String> dvPaidTargets',
+    ))
+      if (!aliases.contains(target)) target,
+  ];
+}
+
 const List<String> numbers = <String>[
   'Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight',
   'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen',
@@ -42,6 +71,15 @@ void main() {
     }
     expect(home, contains("Heading('${numbers[targets.length]} targets build today.'"));
     expect(home, contains("Figure('${targets.length}', 'targets that build')"));
+  });
+
+  test('the home page lists every paid target', () {
+    final List<String> targets = paidTargets();
+    expect(targets, containsAll(<String>['visionos', 'mcu', 'linux-cli']));
+    final String home = File('lib/pages/index.dart').readAsStringSync();
+    for (final String target in targets) {
+      expect(home, contains("'$target',"), reason: '$target is paid and not listed');
+    }
   });
 
   test('the Cloud page leads with more than phones, and says cloud builds once', () {

@@ -156,7 +156,10 @@ void main() {
 
     // Wired to the model's real persistence, not a placeholder screen.
     expect(admin, contains('DVModelAdmin<Post>'));
-    expect(admin, contains('load: all'));
+    // Read a page at a time through the model's own query, never every row.
+    expect(admin, contains('loadPage: (int page, int perPage) => query'));
+    expect(admin, contains('.paginate(page: page, perPage: perPage)'));
+    expect(admin, isNot(contains('load: all')));
     expect(admin, contains('save: save'));
     expect(admin, contains('destroy: destroy'));
     // New opens the same blank the form falls back to.

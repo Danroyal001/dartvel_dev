@@ -37,11 +37,11 @@ void main() {
 
     final request = DVWindowHost.debugRequestFor(window.nativeId);
     expect(request, isNotNull);
-    if (Platform.isLinux) {
+    if (Platform.isLinux || Platform.isWindows) {
       expect(request!.takesFocus, isFalse);
       expect(window.codes, isNot(contains('DV-WINDOW-016')));
     } else {
-      // Not built for Windows or macOS yet: said, not hidden.
+      // Not built for macOS yet: said, not hidden.
       expect(window.codes, contains('DV-WINDOW-016'));
     }
   });

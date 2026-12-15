@@ -264,6 +264,64 @@ class MainActivity : FlutterActivity() {
       expect(dvAndroidRecentsServiceConfig, contains('@string/dartvel_recents_service_description'));
     });
 
+    test('force stop needs the service to read the window it presses in, and the settings say so before it is turned on', () {
+      expect(dvAndroidRecentsServiceConfig, contains('android:canRetrieveWindowContent="true"'));
+      expect(dvAndroidRecentsServiceConfig, contains('flagReportViewIds'), reason: 'buttons are found by resource id first');
+      expect(dvAndroidRecentsServiceConfig, contains('flagRequestFilterKeyEvents'), reason: 'the Recents key still reaches the service');
+      final String strings = dvAndroidRecentsServiceStrings('Dev Launcher');
+      expect(strings, contains('Force stop'));
+      expect(strings, contains('read what is on the screen'));
+      expect(strings, isNot(contains('does not read what is on your screen')), reason: 'the old promise would now be untrue');
+    });
+
+    test('force stop opens the app info page, presses Force stop and the dialog\'s button, then goes back', () {
+      final String source = dvAndroidRecentsServiceSource('com.example.home');
+      expect(source, contains('fun dartvelForceStop('));
+      expect(source, contains('ACTION_APPLICATION_DETAILS_SETTINGS'));
+      expect(source, contains('Uri.fromParts("package", target, null)'));
+      // Resource ids first, then labels.
+      expect(source, contains('force_stop'));
+      expect(source, contains('android:id/button1'), reason: 'an AlertDialog\'s positive button on AOSP and the skins built on it');
+      expect(source, contains('"forcestop"'), reason: 'Force stop, FORCE STOP and Force-stop are one label once squashed');
+      expect(source, contains('viewIdResourceName'));
+      expect(source, contains('ACTION_CLICK'));
+      // A disabled button is read as "not running" only after the page has had time to ask.
+      expect(source, contains('isEnabled'));
+      expect(source, contains('buttonSeenAt'));
+      // The result is checked on the phone, not assumed from a tap.
+      expect(source, contains('0x200000'), reason: 'ApplicationInfo.FLAG_STOPPED');
+      expect(source, contains('GLOBAL_ACTION_BACK'));
+      for (final String result in <String>['stopped', 'wasNotRunning', 'noWindowAccess', 'settingsNotShown', 'buttonNotFound', 'notConfirmed', 'openFailed', 'busy']) {
+        expect(source, contains('"$result"'), reason: result);
+      }
+      expect(source, contains('MainActivity.dartvelForceStop = '));
+      expect(source, contains('MainActivity.dartvelForceStop = null'), reason: 'a service turned off presses nothing');
+      expect(source, contains('forceStopping'), reason: 'the screen is read only while a close is under way');
+    });
+
+    test('an activity written by the release before force stop is brought up to date, not reported as an edit', () {
+      final String? updated = dvAndroidHomeLauncherActivity('package com.example.home\n\nimport io.flutter.embedding.android.FlutterActivity\n\n${dvAndroidHomeLauncherActivityBeforeForceStopForTest}\n', enabled: true);
+      expect(updated, isNotNull);
+      expect(updated, contains('question.startsWith("forceStop:")'));
+      expect(updated, isNot(contains(dvAndroidHomeLauncherActivityBeforeForceStopForTest)));
+    });
+
+    test('the MainActivity hands force stop and the foreground-service list to the service and the badge service', () {
+      final String out = dvAndroidHomeLauncherActivityForTest;
+      expect(out, contains('question.startsWith("forceStop:")'));
+      expect(out, contains('dartvelForceStop'));
+      expect(out, contains('"serviceOff"'));
+      expect(out, contains('question == "foreground.current"'));
+      expect(out, contains('dartvelForegroundPackages'));
+    });
+
+    test('the badge service also notes which apps show a foreground-service notification', () {
+      final String source = dvAndroidBadgeServiceSource('com.example.home');
+      expect(source, contains('FLAG_FOREGROUND_SERVICE'));
+      expect(source, contains('MainActivity.dartvelForegroundPackages ='));
+      expect(source, contains('MainActivity.dartvelForegroundPackages = null'), reason: 'a listener that is off cannot say');
+    });
+
     test('the service source is in the app\'s package and reports to the MainActivity', () {
       final String source = dvAndroidRecentsServiceSource('com.example.home');
       expect(source, startsWith('package com.example.home\n'));

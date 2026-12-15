@@ -62,6 +62,13 @@ final Map<String, (Widget Function(), Future<void> Function())> docsWidgets =
   '/docs/media-3d': (() => const DocsMedia3dPageGeneratedPage(), DocsMedia3dPageGeneratedPage.loadLibrary),
   '/docs/cli': (() => const DocsCliPageGeneratedPage(), DocsCliPageGeneratedPage.loadLibrary),
   '/docs/agents': (() => const DocsAgentsPageGeneratedPage(), DocsAgentsPageGeneratedPage.loadLibrary),
+  '/docs/updates': (() => const DocsUpdatesPageGeneratedPage(), DocsUpdatesPageGeneratedPage.loadLibrary),
+  '/docs/studio': (() => const DocsStudioPageGeneratedPage(), DocsStudioPageGeneratedPage.loadLibrary),
+  '/docs/cloud-builds': (() => const DocsCloudBuildsPageGeneratedPage(), DocsCloudBuildsPageGeneratedPage.loadLibrary),
+  '/docs/upgrading': (() => const DocsUpgradingPageGeneratedPage(), DocsUpgradingPageGeneratedPage.loadLibrary),
+  '/docs/ssr-first': (() => const DocsSsrFirstPageGeneratedPage(), DocsSsrFirstPageGeneratedPage.loadLibrary),
+  '/docs/analytics': (() => const DocsAnalyticsPageGeneratedPage(), DocsAnalyticsPageGeneratedPage.loadLibrary),
+  '/docs/changelog': (() => const DocsChangelogPageGeneratedPage(), DocsChangelogPageGeneratedPage.loadLibrary),
 };
 
 /// The site's chrome around every docs page, the way the generated router

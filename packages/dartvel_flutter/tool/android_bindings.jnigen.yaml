@@ -122,6 +122,10 @@ classes:
   # application by `dartvel build android`, beside the Context provider.
   - android.hardware.biometrics.BiometricManager
 
+  # Whether an app is in the stopped state (ApplicationInfo.flags), for the close
+  # diagnostics and for checking that Force stop took.
+  - android.content.pm.ApplicationInfo
+
   # Stopping another app's background processes for a home app's Recents:
   # killBackgroundProcesses, with KILL_BACKGROUND_PROCESSES in the manifest.
   # Android 14 and later restrict it to the caller's own processes.

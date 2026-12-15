@@ -44,7 +44,9 @@ import '../../dartvel.dart'
 import '../analytics/analytics_runtime.dart' show DVPrivacyRuntime;
 import '../edge/bot_protection.dart';
 import '../edge/credentials.dart';
+import '../events/events.dart' show DVEvents;
 import '../http/client_address.dart';
+import '../http/refusal.dart' show DVRefusal;
 import '../http/wintercg.dart';
 import '../middleware/body_limit.dart';
 import '../observability/observability.dart';
@@ -54,13 +56,37 @@ import 'account_deletions.dart';
 import 'account_mail.dart';
 import 'api_scopes.dart' show DVApiPrincipal;
 import 'auth.dart';
+import 'auth_events.dart';
 import 'first_run_owner.dart';
 import 'second_factor.dart';
+import 'secret_hash.dart';
 import 'session_authentication.dart';
 import 'session_scope.dart';
 import 'sessions.dart';
+import 'signed_routes.dart';
 import 'tokens.dart'
     show DVAuthTokenFailure, DVAuthTokenRecord, DVAuthTokenResult, DVAuthTokens;
+
+/// What the application asks of an address at sign-up
+/// (`dartvel.auth.emailVerification`).
+enum DVEmailVerificationPolicy {
+  /// Nothing is sent, nothing is tracked, and the verification endpoints are
+  /// not served (404).
+  off,
+
+  /// A mail with a signed link goes to the new address when mail and signing
+  /// keys are configured, and the account is tracked as unverified until it is
+  /// followed. Nothing is blocked; a function that wants a verified account
+  /// asks for one with `DVAuthEndpoints.requireVerifiedEmail`. The default.
+  optional,
+
+  /// As [optional], and an account that has not confirmed its address cannot
+  /// sign in: sign-up answers 202 and issues no session, sign-in answers 403
+  /// `email_not_verified` after the password was right. Sign-up refuses (503,
+  /// before anything is created) where the mail could not be sent, because an
+  /// account nobody can confirm is a lock-out.
+  required,
+}
 
 /// Handlers for the generated auth routes.
 ///
@@ -91,6 +117,10 @@ class DVAuthEndpoints {
   static const String emailVerifyPath = '/auth/account/email/verify';
   static const String deleteAccountPath = '/auth/account/delete';
   static const String passwordPath = '/auth/account/password';
+  static const String verifyEmailPath = '/auth/verify-email';
+  static const String resendVerificationPath = '/auth/verify-email/resend';
+  static const String forgotPasswordPath = '/auth/password/forgot';
+  static const String resetPasswordPath = '/auth/password/reset';
 
   /// Every path these endpoints are served under, below the API base path.
   static const List<String> paths = <String>[
@@ -112,6 +142,10 @@ class DVAuthEndpoints {
     emailVerifyPath,
     deleteAccountPath,
     passwordPath,
+    verifyEmailPath,
+    resendVerificationPath,
+    forgotPasswordPath,
+    resetPasswordPath,
   ];
 
   /// Sent as `token` by a native client that keeps the session token itself.
@@ -138,6 +172,106 @@ class DVAuthEndpoints {
   static Duration _secondFactorWindow = const Duration(minutes: 10);
   static Duration _stepUpWindow = const Duration(minutes: 10);
   static Future<void> Function(String email, String code)? _sendEmailVerification;
+  static DVEmailVerificationPolicy _verification = DVEmailVerificationPolicy.optional;
+  static String _verificationPage = '/verify-email';
+  static DVAddressConfirmationMail? _addressConfirmationMail;
+  static DVAddressConfirmationMail? _generatedAddressConfirmationMail;
+  static final Set<Future<void>> _mailInFlight = <Future<void>>{};
+
+  /// How long a confirmation link works.
+  static const Duration confirmationLinkLifetime = Duration(hours: 24);
+
+  /// Sets what is asked of an address at sign-up, and the path of the page
+  /// the link in the mail opens. Called by the generated server from
+  /// `dartvel.auth.emailVerification`; survives [install], because the
+  /// application installs its provider without knowing the server did this.
+  static void useEmailVerification(
+    DVEmailVerificationPolicy policy, {
+    String page = '/verify-email',
+  }) {
+    if (!page.startsWith('/') || page.contains('?') || page.contains('#')) {
+      throw ArgumentError.value(page, 'page', 'must be a path such as /verify-email.');
+    }
+    _verification = policy;
+    _verificationPage = page;
+  }
+
+  /// The policy in force.
+  static DVEmailVerificationPolicy get emailVerification => _verification;
+
+  /// The confirmation mail the generated server builds from the project, with
+  /// its name in the subject. An `addressConfirmationMail` passed to
+  /// [install] wins over it.
+  static void useGeneratedAddressConfirmationMail(DVAddressConfirmationMail template) {
+    _generatedAddressConfirmationMail = template;
+  }
+
+  /// The mail a confirmation link goes out in when nothing more specific is
+  /// installed.
+  static DVMailMessage defaultAddressConfirmationMail(DVAddressConfirmation c) =>
+      DVMailMessage(
+        from: c.from,
+        to: <DVMailAddress>[DVMailAddress(c.to)],
+        subject: 'Confirm your e-mail address',
+        text: 'Open this link to confirm this address for your account:\n\n'
+            '${c.link}\n\n'
+            'It works once, for ${c.validFor.inHours} hours. If you did not '
+            'create an account, ignore this message: nothing happens until '
+            'the link is opened.',
+      );
+
+  /// Completes when every confirmation mail these endpoints started has been
+  /// handed to the mail provider, or failed. The endpoints do not wait for
+  /// the provider before answering -- how long a mail server takes must not
+  /// tell a caller whether an address has an account -- so a test, or a
+  /// server shutting down, waits here instead.
+  static Future<void> mailIdle() async {
+    while (_mailInFlight.isNotEmpty) {
+      await Future.wait(_mailInFlight.toList());
+    }
+  }
+
+  static bool _passwordReset = true;
+  static String _passwordResetPage = '/reset-password';
+  static DVPasswordResetMail? _passwordResetMail;
+  static DVPasswordResetMail? _generatedPasswordResetMail;
+
+  /// How long a reset link works. Shorter than a confirmation link: a reset
+  /// is a credential, and an hour is long enough to find a phone.
+  static const Duration passwordResetLinkLifetime = Duration(hours: 1);
+
+  /// Sets whether a password can be reset by an e-mailed link, and the path
+  /// of the page the link opens. Called by the generated server from
+  /// `dartvel.auth.passwordReset`; survives [install].
+  static void usePasswordReset({bool enabled = true, String page = '/reset-password'}) {
+    if (!page.startsWith('/') || page.contains('?') || page.contains('#')) {
+      throw ArgumentError.value(page, 'page', 'must be a path such as /reset-password.');
+    }
+    _passwordReset = enabled;
+    _passwordResetPage = page;
+  }
+
+  /// Whether a password can be reset by an e-mailed link.
+  static bool get passwordResetEnabled => _passwordReset;
+
+  /// The reset mail the generated server builds from the project, with its
+  /// name in the subject. A `passwordResetMail` passed to [install] wins.
+  static void useGeneratedPasswordResetMail(DVPasswordResetMail template) {
+    _generatedPasswordResetMail = template;
+  }
+
+  /// The mail a reset link goes out in when nothing more specific is
+  /// installed.
+  static DVMailMessage defaultPasswordResetMail(DVPasswordReset r) => DVMailMessage(
+        from: r.from,
+        to: <DVMailAddress>[DVMailAddress(r.to)],
+        subject: 'Reset your password',
+        text: 'Open this link to choose a new password:\n\n'
+            '${r.link}\n\n'
+            'It works once, for ${r.validFor.inMinutes} minutes. If you did not '
+            'ask for this, ignore this message: your password has not changed.',
+      );
+
   static DVPrivacy? _privacy;
   static DVEmailVerificationMail? _emailVerificationMail;
   static DVEmailVerificationMail? _generatedEmailVerificationMail;
@@ -172,7 +306,11 @@ class DVAuthEndpoints {
     DVPrivacy? privacy,
     DVAuthTokens? verificationTokens,
     DVEmailVerificationMail? emailVerificationMail,
+    DVAddressConfirmationMail? addressConfirmationMail,
+    DVPasswordResetMail? passwordResetMail,
   }) {
+    _addressConfirmationMail = addressConfirmationMail;
+    _passwordResetMail = passwordResetMail;
     _credentials = credentials;
     _secondFactors = secondFactors;
     _secondFactorWindow = secondFactorWindow;
@@ -194,6 +332,14 @@ class DVAuthEndpoints {
     _privacy = null;
     _emailVerificationMail = null;
     _generatedEmailVerificationMail = null;
+    _addressConfirmationMail = null;
+    _generatedAddressConfirmationMail = null;
+    _verification = DVEmailVerificationPolicy.optional;
+    _verificationPage = '/verify-email';
+    _passwordResetMail = null;
+    _generatedPasswordResetMail = null;
+    _passwordReset = true;
+    _passwordResetPage = '/reset-password';
     _verificationTokens = DVAuthTokens(lifetime: const Duration(minutes: 30));
   }
 
@@ -462,6 +608,14 @@ class DVAuthEndpoints {
         final String? email = body.string('email');
         final String? password = body.string('password');
         if (email == null || password == null) return _missingCredentials();
+        // Before the account is made: one nobody could confirm is a lock-out.
+        final bool tracks = _verification != DVEmailVerificationPolicy.off &&
+            guard.provider is DVEmailVerificationProvider;
+        if (_verification == DVEmailVerificationPolicy.required) {
+          if (!tracks) return _verificationNotTracked();
+          final String? why = _confirmationUnavailable();
+          if (why != null) return _confirmationNotConfigured(why);
+        }
         final AuthUser? user;
         try {
           user = await guard.signUp(
@@ -475,6 +629,19 @@ class DVAuthEndpoints {
           return _credentialError(error);
         }
         if (user == null) return _credentialError(AuthException.invalidCredentials);
+        if (tracks && _confirmationUnavailable() == null) _sendConfirmation(user);
+        await _announce(DVRegistered(
+          at: clock().toUtc(),
+          tenant: const DVTenants().currentTenant,
+          userId: user.id,
+          email: user.email,
+        ));
+        if (_verification == DVEmailVerificationPolicy.required) {
+          return _json(202, <String, Object?>{
+            'user': _userFields(user),
+            'verificationRequired': true,
+          });
+        }
         return _issue(request, user);
       });
 
@@ -492,9 +659,20 @@ class DVAuthEndpoints {
         try {
           user = await guard.signIn(email, password, source: sourceOf(request));
         } on Object catch (error) {
+          await _announceSignInFailure(error, email, sourceOf(request));
           return _credentialError(error);
         }
-        if (user == null) return _credentialError(AuthException.invalidCredentials);
+        if (user == null) {
+          await _announceSignInFailure(AuthException.invalidCredentials, email, sourceOf(request));
+          return _credentialError(AuthException.invalidCredentials);
+        }
+        // After the password was right, so this says nothing to somebody who
+        // only guessed an address.
+        if (_verification == DVEmailVerificationPolicy.required &&
+            user.emailVerified == false) {
+          return _error(403, 'email_not_verified',
+              'Confirm your e-mail address first: open the link we sent you.');
+        }
         return _issue(request, user);
       });
 
@@ -556,6 +734,8 @@ class DVAuthEndpoints {
         }
         final DVIssuedSession completed =
             await sessions.completeMfa(presented.token);
+        final AuthUser? signedIn = await _userOf(session.userId);
+        if (signedIn != null) await _announceLoggedIn(signedIn, request);
         return _deliver(request, stage, completed, <String, Object?>{
           'mfaRequired': false,
           if (deletionCancelled) 'deletionCancelled': true,
@@ -1071,6 +1251,11 @@ class DVAuthEndpoints {
         await _verificationTokens.store.delete(_emailTargetKey(userId));
         try {
           await provider.changeEmail(userId, target);
+          // The code was typed from a mail at this address: that is the proof.
+          final Object accounts = provider;
+          if (accounts is DVEmailVerificationProvider) {
+            await accounts.markEmailVerified(userId);
+          }
         } on AuthException catch (error) {
           return switch (error.failure) {
             AuthFailure.accountExists => _error(409, 'account_exists',
@@ -1324,6 +1509,16 @@ class DVAuthEndpoints {
     };
   }
 
+  /// The account as sign-up and sign-in answer it: who, and whether the
+  /// address is confirmed, where that is tracked and asked for.
+  static Map<String, Object?> _userFields(AuthUser user) => <String, Object?>{
+        'id': user.id,
+        'email': user.email,
+        if (user.name != null) 'name': user.name,
+        if (_verification != DVEmailVerificationPolicy.off && user.emailVerified != null)
+          'emailVerified': user.emailVerified,
+      };
+
   static Future<Map<String, Object?>> _accountJson(
       DVSessionPrincipal principal) async {
     AuthUser? user;
@@ -1338,6 +1533,8 @@ class DVAuthEndpoints {
       'id': principal.userId,
       if (user != null) 'email': user.email,
       if (user?.name != null) 'name': user!.name,
+      if (_verification != DVEmailVerificationPolicy.off && user?.emailVerified != null)
+        'emailVerified': user!.emailVerified,
       if (pending != null) 'pendingEmail': pending,
     };
   }
@@ -1379,6 +1576,458 @@ class DVAuthEndpoints {
             'pass privacy to DVAuthEndpoints.install.',
       );
 
+  // --- confirming an address -------------------------------------------------
+
+  /// `POST /auth/verify-email`: `query`, the query string of the link in the
+  /// mail, which the confirm page posts. Spends the link and marks the
+  /// account verified; answers 200 `{verified: true}`.
+  ///
+  /// The page opens on GET and only this POST spends the link, so a mail
+  /// scanner that fetches every URL in a message cannot use it up. Every way
+  /// of being refused -- forged, edited, expired, spent, another route's
+  /// link, an account since deleted, an address since changed -- is one 400
+  /// `invalid_link`, and failures count against the source, so this is not a
+  /// way to guess. When the request carries a session of the account that was
+  /// confirmed, the session rotates: the account's standing changed.
+  static Future<Response> verifyEmail(Request request) => _guard(() async {
+        if (_verification == DVEmailVerificationPolicy.off) return _text(404, 'Not Found');
+        final DVCredentialGuard? guard = _credentials;
+        if (guard == null) return _notConfigured();
+        final Object? provider = guard.provider;
+        if (provider is! DVEmailVerificationProvider) return _verificationNotTracked();
+        if (!DVSignedRoutes.isInstalled) return _signingNotConfigured();
+        final _Body body = await _body(request);
+        final Response? refused = body.refused;
+        if (refused != null) return refused;
+        final String source = sourceOf(request);
+        final DVVelocityRefusal? locked = await guard.velocity.checkSource(source: source);
+        if (locked != null) return _velocity(locked);
+        final String query = (body.string('query') ?? '').trim().replaceFirst(RegExp(r'^\?'), '');
+        final DVSignedRouteResult result = query.isEmpty
+            ? await DVSignedRoutes.current.verify('/', consume: false)
+            : await DVSignedRoutes.current.verify('$_verificationPage?$query');
+        final String? userId = result.parameters['uid'];
+        final String? binding = result.parameters['a'];
+        final AuthUser? user = result.isValid && userId != null
+            ? await provider.userById(userId)
+            : null;
+        if (user == null || binding == null || !DVSecretHash.equals(_binding(user.email), binding)) {
+          await guard.velocity.recordSourceFailure(source: source);
+          return _error(400, 'invalid_link',
+              'This link is not valid, has expired or was already used.');
+        }
+        await provider.markEmailVerified(user.id);
+        await _announce(DVEmailVerified(
+          at: clock().toUtc(),
+          tenant: const DVTenants().currentTenant,
+          userId: user.id,
+          email: user.email,
+        ));
+        final DVSessionAuthentication? stage = DVSessionAuthentication.installed;
+        final _Presented? presented = stage == null ? null : _presented(request, stage);
+        if (stage != null && presented != null) {
+          final DVSession? carried = (await DVSessionAuthentication.sessions.check(
+            presented.token,
+            tenant: const DVTenants().currentTenant,
+          ))
+              .session;
+          if (carried != null && carried.userId == user.id && !carried.mfaPending) {
+            final _Rotated? rotated = await _rotate(request, factorPresented: false);
+            if (rotated != null) {
+              return _deliver(request, rotated.stage, rotated.issued,
+                  <String, Object?>{'verified': true},
+                  bearer: rotated.bearer);
+            }
+          }
+        }
+        return _json(200, <String, Object?>{'verified': true});
+      });
+
+  /// `POST /auth/verify-email/resend`: `email`. Sends a new link to an
+  /// address that has an account which is not yet verified, and answers 202
+  /// `{sent: true}` whatever happened, so it says nothing about whether the
+  /// address has an account or whether it is already verified.
+  ///
+  /// The mail is sent after the answer, so how long a mail server takes
+  /// cannot tell either. Counted per address and per source: a request
+  /// counts whether or not it sends anything.
+  static Future<Response> resendVerification(Request request) => _guard(() async {
+        if (_verification == DVEmailVerificationPolicy.off) return _text(404, 'Not Found');
+        final DVCredentialGuard? guard = _credentials;
+        if (guard == null) return _notConfigured();
+        final Object? provider = guard.provider;
+        if (provider is! DVEmailVerificationProvider || provider is! DVAccountLookup) {
+          return _verificationNotTracked();
+        }
+        final String? unavailable = _confirmationUnavailable();
+        if (unavailable != null) return _confirmationNotConfigured(unavailable);
+        final _Body body = await _body(request);
+        final Response? refused = body.refused;
+        if (refused != null) return refused;
+        final String? email = body.string('email')?.trim().toLowerCase();
+        if (email == null || !_address.hasMatch(email)) {
+          return _error(400, 'invalid_email', 'That e-mail address is not valid.');
+        }
+        final String account = 'verify-resend:$email';
+        final String source = sourceOf(request);
+        final DVVelocityRefusal? locked = await guard.velocity.check(account: account, source: source);
+        if (locked != null) return _velocity(locked);
+        await guard.velocity.recordFailure(account: account, source: source);
+        final AuthUser? user = await (provider as DVAccountLookup).userByEmail(email);
+        if (user != null && user.emailVerified == false) _sendConfirmation(user);
+        return _json(202, <String, Object?>{'sent': true});
+      });
+
+  /// Throws a [DVRefusal] unless the signed-in person's address is confirmed:
+  /// 401 for nobody signed in, 403 for an account that has not confirmed.
+  /// For a backend function that wants a verified account:
+  ///
+  /// ```dart
+  /// await DV.Auth.requireVerifiedEmail();
+  /// ```
+  ///
+  /// A provider that does not track verification (`emailVerified` is null)
+  /// passes: an application whose provider cannot say must not be locked out.
+  static Future<void> requireVerifiedEmail() async {
+    final DVSessionPrincipal? principal = DVSessionPrincipal.current;
+    if (principal == null) {
+      throw const DVRefusal('Sign in first.', status: 401);
+    }
+    final Object? provider = _credentials?.provider;
+    if (provider is! DVAccountDirectory) return;
+    final AuthUser? user = await provider.userById(principal.userId);
+    if (user == null) throw const DVRefusal('Sign in first.', status: 401);
+    if (user.emailVerified == false) {
+      throw const DVRefusal(
+        'Confirm your e-mail address first: open the link we sent you.',
+        status: 403,
+      );
+    }
+  }
+
+  /// Why a confirmation mail cannot be sent right now, or null when it can:
+  /// what to configure, in a sentence.
+  static String? _confirmationUnavailable() {
+    if (!DVSignedRoutes.isInstalled) {
+      return 'no signing key is configured: set ${DVSigningKeys.environmentVariable}';
+    }
+    if (!const DVNotificationMail().isConfigured ||
+        const DVNotificationsService().mailSender == null) {
+      return 'mail is not configured: register a provider with '
+          'DV.Notifications.mail.useProvider(...) and a sender with '
+          'DV.Notifications.useMailSender(...)';
+    }
+    return null;
+  }
+
+  /// Sends [user] a confirmation link, after the caller has answered. A
+  /// failure is logged by type and goes nowhere else: the answer was already
+  /// given, and what a mail server said can quote the address.
+  static void _sendConfirmation(AuthUser user) {
+    late final Future<void> sending;
+    sending = Future<void>.sync(() async {
+      try {
+        final DVMailAddress? from = const DVNotificationsService().mailSender;
+        if (from == null || !DVSignedRoutes.isInstalled) return;
+        final String link = DVSignedRoutes.current.sign(
+          '$_verificationPage?${Uri(queryParameters: <String, String>{
+            'uid': user.id,
+            'a': _binding(user.email),
+          }).query}',
+          expires: confirmationLinkLifetime,
+          once: true,
+        );
+        final DVAddressConfirmationMail template = _addressConfirmationMail ??
+            _generatedAddressConfirmationMail ??
+            defaultAddressConfirmationMail;
+        await const DVNotificationMail().send(template(DVAddressConfirmation(
+          from: from,
+          to: user.email,
+          link: link,
+          validFor: confirmationLinkLifetime,
+        )));
+      } on Object catch (error) {
+        DVObservability.logger.warn(
+            'A confirmation mail could not be sent (${error.runtimeType}).');
+      }
+    }).whenComplete(() => _mailInFlight.remove(sending));
+    _mailInFlight.add(sending);
+  }
+
+  /// A short fingerprint of an address, so a link made for one address does
+  /// not confirm another, without the address being in the link.
+  static String _binding(String email) =>
+      DVSecretHash.of(email.trim().toLowerCase()).substring(0, 16);
+
+  static Response _verificationNotTracked() => _error(
+        503,
+        'email_verification_unavailable',
+        'E-mail verification needs a provider that is a '
+            'DVEmailVerificationProvider and a DVAccountLookup, passed to '
+            'DVAuthEndpoints.install, or dartvel.auth.emailVerification: off.',
+      );
+
+  static Response _signingNotConfigured() => _error(
+        503,
+        'signing_not_configured',
+        'No signing key is configured, so no link can be checked. Set '
+            '${DVSigningKeys.environmentVariable}.',
+      );
+
+  static Response _confirmationNotConfigured(String why) => _error(
+        503,
+        'mail_not_configured',
+        'A confirmation link could not be sent: $why. Nothing was created.',
+      );
+
+  // --- resetting a forgotten password ---------------------------------------
+
+  /// `POST /auth/password/forgot`: `email`. Sends a reset link to an address
+  /// that has an account, and answers 202 `{sent: true}` whatever happened, so
+  /// it says nothing about whether the address has an account.
+  ///
+  /// The mail is sent after the answer, so how long a mail server takes cannot
+  /// tell either. Counted per address and per source: a request counts whether
+  /// or not it sends anything, and a made-up address is limited the same as a
+  /// real one.
+  static Future<Response> forgotPassword(Request request) => _guard(() async {
+        if (!_passwordReset) return _text(404, 'Not Found');
+        final DVCredentialGuard? guard = _credentials;
+        if (guard == null) return _notConfigured();
+        final Object? provider = guard.provider;
+        if (provider is! DVPasswordProvider || provider is! DVAccountLookup) {
+          return _passwordResetNotAvailable();
+        }
+        final String? unavailable = _confirmationUnavailable();
+        if (unavailable != null) return _resetNotConfigured(unavailable);
+        final _Body body = await _body(request);
+        final Response? refused = body.refused;
+        if (refused != null) return refused;
+        final String? email = body.string('email')?.trim().toLowerCase();
+        if (email == null || !_address.hasMatch(email)) {
+          return _error(400, 'invalid_email', 'That e-mail address is not valid.');
+        }
+        final String account = 'password-forgot:$email';
+        final String source = sourceOf(request);
+        final DVVelocityRefusal? locked = await guard.velocity.check(account: account, source: source);
+        if (locked != null) return _velocity(locked);
+        await guard.velocity.recordFailure(account: account, source: source);
+        final AuthUser? user = await (provider as DVAccountLookup).userByEmail(email);
+        if (user != null) _sendPasswordReset(user);
+        return _json(202, <String, Object?>{'sent': true});
+      });
+
+  /// `POST /auth/password/reset`: `query`, the query string of the link in the
+  /// mail, and `password`, the new one. Sets it, ends every session of the
+  /// person on every device, and signs nobody in.
+  ///
+  /// Nobody is signed in because a reset that signed somebody in would hand a
+  /// mailbox a way round a second factor; signing in with the new password
+  /// asks for it as always. The address is marked verified, since the link
+  /// came from it.
+  ///
+  /// The order matters. A password the rules refuse (too short, in a breach
+  /// corpus) is refused before the link is spent, so a typo is not a dead end;
+  /// then the link is spent, atomically, so of any number of simultaneous
+  /// posts one sets a password; then the password is set. A link older than
+  /// the account's last password change is dead -- by whatever route it
+  /// changed -- and every way of being refused is one 400 `invalid_link`.
+  static Future<Response> resetPassword(Request request) => _guard(() async {
+        if (!_passwordReset) return _text(404, 'Not Found');
+        final DVCredentialGuard? guard = _credentials;
+        if (guard == null) return _notConfigured();
+        final Object? provider = guard.provider;
+        if (provider is! DVPasswordProvider) return _passwordResetNotAvailable();
+        if (!DVSignedRoutes.isInstalled) return _signingNotConfigured();
+        final _Body body = await _body(request);
+        final Response? refused = body.refused;
+        if (refused != null) return refused;
+        final String? next = body.string('password');
+        if (next == null) {
+          return _error(400, 'invalid_request', 'A new password is required.');
+        }
+        final String source = sourceOf(request);
+        final DVVelocityRefusal? locked = await guard.velocity.checkSource(source: source);
+        if (locked != null) return _velocity(locked);
+        final String query = (body.string('query') ?? '').trim().replaceFirst(RegExp(r'^\?'), '');
+        final DVSignedRoutes signer = DVSignedRoutes.current;
+        final String link = '$_passwordResetPage?$query';
+        final AuthUser? user = await _resetTarget(provider, signer, link, query);
+        if (user == null) {
+          await guard.velocity.recordSourceFailure(source: source);
+          return _invalidLink();
+        }
+        try {
+          final Object rules = provider;
+          if (rules is DVPasswordRules) rules.checkPassword(next);
+          await guard.checkNewPassword(next);
+        } on Object catch (error) {
+          return _credentialError(error);
+        }
+        // Spent here, atomically; whoever loses a race has the link refused.
+        if (!(await signer.verify(link)).isValid) {
+          await guard.velocity.recordSourceFailure(source: source);
+          return _invalidLink();
+        }
+        try {
+          await provider.changePassword(user.id, next);
+        } on Object catch (error) {
+          return _credentialError(error);
+        }
+        await DVFirstRunOwner.recordPasswordChanged(user.id);
+        final Object accounts = provider;
+        if (accounts is DVEmailVerificationProvider) {
+          await accounts.markEmailVerified(user.id);
+        }
+        await _announce(DVPasswordWasReset(
+          at: clock().toUtc(),
+          tenant: const DVTenants().currentTenant,
+          userId: user.id,
+          email: user.email,
+        ));
+        // Every device, every tenant: a password is the account's.
+        final DVSessions sessions = DVSessionAuthentication.sessions;
+        for (final DVSession session in await sessions.list(user.id)) {
+          await sessions.revoke(session.id);
+        }
+        await guard.velocity.recordSuccess(account: 'password-forgot:${user.email}');
+        return _json(200, <String, Object?>{'reset': true});
+      });
+
+  /// The account a reset link is for, or null when the link is no good: not
+  /// signed for the reset page, not signed at all, expired, already used, made
+  /// for another address, for an account that is gone, or older than the
+  /// account's last password change. Looks without spending.
+  static Future<AuthUser?> _resetTarget(
+    DVPasswordProvider provider,
+    DVSignedRoutes signer,
+    String link,
+    String query,
+  ) async {
+    if (query.isEmpty) return null;
+    final DVSignedRouteResult result = await signer.verify(link, consume: false);
+    final String? userId = result.parameters['uid'];
+    final String? binding = result.parameters['a'];
+    final int? issuedAt = int.tryParse(result.parameters['t'] ?? '');
+    if (!result.isValid || userId == null || binding == null || issuedAt == null) {
+      return null;
+    }
+    final AuthUser? user = await provider.userById(userId);
+    if (user == null || !DVSecretHash.equals(_binding(user.email), binding)) return null;
+    final Object age = provider;
+    if (age is DVPasswordAgeProvider) {
+      final DateTime? changed = await age.passwordChangedAt(user.id);
+      if (changed != null && changed.toUtc().millisecondsSinceEpoch > issuedAt) return null;
+    }
+    return user;
+  }
+
+  /// Sends [user] a reset link, after the caller has answered. A failure is
+  /// logged by type and goes nowhere else.
+  static void _sendPasswordReset(AuthUser user) {
+    late final Future<void> sending;
+    sending = Future<void>.sync(() async {
+      try {
+        final DVMailAddress? from = const DVNotificationsService().mailSender;
+        if (from == null || !DVSignedRoutes.isInstalled) return;
+        final String link = DVSignedRoutes.current.sign(
+          '$_passwordResetPage?${Uri(queryParameters: <String, String>{
+            'uid': user.id,
+            'a': _binding(user.email),
+            't': '${clock().toUtc().millisecondsSinceEpoch}',
+          }).query}',
+          expires: passwordResetLinkLifetime,
+          once: true,
+        );
+        final DVPasswordResetMail template =
+            _passwordResetMail ?? _generatedPasswordResetMail ?? defaultPasswordResetMail;
+        await const DVNotificationMail().send(template(DVPasswordReset(
+          from: from,
+          to: user.email,
+          link: link,
+          validFor: passwordResetLinkLifetime,
+        )));
+      } on Object catch (error) {
+        DVObservability.logger
+            .warn('A password reset mail could not be sent (${error.runtimeType}).');
+      }
+    }).whenComplete(() => _mailInFlight.remove(sending));
+    _mailInFlight.add(sending);
+  }
+
+  static Response _invalidLink() => _error(400, 'invalid_link',
+      'This link is not valid, has expired or was already used.');
+
+  static Response _passwordResetNotAvailable() => _error(
+        503,
+        'password_reset_unavailable',
+        'Resetting a password needs a provider that is a DVPasswordProvider '
+            'and a DVAccountLookup, passed to DVAuthEndpoints.install, or '
+            'dartvel.auth.passwordReset: false.',
+      );
+
+  static Response _resetNotConfigured(String why) => _error(
+        503,
+        'mail_not_configured',
+        'A reset link could not be sent: $why.',
+      );
+
+  // --- announcing ------------------------------------------------------------
+
+  /// Hands [event] to `DV.Events`. A listener that throws -- an audit log that
+  /// is down -- is logged by type and never reaches the person signing in: an
+  /// event is a notification of what happened, not a step it depends on.
+  static Future<void> _announce(DVAuthEvent event) async {
+    try {
+      await const DVEvents().dispatch(event);
+    } on Object catch (error) {
+      DVObservability.logger.warn(
+          'A listener of ${event.runtimeType} failed (${error.runtimeType}); '
+          'the request carried on.');
+    }
+  }
+
+  /// What a refused sign-in is announced as: a failed login for a credential
+  /// that did not match, a lock-out for a limit that tripped before the
+  /// password was tried, and nothing for the rest (a breach refusal, a bot
+  /// challenge). The same event for an address that has an account and one
+  /// that has not.
+  static Future<void> _announceSignInFailure(Object error, String email, String source) async {
+    final DateTime at = clock().toUtc();
+    final String? tenant = const DVTenants().currentTenant;
+    if (error is DVVelocityRefusal) {
+      await _announce(DVLockedOut(
+        at: at,
+        tenant: tenant,
+        scope: error.scope,
+        retryAfter: error.retryAfter,
+        source: source,
+      ));
+    } else if (error is AuthException) {
+      await _announce(DVLoginFailed(
+        at: at,
+        tenant: tenant,
+        email: email.trim().toLowerCase(),
+        source: source,
+      ));
+    }
+  }
+
+  /// The account with [id], when the installed provider can describe it.
+  static Future<AuthUser?> _userOf(String id) async {
+    final Object? provider = _credentials?.provider;
+    return provider is DVAccountDirectory ? provider.userById(id) : null;
+  }
+
+  static Future<void> _announceLoggedIn(AuthUser user, Request request) =>
+      _announce(DVLoggedIn(
+        at: clock().toUtc(),
+        tenant: const DVTenants().currentTenant,
+        userId: user.id,
+        email: user.email,
+        source: sourceOf(request),
+      ));
+
   // --- issuing ---------------------------------------------------------------
 
   static Future<Response> _issue(Request request, AuthUser user) async {
@@ -1411,12 +2060,11 @@ class DVAuthEndpoints {
           ? const <String, Object?>{DVSession.mfaPendingClaim: true}
           : const <String, Object?>{},
     );
+    // A session that cannot act yet -- a second factor still owed -- is not a
+    // login; it is announced when the factor is presented.
+    if (!mfaRequired) await _announceLoggedIn(user, request);
     return _deliver(request, stage, issued, <String, Object?>{
-      'user': <String, Object?>{
-        'id': user.id,
-        'email': user.email,
-        if (user.name != null) 'name': user.name,
-      },
+      'user': _userFields(user),
       'mfaRequired': mfaRequired,
       if (deletionCancelled) 'deletionCancelled': true,
     });

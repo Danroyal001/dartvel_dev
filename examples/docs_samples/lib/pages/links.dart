@@ -14,10 +14,7 @@ Widget _linksPage(BuildContext context) => DVBox.list(<Widget>[
       DVNavLink(
         to: DVRoutes.about,
         preview: DVLinkPreview.widget(
-          const Padding(
-            padding: .all(16),
-            child: DVText('Meet the people building our app.'),
-          ),
+          DVText('Meet the people building our app.').padding(16),
         ),
         child: const DVText('About us'),
       ),

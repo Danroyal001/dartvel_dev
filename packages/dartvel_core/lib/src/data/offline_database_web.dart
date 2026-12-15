@@ -16,10 +16,11 @@ Future<DVDatabaseAdapter> dvOpenLocalOfflineDatabase(
   String? os,
   Map<String, String>? environment,
   String? androidStateDirectory,
+  String kind = 'offline',
 }) async {
   try {
     return await DVSnapshotDatabaseAdapter.open(
-      await DVIndexedDbSnapshots.open('$appId.offline'),
+      await DVIndexedDbSnapshots.open('$appId.$kind'),
     );
   } catch (error) {
     // A private window in some browsers, or storage the person turned off.

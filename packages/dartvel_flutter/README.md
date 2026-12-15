@@ -16,7 +16,7 @@ application runs on the device, in the browser and on the desktop.
 - Dartvel Studio's page builder and admin sections, which a web-server build
   serves.
 
-Dartvel is alpha. Each part of it is labelled in
+Each part of Dartvel is labelled in
 [`docs/spec-status.json`](https://github.com/Danroyal001/dartvel_dev/blob/main/docs/spec-status.json)
 as `Shipped`, `Partial` or `Designed`, and a check in the repository fails when a
 section claims evidence that does not exist. This page shows `Shipped`
@@ -164,6 +164,12 @@ also a screen-reader action.
 DVBox(page).onSwipeUp(openDrawer);
 DVText(app.label).onTap(open).onLongPress(showMenu);
 ```
+
+`.onHold(onStart:, onEnd:)` is for a control that works while it is held, such as a
+camera pad or a push-to-talk button: it starts on the press and ends however the
+press ends (lifted, cancelled, the key released, the focus moving on, the control
+leaving the screen). Tab, Space and Enter work, and a screen reader is given a
+short pulse, since it cannot hold.
 
 `.offset(dx, dy)` moves a box after layout without changing its size, and its
 taps move with it; with `.animate(...)` it slides. A panel that waits
@@ -560,7 +566,13 @@ With several cameras, `DV.Platform.media.cameras()` lists them and
 `DVBox.recorded(recorder: r, child: ...)` makes whatever a subtree draws
 recordable: `r.start()` records an MP4, `r.start(streamTo: rtmpUrl)` streams
 it live. On Linux, video frames, webcams, the X11 screen and the encoder all
-go through GStreamer.
+go through GStreamer. On Windows they go through Media Foundation, WASAPI and
+GDI in `dartvel_media_windows.dll` (Rust, built from `native/windows_media` by
+this package's build hook, so the build machine needs `cargo`): files and URLs
+play with sound, `DVWindowsMedia.audioOutputs()` and `selectAudioOutput(id)`
+choose the speaker, cameras and the screen preview and take photos, and
+`DVWidgetRecorder` records to an MP4 with no sound track; RTMP streaming and
+HLS/DASH playback are not there yet.
 
 Captions are text over the picture, so screen readers and Ctrl+F reach them.
 The standard controls are labelled and keyboard-operable. A `DVMediaSession`
@@ -736,6 +748,19 @@ d.dispose();
   later, where Android lets an app stop only its own processes, and for an app
   that is in the foreground or kept alive by a foreground service it stops
   nothing; `canClose` says whether the platform has the call at all;
+  `closeAppReport(package)` makes the same request and returns what the phone said (Android's
+  version, the maker's build id, whether the permission is granted, the app's stopped
+  state, the error raised) for a diagnostics screen; `appState(package)` reads
+  the stopped and system-app flags; `foregroundServiceApps` lists the apps showing a
+  foreground-service notification (needs the badge service); and
+  `forceStop(package)` does what the person does in Settings, for any app on any
+  Android version: it opens the App info page, presses Force stop and the dialog's
+  button, checks the phone has the app in its stopped state, and goes back. It needs
+  `dartvel.android.recentsService: true` and the person turning that accessibility
+  service on; the service then reads the Settings screen only while a force stop
+  runs. Buttons are found by resource id first, then by their English label, and the
+  answer (`DVForceStopResult`) says what happened. Verified only by string tests of
+  the generated Kotlin and by the APK build, not on a device;
   `pickWallpaper()` opens the wallpaper picker; `openSystemSettings(page)`
   opens a page of the phone's Settings (each `DVSystemSettingsPage` carries
   the words a search finds it by); and with

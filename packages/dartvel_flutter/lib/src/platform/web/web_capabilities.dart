@@ -203,6 +203,8 @@ const Map<String, String> dvWebUnavailableBindings = <String, String>{
   'apps.openSettings': 'a web page cannot open the system settings of another app; browsers give pages no route into the operating system\'s settings',
   'apps.uninstall': 'a web page cannot uninstall apps: removing software is the operating system\'s decision and no browser exposes it',
   'apps.closeApp': 'a web page cannot stop another app; browsers give pages no control over what else is running on the device',
+  'apps.closeReport': 'a web page cannot stop another app or read how the device is set up; browsers give pages no control over what else is running',
+  'apps.state': 'a web page cannot see whether another app is stopped; browsers expose no such list',
   'apps.icon': 'a web page cannot read the icons of installed apps; browsers expose no list of them',
   'apps.isDefaultLauncher': 'a web page cannot be the device\'s home screen; only an installed app can',
   'apps.requestDefaultLauncher': 'a web page cannot be the device\'s home screen; only an installed app can',
@@ -265,6 +267,10 @@ const Map<String, String> dvWebUnavailableBindings = <String, String>{
   'window.minimize': 'Same wall as maximize: the window belongs to the '
       'browser and a page is not allowed to move it.',
   'window.restore': 'The undo of a maximise a page was never able to do.',
+  'window.moveTo': 'A page cannot move a window to a display: window.moveTo() is '
+      'refused for any window the script did not open, and a popup it did open '
+      'cannot be told which monitor to go to.',
+  'window.bounds': 'A page is not told where its window is on the screen.',
   'window.setTakesFocus': 'A page opens no window that stays in the '
       'background: a popup comes to the front, and a tab cannot be told to '
       'refuse the keyboard. DVWindowOptions(takesFocus: false) opens the window '

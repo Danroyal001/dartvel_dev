@@ -84,8 +84,6 @@ Widget _docsTenancyPage(BuildContext context) => const DocsArticle(
             DocsNote('Planned', 'A generated cross-tenant data model query '
                 'surface is not yet implemented. Application queries stay '
                 'inside the tenant selected by DV.withTenant.'),
-            DocsText('Group the people inside a tenant into an organization '
-                'with roles and invitations. See Organizations.'),
           ],
         ),
         DocsSection(

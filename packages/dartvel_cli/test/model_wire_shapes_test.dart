@@ -37,6 +37,8 @@ class _Listing {
   final Map<String, Screenshot>? latestByChannel;
   final List<String>? labels;
   final Screenshot? cover;
+  @DVModel.embedded()
+  final Screenshot? banner;
 
   const _Listing({
     required this.id,
@@ -50,6 +52,7 @@ class _Listing {
     this.latestByChannel,
     this.labels,
     this.cover,
+    this.banner,
   });
 }
 ''';
@@ -152,15 +155,26 @@ void main() {
     expect(save, contains("'state': model.state.name"));
   });
 
-  test('a nullable list, map or model is stored as JSON text and the save compiles', () {
+  test('a nullable list, map or embedded model is stored as JSON text and the save compiles', () {
     // 3.47.26 wrote `model.x == null ? null : convert.jsonEncode(model.x.map(...))`: a field does
     // not promote after a null check, so every app with a nullable map or list of models failed
     // to compile (jobs-dv's TrackerResponse.statuses, 4 Dec 2026). The value is asserted instead.
     final save = generated.substring(generated.lastIndexOf('static Future<Listing> save('));
     expect(save, contains("'latestByChannel': (model.latestByChannel == null ? null : convert.jsonEncode(model.latestByChannel!.map((key, value) => MapEntry(key, value.toJson()))))"));
     expect(save, contains("'labels': (model.labels == null ? null : convert.jsonEncode(model.labels!))"));
-    expect(save, contains("'cover': (model.cover == null ? null : convert.jsonEncode(model.cover!.toJson()))"));
+    expect(save, contains("'banner': (model.banner == null ? null : convert.jsonEncode(model.banner!.toJson()))"));
     expect(save, isNot(contains('model.latestByChannel.map(')));
+  });
+
+  test('a model-typed field is a stored reference, a nullable one is a nullable key', () {
+    // #412: a field whose type is another data model is a relationship, so the
+    // column holds the related model's key and reading the record loads the
+    // model. Only @DVModel.embedded() (above, `banner`) and a list or map of
+    // models keep the JSON text. The key of an absent model is null, and
+    // the save compiles because the null-aware access needs no promotion.
+    final save = generated.substring(generated.lastIndexOf('static Future<Listing> save('));
+    expect(save, contains("'cover': model.cover?.id"));
+    expect(save, isNot(contains('model.cover!.toJson()')));
   });
 
   test('a field with a default or a nullable type is optional in the constructor', () {

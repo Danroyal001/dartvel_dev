@@ -40,6 +40,8 @@ void main() {
         'apps.uninstall',
         // Stopping an app's background processes (ActivityManager).
         'apps.closeApp',
+        'apps.closeReport',
+        'apps.state',
         'apps.icon',
         'apps.isDefaultLauncher',
         'apps.requestDefaultLauncher',

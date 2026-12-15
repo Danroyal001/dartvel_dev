@@ -120,6 +120,63 @@ void main() {
     expect(find.text('Select or create a Account to edit.'), findsOneWidget);
   });
 
+  testWidgets('a paged admin reads one page at a time and moves between pages',
+      (WidgetTester tester) async {
+    for (final String id in <String>['a1', 'a2', 'a3', 'a4', 'a5']) {
+      await store.save(Account(id: id, email: '$id@x.com', seats: 1));
+    }
+    final List<String> asked = <String>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Material(
+        child: DVModelAdmin<Account>(
+          title: 'Account',
+          perPage: 2,
+          loadPage: (int page, int perPage) async {
+            asked.add('$page/$perPage');
+            final List<Account> everything = (await store.all())
+              ..sort((Account a, Account b) => a.id.compareTo(b.id));
+            return DVPaginator<Account>(
+              items: everything.skip((page - 1) * perPage).take(perPage).toList(),
+              total: everything.length,
+              perPage: perPage,
+              currentPage: page,
+            );
+          },
+          save: store.save,
+          destroy: store.destroy,
+          blank: () => const Account(id: 'new', email: '', seats: 0),
+          label: (Account model) => model.id,
+          form: (Account model, void Function(Account) onSubmit) =>
+              DVForm<Account>(model, onSubmit),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('a1'), findsOneWidget);
+    expect(find.text('a2'), findsOneWidget);
+    expect(find.text('a3'), findsNothing);
+    expect(find.text('Page 1 of 3 (5 in all)'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('dv-admin-previous')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey<String>('dv-admin-next')));
+    await tester.pumpAndSettle();
+    expect(find.text('a3'), findsOneWidget);
+    expect(find.text('a1'), findsNothing);
+    expect(find.text('Page 2 of 3 (5 in all)'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('dv-admin-next')));
+    await tester.pumpAndSettle();
+    expect(find.text('a5'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('dv-admin-next')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey<String>('dv-admin-previous')));
+    await tester.pumpAndSettle();
+    expect(find.text('a3'), findsOneWidget);
+    // Only the page on screen was read each time, never the whole table.
+    expect(asked, <String>['1/2', '2/2', '3/2', '2/2']);
+  });
+
   testWidgets('an empty table says so rather than looking broken',
       (WidgetTester tester) async {
     await open(tester);

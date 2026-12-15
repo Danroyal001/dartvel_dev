@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import '../auth/api_scopes.dart' show DVApiPrincipal;
 import '../auth/session_authentication.dart' show DVSessionPrincipal;
+import '../database/adapter.dart' show DVDatabase;
+import '../database/transactions.dart' show DVTransactional;
 import '../lifecycle/lifecycle.dart';
 
 /// Lifecycle signals scoped to a single context.
@@ -229,9 +231,54 @@ class DVTransactionRunner {
   /// Nested calls join the active transaction by default, so their
   /// compensations and after-commit callbacks resolve with the outermost one.
   /// Pass `isolated: true` for an independent transaction.
+  ///
+  /// When the configured database can run a transaction of its own
+  /// ([DVTransactional]: SQLite, PostgreSQL and MySQL), the body's database
+  /// writes are between its BEGIN and COMMIT: they all happen or none do, and
+  /// a failure rolls them back before the compensations run. Work the database
+  /// cannot undo -- a file, a charge -- is still reversed by compensations.
+  /// Another request's statements wait for the transaction rather than join
+  /// it, so keep the body to the work that belongs together.
+  ///
+  /// [attempts] runs the whole body again, after its rollback and
+  /// compensations, when it fails with an error [retryIf] accepts -- by
+  /// default the database's own deadlock or serialization failure. A body that
+  /// is run again must be safe to run again.
   Future<T> call<T>(
     FutureOr<T> Function(DVContext context) body, {
     bool isolated = false,
+    int attempts = 1,
+    bool Function(Object error)? retryIf,
+  }) async {
+    if (attempts < 1) {
+      throw ArgumentError.value(attempts, 'attempts', 'is below 1');
+    }
+    for (int attempt = 1; ; attempt++) {
+      try {
+        return await _once<T>(body, isolated: isolated);
+      } catch (error) {
+        final bool again = attempt < attempts &&
+            (retryIf?.call(error) ??
+                (_transactionalDatabase()?.isRetryable(error) ?? false));
+        if (!again) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: 10 * attempt));
+      }
+    }
+  }
+
+  /// The configured database when it can run a transaction, else null.
+  static DVTransactional? _transactionalDatabase() {
+    try {
+      final Object adapter = const DVDatabase().adapter;
+      return adapter is DVTransactional ? adapter : null;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<T> _once<T>(
+    FutureOr<T> Function(DVContext context) body, {
+    required bool isolated,
   }) async {
     final parent = isolated ? null : activeContext;
 
@@ -262,8 +309,11 @@ class DVTransactionRunner {
         // compensations run in the caller's, outside the transaction, so a
         // DV.transaction they open is a new one rather than a join onto a
         // unit of work that is already over.
+        final DVTransactional? database = _transactionalDatabase();
         result = await runZoned(
-          () => body(context),
+          () => database == null
+              ? Future<T>.sync(() => body(context))
+              : database.transaction<T>(() async => await body(context)),
           zoneValues: <Object, Object>{_zoneKey: scope},
         );
       } finally {

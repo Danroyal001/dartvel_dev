@@ -6,7 +6,9 @@ import 'package:dartvel_site/dartvel_client/dartvel_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-const String plansHeading = 'Dartvel Cloud and Studio Pro: one price per project.';
+// Studio Pro is not delivered by Cloud, so the heading no longer names it; the
+// CLI's link and every page that points at #plans only need the section.
+const String plansHeading = 'Pay for what your app can use, up front.';
 
 void main() {
   setUpAll(() async => CloudPageGeneratedPage.loadLibrary());
@@ -22,7 +24,9 @@ void main() {
         GoRoute(
           path: '/cloud',
           builder: (BuildContext context, GoRouterState state) =>
-              const Scaffold(body: SelectionArea(child: CloudPageGeneratedPage())),
+              const Scaffold(
+                body: SelectionArea(child: CloudPageGeneratedPage()),
+              ),
         ),
       ],
     );
@@ -40,13 +44,15 @@ void main() {
     expect(link.fragment, 'plans');
   });
 
-  testWidgets('without the fragment the plans section is below the fold',
-      (WidgetTester tester) async {
+  testWidgets('without the fragment the plans section is below the fold', (
+    WidgetTester tester,
+  ) async {
     expect(await plansTopAt(tester, '/cloud'), greaterThan(900));
   });
 
-  testWidgets('with #plans the page opens on the plans section',
-      (WidgetTester tester) async {
+  testWidgets('with #plans the page opens on the plans section', (
+    WidgetTester tester,
+  ) async {
     final double top = await plansTopAt(tester, '/cloud#plans');
     expect(top, inInclusiveRange(0, 900));
   });

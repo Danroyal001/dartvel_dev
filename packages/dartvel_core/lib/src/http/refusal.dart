@@ -11,6 +11,7 @@ library;
 
 import 'dart:convert';
 
+import '../validation/error_bag.dart';
 import 'transport.dart';
 
 /// Thrown by a backend function to refuse the request with a reason.
@@ -76,6 +77,13 @@ class DVBackendFunctionException implements Exception {
   /// client function before it decodes the answer.
   static void throwUnlessSuccess(DVHttpResponse response) {
     if (response.isSuccess) return;
+    final Object? data = response.data;
+    if (response.statusCode == 422 && data is Map && data['errors'] is Map) {
+      final DVErrorBag errors = DVErrorBag.fromJson(data['errors']);
+      if (errors.isNotEmpty) {
+        throw DVValidationException(_messageOf(response), errors);
+      }
+    }
     throw DVBackendFunctionException(response.statusCode, _messageOf(response));
   }
 
@@ -91,4 +99,30 @@ class DVBackendFunctionException implements Exception {
 
   @override
   String toString() => 'DVBackendFunctionException($statusCode): $message';
+}
+
+/// A call the server refused because its input broke a validation rule.
+///
+/// What a generated client function throws for a 422 whose body carries
+/// `errors`. It is a [DVBackendFunctionException] (status 422, [message] the
+/// sentence to show when there is one place for it), plus the [errors] by
+/// field, which a form shows beside the inputs they are about. A `DVForm`
+/// does that on its own; code that calls the function by hand reads it:
+///
+/// ```dart
+/// try {
+///   await signUp(email, password);
+/// } on DVValidationException catch (refused) {
+///   emailError.value = refused.errors.first('email');
+/// }
+/// ```
+class DVValidationException extends DVBackendFunctionException {
+  /// A 422 with [errors].
+  DVValidationException(String message, this.errors) : super(422, message);
+
+  /// What the server refused, by field.
+  final DVErrorBag errors;
+
+  @override
+  String toString() => 'DVValidationException: $message';
 }

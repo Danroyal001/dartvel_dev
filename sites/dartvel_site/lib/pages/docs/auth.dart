@@ -37,9 +37,11 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
                 'Sign-in and sign-up links follow configured account routes '
                 'and carry the internal from destination. Pending requests '
                 'disable submission and errors are announced.'),
-            DocsText('There is no public password-reset endpoint yet. '
-                'Interactive server HTML forms and visual parity before '
-                'Flutter loads are not delivered by the current fallback renderer.'),
+            DocsText('There is no public password-reset endpoint yet: '
+                'dartvel.auth.forgotPassword links to a reset page you write. '
+                'The sign-in and sign-up pages are in the server-rendered page '
+                'from the first paint, and what a visitor types there before the '
+                'app loads goes into the app\'s field when it takes over.'),
           ],
         ),
         DocsSection(
@@ -171,6 +173,131 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'verify-email',
+          title: 'Confirm an e-mail address at sign-up',
+          children: <Widget>[
+            DocsText('Under dartvel.auth, a new account is mailed a link, and is tracked as '
+                'unverified until it is followed. The mail goes through '
+                'DV.Notifications.mail, so a sender and a provider must be '
+                'configured, and the link is signed, so a signing key must '
+                'be (see the next section).'),
+            DocsYaml('yaml-email-verification'),
+            Bullets(<String>[
+              'optional, the default, sends the mail and blocks nothing. '
+                  'required also holds sign-up and refuses sign-in until the '
+                  'address is confirmed. off sends nothing and serves '
+                  'nothing.',
+              'The link opens /verify-email and spends nothing; the button on '
+                  'the page does. A mail scanner that fetches every link '
+                  'cannot use it up.',
+              'Forged, expired, used and edited links are one answer, and the '
+                  'resend form answers the same for every address.',
+              'Accounts made before this existed read as unverified. Moving '
+                  'an app to required asks each to confirm once.',
+            ]),
+            DocsCode('auth-require-verified'),
+            DocsText('A provider that does not track verification passes '
+                'requireVerifiedEmail: an app whose provider cannot say '
+                'is not locked out.'),
+          ],
+        ),
+        DocsSection(
+          id: 'password-reset',
+          title: 'Reset a forgotten password',
+          children: <Widget>[
+            DocsText('The sign-in form links to /forgot-password, which asks for '
+                'an address and mails a signed, single-use link to '
+                '/reset-password. It is on unless you turn it off, and it '
+                'needs the same mail and signing key as e-mail verification.'),
+            DocsYaml('yaml-password-reset'),
+            Bullets(<String>[
+              'Asking says the same thing for every address, sends after '
+                  'answering, and is counted per address, so nothing tells '
+                  'whether an address has an account.',
+              'The page spends nothing when opened. A password the rules '
+                  'refuse (too short, in a breach) is refused before the link '
+                  'is spent, so a typo is not a dead end.',
+              'Every session of the person ends on every device, and none is '
+                  'issued: a reset never signs anybody in, so a second factor '
+                  'is still asked for at the next sign-in.',
+              'A link issued before the last password change is dead, '
+                  'however the password changed.',
+              'dartvel.auth.forgotPassword still points the form at your own '
+                  'page. DVAuthEndpoints.install(passwordResetMail: ...) '
+                  'replaces the mail.',
+            ]),
+          ],
+        ),
+        DocsSection(
+          id: 'events-and-limits',
+          title: 'Hear sign-ins, and limit anything',
+          children: <Widget>[
+            DocsText('Sign-up, sign-in, a lock-out, a password reset and a '
+                'confirmed address are announced through DV.Events, so you '
+                'can audit, notify or count them.'),
+            DocsCode('auth-events'),
+            Bullets(<String>[
+              'DVLoggedIn is announced once a session can act: after the '
+                  'second factor where the account has one.',
+              'DVLoginFailed carries the address as typed and where it came '
+                  'from. It never carries a password and never says whether '
+                  'an account has the address.',
+              'DVLockedOut is announced at the attempt that is refused, '
+                  'before its password is tried, with when to come back.',
+              'A listener that throws is logged by type and never reaches '
+                  'the person signing in.',
+            ]),
+            DocsText('DV.RateLimiter counts anything by a key you choose, '
+                'over a sliding window, in your database where there is '
+                'one, so the count is the same in every process. The '
+                'sign-in limits use the same store.'),
+            DocsCode('rate-limiter'),
+            DocsCode('rate-limiter-named'),
+            Bullets(<String>[
+              'A refused attempt is not counted, so somebody who keeps '
+                  'asking is let back in when the window slides.',
+              'Of simultaneous attempts in one process exactly the limit gets '
+                  'through. Across processes the count can overshoot by the '
+                  'number of processes racing: an exact limit belongs in a '
+                  'database transaction.',
+              '@DVBackendFunction(rateLimit: ...) is specified and not a '
+                  'parameter yet.',
+            ]),
+          ],
+        ),
+        DocsSection(
+          id: 'signed-links',
+          title: 'Send a link that expires, or works once',
+          children: <Widget>[
+            DocsText('An e-mail verification link, a password reset, a preview '
+                'of an unpublished page, a one-time download: each is a route '
+                'plus an expiry plus a signature. '
+                'DV.FileStorage.signedRoute makes one for any route of your '
+                'app, so you keep no token table and write no cleanup job.'),
+            DocsCode('auth-signed-route'),
+            Bullets(<String>[
+              'Changing the path, any parameter or the expiry breaks the '
+                  'signature, and the check compares it in constant time.',
+              'once: true records the link as spent in your database, so of '
+                  'any number of simultaneous requests exactly one succeeds. '
+                  'Another process sees it too.',
+              'Page the link opens, then post to confirm: verifySignedRoute '
+                  'with consume: false looks without spending, so a mail '
+                  'scanner that fetches every link cannot use it up.',
+              'A refused link is the same answer whether it was forged, '
+                  'expired or already used; the reason is for your logs.',
+              'Keys come from DARTVEL_SIGNING_KEYS ("id:secret", at least 32 '
+                  'characters; more after commas are retired keys that still '
+                  'verify), or the server makes and keeps one in your '
+                  'database. Rotate by putting the new key first. If the database is '
+                  'down when the server starts, it still starts, with signed '
+                  'links off until you restart it or set the variable.',
+              'A link lives at most 30 days. The route must be a path on your '
+                  'app: a host, //, a backslash or a fragment is refused.',
+            ]),
+          ],
+        ),
+        DocsSection(
           id: 'restore',
           title: 'Know who is signed in when the app starts',
           children: <Widget>[
@@ -223,6 +350,34 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
                   'to the new one on their next request.',
               'Every site under the domain receives the cookie. If someone '
                   'else runs a site there, use sessionScope: host.',
+            ]),
+          ],
+        ),
+        DocsSection(
+          id: 'session-store',
+          title: 'Choose where sessions live',
+          children: <Widget>[
+            DocsText('With no setting, sessions are kept in your database when '
+                'the server has one and in memory when it has none. Several '
+                'backend processes behind one address share sessions through '
+                'the database or through Redis, so signing out on one signs '
+                'out on all of them.'),
+            DocsShell(<String>[
+              'sessions:',
+              r'  driver: redis        # memory | database | redis',
+              r'  url: ${REDIS_URL}    # redis only, read from the environment',
+              '  prefix: "shop:"      # redis only, default dartvel:',
+            ]),
+            Bullets(<String>[
+              'The build refuses a driver it does not have, a Redis driver '
+                  'with no url, and a password written into pubspec.yaml.',
+              'The server does not start when it cannot reach the store. It '
+                  'never falls back to sessions of its own, which would sign '
+                  'people out whenever they reached another process.',
+              'Redis holds only the hash of each token. Every record expires '
+                  '90 days after it was last written, and using a session '
+                  'renews it.',
+              'A database driver names a table with table:.',
             ]),
           ],
         ),
@@ -283,8 +438,8 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
           children: <Widget>[
             DocsStatus('Authentication'),
             DocsStatus('Sessions and Account Management', missing: <String>[
-              'No avatar, and passkeys are not a second factor yet.',
-              'No per-tenant MFA policy or Redis session store.',
+              'No avatar, no way to change the name on the profile page, and passkeys are not a second factor yet.',
+              'No per-tenant MFA policy.',
               'session.location is never filled in.',
             ]),
           ],

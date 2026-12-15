@@ -161,7 +161,10 @@ Future<void> failingSchedule() async {
     write('lib/jobs/poison.dart', '''
 import 'package:capture_probe/dartvel_client/dartvel_client.dart';
 
-@DVJob()
+// A one-second backoff: the default is 30 seconds, doubling, so a job that
+// fails three times is not dead-lettered for ninety seconds, longer than this
+// test waits for the record it asserts on.
+@DVJob(maxAttempts: 3, backoffSeconds: 1)
 class _Poison {
   final String id;
 

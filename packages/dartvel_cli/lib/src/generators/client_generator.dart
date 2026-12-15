@@ -39,6 +39,7 @@ import 'route_blocks.dart';
 import 'page_names.dart';
 import 'model_names.dart';
 import 'primary_constructors.dart';
+import 'middleware_config.dart';
 import 'page_policy.dart';
 import 'push_runtime.dart';
 import 'symbol_qualifier.dart';
@@ -280,6 +281,9 @@ class ClientGenerator {
     // names its body library rather than the file somebody wrote.
     final pageSourceByAlias = <String, String>{};
     final pageEntries = <_PageEntry>[];
+    // dartvel.middleware: the groups a page may name. A page takes no global
+    // list; that is for backend functions.
+    final DVMiddlewareConfig middlewareConfig = dvReadMiddlewareConfig(root);
     final layoutImports = <String>[];
     final layoutMapByDir = <String, Map<String, String>>{}; // dir -> {i, class}
 
@@ -484,7 +488,7 @@ class ClientGenerator {
           // which walks every file under lib/ and so validated the names on
           // a page against the sets written for an HTTP chain -- a green
           // build, a whitelisted key, and a route that ran nothing.
-          middleware: _pageMiddleware(src),
+          middleware: _pageMiddleware(src, config: middlewareConfig),
           sitemap: _pageSitemap(src),
           description: _pageDescription(src),
           seoImage: _pageSeoImage(src),
@@ -696,6 +700,10 @@ export 'package:dartvel_core/dartvel.dart'
         DVCacheConfigException,
         DVCacheStore,
         DVCacheTags,
+        DVRedisSessionStore,
+        DVSessionDriver,
+        DVSessionsConfig,
+        DVSessionsConfigException,
         DVCountingCacheAdapter,
         DVMemcachedConnect,
         DVMemcachedConnection,
@@ -703,7 +711,11 @@ export 'package:dartvel_core/dartvel.dart'
         DVRedisClient,
         DVRedisConnect,
         DVRedisConnection,
-        DVRedisException${modelNames.map((String n) => ",\n        $n").join()};
+        DVRedisException,
+        DVModelProbe,
+        DVModelInput,
+        DVModelRules,
+        DVFieldRules${modelNames.map((String n) => ",\n        $n").join()};
 export 'package:dartvel_flutter/dartvel_flutter.dart' hide DV${hideModels.isEmpty ? '' : ', ' + hideModels.substring(6)};
 export 'application.g.dart' hide dartvelRunEmbedded;
 export 'account.g.dart';
@@ -815,7 +827,7 @@ import 'package:flutter/foundation.dart' show kReleaseMode, kIsWeb, defaultTarge
 import 'dart:io' show exit${dualMode ? ', stdin, stdout, stderr, File, Platform, Process, ProcessStartMode' : ''};
 import 'package:flutter/widgets.dart' show WidgetsFlutterBinding;
 import 'package:dartvel_core/dartvel.dart' show DVCredentialedOrigins, DVCrashConfig, DVLogConfig, DVFileStorageConfig, DVDevServerHost, dvDevBackendUrl, DVCrashSink, DVCrashStore, DVModuleRpc, DVStartupProfile, dvLiveWindowsPathFor, dvLocalAnalyticsDatabase;
-import 'package:dartvel_core/framework.dart' show DVOfflineReplay, DVOfflineSync, dvLocalOfflineDatabase, dvOfflineSendOverHttp;
+import 'package:dartvel_core/framework.dart' show DVOfflineReplay, DVLocalModels, DVOfflineSync, dvLocalModelDatabase, dvLocalOfflineDatabase, dvOfflineSendOverHttp;
 ${_scene3dImportSource(dv)}${_configImportSource(dv)}import 'package:dartvel_flutter/dartvel_flutter.dart' show DV, DVAuth, DVNetworkStatus, DVSessionAuthProvider, DVSessionClient, dvSessionDeviceLabel, dvSessionTokenStoreFor,${dvPushRuntimeImports(_pushConfig(dv))} DVAppLifecycle, DVCrashInstallation, DVDeviceRuntime, DVDeviceStorage, DVPageStore, dvStartAppLifecycleBridge,${_hasMemoryConfig(dv) ? ' DVMemory, DVMemoryConfig,' : ''}${_hasDeviceKiosk(dv) ? ' DVPlatform,' : ''}${_hasDeviceProfileDisplays(dv) || _hasSharedStoreTuning(dv) || _hasWindowingDeclaration(dv) ? ' DVWindowManager,' : ''} DVWindowSharedStore, dvAppKeyStoreFor,${_hasWindowingDeclaration(dv) ? ' DVWindowingDeclaration,' : ''} DVLinuxBindings, DVWindowsBindings, DVMacosBindings, DVIosBindings, DVAndroidBindings, DVWebBindings, DVShorebirdUpdates, DVAppLaunch, DVHomeWidgets, DVNativeBridge, DVRouteTarget, DVWindowOptions, dvInstallApplicationLogging, DVRenderSurface${dualMode ? ', DVLaunchOutcome, resolveLaunchSurface, dvDisplayAvailable, dvTerminalFallbackPrompt, dvTerminalRunnerPathFor' : ''};
 import 'dartvel_config.g.dart' as cfg;
 ${_runtimeImportSource(runtimePackages)}import 'home_widgets.g.dart' show dartvelHomeWidgets;
@@ -957,6 +969,13 @@ ${_runtimeInstallSource(runtimePackages, telegramConfigured: dv['telegram'] != n
     ),
     reachability: DV.Platform.network.changes.map((DVNetworkStatus status) => status != DVNetworkStatus.offline),
     canReachTheServer: () => DV.Platform.network.canReachTheServer,
+  );
+  // Local data models (local: true) live on this device and nowhere else:
+  // nothing is queued and nothing is sent. Their own file, apart from the
+  // offline copies above, which sign-out clears and a protocol change
+  // rebuilds. Opened only when a local model is used.
+  DVLocalModels.install(
+    database: () => dvLocalModelDatabase('$pkgName', androidStateDirectory: DVDeviceRuntime.stateDirectory),
   );
   // A generated call refused for a missing second factor presents the
   // challenge over the current screen and is sent again once it is presented.
@@ -1912,7 +1931,7 @@ ${m.auth == 'inherit' ? inheritedGuard : ''}      pageBuilder: (context, state) 
     GoRoute(
       path: '${esc(page.path)}',
 ${page.requiresSession ? '      redirect: (context, state) => DVAccountPages.requireSession(context, state),\n' : ''}      pageBuilder: (context, state) => NoTransitionPage<void>(
-        child: Scaffold(body: SafeArea(child: DV.Auth.${page.widget}(${page.key == 'signIn' || page.key == 'signUp' ? "from: state.uri.queryParameters['from']" : ''}))),
+        child: Scaffold(body: SafeArea(child: DV.Auth.${page.widget}(${page.key == 'signIn' || page.key == 'signUp' ? "from: state.uri.queryParameters['from']" : page.key == 'verifyEmail' || page.key == 'resetPassword' ? 'query: state.uri.query' : ''}))),
       ),
     ),''')
         .join('\n');
@@ -1931,7 +1950,7 @@ ${page.requiresSession ? '      redirect: (context, state) => DVAccountPages.req
     }
     final authPageLinks = '  DV.Auth.configurePageRoutes(\n'
         '${accountPages.where((page) => page.key == 'signIn' || page.key == 'signUp').map((page) => "    ${page.key}: DVRouteTarget('${esc(page.path)}'),\n").join()}'
-        '${forgotPassword is String ? "    forgotPassword: DVRouteTarget('${esc(forgotPassword)}'),\n" : ''}'
+        '${forgotPassword is String ? "    forgotPassword: DVRouteTarget('${esc(forgotPassword)}'),\n" : accountPages.any((page) => page.key == 'forgotPassword') ? "    forgotPassword: DVRouteTarget('${esc(accountPages.firstWhere((page) => page.key == 'forgotPassword').path)}'),\n" : ''}'
         '  );';
     final Object? pwaConfig = dv['pwa'];
     String? authText(Object? value, String key) {
@@ -1961,7 +1980,7 @@ ${authIcon == null ? '' : "    icon: '${esc(authIcon)}',\n"}${authHero == null ?
     final String motionInstall = dvMotionInstallSource(dv['motion']);
     final accountEntriesSrc = accountPages.isEmpty
         ? '<DVAccountPageEntry>[]'
-        : '<DVAccountPageEntry>[\n${accountPages.map((page) => "  DVAccountPageEntry(DVAccountPage.${page.key}, DVRouteTarget('${esc(page.path)}')),").join('\n')}\n]';
+        : '<DVAccountPageEntry>[\n${accountPages.where((page) => page.listed).map((page) => "  DVAccountPageEntry(DVAccountPage.${page.key}, DVRouteTarget('${esc(page.path)}')),").join('\n')}\n]';
 
     // Studio: routes of this application at dartvel.admin's mount, not an
     // application of its own. Compiled in only by a build that serves Studio
@@ -3797,8 +3816,10 @@ void startDartvelKiosk() {
   /// The same parser the backend generator uses on the same annotation, for
   /// the reason the policy parser is shared: one annotation read by two
   /// parsers is two answers waiting to disagree.
-  static List<String> _pageMiddleware(String source) =>
-      dvMiddlewareKeysFromSource(source);
+  static List<String> _pageMiddleware(
+    String source, {
+    DVMiddlewareConfig config = DVMiddlewareConfig.empty,
+  }) => dvMiddlewareKeysFromSource(source, config: config);
 
   /// The `DVPageSitemap(...)` a page declares, as written, or null.
   ///
@@ -4541,6 +4562,8 @@ void startDartvelKiosk() {
   static DVMemory get Memory => runtime.DV.Memory;
   static core.DVHttp get Http => runtime.DV.Http;
   static core.DVWebhooks get Webhooks => runtime.DV.Webhooks;
+  static core.DVValidation get Validation => runtime.DV.Validation;
+  static core.DVEvents get Events => runtime.DV.Events;
   static DVTestHarness get Test => runtime.DV.Test;
   static core.DVCSRF get CSRF => runtime.DV.CSRF;
   static core.DVCSRF get Csrf => runtime.DV.Csrf;

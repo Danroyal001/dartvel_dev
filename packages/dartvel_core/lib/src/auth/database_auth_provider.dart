@@ -14,6 +14,7 @@ import 'dart:math';
 
 import '../database/adapter.dart';
 import '../database/framework_tables.dart';
+import '../schema/schema_change.dart' show DVAddColumn;
 import 'auth.dart';
 import 'first_run_owner.dart' show DVAccountRoll;
 import 'password.dart';
@@ -31,7 +32,10 @@ class DVDatabaseAuthProvider
         DVAccountProvider,
         DVAccountLookup,
         DVAccountRoll,
-        DVPasswordProvider {
+        DVPasswordProvider,
+        DVPasswordAgeProvider,
+        DVPasswordRules,
+        DVEmailVerificationProvider {
   DVDatabaseAuthProvider(
     this.adapter, {
     this.table = 'dv_accounts',
@@ -61,15 +65,27 @@ class DVDatabaseAuthProvider
 
   Future<void>? _ready;
 
-  Future<void> _ensure() => _ready ??= dvEnsureFrameworkTable(
-        adapter,
-        'CREATE TABLE IF NOT EXISTS $table ('
-        'id VARCHAR(64) PRIMARY KEY, '
-        // 254 is [maximumEmailLength], written out so the column's type can be
-        // read from the source like every other framework table's.
-        'email VARCHAR(254) NOT NULL UNIQUE, '
-        'name TEXT, password_hash TEXT NOT NULL, created_at BIGINT)',
-      );
+  Future<void> _ensure() => _ready ??= _make();
+
+  Future<void> _make() async {
+    await dvEnsureFrameworkTable(
+      adapter,
+      'CREATE TABLE IF NOT EXISTS $table ('
+      'id VARCHAR(64) PRIMARY KEY, '
+      // 254 is [maximumEmailLength], written out so the column's type can be
+      // read from the source like every other framework table's.
+      'email VARCHAR(254) NOT NULL UNIQUE, '
+      'name TEXT, password_hash TEXT NOT NULL, created_at BIGINT, '
+      'email_verified_at BIGINT, password_changed_at BIGINT)',
+    );
+    // A table an earlier release made has no such column; every account in it
+    // reads as unverified, which is what nobody having proved anything means.
+    await dvEnsureFrameworkColumns(adapter, <DVAddColumn>[
+      DVAddColumn(table, 'email_verified_at', type: 'BIGINT'),
+      // Accounts an earlier release made have no date: unknown, not "long ago".
+      DVAddColumn(table, 'password_changed_at', type: 'BIGINT'),
+    ]);
+  }
 
   /// Whether this application has any account at all, which is what makes a
   /// start a first run.
@@ -91,16 +107,21 @@ class DVDatabaseAuthProvider
     await _ensure();
     if (await _byEmail(address) != null) throw _exists;
     final AuthUser user =
-        AuthUser(id: 'acct_${_randomString(24)}', email: address, name: name);
+        AuthUser(
+            id: 'acct_${_randomString(24)}',
+            email: address,
+            name: name,
+            emailVerified: false);
     try {
       await adapter.execute(
-        'INSERT INTO $table (id, email, name, password_hash, created_at) '
-        'VALUES (?, ?, ?, ?, ?)',
+        'INSERT INTO $table (id, email, name, password_hash, created_at, '
+        'password_changed_at) VALUES (?, ?, ?, ?, ?, ?)',
         <Object?>[
           user.id,
           address,
           name,
           passwordHash,
+          _clock().toUtc().millisecondsSinceEpoch,
           _clock().toUtc().millisecondsSinceEpoch,
         ],
       );
@@ -130,7 +151,7 @@ class DVDatabaseAuthProvider
   Future<AuthUser?> userById(String id) async {
     await _ensure();
     final List<Map<String, Object?>> rows = await adapter.query(
-      'SELECT id, email, name FROM $table WHERE id = ?',
+      'SELECT id, email, name, email_verified_at FROM $table WHERE id = ?',
       <Object?>[id],
     );
     return rows.isEmpty ? null : _user(rows.first);
@@ -150,15 +171,17 @@ class DVDatabaseAuthProvider
     if (current.email == address) return current;
     if (await _byEmail(address) != null) throw _exists;
     try {
+      // The new address has proved nothing, whatever the old one had.
       await adapter.execute(
-        'UPDATE $table SET email = ? WHERE id = ?',
-        <Object?>[address, id],
+        'UPDATE $table SET email = ?, email_verified_at = ? WHERE id = ?',
+        <Object?>[address, null, id],
       );
     } on Object {
       if (await _byEmail(address) != null) throw _exists;
       rethrow;
     }
-    return AuthUser(id: id, email: address, name: current.name);
+    return AuthUser(
+        id: id, email: address, name: current.name, emailVerified: false);
   }
 
   @override
@@ -166,8 +189,34 @@ class DVDatabaseAuthProvider
     _checkPassword(password);
     await _existing(id);
     await adapter.execute(
-      'UPDATE $table SET password_hash = ? WHERE id = ?',
-      <Object?>[_hasher.hash(password), id],
+      'UPDATE $table SET password_hash = ?, password_changed_at = ? WHERE id = ?',
+      <Object?>[_hasher.hash(password), _clock().toUtc().millisecondsSinceEpoch, id],
+    );
+  }
+
+  @override
+  void checkPassword(String password) => _checkPassword(password);
+
+  @override
+  Future<DateTime?> passwordChangedAt(String id) async {
+    await _ensure();
+    final List<Map<String, Object?>> rows = await adapter.query(
+      'SELECT password_changed_at FROM $table WHERE id = ?',
+      <Object?>[id],
+    );
+    if (rows.isEmpty) return null;
+    final Object? at = rows.first['password_changed_at'];
+    return at is num
+        ? DateTime.fromMillisecondsSinceEpoch(at.toInt(), isUtc: true)
+        : null;
+  }
+
+  @override
+  Future<void> markEmailVerified(String id) async {
+    await _existing(id);
+    await adapter.execute(
+      'UPDATE $table SET email_verified_at = ? WHERE id = ?',
+      <Object?>[_clock().toUtc().millisecondsSinceEpoch, id],
     );
   }
 
@@ -196,7 +245,8 @@ class DVDatabaseAuthProvider
 
   Future<Map<String, Object?>?> _byEmail(String address) async {
     final List<Map<String, Object?>> rows = await adapter.query(
-      'SELECT id, email, name, password_hash FROM $table WHERE email = ?',
+      'SELECT id, email, name, password_hash, email_verified_at '
+      'FROM $table WHERE email = ?',
       <Object?>[address],
     );
     return rows.isEmpty ? null : rows.first;
@@ -206,6 +256,7 @@ class DVDatabaseAuthProvider
         id: '${row['id']}',
         email: '${row['email']}',
         name: row['name'] as String?,
+        emailVerified: row['email_verified_at'] != null,
       );
 
   static const AuthException _exists = AuthException(

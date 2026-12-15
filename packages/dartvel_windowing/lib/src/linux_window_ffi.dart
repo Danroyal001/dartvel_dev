@@ -168,6 +168,43 @@ class _DVLinuxWindows {
     return true;
   }
 
+  /// Where [window] is, in X pixels, and whether it is full screen.
+  static ({Rect rect, bool fullscreen})? boundsOf(ffi.Pointer<ffi.Void> window) {
+    final gtk = _load();
+    if (gtk == null || window == ffi.nullptr) return null;
+    final position = ffi.calloc<ffi.Int32>(2);
+    final size = ffi.calloc<ffi.Int32>(2);
+    try {
+      gtk.lookupFunction<
+          ffi.Void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Int32>, ffi.Pointer<ffi.Int32>),
+          void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Int32>, ffi.Pointer<ffi.Int32>)>(
+        'gtk_window_get_position',
+      )(window, position, position + 1);
+      gtk.lookupFunction<
+          ffi.Void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Int32>, ffi.Pointer<ffi.Int32>),
+          void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Int32>, ffi.Pointer<ffi.Int32>)>(
+        'gtk_window_get_size',
+      )(window, size, size + 1);
+      final gdkWindow = gtk.lookupFunction<ffi.Pointer<ffi.Void> Function(ffi.Pointer<ffi.Void>),
+          ffi.Pointer<ffi.Void> Function(ffi.Pointer<ffi.Void>)>('gtk_widget_get_window')(window);
+      var fullscreen = false;
+      if (gdkWindow != ffi.nullptr) {
+        // GDK_WINDOW_STATE_FULLSCREEN
+        fullscreen = gtk.lookupFunction<ffi.Int32 Function(ffi.Pointer<ffi.Void>),
+                int Function(ffi.Pointer<ffi.Void>)>('gdk_window_get_state')(gdkWindow) &
+                (1 << 4) !=
+            0;
+      }
+      return (
+        rect: Rect.fromLTWH(position[0].toDouble(), position[1].toDouble(), size[0].toDouble(), size[1].toDouble()),
+        fullscreen: fullscreen,
+      );
+    } finally {
+      ffi.calloc.free(position);
+      ffi.calloc.free(size);
+    }
+  }
+
   /// Leaves fullscreen.
   static bool unfullscreen(ffi.Pointer<ffi.Void> window) {
     final gtk = _load();
@@ -203,6 +240,16 @@ class _DVLinuxEgl {
 
   static ffi.DynamicLibrary? _egl;
   static bool _loadFailed = false;
+
+  /// Releases the context now and again on the next few turns of the event loop. The embedder finishes tearing a
+  /// view down in steps, some of them queued behind the call that destroyed it, and each one that makes the context
+  /// current leaves it there; a release that ran before the last step would not be enough.
+  static void releaseAfterTeardown() {
+    releaseCurrentContext();
+    for (final delay in const <Duration>[Duration.zero, Duration(milliseconds: 50), Duration(milliseconds: 250)]) {
+      Timer(delay, releaseCurrentContext);
+    }
+  }
 
   /// Releases the calling thread's current EGL context, if there is one.
   /// True when one was released.

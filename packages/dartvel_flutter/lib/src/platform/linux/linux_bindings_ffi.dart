@@ -22,6 +22,7 @@ import 'linux_kiosk_ffi.dart';
 import 'linux_launch_at_login.dart';
 import 'linux_media_gst.dart';
 import 'linux_menus_ffi.dart';
+import 'linux_midi_alsa.dart';
 import 'linux_nfc.dart';
 import 'linux_printing_ffi.dart';
 import 'linux_serial_ffi.dart';
@@ -266,6 +267,8 @@ class DVLinuxBindings {
     // Playback and recording need GStreamer, not a display: a headless
     // eLinux panel still plays its announcements.
     DVLinuxMedia.register();
+    // MIDI controllers and pads, through the ALSA sequencer where there is one.
+    DVAlsaMidiBackend.tryRegister();
     // fontconfig, which needs no display either: a panel with no X server
     // still has fonts to list.
     DVLinuxFonts.register();

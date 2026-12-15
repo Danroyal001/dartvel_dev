@@ -7,9 +7,20 @@
 /// `DVObservability.log`, which is neither.
 library dartvel_core.dv;
 
+import 'dart:async';
+
+import 'auth/auth_endpoints.dart' show DVAuthEndpoints;
+import 'auth/signed_routes.dart';
 import 'billing/dv_billing.dart';
 import 'cache/dv_cache.dart';
+import 'edge/rate_limiter.dart';
+import 'events/events.dart' show DVEvents;
 import 'observability/observability.dart';
+import 'session/session_data.dart';
+import 'storage/adapters.dart';
+import 'storage/transactional.dart';
+import 'transaction/transaction.dart';
+import 'validation/validator.dart';
 
 /// Logs, events, errors, metrics, health and traces, as the specification
 /// names them: `DV.ObservabilityAndLogging`.
@@ -101,6 +112,77 @@ class DVObservabilityAndLogging {
 
 }
 
+/// What `DV.FileStorage` offers on a server: put, get, delete, exists and list
+/// on the configured store, and signed links to any route.
+///
+/// The calls are spelled as the Flutter layer's `DV.FileStorage` spells them.
+/// Inside a `DV.transaction`, `put` and `delete` are taken back if the
+/// transaction fails.
+class DVServerFileStorage {
+  const DVServerFileStorage();
+
+  static DVFileStorageAdapter _adapter = DVMemoryFileStorageAdapter();
+
+  /// Swaps the store behind `DV.FileStorage` on this server. Defaults to
+  /// [DVMemoryFileStorageAdapter], which is lost when the process stops; pass
+  /// an [S3FileStorageAdapter] or another adapter for a store that is not.
+  void configure(DVFileStorageAdapter adapter) => _adapter = adapter;
+
+  /// The store behind `DV.FileStorage`.
+  DVFileStorageAdapter get adapter => _adapter;
+
+  /// Writes [bytes] under [key]. Inside a `DV.transaction` the write is taken
+  /// back if it fails: a file it created is deleted, one it replaced comes back
+  /// as it was.
+  Future<void> put(String key, List<int> bytes, {String? contentType}) =>
+      dvTransactionalPut(_adapter, key, bytes, contentType: contentType);
+
+  /// The bytes under [key].
+  Future<List<int>> get(String key) => _adapter.get(key);
+
+  /// Deletes [key]. Inside a `DV.transaction` a failure brings it back.
+  Future<void> delete(String key) => dvTransactionalDelete(_adapter, key);
+
+  /// Whether [key] holds an object.
+  Future<bool> exists(String key) => _adapter.exists(key);
+
+  /// The keys under [prefix].
+  Future<List<String>> list({String prefix = ''}) => _adapter.list(prefix: prefix);
+
+  /// A link to [route] -- `/verify-email?token=abc` -- that stops working
+  /// after [expires], and after one use when [once] is set. Signed with the
+  /// keys `DARTVEL_SIGNING_KEYS` names, or the ones the server keeps in its
+  /// database. Throws [StateError] naming what to set when there are none.
+  String signedRoute(
+    String route, {
+    required Duration expires,
+    bool once = false,
+    String method = 'GET',
+  }) =>
+      DVSignedRoutes.current.sign(route, expires: expires, once: once, method: method);
+
+  /// Checks a signed link, spending it when it was single use and [consume]
+  /// is true. Never throws for a link that is wrong; see
+  /// [DVSignedRouteResult.failure].
+  Future<DVSignedRouteResult> verifySignedRoute(
+    Object link, {
+    String method = 'GET',
+    bool consume = true,
+  }) =>
+      DVSignedRoutes.current.verify(link, method: method, consume: consume);
+}
+
+/// What `DV.Auth` offers on a server: the guards a backend function asks.
+class DVServerAuth {
+  const DVServerAuth();
+
+  /// Throws a `DVRefusal` -- 401 for nobody signed in, 403 for an account
+  /// whose address is not confirmed -- so a function that must only run for
+  /// a verified account says so in one line. A provider that does not track
+  /// verification passes.
+  Future<void> requireVerifiedEmail() => DVAuthEndpoints.requireVerifiedEmail();
+}
+
 /// The framework's namespace, on the server side of a Dartvel project.
 ///
 /// The Flutter layer declares its own `DV` with everything an application
@@ -119,10 +201,64 @@ abstract final class DV {
   // ignore: non_constant_identifier_names -- the specification's spelling.
   static const DVCache Cache = DVCache();
 
+  /// Validation: the rule set a data model field and a backend function
+  /// parameter carry, for input that is neither. `validate`, `check`,
+  /// `extend` and `addMessages`; see [DVRule].
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVValidation Validation = DVValidation();
+
+  /// The request's session: `put`, `get`, `flash`, `old` and `errors`, for
+  /// the post-then-redirect flow. See [DVRequestSession].
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVRequestSession Session = DVRequestSession();
+
   /// Billing: the provider `dartvel.billing` declares, built at first use
   /// with its keys from the environment. The same DV.Billing a page reaches.
   // ignore: non_constant_identifier_names -- the specification's spelling.
   static const DVBilling Billing = DVBilling();
+
+  /// Application events: `DV.Events.listen<OrderPlaced>(...)` and
+  /// `DV.Events.dispatch(OrderPlaced(id))`, with queued listeners, delivery
+  /// after commit, and `DV.Test.fakeEvents()` in tests. The same
+  /// DV.Events a page reaches.
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVEvents Events = DVEvents();
+
+  /// The rate limiter: `DV.RateLimiter.attempt(key, limit, callback)`,
+  /// `hit`, `availableIn`, `remaining`, `clear` and named limits. One for the
+  /// process, over the application's database where it has one.
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static DVRateLimiter get RateLimiter => DVRateLimiter.shared;
+
+  /// Authentication's server half: `DV.Auth.requireVerifiedEmail()`.
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVServerAuth Auth = DVServerAuth();
+
+  /// File storage's server half: `DV.FileStorage.signedRoute(...)`.
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVServerFileStorage FileStorage = DVServerFileStorage();
+
+  static final DVTransactionRunner _transactionRunner = DVTransactionRunner();
+
+  /// Runs [body] as a reversible transaction, the same `DV.transaction` the
+  /// Flutter layer has: `context.afterCommit(...)` for what must not happen
+  /// unless it commits, `context.compensate(...)` for the inverse of an
+  /// external effect, and the files and cache entries written inside it
+  /// (`DV.FileStorage.put`, `DV.Cache.set`) taken back when it fails. On
+  /// SQLite, PostgreSQL and MySQL the body's database writes are between a
+  /// real BEGIN and COMMIT. Nested calls join unless [isolated].
+  static Future<T> transaction<T>(
+    FutureOr<T> Function(DVContext context) body, {
+    bool isolated = false,
+    int attempts = 1,
+    bool Function(Object error)? retryIf,
+  }) =>
+      _transactionRunner.call<T>(
+        body,
+        isolated: isolated,
+        attempts: attempts,
+        retryIf: retryIf,
+      );
 
   /// One structured log stream: `DV.log('message', tag: ..., context: ...)`,
   /// `DV.log.warn(...)` and the other levels, `DV.log.export()`.

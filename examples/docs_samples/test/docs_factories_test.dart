@@ -10,8 +10,8 @@ void main() {
     final List<Product> products =
         const ProductFactory(published: false).createMany(3);
 
-    expect(products.map((Product p) => p.slug).toSet(), hasLength(3));
-    expect(products.every((Product p) => !p.published), isTrue);
+    expect(products.map((Product product) => product.slug).toSet(), hasLength(3));
+    expect(products.every((Product product) => !product.published), isTrue);
   });
   // docs:end
 }

@@ -24,6 +24,9 @@ List<(String, int, String)> sizesNamed() {
       // in them belong to that code, and rewriting them here would make the
       // docs disagree with the file they were taken from.
       if (entity.path.endsWith('components/docs_samples.dart')) continue;
+      // The generated changelog quotes CHANGELOG.md, whose entries mention
+      // sizes of the apps they describe (`.fontSize(40)` in an example).
+      if (entity.path.endsWith('components/docs_changelog.dart')) continue;
       final String source = entity.readAsStringSync();
       // A plain size, and the two halves of a responsive one. Without the
       // second pattern the largest type on the site went unchecked: a

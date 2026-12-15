@@ -231,6 +231,8 @@ class DVAndroidBindings {
     DVNativeBridge.register('apps.openSettings', (Object? arguments) => DVAndroidApps.openSettings(context, packageOf(arguments)));
     DVNativeBridge.register('apps.uninstall', (Object? arguments) => DVAndroidApps.uninstall(context, packageOf(arguments)));
     DVNativeBridge.register('apps.closeApp', (Object? arguments) => DVAndroidApps.closeApp(context, packageOf(arguments), Build$VERSION.SDK_INT));
+    DVNativeBridge.register('apps.closeReport', (Object? arguments) => DVAndroidApps.closeReport(context, packageOf(arguments), Build$VERSION.SDK_INT));
+    DVNativeBridge.register('apps.state', (Object? arguments) => DVAndroidApps.appState(context, packageOf(arguments)));
     DVNativeBridge.register('apps.icon', (Object? arguments) => _appIconOffMainThread(packageOf(arguments)));
     DVNativeBridge.register('apps.isDefaultLauncher', (Object? _) => DVAndroidApps.isDefaultLauncher(context));
     DVNativeBridge.register('apps.defaultFor', (Object? arguments) => DVAndroidApps.defaultFor(context, arguments is Map ? '${arguments['role'] ?? ''}' : ''));

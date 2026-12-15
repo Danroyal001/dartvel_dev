@@ -4,5 +4,7 @@
 library;
 
 export 'src/document_page.dart';
-export 'src/documents.dart' show DVDocument, DVDocumentUnavailable, DVDocuments, dvConvertedExtensions;
+export 'src/documents.dart'
+    show DVDocument, DVDocumentUnavailable, DVDocuments, DVPresentationRenderer, dvConvertedExtensions, dvNativePresentationExtensions, dvSlidePictureExtensions;
 export 'src/pdfium_release.dart' show dvPdfiumRelease;
+export 'src/pptx/pptx_reader.dart' show dvNaturalCompare;

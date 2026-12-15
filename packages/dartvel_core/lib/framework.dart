@@ -18,8 +18,11 @@ library;
 export 'src/cache/dv_cache.dart' show DVCacheRuntime;
 export 'src/run/boot.dart';
 export 'src/data/offline_database.dart';
+export 'src/data/model_query.dart' show DVQuerySource;
+export 'src/database/sql_compiler.dart' show DVSqlCompiler, dvSqlDialectOf;
 export 'src/data/offline_replay.dart';
 export 'src/data/offline_sync.dart';
+export 'src/data/local_models.dart';
 // The record layer, which the generated models are built on and an
 // application does not name. See the note in dartvel.dart.
 export 'src/data/record_history.dart'
@@ -30,6 +33,7 @@ export 'src/data/record_history.dart'
 export 'src/data/offline_store.dart';
 export 'src/privacy/privacy.dart' show DVOfflineStorePrivacyAdapter;
 export 'src/search/semantic_search.dart' show DVSemanticIndex, DVDeferredSearchProvider;
+export 'src/search/search_index.dart';
 export 'src/sync/model_sync.dart' show DVModelSync, DVModelSyncTransport;
 export 'src/sync/presence.dart' show DVPresenceTransport;
 // Change capture: the log, its consumers, the store destination, the jobs,
@@ -56,3 +60,5 @@ export 'src/web/page_data.dart' show dvPageResolverIsStatic;
 // A form field in a server-rendered document, with the password eye: written
 // by the build's capture and by Studio's own sign-in document.
 export 'src/web/document_fields.dart';
+export 'src/sync/redis_fanout.dart';
+export 'src/sync/sync_config.dart';

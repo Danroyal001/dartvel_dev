@@ -29,6 +29,7 @@ import 'package:flutter/services.dart'
         KeyDownEvent,
         KeyEvent,
         KeyRepeatEvent,
+        KeyUpEvent,
         LogicalKeyboardKey,
         TextInput;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -129,6 +130,52 @@ import 'src/windowing/window.dart';
 
 export 'package:dartvel_core/dartvel.dart'
     show
+        // Model queries and relationships: what a query returns and what an
+        // application may name -- a reusable predicate is a function of
+        // DVRow<Order>, a page is a DVPaginator<Order>.
+        DVBelongsTo,
+        DVBoolField,
+        DVCursorError,
+        DVCursorPage,
+        DVDateField,
+        DVEnumField,
+        DVHasMany,
+        DVInclude,
+        DVNotFoundError,
+        DVNullableBoolField,
+        DVNullableDateField,
+        DVNullableEnumField,
+        DVNullableNumberField,
+        DVNullableTextField,
+        DVNumberField,
+        DVOrder,
+        DVPaginator,
+        DVQuery,
+        DVRelation,
+        DVRelationList,
+        DVRelationNotLoadedError,
+        DVRow,
+        DVSimplePage,
+        DVTextField,
+        DVWhere,
+        // Validation: the rules a field or a function parameter carries, the
+        // per-field errors, and what a refused call is heard as.
+        DVErrorBag,
+        DVModelRuleError,
+        DVRule,
+        DVRuleContext,
+        DVRuleFailure,
+        DVValidation,
+        DVValidationException,
+        DVValidationFailed,
+        DVValidationMessages,
+        DVValidationResult,
+        // DV.FileStorage.signedRoute and the result of verifying one.
+        DVSignedRouteFailure,
+        DVSignedRouteResult,
+        DVSignedRoutes,
+        DVSigningKey,
+        DVSigningKeys,
         // DV.log: one structured log stream, the same on every target.
         DVLog,
         DVLogConfig,
@@ -387,6 +434,19 @@ export 'package:dartvel_core/dartvel.dart'
         DVContextLifecycle,
         DVCompensationException,
         DVTransactionRunner,
+        // DV.Events and the model observers behind Model.observe.
+        DVAfterCommitEvent,
+        DVEventFake,
+        DVEventListener,
+        DVEventSubscriber,
+        DVEventSubscription,
+        DVEvents,
+        DVModelAfterHook,
+        DVModelBeforeHook,
+        DVModelGuardHook,
+        DVModelObservation,
+        DVModelVetoed,
+        DVStopPropagation,
         // Model pages and static generation
         DVModelPageDataMode,
         DVPublicPathsResolver,
@@ -837,6 +897,7 @@ export 'src/accessibility/tooltips.dart'
     show DVTooltipTarget, dvDeriveLabel;
 export 'src/admin/cache_admin.dart';
 export 'src/admin/model_admin.dart';
+export 'src/admin/paged_models.dart';
 export 'src/admin/outbox_admin.dart';
 export 'src/admin/policy_admin.dart';
 export 'src/admin/queue_admin.dart';
@@ -906,6 +967,7 @@ export 'src/platform/incoming_file.dart';
 export 'src/platform/ios/ios_bindings.dart';
 export 'src/platform/launch_at_login.dart';
 export 'src/platform/linux/linux_bindings.dart';
+export 'src/platform/linux/gstreamer.dart';
 export 'src/platform/macos/macos_bindings.dart';
 // The application-facing half only. Reporting connectivity is the platform
 // binding's job and lives in src/platform/network_source.dart, which is not
@@ -992,6 +1054,7 @@ export 'src/widgets/shortcuts.dart';
 export 'src/widgets/widget_span.dart' show DVWidgetSpan;
 export 'src/windowing/app_launch.dart';
 export 'src/windowing/browser_window.dart';
+export 'src/windowing/display_pin.dart';
 export 'src/windowing/displays.dart';
 export 'src/windowing/performance.dart';
 export 'src/windowing/shared_store.dart';
@@ -1309,6 +1372,11 @@ class DVModifier {
   /// The second thing a control does, on a long press (see [onLongPress]).
   final VoidCallback? onLongPressCallback;
 
+  /// What a held control does while it is held (see [onHold]): [onHoldStartCallback]
+  /// when the press starts, [onHoldEndCallback] when it ends however it ends.
+  final VoidCallback? onHoldStartCallback;
+  final VoidCallback? onHoldEndCallback;
+
   /// Double tap, swipes and a custom gesture (see [onDoubleTap], [onSwipeUp], [onGesture]).
   final DVGestureSet? gestureSet;
   final DecorationImage? bgImage;
@@ -1410,6 +1478,8 @@ class DVModifier {
     this.shadows,
     this.onTapCallback,
     this.onLongPressCallback,
+    this.onHoldStartCallback,
+    this.onHoldEndCallback,
     this.gestureSet,
     this.bgImage,
     this.bgVideo,
@@ -1477,6 +1547,8 @@ class DVModifier {
         shadows = null,
         onTapCallback = null,
         onLongPressCallback = null,
+        onHoldStartCallback = null,
+        onHoldEndCallback = null,
         gestureSet = null,
         bgImage = null,
         bgVideo = null,
@@ -1544,6 +1616,8 @@ class DVModifier {
     List<BoxShadow>? shadows,
     VoidCallback? onTapCallback,
     VoidCallback? onLongPressCallback,
+    VoidCallback? onHoldStartCallback,
+    VoidCallback? onHoldEndCallback,
     DVGestureSet? gestureSet,
     DecorationImage? bgImage,
     DVMediaSource? bgVideo,
@@ -1627,6 +1701,8 @@ class DVModifier {
       onTapCallback:
           clearInteraction ? null : (onTapCallback ?? this.onTapCallback),
       onLongPressCallback: clearInteraction ? null : (onLongPressCallback ?? this.onLongPressCallback),
+      onHoldStartCallback: clearInteraction ? null : (onHoldStartCallback ?? this.onHoldStartCallback),
+      onHoldEndCallback: clearInteraction ? null : (onHoldEndCallback ?? this.onHoldEndCallback),
       gestureSet: clearInteraction ? null : (gestureSet ?? this.gestureSet),
       bgImage: bgImage ?? this.bgImage,
       bgVideo: bgVideo ?? this.bgVideo,
@@ -2083,6 +2159,8 @@ class DVModifier {
         shadows: other.shadows ?? shadows,
         onTapCallback: other.onTapCallback ?? onTapCallback,
         onLongPressCallback: other.onLongPressCallback ?? onLongPressCallback,
+        onHoldStartCallback: other.onHoldStartCallback ?? onHoldStartCallback,
+        onHoldEndCallback: other.onHoldEndCallback ?? onHoldEndCallback,
         gestureSet: gestureSet == null ? other.gestureSet : gestureSet!.merge(other.gestureSet),
         bgImage: other.bgImage ?? bgImage,
         semanticLabelValue: other.semanticLabelValue ?? semanticLabelValue,
@@ -2161,6 +2239,19 @@ class DVModifier {
   /// action's, so the tooltip shows on hover and keyboard focus only. Goes
   /// with [onTap], which names the control and makes it reachable.
   DVModifier onLongPress(VoidCallback callback) => _copyWith(onLongPressCallback: callback);
+
+  /// Makes the box a control that works for as long as it is held: [onStart]
+  /// when the press begins, [onEnd] when it ends -- lifted, dragged off,
+  /// cancelled, the key released, the focus moving on, or the control leaving
+  /// the screen with the press still down, so what it started never runs on.
+  /// A camera pad that pans while it is pressed, a push-to-talk button.
+  ///
+  /// Named and reached like [onTap] (the same refusal for a nameless icon): Tab
+  /// reaches it, Space and Enter hold it (key repeat is not a second press),
+  /// and a screen reader, which cannot hold, is given a short pulse -- [onStart],
+  /// then [onEnd] about a third of a second later. Replaces [onTap] on the same box.
+  DVModifier onHold({required VoidCallback onStart, required VoidCallback onEnd}) =>
+      _copyWith(onHoldStartCallback: onStart, onHoldEndCallback: onEnd, tapSite: dvCallSite());
 
   DVModifier _gesture(DVGestureSet Function(DVGestureSet current) change) =>
       _copyWith(gestureSet: change(gestureSet ?? const DVGestureSet()));
@@ -3263,9 +3354,12 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
       );
     }
 
-    if (m?.onTapCallback != null) {
+    final bool held = m?.onHoldStartCallback != null;
+    if (m?.onTapCallback != null || held) {
       result = _DVPressable(
-        onTap: m!.onTapCallback!,
+        onTap: m!.onTapCallback ?? () {},
+        onHoldStart: m.onHoldStartCallback,
+        onHoldEnd: m.onHoldEndCallback,
         onLongPress: m.onLongPressCallback,
         name: m.semanticLabelValue,
         tooltip: m.tooltipValue,
@@ -3287,7 +3381,7 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
     // A long press with no tap (a clock that opens settings, a tile that offers
     // more): the box answers it. Without a tap there is no pressable to carry
     // it, and it was dropped, so the tooltip took every long press instead.
-    final VoidCallback? longPressOnly = m?.onTapCallback == null ? m?.onLongPressCallback : null;
+    final VoidCallback? longPressOnly = m?.onTapCallback == null && !held ? m?.onLongPressCallback : null;
     if (longPressOnly != null) result = GestureDetector(onLongPress: longPressOnly, child: result);
 
     // Double tap, swipes and a custom gesture, under the control's own tap so
@@ -3297,7 +3391,7 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
 
     final bool dragDrop =
         m?.dropTargetValue != null || m?.draggableValue != null;
-    if (m?.onTapCallback == null && (m?.tooltipValue != null || dragDrop)) {
+    if (m?.onTapCallback == null && !held && (m?.tooltipValue != null || dragDrop)) {
       // Hoverable without being pressable (a status chip, a badge): it still
       // says what it is. A drop zone or a draggable must: a pointer hovers it
       // with something in hand, and a screen reader has to be told what it
@@ -3340,7 +3434,7 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
     // pressable's own node. Declaring them again here wrapped that node in a
     // second, nameless button -- a reader heard "button" twice and the
     // accessibility audit failed the build on it.
-    final bool pressable = m?.onTapCallback != null;
+    final bool pressable = m?.onTapCallback != null || held;
     final String? outerLabel = pressable ? null : m?.semanticLabelValue;
     final bool? outerButton = pressable ? null : m?.semanticButtonValue;
     if (outerLabel != null ||
@@ -4269,6 +4363,8 @@ class _DVPressable extends StatefulWidget {
   const _DVPressable({
     required this.onTap,
     this.onLongPress,
+    this.onHoldStart,
+    this.onHoldEnd,
     required this.child,
     required this.name,
     this.tooltip,
@@ -4301,6 +4397,13 @@ class _DVPressable extends StatefulWidget {
   /// A second action on a long press, or null for none.
   final VoidCallback? onLongPress;
 
+  /// A control that works while held (see `DVModifier.onHold`): started when
+  /// the press starts, ended however it ends. Both or neither.
+  final VoidCallback? onHoldStart;
+  final VoidCallback? onHoldEnd;
+
+  bool get held => onHoldStart != null && onHoldEnd != null;
+
   final Widget child;
 
   /// What a reader is told this control is called. Used as the key for the
@@ -4320,6 +4423,32 @@ class _DVPressable extends StatefulWidget {
 class _DVPressableState extends State<_DVPressable> {
   bool _focused = false;
 
+  bool _holding = false;
+  Timer? _pulse;
+
+  /// How long a screen reader's activation of a held control lasts: a reader
+  /// cannot hold, so it is given a short press.
+  static const Duration _pulseLength = Duration(milliseconds: 350);
+
+  void _holdStart() {
+    if (_holding) return;
+    _holding = true;
+    dvInteractionTapped(
+      name: widget.name ?? _resolved ?? widget.tooltip,
+      track: widget.trackEvent,
+      untracked: widget.untracked,
+    );
+    widget.onHoldStart!();
+  }
+
+  void _holdEnd() {
+    _pulse?.cancel();
+    _pulse = null;
+    if (!_holding) return;
+    _holding = false;
+    widget.onHoldEnd!();
+  }
+
   /// The name [DVTooltipTarget] resolved for this control -- the words inside
   /// it when the application gave none -- which a press is counted under.
   String? _resolved;
@@ -4327,6 +4456,13 @@ class _DVPressableState extends State<_DVPressable> {
   /// A press, by pointer, key or screen reader: counted (with consent, see
   /// `dartvel.analytics.interactions`), then handed to the application.
   void _tap() {
+    if (widget.held) {
+      // Switch control, a screen reader or an `ActivateIntent`: a short press.
+      _holdStart();
+      _pulse?.cancel();
+      _pulse = Timer(_pulseLength, _holdEnd);
+      return;
+    }
     dvInteractionTapped(
       name: widget.name ?? _resolved ?? widget.tooltip,
       track: widget.trackEvent,
@@ -4345,6 +4481,9 @@ class _DVPressableState extends State<_DVPressable> {
 
   @override
   void dispose() {
+    // A press still down when the control goes ends here, so what it started
+    // (a camera panning) never runs on with nothing left to stop it.
+    _holdEnd();
     _focus.dispose();
     super.dispose();
   }
@@ -4370,6 +4509,16 @@ class _DVPressableState extends State<_DVPressable> {
       };
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (widget.held) {
+      final bool pressKey = event.logicalKey == LogicalKeyboardKey.enter ||
+          event.logicalKey == LogicalKeyboardKey.numpadEnter ||
+          event.logicalKey == LogicalKeyboardKey.space;
+      if (!pressKey) return KeyEventResult.ignored;
+      if (event is KeyDownEvent) _holdStart();
+      if (event is KeyUpEvent) _holdEnd();
+      // Key repeat is the same press, not another one.
+      return KeyEventResult.handled;
+    }
     // Key up must not press it again, and neither must a key this control has
     // no business answering -- an arrow key belongs to the page.
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
@@ -4401,7 +4550,7 @@ class _DVPressableState extends State<_DVPressable> {
     return DVTooltipTarget(
       label: widget.tooltip ?? widget.name,
       site: widget.site,
-      longPressShows: widget.onLongPress == null,
+      longPressShows: widget.onLongPress == null && !widget.held,
       builder: _control,
       child: widget.child,
     );
@@ -4409,7 +4558,7 @@ class _DVPressableState extends State<_DVPressable> {
 
   Widget _control(BuildContext context, String? resolved) {
     _resolved = resolved;
-    return Actions(
+    final Widget control = Actions(
       actions: _activate(),
       child: Focus(
         focusNode: _focus,
@@ -4423,6 +4572,7 @@ class _DVPressableState extends State<_DVPressable> {
         // about focus by [focused].
         includeSemantics: false,
         onFocusChange: (bool value) {
+          if (!value) _holdEnd();
           if (value != _focused && mounted) setState(() => _focused = value);
         },
         onKeyEvent: _onKey,
@@ -4453,7 +4603,7 @@ class _DVPressableState extends State<_DVPressable> {
                 // above carries the one action a reader is offered, and two
                 // nodes both claiming the tap is one too many.
                 excludeFromSemantics: true,
-                onTap: _tap,
+                onTap: widget.held ? null : _tap,
                 onLongPress: widget.onLongPress,
                 child: Container(
                   // Keyed by the control rather than only when it holds the
@@ -4484,6 +4634,16 @@ class _DVPressableState extends State<_DVPressable> {
           ),
         ),
       ),
+    );
+    if (!widget.held) return control;
+    // The press is the pointer going down and coming up, wherever it comes up:
+    // dragging off a pad must not leave the camera panning.
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _holdStart(),
+      onPointerUp: (_) => _holdEnd(),
+      onPointerCancel: (_) => _holdEnd(),
+      child: control,
     );
   }
 }
@@ -5184,6 +5344,12 @@ class _DVFormState<T> extends State<DVForm<T>> {
 
   /// The field [_problem] is about, named as the form labels it.
   String? _problemField;
+
+  /// What the last submit was refused for, field by field: the model's own
+  /// rules ([DVModelRuleError]) or the server's ([DVValidationException]).
+  /// Each message is drawn under the input it is about, which announces it
+  /// with the field and marks the field invalid.
+  DVErrorBag _fieldErrors = DVErrorBag.empty;
   bool _busy = false;
 
   @override
@@ -5356,7 +5522,10 @@ class _DVFormState<T> extends State<DVForm<T>> {
 
   /// The refusal shown on [field], or null when this form has none, or it is
   /// about another field.
-  String? _errorFor(String field) => _problemField == field ? _problem : null;
+  String? _errorFor(String field) =>
+      _fieldErrors.has(field)
+          ? _fieldErrors.get(field).join(' ')
+          : (_problemField == field ? _problem : null);
 
   /// The model the fields currently describe.
   ///
@@ -5443,6 +5612,7 @@ class _DVFormState<T> extends State<DVForm<T>> {
         // An accepted submit takes any previous refusal with it.
         _problem = null;
         _problemField = null;
+        _fieldErrors = DVErrorBag.empty;
       });
     } on _DVFormRefusal catch (refusal) {
       _refuse(refusal.message, field: refusal.field);
@@ -5452,8 +5622,13 @@ class _DVFormState<T> extends State<DVForm<T>> {
       // words meant for a person; this makes sure the person is told, is told
       // where the focus should be, and is not left with a form that silently
       // did nothing.
-      if (error is DVModelRuleError) {
-        _refuse(error.message, field: error.field);
+      if (error is DVValidationFailed) {
+        // The model's rules, every field at once. [DVModelRuleError] is one.
+        _refuseFields(error.errors, error.message);
+      } else if (error is DVValidationException) {
+        // The server's rules, heard through the generated client function:
+        // the same bag, so the same fields light up.
+        _refuseFields(error.errors, error.message);
       } else {
         final named = _fieldNamedBy('$error');
         _refuse(
@@ -5466,6 +5641,36 @@ class _DVFormState<T> extends State<DVForm<T>> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Shows each message of [errors] under the input it is about, announces
+  /// [summary], and puts the focus on the first input that has one.
+  ///
+  /// A message for a path inside a field (`address.zip`) belongs to the field
+  /// it starts with. A message for a field this form has no input for is not
+  /// lost: the summary says it, and so does the live region.
+  void _refuseFields(DVErrorBag errors, String summary) {
+    if (!mounted) return;
+    final Map<String, List<String>> byInput = <String, List<String>>{};
+    String? first;
+    for (final String path in errors.fields) {
+      final String input = path.split('.').first;
+      if (_shows(input)) {
+        byInput.putIfAbsent(input, () => <String>[]).addAll(errors.get(path));
+        first ??= input;
+      }
+    }
+    final _DVFormScopeState? scope = _scopeKey.currentState;
+    final FocusNode? target = scope?.fieldNamed(first?.toUpperCase()) ?? scope?.first;
+    setState(() {
+      _fieldErrors = DVErrorBag(byInput);
+      _problem = summary;
+      _problemField = null;
+    });
+    if (target == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) target.requestFocus();
+    });
   }
 
   /// Shows [message] on the field it names, announces it, and puts the focus
@@ -5521,6 +5726,7 @@ class _DVFormState<T> extends State<DVForm<T>> {
       // about what was typed into it is no longer true.
       _problem = null;
       _problemField = null;
+      _fieldErrors = DVErrorBag.empty;
     });
   }
 }
@@ -6416,6 +6622,10 @@ class DVSerialConnection {
 
   /// Waits up to [timeout] for bytes and returns what arrived.
   ///
+  /// The isolate waits with it: nothing else in the app runs until bytes arrive
+  /// or the timeout passes, so a read in a loop belongs to [listen] instead. A
+  /// zero [timeout] looks once and returns what is already there.
+  ///
   /// Empty means the timeout passed with the device quiet, which is a normal
   /// thing for a device to do and not a failure. A port that has been closed
   /// throws instead: no bytes from a shut port and no bytes from a silent
@@ -6436,6 +6646,43 @@ class DVSerialConnection {
       for (final Object? b in bytes)
         if (b is int) b,
     ]);
+  }
+
+  /// What arrives, as it arrives, without ever blocking the isolate.
+  ///
+  /// [read] waits for bytes for up to its timeout, and while it waits nothing else
+  /// in the app runs: no timer, no frame, no tap. A loop of those is an app that
+  /// does not respond. This looks every [every] with no waiting and gives the
+  /// bytes it finds, so the application stays responsive and a device that is
+  /// quiet costs nothing. Cancel the subscription to stop. The stream ends with
+  /// an error when the port is closed or unplugged under it, which is a fault
+  /// and not a quiet device.
+  Stream<Uint8List> listen({Duration every = const Duration(milliseconds: 20), int max = 4096}) {
+    late final StreamController<Uint8List> controller;
+    Timer? timer;
+    bool looking = false;
+    controller = StreamController<Uint8List>(
+      onListen: () {
+        timer = Timer.periodic(every, (_) async {
+          if (looking) return;
+          looking = true;
+          try {
+            final Uint8List bytes = await read(max: max, timeout: Duration.zero);
+            if (bytes.isNotEmpty && !controller.isClosed) controller.add(bytes);
+          } on Object catch (error) {
+            timer?.cancel();
+            if (!controller.isClosed) {
+              controller.addError(error);
+              await controller.close();
+            }
+          } finally {
+            looking = false;
+          }
+        });
+      },
+      onCancel: () => timer?.cancel(),
+    );
+    return controller.stream;
   }
 
   Future<void> close() async {
@@ -6896,6 +7143,149 @@ abstract final class _DVSystemKeys {
 ///
 /// Seeing other apps needs the `<queries>` declaration Android 11 requires,
 /// which `dartvel.android.launcher: true` writes into the manifest.
+/// What a home app is told when it asks the phone to stop an app, with enough
+/// about the phone to see why it did or did not: for a diagnostics screen.
+/// [DVApps.closeAppReport] returns one; nothing in it is private to the
+/// person (the phone's make, Android's version, one app's package).
+class DVAppCloseReport {
+  const DVAppCloseReport({
+    required this.package,
+    this.sdkInt = 0,
+    this.manufacturer = '',
+    this.brand = '',
+    this.display = '',
+    this.permissionGranted,
+    this.requested = false,
+    this.skipped,
+    this.error,
+    this.wasStopped,
+    this.isSystemApp,
+  });
+
+  factory DVAppCloseReport.fromMap(String package, Map<Object?, Object?>? map) {
+    if (map == null) return DVAppCloseReport(package: package);
+    bool? flag(String name) => map[name] is bool ? map[name] as bool : null;
+    String text(String name) => map[name] is String ? map[name] as String : '';
+    String? note(String name) => map[name] is String && (map[name] as String).isNotEmpty ? map[name] as String : null;
+    return DVAppCloseReport(
+      package: package,
+      sdkInt: map['sdk'] is num ? (map['sdk'] as num).toInt() : 0,
+      manufacturer: text('manufacturer'),
+      brand: text('brand'),
+      display: text('display'),
+      permissionGranted: flag('permissionGranted'),
+      requested: map['requested'] == true,
+      skipped: note('skipped'),
+      error: note('error'),
+      wasStopped: flag('stopped'),
+      isSystemApp: flag('system'),
+    );
+  }
+
+  /// The app asked about.
+  final String package;
+
+  /// Android's API level (Build.VERSION.SDK_INT); 0 when the phone did not say.
+  final int sdkInt;
+
+  /// Build.MANUFACTURER, Build.BRAND and Build.DISPLAY (the phone maker's build id).
+  final String manufacturer;
+  final String brand;
+  final String display;
+
+  /// Whether `android.permission.KILL_BACKGROUND_PROCESSES` is granted to this
+  /// app; null when the phone did not say.
+  final bool? permissionGranted;
+
+  /// Whether the system was asked to stop the app's background processes.
+  final bool requested;
+
+  /// Why no request was made, when none was (an empty package, this app, Android 14 and later).
+  final String? skipped;
+
+  /// The error the system raised for the request, when it raised one.
+  final String? error;
+
+  /// Whether the system had the app in its stopped state before the call (set
+  /// by Force stop; a background kill does not set it); null when unknown.
+  final bool? wasStopped;
+
+  /// Whether the app is part of the phone's system image; null when unknown.
+  final bool? isSystemApp;
+
+  /// The request was made and the system raised nothing. The system does not
+  /// say whether the app stopped.
+  bool get worked => requested && error == null;
+}
+
+/// What the system says about one installed app, with no special permission:
+/// [DVApps.appState].
+class DVAppState {
+  const DVAppState({this.isInstalled = false, this.isStopped, this.isSystemApp});
+
+  factory DVAppState.fromMap(Map<Object?, Object?>? map) {
+    if (map == null) return const DVAppState();
+    return DVAppState(
+      isInstalled: map['installed'] == true,
+      isStopped: map['stopped'] is bool ? map['stopped'] as bool : null,
+      isSystemApp: map['system'] is bool ? map['system'] as bool : null,
+    );
+  }
+
+  /// False for an app that is gone or that this app is not allowed to see.
+  final bool isInstalled;
+
+  /// The system's stopped state: true after Force stop, until the app is
+  /// started again. A background kill does not set it. Null when unknown.
+  final bool? isStopped;
+
+  /// Whether the app is part of the phone's system image; null when unknown.
+  final bool? isSystemApp;
+}
+
+/// How [DVApps.forceStop] ended.
+enum DVForceStopResult {
+  /// The app's App info page was opened, Force stop and its dialog pressed,
+  /// and the phone now has the app in its stopped state.
+  stopped('The app was force stopped.'),
+
+  /// Force stop stayed disabled: the phone says the app is not running.
+  wasNotRunning('The phone says the app was not running.'),
+
+  /// The accessibility service is off, so nothing can press the buttons.
+  serviceOff('The Recents service is off, so Force stop cannot be pressed for you.'),
+
+  /// The service is on but sees no window: Android asks the person to turn it
+  /// off and on again after an update that adds a capability.
+  noWindowAccess('The service cannot read windows yet. Turn Dev Launcher Recents off and on again in Accessibility settings.'),
+
+  /// The App info page did not open or was never in front.
+  settingsNotShown('The app\'s info page did not come up.'),
+
+  /// The App info page was open and no Force stop button was found on it.
+  buttonNotFound('No Force stop button was found on this phone\'s app info page.'),
+
+  /// Force stop was pressed and the phone did not confirm the app stopped.
+  notConfirmed('Force stop was pressed but the phone did not confirm the app stopped.'),
+
+  /// The App info page could not be started.
+  openFailed('The phone would not open the app\'s info page.'),
+
+  /// Another Force stop was already under way.
+  busy('Another app was still being closed.'),
+
+  /// Nothing answered, or the answer was one this version does not know.
+  unavailable('Force stop is not available on this phone.');
+
+  const DVForceStopResult(this.explanation);
+
+  /// One plain sentence for the person.
+  final String explanation;
+
+  /// The app is stopped, or was not running: nothing more to do.
+  bool get didStop => this == stopped || this == wasNotRunning;
+}
+
 class DVApps {
   const DVApps();
 
@@ -7303,6 +7693,68 @@ class DVApps {
     }
     if (packageName.isEmpty) return false;
     return await DVNativeBridge.require<bool>('apps.closeApp', <String, Object?>{'package': packageName});
+  }
+
+  /// [closeApp] with everything the phone says about it, for a diagnostics
+  /// screen: the phone and Android version, whether the permission is granted,
+  /// whether the app was already stopped, whether the request was made, and
+  /// the error the system raised. The error is in the report, not thrown. An
+  /// empty package is a report that says so, without asking the phone.
+  Future<DVAppCloseReport> closeAppReport(String packageName) async {
+    if (!DVNativeBridge.isRegistered('apps.closeReport')) {
+      throw UnsupportedError('Closing other apps is available on Android only.');
+    }
+    if (packageName.isEmpty) return const DVAppCloseReport(package: '', skipped: 'no package');
+    final Object? raw = await DVNativeBridge.require<Object?>('apps.closeReport', <String, Object?>{'package': packageName});
+    return DVAppCloseReport.fromMap(packageName, raw is Map ? raw : null);
+  }
+
+  /// What the system says about [packageName]: installed, stopped, a system
+  /// app. No special permission; Android hides other apps' processes, so
+  /// whether an app is running is not among the answers.
+  Future<DVAppState> appState(String packageName) async {
+    if (!DVNativeBridge.isRegistered('apps.state')) {
+      throw UnsupportedError('Reading an app\'s state is available on Android only.');
+    }
+    final Object? raw = await DVNativeBridge.require<Object?>('apps.state', <String, Object?>{'package': packageName});
+    return DVAppState.fromMap(raw is Map ? raw : null);
+  }
+
+  /// Stops [packageName] the way the person does in Settings: opens its App
+  /// info page, presses Force stop and then the dialog's button, checks that
+  /// the phone has the app in its stopped state, and goes back. It works for
+  /// any app on any Android version, including the ones [closeApp] cannot
+  /// stop (a foreground service, Android 14 and later), and it needs the
+  /// opt-in Recents accessibility service (`dartvel.android.recentsService:
+  /// true`, turned on by the person), which then reads the Settings screen
+  /// while this runs and not otherwise. Takes up to about 15 seconds and shows
+  /// Settings for a moment. Buttons are found by resource id first, then by
+  /// their English label; a phone with other wording answers
+  /// [DVForceStopResult.buttonNotFound]. The result says what happened; this
+  /// does not throw for a phone that would not.
+  Future<DVForceStopResult> forceStop(String packageName) async {
+    if (!DVNativeBridge.isRegistered('apps.homePressedAt')) {
+      throw UnsupportedError('Force stopping apps is available on Android only.');
+    }
+    if (packageName.isEmpty) return DVForceStopResult.unavailable;
+    final String? answer = await _DVSystemKeys.ask('forceStop:$packageName');
+    return DVForceStopResult.values.where((DVForceStopResult each) => each.name == answer).firstOrNull ?? DVForceStopResult.unavailable;
+  }
+
+  /// The apps that show a foreground-service notification right now: an app
+  /// with one is the kind [closeApp] cannot stop. Read from the notification
+  /// listener (`dartvel.android.notificationBadges: true`, with the person's
+  /// notification access); null while that is off, when the phone cannot say.
+  Future<Set<String>?> get foregroundServiceApps async {
+    final String? text = await _askHomeApp('foreground.current');
+    if (text == null || text == 'off') return null;
+    try {
+      final Object? decoded = jsonDecode(text);
+      if (decoded is! List) return null;
+      return <String>{for (final Object? each in decoded) if (each is String && each.isNotEmpty) each};
+    } on FormatException {
+      return null;
+    }
   }
 
   Future<void> _ask(String binding, String packageName, String verb) async {
@@ -9623,6 +10075,66 @@ class DVAuth {
   /// all the others.
   Widget SessionsPage() => _SessionsPage(auth: this);
 
+  /// Confirms the address a mailed link was made for; [query] is the link's
+  /// query string, as the page it opens received it. Spent here and nowhere
+  /// else, so opening the page spends nothing. Throws [DVInvalidLink] for
+  /// every way a link is refused. A device signed in as the person confirmed
+  /// keeps the session the server rotated to, and reads as verified.
+  Future<void> confirmEmail(String query) async {
+    final bool thisPerson = await _sessionClient.confirmEmail(query);
+    final DVAuthUser? current = _currentUser;
+    if (current != null && thisPerson) {
+      _currentUser = DVAuthUser(
+        id: current.id,
+        email: current.email,
+        provider: current.provider,
+        metadata: current.metadata,
+        createdAt: current.createdAt,
+        emailVerified: true,
+      );
+    }
+  }
+
+  /// Asks for a new confirmation link for [email]. The same answer whether or
+  /// not the address has an account, and whether or not it is confirmed.
+  Future<void> resendVerification(String email) async =>
+      _sessionClient.resendVerification(email);
+
+  /// The page a mailed confirmation link opens, served at `/verify-email`.
+  ///
+  /// [query] is the link's query string. Opening the page spends nothing --
+  /// a mail scanner or a link preview fetches pages -- and the button posts.
+  /// A refused link reads the same whatever the reason, and offers a new one;
+  /// without a link the page asks for the address to send one to.
+  // ignore: non_constant_identifier_names -- a prebuilt page, as the others.
+  Widget VerifyEmailPage({String query = ''}) => _VerifyEmailPage(auth: this, query: query);
+
+  /// Asks for a link to choose a new password, sent to [email]. The same
+  /// answer whether or not the address has an account.
+  Future<void> forgotPassword(String email) async =>
+      _sessionClient.forgotPassword(email);
+
+  /// Sets a new password with the link a mail carried; [query] is the link's
+  /// query string. Spends the link and signs nobody in. See
+  /// [DVSessionClient.resetPassword].
+  Future<void> resetPassword({required String query, required String password}) async =>
+      _sessionClient.resetPassword(query: query, password: password);
+
+  /// Asking for a link to choose a new password, served at `/forgot-password`
+  /// and linked from the sign-in form. It says the same thing for every
+  /// address.
+  // ignore: non_constant_identifier_names -- a prebuilt page, as the others.
+  Widget ForgotPasswordPage() => _ForgotPasswordPage(auth: this);
+
+  /// The page a mailed reset link opens, served at `/reset-password`.
+  ///
+  /// [query] is the link's query string. Opening the page spends nothing -- a
+  /// mail scanner or a link preview fetches pages -- and the button posts. A
+  /// password the rules refuse leaves the link usable; a refused link reads
+  /// the same whatever the reason and offers a new one.
+  // ignore: non_constant_identifier_names -- a prebuilt page, as the others.
+  Widget ResetPasswordPage({String query = ''}) => _ResetPasswordPage(auth: this, query: query);
+
   /// Creating an account with an e-mail address and a password.
   Widget SignUpPage({String? from}) => _SignUpPage(auth: this, from: from);
 
@@ -9849,12 +10361,17 @@ class DVAuthUser {
   final Map<String, Object?> metadata;
   final DateTime createdAt;
 
+  /// Whether the person proved they receive mail at [email]. Null when the
+  /// server does not keep track, which is not the same as false.
+  final bool? emailVerified;
+
   const DVAuthUser({
     required this.id,
     this.email,
     required this.provider,
     this.metadata = const {},
     required this.createdAt,
+    this.emailVerified,
   });
 
   Map<String, Object?> toJson() => {
@@ -9863,6 +10380,7 @@ class DVAuthUser {
         'provider': provider,
         'metadata': metadata,
         'createdAt': createdAt.toIso8601String(),
+        if (emailVerified != null) 'emailVerified': emailVerified,
       };
 }
 
@@ -10014,6 +10532,10 @@ class _EmailPasswordAuthPageState extends State<_EmailPasswordAuthPage> {
   /// Whether this sign-in cancelled a deletion the account was waiting out.
   bool _deletionCancelled = false;
 
+  /// The password was right and the address is not confirmed yet.
+  bool _unverified = false;
+  bool _resent = false;
+
   @override
   void dispose() {
     _email.dispose();
@@ -10027,8 +10549,11 @@ class _EmailPasswordAuthPageState extends State<_EmailPasswordAuthPage> {
     setState(() {
       _busy = true;
       _error = null;
+      _unverified = false;
+      _resent = false;
     });
     String? error;
+    bool unverified = false;
     try {
       if (_awaitingCode) {
         await widget.auth.completeSecondFactor(code: _code.text.trim());
@@ -10057,6 +10582,8 @@ class _EmailPasswordAuthPageState extends State<_EmailPasswordAuthPage> {
       // The password was right; the second factor is a separate question.
       _savePassword();
       _awaitingCode = true;
+    } on DVEmailNotVerified {
+      unverified = true;
     } on DVAccountDeleted catch (refusal) {
       error = refusal.message;
     } on AuthException catch (refusal) {
@@ -10073,6 +10600,28 @@ class _EmailPasswordAuthPageState extends State<_EmailPasswordAuthPage> {
     if (!mounted) return;
     setState(() {
       _busy = false;
+      _error = error;
+      _unverified = unverified;
+    });
+  }
+
+  Future<void> _resendLink() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    String? error;
+    bool sent = false;
+    try {
+      await widget.auth.resendVerification(_email.text.trim());
+      sent = true;
+    } on DVVelocityRefusal {
+      error = 'Too many attempts. Try again later.';
+    } on Object {
+      error = 'We could not send the link. Try again.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _resent = sent;
       _error = error;
     });
   }
@@ -10135,6 +10684,32 @@ class _EmailPasswordAuthPageState extends State<_EmailPasswordAuthPage> {
                 textInputAction: .done,
                 onSubmitted: (_) => unawaited(_submit()),
               ),
+            if (_unverified) ...<Widget>[
+              _dvAccountKeyed(
+                'dv-auth-unverified',
+                Semantics(
+                  liveRegion: true,
+                  child: const DVText(
+                      'Confirm your e-mail address first: open the link we sent you.'),
+                ),
+              ),
+              if (_resent)
+                _dvAccountKeyed(
+                  'dv-auth-resend-sent',
+                  Semantics(
+                    liveRegion: true,
+                    child: const DVText(
+                        'If that address has an account that is not confirmed yet, a new link is on its way.'),
+                  ),
+                )
+              else
+                _dvAccountButton(
+                  'dv-auth-resend',
+                  'Send the link again',
+                  () => unawaited(_resendLink()),
+                  busy: _busy,
+                ),
+            ],
             if (_deletionCancelled)
             _dvAccountKeyed(
               'dv-auth-deletion-cancelled',
@@ -10831,6 +11406,9 @@ class _SignUpPageState extends State<_SignUpPage> {
   }
   bool _busy = false;
   bool _done = false;
+  /// The server made the account and is holding it until the address is
+  /// confirmed: nobody is signed in.
+  bool _checkMail = false;
   String? _error;
 
   /// One text for an address that has an account and for every failure that
@@ -10881,6 +11459,9 @@ class _SignUpPageState extends State<_SignUpPage> {
         AuthFailure.invalidEmail => 'That e-mail address is not valid.',
         _ => _unavailable,
       };
+    } on DVEmailVerificationRequired {
+      TextInput.finishAutofillContext();
+      _checkMail = true;
     } on DVBreachedPasswordRefusal {
       error = 'That password has appeared in a data breach. Choose another.';
     } on DVVelocityRefusal {
@@ -10898,6 +11479,20 @@ class _SignUpPageState extends State<_SignUpPage> {
   @override
   Widget build(BuildContext context) {
     final String? error = _error;
+    if (_checkMail) {
+      return _dvAccountFrame(<Widget>[
+        _dvAccountHeading(widget.auth.appearance.titleFor(DVAuthScreen.signUp)),
+        _dvAccountKeyed(
+          'dv-signup-check-mail',
+          Semantics(
+            liveRegion: true,
+            child: const DVText(
+                'Check your e-mail: we sent a link to confirm your address. Then sign in.'),
+          ),
+        ),
+        _dvAuthSwitch(context, signUp: false, from: widget.from),
+      ]);
+    }
     if (_done) {
       return _dvAccountFrame(<Widget>[
         _dvAccountKeyed(
@@ -10956,6 +11551,388 @@ class _SignUpPageState extends State<_SignUpPage> {
           _dvAuthSwitch(context, signUp: false, from: widget.from),
         ],
       ),
+    );
+  }
+}
+
+// --- VerifyEmailPage ----------------------------------------------------------
+
+class _VerifyEmailPage extends StatefulWidget {
+  const _VerifyEmailPage({required this.auth, required this.query});
+
+  final DVAuth auth;
+  final String query;
+
+  @override
+  State<_VerifyEmailPage> createState() => _VerifyEmailPageState();
+}
+
+class _VerifyEmailPageState extends State<_VerifyEmailPage> {
+  final TextEditingController _email = TextEditingController();
+  bool _busy = false;
+  bool _done = false;
+  bool _refused = false;
+  bool _sent = false;
+
+  /// Fixed text chosen here. Nothing a server said is shown.
+  String? _resendError;
+
+  bool get _hasLink => widget.query.trim().isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    // What was typed into the server-rendered form before the app painted.
+    dvTakeOverServerField('Email', _email);
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _confirm() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    bool done = false;
+    bool refused = false;
+    try {
+      await widget.auth.confirmEmail(widget.query);
+      done = true;
+    } on Object {
+      // Every failure reads as a link that did not work: a page that told
+      // "expired" from "forged" from "used" would be an oracle.
+      refused = true;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _done = done;
+      _refused = refused;
+    });
+  }
+
+  Future<void> _resend() async {
+    if (_busy) return;
+    final String email = _email.text.trim();
+    if (email.isEmpty) {
+      setState(() => _resendError = 'Enter the e-mail address you signed up with.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _resendError = null;
+      _sent = false;
+    });
+    String? error;
+    bool sent = false;
+    try {
+      await widget.auth.resendVerification(email);
+      sent = true;
+    } on DVVelocityRefusal {
+      error = 'Too many attempts. Try again later.';
+    } on AuthException catch (refusal) {
+      error = refusal.failure == AuthFailure.invalidEmail
+          ? 'That e-mail address is not valid.'
+          : 'We could not send the link. Try again.';
+    } on Object {
+      error = 'We could not send the link. Try again.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _sent = sent;
+      _resendError = error;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool offerResend = !_done && (_refused || !_hasLink);
+    final String? resendError = _resendError;
+    return _dvAutofillForm(
+      _dvAccountFrame(<Widget>[
+        _dvAccountHeading('Confirm your e-mail address'),
+        if (_done) ...<Widget>[
+          _dvAccountKeyed(
+            'dv-verify-done',
+            Semantics(liveRegion: true, child: const DVText('Your e-mail address is confirmed.')),
+          ),
+          if (DVAuth._signInTarget case final DVRouteTarget signIn)
+            DVNavLink(to: signIn, child: const Text('Continue to sign in')),
+        ] else if (_hasLink && !_refused) ...<Widget>[
+          const DVText('Press the button to confirm this address for your account.'),
+          _dvAccountButton(
+            'dv-verify-confirm',
+            'Confirm e-mail address',
+            () => unawaited(_confirm()),
+            busy: _busy,
+          ),
+        ],
+        if (_refused)
+          _dvAccountKeyed(
+            'dv-verify-error',
+            const DVText('This link is not valid, has expired or was already used. '
+                'Enter your address to get a new one.'),
+          ),
+        if (offerResend) ...<Widget>[
+          if (!_refused)
+            const DVText('Enter the address you signed up with and we will send a link to confirm it.'),
+          TextField(
+            key: const ValueKey<String>('dv-verify-email'),
+            controller: _email,
+            decoration: const InputDecoration(labelText: 'Email'),
+            autocorrect: false,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.done,
+            autofillHints: const <String>[AutofillHints.username, AutofillHints.email],
+            onSubmitted: (_) => unawaited(_resend()),
+          ),
+          _dvAccountButton(
+            'dv-verify-resend',
+            'Send a new link',
+            () => unawaited(_resend()),
+            busy: _busy,
+          ),
+          if (resendError != null)
+            _dvAccountKeyed('dv-verify-resend-error', DVText(resendError)),
+          if (_sent)
+            _dvAccountKeyed(
+              'dv-verify-sent',
+              Semantics(
+                liveRegion: true,
+                child: const DVText('If that address has an account that is not confirmed yet, '
+                    'a new link is on its way.'),
+              ),
+            ),
+        ],
+      ]),
+    );
+  }
+}
+
+// --- ForgotPasswordPage and ResetPasswordPage ---------------------------------
+
+class _ForgotPasswordPage extends StatefulWidget {
+  const _ForgotPasswordPage({required this.auth});
+
+  final DVAuth auth;
+
+  @override
+  State<_ForgotPasswordPage> createState() => _ForgotPasswordPageState();
+}
+
+class _ForgotPasswordPageState extends State<_ForgotPasswordPage> {
+  final TextEditingController _email = TextEditingController();
+  bool _busy = false;
+  bool _sent = false;
+
+  /// Fixed text chosen here. Nothing a server said is shown.
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    // What was typed into the server-rendered form before the app painted.
+    dvTakeOverServerField('Email', _email);
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    final String email = _email.text.trim();
+    if (email.isEmpty) {
+      setState(() => _error = 'Enter the e-mail address you signed up with.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _sent = false;
+    });
+    String? error;
+    bool sent = false;
+    try {
+      await widget.auth.forgotPassword(email);
+      sent = true;
+    } on DVVelocityRefusal {
+      error = 'Too many attempts. Try again later.';
+    } on AuthException catch (refusal) {
+      error = refusal.failure == AuthFailure.invalidEmail
+          ? 'That e-mail address is not valid.'
+          : 'We could not send the link. Try again.';
+    } on Object {
+      error = 'We could not send the link. Try again.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _sent = sent;
+      _error = error;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String? error = _error;
+    return _dvAutofillForm(
+      _dvAccountFrame(<Widget>[
+        _dvAccountHeading('Forgot your password?'),
+        const DVText('Enter the address you signed up with and we will send a link to choose a new password.'),
+        TextField(
+          key: const ValueKey<String>('dv-forgot-email'),
+          controller: _email,
+          decoration: const InputDecoration(labelText: 'Email'),
+          autocorrect: false,
+          keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.done,
+          autofillHints: const <String>[AutofillHints.username, AutofillHints.email],
+          onSubmitted: (_) => unawaited(_submit()),
+        ),
+        _dvAccountButton(
+          'dv-forgot-submit',
+          'Send reset link',
+          () => unawaited(_submit()),
+          busy: _busy,
+        ),
+        if (error != null) _dvAccountKeyed('dv-forgot-error', DVText(error)),
+        if (_sent)
+          _dvAccountKeyed(
+            'dv-forgot-sent',
+            Semantics(
+              liveRegion: true,
+              child: const DVText(
+                  'If that address has an account, a link to choose a new password is on its way.'),
+            ),
+          ),
+        _dvAuthSwitch(context, signUp: false),
+      ]),
+    );
+  }
+}
+
+class _ResetPasswordPage extends StatefulWidget {
+  const _ResetPasswordPage({required this.auth, required this.query});
+
+  final DVAuth auth;
+  final String query;
+
+  @override
+  State<_ResetPasswordPage> createState() => _ResetPasswordPageState();
+}
+
+class _ResetPasswordPageState extends State<_ResetPasswordPage> {
+  final TextEditingController _password = TextEditingController();
+  bool _busy = false;
+  bool _done = false;
+  bool _invalid = false;
+
+  /// Fixed text chosen here. Nothing a server said is shown.
+  String? _error;
+
+  bool get _hasLink => widget.query.trim().isNotEmpty;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    if (_password.text.isEmpty) {
+      setState(() => _error = 'Choose a new password.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    String? error;
+    bool done = false;
+    bool invalid = false;
+    try {
+      await widget.auth.resetPassword(query: widget.query, password: _password.text);
+      done = true;
+    } on DVInvalidLink {
+      // Every way a link fails reads the same.
+      invalid = true;
+    } on AuthException catch (refusal) {
+      error = refusal.failure == AuthFailure.weakPassword
+          ? 'That password is too weak.'
+          : 'We could not set that password. Choose another.';
+    } on DVBreachedPasswordRefusal {
+      error = 'That password has appeared in a data breach. Choose another.';
+    } on DVVelocityRefusal {
+      error = 'Too many attempts. Try again later.';
+    } on Object {
+      error = 'We could not set that password. Try again.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _done = done;
+      _invalid = invalid;
+      _error = error;
+    });
+  }
+
+  Widget _newLink() {
+    final DVRouteTarget? forgot = DVAuth._forgotPasswordTarget;
+    return KeyedSubtree(
+      key: const ValueKey<String>('dv-reset-new-link'),
+      child: forgot == null
+          ? const DVText('Ask for a new link from the sign-in page.')
+          : DVNavLink(to: forgot, child: const Text('Send me a new link')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String? error = _error;
+    return _dvAutofillForm(
+      _dvAccountFrame(<Widget>[
+        _dvAccountHeading('Choose a new password'),
+        if (_done) ...<Widget>[
+          _dvAccountKeyed(
+            'dv-reset-done',
+            Semantics(liveRegion: true, child: const DVText('Your password is changed. Sign in with it.')),
+          ),
+          if (DVAuth._signInTarget case final DVRouteTarget signIn)
+            DVNavLink(to: signIn, child: const Text('Continue to sign in')),
+        ] else if (!_hasLink || _invalid) ...<Widget>[
+          _dvAccountKeyed(
+            'dv-reset-invalid',
+            DVText(_hasLink
+                ? 'This link is not valid, has expired or was already used.'
+                : 'This page needs the link from your e-mail.'),
+          ),
+          _newLink(),
+        ] else ...<Widget>[
+          const DVText('Choose a password you do not use anywhere else.'),
+          _DVPasswordField(
+            fieldKey: const ValueKey<String>('dv-reset-password'),
+            controller: _password,
+            label: 'New password',
+            autofillHints: const <String>[AutofillHints.newPassword],
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => unawaited(_submit()),
+          ),
+          _dvAccountButton(
+            'dv-reset-submit',
+            'Set new password',
+            () => unawaited(_submit()),
+            busy: _busy,
+          ),
+          if (error != null) _dvAccountKeyed('dv-reset-error', DVText(error)),
+        ],
+      ]),
     );
   }
 }
@@ -11038,6 +12015,18 @@ class _ProfilePageState extends State<_ProfilePage> {
         if (account.name != null) DVText(account.name!),
         const DVText('Email'),
         _dvAccountKeyed('dv-profile-email', DVText(account.email ?? '')),
+        if (account.emailVerified == false && account.email != null) ...<Widget>[
+          _dvAccountKeyed(
+            'dv-profile-unverified',
+            const DVText('This address is not confirmed yet. Open the link we sent you.'),
+          ),
+          _dvAccountButton(
+            'dv-profile-resend',
+            'Send the link again',
+            () => unawaited(_run(() => widget.auth.resendVerification(account.email!))),
+            busy: _busy,
+          ),
+        ],
         if (pending != null) ...<Widget>[
           _dvAccountKeyed(
             'dv-profile-pending',
@@ -11370,14 +12359,12 @@ class DVStorage {
   DVFileStorageAdapter? get _host =>
       _bound == null ? DVPlatformHosts.fileStorage : null;
 
-  Future<void> put(String key, List<int> bytes, {String? contentType}) async {
-    final DVFileStorageAdapter? host = _host;
-    if (host != null) {
-      await host.put(key, bytes, contentType: contentType);
-      return;
-    }
-    await adapter.put(key, bytes, contentType: contentType);
-  }
+  /// Writes [bytes] under [key]. Inside a `DV.transaction` the write is taken
+  /// back if the transaction fails: a file it created is deleted again and one
+  /// it replaced comes back as it was (without its content type, which an
+  /// adapter does not report).
+  Future<void> put(String key, List<int> bytes, {String? contentType}) =>
+      dvTransactionalPut(_host ?? adapter, key, bytes, contentType: contentType);
 
   Future<List<int>> get(String key) async {
     final DVFileStorageAdapter? host = _host;
@@ -11385,16 +12372,42 @@ class DVStorage {
     return adapter.get(key);
   }
 
-  Future<void> delete(String key) async {
-    final DVFileStorageAdapter? host = _host;
-    if (host != null) {
-      await host.delete(key);
-      return;
-    }
-    await adapter.delete(key);
-  }
+  /// Deletes [key]. Inside a `DV.transaction` a failure brings the file back.
+  Future<void> delete(String key) =>
+      dvTransactionalDelete(_host ?? adapter, key);
 
   Future<bool> exists(String key) => adapter.exists(key);
+
+  /// A temporary link to [route] that stops working after [expires], and
+  /// after one use when [once] is set -- an e-mail verification link, a
+  /// password reset, a preview, a one-time download.
+  ///
+  /// ```dart
+  /// final String link = DV.FileStorage.signedRoute(
+  ///   DVRoutes.verifyEmail.withQuery(<String, String>{'token': id}),
+  ///   expires: const Duration(hours: 24),
+  ///   once: true,
+  /// );
+  /// ```
+  ///
+  /// Signing needs the server's key, so this runs where one is installed (a
+  /// backend function, a job); a device without one throws a [StateError]
+  /// naming `DARTVEL_SIGNING_KEYS`. See [DVSignedRoutes] for what a link
+  /// carries and the ways one is refused.
+  String signedRoute(
+    DVRouteTarget route, {
+    required Duration expires,
+    bool once = false,
+  }) =>
+      DVSignedRoutes.current.sign(route.path, expires: expires, once: once);
+
+  /// Checks a link [signedRoute] made, spending it when it was single use and
+  /// [consume] is true.
+  Future<DVSignedRouteResult> verifySignedRoute(
+    Object link, {
+    bool consume = true,
+  }) =>
+      DVSignedRoutes.current.verify(link, consume: consume);
 
   Future<List<String>> list({String prefix = ''}) =>
       adapter.list(prefix: prefix);
@@ -11611,11 +12624,24 @@ class DV {
   /// register the inverse of an external effect Dartvel cannot reverse itself.
   ///
   /// Nested calls join the active transaction unless [isolated] is set.
+  ///
+  /// On SQLite, PostgreSQL and MySQL the body's database writes are inside a
+  /// real BEGIN and COMMIT, so they happen together or not at all. [attempts]
+  /// runs the body again after a rollback when the database chose it as a
+  /// deadlock victim (or when [retryIf] says so); a body that is run again
+  /// must be safe to run again.
   static Future<T> transaction<T>(
     FutureOr<T> Function(DVContext context) body, {
     bool isolated = false,
+    int attempts = 1,
+    bool Function(Object error)? retryIf,
   }) =>
-      _transactionRunner.call<T>(body, isolated: isolated);
+      _transactionRunner.call<T>(
+        body,
+        isolated: isolated,
+        attempts: attempts,
+        retryIf: retryIf,
+      );
 
   static DVPlatform get Platform => const DVPlatform();
   static DVNavigation get Navigation => const DVNavigation();
@@ -11664,6 +12690,9 @@ class DV {
   static DVDatabase get DB => const DVDatabase();
   static DVDatabase get Database => const DVDatabase();
   static DVCache get Cache => const DVCache();
+  /// `DV.Validation`: the rules a data model field and a backend function
+  /// parameter carry, for input that is neither. See [DVRule].
+  static DVValidation get Validation => const DVValidation();
   // One storage, three names. FileStorage is canonical and BlobStorage is the
   // documented alias; Storage is the third name nothing needed, deprecated
   // rather than removed because 0.5.0 shipped with it.
@@ -11673,6 +12702,12 @@ class DV {
   static DVStorage get BlobStorage => const DVStorage();
   static DVQueues get Queues => const DVQueues();
   static DVQueues get Jobs => const DVQueues();
+
+  /// `DV.Events`: application events and their listeners. `listen<E>(...)`
+  /// registers a typed listener (queued with `queue:`), `dispatch(event)`
+  /// delivers it, and an event dispatched inside `DV.transaction` with
+  /// `afterCommit: true` is held until the transaction commits.
+  static DVEvents get Events => const DVEvents();
 
   /// `DV.Workers`: declared offloadable work off the UI isolate, on a pool
   /// sized from the device rather than by the application. In-process and

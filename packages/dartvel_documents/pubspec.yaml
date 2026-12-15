@@ -14,8 +14,10 @@ dependencies:
     sdk: flutter
   code_assets: ^2.0.0
   crypto: ^3.0.7
+  archive: ^4.0.7
   ffi: ^2.1.0
   hooks: ^2.0.0
+  xml: ^6.5.0
 
 dev_dependencies:
   test: any

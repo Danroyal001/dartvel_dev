@@ -70,7 +70,7 @@ void main() {
   group('a tenant-scoped model', () {
     test('has a tenant column in its schema', () async {
       final String generated = await _generate(_scoped);
-      expect(generated, contains('dv_tenant TEXT'));
+      expect(generated, contains('dv_tenant VARCHAR(255)'));
     });
 
     test('every read is filtered by the current tenant', () async {

@@ -6,7 +6,7 @@ import '../../dartvel_client/dartvel_client.dart';
 // backend release passes, and old clients kept working. Status boxes follow
 // the "absent" notes in docs/spec-status.json.
 @DVPage(
-  title: 'Dartvel releases: flags, branch deployments, rollouts and old clients',
+  title: 'Dartvel rollouts: flags, branch deployments and old clients',
   description: 'Turn a feature on for a slice of users, try a branch on its '
       'own deployment URL, and keep old app versions working after the '
       'backend changes.',

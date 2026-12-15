@@ -38,6 +38,12 @@ class DVRedisClient {
   final DVRedisConnection _connection;
   final List<Completer<Object?>> _pending = [];
   final List<int> _buffer = [];
+  void Function(List<Object?> message)? _onPush;
+  void Function(String reason)? _onClosed;
+  bool _closed = false;
+
+  /// Whether the connection has gone: closed here, or by the server.
+  bool get isClosed => _closed;
 
   DVRedisClient._(this._connection) {
     _connection.input.listen(
@@ -65,7 +71,88 @@ class DVRedisClient {
     return client;
   }
 
+  /// Connects to the Redis at [url],
+  /// `redis://[[user]:password@]host[:port][/database]`, authenticating and
+  /// selecting the database the url names.
+  ///
+  /// A url it cannot use is an [ArgumentError] before anything connects, and
+  /// the error never repeats the url, which may carry a password. `rediss://`
+  /// is refused: this client has no TLS, and sending a password in the clear
+  /// to a server that expects TLS is worse than not connecting.
+  static Future<DVRedisClient> openUrl(
+    String url, {
+    DVRedisConnect? connector,
+  }) async {
+    final Uri? uri = Uri.tryParse(url);
+    if (uri != null && uri.scheme == 'rediss') {
+      throw ArgumentError(
+        'The url uses rediss://, and Dartvel\'s Redis client has no TLS. '
+        'Reach Redis over a private network or a TLS tunnel with redis://.',
+        'url',
+      );
+    }
+    if (uri == null || uri.scheme != 'redis' || uri.host.isEmpty) {
+      throw ArgumentError('The url is not a redis:// url with a host.', 'url');
+    }
+    final String database = uri.path.replaceFirst('/', '');
+    if (database.isNotEmpty && int.tryParse(database) == null) {
+      throw ArgumentError(
+        'The url names a database that is not a number; a Redis database is '
+        'a number.',
+        'url',
+      );
+    }
+
+    final DVRedisClient client = await DVRedisClient.connect(
+      host: uri.host,
+      port: uri.hasPort ? uri.port : 6379,
+      connector: connector,
+    );
+    try {
+      final String userInfo = uri.userInfo;
+      if (userInfo.isNotEmpty) {
+        final int colon = userInfo.indexOf(':');
+        final String user = colon == -1 ? '' : userInfo.substring(0, colon);
+        final String password = Uri.decodeComponent(
+          colon == -1 ? userInfo : userInfo.substring(colon + 1),
+        );
+        await client.command(<String>[
+          'AUTH',
+          if (user.isNotEmpty) Uri.decodeComponent(user),
+          password,
+        ]);
+      }
+      if (database.isNotEmpty && database != '0') {
+        await client.command(<String>['SELECT', database]);
+      }
+      await client.command(<String>['PING']);
+    } on Object {
+      await client.close();
+      rethrow;
+    }
+    return client;
+  }
+
+  /// Turns this connection into a subscriber: every array the server sends
+  /// is handed to [onMessage] instead of being matched to a command, and
+  /// [onClosed] is told when the connection goes. Subscribe with [send], which
+  /// waits for no reply, because a subscribed connection answers with a stream
+  /// of messages rather than one reply per command.
+  ///
+  /// Use a connection of its own: Redis refuses ordinary commands on one that
+  /// is subscribed.
+  void listenForPushes({
+    required void Function(List<Object?> message) onMessage,
+    required void Function(String reason) onClosed,
+  }) {
+    _onPush = onMessage;
+    _onClosed = onClosed;
+    if (_closed) onClosed('connection closed');
+  }
+
   void _failAll(String reason) {
+    _closed = true;
+    _onClosed?.call(reason);
     for (final completer in _pending) {
       if (!completer.isCompleted) {
         completer.completeError(DVRedisException(reason));
@@ -74,8 +161,7 @@ class DVRedisClient {
     _pending.clear();
   }
 
-  /// Sends one command and returns its reply.
-  Future<Object?> command(List<String> parts) {
+  static List<int> _encode(List<String> parts) {
     // Encoded as bytes throughout: a value's UTF-8 length and its string
     // length differ, and RESP counts bytes.
     final bytes = <int>[];
@@ -86,17 +172,38 @@ class DVRedisClient {
       bytes.addAll(encoded);
       bytes.addAll(const <int>[13, 10]);
     }
+    return bytes;
+  }
+
+  /// Sends one command and returns its reply.
+  Future<Object?> command(List<String> parts) {
+    if (_closed) {
+      return Future<Object?>.error(const DVRedisException('connection closed'));
+    }
     final completer = Completer<Object?>();
     _pending.add(completer);
-    _connection.write(bytes);
+    _connection.write(_encode(parts));
     return completer.future;
   }
 
+  /// Sends one command and does not wait for a reply: for SUBSCRIBE on a
+  /// connection [listenForPushes] is listening on.
+  void send(List<String> parts) {
+    if (_closed) throw const DVRedisException('connection closed');
+    _connection.write(_encode(parts));
+  }
+
   void _drain() {
-    while (_pending.isNotEmpty) {
+    while (_pending.isNotEmpty || _onPush != null) {
       final parsed = _tryParse(0);
       if (parsed == null) return;
       _buffer.removeRange(0, parsed.consumed);
+      final push = _onPush;
+      if (push != null) {
+        final Object? message = parsed.value;
+        if (message is List<Object?>) push(message);
+        continue;
+      }
       final completer = _pending.removeAt(0);
       final value = parsed.value;
       if (value is DVRedisException) {
@@ -155,7 +262,10 @@ class DVRedisClient {
     return null;
   }
 
-  Future<void> close() => _connection.close();
+  Future<void> close() {
+    _closed = true;
+    return _connection.close();
+  }
 }
 
 /// `DV.Cache` on Redis (or Valkey).
@@ -189,53 +299,8 @@ class DVRedisCacheAdapter
     String keyPrefix = 'dartvel:',
     DVRedisConnect? connector,
   }) async {
-    final Uri? uri = Uri.tryParse(url);
-    if (uri != null && uri.scheme == 'rediss') {
-      throw ArgumentError(
-        'The url uses rediss://, and Dartvel\'s Redis client has no TLS. '
-        'Reach Redis over a private network or a TLS tunnel with redis://.',
-        'url',
-      );
-    }
-    if (uri == null || uri.scheme != 'redis' || uri.host.isEmpty) {
-      throw ArgumentError('The url is not a redis:// url with a host.', 'url');
-    }
-    final String database = uri.path.replaceFirst('/', '');
-    if (database.isNotEmpty && int.tryParse(database) == null) {
-      throw ArgumentError(
-        'The url names a database that is not a number; a Redis database is '
-        'a number.',
-        'url',
-      );
-    }
-
-    final DVRedisClient client = await DVRedisClient.connect(
-      host: uri.host,
-      port: uri.hasPort ? uri.port : 6379,
-      connector: connector,
-    );
-    try {
-      final String userInfo = uri.userInfo;
-      if (userInfo.isNotEmpty) {
-        final int colon = userInfo.indexOf(':');
-        final String user = colon == -1 ? '' : userInfo.substring(0, colon);
-        final String password = Uri.decodeComponent(
-          colon == -1 ? userInfo : userInfo.substring(colon + 1),
-        );
-        await client.command(<String>[
-          'AUTH',
-          if (user.isNotEmpty) Uri.decodeComponent(user),
-          password,
-        ]);
-      }
-      if (database.isNotEmpty && database != '0') {
-        await client.command(<String>['SELECT', database]);
-      }
-      await client.command(<String>['PING']);
-    } on Object {
-      await client.close();
-      rethrow;
-    }
+    final DVRedisClient client =
+        await DVRedisClient.openUrl(url, connector: connector);
     return DVRedisCacheAdapter(client, keyPrefix: keyPrefix);
   }
 

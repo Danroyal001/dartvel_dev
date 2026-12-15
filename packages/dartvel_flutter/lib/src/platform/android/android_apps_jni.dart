@@ -16,6 +16,7 @@ import 'generated/android/app/Activity.dart';
 import 'generated/android/app/ActivityManager.dart';
 import 'generated/android/content/Context.dart';
 import 'generated/android/content/Intent.dart';
+import 'generated/android/content/pm/ApplicationInfo.dart';
 import 'generated/android/content/pm/PackageItemInfo.dart';
 import 'generated/android/content/pm/PackageManager.dart';
 import 'generated/android/content/pm/ResolveInfo.dart';
@@ -23,6 +24,7 @@ import 'generated/android/graphics/Bitmap.dart';
 import 'generated/android/graphics/Canvas.dart';
 import 'generated/android/graphics/drawable/Drawable.dart';
 import 'generated/android/net/Uri.dart';
+import 'generated/android/os/Build.dart';
 import 'generated/java/io/ByteArrayOutputStream.dart';
 
 /// The square an icon is drawn into: big enough for a 4x grid on a phone,
@@ -278,6 +280,64 @@ class DVAndroidApps {
     if (service == null) return false;
     service.as(ActivityManager.type).killBackgroundProcesses(package.toJString());
     return true;
+  }
+
+  /// ApplicationInfo.FLAG_STOPPED and FLAG_SYSTEM, written out.
+  static const int _flagStopped = 0x200000;
+  static const int _flagSystem = 0x1;
+
+  /// What the phone says about [package] without asking anything privileged:
+  /// `installed`, `stopped` (the system's stopped state, which Force stop sets
+  /// and a background kill does not) and `system` (a system app). An app this
+  /// one may not see, or that is gone, is `installed: false`.
+  static Map<String, Object?> appState(Context context, String package) {
+    try {
+      final info = context.packageManager?.getApplicationInfo(package.toJString(), 0);
+      if (info == null) return const <String, Object?>{'installed': false};
+      final int flags = info.flags;
+      return <String, Object?>{'installed': true, 'stopped': flags & _flagStopped != 0, 'system': flags & _flagSystem != 0};
+    } on Object {
+      return const <String, Object?>{'installed': false};
+    }
+  }
+
+  /// KILL_BACKGROUND_PROCESSES, as declared by `dartvel.android.launcher`.
+  static const String _killPermission = 'android.permission.KILL_BACKGROUND_PROCESSES';
+
+  /// [closeApp] with everything the phone says about it, for a diagnostics
+  /// screen: the phone and Android version, whether the permission is granted,
+  /// the app's state, whether the call was made, and the error it raised.
+  /// Nothing is thrown: what went wrong is in the map.
+  static Map<String, Object?> closeReport(Context context, String package, int sdkInt) {
+    String text(JString? value) => value?.toDartString(releaseOriginal: true) ?? '';
+    final Map<String, Object?> report = <String, Object?>{
+      'package': package,
+      'sdk': sdkInt,
+      'manufacturer': text(Build.MANUFACTURER),
+      'brand': text(Build.BRAND),
+      'display': text(Build.DISPLAY),
+      'requested': false,
+    };
+    try {
+      report['permissionGranted'] = context.checkSelfPermission(_killPermission.toJString()) == PackageManager.PERMISSION_GRANTED;
+    } on Object catch (error) {
+      report['permissionError'] = '$error';
+    }
+    report.addAll(appState(context, package));
+    if (package.isEmpty) {
+      report['skipped'] = 'no package';
+    } else if (package == context.packageName?.toDartString(releaseOriginal: true)) {
+      report['skipped'] = 'this app is the launcher itself';
+    } else if (!dvAndroidCanCloseOtherApps(sdkInt)) {
+      report['skipped'] = 'Android 14 and later let an app stop only itself';
+    } else {
+      try {
+        report['requested'] = closeApp(context, package, sdkInt);
+      } on Object catch (error) {
+        report['error'] = '$error';
+      }
+    }
+    return report;
   }
 
   /// The system's info page for [package].

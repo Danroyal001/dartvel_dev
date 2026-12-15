@@ -376,6 +376,49 @@ final class DVDiagnostics {
       level: 'warning',
     ),
     DVDiagnostic(
+      code: 'DV-SESSION-005',
+      reason: 'a `dartvel.sessions` block names a driver or key Dartvel does '
+          'not have, or a Redis driver with no usable url',
+      level: 'error',
+    ),
+    DVDiagnostic(
+      code: 'DV-SESSION-006',
+      reason: '`dartvel.sessions.url` has a password written into '
+          'pubspec.yaml rather than read from an environment variable',
+      level: 'error',
+    ),
+    DVDiagnostic(
+      code: 'DV-SESSION-007',
+      reason: 'the session store could not be opened at startup: its url '
+          'variable is unset or unusable, the server cannot be reached, or a '
+          'database driver has no database',
+      level: 'error',
+    ),
+    DVDiagnostic(
+      code: 'DV-SYNC-001',
+      reason: 'a model change could not be sent to the other instances; local '
+          'watchers were told',
+      level: 'warning',
+    ),
+    DVDiagnostic(
+      code: 'DV-SYNC-002',
+      reason: 'a `dartvel.sync` block names a driver or key Dartvel does not '
+          'have, or a Redis driver with no usable url',
+      level: 'error',
+    ),
+    DVDiagnostic(
+      code: 'DV-SYNC-003',
+      reason: '`dartvel.sync.url` has a password written into pubspec.yaml '
+          'rather than read from an environment variable',
+      level: 'error',
+    ),
+    DVDiagnostic(
+      code: 'DV-SYNC-004',
+      reason: 'the sync carrier could not connect at startup: its url '
+          'variable is unset or unusable, or the server cannot be reached',
+      level: 'error',
+    ),
+    DVDiagnostic(
       code: 'DV-CRON-001',
       reason:
           'declared interval finer than the target\'s granularity; coalesced to it',
@@ -975,6 +1018,11 @@ final class DVDiagnostics {
       reason:
           'a `DVWebhookEvent` name is not a string literal, so the AsyncAPI '
           'document could not list it',
+      level: 'error',
+    ),
+    DVDiagnostic(
+      code: 'DV-SEARCH-001',
+      reason: 'a tenant-scoped model on a search engine with no tenant field',
       level: 'error',
     ),
     DVDiagnostic(

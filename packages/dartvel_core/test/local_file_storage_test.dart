@@ -65,4 +65,78 @@ void main() {
     // Same as every other adapter: delete is how you make sure it is gone.
     await storage.delete('never-existed.txt');
   });
+
+  group('a save is atomic', () {
+    test('a reader never sees half a file while one is replaced', () async {
+      // writeAsBytes on the target truncates it first, so for the length of the
+      // write a reader (or a crash) finds an empty or partial file. The save
+      // has to put the whole new file in place in one step.
+      const int size = 24 * 1024 * 1024;
+      final List<int> before = List<int>.filled(size, 0xAA);
+      final List<int> after = List<int>.filled(size, 0xBB);
+      await storage.put('library/songs.json', before);
+
+      final File target = File(p.join(root.path, 'library', 'songs.json'));
+      bool writing = true;
+      final List<String> torn = <String>[];
+      final Future<void> reader = () async {
+        while (writing) {
+          final List<int> seen = await target.readAsBytes();
+          final bool whole = seen.length == size &&
+              seen.first == seen.last &&
+              seen[size ~/ 2] == seen.first;
+          if (!whole) torn.add('length ${seen.length}');
+        }
+      }();
+
+      for (int round = 0; round < 6; round++) {
+        await storage.put('library/songs.json', round.isEven ? after : before);
+      }
+      writing = false;
+      await reader;
+
+      expect(torn, isEmpty, reason: 'a reader saw a partly written file');
+      expect(await storage.get('library/songs.json'), before);
+    });
+
+    test('a save that fails keeps the old file and leaves no temporary file',
+        () async {
+      await storage.put('library/songs.json', <int>[1, 2, 3]);
+      // The target cannot be replaced by a file: a directory sits there.
+      Directory(p.join(root.path, 'library', 'blocked')).createSync();
+
+      await expectLater(
+        storage.put('library/blocked', <int>[9, 9]),
+        throwsA(isA<FileSystemException>()),
+      );
+
+      expect(await storage.get('library/songs.json'), <int>[1, 2, 3]);
+      expect(
+        Directory(p.join(root.path, 'library'))
+            .listSync()
+            .map((FileSystemEntity entity) => p.basename(entity.path))
+            .toList()
+          ..sort(),
+        <String>['blocked', 'songs.json'],
+      );
+    });
+
+    test('a temporary file left by a crash is not listed as a stored file',
+        () async {
+      await storage.put('library/songs.json', <int>[1]);
+      File(p.join(root.path, 'library', '.songs.json.7f3a.dvtmp'))
+          .writeAsBytesSync(<int>[1, 2]);
+
+      expect(await storage.list(), <String>['library/songs.json']);
+    });
+
+    test('a saved file keeps its content for every size, empty included',
+        () async {
+      for (final int length in <int>[0, 1, 65536, 1000003]) {
+        final List<int> bytes = List<int>.generate(length, (int i) => i % 251);
+        await storage.put('sizes/$length.bin', bytes);
+        expect(await storage.get('sizes/$length.bin'), bytes);
+      }
+    });
+  });
 }

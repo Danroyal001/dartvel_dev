@@ -68,8 +68,13 @@ Widget _docsPrivacyPage(BuildContext context) => const DocsArticle(
                   'it personalises, and what it hands to somebody else.',
               'It is a signal from the reader, so a page that ignores it is '
                   'making a choice, and the log line says which was served.',
+              'Interaction analytics (`dartvel.analytics.interactions`) counts '
+                  'nothing until the visitor accepts its consent category, '
+                  'treats Do Not Track and Sec-GPC as no, and keeps daily '
+                  'counts for retentionDays. See Monitoring.',
             ]),
             DocsCode('privacy-opt-out'),
+            GhostLink('Analytics and consent', '/docs/analytics'),
           ],
         ),
         DocsSection(

@@ -1,0 +1,8 @@
+# The C runtime is linked into the library, so the app needs no Visual C++
+# redistributable beside it: a church computer that never installed other
+# software loads it all the same.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

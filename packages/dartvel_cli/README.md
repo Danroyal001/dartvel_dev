@@ -45,6 +45,28 @@ brew install Danroyal001/dartvel_dev/dartvel_dev
 The [tap](https://github.com/Danroyal001/homebrew-dartvel_dev) installs the
 same prebuilt binary. It is bumped after a release, so it can trail npm.
 
+### Linux packages
+
+Dartvel runs its own signed repositories, so the CLI updates with the system's
+package manager:
+
+```sh
+# Debian, Ubuntu
+sudo install -d -m 0755 /usr/share/keyrings
+curl -fsSL https://apt.dartvel.dev/dartvel.gpg | sudo tee /usr/share/keyrings/dartvel.gpg >/dev/null
+curl -fsSL https://apt.dartvel.dev/dartvel.sources | sudo tee /etc/apt/sources.list.d/dartvel.sources >/dev/null
+sudo apt update && sudo apt install dartvel
+
+# Fedora, RHEL and clones, Amazon Linux 2023
+sudo curl -fsSL https://rpm.dartvel.dev/dartvel.repo -o /etc/yum.repos.d/dartvel.repo
+sudo dnf install dartvel
+```
+
+Arch (pacman), Alpine (apk), openSUSE, the tarball installer and the AppImage are
+in [docs/linux-package-repositories.md](../../docs/linux-package-repositories.md).
+The packages need glibc 2.34 or newer (Debian 12, Ubuntu 22.04, Fedora 35 and
+later).
+
 ### GitHub releases
 
 Each release at

@@ -27,12 +27,14 @@ Widget _indexPage(BuildContext context) => const SiteScroll(
         Proof(),
         BackendProof(),
         OneFileBackend(),
+        FirstFrame(),
         StudioProof(),
         PhoneLoop(),
         OtaUpdates(),
         RoutingProof(),
         Targets(),
         ExpoComparison(),
+        CloudHosting(),
         Honest(),
         StartNow(),
       ], spacing: 0);
@@ -73,7 +75,7 @@ Widget _heroCopy(BuildContext context) => DVBox.list(<Widget>[
   // The title block is tight and the gap after it is the largest in the
   // hero, which is the hierarchy a skimming reader is looking for.
   DVBox.list(<Widget>[
-    const Eyebrow('LARAVEL FOR DART'),
+    const Eyebrow('ONE DART PROJECT'),
     const DVText('The AI-native, full-stack platform for Dart and Flutter.')
         .modifier(
       const DVModifier()
@@ -86,8 +88,9 @@ Widget _heroCopy(BuildContext context) => DVBox.list(<Widget>[
     ),
     const DVText(
       'You write pages, data models and backend functions. Dartvel generates '
-      'the routes, forms, typed client and API server, and builds the app for '
-      'phones, desktops, the web and TVs.',
+      'the routes, forms, typed client and API server, serves every page as '
+      'real HTML from the first frame, and builds the app for phones, '
+      'desktops, the web and TVs.',
     ).modifier(
       const DVModifier()
           .fontSize(context.screen.value<double>(mobile: 17, desktop: 20))
@@ -109,8 +112,10 @@ Widget _heroCopy(BuildContext context) => DVBox.list(<Widget>[
   ], spacing: 8),
   const Objection(
     'Do I have to leave Flutter?',
-    'No. Your pages are Flutter widgets, and `dartvel build` runs the Flutter '
-        'SDK you already have.',
+    'No. Your pages are Flutter widgets. Dartvel $kDartvelVersion is built on '
+        'Flutter $kFlutterFloor and Dart $kDartFloor. An app on an older '
+        'Flutter moves up first, then `dartvel upgrade --project` moves its '
+        'packages and imports.',
   ),
   const DVBox.wrapLine(<Widget>[
     PrimaryLink('Create your first app', '/docs'),
@@ -330,7 +335,7 @@ Widget _oneFileBackend(BuildContext context) => const Section(
       'The database lives in dartvel_data next to the binary, so you back up '
           'one folder.',
       'The web app, the API, the admin and the pages rendered on request all '
-          'come from that file.',
+          'come from that file. This site runs that way.',
     ]),
     Objection(
       'Why not use PocketBase?',
@@ -343,6 +348,38 @@ Widget _oneFileBackend(BuildContext context) => const Section(
     ),
     DVBox.wrapLine(<Widget>[
       PrimaryLink('Build your one-file backend', '/docs/deploying'),
+      ExternalLink('Read the PocketBase docs', 'https://pocketbase.io/docs/'),
+    ], spacing: 20, crossAlign: .center),
+  ],
+);
+
+/// SSR-first, which is on for every web and web-server build. The claims are
+/// the CHANGELOG's own and the Web Server Rendering record's: a document laid
+/// out in the app's theme, a handover that keeps typed text, link previews and
+/// a social card per public route. Nothing here says the handover is
+/// invisible on every page, because that is checked page by page.
+@DVFunctionalWidget()
+Widget _firstFrame(BuildContext context) => const Section(
+  children: <Widget>[
+    Eyebrow('FIRST FRAME'),
+    Heading('Every page is a real document before Flutter loads.'),
+    Bullets(<String>[
+      '`dartvel build web` and `web-server` write each page as HTML in your '
+          'app\'s own theme, light and dark, so Ctrl+F, text selection, Tab and '
+          'screen readers work from the first paint.',
+      'Flutter takes over in place. Text typed into a field before it loaded '
+          'carries over, and a button pressed early is pressed again on the '
+          'app\'s own button.',
+      'Every link shows a preview card of its destination, and every public '
+          'page gets its own 1200 by 630 social card.',
+    ]),
+    Objection(
+      'Is it on by default?',
+      'Yes. `dartvel.web.ssrFirst: false` turns it off and keeps the splash '
+          'until the app\'s first frame.',
+    ),
+    DVBox.wrapLine(<Widget>[
+      GhostLink('Read how web builds render', '/docs/ssr-first'),
     ]),
   ],
 );
@@ -352,6 +389,7 @@ Widget _oneFileBackend(BuildContext context) => const Section(
 /// free and what is Pro.
 @DVFunctionalWidget()
 Widget _studioProof(BuildContext context) => const Section(
+  tint: true,
   children: <Widget>[
     Eyebrow('STUDIO'),
     Heading('Edit pages and records from a browser, on the server you '
@@ -359,16 +397,23 @@ Widget _studioProof(BuildContext context) => const Section(
     Bullets(<String>[
       'Studio is free and runs inside your web-server binary. Apps never '
           'carry it.',
-      'Build a page visually, and export it as an ordinary @DVPage file.',
-      'Frontend and backend functions are built from steps, free. Studio Pro, '
-          'with Dartvel Cloud, adds Figma import and team review.',
+      'Build a page visually, and export it as an ordinary @DVPage file. '
+          'Frontend and backend functions are built from steps.',
+      'Studio is measured against Figma, Webflow, Bubble and Power Apps, and '
+          'many rows are still partial or missing.',
     ]),
+    Objection(
+      'Is Studio Pro available?',
+      'Not yet. Studio Pro adds Figma import and team review. Studio Pro is '
+          'built and is part of Dartvel Cloud plans, but Cloud does not deliver '
+          'it yet.',
+    ),
     StudioShot(
       'assets/studio_shots/page-builder.png',
       'Dartvel Studio page builder with the Layers tree, a selected heading '
           'on the canvas and the inspector',
     ),
-    DVBox.wrapLine(<Widget>[GhostLink('See Studio and Studio Pro', '/studio')]),
+    DVBox.wrapLine(<Widget>[GhostLink('See what Studio does today', '/studio')]),
   ],
 );
 
@@ -379,7 +424,6 @@ Widget _studioProof(BuildContext context) => const Section(
 /// the process unchanged.
 @DVFunctionalWidget()
 Widget _phoneLoop(BuildContext context) => const Section(
-  tint: true,
   children: <Widget>[
     Eyebrow('HOT RELOAD ON A PHONE'),
     Heading('Scan a QR code and hot reload on your phone.'),
@@ -395,8 +439,8 @@ Widget _phoneLoop(BuildContext context) => const Section(
           'plugin you added is in it.',
       'Scan the code, and each save hot reloads every paired phone over your '
           'local network.',
-      'Or run in Dartvel Preview to test any project instantly without '
-          'building it for the device first.',
+      'Or build Dartvel Preview once from source, and run any project in it '
+          'without building the project for the device first.',
     ]),
     Objection(
       'Does it work on an iPhone?',
@@ -420,6 +464,7 @@ Widget _phoneLoop(BuildContext context) => const Section(
 /// spec-status because iOS is not supported, and says so.
 @DVFunctionalWidget()
 Widget _otaUpdates(BuildContext context) => const Section(
+  tint: true,
   children: <Widget>[
     Eyebrow('OVER-THE-AIR UPDATES'),
     Heading('Push a Dart fix to installed apps without waiting for store '
@@ -432,7 +477,7 @@ Widget _otaUpdates(BuildContext context) => const Section(
     ]),
     Bullets(<String>[
       'Your web-server binary serves the patches, so you need no Shorebird '
-          'account.',
+          'account. Dartvel Cloud can host them signed instead.',
       'DV.Updates.check(), apply() and rollback() let the app choose when a '
           'patch installs.',
       'Staged rollout, pinned versions and skipped versions are decided in '
@@ -453,7 +498,6 @@ Widget _otaUpdates(BuildContext context) => const Section(
 /// line is in spec-status's Routing record and the dartvel_example tests.
 @DVFunctionalWidget()
 Widget _routingProof(BuildContext context) => const Section(
-  tint: true,
   children: <Widget>[
     Eyebrow('ROUTING'),
     Heading('Get typed routes, tab stacks and deep links without rewriting '
@@ -520,13 +564,21 @@ Widget _targets(BuildContext context) => Section(
         'firefox-extension',
         'vscode',
         'telegram',
+        'fuchsia',
+        'mcu',
+        // The terminal targets, together: each draws the app in a terminal.
         'linux-cli',
+        'macos-cli',
+        'windows-cli',
+        'fuchsia-cli',
       ])
         SiteChip(target, onDark: true),
     ], spacing: 8),
     const Bullets(onDark: true, <String>[
       'Verified means the build ran and its output was inspected.',
-      'webOS is in progress.',
+      'webOS is in progress. The -cli targets draw your app in a terminal.',
+      'The log dates each check, and most predate the move to Flutter '
+          '$kFlutterFloor.',
     ]),
     const UpstreamCredits(
       onDark: true,
@@ -537,7 +589,7 @@ Widget _targets(BuildContext context) => Section(
     const Stats(onDark: true, <Figure>[
       Figure('11', 'targets that build'),
       Figure('1', 'target in progress'),
-      Figure('6', 'packages on pub.dev'),
+      Figure('$kPubPackages', 'packages on pub.dev'),
     ]),
     const ExternalLink('Check the build log for each target', kBuildTargetsUrl,
         onDark: true),
@@ -550,7 +602,7 @@ Widget _expoComparison(BuildContext context) => const Section(
   tint: true,
   children: <Widget>[
     Eyebrow('COMING FROM EXPO'),
-    Heading('Two of the three Expo services you rely on work today.'),
+    Heading('Each of the three Expo services has an answer here, with limits.'),
     DVBox.grid(<Widget>[
       SiteCard(
         'Development builds',
@@ -561,26 +613,59 @@ Widget _expoComparison(BuildContext context) => const Section(
       SiteCard(
         'Over-the-air updates',
         '`dartvel updates patch --patch-source` publishes into your own '
-            'web-server binary. Proven on an Android emulator in CI; iOS is '
-            'not supported yet, where EAS Update covers both.',
+            'web-server binary, and Dartvel Cloud hosts signed patches. Proven '
+            'on an Android emulator in CI; iOS is not supported yet, where Expo '
+            'Update covers both.',
       ),
       SiteCard(
         'Cloud builds',
-        'There is no hosted build service and no certificate management. '
-            'You build on your own machine or in CI.',
+        'Dartvel Cloud builds web, web-server, Android and Linux apps on its '
+            'own machines, and iOS, macOS and Apple TV simulator apps on Macs, '
+            'on a paid plan. Signed iOS builds and store upload from Cloud are '
+            'not open yet. Tizen, Sony eLinux and the extension targets are not '
+            'built on Cloud yet.',
       ),
     ], columns: 3, spacing: 16),
+    DVBox.wrapLine(<Widget>[
+      ExternalLink('Expo Build', 'https://docs.expo.dev/build/introduction/'),
+      ExternalLink('Expo Update', 'https://docs.expo.dev/eas-update/introduction/'),
+      ExternalLink('What Expo renamed', 'https://docs.expo.dev/eas-to-expo/'),
+    ], spacing: 20, crossAlign: .center),
+  ],
+);
+
+/// Hosting is open on paid plans, from the price /cloud states. What Cloud
+/// builds is said once, on the Expo cards above and on /cloud.
+@DVFunctionalWidget()
+Widget _cloudHosting(BuildContext context) => const Section(
+  children: <Widget>[
+    Eyebrow('DARTVEL CLOUD'),
+    Heading('Host your web-server app without running a server.'),
+    Bullets(<String>[
+      'Upload a project or name a public GitHub repository. Cloud builds it '
+          'and serves it at `<app>.cloud.dartvel.dev` over HTTPS, with no '
+          'downtime on each deploy.',
+      'Plans start at \$45 a month.',
+    ]),
+    Objection(
+      'Do I have to use it?',
+      'No. The same project builds with `dartvel build web-server` into one '
+          'file you can run on your own server.',
+    ),
+    DVBox.wrapLine(<Widget>[GhostLink('See Dartvel Cloud', '/cloud')]),
   ],
 );
 
 @DVFunctionalWidget()
 Widget _honest(BuildContext context) => const Section(
+  tint: true,
   children: <Widget>[
     Eyebrow('STATUS'),
     Heading('$kSpecShipped spec sections ship today.'),
     DVBox.wrapLine(<Widget>[
       Stat('$kSpecShipped', 'sections shipped'),
       Stat('$kSpecPartial', 'sections partial'),
+      Stat('$kSpecDesigned', 'sections designed'),
       Stat(kDartvelVersion, 'current version'),
     ], spacing: 14),
     Bullets(<String>[
@@ -600,15 +685,24 @@ Widget _honest(BuildContext context) => const Section(
 
 @DVFunctionalWidget()
 Widget _startNow(BuildContext context) => const Section(
-  tint: true,
   children: <Widget>[
     Eyebrow('START'),
-    Heading('Create an app in three commands.'),
+    Heading('Install Dartvel, then create an app in two commands.'),
     CodeBlock(<String>[
+      '# Linux',
       'brew install Danroyal001/dartvel_dev/dartvel_dev',
+      '# macOS, Windows, or any machine with Dart $kDartFloor',
+      'dart pub global activate dartvel_cli',
+      '# then, anywhere',
       'dartvel create shop',
       'cd shop && dartvel dev',
     ]),
+    Objection(
+      'What do I need installed?',
+      'The Linux CLI from brew is one binary and needs no Dart. The pub route '
+          'needs Dart $kDartFloor, which comes with Flutter $kFlutterFloor. '
+          'Building an app needs Flutter $kFlutterFloor or newer.',
+    ),
     Objection(
       'Will I be locked in?',
       'Your pages are Flutter widgets, your backend is a file on your own '

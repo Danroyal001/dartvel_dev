@@ -116,6 +116,8 @@ Widget _docsDatabasePage(BuildContext context) => const DocsArticle(
               'Declare a default or backfill the existing records deliberately.',
           'On Postgres and MySQL it writes .dart_tool/dartvel_migration.sql '
               'for you to apply.',
+          'A list, a map or a nested data model is stored as JSON text in one '
+              'column, and read back as the type you declared.',
         ]),
         DocsShell(<String>[
           '# pubspec.yaml',

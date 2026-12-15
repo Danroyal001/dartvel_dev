@@ -33,10 +33,12 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
             ]),
             DocsNote('Backend files import dartvel_core',
                 'The backend runs without Flutter. Import '
-                'package:dartvel_core/dartvel.dart there, and leave DV and the '
-                'generated client barrel to the app. The generated data models '
-                'import Flutter, so a backend function cannot call '
-                'Order.find() or order.save() yet.'),
+                'package:dartvel_core/dartvel.dart there. For DV.Cache, '
+                'DV.Billing and DV.log, import package:dartvel_core/dv.dart as '
+                'well. The rest of DV, and the generated client barrel, belong '
+                'to the app. The generated data models import Flutter, so a '
+                'backend function cannot call Order.find() or order.save() '
+                'yet.'),
           ],
         ),
         DocsSection(
@@ -91,7 +93,14 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
             Bullets(<String>[
               'Each parameter is read from the path, then the query string, '
                   'then the body.',
-              'String, int, double and bool values are converted for you.',
+              'String, int, double, num, bool and DateTime values, and '
+                  'lists of numbers, bools and dates, are converted for you.',
+              'A value that is not of its type is refused with a 422 that '
+                  'names the parameter (`?page=abc`, `flag=maybe`, `ids=1,x`).',
+              'A parameter that is not nullable and has no default has to be '
+                  'sent; a missing one is a 422 too, never a 0 or an empty '
+                  'string. Write `int? page` or `int page = 1` to make it '
+                  'optional.',
               'A parameter of a class of your own is decoded with its fromJson '
                   'factory, as are List<YourClass> and YourClass?. The client '
                   'sends it with toJson. A missing or malformed one answers 400. '
@@ -137,7 +146,7 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
           children: <Widget>[
             DocsCode('backend-refusal'),
             Bullets(<String>[
-              'throw DVRefusal(message) answers 422 with {\"error\": message}. '
+              'throw DVRefusal(message) answers 422 with {"error": message}. '
                   'Pass status: for another refusal, such as 409 for a name '
                   'already taken or 404 for something that is not there.',
               'Write the message for the reader. It is shown as it stands.',
@@ -229,6 +238,14 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
                   'async { ... }).',
               'A nested transaction joins the outer one unless you pass '
                   'isolated: true.',
+              'DV.FileStorage.put and delete inside it are undone too: a file '
+                  'it created is deleted, one it replaced or deleted comes '
+                  'back. DV.Cache.set drops its entry, so the next read '
+                  'recomputes it.',
+            ]),
+            DocsStatus('Reversible Transactions', missing: <String>[
+              'A cache tag or DVCache.all deleted inside a transaction is not '
+                  'restored, and a restored file loses its content type.',
             ]),
           ],
         ),
@@ -236,14 +253,30 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
           id: 'background',
           title: 'Move slow work to a job',
           children: <Widget>[
-            DocsText('Dispatch a job and return straight away. A worker runs it '
-                'with retries.'),
+            DocsText('Mark the function `background: true` and the route answers 202 '
+                'with the job id once the call is on the queue. A worker runs '
+                'the function, retried `retries:` times and dead-lettered after '
+                'that.'),
+            DocsCode('backend-background-function'),
+            Bullets(<String>[
+              'The call is validated, authorised and CSRF-checked in the '
+                  'request, before it is queued.',
+              '`timeout:` ends a longer run as a failed attempt; `queue:` and '
+                  '`backoff:` go on the job.',
+              '`durable: true` answers 503 and queues nothing while the queue '
+                  'lives only in the process. Set `DATABASE_URL` and it is '
+                  'taken.',
+              'The function returns `Future<void>`, and its arguments have to be '
+                  'JSON: pass a file\'s key instead of the file.',
+              'A server with no `DARTVEL_ROLE` runs the calls itself; with a '
+                  'role declared, a worker process does.',
+            ]),
+            DocsText('To dispatch a typed job of your own instead, see Queues '
+                'and jobs.'),
             DocsCode('backend-background'),
-            DocsText('See Queues and jobs for declaring the job and running '
-                'workers.'),
             DocsStatus('Background and Durable Work', missing: <String>[
-              'background: and durable: are not parameters of '
-                  '@DVBackendFunction yet. Dispatch a job as shown here.',
+              '`durable: true` on its own, for a function that hands its result '
+                  'back and resumes across restarts, is refused at build time.',
             ]),
           ],
         ),
@@ -288,9 +321,20 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
               '    maxBodyBytes: 2097152',
               '    compression: true',
               '    trustedProxies: [10.0.0.0/8]',
+              '    requestTimeoutSeconds: 120',
             ]),
             DocsText('CORS sits in the same server block. Every key there is '
                 'checked when `dartvel routes` runs.'),
+            Bullets(<String>[
+              'requestTimeoutSeconds is how long one request may take, '
+                  'headers, body and answer together. Unset keeps 60. Raise '
+                  'it for large uploads from slow connections: a 40 MB file '
+                  'from a slow link was answered 408.',
+              'forwardedHeader names the header the trusted proxies write, '
+                  'x-forwarded-for or forwarded. ipv6SourcePrefix is how many '
+                  'leading bits of an IPv6 address count as one client, from '
+                  '32 to 128 and 64 by default.',
+            ]),
             DocsStatus('Middleware', missing: <String>[
               'Page middleware cannot preload data or set SEO context.',
               'No layout, model or storage scopes, and no global middleware '

@@ -85,6 +85,40 @@ Widget _docsDevicesPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'android-home-app',
+          title: 'Make your app the phone\'s home screen on Android',
+          children: <Widget>[
+            DocsShell(<String>[
+              '# pubspec.yaml',
+              'dartvel:',
+              '  android:',
+              '    launcher: true         # the app can be the home screen',
+              '    recentsService: true   # opt-in Recents for some phones',
+            ]),
+            Bullets(<String>[
+              'With launcher: true your app can be the phone\'s home screen. '
+                  '`DV.Platform.apps.list()` gives the installed apps with '
+                  'their icons, `open(package)` starts one, and '
+                  '`homeAppSignals` carries Home and Recents as they happen.',
+              '`apps.shortcuts(package)` lists an app\'s own shortcuts and '
+                  '`openShortcut` starts one. `apps.packageChanges` reports '
+                  'each install, removal and update as Android broadcasts it.',
+              'recentsService: true adds an accessibility service for phones '
+                  'whose Recents button never reaches a third-party home app. '
+                  'The person turns it on in Accessibility settings, and '
+                  '`apps.isRecentsServiceOn` says whether they did.',
+            ]),
+            DocsText(
+              '`apps.closeApp(package)` stops an app\'s background processes. '
+              'Android limits it: from Android 14 an app can stop only its '
+              'own processes, so there closeApp answers false and changes '
+              'nothing. `apps.canClose` says whether the platform has the '
+              'call, and elsewhere closeApp throws UnsupportedError.',
+            ),
+            DocsText('These calls exist on Android only.'),
+          ],
+        ),
+        DocsSection(
           id: 'kiosk',
           title: 'Lock a screen to your app',
           children: <Widget>[
@@ -107,8 +141,8 @@ Widget _docsDevicesPage(BuildContext context) => const DocsArticle(
           title: 'Open more windows and tabs',
           children: <Widget>[
             Bullets(<String>[
-              'DV.Platform.window.open opens a page in its own window on Linux, '
-                  'once: opening it again focuses the one that is open. A second '
+              'DV.Platform.window.open opens a page in its own window on Linux '
+                  'and Windows, once: opening it again focuses the one that is open. A second '
                   'launch of the app hands its arguments to the first.',
               'A window opens on the display you ask for, such as '
                   'DVDisplayHint.secondary for a projector, and '
@@ -118,8 +152,14 @@ Widget _docsDevicesPage(BuildContext context) => const DocsArticle(
               'A projector or stage display opened with '
                   'DVWindowOptions(takesFocus: false) never takes the keyboard '
                   'from the window you are working in, even when it is clicked. '
-                  'That is built on Linux; on Windows, macOS and the web the '
+                  'That is built on Linux and Windows; on macOS and the web the '
                   'window still opens and reports DV-WINDOW-016.',
+              'window.pinToDisplay(DVDisplayHint.secondary) keeps a projector '
+                  'window full screen on its display: it goes there when the '
+                  'display is plugged in, steps back to the main display when '
+                  'the cable is pulled, and goes back when it is plugged in '
+                  'again. window.nativeBounds() reads back where the system '
+                  'really put it.',
               'Tab workspaces keep tabs in order, let you drag one out into a '
                   'window where the target allows it, and restore them per '
                   'user and tenant.',

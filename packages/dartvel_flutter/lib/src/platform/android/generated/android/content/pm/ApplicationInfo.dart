@@ -36,14 +36,1337 @@ import 'dart:core' show Object, String;
 import 'package:jni/_internal.dart' as jni$_;
 import 'package:jni/jni.dart' as jni$_;
 
+import '../../../java/lang/CharSequence.dart' as charsequence$_;
+
+import '../../../java/util/Comparator.dart' as comparator$_;
+
+import '../../../java/util/UUID.dart' as uuid$_;
+
+import '../../os/Parcel.dart' as parcel$_;
+
+import '../../os/Parcelable.dart' as parcelable$_;
+
+import '../../util/Printer.dart' as printer$_;
+
+import '../Context.dart' as context$_;
+
+import 'PackageItemInfo.dart' as packageiteminfo$_;
+
+import 'PackageManager.dart' as packagemanager$_;
+
+/// from: `android.content.pm.ApplicationInfo$DisplayNameComparator`
+extension type ApplicationInfo$DisplayNameComparator._(jni$_.JObject _$this)
+    implements jni$_.JObject, comparator$_.Comparator {
+  static final _class = jni$_.JClass.forName(
+    r'android/content/pm/ApplicationInfo$DisplayNameComparator',
+  );
+
+  /// The type which includes information such as the signature of this class.
+  static const jni$_.JType<ApplicationInfo$DisplayNameComparator> type =
+      $ApplicationInfo$DisplayNameComparator$Type$();
+  static final _id_new$ = _class.constructorId(
+    r'(Landroid/content/pm/PackageManager;)V',
+  );
+
+  static final _new$ =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void <init>(android.content.pm.PackageManager packageManager)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory ApplicationInfo$DisplayNameComparator(
+    packagemanager$_.PackageManager? packageManager,
+  ) {
+    final _$$classRef = _class.reference;
+    final _$packageManager = packageManager?.reference ?? jni$_.jNullReference;
+    return _new$(
+      _$$classRef.pointer,
+      _id_new$.pointer,
+      _$packageManager.pointer,
+    ).object<ApplicationInfo$DisplayNameComparator>();
+  }
+}
+
+extension ApplicationInfo$DisplayNameComparator$$Methods
+    on ApplicationInfo$DisplayNameComparator {
+  static final _id_compare = ApplicationInfo$DisplayNameComparator._class
+      .instanceMethodId(
+        r'compare',
+        r'(Landroid/content/pm/ApplicationInfo;Landroid/content/pm/ApplicationInfo;)I',
+      );
+
+  static final _compare =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (jni$_.Pointer<jni$_.Void>, jni$_.Pointer<jni$_.Void>)
+                >,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final int compare(android.content.pm.ApplicationInfo applicationInfo, android.content.pm.ApplicationInfo applicationInfo1)`
+  core$_.int compare(
+    ApplicationInfo? applicationInfo,
+    ApplicationInfo? applicationInfo1,
+  ) {
+    final _$$selfRef = reference;
+    final _$applicationInfo =
+        applicationInfo?.reference ?? jni$_.jNullReference;
+    final _$applicationInfo1 =
+        applicationInfo1?.reference ?? jni$_.jNullReference;
+    return _compare(
+      _$$selfRef.pointer,
+      _id_compare.pointer,
+      _$applicationInfo.pointer,
+      _$applicationInfo1.pointer,
+    ).integer;
+  }
+}
+
+final class $ApplicationInfo$DisplayNameComparator$Type$
+    extends jni$_.JType<ApplicationInfo$DisplayNameComparator> {
+  @jni$_.internal
+  const $ApplicationInfo$DisplayNameComparator$Type$();
+
+  @jni$_.internal
+  @core$_.override
+  String get signature =>
+      r'Landroid/content/pm/ApplicationInfo$DisplayNameComparator;';
+}
+
 /// from: `android.content.pm.ApplicationInfo`
-///
-/// WARNING: ApplicationInfo is a stub. To generate bindings for this class, include
-/// android.content.pm.ApplicationInfo in your config's classes list.
-///
 extension type ApplicationInfo._(jni$_.JObject _$this)
-    implements jni$_.JObject {
+    implements packageiteminfo$_.PackageItemInfo, parcelable$_.Parcelable {
+  static final _class = jni$_.JClass.forName(
+    r'android/content/pm/ApplicationInfo',
+  );
+
+  /// The type which includes information such as the signature of this class.
   static const jni$_.JType<ApplicationInfo> type = $ApplicationInfo$Type$();
+
+  /// from: `static public final int CATEGORY_ACCESSIBILITY`
+  static const CATEGORY_ACCESSIBILITY = 8;
+
+  /// from: `static public final int CATEGORY_AUDIO`
+  static const CATEGORY_AUDIO = 1;
+
+  /// from: `static public final int CATEGORY_GAME`
+  static const CATEGORY_GAME = 0;
+
+  /// from: `static public final int CATEGORY_IMAGE`
+  static const CATEGORY_IMAGE = 3;
+
+  /// from: `static public final int CATEGORY_MAPS`
+  static const CATEGORY_MAPS = 6;
+
+  /// from: `static public final int CATEGORY_NEWS`
+  static const CATEGORY_NEWS = 5;
+
+  /// from: `static public final int CATEGORY_PRODUCTIVITY`
+  static const CATEGORY_PRODUCTIVITY = 7;
+
+  /// from: `static public final int CATEGORY_SOCIAL`
+  static const CATEGORY_SOCIAL = 4;
+
+  /// from: `static public final int CATEGORY_UNDEFINED`
+  static const CATEGORY_UNDEFINED = -1;
+
+  /// from: `static public final int CATEGORY_VIDEO`
+  static const CATEGORY_VIDEO = 2;
+  static final _id_CREATOR = _class.staticFieldId(
+    r'CREATOR',
+    r'Landroid/os/Parcelable$Creator;',
+  );
+
+  /// from: `static public final android.os.Parcelable$Creator<android.content.pm.ApplicationInfo> CREATOR`
+  /// The returned object must be released after use, by calling the [release] method.
+  static parcelable$_.Parcelable$$Creator? get CREATOR =>
+      _id_CREATOR.getNullable(_class, parcelable$_.Parcelable$$Creator.type)
+          as parcelable$_.Parcelable$$Creator?;
+
+  /// from: `static public final int FLAG_ALLOW_BACKUP`
+  static const FLAG_ALLOW_BACKUP = 32768;
+
+  /// from: `static public final int FLAG_ALLOW_CLEAR_USER_DATA`
+  static const FLAG_ALLOW_CLEAR_USER_DATA = 64;
+
+  /// from: `static public final int FLAG_ALLOW_TASK_REPARENTING`
+  static const FLAG_ALLOW_TASK_REPARENTING = 32;
+
+  /// from: `static public final int FLAG_DEBUGGABLE`
+  static const FLAG_DEBUGGABLE = 2;
+
+  /// from: `static public final int FLAG_EXTERNAL_STORAGE`
+  static const FLAG_EXTERNAL_STORAGE = 262144;
+
+  /// from: `static public final int FLAG_EXTRACT_NATIVE_LIBS`
+  static const FLAG_EXTRACT_NATIVE_LIBS = 268435456;
+
+  /// from: `static public final int FLAG_FACTORY_TEST`
+  static const FLAG_FACTORY_TEST = 16;
+
+  /// from: `static public final int FLAG_FULL_BACKUP_ONLY`
+  static const FLAG_FULL_BACKUP_ONLY = 67108864;
+
+  /// from: `static public final int FLAG_HARDWARE_ACCELERATED`
+  static const FLAG_HARDWARE_ACCELERATED = 536870912;
+
+  /// from: `static public final int FLAG_HAS_CODE`
+  static const FLAG_HAS_CODE = 4;
+
+  /// from: `static public final int FLAG_INSTALLED`
+  static const FLAG_INSTALLED = 8388608;
+
+  /// from: `static public final int FLAG_IS_DATA_ONLY`
+  static const FLAG_IS_DATA_ONLY = 16777216;
+
+  /// from: `static public final int FLAG_IS_GAME`
+  static const FLAG_IS_GAME = 33554432;
+
+  /// from: `static public final int FLAG_KILL_AFTER_RESTORE`
+  static const FLAG_KILL_AFTER_RESTORE = 65536;
+
+  /// from: `static public final int FLAG_LARGE_HEAP`
+  static const FLAG_LARGE_HEAP = 1048576;
+
+  /// from: `static public final int FLAG_MULTIARCH`
+  static const FLAG_MULTIARCH = -2147483648;
+
+  /// from: `static public final int FLAG_PERSISTENT`
+  static const FLAG_PERSISTENT = 8;
+
+  /// from: `static public final int FLAG_RESIZEABLE_FOR_SCREENS`
+  static const FLAG_RESIZEABLE_FOR_SCREENS = 4096;
+
+  /// from: `static public final int FLAG_RESTORE_ANY_VERSION`
+  static const FLAG_RESTORE_ANY_VERSION = 131072;
+
+  /// from: `static public final int FLAG_STOPPED`
+  static const FLAG_STOPPED = 2097152;
+
+  /// from: `static public final int FLAG_SUPPORTS_LARGE_SCREENS`
+  static const FLAG_SUPPORTS_LARGE_SCREENS = 2048;
+
+  /// from: `static public final int FLAG_SUPPORTS_NORMAL_SCREENS`
+  static const FLAG_SUPPORTS_NORMAL_SCREENS = 1024;
+
+  /// from: `static public final int FLAG_SUPPORTS_RTL`
+  static const FLAG_SUPPORTS_RTL = 4194304;
+
+  /// from: `static public final int FLAG_SUPPORTS_SCREEN_DENSITIES`
+  static const FLAG_SUPPORTS_SCREEN_DENSITIES = 8192;
+
+  /// from: `static public final int FLAG_SUPPORTS_SMALL_SCREENS`
+  static const FLAG_SUPPORTS_SMALL_SCREENS = 512;
+
+  /// from: `static public final int FLAG_SUPPORTS_XLARGE_SCREENS`
+  static const FLAG_SUPPORTS_XLARGE_SCREENS = 524288;
+
+  /// from: `static public final int FLAG_SUSPENDED`
+  static const FLAG_SUSPENDED = 1073741824;
+
+  /// from: `static public final int FLAG_SYSTEM`
+  static const FLAG_SYSTEM = 1;
+
+  /// from: `static public final int FLAG_TEST_ONLY`
+  static const FLAG_TEST_ONLY = 256;
+
+  /// from: `static public final int FLAG_UPDATED_SYSTEM_APP`
+  static const FLAG_UPDATED_SYSTEM_APP = 128;
+
+  /// from: `static public final int FLAG_USES_CLEARTEXT_TRAFFIC`
+  static const FLAG_USES_CLEARTEXT_TRAFFIC = 134217728;
+
+  /// from: `static public final int FLAG_VM_SAFE_MODE`
+  static const FLAG_VM_SAFE_MODE = 16384;
+
+  /// from: `static public final int GWP_ASAN_ALWAYS`
+  static const GWP_ASAN_ALWAYS = 1;
+
+  /// from: `static public final int GWP_ASAN_DEFAULT`
+  static const GWP_ASAN_DEFAULT = -1;
+
+  /// from: `static public final int GWP_ASAN_NEVER`
+  static const GWP_ASAN_NEVER = 0;
+
+  /// from: `static public final int MEMTAG_ASYNC`
+  static const MEMTAG_ASYNC = 1;
+
+  /// from: `static public final int MEMTAG_DEFAULT`
+  static const MEMTAG_DEFAULT = -1;
+
+  /// from: `static public final int MEMTAG_OFF`
+  static const MEMTAG_OFF = 0;
+
+  /// from: `static public final int MEMTAG_SYNC`
+  static const MEMTAG_SYNC = 2;
+
+  /// from: `static public final int RAW_EXTERNAL_STORAGE_ACCESS_DEFAULT`
+  static const RAW_EXTERNAL_STORAGE_ACCESS_DEFAULT = 0;
+
+  /// from: `static public final int RAW_EXTERNAL_STORAGE_ACCESS_NOT_REQUESTED`
+  static const RAW_EXTERNAL_STORAGE_ACCESS_NOT_REQUESTED = 2;
+
+  /// from: `static public final int RAW_EXTERNAL_STORAGE_ACCESS_REQUESTED`
+  static const RAW_EXTERNAL_STORAGE_ACCESS_REQUESTED = 1;
+
+  /// from: `static public final int ZEROINIT_DEFAULT`
+  static const ZEROINIT_DEFAULT = -1;
+
+  /// from: `static public final int ZEROINIT_DISABLED`
+  static const ZEROINIT_DISABLED = 0;
+
+  /// from: `static public final int ZEROINIT_ENABLED`
+  static const ZEROINIT_ENABLED = 1;
+  static final _id_new$ = _class.constructorId(r'()V');
+
+  static final _new$ =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public void <init>()`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory ApplicationInfo() {
+    final _$$classRef = _class.reference;
+    return _new$(
+      _$$classRef.pointer,
+      _id_new$.pointer,
+    ).object<ApplicationInfo>();
+  }
+
+  static final _id_new$2 = _class.constructorId(
+    r'(Landroid/content/pm/ApplicationInfo;)V',
+  );
+
+  static final _new$2 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void <init>(android.content.pm.ApplicationInfo applicationInfo)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory ApplicationInfo.new$2(ApplicationInfo? applicationInfo) {
+    final _$$classRef = _class.reference;
+    final _$applicationInfo =
+        applicationInfo?.reference ?? jni$_.jNullReference;
+    return _new$2(
+      _$$classRef.pointer,
+      _id_new$2.pointer,
+      _$applicationInfo.pointer,
+    ).object<ApplicationInfo>();
+  }
+
+  static final _id_getCategoryTitle = _class.staticMethodId(
+    r'getCategoryTitle',
+    r'(Landroid/content/Context;I)Ljava/lang/CharSequence;',
+  );
+
+  static final _getCategoryTitle =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>, jni$_.Int32)>,
+              )
+            >
+          >('globalEnv_CallStaticObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+            )
+          >();
+
+  /// from: `static public java.lang.CharSequence getCategoryTitle(android.content.Context context, int i)`
+  /// The returned object must be released after use, by calling the [release] method.
+  static charsequence$_.CharSequence? getCategoryTitle(
+    context$_.Context? context,
+    core$_.int i,
+  ) {
+    final _$$classRef = _class.reference;
+    final _$context = context?.reference ?? jni$_.jNullReference;
+    return _getCategoryTitle(
+      _$$classRef.pointer,
+      _id_getCategoryTitle.pointer,
+      _$context.pointer,
+      i,
+    ).object<charsequence$_.CharSequence?>();
+  }
+}
+
+extension ApplicationInfo$$Methods on ApplicationInfo {
+  static final _id_appComponentFactory = ApplicationInfo._class.instanceFieldId(
+    r'appComponentFactory',
+    r'Ljava/lang/String;',
+  );
+
+  /// from: `public java.lang.String appComponentFactory`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get appComponentFactory =>
+      _id_appComponentFactory.getNullable(this, jni$_.JString.type)
+          as jni$_.JString?;
+
+  /// from: `public java.lang.String appComponentFactory`
+  /// The returned object must be released after use, by calling the [release] method.
+  set appComponentFactory(jni$_.JString? value) =>
+      _id_appComponentFactory.set(this, jni$_.JString.type, value);
+
+  static final _id_backupAgentName = ApplicationInfo._class.instanceFieldId(
+    r'backupAgentName',
+    r'Ljava/lang/String;',
+  );
+
+  /// from: `public java.lang.String backupAgentName`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get backupAgentName =>
+      _id_backupAgentName.getNullable(this, jni$_.JString.type)
+          as jni$_.JString?;
+
+  /// from: `public java.lang.String backupAgentName`
+  /// The returned object must be released after use, by calling the [release] method.
+  set backupAgentName(jni$_.JString? value) =>
+      _id_backupAgentName.set(this, jni$_.JString.type, value);
+
+  static final _id_category = ApplicationInfo._class.instanceFieldId(
+    r'category',
+    r'I',
+  );
+
+  /// from: `public int category`
+  core$_.int get category =>
+      _id_category.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int category`
+  set category(core$_.int value) =>
+      _id_category.set(this, jni$_.jint.type, value);
+
+  static final _id_className = ApplicationInfo._class.instanceFieldId(
+    r'className',
+    r'Ljava/lang/String;',
+  );
+
+  /// from: `public java.lang.String className`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get className =>
+      _id_className.getNullable(this, jni$_.JString.type) as jni$_.JString?;
+
+  /// from: `public java.lang.String className`
+  /// The returned object must be released after use, by calling the [release] method.
+  set className(jni$_.JString? value) =>
+      _id_className.set(this, jni$_.JString.type, value);
+
+  static final _id_compatibleWidthLimitDp = ApplicationInfo._class
+      .instanceFieldId(r'compatibleWidthLimitDp', r'I');
+
+  /// from: `public int compatibleWidthLimitDp`
+  core$_.int get compatibleWidthLimitDp =>
+      _id_compatibleWidthLimitDp.getNullable(this, jni$_.jint.type)
+          as core$_.int;
+
+  /// from: `public int compatibleWidthLimitDp`
+  set compatibleWidthLimitDp(core$_.int value) =>
+      _id_compatibleWidthLimitDp.set(this, jni$_.jint.type, value);
+
+  static final _id_compileSdkVersion = ApplicationInfo._class.instanceFieldId(
+    r'compileSdkVersion',
+    r'I',
+  );
+
+  /// from: `public int compileSdkVersion`
+  core$_.int get compileSdkVersion =>
+      _id_compileSdkVersion.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int compileSdkVersion`
+  set compileSdkVersion(core$_.int value) =>
+      _id_compileSdkVersion.set(this, jni$_.jint.type, value);
+
+  static final _id_compileSdkVersionCodename = ApplicationInfo._class
+      .instanceFieldId(r'compileSdkVersionCodename', r'Ljava/lang/String;');
+
+  /// from: `public java.lang.String compileSdkVersionCodename`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get compileSdkVersionCodename =>
+      _id_compileSdkVersionCodename.getNullable(this, jni$_.JString.type)
+          as jni$_.JString?;
+
+  /// from: `public java.lang.String compileSdkVersionCodename`
+  /// The returned object must be released after use, by calling the [release] method.
+  set compileSdkVersionCodename(jni$_.JString? value) =>
+      _id_compileSdkVersionCodename.set(this, jni$_.JString.type, value);
+
+  static final _id_dataDir = ApplicationInfo._class.instanceFieldId(
+    r'dataDir',
+    r'Ljava/lang/String;',
+  );
+
+  /// from: `public java.lang.String dataDir`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get dataDir =>
+      _id_dataDir.getNullable(this, jni$_.JString.type) as jni$_.JString?;
+
+  /// from: `public java.lang.String dataDir`
+  /// The returned object must be released after use, by calling the [release] method.
+  set dataDir(jni$_.JString? value) =>
+      _id_dataDir.set(this, jni$_.JString.type, value);
+
+  static final _id_descriptionRes = ApplicationInfo._class.instanceFieldId(
+    r'descriptionRes',
+    r'I',
+  );
+
+  /// from: `public int descriptionRes`
+  core$_.int get descriptionRes =>
+      _id_descriptionRes.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int descriptionRes`
+  set descriptionRes(core$_.int value) =>
+      _id_descriptionRes.set(this, jni$_.jint.type, value);
+
+  static final _id_deviceProtectedDataDir = ApplicationInfo._class
+      .instanceFieldId(r'deviceProtectedDataDir', r'Ljava/lang/String;');
+
+  /// from: `public java.lang.String deviceProtectedDataDir`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get deviceProtectedDataDir =>
+      _id_deviceProtectedDataDir.getNullable(this, jni$_.JString.type)
+          as jni$_.JString?;
+
+  /// from: `public java.lang.String deviceProtectedDataDir`
+  /// The returned object must be released after use, by calling the [release] method.
+  set deviceProtectedDataDir(jni$_.JString? value) =>
+      _id_deviceProtectedDataDir.set(this, jni$_.JString.type, value);
+
+  static final _id_enabled = ApplicationInfo._class.instanceFieldId(
+    r'enabled',
+    r'Z',
+  );
+
+  /// from: `public boolean enabled`
+  core$_.bool get enabled =>
+      _id_enabled.getNullable(this, jni$_.jboolean.type) as core$_.bool;
+
+  /// from: `public boolean enabled`
+  set enabled(core$_.bool value) =>
+      _id_enabled.set(this, jni$_.jboolean.type, value);
+
+  static final _id_flags = ApplicationInfo._class.instanceFieldId(
+    r'flags',
+    r'I',
+  );
+
+  /// from: `public int flags`
+  core$_.int get flags =>
+      _id_flags.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int flags`
+  set flags(core$_.int value) => _id_flags.set(this, jni$_.jint.type, value);
+
+  static final _id_largestWidthLimitDp = ApplicationInfo._class.instanceFieldId(
+    r'largestWidthLimitDp',
+    r'I',
+  );
+
+  /// from: `public int largestWidthLimitDp`
+  core$_.int get largestWidthLimitDp =>
+      _id_largestWidthLimitDp.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int largestWidthLimitDp`
+  set largestWidthLimitDp(core$_.int value) =>
+      _id_largestWidthLimitDp.set(this, jni$_.jint.type, value);
+
+  static final _id_manageSpaceActivityName = ApplicationInfo._class
+      .instanceFieldId(r'manageSpaceActivityName', r'Ljava/lang/String;');
+
+  /// from: `public java.lang.String manageSpaceActivityName`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get manageSpaceActivityName =>
+      _id_manageSpaceActivityName.getNullable(this, jni$_.JString.type)
+          as jni$_.JString?;
+
+  /// from: `public java.lang.String manageSpaceActivityName`
+  /// The returned object must be released after use, by calling the [release] method.
+  set manageSpaceActivityName(jni$_.JString? value) =>
+      _id_manageSpaceActivityName.set(this, jni$_.JString.type, value);
+
+  static final _id_minSdkVersion = ApplicationInfo._class.instanceFieldId(
+    r'minSdkVersion',
+    r'I',
+  );
+
+  /// from: `public int minSdkVersion`
+  core$_.int get minSdkVersion =>
+      _id_minSdkVersion.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int minSdkVersion`
+  set minSdkVersion(core$_.int value) =>
+      _id_minSdkVersion.set(this, jni$_.jint.type, value);
+
+  static final _id_nativeLibraryDir = ApplicationInfo._class.instanceFieldId(
+    r'nativeLibraryDir',
+    r'Ljava/lang/String;',
+  );
+
+  /// from: `public java.lang.String nativeLibraryDir`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get nativeLibraryDir =>
+      _id_nativeLibraryDir.getNullable(this, jni$_.JString.type)
+          as jni$_.JString?;
+
+  /// from: `public java.lang.String nativeLibraryDir`
+  /// The returned object must be released after use, by calling the [release] method.
+  set nativeLibraryDir(jni$_.JString? value) =>
+      _id_nativeLibraryDir.set(this, jni$_.JString.type, value);
+
+  static final _id_permission = ApplicationInfo._class.instanceFieldId(
+    r'permission',
+    r'Ljava/lang/String;',
+  );
+
+  /// from: `public java.lang.String permission`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get permission =>
+      _id_permission.getNullable(this, jni$_.JString.type) as jni$_.JString?;
+
+  /// from: `public java.lang.String permission`
+  /// The returned object must be released after use, by calling the [release] method.
+  set permission(jni$_.JString? value) =>
+      _id_permission.set(this, jni$_.JString.type, value);
+
+  static final _id_processName = ApplicationInfo._class.instanceFieldId(
+    r'processName',
+    r'Ljava/lang/String;',
+  );
+
+  /// from: `public java.lang.String processName`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get processName =>
+      _id_processName.getNullable(this, jni$_.JString.type) as jni$_.JString?;
+
+  /// from: `public java.lang.String processName`
+  /// The returned object must be released after use, by calling the [release] method.
+  set processName(jni$_.JString? value) =>
+      _id_processName.set(this, jni$_.JString.type, value);
+
+  static final _id_publicSourceDir = ApplicationInfo._class.instanceFieldId(
+    r'publicSourceDir',
+    r'Ljava/lang/String;',
+  );
+
+  /// from: `public java.lang.String publicSourceDir`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get publicSourceDir =>
+      _id_publicSourceDir.getNullable(this, jni$_.JString.type)
+          as jni$_.JString?;
+
+  /// from: `public java.lang.String publicSourceDir`
+  /// The returned object must be released after use, by calling the [release] method.
+  set publicSourceDir(jni$_.JString? value) =>
+      _id_publicSourceDir.set(this, jni$_.JString.type, value);
+
+  static final _id_requiresSmallestWidthDp = ApplicationInfo._class
+      .instanceFieldId(r'requiresSmallestWidthDp', r'I');
+
+  /// from: `public int requiresSmallestWidthDp`
+  core$_.int get requiresSmallestWidthDp =>
+      _id_requiresSmallestWidthDp.getNullable(this, jni$_.jint.type)
+          as core$_.int;
+
+  /// from: `public int requiresSmallestWidthDp`
+  set requiresSmallestWidthDp(core$_.int value) =>
+      _id_requiresSmallestWidthDp.set(this, jni$_.jint.type, value);
+
+  static final _id_sharedLibraryFiles = ApplicationInfo._class.instanceFieldId(
+    r'sharedLibraryFiles',
+    r'[Ljava/lang/String;',
+  );
+
+  /// from: `public java.lang.String[] sharedLibraryFiles`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JArray<jni$_.JString?>? get sharedLibraryFiles =>
+      _id_sharedLibraryFiles.getNullable(
+        this,
+        jni$_.JArray.type<jni$_.JString?>(jni$_.JString.type),
+      ) as jni$_.JArray<jni$_.JString?>?;
+
+  /// from: `public java.lang.String[] sharedLibraryFiles`
+  /// The returned object must be released after use, by calling the [release] method.
+  set sharedLibraryFiles(jni$_.JArray<jni$_.JString?>? value) =>
+      _id_sharedLibraryFiles.set(
+        this,
+        jni$_.JArray.type<jni$_.JString?>(jni$_.JString.type),
+        value,
+      );
+
+  static final _id_sourceDir = ApplicationInfo._class.instanceFieldId(
+    r'sourceDir',
+    r'Ljava/lang/String;',
+  );
+
+  /// from: `public java.lang.String sourceDir`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get sourceDir =>
+      _id_sourceDir.getNullable(this, jni$_.JString.type) as jni$_.JString?;
+
+  /// from: `public java.lang.String sourceDir`
+  /// The returned object must be released after use, by calling the [release] method.
+  set sourceDir(jni$_.JString? value) =>
+      _id_sourceDir.set(this, jni$_.JString.type, value);
+
+  static final _id_splitNames = ApplicationInfo._class.instanceFieldId(
+    r'splitNames',
+    r'[Ljava/lang/String;',
+  );
+
+  /// from: `public java.lang.String[] splitNames`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JArray<jni$_.JString?>? get splitNames => _id_splitNames.getNullable(
+    this,
+    jni$_.JArray.type<jni$_.JString?>(jni$_.JString.type),
+  ) as jni$_.JArray<jni$_.JString?>?;
+
+  /// from: `public java.lang.String[] splitNames`
+  /// The returned object must be released after use, by calling the [release] method.
+  set splitNames(jni$_.JArray<jni$_.JString?>? value) => _id_splitNames.set(
+    this,
+    jni$_.JArray.type<jni$_.JString?>(jni$_.JString.type),
+    value,
+  );
+
+  static final _id_splitPublicSourceDirs = ApplicationInfo._class
+      .instanceFieldId(r'splitPublicSourceDirs', r'[Ljava/lang/String;');
+
+  /// from: `public java.lang.String[] splitPublicSourceDirs`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JArray<jni$_.JString?>? get splitPublicSourceDirs =>
+      _id_splitPublicSourceDirs.getNullable(
+        this,
+        jni$_.JArray.type<jni$_.JString?>(jni$_.JString.type),
+      ) as jni$_.JArray<jni$_.JString?>?;
+
+  /// from: `public java.lang.String[] splitPublicSourceDirs`
+  /// The returned object must be released after use, by calling the [release] method.
+  set splitPublicSourceDirs(jni$_.JArray<jni$_.JString?>? value) =>
+      _id_splitPublicSourceDirs.set(
+        this,
+        jni$_.JArray.type<jni$_.JString?>(jni$_.JString.type),
+        value,
+      );
+
+  static final _id_splitSourceDirs = ApplicationInfo._class.instanceFieldId(
+    r'splitSourceDirs',
+    r'[Ljava/lang/String;',
+  );
+
+  /// from: `public java.lang.String[] splitSourceDirs`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JArray<jni$_.JString?>? get splitSourceDirs =>
+      _id_splitSourceDirs.getNullable(
+        this,
+        jni$_.JArray.type<jni$_.JString?>(jni$_.JString.type),
+      ) as jni$_.JArray<jni$_.JString?>?;
+
+  /// from: `public java.lang.String[] splitSourceDirs`
+  /// The returned object must be released after use, by calling the [release] method.
+  set splitSourceDirs(jni$_.JArray<jni$_.JString?>? value) =>
+      _id_splitSourceDirs.set(
+        this,
+        jni$_.JArray.type<jni$_.JString?>(jni$_.JString.type),
+        value,
+      );
+
+  static final _id_storageUuid = ApplicationInfo._class.instanceFieldId(
+    r'storageUuid',
+    r'Ljava/util/UUID;',
+  );
+
+  /// from: `public java.util.UUID storageUuid`
+  /// The returned object must be released after use, by calling the [release] method.
+  uuid$_.UUID? get storageUuid =>
+      _id_storageUuid.getNullable(this, uuid$_.UUID.type) as uuid$_.UUID?;
+
+  /// from: `public java.util.UUID storageUuid`
+  /// The returned object must be released after use, by calling the [release] method.
+  set storageUuid(uuid$_.UUID? value) =>
+      _id_storageUuid.set(this, uuid$_.UUID.type, value);
+
+  static final _id_targetSdkVersion = ApplicationInfo._class.instanceFieldId(
+    r'targetSdkVersion',
+    r'I',
+  );
+
+  /// from: `public int targetSdkVersion`
+  core$_.int get targetSdkVersion =>
+      _id_targetSdkVersion.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int targetSdkVersion`
+  set targetSdkVersion(core$_.int value) =>
+      _id_targetSdkVersion.set(this, jni$_.jint.type, value);
+
+  static final _id_taskAffinity = ApplicationInfo._class.instanceFieldId(
+    r'taskAffinity',
+    r'Ljava/lang/String;',
+  );
+
+  /// from: `public java.lang.String taskAffinity`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get taskAffinity =>
+      _id_taskAffinity.getNullable(this, jni$_.JString.type) as jni$_.JString?;
+
+  /// from: `public java.lang.String taskAffinity`
+  /// The returned object must be released after use, by calling the [release] method.
+  set taskAffinity(jni$_.JString? value) =>
+      _id_taskAffinity.set(this, jni$_.JString.type, value);
+
+  static final _id_theme = ApplicationInfo._class.instanceFieldId(
+    r'theme',
+    r'I',
+  );
+
+  /// from: `public int theme`
+  core$_.int get theme =>
+      _id_theme.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int theme`
+  set theme(core$_.int value) => _id_theme.set(this, jni$_.jint.type, value);
+
+  static final _id_uiOptions = ApplicationInfo._class.instanceFieldId(
+    r'uiOptions',
+    r'I',
+  );
+
+  /// from: `public int uiOptions`
+  core$_.int get uiOptions =>
+      _id_uiOptions.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int uiOptions`
+  set uiOptions(core$_.int value) =>
+      _id_uiOptions.set(this, jni$_.jint.type, value);
+
+  static final _id_uid = ApplicationInfo._class.instanceFieldId(r'uid', r'I');
+
+  /// from: `public int uid`
+  core$_.int get uid =>
+      _id_uid.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int uid`
+  set uid(core$_.int value) => _id_uid.set(this, jni$_.jint.type, value);
+
+  static final _id_dump = ApplicationInfo._class.instanceMethodId(
+    r'dump',
+    r'(Landroid/util/Printer;Ljava/lang/String;)V',
+  );
+
+  static final _dump =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (jni$_.Pointer<jni$_.Void>, jni$_.Pointer<jni$_.Void>)
+                >,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void dump(android.util.Printer printer, java.lang.String string)`
+  void dump(printer$_.Printer? printer, jni$_.JString? string) {
+    final _$$selfRef = reference;
+    final _$printer = printer?.reference ?? jni$_.jNullReference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    _dump(
+      _$$selfRef.pointer,
+      _id_dump.pointer,
+      _$printer.pointer,
+      _$string.pointer,
+    ).check();
+  }
+
+  static final _id_toString$1 = ApplicationInfo._class.instanceMethodId(
+    r'toString',
+    r'()Ljava/lang/String;',
+  );
+
+  static final _toString$1 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public java.lang.String toString()`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? toString$1() {
+    final _$$selfRef = reference;
+    return _toString$1(
+      _$$selfRef.pointer,
+      _id_toString$1.pointer,
+    ).object<jni$_.JString?>();
+  }
+
+  static final _id_describeContents = ApplicationInfo._class.instanceMethodId(
+    r'describeContents',
+    r'()I',
+  );
+
+  static final _describeContents =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int describeContents()`
+  core$_.int describeContents() {
+    final _$$selfRef = reference;
+    return _describeContents(
+      _$$selfRef.pointer,
+      _id_describeContents.pointer,
+    ).integer;
+  }
+
+  static final _id_writeToParcel = ApplicationInfo._class.instanceMethodId(
+    r'writeToParcel',
+    r'(Landroid/os/Parcel;I)V',
+  );
+
+  static final _writeToParcel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>, jni$_.Int32)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void writeToParcel(android.os.Parcel parcel, int i)`
+  void writeToParcel(parcel$_.Parcel? parcel, core$_.int i) {
+    final _$$selfRef = reference;
+    final _$parcel = parcel?.reference ?? jni$_.jNullReference;
+    _writeToParcel(
+      _$$selfRef.pointer,
+      _id_writeToParcel.pointer,
+      _$parcel.pointer,
+      i,
+    ).check();
+  }
+
+  static final _id_loadDescription = ApplicationInfo._class.instanceMethodId(
+    r'loadDescription',
+    r'(Landroid/content/pm/PackageManager;)Ljava/lang/CharSequence;',
+  );
+
+  static final _loadDescription =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public java.lang.CharSequence loadDescription(android.content.pm.PackageManager packageManager)`
+  /// The returned object must be released after use, by calling the [release] method.
+  charsequence$_.CharSequence? loadDescription(
+    packagemanager$_.PackageManager? packageManager,
+  ) {
+    final _$$selfRef = reference;
+    final _$packageManager = packageManager?.reference ?? jni$_.jNullReference;
+    return _loadDescription(
+      _$$selfRef.pointer,
+      _id_loadDescription.pointer,
+      _$packageManager.pointer,
+    ).object<charsequence$_.CharSequence?>();
+  }
+
+  static final _id_get$requestRawExternalStorageAccess = ApplicationInfo._class
+      .instanceMethodId(r'getRequestRawExternalStorageAccess', r'()I');
+
+  static final _get$requestRawExternalStorageAccess =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int getRequestRawExternalStorageAccess()`
+  core$_.int get requestRawExternalStorageAccess {
+    final _$$selfRef = reference;
+    return _get$requestRawExternalStorageAccess(
+      _$$selfRef.pointer,
+      _id_get$requestRawExternalStorageAccess.pointer,
+    ).integer;
+  }
+
+  static final _id_get$isVirtualPreload = ApplicationInfo._class
+      .instanceMethodId(r'isVirtualPreload', r'()Z');
+
+  static final _get$isVirtualPreload =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public boolean isVirtualPreload()`
+  core$_.bool get isVirtualPreload {
+    final _$$selfRef = reference;
+    return _get$isVirtualPreload(
+      _$$selfRef.pointer,
+      _id_get$isVirtualPreload.pointer,
+    ).boolean;
+  }
+
+  static final _id_get$isProfileableByShell = ApplicationInfo._class
+      .instanceMethodId(r'isProfileableByShell', r'()Z');
+
+  static final _get$isProfileableByShell =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public boolean isProfileableByShell()`
+  core$_.bool get isProfileableByShell {
+    final _$$selfRef = reference;
+    return _get$isProfileableByShell(
+      _$$selfRef.pointer,
+      _id_get$isProfileableByShell.pointer,
+    ).boolean;
+  }
+
+  static final _id_get$isProfileable = ApplicationInfo._class.instanceMethodId(
+    r'isProfileable',
+    r'()Z',
+  );
+
+  static final _get$isProfileable =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public boolean isProfileable()`
+  core$_.bool get isProfileable {
+    final _$$selfRef = reference;
+    return _get$isProfileable(
+      _$$selfRef.pointer,
+      _id_get$isProfileable.pointer,
+    ).boolean;
+  }
+
+  static final _id_areAttributionsUserVisible = ApplicationInfo._class
+      .instanceMethodId(r'areAttributionsUserVisible', r'()Z');
+
+  static final _areAttributionsUserVisible =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public boolean areAttributionsUserVisible()`
+  core$_.bool areAttributionsUserVisible() {
+    final _$$selfRef = reference;
+    return _areAttributionsUserVisible(
+      _$$selfRef.pointer,
+      _id_areAttributionsUserVisible.pointer,
+    ).boolean;
+  }
+
+  static final _id_get$isResourceOverlay = ApplicationInfo._class
+      .instanceMethodId(r'isResourceOverlay', r'()Z');
+
+  static final _get$isResourceOverlay =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public boolean isResourceOverlay()`
+  core$_.bool get isResourceOverlay {
+    final _$$selfRef = reference;
+    return _get$isResourceOverlay(
+      _$$selfRef.pointer,
+      _id_get$isResourceOverlay.pointer,
+    ).boolean;
+  }
+
+  static final _id_get$gwpAsanMode = ApplicationInfo._class.instanceMethodId(
+    r'getGwpAsanMode',
+    r'()I',
+  );
+
+  static final _get$gwpAsanMode =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int getGwpAsanMode()`
+  core$_.int get gwpAsanMode {
+    final _$$selfRef = reference;
+    return _get$gwpAsanMode(
+      _$$selfRef.pointer,
+      _id_get$gwpAsanMode.pointer,
+    ).integer;
+  }
+
+  static final _id_get$memtagMode = ApplicationInfo._class.instanceMethodId(
+    r'getMemtagMode',
+    r'()I',
+  );
+
+  static final _get$memtagMode =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int getMemtagMode()`
+  core$_.int get memtagMode {
+    final _$$selfRef = reference;
+    return _get$memtagMode(
+      _$$selfRef.pointer,
+      _id_get$memtagMode.pointer,
+    ).integer;
+  }
+
+  static final _id_get$nativeHeapZeroInitialized = ApplicationInfo._class
+      .instanceMethodId(r'getNativeHeapZeroInitialized', r'()I');
+
+  static final _get$nativeHeapZeroInitialized =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int getNativeHeapZeroInitialized()`
+  core$_.int get nativeHeapZeroInitialized {
+    final _$$selfRef = reference;
+    return _get$nativeHeapZeroInitialized(
+      _$$selfRef.pointer,
+      _id_get$nativeHeapZeroInitialized.pointer,
+    ).integer;
+  }
+
+  static final _id_get$knownActivityEmbeddingCerts = ApplicationInfo._class
+      .instanceMethodId(
+        r'getKnownActivityEmbeddingCerts',
+        r'()Ljava/util/Set;',
+      );
+
+  static final _get$knownActivityEmbeddingCerts =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public java.util.Set<java.lang.String> getKnownActivityEmbeddingCerts()`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JSet<jni$_.JString?>? get knownActivityEmbeddingCerts {
+    final _$$selfRef = reference;
+    return _get$knownActivityEmbeddingCerts(
+      _$$selfRef.pointer,
+      _id_get$knownActivityEmbeddingCerts.pointer,
+    ).object<jni$_.JSet<jni$_.JString?>?>();
+  }
 }
 
 final class $ApplicationInfo$Type$ extends jni$_.JType<ApplicationInfo> {

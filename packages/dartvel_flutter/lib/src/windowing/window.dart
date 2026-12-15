@@ -629,6 +629,73 @@ class DVWindow {
     return done;
   }
 
+  final List<DVDisplayPin> _pins = <DVDisplayPin>[];
+
+  /// Moves this window onto the display [hint] names and leaves it as large as
+  /// it was. False for a virtual window, a hint that matches no display, or a
+  /// target that cannot place windows.
+  Future<bool> moveTo(DVDisplayHint hint) async {
+    if (isVirtual) {
+      await _logIgnored('moveTo');
+      return false;
+    }
+    if (!DVNativeBridge.isRegistered('window.moveTo')) return false;
+    final List<DVDisplay> displays = await DV.Platform.window.refreshDisplays();
+    final DVDisplay? display = DVDisplays.resolve(displays, hint).display;
+    if (display == null) {
+      _code('DV-WINDOW-013', 'moveTo refused: $hint matched no display');
+      return false;
+    }
+    return await DVNativeBridge.invoke<bool>(
+          'window.moveTo',
+          <String, Object?>{'id': nativeId, 'displayId': display.id},
+        ) ??
+        false;
+  }
+
+  /// Where this window is on the virtual desktop, in physical pixels, and
+  /// whether it is full screen, as the operating system reports it. Null for a
+  /// virtual window or where the platform cannot say. What a test or a display
+  /// settings page reads to see that a window really is where it was sent.
+  Future<({Rect rect, bool fullscreen})?> nativeBounds() async {
+    if (isVirtual || !DVNativeBridge.isRegistered('window.bounds')) return null;
+    final Object? answer = await DVNativeBridge.invoke<Object?>(
+      'window.bounds',
+      <String, Object?>{'id': nativeId},
+    );
+    if (answer is! Map) return null;
+    double number(String key) => (answer[key] as num?)?.toDouble() ?? 0;
+    return (
+      rect: Rect.fromLTWH(number('x'), number('y'), number('width'), number('height')),
+      fullscreen: answer['fullscreen'] == true,
+    );
+  }
+
+  /// Sends this window to the display [hint] names, full screen, and keeps it
+  /// there: plugged in later, it goes there when the display appears; unplugged,
+  /// the window leaves full screen and moves to the primary display (so the
+  /// output is never stranded on a screen that is not there); plugged back in,
+  /// it goes back. Checked every [watch].
+  ///
+  /// A hint that names no display now is not a failure: the pin waits. It never
+  /// puts the window full screen on some other display instead.
+  ///
+  /// The pin is disposed with the window.
+  DVDisplayPin pinToDisplay(
+    DVDisplayHint hint, {
+    Duration watch = const Duration(seconds: 2),
+  }) {
+    final DVDisplayPin pin = DVDisplayPin(
+      _WindowPinTarget(this),
+      hint,
+      read: DV.Platform.window.refreshDisplays,
+      watch: watch,
+    );
+    _pins.add(pin);
+    return pin;
+  }
+
+
   /// Maps to the page title on a virtual window, which is the closest true
   /// equivalent rather than a discard.
   Future<void> setTitle(String title) async {
@@ -648,6 +715,10 @@ class DVWindow {
       return;
     }
     _lifecycle.value = DVWindowLifecycle.closing;
+    for (final DVDisplayPin pin in _pins) {
+      pin.dispose();
+    }
+    _pins.clear();
 
     // Owned windows go first, and in reverse open order: the last opened is
     // closest to the user, so a palette disappearing before the dialog sitting
@@ -1739,4 +1810,18 @@ class DVWindowKioskHandle {
     await _window.close();
     return true;
   }
+}
+
+/// A window as a pin sees it.
+final class _WindowPinTarget implements DVPinTarget {
+  const _WindowPinTarget(this._window);
+
+  final DVWindow _window;
+
+  @override
+  Future<bool> fullscreen(bool on, {String? displayId}) =>
+      _window.setFullscreen(on, on: displayId == null ? null : DVDisplayHint.byId(displayId));
+
+  @override
+  Future<bool> moveTo(String displayId) => _window.moveTo(DVDisplayHint.byId(displayId));
 }

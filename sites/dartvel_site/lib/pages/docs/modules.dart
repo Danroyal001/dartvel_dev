@@ -106,11 +106,17 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
           '      backendPolicy: public',
           '      config:',
           '        pixelId: "1234567890"',
+          '      grant:',
+          '        secrets: [META_PIXEL_ID, META_CONVERSIONS_API_TOKEN]',
+          '        egress: [graph.facebook.com]',
           '    googleAnalytics:',
           '      package: dartvel_google_analytics',
           '      backendPolicy: public',
           '      config:',
           '        measurementId: G-XXXXXXXXXX',
+          '      grant:',
+          '        secrets: [GA4_MEASUREMENT_ID, GA4_API_SECRET]',
+          '        egress: [www.google-analytics.com, region1.google-analytics.com]',
           '    woocommerce:',
           '      package: dartvel_woocommerce',
           '      backendPolicy: public',
@@ -141,7 +147,19 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               'both once the store confirms the payment, which a buyer coming '
               'back does not prove, and only for a buyer who had consented.',
           'Unconfigured, each does nothing and throws nothing.',
+          '`dartvel add` writes each module\'s grant for you. The build reads '
+              'the same list from the module\'s code and refuses a mount '
+              'whose grant differs. A first-party module needs no pin: it is '
+              'released with the framework.',
         ]),
+        DocsNote(
+          'What has been run',
+          'Meta Pixel and Google Analytics have run against faked vendor '
+              'hosts. They have not yet run against a live pixel or property. WooCommerce '
+              'has not yet passed the module declaration check, because the '
+              'store address is set by the application. Use it only after '
+              '`dartvel build` accepts the mount.',
+        ),
         DocsText(
           'A checkout is two calls: DV.Modules.woocommerce.startCheckout '
           'makes the order and answers with the store\'s own payment page, '
@@ -562,7 +580,28 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
           'Two functions on one path, or two models on one table, stop the '
               'build instead of one quietly winning.',
         ]),
+        Bullets(<String>[
+          'A mounted module keeps its pages and server code. Its tables are '
+              'created by the server that runs it, and its pages are drawn '
+              'with route parameters, query, page shell and the parent\'s '
+              'layouts.',
+        ]),
         DocsShell(<String>['dartvel modules list']),
+        DocsSubheading('What any module can bring with it'),
+        Bullets(<String>[
+          '`dartvel.module.csp` adds the origins the module\'s third-party '
+              'scripts need to your `dartvel.security.pageCsp`. Origins only, '
+              'never a keyword.',
+          '`dartvel.module.start` names a function called with the '
+              'registered module, in the client and on the server. '
+              '`dartvel.modules.<id>.config` reaches the module as '
+              '`DV.Modules.<id>.config`.',
+          '`DV.Modules.publish(topic, payload)` and '
+              '`DV.Modules.subscribe(topic, listener)` carry plain data '
+              'between modules that do not import each other. A store module '
+              'that confirms a payment publishes `commerce.purchase`, and the '
+              'analytics modules report it.',
+        ]),
       ],
     ),
     DocsSection(

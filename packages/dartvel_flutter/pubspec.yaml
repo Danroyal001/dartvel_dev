@@ -1,6 +1,6 @@
 name: dartvel_flutter
 description: The Flutter runtime for Dartvel apps, with pages, DVBox/DVText UI primitives, signals, typed routing, Studio, and SEO and PWA on the web.
-version: 3.50.4
+version: 3.50.6
 repository: https://github.com/Danroyal001/dartvel_dev
 homepage: https://dartvel.dev
 environment:
@@ -60,8 +60,11 @@ dependencies:
   # useless if dropped.
   meta: ^1.15.0
   dartvel_core:
-    version: ^3.50.4
+    version: ^3.50.6
   jni: ^1.0.3
+  # The build hook that builds the Windows media library (hook/build.dart).
+  hooks: ^2.0.0
+  code_assets: ^2.0.0
   dbus: ^0.7.15
   http: ^1.6.0
   # package:dartvel_flutter/testing.dart (find.dvTooltip) is for an

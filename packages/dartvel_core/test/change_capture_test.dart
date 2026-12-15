@@ -1027,7 +1027,8 @@ void main() {
 
       test('delivery runs on the job layer and a refused batch is retried',
           () async {
-        final DVInMemoryQueueAdapter queue = DVInMemoryQueueAdapter();
+        DateTime now = DateTime.utc(2026, 12, 11, 12);
+        final DVInMemoryQueueAdapter queue = DVInMemoryQueueAdapter(clock: () => now);
         const DVQueues queues = DVQueues();
         queues.useAdapter(queue);
         final _RecordingSink sink = _RecordingSink()..refuseWrites = true;
@@ -1040,6 +1041,8 @@ void main() {
         expect(await queues.pending(), hasLength(1),
             reason: 'the refused batch goes back on the queue');
         sink.refuseWrites = false;
+        expect(await queues.work(), 0, reason: 'a failed attempt waits its backoff');
+        now = now.add(const Duration(minutes: 1));
         expect(await queues.work(), 1);
         expect(sink.changes.single.key, 'o1');
         expect(await consumer.checkpoint(), await capture.head());

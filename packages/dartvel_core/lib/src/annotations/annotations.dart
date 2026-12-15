@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import '../analytics/interactions.dart' show DVPageAnalytics;
 import '../auth/sessions.dart' show DVMfa;
 import '../data/record_history.dart' show DVConflict, DVHistory;
+import '../middleware/app_middleware.dart' show DVMiddlewareToken;
 import '../privacy/privacy.dart' show DVRetention;
+import '../validation/rule.dart' show DVRule;
 import '../web/seo_card.dart' show DVSeoCard;
 import 'model_access.dart' show DVIndex, DVModelAccess;
 
@@ -466,6 +468,28 @@ class DVModel {
   /// stops the build rather than failing on a device.
   final DVConflict? offline;
 
+  /// Whether this model lives on the device and nowhere else. Set, its
+  /// records are kept in the device's own database -- a SQLite file in the
+  /// application's data directory, IndexedDB in a browser -- and `save()`
+  /// returns once the record is stored there. Nothing is queued for a
+  /// server, so the log [offline] keeps and its bounds (`DV-OFFLINE-002`)
+  /// do not exist: the model holds as many records as the disk does, for as
+  /// long as the application is installed.
+  ///
+  /// It is a data model like any other. `all`, `find`, `where`, `orderBy`,
+  /// `query` (with `count`, `first`, `paginate`...), `save` and `destroy`
+  /// are the same calls, and `watch` hears the same changes. What it does
+  /// not have is a server: no table in the generated backend, no migration,
+  /// no API, GraphQL or admin route, no replay route and no public pages,
+  /// so a server build neither exposes nor reads it. Signing out leaves it
+  /// alone, because it is the only copy and an offline cache is not.
+  ///
+  /// For what an application with no backend keeps -- a song library, a
+  /// recording log, an imported Bible. `local` and [offline] together stop
+  /// the build, as does `tenantScoped`: a tenant is a server's idea, and a
+  /// device has one owner.
+  final bool local;
+
   /// Whether every write is checked against the version it read: on by
   /// default, because a lost update is silent. `version: false` is for
   /// append-only data whose writes never contend, and says so here.
@@ -506,6 +530,21 @@ class DVModel {
   final int? maxLength;
   final String? pattern;
 
+  /// `@DVModel.validate(rules: [...])`: the rules beyond the five above, from
+  /// the [DVRule] vocabulary (`DVRule.required`, `DVRule.email`,
+  /// `DVRule.between(1, 5)`, `DVRule.unique(User)`...). The same rules run when
+  /// the model is saved, when a backend function takes the model as a
+  /// parameter, and on the client in a form.
+  final List<DVRule> rules;
+
+  /// `@DVModel.validate(label: ...)`: what a message calls the field instead
+  /// of its name: `date of birth is required.`
+  final String? label;
+
+  /// `@DVModel.validate(messages: {...})`: the field's own wording by rule
+  /// (`'required': 'We need your email.'`, `'min.string': ...`).
+  final Map<String, String> messages;
+
   const DVModel({
     this.searchable = false,
     this.billable = false,
@@ -522,6 +561,7 @@ class DVModel {
     this.capture = false,
     this.semantic = false,
     this.offline,
+    this.local = false,
     this.version = true,
     this.softDelete = false,
     this.access,
@@ -535,6 +575,9 @@ class DVModel {
        minLength = null,
        maxLength = null,
        pattern = null,
+       rules = const <DVRule>[],
+       label = null,
+       messages = const <String, String>{},
        retainYears = null,
        retainBecause = null,
        onErase = DVErase.delete,
@@ -585,12 +628,16 @@ class DVModel {
        minLength = null,
        maxLength = null,
        pattern = null,
+       rules = const <DVRule>[],
+       label = null,
+       messages = const <String, String>{},
        searchable = false,
        subject = null,
        history = null,
        capture = false,
        semantic = false,
        offline = null,
+       local = false,
        version = true,
        softDelete = false,
        retain = null,
@@ -624,6 +671,9 @@ class DVModel {
     this.minLength,
     this.maxLength,
     this.pattern,
+    this.rules = const <DVRule>[],
+    this.label,
+    this.messages = const <String, String>{},
   }) : access = null,
        indexes = const <DVIndex>[],
        storage = DVModelStorage.database,
@@ -635,6 +685,7 @@ class DVModel {
        capture = false,
        semantic = false,
        offline = null,
+       local = false,
        version = true,
        softDelete = false,
        retain = null,
@@ -674,12 +725,16 @@ class DVModel {
       minLength = null,
       maxLength = null,
       pattern = null,
+      rules = const <DVRule>[],
+      label = null,
+      messages = const <String, String>{},
       searchable = false,
       subject = null,
       history = null,
       capture = false,
       semantic = false,
       offline = null,
+      local = false,
       version = true,
       softDelete = false,
       retain = null,
@@ -717,12 +772,16 @@ class DVModel {
       minLength = null,
       maxLength = null,
       pattern = null,
+      rules = const <DVRule>[],
+      label = null,
+      messages = const <String, String>{},
       searchable = true,
       subject = null,
       history = null,
       capture = false,
       semantic = false,
       offline = null,
+      local = false,
       version = true,
       softDelete = false,
       retain = null,
@@ -776,6 +835,18 @@ class DVModel {
   /// `@DVModel.sensitiveField()` for data that must not reach clients at all.
   const DVModel.hideFromPage() : this._page(DVModelPageRole.hidden);
 
+  /// Keeps a model-typed field stored inside the record, as JSON text, the
+  /// way every nested model was before relationships: `@DVModel.embedded()
+  /// final Address address`.
+  ///
+  /// Without it a field whose type is another data model is a relationship:
+  /// the column holds the related model's key, the database has a foreign key
+  /// on it, and reading the record loads the related model. Embed a value
+  /// that has no life of its own (a postal address, a line of an invoice), or
+  /// one that must stay as it was when it was written. `dartvel migrate-code`
+  /// writes this on every existing nested field, so upgrading changes nothing.
+  const DVModel.embedded() : this._page(null);
+
   /// Sets where the field appears among a generated page's remaining fields:
   /// `@DVModel.pageOrder(3)`.
   ///
@@ -806,12 +877,16 @@ class DVModel {
        minLength = null,
        maxLength = null,
        pattern = null,
+       rules = const <DVRule>[],
+       label = null,
+       messages = const <String, String>{},
        isModel3dField = true,
        subject = null,
        history = null,
        capture = false,
        semantic = false,
        offline = null,
+       local = false,
        version = true,
        softDelete = false,
        retain = null,
@@ -854,6 +929,9 @@ class DVModel {
       minLength = null,
       maxLength = null,
       pattern = null,
+      rules = const <DVRule>[],
+      label = null,
+      messages = const <String, String>{},
       retainYears = years,
       retainBecause = because,
       subject = null,
@@ -861,6 +939,7 @@ class DVModel {
       capture = false,
       semantic = false,
       offline = null,
+      local = false,
       version = true,
       softDelete = false,
       retain = null,
@@ -895,12 +974,16 @@ class DVModel {
       minLength = null,
       maxLength = null,
       pattern = null,
+      rules = const <DVRule>[],
+      label = null,
+      messages = const <String, String>{},
       searchable = false,
       subject = null,
       history = null,
       capture = false,
       semantic = false,
       offline = null,
+      local = false,
       version = true,
       softDelete = false,
       retain = null,
@@ -985,6 +1068,60 @@ class DVBackendFunction {
   /// Functions are planned to read this one registry; none exists yet.
   final DVAITool? aiTool;
 
+  /// The rules the function's inputs have to meet, by parameter name, checked
+  /// on the server on every call before the function runs, whatever the client
+  /// checked. A refusal answers 422 with every refused field:
+  /// `{"error": "...", "errors": {"email": ["email is required."]}}`.
+  ///
+  /// ```dart
+  /// @DVBackendFunction(rules: {
+  ///   'email': [DVRule.required, DVRule.email],
+  ///   'items.*.qty': [DVRule.min(1)],
+  /// })
+  /// Future<Order> _createOrder(String email, List<Line> items) async => ...
+  /// ```
+  ///
+  /// A key is a parameter name, or a path into one (`address.zip`,
+  /// `items.*.sku`). A parameter that is a data model is also held to that
+  /// model's own `@DVModel.validate` rules without writing them again. A key
+  /// naming no parameter fails `dartvel build`.
+  final Map<String, List<DVRule>> rules;
+
+  /// Wording for this function's refusals, most specific first:
+  /// `'email.required'`, `'min.string'`, `'required'`. See [DVValidationMessages].
+  final Map<String, String> messages;
+
+  /// What a message calls an input instead of its name: `{'dob': 'date of birth'}`.
+  final Map<String, String> attributes;
+
+  /// Runs the function on a worker instead of in the request: the route
+  /// answers 202 with `{"jobId", "queue"}` once the call is on the queue, and
+  /// the function runs from there, retried by [retries] and dead-lettered when
+  /// they run out. It compiles onto `DVQueues`; it is not a second mechanism.
+  ///
+  /// The function returns `Future<void>` (nothing is left to answer with), and
+  /// its arguments have to be JSON, so a file upload cannot be one. A
+  /// `DARTVEL_ROLE=worker` process, or a server given no role, runs the calls.
+  final bool background;
+
+  /// The call survives a restart: it is refused with a 503, and not queued,
+  /// while the queue lives only in the process. Needs [background]. Without
+  /// it, a durable function that returns its result to the caller is a workflow
+  /// engine, and that is not built.
+  final bool durable;
+
+  /// How many more attempts follow a failed one. Only with [background].
+  final int retries;
+
+  /// The queue the call goes on; `default` when null. Only with [background].
+  final String? queue;
+
+  /// The delay the queue records between attempts. Only with [background].
+  final Duration backoff;
+
+  /// A run that takes longer is a failed attempt. Only with [background].
+  final Duration? timeout;
+
   const DVBackendFunction({
     this.middleware = const <DVMiddlewareKey>[],
     this.policy,
@@ -992,10 +1129,21 @@ class DVBackendFunction {
     this.rawPath,
     this.rawPathSuffix,
     this.aiTool,
+    this.rules = const <String, List<DVRule>>{},
+    this.messages = const <String, String>{},
+    this.attributes = const <String, String>{},
+    this.background = false,
+    this.durable = false,
+    this.retries = 2,
+    this.queue,
+    this.backoff = const Duration(seconds: 30),
+    this.timeout,
   }) : assert(
          rawPath == null || rawPathSuffix == null,
          'rawPath and rawPathSuffix are mutually exclusive',
-       );
+       ),
+       assert(retries >= 0, 'retries cannot be negative'),
+       assert(!durable || background, 'durable needs background: true');
 }
 
 /// Annotation for a Backend Cron Job
@@ -1060,10 +1208,23 @@ class DVJob {
 }
 
 /// Annotation for backend function/page middleware.
+///
+/// `@DVMiddleware.define('role')` on a private function in
+/// `lib/backend/middleware/` defines a middleware an application writes
+/// itself; see `DVMiddlewareCall`. The function takes one `DVMiddlewareCall`
+/// and is named on a route with `DVMiddlewares.use('role', args: [...])`.
 class DVMiddleware {
   final List<String> names;
 
-  const DVMiddleware(this.names);
+  /// The name an application-defined middleware is declared under, or null
+  /// on the plain list form.
+  final String? name;
+
+  const DVMiddleware(this.names) : name = null;
+
+  /// Defines the application middleware [name] (lower camel case, and not one
+  /// of the built-in keys), on a private function taking a `DVMiddlewareCall`.
+  const DVMiddleware.define(String this.name) : names = const <String>[];
 }
 
 class DVMiddlewareKey {
@@ -1103,6 +1264,28 @@ class DVMiddlewares {
   static const cacheTags = DVMiddlewareKey('cacheTags');
   static const featureFlags = DVMiddlewareKey('featureFlags');
   static const maintenance = DVMiddlewareKey('maintenance');
+
+  /// An application-defined middleware, with arguments:
+  /// `DVMiddlewares.use('role', args: ['admin'])` runs the middleware defined
+  /// with `@DVMiddleware.define('role')` and hands it `['admin']`.
+  ///
+  /// Written inside the annotation, not kept in a constant: the generator
+  /// reads the literal at build time, so the order and the arguments of every
+  /// route are fixed before anything runs. Arguments are string literals.
+  static DVMiddlewareKey use(String name, {List<String> args = const <String>[]}) =>
+      DVMiddlewareKey(DVMiddlewareToken(name, args).encoded);
+
+  /// A named list of middleware, declared once under `dartvel.middleware.groups`
+  /// in `pubspec.yaml` and expanded where it is named, in its own order.
+  /// A group with one entry is an alias.
+  static DVMiddlewareKey group(String name) => DVMiddlewareKey('@$name');
+
+  /// Takes [key] off this route although a group or the global list adds it.
+  /// Excluding a group removes every middleware in it; excluding
+  /// `DVMiddlewares.use('role')` without arguments removes `role` whatever
+  /// arguments it was given.
+  static DVMiddlewareKey without(DVMiddlewareKey key) =>
+      DVMiddlewareKey('!${key.name}');
 }
 
 /// Annotation for model/resource authorization policies.

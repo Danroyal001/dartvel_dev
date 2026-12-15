@@ -129,6 +129,18 @@ class DVPublicPages {
     );
 
     if (declared == 'false') return none();
+    // A page is rendered by a server, and a local model is on the device and
+    // nowhere else.
+    if (named['local'] == 'true') {
+      if (explicit) {
+        throw StateError(
+          '@DVModel(local: true, generatePages: true) on _$className: a '
+          'local model lives on the device and no server holds its records, '
+          'so there is nothing for a public page to render. Drop one of them.',
+        );
+      }
+      return none();
+    }
     // A resolver names the paths for a page the application writes, so the
     // model has no generated page of its own unless it also asks for one.
     if (!explicit && named.containsKey('publicPathsResolver')) return none();

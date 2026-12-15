@@ -24,8 +24,9 @@ Widget _docsAuthorizationPage(BuildContext context) => const DocsArticle(
             DocsCode('authz-policy'),
             Bullets(<String>[
               '@DVPolicy(Order) registers each method named after an action: '
-                  'viewAny, view, create, update, delete, restore, forceDelete, '
-                  'export or impersonate.',
+                  'viewAny, view, viewSensitive, create, update, delete, restore, '
+                  'forceDelete, export or impersonate. viewSensitive decides who '
+                  'sees a sensitive field on a model\'s generated page.',
               'Each method takes the user and the resource. Make the resource '
                   'nullable to answer for a route, which has none.',
               'The class can live anywhere under lib and needs a constructor '

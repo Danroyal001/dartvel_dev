@@ -6,6 +6,11 @@ import 'package:file/local.dart';
 import 'package:glob/glob.dart';
 import 'package:dartvel_core/dartvel.dart'
     show
+        DVDatabaseAdapter,
+        DVDatabaseConnection,
+        DVMySqlDatabaseAdapter,
+        DVPostgresDatabaseAdapter,
+        dvIndexName,
         DVDatabaseEngine,
         DVGeneratedSchemaReport,
         dvAddColumnFor,
@@ -69,6 +74,15 @@ class DbMigrateSubcommand extends Command<void> {
             'existed belong to. Required to add that column to a table that '
             'already has rows, because without it they belong to nobody and '
             'every tenant sees an empty table.',
+      )
+      ..addFlag(
+        'upgrade-column-types',
+        negatable: false,
+        help: 'Convert the columns an earlier release made TEXT to the type '
+            'their model declares (BIGINT, DOUBLE PRECISION), so numbers order '
+            'and compare as numbers. A change of column type is blocking: '
+            'PostgreSQL rewrites the table, MySQL rebuilds it, SQLite copies '
+            'it into a new one. Run it when that is acceptable.',
       )
       ..addFlag(
         'orphan-existing-rows',
@@ -245,6 +259,7 @@ class DbMigrateSubcommand extends Command<void> {
       root,
       tenant: tenant,
       orphanExistingRows: orphan,
+      upgradeColumnTypes: argResults?['upgrade-column-types'] as bool? ?? false,
     );
 
     if (report.skippedReason != null) {
@@ -259,6 +274,36 @@ class DbMigrateSubcommand extends Command<void> {
     }
     for (final String column in report.added) {
       Logger.log('  [+] $column (added to an existing table)');
+    }
+    for (final String index in report.indexes) {
+      Logger.log('  [+] index $index');
+    }
+    for (final String key in report.foreignKeys) {
+      Logger.log('  [+] foreign key $key');
+    }
+    for (final String column in report.upgraded) {
+      Logger.log('  [~] $column converted from text to its declared type');
+    }
+    for (final String failure in report.failedIndexes) {
+      Logger.log('  ! index not made: $failure', isError: true);
+    }
+    for (final String failure in report.failedForeignKeys) {
+      Logger.log('  ! foreign key not made: $failure', isError: true);
+    }
+    for (final String key in report.foreignKeysNotAdded) {
+      Logger.log(
+        '  ! $key: SQLite cannot add a foreign key to a table that exists; '
+        'it is part of the table when the table is created.',
+        isError: true,
+      );
+    }
+    if (report.typeMismatches.isNotEmpty) {
+      Logger.log(
+        '  ! Declared as numbers, stored as text: '
+        '${report.typeMismatches.join(', ')}. A number compared as text '
+        'answers 9 > 10000. Run dartvel db migrate --upgrade-column-types.',
+        isError: true,
+      );
     }
     if (report.needsTenant.isNotEmpty) {
       // Nothing was altered on these. The application on the old code still
@@ -601,9 +646,28 @@ class DVMigrationReport {
     required this.applied,
     this.added = const <String>[],
     this.needsTenant = const <String>[],
+    this.indexes = const <String>[],
+    this.failedIndexes = const <String>[],
+    this.foreignKeys = const <String>[],
+    this.foreignKeysNotAdded = const <String>[],
+    this.failedForeignKeys = const <String>[],
+    this.typeMismatches = const <String>[],
+    this.upgraded = const <String>[],
     this.skippedReason,
     this.sqlFile,
   });
+
+  /// Indexes made, foreign keys added, and what could not be, as
+  /// [DVGeneratedSchemaReport] describes them.
+  final List<String> indexes;
+  final List<String> failedIndexes;
+  final List<String> foreignKeys;
+  final List<String> foreignKeysNotAdded;
+  final List<String> failedForeignKeys;
+
+  /// Number columns still stored as text, and those converted.
+  final List<String> typeMismatches;
+  final List<String> upgraded;
 
   /// Tables whose statement ran.
   final List<String> applied;
@@ -675,6 +739,8 @@ Future<DVMigrationReport> dvApplyMigrations(
   String root, {
   String? tenant,
   bool orphanExistingRows = false,
+  bool upgradeColumnTypes = false,
+  String? databaseUrl,
 }) async {
   final List<Map<String, Object?>> tables = dvGeneratedSchema(root);
   if (tables.isEmpty) {
@@ -685,6 +751,13 @@ Future<DVMigrationReport> dvApplyMigrations(
   final List<String> statements = <String>[
     for (final Map<String, Object?> table in tables)
       if (table['createSql'] is String) table['createSql']! as String,
+    for (final Map<String, Object?> table in tables) ...<String>[
+      for (final Object? index in (table['indexes'] as List<Object?>? ?? const <Object?>[]))
+        if (index is Map)
+          'CREATE ${index['unique'] == true ? 'UNIQUE ' : ''}INDEX '
+              '${dvIndexName('${table['table']}', <String>[for (final Object? c in index['columns'] as List<Object?>) '$c'], unique: index['unique'] == true)} '
+              'ON ${table['table']} (${(index['columns'] as List<Object?>).join(', ')})',
+    ],
     // A table made before generated models carried a version is not changed
     // by CREATE TABLE IF NOT EXISTS, and the privacy walk refuses a table
     // without the column. PostgreSQL can add it without knowing whether it
@@ -697,6 +770,30 @@ Future<DVMigrationReport> dvApplyMigrations(
             dvAddColumnSql(dvAddColumnFor(table, '$column'),
                 ifNotExists: true),
   ];
+
+  // PostgreSQL and MySQL are applied when a connection is given: DATABASE_URL
+  // (or databaseUrl), the same one the application reads. Without one the
+  // statements are written out, with the reason.
+  final String? url = databaseUrl ?? Platform.environment['DATABASE_URL'];
+  if (settings.provider != 'sqlite' && url != null && url.isNotEmpty) {
+    final DVDatabaseConnection connection = DVDatabaseConnection.parse(url);
+    final DVDatabaseAdapter remote = connection.open();
+    try {
+      final DVGeneratedSchemaReport report = await dvApplyGeneratedSchema(
+        remote,
+        tables,
+        engine: connection.engine,
+        tenant: tenant,
+        orphanExistingRows: orphanExistingRows,
+        upgradeColumnTypes: upgradeColumnTypes,
+      );
+      return _migrationReportOf(report);
+    } finally {
+      final Object adapter = remote;
+      if (adapter is DVPostgresDatabaseAdapter) await adapter.close();
+      if (adapter is DVMySqlDatabaseAdapter) await adapter.close();
+    }
+  }
 
   if (settings.provider != 'sqlite') {
     final File sql = File(
@@ -731,16 +828,27 @@ Future<DVMigrationReport> dvApplyMigrations(
       engine: DVDatabaseEngine.sqlite,
       tenant: tenant,
       orphanExistingRows: orphanExistingRows,
+      upgradeColumnTypes: upgradeColumnTypes,
     );
   } finally {
     db.close();
   }
-  return DVMigrationReport(
-    applied: report.applied,
-    added: report.added,
-    needsTenant: report.needsTenant,
-  );
+  return _migrationReportOf(report);
 }
+
+DVMigrationReport _migrationReportOf(DVGeneratedSchemaReport report) =>
+    DVMigrationReport(
+      applied: report.applied,
+      added: report.added,
+      needsTenant: report.needsTenant,
+      indexes: report.indexes,
+      failedIndexes: report.failedIndexes,
+      foreignKeys: report.foreignKeys,
+      foreignKeysNotAdded: report.foreignKeysNotAdded,
+      failedForeignKeys: report.failedForeignKeys,
+      typeMismatches: report.typeMismatches,
+      upgraded: report.upgraded,
+    );
 
 /// The columns a SQLite table actually has.
 ///

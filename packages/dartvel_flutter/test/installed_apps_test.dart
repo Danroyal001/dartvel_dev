@@ -68,7 +68,11 @@ void main() {
     // The system's Recents closes an app as well as dropping its card. A
     // home app gets ActivityManager.killBackgroundProcesses for that, which
     // Android 14 and later restrict to the caller's own processes.
-    tearDown(() => DVNativeBridge.unregister('apps.closeApp'));
+    tearDown(() {
+      for (final String name in const ['apps.closeApp', 'apps.closeReport', 'apps.state']) {
+        DVNativeBridge.unregister(name);
+      }
+    });
 
     test('asks the binding to close the package and says whether the system took the request', () async {
       Object? sent;
@@ -92,6 +96,80 @@ void main() {
     test('a binding that throws reaches the caller, so a launcher can keep the card', () async {
       DVNativeBridge.register('apps.closeApp', (Object? _) => throw StateError('SecurityException'));
       await expectLater(const DVApps().closeApp('com.termux'), throwsA(isA<StateError>()));
+    });
+
+    test('a close report names the phone, the permission, the call and what came back', () async {
+      Object? sent;
+      DVNativeBridge.register('apps.closeReport', (Object? arguments) {
+        sent = arguments;
+        return <String, Object?>{
+          'package': 'com.termux',
+          'sdk': 31,
+          'manufacturer': 'TECNO',
+          'brand': 'TECNO',
+          'display': 'BF7n-12-GL-230101',
+          'permissionGranted': true,
+          'requested': true,
+          'installed': true,
+          'stopped': false,
+          'system': false,
+        };
+      });
+      final DVAppCloseReport report = await const DVApps().closeAppReport('com.termux');
+      expect(sent, {'package': 'com.termux'});
+      expect(report.sdkInt, 31);
+      expect(report.manufacturer, 'TECNO');
+      expect(report.display, 'BF7n-12-GL-230101');
+      expect(report.permissionGranted, isTrue);
+      expect(report.requested, isTrue);
+      expect(report.error, isNull);
+      expect(report.skipped, isNull);
+      expect(report.wasStopped, isFalse);
+      expect(report.isSystemApp, isFalse);
+      expect(report.worked, isTrue);
+    });
+
+    test('a refusal, a skip and a missing answer are each said as what they are', () async {
+      DVNativeBridge.register('apps.closeReport', (Object? _) => <String, Object?>{'package': 'com.x', 'sdk': 34, 'permissionGranted': true, 'requested': false, 'skipped': 'Android 14 and later let an app stop only itself'});
+      final DVAppCloseReport skipped = await const DVApps().closeAppReport('com.x');
+      expect(skipped.requested, isFalse);
+      expect(skipped.skipped, contains('Android 14'));
+      expect(skipped.worked, isFalse);
+      DVNativeBridge.register('apps.closeReport', (Object? _) => <String, Object?>{'package': 'com.x', 'sdk': 31, 'permissionGranted': false, 'requested': false, 'error': 'SecurityException: Permission Denial'});
+      final DVAppCloseReport refused = await const DVApps().closeAppReport('com.x');
+      expect(refused.error, contains('SecurityException'));
+      expect(refused.permissionGranted, isFalse);
+      expect(refused.worked, isFalse);
+      DVNativeBridge.register('apps.closeReport', (Object? _) => null);
+      final DVAppCloseReport empty = await const DVApps().closeAppReport('com.x');
+      expect(empty.permissionGranted, isNull, reason: 'a phone that did not say is unknown, not no');
+      expect(empty.wasStopped, isNull);
+      expect(empty.worked, isFalse);
+    });
+
+    test('a close report is unsupported where no binding is registered, and an empty package is skipped', () async {
+      await expectLater(const DVApps().closeAppReport('com.termux'), throwsA(isA<UnsupportedError>()));
+      DVNativeBridge.register('apps.closeReport', (Object? _) => fail('an empty package was sent'));
+      final DVAppCloseReport report = await const DVApps().closeAppReport('');
+      expect(report.requested, isFalse);
+      expect(report.skipped, isNotNull);
+    });
+
+    test('the state of an app: stopped by the system, a system app, installed at all', () async {
+      DVNativeBridge.register('apps.state', (Object? arguments) {
+        expect(arguments, {'package': 'com.termux'});
+        return <String, Object?>{'installed': true, 'stopped': true, 'system': false};
+      });
+      final DVAppState state = await const DVApps().appState('com.termux');
+      expect(state.isInstalled, isTrue);
+      expect(state.isStopped, isTrue);
+      expect(state.isSystemApp, isFalse);
+      DVNativeBridge.register('apps.state', (Object? _) => <String, Object?>{'installed': false});
+      final DVAppState gone = await const DVApps().appState('com.gone');
+      expect(gone.isInstalled, isFalse);
+      expect(gone.isStopped, isNull);
+      DVNativeBridge.unregister('apps.state');
+      await expectLater(const DVApps().appState('com.termux'), throwsA(isA<UnsupportedError>()));
     });
 
     test('an empty package is refused before it reaches the phone', () async {

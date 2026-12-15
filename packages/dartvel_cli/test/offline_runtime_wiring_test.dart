@@ -91,4 +91,12 @@ class _Order {
   test('the device store is the platform\'s, named for this application', () {
     expect(configure(), contains("dvLocalOfflineDatabase('offline_probe'"));
   });
+
+  test('local data models get a store of their own, named for this '
+      'application, apart from the offline copies', () {
+    final String body = configure();
+
+    expect(body, contains('DVLocalModels.install('));
+    expect(body, contains("dvLocalModelDatabase('offline_probe'"));
+  });
 }

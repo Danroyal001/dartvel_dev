@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import '../observability/observability.dart';
 import '../tenancy/tenants.dart';
+import '../transaction/transaction.dart';
 
 /// What happened to a model.
 enum DVModelChangeKind { created, updated, deleted, restored, synced }
@@ -135,19 +137,49 @@ class DVModelSync {
     T model, {
     DVModelChangeKind kind = DVModelChangeKind.updated,
   }) async {
+    // Inside DV.transaction a change is only true once the transaction
+    // commits: told sooner, a watcher holds a record that a rollback then
+    // removes, and nothing corrects it.
+    // The change is made now, so it carries the tenant of the writer.
     final change = DVModelChange<T>(kind: kind, model: model);
+    final DVContext? transaction = DVTransactionRunner.activeContext;
+    if (transaction != null) {
+      transaction.afterCommit(() => _publishNow<T>(change, model, kind));
+      return;
+    }
+    await _publishNow<T>(change, model, kind);
+  }
+
+  static Future<void> _publishNow<T>(
+    DVModelChange<T> change,
+    T model,
+    DVModelChangeKind kind,
+  ) async {
     _controllerFor(T).add(change);
 
     final transport = _transport;
     final encode = _encoders[T];
     final name = _codecNames[T];
     if (transport != null && encode != null && name != null) {
-      await transport.send(<String, Object?>{
-        'type': name,
-        'kind': kind.name,
-        'tenant': change.tenant,
-        'model': encode(model),
-      });
+      try {
+        await transport.send(<String, Object?>{
+          'type': name,
+          'kind': kind.name,
+          'tenant': change.tenant,
+          'model': encode(model),
+        });
+      } on Object catch (error) {
+        // The record is already written and local watchers have been told.
+        // A carrier that is down must not turn a successful save into a
+        // failed request, so the loss is logged, not thrown.
+        DVObservability.log(
+          'A $name change could not be sent to the other instances: '
+          '${error.runtimeType}. Local watchers were told; other instances '
+          'will see the record on their next read.',
+          level: DVLogLevel.warn,
+          code: 'DV-SYNC-001',
+        );
+      }
     }
   }
 

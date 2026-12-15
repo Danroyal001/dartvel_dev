@@ -152,9 +152,10 @@ Widget _docsCachePage(BuildContext context) => const DocsArticle(
       children: <Widget>[
         DocsShell(<String>['dartvel build web-server']),
         DocsText(
-          'Since 0.11.5, safe public GET pages with compiled content '
-          'reuse their rendered HTML after the first request. This is '
-          'automatic and separate from the four DV.Cache calls.',
+          'Safe public GET pages with compiled content keep their rendered '
+          'HTML after the first request, and every visitor is served the '
+          'same kept page. This is automatic and separate from the four '
+          'DV.Cache calls.',
         ),
         DocsText(
           'Cookies, authorization, guarded routes and runtime page '
@@ -163,6 +164,21 @@ Widget _docsCachePage(BuildContext context) => const DocsArticle(
           'with a 304 response. Use cache: false on a DVRoute in route '
           'configuration to opt out.',
         ),
+        Bullets(<String>[
+          'One entry serves everyone. The key is the page\'s address plus '
+              'what the page can depend on: the host, the first language in '
+              'Accept-Language (en-NG and en are one entry), the theme and '
+              'locale headers, Sec-GPC, and the tenant header when a tenant '
+              'is read from one.',
+          'Tracking parameters never count: fbclid, gclid, utm_ tags, '
+              'msclkid, ttclid, mc_cid and the like. A page that reads no '
+              'query ignores the query string altogether. The browser still '
+              'sees the parameters, so analytics keeps its attribution.',
+          'When the web server starts it renders each static page into the '
+              'cache, so the first visitor does not wait. '
+              'DARTVEL_OFF=cache-warm turns that off. Each process keeps at '
+              'most 256 pages or 32 MiB.',
+        ]),
         DocsNote(
           'Planned',
           'Invalidation across server processes is not '

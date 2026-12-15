@@ -36,6 +36,53 @@ void main() {
     ]);
   });
 
+  test('kPubPackages is the number of packages Dartvel publishes', () {
+    // Every pubspec under packages/ and modules/ that is not `publish_to:
+    // none`. The home page said six while pub.dev served ten.
+    int published = 0;
+    for (final String dir in <String>['../../packages', '../../modules']) {
+      for (final FileSystemEntity entity in Directory(dir).listSync()) {
+        final File pubspec = File('${entity.path}/pubspec.yaml');
+        if (entity is! Directory || !pubspec.existsSync()) continue;
+        if (!RegExp(r'^publish_to:\s*none', multiLine: true)
+            .hasMatch(pubspec.readAsStringSync())) {
+          published++;
+        }
+      }
+    }
+    expect(kPubPackages, published);
+  });
+
+  test('the Dart and Flutter floors are the ones the packages declare', () {
+    final String core =
+        File('../../packages/dartvel_core/pubspec.yaml').readAsStringSync();
+    expect(RegExp(r'sdk:\s*">=([\d.]+)\.0 <').firstMatch(core)!.group(1),
+        kDartFloor);
+    // Dartvel's major.minor is Flutter's, so the release names its floor.
+    expect(kDartvelVersion, startsWith('$kFlutterFloor.'));
+  });
+
+  test('no page types a count in words that a constant holds', () {
+    // "Twenty-four shipped sections" was right on the day it was typed, and a
+    // digit check cannot see it drift.
+    final RegExp wordCount = RegExp(
+        r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+        r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)"
+        r"(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?"
+        r" (?:more )?(?:are )?(?:shipped|partial|designed)\b",
+        caseSensitive: false);
+    final List<String> typed = <String>[
+      for (final String page in <String>['index', 'features'])
+        for (final (int, String) line in File('lib/pages/$page.dart')
+            .readAsLinesSync()
+            .indexed)
+          if (!line.$2.trimLeft().startsWith('//') &&
+              wordCount.hasMatch(line.$2))
+            'lib/pages/$page.dart:${line.$1 + 1}: ${line.$2.trim()}',
+    ];
+    expect(typed, isEmpty, reason: typed.join('\n'));
+  });
+
   test('no page or component types a Dartvel version as current', () {
     // The home page said "dartvel_dev 0.11.5 is on pub.dev" and showed 0.11.5
     // as the current version at 0.13.27, because this check only read docs/
@@ -49,7 +96,11 @@ void main() {
     final List<String> typed = <String>[
       for (final String dir in <String>['lib/pages', 'lib/components'])
         for (final FileSystemEntity e in Directory(dir).listSync(recursive: true))
-          if (e is File && e.path.endsWith('.dart'))
+          // The changelog is history by definition: it quotes CHANGELOG.md, which
+          // names 0.13.x releases in the entry that moved to Flutter's numbers.
+          if (e is File &&
+              e.path.endsWith('.dart') &&
+              !e.path.endsWith('components/docs_changelog.dart'))
             for (final (int, String) line in e
                 .readAsLinesSync()
                 .indexed
