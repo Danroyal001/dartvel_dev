@@ -17,6 +17,24 @@ class const DocsChangelogRelease(
 /// Every release from 3.47.0 on, newest first.
 const List<DocsChangelogRelease> kChangelog = <DocsChangelogRelease>[
   DocsChangelogRelease(
+    '3.50.7',
+    '2026-12-16',
+    <DocsChangelogItem>[
+      DocsChangelogItem('Fix: a page that was still loading could be captured as its shell, and the build then failed its own accessibility check.'),
+      DocsChangelogItem('Fix: signing an apk package could silently cut its data short.'),
+      DocsChangelogItem('Closing a window no longer ends a Linux desktop app with a GLX `BadAccess`: `dartvel_windowing` releases the EGL context the embedder\'s window teardown leaves current.'),
+      DocsChangelogItem('Windows media.'),
+      DocsChangelogItem('Windows screen, cameras, photos, recording.'),
+      DocsChangelogItem('A window pinned to a display.'),
+      DocsChangelogItem('`dartvel_windowing`: on Windows a window opens on the display `DVWindowOptions.display` names and `setFullscreen(true, on: ...)` fills that monitor (a borderless window the size of the monitor, found by its Windows...'),
+      DocsChangelogItem('Local-only data models: `@DVModel(local: true)`.'),
+      DocsChangelogItem('A running GStreamer pipeline an application can change, read and feed: `DVGStreamerPipeline` (Linux, Windows and macOS builds with GStreamer; the web gets the same names and reports it is unavailable).'),
+      DocsChangelogItem('A camera can be a network address on Linux: `rtsp://` and `rtsps://` (an IP camera), `srt://` (a stream from another computer or encoder) and `ndi:<source name>`.'),
+      DocsChangelogItem('`DVSerialConnection.listen()`: serial bytes as they arrive, without blocking the app; and a zero timeout on `read` that looks.'),
+      DocsChangelogItem('`.onHold(onStart:, onEnd:)`: a control that works for as long as it is held.'),
+    ],
+  ),
+  DocsChangelogRelease(
     '3.50.6',
     '2026-12-12',
     <DocsChangelogItem>[
