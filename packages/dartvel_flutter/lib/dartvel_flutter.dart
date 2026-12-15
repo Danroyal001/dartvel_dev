@@ -38,6 +38,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meta/meta.dart';
 
 import 'src/accessibility/browser_clicks.dart';
+import 'src/seo/capture_hold.dart' show DVCaptureHold;
 import 'src/seo/seo_card_view.dart' show DVSeoCardPage;
 import 'src/accessibility/keyboard_scroll.dart';
 import 'src/accessibility/reduced_motion.dart';
@@ -14066,6 +14067,14 @@ class _DvDataLoaderState extends State<DvDataLoader> {
   bool _hasRefreshed = false;
   bool _holdingFirstFrame = false;
   bool _releaseScheduled = false;
+  // The build's semantics read waits while this is held. A route's page is a
+  // deferred library, and while it is on the way, or compiling, the route
+  // shows only its loading state: no request is out, nothing new is fetched
+  // and the text is the shell's, which a read that waits for the page to hold
+  // still takes for a page at rest. Held from the moment the load starts
+  // until the frame that draws its result.
+  DVCaptureHold? _captureHold;
+  bool _captureReleaseScheduled = false;
 
   @override
   void initState() {
@@ -14076,6 +14085,7 @@ class _DvDataLoaderState extends State<DvDataLoader> {
       binding.deferFirstFrame();
       _holdingFirstFrame = true;
     }
+    _captureHold = DVCaptureHold.begin();
     _future = widget.load();
   }
 
@@ -14083,9 +14093,22 @@ class _DvDataLoaderState extends State<DvDataLoader> {
   void didUpdateWidget(DvDataLoader oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.dependsOn != oldWidget.dependsOn) {
+      _captureHold ??= DVCaptureHold.begin();
       _future = widget.load();
       _hasRefreshed = false;
     }
+  }
+
+  /// Lets the capture read once the frame that draws the loaded page (or its
+  /// error) is on screen.
+  void _releaseCaptureAfterFrame() {
+    if (_captureHold == null || _captureReleaseScheduled) return;
+    _captureReleaseScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _captureReleaseScheduled = false;
+      _captureHold?.release();
+      _captureHold = null;
+    });
   }
 
   Future<void> _refresh() async {
@@ -14106,6 +14129,8 @@ class _DvDataLoaderState extends State<DvDataLoader> {
   @override
   void dispose() {
     _releaseFirstFrame();
+    _captureHold?.release();
+    _captureHold = null;
     super.dispose();
   }
 
@@ -14117,6 +14142,7 @@ class _DvDataLoaderState extends State<DvDataLoader> {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return widget.loading ?? const DvDefaultLoading();
         }
+        _releaseCaptureAfterFrame();
         // The engine's first-frame event removes the server's picture. A
         // loading shell is not that picture: wait until the page (including
         // its deferred code) has laid out, or its error page is ready.

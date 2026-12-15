@@ -94,6 +94,42 @@ requestAnimationFrame(() => {
 });
 </script></body></html>''';
 
+/// An app with the capture hook whose second page is a deferred library: a
+/// move to inside the running app draws the layout at once and the page four
+/// seconds later, with no request in flight and no new resource in between,
+/// the way a page that is compiling looks. The page holds the capture while
+/// it is on the way (DvDataLoader does, dartvel_flutter).
+const String _lateBodyApp = '''<!DOCTYPE html><html><head><title>app</title></head><body>
+<script>
+function draw(labels) {
+  const old = document.querySelector('flt-semantics-host');
+  if (old) old.remove();
+  const host = document.createElement('flt-semantics-host');
+  for (const label of labels) {
+    const node = document.createElement(label.startsWith('#') ? 'h1' : 'flt-semantics');
+    node.textContent = label.replace('#', '');
+    host.append(node);
+  }
+  document.body.append(host);
+}
+function show(path) {
+  draw(['Menu', 'Footer']);
+  if (path === '/') { draw(['Menu', '#Home', 'Footer']); return; }
+  window.__dvCaptureHolds = 1;
+  setTimeout(() => {
+    draw(['Menu', '#Page ' + path, 'Footer']);
+    window.__dvCaptureHolds = 0;
+  }, 4000);
+}
+if (navigator.webdriver) {
+  globalThis.__dartvelCapture = {
+    go(path) { history.pushState({}, '', path); show(path); },
+    location() { return location.pathname; },
+  };
+}
+requestAnimationFrame(() => show(location.pathname));
+</script></body></html>''';
+
 List<String> _labels(String tree) => <String>[
       for (final Object? node in jsonDecode(tree) as List<Object?>)
         (node! as Map<String, Object?>)['label']! as String,
@@ -155,6 +191,21 @@ void main() {
         _labels(File(dvSemanticsPathFor(root.path, '/about')).readAsStringSync()),
         <String>['About us', 'Cookies and measurement'],
         reason: 'text that holds still is not a settled page while it says it is not done',
+      );
+    }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('a route moved to inside the app is read once its page has arrived, '
+        'not as its layout', () async {
+      File(p.join(web.path, 'index.html')).writeAsStringSync(_lateBodyApp);
+      final DVCaptureRun run = await dvCaptureSemantics(
+          projectRoot: root.path, webRoot: web.path,
+          routes: <String>['/', '/plans'], concurrency: 1);
+      expect(run.browserAvailable, isTrue, reason: 'this test needs Chrome');
+      expect(
+        _labels(File(dvSemanticsPathFor(root.path, '/plans')).readAsStringSync()),
+        <String>['Menu', 'Page /plans', 'Footer'],
+        reason: 'a layout with no page in it holds still too; '
+            'only the page saying it is on the way tells them apart',
       );
     }, timeout: const Timeout(Duration(minutes: 2)));
 
