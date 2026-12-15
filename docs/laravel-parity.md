@@ -1,35 +1,50 @@
 # Laravel parity audit
 
-Audited against **Laravel 13.x** (laravel.com/php/docs, the current stable line; docs read on 10 Dec 2026). Dartvel checked at `main` commit `7aaf35cfe` (release 3.50.4). laravel.com now also lists Laravel Rust and Laravel Go (both 0.x); they are not audited here.
+Audited against **Laravel 13.x** (laravel.com/php/docs, the current stable line; docs read on 10 Dec 2026). First pass: Dartvel at `main` commit `7aaf35cfe` (release 3.50.4). Refreshed on 15 Dec 2026 against `main` commit `7c1a5f691` (release 3.50.6 plus what is listed as Unreleased in `CHANGELOG.md`); 222 commits landed in between. laravel.com now also lists Laravel Rust and Laravel Go (both 0.x); they are not audited here.
 
 ## Summary
 
 **Question: have we covered every single Laravel feature? No.**
 
-1464 Laravel features were checked, one table row each, against the code and tests in this repo (not the README):
+1465 Laravel features were checked, one table row each, against the code and tests in this repo (not the README):
 
-| Status | Rows | Share |
-|---|---|---|
-| Covered (shipped, evidence in code) | 432 | 30% |
-| Partial (some of it exists) | 320 | 22% |
-| Different by design (Dartvel's own equivalent) | 185 | 13% |
-| Missing | 465 | 32% |
-| Not applicable (for example Blade, PHP tooling) | 62 | 4% |
+| Status | Rows | Share | First pass |
+|---|---|---|---|
+| Covered (shipped, evidence in code) | 497 | 34% | 432 |
+| Partial (some of it exists) | 328 | 22% | 320 |
+| Different by design (Dartvel's own equivalent) | 187 | 13% | 185 |
+| Missing | 391 | 27% | 465 |
+| Not applicable (for example Blade, PHP tooling) | 62 | 4% | 62 |
 
-Covered plus Different by design is about 42% of rows. About a third is Missing. A row is one Laravel feature, so rows are not equal in weight: a missing model query API counts as one row but blocks most real apps.
+Covered plus Different by design is about 47% of rows (it was 42%). A little over a quarter is Missing (it was a third). The first pass reported 1464 rows; a recount of the file finds 1465, one extra Missing row under First-party packages, so the first-pass Missing figure of 465 was one low.
 
-The strong areas are the ones a Flutter-first framework would build for itself: auth (sessions, MFA, OAuth, passkeys verifier, SAML, API keys), cache, file storage, localization, scheduling, queues with several brokers, HTTP client, AI adapters, search providers, billing providers, observability, build and deploy.
+A row is one Laravel feature, so rows are not equal in weight: a missing model query API counted as one row but blocked most real apps. That is the biggest change since the first pass. Ten items the first pass called the biggest gaps have been built, each with tests in the repo:
 
-The honest weak spot is the classic server-side application core a Laravel developer reaches for in week one:
+- Model query API (`Order.where(...)`, `orderBy`, `first`, `count`, `exists`, `sum`, `avg`, `min`, `max`), relation paths in queries, and relationships (belongs-to, has-many, `include`, foreign keys).
+- Request validation: `DVRule`, one error bag, a typed 422, rules on model fields and on backend-function parameters.
+- Password reset by an e-mailed link, e-mail verification at sign-up, signed links.
+- Real SQL transactions with savepoints and deadlock retry (SQLite, PostgreSQL, MySQL).
+- Pagination of database reads (`paginate`, `simplePaginate`, `cursorPaginate`) and paged GraphQL lists.
+- Key/value session, flash data and old input (`DV.Session`), and a Redis session store.
+- Application middleware with arguments, a response stage, groups, a global list and exclusions.
+- An application event dispatcher (`DV.Events`, queued and after-commit listeners) and model observers.
+- Queue scheduling: delayed jobs, backoff, retry deadline, unique jobs, pause and resume (memory and database queues).
+- Typed columns, created indexes and foreign keys in the generated schema; hosted search indexing from model saves; model sync and presence across servers over Redis.
 
-1. No query API on models. Generated models have `all()` and `find(key)`; a design exists in `docs/proposals/2026-09-model-queries.md` and says nothing is built.
-2. No relationships or eager loading.
-3. No request validation layer (rules, error bag, 422 body).
-4. No password-reset flow and no email verification at sign-up.
-5. `DV.transaction` is a compensation saga, not a database BEGIN/COMMIT.
-6. No pagination of database reads, no hand-written migrations or rollback.
-7. No key/value session, flash data or old-input repopulation.
-8. No app-defined middleware with parameters, and no application event dispatcher.
+The strong areas are the ones a Flutter-first framework would build for itself: auth (sessions, MFA, OAuth, passkeys verifier, SAML, API keys, password reset, verification), cache, file storage, localization, scheduling, queues with several brokers, HTTP client, AI adapters, search providers, billing providers, observability, build and deploy.
+
+What is still missing is narrower. The things a Laravel developer reaches for that Dartvel still lacks:
+
+1. Migrations as files: no `up`/`down`, no status, no rollback. Schema is declarative only.
+2. The rest of the query and relationship surface: joins, `groupBy`, `chunk`/`lazy`, `pluck`, `select`/`distinct`, update and delete by query, `firstOrCreate`, scopes, one-to-one, many-to-many, polymorphic and through relations, `withCount`, relationship writes (`attach`, `sync`).
+3. Middleware that runs after the response is sent (terminable), `signed` and `verified` as middleware keys, and a per-route rate-limit budget.
+4. Mail and notifications: attachments, cc and bcc, queued mail, a mailable or template layer, a database notification inbox.
+5. Test tooling: an in-process HTTP test client, database assertions, factories that persist.
+6. A service container beyond `DV.global`: factory, scoped, contextual and tagged bindings.
+7. Job chains and batches, job middleware, per-job timeout, encrypted jobs, and delayed or unique jobs on the Redis, SQS, AMQP, Kafka and Pub/Sub adapters.
+8. Broadcasting arbitrary events, per-channel authorisation, and Echo or Pusher compatibility.
+9. Exception report and render hooks, per-status error pages.
+10. App-defined CLI commands, more `make:*` generators, a REPL.
 
 Dartvel also has features Laravel does not (offline-first models, sync, native and embedded targets, Studio). This document counts Laravel's side only.
 
@@ -37,57 +52,55 @@ Dartvel also has features Laravel does not (offline-first models, sync, native a
 
 | Area | Covered | Partial | Different by design | Missing | Not applicable | Rows |
 |---|---|---|---|---|---|---|
-| Getting started and architecture | 49 | 41 | 31 | 32 | 5 | 158 |
-| The basics | 68 | 39 | 35 | 60 | 15 | 217 |
-| Digging deeper | 92 | 65 | 22 | 108 | 11 | 298 |
-| Security | 33 | 16 | 4 | 24 | 1 | 78 |
-| Database | 24 | 25 | 14 | 67 | 3 | 133 |
-| Eloquent | 25 | 16 | 17 | 54 | 8 | 120 |
+| Getting started and architecture | 52 | 40 | 31 | 30 | 5 | 158 |
+| The basics | 88 | 42 | 35 | 37 | 15 | 217 |
+| Digging deeper | 100 | 68 | 23 | 96 | 11 | 298 |
+| Security | 41 | 17 | 5 | 14 | 1 | 78 |
+| Database | 38 | 26 | 13 | 53 | 3 | 133 |
+| Eloquent | 34 | 15 | 18 | 45 | 8 | 120 |
 | AI | 15 | 27 | 10 | 33 | 0 | 85 |
-| Testing | 10 | 15 | 6 | 26 | 5 | 62 |
-| First-party packages | 116 | 76 | 39 | 61 | 13 | 305 |
+| Testing | 10 | 16 | 6 | 25 | 5 | 62 |
+| First-party packages | 119 | 77 | 39 | 58 | 13 | 306 |
 | Laravel products (not framework features) | 0 | 0 | 7 | 0 | 1 | 8 |
-| **All** | 432 | 320 | 185 | 465 | 62 | 1464 |
+| **All** | 497 | 328 | 187 | 391 | 62 | 1465 |
 
 ### What matters most: ranked gaps for building real apps
 
-Ordered by what a Laravel developer reaches for in week one. Size: small = days, medium = 1 to 3 weeks, large = a month or more.
+Ordered by what a Laravel developer reaches for in week one, among what is still missing or partial. Size: small = days, medium = 1 to 3 weeks, large = a month or more.
 
 | # | Gap | Status | Size | Why it matters |
 |---|---|---|---|---|
-| 1 | Model query API: `where`, `orderBy`, `limit`, `first`, `count`, `exists`, aggregates | Missing | large | A page loads every row and filters in Dart. Design is written, nothing built. |
-| 2 | Request validation: rule set, custom rules, per-field error bag, 422 response | Missing | large | Every form app needs it. Today only model-field min, max, length, pattern and unique exist. |
-| 3 | Relationships: hasMany, belongsTo, many-to-many, polymorphic, eager loading, foreign keys | Missing | large | Nothing models them; nested models are stored as JSON text. |
-| 4 | Password reset by emailed link, email verification at sign-up, signed URLs | Missing | medium | Every app with passwords needs both. Only change-email verification exists. |
-| 5 | Real SQL transactions: BEGIN/COMMIT/ROLLBACK, savepoints, deadlock retry | Partial | medium | Multi-write units are not atomic in the database. |
-| 6 | Pagination of database reads (`paginate`, `simplePaginate`, `cursorPaginate`) | Missing | medium | Only search results are paged; the generated GraphQL list returns `all()`. |
-| 7 | Migrations as files with rollback and status, typed columns, indexes and foreign keys | Partial | medium to large | Declarative sync creates tables and adds columns; every model column is TEXT; declared indexes are not created; MySQL never alters existing tables. |
-| 8 | Key/value session, flash data, old input, cookie helper | Missing | medium | The post-then-redirect flow has no state carrier. |
-| 9 | App-defined middleware with arguments (`role:admin`) and response-side stage | Partial | medium | Key set is closed: 19 keys, 10 built. |
-| 10 | Application events and listeners (queued, after-commit) and model lifecycle observers | Missing | medium | Only model sync, presence and post-write change streams exist. |
-| 11 | Queue basics: delayed dispatch, applied retry backoff, per-job timeout, afterCommit; queued mail and notifications | Partial | medium | Backoff is stored but only SQS applies it. Chains, batches and unique jobs are also missing (large). |
-| 12 | HTTP test client and database test tooling (factories that persist, `assertDatabaseHas`, rollback refresh) | Missing | medium | Every Laravel feature test starts here. |
-| 13 | Mail attachments, cc, bcc, reply-to, template layer; database notification inbox | Partial | medium | `DVMailMessage` has none of them; the in-app notification channel is an in-memory list. |
-| 14 | Service container: factory, scoped, contextual and tagged bindings, autowiring | Missing | large | `DV.global` is an instance registry only. |
-| 15 | Realtime in production: transport, Redis fan-out, per-room authorisation | Partial | large | `DVModelSync` and `DVPresence` have only loopback transports in tests. |
+| 1 | Migrations as files with `up`/`down`, status and rollback | Missing | medium to large | `dartvel db migrate` applies the schema the models describe and reports a plan; a data migration, a rename or a backfill that is not expand/contract has nowhere to live except a seed or raw SQL. |
+| 2 | Query builder breadth: joins, `groupBy`/`having`, `chunk`, `lazy`, `pluck`, `select`/`distinct`, `increment`, update and delete by query, `firstOrCreate`, user-defined scopes | Missing | medium | Typed queries cover `where`, `orderBy`, paging and aggregates; reports and bulk updates still fall back to raw SQL. |
+| 3 | Relationships beyond belongs-to and has-many: one-to-one, many-to-many with pivot, polymorphic, through, `withCount`, nested eager loading, `attach`/`sync` | Missing | large | A tags, roles or likes feature has no model-level answer. |
+| 4 | Mail attachments, cc, bcc, reply-to, queued mail, a template layer; database notification inbox | Partial | medium | `DVMailMessage` has none of them; the in-app notification channel is an in-memory list. |
+| 5 | HTTP test client and database test tooling (factories that persist, `assertDatabaseHas`, rollback refresh) | Missing | medium | Every Laravel feature test starts here. |
+| 6 | Middleware: work after the response (terminable), `signed` and `verified` as keys, a per-route rate-limit budget | Partial | small to medium | Application middleware, arguments, groups and a response stage exist; these three do not. |
+| 7 | Queue breadth: chains, batches, job middleware, per-job timeout, and scheduling on adapters other than memory and database | Partial | medium to large | Backoff, delay and unique keys work on two adapters; the rest refuse them. |
+| 8 | Service container: factory, scoped, contextual and tagged bindings, autowiring | Missing | large | `DV.global` is an instance registry only. |
+| 9 | Broadcasting arbitrary events with per-channel authorisation; a general channel client | Partial | large | Model sync and presence now cross servers over Redis; app-defined events and rooms do not. |
+| 10 | Exception report and render hooks, per-status error pages | Missing | small to medium | One global error path. |
+| 11 | App-defined CLI commands with arguments, more `make:*` generators, a REPL | Missing | medium | `dartvel generate` has four kinds. |
+| 12 | Cookie helper and uploaded-file object; upload validation rules (`file`, `image`, `mimes`, `dimensions`) | Missing | small to medium | Only the session cookie and a raw multipart parse exist. |
 
-Smaller gaps worth a day or two each: general rate-limiter API (`attempt`, `availableIn`), auth events (Login, Failed, Lockout), exception report and render hooks, app-defined CLI commands and more `make:*` generators, string and collection helpers, hosted-search index sync from model saves, feature-flag rule publishing, CLI prompt toolkit, `dartvel format`.
+Smaller gaps worth a day or two each: `ulid`, `mac_address`, `hex_color`, `timezone`, `decimal` and `date_format` rules, `current_password`, named error bags, logout and other auth events, string, array and collection helpers, feature-flag rule publishing, CLI prompt toolkit, `dartvel format`, Redis TLS and pipelining, a public named Redis `publish`/`subscribe`.
 
 ### Things found while auditing
 
-These were found by reading code, not by running it. They are not parity gaps, but the owner should know.
+These were found by reading code, not by running it. They are not parity gaps, but the owner should know. All four from the first pass still hold at the refresh commit.
 
-- `Router` (`packages/dartvel_core/lib/src/http/router.dart`) has `get`, `post`, `put`, `delete`, `head`, `any`, but no `patch` or `options`. The backend generator (`packages/dartvel_cli/lib/src/generators/backend_generator.dart`, `methodSet` near l.607) accepts `.patch.dart` and `.options.dart` files and emits `router.$method(...)`. A generated `router.patch(...)` would not compile. Not run; verify first.
-- `MiddlewareManager` (`packages/dartvel_core/lib/src/middleware/middleware.dart` l.606) has no caller anywhere else in `packages` or `apps`.
-- `DVCSRF.validate` (`packages/dartvel_core/lib/src/annotations/annotations.dart` l.1193) checks that the token is 32 or more characters of `[A-Za-z0-9_-]` and, if a body token is given, that it equals the header token. It does not compare against a server-side or session value. Protection comes from the required custom header.
+- `Router` (`packages/dartvel_core/lib/src/http/router.dart`) has `get`, `post`, `put`, `delete`, `head`, `any`, but no `patch` or `options`. The backend generator (`packages/dartvel_cli/lib/src/generators/backend_generator.dart`, `methodSet` near l.827) accepts `.patch.dart` and `.options.dart` files and emits `router.$method(...)` (near l.2252). A generated `router.patch(...)` would not compile. Not run; verify first.
+- `MiddlewareManager` (`packages/dartvel_core/lib/src/middleware/middleware.dart` l.616) has no caller anywhere in `packages` or `apps`. Application middleware is the separate `@DVMiddleware.define` path in `packages/dartvel_core/lib/src/middleware/app_middleware.dart`.
+- `DVCSRF.validate` (`packages/dartvel_core/lib/src/annotations/annotations.dart` l.1394) checks that the token is 32 or more characters of `[A-Za-z0-9_-]` and, if a body token is given, that it equals the header token. It does not compare against a server-side or session value. Protection comes from the required custom header.
 - The doc comment of `DVVectorAdapter` (`packages/dartvel_core/lib/src/search/semantic_search.dart` l.221) says vectors live in pgvector. The only implementation in the repo is `DVInMemoryVectorAdapter`.
 
 ## How this was done, and its limits
 
 - Laravel side: every page of the 13.x table of contents was fetched from `https://laravel.com/php/docs/13.x/<page>.md` and broken into its sections. Six long pages (AI SDK, Converse, MCP, Cashier Stripe, HTTP Tests, Dusk) were read in part, with later sections taken from the page's table of contents; Passport and Scout were read by heading list. The product pages (Cloud, Forge, Vapor, Nova, Herd, Nightwatch, Inertia, Spark) are one row each from their official sites.
 - Dartvel side: code and tests under `packages/`, `modules/`, `tool/`, `docs/` at the commit above. README, NEW_SPEC and docs were used only as pointers to look for code. A row is Covered only if the implementing code was read; the evidence column names the file and, where one exists, the test.
-- Nothing was built or run. "Covered" means the code exists and, where a test file is named, that a test exists. It does not mean the test passes today.
-- All 1254 repo paths named in the evidence column were checked to exist at the commit above. Several of the biggest findings were re-checked by hand: no validator class, no event dispatcher or flash data in `packages/*/lib`; the model-queries proposal states nothing is built; no BEGIN or SAVEPOINT in `packages/dartvel_core/lib/src/database`; the `Router` verbs; the `MiddlewareManager` callers; the CSRF check; the single vector adapter.
+- Refresh, 15 Dec 2026: the Missing and Partial rows of Getting started, The basics, Digging deeper, Security, Database, Eloquent, Testing and the first-party packages that the new code could touch (Fortify, Reverb, Scout, Horizon, Pennant, Precognition, Sanctum, Sail) were read again against the code. The AI rows and the rest of the first-party packages (Cashier, Passport, Octane, Telescope, Pulse and similar) were not read one by one; no commit in between touched AI code. A row changed only where the implementing file and a test that names the behaviour could be named, and the test names quoted in the evidence were checked to occur in the cited test file. As a second pass, every Missing or Partial row whose evidence cites a file that changed between `7aaf35cfe` and `7c1a5f691` was read again, and rows whose cited files did not change were left as they were. The changelog was used to find what to look at, not as evidence.
+- Nothing was built and no test was run in this refresh. "Covered" means the code exists and, where a test file is named, that a test exists. It does not mean the test passes today. Several test groups only run with something extra: the PostgreSQL and MySQL query, relation, transaction and schema groups need `DARTVEL_TEST_POSTGRES_PORT` and `DARTVEL_TEST_MYSQL_PORT` (SQLite and the in-memory engine run without them), the Redis session and model-sync groups need a `redis-server` on the machine, and the hosted search engine tests need a running engine.
+- All 567 distinct repo paths named anywhere in this document (under `packages/`, `modules/`, `tool/`, `docs/`, `sites/`, `npm/`) were checked by a script to exist at the refresh commit, with two exceptions that are not files of this repo: `docs/13.x` inside a laravel.com address, and `tool/seed.dart`, a place `dartvel db seed` looks for a seed file. Re-checked by hand at the refresh: no `hasOne`, `manyToMany`, `belongsToMany`, `morph` or `pivot` in `packages/*/lib`; `dartvel db` still has only `migrate`, `push`, `pull` and `seed`; the `Router` verbs; the `MiddlewareManager` callers; the CSRF check; the single vector adapter.
 - Laravel Breeze and Jetstream are covered in the Starter Kits table. Laravel Scout appears once, under First-party packages; the Search page's own topics (full-text, vector, rerank) are in the Search table.
 - Status calls are judgments. "Different by design" is used only when Dartvel solves the same need another way and the row says how.
 
@@ -116,7 +129,7 @@ Columns: Laravel feature, Dartvel equivalent, status, evidence (repo-relative pa
 | Request forgery protection with origin verification | CSRF token plus Origin check against `dartvel.hosts` and cors origins | Partial | `packages/dartvel_cli/lib/src/generators/backend_generator.dart` (`_dvValidateCsrf`), `packages/dartvel_core/lib/src/http/credentialed_origins.dart` | Origin check only active where hosts are declared; no Sec-Fetch-Site; token not bound to session in generated prelude |
 | Queue routing by class (`Queue::route`) | Queue and priority declared on the job class | Different by design | `packages/dartvel_core/lib/src/annotations/annotations.dart` (`DVJob(queue:)`), `packages/dartvel_core/test/queue_adapters_test.dart` | No central route table; no per-job connection routing |
 | Expanded attributes (Middleware, Authorize) | `@DVPage(middleware:, policy:)`, `@DVBackendFunction(middleware:, policy:, mfa:)` | Covered | `packages/dartvel_core/lib/src/annotations/annotations.dart`, `packages/dartvel_core/test/middleware_runtime_test.dart`, `packages/dartvel_flutter/test/page_middleware_test.dart`, `packages/dartvel_flutter/test/page_policy_test.dart` | none |
-| Job attributes (Tries, Backoff, Timeout, FailOnTimeout) | `@DVJob(maxAttempts, backoffSeconds)` | Partial | `packages/dartvel_core/lib/src/annotations/annotations.dart` | No timeout or fail-on-timeout |
+| Job attributes (Tries, Backoff, Timeout, FailOnTimeout) | `@DVJob(maxAttempts, backoffSeconds)`; backoff doubles per failure on the in-memory and database queues; `dispatch(retryUntil:)`; background backend functions take `retries:`, `backoff:` and `timeout:` | Partial | `packages/dartvel_core/lib/src/annotations/annotations.dart`, `packages/dartvel_core/test/queue_scheduling_test.dart`, `packages/dartvel_core/test/background_function_test.dart` | No per-job timeout or fail-on-timeout on a plain `@DVJob` |
 | `Cache::touch` (extend TTL) | Searched cache/*.dart for touch/extend TTL | Missing | `core/cache/` | No TTL-extend call |
 | Semantic / vector query clause (`whereVectorSimilarTo`) | Vector search via `DVVectorAdapter`, not a query-builder clause | Partial | `packages/dartvel_core/lib/src/search/semantic_search.dart` | No query-builder clause on `DV.DB` |
 
@@ -181,7 +194,7 @@ Columns: Laravel feature, Dartvel equivalent, status, evidence (repo-relative pa
 | `app/` code | `lib/` | Covered | `packages/dartvel_cli/lib/src/config/dartvel_config.dart` | none |
 | `bootstrap/app.php` | Generated entry plus `@DVBoot` steps | Different by design | `packages/dartvel_core/lib/src/run/boot.dart`, `packages/dartvel_cli/test/boot_every_entry_test.dart` | none |
 | `config/` | `pubspec.yaml` `dartvel:` section | Different by design | `packages/dartvel_cli/lib/src/config/dartvel_config.dart` | none |
-| `database/` (migrations, factories, seeds) | `dartvel db migrate/seed`; model schema generated from `@DVModel` | Partial | `packages/dartvel_cli/lib/src/commands/db_command.dart`, `packages/dartvel_cli/lib/src/generators/model_generator.dart` | No model factories found |
+| `database/` (migrations, factories, seeds) | `dartvel db migrate/seed`; model schema generated from `@DVModel`; a generated `<Model>Factory` per model | Partial | `packages/dartvel_cli/lib/src/commands/db_command.dart`, `packages/dartvel_cli/test/model_factory_generation_test.dart` | No migration files |
 | `public/` | Web assets served from an embedded asset pack | Different by design | `docs/web-server-binary.md`, `packages/dartvel_core/lib/src/web/asset_http_policy.dart` | none |
 | `resources/` (views, raw assets) | `lib/pages`, `lib/components`, `assets/` | Different by design | `packages/dartvel_cli/lib/src/generators/assets_generator.dart` | none |
 | `routes/web.php`, `console.php` | File-based pages and backend functions; config routes in `lib/routes.dart` | Different by design | `packages/dartvel_cli/lib/src/generators/route_utils.dart`, `packages/dartvel_flutter/lib/src/routing/config_routes.dart` | none |
@@ -192,7 +205,7 @@ Columns: Laravel feature, Dartvel equivalent, status, evidence (repo-relative pa
 | `vendor/` | pub packages | Not applicable | | Composer-specific |
 | `Broadcasting/` classes | Not found as a class type | Partial | `packages/dartvel_core/lib/src/websocket/ws.dart` | See above |
 | `Console/` commands | `dartvel` subcommands; app commands via `DVCommandEntry` | Partial | `packages/dartvel_core/lib/src/run/entry.dart` | No `make:command` style generator found |
-| `Events/` and `Listeners/` | Searched core and flutter for event bus / listener types | Missing | | No application event dispatcher (observability events are logs) |
+| `Events/` and `Listeners/` | `DV.Events` listeners and event classes; model observers | Covered | `packages/dartvel_core/lib/src/events/events.dart`, `packages/dartvel_core/test/events_test.dart` | No directory convention or generator |
 | `Exceptions/` | `DVRefusal`, error pages (`DVNotFoundPage`) | Covered | `packages/dartvel_core/lib/src/http/refusal.dart`, `packages/dartvel_flutter/lib/src/routing/page_errors.dart` | none |
 | `Http/` controllers, middleware, requests | `lib/backend/functions`, middleware keys, typed params | Different by design | `packages/dartvel_core/lib/src/middleware/middleware_runtime.dart` | none |
 | `Jobs/` | `@DVJob` classes and `@DVJob.handler()` | Covered | `packages/dartvel_core/lib/src/annotations/annotations.dart`, `packages/dartvel_cli/lib/src/generators/job_generator.dart` | none |
@@ -201,7 +214,7 @@ Columns: Laravel feature, Dartvel equivalent, status, evidence (repo-relative pa
 | `Notifications/` | Push, web push, mail channels | Partial | `packages/dartvel_core/lib/src/notifications/push_notifications.dart` | No database / Slack / SMS channels found |
 | `Policies/` | `@DVPolicy`, `DVBackendPolicy`, generated policy classes | Covered | `packages/dartvel_core/lib/src/annotations/annotations.dart`, `packages/dartvel_cli/lib/src/generators/policy_classes.dart` | none |
 | `Providers/` | Modules and `@DVBoot` steps | Different by design | `packages/dartvel_core/lib/src/modules/modules.dart`, `packages/dartvel_core/lib/src/run/boot.dart` | none |
-| `Rules/` | Model field rules | Partial | `packages/dartvel_cli/lib/src/generators/model_rules.dart` | No standalone custom rule objects |
+| `Rules/` | `DVRule` subclasses, `DVRule.custom` closures and `DV.Validation.extend` names | Covered | `packages/dartvel_core/lib/src/validation/rule.dart`, `packages/dartvel_core/test/validation_test.dart` (tests "a custom rule class can be async", "a registered rule is reached by name from an annotation") | No `rules/` directory convention or generator |
 | `make:*` generators | `dartvel generate page/model/backend/form` | Partial | `packages/dartvel_cli/lib/src/commands/generate_command.dart` | Only 4 kinds (no job, policy, middleware, mail) |
 
 ### Frontend
@@ -224,8 +237,8 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 | Choose a kit at project creation | Searched init options and templates | Missing | `packages/dartvel_cli/lib/src/commands/init_command.dart` | No kit/template flag |
 | Login, register, logout pages and routes | Prebuilt `DV.Auth.SignInWithEmailAndPasswordPage`, `SignUpPage`; endpoints `/auth/sign-in`, `/auth/sign-up`, `/auth/sign-out` | Covered | `packages/dartvel_flutter/lib/src/routing/account_pages.dart`, `packages/dartvel_core/lib/src/auth/auth_endpoints.dart`, `packages/dartvel_flutter/test/account_pages_test.dart` | none |
 | Profile, password change, email change | `ProfilePage`, `SecurityPage`, email change with verification code | Covered | `packages/dartvel_flutter/lib/src/routing/account_pages.dart`, `packages/dartvel_core/lib/src/auth/account_mail.dart` | none |
-| Forgot / reset password flow | Searched auth and flutter for forgot / reset-password | Missing | `packages/dartvel_core/lib/src/auth/auth_endpoints.dart` (no such path) | No reset link flow |
-| Email verification on registration (`MustVerifyEmail`, `verified` middleware) | Code verification only for changing address | Partial | `packages/dartvel_core/lib/src/auth/account_mail.dart`, `packages/dartvel_core/lib/src/auth/auth_endpoints.dart` | Not at sign-up; no `verified` route middleware |
+| Forgot / reset password flow | `dartvel.auth.passwordReset`: forgot and reset endpoints, mailed signed link, generated pages and routes | Covered | `packages/dartvel_core/test/password_reset_endpoints_test.dart`, `packages/dartvel_cli/test/password_reset_generation_test.dart`, `packages/dartvel_flutter/test/password_reset_pages_test.dart` | none |
+| Email verification on registration (`MustVerifyEmail`, `verified` middleware) | Signed-link verification at sign-up (`optional` or `required`); `DV.Auth.requireVerifiedEmail()` guard | Partial | `packages/dartvel_core/test/email_verification_endpoints_test.dart` | No `verified` route middleware key |
 | Confirm password (step-up) | `DVStepUp` for `mfa:` functions, `packages/dartvel_core/lib/src/auth/step_up.dart` | Covered | `packages/dartvel_core/lib/src/auth/step_up.dart`, `packages/dartvel_core/test/step_up_test.dart` | none |
 | Two-factor (TOTP, recovery codes) | TOTP, recovery codes, device list | Covered | `packages/dartvel_core/lib/src/auth/second_factor.dart`, `packages/dartvel_core/lib/src/auth/auth_endpoints.dart` | none |
 | Rate limiting login | Sign-in velocity limits per client source | Covered | `packages/dartvel_core/lib/src/auth/auth.dart`, `packages/dartvel_core/lib/src/http/client_address.dart`, `packages/dartvel_core/test/client_address_test.dart` | none |
@@ -268,7 +281,7 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 | Service provider register then boot | `@DVBoot` steps in path order; modules | Different by design | `packages/dartvel_core/lib/src/run/boot.dart`, `packages/dartvel_core/lib/src/modules/modules.dart` | No two-phase register/boot |
 | Routing then route middleware | Prelude: tenant scope, privacy, CSRF, body, mfa, policy, middleware chain, handler | Covered | `packages/dartvel_cli/lib/src/generators/backend_generator.dart`, `packages/dartvel_core/lib/src/middleware/middleware_runtime.dart` | none |
 | Observable request stages | `DVRequestLifecycle` signals (received to completed) | Covered | `packages/dartvel_core/lib/src/lifecycle/lifecycle.dart`, `packages/dartvel_core/test/lifecycle_test.dart` | none |
-| Response travels back through middleware | Chain runs before handler; wrapping only for tracing | Partial | `packages/dartvel_core/lib/src/middleware/middleware_runtime.dart` | No after-middleware (response modification) stage |
+| Response travels back through middleware | `call.afterResponse` hooks of application middleware can modify status and body | Partial | `packages/dartvel_core/test/app_middleware_test.dart` (group "the response stage") | Built-in middleware only wraps for tracing |
 | Terminable work after response | Not found | Missing | | No terminate hook |
 
 ### Service Container
@@ -311,7 +324,7 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 |---|---|---|---|---|
 | Static facade access to services | `DV.Cache`, `DV.Queues`, `DV.Storage`, `DV.Http`, `DV.Secrets`, `DV.Auth`, `DV.AI`, `DV.Notifications`, `DV.DB` ... | Covered | `packages/dartvel_flutter/lib/dartvel_flutter.dart` (class DV), `packages/dartvel_core/lib/src/dv.dart` (server-side DV) | Server-side `DV` has only 4 members |
 | Helper functions (`config()`, `app()`, `view()`) | `DV.api(path)`, `DV.baseUrl`, `DV.log` | Partial | `packages/dartvel_flutter/lib/dartvel_flutter.dart` | Few helpers |
-| Facade swapping for tests (`shouldReceive`, `fake`) | `DV.Test.fakeHttp`, `fakeQueue`, `fakeMail`, `fakeNotifications`, `withSecrets`, `fake3D` | Partial | `packages/dartvel_core/lib/dartvel.dart` (`DVTestHarness`), `packages/dartvel_core/test/queue_adapters_test.dart` | Per-service fakes; no generic mock or spy; no assertions API |
+| Facade swapping for tests (`shouldReceive`, `fake`) | `DV.Test.fakeHttp`, `fakeQueue`, `fakeMail`, `fakeNotifications`, `fakeEvents` (with `assertDispatched`), `withSecrets`, `fake3D` | Partial | `packages/dartvel_core/lib/dartvel.dart`, `packages/dartvel_core/test/events_test.dart` (group "testing") | Per-service fakes; no generic mock or spy; assertions only on events |
 | Facades vs injection guidance | Static `DV.*` over adapters | Different by design | | |
 | Real-time facades | Not found | Missing | | |
 | Custom facades (extend `Facade`) | Not found | Missing | | App cannot add a `DV.Something` |
@@ -356,14 +369,14 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 | Laravel feature | Dartvel equivalent | Status | Evidence | Gap |
 |---|---|---|---|---|
 | Define middleware | `Middleware` function over context; `MiddlewareChain` | Covered | `packages/dartvel_core/lib/src/middleware/middleware.dart`, `packages/dartvel_core/test/middleware_test.dart` | none |
-| Before / after middleware | Before only | Partial | `packages/dartvel_core/lib/src/middleware/middleware.dart` | Chain cannot modify the response |
-| Global middleware | `MiddlewareManager.useGlobal` | Partial | `packages/dartvel_core/lib/src/middleware/middleware.dart` | `MiddlewareManager` has no caller in cli, shelf or flutter (grepped); generated routes run only declared keys |
+| Before / after middleware | `@DVMiddleware.define` functions may register a response hook with `call.afterResponse`; hooks run after the function, last registered first, and can change status and body | Covered | `packages/dartvel_core/lib/src/middleware/app_middleware.dart`, `packages/dartvel_core/test/app_middleware_test.dart` (group "the response stage"), `packages/dartvel_cli/test/app_middleware_generation_test.dart` (test "the generated guard runs the response stage") | Built-in keys have no response stage |
+| Global middleware | The `dartvel.middleware.global` list in `pubspec.yaml` leads every backend function; a function that declares nothing still gets it | Covered | `packages/dartvel_cli/lib/src/generators/middleware_config.dart`, `packages/dartvel_cli/test/app_middleware_generation_test.dart` (tests "global middleware leads every route, groups expand in place and nested, duplicates collapse", "a route declaring nothing still gets the global list") | Global list applies to backend functions only; `MiddlewareManager` in `middleware.dart` is still called by nothing else |
 | Route middleware | `middleware:` on `@DVPage` and `@DVBackendFunction` | Covered | `packages/dartvel_core/lib/src/annotations/annotations.dart`, `packages/dartvel_core/test/middleware_runtime_test.dart` | none |
-| Exclude middleware | Not found | Missing | | |
-| Groups, aliases | Fixed key set (`DVMiddlewares.*`), 19 keys, 10 built | Partial | `packages/dartvel_core/lib/src/middleware/middleware_runtime.dart` | No user-defined named groups or custom keys |
-| Custom middleware in app code | Keys are a closed set; unbuilt keys refuse the build | Missing | `packages/dartvel_core/lib/src/middleware/middleware_runtime.dart` (`dvMiddlewareKeysUnbuiltReason`) | App cannot register its own key |
+| Exclude middleware | `DVMiddlewares.without(key)` removes a global key, a group member or an application middleware whatever its arguments | Covered | `packages/dartvel_core/lib/src/annotations/annotations.dart`, `packages/dartvel_cli/test/app_middleware_generation_test.dart` (tests "without() removes a global key, a group member and a custom middleware whatever its arguments", "without() of a group removes every member") | none |
+| Groups, aliases | Groups declared under `dartvel.middleware.groups` in `pubspec.yaml` and named with `DVMiddlewares.group(name)` expand in place, nested and de-duplicated; a group nobody declared or one that contains itself refuses the build | Covered | `packages/dartvel_cli/lib/src/generators/middleware_config.dart`, `packages/dartvel_cli/test/app_middleware_generation_test.dart` (group "the build refuses what it cannot run") | The built-in key set is still closed (19 keys, 10 built) |
+| Custom middleware in app code | `@DVMiddleware.define('role')` on a private function under `lib/backend/middleware/`; the server refuses to start when a route names a middleware nobody defined | Covered | `packages/dartvel_core/lib/src/middleware/app_middleware.dart`, `packages/dartvel_core/test/app_middleware_test.dart` (group "the registry"), `packages/dartvel_cli/test/app_middleware_generation_test.dart` (test "definitions are lowered, registered once, and verified before serving") | Application middleware runs on backend functions and on pages where the key can run there; not on raw routes |
 | Sorting / priority | Declared order | Covered | `packages/dartvel_core/lib/src/annotations/annotations.dart` | none |
-| Parameters (`role:admin`) | Not found; `rateLimit` configured by static settings | Missing | `packages/dartvel_core/lib/src/middleware/middleware_runtime.dart` | No per-use arguments |
+| Parameters (`role:admin`) | `DVMiddlewares.use('role', args: ['admin'])`; the middleware reads `call.argument(0)` | Covered | `packages/dartvel_core/test/app_middleware_test.dart` (group "tokens", test "a middleware receives its arguments and the request"), `packages/dartvel_cli/test/app_middleware_generation_test.dart` (test "use() carries the name and its arguments into the route") | Arguments are string literals only; `rateLimit` is still one static setting |
 | Terminable middleware | Not found | Missing | | |
 | Built-ins: auth, CORS, rate limit, CSRF, headers, CSP, locale, idempotency, flags, maintenance, tenant | Present | Covered | `packages/dartvel_core/lib/src/middleware/middleware.dart`, `packages/dartvel_core/test/middleware_builtins_test.dart`, `packages/dartvel_core/test/security_headers_one_set_test.dart` | none |
 | Page-side guards | `RouteGuards`, `DVPageMiddleware` | Covered | `packages/dartvel_flutter/lib/src/routing/page_middleware.dart`, `packages/dartvel_flutter/test/page_middleware_test.dart` | none |
@@ -398,7 +411,7 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 | Resource middleware (per method) | Per-function middleware | Different by design | | |
 | Constructor injection | Not supported; function params typed | Different by design | `packages/dartvel_cli/test/backend_parameter_parsing_test.dart` | |
 | Method injection (Request, models) | `Request`, `DVContext`, model classes by `fromJson` | Covered | `packages/dartvel_cli/lib/src/generators/backend_parameter_types.dart`, `packages/dartvel_cli/test/backend_typed_model_test.dart` | none |
-| Form request injection | Not found; model rules | Partial | `packages/dartvel_cli/lib/src/generators/model_rules.dart` | No FormRequest class |
+| Form request injection | A typed backend function carries `DVRule` annotations on its parameters and is checked before it runs; model rules are checked on `save()` | Different by design | `packages/dartvel_cli/lib/src/generators/backend_generator.dart`, `packages/dartvel_cli/test/backend_validation_generation_test.dart` | No `FormRequest` class |
 
 ### HTTP Requests
 
@@ -415,7 +428,7 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 | Typed input (int, bool, date, enum, array) | Dart parameter types decoded | Covered | `packages/dartvel_cli/lib/src/generators/backend_parameter_types.dart`, `packages/dartvel_cli/test/backend_parameter_parsing_test.dart` | none |
 | Presence helpers (`has`, `filled`) | Nullable types | Different by design | | |
 | Merge input, only/except | Not applicable | Not applicable | | |
-| Old input / flash | Searched for session flash | Missing | | No flash or old-input |
+| Old input / flash | `DV.Session.old(field)`, `DV.Session.errors()`; a refused form post flashes its input (minus secrets) and its error bag for the page it goes back to | Covered | `packages/dartvel_core/lib/src/session/session_data.dart`, `packages/dartvel_core/test/session_data_test.dart` (group "old input and errors") | No automatic repopulation of Flutter inputs from `old` |
 | Cookies on request | Session cookie only | Partial | `packages/dartvel_core/lib/src/auth/sessions.dart` | No general cookie accessor |
 | Trimming / normalisation | Not found | Missing | | |
 | Uploaded files | Multipart parsed to bytes with size cap | Partial | `packages/dartvel_cli/test/backend_flat_transport_test.dart`, `packages/dartvel_cli/lib/src/generators/backend_generator.dart` | No UploadedFile (mime, extension, hash name) |
@@ -432,7 +445,7 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 | Cache-control middleware | `asset_http_policy` for assets; no route-level middleware | Partial | `packages/dartvel_core/lib/src/web/asset_http_policy.dart` | None for dynamic routes |
 | Attach cookies, encryption | Session cookie only; no cookie jar | Missing | `packages/dartvel_core/lib/src/auth/sessions.dart` | No cookie helper or encrypted cookies |
 | Redirects (to route, URL, action) | `Response.redirect`, `DV.Navigation`, `DVRoutes` targets | Covered | `packages/dartvel_core/lib/src/http/wintercg.dart`, `packages/dartvel_flutter/lib/dartvel_flutter.dart` | none |
-| Redirect with flashed data / input | Not found | Missing | | |
+| Redirect with flashed data / input | A refused form post flashes its input and errors; `DV.Session.flash` before a redirect | Partial | `packages/dartvel_core/test/session_data_test.dart` (test "a refused form post flashes its input and its error bag for the page it goes back to") | No `redirect()->with(...)` response helper |
 | View responses | Pages (client) | Different by design | | |
 | JSON responses | Auto JSON; `Response.json` | Covered | `packages/dartvel_core/lib/src/http/wintercg.dart` | none |
 | Markdown responses | Not found | Missing | | |
@@ -513,7 +526,7 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 | Current and previous URL | `GoRouter` state; `DVRouteState.uri` | Partial | `packages/dartvel_flutter/lib/src/routing/config_routes.dart` | No previous-URL helper |
 | Named route URLs and parameters | `DVRoutes.x(id: ...)`, `withQuery` | Covered | `packages/dartvel_cli/lib/src/generators/client_generator.dart` | none |
 | Model to URL param | Not found | Missing | | |
-| Signed URLs, temporary signed URLs, validation | Searched signed/presign: only AWS SigV4 | Missing | `packages/dartvel_core/lib/src/http/aws_sigv4.dart` | No signed route URLs |
+| Signed URLs, temporary signed URLs, validation | `DV.FileStorage.signedRoute(route, expires:, once:)` signs a path of the app with HMAC-SHA-256 over method, path and query; `verifySignedRoute` checks it; single-use links are spent in a store | Covered | `packages/dartvel_core/lib/src/auth/signed_routes.dart`, `packages/dartvel_core/test/signed_routes_test.dart`, `packages/dartvel_core/test/signed_routes_server_dv_test.dart` | No `signed` route middleware key; a handler calls `verifySignedRoute` itself. No route-name based URL generation |
 | Controller action URLs | Generated client functions | Different by design | | |
 | Fluent URI objects | Dart `Uri` | Different by design | | |
 | Default values (`URL::defaults`) | Not found | Missing | | |
@@ -523,15 +536,15 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 
 | Laravel feature | Dartvel equivalent | Status | Evidence | Gap |
 |---|---|---|---|---|
-| Session drivers (file, cookie, database, redis, memcached, dynamodb, array) | `DVSessionStore` with memory and database stores | Partial | `packages/dartvel_core/lib/src/auth/sessions.dart` (`DVMemorySessionStore`, `DVDatabaseSessionStore`); `packages/dartvel_core/test/auth_sessions_test.dart` | No Redis, Memcached, cookie, file or DynamoDB session store |
+| Session drivers (file, cookie, database, redis, memcached, dynamodb, array) | `DVSessionStore` with memory, database and Redis (or Valkey) stores, picked by `dartvel.sessions.driver`; the key/value data of `DV.Session` lives in `DV.Cache`, so `dartvel.cache` picks its store | Partial | `packages/dartvel_core/lib/src/auth/sessions.dart` (`DVMemorySessionStore`, `DVDatabaseSessionStore`, `DVRedisSessionStore`), `packages/dartvel_core/lib/src/auth/sessions_config.dart`, `packages/dartvel_core/test/auth_sessions_test.dart`, `packages/dartvel_core/test/auth_sessions_config_test.dart`, `packages/dartvel_core/test/auth_sessions_redis_test.dart`, `packages/dartvel_cli/test/sessions_redis_backend_test.dart` | No Memcached, cookie, file or DynamoDB session store. The Redis tests skip when no `redis-server` is installed |
 | Session config file (lifetime, cookie options) | `DVSessions(idleTimeout, absoluteTimeout)`, `DVSessionCookie` (name, SameSite, `__Host-` prefix) | Covered | `packages/dartvel_core/lib/src/auth/sessions.dart`; `packages/dartvel_core/test/session_cookie_local_http_test.dart`, `packages/dartvel_core/test/session_policy_test.dart` | None for auth sessions |
 | Sessions table migration (`make:session-table`) | Table created on demand | Different by design | `packages/dartvel_core/lib/src/auth/sessions.dart` (`dvEnsureFrameworkTable`) | None |
-| Retrieve data: get with default, all, only, except, has, exists, missing | None. `DVSession` holds identity and server-issued claims, "no way for a client to write one" | Missing | `packages/dartvel_core/lib/src/auth/sessions.dart` `DVSession`; searched `session.put`, `sessionData`, `DVSessionData` | No general per-visitor key/value session |
-| Store data: put, push, pull, increment, decrement | None (same reason) | Missing | same search | Same |
-| Global `session()` helper | None | Missing | same search | Same |
-| Flash data (flash, reflash, keep, now) | None | Missing | searched `flash(`, `DVFlash`, `flashMessage` in `packages/*/lib` (only camera-flash hits) | Needed for "saved" messages after a redirect |
-| Delete data (forget, flush) | None for key/value; sessions themselves can be revoked | Missing | `DVSessions.revoke`, `revokeOthers` revoke whole sessions only | Key-level delete absent because there is no key/value store |
-| Regenerate session ID (`regenerate`) | `DVSessions.rotate`, `elevate`, `completeMfa` reissue the token and keep sign-in time | Covered | `packages/dartvel_core/lib/src/auth/sessions.dart`; `packages/dartvel_core/test/auth_sessions_test.dart` | None |
+| Retrieve data: get with default, all, only, except, has, exists, missing | `DV.Session.get(key, fallback)`, `has`, `all`, `pull`; one session per visitor through an HttpOnly cookie, also for anonymous visitors | Partial | `packages/dartvel_core/lib/src/session/session_data.dart`, `packages/dartvel_core/test/session_data_test.dart` (group "key and value"), `packages/dartvel_cli/test/backend_session_generation_test.dart` | No `only`, `except`, `exists` or `missing` calls |
+| Store data: put, push, pull, increment, decrement | `DV.Session.put`, `pull` | Partial | `packages/dartvel_core/lib/src/session/session_data.dart`, `packages/dartvel_core/test/session_data_test.dart` (test "get takes a fallback, pull reads and removes, forget removes, flush empties") | No `push`, `increment` or `decrement` |
+| Global `session()` helper | `DV.Session` is the request's session; outside a request it is a StateError that says so | Covered | `packages/dartvel_core/lib/src/dv.dart`, `packages/dartvel_core/test/session_data_test.dart` (test "outside a request it is a StateError that says so, not a silent no-op") | none |
+| Flash data (flash, reflash, keep, now) | `DV.Session.flash`, `flashNow`, `reflash`, `keep`: flash lives for the next request and is gone after it | Covered | `packages/dartvel_core/lib/src/session/session_data.dart`, `packages/dartvel_core/test/session_data_test.dart` (group "flash data") | none |
+| Delete data (forget, flush) | `DV.Session.forget(key)`, `flush()`; whole auth sessions are revoked with `DVSessions.revoke` | Covered | `packages/dartvel_core/lib/src/session/session_data.dart`, `packages/dartvel_core/test/session_data_test.dart` (test "get takes a fallback, pull reads and removes, forget removes, flush empties") | none |
+| Regenerate session ID (`regenerate`) | `DV.Session.regenerate()` keeps the data under a new id; `DVSessions.rotate`, `elevate`, `completeMfa` reissue the auth token and keep sign-in time | Covered | `packages/dartvel_core/lib/src/session/session_data.dart`, `packages/dartvel_core/lib/src/auth/sessions.dart`, `packages/dartvel_core/test/session_data_test.dart` (test "regenerate keeps the data under a new id"), `packages/dartvel_core/test/auth_sessions_test.dart` | none |
 | Invalidate (`invalidate`, regenerate and clear) | `DVSessions.revoke(id)`, `revokeOthers(token)` | Covered | `packages/dartvel_core/lib/src/auth/sessions.dart` | None |
 | Session cache (cache scoped to session) | None. `DV.Cache` is tenant scoped, not session scoped | Missing | `packages/dartvel_core/lib/src/cache/dv_cache.dart` `_scoped` uses tenant only | No session-scoped cache |
 | Session blocking (`->block()`) | None. `DVCache.lock` exists but is not tied to sessions | Missing | `packages/dartvel_core/lib/src/cache/dv_cache.dart` `lock`; no route-level hook found | Concurrent writes to one session not serialized |
@@ -541,31 +554,31 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 
 | Laravel feature | Dartvel equivalent | Status | Evidence | Gap |
 |---|---|---|---|---|
-| `$request->validate()` / `Validator::make` for arbitrary input | None general. Typed backend-function parameters are parsed and coerced; model writes are checked against field rules | Partial | `packages/dartvel_core/lib/src/admin/studio_model_schema.dart` `dvCheckModelRules`; `packages/dartvel_cli/test/backend_parameter_parsing_test.dart` | No validator object for ad hoc input |
-| Rules on model fields: min, max, size, string length, regex | `@DVModel.validate(min, max, minLength, maxLength, pattern)`; checked in generated `save()`, Studio and data API | Covered | `packages/dartvel_core/lib/src/annotations/annotations.dart` (`DVModel.validate`); `packages/dartvel_core/lib/src/admin/studio_model_schema.dart` (`dvStudioValueProblem`); `packages/dartvel_core/test/studio_model_design_test.dart` | Model fields only; ReDoS guard on patterns exists |
-| `unique` rule | `@DVModel.uniqueField()` creates a unique index and refuses repeats | Covered | `packages/dartvel_core/lib/src/annotations/annotations.dart`; `packages/dartvel_core/lib/src/admin/studio_model_schema.dart` `dvStudioIndexesOf`; `packages/dartvel_core/test/studio_model_design_test.dart` | Single-column, no `ignore`/`where` variants |
-| `required`, `nullable`, `string`, `integer`, `numeric`, `boolean`, `array` | Dart static types: non-nullable `required` fields, typed parsing | Different by design | `packages/dartvel_core/lib/src/admin/studio_model_schema.dart`; generated models | Type mismatches become parse errors, not per-field messages |
-| `email`, `url`, `uuid`, `ulid`, `ip`, `mac_address`, `json`, `hex_color`, `timezone`, `active_url` | None | Missing | searched `isEmail`, `validateEmail`, `emailPattern` in `packages/*/lib` | Only a regex `pattern` is available |
-| `alpha`, `alpha_num`, `alpha_dash`, `ascii`, `lowercase`, `uppercase`, `starts_with`, `ends_with` | None (use `pattern`) | Missing | as the row above | Written by hand as regex |
-| `in`, `not_in`, `enum`, `between`, `gt`, `lt`, `multiple_of`, `digits`, `decimal` | Enum typed fields; `min`/`max` only | Partial | `packages/dartvel_core/lib/src/annotations/annotations.dart` | No `in`/`digits`/`decimal`/`multiple_of` |
-| `confirmed`, `same`, `different`, `current_password` | None | Missing | searched `confirmed` rule in core | Password-confirm is by hand |
-| Date rules (`date`, `after`, `before`, `date_format`) | None | Missing | searched `DVRule`, `DVValidator`, `validation rule` | Date range checks by hand |
+| `$request->validate()` / `Validator::make` for arbitrary input | `DV.Validation.validate/check(values, rules)` over a map; typed backend-function parameters are checked before the function runs; model writes are checked against the model's rules | Covered | `packages/dartvel_core/lib/src/validation/validator.dart`, `packages/dartvel_core/test/validation_test.dart` (groups "the failure on the wire", "a request"), `packages/dartvel_cli/test/backend_validation_generation_test.dart` | none |
+| Rules on model fields: min, max, size, string length, regex | `@DVModel.validate(rules: [...])` with `DVRule.min/max/size/between/regex`; the older min/max/length/pattern attributes lower to the same rule set; checked in generated `save()`, Studio and the data API | Covered | `packages/dartvel_core/lib/src/validation/rule.dart`, `packages/dartvel_core/lib/src/annotations/annotations.dart` (`DVModel.validate`), `packages/dartvel_cli/test/model_validation_generation_test.dart`, `packages/dartvel_core/test/validation_test.dart` (groups "size", "text"), `packages/dartvel_core/test/studio_model_design_test.dart` | Model fields and backend-function parameters only |
+| `unique` rule | `DVRule.unique(Model)` and `@DVModel.uniqueField()`; the rule asks the model for the value and ignores the record being edited | Covered | `packages/dartvel_core/lib/src/validation/rule.dart`, `packages/dartvel_core/test/validation_test.dart` (group "the database rules"), `packages/dartvel_core/test/studio_model_design_test.dart` | No `where` variant. `unique` needs a model probe registered by the generated model |
+| `required`, `nullable`, `string`, `integer`, `numeric`, `boolean`, `array` | `DVRule.required/nullable/string/integer/numeric/boolean/list`, and Dart static types: a typed parameter that is missing or of the wrong type is a 422 before its own rules | Covered | `packages/dartvel_core/lib/src/validation/rule.dart`, `packages/dartvel_core/test/validation_test.dart` (groups "presence", "types"), `packages/dartvel_core/test/parameter_type_validation_test.dart` | none |
+| `email`, `url`, `uuid`, `ulid`, `ip`, `mac_address`, `json`, `hex_color`, `timezone`, `active_url` | `DVRule.email`, `url`, `uuid`, `ip`, `ipv4`, `ipv6`, `json` | Partial | `packages/dartvel_core/lib/src/validation/rule.dart`, `packages/dartvel_core/test/validation_test.dart` (test "email, url, uuid, ip, json") | No `ulid`, `mac_address`, `hex_color`, `timezone` or `active_url` rule; use `DVRule.regex` |
+| `alpha`, `alpha_num`, `alpha_dash`, `ascii`, `lowercase`, `uppercase`, `starts_with`, `ends_with` | `DVRule.alpha`, `alphaNum`, `alphaDash`, `lowercase`, `uppercase`, `startsWith`, `endsWith` | Partial | `packages/dartvel_core/lib/src/validation/rule.dart`, `packages/dartvel_core/test/validation_test.dart` (test "alpha, alphaNum, alphaDash, lowercase, uppercase, startsWith, endsWith") | No `ascii` rule |
+| `in`, `not_in`, `enum`, `between`, `gt`, `lt`, `multiple_of`, `digits`, `decimal` | `DVRule.oneOf`, `noneOf`, `between`, `size`, `digits`, `digitsBetween`, `multipleOf`; enum typed fields | Partial | `packages/dartvel_core/lib/src/validation/rule.dart`, `packages/dartvel_core/test/validation_test.dart` (tests "oneOf, noneOf, distinct", "between, size, digits, multipleOf") | No `decimal` rule, no `gt`/`lt` against another field |
+| `confirmed`, `same`, `different`, `current_password` | `DVRule.confirmed` (reads `field_confirmation` and `fieldConfirmation`), `same`, `different` | Partial | `packages/dartvel_core/lib/src/validation/rule.dart`, `packages/dartvel_core/test/validation_test.dart` (tests "confirmed reads field_confirmation and fieldConfirmation", "same and different compare to another field") | No `current_password` rule |
+| Date rules (`date`, `after`, `before`, `date_format`) | `DVRule.date`, `before`, `beforeOrEqual`, `after`, `afterOrEqual`, against a literal or another field | Partial | `packages/dartvel_core/lib/src/validation/rule.dart`, `packages/dartvel_core/test/validation_test.dart` (test "dates parse, and compare to a literal or another field") | No `date_format`, no `timezone` |
 | File rules (`file`, `image`, `mimes`, `mimetypes`, `dimensions`, `max` size) | None as rules. Image endpoint decodes images and refuses unknown formats | Missing | `packages/dartvel_shelf/lib/src/image_codec.dart` (format sniffing only) | No upload validation rule set |
-| `exists` (database rule) | None | Missing | searched | Existence check by hand |
-| Conditional rules (`required_if`, `required_with`, `prohibited`, `exclude_if`, `sometimes`, `bail`, `Rule::when`) | None | Missing | searched | No cross-field rules |
-| Array validation (`users.*.email`, `Rule::forEach`, `array:keys`) | None | Missing | searched | No wildcard rules |
-| Rule builders (`Rule::unique()->ignore()`, `Rule::dimensions()`) | None | Missing | as the row above | |
-| Custom rule objects, closures, implicit rules | None | Missing | as the row above | No extension point for custom field rules |
-| Form request classes | None | Missing | searched `FormRequest` | Closest is a typed backend function |
+| `exists` (database rule) | `DVRule.exists(Model, column)` asks the model's probe | Covered | `packages/dartvel_core/lib/src/validation/rule.dart`, `packages/dartvel_core/test/validation_test.dart` (tests "exists is the reverse, on a named column", "a model with no probe is a StateError naming it") | Same probe requirement as `unique` |
+| Conditional rules (`required_if`, `required_with`, `prohibited`, `exclude_if`, `sometimes`, `bail`, `Rule::when`) | `DVRule.requiredIf/requiredUnless/requiredWith/requiredWithAll/requiredWithout`, `prohibited`, `prohibitedIf`, `sometimes`, `bail`, `DVRule.when/unless` | Partial | `packages/dartvel_core/lib/src/validation/rule.dart`, `packages/dartvel_core/test/validation_test.dart` (tests "requiredIf, requiredUnless, requiredWith, requiredWithout", "sometimes skips every rule...", "bail stops a field at its first failure", "when and unless add rules by a condition") | No `exclude_if` |
+| Array validation (`users.*.email`, `Rule::forEach`, `array:keys`) | Wildcard paths (`users.*.email`), dotted paths into maps, `DVRule.each`, `distinct`; the failure names the element that failed | Covered | `packages/dartvel_core/lib/src/validation/validator.dart`, `packages/dartvel_core/test/validation_test.dart` (group "nested and array") | No `array:keys` allow-list |
+| Rule builders (`Rule::unique()->ignore()`, `Rule::dimensions()`) | `DVRule.unique(Model, field:, ignoreField:)` and `DVRule.exists(Model, field:)` take named arguments | Partial | `packages/dartvel_core/lib/src/validation/rule.dart`, `packages/dartvel_core/test/validation_test.dart` (test "unique asks the model for the value and ignores the record being edited") | No fluent builders, no `dimensions` |
+| Custom rule objects, closures, implicit rules | A class extending `DVRule` and overriding `check` (may be async), `DVRule.custom(closure)`, or a name registered with `DV.Validation.extend` and used as `DVRule.named('x')` | Covered | `packages/dartvel_core/lib/src/validation/rule.dart`, `packages/dartvel_core/lib/src/validation/validator.dart`, `packages/dartvel_core/test/validation_test.dart` (tests "a custom closure rule names its own message", "a custom rule class can be async", "a registered rule is reached by name from an annotation") | Implicit rules are the fixed presence set |
+| Form request classes | A typed backend function with `DVRule` annotations on its parameters is the request class | Different by design | `packages/dartvel_cli/test/backend_validation_generation_test.dart` (test "a function with rules checks them before it runs, and answers 422 with the bag") | No `FormRequest` base class |
 | `authorize()` on requests | Policies on backend functions and pages | Different by design | `packages/dartvel_core/lib/src/auth/backend_policy.dart`; `packages/dartvel_cli/test/backend_policy_test.dart` (read header, not full tests) | Policy is per function, not per request class |
-| `prepareForValidation`, `passedValidation`, `validated()`, `safe()` | Typed parameters and generated models are the validated shape | Different by design | `packages/dartvel_cli/lib/src/generators/backend_generator.dart` | No hook to normalise before checks |
-| Error messages and MessageBag (first, get, all, has, wildcard) | `DVModelRuleError(model, field, message)` carries one field error | Partial | `packages/dartvel_core/lib/src/admin/studio_model_schema.dart` | No multi-error bag |
-| Custom messages, attribute names, language-file messages | Messages fixed in English in code | Missing | `dvStudioValueProblem` strings | Not translatable |
-| Validation error response (422 + JSON errors keyed by field) | `DVRefusal` default 422 with `{"error": message}` | Partial | `packages/dartvel_core/lib/src/http/refusal.dart`; `packages/dartvel_core/test/refusal_test.dart` | One message, not a per-field map |
-| Displaying errors (`@error`), old input, repopulating forms | `DVForm` shows the refusal in a live region and names the field; edits live in widget state | Partial | `packages/dartvel_flutter/lib/dartvel_flutter.dart` (`DVForm`, `_problem`); `packages/dartvel_flutter/test/form_accessibility_test.dart`, `packages/dartvel_flutter/test/form_edit_test.dart` | No per-field error list across redirect; no `old()` |
-| Named error bags | None | Missing | searched | |
-| Manual validators: `after()`, stop on first failure, fail on unknown fields | None | Missing | searched | |
-| Password rule (`Password::min()->mixedCase()->uncompromised()`) | Breached-password check by k-anonymity range query; hashing | Partial | `packages/dartvel_core/lib/src/edge/credentials.dart` (`DVBreachedPasswordRefusal`); `packages/dartvel_core/lib/src/auth/password.dart`; `packages/dartvel_core/test/edge_credentials_test.dart` | No complexity rule builder (length, case, symbols) found |
+| `prepareForValidation`, `passedValidation`, `validated()`, `safe()` | `DV.Validation.check` returns only the validated data; typed parameters are the validated shape | Partial | `packages/dartvel_core/test/validation_test.dart` (test "check returns only the validated data when it passes") | No hook to normalise input before the rules run |
+| Error messages and MessageBag (first, get, all, has, wildcard) | `DVErrorBag`: `first`, `get`, `all`, `has`, `hasUnder(path)`, `fields`, `count`, `toJson`; every rule that fails adds its message | Covered | `packages/dartvel_core/lib/src/validation/error_bag.dart`, `packages/dartvel_core/test/validation_test.dart` (test "every rule runs and a field collects every message", "the bag round-trips through JSON") | none |
+| Custom messages, attribute names, language-file messages | Messages by `field.rule` or `rule`, attribute names, and locale catalogues with fallback (`fr-CA` to `fr` to English), negotiated from Accept-Language | Covered | `packages/dartvel_core/lib/src/validation/messages.dart`, `packages/dartvel_core/test/validation_test.dart` (group "messages") | Catalogues are supplied by the app through `DV.Validation.addMessages`; none are shipped besides English |
+| Validation error response (422 + JSON errors keyed by field) | `DVValidationFailed` is a `DVRefusal`: status 422, body `{"error": ..., "errors": {field: [messages]}}`; the generated client reads it as a typed exception | Covered | `packages/dartvel_core/lib/src/validation/validator.dart`, `packages/dartvel_core/test/validation_test.dart` (group "the failure on the wire"), `packages/dartvel_cli/test/backend_validation_generation_test.dart` (test "the generated client hears a 422 as a typed validation error") | none |
+| Displaying errors (`@error`), old input, repopulating forms | `DVForm` shows each message under its own input, focuses the first refused one, and clears them on a good save; a refused form post flashes its input and error bag for the next request | Covered | `packages/dartvel_flutter/lib/dartvel_flutter.dart` (`DVForm`), `packages/dartvel_flutter/test/form_validation_errors_test.dart`, `packages/dartvel_core/test/session_data_test.dart` (group "old input and errors") | No `old()` helper in Flutter widgets; the flashed input is read through `DV.Session.old` |
+| Named error bags | None | Missing | `packages/dartvel_core/lib/src/validation/error_bag.dart` (one bag per check) | No named bags |
+| Manual validators: `after()`, stop on first failure, fail on unknown fields | `bail` stops one field; `validated` returns only what had a rule | Partial | `packages/dartvel_core/lib/src/validation/validator.dart`, `packages/dartvel_core/test/validation_test.dart` (tests "bail stops a field at its first failure", "validated holds only what had a rule, in the shape it came in") | No `after()` hook, no stop-on-first-failure across fields, no fail-on-unknown-fields |
+| Password rule (`Password::min()->mixedCase()->uncompromised()`) | Breached-password check by k-anonymity range query; hashing | Partial | `packages/dartvel_core/lib/src/edge/credentials.dart` (`DVBreachedPasswordRefusal`), `packages/dartvel_core/lib/src/auth/password.dart`, `packages/dartvel_core/test/edge_credentials_test.dart` | No complexity rule builder (length, case, symbols) in `DVRule` |
 | Rules from JSON Schema | None | Missing | searched | Rarely used |
 
 ### Error Handling
@@ -640,12 +653,12 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 | Public channels, rooms, broadcast to others | `WsRoom.join/leave/broadcast(except:)`, `WsManager` | Covered | `packages/dartvel_core/lib/src/websocket/ws.dart` | No test for `packages/dartvel_core/lib/src/websocket/ws.dart` found; origin allow-list in `web_socket.dart` |
 | Private channel authorization callbacks, channel classes | `DVModelSync.registerPolicy<T>` decides who sees a model change | Partial | `packages/dartvel_core/lib/src/sync/model_sync.dart` | No per-channel authorize for rooms |
 | Presence channels (who is here, join, leave) | `DVPresence` with members, state, tenant, liveness | Covered | `packages/dartvel_core/lib/src/sync/presence.dart`; `packages/dartvel_core/test/presence_test.dart` | |
-| Cross-process fanout | `DVModelSyncTransport`, `DVPresenceTransport` (WebSocket, Redis pub/sub) | Covered | `packages/dartvel_core/lib/src/sync/model_sync.dart` | |
+| Cross-process fanout | `DVModelSyncTransport` and `DVPresenceTransport`; `DVRedisFanout` carries model changes and presence between server instances over Redis pub/sub (`dartvel.sync.driver: redis`); an instance does not hear itself | Covered | `packages/dartvel_core/lib/src/sync/redis_fanout.dart`, `packages/dartvel_core/lib/src/sync/sync_config.dart`, `packages/dartvel_core/test/model_sync_redis_test.dart`, `packages/dartvel_core/test/model_sync_config_test.dart`, `packages/dartvel_cli/test/model_sync_redis_backend_test.dart` | No per-room authorisation; Redis tests skip when no `redis-server` is installed |
 | Client library (Echo): listen, leave, connection status | Model `watch`/`changes<T>()` streams generated | Partial | `packages/dartvel_core/lib/src/sync/model_sync.dart`; `packages/dartvel_cli/lib/src/generators/model_generator.dart` | No general channel client |
 | Client events (whisper) | None | Missing | searched | |
 | Model broadcasting (conventions, listen for model events) | `DVModelChange` created/updated/deleted/restored/synced | Covered | `packages/dartvel_core/lib/src/sync/model_sync.dart`; `packages/dartvel_core/test/model_sync_test.dart` | |
 | Notifications broadcast channel | Push and notifications modules, not via WebSocket | Different by design | `core/notifications/` | |
-| Broadcast after DB commit, rescue failures | None found | Missing | searched | |
+| Broadcast after DB commit, rescue failures | A `DVModelSync` publish inside `DV.transaction` waits for the commit and is dropped on rollback; the Redis fanout survives a carrier outage after the row is written | Covered | `packages/dartvel_core/lib/src/sync/model_sync.dart`, `packages/dartvel_core/test/transaction_model_sync_test.dart`, `packages/dartvel_core/test/model_sync_redis_test.dart` (test "a dropped connection is reconnected, and changes arrive again") | Applies to model changes and presence, not to arbitrary broadcast events |
 | Encrypted private channels | Not applicable beyond TLS | Not applicable | | |
 
 ### Cache
@@ -716,14 +729,14 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 
 | Laravel feature | Dartvel equivalent | Status | Evidence | Gap |
 |---|---|---|---|---|
-| Define event classes, dispatch, listeners, discovery | None. No general dispatcher found | Missing | searched `eventBus`, `DVEventBus`, `Listener` in core | Dart `Stream`/signals used inside apps |
-| Model events | `DVModelSync.changes<T>()` | Covered | `packages/dartvel_core/lib/src/sync/model_sync.dart`; `packages/dartvel_core/test/model_sync_test.dart` | Observer classes absent |
-| Analytics and lifecycle events | `DV.ObservabilityAndLogging.event`, lifecycle signals | Partial | `packages/dartvel_core/lib/src/dv.dart`; `packages/dartvel_core/lib/src/lifecycle/lifecycle.dart` | Not general events |
-| Queued listeners (connection, delay, backoff, tries, unique, middleware, failed) | Queue adapters and scheduler exist, not tied to events | Partial | `core/queues/*`; `packages/dartvel_core/test/queue_worker_test.dart` | |
-| Closure and wildcard listeners | None | Missing | searched | |
-| Subscribers | None | Missing | searched | |
-| Dispatch after commit, deferred events | None | Missing | searched | |
-| Faking events in tests | None | Missing | searched | |
+| Define event classes, dispatch, listeners, discovery | `DV.Events.listen<OrderPlaced>(fn)` and `await DV.Events.dispatch(OrderPlaced(...))`: an event is a plain Dart class, a listener a typed function; listeners run by priority then registration order, a listener can stop propagation | Covered | `packages/dartvel_core/lib/src/events/events.dart`, `packages/dartvel_core/test/events_test.dart` (group "listening") | No discovery by scanning a directory; listeners are registered in code |
+| Model events | `Model.observe(...)` with saving, creating, updating, deleting, restoring, saved, created, updated, deleted, restored hooks; a before hook can replace the model or veto by throwing; `DVModelSync.changes<T>()` keeps the post-write stream | Covered | `packages/dartvel_core/lib/src/events/model_observers.dart`, `packages/dartvel_core/test/model_observers_test.dart`, `packages/dartvel_cli/test/model_observers_generation_test.dart`, `packages/dartvel_core/test/model_sync_test.dart` | none |
+| Analytics and lifecycle events | `DV.ObservabilityAndLogging.event`, lifecycle signals; application events are `DV.Events` | Partial | `packages/dartvel_core/lib/src/dv.dart`, `packages/dartvel_core/lib/src/lifecycle/lifecycle.dart` | Analytics events are not routed through `DV.Events` |
+| Queued listeners (connection, delay, backoff, tries, unique, middleware, failed) | `DV.Events.listen(fn, queue: 'mail', name: 'order-receipt', maxAttempts: 3)`: dispatch enqueues a job per listener and a worker runs it; a queued listener needs a stable name and an event registered as a job payload for a durable queue | Partial | `packages/dartvel_core/lib/src/events/events.dart`, `packages/dartvel_core/test/events_test.dart` (group "queued listeners") | Queue and tries only: no per-listener delay, backoff, unique key, middleware or failed callback |
+| Closure and wildcard listeners | A listener is any Dart function, so closures work; a listener for a base type hears its subtypes and one for `Object` hears everything | Different by design | `packages/dartvel_core/lib/src/events/events.dart`, `packages/dartvel_core/test/events_test.dart` (tests "a listener for a base type hears its subtypes; Object hears all", "a subscription can be cancelled") | No string wildcard patterns |
+| Subscribers | `DVEventSubscriber.subscribe(events)` registers a group of listeners; `DV.Events.subscribe(subscriber)` | Covered | `packages/dartvel_core/lib/src/events/events.dart`, `packages/dartvel_core/test/events_test.dart` (test "a subscriber registers a group of listeners") | none |
+| Dispatch after commit, deferred events | An event implementing `DVAfterCommitEvent`, or one dispatched with `afterCommit: true`, is held until `DV.transaction` commits and dropped on rollback; nested transactions defer to the outermost commit | Covered | `packages/dartvel_core/lib/src/events/events.dart`, `packages/dartvel_core/test/events_test.dart` (group "after commit") | No deferred-until-after-response dispatch |
+| Faking events in tests | `DV.Test.fakeEvents(callListeners:)` records dispatched events; `assertDispatched<E>(where:, times:)`, `dispatchedOf<E>()`; `resetEvents` restores delivery | Covered | `packages/dartvel_core/lib/dartvel.dart` (`fakeEvents`), `packages/dartvel_core/lib/src/events/events.dart` (`DVEventFake`), `packages/dartvel_core/test/events_test.dart` (group "testing") | none |
 
 ### File Storage
 
@@ -933,26 +946,26 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 | Other brokers | AMQP, Kafka, Pub/Sub adapters; in-memory adapter | Covered | `packages/dartvel_core/lib/src/queues/amqp_queue.dart`, `packages/dartvel_core/lib/src/queues/kafka_queue.dart`, `packages/dartvel_core/lib/src/queues/pubsub_queue.dart`; tests `packages/dartvel_core/test/amqp_queue_test.dart`, `packages/dartvel_core/test/kafka_queue_test.dart`, `packages/dartvel_core/test/pubsub_queue_test.dart` | Beyond Laravel; no Beanstalkd, no `failover` or `sync` driver |
 | Defining a job (class, `handle`, `Queueable`) | `@DVJob` payload class plus `@DVJob.handler` function; generated `payload.dispatch()` | Different by design | `packages/dartvel_core/lib/src/annotations/annotations.dart` l.1031; `packages/dartvel_cli/lib/src/generators/job_generator.dart`; `packages/dartvel_cli/test/worker_jobs_backend_test.dart` | No generator for new jobs |
 | Model serialization in jobs | Payloads encoded by registered `DVJobPayloadCodec`; no model re-fetch | Missing | `DVJobPayloadCodecs` | Small |
-| Unique jobs, debounced jobs | None | Missing | Searched unique, debounce, ShouldBeUnique | Medium |
+| Unique jobs, debounced jobs | `dispatch(job, uniqueKey: ...)`: a second dispatch with the same key is the same job while the first is waiting, running or waiting to retry; the key is free again once the job completed or dead-lettered | Partial | `packages/dartvel_core/lib/dartvel.dart` (`DVScheduledQueueAdapter`), `packages/dartvel_core/test/queue_scheduling_test.dart` (group "a unique key") | In-memory and database queues only; no debounce, no unique lock for the duration of a run |
 | Encrypted jobs | None. Payload stored as plain text | Missing | `dartvel_jobs.payload TEXT` | Small; field cipher exists to reuse |
 | Job middleware (rate limited, overlap, throttle exceptions, release, skip) | None | Missing | Searched | Medium |
 | Dispatch (`dispatch`, dispatchIf/Unless) | `DVQueues().dispatch(payload, queue, priority, maxAttempts, backoff)`; tenant captured | Covered | `packages/dartvel_core/lib/dartvel.dart` l.2880; `packages/dartvel_core/test/job_tenant_test.dart` | No dispatchIf/Unless |
-| Delayed dispatch | None. `TaskManager.schedule(delay:)` is an in-process timer, not durable | Missing | `packages/dartvel_core/lib/src/tasks/background_tasks.dart`; `dispatch` has no delay | Medium; common first-week need |
+| Delayed dispatch | `dispatch(job, delay: ..., runAt: ...)` holds a job back until its time; a delayed job waits in `pending` with its due time | Partial | `packages/dartvel_core/lib/dartvel.dart` (`dvResolveAvailableAt`, `DVScheduledQueueAdapter`), `packages/dartvel_core/test/queue_scheduling_test.dart` (group "delayed jobs", group "DVQueues") | In-memory and database queues only; the Redis, SQS, AMQP, Kafka and Pub/Sub adapters refuse a delayed dispatch instead of dropping the delay |
 | Sync, deferred and background dispatch | None | Missing | Searched | Small |
 | Bulk dispatch | None | Missing | Searched | Small |
-| Jobs and DB transactions (`afterCommit`) | Transactions expose `afterCommit`, but `dispatch` does not use it | Partial | `packages/dartvel_core/lib/src/transaction/transaction.dart`; `dispatch` | Dispatch inside a transaction can run before commit |
+| Jobs and DB transactions (`afterCommit`) | An event listener can be queued after commit; `DV.transaction` exposes `afterCommit`; `dispatch` itself does not wait for the commit | Partial | `packages/dartvel_core/lib/src/transaction/transaction.dart`, `packages/dartvel_core/test/events_test.dart` (group "after commit") | A job dispatched inside a transaction can run before commit unless the call is wrapped in `context.afterCommit` |
 | Job chaining | None | Missing | Searched chain | Medium |
 | Job batching (progress, cancel, callbacks, pruning) | None | Missing | Searched batch | Large |
 | Queue and connection selection, queue routing | Queue per dispatch or `@DVJob(queue:)`; no connection choice | Partial | `packages/dartvel_core/lib/src/annotations/annotations.dart` | No `Queue::route` |
 | Max attempts | `maxAttempts` | Covered | `packages/dartvel_core/test/queue_adapters_test.dart` "requeued until it dead-letters" | None |
-| Time-based retries, max exceptions, timeout, failOnTimeout | None | Missing | Worker has no per-job timeout | Medium; a stuck handler blocks the worker |
-| Backoff | `backoff` Duration per job, fixed | Partial | `packages/dartvel_core/lib/dartvel.dart` `DVJobEnvelope.backoff` | Stored by DB, memory and Redis adapters but retry is immediate there (fail() requeues at once); applied only by SQS visibility. Not checked for AMQP, Kafka, Pub/Sub. No exponential array |
+| Time-based retries, max exceptions, timeout, failOnTimeout | `retryUntil` ends the retrying: a failure after the deadline is dead-lettered with attempts to spare; a background backend function takes `timeout:` | Partial | `packages/dartvel_core/lib/dartvel.dart`, `packages/dartvel_core/test/queue_scheduling_test.dart` (group "retry until"), `packages/dartvel_core/lib/src/queues/background_function.dart`, `packages/dartvel_core/test/background_function_test.dart` | No per-job timeout on a plain `@DVJob`, no max-exceptions, no `failOnTimeout` |
+| Backoff | `backoff` Duration per job, doubling with each failure and capped at an hour on the in-memory and database queues; a zero backoff retries at once; the last attempt is dead-lettered | Partial | `packages/dartvel_core/lib/dartvel.dart` (`dvBackoffDelay`), `packages/dartvel_core/test/queue_scheduling_test.dart` (group "the backoff between attempts") | Doubling only, no per-attempt schedule array. Other adapters store the backoff but retry at once, except SQS visibility (not checked for AMQP, Kafka, Pub/Sub) |
 | Manually release, fail, `FailOnException` | None | Missing | Handler only returns or throws | Small |
 | SQS FIFO and fair queues, queue failover | None | Missing | Searched | Small |
 | Queueing closures | None | Missing | Handlers are registered typed functions | Small |
 | Queue worker (`queue:work`) | `DVQueueWorker` (queues in order, batch of 50 per turn, idle sleep, `maxJobs`) and `dartvel queue work`; `DARTVEL_ROLE=worker` | Partial | `packages/dartvel_core/lib/src/process/queue_worker.dart`; `packages/dartvel_core/test/queue_worker_test.dart`; `packages/dartvel_cli/lib/src/commands/queue_command.dart`; `packages/dartvel_cli/test/process_roles_backend_test.dart` | Queue order is round-robin by batch, not strict priority; no `--timeout`, `--memory`, `--max-time`, `--tries` |
 | Priorities | Higher-priority job first within a queue; several queues per worker | Covered | `packages/dartvel_core/test/queue_adapters_test.dart` "reserves higher priority first" | None |
-| Restart, pause, continue, signals (`queue:restart`, `Interruptible`) | None | Missing | Searched | Small to medium |
+| Restart, pause, continue, signals (`queue:restart`, `Interruptible`) | `DVQueues` pause and resume of a named queue, kept in the database across processes; the worker stops on a signal after the job in hand | Partial | `packages/dartvel_core/lib/dartvel.dart`, `packages/dartvel_core/test/queue_scheduling_test.dart` (group "pausing a queue", test "a paused queue stays paused ... for another adapter on the same database") | No `queue:restart` broadcast, no CLI pause command, adapters other than memory and database refuse |
 | Supervisor configuration | Process roles `web`, `worker`, `cron` plus `/healthz`; deploy units | Different by design | `packages/dartvel_core/lib/src/process/process_configuration.dart`; `packages/dartvel_core/test/process_health_test.dart` | None |
 | Failed jobs: store, list, retry, forget, flush | Dead letters in the adapter; `dartvel queue failed`, `retry`, `flush`; `discard`; `DVQueueAdmin` screen | Covered | `packages/dartvel_cli/lib/src/commands/queue_command.dart`; `packages/dartvel_core/test/queue_adapters_test.dart` retry/discard; `packages/dartvel_flutter/lib/src/admin/queue_admin.dart`, test `packages/dartvel_flutter/test/queue_admin_test.dart` | No retry-all, no prune-by-age |
 | Job `failed()` callback | `DVQueues.onJobDeadLettered` global hook, recorded as a server crash | Partial | `packages/dartvel_core/lib/dartvel.dart` `work` | Not per job |
@@ -966,11 +979,11 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 | Laravel feature | Dartvel equivalent | Status | Evidence | Gap |
 |---|---|---|---|---|
 | Limiter cache store | `DVMiddlewareRuntime.rateLimitStore` takes any `DVCountingCacheAdapter` (Redis, memory); non-atomic stores refused | Covered | `packages/dartvel_core/lib/src/middleware/middleware.dart` l.112; `packages/dartvel_core/lib/src/middleware/middleware_runtime.dart` l.54-66; `packages/dartvel_core/test/rate_limit_shared_test.dart` | None |
-| `RateLimiter::attempt(key, max, callback, decay)` | None | Missing | Searched RateLimiter, tooManyAttempts across core, shelf, flutter | Only an HTTP middleware exists |
-| `tooManyAttempts`, `remaining`, `availableIn` | None as an API; middleware computes `Retry-After` itself | Missing | `packages/dartvel_core/lib/src/middleware/middleware.dart` | Small; building block `DVCountingCacheAdapter.increment` exists |
+| `RateLimiter::attempt(key, max, callback, decay)` | `DV.RateLimiter.attempt(key, DVRateLimit.perHour(10), callback)` returns a `DVRateAttempt` with `allowed` and `retryAfter`; the callback is not run when refused | Covered | `packages/dartvel_core/lib/src/edge/rate_limiter.dart`, `packages/dartvel_core/test/rate_limiter_test.dart` (group "attempt") | none |
+| `tooManyAttempts`, `remaining`, `availableIn` | `DV.RateLimiter.tooManyAttempts`, `hit`, `remaining` and `availableIn` over a sliding window of hit times | Covered | `packages/dartvel_core/lib/src/edge/rate_limiter.dart`, `packages/dartvel_core/test/rate_limiter_test.dart` (group "the window") | none |
 | `increment` with amount, atomic | `DVCountingCacheAdapter.increment(key, by, ttl)` | Covered | `packages/dartvel_core/lib/src/cache/adapters.dart` l.53 | Not exposed as a rate-limit facade |
-| `clear` | None for HTTP limiter; `DVVelocityLimiter.recordSuccess` clears an account's failures | Partial | `packages/dartvel_core/lib/src/edge/credentials.dart` | No general clear |
-| Named limiters (`RateLimiter::for`), per-route limits | Global `rateLimitMaxRequests` and window; `@DVUseMiddleware([DVMiddlewares.rateLimit])` | Partial | `packages/dartvel_core/lib/src/middleware/middleware_runtime.dart`; `packages/dartvel_core/test/middleware_test.dart`, `packages/dartvel_core/test/middleware_runtime_test.dart` | One setting for all routes; a route cannot pick its own budget except by building the middleware by hand |
+| `clear` | `DV.RateLimiter.clear(key)` forgets one key and no other; `DVVelocityLimiter.recordSuccess` clears an account's failures | Covered | `packages/dartvel_core/lib/src/edge/rate_limiter.dart`, `packages/dartvel_core/test/rate_limiter_test.dart` (test "clear forgets a key and only that key") | none |
+| Named limiters (`RateLimiter::for`), per-route limits | Named limits are defined once and used from a route, a job or a form; the count is shared by every process when a database is configured. The HTTP `rateLimit` middleware still has one global budget | Partial | `packages/dartvel_core/lib/src/edge/rate_limiter.dart`, `packages/dartvel_core/test/rate_limiter_test.dart` (group "keys and limits", group "over a database, shared by processes"), `packages/dartvel_core/lib/src/middleware/middleware_runtime.dart` | No `rateLimit:` argument on `@DVBackendFunction`; a route cannot pick its own budget except by calling `DV.RateLimiter.attempt` in the function |
 | 429 with `Retry-After` | Yes | Covered | `packages/dartvel_core/lib/src/middleware/middleware_runtime.dart` l.195, 351 | None |
 | Login throttling | `DVVelocityLimiter`: per-account and per-source failure budgets, identical refusal for unknown and known accounts | Covered | `packages/dartvel_core/lib/src/edge/credentials.dart` l.95; `packages/dartvel_core/test/edge_credentials_test.dart`; `packages/dartvel_shelf/test/sign_in_source_limit_test.dart` | None |
 
@@ -1050,7 +1063,7 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 | Custom user providers | Implement `AuthProvider`, `DVAccountProvider`, `DVPasswordProvider` | Covered | `packages/dartvel_core/lib/src/auth/auth.dart` l.58-112 | None |
 | `Authenticatable` contract | `AuthUser` class (id, email, name, metadata) | Partial | `packages/dartvel_core/lib/src/auth/auth.dart` l.15 | Concrete class, not an interface |
 | Automatic password rehashing | `needsRehash` exists but nothing calls it at sign-in | Missing | Only `packages/dartvel_core/test/auth_credentials_test.dart` l.86 uses it | Small |
-| Auth events (Login, Failed, Lockout, Registered, Logout ...) | None. Client `changes` stream only | Missing | Searched auth code | Medium; no hook for audit or welcome mail |
+| Auth events (Login, Failed, Lockout, Registered, Logout ...) | `DVRegistered`, `DVLoggedIn`, `DVLoginFailed`, `DVLockedOut`, `DVPasswordWasReset`, `DVEmailVerified` through `DV.Events`; a listener that throws does not take sign-in down | Partial | `packages/dartvel_core/lib/src/auth/auth_events.dart`, `packages/dartvel_core/test/auth_events_test.dart` | No Logout, Attempting, Authenticated, CurrentDeviceLogout, OtherDeviceLogout or Verified-request events |
 | Two-factor (Fortify) | TOTP, recovery codes, passkeys (WebAuthn) | Covered | `packages/dartvel_core/lib/src/auth/second_factor.dart`, `packages/dartvel_core/lib/src/auth/webauthn.dart`; `packages/dartvel_core/test/auth_second_factor_test.dart`, `packages/dartvel_core/test/webauthn_test.dart` | Beyond Laravel core |
 
 ### Authorization
@@ -1080,15 +1093,15 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 
 | Laravel feature | Dartvel equivalent | Status | Evidence | Gap |
 |---|---|---|---|---|
-| `MustVerifyEmail` and `email_verified_at` | None. `AuthUser` and `dv_accounts` carry no verified flag | Missing | Searched verified across auth code | Large for a Laravel-style app |
-| Send verification on registration | None | Missing | Sign-up sends no mail | Same |
-| Verification notice and handler (signed link, `EmailVerificationRequest`) | Email-change flow: `POST /auth/account/email` mails a code to the new address; `POST /auth/account/email/verify` applies it and rotates the session | Partial | `packages/dartvel_core/lib/src/auth/auth_endpoints.dart` l.945-1100; `packages/dartvel_cli/test/account_management_backend_test.dart` | Code, not link; only for changing address; token store is memory-only |
-| Resend | Repeat the change request, velocity-limited | Partial | `packages/dartvel_core/lib/src/auth/auth_endpoints.dart` | No dedicated route |
-| `verified` middleware | None | Missing | `packages/dartvel_core/lib/src/middleware/middleware_runtime.dart` keys | Small once the flag exists |
+| `MustVerifyEmail` and `email_verified_at` | `AuthUser` and the accounts table carry an email-verified state (null when a provider does not track it); a new address is unverified until proved, even when the old one was | Covered | `packages/dartvel_core/lib/src/auth/auth.dart` (`DVEmailVerificationProvider`), `packages/dartvel_core/test/email_verification_provider_test.dart` | none |
+| Send verification on registration | `dartvel.auth.emailVerification` set to off, optional or required (default optional): sign-up mails a signed, single-use link valid 24 hours; in `required` mode sign-up signs nobody in until the address is confirmed | Covered | `packages/dartvel_core/lib/src/auth/auth_endpoints.dart`, `packages/dartvel_core/test/email_verification_endpoints_test.dart` (groups "sign-up", "required"), `packages/dartvel_cli/test/email_verification_generation_test.dart`, `packages/dartvel_cli/test/email_verification_backend_test.dart` | none |
+| Verification notice and handler (signed link, `EmailVerificationRequest`) | Signed link to the app's `/verify-email` page; the link verifies the account once, expires, carries no address, and is refused the same way for every failure. The email-change flow still mails a code | Covered | `packages/dartvel_core/lib/src/auth/auth_endpoints.dart`, `packages/dartvel_core/test/email_verification_endpoints_test.dart` (group "the link"), `packages/dartvel_flutter/test/email_verification_pages_test.dart` | none |
+| Resend | `POST` resend answers the same for an address with no account, does not mail a verified account again, and is rate limited per address; the old link still works beside the new one | Covered | `packages/dartvel_core/lib/src/auth/auth_endpoints.dart`, `packages/dartvel_core/test/email_verification_endpoints_test.dart` (group "resend") | none |
+| `verified` middleware | `await DV.Auth.requireVerifiedEmail()` inside a function refuses an unverified account; in `required` mode an unconfirmed account cannot sign in | Partial | `packages/dartvel_core/lib/src/dv.dart`, `packages/dartvel_core/lib/src/auth/auth_endpoints.dart` (`requireVerifiedEmail`), `packages/dartvel_core/test/email_verification_endpoints_test.dart` | A guard call in the function, not a `DVMiddlewares` key |
 | Customize the verification mail | `DVEmailVerificationMail` builder, `sendEmailVerification` install argument | Covered | `packages/dartvel_core/lib/src/auth/account_mail.dart` | None |
 | One-time code and magic-link primitives | `DVAuthTokens.issueOtp/redeemOtp`, `issueMagicLink/redeemMagicLink`; attempts capped, single use | Covered | `packages/dartvel_core/lib/src/auth/tokens.dart`; `packages/dartvel_core/test/auth_tokens_test.dart` | Only `DVMemoryAuthTokenStore` exists |
-| Signed URLs (`signed` middleware) | None general. Only a content-preview signed link | Missing | `packages/dartvel_core/lib/src/content/content_workflow.dart` l.729 | Medium |
-| Verified event | None | Missing | Searched | Small |
+| Signed URLs (`signed` middleware) | `DV.FileStorage.signedRoute` and `verifySignedRoute`: HMAC-SHA-256 over method, path and query, expiring, optionally single-use | Partial | `packages/dartvel_core/lib/src/auth/signed_routes.dart`, `packages/dartvel_core/test/signed_routes_test.dart`, `packages/dartvel_core/test/signed_routes_server_dv_test.dart` | No `signed` middleware key; a handler calls `verifySignedRoute` |
+| Verified event | `DVEmailVerified` through `DV.Events`, once; a spent link announces nothing the second time | Covered | `packages/dartvel_core/lib/src/auth/auth_events.dart`, `packages/dartvel_core/test/auth_events_test.dart` (test "a confirmed address is announced once, and a spent link announces nothing the second time") | none |
 
 ### Encryption
 
@@ -1118,14 +1131,14 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 
 | Laravel feature | Dartvel equivalent | Status | Evidence | Gap |
 |---|---|---|---|---|
-| Reset driver config (database or cache, expire, throttle) | None. `DVAuthTokens` has `lifetime`, `maxAttempts`, store interface | Missing | `packages/dartvel_core/lib/src/auth/tokens.dart`; only memory store | No reset config |
-| `CanResetPassword`, `Notifiable` on the model | `DVPasswordProvider.changePassword(id, password)` | Partial | `packages/dartvel_core/lib/src/auth/auth.dart` l.109-112 | No broker |
+| Reset driver config (database or cache, expire, throttle) | `dartvel.auth.passwordReset` (on by default); link lifetime fixed at 1 hour, single use, requests limited per address and per source | Partial | `packages/dartvel_core/lib/src/auth/auth_endpoints.dart` (`passwordResetLinkLifetime`), `packages/dartvel_core/test/password_reset_endpoints_test.dart` | Lifetime and throttle are not configurable |
+| `CanResetPassword`, `Notifiable` on the model | `DVPasswordProvider.changePassword(id, password)` plus the reset endpoints; no model trait | Different by design | `packages/dartvel_core/lib/src/auth/auth_endpoints.dart`, `packages/dartvel_core/test/password_reset_endpoints_test.dart` | none |
 | Trusted hosts | `dartvel.hosts` allowlist (exact and `*.` patterns); other hosts redirected | Partial | `packages/dartvel_core/lib/src/auth/session_scope.dart` l.58; `packages/dartvel_core/lib/src/web/host_routing.dart` | Not tied to reset links |
-| Forgot-password request route (`sendResetLink`) | None. Sign-in form can link to the app's own reset page | Missing | Searched forgot, resetPassword across packages; only `dartvel.auth.forgotPassword` link (`packages/dartvel_cli/lib/src/generators/client_generator.dart` l.1926) | Large, expected on day one |
-| Reset form and `Password::reset` (token, email, confirmed) | None | Missing | Same | Building blocks exist: `DVAuthTokens`, `DVOneTimeCode`, `DV.Auth.askForCode`, `changePassword` |
-| Status translations (`passwords.php`) | None | Missing | Searched | Follows reset flow |
+| Forgot-password request route (`sendResetLink`) | `POST <api>/auth/password/forgot` answers 202 for every address; one mail with a signed link, rate limited per address; generated `ForgotPasswordPage` | Covered | `packages/dartvel_core/lib/src/auth/auth_endpoints.dart`, `packages/dartvel_core/test/password_reset_endpoints_test.dart` (group "asking for a link"), `packages/dartvel_cli/test/password_reset_backend_test.dart`, `packages/dartvel_flutter/test/password_reset_pages_test.dart` | none |
+| Reset form and `Password::reset` (token, email, confirmed) | `POST <api>/auth/password/reset` sets the password once, signs nobody in, ends every session of the person, and does not spend the link when the password is refused; generated reset page | Covered | `packages/dartvel_core/lib/src/auth/auth_endpoints.dart`, `packages/dartvel_core/test/password_reset_endpoints_test.dart` (group "setting the new password"), `packages/dartvel_flutter/test/password_reset_pages_test.dart` | none |
+| Status translations (`passwords.php`) | Reset answers are one fixed 202 and one fixed refusal for every case, by design; no status keys | Missing | `packages/dartvel_core/test/password_reset_endpoints_test.dart` (test "every way of being refused gives the same answer") | No language file of status keys |
 | `auth:clear-resets` | None | Missing | Searched | Follows reset flow |
-| Reset link and email customization | Generic `DVEmailVerificationMail` pattern exists for verification only | Missing | `packages/dartvel_core/lib/src/auth/account_mail.dart` | Follows reset flow |
+| Reset link and email customization | `DVPasswordReset` mail builder in `account_mail.dart`, like `DVEmailVerification` | Covered | `packages/dartvel_core/lib/src/auth/account_mail.dart`, `packages/dartvel_cli/test/password_reset_generation_test.dart` | Plain mail; no template layer |
 | Authenticated password change | `POST /auth/account/password`, velocity-limited, breach-check hook | Covered | `packages/dartvel_core/lib/src/auth/auth_endpoints.dart` l.1228; `packages/dartvel_cli/test/password_change_backend_test.dart` | Needs the current password |
 | Breached password check | `DVBreachedPasswords` | Covered | `packages/dartvel_core/lib/src/edge/credentials.dart` l.163 | Beyond Laravel default |
 
@@ -1158,47 +1171,47 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 | Vitess `olap` / `isVitess` | none | Missing | none | Niche |
 | Query events (`DB::listen`) | OpenTelemetry spans and `db.client.operation.duration` metric per statement (sanitized SQL, no values) | Partial | `packages/dartvel_core/lib/src/observability/database_telemetry.dart`; spans only recorded inside a trace or with semantic metrics on | No in-process `listen(callback)` with bindings and time; no `toRawSql` |
 | `whenQueryingForLongerThan` cumulative time monitor | none | Missing | none | |
-| `DB::transaction(closure, attempts)` | `DV.transaction` (compensation-based, nested joins, `afterCommit`) | Different by design | `packages/dartvel_core/lib/src/transaction/transaction.dart`, `packages/dartvel_core/test/transaction_test.dart` | Not a SQL transaction: no atomic rollback of writes, no isolation, no deadlock retry `attempts` |
-| `beginTransaction/commit/rollBack` | none | Missing | grep BEGIN/COMMIT/SAVEPOINT: none | Biggest data-layer gap |
+| `DB::transaction(closure, attempts)` | `DV.transaction(body, attempts: n)` runs the body between BEGIN and COMMIT on SQLite, PostgreSQL and MySQL; a throw rolls back every write; a nested transaction is a savepoint; a deadlock or serialization failure reruns the body; `afterCommit` and compensations still apply; on a server it is `DV.transaction` too | Covered | `packages/dartvel_core/lib/src/database/transactions.dart`, `packages/dartvel_core/test/sql_transactions_test.dart`, `packages/dartvel_core/test/server_dv_transaction_test.dart`, `packages/dartvel_core/test/transaction_test.dart` | No isolation-level argument |
+| `beginTransaction/commit/rollBack` | Closure form only: the body is the transaction; there is no public begin, commit or rollback call | Partial | `packages/dartvel_core/lib/src/database/transactions.dart` | No manual begin/commit/rollBack pair |
 | `artisan db` CLI shell | none | Missing | `packages/dartvel_cli/lib/src/commands/db_command.dart` has migrate, push, pull, seed only | |
 | `db:show`, `db:table`, `Schema::getTables/getColumns/getIndexes/getForeignKeys` | none (SQLite `PRAGMA table_info` used internally) | Missing | `packages/dartvel_core/lib/src/schema/generated_schema.dart` `_sqliteColumns` only | No schema introspection API or command |
 | `db:monitor` / DatabaseBusy event | none | Missing | none | |
 
 ### Database: Query Builder
 
-Everything below needs hand-written SQL through `DV.Database.query` unless a row says otherwise. `DVRecordAdapter` covers the small subset named in each row.
+Typed model queries (`Model.where`, `orderBy`, `limit`, `paginate`, aggregates) are the application-facing builder. Anything beyond them is raw SQL through `DV.Database.query`. `DVRecordAdapter` and `DVRecordTable` are the framework's own layer, not an application surface.
 | Laravel feature | Dartvel equivalent | Status | Evidence | Gap |
 |---|---|---|---|---|
-| Fluent builder `DB::table()` | `DVRecordAdapter.find/count/update/delete` over a collection name | Partial | `packages/dartvel_core/lib/src/database/records.dart`, `packages/dartvel_core/test/records_test.dart` | Not fluent, no joins, grouping, aggregates other than count |
-| Typed model query (`Model::where(...)`) | none | Missing | `docs/proposals/2026-09-model-queries.md` ("not built"); generator emits no where | Whole surface |
-| get / first / find / pluck / value | `find(...)` returns maps; model `all()` and `find(key)` | Partial | `packages/dartvel_core/lib/src/database/records.dart`, `packages/dartvel_cli/lib/src/generators/model_generator.dart` | No first, value, pluck, `findOrFail` |
+| Fluent builder `DB::table()` | Model queries (`Order.where(...)`) are the application-facing builder; `DVRecordTable` is the framework's own layer | Partial | `packages/dartvel_core/lib/src/data/model_query.dart`, `packages/dartvel_core/test/model_query_test.dart` | No table-name builder over unmodelled tables; raw SQL through `DV.Database.query` |
+| Typed model query (`Model::where(...)`) | `Order.where((o) => o.total > 150)`, `Model.orderBy`, `Model.query`, `limit`, `offset`; typed fields per column (text, number, date, bool, enum and their nullable forms); the query is immutable and lazy; values are parameters, never SQL | Covered | `packages/dartvel_core/lib/src/data/model_query.dart`, `packages/dartvel_core/lib/src/database/sql_compiler.dart`, `packages/dartvel_core/test/model_query_test.dart`, `packages/dartvel_cli/test/model_query_generation_test.dart` | Runs on the in-memory engine too, without SQL. SQLite always; PostgreSQL and MariaDB groups run only when the `DARTVEL_TEST_*` ports are set |
+| get / first / find / pluck / value | `all()`, `first()`, `firstOrNull()`, `find(key)`; `find` and `first` return models; `first` throws `DVNotFoundError` | Partial | `packages/dartvel_core/lib/src/data/model_query.dart`, `packages/dartvel_core/test/model_query_test.dart` (test "first, firstOrNull, find, count and exists") | No `pluck` or `value` |
 | Chunking (`chunk`, `chunkById`) | none for reads; CSV import has resumable chunks | Missing | `packages/dartvel_core/lib/src/data/import_chunking.dart` is import only | |
 | Lazy streaming (`lazy`, `cursor`) | none | Missing | | `all()` loads everything |
-| Aggregates (count, max, min, avg, sum) | `count` only | Partial | `DVRecordAdapter.count` | rest via raw SQL |
-| exists / doesntExist | none | Missing | | |
-| select / distinct / addSelect | `fields:` projection in `find` | Partial | `packages/dartvel_core/lib/src/database/records.dart` | No distinct, aliases |
+| Aggregates (count, max, min, avg, sum) | `count()`, `sum`, `avg`, `min`, `max` run in the database | Covered | `packages/dartvel_core/lib/src/data/model_query.dart`, `packages/dartvel_core/test/model_query_test.dart` (tests "count, exists and first are not load-all-and-filter", "sum, avg, min and max are aggregates in the database") | No `groupBy`, so no grouped aggregates |
+| exists / doesntExist | `exists()` reads one row | Covered | `packages/dartvel_core/lib/src/data/model_query.dart`, `packages/dartvel_core/test/model_query_test.dart` (test "first, firstOrNull, find, count and exists") | No `doesntExist`; negate `exists()` |
+| select / distinct / addSelect | `fields:` projection in the record layer; model queries load whole models | Partial | `packages/dartvel_core/lib/src/data/model_query.dart` | No `select` or `distinct` on a model query |
 | Raw expressions (selectRaw, whereRaw...) | any SQL string | Different by design | `DVDatabase.query` | No builder to be raw inside |
 | Joins (inner, left, right, cross, subquery, lateral) | none | Missing | `DVMemoryRecordEngine` explicitly rejects joins | Raw SQL only |
 | Unions | none | Missing | | |
-| Basic where (`=`, `<>`, `<`, `>`, like) | `DVFilter.compare` with six operators | Partial | `packages/dartvel_core/lib/src/database/records.dart` | No `LIKE`, no `in`, no `between`, no `not` (proposal says so) |
+| Basic where (`=`, `<>`, `<`, `>`, like) | `equals`, `notEquals`, `>`, `>=`, `<`, `<=` on number and date fields, `contains`, `startsWith`, `endsWith` on text with LIKE wildcards escaped; numbers compare as numbers | Covered | `packages/dartvel_core/lib/src/data/model_query.dart`, `packages/dartvel_core/test/model_query_test.dart` (tests "where compares numbers as numbers, not as text", "text predicates escape LIKE wildcards and honour case") | none |
 | orWhere / logical grouping | `DVFilter.any`/`all` nesting | Covered | `packages/dartvel_core/lib/src/database/records.dart`, `packages/dartvel_core/test/records_test.dart` | |
-| whereNot, whereAny/All/None | none | Missing | | |
+| whereNot, whereAny/All/None | `~` negates a condition, and `&` and the pipe operator combine conditions; a `not` over a null comparison does not match the null rows | Partial | `packages/dartvel_core/lib/src/data/model_query.dart`, `packages/dartvel_core/test/model_query_test.dart` (tests that predicates combine and that a not over a null comparison does not match the null rows) | No `whereAny`, `whereAll`, `whereNone` helpers |
 | whereNull / whereNotNull | `DVFilter.isNull/isNotNull` | Covered | `packages/dartvel_core/lib/src/database/records.dart` | |
-| whereIn / whereBetween / whereDate / whereColumn | none | Missing | | |
+| whereIn / whereBetween / whereDate / whereColumn | `oneOf`, `noneOf`, `between`, and column-to-column comparisons (`gtField`, `ltField`, `equalsField`) | Partial | `packages/dartvel_core/lib/src/data/model_query.dart`, `packages/dartvel_core/test/model_query_test.dart` (test "equals, notEquals, oneOf and noneOf, on text and on an enum") | No `whereDate`; `between` is a pair of comparisons |
 | JSON where clauses | none | Missing | | Structured fields are stored as JSON text, not queryable |
-| whereExists / subquery where | none | Missing | | |
+| whereExists / subquery where | A condition on a related model (`has`, `any`, `none`) compiles to a subquery in one statement | Partial | `packages/dartvel_core/lib/src/data/model_relations.dart`, `packages/dartvel_core/test/model_relations_test.dart` (test "a condition on the related model is one statement: has, any and none") | No free-form subquery or `whereExists` over an unrelated table |
 | Full-text where | `Model.search` via search providers (SQLite FTS, Postgres, Meilisearch-style) | Different by design | `search/`, `packages/dartvel_core/test/sqlite_search_test.dart`, `packages/dartvel_core/test/postgres_search_test.dart` | Not a query clause |
 | Vector similarity where | `Model.semanticSearch` | Different by design | `packages/dartvel_cli/test/model_semantic_generation_test.dart` | Not a query clause |
-| orderBy / latest / oldest | `orderBy: [DVSort]` | Partial | `packages/dartvel_core/lib/src/database/records.dart` | no inRandomOrder, reorder |
+| orderBy / latest / oldest | `orderBy((row) => [row.total.asc, row.name.desc])`, `nullsFirst`/`nullsLast`; ties break on the key; numbers sort numerically | Covered | `packages/dartvel_core/lib/src/data/model_query.dart`, `packages/dartvel_core/test/model_query_test.dart` (tests "orderBy sorts numbers numerically, ties by the next key", "nulls sort first ascending, and nullsLast moves them") | No `latest()` or `oldest()` shorthand; ordering by a field across a relation is refused |
 | groupBy / having | none | Missing | | |
 | limit / offset (take / skip) | `limit`, `offset` in `find` | Covered | `packages/dartvel_core/lib/src/database/records.dart` | |
 | Conditional clauses (`when`) | none | Missing | | Dart `if` in builder code would do it once a builder exists |
-| Insert, insertOrIgnore, insertGetId | `DVRecordAdapter.insert`; model `save` | Partial | `packages/dartvel_core/lib/src/database/records.dart`, `DVRecordTable.write` | No bulk insert, no auto-increment id |
+| Insert, insertOrIgnore, insertGetId | Model `save`; the record layer has `insert` | Partial | `packages/dartvel_cli/lib/src/generators/model_generator.dart` | No `insertOrIgnore` or insert-and-get-id; keys are supplied by the app |
 | Upsert / updateOrInsert | `save` writes at version read, creates when absent | Different by design | `packages/dartvel_core/lib/src/data/record_history.dart` `write`, `packages/dartvel_core/test/record_history_test.dart` | No batch `upsert(values, uniqueBy, update)` |
 | update, mass update | `DVRecordAdapter.update(changes, where)` | Covered | `packages/dartvel_core/lib/src/database/records.dart` | |
 | Update JSON columns | none | Missing | | |
-| increment / decrement | cache counters only (`DV.Cache` `increment`) | Missing | `packages/dartvel_core/lib/src/cache/adapters.dart` | not for table columns |
-| delete / truncate | `DVRecordAdapter.delete(where)`; model `destroy` | Partial | `packages/dartvel_core/lib/src/database/records.dart` | no truncate |
+| increment / decrement | `DV.Cache` counters only | Missing | `packages/dartvel_core/lib/src/cache/dv_cache.dart` | No column `increment` or `decrement` on a model query |
+| delete / truncate | Model `destroy`; soft delete with `withDeleted`; the record layer has `delete(where)` | Partial | `packages/dartvel_cli/lib/src/generators/model_generator.dart`, `packages/dartvel_core/test/model_query_test.dart` (test "soft-deleted rows are left out unless withDeleted") | No delete or update by query on a model, no `truncate` |
 | Pessimistic locking (`sharedLock`, `lockForUpdate`) | optimistic versioning on every model write (`_dv_version`, `DVConflictError`) | Different by design | `packages/dartvel_core/lib/src/data/record_history.dart`, `packages/dartvel_cli/test/model_record_versions_test.dart` | No row locks |
 | Reusable query components / pipes | none | Missing | | |
 | Debugging (`dd`, `toSql`, `dump`) | none | Missing | | |
@@ -1208,25 +1221,25 @@ Everything below needs hand-written SQL through `DV.Database.query` unless a row
 
 | Laravel feature | Dartvel equivalent | Status | Evidence | Gap |
 |---|---|---|---|---|
-| `paginate(n)` on query builder / model | none for database reads | Missing | grep paginate/perPage in `packages/*/lib`: only search results | |
-| `simplePaginate` | none | Missing | | |
-| `cursorPaginate` | none | Missing | | |
-| Paginator classes (`LengthAwarePaginator`, items, total, currentPage, lastPage, hasMorePages, url...) | `DVSearchResultPage` has `items`, `total`, `page`, `perPage` for search only | Partial | `packages/dartvel_core/lib/dartvel.dart` ~605; `packages/dartvel_core/test/dartvel_core_test.dart` "paginates typed models" | No generic paginator, no URLs |
+| `paginate(n)` on query builder / model | `Order.where(...).paginate(page:, perPage:)` returns a `DVPaginator` with `items`, `total`, `currentPage`, `lastPage`, `hasMorePages`, `from`, `to`; counts, pages by number, stable across ties | Covered | `packages/dartvel_core/lib/src/data/model_query.dart`, `packages/dartvel_core/test/model_query_test.dart` (tests "paginate counts, pages by number and says where it is", "pages are stable across ties: the key is the last sort key") | none |
+| `simplePaginate` | `simplePaginate(page:, perPage:)` skips the count and learns whether more exist by reading one extra row | Covered | `packages/dartvel_core/lib/src/data/model_query.dart`, `packages/dartvel_core/test/model_query_test.dart` (test "simplePaginate skips the count and learns whether there is more") | none |
+| `cursorPaginate` | `cursorPaginate(perPage:, after:)` is a keyset filter, no offset; the cursor is opaque and carries a digest of the query, so one from another query is refused | Covered | `packages/dartvel_core/lib/src/data/model_query.dart`, `packages/dartvel_core/test/model_query_test.dart` (tests "cursorPaginate walks every row once, whatever the order", "a cursor from another query is refused, not followed", "cursorPaginate pages in the database: no offset, a keyset filter") | none |
+| Paginator classes (`LengthAwarePaginator`, items, total, currentPage, lastPage, hasMorePages, url...) | `DVPaginator`, `DVSimplePage`, `DVCursorPage` with items, totals, positions and `hasMorePages`; `DVSearchResultPage` stays for search | Covered | `packages/dartvel_core/lib/src/data/model_query.dart`, `packages/dartvel_core/test/model_query_test.dart` | No `url()` or `nextPageUrl()` on the paginator |
 | Page from `?page=` request value | none | Missing | | |
 | Multiple paginators per page (`pageName`) | none | Missing | | |
 | Manual paginator over an in-memory list | none | Missing | | |
 | `withPath`, `appends`, `withQueryString`, `fragment` | none | Missing | | |
-| `links()` view, Tailwind/Bootstrap views, `onEachSide` | none; UI is Flutter. No pagination widget | Missing | grep Pagination in `dartvel_flutter/lib`: none | Virtualized lists (`DVLazyListView`, `packages/dartvel_flutter/lib/src/lists/lazy_lists.dart`) are render-time laziness, not data paging |
+| `links()` view, Tailwind/Bootstrap views, `onEachSide` | `DVPagedModels` (Previous/Next, "Page n of m") and the generated `Model.List()`, `Model.Table()` and `Model.Admin()` read a page at a time | Partial | `packages/dartvel_flutter/lib/src/admin/paged_models.dart`, `packages/dartvel_flutter/test/model_admin_test.dart` (test "a paged admin reads one page at a time and moves between pages"), `packages/dartvel_cli/test/model_query_generation_test.dart` (test "List and Table read a query a page at a time, and the admin pages") | No numbered page links or `onEachSide` |
 | Paginator to JSON (`total`, `per_page`, `data`...) | none | Missing | | |
-| Paginated GraphQL / API lists | generated GraphQL list resolver returns `Model.all()` unpaged | Missing | `packages/dartvel_cli/lib/src/generators/model_generator.dart` ~2670 | Edge pricing knows page-size args (`packages/dartvel_core/lib/src/graphql/limits.dart`) but models offer none |
+| Paginated GraphQL / API lists | The generated GraphQL list takes `perPage`, `page` and `after`, and answers a `<Model>Page` with `hasMorePages`; with no page size it returns the whole list as before | Covered | `packages/dartvel_cli/lib/src/generators/model_generator.dart`, `packages/dartvel_cli/test/model_query_generation_test.dart` (test "the GraphQL list pages in the database when told how big a page is") | The unpaged default is still the whole list |
 | `through` / map items | Dart `items.map` on a list | Not applicable | | |
 
 ### Database: Migrations
 
 | Laravel feature | Dartvel equivalent | Status | Evidence | Gap |
 |---|---|---|---|---|
-| Generate migration (`make:migration`) | none; schema is derived from `@DVModel` classes (`dartvel generate model` scaffolds the model) | Different by design | `packages/dartvel_cli/lib/src/commands/generate_command.dart`, `packages/dartvel_cli/lib/src/commands/db_command.dart` `discoverLocalSchema` | No migration files |
-| Migration class with `up` / `down` | none | Missing | | Hand-written data migrations not possible except seeds or raw SQL |
+| Generate migration (`make:migration`) | Schema is derived from `@DVModel` classes (`dartvel generate model` scaffolds the model); no migration files are written | Different by design | `packages/dartvel_cli/lib/src/commands/generate_command.dart`, `packages/dartvel_cli/lib/src/commands/db_command.dart` | No migration files |
+| Migration class with `up` / `down` | None | Missing | `packages/dartvel_cli/lib/src/commands/db_command.dart` (`migrate`, `push`, `pull`, `seed` only) | Hand-written data migrations are not possible except as seeds or raw SQL |
 | Squash migrations / schema dump | none | Missing | | Not needed in declarative mode |
 | Run migrations (`migrate`) | `dartvel db migrate`; web-server binary applies the same schema at start | Covered | `packages/dartvel_core/lib/src/schema/generated_schema.dart` `dvApplyGeneratedSchema`, `packages/dartvel_cli/test/db_migrate_applies_test.dart`, `packages/dartvel_core/test/generated_schema_test.dart` | Declarative only |
 | Pretend / dry run (`--pretend`) | `--plan`, `--dry-run`, `--against snapshot` (classifies each change instant/online/blocking) | Covered | `packages/dartvel_cli/lib/src/commands/db_command.dart`, `packages/dartvel_core/lib/src/schema/schema_planner.dart`, `packages/dartvel_cli/test/db_migrate_plan_test.dart` | Beyond Laravel |
@@ -1236,20 +1249,20 @@ Everything below needs hand-written SQL through `DV.Database.query` unless a row
 | Rollback / reset / refresh / fresh (`migrate:rollback`...) | none | Missing | | Owner rule: roll forward. Expand/contract phases give a safe-rollback model instead |
 | Zero-downtime schema change (not in Laravel) | expand/contract phases, throttled backfill, deploy gate | Covered | `packages/dartvel_core/lib/src/schema/expand_contract.dart`, `backfill.dart`, `packages/dartvel_core/test/schema_expand_contract_test.dart`, `packages/dartvel_core/test/schema_backfill_test.dart` | Beyond Laravel |
 | `Schema::create` table | `CREATE TABLE IF NOT EXISTS` generated from model | Different by design | `packages/dartvel_cli/lib/src/generators/model_generator.dart` `createTableSql` | No schema builder DSL |
-| `Schema::table` update | add missing columns (SQLite, PostgreSQL; MySQL create-only) | Partial | `packages/dartvel_core/lib/src/schema/generated_schema.dart` doc: MySQL "nothing added" | MySQL never alters existing tables |
+| `Schema::table` update | `dvApplyGeneratedSchema` creates tables and adds the columns a model gained, on SQLite, PostgreSQL and MySQL; a legacy TEXT column is reported and converted only when asked | Covered | `packages/dartvel_core/lib/src/schema/generated_schema.dart`, `packages/dartvel_core/test/generated_schema_typed_test.dart` (tests "a column the model gained is added to an existing table, on every engine", "a legacy TEXT column is reported, and upgraded only when asked") | Never drops or renames a column outside expand/contract |
 | Rename / drop table | none | Missing | | |
 | `hasTable` / `hasColumn` | none public (internal PRAGMA) | Missing | | |
 | Table options (engine, charset, temporary, comment) | none | Missing | | |
-| Column types (string, integer, decimal, json, uuid, timestamp, etc., ~60 types) | every model field is nullable `TEXT`; version column `INTEGER` | Partial | `packages/dartvel_cli/lib/src/generators/record_columns.dart`, `packages/dartvel_cli/lib/src/generators/model_generator.dart` ~2183; read coercion ~1300 | No typed columns: no decimal, no date types, DB cannot sort numbers numerically. `DVRecordTable(types:)` exists but generator does not pass it |
-| Auto-increment `id()`, `foreignId`, `uuid`, `ulid` | string key supplied by app | Missing | grep uuid/ulid in generators: none | |
+| Column types (string, integer, decimal, json, uuid, timestamp, etc., ~60 types) | Typed columns: `BIGINT` for `int` and `bool`, `DOUBLE PRECISION` for `double`, text and date types, so ordering and comparison are numeric | Partial | `packages/dartvel_core/lib/src/schema/generated_schema.dart`, `packages/dartvel_cli/lib/src/generators/record_columns.dart`, `packages/dartvel_core/test/generated_schema_typed_test.dart` (test "numbers are stored as numbers: ordering and comparison are numeric") | A fixed set of column types; no decimal, no per-field type choice |
+| Auto-increment `id()`, `foreignId`, `uuid`, `ulid` | Primary key on the model's key field; a parent without one is given a unique key so a foreign key can point at it; the app supplies the key | Partial | `packages/dartvel_core/lib/src/schema/generated_schema.dart`, `packages/dartvel_core/test/generated_schema_typed_test.dart` (test "a parent made without a primary key is given a unique key so the foreign key can be enforced") | No auto-increment, no generated uuid or ulid key |
 | `timestamps()`, `softDeletes()`, `rememberToken()` | `_dv_deleted_at` for soft delete; no created/updated columns | Partial | `packages/dartvel_cli/lib/src/generators/record_columns.dart` | timestamps absent |
 | Column modifiers: nullable, default | nullable from Dart type; `default` from field initializer | Covered | `packages/dartvel_cli/lib/src/generators/model_field_defaults.dart`, `packages/dartvel_cli/test/model_field_defaults_test.dart` | Other modifiers (comment, unsigned, after, generated, invisible) missing |
 | Modify column (`change`) | none; planner models `DVChangeColumnType`, `DVAddNotNull` but only to classify, not apply | Partial | `packages/dartvel_core/lib/src/schema/schema_change.dart`; `packages/dartvel_cli/test/db_migrate_plan_test.dart` "a column the model no longer has is not dropped" | Never alters or drops |
 | Rename / drop column | classified by planner (`DVRenameColumn`, `DVDropColumn`); applied only via expand/contract | Partial | `packages/dartvel_core/lib/src/schema/schema_change.dart`, `packages/dartvel_core/lib/src/schema/expand_contract.dart` | No simple command |
-| Indexes: index, unique, primary, fulltext, spatial | `@DVModel(indexes: [DVIndex(...)])`, `uniqueField()`; `DVRecordShape.indexes` for framework collections | Partial | `packages/dartvel_core/lib/src/annotations/model_access.dart`; `packages/dartvel_core/lib/src/database/records.dart` `ensure`. Generator emits no CREATE INDEX for model tables (searched generator, schema/) | Declared indexes feed Studio and app-level unique check; model migration does not create them |
+| Indexes: index, unique, primary, fulltext, spatial | `@DVModel(indexes: [DVIndex(...)])` and `uniqueField()` create the index once, and a unique index over rows that already repeat is reported, not thrown | Partial | `packages/dartvel_core/lib/src/schema/generated_schema.dart`, `packages/dartvel_core/test/generated_schema_typed_test.dart` (tests "a declared index is created, once, and a unique one refuses a repeat", "a unique index over rows that already repeat is reported, not thrown") | No fulltext or spatial index in the schema (full-text lives in the search provider) |
 | Rename / drop index | none | Missing | | |
-| Foreign key constraints (`constrained`, onDelete) | none; Studio `relation:` checks the key exists at write time | Missing | grep REFERENCES/FOREIGN KEY: none; `packages/dartvel_core/lib/src/admin/studio_api.dart` `_checkRelation` | Referential integrity not in DB |
-| Toggle FK constraints | SQLite `PRAGMA foreign_keys` flag on adapter | Partial | `packages/dartvel_core/lib/src/database/sqlite_adapter_ffi.dart` | |
+| Foreign key constraints (`constrained`, onDelete) | A model-typed field or a `<model>Id` field gets a foreign key, with an ON DELETE rule; added to an existing table where the engine can | Covered | `packages/dartvel_core/lib/src/schema/generated_schema.dart`, `packages/dartvel_core/test/generated_schema_typed_test.dart` (tests "a foreign key is enforced", "a foreign key added to a table that already exists, where the engine can"), `packages/dartvel_core/test/model_relations_test.dart` (test "the foreign key refuses an order for a customer that does not exist") | A parent whose key repeats cannot be pointed at: it is reported and the table still works |
+| Toggle FK constraints | SQLite `PRAGMA foreign_keys` flag on the adapter (on by default); PostgreSQL and MySQL enforce constraints | Partial | `packages/dartvel_core/lib/src/database/sqlite_adapter_ffi.dart` | No per-run toggle for PostgreSQL or MySQL |
 | Migration events | none | Missing | | |
 | Multi-tenant migration (not in Laravel) | `--tenant` / `--orphan-existing-rows` when adding tenant column | Covered | `packages/dartvel_cli/test/db_migrate_applies_test.dart` | Beyond Laravel |
 
@@ -1283,12 +1296,12 @@ Everything below needs hand-written SQL through `DV.Database.query` unless a row
 | Run any command (`Redis::get`, `command()`) | `client.command(['GET', key])` | Covered | `packages/dartvel_core/lib/src/cache/redis.dart` `command` (exported via `packages/dartvel_core/lib/dartvel.dart`) | No named methods |
 | Multiple connections (`Redis::connection('x')`) | construct several clients | Partial | | no registry |
 | Transactions (MULTI/EXEC) | none | Missing | | Only raw `command(['MULTI'])`, untested |
-| Lua `eval` | raw `command` only | Partial | | untested |
+| Lua `eval` | `client.command(['EVAL', ...])`; the Redis session store runs its multi-key changes as Lua scripts | Partial | `packages/dartvel_core/lib/src/auth/sessions.dart` (`DVRedisSessionStore`), `packages/dartvel_core/test/auth_sessions_redis_test.dart` | No named `eval` method; the test skips when no `redis-server` is installed |
 | Pipelining | none; commands are sent one by one | Missing | | |
-| Pub/Sub `publish`, `subscribe`, `psubscribe` | none; `DVModelSyncTransport` is an interface with no Redis implementation | Missing | `packages/dartvel_core/lib/src/sync/model_sync.dart` ("Redis pub/sub" appears only in a comment) | |
+| Pub/Sub `publish`, `subscribe`, `psubscribe` | `DVRedisClient` can subscribe on a connection of its own and `command` sends `PUBLISH`; the model-sync fanout uses both | Partial | `packages/dartvel_core/lib/src/cache/redis.dart` (`listenForPushes`), `packages/dartvel_core/lib/src/sync/redis_fanout.dart`, `packages/dartvel_core/test/model_sync_redis_test.dart` (group "the fanout between two instances") | No public named `publish`/`subscribe`/`psubscribe` methods; skipped when no `redis-server` is installed |
 | Redis as cache driver | `DVRedisCacheAdapter` with TTL, atomic `writeIfAbsent`, counters | Covered | `packages/dartvel_core/test/redis_cache_test.dart` (11 tests, run against a real Redis on localhost, skipped when none is reachable) | |
 | Redis as queue driver | `DVRedisQueueAdapter` | Covered | `packages/dartvel_core/lib/src/queues/redis_queue.dart`, `packages/dartvel_core/test/redis_queue_test.dart` | |
-| Redis as session / lock store | scheduler lease on a CAS cache (`DVDatabaseScheduleLease`; Redis-capable by doc) | Partial | `packages/dartvel_core/lib/src/scheduling/scheduler.dart` | |
+| Redis as session / lock store | `DVRedisSessionStore` (a hash per session, Lua for changes that span keys, expiry on every key) and the scheduler lease on a CAS cache | Covered | `packages/dartvel_core/lib/src/auth/sessions.dart`, `packages/dartvel_core/test/auth_sessions_redis_test.dart`, `packages/dartvel_cli/test/sessions_redis_backend_test.dart`, `packages/dartvel_core/lib/src/scheduling/scheduler.dart` | No Redis lock facade; the Redis tests skip when no `redis-server` is installed |
 
 ### MongoDB
 
@@ -1312,21 +1325,21 @@ Laravel's own page only points to the first-party `mongodb/laravel-mongodb` pack
 | Model class per table | `@DVModel` annotated Dart class, generator adds persistence | Covered | `packages/dartvel_core/lib/src/annotations/annotations.dart`, `packages/dartvel_cli/lib/src/generators/model_generator.dart`, `packages/dartvel_cli/test/model_compiles_test.dart` | |
 | Generate model (`make:model`) | `dartvel generate model` | Covered | `packages/dartvel_cli/lib/src/commands/generate_command.dart` | |
 | Table names convention | table name derived from class name; `dvTenantTable`; module prefix | Covered | `packages/dartvel_cli/lib/src/generators/model_generator.dart` `tableName`; `packages/dartvel_cli/test/model_name_collision_test.dart` | no custom `table` argument found |
-| Primary keys | a `String` key field chosen by generator (`id` or first String) | Partial | `packages/dartvel_cli/test/model_key_field_test.dart` | No auto-increment, no composite keys, no custom key name option |
+| Primary keys | A `String` key field chosen by the generator, made the primary key | Partial | `packages/dartvel_core/lib/src/schema/generated_schema.dart` | No auto-increment, no composite keys, no custom key name option |
 | UUID / ULID keys | none (app supplies string) | Missing | | |
 | Timestamps (`created_at`, `updated_at`) | none automatic; `DVHistory` log carries `occurred_at` | Missing | grep: only a label helper | |
 | Database connections per model | module-scoped database, tenant database strategies | Partial | `packages/dartvel_cli/lib/src/generators/model_generator.dart` `_dvModule.database`; `packages/dartvel_core/lib/src/tenancy/tenants.dart` | no `connection` option |
 | Default attribute values | Dart field initializer becomes column DEFAULT and read fallback | Covered | `packages/dartvel_cli/test/model_field_defaults_test.dart` | |
 | Refresh after write | `find` again; save returns the stored model | Different by design | `packages/dartvel_cli/lib/src/generators/model_generator.dart` `save` | |
 | Strictness (prevent lazy loading, silently discarding attributes) | Dart types, build-time generator errors | Different by design | | |
-| Retrieve all / find | `Model.all()`, `Model.find(key)` | Covered | `packages/dartvel_cli/lib/src/generators/model_generator.dart` ~1424; `packages/dartvel_cli/test/model_record_versions_test.dart` | |
-| Building queries on a model (`where`, `orderBy`...) | none | Missing | see query-builder section | |
+| Retrieve all / find | `Model.all()`, `Model.find(key)`, and the query form `Model.query.find(key)` | Covered | `packages/dartvel_cli/lib/src/generators/model_generator.dart`, `packages/dartvel_cli/test/model_record_versions_test.dart`, `packages/dartvel_core/test/model_query_test.dart` | none |
+| Building queries on a model (`where`, `orderBy`...) | `Model.where`, `Model.orderBy`, `Model.query`, `Model.withDeleted` (soft-delete models) | Covered | `packages/dartvel_core/lib/src/data/model_query.dart`, `packages/dartvel_cli/test/model_query_generation_test.dart` | See Database: Query Builder for what is not there |
 | Refresh / fresh a model | none (re-`find`) | Missing | | |
 | Chunk, lazy collections, cursors | none | Missing | | |
 | Subquery selects / ordering | none | Missing | | |
 | firstOrFail / findOrFail / not found exception | `find` returns null | Different by design | | |
 | firstOrCreate / updateOrCreate | none | Missing | | |
-| Aggregates (count, sum, max) | none on models | Missing | | |
+| Aggregates (count, sum, max) | `Model.query.count()`, `sum`, `avg`, `min`, `max` | Covered | `packages/dartvel_core/lib/src/data/model_query.dart`, `packages/dartvel_core/test/model_query_test.dart` (test "sum, avg, min and max are aggregates in the database") | none |
 | Insert (`create`, `save`) | `Model.save(model)` / `model.save()` | Covered | `packages/dartvel_cli/lib/src/generators/model_generator.dart`; `packages/dartvel_cli/test/model_record_versions_test.dart` | |
 | Update, dirty / `isDirty` / `wasChanged` | `copyWith(...).save()`; version-checked; history diff of changed fields | Different by design | `packages/dartvel_core/test/record_history_test.dart` | no dirty tracking API |
 | Optimistic concurrency (not in Laravel) | conflict detection with `DVConflictError`, `DVConflict` strategies | Covered | `packages/dartvel_core/lib/src/data/record_history.dart`; `packages/dartvel_cli/test/model_record_versions_test.dart` | Beyond Laravel |
@@ -1342,21 +1355,21 @@ Laravel's own page only points to the first-party `mongodb/laravel-mongodb` pack
 | Local scopes | none | Missing | | |
 | Pending attributes, after-query callbacks | none | Missing | | |
 | Compare models (`is`, `isNot`) | Dart `==` on constructor fields not generated; compare keys | Missing | grep operator == in generator: none | |
-| Model events (creating, saving, updated...) | `Model.changes` / `watch` post-write stream (created/updated/deleted/restored) | Partial | `packages/dartvel_core/lib/src/sync/model_sync.dart`, `packages/dartvel_core/test/model_sync_test.dart` | No before-save hooks, no cancel |
+| Model events (creating, saving, updated...) | `Model.observe(saving:, created:, ...)` hooks that run before and after a write; `Model.changes` and `watch` stay as the post-write stream | Covered | `packages/dartvel_core/lib/src/events/model_observers.dart`, `packages/dartvel_core/test/model_observers_test.dart` | none |
 | Closures as events, `dispatchesEvents` | stream listeners | Different by design | | |
-| Observers | none | Missing | | |
-| Observers and DB transactions (`afterCommit`) | `DVContext.afterCommit` inside `DV.transaction` | Partial | `packages/dartvel_core/lib/src/transaction/transaction.dart` | not tied to model events |
+| Observers | `Model.observe(...)`; cancel the subscription to remove its hooks | Covered | `packages/dartvel_core/lib/src/events/model_observers.dart`, `packages/dartvel_core/test/model_observers_test.dart`, `packages/dartvel_cli/test/model_observers_generation_test.dart` | Registered by a call, not by an observer class |
+| Observers and DB transactions (`afterCommit`) | `afterCommit: true` on the observation | Covered | `packages/dartvel_core/lib/src/events/model_observers.dart`, `packages/dartvel_core/test/model_observers_test.dart` (test "afterCommit: after hooks wait for the transaction and drop on rollback") | none |
 | Muting events / saveQuietly | none | Missing | | |
 | Row-level history and audit (not in Laravel) | `DVHistory`, `history()`, `revert()`, change capture | Covered | `packages/dartvel_core/test/record_history_test.dart`, `packages/dartvel_cli/test/model_capture_generation_test.dart` | Beyond Laravel |
 
 ### Eloquent: Relationships
 
-Searched: grep belongsTo|hasMany|hasOne|manyToMany|morph|FOREIGN KEY|REFERENCES across `packages/*/lib`; no relationship API for code models. `docs/spec-gaps.md` row for Documentation Generation also says "model relations are inferred from field types naming another model rather than declared relations".
+A relation is declared by a model-typed field, or by a String `<model>Id`, `<model>Key` or `<model>Slug` field that names another model (`packages/dartvel_core/lib/src/data/model_relations.dart`). Belongs-to, has-many, `include` and foreign keys exist. A grep of `packages/*/lib` for `hasOne`, `manyToMany`, `belongsToMany`, `morph` and `pivot` finds nothing, so one-to-one, many-to-many, polymorphic and through relations do not.
 | Laravel feature | Dartvel equivalent | Status | Evidence | Gap |
 |---|---|---|---|---|
 | One to one / has one | none | Missing | | |
-| One to many / has many | none | Missing | | |
-| Belongs to (inverse), default models | Studio-designed models: a field with `relation: 'User'` is checked to point at a real record on write | Partial | `packages/dartvel_core/lib/src/admin/studio_api.dart` `_checkRelation`; `packages/dartvel_core/test/studio_api_test.dart` ("bad_relation") | Studio data API only; code `@DVModel` has no relation declaration; no accessor, no join |
+| One to many / has many | `customer.orders`: the inverse is a query scoped to the owner, and `include` loads every owner's children in one statement | Covered | `packages/dartvel_core/lib/src/data/model_relations.dart`, `packages/dartvel_core/test/model_relations_test.dart` (tests "has-many: the inverse is a query scoped to the owner", "include on has-many loads every owner children in one statement") | Declared by a model-typed field, or by a String `<model>Id`, `<model>Key` or `<model>Slug` field naming a model with a String key; no one-to-one, many-to-many or polymorphic relation |
+| Belongs to (inverse), default models | Model-typed field or `<model>Id` field: `order.customer.equals(ada)`, a lazy accessor `order.customer` that says it was not loaded instead of answering null, a foreign key, and `include`; the Studio `relation:` check remains | Covered | `packages/dartvel_core/lib/src/data/model_relations.dart`, `packages/dartvel_core/test/model_relations_test.dart` (tests "belongs-to: the owner is filtered by the related model, or by its absence", "an unloaded relation says so rather than answering null") | No `withDefault` model |
 | Has one of many | none | Missing | | |
 | Has one / many through | none | Missing | | |
 | Scoped relationships | none | Missing | | |
@@ -1364,15 +1377,15 @@ Searched: grep belongsTo|hasMany|hasOne|manyToMany|morph|FOREIGN KEY|REFERENCES 
 | Custom pivot models | none | Missing | | |
 | Polymorphic (one/many/many-to-many) | none | Missing | | |
 | Dynamic relationships | none | Missing | | |
-| Querying relations (`has`, `whereHas`, `doesntHave`) | none | Missing | | |
+| Querying relations (`has`, `whereHas`, `doesntHave`) | `Order.where((o) => o.customer.region.equals('EU'))` reaches a field of the related model (relation path); `has`, `any`, `none` on a relation; one statement | Covered | `packages/dartvel_core/lib/src/data/model_relations.dart`, `packages/dartvel_core/test/model_relation_paths_test.dart`, `packages/dartvel_core/test/model_relations_test.dart` (test "a condition on the related model is one statement: has, any and none") | Ordering by a related field is refused, saying why |
 | Aggregating related (`withCount`, `withSum`) | none | Missing | | |
-| Eager loading (`with`), nested, constrained | none | Missing | | |
-| Lazy eager loading (`load`) | none | Missing | | |
-| Automatic eager loading, prevent lazy loading | none | Missing | | |
+| Eager loading (`with`), nested, constrained | `query.include((row) => [row.customer])` loads related rows in one extra statement per relation however many rows there are; works on `first`, `find` and pages | Partial | `packages/dartvel_core/lib/src/data/model_relations.dart`, `packages/dartvel_core/test/model_relations_test.dart` (tests "include loads the related rows in one more statement, not one per row", "include works on first, find and pages too") | No nested or constrained eager loading |
+| Lazy eager loading (`load`) | `relation.load()` on one model loads its relation on demand | Partial | `packages/dartvel_core/lib/src/data/model_relations.dart`, `packages/dartvel_core/test/model_relations_test.dart` | No `load` over a collection, no `loadMissing` |
+| Automatic eager loading, prevent lazy loading | An unloaded relation throws `DVRelationNotLoadedError` instead of querying; there is no hidden lazy query | Different by design | `packages/dartvel_core/lib/src/data/model_relations.dart`, `packages/dartvel_core/test/model_relations_test.dart` (test "an unloaded relation says so rather than answering null") | No configurable automatic eager loading |
 | Save / create related, `associate`, `attach`, `sync`, `toggle` | none | Missing | | |
 | Touching parent timestamps | none | Missing | | |
-| Embedded nested data models | a field typed as another `@DVModel`, or `List<Model>`, stored as JSON text and rebuilt on read | Different by design | `packages/dartvel_cli/test/model_structured_fields_test.dart`, `packages/dartvel_cli/test/model_wire_shapes_test.dart` ("a list of models leaves as JSON maps") | Embedding, not joining; the nested value cannot be queried or shared |
-| Foreign keys in the database | none | Missing | | |
+| Embedded nested data models | A field typed as another `@DVModel` is a relationship (the stored key, with a foreign key) unless it is marked `@DVModel.embedded()`; an embedded model, or a `List` or `Map` of models, is stored as JSON text and rebuilt on read | Different by design | `packages/dartvel_cli/test/model_wire_shapes_test.dart`, `packages/dartvel_cli/test/model_references_generation_test.dart` | An embedded value cannot be queried or shared |
+| Foreign keys in the database | Foreign keys from model-typed fields and `<model>Id` fields | Covered | `packages/dartvel_core/lib/src/schema/generated_schema.dart`, `packages/dartvel_core/test/generated_schema_typed_test.dart` (test "a foreign key is enforced") | Same engine caveats as the migrations row |
 
 ### Eloquent: Collections
 
@@ -1395,8 +1408,8 @@ Searched: grep belongsTo|hasMany|hasOne|manyToMany|morph|FOREIGN KEY|REFERENCES 
 | Accessors | Dart getters on the model class | Different by design | | |
 | Mutators (set transforms) | constructor / `copyWith` logic; field `@DVModel.validate(...)` rules checked on save | Partial | `packages/dartvel_cli/lib/src/generators/model_rules.dart`, `packages/dartvel_core/test/model_annotations_test.dart` | no setter hook that transforms on write |
 | Accessor caching, value objects from several columns | none | Not applicable | | Dart classes |
-| Casts: boolean, integer, float, string | typed Dart fields, coerced on read from TEXT | Covered | `packages/dartvel_cli/lib/src/generators/model_generator.dart` ~1300; `packages/dartvel_cli/test/model_json_round_trip_test.dart` | |
-| `array` / `json` / `object` / `collection` | `List`, `Map`, nested model fields stored as JSON text | Covered | `packages/dartvel_cli/test/model_structured_fields_test.dart`, `packages/dartvel_cli/test/model_wire_shapes_test.dart` | |
+| Casts: boolean, integer, float, string | Typed Dart fields stored in typed columns (`BIGINT`, `DOUBLE PRECISION`, text, dates) and coerced on read | Covered | `packages/dartvel_cli/lib/src/generators/model_generator.dart`, `packages/dartvel_core/test/generated_schema_typed_test.dart`, `packages/dartvel_cli/test/model_json_round_trip_test.dart` | none |
+| `array` / `json` / `object` / `collection` | `List`, `Map` and embedded model fields stored as JSON text | Covered | `packages/dartvel_cli/test/model_structured_fields_test.dart`, `packages/dartvel_cli/test/model_wire_shapes_test.dart` | none |
 | `AsArrayObject` mutable offsets | Dart collections are mutable by default | Not applicable | | |
 | Date / datetime casts, format | `DateTime`, ISO string on JSON | Covered | `packages/dartvel_cli/test/model_json_round_trip_test.dart` | no per-field format or immutable variant |
 | `timestamp`, `decimal:n` | `double`/`int`; no decimal type | Missing | | no decimal casting or money type in models |
@@ -1669,7 +1682,7 @@ Searched: grep belongsTo|hasMany|hasOne|manyToMany|morph|FOREIGN KEY|REFERENCES 
 | Fake mail | `fakeMail()` returns provider with `sent` list | Partial | core/dartvel.dart (DVMemoryMailProvider) | No `assertSent` helpers |
 | Fake queue / notifications | `fakeQueue()`, `fakeNotifications()` with `sent` | Partial | core/dartvel.dart | No assertion helpers |
 | Fake storage | `fakeStorage()` memory adapter | Covered | flutter/dartvel_flutter.dart | None |
-| Fake events, bus, cache, schedule | Not found (no event fake) | Missing | searched DV.Events; none | Outside this slice for events |
+| Fake events, bus, cache, schedule | `DV.Test.fakeEvents()` and `fakeQueue()` | Partial | `packages/dartvel_core/lib/dartvel.dart`, `packages/dartvel_core/test/events_test.dart` (group "testing") | No bus, cache or schedule fake |
 | Time travel and freezing | None global; `DVScheduler` and Stripe provider take an injected clock | Missing | core/scheduling/scheduler.dart (clock param), core/billing/stripe.dart | No `travel`, `freezeTime` |
 | Fake secrets scope | `DV.Test.withSecrets` | Covered | core/dartvel.dart | Extra, not a Laravel feature. None |
 | Fake 3D, native binding, windowing | Present | Covered | core/dartvel.dart (fake3D), flutter (fakeNativeBinding, fakeWindowing) | Extra, not a Laravel feature. Not Laravel |
@@ -1753,8 +1766,8 @@ Searched: grep belongsTo|hasMany|hasOne|manyToMany|morph|FOREIGN KEY|REFERENCES 
 | Login throttling | Velocity limits per account and source, uniform failure timing | Covered | core/auth/auth_endpoints.dart (DVCredentialGuard); core/test/auth_credentials_test.dart | None |
 | Custom authenticate-using / pipeline | Pluggable `DVAuthProvider`, `DatabaseAuthProvider` | Different by design | core/auth/database_auth_provider.dart; core/test/database_auth_provider_test.dart | No pipeline of invokables |
 | Registration | `/auth/sign-up` with breach check | Covered | core/auth/auth_endpoints.dart | None |
-| Password reset (link by email, reset form) | None; page route hook for "forgot password" only | Missing | searched core and flutter for reset/forgot; only `_forgotPasswordTarget` in flutter/dartvel_flutter.dart | No reset token flow |
-| Email verification (verify route, resend, `verified` middleware) | Code to verify a changed email; no sign-up gating middleware | Partial | core/auth/auth_endpoints.dart (emailVerifyPath); core/auth/account_mail.dart | No `verified` guard, no resend endpoint found |
+| Password reset (link by email, reset form) | `dartvel.auth.passwordReset`, on by default | Covered | `packages/dartvel_core/test/password_reset_endpoints_test.dart`, `packages/dartvel_flutter/test/password_reset_pages_test.dart` | none |
+| Email verification (verify route, resend, `verified` middleware) | Verify route and page, resend endpoint, `requireVerifiedEmail()` guard | Partial | `packages/dartvel_core/test/email_verification_endpoints_test.dart`, `packages/dartvel_flutter/test/email_verification_pages_test.dart` | No `verified` middleware key |
 | Password confirmation | Step-up: recent second factor required for a call/page | Different by design | core/auth/step_up.dart, core/auth/auth_endpoints.dart (DVMfa.recent); core/test/step_up_test.dart | No password-based confirm |
 | Two-factor: enable, QR, confirm, recovery codes, challenge, disable | TOTP with replay protection, recovery codes, otpauth URI, endpoints | Covered | core/auth/second_factor.dart; core/test/auth_second_factor_test.dart | Encrypted secret handling per code comments |
 | Passkeys: register, login, confirm, delete | Server-side assertion verifier only; client `signInWithPasskey` defaults to unsupported | Partial | core/auth/webauthn.dart; core/test/webauthn_test.dart; flutter/dartvel_flutter.dart (DVAuth provider) | No registration, endpoints or JS client |
@@ -1945,7 +1958,7 @@ Searched: grep belongsTo|hasMany|hasOne|manyToMany|morph|FOREIGN KEY|REFERENCES 
 |---|---|---|---|---|
 | Precognitive request: run middleware and validation, skip the controller | Nothing found | Missing | searched `precognit`, `Precognition` across `packages/` | No dry-run request mode |
 | Live validation without duplicating rules (Vue / React / Alpine helpers) | Client and server share the same Dart code, so rules need no duplication; `@DVModel.validate` (min, max, minLength, maxLength, pattern) | Different by design | `packages/dartvel_core/lib/src/annotations/annotations.dart`; `packages/dartvel_flutter/lib/dartvel_flutter.dart` `DVForm` | Model rules only checked by Studio and the data API (`packages/dartvel_core/lib/src/admin/model_data_api.dart`), not by generated backend functions per the annotation comment |
-| Form object: `validate(field)`, `errors`, `valid/invalid`, `processing`, debounce | `DVForm<T>` shows the field a refused submit named | Partial | `packages/dartvel_flutter/lib/dartvel_flutter.dart`; `packages/dartvel_flutter/test/form_edit_test.dart`, `packages/dartvel_flutter/test/form_accessibility_test.dart` | No per-field debounced validate-as-you-type against the server |
+| Form object: `validate(field)`, `errors`, `valid/invalid`, `processing`, debounce | `DVForm<T>` shows every message of a refused submit under its own input, focuses the first refused one and clears them on a good save | Partial | `packages/dartvel_flutter/lib/dartvel_flutter.dart`; `packages/dartvel_flutter/test/form_validation_errors_test.dart`, `packages/dartvel_flutter/test/form_edit_test.dart`, `packages/dartvel_flutter/test/form_accessibility_test.dart` | No per-field debounced validate-as-you-type against the server |
 | Validate wizard steps (`only`) | Nothing found | Missing | searched `DVForm` | Needs per-field server validation first |
 | Array wildcard validation | Nothing found | Missing | n/a | none |
 | Customise rules for precognitive vs final (`isPrecognitive`) | Nothing found | Missing | n/a | none |
@@ -1988,7 +2001,7 @@ Searched: grep belongsTo|hasMany|hasOne|manyToMany|morph|FOREIGN KEY|REFERENCES 
 | Laravel feature | Dartvel equivalent | Status | Evidence | Gap |
 |---|---|---|---|---|
 | First-party WebSocket server | WebSocket upgrade handler in dartvel_shelf; `WsManager` and rooms in core | Partial | `packages/dartvel_shelf/lib/src/web_socket.dart`; `packages/dartvel_core/lib/src/websocket/ws.dart` | `WsManager` not referenced by any test; generated backend says "The server has no WebSocket" (`packages/dartvel_cli/lib/src/generators/backend_generator.dart`) |
-| Broadcasting events and channels (public, private, presence) | `DVModelSync` (`Model.watch`), `DVPresence` with heartbeats and expiry | Partial | `packages/dartvel_core/lib/src/sync/model_sync.dart`, `packages/dartvel_core/lib/src/sync/presence.dart`; `packages/dartvel_core/test/model_sync_test.dart`, `packages/dartvel_core/test/presence_test.dart` | Tests use a loopback transport; no shipped network transport found |
+| Broadcasting events and channels (public, private, presence) | `DVModelSync` (`Model.watch`), `DVPresence` with heartbeats and expiry, both across instances through the Redis fanout | Partial | `packages/dartvel_core/lib/src/sync/model_sync.dart`, `packages/dartvel_core/lib/src/sync/presence.dart`, `packages/dartvel_core/test/model_sync_test.dart`, `packages/dartvel_core/test/presence_test.dart`, `packages/dartvel_core/test/model_sync_redis_test.dart` | Model changes and presence only; no arbitrary broadcast events or per-channel authorisation |
 | Pusher-protocol compatibility / Echo | Nothing found | Missing | searched `pusher` in `packages/` | none |
 | Realtime for the web client over HTTP | GraphQL subscriptions over Server-Sent Events | Covered | `packages/dartvel_cli/lib/src/generators/backend_generator.dart`; `packages/dartvel_core/test/graphql_subscriptions_test.dart` | SSE, one-way |
 | Installation / `reverb:install` / `install:broadcasting` | Nothing found | Missing | n/a | none |
@@ -1998,7 +2011,7 @@ Searched: grep belongsTo|hasMany|hasOne|manyToMany|morph|FOREIGN KEY|REFERENCES 
 | `reverb:start` host/port, debug, restart | Part of the app binary; no separate command | Different by design | n/a | none |
 | Monitoring (connections, messages in Pulse) | Nothing found | Missing | n/a | none |
 | Production tuning: open files, event loop, ports, nginx proxy | Not documented in code | Missing | n/a | none |
-| Horizontal scaling (Redis pub/sub between servers) | `DVModelSyncTransport` interface says "WebSocket fanout, Redis pub/sub" | Missing | `packages/dartvel_core/lib/src/sync/model_sync.dart`; no Redis pub/sub client found (`'SUBSCRIBE'`, `'PUBLISH'` absent) | Interface only |
+| Horizontal scaling (Redis pub/sub between servers) | `dartvel.sync.driver: redis` makes every instance publish its model changes and presence to a channel and subscribe to the others; reconnects with backoff | Covered | `packages/dartvel_core/lib/src/sync/redis_fanout.dart`, `packages/dartvel_core/test/model_sync_redis_test.dart` (group "the fanout between two instances"), `packages/dartvel_cli/test/model_sync_redis_backend_test.dart` | Applies to model sync and presence. Needs a Redis; no TLS (`rediss://` is refused) |
 | Events (channel created/removed, message sent/received) | Heartbeat ping handling only | Missing | `web_socket.dart:181` | none |
 
 ### Laravel Sail
@@ -2038,13 +2051,13 @@ Searched: grep belongsTo|hasMany|hasOne|manyToMany|morph|FOREIGN KEY|REFERENCES 
 
 | Laravel feature | Dartvel equivalent | Status | Evidence | Gap |
 |---|---|---|---|---|
-| Install, queueing index updates, unique jobs | Not found | Missing | searched `Searchable` observers in generators | No model observer keeps a hosted index synced |
+| Install, queueing index updates, unique jobs | Saving a searchable record queues a job that writes its public document; destroying one queues its removal; a job for a record that is gone removes the document; a refused write fails the job so it is retried | Partial | `packages/dartvel_core/lib/src/search/search_index.dart`, `packages/dartvel_core/test/search_index_test.dart` (group "DVSearchIndex"), `packages/dartvel_cli/test/model_search_index_generation_test.dart` | No unique-job collapsing of repeated saves |
 | Configuring searchable data (`toSearchableArray`) | `@DVModel.searchableField()` marks fields | Covered | `packages/dartvel_core/lib/src/annotations/annotations.dart`; `packages/dartvel_cli/lib/src/generators/model_generator.dart`; `packages/dartvel_cli/test/search_model_generation_test.dart` | Bare `@DVSearchable` is deprecated |
 | Database engine (SQL search, PostgreSQL full-text) | SQLite and Postgres providers | Covered | `packages/dartvel_core/lib/dartvel.dart` `DVSqliteSearchProvider`; `packages/dartvel_core/lib/src/search/postgres_search.dart`; `packages/dartvel_core/test/sqlite_search_test.dart`, `packages/dartvel_core/test/postgres_search_test.dart` | none |
 | Collection engine | `DVInMemorySearchProvider` | Covered | `packages/dartvel_core/lib/dartvel.dart` | none |
-| Algolia, Meilisearch (and OpenSearch) | Query-side providers | Partial | `packages/dartvel_core/lib/dartvel.dart:1167,1265,1356`; `packages/dartvel_core/test/hosted_search_test.dart`, `packages/dartvel_core/test/meilisearch_request_test.dart`, `packages/dartvel_core/test/meilisearch_live_test.dart`, `packages/dartvel_core/test/opensearch_live_test.dart` | Provider interface has only `query`; no indexing/import calls |
+| Algolia, Meilisearch (and OpenSearch) | Query providers, and write providers: a document goes to the index, a delete names the document, a rejected write is an exception | Covered | `packages/dartvel_core/lib/dartvel.dart`, `packages/dartvel_core/lib/src/search/search_index.dart`, `packages/dartvel_core/test/search_index_test.dart` (groups "MeilisearchProvider writes", "AlgoliaSearchProvider writes", "OpenSearchProvider writes"), `packages/dartvel_core/test/hosted_search_test.dart`, `packages/dartvel_core/test/search_index_live_test.dart` | The live tests need a running engine and are not part of an ordinary run |
 | Typesense, Turbopuffer | Nothing found | Missing | searched `typesense`, `turbopuffer` | none |
-| Batch import, add, update, remove records, pause indexing, conditional searchability | Nothing found for hosted engines | Missing | `DVSearchProvider` has only `query` (`packages/dartvel_core/lib/dartvel.dart`) | SQL providers search live tables so need none |
+| Batch import, add, update, remove records, pause indexing, conditional searchability | Generated models index on save and remove on destroy; `Model.reindexSearch()` queues every record for a first fill; an engine with no tenant field refuses a tenant-scoped model | Partial | `packages/dartvel_core/lib/src/search/search_index.dart`, `packages/dartvel_core/test/search_index_test.dart` (test "reindex queues every record it is given, for a first fill or after ..."), `packages/dartvel_cli/test/model_search_index_generation_test.dart` | No pause of indexing and no per-record searchability condition |
 | Searching: where clauses, pagination | Typed facets, pages, highlights, facet counts | Covered | `DVSearchResultPage` (`packages/dartvel_core/lib/dartvel.dart`); `packages/dartvel_core/test/search_provider_tuning_test.dart` | none |
 | Semantic and hybrid search, embeddings | Vector index, chunking, embedder interface, budgets, backfill, hybrid mode | Covered | `packages/dartvel_core/lib/src/search/semantic_search.dart`; `packages/dartvel_core/test/semantic_search_test.dart`, `packages/dartvel_core/test/latent_semantic_embedder_test.dart` | Beyond Scout |
 | Typo tolerance, synonyms, highlights config | `DVSearchTuning` | Covered | `packages/dartvel_core/lib/src/search/search_tuning.dart`; `packages/dartvel_core/test/search_tuning_test.dart` | none |
