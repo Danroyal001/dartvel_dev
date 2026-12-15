@@ -2,6 +2,8 @@
 
 Generated from the Missing and Partial rows of `docs/laravel-parity.md` (PR 396). Bucket: **a** the spec promises it and it is not built, **b** the spec promises a weaker form, **c** not in the spec. The summary and the method are in `docs/spec-coverage-audit.md`. Spec line is the line in NEW_SPEC.md that carries the promise.
 
+These rows come from the first pass of the parity audit (`main` at `7aaf35cfe`). `docs/laravel-parity.md` was refreshed on 15 Dec 2026 against `7c1a5f691`: many of these rows are now Covered or Partial there, and the buckets below have not been redone.
+
 | # | Area | Status | Laravel feature | Bucket | Spec line | Gap in the parity audit |
 |---|---|---|---|---|---|---|
 | 1 | Release Notes | Missing | Support policy (18 mo bug fixes, 2 y security) | c |  | No supported-versions table or fix windows |

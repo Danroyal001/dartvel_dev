@@ -264,6 +264,8 @@ So the 19 service-container rows in the Laravel audit (`bind`, `singleton`, `sco
 
 The owner's claim: "more than half of the Laravel gaps would not be gaps if the spec was finished". **Disproved by the numbers.**
 
+The numbers in this section are from the first pass of the parity audit (`main` at `7aaf35cfe`). `docs/laravel-parity.md` was refreshed on 15 Dec 2026 against `7c1a5f691` and now counts 391 Missing and 328 Partial rows; the buckets have not been redone.
+
 Every Missing and Partial row of `docs/laravel-parity.md` (PR 396) was compared with NEW_SPEC.md: 786 rows (466 Missing, 320 Partial; the parity summary counts 785). Each was marked:
 
 - **(a)** the spec promises it and it is not built, so it closes when the spec is finished;
