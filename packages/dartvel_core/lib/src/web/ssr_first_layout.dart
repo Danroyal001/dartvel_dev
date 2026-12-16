@@ -1865,7 +1865,7 @@ class _Layout {
   }
 
   /// A node's placement in [range]: null when it is not on screen there.
-  ({String box, String display, String position, int? z})? _placement(
+  ({String box, String display, String position, int? z, bool press})? _placement(
     _Node node,
     ({double from, int a, int b, int near}) range,
   ) {
@@ -1875,7 +1875,7 @@ class _Layout {
       // A link not placed at this width whose text is painted: in the flow,
       // so its text is placed on its own.
       if (control && runs.any((_Node run) => run.container == node && run.items[range.near] != null)) {
-        return (box: '', display: 'inline', position: 'static', z: null);
+        return (box: '', display: 'inline', position: 'static', z: null, press: false);
       }
       return null;
     }
@@ -1925,6 +1925,16 @@ class _Layout {
       display: clamp ? '-webkit-box' : 'block',
       position: fixed ? 'fixed' : 'absolute',
       z: lifted ? z + _lift : z,
+      // A surface the app pins over the page's links and paints after them
+      // (a consent banner, a bottom sheet, an app bar) takes the press, as
+      // the app's own does: the layer is click-through, so without this a
+      // press on its blank part reached the link hidden under it.
+      press:
+          lifted &&
+          !control &&
+          item != null &&
+          node.kind == 'box' &&
+          (_colour(item.json['bg']) != null || item.json['g'] is String),
     );
   }
 
@@ -1937,8 +1947,8 @@ class _Layout {
     _Node node,
     List<({double from, int a, int b, int near})> ranges,
   ) {
-    final List<({String box, String display, String position, int? z})?>
-    placed = <({String box, String display, String position, int? z})?>[
+    final List<({String box, String display, String position, int? z, bool press})?>
+    placed = <({String box, String display, String position, int? z, bool press})?>[
       for (final ({double from, int a, int b, int near}) range in ranges)
         _placement(node, range),
     ];
@@ -1955,10 +1965,11 @@ class _Layout {
     final List<String?> out = <String?>[];
     String? previous;
     int? lastZ;
+    bool lastPress = false;
     for (final p in placed) {
       final String key = p == null
           ? 'none'
-          : '${p.box}|${p.display}|${p.position}|${p.z}';
+          : '${p.box}|${p.display}|${p.position}|${p.z}|${p.press}';
       if (key == previous) {
         out.add(null);
         continue;
@@ -1974,9 +1985,11 @@ class _Layout {
           if (sayDisplay) 'display:${p.display}',
           if (sayPosition) 'position:${p.position}',
           if (p.z != null && p.z != lastZ) 'z-index:${p.z}',
+          if (p.press != lastPress) 'pointer-events:${p.press ? 'auto' : 'none'}',
         ].join(';'),
       );
       lastZ = p.z ?? lastZ;
+      lastPress = p.press;
     }
     return out;
   }

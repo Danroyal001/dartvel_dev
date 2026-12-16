@@ -495,6 +495,12 @@ custom painter nor a shader can be read back from the render tree.
   ("Chat on WhatsApp", "See plans and prices") showed through its consent
   banner on a phone and a desktop. A pinned piece painted before any
   control's content, such as a background, stays behind.
+  The lifted surface also takes the press (16 December 2026): the layer is
+  click-through, so a press on the blank part of the banner went through to
+  the link hidden under it (a click at the hidden "Chat on WhatsApp" opened
+  WhatsApp on the document, not in the app). A pinned surface with a fill
+  that is lifted over the links now has `pointer-events:auto`; a background
+  behind them stays click-through.
 - **Triple-click** already selected the paragraph in Chrome; the earlier
   report came from a check that clicked after Tab had scrolled the page.
 

@@ -531,6 +531,39 @@ void main() {
       expect(zOf(backgrounds.first), lessThan(zOf(heroLink)), reason: 'a pinned background stays behind');
     });
 
+    // The same page, in a browser (sigmadev.digital, 16 Dec 2026): the banner
+    // is painted over the hero's "Chat on WhatsApp", but its surface was a
+    // layer piece with pointer-events:none, so a press on the blank part of
+    // the banner went through to the link hidden under it, which the app
+    // never lets happen. A surface pinned over the page's links takes the
+    // press; a pinned background behind them does not.
+    test('a surface pinned over a link takes the press, a background behind it does not', () {
+      const String doc = '<a href="/pricing" title="See pricing" aria-label="See pricing">See pricing</a>\n'
+          '<h2>Cookies and measurement</h2>\n';
+      final String out = dvSsrFirstLayout(
+        doc,
+        _capture(<Map<String, Object?>>[
+          _width(390, <Map<String, Object?>>[
+            _box(<num>[0, 0, 390, 800], '#ffffff', z: 0),
+            _text('See pricing', <num>[40, 700, 100, 20], z: 5),
+            _box(<num>[0, 600, 390, 200], '#fafafa', z: 10),
+            _text('Cookies and measurement', <num>[16, 620, 300, 24], z: 11, scrolls: false),
+          ], controls: <Map<String, Object?>>[
+            <String, Object?>{'k': 'a', 'href': '/pricing', 'name': 'See pricing', 'r': <num>[20, 690, 140, 40]},
+          ]),
+        ]),
+      );
+      String ruleOf(String colour) {
+        final RegExpMatch? found = RegExp('#(dvp\\d+)\\{[^}]*background-color:$colour').firstMatch(out);
+        expect(found, isNotNull, reason: 'no box in $colour in $out');
+        return RegExp('#${found!.group(1)!}\\{[^}]*\\}').firstMatch(out)!.group(0)!;
+      }
+
+      expect(ruleOf('#fafafa'), contains('pointer-events:auto'), reason: 'the banner takes the press');
+      expect(ruleOf('#ffffff'), isNot(contains('pointer-events')), reason: 'a background behind the links stays click-through');
+      expect(RegExp(r'<a id="dva\d+" href="/pricing"[^>]*>').hasMatch(out), isTrue);
+    });
+
     // sigmadev.digital's tools, SSR-first: each field drew its box and stood
     // empty until Flutter took over, though the app starts it with a link.
     test('a field shows the text the app starts it with, in its style', () {
