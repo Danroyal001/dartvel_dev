@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 3.50.7 — 2026-12-16
+
 - Local-only data models, `@DVModel(local: true)`, and the runtime under them (`DVLocalModels`, `dvLocalModelDatabase`). See the root CHANGELOG.md.
 
 ## 3.50.6 — 2026-12-12
