@@ -83,6 +83,8 @@ const Map<String, Map<String, String>> dvDartvelDependencyConstraints =
     'dartvel_core': '^$dartvelPackageVersion',
     'jni': '^1.0.3',
     'dbus': '^0.7.15',
+    'hooks': '^2.0.0',
+    'code_assets': '^2.0.0',
     'http': '^1.6.0',
   },
 };
