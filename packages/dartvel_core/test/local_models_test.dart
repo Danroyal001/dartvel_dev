@@ -13,7 +13,6 @@ import 'dart:io';
 
 import 'package:dartvel_core/dartvel.dart';
 import 'package:dartvel_core/framework.dart';
-import 'package:dartvel_core/src/database/sqlite_adapter_ffi.dart';
 import 'package:test/test.dart';
 
 DVRecordTable _verses(DVDatabaseAdapter database) => DVRecordTable(
