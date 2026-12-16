@@ -149,7 +149,7 @@ const List<(String, String, String)> partial = <(String, String, String)>[
     'Platform',
     'DV.Platform',
     'Present: native bindings through FFI and jnigen, 69 on Linux and 63 on '
-        'Android, of 120 names. Absent: the iOS Swift shim has not been '
+        'Android, of 122 names. Absent: the iOS Swift shim has not been '
         'compiled or run, and 20 of the 41 iOS bindings need it.',
   ),
   (
