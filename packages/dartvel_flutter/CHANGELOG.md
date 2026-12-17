@@ -1,5 +1,9 @@
 ## Unreleased
 
+## 3.50.8 — 2026-12-17
+
+- Released with Dartvel 3.50.8: in the SSR-first document a consent banner, bottom sheet or app bar pinned over the page's links now takes the press, so a link under it can no longer be pressed through it. See the root CHANGELOG.md.
+
 ## 3.50.7 — 2026-12-16
 
 - **Fix: a page that was still loading could be captured as its shell, and the build then failed its own accessibility check.** The semantics read moves a running app from route to route and waits for the tree to hold still for three looks. A route's page is a deferred library: until it has arrived and drawn once the route shows only its loading state, and nothing the read watched changed in that time (no request out, no new resource, the text was the layout's), so it was taken for a finished page. sigmadev.digital's `/product-category/plans-online` was written as its navigation and footer, byte for byte the loading state, with no level-1 heading (`[page-heading] The page has headings but no level 1`) while the three sibling routes, the same page, were fine. `DvDataLoader`, which every route's page is loaded through, now holds the capture (`DVCaptureHold`) from the moment its load starts until the frame that draws the result, releases it when the load fails or the route is left, and holds again when the route's params change. Routes that load at once are held for one frame.

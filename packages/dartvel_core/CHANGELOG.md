@@ -1,5 +1,9 @@
 ## Unreleased
 
+## 3.50.8 — 2026-12-17
+
+- In the SSR-first document a surface pinned over the page's links (a consent banner, bottom sheet or app bar) takes the press, so a link under it can no longer be pressed through it. See the root CHANGELOG.md.
+
 ## 3.50.7 — 2026-12-16
 
 - Local-only data models, `@DVModel(local: true)`, and the runtime under them (`DVLocalModels`, `dvLocalModelDatabase`). See the root CHANGELOG.md.

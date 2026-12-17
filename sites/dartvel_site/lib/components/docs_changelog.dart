@@ -17,6 +17,13 @@ class const DocsChangelogRelease(
 /// Every release from 3.47.0 on, newest first.
 const List<DocsChangelogRelease> kChangelog = <DocsChangelogRelease>[
   DocsChangelogRelease(
+    '3.50.8',
+    '2026-12-17',
+    <DocsChangelogItem>[
+      DocsChangelogItem('Fix: in the SSR-first document, a consent banner, bottom sheet or app bar now takes the press, so a link hidden under it can no longer be pressed through it.'),
+    ],
+  ),
+  DocsChangelogRelease(
     '3.50.7',
     '2026-12-16',
     <DocsChangelogItem>[
