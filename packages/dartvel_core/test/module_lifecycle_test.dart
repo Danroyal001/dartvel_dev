@@ -44,7 +44,7 @@ void main() {
       config: <String, Object?>{
         'deployment': 'embedded',
         'version': invoicingVersion,
-        'requires': <String>['core'],
+        'dependsOn': <String>['core'],
         if (!invoicingEnabled) 'enabled': false,
         'settings': <String, Object?>{
           'currency': <String, Object?>{
@@ -64,7 +64,7 @@ void main() {
       config: <String, Object?>{
         'deployment': 'embedded',
         'version': '1.0.0',
-        'requires': <String>['invoicing'],
+        'dependsOn': <String>['invoicing'],
       },
       hooks: hooksFor('reports'),
     );
@@ -186,7 +186,7 @@ void main() {
       await modules.boot(store);
       expect(modules.dependentsOf('core'), <String>['invoicing']);
       expect(modules.dependentsOf('invoicing'), <String>['reports']);
-      expect(modules.requirementsOf('reports'), <String>['invoicing']);
+      expect(modules.dependenciesOf('reports'), <String>['invoicing']);
     });
   });
 

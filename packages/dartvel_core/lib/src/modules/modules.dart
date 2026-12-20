@@ -118,9 +118,9 @@ class DVModule {
     return declared == null || '$declared'.trim().isEmpty ? null : '$declared';
   }
 
-  /// The ids of the modules this one needs (`dartvel.module.requires`).
-  List<String> get requires {
-    final Object? declared = config['requires'];
+  /// The ids of the modules this one needs (`dartvel.module.dependsOn`).
+  List<String> get dependsOn {
+    final Object? declared = config['dependsOn'];
     if (declared is! List) return const <String>[];
     return <String>[
       for (final Object? id in declared)
@@ -656,11 +656,11 @@ class DVModuleRegistry {
   /// The ids of the registered modules that require [id].
   List<String> dependentsOf(String id) => <String>[
         for (final DVModule m in _modules.values)
-          if (m.requires.contains(id)) m.id,
+          if (m.dependsOn.contains(id)) m.id,
       ];
 
   /// The ids [id] requires.
-  List<String> requirementsOf(String id) => get(id).requires;
+  List<String> dependenciesOf(String id) => get(id).dependsOn;
 
   /// The module whose pages answer at [path], when that module is disabled;
   /// null when [path] belongs to an enabled module or to the application.
@@ -711,7 +711,7 @@ class DVModuleRegistry {
           DVModuleState(id: m.id, enabled: m.config['enabled'] != false);
       m._state = state;
       m._failure = null;
-      final bool requirementsOn = m.requires.every(isEnabled);
+      final bool requirementsOn = m.dependsOn.every(isEnabled);
       if (state.enabled && !requirementsOn) {
         m._state = state.copyWith(enabled: false);
         _settle(m);
@@ -739,7 +739,7 @@ class DVModuleRegistry {
     final DVModule m = get(id);
     if (m.enabled) return;
     final List<String> off = <String>[
-      for (final String r in m.requires)
+      for (final String r in m.dependsOn)
         if (!isEnabled(r)) r,
     ];
     if (off.isNotEmpty) throw DVModuleDependencyException(id, 'enable', off);
@@ -887,7 +887,7 @@ class DVModuleRegistry {
         m._failure = 'Module "${m.id}" is part of a requirement cycle.';
         return;
       }
-      for (final String r in m.requires) {
+      for (final String r in m.dependsOn) {
         final DVModule? requirement = _modules[r];
         if (requirement != null) visit(requirement);
       }
