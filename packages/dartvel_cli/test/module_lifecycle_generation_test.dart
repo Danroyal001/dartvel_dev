@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:dartvel_cli/src/doctor/module_check.dart';
 import 'package:dartvel_cli/src/generators/backend_generator.dart';
 import 'package:dartvel_cli/src/generators/client_generator.dart';
+import 'package:dartvel_cli/src/generators/routes_generator.dart' as routes;
 import 'package:dartvel_cli/src/graph/module_mounts.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -406,5 +407,38 @@ dartvel:
       expect(runtime.indexOf('startDartvelModuleUi();'),
           greaterThan(runtime.indexOf('registerDartvelModules();')));
     });
+  });
+
+  test("a fresh build names the module's data, generated in the same run",
+      () async {
+    // No schema written yet: the module's generator writes it during this
+    // build, before the parent's registration is written.
+    final Directory root = workspace(moduleTables: false);
+    File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync(
+        'name: shopfront\n'
+        'dartvel:\n'
+        '  modules:\n'
+        '    reports:\n'
+        '      source: { path: modules/acme_reports }\n'
+        '      mount: /reports\n'
+        '    invoicing:\n'
+        '      source: { path: modules/invoicing }\n'
+        '      mount: /invoicing\n');
+    File(p.join(root.path, 'modules', 'invoicing', 'pubspec.yaml'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+          'name: invoicing\ndartvel:\n  module:\n    id: invoicing\n');
+    File(p.join(root.path, 'modules', 'acme_reports', 'lib', 'models',
+        'saved_report.dart'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync("import 'package:dartvel_core/dartvel.dart';\n\n"
+          '@DVModel()\n'
+          'class const _SavedReport({required final String id, '
+          'required final String title});\n');
+    await routes.generate(root_: root.path);
+    final String source =
+        File(p.join(root.path, 'lib', 'dartvel_client', 'modules_data.g.dart'))
+            .readAsStringSync();
+    expect(source, contains("..ownsData('SavedReport', "));
   });
 }
