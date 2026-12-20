@@ -109,7 +109,8 @@ const List<StudioSection> kStudioSections = <StudioSection>[
     asset: 'assets/studio_shots/sections/modules.png',
     summary:
         'The modules this app mounts: where each is served, where it came '
-        'from, how many pages it brings and whose tables it uses. One that '
+        'from, how many pages it brings and whose tables it uses. Switch one '
+        'on or off, remove it with its data, or open its settings. One that '
         'failed to mount says so, with the reason.',
     alt:
         'The Modules section showing a mounted notes module and a Marketplace '

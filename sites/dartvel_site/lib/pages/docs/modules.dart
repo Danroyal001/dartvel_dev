@@ -605,6 +605,33 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
       ],
     ),
     DocsSection(
+      id: 'studio',
+      title: 'Switch, remove and set up modules in Studio',
+      children: <Widget>[
+        DocsText(
+          'Studio\'s Modules screen, at /__studio/modules, works like the '
+          'plugins page of a WordPress admin. Each module shows whether it '
+          'is On, Off, Not installed or Failed, what it needs and what needs '
+          'it.',
+        ),
+        Bullets(<String>[
+          'The switch turns a module on or off while the app runs. Off takes '
+              'its pages, menus and listeners away and keeps its data.',
+          'Remove runs its uninstall and deletes the data it owns. Studio '
+              'names that data and says it cannot be undone before it asks.',
+          'A module another one still needs, or one marked required, is '
+              'refused with the reason, the same words code gets.',
+          'Settings opens /__studio/modules/<id>, a form made from the '
+              'module\'s dartvel.module.settings: text for a string, a number '
+              'field for an int or a double, a switch for a bool and a menu '
+              'for a choice.',
+          'Only the app\'s owner may change modules. Name someone else with '
+              'DV.Auth.authorization.registerAction(dvStudioManageModulesAction, '
+              '...).',
+        ]),
+      ],
+    ),
+    DocsSection(
       id: 'status',
       title: 'Status',
       children: <Widget>[
