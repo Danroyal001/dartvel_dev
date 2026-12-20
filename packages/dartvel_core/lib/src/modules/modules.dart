@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../database/adapter.dart';
 import '../lifecycle/lifecycle.dart';
+import '../web/rendered_page_cache.dart' show dvPurgeRenderedPages;
 import 'module_state.dart';
 
 
@@ -647,6 +648,36 @@ class DVModuleRegistry {
   /// settings change, so a menu or a Studio screen can rebuild.
   Stream<DVModule> get changes => _changes.stream;
 
+  /// Framework-only: the module that owns each mounted page, by route
+  /// pattern. The generated registration sets it, so the router and the
+  /// server answer a switched-off module's pages with not found.
+  Map<String, String> routeOwners = const <String, String>{};
+
+  /// Framework-only: what a client needs to know about each module, as the
+  /// server sends it: whether it is on and whether it is installed. Settings
+  /// stay on the server.
+  Map<String, Object?> publicStates() => <String, Object?>{
+        for (final DVModule m in _modules.values)
+          m.id: <String, Object?>{'enabled': m.enabled, 'installed': m.installed},
+      };
+
+  /// Framework-only: takes on what [publicStates] sent, without running any
+  /// hook. Ids this process does not know are ignored.
+  void adoptPublic(Map<String, Object?> wire) {
+    adopt(<String, DVModuleState>{
+      for (final MapEntry<String, Object?> e in wire.entries)
+        if (e.value is Map && _modules.containsKey(e.key))
+          e.key: DVModuleState(
+            id: e.key,
+            enabled: (e.value! as Map)['enabled'] != false,
+            installedVersion: (e.value! as Map)['installed'] == false
+                ? null
+                : (_modules[e.key]!.version ?? '0.0.0'),
+            settings: _modules[e.key]!.savedSettings,
+          ),
+    });
+  }
+
   /// Whether the module [id] is switched on. False for an unknown id.
   bool isEnabled(String id) => _modules[id]?.enabled ?? false;
 
@@ -665,11 +696,12 @@ class DVModuleRegistry {
   /// The module whose pages answer at [path], when that module is disabled;
   /// null when [path] belongs to an enabled module or to the application.
   ///
-  /// [routeOwners] maps each route pattern a module contributes to that
-  /// module's id; the generated router and server pass theirs, because two
-  /// modules can share a mount point and only the route knows its owner.
-  String? disabledOwnerOf(String path, Map<String, String> routeOwners) {
-    for (final MapEntry<String, String> route in routeOwners.entries) {
+  /// [owners] maps each route pattern a module contributes to that module's
+  /// id, and defaults to [routeOwners]: two modules can share a mount point
+  /// and only the route knows its owner.
+  String? disabledOwnerOf(String path, [Map<String, String>? owners]) {
+    for (final MapEntry<String, String> route
+        in (owners ?? routeOwners).entries) {
       if (_routeMatches(route.key, path) && !isEnabled(route.value)) {
         return route.value;
       }
@@ -823,6 +855,7 @@ class DVModuleRegistry {
       _settle(m);
       _changes.add(m);
     });
+    dvPurgeRenderedPages();
   }
 
   /// Brings [m] on from [from]: install when it is not installed, upgrade
@@ -871,6 +904,9 @@ class DVModuleRegistry {
   Future<void> _persist(DVModule m, {bool announce = true}) async {
     final DVModuleState? state = m._state;
     if (state != null) await _store.save(state);
+    // A kept page may show this module's page, menu entry or card; none of
+    // it is current any more.
+    dvPurgeRenderedPages();
     if (announce) _changes.add(m);
   }
 
@@ -969,6 +1005,10 @@ class _OwnedData {
   final String label;
   final FutureOr<void> Function() purge;
 }
+
+/// Where a server answers [DVModuleRegistry.publicStates], under its API
+/// base path, for a client to mirror.
+const String dvModuleStatePath = '/_dv/module-state';
 
 /// The process-wide module registry.
 ///

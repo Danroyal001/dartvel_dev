@@ -3565,6 +3565,11 @@ void startDartvelKiosk() {
       ..writeln('/// server, so DV.Modules.<id> is the module the build')
       ..writeln('/// mounted in both processes rather than an unknown id.')
       ..writeln('void registerDartvelModules() {');
+    if (modules.isNotEmpty) {
+      // Which module owns each page, for the router and the server to send
+      // a switched-off module's pages to not found.
+      out.writeln('  dvModuleRegistry.routeOwners = dartvelModuleRouteOwners;');
+    }
     for (final DVModuleMount m in modules) {
       final int importIndex = started.indexOf(m);
       final int startIndex = m.start == null ? -1 : importIndex;

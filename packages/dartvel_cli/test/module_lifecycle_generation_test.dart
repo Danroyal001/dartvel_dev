@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dartvel_cli/src/doctor/module_check.dart';
+import 'package:dartvel_cli/src/generators/backend_generator.dart';
 import 'package:dartvel_cli/src/generators/client_generator.dart';
 import 'package:dartvel_cli/src/graph/module_mounts.dart';
 import 'package:path/path.dart' as p;
@@ -261,6 +262,71 @@ dartvel:
               .readAsStringSync();
       expect(router,
           contains('dvModuleRegistry.disabledOwnerOf(path, dartvelModuleRouteOwners)'));
+    });
+  });
+
+  group('the server', () {
+    Future<String> serverSources(Directory root) async {
+      final String module = p.join(root.path, 'modules', 'acme_reports');
+      File(p.join(module, 'lib', 'backend', 'functions', 'sales_total.dart'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+            "import 'package:dartvel_core/dartvel.dart';\n\n"
+            '@DVBackendFunction()\n'
+            'Future<int> _salesTotal() async => 1;\n');
+      // The dependency, mounted, so the build accepts the declaration.
+      File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync(
+          'name: shopfront\n'
+          'dartvel:\n'
+          '  modules:\n'
+          '    reports:\n'
+          '      source: { path: modules/acme_reports }\n'
+          '      mount: /reports\n'
+          '    invoicing:\n'
+          '      source: { path: modules/invoicing }\n'
+          '      mount: /invoicing\n');
+      File(p.join(root.path, 'modules', 'invoicing', 'pubspec.yaml'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+            'name: invoicing\ndartvel:\n  module:\n    id: invoicing\n');
+      await BackendGenerator.generate(
+        root: root.path,
+        backendDir: 'lib/backend',
+        pkgName: 'shopfront',
+        buildId: 'test-build',
+        backendHost: '127.0.0.1',
+        backendPort: 3000,
+        apiBasePath: '/api',
+      );
+      final StringBuffer all = StringBuffer();
+      for (final FileSystemEntity e
+          in Directory(p.join(root.path, '.dart_tool')).listSync()) {
+        if (e is File && e.path.endsWith('.dart')) {
+          all.writeln(e.readAsStringSync());
+        }
+      }
+      return all.toString();
+    }
+
+    test('restores module state from the framework database before serving',
+        () async {
+      final String source = await serverSources(workspace());
+      expect(source,
+          contains('await core.dvModuleRegistry.boot(core.DVDatabaseModuleStateStore('));
+      expect(source.indexOf('registerDartvelModules();'),
+          lessThan(source.indexOf('core.dvModuleRegistry.boot(')));
+    });
+
+    test("answers a switched-off module's functions with not found",
+        () async {
+      final String source = await serverSources(workspace());
+      expect(source, contains("_dvModuleOn('reports', "));
+      expect(source, contains('Future<dv.Response> _dvModuleOn('));
+    });
+
+    test('tells a client which modules are on', () async {
+      final String source = await serverSources(workspace());
+      expect(source, contains('core.dvModuleStatePath'));
     });
   });
 }

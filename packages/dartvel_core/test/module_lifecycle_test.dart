@@ -446,4 +446,47 @@ void main() {
     expect(modules('broken').lifecycle.value, DVModuleLifecycle.failed);
     expect(modules('broken').failure, contains('no table'));
   });
+
+  group('pages of a switched-off module', () {
+    test('are found by route, whatever the mount point', () async {
+      mountShop();
+      await modules.boot(store);
+      modules.routeOwners = const <String, String>{
+        '/invoices': 'invoicing',
+        '/invoices/:id': 'invoicing',
+        '/reports/sales': 'reports',
+      };
+      expect(modules.disabledOwnerOf('/invoices/42'), isNull);
+      await modules.disable('reports');
+      expect(modules.disabledOwnerOf('/reports/sales'), 'reports');
+      expect(modules.disabledOwnerOf('/reports/sales?x=1'), 'reports');
+      expect(modules.disabledOwnerOf('/invoices/42'), isNull);
+      // A page nobody owns is the application's, and stays.
+      expect(modules.disabledOwnerOf('/'), isNull);
+      // A longer path is not the same page.
+      expect(modules.disabledOwnerOf('/reports/sales/2026'), isNull);
+    });
+  });
+
+  group('a client mirroring its server', () {
+    test("takes the server's answer without running any hook", () async {
+      mountShop();
+      await modules.boot(store);
+      await modules.disable('reports');
+      final Map<String, Object?> wire = modules.publicStates();
+      // Only on and installed travel: settings stay on the server.
+      expect(wire['reports'], <String, Object?>{'enabled': false, 'installed': true});
+
+      final DVModuleRegistry client = DVModuleRegistry();
+      final DVModuleRegistry saved = modules;
+      modules = client;
+      mountShop();
+      calls.clear();
+      client.adoptPublic(wire);
+      expect(calls, isEmpty);
+      expect(client.isEnabled('reports'), isFalse);
+      expect(client.isEnabled('invoicing'), isTrue);
+      modules = saved;
+    });
+  });
 }
