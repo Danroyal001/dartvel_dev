@@ -653,6 +653,15 @@ class DVModuleRegistry {
   /// server answer a switched-off module's pages with not found.
   Map<String, String> routeOwners = const <String, String>{};
 
+  /// Framework-and-host: how a client asks its server which modules are on.
+  /// The generated runtime installs it; null on the server, which decides.
+  Future<void> Function()? refreshFromServer;
+
+  /// Asks the server again which modules are switched on, where this
+  /// process mirrors one. Studio calls it after changing a module; nothing
+  /// happens on the server itself.
+  Future<void> refresh() async => await refreshFromServer?.call();
+
   /// Framework-only: what a client needs to know about each module, as the
   /// server sends it: whether it is on and whether it is installed. Settings
   /// stay on the server.

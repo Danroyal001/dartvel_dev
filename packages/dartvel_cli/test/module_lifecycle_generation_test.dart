@@ -329,4 +329,32 @@ dartvel:
       expect(source, contains('core.dvModuleStatePath'));
     });
   });
+
+  group('the client', () {
+    test('mirrors the server once it starts, and on request', () async {
+      final Directory root = workspace();
+      await BackendGenerator.generate(
+        root: root.path,
+        backendDir: 'lib/backend',
+        pkgName: 'shopfront',
+        buildId: 'test-build',
+        backendHost: '127.0.0.1',
+        backendPort: 3000,
+        apiBasePath: '/api',
+      );
+      final String functions =
+          File(p.join(root.path, 'lib', 'dartvel_client', 'functions.g.dart'))
+              .readAsStringSync();
+      expect(functions, contains('Future<void> dvModuleStateRefresh() async {'));
+      expect(functions, contains('DartvelRuntime.api(dvModuleStatePath)'));
+      expect(functions, contains('dvModuleRegistry.adoptPublic('));
+
+      await generate(root);
+      final String runtime =
+          File(p.join(root.path, 'lib', 'dartvel_client', 'dartvel_runtime.dart'))
+              .readAsStringSync();
+      expect(runtime, contains('dvModuleRegistry.refreshFromServer = dvModuleStateRefresh;'));
+      expect(runtime, contains('unawaited(dvModuleRegistry.refresh());'));
+    });
+  });
 }

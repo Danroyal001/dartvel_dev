@@ -840,7 +840,8 @@ import 'device_models.g.dart' show registerDartvelDeviceModels;
 import 'modules.g.dart' show registerDartvelModules;
 import 'client_schedules.g.dart' show dartvelStartClientSchedules;
 import 'policies.g.dart' show dartvelRegisterPolicies;
-import 'functions.g.dart' show DartvelClient, dvModuleRpcSend;
+import 'functions.g.dart' show DartvelClient, dvModuleRpcSend, dvModuleStateRefresh;
+import 'package:dartvel_core/dartvel.dart' show dvModuleRegistry;
 import 'web_mcp.g.dart' show registerDartvelWebMcpTools;
 
 /// Wires the generated runtime into the short `DV.baseUrl` / `DV.api(...)` API.
@@ -893,6 +894,12 @@ ${_studioOn(dv) ? '  // Studio runs on this project\'s server: an installed app 
   configureDartvelHttp();
   // A module call carried to the backend goes the way every other call does.
   DVModuleRpc.transport = dvModuleRpcSend;
+  // Which modules the server has switched on, mirrored so this client's
+  // router and menus agree with it. Asked once now, without holding up the
+  // first frame (the server already answers a switched-off module's pages
+  // with not found), and again whenever DV.Modules.refresh() is called.
+  dvModuleRegistry.refreshFromServer = dvModuleStateRefresh;
+  unawaited(dvModuleRegistry.refresh());
   // What this application's @DVHomeWidget declarations are. The list was
   // generated, exported from the barrel and read by nothing -- so
   // DVHomeWidgets.publish took any string at all, and a misspelled id wrote

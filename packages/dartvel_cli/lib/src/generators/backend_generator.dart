@@ -3436,6 +3436,20 @@ Future<Object?> dvModuleRpcSend(String path, Map<String, Object?> arguments) asy
   return data is Map ? data['result'] : null;
 }
 
+/// Reads which modules the server has switched on and mirrors it here.
+/// Installed as DV.Modules.refreshFromServer. A client that cannot reach
+/// the server keeps what it had: every module counts as on until told
+/// otherwise, and the server still refuses a switched-off module's calls.
+Future<void> dvModuleStateRefresh() async {
+  try {
+    final r = await _dvRequest('get', DartvelRuntime.api(dvModuleStatePath));
+    final Object? data = r.data;
+    if (data is Map) dvModuleRegistry.adoptPublic(data.cast<String, Object?>());
+  } on Object catch (_) {
+    // Offline, or a server built before modules could be switched off.
+  }
+}
+
 Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
     {String method = "GET", Object? data, Map<String, String>? headers}) async* {
   final methodUpper = method.toUpperCase();
