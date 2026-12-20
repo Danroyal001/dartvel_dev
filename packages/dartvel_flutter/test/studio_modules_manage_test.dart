@@ -188,6 +188,18 @@ void main() {
     expect(find.bySemanticsLabel('Invoicing enabled, on'), findsOneWidget);
   });
 
+  testWidgets('a change asks the app to read module state again, so its menus '
+      'and routes follow', (WidgetTester tester) async {
+    int refreshed = 0;
+    DV.Modules.refreshFromServer = () async => refreshed++;
+    addTearDown(() => DV.Modules.refreshFromServer = null);
+    final _Server server = _Server();
+    await open(tester, server);
+    await tester.tap(key('dv-studio-module-switch-invoicing'));
+    await tester.pumpAndSettle();
+    expect(refreshed, 1);
+  });
+
   testWidgets('a refusal says why, in the registry\'s words, and the switch stays',
       (WidgetTester tester) async {
     final _Server server = _Server(

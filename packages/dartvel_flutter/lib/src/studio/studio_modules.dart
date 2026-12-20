@@ -334,6 +334,9 @@ class _DVStudioModulesSectionState extends State<DVStudioModulesSection> {
     try {
       final DVStudioModuleState next = await change(client);
       if (mounted) setState(() => _states?[module.id] = next);
+      // The app this Studio is part of mirrors its server's module state;
+      // read it again so its menus and routes follow the change.
+      unawaited(DV.Modules.refresh());
     } on DVStudioRemoteError catch (error) {
       if (mounted) setState(() => _refusals[module.id] = error.message);
     } on Object catch (error) {
