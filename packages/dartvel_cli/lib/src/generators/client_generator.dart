@@ -837,7 +837,7 @@ import 'analytics.g.dart' show configureDartvelAnalytics, startDartvelInteractio
 import 'client_jobs.g.dart' show registerDartvelClientJobs;
 import 'models.g.dart' show registerDartvelModels;
 import 'device_models.g.dart' show registerDartvelDeviceModels;
-import 'modules.g.dart' show registerDartvelModules;
+import 'modules.g.dart' show registerDartvelModules, startDartvelModuleUi;
 import 'client_schedules.g.dart' show dartvelStartClientSchedules;
 import 'policies.g.dart' show dartvelRegisterPolicies;
 import 'functions.g.dart' show DartvelClient, dvModuleRpcSend, dvModuleStateRefresh;
@@ -888,6 +888,8 @@ ${_studioOn(dv) ? '  // Studio runs on this project\'s server: an installed app 
   // The modules this application mounts, so DV.Modules.<id> is the module
   // the build mounted rather than an unknown id.
   registerDartvelModules();
+  // What each module adds to menus and the dashboard, in the client only.
+  startDartvelModuleUi();
   // The hosts dartvel.http declares, before anything can call out: a
   // project that declared its gateway in pubspec.yaml otherwise met
   // DV-HTTP-001 on its first DV.Http request.
@@ -3712,11 +3714,32 @@ void startDartvelKiosk() {
     for (final DVModuleMount m in describedApis) {
       out.writeln("import 'package:${m.packageName}/${m.packageName}.dart';");
     }
+    // Each module's client-only contributions: its lib/ui.dart may import
+    // Flutter, so it is reached from here and never from the registration
+    // the server runs.
+    final List<DVModuleMount> withUi = <DVModuleMount>[
+      for (final DVModuleMount m in modules)
+        if (m.mounted && m.ui != null) m,
+    ];
+    for (int i = 0; i < withUi.length; i++) {
+      out.writeln("import 'package:${withUi[i].packageName}/ui.dart' as dvModuleUi$i show ${withUi[i].ui};");
+    }    if (withUi.isNotEmpty) {
+      out.writeln("import 'package:dartvel_core/dartvel.dart' show dvModuleRegistry;");
+    }
     out
       ..writeln()
       // Re-exported so everything that used to import this file for the
       // registration still finds it, the generated runtime included.
       ..writeln("export 'modules_data.g.dart' show registerDartvelModules;")
+      ..writeln()
+      ..writeln("/// Runs each module's client-only contributions (dartvel.module.ui),")
+      ..writeln('/// once the modules are registered.')
+      ..writeln('void startDartvelModuleUi() {')
+      ..writeln(<String>[
+        for (int i = 0; i < withUi.length; i++)
+          "  dvModuleUi$i.${withUi[i].ui}(dvModuleRegistry('${withUi[i].id}'));",
+      ].join('\n'))
+      ..writeln('}')
       // The module's own types are not re-exported. This file reaches the
       // barrel every page imports, and a module generated from somebody's
       // document names its types after their domain: an Order, a Status, a

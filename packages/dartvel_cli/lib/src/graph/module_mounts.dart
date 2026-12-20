@@ -114,7 +114,14 @@ class DVModuleMount {
     this.settings = const <String, Object?>{},
     this.enabledByDefault = true,
     this.ownedTables = const <DVModuleOwnedTable>[],
+    this.ui,
   });
+
+  /// A top-level function in the module's `ui.dart` library,
+  /// `dartvel.module.ui`, called with the registered module in the client
+  /// only. Where a module adds Flutter things -- menu links, dashboard cards
+  /// -- which its main library cannot, since the server loads that too.
+  final String? ui;
 
   /// The modules this one needs, by id: `dartvel.module.dependsOn`. The
   /// registry refuses to switch this one on while any of them is off, and
@@ -574,6 +581,7 @@ List<DVModuleMount> dvDiscoverModuleMounts(String root) {
       settings: _settingsOf(moduleDeclaration, problems, id),
       enabledByDefault: body['enabled'] != false,
       ownedTables: _ownedTablesOf(moduleRoot),
+      ui: _uiOf(moduleDeclaration, problems, id),
     ));
   });
   mounts.sort((DVModuleMount a, DVModuleMount b) => a.id.compareTo(b.id));
@@ -634,6 +642,23 @@ String? _startOf(
     return null;
   }
   return start;
+}
+
+/// `dartvel.module.ui`: the name of a top-level function in the module's
+/// `ui.dart`, or null.
+String? _uiOf(
+  Map<Object?, Object?> declaration,
+  List<String> problems,
+  String id,
+) {
+  final Object? ui = declaration['ui'];
+  if (ui == null) return null;
+  if (ui is! String || !RegExp(r'^[A-Za-z][A-Za-z0-9_]*$').hasMatch(ui)) {
+    problems.add('Module $id: dartvel.module.ui is "$ui", which is not the '
+        "name of a top-level function in the module's lib/ui.dart.");
+    return null;
+  }
+  return ui;
 }
 
 /// One table a module's data model owns.

@@ -357,4 +357,54 @@ dartvel:
       expect(runtime, contains('unawaited(dvModuleRegistry.refresh());'));
     });
   });
+
+  group("a module's UI contributions", () {
+    const String withUi = '''
+name: acme_reports
+dartvel:
+  module:
+    id: reports
+    ui: contributeReports
+''';
+
+    test('are read from dartvel.module.ui', () {
+      final DVModuleMount mount =
+          dvDiscoverModuleMounts(workspace(modulePubspec: withUi).path).single;
+      expect(mount.problems, isEmpty);
+      expect(mount.ui, 'contributeReports');
+    });
+
+    test('a ui that is not a function name is a problem', () {
+      final DVModuleMount mount = dvDiscoverModuleMounts(workspace(
+        modulePubspec: withUi.replaceFirst('contributeReports', '"x y"'),
+      ).path).single;
+      expect(mount.ui, isNull);
+      expect(mount.problems.join('\n'), contains('dartvel.module.ui'));
+    });
+
+    test('run in the client only, from the module\'s ui library', () async {
+      final Directory root = workspace(modulePubspec: withUi);
+      await generate(root);
+      final String client =
+          File(p.join(root.path, 'lib', 'dartvel_client', 'modules.g.dart'))
+              .readAsStringSync();
+      final RegExpMatch? import = RegExp(
+              r"import 'package:acme_reports/ui.dart' as (\w+) show contributeReports;")
+          .firstMatch(client);
+      expect(import, isNotNull, reason: client);
+      expect(client, contains('void startDartvelModuleUi() {'));
+      expect(client,
+          contains("${import!.group(1)}.contributeReports(dvModuleRegistry('reports'));"));
+      // Never in the registration the server runs.
+      final String server =
+          File(p.join(root.path, 'lib', 'dartvel_client', 'modules_data.g.dart'))
+              .readAsStringSync();
+      expect(server, isNot(contains('ui.dart')));
+      final String runtime =
+          File(p.join(root.path, 'lib', 'dartvel_client', 'dartvel_runtime.dart'))
+              .readAsStringSync();
+      expect(runtime.indexOf('startDartvelModuleUi();'),
+          greaterThan(runtime.indexOf('registerDartvelModules();')));
+    });
+  });
 }
