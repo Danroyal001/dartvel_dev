@@ -46,6 +46,7 @@ Future<String> generateParent({
   String? kind,
   String? surface,
   bool parentLayout = false,
+  bool productList = false,
 }) async {
   final Directory root = Directory.systemTemp.createTempSync('dartvel_module_router_');
   lastParent = root;
@@ -79,6 +80,9 @@ dartvel:
   File(p.join(module.path, 'lib', 'pages', 'products', '[id].page.dart'))
     ..createSync(recursive: true)
     ..writeAsStringSync(_productPage);
+  if (productList) {
+    File(p.join(module.path, 'lib', 'pages', 'products', 'index.page.dart')).writeAsStringSync(_page);
+  }
 
   await ClientGenerator.generate(
     root: root.path,
@@ -223,6 +227,18 @@ void main() {
       expect(generated, contains('class StoreModuleRoutes'));
       expect(generated, contains("DVRouteTarget products({required String id}) => DVRouteTarget('/store/products/\$id');"));
       expect(generated, contains('StoreModuleRoutes get storeRoutes'));
+    });
+
+    // /courses and /courses/:slug both reduced to `courses` and stopped the build,
+    // so a module could not have a list page with its detail page under it --
+    // the shape of every catalogue. The application's own DVRoutes already
+    // name the detail page after its parameter; a module's typed routes do too.
+    test('a list page and the detail page under it get a name each', () async {
+      await generateParent(productList: true);
+      final String generated = modulesFile();
+
+      expect(generated, contains("DVRouteTarget get products => const DVRouteTarget('/store/products');"));
+      expect(generated, contains("DVRouteTarget productsId({required String id}) => DVRouteTarget('/store/products/\$id');"));
     });
 
     test('a module mounted elsewhere keeps the names and moves the paths', () async {

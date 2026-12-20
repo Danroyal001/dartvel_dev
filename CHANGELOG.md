@@ -1,5 +1,7 @@
 ## Unreleased
 
+- **Fix: a module can have a list page and the detail page under it.** `/courses` and `/courses/:slug` in one mounted module both reduced to `courses` in `<Id>ModuleRoutes` and stopped `dartvel routes` ("both generate CoursesModuleRoutes.courses"), so a catalogue with its item pages could not be a module. The module's typed routes are now named as the application's own `DVRoutes` are: the list keeps `courses` and the detail page takes its parameter on the end, `coursesSlug({required String slug})`. Two routes still left with one name stop the build, naming both.
+
 ## 3.50.8 — 2026-12-17
 
 - **Fix: in the SSR-first document, a consent banner, bottom sheet or app bar now takes the press, so a link hidden under it can no longer be pressed through it.** The layer of painted surfaces is click-through, and the surface a page pins over its links (lifted above them since 3.47.9) was part of it: a press on the blank part of sigmadev.digital's consent banner reached the hero's "Chat on WhatsApp" under it and opened WhatsApp, which the app never does (checked in Chrome on a web-server build, document against app). A pinned surface with a fill that is lifted over the page's links gets `pointer-events:auto`; a pinned background behind the links stays click-through. The same finding showed in the fleet's SSR gate as "not on top" for the links under the banner, on every release checked, back to 3.47.24.
