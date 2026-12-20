@@ -1289,6 +1289,8 @@ ${_moduleBackendSource(dv)}    // A web-server build is served by the binary tha
       "import 'dartvel_config.g.dart';",
       "import 'dartvel_runtime.dart';",
       "import 'studio_documents.g.dart' show dartvelStudioDocuments;",
+      "import 'modules_data.g.dart' show dartvelModuleRouteOwners;",
+      "import 'package:dartvel_core/dartvel.dart' show dvModuleRegistry;",
       "import 'env.g.dart';",
       "import 'functions.g.dart';",
       // The client functions a page's initServerState names, prefixed so one
@@ -2166,6 +2168,13 @@ ${buildReturn.split('\n').map((line) => '        $line').join('\n')}
     // while the same binary runs. It returns null when nothing holds.
     sbRedirect.writeln('  final kioskRoute = dvKioskRouteRedirect(path);');
     sbRedirect.writeln('  if (kioskRoute != null) return kioskRoute;');
+    // A module switched off at runtime keeps its routes in the build; its
+    // pages answer not found until it is switched on again, as the server
+    // answers them, so a link or the back button cannot reach one.
+    sbRedirect.writeln(
+        '  if (dvModuleRegistry.disabledOwnerOf(path, dartvelModuleRouteOwners) != null) {');
+    sbRedirect.writeln("    return '/404';");
+    sbRedirect.writeln('  }');
     // A browser extension opens its page as /index.html, and so does anyone
     // who lands on a static host's file directly. Without this the router
     // treats it as a route nobody declared and shows its own 404 -- which is
@@ -3533,14 +3542,20 @@ void startDartvelKiosk() {
     // registered, here, because this is the one file both the client runtime
     // and the server run. Its main library is imported under a prefix and
     // only for that function: a module names its types after its own domain.
+    // The same import carries the module's lifecycle hooks, which are
+    // top-level functions in the same library.
     final List<DVModuleMount> started = <DVModuleMount>[
       for (final DVModuleMount m in modules)
-        if (m.mounted && m.start != null) m,
+        if (m.mounted && (m.start != null || m.hooks.isNotEmpty)) m,
     ];
     for (int i = 0; i < started.length; i++) {
+      final List<String> shown = <String>{
+        if (started[i].start != null) started[i].start!,
+        ...started[i].hooks.values,
+      }.toList();
       out.writeln("import 'package:${started[i].packageName}/"
           "${started[i].packageName}.dart' as dvModuleStart$i "
-          'show ${started[i].start};');
+          'show ${shown.join(', ')};');
     }
     out
       ..writeln()
@@ -3551,7 +3566,8 @@ void startDartvelKiosk() {
       ..writeln('/// mounted in both processes rather than an unknown id.')
       ..writeln('void registerDartvelModules() {');
     for (final DVModuleMount m in modules) {
-      final int startIndex = started.indexOf(m);
+      final int importIndex = started.indexOf(m);
+      final int startIndex = m.start == null ? -1 : importIndex;
       out
         ..writeln(startIndex < 0
             ? '  dvModuleRegistry.register('
@@ -3594,6 +3610,20 @@ void startDartvelKiosk() {
       if (m.backend != null) out.writeln("      'backend': '${m.backend}',");
       if (m.name != null) out.writeln("      'name': '${m.name}',");
       if (m.version != null) out.writeln("      'version': '${m.version}',");
+      // What the module says about its own life: what it needs, whether the
+      // application can do without it, what it does, and its settings. The
+      // registry reads these when it switches modules on and off.
+      if (m.description != null) {
+        out.writeln("      'description': ${_dartLiteral(m.description, 3)},");
+      }
+      if (m.dependsOn.isNotEmpty) {
+        out.writeln("      'dependsOn': <String>[${m.dependsOn.map((String d) => "'$d'").join(', ')}],");
+      }
+      if (m.isRequired) out.writeln("      'required': true,");
+      if (!m.enabledByDefault) out.writeln("      'enabled': false,");
+      if (m.settings.isNotEmpty) {
+        out.writeln("      'settings': ${_dartLiteral(m.settings, 3)},");
+      }
       // What the application told the module where it mounted it.
       if (m.config.isNotEmpty) {
         out.writeln("      'config': ${_dartLiteral(m.config, 3)},");
@@ -3609,9 +3639,43 @@ void startDartvelKiosk() {
         });
         out.writeln('    },');
       }
-      out.writeln(startIndex < 0 ? '  );' : '  ));');
+      if (m.hooks.isNotEmpty) {
+        out.writeln('    hooks: DVModuleHooks(');
+        for (final MapEntry<String, String> hook in m.hooks.entries) {
+          out.writeln('      ${hook.key}: dvModuleStart$importIndex.${hook.value},');
+        }
+        out.writeln('    ),');
+      }
+      // The data the module's data models own, emptied when it is
+      // uninstalled. Cascaded so a start function still receives the module.
+      final String owned = <String>[
+        for (final DVModuleOwnedTable t in m.ownedTables)
+          "..ownsData('${t.model}', () => dvPurgeModuleTable('${m.id}', '${t.table}', column: '${t.column}'))",
+      ].join('\n    ');
+      out.writeln(startIndex < 0
+          ? '  )${owned.isEmpty ? '' : '\n    $owned'};'
+          : '  )${owned.isEmpty ? '' : '\n    $owned'});');
     }
     out.writeln('}');
+    // Which module answers each mounted page, so the router and the server
+    // can send a switched-off module's pages to not found. Two modules can
+    // share a mount point; only the route knows its owner.
+    out
+      ..writeln()
+      ..writeln('/// The module that owns each mounted page, by route.');
+    final List<String> owners = <String>[
+      for (final DVModuleMount m in modules)
+        if (m.mounted && m.compiledIntoParent)
+          for (final DVModuleRoute r in m.routes) "  '${r.mounted}': '${m.id}',",
+    ];
+    if (owners.isEmpty) {
+      out.writeln('const Map<String, String> dartvelModuleRouteOwners = <String, String>{};');
+    } else {
+      out
+        ..writeln('const Map<String, String> dartvelModuleRouteOwners = <String, String>{')
+        ..writeln(owners.join('\n'))
+        ..writeln('};');
+    }
     return out.toString();
   }
 

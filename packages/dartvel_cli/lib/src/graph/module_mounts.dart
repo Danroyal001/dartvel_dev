@@ -12,6 +12,7 @@
 /// not be mounted twice, or anywhere else.
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dartvel_core/dartvel.dart';
@@ -106,7 +107,43 @@ class DVModuleMount {
     this.csp = const <String, List<String>>{},
     this.start,
     this.config = const <String, Object?>{},
+    this.dependsOn = const <String>[],
+    this.isRequired = false,
+    this.description,
+    this.hooks = const <String, String>{},
+    this.settings = const <String, Object?>{},
+    this.enabledByDefault = true,
+    this.ownedTables = const <DVModuleOwnedTable>[],
   });
+
+  /// The modules this one needs, by id: `dartvel.module.dependsOn`. The
+  /// registry refuses to switch this one on while any of them is off, and
+  /// refuses to switch them off while this one is on.
+  final List<String> dependsOn;
+
+  /// Whether the application cannot run without this module:
+  /// `dartvel.module.required`. It can be neither disabled nor removed.
+  final bool isRequired;
+
+  /// What the module does, for Studio's Modules screen.
+  final String? description;
+
+  /// The module's lifecycle hooks, `dartvel.module.hooks`: an event
+  /// (install, enable, disable, uninstall, upgrade) to a top-level function
+  /// in the module's main library.
+  final Map<String, String> hooks;
+
+  /// The settings the module declares, `dartvel.module.settings`, kept as
+  /// declared: the runtime reads types, defaults and labels from them.
+  final Map<String, Object?> settings;
+
+  /// Whether a fresh install switches the module on:
+  /// `dartvel.modules.<id>.enabled` in the parent, true unless it says false.
+  final bool enabledByDefault;
+
+  /// The tables the module's data models own, emptied when the module is
+  /// uninstalled. Read from the module's generated schema.
+  final List<DVModuleOwnedTable> ownedTables;
 
   /// The origins the module's third-party scripts need, by
   /// Content-Security-Policy directive, from `dartvel.module.csp` in the
@@ -528,6 +565,15 @@ List<DVModuleMount> dvDiscoverModuleMounts(String root) {
       csp: _cspOf(moduleDeclaration, problems, id),
       start: _startOf(moduleDeclaration, problems, id),
       config: _configOf(body, problems, id),
+      dependsOn: _dependsOnOf(moduleDeclaration, problems, id),
+      isRequired: moduleDeclaration['required'] == true,
+      description: moduleDeclaration['description'] is String
+          ? moduleDeclaration['description']! as String
+          : null,
+      hooks: _hooksOf(moduleDeclaration, problems, id),
+      settings: _settingsOf(moduleDeclaration, problems, id),
+      enabledByDefault: body['enabled'] != false,
+      ownedTables: _ownedTablesOf(moduleRoot),
     ));
   });
   mounts.sort((DVModuleMount a, DVModuleMount b) => a.id.compareTo(b.id));
@@ -588,6 +634,164 @@ String? _startOf(
     return null;
   }
   return start;
+}
+
+/// One table a module's data model owns.
+class DVModuleOwnedTable {
+  const DVModuleOwnedTable({
+    required this.model,
+    required this.table,
+    required this.column,
+  });
+
+  /// The data model's name, which is what an uninstall says it deletes.
+  final String model;
+
+  /// The table as the module names it; the runtime adds a schema-isolated
+  /// module's prefix.
+  final String table;
+
+  /// A column the table has, for the filter that picks every record.
+  final String column;
+}
+
+/// The modules each mount depends on that the application does not mount,
+/// one problem each. The build stops on them: a module switched on without
+/// what it needs fails at the first call, in front of somebody.
+List<String> dvModuleDependencyProblems(List<DVModuleMount> mounts) {
+  final Set<String> mounted = <String>{for (final DVModuleMount m in mounts) m.id};
+  return <String>[
+    for (final DVModuleMount m in mounts)
+      for (final String needed in m.dependsOn)
+        if (!mounted.contains(needed))
+          'Module ${m.id} depends on module "$needed", which this application '
+              'does not mount. Mount it under dartvel.modules, or remove it '
+              "from ${m.id}'s dartvel.module.dependsOn.",
+  ];
+}
+
+const List<String> _hookEvents = <String>[
+  'install',
+  'enable',
+  'disable',
+  'uninstall',
+  'upgrade',
+];
+
+/// `dartvel.module.dependsOn`: module ids.
+List<String> _dependsOnOf(
+  Map<Object?, Object?> declaration,
+  List<String> problems,
+  String id,
+) {
+  final Object? declared = declaration['dependsOn'];
+  if (declared == null) return const <String>[];
+  if (declared is! List) {
+    problems.add('Module $id: dartvel.module.dependsOn must be a list of '
+        'module ids, not "$declared".');
+    return const <String>[];
+  }
+  return <String>[
+    for (final Object? need in declared)
+      if ('$need'.trim().isNotEmpty) '$need'.trim(),
+  ];
+}
+
+/// `dartvel.module.hooks`: event to function name.
+Map<String, String> _hooksOf(
+  Map<Object?, Object?> declaration,
+  List<String> problems,
+  String id,
+) {
+  final Object? declared = declaration['hooks'];
+  if (declared == null) return const <String, String>{};
+  if (declared is! Map) {
+    problems.add('Module $id: dartvel.module.hooks must map an event '
+        '(${_hookEvents.join(', ')}) to a function name.');
+    return const <String, String>{};
+  }
+  final Map<String, String> hooks = <String, String>{};
+  for (final MapEntry<Object?, Object?> e in declared.entries) {
+    final String event = '${e.key}';
+    if (!_hookEvents.contains(event)) {
+      problems.add('Module $id: dartvel.module.hooks.$event is not an event. '
+          'The events are ${_hookEvents.join(', ')}.');
+      continue;
+    }
+    final Object? name = e.value;
+    if (name is! String || !RegExp(r'^[A-Za-z][A-Za-z0-9_]*$').hasMatch(name)) {
+      problems.add('Module $id: dartvel.module.hooks.$event is "$name", which '
+          'is not the name of a top-level function in the module\'s main '
+          'library.');
+      continue;
+    }
+    hooks[event] = name;
+  }
+  return hooks;
+}
+
+/// `dartvel.module.settings`: key to declaration, kept as declared.
+Map<String, Object?> _settingsOf(
+  Map<Object?, Object?> declaration,
+  List<String> problems,
+  String id,
+) {
+  final Object? declared = declaration['settings'];
+  if (declared == null) return const <String, Object?>{};
+  if (declared is! Map) {
+    problems.add('Module $id: dartvel.module.settings must map a setting name '
+        'to its declaration ({type, default, label}).');
+    return const <String, Object?>{};
+  }
+  Object? plain(Object? value) => switch (value) {
+        final Map<Object?, Object?> map => <String, Object?>{
+            for (final MapEntry<Object?, Object?> e in map.entries)
+              '${e.key}': plain(e.value),
+          },
+        final List<Object?> list => <Object?>[
+            for (final Object? item in list) plain(item),
+          ],
+        _ => value,
+      };
+  final Map<String, Object?> settings = <String, Object?>{};
+  for (final MapEntry<Object?, Object?> e in declared.entries) {
+    final String key = '${e.key}';
+    if (!RegExp(r'^[A-Za-z][A-Za-z0-9_]*$').hasMatch(key)) {
+      problems.add('Module $id: setting "$key" needs a name made of letters, '
+          'digits and underscores.');
+      continue;
+    }
+    settings[key] = plain(e.value);
+  }
+  return settings;
+}
+
+/// The tables the module's data models own, from the schema its own
+/// generator wrote. Empty when it has none or was not generated yet.
+List<DVModuleOwnedTable> _ownedTablesOf(String moduleRoot) {
+  final File schema =
+      File(p.join(moduleRoot, '.dart_tool', 'dartvel_schema.g.json'));
+  if (!schema.existsSync()) return const <DVModuleOwnedTable>[];
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(schema.readAsStringSync());
+  } on FormatException {
+    return const <DVModuleOwnedTable>[];
+  }
+  final Object? tables = decoded is Map ? decoded['moduleTables'] : null;
+  if (tables is! List) return const <DVModuleOwnedTable>[];
+  return <DVModuleOwnedTable>[
+    for (final Object? table in tables)
+      if (table is Map && table['table'] is String)
+        DVModuleOwnedTable(
+          model: '${table['model'] ?? table['table']}',
+          table: table['table']! as String,
+          column: table['columns'] is List &&
+                  (table['columns']! as List).isNotEmpty
+              ? '${(table['columns']! as List).first}'
+              : 'id',
+        ),
+  ];
 }
 
 /// `dartvel.modules.<id>.config`: what the application tells the module.

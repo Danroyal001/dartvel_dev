@@ -249,6 +249,12 @@ Future<void> generate({
       ],
     );
     if (routeErrors.isNotEmpty) throw StateError(routeErrors.join('\n'));
+    // A module that depends on one this application does not mount could
+    // never be switched on; say so now rather than at the first call.
+    final List<String> dependencyErrors = dvModuleDependencyProblems(modules);
+    if (dependencyErrors.isNotEmpty) {
+      throw StateError(dependencyErrors.join('\n'));
+    }
   }
   for (final module in modules) {
     for (final problem in module.problems) {
