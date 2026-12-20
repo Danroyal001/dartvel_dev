@@ -285,6 +285,7 @@ export 'src/modules/manifest.dart';
 export 'src/modules/module_outcome.dart';
 export 'src/modules/module_rpc.dart';
 export 'src/modules/module_state.dart';
+export 'src/modules/module_store.dart';
 export 'src/modules/modules.dart';
 export 'src/modules/page_views.dart';
 // The device side of push. Exported by nothing until now, so the API that
