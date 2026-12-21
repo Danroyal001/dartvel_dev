@@ -119,6 +119,69 @@ Widget _docsDevicesPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'android-tv',
+          title: 'List your app on Android TV',
+          children: <Widget>[
+            DocsShell(<String>[
+              '# pubspec.yaml',
+              'dartvel:',
+              '  android:',
+              '    tv: true   # on the TV home row, beside the phone launcher',
+            ]),
+            Bullets(<String>[
+              'The build adds the TV launcher filter, keeps the phone one, and '
+                  'declares leanback and the touchscreen optional, so the store '
+                  'offers the app to TVs.',
+              'The TV row shows a 320 by 180 banner. The build draws it from '
+                  'your app icon (dartvel.pwa.icon) on its background colour, or '
+                  'uses the icon itself when there is none. A banner you name '
+                  'in the manifest is kept.',
+              'tv: true does not make the app the home screen; launcher: true '
+                  'does that, and lists it on a TV as well. With both on, '
+                  'nothing is declared twice.',
+            ]),
+          ],
+        ),
+        DocsSection(
+          id: 'calls',
+          title: 'Make an audio call',
+          children: <Widget>[
+            DocsText(
+              'DV.Calls makes a one-to-one audio call over WebRTC. There is no '
+              'signalling server to run: the caller makes an offer, your app '
+              'carries it to the other side through its own backend functions, '
+              'and the answer comes back the same way. Each side waits for its '
+              'network routes first, at most three seconds, so each message '
+              'is one string.',
+            ),
+            DocsCode('devices-calls'),
+            Bullets(<String>[
+              'call.watch(context) rebuilds the widget on every state: idle, '
+                  'preparing, waiting, connecting, live, ended, failed and '
+                  'unavailable. call.problem says why a call is unavailable or '
+                  'failed, in words you can show.',
+              'Browsers need a secure page (https). The microphone opens with '
+                  'echo cancellation and noise suppression, and the other side '
+                  'plays as soon as it connects, so start a call from a tap.',
+              'On Android, add calls: true under dartvel: in pubspec.yaml. The '
+                  'build adds WebRTC and the microphone permission (optional, '
+                  'so a TV without one can still install the app), asks for the '
+                  'microphone when the call starts, and plays through the '
+                  'speaker. Remove the line and all of it goes again.',
+              'The default servers are two public STUN servers. A network that '
+                  'blocks direct routes needs a TURN server: pass it as a '
+                  'DVIceServer to DV.Calls.audio(iceServers: ...).',
+              'Hanging up on one side ends the call on the other at once.',
+            ]),
+            DocsText(
+              'Calls work in browsers and on Android today. iOS, macOS, Windows '
+              'and Linux are not built yet: there available() is false and a '
+              'call is unavailable, with call.problem saying so. That is a gap '
+              'we are closing, not a limit of those platforms.',
+            ),
+          ],
+        ),
+        DocsSection(
           id: 'kiosk',
           title: 'Lock a screen to your app',
           children: <Widget>[
