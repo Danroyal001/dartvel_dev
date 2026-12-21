@@ -245,6 +245,36 @@ events per 100 visits, top pages, top clicks, referrers and each day, and
 page. With the Google Analytics module mounted, clicks are also sent as
 `click`, `outbound_click` and each named event.
 
+### Ads (AdSense and AdMob)
+
+`dartvel.ads` names the consent category that decides advertising and the
+IDs Google gave you; `DVAdSlot` places one ad. The slot reserves its height,
+so nothing moves when the ad arrives, and holds nothing until the visitor has
+answered: yes is personalised ads, no is non-personalised. The server-rendered
+page only ever has the empty, labelled box.
+
+```yaml
+dartvel:
+  analytics:
+    consent:
+      version: "2026-12-04"
+      categories:
+        ads: { default: denied, tracking: true }
+  ads:
+    consent: ads
+    adsense: { publisherId: ca-pub-1234567890123456 }
+    admob: { androidAppId: ca-app-pub-1234567890123456~1111111111 }
+```
+
+```dart
+DVAdSlot(adsenseSlot: '1234567890', androidUnitId: 'ca-app-pub-1234567890123456/2222222222', height: 90)
+```
+
+The build writes the AdMob app ID into the Android manifest and the iOS
+Info.plist. The Google Mobile Ads SDK is not linked yet: on Android and iOS a
+slot draws the banner `DV.Ads.useAdMobBanner(...)` installs. See
+[Analytics and consent](https://dartvel.dev/docs/analytics#ads).
+
 ---
 
 ## 🛠️ CLI Commands
