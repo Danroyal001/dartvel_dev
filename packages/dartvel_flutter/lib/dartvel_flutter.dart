@@ -12677,6 +12677,11 @@ class DV {
   /// with the framework's own adapters installed. Throws until configured,
   /// which the generated server does from `DARTVEL_PRIVACY_KEY`.
   static DVPrivacy get Privacy => DVPrivacyRuntime.current;
+
+  /// `DV.Ads`: the ad settings every `DVAdSlot` reads and the visitor's
+  /// choice about ads. Configured by the generated runtime from
+  /// `dartvel.ads`.
+  static DVAds get Ads => const DVAds();
   static DVTheme get Theme => const DVTheme();
   static DVAI get AI => const DVAI();
   static DVBilling get Billing => const DVBilling();
