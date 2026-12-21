@@ -1,5 +1,7 @@
 ## Unreleased
 
+- **Fix: `DV-CONV-015 missingRootPage` no longer fires when a module mounted at `/` serves the home page.** An application whose `/` comes from a mounted module's `pages/index.dart` was told it had no root page.
+
 ## 3.50.8 — 2026-12-17
 
 - **Fix: in the SSR-first document, a consent banner, bottom sheet or app bar now takes the press, so a link hidden under it can no longer be pressed through it.** The layer of painted surfaces is click-through, and the surface a page pins over its links (lifted above them since 3.47.9) was part of it: a press on the blank part of sigmadev.digital's consent banner reached the hero's "Chat on WhatsApp" under it and opened WhatsApp, which the app never does (checked in Chrome on a web-server build, document against app). A pinned surface with a fill that is lifted over the page's links gets `pointer-events:auto`; a pinned background behind the links stays click-through. The same finding showed in the fleet's SSR gate as "not on top" for the links under the banner, on every release checked, back to 3.47.24.
