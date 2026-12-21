@@ -60,7 +60,9 @@ import '../build/symbols_bundle.dart';
 import 'symbols_command.dart';
 // dvPurchasesDeclared is the same rule in both bridges; the Apple one is used.
 import '../build/android_billing_bridge.dart' hide dvPurchasesDeclared;
+import '../build/android_calls_bridge.dart';
 import '../build/android_home_launcher.dart';
+import '../build/android_tv.dart';
 import '../build/android_timers.dart';
 import '../build/app_shortcuts.dart';
 import '../build/document_slots.dart' show DVDocumentSlotsWrite, dvReadDocumentSlots, dvWriteDocumentSlots;
@@ -1378,6 +1380,8 @@ class BuildCommand extends Command<void> {
       }
       _writeAndroidAppShortcuts(_projectRoot);
       _writeAndroidHomeLauncher(_projectRoot);
+      // After the home launcher: with both on, it decides what is already there.
+      _writeAndroidTv(_projectRoot);
       _writeAndroidTimers(_projectRoot);
       _writeAndroidDeepLinks(_projectRoot, deepLinks);
       // Before Gradle resolves dependencies: the billing library is one.
@@ -1391,6 +1395,9 @@ class BuildCommand extends Command<void> {
       } else {
         _writeAndroidBilling(_projectRoot);
       }
+      // And WebRTC, for dartvel.calls. After the media and capture blocks, so
+      // a permission either of them declares is not declared twice.
+      _writeAndroidCalls(_projectRoot);
       // And so is Firebase Cloud Messaging, for dartvel.push.android. Only a
       // Google Play build: FCM needs Play services, which Fire OS does not have
       // and a target riding on this pipeline may leave out.
@@ -2290,6 +2297,41 @@ class BuildCommand extends Command<void> {
     }
   }
 
+  /// `dartvel.android.tv`: the TV home row's filter, banner and optional
+  /// features. The banner is drawn from the app's icon when the project has
+  /// one (`dartvel.pwa.icon` or a known place), else the launcher icon.
+  void _writeAndroidTv(String root) {
+    final Map<Object?, Object?> section = _dartvelSection(root);
+    final bool enabled = dvAndroidTvEnabled(section);
+    final File manifest = File(p.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'));
+    final File bannerFile = File(p.join(root, dvAndroidTvBannerPath));
+    String banner = dvAndroidTvIconBanner;
+    if (enabled) {
+      final DVRgbaImage? art = dvLauncherArt(root);
+      if (art != null) {
+        bannerFile.parent.createSync(recursive: true);
+        bannerFile.writeAsBytesSync(dvPngEncode(dvAndroidTvBannerImage(art, background: dvLauncherBackground(root))));
+        banner = dvAndroidTvGeneratedBanner;
+      } else if (bannerFile.existsSync()) {
+        bannerFile.deleteSync();
+      }
+    } else if (bannerFile.existsSync()) {
+      bannerFile.deleteSync();
+    }
+    if (!manifest.existsSync()) {
+      if (enabled) Logger.log('⚠️  android/app/src/main/AndroidManifest.xml is not there, so dartvel.android.tv reaches nothing.');
+      return;
+    }
+    final String before = manifest.readAsStringSync();
+    final String after = dvAndroidTvManifest(before,
+        enabled: enabled, launcher: dvAndroidHomeLauncherEnabled(section), banner: banner);
+    if (after != before) manifest.writeAsStringSync(after);
+    if (enabled) {
+      Logger.log('   Android TV: listed on the TV home row, with '
+          '${banner == dvAndroidTvGeneratedBanner ? 'a banner drawn from the app icon' : 'the launcher icon as its banner'}.');
+    }
+  }
+
   void _writeAndroidHomeLauncher(String root) {
     final File manifest = File(p.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'));
     final bool enabled = dvAndroidHomeLauncherEnabled(_dartvelSection(root));
@@ -2715,6 +2757,41 @@ class BuildCommand extends Command<void> {
     if (sells) {
       Logger.log('⚠️  dartvel.purchases is declared and there is no '
           'android/app/build.gradle to add Play Billing to.');
+    }
+  }
+
+  /// DV.Calls on Android: the bridge Dart polls over JNI, the WebRTC library
+  /// and the manifest lines a call needs, only for a project that declares
+  /// dartvel.calls. All three come back out when the declaration does.
+  void _writeAndroidCalls(String root) {
+    final bool calls = dvCallsDeclared(_dartvelSection(root));
+    final File bridge = File(p.join(root, dvAndroidCallsBridgePath));
+    if (calls) {
+      bridge.parent.createSync(recursive: true);
+      bridge.writeAsStringSync(dvAndroidCallsBridgeSource());
+    } else if (bridge.existsSync()) {
+      bridge.deleteSync();
+    }
+    final File manifest = File(p.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'));
+    if (manifest.existsSync()) {
+      final String before = manifest.readAsStringSync();
+      final String after = dvAndroidCallsManifest(before, include: calls);
+      if (after != before) manifest.writeAsStringSync(after);
+    }
+    for (final (String name, bool kotlinScript) in const <(String, bool)>[
+      ('android/app/build.gradle.kts', true),
+      ('android/app/build.gradle', false),
+    ]) {
+      final File gradle = File(p.join(root, name));
+      if (!gradle.existsSync()) continue;
+      final String before = gradle.readAsStringSync();
+      final String after = dvAndroidGradleWithCalls(before, include: calls, kotlinScript: kotlinScript);
+      if (after != before) gradle.writeAsStringSync(after);
+      if (calls) Logger.log('   Calls: WebRTC linked, microphone declared (optional).');
+      return;
+    }
+    if (calls) {
+      Logger.log('⚠️  dartvel.calls is declared and there is no android/app/build.gradle to add WebRTC to.');
     }
   }
 
