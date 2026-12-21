@@ -13,6 +13,7 @@ import '../config/dartvel_config.dart';
 import '../graph/module_mounts.dart';
 import '../utils/logger.dart';
 import 'account_generator.dart';
+import 'ads_generator.dart';
 import 'analytics_generator.dart';
 import 'backend_generator.dart';
 import 'client_generator.dart';
@@ -83,6 +84,9 @@ Future<void> generate({
   // way to ask about a declared category, such as iOS without the usage
   // description App Tracking Transparency needs.
   AnalyticsGenerator.checkTargets(root: root, settings: analyticsSettings);
+  // dartvel.ads, checked against the consent categories just read
+  // (DV-ADS-001) before anything is written.
+  final adsSettings = AdsGenerator.read(dv, analytics: analyticsSettings);
 
   // dartvel.auth.pages, checked before anything is written: a misspelt page
   // or a path that is not one would otherwise be skipped into a route the
@@ -313,6 +317,8 @@ Future<void> generate({
     settings: analyticsSettings,
     privacy: privacyDeclarations,
   );
+  // DV.Ads, which the client runtime configures from this file.
+  AdsGenerator.generate(root: root, settings: adsSettings);
 
   // What the generated server gives the account endpoints: the mail an
   // address change sends, under the name a person knows the application by,
