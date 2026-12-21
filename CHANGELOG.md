@@ -2,6 +2,7 @@
 
 - **Fix: a module can have a list page and the detail page under it.** `/courses` and `/courses/:slug` in one mounted module both reduced to `courses` in `<Id>ModuleRoutes` and stopped `dartvel routes` ("both generate CoursesModuleRoutes.courses"), so a catalogue with its item pages could not be a module. The module's typed routes are now named as the application's own `DVRoutes` are: the list keeps `courses` and the detail page takes its parameter on the end, `coursesSlug({required String slug})`. Two routes still left with one name stop the build, naming both.
 - **Fix: a backend function may return a type from another package of the application.** The generated client imported the types a function names only from the application's own files, so a mounted module returning its core module's `Done` (`package:school_core/shared/views.dart`) generated a `functions.g.dart` with "Undefined class 'Done'". A `package:` import of any package the application resolves (a sibling module, a path package) is now followed through `.dart_tool/package_config.json` (a module uses its application's), and imported when that file itself declares the type. A barrel that only re-exports the type is still not imported, since it may carry server code into the client.
+- **Fix: `DV-CONV-015 missingRootPage` no longer fires when a module mounted at `/` serves the home page.** An application whose `/` comes from a mounted module's `pages/index.dart` was told it had no root page.
 
 ## 3.50.8 — 2026-12-17
 
