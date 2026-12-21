@@ -1,5 +1,7 @@
 ## Unreleased
 
+- **Fix: a backend function may return a type from another package of the application.** The generated client imported the types a function names only from the application's own files, so a mounted module returning its core module's `Done` (`package:school_core/shared/views.dart`) generated a `functions.g.dart` with "Undefined class 'Done'". A `package:` import of any package the application resolves (a sibling module, a path package) is now followed through `.dart_tool/package_config.json` (a module uses its application's), and imported when that file itself declares the type. A barrel that only re-exports the type is still not imported, since it may carry server code into the client.
+
 ## 3.50.8 — 2026-12-17
 
 - **Fix: in the SSR-first document, a consent banner, bottom sheet or app bar now takes the press, so a link hidden under it can no longer be pressed through it.** The layer of painted surfaces is click-through, and the surface a page pins over its links (lifted above them since 3.47.9) was part of it: a press on the blank part of sigmadev.digital's consent banner reached the hero's "Chat on WhatsApp" under it and opened WhatsApp, which the app never does (checked in Chrome on a web-server build, document against app). A pinned surface with a fill that is lifted over the page's links gets `pointer-events:auto`; a pinned background behind the links stays click-through. The same finding showed in the fleet's SSR gate as "not on top" for the links under the banner, on every release checked, back to 3.47.24.
