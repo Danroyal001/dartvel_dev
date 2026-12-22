@@ -9,6 +9,7 @@
 // when the ad arrives.
 import 'package:dartvel_core/dartvel.dart';
 import 'package:dartvel_flutter/dartvel_flutter.dart';
+import 'package:dartvel_flutter/testing.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,11 +38,9 @@ void main() {
       return const SizedBox.expand(key: Key('banner'));
     });
   });
-  tearDown(() => debugDefaultTargetPlatformOverride = null);
 
   testWidgets('before a choice: the reserved height, labelled, and no ad',
       (WidgetTester tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final SemanticsHandle semantics = tester.ensureSemantics();
     await tester.pumpWidget(
         _page(const DVAdSlot(androidUnitId: _androidUnit, height: 90)));
@@ -50,11 +49,10 @@ void main() {
     expect(find.byKey(const Key('banner')), findsNothing);
     expect(asked, isEmpty);
     semantics.dispose();
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('"Only necessary" shows a non-personalised ad, same height',
       (WidgetTester tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     await tester.pumpWidget(
         _page(const DVAdSlot(androidUnitId: _androidUnit, height: 90)));
     await const DVAds().choose(personalised: false);
@@ -63,39 +61,36 @@ void main() {
     expect(asked.last.unitId, _androidUnit);
     expect(asked.last.personalised, isFalse);
     expect(tester.getSize(find.byType(DVAdSlot)).height, _reserved);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('"Allow" is personalised', (WidgetTester tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     await tester.pumpWidget(_page(const DVAdSlot(androidUnitId: _androidUnit)));
     await const DVAds().choose(personalised: true);
     await tester.pump();
     expect(asked.last.personalised, isTrue);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('no unit for this platform: the space stays empty',
       (WidgetTester tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     await tester.pumpWidget(
         _page(const DVAdSlot(androidUnitId: _androidUnit, height: 90)));
     await const DVAds().choose(personalised: true);
     await tester.pump();
     expect(asked, isEmpty);
     expect(tester.getSize(find.byType(DVAdSlot)).height, _reserved);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('"Ad choices" is a named control that asks again',
       (WidgetTester tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     await tester.pumpWidget(_page(const DVAdSlot(androidUnitId: _androidUnit)));
     await const DVAds().choose(personalised: true);
     await tester.pump();
-    expect(find.byTooltip('Ad choices'), findsOneWidget);
+    expect(find.dvTooltip('Ad choices'), findsOneWidget);
     await tester.tap(find.text('Ad choices'));
     await tester.pump();
     expect(const DVAds().consent.value, DVAdsConsent.undecided);
     expect(find.byKey(const Key('banner')), findsNothing);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   test('a kept choice lasts twelve months, then the visitor is asked again',
       () async {
@@ -125,7 +120,6 @@ void main() {
 
   testWidgets('beforeChoice fills the reserved space until the visitor chooses',
       (WidgetTester tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     await tester.pumpWidget(_page(DVAdSlot(
       androidUnitId: _androidUnit,
       height: 90,
@@ -139,7 +133,7 @@ void main() {
     expect(find.byKey(const Key('ask')), findsNothing);
     expect(find.byKey(const Key('banner')), findsOneWidget);
     expect(tester.getSize(find.byType(DVAdSlot)).height, _reserved);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   test('DV.Ads is the same surface', () {
     expect(DV.Ads, isA<DVAds>());
