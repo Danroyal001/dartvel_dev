@@ -3597,11 +3597,22 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
       sbClient.writeln('');
 
       // API-style typed wrapper returning backend return type, using typed function params
-      final tparams = (e['tparams'] ?? '')
+      final declaredParams = (e['tparams'] ?? '')
           .split(',')
           .where((s) => s.isNotEmpty)
           .toList();
-      final ttypes = RouteUtils.splitTopLevel(e['ttypes'] ?? '');
+      final declaredTypes = RouteUtils.splitTopLevel(e['ttypes'] ?? '');
+      // Only what the caller supplies. The request (and a DVContext) is the
+      // server's own: the client asked for a `Request` it cannot have, and
+      // sent its toString as an argument nobody reads.
+      final tparams = <String>[];
+      final ttypes = <String>[];
+      for (var i2 = 0; i2 < declaredParams.length; i2++) {
+        final String type = i2 < declaredTypes.length ? declaredTypes[i2] : '';
+        if (RouteUtils.injectedByServer(type)) continue;
+        tparams.add(declaredParams[i2]);
+        ttypes.add(type);
+      }
       final rtype = (e['rtype'] ?? '').trim();
       final clientReturnType = _clientReturnType(rtype);
       if (rtype.isNotEmpty &&
