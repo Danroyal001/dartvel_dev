@@ -94,6 +94,22 @@ void main() {
       expect(dvAndroidMediaUsage(<String>['DVBox.camera()']).player, isFalse);
     });
 
+    test('a camera box named by its own type counts', () {
+      // DVCameraBox is the type an application gives a camera box it keeps,
+      // so the box is written `DVCameraBox.camera(...)`; missing it would
+      // ship an APK with no camera, as the type argument once did.
+      expect(
+        dvAndroidMediaUsage(<String>[
+          'viewfinder.value = DVCameraBox.camera(controls: DVCameraControls.none);',
+        ]).camera,
+        isTrue,
+      );
+      expect(
+        dvAndroidMediaUsage(<String>['final DVCameraBox? box = null;']).camera,
+        isFalse,
+      );
+    });
+
     test('a box written with its type argument still counts', () {
       // The Authenticator's scanner keeps the box in a signal, so it writes
       // `DVBox<Object?>.camera(...)`; the APK built from it had no camera
