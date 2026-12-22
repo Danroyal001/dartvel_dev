@@ -284,6 +284,18 @@ class RouteUtils {
     return src; // fallback
   }
 
+  /// Whether a backend function parameter of [type] is supplied by the
+  /// server rather than by the caller: the request itself (what [coerce]
+  /// answers with `req`) or a [DVContext]. The generated client must not ask
+  /// for one, and must not send one.
+  static bool injectedByServer(String type) {
+    final String bare = type.replaceAll('?', '').trim();
+    return bare.endsWith('Request') ||
+        bare.endsWith('RequestType') ||
+        bare == 'DVContext' ||
+        bare.endsWith('.DVContext');
+  }
+
   /// [list] split at the commas that are not inside `<...>`, `(...)` or a
   /// quoted string, so `Map<String, Object?>` and `(int, int)` stay whole.
   static List<String> splitTopLevel(String list) {

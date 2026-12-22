@@ -4804,6 +4804,8 @@ class BuildCommand extends Command<void> {
       images.copySync(p.join(outputs.path, 'images.json'));
     final File layout = File(dvLayoutCapturePathFor(root, route));
     if (layout.existsSync()) layout.copySync(p.join(outputs.path, 'layout.json'));
+    final File context = File(dvCaptureContextPathFor(root, route));
+    if (context.existsSync()) context.copySync(p.join(outputs.path, 'context.json'));
     final File cardPlan = File(dvSeoCardPlanPathFor(root, route));
     if (cardPlan.existsSync()) cardPlan.copySync(p.join(outputs.path, 'card.json'));
     final File card = File(dvSeoCardPathFor(root, route));
@@ -4826,6 +4828,14 @@ class BuildCommand extends Command<void> {
       layout.copySync(layoutTarget.path);
     } else if (layoutTarget.existsSync()) {
       layoutTarget.deleteSync();
+    }
+    final File context = File(p.join(outputs.path, 'context.json'));
+    final File contextTarget = File(dvCaptureContextPathFor(root, route));
+    if (context.existsSync()) {
+      contextTarget.parent.createSync(recursive: true);
+      context.copySync(contextTarget.path);
+    } else if (contextTarget.existsSync()) {
+      contextTarget.deleteSync();
     }
     // The route's link-preview card: an unchanged page keeps the card drawn
     // for it, and is not drawn again.
@@ -5068,9 +5078,25 @@ class BuildCommand extends Command<void> {
     for (final String route in routes) {
       final File file = File(dvSemanticsPathFor(root, route));
       if (!file.existsSync()) continue;
+      final File drawn = File(dvCaptureContextPathFor(root, route));
+      DVCaptureContext capture = DVCaptureContext(
+        treePath: p.relative(file.path, from: root),
+      );
+      if (drawn.existsSync()) {
+        try {
+          capture = DVCaptureContext.fromJson(
+            jsonDecode(drawn.readAsStringSync()) as Map<String, Object?>,
+            treePath: capture.treePath,
+          );
+        } on FormatException {
+          // Unreadable: judged as a page drawn with everything it asked for,
+          // which is the stricter reading.
+        }
+      }
       findings.addAll(dvAuditSemantics(
         route: route,
         nodes: DVSemanticNode.listFromJson(file.readAsStringSync()),
+        capture: capture,
       ));
     }
 
@@ -5089,6 +5115,10 @@ class BuildCommand extends Command<void> {
     for (final DVA11yFinding finding in verdict.waived) {
       Logger.log('   waived: $finding');
     }
+    // Not failed: what the capture could not judge without the page's data.
+    for (final DVA11yFinding finding in verdict.advisories) {
+      Logger.log('   ⚠ $finding');
+    }
     for (final DVA11yWaiver waiver in verdict.unused) {
       // Either a typo or a finding since fixed; either way not for ever.
       Logger.log('   ⚠ waiver matched nothing: ${waiver.route} ${waiver.rule} '
@@ -5096,7 +5126,8 @@ class BuildCommand extends Command<void> {
     }
     if (verdict.ok) {
       Logger.log('   Accessibility: ${routes.length} route(s), '
-          '${verdict.waived.isEmpty ? 'nothing to fix' : '${verdict.waived.length} waived'}.');
+          '${verdict.waived.isEmpty ? 'nothing to fix' : '${verdict.waived.length} waived'}'
+          '${verdict.advisories.isEmpty ? '' : ', ${verdict.advisories.length} to check with real data'}.');
       return;
     }
 

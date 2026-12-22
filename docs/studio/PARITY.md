@@ -131,7 +131,7 @@ Full accessibility remains **Partial** until those flows are verified too.
 | Roles and permissions in the UI | **Partial** — the Team section grants and lists access by address, but there is no role editor with per-action permissions | `studio_server.dart:966` (`access` → "Team") |
 | Responsive and mobile preview | **Partial** — device switcher, and Dartvel pages are responsive Flutter layouts; no mobile preview UI of its own | `studio_screen.dart:469` |
 | API connector (Bubble calls outside services) | **Partial** — there is no visual API connector; Dartvel's backend functions, written in Dart or built as workflows, and the page client is generated | `packages/dartvel_cli/lib/src/generators/backend_generator.dart` |
-| Plugins and marketplace | **Missing** — the Modules section only shows text to paste into `pubspec.yaml` | `studio_modules.dart` |
+| Plugins and marketplace | **Partial** — installed modules are managed like plugins: an On/Off switch, Remove (naming the data it deletes, behind a confirmation), the registry's refusal when a dependency blocks it, and a settings form per module at `<mount>/modules/<id>`, owner-only by default. Adding one is still text to paste into `pubspec.yaml`, and there is no marketplace to install from | `studio_modules.dart`, `packages/dartvel_core/lib/src/admin/studio_api.dart` `_modulesAt`, `packages/dartvel_core/lib/src/admin/studio_modules.dart` |
 | Debugger / logs | **Partial** — Operations has service levels, alert rules, incidents and a status-page preview; there is no request log or workflow run log viewer | `studio_operations.dart`, `studio_incidents.dart` |
 | Scheduled triggers | **Partial** — a publish slot can be scheduled (`studio_review.dart:1468`), and queues and jobs exist, but there is no trigger editor | `studio_review.dart`, `studio_server.dart:932` (Jobs → "Tasks") |
 | Version control and deploy | **Done, and different** — writes to the repository and opens a GitHub pull request, and Deploy publishes into the running binary | `studio_repository_section.dart`, `studio_screen.dart:2499` |
@@ -168,7 +168,7 @@ Full accessibility remains **Partial** until those flows are verified too.
 | Data | Models, records, the model designer | Done for Bubble's data types; no privacy-rule editor |
 | Site map | Every compiled and stored route | Done |
 | Frontend / Backend | Function builders, steps and runs | Done for Bubble workflows on the server; missing for page-level workflows |
-| Modules | What to paste into `pubspec.yaml` | Missing (Bubble plugins, Webflow custom code) |
+| Modules | Each module's state with an On/Off switch, Remove, and its settings form; what to paste into `pubspec.yaml` to add one | Partial: managing installed ones matches a WordPress plugins page; no store to install from (Bubble plugins, Webflow custom code) |
 | Tasks | Background jobs from the project graph | Done (list only) |
 | Queue / Cache | Queue names and cache entries | Partial |
 | GitHub | Diff, pull request or push of the project's `studio/` folder | Not in any of the four; unique to Dartvel |

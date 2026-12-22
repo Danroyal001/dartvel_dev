@@ -72,4 +72,20 @@ void main() {
     expect(link['inSentence'], isTrue);
     expect(nodes.where((n) => n['inSentence'] == true), hasLength(1));
   });
+
+  test('an empty heading is left out of the tree and reported by level', () async {
+    // The walk drops a node with nothing to say, so an h1 whose text comes
+    // from data the capture did not have vanishes from the tree. The gate
+    // needs to know it was there.
+    const String body = '<flt-semantics><h1></h1></flt-semantics>'
+        '<flt-semantics><h2>Rooms</h2></flt-semantics>'
+        '<flt-semantics><h3 aria-label="Named"></h3></flt-semantics>';
+    final nodes = await capture(body);
+    expect(nodes.where((n) => n['level'] == 1), isEmpty);
+    final Page page = await browser.newPage();
+    await page.setContent('<!DOCTYPE html><html><body><flt-semantics-host>$body</flt-semantics-host></body></html>');
+    final String levels = await page.evaluate<String>(dvEmptyHeadingsScript);
+    await page.close();
+    expect(jsonDecode(levels), <int>[1]);
+  });
 }

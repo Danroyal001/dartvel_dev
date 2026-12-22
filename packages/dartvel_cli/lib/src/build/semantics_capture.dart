@@ -18,6 +18,7 @@ import 'package:shelf_static/shelf_static.dart';
 import 'page_shots.dart' show DVInFlight, DVTextSettle, dvCaptureHeldScript;
 
 import '../utils/logger.dart';
+import 'accessibility_audit.dart' show DVCaptureContext;
 import 'chrome_launch.dart';
 import 'capture_completeness.dart';
 import 'capture_deps.dart' show dvAppCodePathOf;
@@ -129,6 +130,40 @@ const String _extract = r"""() => {
 /// [_extract], exported for the tests that run it in a browser on Flutter-shaped markup.
 const String dvSemanticsExtractScript = _extract;
 
+/// The levels of the headings on the page that have no text, as a JSON list.
+///
+/// [_extract] leaves a node with nothing to say out of the tree, so an h1
+/// whose text comes from data the capture did not have is not in it. The
+/// accessibility gate has to know the heading was there and empty, which is
+/// a different finding from a page with no h1 at all.
+const String dvEmptyHeadingsScript = r"""() => {
+  const host = document.querySelector('flt-semantics-host');
+  if (!host) return '[]';
+  const levels = [];
+  for (const heading of host.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+    if (heading.getAttribute('aria-label')) continue;
+    if (heading.textContent.trim()) continue;
+    if (heading.querySelector('a, flt-semantics, h1, h2, h3, h4, h5, h6')) continue;
+    levels.push(parseInt(heading.tagName.slice(1), 10));
+  }
+  return JSON.stringify(levels);
+}""";
+
+/// The header [dvCaptureHandler] puts on an answer that is not the
+/// application's backend's: a call no backend answered, or a path that fell
+/// back to the app shell.
+const String dvCaptureUnansweredHeader = 'x-dartvel-capture-unanswered';
+
+/// Where the capture writes how it drew [route] (a [DVCaptureContext] from
+/// accessibility_audit.dart). Not beside the tree: Studio and the server read
+/// every `.json` in that directory as a page's structure.
+String dvCaptureContextPathFor(String projectRoot, String route) => p.join(
+  projectRoot,
+  '.dart_tool',
+  'dartvel_capture_context',
+  p.basename(dvSemanticsPathFor(projectRoot, route)),
+);
+
 /// Where a route's captured tree is written.
 String dvSemanticsPathFor(String projectRoot, String route) {
   final String name = route == '/'
@@ -149,7 +184,7 @@ List<String> dvForgetGuardedCaptures(String projectRoot, Iterable<String> guarde
   final List<String> removed = <String>[];
   for (final String route in guarded) {
     final String tree = dvSemanticsPathFor(projectRoot, route);
-    for (final String path in <String>[tree, tree.replaceFirst(RegExp(r'\.json$'), '.images.json'), dvLayoutCapturePathFor(projectRoot, route)]) {
+    for (final String path in <String>[tree, tree.replaceFirst(RegExp(r'\.json$'), '.images.json'), dvLayoutCapturePathFor(projectRoot, route), dvCaptureContextPathFor(projectRoot, route)]) {
       final File file = File(path);
       if (file.existsSync()) {
         file.deleteSync();
@@ -194,15 +229,25 @@ shelf.Handler dvCaptureHandler(String webRoot) {
         request.url.path.endsWith('/$dvPrefetchManifestFile')) {
       return shelf.Response.notFound('');
     }
+    // No backend runs here. A backend call gets what it always got, marked,
+    // so the capture can say the page was drawn without its data.
+    shelf.Response unanswered(shelf.Response response) => response.change(
+      headers: <String, String>{dvCaptureUnansweredHeader: '1'},
+    );
     final shelf.Response response = await static(request);
+    if (request.method != 'GET' && request.method != 'HEAD') {
+      return unanswered(response);
+    }
     if (response.statusCode != 404) return response;
 
     final String path = request.url.path;
     final String last = path.contains('/') ? path.split('/').last : path;
     if (last.contains('.')) return response;
 
-    return static(
-      shelf.Request('GET', request.requestedUri.replace(path: '/')),
+    return unanswered(
+      await static(
+        shelf.Request('GET', request.requestedUri.replace(path: '/')),
+      ),
     );
   };
 }
@@ -452,6 +497,20 @@ Future<DVCaptureRun> dvCaptureSemantics({
         }
 
         File(dvSemanticsPathFor(projectRoot, route)).writeAsStringSync(tree);
+        // How it was drawn: the backend calls nothing answered, and the
+        // headings that were there with no text, which the tree leaves out.
+        final List<Object?> emptyHeadings = jsonDecode(
+          await page.evaluate<String>(dvEmptyHeadingsScript),
+        ) as List<Object?>;
+        File(dvCaptureContextPathFor(projectRoot, route))
+          ..parent.createSync(recursive: true)
+          ..writeAsStringSync(jsonEncode(DVCaptureContext(
+            unansweredRequests: List<String>.of(tab.unanswered),
+            emptyHeadingLevels: <int>[
+              for (final Object? level in emptyHeadings)
+                if (level is int) level,
+            ],
+          ).toJson()));
         // Each image's slot, as DVImageView wrote it into the page while it
         // laid out. A request for the 384-wide file says only that the slot
         // was somewhere under 384; a link choosing the file for a denser
@@ -527,6 +586,8 @@ Future<DVCaptureRun> dvCaptureSemantics({
       if (images.existsSync()) images.deleteSync();
       final File layout = File(dvLayoutCapturePathFor(projectRoot, route));
       if (layout.existsSync()) layout.deleteSync();
+      final File context = File(dvCaptureContextPathFor(projectRoot, route));
+      if (context.existsSync()) context.deleteSync();
     }
   }
 
@@ -561,6 +622,10 @@ class _CaptureTab {
   /// its own head and for the links that point at it to fetch early.
   final List<DVCapturedImage> images = <DVCapturedImage>[];
   final DVInFlight flight = DVInFlight();
+
+  /// The current route's requests the capture answered without a backend
+  /// ([dvCaptureUnansweredHeader]), as `METHOD /path`, in the order made.
+  final List<String> unanswered = <String>[];
 
   /// The app's code files ([dvAppCodePathOf]) this tab has fetched since it
   /// booted.
@@ -606,6 +671,13 @@ class _CaptureTab {
           contentType: _header(response.headers, 'content-type'),
           resourceType: response.request.resourceType?.value ?? '',
         );
+        final String resourceType = response.request.resourceType?.value ?? '';
+        if (resourceType != 'document' &&
+            _header(response.headers, dvCaptureUnansweredHeader) != null) {
+          final String call =
+              '${response.request.method} ${Uri.parse(response.url).path}';
+          if (!tab.unanswered.contains(call)) tab.unanswered.add(call);
+        }
         if (image != null &&
             !tab.images.any((DVCapturedImage seen) => seen.url == image.url)) {
           tab.images.add(image);
@@ -625,6 +697,7 @@ class _CaptureTab {
   /// Loads [route] afresh: the app boots.
   Future<void> load(String route) async {
     images.clear();
+    unanswered.clear();
     // A generous timeout, and a second try: on a machine under load the
     // default 30 seconds failed whole builds on one slow first paint.
     for (int attempt = 1; ; attempt++) {
@@ -666,6 +739,7 @@ class _CaptureTab {
     final String from =
         await page.evaluate<String>('() => globalThis.__dartvelCapture.location()');
     images.clear();
+    unanswered.clear();
     await page.evaluate<Object?>(
         '(path) => { globalThis.__dartvelCapture.go(path); }',
         args: <Object?>[route]);

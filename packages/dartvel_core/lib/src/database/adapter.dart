@@ -124,7 +124,7 @@ class MemoryDVDatabaseAdapter implements DVDatabaseAdapter {
   /// persists this database somewhere else can keep -- or null when there is
   /// no such table. [importTable] reads it back.
   Map<String, Object?>? exportTable(String table) {
-    final _MemoryTable? held = _tables[table];
+    final _MemoryTable? held = _tables[_storedName(table)];
     if (held == null) return null;
     return <String, Object?>{
       'next': held._nextRowid,
@@ -156,8 +156,13 @@ class MemoryDVDatabaseAdapter implements DVDatabaseAdapter {
     if (next is num && next.toInt() > held._nextRowid) {
       held._nextRowid = next.toInt();
     }
-    _tables[table] = held;
+    _tables[_storedName(table)] = held;
   }
+
+  /// The name [table] is held under: a table called after one of
+  /// [_parserWords] -- `order` -- is held masked, as its quoted name is read.
+  static String _storedName(String table) =>
+      _parserWords.contains(table.toLowerCase()) ? '$_masked$table' : table;
 
   @override
   Future<List<Map<String, Object?>>> query(String sql, [List<Object?>? params]) =>
@@ -192,7 +197,7 @@ class MemoryDVDatabaseAdapter implements DVDatabaseAdapter {
     if (offset != null) projected = projected.skip(offset).toList();
     final limit = clauses.limit;
     if (limit != null) projected = projected.take(limit).toList();
-    return projected;
+    return _unmasked(projected);
   }
 
   @override
@@ -564,8 +569,65 @@ class MemoryDVDatabaseAdapter implements DVDatabaseAdapter {
     );
   }
 
+  /// The words this adapter's own reading of a statement gives a meaning
+  /// to. A quoted identifier spelled like one of them is held under
+  /// [_masked] so that `WHERE "limit" = ?` is a comparison and not a LIMIT.
+  static const Set<String> _parserWords = <String>{
+    'select', 'distinct', 'from', 'where', 'order', 'by', 'limit', 'offset',
+    'and', 'or', 'not', 'is', 'null', 'in', 'like', 'escape', 'binary',
+    'asc', 'desc', 'nulls', 'first', 'last', 'count', 'sum', 'avg', 'min',
+    'max', 'as', 'set', 'values', 'into', 'table', 'if', 'exists',
+  };
+
+  /// What a quoted identifier that is one of [_parserWords] is held under.
+  static const String _masked = '__dv_quoted__';
+
+  /// [sql] with its quoted identifiers -- `"group"`, or MySQL's `` `group` ``
+  /// -- written bare, as this adapter reads names. A quote inside a string
+  /// literal is part of the literal and left alone.
+  static String _unquoted(String sql) {
+    if (!sql.contains('"') && !sql.contains('`')) return sql;
+    final StringBuffer out = StringBuffer();
+    var literal = false;
+    for (var i = 0; i < sql.length; i++) {
+      final String c = sql[i];
+      if (c == "'") literal = !literal;
+      if (!literal && (c == '"' || c == '`')) {
+        final int end = sql.indexOf(c, i + 1);
+        if (end > i) {
+          final String name = sql.substring(i + 1, end);
+          out.write(_parserWords.contains(name.toLowerCase())
+              ? '$_masked$name'
+              : name);
+          i = end;
+          continue;
+        }
+      }
+      out.write(c);
+    }
+    return out.toString();
+  }
+
+  /// [rows] with every column held under [_masked] given its own name back.
+  static List<Map<String, Object?>> _unmasked(List<Map<String, Object?>> rows) {
+    if (!rows.any((Map<String, Object?> row) =>
+        row.keys.any((String k) => k.startsWith(_masked)))) {
+      return rows;
+    }
+    return <Map<String, Object?>>[
+      for (final Map<String, Object?> row in rows)
+        <String, Object?>{
+          for (final MapEntry<String, Object?> e in row.entries)
+            (e.key.startsWith(_masked)
+                ? e.key.substring(_masked.length)
+                : e.key): e.value,
+        },
+    ];
+  }
+
   static String _normalize(String sql) {
-    var statement = sql.trim().replaceAll(RegExp(r'\s+'), ' ');
+    var statement =
+        _unquoted(sql.trim()).replaceAll(RegExp(r'\s+'), ' ');
     while (statement.endsWith(';')) {
       statement = statement.substring(0, statement.length - 1).trimRight();
     }

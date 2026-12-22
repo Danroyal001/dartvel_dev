@@ -4359,7 +4359,16 @@ the fourth screen.
 ```dart
 DV.Theme.mode;                    // ThemeMode: light | dark | system
 DV.Theme.setMode(ThemeMode.dark);
+DV.Theme.watch(context);          // the mode, rebuilding this widget on a change
 ```
+
+`setMode` redraws the running application on the next frame: `DV.run` gives
+the root the chosen mode as the platform brightness, so a `MaterialApp` on
+`themeMode: .system` (the generated root, or an `@DVAppRoot` passing
+`parts.themeMode`) changes theme without being rebuilt, and the route and
+page state stay. The choice lasts for the run; an application that keeps it
+across launches saves it and calls `setMode` from a `@DVBoot` function. The
+server-rendered first frame follows the device's scheme.
 
 Light is the fallback where the platform reports no system preference — an
 embedded panel, a kiosk — and system is the default everywhere else. This much
@@ -9555,7 +9564,20 @@ Runtime and tooling:
   fails (and `dartvel doctor` reports) on the same rule read from the source,
   because a release build compiles the run-time assert away
 - accessibility regressions fail the release gate unless explicitly waived with
-  a documented reason
+  a documented reason. The gate judges the semantics tree `dartvel build`
+  captures in a browser, and that browser has no backend behind it: every
+  backend call a page makes goes unanswered, so text that comes from data is
+  empty. The capture records those calls and the headings that were drawn with
+  no text (`.dart_tool/dartvel_capture_context/`), and every finding on such
+  a page says it was drawn with no backend answers, names the calls and the
+  captured tree. A level 1 heading that was on the page but empty while the
+  page's calls went unanswered is printed as something to check with real
+  data and does not fail the build: its text is data the capture did not
+  have. The same empty heading on a page that asked its backend nothing fails
+  (`heading-name`), and a page with no level 1 heading at all fails
+  (`page-heading`) whatever its data. Capturing with real data (a backend the
+  build starts, demo data) is not built: the build has no data it may show
+  in pages it ships
 - **reader controls, opt-in** (`dartvel.accessibility.defaultControls: true`, or
   `accessibilityDefaultControls` on a `DartvelConfig` class): an accessibility button
   on every page opens a panel with text size (Default 100%, Large 135%, Larger
@@ -15585,6 +15607,9 @@ DV.Modules.store.assets.logo     // asset paths rewritten on mount
 - **embedded** — compiled into the parent artifact while keeping its namespace.
   Best for feature modules, large monoliths, monorepos, and closely coupled
   product areas.
+  Its backend functions keep the namespace in the parent's client too: the
+  parent calls them as `DV.Modules.<id>Functions.<name>(...)`, so two modules
+  may each declare a function of the same name.
 - **split-backend** — UI ships in the parent; module backend functions deploy as
   a separate service, and generated clients call it automatically. Best for
   independently scaled domains and gradual service migration.
@@ -15660,6 +15685,75 @@ the models and backend functions, mounted as a module. A kiosk build carries no
 admin pages and an admin build links no kiosk policy, which is the usage-driven
 bundling rule Adoption states, applied across applications rather than within
 one.
+
+## Switching modules on and off
+
+A mounted module is compiled in, and it can still be enabled, disabled and
+uninstalled while the application runs, the way a WordPress plugin is. The
+state is the framework's, kept in the framework database
+(`dartvel_module_state`), so it survives a restart and changing it needs no
+rebuild.
+
+```yaml
+dartvel:
+  module:
+    id: invoicing
+    dependsOn: [core]          # module ids this one needs
+    required: false            # true: never disabled or removed (a core module)
+    hooks:                     # top-level functions in the module's main library
+      install: installInvoicing
+      enable: enableInvoicing
+      disable: disableInvoicing
+      uninstall: uninstallInvoicing
+      upgrade: upgradeInvoicing    # (DVModule, DVModuleUpgrade from/to)
+    settings:
+      currency: {type: choice, options: [NGN, USD], default: NGN, label: Currency}
+    ui: contributeInvoicing    # a top-level function in lib/ui.dart, client only
+
+dartvel:
+  modules:
+    invoicing:
+      enabled: false           # a fresh install starts it switched off
+```
+
+```dart
+await DV.Modules.disable('invoicing');   // DVModuleDependencyException / DVModuleRequiredException
+await DV.Modules.enable('invoicing');
+await DV.Modules.uninstall('invoicing');
+DV.Modules.invoicing.enabled;
+DV.Modules.invoicing.settings.get<String>('currency');
+DV.Modules.dependentsOf('core');
+```
+
+- **Disabled**: lifecycle `suspended`. Its pages answer 404 on the server
+  and in the client router, its backend functions answer 404, its
+  contributions to slots and its subscriptions made through
+  `DV.Modules.<id>.subscribe` are quiet. Its data stays.
+- **Uninstalled**: lifecycle `unloaded`. The disable hook, then the
+  uninstall hook (which can still read the data), then every record of every
+  data model the module owns is deleted (the tables stay, empty, for the
+  next install) and its settings are forgotten. Enabling it again installs
+  it fresh.
+- **Dependencies**: enabling is refused while a module it depends on is
+  off; disabling is refused while an enabled module depends on it;
+  uninstalling is refused while an installed one does. The refusal names
+  the modules in the way. A module depending on one the application does
+  not mount stops the build.
+- **Versions**: install runs the first time a module is switched on, and
+  upgrade when the version the application carries differs from the one
+  installed.
+- **Where it runs**: the serving process boots the registry from the store
+  and runs the hooks; worker and cron processes mirror the state and run
+  none; a client asks its server (`GET <api>/_dv/module-state`, on and
+  installed only, never settings) at start and when `DV.Modules.refresh()`
+  is called. Studio's Modules screen switches, removes and edits settings
+  (`Studio.manageModules`, the owner by default).
+- **Extension points**: a `DVModuleSlot<T>` is a named, typed place modules
+  add to with `DV.Modules.<id>.contribute(slot, value, order:)` and the
+  application lists with `DV.Modules.contributions(slot)` or
+  `DV.Modules.watch(context, slot)`. Built in: `DVModuleSlots.navigation`,
+  `dashboard`, `reports`, `settings`. `start` runs on the server too and may
+  not import Flutter, so UI contributions go in `ui`.
 
 ## Module globals
 
@@ -16569,6 +16663,30 @@ runtime failure where it is not (`DV-MODULE-001`, `DV-MODULE-002`). It is
 never a silent no-op, and never an exception that reads like a bug in the
 module: the failure says the parent did not grant the capability and names
 both.
+
+What the build can resolve is wider than a literal at the call. A secret
+named by a `const String` the module declares once, or by a choice between
+two, resolves. So does a secret read inside a **library-private helper**
+whose one `String` parameter is the name it reads
+(`String? _read(String name) => const DVSecrets().maybeGet(name);`): Dart
+privacy is per library, so every call is in that library's files, and when
+each passes a name the build can read, those are the names the helper reads.
+A public helper is not followed, because any package, another module among
+them, could hand it a name this module was granted; nor is a tear-off of the
+helper, a call with a runtime name, or a helper that assigns or shadows its
+parameter. A framework transport that fixes its own destinations names them:
+`DVBilling.transportFor(<provider>)` reaches the provider's API hosts and
+nothing else, so it is a use of those hosts, and a provider chosen at runtime
+is unresolved egress.
+
+`DV-MODULE-002` is not built, and is not the fallback for what the build
+cannot read. A runtime check has to know which module's code asked, and a
+running process cannot say so soundly: a parent calls a module's libraries
+directly, from its own zone, and a stack frame names its library only in
+builds that keep frame names, which `--obfuscate`, `--split-debug-info` and
+the web do not. A check that cannot tell who is asking either refuses the
+parent or admits the module, so an unresolvable use is refused at build time
+instead, and the refusal says how to make it resolvable.
 
 | Capability | What it covers |
 |---|---|

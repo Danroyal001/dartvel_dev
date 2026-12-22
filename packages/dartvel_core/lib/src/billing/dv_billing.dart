@@ -439,6 +439,14 @@ class DVBilling {
     DVBillingProviderName.flutterwave: <String>{'api.flutterwave.com'},
   };
 
+  /// The hosts [transportFor] sends [name]'s requests to, and no others.
+  ///
+  /// Module trust reads a module's egress from its code; a module that bills
+  /// through [transportFor] reaches exactly these, so the build counts them
+  /// as the module's egress from this one list rather than a copy of it.
+  static Set<String> apiHostsOf(DVBillingProviderName name) =>
+      Set<String>.unmodifiable(_apiHosts[name]!);
+
   /// The transport a provider built from `dartvel.billing` sends with:
   /// DV.Http, over HTTPS, to [name]'s own API hosts and nowhere else.
   ///

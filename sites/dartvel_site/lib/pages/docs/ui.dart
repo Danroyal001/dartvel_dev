@@ -339,6 +339,17 @@ Widget _docsUiPage(BuildContext context) => const DocsArticle(
       children: <Widget>[
         DocsCode('ui-theme'),
         DocsText(
+          'DV.Theme.setMode switches the running app to light, dark or system '
+          '(follow the device) on the next frame. The page, its route and '
+          'what was typed into it stay; only the colours change, with the '
+          'theme\'s own short fade. DV.Theme.mode is the current choice, and '
+          'DV.Theme.watch(context) returns it and rebuilds the widget when it '
+          'changes, for a settings control that shows it. The choice lasts '
+          'until the app is closed: to keep it, save it and call setMode again '
+          'from a @DVBoot function. An app with its own @DVAppRoot follows it '
+          'when its MaterialApp keeps themeMode on system (parts.themeMode).',
+        ),
+        DocsText(
           'Give the app its own colours once, under dartvel.theme in '
           'pubspec.yaml, for light and dark. Everything the framework draws '
           'for the app then uses them: pages, the preview card a link shows on '
