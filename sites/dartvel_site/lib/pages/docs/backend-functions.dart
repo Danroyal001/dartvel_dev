@@ -141,6 +141,46 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'raw-request',
+          title: 'Verify a signed webhook with the request as it arrived',
+          children: <Widget>[
+            DocsCode('backend-raw-request'),
+            Bullets(<String>[
+              'context.request is the request the function is answering: '
+                  'method, url, headers, rawBody, text, clientAddress and '
+                  'userAgent.',
+              'rawBody is the body byte for byte, so a signature the sender '
+                  'made over it still matches. The body is read once, under '
+                  'the route\'s body limit, and the parameters are decoded '
+                  'from the same bytes.',
+              'headers.get finds a header whatever case the sender wrote it '
+                  'in.',
+              'context.request.clientAddress is the visitor\'s address, for a '
+                  'limit per visitor. Behind a proxy it is the address the '
+                  'proxy forwarded, only when dartvel.server.trustedProxies '
+                  'names that proxy. userAgent is the User-Agent header.',
+              'For payments, DV.Billing.handleWebhook checks the provider\'s '
+                  'own signature (x-paystack-signature for Paystack, '
+                  'verif-hash for Flutterwave) with its own secret, then '
+                  'applies the event. Mark the order paid through the data '
+                  'model, after asking the provider whether it is.',
+            ]),
+            DocsCode('backend-verify-hmac'),
+            Bullets(<String>[
+              'For any other sender, context.request.verifyHmac checks an '
+                  'HMAC of rawBody: algorithm .sha256 (the default), .sha512 '
+                  'or .sha1, a hex or base64 signature, and a prefix such as '
+                  'sha256=. It compares in constant time.',
+              'It answers false when the header is missing, and throws when '
+                  'the secret is empty, because anybody can sign with an empty '
+                  'key.',
+              'Every function that takes a DVContext has context.request, a '
+                  'rawPath one or not. A background function has none: it runs '
+                  'after the request was answered.',
+            ]),
+          ],
+        ),
+        DocsSection(
           id: 'refuse',
           title: 'Refuse a request with a reason',
           children: <Widget>[
