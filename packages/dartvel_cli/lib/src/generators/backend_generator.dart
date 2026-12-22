@@ -5122,7 +5122,8 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
     for (final _AIToolEntry tool in tools) {
       final List<int> args = <int>[
         for (var i = 0; i < tool.parameterNames.length; i++)
-          if (tool.parameterTypes[i].replaceAll('?', '').trim() != 'DVContext') i,
+          // What the server injects is not the client function's to take.
+          if (!RouteUtils.injectedByServer(tool.parameterTypes[i])) i,
       ];
       final String properties = args
           .map((int i) =>

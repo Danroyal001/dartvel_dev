@@ -66,6 +66,22 @@ Future<String> _notATool() async => 'plain';
     expect(out, isNot(contains('notATool')), reason: 'not an AI tool');
   });
 
+  // The server passes its own request, so the client function has no
+  // `request` parameter, and a tool that handed one over called a parameter
+  // that does not exist.
+  test('a tool does not pass the client what the server injects', () async {
+    final String out = await _webMcpFor('''
+import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_shelf/dartvel_shelf.dart';
+
+@DVBackendFunction(aiTool: DVAITool(description: 'Look a room up'))
+Future<int> _lookUp(DVContext context, Request request, String room) async => room.length;
+''');
+    expect(out, contains("name: 'lookUp'"));
+    expect(out, contains("room: _dvWebToolArg(input, 'room', 'String') as String"));
+    expect(out, isNot(contains('request')));
+  });
+
   test('a project with no AI tools registers none, and says so', () async {
     final String out = await _webMcpFor('''
 import 'package:dartvel_core/dartvel.dart';
