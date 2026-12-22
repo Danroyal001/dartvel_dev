@@ -4697,9 +4697,24 @@ void startDartvelKiosk() {
         _widgetParameters(entry.parameters);
     // A widget already has a context; asking the caller for one would be the
     // threading a function forced.
-    final List<_WidgetParameter> fields = parameters
-        .where((_WidgetParameter p) => !p.isBuildContext)
-        .toList(growable: false);
+    // The widget's own file is imported only through its prefix, so a type
+    // (or a default) declared there is reached through it, inside generics
+    // and function types too. Written bare, `DVSignal<TicketDraft>` analysed
+    // clean in its file and failed the web build: "Type 'TicketDraft' not
+    // found".
+    String own(String code) =>
+        _qualifySourceSymbols(code, entry.alias, entry.sourceSymbols);
+    final List<_WidgetParameter> fields = <_WidgetParameter>[
+      for (final _WidgetParameter p in parameters)
+        if (!p.isBuildContext)
+          _WidgetParameter(
+            type: own(p.type),
+            name: p.name,
+            isNamed: p.isNamed,
+            isRequired: p.isRequired,
+            defaultValue: p.defaultValue == null ? null : own(p.defaultValue!),
+          ),
+    ];
 
     // Declaring parameters of a primary constructor: each one is the field.
     final List<String> positional = <String>[
