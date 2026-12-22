@@ -127,8 +127,8 @@ void main() {
     );
     final String declared = indexes.map((Map<String, Object?> r) => '${r['sql']}').join('\n');
     expect(declared, contains('UNIQUE INDEX'));
-    expect(declared, contains('(id)'));
-    expect(declared, contains('(book, chapter)'));
+    expect(declared, contains('("id")'));
+    expect(declared, contains('("book", "chapter")'));
   });
 
   test('queries count, filter and order in the database', () async {
