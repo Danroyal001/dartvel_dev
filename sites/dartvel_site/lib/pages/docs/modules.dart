@@ -577,6 +577,10 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
           'The parent reaches it as DV.Modules.notes, with paths resolved '
               'against wherever it is mounted, so the module never names '
               'its own mount point.',
+          'The parent calls the module\'s backend functions as '
+              'DV.Modules.notesFunctions.list(), so two modules can each have '
+              'a list function. The module\'s own pages keep calling their '
+              'own client.',
           'Two functions on one path, or two models on one table, stop the '
               'build instead of one quietly winning.',
         ]),

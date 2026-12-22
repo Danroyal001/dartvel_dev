@@ -61,6 +61,38 @@ class DVSqlCompiler {
     return name;
   }
 
+  /// [name], checked to be an identifier, quoted as [dialect] quotes one.
+  ///
+  /// Always quoted, because a field may be called anything Dart allows and
+  /// `group`, `order`, `key`, `default` or `index` written bare is a syntax
+  /// error that only shows when the server starts. Which words are reserved
+  /// differs between engines and grows with their releases, so a list of
+  /// them would be wrong somewhere.
+  ///
+  /// Backticks on MySQL, which reads a double-quoted name as a string unless
+  /// the server runs with ANSI_QUOTES. Double quotes everywhere else, and on
+  /// PostgreSQL the name in lower case: PostgreSQL folds an unquoted name to
+  /// lower case and keeps a quoted one as written, so every table an earlier
+  /// release made from `itemGroup` has a column called `itemgroup`, and
+  /// `"itemGroup"` would name one that is not there. SQLite and MySQL match
+  /// column names without regard to case either way.
+  static String quote(String name, DVSqlDialect dialect) {
+    DVSqlCompiler.name(name);
+    return switch (dialect) {
+      DVSqlDialect.mysql => '`$name`',
+      DVSqlDialect.postgres => '"${name.toLowerCase()}"',
+      DVSqlDialect.sqlite || DVSqlDialect.standard => '"$name"',
+    };
+  }
+
+  /// [name] as this dialect writes an identifier: see [quote].
+  String identifier(String name) => quote(name, dialect);
+
+  /// A collection's name, which may be qualified by a schema, as this
+  /// dialect writes it: each part quoted on its own.
+  String table(String name) =>
+      collection(name).split('.').map(identifier).join('.');
+
   /// A non-negative count, for LIMIT and OFFSET.
   static int count(int n) {
     if (n < 0) throw ArgumentError.value(n, 'n', 'Must not be negative');
@@ -92,9 +124,9 @@ class DVSqlCompiler {
         :final Object? value,
       ):
         params.add(DVSqlCompiler.value(value));
-        return '${name(field)} ${compare.sql} ?';
+        return '${identifier(field)} ${compare.sql} ?';
       case DVNullFilter(:final String field, :final bool negate):
-        return '${name(field)} IS ${negate ? 'NOT ' : ''}NULL';
+        return '${identifier(field)} IS ${negate ? 'NOT ' : ''}NULL';
       case DVAllFilter(:final List<DVFilter> filters):
         return _join(filters, 'AND', params);
       case DVAnyFilter(:final List<DVFilter> filters):
@@ -109,15 +141,15 @@ class DVSqlCompiler {
         ];
         if (present.isEmpty) return '1 = 0';
         params.addAll(present);
-        return '${name(field)} IN (${List<String>.filled(present.length, '?').join(', ')})';
+        return '${identifier(field)} IN (${List<String>.filled(present.length, '?').join(', ')})';
       case DVSubqueryFilter(
         :final String field,
         :final String table,
         :final String keyColumn,
         :final DVFilter? filter,
       ):
-        return '${name(field)} IN (SELECT ${name(keyColumn)} FROM '
-            '${collection(table)}${where(filter, params)})';
+        return '${identifier(field)} IN (SELECT ${identifier(keyColumn)} FROM '
+            '${this.table(table)}${where(filter, params)})';
       case DVNotFilter(:final DVFilter filter):
         if (filter.isEmpty) return '1 = 0';
         return 'NOT (${condition(filter, params)})';
@@ -126,14 +158,14 @@ class DVSqlCompiler {
         :final DVCompare compare,
         :final String other,
       ):
-        return '${name(field)} ${compare.sql} ${name(other)}';
+        return '${identifier(field)} ${compare.sql} ${identifier(other)}';
       case DVTextFilter(
         :final String field,
         :final DVTextMatch match,
         :final String value,
         :final bool caseSensitive,
       ):
-        return _text(name(field), match, value, caseSensitive, params);
+        return _text(identifier(field), match, value, caseSensitive, params);
     }
   }
 
@@ -197,7 +229,7 @@ class DVSqlCompiler {
     if (orderBy.isEmpty) return '';
     final List<String> parts = <String>[];
     for (final DVSort sort in orderBy) {
-      final String column = name(sort.field);
+      final String column = identifier(sort.field);
       final String direction = sort.descending ? ' DESC' : '';
       final bool natural = !sort.descending;
       final bool nullsFirst = sort.nullsFirst ?? natural;

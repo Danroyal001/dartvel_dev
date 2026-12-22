@@ -905,8 +905,8 @@ class DVPrivacy {
       unchanged,
     );
     final int affected = await database.execute(
-      'UPDATE ${table.table} SET '
-      '${<String>[for (final String c in columns) '$c = ?', '${DVRecordTable.versionColumn} = ?'].join(', ')} '
+      'UPDATE ${table.quotedTable} SET '
+      '${<String>[for (final String c in columns) '${table.quotedName(c)} = ?', '${table.quotedName(DVRecordTable.versionColumn)} = ?'].join(', ')} '
       'WHERE $where',
       <Object?>[
         for (final String c in columns) set[c],
@@ -1494,7 +1494,7 @@ Future<void> _forgetRow(
       row,
     );
     await database.execute(
-      'DELETE FROM ${table.historyTable} WHERE record_key = ?$tenant',
+      'DELETE FROM ${table.quotedHistoryTable} WHERE record_key = ?$tenant',
       <Object?>[row.key, ...tenantParams],
     );
   }
@@ -1515,16 +1515,17 @@ Future<void> _forgetRow(
   final bool scoped = _tenantScoped(table);
   return (
     <String>[
-      '${table.key} = ?',
-      '${DVRecordTable.versionColumn} = ?',
+      '${table.quotedName(table.key)} = ?',
+      '${table.quotedName(DVRecordTable.versionColumn)} = ?',
       // Keys are unique per tenant on a tenant-scoped table, so a row is its
       // key on its tenant; without this, another tenant's row at the same
       // key and version is written too.
       if (scoped)
         tenant == null
-            ? '$dvTenantColumnName IS NULL'
-            : '$dvTenantColumnName = ?',
-      for (final String column in unchanged.keys) '$column = ?',
+            ? '${table.quotedName(dvTenantColumnName)} IS NULL'
+            : '${table.quotedName(dvTenantColumnName)} = ?',
+      for (final String column in unchanged.keys)
+        '${table.quotedName(column)} = ?',
     ].join(' AND '),
     <Object?>[
       row.key,
@@ -1559,8 +1560,8 @@ Future<DVRecord?> _reread(DVRecordTable table, DVRecord row) async {
   if (!_tenantScoped(table)) return table.read(row.key, withDeleted: true);
   final Object? tenant = _rowTenant(table, row);
   final List<Map<String, Object?>> rows = await table.database.query(
-    'SELECT * FROM ${table.table} WHERE ${table.key} = ? AND '
-    '${tenant == null ? '$dvTenantColumnName IS NULL' : '$dvTenantColumnName = ?'}',
+    'SELECT * FROM ${table.quotedTable} WHERE ${table.quotedName(table.key)} = ? AND '
+    '${table.quotedName(dvTenantColumnName)} ${tenant == null ? 'IS NULL' : '= ?'}',
     <Object?>[row.key, if (tenant != null) tenant],
   );
   if (rows.isEmpty) return null;
@@ -1591,7 +1592,7 @@ Future<bool> _deleteAt(
     unchanged,
   );
   return await database.execute(
-        'DELETE FROM ${table.table} WHERE $where',
+        'DELETE FROM ${table.quotedTable} WHERE $where',
         params,
       ) >
       0;

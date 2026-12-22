@@ -56,7 +56,8 @@ import 'background_options.dart';
 import 'job_generator.dart';
 import 'middleware_config.dart';
 import 'symbol_qualifier.dart';
-import 'client_generator.dart' show ClientGenerator, DVBootHook;
+import 'private_declarations.dart';
+import 'client_generator.dart' show ClientGenerator, DVBootHook, dvModuleGetterName;
 
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
@@ -2787,7 +2788,7 @@ Future<dv.ServerHandle> startBackend({String? host, int? port, dv.TlsConfig? tls
   // process that serves, once the application's own boot has configured
   // what a hook may use. Before the first request, so a switched-off
   // module's pages and functions are never served.
-  await core.dvModuleRegistry.boot(core.DVDatabaseModuleStateStore(const core.DVDatabase().configuredAdapter ?? stores.database));
+  await core.dvModuleRegistry.boot(core.DVModuleStateStore.forServer(const core.DVDatabase().configuredAdapter ?? stores.database));
   // DV.Analytics and DV.Privacy over the application's database, when this
   // process has one. Analytics first, so its adapters are in the privacy
   // walk; DV.Privacy is configured only where DARTVEL_PRIVACY_KEY is set.
@@ -3122,7 +3123,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       // module's jobs and schedules see it off here too. No hook runs in this
       // process; the serving one runs them.
       try {
-        core.dvModuleRegistry.adopt(await core.DVDatabaseModuleStateStore().load());
+        core.dvModuleRegistry.adopt(await core.DVModuleStateStore.forServer(null).load());
       } on Object catch (error) {
         stderr.writeln('dartvel: module state could not be read, so every module counts as on: \$error');
       }
@@ -3183,7 +3184,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       // module's jobs and schedules see it off here too. No hook runs in this
       // process; the serving one runs them.
       try {
-        core.dvModuleRegistry.adopt(await core.DVDatabaseModuleStateStore().load());
+        core.dvModuleRegistry.adopt(await core.DVModuleStateStore.forServer(null).load());
       } on Object catch (error) {
         stderr.writeln('dartvel: module state could not be read, so every module counts as on: \$error');
       }
@@ -3495,11 +3496,36 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
     // Every route's own client function, so a typed wrapper cannot take a
     // name one of them already has: two declarations of one name is a
     // compile error inside a generated file, pointing at nothing.
-    final Map<String, String> routeFunctionNames = <String, String>{
-      for (final e in backendEntries)
-        RouteUtils.funcNameForFromUrl(e['method']!, e['path']!):
-            '${e['method']!.toUpperCase()} ${e['path']!}',
-    };
+    //
+    // Per namespace. The application's own functions are top-level, as they
+    // always were; each mounted module's are members of a class of its own,
+    // reached as DV.Modules.<id>Functions. Two modules each listing their
+    // own records with `_list` -- at /rooms/list and /bookings/list -- put
+    // two top-level `list` functions in this file, and the application
+    // stopped compiling at the end of a web build. A module's own pages call
+    // the client generated in the module, so nothing it ships changes.
+    final List<String> clientOwners = <String>{
+      '',
+      for (final e in backendEntries) e['owner'] ?? '',
+    }.toList();
+    final List<Map<String, String>> clientEntries = <Map<String, String>>[
+      for (final String owner in clientOwners)
+        ...backendEntries.where((e) => (e['owner'] ?? '') == owner),
+    ];
+    final Map<String, Map<String, String>> routeFunctionNamesByOwner =
+        <String, Map<String, String>>{
+          for (final String owner in clientOwners)
+            owner: <String, String>{
+              for (final e in backendEntries)
+                if ((e['owner'] ?? '') == owner)
+                  RouteUtils.funcNameForFromUrl(e['method']!, e['path']!):
+                      '${e['method']!.toUpperCase()} ${e['path']!}',
+            },
+        };
+    // The names written in each namespace, for the forwarders below.
+    final Map<String, List<String>> clientNamesByOwner =
+        <String, List<String>>{};
+    String moduleFunctionsClass(String owner) => _dvModuleFunctionsClass(owner);
 
     // The application's types the typed wrappers below name.
     final Set<String> clientTypeImports = <String>{};
@@ -3509,7 +3535,27 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
     // compiled against dartvel_core's @Post annotation instead.
 
     final Set<String> clientModelTypes = <String>{};
-    for (final e in backendEntries) {
+    String openOwner = '';
+    for (final e in clientEntries) {
+      final String owner = e['owner'] ?? '';
+      if (owner != openOwner) {
+        if (openOwner.isNotEmpty) sbClient.writeln('}\n');
+        final String className = moduleFunctionsClass(owner);
+        sbClient
+          ..writeln('/// The `$owner` module\'s backend functions, as this')
+          ..writeln('/// application calls them: DV.Modules.'
+              '${dvModuleGetterName(owner)}Functions.')
+          ..writeln('class $className {')
+          ..writeln('  const $className();')
+          ..writeln();
+        openOwner = owner;
+      }
+      final Map<String, String> routeFunctionNames =
+          routeFunctionNamesByOwner[owner]!;
+      final List<String> clientNames = clientNamesByOwner.putIfAbsent(
+        owner,
+        () => <String>[],
+      );
       final method = e['method']!;
       final urlPath = e['path']!;
       final colon = RouteUtils.toColonPath(urlPath);
@@ -3580,6 +3626,8 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
       sbClient.writeln('}');
       sbClient.writeln('');
 
+      clientNames.addAll(<String>[fname, '${fname}Data', '${fname}As']);
+
       // Data-only variant
       sbClient.writeln('Future<Object?> ${fname}Data($sig) async {');
       sbClient.writeln('  final r = await $fname($argsNamed);');
@@ -3597,11 +3645,22 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
       sbClient.writeln('');
 
       // API-style typed wrapper returning backend return type, using typed function params
-      final tparams = (e['tparams'] ?? '')
+      final declaredParams = (e['tparams'] ?? '')
           .split(',')
           .where((s) => s.isNotEmpty)
           .toList();
-      final ttypes = RouteUtils.splitTopLevel(e['ttypes'] ?? '');
+      final declaredTypes = RouteUtils.splitTopLevel(e['ttypes'] ?? '');
+      // Only what the caller supplies. The request (and a DVContext) is the
+      // server's own: the client asked for a `Request` it cannot have, and
+      // sent its toString as an argument nobody reads.
+      final tparams = <String>[];
+      final ttypes = <String>[];
+      for (var i2 = 0; i2 < declaredParams.length; i2++) {
+        final String type = i2 < declaredTypes.length ? declaredTypes[i2] : '';
+        if (RouteUtils.injectedByServer(type)) continue;
+        tparams.add(declaredParams[i2]);
+        ttypes.add(type);
+      }
       final rtype = (e['rtype'] ?? '').trim();
       final clientReturnType = _clientReturnType(rtype);
       if (rtype.isNotEmpty &&
@@ -3704,6 +3763,8 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
             '_$suggestion.',
           );
         }
+
+        clientNames.add(fnameApi);
 
         final isStreamType = clientReturnType.startsWith('Stream<');
 
@@ -3946,6 +4007,49 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
         }
       }
     }
+    if (openOwner.isNotEmpty) sbClient.writeln('}\n');
+
+    final List<String> moduleOwners = <String>[
+      for (final String owner in clientOwners)
+        if (owner.isNotEmpty) owner,
+    ];
+    if (moduleOwners.isNotEmpty) {
+      sbClient
+        ..writeln('/// The backend functions of each module this application')
+        ..writeln('/// mounts, by module: DV.Modules.<id>Functions.<name>(...).')
+        ..writeln('extension DartvelModuleFunctions on DVModuleRegistry {');
+      for (final String owner in moduleOwners) {
+        final String className = moduleFunctionsClass(owner);
+        sbClient
+          ..writeln('  /// The `$owner` module\'s backend functions.')
+          ..writeln('  $className get ${dvModuleGetterName(owner)}Functions =>')
+          ..writeln('      const $className();')
+          ..writeln();
+      }
+      sbClient.writeln('}\n');
+
+      // Module functions used to be top-level here. One whose name nothing
+      // else in this file takes stays reachable there, deprecated, so an
+      // application that called it keeps compiling for a release; one whose
+      // name is taken never compiled, so it has nothing to keep.
+      final Set<String> ownNames = <String>{...?clientNamesByOwner['']};
+      final Map<String, int> moduleNameCounts = <String, int>{};
+      for (final String owner in moduleOwners) {
+        for (final String name in clientNamesByOwner[owner] ?? <String>[]) {
+          moduleNameCounts[name] = (moduleNameCounts[name] ?? 0) + 1;
+        }
+      }
+      for (final String owner in moduleOwners) {
+        final String getter = dvModuleGetterName(owner);
+        for (final String name in clientNamesByOwner[owner] ?? <String>[]) {
+          if (ownNames.contains(name) || moduleNameCounts[name] != 1) continue;
+          sbClient
+            ..writeln("@Deprecated('Use DV.Modules.${getter}Functions.$name.')")
+            ..writeln('final $name = const ${moduleFunctionsClass(owner)}().$name;')
+            ..writeln();
+        }
+      }
+    }
 
     // Emitted only when the body actually uses it. An unconditional import
     // warns on every project whose backend functions happen not to need the
@@ -4025,8 +4129,14 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
       ),
     );
     File(p.join(libClientDir.path, 'web_mcp.g.dart')).writeAsStringSync(
-      _webMcpSource(await _aiToolEntries(
-          root: root, pkgName: pkgName, backendDir: backendDir)),
+      _webMcpSource(
+        await _aiToolEntries(
+            root: root, pkgName: pkgName, backendDir: backendDir),
+        moduleOfPackage: <String, String>{
+          for (final _DVBackendFunctionFile file in _moduleFunctionFiles(root))
+            file.packageName: file.owner!,
+        },
+      ),
     );
 
     // Update .gitignore to exclude generated files (idempotent)
@@ -4978,7 +5088,14 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
   /// the one way in, as for a person pressing a button. `@DVAITool` on a
   /// function that is not a backend function runs only in the backend's
   /// registry, since nothing in the browser can call it.
-  static String _webMcpSource(List<_AIToolEntry> all) {
+  ///
+  /// [moduleOfPackage] names the module whose client functions a package's
+  /// tools are: those are members of its DV.Modules.<id>Functions class, not
+  /// top-level functions of the client.
+  static String _webMcpSource(
+    List<_AIToolEntry> all, {
+    Map<String, String> moduleOfPackage = const <String, String>{},
+  }) {
     final List<_AIToolEntry> tools = <_AIToolEntry>[
       for (final _AIToolEntry entry in all)
         if (entry.backendFunction) entry,
@@ -5006,7 +5123,8 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
     for (final _AIToolEntry tool in tools) {
       final List<int> args = <int>[
         for (var i = 0; i < tool.parameterNames.length; i++)
-          if (tool.parameterTypes[i].replaceAll('?', '').trim() != 'DVContext') i,
+          // What the server injects is not the client function's to take.
+          if (!RouteUtils.injectedByServer(tool.parameterTypes[i])) i,
       ];
       final String properties = args
           .map((int i) =>
@@ -5016,7 +5134,12 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
           .where((int i) => !tool.parameterTypes[i].trim().endsWith('?'))
           .map((int i) => "'${esc(tool.parameterNames[i])}'")
           .join(', ');
-      final String call = 'client.${tool.name}(' +
+      final String? module = moduleOfPackage[
+          Uri.parse(tool.importUri).pathSegments.first];
+      final String callee = module == null
+          ? 'client.${tool.name}'
+          : 'const client.${_dvModuleFunctionsClass(module)}().${tool.name}';
+      final String call = '$callee(' +
           args
               .map((int i) =>
                   "${tool.parameterNames[i]}: _dvWebToolArg(input, '${esc(tool.parameterNames[i])}', '${esc(tool.parameterTypes[i])}') as ${tool.parameterTypes[i]}")
@@ -5131,12 +5254,25 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
       }
       out.writeln("import '$target'${match.group(3)};");
     }
-    if (qualified) {
+    // The private declarations the function reaches go with it (see
+    // private_declarations.dart); public names they use are reached through
+    // the source file, as the body's are.
+    final String carried = dvCarriedPrivateDeclarations(
+      source: source,
+      reaching: function,
+      relative: relative,
+    );
+    final String carriedQualified = _qualifySourceSymbols(
+      carried,
+      _dvSourcePrefix,
+      _topLevelPublicSourceSymbols(source),
+    );
+    if (qualified || carriedQualified != carried) {
       out.writeln("import '$sourceImport' as $_dvSourcePrefix;");
     }
-    out
-      ..writeln()
-      ..writeln(function);
+    out.writeln();
+    if (carriedQualified.isNotEmpty) out..writeln(carriedQualified)..writeln();
+    out.writeln(function);
     return out.toString();
   }
 
@@ -6022,6 +6158,13 @@ List<_DVBackendFunctionFile> _moduleFunctionFiles(String root) {
   return files;
 }
 
+/// The class a mounted module's backend functions are generated into in the
+/// application's client, reached as DV.Modules.<id>Functions.
+String _dvModuleFunctionsClass(String id) {
+  final String getter = dvModuleGetterName(id);
+  return '${getter[0].toUpperCase()}${getter.substring(1)}ModuleFunctions';
+}
+
 /// Refuses two functions that would answer the same request.
 ///
 /// A module's client asks for the module's own paths, because it was
@@ -6667,7 +6810,11 @@ List<Map<String, Object?>> dvServerSchemaTables(String root) {
       tables.add(<String, Object?>{
         ...table,
         'table': '$prefix$name',
-        'createSql': createSql.replaceFirst('CREATE TABLE IF NOT EXISTS $name (', 'CREATE TABLE IF NOT EXISTS $prefix$name ('),
+        // Quoted as the generator writes it now, or bare as a module built
+        // by an earlier release wrote it.
+        'createSql': createSql
+            .replaceFirst('CREATE TABLE IF NOT EXISTS "$name" (', 'CREATE TABLE IF NOT EXISTS "$prefix$name" (')
+            .replaceFirst('CREATE TABLE IF NOT EXISTS $name (', 'CREATE TABLE IF NOT EXISTS $prefix$name ('),
       });
     }
   }

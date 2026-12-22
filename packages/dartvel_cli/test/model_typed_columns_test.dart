@@ -84,14 +84,14 @@ void main() {
     expect(typeOf(lines, 'note'), 'TEXT');
     expect(typeOf(lines, 'tags'), 'TEXT', reason: 'a list is stored as JSON text');
     final String sql = lines['createSql']! as String;
-    expect(sql, contains('quantity BIGINT'));
-    expect(sql, contains('price DOUBLE PRECISION'));
-    expect(sql, isNot(contains('quantity TEXT')));
+    expect(sql, contains('"quantity" BIGINT'));
+    expect(sql, contains('"price" DOUBLE PRECISION'));
+    expect(sql, isNot(contains('"quantity" TEXT')));
   });
 
   test('the key is the primary key, a bounded text', () {
     final String sql = schema['lines']!['createSql']! as String;
-    expect(sql, contains('id VARCHAR(255) PRIMARY KEY'));
+    expect(sql, contains('"id" VARCHAR(255) PRIMARY KEY'));
   });
 
   test('a column in an index is bounded text, because MySQL cannot index TEXT', () {
@@ -116,7 +116,7 @@ void main() {
     final Map<String, Object?> seats = schema['seats']!;
     final String sql = seats['createSql']! as String;
     expect(sql, isNot(contains('PRIMARY KEY')));
-    expect(sql, contains('dv_tenant VARCHAR(255)'));
+    expect(sql, contains('"dv_tenant" VARCHAR(255)'));
     expect(
       seats['indexes'],
       <Object?>[

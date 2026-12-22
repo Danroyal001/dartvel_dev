@@ -47,14 +47,44 @@ final RegExp _importPattern = RegExp(
   multiLine: true,
 );
 
+/// An `export` directive: its URI, and its `show`/`hide` combinators.
+final RegExp _exportPattern = RegExp(
+  r'''^\s*export\s+['"]([^'"]+)['"]([^;]*);''',
+  multiLine: true,
+);
+
+/// The names of [names] an export with [combinators] passes on: `show`
+/// passes only what it lists, `hide` everything it does not.
+Set<String> _passedThrough(Set<String> names, String combinators) {
+  Set<String> listed(String keyword) => <String>{
+    for (final RegExpMatch m in RegExp(
+      '\\b$keyword\\s+([\\w\$\\s,]+?)(?=\\s*(?:\\bshow\\b|\\bhide\\b|\$))',
+    ).allMatches(combinators.trim()))
+      ...m
+          .group(1)!
+          .split(',')
+          .map((String n) => n.trim())
+          .where((String n) => n.isNotEmpty),
+  };
+  final bool shows = RegExp(r'\bshow\b').hasMatch(combinators);
+  final Set<String> shown = listed('show');
+  final Set<String> hidden = listed('hide');
+  return <String>{
+    for (final String name in names)
+      if ((!shows || shown.contains(name)) && !hidden.contains(name)) name,
+  };
+}
+
 /// Package URIs, sorted, for every file of [packageName] that [source]
 /// imports and that declares one of the type names in [types].
 ///
 /// A relative import, a `package:` import of [packageName], and a `package:`
 /// import of another package the application resolves (a sibling module, a
-/// path package) are followed, each only when the file itself declares the
-/// type: a barrel that merely exports it is not imported, since it may carry
-/// server code into the client. Dartvel's own types need nothing: the client
+/// path package) are followed. A file that declares the type is imported; a
+/// barrel that only exports it is followed through its `export`s (and their
+/// `show`/`hide`) to the file that declares it, and that file is imported
+/// instead of the barrel, since the barrel may carry server code into the
+/// client. Dartvel's own types need nothing: the client
 /// already imports its barrel, which declares none of them.
 List<String> dvClientTypeImports({
   required String source,
@@ -72,43 +102,82 @@ List<String> dvClientTypeImports({
 
   final String lib = p.join(projectRoot, 'lib');
   final Set<String> found = <String>{};
-  for (final RegExpMatch m in _importPattern.allMatches(source)) {
-    final String uri = m.group(1)!;
-    final String? file;
+  final Set<String> visited = <String>{};
+
+  // The file a URI names, and the package URI the client imports it by:
+  // [from] is the file and URI the directive was written in.
+  ({String file, String uri})? locate(
+    String uri,
+    ({String file, String uri}) from,
+  ) {
     if (uri.startsWith('package:$packageName/')) {
-      file = p.joinAll(<String>[
-        lib,
-        ...uri.substring('package:$packageName/'.length).split('/'),
-      ]);
-    } else if (!uri.contains(':')) {
-      file = p.normalize(
-        p.joinAll(<String>[p.dirname(sourcePath), ...uri.split('/')]),
+      return (
+        file: p.joinAll(<String>[
+          lib,
+          ...uri.substring('package:$packageName/'.length).split('/'),
+        ]),
+        uri: uri,
       );
-    } else if (uri.startsWith('package:')) {
-      file = _packageFile(uri, projectRoot);
-    } else {
-      file = null;
     }
-    if (file == null) continue;
-    final bool own = p.isWithin(lib, file);
-    if (!own && !uri.startsWith('package:')) continue;
-    final File declared = File(file);
-    if (!declared.existsSync()) continue;
+    if (uri.startsWith('package:')) {
+      final String? file = _packageFile(uri, projectRoot);
+      return file == null ? null : (file: file, uri: uri);
+    }
+    if (uri.contains(':')) return null;
+    final String file = p.normalize(
+      p.joinAll(<String>[p.dirname(from.file), ...uri.split('/')]),
+    );
+    if (from.uri.startsWith('package:')) {
+      return (file: file, uri: Uri.parse(from.uri).resolve(uri).toString());
+    }
+    // Relative to the function file itself: only a file of the
+    // application's own lib/ has a package URI to import it by.
+    if (!p.isWithin(lib, file)) return null;
+    return (
+      file: file,
+      uri:
+          'package:$packageName/${p.split(p.relative(file, from: lib)).join('/')}',
+    );
+  }
+
+  // Imports the library that declares each wanted name. A library that
+  // only re-exports one -- `package:hotel_core/server.dart` exporting
+  // `shared/views.dart` -- is followed to the file that declares it, and that
+  // file is what the client imports: the barrel may carry server code the
+  // browser cannot compile.
+  void visit(({String file, String uri}) library, Set<String> names) {
+    if (names.isEmpty || !visited.add('${library.file}|${names.join(',')}')) {
+      return;
+    }
+    final File declared = File(library.file);
+    if (!declared.existsSync()) return;
     final String text = declared.readAsStringSync();
-    final bool declares = wanted.any(
-      (String name) => RegExp(
-        r'^(?:(?:abstract|sealed|final|base|interface|mixin)\s+)*'
-        '(?:class|enum|mixin|typedef|extension\\s+type)\\s+(?:const\\s+)?'
-        '${RegExp.escape(name)}\\b',
-        multiLine: true,
-      ).hasMatch(text),
-    );
-    if (!declares) continue;
-    found.add(
-      own
-          ? 'package:$packageName/${p.split(p.relative(file, from: lib)).join('/')}'
-          : uri,
-    );
+    final Set<String> declaredHere = <String>{
+      for (final String name in names)
+        if (RegExp(
+          r'^(?:(?:abstract|sealed|final|base|interface|mixin)\s+)*'
+          '(?:class|enum|mixin|typedef|extension\\s+type)\\s+(?:const\\s+)?'
+          '${RegExp.escape(name)}\\b',
+          multiLine: true,
+        ).hasMatch(text))
+          name,
+    };
+    if (declaredHere.isNotEmpty) found.add(library.uri);
+    final Set<String> rest = names.difference(declaredHere);
+    if (rest.isEmpty) return;
+    for (final RegExpMatch m in _exportPattern.allMatches(text)) {
+      final ({String file, String uri})? target = locate(m.group(1)!, library);
+      if (target == null) continue;
+      final Set<String> passed = _passedThrough(rest, m.group(2) ?? '');
+      visit(target, passed);
+    }
+  }
+
+  final ({String file, String uri}) self = (file: sourcePath, uri: '');
+  for (final RegExpMatch m in _importPattern.allMatches(source)) {
+    final ({String file, String uri})? library = locate(m.group(1)!, self);
+    if (library == null) continue;
+    visit(library, wanted);
   }
   return found.toList()..sort();
 }

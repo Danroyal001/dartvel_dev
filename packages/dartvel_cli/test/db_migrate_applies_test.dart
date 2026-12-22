@@ -115,9 +115,9 @@ void main() {
 
       // The migration statement is runnable SQL, not a Dart interpolation.
       expect(createSql, isNot(contains('\$')));
-      expect(createSql, contains('CREATE TABLE IF NOT EXISTS orders ('));
+      expect(createSql, contains('CREATE TABLE IF NOT EXISTS "orders" ('));
       for (final String column in columns) {
-        expect(createSql, contains('$column '));
+        expect(createSql, contains('"$column" '));
         expect(models, contains(column));
       }
       // And the model's own statement resolves its name for the tenant
@@ -437,12 +437,12 @@ class _Order {
       ).readAsStringSync();
       expect(
         sql,
-        contains('ALTER TABLE orders ADD COLUMN IF NOT EXISTS _dv_version '
+        contains('ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "_dv_version" '
             'INTEGER NOT NULL DEFAULT 1;'),
       );
       expect(
         sql,
-        contains('ALTER TABLE orders ADD COLUMN IF NOT EXISTS _dv_deleted_at '
+        contains('ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "_dv_deleted_at" '
             'TEXT;'),
       );
     });
@@ -460,7 +460,7 @@ class _Order {
       expect((orders['columns']! as List<Object?>).cast<String>(),
           containsAll(<String>['_dv_version', '_dv_deleted_at']));
       expect(orders['createSql'],
-          contains('_dv_version INTEGER NOT NULL DEFAULT 1'));
+          contains('"_dv_version" INTEGER NOT NULL DEFAULT 1'));
 
       await dvApplyMigrations(root.path);
       expect(
