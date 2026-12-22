@@ -2,6 +2,8 @@ import 'dart:async';
 
 import '../database/adapter.dart';
 import '../lifecycle/lifecycle.dart';
+import '../observability/logging.dart' show DVLogLevel;
+import '../observability/observability.dart' show DVObservability;
 import '../web/rendered_page_cache.dart' show dvPurgeRenderedPages;
 import 'module_state.dart';
 
@@ -746,7 +748,18 @@ class DVModuleRegistry {
   /// rest still start.
   Future<void> boot(DVModuleStateStore store) async {
     _store = store;
-    final Map<String, DVModuleState> saved = await store.load();
+    Map<String, DVModuleState> saved;
+    try {
+      saved = await store.load();
+      stateProblem = null;
+    } on Object catch (error) {
+      // A database that is down must not stop the server starting. The
+      // modules come up as their declarations say, and the state is read
+      // again on the next start.
+      saved = <String, DVModuleState>{};
+      _stateProblem('Module state could not be read, so every module is as '
+          'its declaration says until the next start: $error');
+    }
     for (final DVModule m in _inRequirementOrder()) {
       final DVModuleState state = saved[m.id] ??
           DVModuleState(id: m.id, enabled: m.config['enabled'] != false);
@@ -756,14 +769,14 @@ class DVModuleRegistry {
       if (state.enabled && !requirementsOn) {
         m._state = state.copyWith(enabled: false);
         _settle(m);
-        await _persist(m, announce: false);
+        await _persist(m, announce: false, tolerate: true);
         continue;
       }
       if (m._failure == null &&
           state.enabled &&
           (!state.installed || state.installedVersion != m._currentVersion)) {
         if (await _switchOn(m, state, announceEnable: !state.installed)) {
-          await _persist(m, announce: false);
+          await _persist(m, announce: false, tolerate: true);
         }
         continue;
       }
@@ -910,9 +923,30 @@ class DVModuleRegistry {
     }
   }
 
-  Future<void> _persist(DVModule m, {bool announce = true}) async {
+  /// Why module state could not be read or kept, when it could not: a
+  /// database that is down at start. Null when it was. Studio shows it.
+  String? stateProblem;
+
+  void _stateProblem(String message) {
+    stateProblem = message;
+    DVObservability.log(message, level: DVLogLevel.warn, tag: 'modules');
+  }
+
+  /// Saves [m]'s state. At boot ([tolerate]) a store that fails is reported
+  /// and the module keeps running as decided; a change someone asked for
+  /// (enable, disable, uninstall, a setting) throws, so they know it was
+  /// not kept.
+  Future<void> _persist(DVModule m,
+      {bool announce = true, bool tolerate = false}) async {
     final DVModuleState? state = m._state;
-    if (state != null) await _store.save(state);
+    if (state != null) {
+      try {
+        await _store.save(state);
+      } on Object catch (error) {
+        if (!tolerate) rethrow;
+        _stateProblem('Module state for "${m.id}" could not be kept: $error');
+      }
+    }
     // A kept page may show this module's page, menu entry or card; none of
     // it is current any more.
     dvPurgeRenderedPages();

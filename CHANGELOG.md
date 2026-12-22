@@ -1,5 +1,8 @@
 ## Unreleased
 
+- **Fix: a server whose database is down at start starts again.** Reading module state (since 3.50.9's module switching) stopped it with the database's error. The modules now come up as their declarations say, `DV.Modules.stateProblem` and a warning say why, and the state is read again on the next start; a change someone asks for while the database is down still reports that it was not kept.
+
+- **Fix: an Android app whose camera box is written with a type argument gets its camera.** The build adds the Android camera (and player) code only where it sees `DVBox.camera(...)` (or `.video`/`.audio`), and it read `DVBox<Never>.camera(...)` as no camera at all, so the APK shipped without it and the box said "this target has no camera" on a phone that has one. Found on Dartvel Authenticator 1.0.1 on a Galaxy A37: its QR scanner keeps the box in a typed signal. Any type argument, nested ones included, now counts.
 - **Fix: an Android app whose camera box is written with a type argument gets its camera.** The build adds the Android camera (and player) code only where it sees `DVBox.camera(...)` (or `.video`/`.audio`), and it read a box written with a type argument, such as `DVBox<DVCameraController>.camera(...)`, as no camera at all, so the APK shipped without it and the box said "this target has no camera" on a phone that has one. Found on Dartvel Authenticator 1.0.1 on a Galaxy A37: its QR scanner keeps the box in a typed signal. Any type argument, nested ones included, now counts.
 - **`DVCameraBox`: the type of a camera box an application keeps.** A box kept in a signal or a field needs a type, and `DVBox`'s own type argument is a list box's item type, which a camera has none of. Write `DVSignal<DVCameraBox?>` and `DVCameraBox.camera(...)` (it is `DVBox<DVCameraController>`, so `box.camera` is there); the Android build counts `DVCameraBox.camera(...)` as a camera like `DVBox.camera(...)`.
 
@@ -416,6 +419,8 @@
 - `dartvel upgrade --project` moves a project's Dartvel packages, and those of its local modules, to the CLI's release and resolves them.
 
 ## Unreleased
+
+- **Fix: a server whose database is down at start starts again.** Reading module state (since 3.50.9's module switching) stopped it with the database's error. The modules now come up as their declarations say, `DV.Modules.stateProblem` and a warning say why, and the state is read again on the next start; a change someone asks for while the database is down still reports that it was not kept.
 
 - **Fix: a backend with no database starts again.** Since the module state store (#455) the generated server read `dartvel_module_state` from a database that did not exist and stopped with "DV.Database has no configured adapter". With no database, module state is kept in memory for the run, and a warning says it is lost on restart.
 
@@ -1851,6 +1856,8 @@ Packages at 0.1.0:
 - dartvel_shelf
 
 ## Unreleased
+
+- **Fix: a server whose database is down at start starts again.** Reading module state (since 3.50.9's module switching) stopped it with the database's error. The modules now come up as their declarations say, `DV.Modules.stateProblem` and a warning say why, and the state is read again on the next start; a change someone asks for while the database is down still reports that it was not kept.
 
 - **Fix: a backend with no database starts again.** Since the module state store (#455) the generated server read `dartvel_module_state` from a database that did not exist and stopped with "DV.Database has no configured adapter". With no database, module state is kept in memory for the run, and a warning says it is lost on restart.
 
