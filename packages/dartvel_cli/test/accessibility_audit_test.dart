@@ -188,4 +188,95 @@ void main() {
       expect(f.toString(), contains('control-name'));
     });
   });
+
+  // `dartvel build` draws every page in a browser served by a static file
+  // server: nothing answers the application's backend calls. A page whose
+  // level 1 heading shows a value from its backend (a hotel's name) is drawn
+  // with that heading empty, the walk leaves the empty heading out, and the
+  // gate used to say "headings but no level 1" -- about a state no reader
+  // ever sees, without saying how the page had been drawn.
+  group('a page drawn with no backend answers', () {
+    const DVCaptureContext noBackend = DVCaptureContext(
+      unansweredRequests: <String>['POST /api/site'],
+      emptyHeadingLevels: <int>[1],
+      treePath: '.dart_tool/dartvel_semantics/index.json',
+    );
+
+    test('an h1 empty only because its data was empty does not fail', () {
+      final List<DVA11yFinding> found = dvAuditSemantics(
+        route: '/',
+        nodes: <DVSemanticNode>[node(level: 2, label: 'Rooms')],
+        capture: noBackend,
+      );
+      expect(found.where((DVA11yFinding f) => f.blocking), isEmpty);
+      final DVA11yFinding advisory = found.single;
+      expect(advisory.rule, 'page-heading');
+      expect(advisory.message, contains('no backend answers'));
+      expect(advisory.message, contains('POST /api/site'));
+      expect(advisory.message, contains('.dart_tool/dartvel_semantics/index.json'));
+    });
+
+    test('an empty h1 on a page that asked its backend nothing fails', () {
+      // Nothing was missing, so the heading is empty for every reader.
+      final List<DVA11yFinding> found = dvAuditSemantics(
+        route: '/',
+        nodes: <DVSemanticNode>[node(level: 2, label: 'Rooms')],
+        capture: const DVCaptureContext(emptyHeadingLevels: <int>[1]),
+      );
+      final DVA11yFinding f = found.single;
+      expect(f.blocking, isTrue);
+      expect(f.rule, 'heading-name');
+      expect(f.message, contains('level 1'));
+    });
+
+    test('no h1 at all still fails, and says how the page was drawn', () {
+      final List<DVA11yFinding> found = dvAuditSemantics(
+        route: '/',
+        nodes: <DVSemanticNode>[node(level: 2, label: 'Rooms')],
+        capture: const DVCaptureContext(
+          unansweredRequests: <String>['POST /api/site'],
+          treePath: '.dart_tool/dartvel_semantics/index.json',
+        ),
+      );
+      final DVA11yFinding f = found.single;
+      expect(f.blocking, isTrue);
+      expect(f.rule, 'page-heading');
+      expect(f.message, contains('no backend answers'));
+      expect(f.message, contains('.dart_tool/dartvel_semantics/index.json'));
+    });
+
+    test('a nameless button is still a failure, whatever the data', () {
+      final List<DVA11yFinding> found = dvAuditSemantics(
+        route: '/',
+        nodes: <DVSemanticNode>[
+          node(level: 1, label: 'Hotel'),
+          node(role: 'button'),
+        ],
+        capture: noBackend,
+      );
+      expect(found.single.blocking, isTrue);
+      expect(found.single.rule, 'control-name');
+    });
+
+    test('an advisory is printed, not failed, and needs no waiver', () {
+      final DVA11yVerdict verdict = DVA11yWaivers.parse(null).apply(
+        dvAuditSemantics(
+          route: '/',
+          nodes: <DVSemanticNode>[node(level: 2, label: 'Rooms')],
+          capture: noBackend,
+        ),
+      );
+      expect(verdict.ok, isTrue);
+      expect(verdict.advisories, hasLength(1));
+    });
+
+    test('the capture context round-trips through its file', () {
+      final DVCaptureContext read = DVCaptureContext.fromJson(
+        noBackend.toJson(),
+        treePath: noBackend.treePath,
+      );
+      expect(read.unansweredRequests, noBackend.unansweredRequests);
+      expect(read.emptyHeadingLevels, noBackend.emptyHeadingLevels);
+    });
+  });
 }

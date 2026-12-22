@@ -9564,7 +9564,20 @@ Runtime and tooling:
   fails (and `dartvel doctor` reports) on the same rule read from the source,
   because a release build compiles the run-time assert away
 - accessibility regressions fail the release gate unless explicitly waived with
-  a documented reason
+  a documented reason. The gate judges the semantics tree `dartvel build`
+  captures in a browser, and that browser has no backend behind it: every
+  backend call a page makes goes unanswered, so text that comes from data is
+  empty. The capture records those calls and the headings that were drawn with
+  no text (`.dart_tool/dartvel_capture_context/`), and every finding on such
+  a page says it was drawn with no backend answers, names the calls and the
+  captured tree. A level 1 heading that was on the page but empty while the
+  page's calls went unanswered is printed as something to check with real
+  data and does not fail the build: its text is data the capture did not
+  have. The same empty heading on a page that asked its backend nothing fails
+  (`heading-name`), and a page with no level 1 heading at all fails
+  (`page-heading`) whatever its data. Capturing with real data (a backend the
+  build starts, demo data) is not built: the build has no data it may show
+  in pages it ships
 - **reader controls, opt-in** (`dartvel.accessibility.defaultControls: true`, or
   `accessibilityDefaultControls` on a `DartvelConfig` class): an accessibility button
   on every page opens a panel with text size (Default 100%, Large 135%, Larger
