@@ -16,6 +16,8 @@ library;
 
 import 'dart:io';
 
+import 'package:dartvel_core/dartvel.dart'
+    show DVBilling, DVBillingProviderName;
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
@@ -76,6 +78,12 @@ final RegExp _httpCall = RegExp(
   r'(?:\bDV\s*\.\s*Http|\bDVHttp\s*\(\s*\))\s*\.\s*(get|head|delete|post|put|patch|send)\s*\(',
 );
 final RegExp _baseUrl = RegExp(r'\bbaseUrl\s*:');
+final RegExp _billingTransport = RegExp(
+  r'\bDVBilling\s*\.\s*transportFor\s*\(',
+);
+final RegExp _billingProviderArgument = RegExp(
+  r'^\s*(?:DVBillingProviderName\s*)?\.\s*([A-Za-z_$][\w$]*)\s*[,)]',
+);
 final RegExp _uriParse = RegExp(r'^\s*Uri\s*\.\s*(?:parse|tryParse)\s*\(');
 final RegExp _uriBuild = RegExp(r'^\s*Uri\s*\.\s*(?:https|http)\s*\(');
 final RegExp _rawSql = RegExp(
@@ -123,6 +131,18 @@ DVModuleCodeAnalysis dvAnalyseModuleSources(
     for (final String path in paths) path: dvDartSourceView(files[path]!),
   };
   final Map<String, String> constants = _moduleConstants(views.values);
+  final List<_SecretHelper> helpers = _secretHelpers(views, constants);
+  for (final _SecretHelper helper in helpers) {
+    for (final (String file, int offset) in helper.unreadableCalls) {
+      unresolved.add(
+        DVModuleCodeUse(
+          file: file,
+          line: dvDartLineOf(files[file]!, offset),
+          what: 'a secret named at runtime, passed to ${helper.name}',
+        ),
+      );
+    }
+  }
   for (final String path in paths) {
     final String source = files[path]!;
     final DVDartSourceView view = views[path]!;
@@ -134,10 +154,17 @@ DVModuleCodeAnalysis dvAnalyseModuleSources(
 
     for (final RegExpMatch m in dvSecretReadCall.allMatches(view.masked)) {
       final List<String>? names = _valuesAt(view, m.end, constants);
-      if (names == null || names.any((String n) => n.isEmpty)) {
-        unresolvedAt(m.start, 'a secret named at runtime');
-      } else {
+      if (names != null && names.every((String n) => n.isNotEmpty)) {
         secrets.addAll(names);
+        continue;
+      }
+      final _SecretHelper? helper = _helperReadingAt(helpers, path, m);
+      if (helper == null) {
+        unresolvedAt(m.start, 'a secret named at runtime');
+      } else if (helper.unreadableCalls.isEmpty) {
+        // Every call names a secret the build can read; those are the names
+        // this read is given. A call that does not is reported where it is.
+        secrets.addAll(helper.names);
       }
     }
     for (final RegExpMatch m in _bearerSecret.allMatches(view.masked)) {
@@ -170,6 +197,21 @@ DVModuleCodeAnalysis dvAnalyseModuleSources(
         unresolvedAt(m.start, 'egress to a base URL built at runtime');
       } else {
         egress.addAll(hosts.whereType<String>());
+      }
+    }
+    // DVBilling.transportFor sends to its provider's API hosts and refuses
+    // every other destination, so the provider names the egress.
+    for (final RegExpMatch m in _billingTransport.allMatches(view.masked)) {
+      final String? provider = _billingProviderArgument
+          .firstMatch(view.masked.substring(m.end))
+          ?.group(1);
+      final DVBillingProviderName? name = DVBillingProviderName.values
+          .where((DVBillingProviderName n) => n.name == provider)
+          .firstOrNull;
+      if (name == null) {
+        unresolvedAt(m.start, 'egress to a billing provider chosen at runtime');
+      } else {
+        egress.addAll(DVBilling.apiHostsOf(name));
       }
     }
 
@@ -480,6 +522,221 @@ List<String>? _valuesAt(
     final String? second = constants[choice.group(4)!];
     if (first == null || second == null) return null;
     return <String>[first, second];
+  }
+  return null;
+}
+
+/// A library-private function or method that reads a secret named by its one
+/// `String` parameter, with every name it is called with.
+///
+/// Why this is followed at build time rather than checked at run time
+/// (DV-MODULE-002): a runtime check has to know which module's code asked for
+/// the secret, and nothing in a running Dartvel process can say that soundly.
+/// A zone is set by whoever called in, and a parent calls a module's
+/// libraries directly, from its own zone; a stack trace names the calling
+/// library only in builds that keep frame names, and none survive
+/// `--obfuscate`, `--split-debug-info` or the web. A check that cannot say who
+/// is asking either refuses the parent or admits the module.
+///
+/// A private helper the build can follow instead. Dart privacy is per
+/// library, so every call is in this library's files, which the build reads:
+/// when each call passes a name the build can read, those are the names the
+/// helper reads, exactly as if each call site had read its secret itself. A
+/// public helper is not followed, because any package -- another module
+/// among them -- could hand it a name this module was granted.
+class _SecretHelper {
+  _SecretHelper(this.name, this.parameter, this.file, this.bodyStart,
+      this.bodyEnd);
+
+  final String name;
+  final String parameter;
+  final String file;
+  final int bodyStart;
+  final int bodyEnd;
+
+  /// The names the calls pass, when every call is readable.
+  final Set<String> names = <String>{};
+
+  /// Calls whose argument the build cannot read, and tear-offs: a helper
+  /// handed out as a value is called with whatever the holder passes.
+  final List<(String, int)> unreadableCalls = <(String, int)>[];
+}
+
+final RegExp _helperDeclaration = RegExp(
+  r'(?<![\w$.])(_[A-Za-z0-9_$]*)\s*\(\s*(?:final\s+)?String\s+'
+  r'([A-Za-z_$][\w$]*)\s*\)\s*(=>|\{)',
+);
+final RegExp _partDirective = RegExp(r'''\bpart\s+(['"])([^'"]+)\1\s*;''');
+final RegExp _partOfDirective = RegExp(r'\bpart\s+of\b');
+
+/// Each file's library: the file that declares it a `part`, or itself.
+Map<String, String> _librariesOf(Map<String, DVDartSourceView> views) {
+  final Map<String, String> library = <String, String>{
+    for (final String path in views.keys) path: path,
+  };
+  for (final MapEntry<String, DVDartSourceView> entry in views.entries) {
+    for (final RegExpMatch m in _partDirective.allMatches(entry.value.code)) {
+      final String part = p.posix.normalize(
+        p.posix.join(p.posix.dirname(entry.key), m.group(2)!),
+      );
+      final DVDartSourceView? partView = views[part];
+      // A file named as a part that does not say `part of` is not one; the
+      // compiler refuses it, and the build must not join two libraries.
+      if (partView == null || !_partOfDirective.hasMatch(partView.masked)) {
+        continue;
+      }
+      library[part] = entry.key;
+    }
+  }
+  return library;
+}
+
+/// The end of the body starting at [start] (`{` or the first character
+/// after `=>`), in [masked], where strings and comments cannot hold a
+/// bracket.
+int? _bodyEnd(String masked, int start, {required bool block}) {
+  var depth = 0;
+  for (var i = start; i < masked.length; i++) {
+    final String c = masked[i];
+    if (c == '(' || c == '[' || c == '{') depth++;
+    if (c == ')' || c == ']' || c == '}') {
+      depth--;
+      if (block && depth == 0) return i + 1;
+      if (depth < 0) return null;
+    }
+    if (!block && c == ';' && depth == 0) return i + 1;
+  }
+  return null;
+}
+
+/// Whether every mention of [helper]'s parameter in its body is one the
+/// value cannot change through: the name argument of a secret read, or a
+/// member read on it. An assignment, a closure parameter of the same name,
+/// or any other mention refuses the helper.
+bool _parameterOnlyRead(_SecretHelper helper, DVDartSourceView view) {
+  final Set<int> readArguments = <int>{
+    for (final RegExpMatch m in dvSecretReadCall.allMatches(
+      view.masked.substring(0, helper.bodyEnd),
+    ))
+      if (m.start >= helper.bodyStart) ..._argumentIdentifierAt(view, m.end),
+  };
+  final RegExp mention = RegExp(
+    '(?<![\\w\$])${RegExp.escape(helper.parameter)}(?![\\w\$])',
+  );
+  // The code view keeps string contents, so `${name = ...}` inside an
+  // interpolation is seen too.
+  final String body = view.code.substring(helper.bodyStart, helper.bodyEnd);
+  for (final RegExpMatch m in mention.allMatches(body)) {
+    final int at = helper.bodyStart + m.start;
+    if (readArguments.contains(at)) continue;
+    final String before = view.code.substring(0, at).trimRight();
+    if (before.endsWith('.') && !before.endsWith('..')) continue;
+    final String after = view.code.substring(at + m.end - m.start);
+    if (RegExp(r'^\s*\??\.\s*[A-Za-z_$]').hasMatch(after) &&
+        !RegExp(r'^\s*\??\.\s*[A-Za-z_$][\w$]*\s*(?:=(?!=)|\+=|\?\?=)')
+            .hasMatch(after)) {
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+/// The offset of a bare identifier that is the whole first argument at
+/// [offset], as a one-element list, or nothing.
+List<int> _argumentIdentifierAt(DVDartSourceView view, int offset) {
+  final RegExpMatch? m = RegExp(r'^(\s*)[A-Za-z_$][\w$]*\s*[,)]')
+      .firstMatch(view.masked.substring(offset));
+  return m == null ? const <int>[] : <int>[offset + m.group(1)!.length];
+}
+
+/// Every private secret-reading helper in the module, with its calls read.
+List<_SecretHelper> _secretHelpers(
+  Map<String, DVDartSourceView> views,
+  Map<String, String> constants,
+) {
+  final Map<String, String> libraryOf = _librariesOf(views);
+  final List<_SecretHelper> found = <_SecretHelper>[];
+  final Map<(String, String), int> declarations = <(String, String), int>{};
+  for (final MapEntry<String, DVDartSourceView> entry in views.entries) {
+    final DVDartSourceView view = entry.value;
+    for (final RegExpMatch m in _helperDeclaration.allMatches(view.masked)) {
+      final String name = m.group(1)!;
+      final (String, String) key = (libraryOf[entry.key]!, name);
+      declarations[key] = (declarations[key] ?? 0) + 1;
+      final bool block = m.group(3) == '{';
+      final int start = block ? m.end - 1 : m.end;
+      final int? end = _bodyEnd(view.masked, start, block: block);
+      if (end == null) continue;
+      final bool readsParameter = dvSecretReadCall
+          .allMatches(view.masked.substring(0, end))
+          .where((RegExpMatch r) => r.start >= start)
+          .any((RegExpMatch r) {
+            final List<int> at = _argumentIdentifierAt(view, r.end);
+            return at.isNotEmpty &&
+                view.masked.startsWith(m.group(2)!, at.single) &&
+                !RegExp(r'^[\w$]').hasMatch(
+                  view.masked.substring(at.single + m.group(2)!.length),
+                );
+          });
+      if (!readsParameter) continue;
+      found.add(_SecretHelper(name, m.group(2)!, entry.key, start, end));
+    }
+  }
+
+  final List<_SecretHelper> helpers = <_SecretHelper>[];
+  for (final _SecretHelper helper in found) {
+    final String library = libraryOf[helper.file]!;
+    // Two private declarations of one name in a library are two scopes the
+    // build cannot tell apart by reading.
+    if (declarations[(library, helper.name)] != 1) continue;
+    if (!_parameterOnlyRead(helper, views[helper.file]!)) continue;
+    final RegExp mention = RegExp(
+      '(?<![\\w\$])${RegExp.escape(helper.name)}(?![\\w\$])',
+    );
+    for (final MapEntry<String, DVDartSourceView> entry in views.entries) {
+      if (libraryOf[entry.key] != library) continue;
+      final DVDartSourceView view = entry.value;
+      for (final RegExpMatch m in mention.allMatches(view.code)) {
+        final bool isDeclaration = entry.key == helper.file &&
+            _helperDeclaration.matchAsPrefix(view.masked, m.start) != null;
+        if (isDeclaration) continue;
+        final RegExpMatch? open =
+            RegExp(r'^\s*\(').firstMatch(view.masked.substring(m.end));
+        final List<String>? names = open == null
+            ? null
+            : _valuesAt(view, m.end + open.end, constants);
+        if (names == null || names.any((String n) => n.isEmpty)) {
+          helper.unreadableCalls.add((entry.key, m.start));
+        } else {
+          helper.names.addAll(names);
+        }
+      }
+    }
+    helpers.add(helper);
+  }
+  return helpers;
+}
+
+/// The helper whose parameter is the name argument of the secret read [read]
+/// in [file], or null.
+_SecretHelper? _helperReadingAt(
+  List<_SecretHelper> helpers,
+  String file,
+  RegExpMatch read,
+) {
+  for (final _SecretHelper helper in helpers) {
+    if (helper.file != file ||
+        read.start < helper.bodyStart ||
+        read.start >= helper.bodyEnd) {
+      continue;
+    }
+    final String rest = read.input.substring(read.end);
+    if (RegExp(
+      '^\\s*${RegExp.escape(helper.parameter)}\\s*[,)]',
+    ).hasMatch(rest)) {
+      return helper;
+    }
   }
   return null;
 }

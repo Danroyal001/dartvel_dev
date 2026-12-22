@@ -286,4 +286,36 @@ void main() {
     expect(widgets, contains("final List<String> tags = const ['a', 'b']"));
     expect(widgets, contains("final Map<String, int> counts = const {'x': 1, 'y': 2}"));
   });
+
+  // widgets.g.dart imports the widget's file only `as w0`. A parameter whose
+  // type is declared in that same file was written out bare, so the web build
+  // failed with "Type 'TicketDraft' not found" although the file analysed
+  // clean. Types (and defaults) from the widget's own library are reached
+  // through the prefix, inside generics and function types too.
+  test('a parameter type declared in the widget\'s own file is prefixed',
+      () async {
+    final String widgets = await widgetsFor('$_imports'
+        'class const TicketDraft({final String title = \'\'});\n'
+        'enum Urgency { low, high }\n'
+        '@DVFunctionalWidget()\n'
+        'Widget _ticketFields(BuildContext c, TicketDraft first, '
+        '{required DVSignal<TicketDraft> draft, '
+        'List<TicketDraft>? others, '
+        'Urgency urgency = Urgency.low, '
+        'TicketDraft fallback = const TicketDraft(), '
+        'void Function(TicketDraft next)? onChange}) =>\n'
+        '    DVText(draft.value.title);\n');
+
+    expect(widgets, contains('final w0.TicketDraft first'));
+    expect(widgets, contains('required final DVSignal<w0.TicketDraft> draft'));
+    expect(widgets, contains('final List<w0.TicketDraft>? others'));
+    expect(widgets, contains('final w0.Urgency urgency = w0.Urgency.low'));
+    expect(widgets,
+        contains('final w0.TicketDraft fallback = const w0.TicketDraft()'));
+    expect(widgets,
+        contains('final void Function(w0.TicketDraft next)? onChange'));
+    // Types from other libraries stay as written.
+    expect(widgets, isNot(contains('w0.DVSignal')));
+    expect(widgets, isNot(contains('w0.String')));
+  });
 }

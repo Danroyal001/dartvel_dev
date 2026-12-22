@@ -83,6 +83,7 @@ export 'src/admin/studio_model_schema.dart';
 export 'src/admin/studio_site.dart';
 export 'src/admin/studio_repository.dart';
 export 'src/admin/studio_platforms.dart';
+export 'src/admin/studio_modules.dart';
 export 'src/admin/studio_source_files.dart';
 export 'src/admin/studio_dev_grant.dart';
 export 'src/auth/session_authentication.dart';
@@ -285,6 +286,8 @@ export 'src/middleware/page_middleware_keys.dart';
 export 'src/modules/manifest.dart';
 export 'src/modules/module_outcome.dart';
 export 'src/modules/module_rpc.dart';
+export 'src/modules/module_state.dart';
+export 'src/modules/module_store.dart';
 export 'src/modules/modules.dart';
 export 'src/modules/page_views.dart';
 // The device side of push. Exported by nothing until now, so the API that

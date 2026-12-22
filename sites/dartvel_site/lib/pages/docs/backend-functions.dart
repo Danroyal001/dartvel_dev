@@ -116,7 +116,8 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
             DocsCode('backend-context'),
             Bullets(<String>[
               'A first parameter of type DVContext is injected and left out of '
-                  'the client call.',
+                  'the client call. So is a Request parameter: the server '
+                  'passes its own request, and the client never sends one.',
               'context.session has the signed-in user, their tenant and claims.',
               'context.afterCommit runs once the function succeeds. '
                   'context.compensate runs if it fails.',

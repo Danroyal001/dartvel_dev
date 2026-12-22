@@ -95,6 +95,7 @@ import '../build/native_splash.dart';
 import '../build/capture_completeness.dart';
 import '../build/home_widget_check.dart';
 import '../build/declaration_check.dart';
+import '../doctor/pubspec_overrides_check.dart';
 import '../build/module_call_check.dart';
 import '../build/device_profile_check.dart';
 import '../build/pwa_icons.dart';
@@ -121,6 +122,7 @@ import '../build/seo_head.dart';
 import '../build/page_text.dart';
 import '../build/semantic_html.dart';
 import '../build/removed_web_options.dart';
+import '../build/guard_probe.dart';
 import '../build/semantics_capture.dart';
 import '../build/seo_cards.dart'
     show DVSeoCardInputs, dvPlaceSeoCard, dvSeoCardAppCode, dvSeoCardLogo, dvSeoCardPathFor, dvSeoCardPlanPathFor;
@@ -815,6 +817,16 @@ class BuildCommand extends Command<void> {
         Logger.log(line);
       }
       exit(78); // EX_CONFIG
+    }
+
+    // pub reads the overrides in pubspec_overrides.yaml in place of the
+    // pubspec's and says nothing about the ones it dropped, which then show
+    // up as a compile error minutes into the build. Said before anything is
+    // resolved; the build goes on, since leaving one out can be deliberate.
+    final DVPubspecOverridesCheck overridesCheck =
+        DVPubspecOverridesCheck.run(root);
+    for (final String line in overridesCheck.lines) {
+      Logger.log('⚠ $line');
     }
 
     final DVDeclarationCheck declarations = DVDeclarationCheck.run(root);
@@ -1737,7 +1749,7 @@ class BuildCommand extends Command<void> {
         // The readable /sitemap page reads sitemap.xml, so it has to exist
         // when the capture loads that page.
         await _timings.time('sitemap', () => _writeSitemapBeforeCapture(root));
-        await _captureSemantics(root);
+        await _captureSemantics(root, server: platform == 'web-server');
         final Stopwatch documentClock = Stopwatch()..start();
         await _writePwaManifest(root);
         _writeSeoHead(root);
@@ -4727,6 +4739,8 @@ class BuildCommand extends Command<void> {
       images.copySync(p.join(outputs.path, 'images.json'));
     final File layout = File(dvLayoutCapturePathFor(root, route));
     if (layout.existsSync()) layout.copySync(p.join(outputs.path, 'layout.json'));
+    final File context = File(dvCaptureContextPathFor(root, route));
+    if (context.existsSync()) context.copySync(p.join(outputs.path, 'context.json'));
     final File cardPlan = File(dvSeoCardPlanPathFor(root, route));
     if (cardPlan.existsSync()) cardPlan.copySync(p.join(outputs.path, 'card.json'));
     final File card = File(dvSeoCardPathFor(root, route));
@@ -4749,6 +4763,14 @@ class BuildCommand extends Command<void> {
       layout.copySync(layoutTarget.path);
     } else if (layoutTarget.existsSync()) {
       layoutTarget.deleteSync();
+    }
+    final File context = File(p.join(outputs.path, 'context.json'));
+    final File contextTarget = File(dvCaptureContextPathFor(root, route));
+    if (context.existsSync()) {
+      contextTarget.parent.createSync(recursive: true);
+      context.copySync(contextTarget.path);
+    } else if (contextTarget.existsSync()) {
+      contextTarget.deleteSync();
     }
     // The route's link-preview card: an unchanged page keeps the card drawn
     // for it, and is not drawn again.
@@ -4812,22 +4834,25 @@ class BuildCommand extends Command<void> {
     );
   }
 
-  Future<void> _captureSemantics(String root) async {
+  Future<void> _captureSemantics(String root, {bool server = false}) async {
     final Stopwatch clock = Stopwatch()..start();
     String? detail;
     try {
-      detail = await _captureSemanticsTimed(root);
+      detail = await _captureSemanticsTimed(root, server: server);
     } finally {
       _timings.add('semantics + SSR-first layout read', clock.elapsed, detail: detail);
     }
   }
 
   /// [_captureSemantics], saying what it read for the timings table.
-  Future<String?> _captureSemanticsTimed(String root) async {
+  Future<String?> _captureSemanticsTimed(String root, {bool server = false}) async {
     // First, whatever else this build does: a guarded route is never
     // captured, so an old capture of it would be served as its page.
     final Set<String> guarded = dvGuardedRoutes(_routerSource(root));
     dvForgetGuardedCaptures(root, guarded);
+    // And what an earlier build saw a guard do: the guard may have changed.
+    final File signedOutFile = File(dvSignedOutPathFor(root));
+    if (signedOutFile.existsSync()) signedOutFile.deleteSync();
     // Asked for explicitly. The build is otherwise right to refuse to ship
     // pages with no crawler-visible content, and this is the one way to say
     // the pages are not going to be served to anybody.
@@ -4840,9 +4865,32 @@ class BuildCommand extends Command<void> {
     }
     final web = Directory(p.join(root, 'build', 'web'));
     if (!web.existsSync()) return null;
+    // Where each guarded route's own guard sends somebody signed out, for the
+    // server to send a signed-out request to the same place (guard_probe.dart).
+    // A guard that keeps a signed-out visitor in place shows them the page
+    // itself, a sign-in form, and that is read below like any public page.
+    Set<String> keptInPlace = const <String>{};
+    if (server && guarded.isNotEmpty) {
+      final Stopwatch probeClock = Stopwatch()..start();
+      Logger.log('   Asking ${guarded.length} guarded route(s) where a signed-out visitor goes...');
+      final Map<String, String>? landed = await dvProbeSignedOut(
+        projectRoot: root,
+        webRoot: web.path,
+        guarded: guarded,
+        concurrency: dvCaptureConcurrency(
+          processors: Platform.numberOfProcessors,
+          requested: argResults?['capture-jobs'] as String?,
+          availableMemoryMb: dvAvailableMemoryMb(),
+        ),
+      );
+      keptInPlace = dvKeptInPlace(landed ?? const <String, String>{});
+      _timings.add('guards, signed out', probeClock.elapsed,
+          depth: 1,
+          detail: landed == null ? 'no browser' : '${landed.length} of ${guarded.length} settled');
+    }
     final routes = dvRoutesToCapture(
       routes: await _pagesToGenerate(root),
-      guarded: guarded,
+      guarded: guarded.difference(keptInPlace),
     );
     if (routes.isEmpty) return null;
 
@@ -4991,9 +5039,25 @@ class BuildCommand extends Command<void> {
     for (final String route in routes) {
       final File file = File(dvSemanticsPathFor(root, route));
       if (!file.existsSync()) continue;
+      final File drawn = File(dvCaptureContextPathFor(root, route));
+      DVCaptureContext capture = DVCaptureContext(
+        treePath: p.relative(file.path, from: root),
+      );
+      if (drawn.existsSync()) {
+        try {
+          capture = DVCaptureContext.fromJson(
+            jsonDecode(drawn.readAsStringSync()) as Map<String, Object?>,
+            treePath: capture.treePath,
+          );
+        } on FormatException {
+          // Unreadable: judged as a page drawn with everything it asked for,
+          // which is the stricter reading.
+        }
+      }
       findings.addAll(dvAuditSemantics(
         route: route,
         nodes: DVSemanticNode.listFromJson(file.readAsStringSync()),
+        capture: capture,
       ));
     }
 
@@ -5012,6 +5076,10 @@ class BuildCommand extends Command<void> {
     for (final DVA11yFinding finding in verdict.waived) {
       Logger.log('   waived: $finding');
     }
+    // Not failed: what the capture could not judge without the page's data.
+    for (final DVA11yFinding finding in verdict.advisories) {
+      Logger.log('   ⚠ $finding');
+    }
     for (final DVA11yWaiver waiver in verdict.unused) {
       // Either a typo or a finding since fixed; either way not for ever.
       Logger.log('   ⚠ waiver matched nothing: ${waiver.route} ${waiver.rule} '
@@ -5019,7 +5087,8 @@ class BuildCommand extends Command<void> {
     }
     if (verdict.ok) {
       Logger.log('   Accessibility: ${routes.length} route(s), '
-          '${verdict.waived.isEmpty ? 'nothing to fix' : '${verdict.waived.length} waived'}.');
+          '${verdict.waived.isEmpty ? 'nothing to fix' : '${verdict.waived.length} waived'}'
+          '${verdict.advisories.isEmpty ? '' : ', ${verdict.advisories.length} to check with real data'}.');
       return;
     }
 
@@ -5707,6 +5776,9 @@ class BuildCommand extends Command<void> {
         federated: dvFederatedRoutes(root),
         // So `streaming: shell` knows which routes it must not answer early.
         guarded: dvGuardedRoutes(_routerSource(root)),
+        // Where each guarded route's own guard sent the build's signed-out
+        // browser (guard_probe.dart).
+        signedOut: dvReadSignedOut(root),
         signIn: dvSignInRouteFrom(_routerSource(root)),
         redirects: _configuredRedirects(root),
         // dartvel.images, for the server's /_dartvel/image: which widths it

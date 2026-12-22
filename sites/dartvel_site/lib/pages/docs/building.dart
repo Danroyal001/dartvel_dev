@@ -161,6 +161,23 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
           '[-] lib/backend/functions not present (no backend functions)',
           '[-] lib/models not present (no models)',
         ]),
+        DocsText(
+          'A pubspec_overrides.yaml replaces the dependency_overrides in '
+          'pubspec.yaml whenever it declares that key, so one added to build '
+          'against a local Dartvel drops every override your app declared, '
+          'and pub resolves those packages as if they were never pinned. '
+          'dartvel build, dartvel dev and dartvel doctor name the ones it '
+          'leaves out, as pubspec.yaml declares them, before anything is '
+          'resolved. Copy them into the file to keep them.',
+        ),
+        DocsShell(<String>[
+          '⚠ pubspec_overrides.yaml replaces the dependency_overrides in '
+              'pubspec.yaml, and leaves out one of them: image. pub resolves '
+              'it as if never overridden.',
+          '⚠ Copy what pubspec.yaml declares into the dependency_overrides '
+              'of pubspec_overrides.yaml to keep it:',
+          '⚠     image: 4.10.2',
+        ]),
       ],
     ),
     DocsSection(

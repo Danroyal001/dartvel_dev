@@ -22,7 +22,7 @@
 /// this route live.
 library;
 
-import 'page_data.dart' show DVConfiguredRedirect, dvConfiguredRedirect, dvRedirectLocation, dvSignInLocation;
+import 'page_data.dart' show DVConfiguredRedirect, DVPageRequest, dvConfiguredRedirect, dvRedirectLocation, dvSignInLocation;
 
 /// One `dartvel.hosts` entry.
 ///
@@ -871,6 +871,46 @@ String? _origin(String url, {bool allowPath = false}) {
 /// server and `dartvel dev --release`, which each kept a copy of it.
 String dvHostedSignInLocation(DVHostedRequest? hosted, String signIn, String from) {
   final String location = dvSignInLocation(signIn, from);
+  if (hosted == null) return location;
+  final Uri uri = Uri.parse(location);
+  return hosted.publicUrl(uri.path, query: uri.query);
+}
+
+/// The stand-in the build puts in place of route parameter [name] when it
+/// opens a guarded route to see where the application's guard sends somebody
+/// signed out. Letters, digits and hyphens only, so it reads the same in a
+/// path and percent-encoded in a query, where a guard's `from=` puts it.
+String _guardProbeToken(String name) => 'dartvel-probe-$name';
+
+/// The path the build opens [pattern] at, signed out, to learn where its guard
+/// sends a visitor: the pattern itself, with a stand-in for each parameter.
+/// Null for a wildcard route, which has no value to stand in for.
+String? dvGuardProbePath(String pattern) {
+  if (pattern.contains('*')) return null;
+  return pattern.replaceAllMapped(
+    RegExp(r':([A-Za-z_][A-Za-z0-9_]*)'),
+    (Match m) => _guardProbeToken(m.group(1)!),
+  );
+}
+
+/// Where a signed-out request for a guarded route is sent when the build saw
+/// the application's own guard send a browser with no session to [landed]
+/// (path and query) from [dvGuardProbePath] of the route.
+///
+/// Each parameter's stand-in becomes the request's value, percent-encoded, so
+/// a guard that carried the page it refused in its redirect carries this
+/// request's. On a mounted host it is the target's public URL, as
+/// [dvHostedSignInLocation] makes the sign-in page's. Null when [landed] is
+/// anything but a path on this site: the manifest is the build's, but a
+/// location header is not where to find out it was not.
+String? dvGuardSignedOutLocation(DVHostedRequest? hosted, String landed, DVPageRequest request) {
+  if (!landed.startsWith('/') || landed.startsWith('//') || landed.startsWith(r'/\')) {
+    return null;
+  }
+  String location = landed;
+  for (final MapEntry<String, String> param in request.params.entries) {
+    location = location.replaceAll(_guardProbeToken(param.key), Uri.encodeComponent(param.value));
+  }
   if (hosted == null) return location;
   final Uri uri = Uri.parse(location);
   return hosted.publicUrl(uri.path, query: uri.query);
