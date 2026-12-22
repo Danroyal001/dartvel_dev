@@ -2533,6 +2533,14 @@ WrapCrossAlignment dvWrapCrossAlignmentOf(DVCrossAlign align) =>
 
 typedef DVWidgetBuilder<T> = Widget Function(T item);
 
+/// A camera box, as an application names one it keeps: in a signal, a
+/// field, a list. `DVBox`'s own type argument is the item type of a list
+/// box, which a camera has none of, so this is the type to write --
+/// `DVSignal<DVCameraBox?>`, `DVCameraBox.camera(...)` -- rather than a
+/// made-up argument. It is `DVBox<DVCameraController>`, so `box.camera` is
+/// there and every modifier still returns the same box.
+typedef DVCameraBox = DVBox<DVCameraController>;
+
 class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
   /// A 3D viewport: `DVBox.scene(DVScene(nodes: [...]))`. The box owns size,
   /// modifiers, gestures and semantics; the scene owns the 3D content.
