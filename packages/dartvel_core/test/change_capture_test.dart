@@ -294,7 +294,7 @@ void main() {
           // The publish after commit dies: the row is written, its change is
           // staged, and nothing gives it a sequence.
           faulty.failWhen = (String sql) =>
-              sql.contains('UPDATE ${DVCapture.stateTable}');
+              sql.contains('UPDATE "${DVCapture.stateTable}"');
           await DVTransactionRunner()<void>((DVContext context) async {
             await table.write(_order('o1'));
           }).catchError((Object _) {});

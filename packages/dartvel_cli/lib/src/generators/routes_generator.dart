@@ -234,7 +234,7 @@ Future<void> generate({
   // Modules this application mounts. Their pages become the parent's routes
   // under the mount point, so the route index, the sitemap, static
   // generation and the web server all know about them.
-  final modules = dvDiscoverModuleMounts(root);
+  var modules = dvDiscoverModuleMounts(root);
 
   // DV-ROUTE-001 and DV-ROUTE-004: config routes against everything else the
   // router serves, before a mounted module is generated.
@@ -253,6 +253,12 @@ Future<void> generate({
       ],
     );
     if (routeErrors.isNotEmpty) throw StateError(routeErrors.join('\n'));
+    // A module that depends on one this application does not mount could
+    // never be switched on; say so now rather than at the first call.
+    final List<String> dependencyErrors = dvModuleDependencyProblems(modules);
+    if (dependencyErrors.isNotEmpty) {
+      throw StateError(dependencyErrors.join('\n'));
+    }
   }
   for (final module in modules) {
     for (final problem in module.problems) {
@@ -280,6 +286,10 @@ Future<void> generate({
           '(${module.routes.length} route(s))');
     }
   }
+  // Read again now that each module has been generated: what a module's
+  // own generation writes -- the tables its data models own, which
+  // uninstalling it empties -- did not exist yet on a fresh build.
+  modules = dvDiscoverModuleMounts(root);
 
   await ClientGenerator.generate(
     root: root,

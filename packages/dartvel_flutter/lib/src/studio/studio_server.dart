@@ -560,6 +560,51 @@ class DVStudioClient {
   /// functions and jobs, with the file each is declared in.
   Future<Map<String, Object?>> manifest() async =>
       _map(await _send('GET', 'api/graph'));
+
+  /// Every module the running server holds, with its state and settings,
+  /// and whether this caller may change them.
+  Future<({List<DVStudioModuleState> modules, bool canEdit})>
+      moduleStates() async {
+    final Map<String, Object?> body =
+        _map(await _send('GET', 'api/modules/state'));
+    return (
+      modules: <DVStudioModuleState>[
+        for (final Map<String, Object?> module in _list(body, 'modules'))
+          DVStudioModuleState.fromJson(module),
+      ],
+      canEdit: body['canEdit'] == true,
+    );
+  }
+
+  /// Switches the module [id] on. A refusal is a [DVStudioRemoteError]
+  /// carrying the registry's reason.
+  Future<DVStudioModuleState> enableModule(String id) =>
+      _moduleAction(id, 'enable');
+
+  /// Switches the module [id] off; its data stays.
+  Future<DVStudioModuleState> disableModule(String id) =>
+      _moduleAction(id, 'disable');
+
+  /// Removes the module [id] and deletes the data it owns.
+  Future<DVStudioModuleState> uninstallModule(String id) =>
+      _moduleAction(id, 'uninstall');
+
+  /// Saves [values] as the settings of the module [id].
+  Future<DVStudioModuleState> saveModuleSettings(
+    String id,
+    Map<String, Object?> values,
+  ) async =>
+      DVStudioModuleState.fromJson(_map(_map(await _send(
+        'PUT',
+        'api/modules/${_segment(id)}/settings',
+        body: values,
+      ))['module']));
+
+  Future<DVStudioModuleState> _moduleAction(String id, String action) async =>
+      DVStudioModuleState.fromJson(_map(_map(await _send(
+        'POST',
+        'api/modules/${_segment(id)}/$action',
+      ))['module']));
 }
 
 /// A page store kept on the server Studio is served by.
@@ -972,6 +1017,7 @@ List<DVStudioSection> dvStudioServerSections(DVStudioClient client) =>
         build: (BuildContext context, DVStudioSelection selection) =>
             DVStudioModulesSection(
           manifest: client.manifest,
+          client: client,
           module: selection.object,
           onSelect: (String id) => selection.select?.call(id),
         ),

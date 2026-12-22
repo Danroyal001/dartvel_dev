@@ -2,6 +2,7 @@
 library dartvel_core.search.postgres_search;
 
 import '../../dartvel.dart';
+import '../database/sql_compiler.dart' show DVSqlCompiler;
 
 /// Search over a PostgreSQL table using its own full-text engine.
 ///
@@ -67,7 +68,7 @@ class DVPostgresSearchProvider<TModel, TFacets>
       RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$').hasMatch(value);
 
   String get _document => columns
-      .map((String column) => "coalesce($column, '')")
+      .map((String column) => "coalesce(${_postgres.identifier(column)}, '')")
       .join(" || ' ' || ");
 
   /// The table as this tenant's statement names it.
@@ -77,7 +78,11 @@ class DVPostgresSearchProvider<TModel, TFacets>
   /// asking is a fact about the request, and two requests are in flight at
   /// once. Under the shared database it is the table's own name and the
   /// separation is [_tenantPredicate] below.
-  String get _table => dvTenantTable(table);
+  String get _table => _postgres.table(dvTenantTable(table));
+
+  /// Names quoted as PostgreSQL reads them, so a column called `group` or
+  /// `order` can be searched.
+  static const DVSqlCompiler _postgres = DVSqlCompiler(DVSqlDialect.postgres);
 
   /// The tenant predicate for this table, or null when it needs none.
   ///
@@ -105,7 +110,10 @@ class DVPostgresSearchProvider<TModel, TFacets>
         .any((String scoped) => scoped.toLowerCase() == lower)) {
       return null;
     }
-    return (sql: '$dvTenantColumnName = ?', param: tenants.currentTenant);
+    return (
+      sql: '${_postgres.identifier(dvTenantColumnName)} = ?',
+      param: tenants.currentTenant,
+    );
   }
 
   @override

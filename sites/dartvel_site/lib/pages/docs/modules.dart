@@ -577,6 +577,10 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
           'The parent reaches it as DV.Modules.notes, with paths resolved '
               'against wherever it is mounted, so the module never names '
               'its own mount point.',
+          'The parent calls the module\'s backend functions as '
+              'DV.Modules.notesFunctions.list(), so two modules can each have '
+              'a list function. The module\'s own pages keep calling their '
+              'own client.',
           'Two functions on one path, or two models on one table, stop the '
               'build instead of one quietly winning.',
         ]),
@@ -605,6 +609,122 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
       ],
     ),
     DocsSection(
+      id: 'switch-on-and-off',
+      title: 'Switch modules on and off while the app runs',
+      children: <Widget>[
+        DocsText(
+          'A module works like a WordPress plugin. It can be enabled, '
+          'disabled and removed while the app runs, with no rebuild. The '
+          'state is kept in the framework database, so it is still there '
+          'after a restart.',
+        ),
+        DocsShell(<String>[
+          '# modules/invoicing/pubspec.yaml',
+          'dartvel:',
+          '  module:',
+          '    id: invoicing',
+          '    name: Invoicing',
+          '    description: Quotes, invoices and receipts.',
+          '    version: 1.2.0',
+          '    dependsOn: [core]          # modules this one needs',
+          '    hooks:                     # functions in lib/<package>.dart',
+          '      install: installInvoicing',
+          '      enable: enableInvoicing',
+          '      disable: disableInvoicing',
+          '      uninstall: uninstallInvoicing',
+          '      upgrade: upgradeInvoicing',
+          '    settings:',
+          '      currency: {type: choice, options: [NGN, USD], default: NGN}',
+          '      vatBasisPoints: {type: int, default: 750, label: VAT rate}',
+          '    ui: contributeInvoicing    # a function in lib/ui.dart',
+        ]),
+        Bullets(<String>[
+          'Disabled: the module\'s pages answer 404 on the server and in the '
+              'app, its backend functions answer 404, and its menu links, '
+              'dashboard cards and topic listeners go quiet. Its data stays.',
+          'Removed (uninstalled): the uninstall hook runs first, then the '
+              'records of every data model the module owns are deleted and '
+              'its settings are forgotten. Turning it on again installs it '
+              'fresh.',
+          'A module another enabled module needs cannot be disabled, and one '
+              'another installed module needs cannot be removed. The error '
+              'names the module in the way. `required: true` marks a core '
+              'module that can never be switched off.',
+          '`dartvel.modules.<id>.enabled: false` in the app makes a module '
+              'start switched off on a fresh install.',
+          'A module that depends on one the app does not mount stops the '
+              'build, and `dartvel doctor` says which.',
+          'Install runs the first time a module is switched on; upgrade '
+              'runs when the app carries a new version of it.',
+        ]),
+        DocsShell(<String>[
+          'await DV.Modules.disable(\'invoicing\');',
+          'await DV.Modules.enable(\'invoicing\');',
+          'await DV.Modules.uninstall(\'invoicing\');',
+          'DV.Modules.invoicing.enabled;',
+          'DV.Modules.invoicing.settings.get<String>(\'currency\');',
+          'await DV.Modules.invoicing.settings.set(\'currency\', \'USD\');',
+        ]),
+        DocsSubheading('Menus, dashboard cards and other extension points'),
+        DocsText(
+          'A module adds to the app through slots: the main menu, dashboard '
+          'cards, the reports list and settings links. What a disabled module '
+          'added disappears, and the app does not need to know which modules '
+          'exist.',
+        ),
+        DocsShell(<String>[
+          '// modules/invoicing/lib/ui.dart (client only, may use Flutter)',
+          'void contributeInvoicing(DVModule module) {',
+          '  module.contribute(DVModuleSlots.navigation,',
+          '      DVModuleLink(label: \'Invoices\',',
+          '          target: DVRouteTarget(module.resolve(DVRoutes.invoices.path))),',
+          '      order: 20);',
+          '}',
+          '',
+          '// the app\'s layout',
+          'for (final link in DV.Modules.watch(context, DVModuleSlots.navigation))',
+          '  ...',
+        ]),
+        Bullets(<String>[
+          'Built-in slots: `DVModuleSlots.navigation`, `dashboard` '
+              '(`DVModuleCard`), `reports` and `settings` (`DVModuleLink`). '
+              'Any module or app can open its own: '
+              '`const DVModuleSlot<MyThing>(\'invoicing.documentActions\')`.',
+          '`DV.Modules.watch(context, slot)` rebuilds the widget when a '
+              'module is switched on or off.',
+          '`dartvel.module.start` runs on the server too, so it may not use '
+              'Flutter; put menu links and cards in `ui`.',
+        ]),
+      ],
+    ),
+    DocsSection(
+      id: 'studio',
+      title: 'Switch, remove and set up modules in Studio',
+      children: <Widget>[
+        DocsText(
+          'Studio\'s Modules screen, at /__studio/modules, works like the '
+          'plugins page of a WordPress admin. Each module shows whether it '
+          'is On, Off, Not installed or Failed, what it needs and what needs '
+          'it.',
+        ),
+        Bullets(<String>[
+          'The switch turns a module on or off while the app runs. Off takes '
+              'its pages, menus and listeners away and keeps its data.',
+          'Remove runs its uninstall and deletes the data it owns. Studio '
+              'names that data and says it cannot be undone before it asks.',
+          'A module another one still needs, or one marked required, is '
+              'refused with the reason, the same words code gets.',
+          'Settings opens /__studio/modules/<id>, a form made from the '
+              'module\'s dartvel.module.settings: text for a string, a number '
+              'field for an int or a double, a switch for a bool and a menu '
+              'for a choice.',
+          'Only the app\'s owner may change modules. Name someone else with '
+              'DV.Auth.authorization.registerAction(dvStudioManageModulesAction, '
+              '...).',
+        ]),
+      ],
+    ),
+    DocsSection(
       id: 'status',
       title: 'Status',
       children: <Widget>[
@@ -617,6 +737,12 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
             'Ambient requirements: a module declaring the app lifecycle '
                 'hooks, background work and push registration an SDK such '
                 'as Firebase needs, wired into the target\'s entry points.',
+            'Adding a published module to a running app without a rebuild. '
+                'Modules are compiled in; switching them on and off needs no '
+                'rebuild, adding a new one does.',
+            'A module marketplace in Studio.',
+            'Version ranges in dependsOn (a module depends on another by id, '
+                'whatever its version).',
           ],
         ),
         DocsStatus(
