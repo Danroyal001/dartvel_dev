@@ -222,4 +222,53 @@ Future<int> call() => book(booking: <String, Object?>{'room': 4});
       expect(client, isNot(contains("fb['request']")));
     });
   });
+
+  // hotel-dv: every feature returns hotel_core's `Done`, and imports only
+  // `package:hotel_core/server.dart`, which exports `shared/views.dart`.
+  test('a type reached through a server library\'s export compiles in the '
+      'client, imported from the file that declares it', () async {
+    final Directory app = project(
+      lib: <String, String>{
+        'backend/functions/checkout.post.dart': '''
+import 'package:dartvel_core/dartvel.dart';
+import 'package:hotel_core/server.dart';
+
+@DVBackendFunction()
+Future<Done> _checkout(String room) async => serverDone(room);
+''',
+      },
+      plainPackages: <String, Map<String, String>>{
+        'hotel_core': <String, String>{
+          'shared/views.dart': '''
+class Done {
+  const Done(this.message);
+  final String message;
+}
+''',
+          'server.dart': '''
+import 'dart:io';
+
+import 'shared/views.dart';
+
+export 'shared/views.dart';
+
+Done serverDone(String room) => Done('\${Platform.localHostname} \$room');
+''',
+        },
+      },
+    );
+    final String errors = await analyseClient(app, '''
+import 'package:hotel_core/shared/views.dart';
+
+import 'dartvel_client/functions.g.dart';
+
+Future<Done> call() =>
+    checkout(room: '4', fromJson: (Object? json) => Done('\$json'));
+''');
+    expect(errors, isEmpty);
+    final String client = functionsOf(app);
+    expect(client, contains("import 'package:hotel_core/shared/views.dart';"));
+    // Never the server library itself, which a browser cannot compile.
+    expect(client, isNot(contains('package:hotel_core/server.dart')));
+  });
 }
