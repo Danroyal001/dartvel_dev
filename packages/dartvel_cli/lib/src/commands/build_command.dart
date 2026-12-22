@@ -2311,7 +2311,10 @@ class BuildCommand extends Command<void> {
       return;
     }
     final String before = manifest.readAsStringSync();
-    final String after = dvAndroidHomeLauncherManifest(before, enabled: enabled);
+    // Android TV lists the app by its banner: one drawn from the app icon.
+    final String? banner = enabled ? dvWriteAndroidTvBanner(root) : null;
+    final String after = dvAndroidHomeLauncherManifest(before,
+        enabled: enabled, banner: banner ?? '@mipmap/ic_launcher');
     if (after != before) manifest.writeAsStringSync(after);
 
     // The wallpaper behind the app, in both window themes, light and dark.

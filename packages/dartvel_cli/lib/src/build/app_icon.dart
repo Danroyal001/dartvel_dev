@@ -161,3 +161,54 @@ File? dvLinuxIconSvg(String root) {
   }
   return file;
 }
+
+// ---------------------------------------------------------------------------
+// Android TV
+
+/// Draws the 320x180 banner Android TV lists an app by (`drawable-xhdpi`):
+/// the background across the whole banner, the icon in the middle, and
+/// returns the resource to name in the manifest. Null when the project has no
+/// icon, or no Android folder, so the launcher icon stays the banner.
+String? dvWriteAndroidTvBanner(String root) {
+  final Directory res = Directory(p.join(root, 'android', 'app', 'src', 'main', 'res'));
+  if (!res.parent.existsSync()) return null;
+  final Object? pwaSection = _dartvel(root)['pwa'];
+  final Map<Object?, Object?> pwa = pwaSection is Map ? pwaSection : const <Object?, Object?>{};
+  final File? source = dvPwaIconSource(root, pwa);
+  final DVAdaptiveIconLayers? layers = dvIconLayers(root, 'android');
+  if (source == null && layers == null) return null;
+
+  const int width = 320, height = 180, iconSize = 140;
+  final DVRgbaImage banner;
+  if (layers?.backgroundImage != null) {
+    banner = dvResizeRgba(layers!.backgroundImage!, width, height);
+  } else {
+    final Object? colour = pwa['backgroundColor'] ?? pwa['themeColor'];
+    final int argb = layers?.backgroundColour ?? (colour is String ? dvHexToArgb(colour) : 0xFFFFFFFF);
+    banner = DVRgbaImage(width, height);
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        banner.set(x, y, r: (argb >> 16) & 0xFF, g: (argb >> 8) & 0xFF, b: argb & 0xFF);
+      }
+    }
+  }
+  final DVRgbaImage icon = layers != null
+      ? dvAdaptiveComposite(layers, iconSize)
+      : dvResizeRgba(dvPngDecode(source!.readAsBytesSync()), iconSize, iconSize);
+  const int left = (width - iconSize) ~/ 2, top = (height - iconSize) ~/ 2;
+  for (var y = 0; y < iconSize; y++) {
+    for (var x = 0; x < iconSize; x++) {
+      final List<int> front = icon.get(x, y);
+      final List<int> back = banner.get(x + left, y + top);
+      final double alpha = front[3] / 255;
+      banner.set(x + left, y + top,
+          r: (front[0] * alpha + back[0] * (1 - alpha)).round(),
+          g: (front[1] * alpha + back[1] * (1 - alpha)).round(),
+          b: (front[2] * alpha + back[2] * (1 - alpha)).round());
+    }
+  }
+  final File file = File(p.join(res.path, 'drawable-xhdpi', 'dv_tv_banner.png'));
+  file.parent.createSync(recursive: true);
+  file.writeAsBytesSync(dvPngEncode(banner));
+  return '@drawable/dv_tv_banner';
+}

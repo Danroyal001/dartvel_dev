@@ -184,4 +184,23 @@ void main() {
           contains('<svg'));
     });
   });
+
+  // Android TV lists an app by a 320x180 banner; a home app's square icon
+  // squeezed into one was all Dartvel gave it.
+  group('Android TV', () {
+    test('a 320x180 banner: the background full width, the icon in the middle', () {
+      png('assets/icon.png', solid(64, 200, 30, 40));
+      pubspec('  pwa:\n    name: Vault\n    backgroundColor: "#0b7a75"\n');
+      expect(dvWriteAndroidTvBanner(root.path), '@drawable/dv_tv_banner');
+      final DVRgbaImage banner = image('android/app/src/main/res/drawable-xhdpi/dv_tv_banner.png');
+      expect(<int>[banner.width, banner.height], <int>[320, 180]);
+      expect(banner.get(4, 90), <int>[0x0b, 0x7a, 0x75, 255]);
+      expect(banner.get(160, 90), <int>[200, 30, 40, 255]);
+    });
+
+    test('with no icon there is no banner, and the launcher icon stays the banner', () {
+      pubspec('  pwa:\n    name: Vault\n');
+      expect(dvWriteAndroidTvBanner(root.path), isNull);
+    });
+  });
 }
