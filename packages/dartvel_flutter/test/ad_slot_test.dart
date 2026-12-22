@@ -108,6 +108,12 @@ void main() {
     now = DateTime.utc(2027, 3, 14);
   });
 
+  test('a kept choice counts even where nothing called configure', () {
+    DVPreferenceStore.instance.write(DVAds.preferenceKey, 'necessary|${now.toIso8601String()}');
+    DVAds.resetForTest(clock: () => now);
+    expect(const DVAds().consent.value, DVAdsConsent.nonPersonalised);
+  });
+
   test('an outside consent tool decides when installed', () {
     final ValueNotifier<DVAdsConsent> cmp =
         ValueNotifier<DVAdsConsent>(DVAdsConsent.personalised);

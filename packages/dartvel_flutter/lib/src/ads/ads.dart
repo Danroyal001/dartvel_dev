@@ -65,6 +65,7 @@ final class DVAds {
   static DVAdMobBannerBuilder? _banner;
   static DVConsent? _consent;
   static int _generation = 0;
+  static bool _readKept = false;
   static DateTime Function() _clock = DateTime.now;
 
   /// Sets the settings from `dartvel.ads`. The generated runtime calls it
@@ -74,6 +75,7 @@ final class DVAds {
     _settings = settings;
     _consent = null;
     final int generation = ++_generation;
+    _readKept = true;
     _choice.value = _kept();
     final DVConsentCategory? category = settings?.consentCategory;
     if (category != null && DVAnalyticsRuntime.isConfigured) {
@@ -137,6 +139,7 @@ final class DVAds {
     _consent = null;
     _generation++;
     _clock = clock ?? DateTime.now;
+    _readKept = false;
     _choice.value = DVAdsConsent.undecided;
   }
 
@@ -145,7 +148,15 @@ final class DVAds {
 
   /// The visitor's choice now. A slot shows nothing while it is
   /// [DVAdsConsent.undecided].
-  ValueListenable<DVAdsConsent> get consent => _outside ?? _choice;
+  ValueListenable<DVAdsConsent> get consent {
+    // A choice kept on the device counts from the first read, even in an
+    // app whose runtime has not called [configure].
+    if (!_readKept) {
+      _readKept = true;
+      _choice.value = _kept();
+    }
+    return _outside ?? _choice;
+  }
 
   /// Records the visitor's choice: [personalised] true is "Allow", false is
   /// "Only necessary" (non-personalised ads). Returns whether it was kept.
