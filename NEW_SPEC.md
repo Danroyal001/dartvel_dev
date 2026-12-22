@@ -15585,6 +15585,9 @@ DV.Modules.store.assets.logo     // asset paths rewritten on mount
 - **embedded** — compiled into the parent artifact while keeping its namespace.
   Best for feature modules, large monoliths, monorepos, and closely coupled
   product areas.
+  Its backend functions keep the namespace in the parent's client too: the
+  parent calls them as `DV.Modules.<id>Functions.<name>(...)`, so two modules
+  may each declare a function of the same name.
 - **split-backend** — UI ships in the parent; module backend functions deploy as
   a separate service, and generated clients call it automatically. Best for
   independently scaled domains and gradual service migration.
