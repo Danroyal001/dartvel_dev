@@ -313,7 +313,7 @@ dartvel:
         () async {
       final String source = await serverSources(workspace());
       expect(source,
-          contains('await core.dvModuleRegistry.boot(core.DVDatabaseModuleStateStore('));
+          contains('await core.dvModuleRegistry.boot(core.DVModuleStateStore.forServer('));
       expect(source.indexOf('registerDartvelModules();'),
           lessThan(source.indexOf('core.dvModuleRegistry.boot(')));
     });

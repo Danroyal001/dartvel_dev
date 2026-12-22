@@ -217,6 +217,14 @@ Widget _docsRoutingPage(BuildContext context) => const DocsArticle(
             Bullets(<String>[
               'A guard runs before every page in its folder and below.',
               'Return a path to redirect, or null to open the page.',
+              'On a web-server build the server answers the same way. The '
+                  'build opens each guarded page signed out and records '
+                  'where your guard sends the visitor, so a signed-out '
+                  'request goes straight to that page, rendered by the '
+                  'server. If your guard keeps them on the page, for a '
+                  'sign-in form in place, that signed-out screen is what '
+                  'they are sent. Nobody signed out is sent the guarded '
+                  'page itself.',
               'For roles and permissions, set policy on @DVPage. See '
                   'Authorization.',
             ]),
