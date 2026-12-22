@@ -16940,6 +16940,16 @@ fields in this order:
   (Android 13 themed icons): `dartvel.android.icon.monochrome`, else the
   silhouette of an explicit foreground; a PWA icon alone gets none. A named
   layer that does not exist fails the build.
+- **App icons, one config** — `dartvel.icon` (`image`, `background`, `foreground`,
+  `monochrome`, `svg`) is read by every platform, with `dartvel.<platform>.icon`
+  laid over it key by key; `image` is the app icon when `dartvel.pwa.icon` is not
+  set. iOS: every size the app icon set lists, opaque; with layers, the background
+  full bleed with the foreground on it. macOS: a full-bleed icon or the layers cut
+  to Apple's 824/1024 rounded square with its margin and shadow; an icon drawn with
+  its own shape is kept. Linux: hicolor PNGs at 16 to 512 and `svg` as scalable.
+  Web: `favicon.ico` at 16, 32 and 48; with layers, maskable icons whose 80% safe
+  zone holds the foreground's 66dp safe circle. Not built: Android TV banners,
+  tvOS layered icons, webOS and Tizen icons, MSIX tiles, a Studio preview.
 - **Main content** — the largest text block, chosen from long-text metadata,
   declaration order, schema type, display priority, and actual non-empty length.
 - Sensitive and hidden fields are excluded (see Sensitive Model Fields).

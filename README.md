@@ -359,27 +359,36 @@ instead of failing the whole run, and the
 [CI matrix](.github/workflows/platform-build-matrix.yml) covers the hosts a
 development machine does not have.
 
-### App icon on Android
+### App icons on every platform
 
-Every Android build writes an adaptive icon (Android 8+), so a launcher that
-masks icons to a circle or squircle fills the shape instead of shrinking the
-picture onto a white plate. By default the foreground is your PWA icon
-(`dartvel.pwa.icon`, else `assets/icon.png`) inside the 66dp safe zone, and
-the background is `dartvel.pwa.backgroundColor`, else `themeColor`, else
-white. To draw the layers yourself:
+One icon config, `dartvel.icon`, and every build draws what its platform
+expects from it. Each platform can override any key under its own
+`dartvel.<platform>.icon` (`android`, `ios`, `macos`, `web`, `linux`).
 
 ```yaml
 dartvel:
+  icon:
+    image: assets/icon.png           # the app icon (dartvel.pwa.icon still works)
+    background: "#0b7a75"            # a colour (quote it), or an image drawn full bleed
+    foreground: assets/icon_fg.png   # a 108dp layer: the art inside the middle 66dp
+    monochrome: assets/icon_mono.png # Android 13 themed icons
+    svg: assets/icon.svg             # Linux's scalable icon
   android:
     icon:
-      background: "#0b7a75"        # a colour (quote it), or an image drawn full bleed
-      foreground: assets/icon_fg.png   # the whole 108dp layer, art inside the middle 66dp
-      monochrome: assets/icon_mono.png # optional; Android 13 themed icons
+      background: "#000000"          # Android only
 ```
 
-An explicit foreground also gives Android 13 a themed icon from its
-silhouette when no `monochrome` is named. The legacy `ic_launcher.png`
-mipmaps are still written for older Android.
+| Platform | What the build writes |
+| :--- | :--- |
+| Android | An adaptive icon (Android 8+): the foreground, or the app icon inside the 66dp safe zone, over the background (else `dartvel.pwa.backgroundColor`, `themeColor`, white); a monochrome layer for themed icons when there is a foreground or a `monochrome`; the legacy mipmaps for older Android |
+| iOS | Every size the app icon set lists, opaque (the App Store refuses alpha); with layers, the background full bleed with the foreground on it |
+| macOS | Apple's rounded square (824 of 1024) with its margin and shadow, cut from a full-bleed icon or the layers; an icon drawn with its own shape is kept as drawn |
+| Windows | `app_icon.ico` at 16 to 256 |
+| Linux | hicolor PNGs at 16 to 512 and the SVG, in the bundle, deb, rpm, flatpak, snap and AppImage |
+| Web | `favicon.ico` (16, 32, 48), `favicon.png`, `apple-touch-icon.png`, the manifest icons, and maskable icons whose 80% safe zone holds the foreground's safe circle |
+
+Not built yet: Android TV banners, tvOS layered icons, webOS and Tizen
+icons, MSIX tiles (Dartvel builds no MSIX) and an icon preview in Studio.
 
 ### Paid targets
 
