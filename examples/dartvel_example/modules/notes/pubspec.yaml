@@ -30,9 +30,24 @@ dartvel:
   module:
     id: notes
     name: Notes
+    description: Short notes, kept in the application's database.
     version: 1.0.0
     routes:
       base: /
+    # Switched on and off at runtime in Studio's Modules screen, like a
+    # WordPress plugin. These run on the server as it changes: install the
+    # first time the module is switched on, uninstall when it is removed
+    # (before the framework deletes the module's Memo records).
+    hooks:
+      install: installNotes
+      uninstall: uninstallNotes
+    # Settings the application's owner changes in Studio, no rebuild.
+    settings:
+      notesPerPage: {type: int, default: 20, label: Notes per page}
+      sortOrder: {type: choice, options: [newest, oldest], default: newest, label: Sort order}
+    # Client-only: lib/ui.dart adds the module's link to the app's menu,
+    # which goes away while the module is switched off.
+    ui: contributeNotes
   pagesDir: lib/pages
   backendHost: 0.0.0.0
   backendPort: 3100

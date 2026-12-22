@@ -38,14 +38,17 @@ import '../database/adapter.dart';
 import '../analytics/interactions_store.dart' show DVInteractionStore;
 import '../database/records.dart';
 import '../http/wintercg.dart';
+import '../modules/module_state.dart'
+    show DVModuleDependencyException, DVModuleRequiredException, DVModuleSetting;
 import '../modules/modules.dart'
-    show DVModuleData, DVModuleDataMode, dvModuleRegistry;
+    show DVModule, DVModuleData, DVModuleDataMode, DVModuleRegistry, dvModuleRegistry;
 import '../schema/generated_schema.dart' show dvTenantColumn;
 import '../tenancy/tenants.dart';
 import 'studio_access.dart';
 import 'studio_model_schema.dart';
 import 'studio_repository.dart';
 import 'studio_platforms.dart';
+import 'studio_modules.dart';
 import '../auth/first_run_owner.dart' show DVFirstRunOwner;
 import '../config/platforms.dart' show dvWithPlatforms;
 import '../web/document_slots.dart' show DVDocumentSlot;
@@ -466,7 +469,9 @@ class DVStudioApi {
     String? structureRoot,
     DVGitHubTransport? gitHub,
     String? gitHubToken,
+    DVModuleRegistry? modules,
   })  : _gitHub = gitHub,
+        _modules = modules ?? dvModuleRegistry,
         _gitHubToken = gitHubToken ?? Platform.environment[dvGitHubTokenVariable],
         _caller = caller ?? dvStudioSessionUserId,
         _compiledRoutes = compiledRoutes ?? (() => dvStudioGraphRoutes(root)),
@@ -478,6 +483,10 @@ class DVStudioApi {
         _queues = queues ?? (() => const <String>['default']);
 
   final DVGitHubTransport? _gitHub;
+
+  /// The modules the Modules screen lists and changes: the process-wide
+  /// registry unless a caller hands in another.
+  final DVModuleRegistry _modules;
 
   /// The server's GitHub token, never answered to anybody.
   final String? _gitHubToken;
@@ -564,6 +573,8 @@ class DVStudioApi {
             return await _repositoryAt(request, method, segments.sublist(1));
           case 'platforms':
             return await _platformsAt(request, method, segments.sublist(1));
+          case 'modules':
+            return await _modulesAt(request, method, segments.sublist(1));
         }
         throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
       });
@@ -1911,6 +1922,120 @@ class DVStudioApi {
       return _reply(<String, Object?>{'saved': true});
     }
     throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
+  }
+
+  // ---- modules -----------------------------------------------------------
+
+  /// Whether the caller may switch, remove and set up modules.
+  Future<bool> _mayManageModules(Request request) async {
+    final String? userId = await _caller(request);
+    final DVDatabaseAdapter? db = database;
+    const DVAuthAuthorization authorization = DVAuthAuthorization();
+    // The framework's answer, asked only where the application gave none:
+    // the owner, as for the HTML every page carries.
+    authorization.registerDeclaredAction(
+      dvStudioManageModulesAction,
+      (Object? caller, Object? _) => DVFirstRunOwner.mayActAsOwner(
+          caller is String ? caller : null,
+          database: db),
+    );
+    return authorization.canAction(userId, dvStudioManageModulesAction);
+  }
+
+  /// `GET modules/state`: every module with its state and settings.
+  /// `POST modules/<id>/enable|disable|uninstall`: asks the registry.
+  /// `PUT modules/<id>/settings`: saves `{key: value}` for each key.
+  ///
+  /// The registry decides every transition; a refusal it gives is answered
+  /// 409 with its own words and the modules in the way, so Studio shows the
+  /// same reason code would see.
+  Future<Response> _modulesAt(
+      Request request, String method, List<String> path) async {
+    if (path.length == 1 && path.first == 'state') {
+      if (method != 'GET' && method != 'HEAD') _notAllowed();
+      return _reply(<String, Object?>{
+        'modules': dvStudioModulesState(_modules),
+        'canEdit': await _mayManageModules(request),
+      });
+    }
+    if (path.length != 2) {
+      throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
+    }
+    final String action = path[1];
+    const Set<String> transitions = <String>{'enable', 'disable', 'uninstall'};
+    if (!transitions.contains(action) && action != 'settings') {
+      throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
+    }
+    if (method != (action == 'settings' ? 'PUT' : 'POST')) _notAllowed();
+    final DVModule? module = _modules.maybeGet(path.first);
+    if (module == null) {
+      throw _StudioRefusal(404, 'not_found',
+          'This application has no module called "${path.first}".');
+    }
+    if (!await _mayManageModules(request)) {
+      throw _StudioRefusal(403, 'forbidden',
+          'Only the application\'s owner may switch, remove or set up modules.');
+    }
+    if (action == 'settings') {
+      final Map<String, Object?> body = await _body(request);
+      // Every value is checked before any is saved, so a form with one wrong
+      // field changes nothing rather than half of what it showed.
+      for (final MapEntry<String, Object?> entry in body.entries) {
+        final DVModuleSetting? setting = module.settings.field(entry.key);
+        if (setting == null || !setting.accepts(entry.value)) {
+          try {
+            await module.settings.set(entry.key, entry.value);
+          } on ArgumentError catch (error) {
+            return _refusedSetting(error);
+          }
+        }
+      }
+      try {
+        for (final MapEntry<String, Object?> entry in body.entries) {
+          await module.settings.set(entry.key, entry.value);
+        }
+      } on ArgumentError catch (error) {
+        return _refusedSetting(error);
+      }
+    } else {
+      try {
+        switch (action) {
+          case 'enable':
+            await _modules.enable(module.id);
+          case 'disable':
+            await _modules.disable(module.id);
+          case 'uninstall':
+            await _modules.uninstall(module.id);
+        }
+      } on DVModuleDependencyException catch (refusal) {
+        return _refusedModule('$refusal', refusal.blocking);
+      } on DVModuleRequiredException catch (refusal) {
+        return _refusedModule('$refusal', const <String>[]);
+      } on StateError catch (failure) {
+        // A hook threw: the module is left off and says why.
+        return _refusedModule(failure.message, const <String>[]);
+      }
+    }
+    return _reply(<String, Object?>{
+      'module': dvStudioModuleJson(module, _modules),
+    });
+  }
+
+  Response _refusedModule(String reason, List<String> blocking) {
+    final String message = reason.replaceFirst(
+        RegExp(r'^DVModule(Dependency|Required)Exception: '), '');
+    return _reply(<String, Object?>{
+      'error': message,
+      'message': message,
+      'blocking': blocking,
+    }, status: 409);
+  }
+
+  Response _refusedSetting(ArgumentError error) {
+    final String message =
+        '${error.message} (got ${jsonEncode(error.invalidValue)})';
+    return _reply(<String, Object?>{'error': message, 'message': message},
+        status: 400);
   }
 
   // ---- analytics ---------------------------------------------------------
