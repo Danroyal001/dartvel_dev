@@ -271,4 +271,69 @@ Future<Done> call() =>
     // Never the server library itself, which a browser cannot compile.
     expect(client, isNot(contains('package:hotel_core/server.dart')));
   });
+
+  // hotel-dv mounts seventeen modules at `/`. Two of them each list their
+  // own records with a `_list` function, at different paths, and the
+  // application's client declared `list` twice in one file.
+  test('two mounted modules with a function of the same name each keep '
+      'theirs, reached through DV.Modules.<id>Functions', () async {
+    String listing(String value) =>
+        '''
+import 'package:dartvel_core/dartvel.dart';
+
+@DVBackendFunction()
+Future<List<String>> _list() async => <String>['$value'];
+''';
+    final Directory app = project(
+      lib: <String, String>{
+        // The application's own `_list` keeps its top-level name.
+        'backend/functions/list.get.dart': listing('own'),
+      },
+      modules: <ProbeModule>[
+        (
+          package: 'hotel_rooms',
+          id: 'rooms',
+          lib: <String, String>{
+            'backend/functions/rooms/list.get.dart': listing('101'),
+            'backend/functions/rooms/free.get.dart': '''
+import 'package:dartvel_core/dartvel.dart';
+
+@DVBackendFunction()
+Future<int> _free(String night) async => night.length;
+''',
+          },
+        ),
+        (
+          package: 'hotel_bookings',
+          id: 'bookings',
+          lib: <String, String>{
+            'backend/functions/bookings/list.get.dart': listing('b-1'),
+          },
+        ),
+      ],
+    );
+    final String errors = await analyseClient(app, '''
+import 'package:dartvel_core/dartvel.dart';
+
+import 'dartvel_client/functions.g.dart';
+
+Future<List<String>> own() => list();
+Future<List<String>> rooms() => dvModuleRegistry.roomsFunctions.list();
+Future<List<String>> bookings() => dvModuleRegistry.bookingsFunctions.list();
+Future<int> freeInRooms() => dvModuleRegistry.roomsFunctions.free(night: 'mon');
+// A module function whose name nothing else takes is still reachable where
+// it was before, deprecated, so an application calling it keeps compiling.
+// ignore: deprecated_member_use_from_same_package
+Future<int> freeAtTopLevel() => free(night: 'mon');
+''');
+    expect(errors, isEmpty);
+    final String client = functionsOf(app);
+    // Each call goes to its own module's path.
+    final int rooms = client.indexOf('class RoomsModuleFunctions');
+    final int bookings = client.indexOf('class BookingsModuleFunctions');
+    expect(rooms, isNonNegative);
+    expect(bookings, isNonNegative);
+    expect(client.indexOf("'/rooms/list'", rooms), isNonNegative);
+    expect(client.indexOf("'/bookings/list'", bookings), isNonNegative);
+  });
 }
