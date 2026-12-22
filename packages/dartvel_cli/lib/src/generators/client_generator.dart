@@ -4939,10 +4939,27 @@ void startDartvelKiosk() {
     if (declared.isEmpty) return;
 
     final Set<String> referenced = <String>{};
+    // Where the body's string literals are: a `$` inside one starts an
+    // interpolation (`'links#$_generation'`), which reads the name, while a
+    // `$` in code is part of a longer identifier (`a$_b`). Excluding every
+    // `$` let an interpolated private name through to the web compile.
+    final DVDartSourceView view = dvDartSourceView(body);
+    bool interpolated(int dollar) =>
+        view.code.codeUnitAt(dollar) == 0x24 &&
+        view.masked.codeUnitAt(dollar) == 0x20 &&
+        (dollar == 0 || body[dollar - 1] != r'\');
     for (final String name in declared) {
-      if (RegExp('(?<![A-Za-z0-9_.\$])${RegExp.escape(name)}(?![A-Za-z0-9_])')
-          .hasMatch(body)) {
+      final RegExp use = RegExp(
+        '(?<![A-Za-z0-9_.])${RegExp.escape(name)}(?![A-Za-z0-9_])',
+      );
+      for (final RegExpMatch match in use.allMatches(body)) {
+        if (match.start > 0 &&
+            body[match.start - 1] == r'$' &&
+            !interpolated(match.start - 1)) {
+          continue;
+        }
         referenced.add(name);
+        break;
       }
     }
     if (referenced.isEmpty) return;
