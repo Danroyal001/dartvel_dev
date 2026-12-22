@@ -10,6 +10,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../graph/module_mounts.dart';
 import 'dart_source_lexer.dart';
 
 /// One convention violation found in source.
@@ -437,7 +438,9 @@ List<DVConventionFinding> dvScanProjectForConventions(String root) {
     }
     if (File(p.join(root, 'lib/main.dart')).existsSync() &&
         !File(p.join(root, 'lib/pages/index.dart')).existsSync() &&
-        !File(p.join(root, 'lib/pages/_guard.dart')).existsSync()) {
+        !File(p.join(root, 'lib/pages/_guard.dart')).existsSync() &&
+        // A module mounted at / may serve the home page (its own index).
+        !_moduleServesRoot(root)) {
       add(
         'lib/pages',
         'DV-CONV-015',
@@ -522,4 +525,17 @@ Set<String> _gitIgnoredTopLevelFolders(String root) {
     names.add(name);
   }
   return names;
+}
+
+/// Whether a module the application mounts serves `/`: a module mounted at
+/// the root whose own pages have an index.
+bool _moduleServesRoot(String root) {
+  try {
+    return dvDiscoverModuleMounts(root).any(
+      (DVModuleMount mount) =>
+          mount.routes.any((DVModuleRoute route) => route.mounted == '/'),
+    );
+  } on Object {
+    return false;
+  }
 }
