@@ -405,7 +405,7 @@ void main() {
         ),
       );
       expect(
-        ddl.statements.where((String s) => s.contains('ADD COLUMN channel')),
+        ddl.statements.where((String s) => s.contains('ADD COLUMN "channel"')),
         hasLength(1),
       );
     });

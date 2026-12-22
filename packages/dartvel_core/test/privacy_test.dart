@@ -1108,7 +1108,7 @@ void main() {
           String key,
         ) => db.pauseBefore(
           (String sql, List<Object?> params) =>
-              RegExp(r'^(DELETE FROM|UPDATE) visits ').hasMatch(sql) &&
+              RegExp(r'^(DELETE FROM|UPDATE) "visits" ').hasMatch(sql) &&
               params.contains(key),
         );
 

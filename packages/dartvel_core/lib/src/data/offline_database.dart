@@ -80,10 +80,12 @@ class DVSnapshotDatabaseAdapter implements DVDatabaseAdapter {
     return adapter;
   }
 
+  // The table a statement writes, its name bare or quoted as the framework
+  // writes every name now.
   static final RegExp _writes = RegExp(
     r'^\s*(?:insert\s+into|update|delete\s+from|'
     r'create\s+table(?:\s+if\s+not\s+exists)?|'
-    r'drop\s+table(?:\s+if\s+exists)?)\s+([A-Za-z_]\w*)',
+    r'drop\s+table(?:\s+if\s+exists)?)\s+["`]?([A-Za-z_]\w*)',
     caseSensitive: false,
   );
 
