@@ -29,9 +29,13 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
             Bullets(<String>[
               'Put it under lib/models, one model per file, as a private class '
                   'with final fields.',
-              'The key is the slug field, else id, else the first String '
-                  'field. A data model with no String field keys on its first '
-                  'field, which has to be a number, a bool or a date.',
+              'The key, which find() takes, is the id field, else slug, else '
+                  'the first String field. A data model with no String field '
+                  'keys on its first field, which has to be a number, a bool '
+                  'or a date.',
+              'A data model with both an id and a slug is found by its id, and '
+                  'its page is at its slug: /courses/intro-to-dart looks the '
+                  'slug up, while Course.find(course.id) takes the id.',
               'When adding a field, declare a default such as '
                   "final String storyJson = ''. Older records read the "
                   'default when the stored field is missing or null. A '

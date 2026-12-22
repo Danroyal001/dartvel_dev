@@ -234,15 +234,16 @@ List<String> dvStudioDefinitionProblems(
       );
     }
     // The key the generator would choose, so the model written out finds its
-    // records by the same field.
+    // records by the same field: the id, else the slug, else the first text
+    // field. A slug beside an id is the page's address, not the key.
     final List<String> texts = <String>[
       for (final DVStudioFieldSpec f in spec.fields)
         if (f.type == 'String') f.name,
     ];
-    final String? generated = texts.contains('slug')
-        ? 'slug'
-        : texts.contains('id')
-            ? 'id'
+    final String? generated = texts.contains('id')
+        ? 'id'
+        : texts.contains('slug')
+            ? 'slug'
             : texts.firstOrNull;
     if (generated != null && generated != spec.key && key.type == 'String') {
       problems.add(

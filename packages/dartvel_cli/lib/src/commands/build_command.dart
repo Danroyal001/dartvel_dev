@@ -95,6 +95,7 @@ import '../build/native_splash.dart';
 import '../build/capture_completeness.dart';
 import '../build/home_widget_check.dart';
 import '../build/declaration_check.dart';
+import '../doctor/pubspec_overrides_check.dart';
 import '../build/module_call_check.dart';
 import '../build/device_profile_check.dart';
 import '../build/pwa_icons.dart';
@@ -816,6 +817,16 @@ class BuildCommand extends Command<void> {
         Logger.log(line);
       }
       exit(78); // EX_CONFIG
+    }
+
+    // pub reads the overrides in pubspec_overrides.yaml in place of the
+    // pubspec's and says nothing about the ones it dropped, which then show
+    // up as a compile error minutes into the build. Said before anything is
+    // resolved; the build goes on, since leaving one out can be deliberate.
+    final DVPubspecOverridesCheck overridesCheck =
+        DVPubspecOverridesCheck.run(root);
+    for (final String line in overridesCheck.lines) {
+      Logger.log('⚠ $line');
     }
 
     final DVDeclarationCheck declarations = DVDeclarationCheck.run(root);

@@ -18,6 +18,7 @@ import '../doctor/kiosk_check.dart';
 import '../doctor/memory_check.dart';
 import '../doctor/module_check.dart';
 import '../doctor/project_layout_check.dart';
+import '../doctor/pubspec_overrides_check.dart';
 import '../utils/logger.dart';
 import 'build_command.dart'
     show embeddedBuildPlatforms, dvTargetContextFor;
@@ -554,6 +555,20 @@ class DoctorCommand extends Command<void> {
       backendDir: config?.backendDir ?? 'lib/backend',
     );
     layout.lines.forEach(Logger.log);
+
+    // Overrides pubspec_overrides.yaml leaves out are not applied at all.
+    final DVPubspecOverridesCheck overrides = DVPubspecOverridesCheck.run(cwd);
+    if (overrides.ok) {
+      if (File(p.join(cwd, DVPubspecOverridesCheck.fileName)).existsSync()) {
+        Logger.log('[+] ${DVPubspecOverridesCheck.fileName} keeps every '
+            'override pubspec.yaml declares');
+      }
+    } else {
+      Logger.log('[!] ${overrides.lines.first}');
+      for (final String line in overrides.lines.skip(1)) {
+        Logger.log('    $line');
+      }
+    }
 
     // Whether the project's own sources parse; the build stops on the same
     // list before it generates anything.
