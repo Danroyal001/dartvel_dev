@@ -178,9 +178,12 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
             <String>[
               'Modules',
               '/__studio/modules',
-              'The modules your app mounts, with the text to paste into '
-                  'pubspec.yaml.',
-              'Missing as a plugin store. It only shows text to paste.',
+              'The modules your app mounts, each with an On/Off switch, '
+                  'Remove (it names the data it deletes first) and its '
+                  'settings at /__studio/modules/<id>. Adding one is still '
+                  'text to paste into pubspec.yaml.',
+              'Partial. Managing installed modules is done; there is no '
+                  'store to install from yet.',
             ],
             <String>[
               'Tasks',

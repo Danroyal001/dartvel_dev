@@ -48,6 +48,11 @@ class DVModuleCheck {
       }
       if (!mount.mounted) ok = false;
     }
+    // A module that depends on one nobody mounted cannot be switched on.
+    for (final String problem in dvModuleDependencyProblems(mounts)) {
+      lines.add('    [!] $problem');
+      ok = false;
+    }
     return DVModuleCheck(ok: ok, lines: lines);
   }
 
