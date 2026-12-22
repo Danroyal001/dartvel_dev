@@ -1,8 +1,9 @@
 ## Unreleased
 
+## 3.50.9 — 2026-12-22
+
 - **Fix: a server whose database is down at start starts again.** Reading module state (since 3.50.9's module switching) stopped it with the database's error. The modules now come up as their declarations say, `DV.Modules.stateProblem` and a warning say why, and the state is read again on the next start; a change someone asks for while the database is down still reports that it was not kept.
 
-- **Fix: an Android app whose camera box is written with a type argument gets its camera.** The build adds the Android camera (and player) code only where it sees `DVBox.camera(...)` (or `.video`/`.audio`), and it read `DVBox<Never>.camera(...)` as no camera at all, so the APK shipped without it and the box said "this target has no camera" on a phone that has one. Found on Dartvel Authenticator 1.0.1 on a Galaxy A37: its QR scanner keeps the box in a typed signal. Any type argument, nested ones included, now counts.
 - **Fix: an Android app whose camera box is written with a type argument gets its camera.** The build adds the Android camera (and player) code only where it sees `DVBox.camera(...)` (or `.video`/`.audio`), and it read a box written with a type argument, such as `DVBox<DVCameraController>.camera(...)`, as no camera at all, so the APK shipped without it and the box said "this target has no camera" on a phone that has one. Found on Dartvel Authenticator 1.0.1 on a Galaxy A37: its QR scanner keeps the box in a typed signal. Any type argument, nested ones included, now counts.
 - **`DVCameraBox`: the type of a camera box an application keeps.** A box kept in a signal or a field needs a type, and `DVBox`'s own type argument is a list box's item type, which a camera has none of. Write `DVSignal<DVCameraBox?>` and `DVCameraBox.camera(...)` (it is `DVBox<DVCameraController>`, so `box.camera` is there); the Android build counts `DVCameraBox.camera(...)` as a camera like `DVBox.camera(...)`.
 
