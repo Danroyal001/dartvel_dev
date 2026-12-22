@@ -37,7 +37,7 @@ void main() {
       final DVPublicPages pages = decide('Article', '', article);
       expect(pages.generates, isTrue);
       expect(pages.explicit, isFalse);
-      expect(pages.keyField, 'slug');
+      expect(pages.pageField, 'slug');
       expect(pages.route, '/articles/:slug');
     });
 
