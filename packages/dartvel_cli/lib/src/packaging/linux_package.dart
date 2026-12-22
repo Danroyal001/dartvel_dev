@@ -215,7 +215,10 @@ DVPackageSpec dvPlanBundlePackage({
     }
     if (relative.startsWith('share/')) {
       final String target = '/usr/$relative';
-      if (RegExp(r'^share/icons/.+\.(png|svg)$').hasMatch(relative) && iconFile == null && relative.contains('/apps/')) {
+      // The 256 PNG when there is one (snap, AppImage and flatpak take one
+      // file, and the bundle now carries every hicolor size from 16 up).
+      if (RegExp(r'^share/icons/.+\.(png|svg)$').hasMatch(relative) && relative.contains('/apps/') &&
+          (iconFile == null || (relative.contains('/256x256/') && !iconFile.contains('/256x256/')))) {
         iconFile = target;
       }
       entries.add(DVPackageEntry.file(target, source: file.path, mode: 420));

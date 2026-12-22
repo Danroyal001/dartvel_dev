@@ -85,6 +85,7 @@ import '../build/ios_deep_links.dart';
 import '../build/ios_platform_shim.dart';
 import '../build/desktop_entry.dart';
 import '../build/elinux_bundle.dart';
+import '../build/app_icon.dart';
 import '../build/launcher_identity.dart';
 import '../build/platform_scaffold.dart';
 import '../build/build_cache.dart';
@@ -4173,6 +4174,7 @@ class BuildCommand extends Command<void> {
         source: art,
         into: Directory(p.join(root, 'build', 'web')),
         background: dvHexToArgb(brand.backgroundColor),
+        layers: dvIconLayers(root, 'web'),
       );
       Logger.log('   Web icons written from $from: ${written.length}.');
     } on DVPngError catch (error) {
