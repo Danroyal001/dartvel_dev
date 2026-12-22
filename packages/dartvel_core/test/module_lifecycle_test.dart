@@ -489,4 +489,14 @@ void main() {
       modules = saved;
     });
   });
+
+  test('a refused setting says what it takes in plain words', () async {
+    mountShop();
+    await modules.boot(store);
+    await expectLater(
+      modules('invoicing').settings.set('vatBasisPoints', 'lots'),
+      throwsA(isA<ArgumentError>().having((ArgumentError e) => '$e', 'message',
+          allOf(contains('a whole number'), isNot(contains('a int'))))),
+    );
+  });
 }

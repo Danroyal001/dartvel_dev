@@ -300,6 +300,17 @@ class DVModuleSetting {
   /// The allowed values of a [DVModuleSettingType.choice].
   final List<String> options;
 
+  /// What this setting takes, in the words a person reads in a refusal.
+  String get kind => switch (type) {
+        DVModuleSettingType.string => 'text',
+        DVModuleSettingType.int => 'a whole number',
+        DVModuleSettingType.double => 'a number',
+        DVModuleSettingType.bool => 'yes or no',
+        DVModuleSettingType.choice => options.isEmpty
+            ? 'one of its choices'
+            : 'one of ${options.join(', ')}',
+      };
+
   /// Whether [value] is one this setting can hold. Null always is: it means
   /// back to the default.
   bool accepts(Object? value) => switch (type) {
@@ -372,8 +383,7 @@ class DVModuleSettings {
     }
     if (!declared.accepts(value)) {
       return Future<void>.error(ArgumentError.value(value, key,
-          'Setting "$key" of module "${_module.id}" is a ${declared.type.name}'
-              '${declared.options.isEmpty ? '' : ' (one of ${declared.options.join(', ')})'}'));
+          'Setting "$key" of module "${_module.id}" takes ${declared.kind}'));
     }
     return _module.saveSetting(key, value);
   }
