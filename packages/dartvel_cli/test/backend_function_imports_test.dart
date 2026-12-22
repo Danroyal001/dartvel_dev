@@ -125,6 +125,25 @@ Future<String> _orderTotal(
     '\${draft.table}:\${draft.items}:\${extras.length}:\${meta['source']}:\${note == null}';
 ''');
 
+    // Private state and helpers beside the function: carried into the lowered
+    // library, and one instance of the state across calls.
+    write('lib/backend/functions/attempt.post.dart', '''
+import 'package:dartvel_core/dartvel.dart';
+
+import '../greeting.dart';
+
+final Map<String, List<int>> _tries = <String, List<int>>{};
+const int _limit = 2;
+int _count(String key) => (_tries[key] ?? const <int>[]).length;
+
+@DVBackendFunction()
+Future<String> _attempt(String key) async {
+  _tries.putIfAbsent(key, () => <int>[]).add(1);
+  final int seen = _count(key);
+  return '\${greet(key)} \$seen \${seen > _limit ? 'blocked' : 'ok'}';
+}
+''');
+
     final String cliPackage = p.join(packages, 'dartvel_cli');
     final ProcessResult generated = await Process.run(
       Platform.resolvedExecutable,
@@ -226,6 +245,17 @@ Future<String> _orderTotal(
       'meta': <String, Object?>{},
     });
     expect(result.status, 400, reason: '${result.body}\n$output');
+  });
+
+  test('private state beside a function is carried, one instance across calls',
+      () async {
+    final first = await call('POST', '/api/attempt', json: <String, Object?>{'key': 'ada'});
+    final second = await call('POST', '/api/attempt', json: <String, Object?>{'key': 'ada'});
+    final third = await call('POST', '/api/attempt', json: <String, Object?>{'key': 'ada'});
+    expect(first.status, 200, reason: '${first.body}\n$output');
+    expect(first.body, contains('hello ada 1 ok'));
+    expect(second.body, contains('hello ada 2 ok'));
+    expect(third.body, contains('hello ada 3 blocked'));
   });
 
   test('an unused import of the Flutter client does not break the server',

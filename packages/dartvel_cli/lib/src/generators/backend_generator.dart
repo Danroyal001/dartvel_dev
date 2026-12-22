@@ -56,6 +56,7 @@ import 'background_options.dart';
 import 'job_generator.dart';
 import 'middleware_config.dart';
 import 'symbol_qualifier.dart';
+import 'private_declarations.dart';
 import 'client_generator.dart' show ClientGenerator, DVBootHook, dvModuleGetterName;
 
 import 'package:glob/glob.dart';
@@ -5253,12 +5254,25 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
       }
       out.writeln("import '$target'${match.group(3)};");
     }
-    if (qualified) {
+    // The private declarations the function reaches go with it (see
+    // private_declarations.dart); public names they use are reached through
+    // the source file, as the body's are.
+    final String carried = dvCarriedPrivateDeclarations(
+      source: source,
+      reaching: function,
+      relative: relative,
+    );
+    final String carriedQualified = _qualifySourceSymbols(
+      carried,
+      _dvSourcePrefix,
+      _topLevelPublicSourceSymbols(source),
+    );
+    if (qualified || carriedQualified != carried) {
       out.writeln("import '$sourceImport' as $_dvSourcePrefix;");
     }
-    out
-      ..writeln()
-      ..writeln(function);
+    out.writeln();
+    if (carriedQualified.isNotEmpty) out..writeln(carriedQualified)..writeln();
+    out.writeln(function);
     return out.toString();
   }
 
