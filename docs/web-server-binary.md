@@ -25,10 +25,20 @@ Older binaries wrote every web file into `dartvel_data/.web` and
 ## Guarded pages
 
 A page behind a `_guard.dart`, a page policy or the account pages' session gate is answered by the
-server, not only by the client. A request with no live session gets a `302` to the sign-in page
-(`dvSignInRoute`, the one the client's gate uses) carrying `from=<path and query>`, so nobody signed out
-is ever sent the guarded screen's HTML. An application with no sign-in page answers `401` with the bare
-shell. `dartvel dev --release` behaves the same.
+server, not only by the client, and never with the guarded screen's HTML. The build opens every guarded
+route in its browser, which has no session, and records where the application's own guard sent it
+(`signedOut` per route in `dartvel_routes.json`; a route with a parameter is opened with a stand-in the
+server replaces with the request's value). A request with no live session then gets:
+
+- a `302` (no-store) to that place, the client's own answer, when the guard sent the browser elsewhere;
+- the screen the build captured there (200, no-store, `X-Robots-Tag: noindex, nofollow`) when the guard
+  let the browser stay, such as an account page that shows a sign-in form in place. A signed-in reader is
+  never sent that screen;
+- otherwise (a guard waiting on a server the build does not run, a build with no browser) a `302` to the
+  declared sign-in page (`dvSignInRoute`) carrying `from=<path and query>`;
+- and with no sign-in page either, `401` with the bare shell. The build lists the routes that end here.
+
+`dartvel dev --release` behaves the same.
 
 ## Redirects
 
