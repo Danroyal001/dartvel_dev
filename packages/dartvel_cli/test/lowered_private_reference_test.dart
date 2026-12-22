@@ -113,4 +113,115 @@ void main() {
         '  return DVText(_label);\n'
         '}\n');
   });
+
+  test('a page reading a private name in an interpolation is refused',
+      () async {
+    await expectLater(
+      generate('$_imports'
+          'int _generation = 0;\n'
+          "@DVPage(title: 'Home')\n"
+          "Widget _homePage(BuildContext context) => DVText('n\$_generation');\n"),
+      throwsA(isA<StateError>().having(
+        (StateError e) => e.message,
+        'message',
+        contains('_generation'),
+      )),
+    );
+  });
+
+  test('a widget reading a private top-level is refused at generation',
+      () async {
+    await expectLater(
+      generateWidget('$_imports'
+          'int _generation = 0;\n'
+          '@DVFunctionalWidget()\n'
+          'Widget _staffLabel(BuildContext context, {required String userId}) =>\n'
+          '    DVText(_generation.toString());\n'),
+      _refusesNaming('_generation', '_staffLabel'),
+    );
+  });
+
+  test('a widget reading a private top-level in an interpolation is refused',
+      () async {
+    await expectLater(
+      generateWidget('$_imports'
+          'int _generation = 0;\n'
+          '@DVFunctionalWidget()\n'
+          'Widget _staffLabel(BuildContext context, {required String userId}) {\n'
+          "  final String key = 'dept-links#\$_generation#\$userId';\n"
+          '  return DVText(key);\n'
+          '}\n'),
+      _refusesNaming('_generation', '_staffLabel'),
+    );
+  });
+
+  test('a dollar inside an identifier is not an interpolation', () async {
+    // `a$_b` is one identifier; it does not read `_b`.
+    await generateWidget('$_imports'
+        'int _b = 0;\n'
+        'int get b => _b;\n'
+        '@DVFunctionalWidget()\n'
+        'Widget _label(BuildContext context) {\n'
+        r'  const int a$_b = 1;' '\n'
+        r'  return DVText(a$_b.toString());' '\n'
+        '}\n');
+  });
 }
+
+// A functional widget is lowered into widgets.g.dart the way a page is lowered
+// into the router, so it gets the same early refusal. A private top-level read
+// inside a string interpolation (`'links#$_generation'`) slipped past the
+// check for pages and widgets alike: the name was taken for part of a longer
+// identifier because a `$` stood before it. The generated widget then failed
+// only at the web compile, with "The getter '_generation' isn't defined for
+// the type 'StaffDepartmentLabel'", in a file the developer never wrote.
+Future<void> generateWidget(String widgetSource) async {
+  final Directory root =
+      await Directory.systemTemp.createTemp('dartvel_private_widget_ref_');
+  addTearDown(() => root.deleteSync(recursive: true));
+  Directory(p.join(root.path, 'lib', 'pages')).createSync(recursive: true);
+  Directory(p.join(root.path, 'lib', 'dartvel_client'))
+      .createSync(recursive: true);
+  File(p.join(root.path, 'lib', 'pages', 'index.page.dart')).writeAsStringSync(
+    "$_imports@DVPage(title: 'Home')\n"
+    "Widget _homePage(BuildContext context) => const DVText('hi');\n",
+  );
+  File(p.join(root.path, 'lib', 'ui', 'parts.dart'))
+    ..parent.createSync(recursive: true)
+    ..writeAsStringSync(widgetSource);
+
+  await ClientGenerator.generate(
+    root: root.path,
+    pagesDir: 'lib/pages',
+    pkgName: 'private_app',
+    buildId: 'test-build',
+    backendHost: '127.0.0.1',
+    backendPort: 3000,
+    devBackendHost: 'http://localhost:3000',
+    prodBackendHost: 'https://example.com',
+    apiBasePath: '/api',
+    envFiles: const <String>[],
+    seoSiteName: 'app',
+    seoTitle: 'app',
+    seoDesc: 'app',
+    seoImage: '',
+    seoTwitter: '',
+    defaultTransition: 'none',
+    durationMs: 200,
+    curve: 'linear',
+    normalizeTrailing: true,
+    notFoundRedirect: '/',
+    plugins: const <String>[],
+    ota: false,
+    dv: YamlMap(),
+  );
+}
+
+Matcher _refusesNaming(String name, String widget) => throwsA(
+      isA<StateError>().having(
+        (StateError e) => e.message,
+        'message',
+        allOf(contains(name), contains(widget), contains('lib/ui/parts.dart')),
+      ),
+    );
+
