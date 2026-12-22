@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../database/adapter.dart';
+import '../observability/observability.dart';
+import 'module_store.dart';
 import 'modules.dart';
 
 /// What a module asks to be told about its own life, named in its pubspec:
@@ -133,6 +136,26 @@ class DVModuleState {
 /// restart; a client is handed the server's answer. Applications never name
 /// this.
 abstract class DVModuleStateStore {
+  /// Framework-only: the store a server keeps module state in.
+  ///
+  /// [database] when the server has one (the configured adapter otherwise);
+  /// with no database at all, state lives in memory for the run, and a
+  /// warning says so: an application without a database still starts, its
+  /// modules still switch on and off, and a restart brings every module
+  /// back to what its declaration says.
+  factory DVModuleStateStore.forServer(DVDatabaseAdapter? database) {
+    final DVDatabaseAdapter? adapter =
+        database ?? const DVDatabase().configuredAdapter;
+    if (adapter != null) return DVDatabaseModuleStateStore(adapter);
+    DVObservability.log(
+      'No database is configured, so module state (on, off, removed, '
+      'settings) is kept in memory and is lost when the server restarts.',
+      level: DVLogLevel.warn,
+      tag: 'modules',
+    );
+    return DVMemoryModuleStateStore();
+  }
+
   /// Every module's state that has been saved.
   Future<Map<String, DVModuleState>> load();
 
