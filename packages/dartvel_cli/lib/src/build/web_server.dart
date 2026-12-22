@@ -40,6 +40,8 @@ import 'package:dartvel_core/dartvel.dart'
         dvWithPreloads;
 import 'package:dartvel_core/dartvel.dart' as core
     show
+        dvGuardProbePath,
+        dvGuardSignedOutLocation,
         DVHostRedirect,
         DVHostRedirectAnswer,
         dvHostRedirectAnswer,
@@ -112,6 +114,7 @@ String dvWebServerManifest({
   DVSiteSeo site = const DVSiteSeo(),
   Map<String, String> federated = const <String, String>{},
   Set<String> guarded = const <String>{},
+  Map<String, String> signedOut = const <String, String>{},
   Set<String> uncached = const <String>{},
   String? signIn,
   Map<String, DVConfiguredRedirectDeclaration> redirects = const <String, DVConfiguredRedirectDeclaration>{},
@@ -157,6 +160,11 @@ String dvWebServerManifest({
             // anything. Absent rather than false, so a manifest from before
             // the marker reads the same for every unguarded route.
             if (guarded.contains(route)) 'guarded': true,
+            // Where the application's own guard sent a browser with no session
+            // when the build opened the route (dvProbeSignedOut): the server
+            // sends a signed-out request there, or, when it is the route
+            // itself, sends the screen the build captured there.
+            if (guarded.contains(route) && signedOut[route] != null) 'signedOut': signedOut[route],
             if (uncached.contains(route)) 'cache': false,
             // The page as `dartvel build web` renders it: head, structured
             // data, icon and the captured document. The server renders the
@@ -302,6 +310,13 @@ Handler dvWebServerHandler({
   final guarded = <String>{
     for (final MapEntry<String, Object?> e in routeMap.entries)
       if ((e.value as Map?)?['guarded'] == true) e.key,
+  };
+  // Where each guarded route's own guard sent the build's browser, which had
+  // no session (dvProbeSignedOut).
+  final signedOutAt = <String, String>{
+    for (final MapEntry<String, Object?> e in routeMap.entries)
+      if ((e.value as Map?)?['signedOut'] is String)
+        e.key: (e.value as Map)['signedOut'] as String,
   };
   final siteUrl = manifest['siteUrl'] as String?;
   // dartvel.hosts, as the build carried it. Empty without hosts, and then
@@ -585,13 +600,26 @@ Handler dvWebServerHandler({
 
     final DVPageData? data = await resolve(matched);
 
-    // A guarded route for somebody signed out goes to the sign-in page, as
-    // the deployed server sends it (dartvel_shelf's SSR): never the page the
-    // build captured, which is the screen the guard protects.
-    if (matched != null &&
+    // A guarded route for somebody signed out goes where the application's
+    // own guard sent the build's browser, as the deployed server sends it
+    // (dartvel_shelf's SSR); or, when the guard let the browser stay, gets
+    // the screen the build captured there. Otherwise the declared sign-in
+    // page; never the guarded screen itself.
+    final String? landed = matched == null ? null : signedOutAt[matched.pattern];
+    final String? guardSent = matched == null || landed == null || !guarded.contains(matched.pattern)
+        ? null
+        : core.dvGuardSignedOutLocation(hosted, landed, matched);
+    final bool keptInPlace = guardSent != null &&
+        Uri.parse(landed!).path == core.dvGuardProbePath(matched!.pattern);
+    final bool signedOut = matched != null &&
         guarded.contains(matched.pattern) &&
         (data == null || data.visibility == DVPageVisibility.public) &&
-        !await _signedIn(request)) {
+        !await _signedIn(request);
+    if (signedOut && guardSent != null && !keptInPlace) {
+      return Response.found(guardSent,
+          headers: const <String, String>{'cache-control': 'no-store'});
+    }
+    if (signedOut && guardSent == null) {
       final Object? signIn = manifest['signIn'];
       if (signIn is String && signIn.isNotEmpty && signIn != cleanPath) {
         final String from =
@@ -627,7 +655,10 @@ Handler dvWebServerHandler({
       return Response(data.visibility == DVPageVisibility.hidden ? 404 : 401, body: bare, headers: htmlHeaders);
     }
 
-    final DVRoutePage? routePage = matched == null ? null : pages[matched.pattern];
+    // A guard that keeps signed-out visitors in place: its captured page is
+    // their screen, and a signed-in reader is not sent it.
+    final DVRoutePage? routePage =
+        matched == null || (keptInPlace && !signedOut) ? null : pages[matched.pattern];
     final String page = data == null && routePage != null
         ? dvRenderRoutePage(shell, routePage.at(pagePath, siteUrl: hosted?.siteUrl))
         : data == null
@@ -671,7 +702,11 @@ Handler dvWebServerHandler({
       return Response.notFound(served, headers: htmlHeaders);
     }
 
-    if (!stream) return Response.ok(served, headers: htmlHeaders);
+    // A sign-in screen at a private address: nothing for a search engine.
+    final Map<String, String> pageHeaders = keptInPlace && signedOut
+        ? <String, String>{...htmlHeaders, 'x-robots-tag': 'noindex, nofollow'}
+        : htmlHeaders;
+    if (!stream) return Response.ok(served, headers: pageHeaders);
 
     // Streamed: the head goes out as its own chunk, the rest after it, so
     // the title is on the wire before the body is. Where the cut goes is
@@ -683,7 +718,7 @@ Handler dvWebServerHandler({
       Stream<List<int>>.fromIterable(
         <List<int>>[for (final String c in dvPageChunks(served)) utf8.encode(c)],
       ),
-      headers: htmlHeaders,
+      headers: pageHeaders,
     );
         }),
       );
