@@ -81,9 +81,9 @@ void main() {
 
       expect(
           database.sql.first,
-          'CREATE TABLE IF NOT EXISTS studio_pages (route VARCHAR(255) '
+          'CREATE TABLE IF NOT EXISTS "studio_pages" ("route" VARCHAR(255) '
           'PRIMARY KEY, '
-          'title TEXT, version BIGINT, score DOUBLE PRECISION)');
+          '"title" TEXT, "version" BIGINT, "score" DOUBLE PRECISION)');
     });
 
     test('ensures a collection once per database, not on every call',
@@ -105,7 +105,7 @@ void main() {
       ));
 
       expect(database.sql.first,
-          'CREATE TABLE IF NOT EXISTS audit (route TEXT, at TEXT)');
+          'CREATE TABLE IF NOT EXISTS "audit" ("route" TEXT, "at" TEXT)');
     });
 
     test('compiles a find to parameterised SQL', () async {
@@ -126,8 +126,8 @@ void main() {
 
       expect(
           database.sql.single,
-          'SELECT route, title FROM studio_pages WHERE route = ? AND '
-          '(title IS NULL OR version < ?) ORDER BY title DESC LIMIT 5 '
+          'SELECT "route", "title" FROM "studio_pages" WHERE "route" = ? AND '
+          '("title" IS NULL OR "version" < ?) ORDER BY "title" DESC LIMIT 5 '
           'OFFSET 10');
       expect(database.params.single, <Object?>['/menu', 3]);
     });
@@ -146,8 +146,8 @@ void main() {
 
       expect(changed, 1);
       expect(database.sql.single,
-          'UPDATE studio_pages SET title = ?, version = ? '
-          'WHERE route = ? AND version = ?');
+          'UPDATE "studio_pages" SET "title" = ?, "version" = ? '
+          'WHERE "route" = ? AND "version" = ?');
       expect(database.params.single, <Object?>['Menu', 4, '/menu', 3]);
     });
 
@@ -162,9 +162,9 @@ void main() {
       await records.delete('studio_pages', where: DVFilter.equals('route', '/a'));
 
       expect(database.sql, <String>[
-        'INSERT INTO studio_pages (route, title) VALUES (?, ?)',
-        'SELECT COUNT(*) AS n FROM studio_pages WHERE title IS NOT NULL',
-        'DELETE FROM studio_pages WHERE route = ?',
+        'INSERT INTO "studio_pages" ("route", "title") VALUES (?, ?)',
+        'SELECT COUNT(*) AS n FROM "studio_pages" WHERE "title" IS NOT NULL',
+        'DELETE FROM "studio_pages" WHERE "route" = ?',
       ]);
       expect(n, 2);
     });
@@ -173,7 +173,7 @@ void main() {
     test('a collection may be qualified by its schema', () async {
       await records.find('tenant_a.dv_studio_grants');
 
-      expect(database.sql.single, 'SELECT * FROM tenant_a.dv_studio_grants');
+      expect(database.sql.single, 'SELECT * FROM "tenant_a"."dv_studio_grants"');
       expect(() => records.find('a..b'), throwsA(isA<ArgumentError>()));
       expect(() => records.find('a.b.c'), throwsA(isA<ArgumentError>()));
     });

@@ -372,8 +372,11 @@ void _checkCapabilities(
       'DV-MODULE-001',
       'module "${m.id}" (${m.packageName}) reaches '
           '${use.what} at ${use.file}:${use.line}. $parent cannot grant what '
-          'the build cannot read, and the runtime check that would enforce it '
-          '(DV-MODULE-002) is not built, so this is refused.',
+          'the build cannot read, so this is refused. Name it with a literal '
+          'or a const String, or pass one to a library-private helper '
+          '(`_read(\'KEY\')`) at every call. There is no runtime check '
+          '(DV-MODULE-002) to fall back on: a running process cannot tell '
+          "which module's code made a call.",
     );
   }
   for (final String item in code.uses.missingFrom(grant)) {

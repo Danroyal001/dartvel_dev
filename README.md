@@ -171,6 +171,16 @@ A module is a whole Dartvel application mounted inside another, or a
 capability behind one Dart surface, added with `dartvel add` and reached as
 `DV.Modules.<id>`. See [the Modules docs](https://dartvel.dev/docs/modules).
 
+Modules switch on and off while the app runs, like WordPress plugins:
+`DV.Modules.enable/disable/uninstall(id)` or Studio's Modules screen
+(`/__studio/modules`), with no rebuild. A disabled module's pages and
+functions answer 404 and its menu links and dashboard cards go away; removing
+one runs its uninstall hook and deletes the records its data models own. A
+module declares what it needs (`dependsOn`), whether it can be switched off
+(`required`), its `hooks` (install, enable, disable, uninstall, upgrade), its
+`settings` (edited in Studio) and its menu links and cards (`ui`, through
+`DVModuleSlots`). See [Switch modules on and off](https://dartvel.dev/docs/modules#switch-on-and-off).
+
 ### First-party modules
 
 The modules Dartvel maintains itself live in [`modules/`](modules/README.md)
