@@ -207,6 +207,13 @@ Widget _docsAccessibilityPage(BuildContext context) => const DocsArticle(
               <String>['heading-order', 'A level is skipped going down, such '
                   'as h1 straight to h3'],
             ]),
+            DocsNote('Pages are read without their data',
+                'No backend answers the browser the build reads pages in, so '
+                'text that comes from data is empty. A finding on such a page '
+                'says so, names the calls and the captured tree. A level 1 '
+                'heading that is there but empty because its data was missing '
+                'is printed as something to check, not failed; an empty one on '
+                'a page that asked for no data, or no level 1 at all, fails.'),
             DocsNote('Chrome is needed',
                 'The audit reads a real browser\'s tree. On a machine with no '
                 'Chrome the build still finishes, and the audit does not run.'),

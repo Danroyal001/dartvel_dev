@@ -32,7 +32,7 @@ class _FailingHistory implements DVDatabaseAdapter {
 
   @override
   Future<int> execute(String sql, [List<Object?>? params]) {
-    if (failHistory && sql.toLowerCase().contains('insert into orders__history')) {
+    if (failHistory && sql.toLowerCase().contains('insert into "orders__history"')) {
       throw StateError('disk full');
     }
     return inner.execute(sql, params);
@@ -100,10 +100,10 @@ void main() {
             ..before = (String sql) async => statements.add(sql);
       await typed(recording).ensureSchema();
       expect(statements, <String>[
-        'CREATE TABLE IF NOT EXISTS orders (id TEXT, quantity INTEGER, '
-            'note TEXT, _dv_version INTEGER NOT NULL DEFAULT 1, '
-            '_dv_deleted_at TEXT)',
-        'CREATE TABLE IF NOT EXISTS orders__history (entry_id TEXT, '
+        'CREATE TABLE IF NOT EXISTS "orders" ("id" TEXT, "quantity" INTEGER, '
+            '"note" TEXT, "_dv_version" INTEGER NOT NULL DEFAULT 1, '
+            '"_dv_deleted_at" TEXT)',
+        'CREATE TABLE IF NOT EXISTS "orders__history" (entry_id TEXT, '
             'record_key TEXT, record_version INTEGER, actor TEXT, tenant TEXT, '
             'transaction_id TEXT, occurred_at TEXT, changes TEXT, '
             'deleted INTEGER, restored INTEGER)',
@@ -589,7 +589,7 @@ void main() {
           // Another writer moves the row between the delete's read and its
           // DELETE, which then matches nothing.
           racing.before = (String sql) async {
-            if (!sql.startsWith('DELETE FROM orders ')) return;
+            if (!sql.startsWith('DELETE FROM "orders" ')) return;
             racing.before = null;
             final DVRecord now = (await hard.read('h1'))!;
             await hard.write(_order('h1', quantity: 9), base: now);

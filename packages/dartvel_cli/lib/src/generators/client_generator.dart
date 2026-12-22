@@ -3875,18 +3875,7 @@ void startDartvelKiosk() {
   }
 
   /// A Dart identifier for a module id.
-  static String _moduleGetter(String id) {
-    final List<String> words = RegExp(r'[A-Za-z0-9]+')
-        .allMatches(id)
-        .map((RegExpMatch m) => m.group(0)!)
-        .toList();
-    if (words.isEmpty) return 'module';
-    final String first = words.first;
-    return <String>[
-      first[0].toLowerCase() + first.substring(1),
-      ...words.skip(1).map((String w) => w[0].toUpperCase() + w.substring(1)),
-    ].join();
-  }
+  static String _moduleGetter(String id) => dvModuleGetterName(id);
 
   /// A short alias for a mounted module's import, so two modules cannot
   /// collide in the parent's router.
@@ -6078,4 +6067,21 @@ String _rootThemeSource(Map<Object?, Object?> dv, String brightness) {
   ];
   if (args.isEmpty) return base;
   return 'dvProjectTheme($base, const DVThemeColors(${args.join(', ')}))';
+}
+
+/// The Dart identifier a module id is reached by on `DV.Modules`:
+/// `DV.Modules.<getter>`, `<getter>Routes` and `<getter>Functions`. One
+/// definition, because the routes and the backend functions are generated
+/// by different generators and have to arrive at the same name.
+String dvModuleGetterName(String id) {
+  final List<String> words = RegExp(r'[A-Za-z0-9]+')
+      .allMatches(id)
+      .map((RegExpMatch m) => m.group(0)!)
+      .toList();
+  if (words.isEmpty) return 'module';
+  final String first = words.first;
+  return <String>[
+    first[0].toLowerCase() + first.substring(1),
+    ...words.skip(1).map((String w) => w[0].toUpperCase() + w.substring(1)),
+  ].join();
 }

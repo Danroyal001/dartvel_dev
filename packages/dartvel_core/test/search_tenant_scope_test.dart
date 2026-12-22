@@ -62,7 +62,7 @@ void main() {
     expect(database.statements, isNotEmpty);
     for (final ({String sql, List<Object?> params}) statement
         in database.statements) {
-      expect(statement.sql, contains('dv_tenant = ?'));
+      expect(statement.sql, contains('"dv_tenant" = ?'));
       expect(statement.params, contains('acme'));
     }
   });
@@ -83,7 +83,7 @@ void main() {
 
     for (final ({String sql, List<Object?> params}) statement
         in database.statements) {
-      expect(statement.sql, contains('dv_tenant = ?'));
+      expect(statement.sql, contains('"dv_tenant" = ?'));
     }
   });
 
@@ -115,7 +115,7 @@ void main() {
 
     for (final ({String sql, List<Object?> params}) statement
         in database.statements) {
-      expect(statement.sql, contains('dartvel_acme.orders'));
+      expect(statement.sql, contains('"dartvel_acme"."orders"'));
       expect(statement.sql, isNot(contains('dv_tenant')));
     }
   });
@@ -130,6 +130,6 @@ void main() {
     await const DVTenants()
         .withTenant('acme', () => _provider(database).createIndex());
 
-    expect(database.statements.single.sql, contains('dartvel_acme.orders'));
+    expect(database.statements.single.sql, contains('"dartvel_acme"."orders"'));
   });
 }

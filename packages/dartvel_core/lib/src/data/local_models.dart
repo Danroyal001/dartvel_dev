@@ -111,14 +111,14 @@ class _LocalDatabase implements DVDatabaseAdapter {
     }
     final String name = records.table.replaceAll('.', '_');
     await open.execute(
-      'CREATE UNIQUE INDEX IF NOT EXISTS ${name}__key ON ${records.table} '
-      '(${records.key})',
+      'CREATE UNIQUE INDEX IF NOT EXISTS ${records.quotedName('${name}__key')} '
+      'ON ${records.quotedTable} (${records.quotedName(records.key)})',
     );
     for (final DVIndex index in indexes) {
       await open.execute(
         'CREATE ${index.unique ? 'UNIQUE ' : ''}INDEX IF NOT EXISTS '
-        '${name}__${index.fields.join('_')} ON ${records.table} '
-        '(${index.fields.join(', ')})',
+        '${records.quotedName('${name}__${index.fields.join('_')}')} '
+        'ON ${records.quotedTable} (${index.fields.map(records.quotedName).join(', ')})',
       );
     }
   }

@@ -442,14 +442,15 @@ class DVSqlRecordAdapter implements DVRecordAdapter {
     final Set<String> done = _ensured[database] ??= <String>{};
     final String ensured = _shapeKey(shape);
     if (done.contains(ensured)) return;
-    final String table = _collection(shape.collection);
+    final DVSqlCompiler sql = DVSqlCompiler(dvSqlDialectOf(database));
+    final String table = sql.table(shape.collection);
     final String columns = <String>[
       for (final MapEntry<String, DVFieldType> field in shape.fields.entries)
         field.key == shape.key
             // MySQL cannot index TEXT without a prefix length, so a text key
             // is VARCHAR(255), as the framework's other keyed tables are.
-            ? '${_name(field.key)} ${field.value == DVFieldType.text ? 'VARCHAR(255)' : field.value.sql} PRIMARY KEY'
-            : '${_name(field.key)} ${field.value.sql}',
+            ? '${sql.identifier(field.key)} ${field.value == DVFieldType.text ? 'VARCHAR(255)' : field.value.sql} PRIMARY KEY'
+            : '${sql.identifier(field.key)} ${field.value.sql}',
     ].join(', ');
     // Through the framework-table check: every column typed, and on
     // PostgreSQL and MySQL an integer column an earlier release made 32 bits
@@ -463,7 +464,7 @@ class DVSqlRecordAdapter implements DVRecordAdapter {
     // MySQL alike, and ADD COLUMN is the one ALTER all three share -- the
     // same repair dartvel db migrate makes for a model.
     for (final MapEntry<String, DVFieldType> field in shape.fields.entries) {
-      final String column = _name(field.key);
+      final String column = sql.identifier(field.key);
       try {
         await _query('SELECT $column FROM $table LIMIT 0', const <Object?>[]);
       } on Object {
@@ -474,11 +475,11 @@ class DVSqlRecordAdapter implements DVRecordAdapter {
       }
     }
     for (final DVRecordIndex index in shape.indexes) {
-      final String columns = index.fields.map(_name).join(', ');
+      final String columns = index.fields.map(sql.identifier).join(', ');
       try {
         await _execute(
           'CREATE ${index.unique ? 'UNIQUE ' : ''}INDEX IF NOT EXISTS '
-          '${_name(index.nameOn(shape.collection))} ON $table ($columns)',
+          '${sql.identifier(index.nameOn(shape.collection))} ON $table ($columns)',
           const <Object?>[],
         );
       } on Object {
@@ -502,8 +503,8 @@ class DVSqlRecordAdapter implements DVRecordAdapter {
   }) {
     final List<Object?> params = <Object?>[];
     final StringBuffer sql = StringBuffer('SELECT ')
-      ..write(fields == null ? '*' : fields.map(_name).join(', '))
-      ..write(' FROM ${_collection(collection)}')
+      ..write(fields == null ? '*' : fields.map(_sql.identifier).join(', '))
+      ..write(' FROM ${_sql.table(collection)}')
       ..write(_sql.where(where, params));
     sql.write(_sql.orderBy(orderBy));
     if (limit != null) sql.write(' LIMIT ${_count(limit)}');
@@ -515,7 +516,7 @@ class DVSqlRecordAdapter implements DVRecordAdapter {
   Future<int> count(String collection, {DVFilter? where}) async {
     final List<Object?> params = <Object?>[];
     final List<Map<String, Object?>> rows = await _query(
-      'SELECT COUNT(*) AS n FROM ${_collection(collection)}${_sql.where(where, params)}',
+      'SELECT COUNT(*) AS n FROM ${_sql.table(collection)}${_sql.where(where, params)}',
       params,
     );
     final Object? n = rows.isEmpty ? 0 : rows.first['n'];
@@ -524,9 +525,9 @@ class DVSqlRecordAdapter implements DVRecordAdapter {
 
   @override
   Future<void> insert(String collection, Map<String, Object?> record) async {
-    final List<String> names = record.keys.map(_name).toList();
+    final List<String> names = record.keys.map(_sql.identifier).toList();
     await _execute(
-      'INSERT INTO ${_collection(collection)} (${names.join(', ')}) '
+      'INSERT INTO ${_sql.table(collection)} (${names.join(', ')}) '
       'VALUES (${List<String>.filled(names.length, '?').join(', ')})',
       record.values.map(_value).toList(),
     );
@@ -541,10 +542,10 @@ class DVSqlRecordAdapter implements DVRecordAdapter {
     _refuseEverything(where, 'update');
     final List<Object?> params = changes.values.map(_value).toList();
     final String assignments = changes.keys
-        .map((String k) => '${_name(k)} = ?')
+        .map((String k) => '${_sql.identifier(k)} = ?')
         .join(', ');
     return _execute(
-      'UPDATE ${_collection(collection)} SET $assignments${_sql.where(where, params)}',
+      'UPDATE ${_sql.table(collection)} SET $assignments${_sql.where(where, params)}',
       params,
     );
   }
@@ -554,7 +555,7 @@ class DVSqlRecordAdapter implements DVRecordAdapter {
     _refuseEverything(where, 'delete');
     final List<Object?> params = <Object?>[];
     return _execute(
-      'DELETE FROM ${_collection(collection)}${_sql.where(where, params)}',
+      'DELETE FROM ${_sql.table(collection)}${_sql.where(where, params)}',
       params,
     );
   }
@@ -576,8 +577,6 @@ class DVSqlRecordAdapter implements DVRecordAdapter {
     dvSqlDialectOf(_database ?? const DVDatabase().adapter),
   );
 
-  static String _name(String name) => DVSqlCompiler.name(name);
-  static String _collection(String name) => DVSqlCompiler.collection(name);
   static int _count(int n) => DVSqlCompiler.count(n);
   static Object? _value(Object? value) => DVSqlCompiler.value(value);
 }

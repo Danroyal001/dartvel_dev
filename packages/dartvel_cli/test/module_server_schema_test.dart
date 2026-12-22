@@ -62,7 +62,7 @@ void main() {
     final List<Object?> moduleTables = schema['moduleTables']! as List<Object?>;
     final Map<Object?, Object?> products = moduleTables.single! as Map<Object?, Object?>;
     expect(products['table'], 'products');
-    expect(products['createSql'], startsWith('CREATE TABLE IF NOT EXISTS products ('));
+    expect(products['createSql'], startsWith('CREATE TABLE IF NOT EXISTS "products" ('));
     expect(products['columns'], contains('price'));
   });
 
@@ -76,7 +76,7 @@ void main() {
     final Directory root = await _generated(data: 'schema-isolated');
     final Map<String, Object?> products = dvServerSchemaTables(root.path).firstWhere((Map<String, Object?> t) => t['model'] == 'Product');
     expect(products['table'], 'store_products');
-    expect(products['createSql'], startsWith('CREATE TABLE IF NOT EXISTS store_products ('));
+    expect(products['createSql'], startsWith('CREATE TABLE IF NOT EXISTS "store_products" ('));
   });
 
   test('a module with a database of its own makes none here', () async {
