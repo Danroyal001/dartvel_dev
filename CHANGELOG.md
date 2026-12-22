@@ -1,5 +1,7 @@
 ## Unreleased
 
+- **Fix: a server whose database is down at start starts again.** Reading module state (since 3.50.9's module switching) stopped it with the database's error. The modules now come up as their declarations say, `DV.Modules.stateProblem` and a warning say why, and the state is read again on the next start; a change someone asks for while the database is down still reports that it was not kept.
+
 - **Fix: an Android app whose camera box is written with a type argument gets its camera.** The build adds the Android camera (and player) code only where it sees `DVBox.camera(...)` (or `.video`/`.audio`), and it read `DVBox<Never>.camera(...)` as no camera at all, so the APK shipped without it and the box said "this target has no camera" on a phone that has one. Found on Dartvel Authenticator 1.0.1 on a Galaxy A37: its QR scanner keeps the box in a typed signal. Any type argument, nested ones included, now counts.
 
 - **Fix: Tab on a `DVNavLink` with a `semanticLabel` moves the accessibility focus too.** The label excluded every semantics below the link to replace its child's text, and that dropped the focus widget's focusable and focused flags with it. On the web the engine gives an element DOM focus only when its node says it is focused, so Tab visibly reached each labelled menu link (highlight, Enter worked) while `document.activeElement` and the accessibility tree stayed on the previous control and a screen reader announced nothing (found in the CRM twin's menu). The label now excludes only the child's own semantics.
@@ -415,6 +417,8 @@
 - `dartvel upgrade --project` moves a project's Dartvel packages, and those of its local modules, to the CLI's release and resolves them.
 
 ## Unreleased
+
+- **Fix: a server whose database is down at start starts again.** Reading module state (since 3.50.9's module switching) stopped it with the database's error. The modules now come up as their declarations say, `DV.Modules.stateProblem` and a warning say why, and the state is read again on the next start; a change someone asks for while the database is down still reports that it was not kept.
 
 - **Fix: a backend with no database starts again.** Since the module state store (#455) the generated server read `dartvel_module_state` from a database that did not exist and stopped with "DV.Database has no configured adapter". With no database, module state is kept in memory for the run, and a warning says it is lost on restart.
 
@@ -1850,6 +1854,8 @@ Packages at 0.1.0:
 - dartvel_shelf
 
 ## Unreleased
+
+- **Fix: a server whose database is down at start starts again.** Reading module state (since 3.50.9's module switching) stopped it with the database's error. The modules now come up as their declarations say, `DV.Modules.stateProblem` and a warning say why, and the state is read again on the next start; a change someone asks for while the database is down still reports that it was not kept.
 
 - **Fix: a backend with no database starts again.** Since the module state store (#455) the generated server read `dartvel_module_state` from a database that did not exist and stopped with "DV.Database has no configured adapter". With no database, module state is kept in memory for the run, and a warning says it is lost on restart.
 
