@@ -54,12 +54,17 @@ final class DVAndroidMediaUsage {
 }
 
 final RegExp _comment = RegExp(r'//[^\n]*|/\*[\s\S]*?\*/');
+
+/// `DVBox`, with any type argument it is written with (`DVBox<Object?>`,
+/// `DVBox< Map<String, int> >`): a box kept in a typed signal is written that
+/// way, and missing it left an APK with no camera.
+const String _box = r'\bDVBox\s*(?:<(?:[^<>]|<[^<>]*>)*>\s*)?';
 final RegExp _playerCall = RegExp(
-  r'\bDVBox\s*\.\s*(?:video|audio)\s*\(|\bDVBackgroundVideo\s*\(|'
+  '$_box' r'\.\s*(?:video|audio)\s*\(|\bDVBackgroundVideo\s*\(|'
   r'\.\s*backgroundVideo\s*\(|\.\s*precache\s*\(',
 );
 final RegExp _cameraCall = RegExp(
-  r'\bDVBox\s*\.\s*camera\s*\(|\.\s*recordVideo\s*\(',
+  '$_box' r'\.\s*camera\s*\(|\.\s*recordVideo\s*\(',
 );
 
 /// What [sources] -- the Dart files under `lib/` -- use. Comments do not
