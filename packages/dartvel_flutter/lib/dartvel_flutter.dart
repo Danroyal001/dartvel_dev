@@ -405,6 +405,15 @@ export 'package:dartvel_core/dartvel.dart'
         // Modules
         DVModule,
         DVModuleRegistry,
+        DVModuleSlot,
+        DVModuleContribution,
+        DVModuleHooks,
+        DVModuleUpgrade,
+        DVModuleSettings,
+        DVModuleSetting,
+        DVModuleSettingType,
+        DVModuleDependencyException,
+        DVModuleRequiredException,
         DVStartupFinding,
         DVStartupPhase,
         DVStartupProfile,
@@ -890,6 +899,7 @@ export 'package:dartvel_core/dartvel.dart'
 export 'package:go_router/go_router.dart';
 
 export 'src/accessibility/keyboard_scroll.dart';
+export 'src/modules/module_slots.dart';
 export 'src/media/picked_files.dart' show DVPickUnsupported;
 export 'src/accessibility/selection_column.dart';
 export 'src/accessibility/accessibility_controls.dart'
