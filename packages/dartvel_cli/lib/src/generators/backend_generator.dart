@@ -6796,7 +6796,11 @@ List<Map<String, Object?>> dvServerSchemaTables(String root) {
       tables.add(<String, Object?>{
         ...table,
         'table': '$prefix$name',
-        'createSql': createSql.replaceFirst('CREATE TABLE IF NOT EXISTS $name (', 'CREATE TABLE IF NOT EXISTS $prefix$name ('),
+        // Quoted as the generator writes it now, or bare as a module built
+        // by an earlier release wrote it.
+        'createSql': createSql
+            .replaceFirst('CREATE TABLE IF NOT EXISTS "$name" (', 'CREATE TABLE IF NOT EXISTS "$prefix$name" (')
+            .replaceFirst('CREATE TABLE IF NOT EXISTS $name (', 'CREATE TABLE IF NOT EXISTS $prefix$name ('),
       });
     }
   }

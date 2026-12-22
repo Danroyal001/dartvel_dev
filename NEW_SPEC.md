@@ -4359,7 +4359,16 @@ the fourth screen.
 ```dart
 DV.Theme.mode;                    // ThemeMode: light | dark | system
 DV.Theme.setMode(ThemeMode.dark);
+DV.Theme.watch(context);          // the mode, rebuilding this widget on a change
 ```
+
+`setMode` redraws the running application on the next frame: `DV.run` gives
+the root the chosen mode as the platform brightness, so a `MaterialApp` on
+`themeMode: .system` (the generated root, or an `@DVAppRoot` passing
+`parts.themeMode`) changes theme without being rebuilt, and the route and
+page state stay. The choice lasts for the run; an application that keeps it
+across launches saves it and calls `setMode` from a `@DVBoot` function. The
+server-rendered first frame follows the device's scheme.
 
 Light is the fallback where the platform reports no system preference — an
 embedded panel, a kiosk — and system is the default everywhere else. This much
