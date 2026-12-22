@@ -121,6 +121,7 @@ import 'src/seo_platform_memory.dart'
 import 'src/studio/page_document.dart';
 import 'src/studio/studio_app_shortcuts.dart' show DVStudioAppShortcuts;
 import 'src/studio/studio_host.dart' show DVPagePreviewScope;
+import 'src/theme/theme_mode_frame.dart' show dvSetThemeMode, dvThemeMode, dvThemeModeListenable;
 import 'src/widgets/browser_menu.dart';
 import 'src/widgets/page_safe_box.dart' show DVPageSafeBox, dvMeasurePageOuterBox;
 import 'src/widgets/page_scroll.dart' show DVPageScrollFrame;
@@ -12249,13 +12250,46 @@ class _ProviderAuthPage extends StatelessWidget {
       );
 }
 
+/// `DV.Theme`: whether the application is drawn light, dark, or as the
+/// device says.
 class DVTheme {
   const DVTheme();
-  static ThemeMode _mode = ThemeMode.system;
-  ThemeMode get mode => _mode;
-  void setMode(ThemeMode mode) {
-    _mode = mode;
+
+  /// The chosen mode; [ThemeMode.system] until [setMode] says otherwise.
+  ThemeMode get mode => dvThemeMode;
+
+  /// Draws the running application in [mode] from the next frame.
+  ///
+  /// The root is not rebuilt: the route, the page and its state stay, and
+  /// the theme changes with the `MaterialApp`'s own animation. The choice
+  /// lasts for the run; an application that keeps it across launches saves
+  /// it and calls this again from a `@DVBoot` function.
+  void setMode(ThemeMode mode) => dvSetThemeMode(mode);
+
+  /// The mode, rebuilding the widget [context] belongs to when it changes:
+  /// a settings control showing the current choice.
+  ///
+  /// One listener per element, however often it rebuilds; it goes with the
+  /// first change after the element is unmounted.
+  ThemeMode watch(BuildContext context) {
+    final Element element = context as Element;
+    if (_watchers[element] == null) {
+      late final VoidCallback listener;
+      listener = () {
+        if (element.mounted) {
+          element.markNeedsBuild();
+          return;
+        }
+        _watchers[element] = null;
+        dvThemeModeListenable.removeListener(listener);
+      };
+      dvThemeModeListenable.addListener(listener);
+      _watchers[element] = listener;
+    }
+    return mode;
   }
+
+  static final Expando<VoidCallback> _watchers = Expando<VoidCallback>('DV.Theme');
 }
 
 class DVAI {
