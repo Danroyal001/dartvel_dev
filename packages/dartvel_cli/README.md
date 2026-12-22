@@ -621,8 +621,9 @@ dartvel doctor --modules
 
 Plain `doctor` checks Dart, Flutter and Git, lists optional tools (Shorebird,
 Codemagic), checks the project (the `dartvel:` section, the Flutter
-dependency, the configured pages, backend and models folders, `.env`) and then
-prints `flutter doctor`. `[+]` passed, `[!]` needs attention, `[-]` is
+dependency, the configured pages, backend and models folders, `.env`, whether
+a `pubspec_overrides.yaml` leaves out an override `pubspec.yaml` declares) and
+then prints `flutter doctor`. `[+]` passed, `[!]` needs attention, `[-]` is
 information: a project with no models has no models folder, and that is fine.
 
 `--target` checks one embedded or TV target's toolchain (a paid target answers through its package, or says how to get it),
@@ -631,6 +632,21 @@ domains serve. `--modules` verifies every module pin against what the
 application grants.
 
 ## Troubleshooting
+
+**A package `pubspec.yaml` overrides resolves to another version.** pub reads
+`dependency_overrides` from `pubspec_overrides.yaml` in place of the
+pubspec's whenever that file names the key, so a file added to build against
+a local Dartvel drops every override the application declared. `dartvel
+build`, `dartvel dev` and `dartvel doctor` name the ones it leaves out, as the
+pubspec declares them. Copy them into the file:
+
+```yaml
+# pubspec_overrides.yaml
+dependency_overrides:
+  dartvel_cli:
+    path: ../dartvel_dev/packages/dartvel_cli
+  image: 4.10.2 # the application's own, from pubspec.yaml
+```
 
 **`dartvel publish` is an unknown command.** It was removed in 0.6.0. Store
 submission is `dartvel deploy --store play|appstore|testflight|firebase-app-distribution`,
