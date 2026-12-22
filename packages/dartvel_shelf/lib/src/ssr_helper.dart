@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'package:dartvel_core/dartvel.dart'
-    show DVOffSwitches, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute;
+    show DVOffSwitches, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute;
 import 'package:dartvel_core/dv.dart' show DV;
 import 'package:dartvel_core/http.dart';
 import 'package:dartvel_core/framework.dart' show dvAssetPath;
@@ -304,10 +304,39 @@ Future<Response> _fromManifest(
   // with where they were going, as the client's gate would. Rendering it
   // instead served the page the build captured -- the guarded screen and
   // whatever it showed -- to anybody, before Flutter loaded to redirect.
-  // Without a sign-in page to send them to, the bare shell and a 401.
-  if (route?['guarded'] == true &&
+  //
+  // Where to is what the application's own guard does, when the build saw it:
+  // it opened the route with no session and recorded where the guard sent
+  // the browser (`signedOut`). That is the client's answer, so the server
+  // gives the same one -- an application with its own sign-in page declares
+  // no sign-in route, and its readers were sent a 401 whose body was the
+  // splash and "Loading..." (ChopDesk's /desk, Dartvel 3.50.8). A guard that
+  // let the browser stay shows signed-out visitors that page in place, and
+  // what the build captured there is what they are sent. Otherwise the
+  // declared sign-in page, with where they were going; and with neither, the
+  // bare shell and a 401.
+  final bool guarded = route?['guarded'] == true;
+  final Object? signedOutAt = route?['signedOut'];
+  final String? guardSent = !guarded || matched == null || signedOutAt is! String
+      ? null
+      : dvGuardSignedOutLocation(hosted, signedOutAt, matched);
+  // The page the build captured for this route is the signed-out screen, so
+  // it is the answer for signed-out visitors and nobody else.
+  final bool keptInPlace = guardSent != null &&
+      Uri.parse(signedOutAt as String).path == dvGuardProbePath(matched!.pattern);
+  final bool signedOut = guarded &&
       (data == null || data.visibility == DVPageVisibility.public) &&
-      await dvStudioSessionUserId(req) == null) {
+      await dvStudioSessionUserId(req) == null;
+  if (signedOut && guardSent != null && !keptInPlace) {
+    return Response(
+      302,
+      headers: Headers()
+        ..set('location', guardSent)
+        ..set('cache-control', 'no-store'),
+      body: const Stream<List<int>>.empty(),
+    );
+  }
+  if (signedOut && guardSent == null) {
     final Object? signIn = manifest['signIn'];
     if (signIn is String && signIn.isNotEmpty && signIn != path) {
       final String from = '$path${req.url.hasQuery ? '?${req.url.query}' : ''}';
@@ -360,7 +389,11 @@ Future<Response> _fromManifest(
   // the site, so its canonical and breadcrumbs do not echo the path asked
   // for (which also made /__studio/... read differently from any other
   // missing path). Only its body is marked with the address in the bar.
-  final DVRoutePage? manifestPage = routePage is Map ? DVRoutePage.fromJson(routePage.cast<String, Object?>()) : null;
+  // A guarded route's captured page is its signed-out screen
+  // (keptInPlace): a reader who is signed in is not sent it.
+  final DVRoutePage? manifestPage = routePage is Map && !(keptInPlace && !signedOut)
+      ? DVRoutePage.fromJson(routePage.cast<String, Object?>())
+      : null;
   final bool notFoundPage = missing && data == null && manifestPage != null;
   final String page = data == null && manifestPage != null
       ? dvRenderRoutePage(shell, notFoundPage ? manifestPage.at(manifestPage.route, siteUrl: hosted?.siteUrl) : manifestPage.at(pagePath, siteUrl: hosted?.siteUrl),
@@ -376,7 +409,11 @@ Future<Response> _fromManifest(
   // URL on the host that owns it; left a path, it names a page this host
   // does not have.
   final String linked = hosted?.withLinks(page, isRoute: isRoute) ?? page;
-  return _html(dvMinifyHtml(dvWithPreloads(linked, preloads)), status: missing ? 404 : 200, streaming: settings.streaming);
+  final Response answer = _html(dvMinifyHtml(dvWithPreloads(linked, preloads)), status: missing ? 404 : 200, streaming: settings.streaming);
+  // A sign-in screen at a private address: nothing for a search engine to
+  // keep, and the address's real content is not its to see.
+  if (keptInPlace && signedOut) answer.headers.set('x-robots-tag', 'noindex, nofollow');
+  return answer;
 }
 
 /// The page for [path] as three writes, the first before the data: the
