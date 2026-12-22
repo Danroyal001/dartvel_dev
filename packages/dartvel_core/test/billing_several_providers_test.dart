@@ -464,6 +464,7 @@ void main() {
       // The default secret name is not read for a provider that declared its
       // own: FLUTTERWAVE_WEBHOOK_HASH holds nothing this application trusts.
       DVBilling.reset();
+      DVSecrets.reset();
       DVSecrets.configure(<String, String>{
         'PAYSTACK_SECRET_KEY': paystackKey,
         'FLUTTERWAVE_SECRET_KEY': flutterwaveKey,
