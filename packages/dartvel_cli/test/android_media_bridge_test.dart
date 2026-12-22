@@ -94,6 +94,26 @@ void main() {
       expect(dvAndroidMediaUsage(<String>['DVBox.camera()']).player, isFalse);
     });
 
+    test('a box written with its type argument still counts', () {
+      // The Authenticator's scanner keeps the box in a signal, so it writes
+      // `DVBox<Object?>.camera(...)`; the APK built from it had no camera
+      // bridge and its scanner said "this target has no camera" on a phone.
+      expect(
+        dvAndroidMediaUsage(<String>[
+          'viewfinder.value = DVBox<Object?>.camera(controls: DVCameraControls.none);',
+        ]).camera,
+        isTrue,
+      );
+      expect(
+        dvAndroidMediaUsage(<String>['DVBox<Widget>.video(DVMediaSource.url(u))']).player,
+        isTrue,
+      );
+      expect(
+        dvAndroidMediaUsage(<String>['DVBox< Map<String, Object?> >.audio(src)']).player,
+        isTrue,
+      );
+    });
+
     test('a comment is not a call site', () {
       expect(
         dvAndroidMediaUsage(<String>[
