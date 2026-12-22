@@ -488,7 +488,7 @@ void main() {
 
     final Pausing paused = Pausing(db);
     paused.hold = (String sql, List<Object?> params) =>
-        RegExp(r'^(DELETE FROM|UPDATE) orders ').hasMatch(sql) && params.contains('moving');
+        RegExp(r'^(DELETE FROM|UPDATE) "orders" ').hasMatch(sql) && params.contains('moving');
     final DVPrivacy privacy = DVPrivacy(
       models: dartvelPrivacyModels(paused),
       database: paused,
