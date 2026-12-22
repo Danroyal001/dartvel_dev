@@ -1127,6 +1127,9 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
         'i': '$i',
         'method': method,
         'path': urlPath,
+        // The module this function came from, so the route answers not found
+        // while that module is switched off.
+        'owner': fnFiles[i].owner ?? '',
         // Where the function is served when that is not its generated path:
         // rawPath outside the API base path, rawPathSuffix after the
         // generated path. The generated path still names the client function.
@@ -1820,6 +1823,22 @@ dv.Response _dvUnauthenticated() => dv.Response(401,
 /// cookie is the credential a browser attaches to a cross-site request on its
 /// own. Not reading it is what lets a raw path take a POST without a CSRF
 /// token and still give a forged one no session to act as.
+/// Runs [run] while the module [id] is switched on, and answers 404 while it
+/// is off: a switched-off module's functions are paths nobody serves, as its
+/// pages are.
+Future<dv.Response> _dvModuleOn(
+  String id,
+  Future<dv.Response> Function() run,
+) async {
+  if (core.dvModuleRegistry.isEnabled(id)) return run();
+  return dv.Response(404,
+      headers: dv.Headers({
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': 'no-store',
+      }),
+      body: Stream<List<int>>.value(conv.utf8.encode('Not found')));
+}
+
 Future<dv.Response> _dvAuthenticated(
   dv.Request req,
   Future<dv.Response> Function() run, {
@@ -2054,7 +2073,11 @@ ${backendEntries.map((e) {
           // sits inside tracing, so a refused credential is still a traced
           // request, and outside the declared chain, so a route's middleware
           // runs knowing who is calling.
+          final String owner = e['owner'] ?? '';
           final List<(String, String)> layers = <(String, String)>[
+            // A function of a module switched off at runtime answers as a
+            // path nobody serves, before anything else runs.
+            if (owner.isNotEmpty) ("_dvModuleOn('$owner', ", '()'),
             ('core.dvWithRequestTenant(req, ', '()'),
             // The request's Sec-GPC header, read once here rather than wherever
             // somebody remembers to ask. It is an opt-out of sale and sharing
@@ -2428,6 +2451,18 @@ ${dvModuleRpcRegistrations(moduleRpcRoutes)}  // Writes a device made while it c
   // models that declared offline:, so the route can write to those tables
   // and no others, and each mutation is put to that model's policy before
   // anything is written.
+  // Which modules are switched on, for a client to mirror: its router sends
+  // a switched-off module's pages to not found and its menus leave them out.
+  // Whether a module is on is not a secret; its settings stay here.
+  router.get(cfg.apiBasePath + core.dvModuleStatePath, (dv.Request req) async {
+    return dv.Response(200,
+        headers: dv.Headers({
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': 'no-store',
+        }),
+        body: Stream<List<int>>.value(
+            conv.utf8.encode(conv.jsonEncode(core.dvModuleRegistry.publicStates()))));
+  });
   router.post(cfg.apiBasePath + framework.DVOfflineReplay.path, (dv.Request req) => _dvStaged(req, () async {
     if (core.DVSessionPrincipal.current == null) {
       return dv.Response(401,
@@ -2747,6 +2782,12 @@ Future<dv.ServerHandle> startBackend({String? host, int? port, dv.TlsConfig? tls
   // The application's @DVBoot functions, after the providers and modules
   // and before anything is served.
   await framework.dvRunBoot(boot.dartvelBootSteps, core.DVBoot(entry: const core.DVEntry.server(role: core.DVServerRole.web), args: _dartvelArguments));
+  // Modules switched on and off at runtime: their saved state, from the
+  // framework database, with install and upgrade hooks run here, in the
+  // process that serves, once the application's own boot has configured
+  // what a hook may use. Before the first request, so a switched-off
+  // module's pages and functions are never served.
+  await core.dvModuleRegistry.boot(core.DVDatabaseModuleStateStore(const core.DVDatabase().configuredAdapter ?? stores.database));
   // DV.Analytics and DV.Privacy over the application's database, when this
   // process has one. Analytics first, so its adapters are in the privacy
   // walk; DV.Privacy is configured only where DARTVEL_PRIVACY_KEY is set.
@@ -3077,6 +3118,14 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       // dartvel.billing: the provider DV.Billing builds at first use.
       _dartvelConfigureBilling();
       registerDartvelModules();$tenancyConfiguration
+      // The module state the serving process keeps, mirrored: a switched-off
+      // module's jobs and schedules see it off here too. No hook runs in this
+      // process; the serving one runs them.
+      try {
+        core.dvModuleRegistry.adopt(await core.DVDatabaseModuleStateStore().load());
+      } on Object catch (error) {
+        stderr.writeln('dartvel: module state could not be read, so every module counts as on: \$error');
+      }
       registerDartvelAITools();
       // The codecs and the handlers a server can run, and the queue this
       // deployment's processes share. Neither was here, because the jobs
@@ -3130,6 +3179,14 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       // dartvel.billing: the provider DV.Billing builds at first use.
       _dartvelConfigureBilling();
       registerDartvelModules();$tenancyConfiguration
+      // The module state the serving process keeps, mirrored: a switched-off
+      // module's jobs and schedules see it off here too. No hook runs in this
+      // process; the serving one runs them.
+      try {
+        core.dvModuleRegistry.adopt(await core.DVDatabaseModuleStateStore().load());
+      } on Object catch (error) {
+        stderr.writeln('dartvel: module state could not be read, so every module counts as on: \$error');
+      }
       registerDartvelAITools();
       // A schedule may dispatch a job, and that job has to reach the worker.
       registerDartvelJobs();
@@ -3377,6 +3434,20 @@ Future<Object?> dvModuleRpcSend(String path, Map<String, Object?> arguments) asy
       data: arguments, headers: <String, String>{'content-type': 'application/json'});
   final Object? data = r.data;
   return data is Map ? data['result'] : null;
+}
+
+/// Reads which modules the server has switched on and mirrors it here.
+/// Installed as DV.Modules.refreshFromServer. A client that cannot reach
+/// the server keeps what it had: every module counts as on until told
+/// otherwise, and the server still refuses a switched-off module's calls.
+Future<void> dvModuleStateRefresh() async {
+  try {
+    final r = await _dvRequest('get', DartvelRuntime.api(dvModuleStatePath));
+    final Object? data = r.data;
+    if (data is Map) dvModuleRegistry.adoptPublic(data.cast<String, Object?>());
+  } on Object catch (_) {
+    // Offline, or a server built before modules could be switched off.
+  }
 }
 
 Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,

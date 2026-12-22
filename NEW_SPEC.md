@@ -15661,6 +15661,75 @@ admin pages and an admin build links no kiosk policy, which is the usage-driven
 bundling rule Adoption states, applied across applications rather than within
 one.
 
+## Switching modules on and off
+
+A mounted module is compiled in, and it can still be enabled, disabled and
+uninstalled while the application runs, the way a WordPress plugin is. The
+state is the framework's, kept in the framework database
+(`dartvel_module_state`), so it survives a restart and changing it needs no
+rebuild.
+
+```yaml
+dartvel:
+  module:
+    id: invoicing
+    dependsOn: [core]          # module ids this one needs
+    required: false            # true: never disabled or removed (a core module)
+    hooks:                     # top-level functions in the module's main library
+      install: installInvoicing
+      enable: enableInvoicing
+      disable: disableInvoicing
+      uninstall: uninstallInvoicing
+      upgrade: upgradeInvoicing    # (DVModule, DVModuleUpgrade from/to)
+    settings:
+      currency: {type: choice, options: [NGN, USD], default: NGN, label: Currency}
+    ui: contributeInvoicing    # a top-level function in lib/ui.dart, client only
+
+dartvel:
+  modules:
+    invoicing:
+      enabled: false           # a fresh install starts it switched off
+```
+
+```dart
+await DV.Modules.disable('invoicing');   // DVModuleDependencyException / DVModuleRequiredException
+await DV.Modules.enable('invoicing');
+await DV.Modules.uninstall('invoicing');
+DV.Modules.invoicing.enabled;
+DV.Modules.invoicing.settings.get<String>('currency');
+DV.Modules.dependentsOf('core');
+```
+
+- **Disabled**: lifecycle `suspended`. Its pages answer 404 on the server
+  and in the client router, its backend functions answer 404, its
+  contributions to slots and its subscriptions made through
+  `DV.Modules.<id>.subscribe` are quiet. Its data stays.
+- **Uninstalled**: lifecycle `unloaded`. The disable hook, then the
+  uninstall hook (which can still read the data), then every record of every
+  data model the module owns is deleted (the tables stay, empty, for the
+  next install) and its settings are forgotten. Enabling it again installs
+  it fresh.
+- **Dependencies**: enabling is refused while a module it depends on is
+  off; disabling is refused while an enabled module depends on it;
+  uninstalling is refused while an installed one does. The refusal names
+  the modules in the way. A module depending on one the application does
+  not mount stops the build.
+- **Versions**: install runs the first time a module is switched on, and
+  upgrade when the version the application carries differs from the one
+  installed.
+- **Where it runs**: the serving process boots the registry from the store
+  and runs the hooks; worker and cron processes mirror the state and run
+  none; a client asks its server (`GET <api>/_dv/module-state`, on and
+  installed only, never settings) at start and when `DV.Modules.refresh()`
+  is called. Studio's Modules screen switches, removes and edits settings
+  (`Studio.manageModules`, the owner by default).
+- **Extension points**: a `DVModuleSlot<T>` is a named, typed place modules
+  add to with `DV.Modules.<id>.contribute(slot, value, order:)` and the
+  application lists with `DV.Modules.contributions(slot)` or
+  `DV.Modules.watch(context, slot)`. Built in: `DVModuleSlots.navigation`,
+  `dashboard`, `reports`, `settings`. `start` runs on the server too and may
+  not import Flutter, so UI contributions go in `ui`.
+
 ## Module globals
 
 Modules receive scoped `DV.global` registries — Dartvel does not add a separate
