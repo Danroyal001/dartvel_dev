@@ -15385,6 +15385,81 @@ names. A function that is not raw keeps both the cookie and the CSRF check.
 `transaction`, `authentication` and `rateLimit` are designed and are not
 parameters yet.
 
+## The request as it arrived
+
+A webhook sender signs the bytes it sent: Paystack puts the HMAC-SHA512 of
+the raw body in `x-paystack-signature`, Flutterwave's newer webhooks an
+HMAC-SHA256 in `flutterwave-signature`, GitHub `sha256=<hex>` in
+`x-hub-signature-256`. Verifying one needs those exact bytes and that header,
+and the decoded parameters are neither -- a body decoded as text and encoded
+again differs from the original wherever it was not valid UTF-8, and a
+signature over it no longer matches.
+
+So the injected `DVContext` carries the request: `context.request` is a
+`DVBackendRequest` with `method`, `url`, `headers` (looked up without regard to
+case, as HTTP header names are), `rawBody` (a `Uint8List`, byte for byte what
+arrived), `text` (that body as UTF-8, a byte that is not UTF-8 becoming
+U+FFFD), `clientAddress`, `userAgent` and
+`verifyHmac(header, secret:, algorithm:, prefix:)`. It is there for
+every backend function that takes a `DVContext`, a `rawPath` one or not, and
+the parameters are still decoded beside it.
+
+```dart
+@DVBackendFunction(rawPath: '/webhooks/paystack')
+Future<String> _paystackWebhook(DVContext context) async {
+  // x-paystack-signature checked with PAYSTACK_SECRET_KEY over the body
+  // Paystack sent; a forged or unsigned call is refused and changes nothing.
+  final DVBillingWebhookResult event;
+  try {
+    event = await DV.Billing.handleWebhook(
+      context.request.text,
+      context.request.headers.singleValueMap,
+      provider: .paystack,
+    );
+  } on DVBillingError catch (error) {
+    throw DVRefusal(error.message, status: 401);
+  }
+  final String? reference = event.reference;
+  if (event.foreign || reference == null) return 'ok';
+  final DVBillingOrderStatus status =
+      await DV.Billing.orderStatus(reference: reference);
+  final Order? order = await Order.find(reference);
+  if (order != null && status.paid && !order.paid) {
+    await order.copyWith(paid: true).save();
+  }
+  return 'ok';
+}
+```
+
+The rules:
+
+- The generated handler reads the body once, under the route's body limit
+  (`bodyLimit`, `uploadLimit`, the server's `maxBodyBytes`), keeps the bytes,
+  and hands the same bytes to the parameter decoder and to `rawBody`. A
+  request without a body has an empty one. Only a function that takes a
+  `DVContext` keeps them; the others decode as before and hold nothing more.
+- `verifyHmac` computes the HMAC with `package:crypto` (`.sha1`, `.sha256` by
+  default, `.sha512`) and compares in constant time. It reads the signature as
+  hex in either case or as base64, strips a declared `prefix` and refuses one
+  without it, answers false for a missing or empty header, and throws on an
+  empty secret, which anybody can sign with.
+- Payments do not use `verifyHmac`: `DV.Billing.handleWebhook` verifies with
+  the configured provider's own secret and header and applies the event, so
+  the HMAC is not written again next to each handler. `verifyHmac` is for the
+  senders that are not a billing provider.
+- A function that takes the `Request` itself reads its body as a stream, and
+  the bytes are never held: its `context.request` has the method, URL and
+  headers, and `rawBody` throws rather than answering an empty body.
+- `clientAddress` is the address the framework's own limits count (sign-in,
+  sign-up): the connection's peer, or, when that peer is a proxy
+  `dartvel.server.trustedProxies` names, the client it forwarded for. A
+  forwarding header from any other peer is ignored, so a visitor limited per
+  address cannot choose its own address. Resolved on first read. `userAgent`
+  is the header as sent; it identifies nobody.
+- Outside a request -- `DV.transaction` with no backend function around it, or
+  a background function, which runs on a worker after the request was
+  answered -- `context.request` throws a `StateError`.
+
 ---
 
 ## Brownfield: Dartvel inside an existing native app
