@@ -378,4 +378,71 @@ void main() {
       expect(node.hasFocus, isFalse);
     });
   });
+
+  // Tab visibly reached each menu link in the CRM twin (focus highlight,
+  // Enter followed it), but document.activeElement and the accessibility tree
+  // stayed on the control before it, so a screen reader announced nothing.
+  // On the web the engine moves DOM focus to a node only when that node says
+  // it is focusable and focused; a link whose label replaced its child's
+  // semantics had excluded the Focus widget's flags along with the text.
+  group('keyboard focus is the accessibility focus', () {
+    for (final String? label in const <String?>[null, 'Open contacts']) {
+      final String kind = label == null ? 'an unlabelled' : 'a labelled';
+
+      testWidgets('$kind link reached by Tab reports focused',
+          (WidgetTester tester) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        await pump(tester, Column(
+          mainAxisSize: .min,
+          children: <Widget>[
+            DVNavLink(
+              to: const DVRouteTarget('/one'),
+              semanticLabel: label,
+              child: const DVText('Contacts'),
+            ),
+            const DVNavLink(to: DVRouteTarget('/two'), child: DVText('Two')),
+          ],
+        ));
+
+        final SemanticsNode before =
+            tester.getSemantics(find.byType(DVNavLink).first);
+        expect(before, isSemantics(isLink: true, isFocusable: true, isFocused: false),
+            reason: 'a link the keyboard can reach must say it can take focus, '
+                'or the web engine gives its anchor no focus at all');
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(focusedLinkPath(tester), '/one');
+
+        expect(
+          tester.getSemantics(find.byType(DVNavLink).first),
+          isSemantics(isLink: true, isFocusable: true, isFocused: true),
+          reason: 'the focused link must be the focused accessibility node',
+        );
+        expect(
+          tester.getSemantics(find.byType(DVNavLink).last),
+          isSemantics(isFocused: false),
+        );
+        handle.dispose();
+      });
+
+      testWidgets('$kind link takes keyboard focus when a screen reader focuses it',
+          (WidgetTester tester) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        await pump(tester, DVNavLink(
+          to: const DVRouteTarget('/one'),
+          semanticLabel: label,
+          child: const DVText('Contacts'),
+        ));
+
+        final SemanticsNode node = tester.getSemantics(find.byType(DVNavLink));
+        expect(node, isSemantics(hasFocusAction: true));
+        tester.binding.pipelineOwner.semanticsOwner!
+            .performAction(node.id, SemanticsAction.focus);
+        await tester.pump();
+        expect(focusedLinkPath(tester), '/one');
+        handle.dispose();
+      });
+    }
+  });
 }
