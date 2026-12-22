@@ -3766,27 +3766,25 @@ void startDartvelKiosk() {
         ..writeln('class $className {')
         ..writeln('  const $className();')
         ..writeln();
-      final Map<String, String> claimed = <String, String>{};
+      // Named as the application's own DVRoutes are: a detail page under its
+      // list (`/products` and `/products/:id`) takes its parameter on the end
+      // (`productsId`) instead of stopping the build.
+      final Map<String, String> targetNames = _pageTargetNames(
+          m.routes.map((DVModuleRoute route) => _withinModule(route.mounted, m.mount)));
+      final Set<String> written = <String>{};
       for (final DVModuleRoute route in m.routes) {
         final String within = _withinModule(route.mounted, m.mount);
         final String clean = within.replaceAll(RegExp(r'/:[A-Za-z0-9_]+'), '');
-        final String name = _routeTargetName(clean);
-        final String? previous = claimed[name];
-        if (previous != null && previous != route.mounted) {
-          throw StateError(
-            'Routes $previous and ${route.mounted} both generate '
-            '$className.$name. Rename one of the module\'s page directories '
-            'so the typed targets differ.',
-          );
-        }
-        claimed[name] = route.mounted;
+        final String name = targetNames[within]!;
+        if (!written.add(name)) continue;
         final List<String> params = RegExp(r':([A-Za-z0-9_]+)')
             .allMatches(route.mounted)
             .map((RegExpMatch match) => match.group(1)!)
             .toList();
         // As for DVRoutes: the pre-camel-case name, deprecated, for one
         // release.
-        final String legacy = _legacyRouteTargetName(clean);
+        final String legacy =
+            name == _routeTargetName(clean) ? _legacyRouteTargetName(clean) : name;
         if (params.isEmpty) {
           out.writeln("  DVRouteTarget get $name => const DVRouteTarget('${route.mounted}');");
           if (legacy != name) {
