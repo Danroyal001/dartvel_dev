@@ -58,7 +58,8 @@ final RegExp _comment = RegExp(r'//[^\n]*|/\*[\s\S]*?\*/');
 /// `DVBox`, with any type argument it is written with (`DVBox<Object?>`,
 /// `DVBox< Map<String, int> >`): a box kept in a typed signal is written that
 /// way, and missing it left an APK with no camera.
-const String _box = r'\bDVBox\s*(?:<(?:[^<>]|<[^<>]*>)*>\s*)?';
+const String _box =
+    r'\b(?:DVCameraBox\s*|DVBox\s*(?:<(?:[^<>]|<[^<>]*>)*>\s*)?)';
 final RegExp _playerCall = RegExp(
   '$_box' r'\.\s*(?:video|audio)\s*\(|\bDVBackgroundVideo\s*\(|'
   r'\.\s*backgroundVideo\s*\(|\.\s*precache\s*\(',
