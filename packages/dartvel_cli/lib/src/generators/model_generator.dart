@@ -2523,7 +2523,7 @@ class ModelGenerator {
                 encrypted: encryptedFieldNames.contains(field['name']))),
         ];
         final cols = <String>[
-          if (tenantScoped) '$tenantColumn VARCHAR(255)',
+          if (tenantScoped) '"$tenantColumn" VARCHAR(255)',
           ...fieldColumns.map((c) => c.definition),
           ...dvRecordColumns.map((DVRecordColumn c) => c.definition),
         ].join(', ');
@@ -2623,7 +2623,7 @@ class ModelGenerator {
               for (final c in fieldColumns) c.name: c.toJson(),
               for (final DVRecordColumn c in dvRecordColumns) c.name: c.toJson(),
             },
-            'createSql': 'CREATE TABLE IF NOT EXISTS $tableName ($cols)',
+            'createSql': 'CREATE TABLE IF NOT EXISTS "$tableName" ($cols)',
           });
         }
         if (ownModuleId == null && !local) {
@@ -2683,8 +2683,10 @@ class ModelGenerator {
             // per-tenant schemas are not created here -- recorded as absent
             // rather than half-done, because creating them needs a list of
             // tenants that the build does not have.
+            // Every name quoted, so a field called group or order is a
+            // column and not a syntax error at the binary's first start.
             'createSql':
-                'CREATE TABLE IF NOT EXISTS $tableName ($cols)',
+                'CREATE TABLE IF NOT EXISTS "$tableName" ($cols)',
           });
           if (history != null) {
             // The log the record table writes with every change. Made by the

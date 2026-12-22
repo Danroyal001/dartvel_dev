@@ -10,6 +10,7 @@ library;
 
 import '../database/adapter.dart';
 import '../database/connection.dart' show DVDatabaseEngine;
+import '../database/sql_compiler.dart';
 import '../database/transactions.dart' show DVTransactional;
 import 'schema_change.dart';
 
@@ -109,11 +110,63 @@ DVAddColumn dvAddColumnFor(Map<String, Object?> table, String column) {
 
 /// The SQL that makes [change]. `IF NOT EXISTS` only where asked for: it is
 /// PostgreSQL's, and SQLite and MySQL refuse it.
-String dvAddColumnSql(DVAddColumn change, {bool ifNotExists = false}) =>
-    'ALTER TABLE ${change.table} ADD COLUMN '
-    '${ifNotExists ? 'IF NOT EXISTS ' : ''}${change.column} ${change.type}'
-    '${change.nullable ? '' : ' NOT NULL'}'
-    '${change.defaultSql == null ? '' : ' DEFAULT ${change.defaultSql}'}';
+///
+/// The table and the column are quoted as [engine] quotes an identifier
+/// (double quotes when none is named): a model field called `order` is added
+/// as `"order"`, where bare it is a syntax error.
+String dvAddColumnSql(
+  DVAddColumn change, {
+  bool ifNotExists = false,
+  DVDatabaseEngine? engine,
+}) {
+  final DVSqlCompiler sql = _compilerFor(engine);
+  return 'ALTER TABLE ${sql.table(change.table)} ADD COLUMN '
+      '${ifNotExists ? 'IF NOT EXISTS ' : ''}${sql.identifier(change.column)} '
+      '${change.type}'
+      '${change.nullable ? '' : ' NOT NULL'}'
+      '${change.defaultSql == null ? '' : ' DEFAULT ${change.defaultSql}'}';
+}
+
+DVSqlCompiler _compilerFor(DVDatabaseEngine? engine) => DVSqlCompiler(
+  switch (engine) {
+    DVDatabaseEngine.postgres => DVSqlDialect.postgres,
+    DVDatabaseEngine.mysql => DVSqlDialect.mysql,
+    DVDatabaseEngine.sqlite => DVSqlDialect.sqlite,
+    null => DVSqlDialect.standard,
+  },
+);
+
+/// [sql], a statement the generator wrote, as [engine] writes it.
+///
+/// The generator writes its statements once for every engine, with each
+/// identifier in double quotes, the standard's own: `CREATE TABLE IF NOT
+/// EXISTS "stockitems" ("id" VARCHAR(255) PRIMARY KEY, "group" TEXT)`. SQLite
+/// runs that as it is. MySQL reads a double-quoted name as a string, so its
+/// names go in backticks, and PostgreSQL gets each name in lower case, the
+/// name an unquoted one always folded to (see [DVSqlCompiler.quote]). A
+/// double quote inside a string literal -- a default of `'say "hi"'` -- is
+/// part of the literal and left alone.
+String dvGeneratedSqlFor(String sql, DVDatabaseEngine engine) {
+  if (engine == DVDatabaseEngine.sqlite || !sql.contains('"')) return sql;
+  final DVSqlCompiler compiler = _compilerFor(engine);
+  final StringBuffer out = StringBuffer();
+  var literal = false;
+  for (var at = 0; at < sql.length; at++) {
+    final String character = sql[at];
+    if (character == "'") literal = !literal;
+    if (!literal && character == '"') {
+      final int end = sql.indexOf('"', at + 1);
+      if (end < 0) {
+        throw ArgumentError.value(sql, 'sql', 'has a quote that is not closed');
+      }
+      out.write(compiler.identifier(sql.substring(at + 1, end)));
+      at = end;
+      continue;
+    }
+    out.write(character);
+  }
+  return out.toString();
+}
 
 /// The columns of [table] and their types, lower-cased and without a length:
 /// `bigint`, `text`, `varchar`, `double precision`. Empty when the table is
@@ -127,7 +180,9 @@ Future<Map<String, String>> dvTableColumnTypes(
   switch (engine) {
     case DVDatabaseEngine.sqlite:
       for (final Map<String, Object?> row
-          in await database.query('PRAGMA table_info($table)')) {
+          in await database.query(
+              'PRAGMA table_info(${_compilerFor(engine).table(table)})',
+            )) {
         columns['${row['name']}'.toLowerCase()] = _plainType('${row['type']}');
       }
     case DVDatabaseEngine.postgres:
@@ -171,7 +226,9 @@ Future<List<String>> dvTableIndexes(
   final List<Map<String, Object?>> rows;
   switch (engine) {
     case DVDatabaseEngine.sqlite:
-      rows = await database.query('PRAGMA index_list($table)');
+      rows = await database.query(
+        'PRAGMA index_list(${_compilerFor(engine).table(table)})',
+      );
       return <String>[for (final Map<String, Object?> r in rows) '${r['name']}'.toLowerCase()];
     case DVDatabaseEngine.postgres:
       rows = await database.query(
@@ -205,6 +262,21 @@ String dvIndexName(String table, List<String> columns, {bool unique = false}) {
   return '${name.substring(0, 50)}_${hash.toRadixString(36)}';
 }
 
+/// The statement that makes the index [dvIndexName] names on [columns] of
+/// [table], every name quoted as [engine] quotes one (double quotes when
+/// none is named).
+String dvIndexSql(
+  String table,
+  List<String> columns, {
+  bool unique = false,
+  DVDatabaseEngine? engine,
+}) {
+  final DVSqlCompiler sql = _compilerFor(engine);
+  return 'CREATE ${unique ? 'UNIQUE ' : ''}INDEX '
+      '${sql.identifier(dvIndexName(table, columns, unique: unique))} '
+      'ON ${sql.table(table)} (${columns.map(sql.identifier).join(', ')})';
+}
+
 String _foreignKeyName(String table, String column) => 'fk_${table}_$column';
 
 String _onDelete(Object? value) => switch ('$value'.toLowerCase()) {
@@ -213,17 +285,23 @@ String _onDelete(Object? value) => switch ('$value'.toLowerCase()) {
   _ => 'RESTRICT',
 };
 
-String _foreignKeyClause(Map<Object?, Object?> fk) =>
-    'FOREIGN KEY (${fk['column']}) REFERENCES ${fk['references']} '
-    '(${fk['referencesColumn']}) ON DELETE ${_onDelete(fk['onDelete'])}';
+String _foreignKeyClause(Map<Object?, Object?> fk, DVSqlCompiler sql) =>
+    'FOREIGN KEY (${sql.identifier('${fk['column']}')}) '
+    'REFERENCES ${sql.table('${fk['references']}')} '
+    '(${sql.identifier('${fk['referencesColumn']}')}) '
+    'ON DELETE ${_onDelete(fk['onDelete'])}';
 
 /// [createSql] with the foreign keys inside its definition, which is the only
 /// place SQLite takes one.
-String _withForeignKeys(String createSql, List<Map<Object?, Object?>> keys) {
+String _withForeignKeys(
+  String createSql,
+  List<Map<Object?, Object?>> keys,
+  DVSqlCompiler sql,
+) {
   if (keys.isEmpty) return createSql;
   final int close = createSql.lastIndexOf(')');
   return '${createSql.substring(0, close)}, '
-      '${keys.map(_foreignKeyClause).join(', ')}${createSql.substring(close)}';
+      '${keys.map((Map<Object?, Object?> key) => _foreignKeyClause(key, sql)).join(', ')}${createSql.substring(close)}';
 }
 
 bool _isTextType(String type) => const <String>{
@@ -279,6 +357,8 @@ Future<DVGeneratedSchemaReport> dvApplyGeneratedSchema(
   final List<String> typeMismatches = <String>[];
   final List<String> upgraded = <String>[];
 
+  final DVSqlCompiler sql = _compilerFor(engine);
+
   // A table is made after the tables its foreign keys name.
   final List<Map<String, Object?>> ordered = _byDependency(tables);
 
@@ -308,7 +388,9 @@ Future<DVGeneratedSchemaReport> dvApplyGeneratedSchema(
 
     final Map<String, String> before = await dvTableColumnTypes(database, engine, name);
     if (before.isEmpty) {
-      await database.execute(_withForeignKeys(create, keys));
+      await database.execute(
+        _withForeignKeys(dvGeneratedSqlFor(create, engine), keys, sql),
+      );
       applied.add(name);
       created.add(name);
     } else {
@@ -318,7 +400,7 @@ Future<DVGeneratedSchemaReport> dvApplyGeneratedSchema(
       final bool holdsTenantRows = missing.contains(dvTenantColumn) &&
           !orphanExistingRows &&
           tenant == null &&
-          (await database.query('SELECT 1 FROM $name LIMIT 1')).isNotEmpty;
+          (await database.query('SELECT 1 FROM ${sql.table(name)} LIMIT 1')).isNotEmpty;
       if (holdsTenantRows) {
         // Nothing altered: the application running the old code still
         // works, which is the point of stopping before half of it.
@@ -326,12 +408,15 @@ Future<DVGeneratedSchemaReport> dvApplyGeneratedSchema(
         continue;
       }
       for (final String column in missing) {
-        await database.execute(dvAddColumnSql(dvAddColumnFor(table, column)));
+        await database.execute(
+          dvAddColumnSql(dvAddColumnFor(table, column), engine: engine),
+        );
         added.add('$name.$column');
       }
       if (missing.contains(dvTenantColumn) && tenant != null) {
         await database.execute(
-          'UPDATE $name SET $dvTenantColumn = ? WHERE $dvTenantColumn IS NULL',
+          'UPDATE ${sql.table(name)} SET ${sql.identifier(dvTenantColumn)} = ? '
+          'WHERE ${sql.identifier(dvTenantColumn)} IS NULL',
           <Object?>[tenant],
         );
       }
@@ -354,7 +439,7 @@ Future<DVGeneratedSchemaReport> dvApplyGeneratedSchema(
       if (have.contains(indexName.toLowerCase())) continue;
       try {
         await database.execute(
-          'CREATE ${unique ? 'UNIQUE ' : ''}INDEX $indexName ON $name (${columns.join(', ')})',
+          dvIndexSql(name, columns, unique: unique, engine: engine),
         );
         indexes.add(indexName);
       } on Object catch (error) {
@@ -373,8 +458,9 @@ Future<DVGeneratedSchemaReport> dvApplyGeneratedSchema(
         }
         try {
           await database.execute(
-            'ALTER TABLE $name ADD CONSTRAINT ${_foreignKeyName(name, column)} '
-            '${_foreignKeyClause(key)}',
+            'ALTER TABLE ${sql.table(name)} '
+            'ADD CONSTRAINT ${sql.identifier(_foreignKeyName(name, column))} '
+            '${_foreignKeyClause(key, sql)}',
           );
           foreignKeys.add('$name.$column');
         } on Object catch (error) {
@@ -405,9 +491,11 @@ Future<bool> _isUniqueColumn(
   String table,
   String column,
 ) async {
+  final DVSqlCompiler sql = _compilerFor(engine);
   switch (engine) {
     case DVDatabaseEngine.sqlite:
-      final List<Map<String, Object?>> info = await database.query('PRAGMA table_info($table)');
+      final List<Map<String, Object?>> info =
+          await database.query('PRAGMA table_info(${sql.table(table)})');
       final List<Map<String, Object?>> pk = <Map<String, Object?>>[
         for (final Map<String, Object?> r in info)
           if (r['pk'] is num && (r['pk']! as num) > 0) r,
@@ -415,10 +503,14 @@ Future<bool> _isUniqueColumn(
       if (pk.length == 1 && '${pk.single['name']}'.toLowerCase() == column.toLowerCase()) {
         return true;
       }
-      for (final Map<String, Object?> index in await database.query('PRAGMA index_list($table)')) {
+      for (final Map<String, Object?> index in await database.query('PRAGMA index_list(${sql.table(table)})')) {
         if (index['unique'] != 1 && index['unique'] != true) continue;
         final List<Map<String, Object?>> columns =
-            await database.query('PRAGMA index_info(${index['name']})');
+            await database.query(
+          // Named by SQLite or by whoever made the index, so quoted as it
+          // is rather than checked as an identifier.
+          'PRAGMA index_info("${'${index['name']}'.replaceAll('"', '""')}")',
+        );
         if (columns.length == 1 && '${columns.single['name']}'.toLowerCase() == column.toLowerCase()) {
           return true;
         }
@@ -469,8 +561,7 @@ Future<List<Map<Object?, Object?>>> _enforceableKeys(
     }
     try {
       await database.execute(
-        'CREATE UNIQUE INDEX ${dvIndexName(parent, <String>[parentKey], unique: true)} '
-        'ON $parent ($parentKey)',
+        dvIndexSql(parent, <String>[parentKey], unique: true, engine: engine),
       );
       usable.add(key);
     } on Object catch (error) {
@@ -527,7 +618,9 @@ Future<bool> _hasForeignKey(
   switch (engine) {
     case DVDatabaseEngine.sqlite:
       final List<Map<String, Object?>> rows =
-          await database.query('PRAGMA foreign_key_list($table)');
+          await database.query(
+        'PRAGMA foreign_key_list(${_compilerFor(engine).table(table)})',
+      );
       return rows.any((Map<String, Object?> r) => '${r['from']}'.toLowerCase() == column.toLowerCase());
     case DVDatabaseEngine.postgres:
       return (await database.query(
@@ -553,58 +646,71 @@ Future<void> _upgradeTypes(
   Map<String, Object?> spec,
   List<String> columns,
 ) async {
+  final DVSqlCompiler sql = _compilerFor(engine);
   final String table = '${spec['table']}';
+  final String quotedTable = sql.table(table);
   final Map<Object?, Object?> types = spec['columnTypes']! as Map<Object?, Object?>;
-  String declared(String c) => '${(types[c]! as Map)['type']}';
+  String declared(String column) => '${(types[column]! as Map)['type']}';
   switch (engine) {
     case DVDatabaseEngine.postgres:
-      for (final String c in columns) {
+      for (final String column in columns) {
+        final String quoted = sql.identifier(column);
         await database.execute(
-          'ALTER TABLE $table ALTER COLUMN $c TYPE ${declared(c)} '
-          "USING NULLIF($c, '')::${declared(c)}",
+          'ALTER TABLE $quotedTable ALTER COLUMN $quoted TYPE ${declared(column)} '
+          "USING NULLIF($quoted, '')::${declared(column)}",
         );
       }
     case DVDatabaseEngine.mysql:
-      for (final String c in columns) {
-        await database.execute("UPDATE $table SET $c = NULL WHERE $c = ''");
-        await database.execute('ALTER TABLE $table MODIFY COLUMN $c ${declared(c)} NULL');
+      for (final String column in columns) {
+        final String quoted = sql.identifier(column);
+        await database.execute(
+          "UPDATE $quotedTable SET $quoted = NULL WHERE $quoted = ''",
+        );
+        await database.execute(
+          'ALTER TABLE $quotedTable MODIFY COLUMN $quoted ${declared(column)} NULL',
+        );
       }
     case DVDatabaseEngine.sqlite:
       // SQLite cannot change a column's type: rebuild the table, converting
       // as the rows are copied, in one transaction.
       final String create = '${spec['createSql']}';
-      final String fresh = '${table}__dv_new';
-      final String header = 'CREATE TABLE IF NOT EXISTS $table (';
-      if (!create.startsWith(header)) {
+      final String fresh = sql.table('${table}__dv_new');
+      // The table's name as the generator wrote it, quoted or, before
+      // identifiers were quoted, bare.
+      final RegExpMatch? header = RegExp(
+        '^CREATE TABLE IF NOT EXISTS (?:"${RegExp.escape(table)}"|${RegExp.escape(table)}) \\(',
+      ).firstMatch(create);
+      if (header == null) {
         throw StateError('Cannot rebuild $table: its CREATE TABLE is not in the generated form.');
       }
       final List<String> old = (await dvTableColumnTypes(database, engine, table)).keys.toList();
       final List<String> copy = <String>[
-        for (final Object? c in spec['columns']! as List<Object?>)
-          if (old.contains('$c'.toLowerCase())) '$c',
+        for (final Object? column in spec['columns']! as List<Object?>)
+          if (old.contains('$column'.toLowerCase())) '$column',
       ];
-      String select(String c) {
-        if (!columns.contains(c)) return c;
-        final String cast = _numericFamily(declared(c)) == 'integer' ? 'INTEGER' : 'REAL';
-        return "CAST(NULLIF($c, '') AS $cast)";
+      String select(String column) {
+        final String quoted = sql.identifier(column);
+        if (!columns.contains(column)) return quoted;
+        final String cast = _numericFamily(declared(column)) == 'integer' ? 'INTEGER' : 'REAL';
+        return "CAST(NULLIF($quoted, '') AS $cast)";
       }
       final List<Map<Object?, Object?>> keys = <Map<Object?, Object?>>[
-        for (final Object? k in (spec['foreignKeys'] as List<Object?>? ?? const <Object?>[]))
-          if (k is Map) k,
+        for (final Object? key in (spec['foreignKeys'] as List<Object?>? ?? const <Object?>[]))
+          if (key is Map) key,
       ];
       final DVTransactional? transactional =
           database is DVTransactional ? database as DVTransactional : null;
       Future<void> rebuild() async {
         await database.execute('DROP TABLE IF EXISTS $fresh');
         await database.execute(
-          _withForeignKeys('CREATE TABLE $fresh (${create.substring(header.length)}', keys),
+          _withForeignKeys('CREATE TABLE $fresh (${create.substring(header.end)}', keys, sql),
         );
         await database.execute(
-          'INSERT INTO $fresh (${copy.join(', ')}) '
-          'SELECT ${copy.map(select).join(', ')} FROM $table',
+          'INSERT INTO $fresh (${copy.map(sql.identifier).join(', ')}) '
+          'SELECT ${copy.map(select).join(', ')} FROM $quotedTable',
         );
-        await database.execute('DROP TABLE $table');
-        await database.execute('ALTER TABLE $fresh RENAME TO $table');
+        await database.execute('DROP TABLE $quotedTable');
+        await database.execute('ALTER TABLE $fresh RENAME TO $quotedTable');
       }
       if (transactional != null) {
         await transactional.transaction<void>(rebuild);
