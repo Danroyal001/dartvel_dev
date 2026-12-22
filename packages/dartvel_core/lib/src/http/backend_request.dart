@@ -3,7 +3,9 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 
-import 'wintercg.dart' show Headers;
+import 'client_address.dart' show DVClientAddress;
+import 'peer_address.dart' show DVIpAddress;
+import 'wintercg.dart' show Headers, Request;
 
 /// The hash an HMAC signature is made with, for
 /// [DVBackendRequest.verifyHmac].
@@ -41,7 +43,25 @@ final class DVBackendRequest {
     required this.url,
     required this.headers,
     Uint8List? rawBody,
-  }) : _rawBody = rawBody;
+    DVIpAddress? clientAddress,
+  })  : _rawBody = rawBody,
+        _clientAddress = clientAddress,
+        _clientAddressOf = null;
+
+  /// [request] as it arrived, with [rawBody] the bytes its body was read
+  /// into. What the generated backend builds for each function that takes a
+  /// `DVContext`.
+  ///
+  /// The client address is resolved the first time it is asked for, so a
+  /// function that never asks pays nothing for it.
+  DVBackendRequest.from(Request request, {Uint8List? rawBody})
+      : method = request.method,
+        url = request.url,
+        headers = request.headers,
+        _rawBody = rawBody,
+        _clientAddress = null,
+        _clientAddressOf =
+            (() => DVClientAddress.current.resolve(request));
 
   /// The HTTP method, uppercase as it arrived.
   final String method;
@@ -54,6 +74,31 @@ final class DVBackendRequest {
   final Headers headers;
 
   final Uint8List? _rawBody;
+
+  DVIpAddress? _clientAddress;
+  DVIpAddress? Function()? _clientAddressOf;
+
+  /// The address of the client that sent the request, for a limit per
+  /// visitor: the connection's peer, or, when that peer is a proxy
+  /// `dartvel.server.trustedProxies` names, the client it forwarded for.
+  /// The same address the framework's own limits (sign-in, sign-up) count.
+  ///
+  /// A forwarding header is believed only from a trusted proxy. Without one
+  /// configured it is ignored, because a visitor limited by a header it
+  /// writes itself is not limited. Null when the request came over no
+  /// connection.
+  DVIpAddress? get clientAddress {
+    final DVIpAddress? Function()? resolve = _clientAddressOf;
+    if (resolve != null) {
+      _clientAddressOf = null;
+      _clientAddress = resolve();
+    }
+    return _clientAddress;
+  }
+
+  /// The `User-Agent` header, or null when the request has none. Whatever
+  /// the sender wrote: it identifies nobody and proves nothing.
+  String? get userAgent => headers.get('user-agent');
 
   /// The body exactly as it arrived, byte for byte. Empty for a request
   /// without one.

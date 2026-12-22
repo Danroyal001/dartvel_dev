@@ -174,6 +174,65 @@ void main() {
     });
   });
 
+  group('client address and user agent', () {
+    tearDown(DVClientAddress.reset);
+
+    Request arrived(String peer, Map<String, String> headers) => Request(
+          method: 'POST',
+          url: Uri.parse('http://localhost/api/vote'),
+          headers: Headers(headers),
+          bodyStream: const Stream<List<int>>.empty(),
+          peerAddress: DVPeerAddress.parse(peer),
+        );
+
+    test('is the connection\'s address when no proxy is trusted, whatever a '
+        'header claims', () {
+      // A visitor rate-limited by a header it writes itself is not limited.
+      final DVBackendRequest request = DVBackendRequest.from(
+          arrived('203.0.113.7:51000',
+              <String, String>{'x-forwarded-for': '198.51.100.1'}),
+          rawBody: Uint8List(0));
+
+      expect(request.clientAddress, DVIpAddress.parse('203.0.113.7'));
+    });
+
+    test('is the forwarded client behind a trusted proxy, as the sign-in '
+        'limiter reads it', () {
+      DVClientAddress.install(
+          DVClientAddress.fromConfiguration(trustedProxies: <String>['10.0.0.0/8']));
+      final Request req = arrived('10.0.0.2:443',
+          <String, String>{'X-Forwarded-For': '198.51.100.1, 10.0.0.9'});
+      final DVBackendRequest request =
+          DVBackendRequest.from(req, rawBody: Uint8List(0));
+
+      expect(request.clientAddress, DVIpAddress.parse('198.51.100.1'));
+      expect(request.clientAddress, DVClientAddress.current.resolve(req));
+    });
+
+    test('is null for a request with no connection behind it', () {
+      expect(webhook(bytes, const <String, String>{}).clientAddress, isNull);
+    });
+
+    test('the user agent is the header, and null without one', () {
+      expect(
+          webhook(bytes, <String, String>{'User-Agent': 'Paystack/1.0'})
+              .userAgent,
+          'Paystack/1.0');
+      expect(webhook(bytes, const <String, String>{}).userAgent, isNull);
+    });
+
+    test('from a Request keeps its method, url, headers and bytes', () {
+      final DVBackendRequest request = DVBackendRequest.from(
+          arrived('203.0.113.7:51000', <String, String>{'x-a': 'b'}),
+          rawBody: Uint8List.fromList(bytes));
+
+      expect(request.method, 'POST');
+      expect(request.url.path, '/api/vote');
+      expect(request.headers.get('X-A'), 'b');
+      expect(request.rawBody, bytes);
+    });
+  });
+
   test('outside a request there is no request to read', () {
     expect(() => DVContext().request, throwsStateError);
   });
