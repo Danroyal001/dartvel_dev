@@ -96,8 +96,9 @@ Widget _docsDevicesPage(BuildContext context) => const DocsArticle(
                   'iOS home-screen icon.',
             ]),
             DocsText(
-              'Not built yet: Android TV banners, tvOS layered icons, webOS '
-              'and Tizen icons, Windows tile images (Dartvel builds no MSIX), '
+              'Android TV: a home app gets a banner drawn from the icon. '
+              'Not built yet: tvOS layered icons, webOS and Tizen icons, '
+              'Windows tile images (Dartvel builds no MSIX), '
               'and a preview of the icon on each platform in Studio.',
             ),
           ],

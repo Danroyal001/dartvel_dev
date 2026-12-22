@@ -16948,8 +16948,10 @@ fields in this order:
   to Apple's 824/1024 rounded square with its margin and shadow; an icon drawn with
   its own shape is kept. Linux: hicolor PNGs at 16 to 512 and `svg` as scalable.
   Web: `favicon.ico` at 16, 32 and 48; with layers, maskable icons whose 80% safe
-  zone holds the foreground's 66dp safe circle. Not built: Android TV banners,
-  tvOS layered icons, webOS and Tizen icons, MSIX tiles, a Studio preview.
+  zone holds the foreground's 66dp safe circle. Android TV: a home app gets a
+  320x180 `drawable-xhdpi/dv_tv_banner.png` (background across it, icon in the
+  middle) as its banner. Not built: tvOS layered icons, webOS and Tizen icons,
+  MSIX tiles, a Studio preview.
 - **Main content** — the largest text block, chosen from long-text metadata,
   declaration order, schema type, display priority, and actual non-empty length.
 - Sensitive and hidden fields are excluded (see Sensitive Model Fields).
