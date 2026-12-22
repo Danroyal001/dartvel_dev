@@ -187,7 +187,11 @@ import 'package:flutter/widgets.dart';
 
 import '../dartvel_client/dartvel_client.dart';
 
-class const TicketDraft({final String title = ''});
+class TicketDraft {
+  const TicketDraft({this.title = ''});
+
+  final String title;
+}
 
 enum Urgency { low, high }
 
