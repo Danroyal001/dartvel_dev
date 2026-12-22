@@ -359,6 +359,28 @@ instead of failing the whole run, and the
 [CI matrix](.github/workflows/platform-build-matrix.yml) covers the hosts a
 development machine does not have.
 
+### App icon on Android
+
+Every Android build writes an adaptive icon (Android 8+), so a launcher that
+masks icons to a circle or squircle fills the shape instead of shrinking the
+picture onto a white plate. By default the foreground is your PWA icon
+(`dartvel.pwa.icon`, else `assets/icon.png`) inside the 66dp safe zone, and
+the background is `dartvel.pwa.backgroundColor`, else `themeColor`, else
+white. To draw the layers yourself:
+
+```yaml
+dartvel:
+  android:
+    icon:
+      background: "#0b7a75"        # a colour (quote it), or an image drawn full bleed
+      foreground: assets/icon_fg.png   # the whole 108dp layer, art inside the middle 66dp
+      monochrome: assets/icon_mono.png # optional; Android 13 themed icons
+```
+
+An explicit foreground also gives Android 13 a themed icon from its
+silhouette when no `monochrome` is named. The legacy `ic_launcher.png`
+mipmaps are still written for older Android.
+
 ### Paid targets
 
 `visionos`, `horizon`, `chrome-extension`, `firefox-extension`, `vscode`,

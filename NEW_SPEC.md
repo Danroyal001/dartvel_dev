@@ -16930,6 +16930,16 @@ fields in this order:
   `dartvel.pwa` then `dartvel.seo`; Flutter template branding (its logo, the package
   name as a title, "A new Flutter project.", #0175C2) is never shipped, and template
   icons left in web/ are reported.
+- **Android launcher icon** — `dartvel build android` (and `fireos`, APK and AAB)
+  writes `mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml` as an
+  `<adaptive-icon>` beside the legacy mipmaps. Background:
+  `dartvel.android.icon.background` (a colour, or an image drawn full bleed),
+  else `dartvel.pwa.backgroundColor`, else `themeColor`, else white. Foreground:
+  `dartvel.android.icon.foreground` as the whole 108dp layer, else the PWA icon
+  scaled into the 66dp safe zone on transparent, at each density. Monochrome
+  (Android 13 themed icons): `dartvel.android.icon.monochrome`, else the
+  silhouette of an explicit foreground; a PWA icon alone gets none. A named
+  layer that does not exist fails the build.
 - **Main content** — the largest text block, chosen from long-text metadata,
   declaration order, schema type, display priority, and actual non-empty length.
 - Sensitive and hidden fields are excluded (see Sensitive Model Fields).
