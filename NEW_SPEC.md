@@ -16877,7 +16877,10 @@ class _Invoice(...);
 
 The route is the model's name, plural and kebab-case, then the record's
 `slug`, else its `id`, else its first `String` field. It is derived, never
-written out.
+written out. That is the page's address, not the record's key: a record is
+stored and found under its `id`, else its `slug`, else its first `String`
+field, so `Course.find(course.id)` finds a course that also has a slug, and
+the page at `/courses/:slug` looks the slug up on its own.
 
 **Protected fields.** A `@DVModel.sensitiveField()`, and the field naming the
 model's privacy `subject:` (`#authorId`, `DVSubject.field('authorId')`, the

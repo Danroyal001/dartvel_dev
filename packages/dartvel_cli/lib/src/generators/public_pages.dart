@@ -20,7 +20,7 @@ class DVPublicPages {
     required this.explicit,
     required this.protectedFields,
     required this.personal,
-    this.keyField,
+    this.pageField,
     this.publishedField,
     this.skipped,
   });
@@ -35,9 +35,11 @@ class DVPublicPages {
   /// build; a default that cannot be made is skipped with [skipped].
   final bool explicit;
 
-  /// The field the route carries and `find` looks a record up by, when the
-  /// model gets a page.
-  final String? keyField;
+  /// The field the page route carries and the page looks a record up by,
+  /// when the model gets a page: [dvModelPageField]. Not necessarily the
+  /// model's key, which `find` uses: an `Article` with an `id` and a `slug`
+  /// is found by its id and served at `/articles/:slug`.
+  final String? pageField;
 
   /// The bool field whose false keeps a record's page unwritten and
   /// unserved: `published`, else `isPublished`. Null when the model has
@@ -60,9 +62,9 @@ class DVPublicPages {
 
   /// The route the page is served at: the model's name, plural and
   /// kebab-case, then the key. Never written out in an annotation.
-  String? get route => keyField == null
+  String? get route => pageField == null
       ? null
-      : '/${dvPluralRouteSegment(className)}/:$keyField';
+      : '/${dvPluralRouteSegment(className)}/:$pageField';
 
   /// Decides for the model [className] (without its leading underscore),
   /// declared with [modelArgs] and [fields], of which [sensitive] are
@@ -115,7 +117,7 @@ class DVPublicPages {
       if (personal) ...fields.map((DVPublicPagesField f) => f.name),
     };
 
-    final String? keyField = dvModelKeyField(fields);
+    final String? pageField = dvModelPageField(fields);
     final String? publishedField = _publishedField(fields);
 
     DVPublicPages none({String? skipped}) => DVPublicPages._(
@@ -175,7 +177,7 @@ class DVPublicPages {
       }
     }
 
-    if (keyField == null) {
+    if (pageField == null) {
       if (explicit) {
         throw StateError(
           '@DVModel(generatePages: true) on _$className requires a '
@@ -191,14 +193,14 @@ class DVPublicPages {
       );
     }
 
-    if (!personal && protectedFields.contains(keyField)) {
-      final String why = sensitive.contains(keyField)
-          ? '$keyField is a sensitive field'
-          : '$keyField names the privacy subject';
+    if (!personal && protectedFields.contains(pageField)) {
+      final String why = sensitive.contains(pageField)
+          ? '$pageField is a sensitive field'
+          : '$pageField names the privacy subject';
       if (explicit) {
         throw StateError(
           '@DVModel(generatePages: true) on _$className would key its '
-          'pages by $keyField, and $why. A key is in every URL, the sitemap '
+          'pages by $pageField, and $why. A key is in every URL, the sitemap '
           'and the static build. Give the model a String slug or id.',
         );
       }
@@ -227,7 +229,7 @@ class DVPublicPages {
       }
     }
 
-    final String route = '/${dvPluralRouteSegment(className)}/:$keyField';
+    final String route = '/${dvPluralRouteSegment(className)}/:$pageField';
     if (!explicit) {
       final String shape = dvRouteShape(route);
       for (final String taken in takenRoutes) {
@@ -247,7 +249,7 @@ class DVPublicPages {
       explicit: explicit,
       protectedFields: protectedFields,
       personal: personal,
-      keyField: keyField,
+      pageField: pageField,
       publishedField: publishedField,
     );
   }
@@ -343,16 +345,35 @@ class DVPublicPages {
   }
 }
 
-/// The field a model's generated `find` looks a record up by, and its page
-/// route carries: `slug`, else `id`, else the first `String` field. Null for
-/// a model with no `String` field.
-String? dvModelKeyField(Iterable<DVPublicPagesField> fields) {
+/// The field a model's page route carries, and the page looks a record up
+/// by: `slug`, else `id`, else the first `String` field. Null for a model
+/// with no `String` field.
+///
+/// A readable address is the page's concern, not the record's: the key a
+/// record is stored and found under is [dvModelKeyField], which prefers the
+/// `id`. One rule for both is how `find(course.id)` came to read the slug
+/// column and answer null.
+String? dvModelPageField(Iterable<DVPublicPagesField> fields) {
   final List<String> strings = <String>[
     for (final DVPublicPagesField f in fields)
       if (f.type == 'String') f.name,
   ];
   if (strings.contains('slug')) return 'slug';
   if (strings.contains('id')) return 'id';
+  return strings.isEmpty ? null : strings.first;
+}
+
+/// The field a model's records are stored and found under -- what its
+/// generated `find` takes, its table's key and what references to it hold:
+/// `id`, else `slug`, else the first `String` field. Null for a model with
+/// no `String` field.
+String? dvModelKeyField(Iterable<DVPublicPagesField> fields) {
+  final List<String> strings = <String>[
+    for (final DVPublicPagesField f in fields)
+      if (f.type == 'String') f.name,
+  ];
+  if (strings.contains('id')) return 'id';
+  if (strings.contains('slug')) return 'slug';
   return strings.isEmpty ? null : strings.first;
 }
 
