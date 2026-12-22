@@ -108,4 +108,28 @@ void main() {
         await http.get(Uri.parse('$base/dartvel_prefetch.json'));
     expect(response.statusCode, 404);
   });
+
+  // No backend runs behind this server, so a backend call the page makes
+  // gets an answer that is not the backend's. The response says so, and the
+  // capture records the call against the route: a finding on a page drawn
+  // with no data has to say that it was.
+  group('answers that are not the backend\'s are marked', () {
+    test('a backend call', () async {
+      final http.Response response =
+          await http.post(Uri.parse('$base/api/site'), body: '{}');
+      expect(response.headers[dvCaptureUnansweredHeader], '1');
+    });
+
+    test('a GET that fell back to the shell', () async {
+      final http.Response response =
+          await http.get(Uri.parse('$base/api/rooms'));
+      expect(response.headers[dvCaptureUnansweredHeader], '1');
+    });
+
+    test('a real file is not', () async {
+      final http.Response response =
+          await http.get(Uri.parse('$base/main.dart.js'));
+      expect(response.headers[dvCaptureUnansweredHeader], isNull);
+    });
+  });
 }

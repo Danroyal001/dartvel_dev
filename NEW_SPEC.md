@@ -9564,7 +9564,20 @@ Runtime and tooling:
   fails (and `dartvel doctor` reports) on the same rule read from the source,
   because a release build compiles the run-time assert away
 - accessibility regressions fail the release gate unless explicitly waived with
-  a documented reason
+  a documented reason. The gate judges the semantics tree `dartvel build`
+  captures in a browser, and that browser has no backend behind it: every
+  backend call a page makes goes unanswered, so text that comes from data is
+  empty. The capture records those calls and the headings that were drawn with
+  no text (`.dart_tool/dartvel_capture_context/`), and every finding on such
+  a page says it was drawn with no backend answers, names the calls and the
+  captured tree. A level 1 heading that was on the page but empty while the
+  page's calls went unanswered is printed as something to check with real
+  data and does not fail the build: its text is data the capture did not
+  have. The same empty heading on a page that asked its backend nothing fails
+  (`heading-name`), and a page with no level 1 heading at all fails
+  (`page-heading`) whatever its data. Capturing with real data (a backend the
+  build starts, demo data) is not built: the build has no data it may show
+  in pages it ships
 - **reader controls, opt-in** (`dartvel.accessibility.defaultControls: true`, or
   `accessibilityDefaultControls` on a `DartvelConfig` class): an accessibility button
   on every page opens a panel with text size (Default 100%, Large 135%, Larger
@@ -16650,6 +16663,30 @@ runtime failure where it is not (`DV-MODULE-001`, `DV-MODULE-002`). It is
 never a silent no-op, and never an exception that reads like a bug in the
 module: the failure says the parent did not grant the capability and names
 both.
+
+What the build can resolve is wider than a literal at the call. A secret
+named by a `const String` the module declares once, or by a choice between
+two, resolves. So does a secret read inside a **library-private helper**
+whose one `String` parameter is the name it reads
+(`String? _read(String name) => const DVSecrets().maybeGet(name);`): Dart
+privacy is per library, so every call is in that library's files, and when
+each passes a name the build can read, those are the names the helper reads.
+A public helper is not followed, because any package, another module among
+them, could hand it a name this module was granted; nor is a tear-off of the
+helper, a call with a runtime name, or a helper that assigns or shadows its
+parameter. A framework transport that fixes its own destinations names them:
+`DVBilling.transportFor(<provider>)` reaches the provider's API hosts and
+nothing else, so it is a use of those hosts, and a provider chosen at runtime
+is unresolved egress.
+
+`DV-MODULE-002` is not built, and is not the fallback for what the build
+cannot read. A runtime check has to know which module's code asked, and a
+running process cannot say so soundly: a parent calls a module's libraries
+directly, from its own zone, and a stack frame names its library only in
+builds that keep frame names, which `--obfuscate`, `--split-debug-info` and
+the web do not. A check that cannot tell who is asking either refuses the
+parent or admits the module, so an unresolvable use is refused at build time
+instead, and the refusal says how to make it resolvable.
 
 | Capability | What it covers |
 |---|---|
