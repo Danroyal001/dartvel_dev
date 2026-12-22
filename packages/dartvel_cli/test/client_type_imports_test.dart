@@ -118,16 +118,67 @@ void main() {
       },
     );
 
-    test(
-      'a barrel that only exports it is not imported: it may carry server code',
-      () {
-        expect(
-          imports("import 'package:school_core/server.dart';\n", <String>[
-            'Future<Done>',
-          ]),
-          isEmpty,
-        );
-      },
+    // hotel-dv's functions import only `package:hotel_core/server.dart`,
+    // which exports `shared/views.dart`. Importing nothing for Done left the
+    // client failing "'Done' isn't a type" at the end of a web build; the
+    // barrel itself still is not imported, since it may carry server code.
+    test('a type reached through a barrel\'s export is imported from the file '
+        'that declares it, never from the barrel', () {
+      expect(
+        imports("import 'package:school_core/server.dart';\n", <String>[
+          'Future<Done>',
+        ]),
+        <String>['package:school_core/shared/views.dart'],
+      );
+    });
+
+    test('exports are followed through more than one barrel', () {
+      void write(String relative, String content) =>
+          File(p.join(project.path, relative))
+            ..parent.createSync(recursive: true)
+            ..writeAsStringSync(content);
+      write(
+        'pkgs/core/lib/all.dart',
+        "export 'server.dart';\nexport 'all.dart';\n",
+      );
+      expect(
+        imports("import 'package:school_core/all.dart';\n", <String>[
+          'Future<Done>',
+        ]),
+        <String>['package:school_core/shared/views.dart'],
+      );
+    });
+
+    test('an export that hides the type, or shows others, is not followed', () {
+      void write(String relative, String content) =>
+          File(p.join(project.path, relative))
+            ..parent.createSync(recursive: true)
+            ..writeAsStringSync(content);
+      write(
+        'pkgs/core/lib/hiding.dart',
+        "export 'shared/views.dart' hide Done;\n",
+      );
+      write(
+        'pkgs/core/lib/showing.dart',
+        "export 'shared/views.dart' show Other;\n",
+      );
+      expect(
+        imports(
+          "import 'package:school_core/hiding.dart';\n"
+          "import 'package:school_core/showing.dart';\n",
+          <String>['Future<Done>'],
+        ),
+        isEmpty,
+      );
+    });
+  });
+
+  test('an export of the application\'s own barrel is followed too', () {
+    File(p.join(project.path, 'lib/server.dart'))
+        .writeAsStringSync("export 'shared/tick.dart';\n");
+    expect(
+      imports("import '../../server.dart';\n", <String>['Stream<Tick>']),
+      <String>['package:probe/shared/tick.dart'],
     );
   });
 
