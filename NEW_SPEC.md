@@ -8840,6 +8840,38 @@ Because Flutterwave keeps a single webhook address per account, the other applic
 buyer's return (`DV.Billing.returnReference(query)`, then `orderStatus`) and by asking the API about
 orders still pending.
 
+An application can take several providers, the customer choosing at checkout (Paystack and Flutterwave
+side by side is common in Nigeria). `dartvel.billing.provider` is the default; `dartvel.billing.providers`
+lists the others, by name (their default secret variables and the top-level `prices`) or as a map of each
+to what is its own: `prices` (its plan ids), and `apiKey` and `webhookSecret` (the names of the variables
+holding its keys, never the keys). Entitlements, `successUrl`, `cancelUrl` and `referencePrefix` belong to
+the application and are declared once. A block without `providers` reads and writes exactly as before.
+
+```yaml
+dartvel:
+  billing:
+    provider: paystack
+    prices: {pro: PLN_xxxx}
+    entitlements: {pro: [courses]}
+    successUrl: https://lms.example/payments/return
+    cancelUrl: https://lms.example/pricing
+    providers:
+      flutterwave:
+        prices: {pro: "41234"}
+        apiKey: LMS_FLW_SECRET_KEY
+        webhookSecret: LMS_FLW_WEBHOOK_HASH
+```
+
+`DV.Billing.providers` lists the providers taken (the default first) and `availableProviders` those whose
+keys are set. `checkout`, `checkoutOrder`, `orderStatus`, `refundOrder`, `invoices` and `recordUsage` take
+`provider:`; without it they use the default. A `provider:` the application does not take is refused
+before anything is sent, even when that provider's keys are in the environment, because the choice can
+come from a customer's form. `handleWebhook(payload, headers, provider:)` verifies with the named
+provider's declared secret and never with its default variable; the payload is the request body decoded as
+UTF-8, which is what each provider signs. `hasEntitlement` asks every provider whose keys are set, so a plan
+paid through the second provider counts, and `invoices` without `provider:` merges them newest first.
+`DARTVEL_BILLING_PROVIDER` naming a declared provider makes it the default with its own declaration.
+
 # Purchases and Entitlements
 
 Stability: `Draft` · Status: `Partial`
