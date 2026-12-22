@@ -68,4 +68,30 @@ void main() {
     expect(await records.count('reports'), 0);
     expect(await records.count('invoices'), 1);
   });
+
+  group('a server with no database', () {
+    test('boots its modules and keeps their state for the run', () async {
+      // The generated server passes the configured adapter, which is null
+      // when the application has no database: that must not stop it.
+      expect(const DVDatabase().configuredAdapter, isNull);
+      final DVModuleStateStore store = DVModuleStateStore.forServer(null);
+      final DVModuleRegistry modules = DVModuleRegistry()
+        ..register(
+          id: 'reports',
+          mountPath: '/reports',
+          config: const <String, Object?>{'deployment': 'embedded', 'version': '1'},
+        );
+      await modules.boot(store);
+      expect(modules.isEnabled('reports'), isTrue);
+      await modules.disable('reports');
+      expect(modules.isEnabled('reports'), isFalse);
+      expect((await store.load())['reports']!.enabled, isFalse);
+    });
+
+    test('uses the database when there is one', () async {
+      final DVModuleStateStore store = DVModuleStateStore.forServer(database);
+      await store.save(const DVModuleState(id: 'a', enabled: false, installedVersion: '1'));
+      expect((await DVDatabaseModuleStateStore(database).load())['a']!.enabled, isFalse);
+    });
+  });
 }
