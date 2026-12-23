@@ -75,13 +75,37 @@ Map<String, String> dvAppCodeHashes(Directory web, Iterable<String> paths) {
 /// Whether every code file in [recorded] (from [dvAppCodeHashes] when the
 /// route was read) is still what it was in [web]. A record naming no code
 /// file, or a path that is not a code file, never holds.
-bool dvCaptureDepsHold(Map<String, String> recorded, Directory web) {
+///
+/// With [hashes] (one per build, for [web]), each code file is read and
+/// hashed once for every route the build checks instead of once per route
+/// that fetched it.
+bool dvCaptureDepsHold(Map<String, String> recorded, Directory web, {DVAppCodeHashes? hashes}) {
   if (recorded.isEmpty) return false;
   for (final MapEntry<String, String> file in recorded.entries) {
     if (!dvIsAppCodeFile(file.key)) return false;
-    if (_hashOf(web, file.key) != file.value) return false;
+    final String now = hashes != null && hashes.web.path == web.path ? hashes.of(file.key) : _hashOf(web, file.key);
+    if (now != file.value) return false;
   }
   return true;
+}
+
+/// The content hash of each of the app's code files in [web], read once.
+///
+/// One build checks every route's capture against one web output, and the
+/// routes share their code: a warm rebuild of dartvel.dev hashed 3780 files,
+/// 328 MB, to look at 8.7 MB of code. Only for as long as [web] does not
+/// change, so a build makes one after its web output is final and drops it.
+class DVAppCodeHashes {
+  DVAppCodeHashes(this.web);
+
+  final Directory web;
+  final Map<String, String> _hashes = <String, String>{};
+
+  /// How many files have been read and hashed.
+  int get filesRead => _hashes.length;
+
+  /// [path]'s hash, as [dvAppCodeHashes] records it.
+  String of(String path) => _hashes.putIfAbsent(path, () => _hashOf(web, path));
 }
 
 /// [recorded] as the file a cache entry keeps it in, and back.
