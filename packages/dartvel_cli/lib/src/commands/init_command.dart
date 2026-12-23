@@ -4,6 +4,7 @@ import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 import '../commands/version_command.dart' show dartvelCliVersion;
 import '../agents/agent_docs.dart';
+import '../build/app_id.dart';
 import '../agents/architecture_docs.dart';
 import '../templates/project_templates.dart';
 import '../utils/logger.dart';
@@ -151,7 +152,9 @@ class InitCommand extends Command<void> {
 
   @override
   String get invocation => 'dartvel create [<folder>] [--project-name <name>]';
-  InitCommand() {
+  /// [home] is where the developer's `.dartvel/config.yaml` is looked for;
+  /// the user's home directory when null.
+  InitCommand({this.home}) {
     argParser
       ..addFlag('web', defaultsTo: true, help: 'Include web platform')
       ..addFlag('mobile', defaultsTo: true, help: 'Include mobile platforms')
@@ -161,7 +164,12 @@ class InitCommand extends Command<void> {
           help: 'The package name, when it should differ from the folder\'s. '
               'Lowercase with underscores, as `flutter create` requires.')
       ..addOption('org',
-          abbr: 'o', defaultsTo: 'com.example', help: 'Organization domain')
+          abbr: 'o',
+          help: 'Your organisation, reverse-domain (digital.sigmadev). The '
+              'application id becomes <org>.<project name>. Never com.example.')
+      ..addOption('domain',
+          help: 'Your organisation\'s web domain (sigmadev.digital); reversed '
+              'into the organisation when --org is not given.')
       // The same two as `dartvel init`: in a project Dartvel did not make,
       // create adopts it exactly as init does.
       ..addFlag('dry-run',
@@ -172,6 +180,8 @@ class InitCommand extends Command<void> {
           negatable: false,
           help: 'In an existing project: apply the adoption plan without asking.');
   }
+
+  final String? home;
 
   @override
   Future<void> run() async {
@@ -204,6 +214,40 @@ class InitCommand extends Command<void> {
     final String root = target.root;
     final String projectName = target.projectName;
 
+    // The application id, before anything is written: stores tie an app to
+    // it for good, and a scaffold that says com.example is how apps ship
+    // under it.
+    String? appId;
+    try {
+      appId = dvCreateAppId(
+        projectName: projectName,
+        org: argResults!['org'] as String?,
+        domain: argResults!['domain'] as String?,
+        home: home,
+        ask: stdin.hasTerminal
+            ? (String question) {
+                stdout.write(question);
+                return stdin.readLineSync();
+              }
+            : null,
+      );
+    } on FormatException catch (error) {
+      Logger.log('❌ ${error.message}');
+      exitCode = 64; // EX_USAGE
+      return;
+    }
+    if (appId == null) {
+      Logger.log('❌ No application id. Stores tie an app to its id for good, '
+          'and Dartvel never writes com.example. Pass your domain: '
+          'dartvel create ${argResults!.rest.isEmpty ? '' : '${argResults!.rest.first} '}'
+          '--domain yourcompany.com (or --org com.yourcompany), or set '
+          '`domain: yourcompany.com` in ~/.dartvel/config.yaml once for every '
+          'project.');
+      exitCode = 64; // EX_USAGE
+      return;
+    }
+    final String org = appId.substring(0, appId.lastIndexOf('.'));
+
     if (target.createsFolder) {
       final dir = Directory(root);
       if (!dir.existsSync()) {
@@ -214,7 +258,6 @@ class InitCommand extends Command<void> {
       Logger.log('Initializing in current directory: $root');
     }
 
-    final org = argResults?['org'] as String;
     final web = argResults?['web'] as bool;
     final mobile = argResults?['mobile'] as bool;
     final desktop = argResults?['desktop'] as bool;
@@ -243,6 +286,7 @@ class InitCommand extends Command<void> {
     pubspecFile.writeAsStringSync(ProjectTemplates.pubspecTemplate(
       name: projectName,
       org: org,
+      appId: appId,
       web: web,
       mobile: mobile,
       desktop: desktop,

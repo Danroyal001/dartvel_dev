@@ -426,6 +426,21 @@ cleartext refused through a network security config except to
 host), and an R8 rule keeping the `dev.dartvel` classes Dart calls over JNI.
 Debug and profile builds are otherwise unchanged.
 
+Its `gradle.properties` also gets `org.gradle.caching=true` and
+`org.gradle.parallel=true`, unless the project names them already. The
+`android/` folder is regenerated, but Gradle's build cache lives in
+`~/.gradle/caches`, so a fresh checkout of an app built before takes every
+task whose inputs are byte-identical from there. A `dartvel create` app
+from a fresh checkout, all three ABIs: 223 to 288 s and 613 to 764 CPU
+seconds before, 74 to 93 s and 174 CPU seconds after, with the same APK
+contents (`libapp.so` identical; only `libdartjni.so`'s build ID differs
+between checkouts).
+
+`dartvel build android --arch arm` (or `arm64`, `x64`) builds that one ABI
+(`--target-platform android-<arch>`); with `--split-per-abi` that is one APK
+instead of three. The `armeabi-v7a` APK it writes has the same contents as
+the one an all-ABI build writes. Without `--arch` every ABI is built.
+
 ### Repeat web builds
 
 `dartvel build web` and `web-server` keep Flutter's web output and each route's
