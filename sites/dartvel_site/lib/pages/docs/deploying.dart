@@ -31,6 +31,13 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
                 'accepts it; other requests use a decoded copy. Public files '
                 'have ETags and byte ranges. Studio files stay private and '
                 'are never kept in the asset cache.'),
+            DocsText('The app\'s boot files carry the build in their address '
+                '(?v=<build>). '
+                'The server sends those for a year (immutable), so a second '
+                'visit asks for none of them and a CDN can keep them near your '
+                'readers. Pages and the service worker are checked on every '
+                'visit, so a new release reaches readers on their next page '
+                'view.'),
             DocsText('DARTVEL_CACHE_DIR moves the disposable asset cache. '
                 'Linux builds can also load deferred backend code from inside '
                 'the executable on first use. Other hosts compile one code '

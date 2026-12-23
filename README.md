@@ -535,6 +535,10 @@ process-local cache. Studio saves/publishes and successful OTA updates purge it.
 Use `cache: false` on a `DVRoute` in route config to opt out. Safe pages
 send ETags and require revalidation, so browsers and CDNs can reuse bytes while
 seeing content changes. See [the cache policy](docs/web-server-binary.md#rendered-public-page-cache).
+The app's boot files, asked for at `?v=<build>`, are sent for a year
+(`immutable`), so a second visit makes no request for them; a release names a
+new build, so it reaches visitors on their next page view. See
+[asset caching](docs/web-server-binary.md).
 
 
 Studio inherits the application’s effective Material theme. New projects use

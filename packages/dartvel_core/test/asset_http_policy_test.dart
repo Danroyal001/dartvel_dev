@@ -49,6 +49,54 @@ void main() {
     });
   });
 
+  group('a request that names the build the server is on', () {
+    // The build stamps ?v=<build> onto the page's boot files; a request that
+    // carries the server's own build is a URL no later build will reuse.
+    test('is kept for a year, whatever its name', () {
+      for (final String path in <String>[
+        'flutter_bootstrap.js',
+        'main.dart.js',
+        'main.dart.mjs',
+        'main.dart.wasm',
+      ]) {
+        expect(defaults.cacheControl(path, versioned: true), 'public, max-age=31536000, immutable',
+            reason: path);
+      }
+    });
+
+    test('a document is still revalidated', () {
+      expect(defaults.cacheControl('index.html', versioned: true), 'no-cache');
+    });
+
+    test('the service worker is still revalidated', () {
+      // A worker pinned for a year is a release nobody receives.
+      expect(defaults.cacheControl('flutter_service_worker.js', versioned: true), 'public, no-cache');
+    });
+
+    test('a protected file is still never stored', () {
+      expect(defaults.cacheControl('main.dart.js', protected: true, versioned: true), 'private, no-store');
+    });
+
+    test('beats a declared max age', () {
+      final DVAssetHttpPolicy policy = DVAssetHttpPolicy.parse(<String, Object?>{'maxAge': 60});
+      expect(policy.cacheControl('main.dart.wasm', versioned: true), 'public, max-age=31536000, immutable');
+    });
+  });
+
+  group('the build a site is on', () {
+    test('is what its service worker says', () {
+      expect(dvServiceWorkerBuild('// GENERATED\nconst BUILD = "2026-11-15T09:14:56.003760Z";\nconst CACHE = 1;'),
+          '2026-11-15T09:14:56.003760Z');
+    });
+
+    test('is unknown without a Dartvel worker', () {
+      expect(dvServiceWorkerBuild(''), isNull);
+      expect(dvServiceWorkerBuild("self.addEventListener('fetch', () => {});"), isNull);
+      expect(dvServiceWorkerBuild('const BUILD = 7;'), isNull);
+      expect(dvServiceWorkerBuild('const BUILD = "";'), isNull);
+    });
+  });
+
   group('declared', () {
     test('a max age and a shared-cache max age for files that are not hashed', () {
       final DVAssetHttpPolicy policy = DVAssetHttpPolicy.parse(<String, Object?>{

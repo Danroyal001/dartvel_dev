@@ -5341,6 +5341,13 @@ Repeat visits load from the device, and a release always applies:
   than the worker's is answered from the network and the worker replaces
   itself; an open tab of the previous build keeps its own cache; a page of
   the worker's build is answered from the cache with no network.
+* Every Dartvel server sends a boot file asked for at `?v=<the build it is on>`
+  as `public, max-age=31536000, immutable`, so a browser without the worker
+  yet (an ad visitor's second page view) and a CDN keep it and never ask
+  again. The build it is on is the one its service worker names. A request
+  at another build's version, or none, is revalidated (`public, no-cache`),
+  and the page and the worker are always revalidated, which is how a release
+  reaches a visitor on the next page view.
 * Precaching never fails an install, and a release copies every file whose
   content hash did not change instead of downloading it again.
 * `dartvel.pwa.enabled: false` opts out; `dartvel.pwa.precacheRoutes` (25 by

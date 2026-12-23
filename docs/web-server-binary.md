@@ -223,7 +223,15 @@ Defaults, right with nothing declared:
 - every other file: `public, no-cache` with an ETag. Flutter's output keeps
   its names across builds, so a browser keeping `main.dart.js` for a fixed
   time would pair it with the next build's parts;
-- documents: `no-cache`;
+- a boot file asked for at `?v=<build>` when `<build>` is the build this
+  server is on (the one its `flutter_service_worker.js` names):
+  `public, max-age=31536000, immutable`. The build stamps that version on
+  `flutter_bootstrap.js`, `main.dart.js`, `.mjs` and `.wasm`, and a later
+  build stamps another, so the URL is never reused. Another build's version,
+  or none, is revalidated like any other file. A second visit makes no
+  request for them at all, and a CDN in front can keep them at its edge;
+- documents: `no-cache`; the service worker: `public, no-cache`. Both are
+  revalidated with their ETag on every visit, which is how a release is seen;
 - Studio and anything protected: `private, no-store`, whatever is declared.
 
 Every file has a strong ETag per encoding (`"<hash>-br"`), a weak one when the

@@ -1,3 +1,16 @@
+  /// The `Cache-Control` for the file at [path], which is [protected] when
+  /// only an authorised caller may be sent it, and [versioned] when the
+  /// request named, in `?v=`, the build the server is on.
+  String cacheControl(String path, {bool protected = false, bool versioned = false}) {
+    if (protected) return dvProtectedCacheControl;
+    final String name = path.split('/').last.toLowerCase();
+    if (_looksHashed(name) || immutable.any((String glob) => _glob(glob).hasMatch(path))) {
+      return _immutable;
+    }
+    if (name.endsWith('.html') || name.endsWith('.htm')) return documents;
+    // A worker kept for a year is a release nobody receives. Browsers
+    // revalidate the worker's own script anyway; this says so to a CDN.
+    if (versioned && name != dvServiceWorkerFile) return _immutable;
 /// How long a browser and a shared cache may keep what a server sends.
 ///
 /// Declared under `dartvel.web.server.http` in pubspec.yaml; the build carries
@@ -11,11 +24,19 @@
 ///   ETag on every use, which costs a 304. Flutter's own output has the same
 ///   name in every build, so kept for any fixed time a browser would pair a
 ///   new `main.dart.js` with the previous build's parts;
-/// * a document -- a page, an `.html` file -- is `no-cache`;
+/// * a file asked for at `?v=<build>`, where `<build>` is the build the
+///   server is on, is `public, max-age=31536000, immutable` too: the build
+///   stamps that version on the page's boot files (`flutter_bootstrap.js`,
+///   `main.dart.js`, `.mjs`, `.wasm`), so the URL is never reused by a later
+///   build. Another build's version, or none, is revalidated as above;
+/// * a document -- a page, an `.html` file -- is `no-cache`, and so is the
+///   service worker, whatever version it is asked for at;
 /// * a protected response (Studio, anything behind a grant) is
 ///   `private, no-store`, whatever is declared: a shared cache that kept one
 ///   would hand it to the next person who asked.
 library;
+
+import 'dart:convert';
 
 /// The directive for a protected response. Not configurable.
 const String dvProtectedCacheControl = 'private, no-store';
@@ -72,14 +93,18 @@ final class DVAssetHttpPolicy {
   final bool diskCache;
 
   /// The `Cache-Control` for the file at [path], which is [protected] when
-  /// only an authorised caller may be sent it.
-  String cacheControl(String path, {bool protected = false}) {
+  /// only an authorised caller may be sent it, and [versioned] when the
+  /// request named, in `?v=`, the build the server is on.
+  String cacheControl(String path, {bool protected = false, bool versioned = false}) {
     if (protected) return dvProtectedCacheControl;
     final String name = path.split('/').last.toLowerCase();
     if (_looksHashed(name) || immutable.any((String glob) => _glob(glob).hasMatch(path))) {
       return _immutable;
     }
     if (name.endsWith('.html') || name.endsWith('.htm')) return documents;
+    // A worker kept for a year is a release nobody receives. Browsers
+    // revalidate the worker's own script anyway; this says so to a CDN too.
+    if (versioned && name != dvServiceWorkerFile) return _immutable;
     if (maxAge == null && sMaxAge == null && staleWhileRevalidate == null) {
       return 'public, no-cache';
     }
@@ -149,4 +174,24 @@ final class DVAssetHttpPolicy {
         if (memoryCacheBytes != 16 * 1024 * 1024) 'memoryCacheMB': memoryCacheBytes / (1024 * 1024),
         if (!diskCache) 'diskCache': false,
       };
+}
+
+/// The service worker a Dartvel web build writes beside its page.
+const String dvServiceWorkerFile = 'flutter_service_worker.js';
+
+final RegExp _workerBuild = RegExp(r'''^const BUILD = ("(?:[^"\\]|\\.)*");''', multiLine: true);
+
+/// The build the Dartvel service worker [source] was written for: the
+/// version the same build stamped, as `?v=<build>`, on the page's boot
+/// files. Null for a worker that is not Dartvel's, or names no build.
+String? dvServiceWorkerBuild(String source) {
+  final RegExpMatch? match = _workerBuild.firstMatch(source);
+  if (match == null) return null;
+  final Object? build;
+  try {
+    build = jsonDecode(match.group(1)!);
+  } on FormatException {
+    return null;
+  }
+  return build is String && build.isNotEmpty ? build : null;
 }

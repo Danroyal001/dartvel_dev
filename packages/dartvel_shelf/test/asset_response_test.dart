@@ -62,6 +62,9 @@ void main() {
       br('web/main.dart.js', js),
       br('web/index.html', html),
       br('web/app.3f2a9c1b.js', js),
+      br('web/flutter_bootstrap.js', js),
+      br('web/flutter_service_worker.js',
+          Uint8List.fromList(utf8.encode('// GENERATED\nconst BUILD = "2026-11-15T09:14:56.003760Z";\n'))),
       DVAssetPackEntry('web/big.png', png),
       br('admin/main.dart.js', js, protected: true),
     ]);
@@ -226,6 +229,73 @@ void main() {
       expect((await ask('/main.dart.js')).headers.get('cache-control'), 'public, no-cache');
       expect((await ask('/app.3f2a9c1b.js')).headers.get('cache-control'), 'public, max-age=31536000, immutable');
       expect((await ask('/index.html')).headers.get('cache-control'), 'no-cache');
+    });
+
+    // The build stamps ?v=<build> on the page's boot files, and the site's
+    // worker names the same build. A URL that carries the build the server
+    // is on is never reused by a later build, so a browser and a CDN may keep
+    // it for a year and never ask again.
+    const String build = '2026-11-15T09%3A14%3A56.003760Z';
+
+    test('a boot file at ?v=<the build the server is on> is kept for a year', () async {
+      for (final String path in <String>['/main.dart.js?v=$build', '/flutter_bootstrap.js?v=$build']) {
+        final Response r = await ask(path, headers: <String, String>{'accept-encoding': 'br'});
+        expect(r.status, 200, reason: path);
+        expect(r.headers.get('cache-control'), 'public, max-age=31536000, immutable', reason: path);
+        expect(r.headers.get('etag'), isNotNull, reason: path);
+        expect(r.headers.get('content-encoding'), 'br', reason: path);
+      }
+    });
+
+    test('the same file without a version, or at another build, is revalidated', () async {
+      // Another build's URL answered with this build's bytes, kept for a
+      // year, would pair an old page with new code until the cache dropped
+      // it; a future build's would pin the old bytes under the new name.
+      for (final String path in <String>[
+        '/main.dart.js',
+        '/main.dart.js?v=2026-11-14T08%3A00%3A00.000Z',
+        '/main.dart.js?v=',
+        '/main.dart.js?x=$build',
+      ]) {
+        expect((await ask(path)).headers.get('cache-control'), 'public, no-cache', reason: path);
+      }
+    });
+
+    test('a 304 for a versioned boot file says the same', () async {
+      final Response first = await ask('/main.dart.js?v=$build', headers: <String, String>{'accept-encoding': 'br'});
+      final Response again = await ask('/main.dart.js?v=$build',
+          headers: <String, String>{'accept-encoding': 'br', 'if-none-match': first.headers.get('etag')!});
+      expect(again.status, 304);
+      expect(again.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    });
+
+    test('a document and the worker are revalidated even at the current build', () async {
+      expect((await ask('/index.html?v=$build')).headers.get('cache-control'), 'no-cache');
+      final Response worker = await ask('/flutter_service_worker.js?v=$build');
+      expect(worker.headers.get('cache-control'), 'public, no-cache');
+      expect(worker.headers.get('etag'), isNotNull);
+    });
+
+    test('a site with no Dartvel worker has no build, so nothing is pinned by its version', () async {
+      final Uint8List bytes = dvWriteAssetPack(<DVAssetPackEntry>[DVAssetPackEntry('web/main.dart.js', js)]);
+      final File server = File(p.join(work.path, 'bare'))..writeAsBytesSync(bytes);
+      final DVAssetSource bare =
+          DVPackedAssets(DVAssetPack.open(server.path, offset: 0, length: bytes.length)!, prefix: 'web/');
+      expect((await ask('/main.dart.js?v=$build', from: bare)).headers.get('cache-control'), 'public, no-cache');
+    });
+
+    test('a directory site reads its build from its worker too, and follows a new one', () async {
+      final Directory root = Directory(p.join(work.path, 'dir'))..createSync();
+      File(p.join(root.path, 'main.dart.js')).writeAsStringSync('main()');
+      final File worker = File(p.join(root.path, 'flutter_service_worker.js'))
+        ..writeAsStringSync('const BUILD = "b1";');
+      final DVAssetSource directory = DVDirectoryAssets(root.path);
+      expect((await ask('/main.dart.js?v=b1', from: directory)).headers.get('cache-control'),
+          'public, max-age=31536000, immutable');
+      worker.writeAsStringSync('const BUILD = "build-2";');
+      expect((await ask('/main.dart.js?v=b1', from: directory)).headers.get('cache-control'), 'public, no-cache');
+      expect((await ask('/main.dart.js?v=build-2', from: directory)).headers.get('cache-control'),
+          'public, max-age=31536000, immutable');
     });
 
     test('a protected file is private and never stored', () async {

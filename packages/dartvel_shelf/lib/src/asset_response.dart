@@ -18,11 +18,19 @@ library;
 
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dartvel_core/framework.dart'
-    show DVAssetEncoding, DVAssetFile, DVAssetHttpPolicy, DVAssetSource, dvAssetPath;
+    show
+        DVAssetEncoding,
+        DVAssetFile,
+        DVAssetHttpPolicy,
+        DVAssetSource,
+        dvAssetPath,
+        dvServiceWorkerBuild,
+        dvServiceWorkerFile;
 import 'package:dartvel_core/http.dart';
 import 'package:dartvel_core/binary_payload.dart' show dvAssetWorthEncoding;
 
@@ -170,9 +178,15 @@ Future<Response?> dvAssetResponse(
   final String? buildId = protected ? null : source.buildId;
   final DVAssetCache? keep = buildId == null ? null : cache;
 
+  // A request at ?v=<the build this server is on> names a URL no later build
+  // reuses: the build stamps that version on the page's boot files, and its
+  // worker names the same build.
+  final String? asked = request.url.queryParameters['v'];
+  final bool versioned = asked != null && asked.isNotEmpty && asked == _siteBuild(source);
+
   final Headers headers = Headers()
     ..set('content-type', getMimeType(path))
-    ..set('cache-control', policy.cacheControl(path, protected: protected));
+    ..set('cache-control', policy.cacheControl(path, protected: protected, versioned: versioned));
 
   final bool sendKept = encoded && _accepts(request.headers.get('accept-encoding'), kept);
   // The transport compresses what goes out as it is when it is text of some
@@ -335,4 +349,20 @@ bool _rangeApplies(String? ifRange, String identityTag) =>
   if (end != null && end < start) return null;
   if (start >= size) return (start: -1, end: -1);
   return (start: start, end: end == null || end >= size ? size - 1 : end);
+}
+
+/// The build each site's worker names, by the worker's content hash: read
+/// once per build rather than once per request.
+final Map<String, String?> _buildsByWorker = <String, String?>{};
+
+/// The build [source] is: what its Dartvel service worker names, or null for
+/// a site without one -- which stamps no `?v=` either.
+String? _siteBuild(DVAssetSource source) {
+  final DVAssetFile? worker = source.file(dvServiceWorkerFile);
+  if (worker == null || worker.protected) return null;
+  final String hash = worker.hash;
+  if (_buildsByWorker.containsKey(hash)) return _buildsByWorker[hash];
+  if (_buildsByWorker.length > 64) _buildsByWorker.clear();
+  final String? build = dvServiceWorkerBuild(utf8.decode(worker.bytes(), allowMalformed: true));
+  return _buildsByWorker[hash] = build;
 }
