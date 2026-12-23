@@ -1524,7 +1524,10 @@ DVClassWidget or DartvelLayout, give a long page a round "To the bottom / Back
 to top" button at its bottom right, in the app theme: an attribute, not a
 widget the app nests its page in. The generated class (or the class's element)
 puts the framework's frame round what it builds; a page under 400 px of
-scrolling shows no button.
+scrolling shows no button. The button sits at the bottom right of the scroll
+view it moves, never over what is below that view: a bottom navigation bar or
+tab bar keeps every tab uncovered, and the button stays above the safe area
+(the home indicator), with nothing for the app to say.
 
 Every page keeps its content inside the safe area with nothing added: clear of
 the status bar, a notch or camera cutout, the navigation or gesture bar and,
