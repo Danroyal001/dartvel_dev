@@ -86,17 +86,25 @@ Set<String> _passedThrough(Set<String> names, String combinators) {
 /// instead of the barrel, since the barrel may carry server code into the
 /// client. Dartvel's own types need nothing: the client
 /// already imports its barrel, which declares none of them.
+///
+/// Names in [alreadyImported] are skipped: the application's own data models
+/// reach the client from `models.g.dart`, and importing them again from the
+/// file a function reached them through (`models_server.g.dart`, behind
+/// `dartvel_server.dart`) makes every such name ambiguous.
 List<String> dvClientTypeImports({
   required String source,
   required String sourcePath,
   required String projectRoot,
   required String packageName,
   required List<String> types,
+  Set<String> alreadyImported = const <String>{},
 }) {
   final Set<String> wanted = <String>{
     for (final String type in types)
       for (final RegExpMatch m in RegExp(r'[A-Za-z_$][\w$]*').allMatches(type))
-        if (!_known.contains(m.group(0))) m.group(0)!,
+        if (!_known.contains(m.group(0)) &&
+            !alreadyImported.contains(m.group(0)))
+          m.group(0)!,
   };
   if (wanted.isEmpty) return const <String>[];
 

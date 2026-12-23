@@ -24,7 +24,7 @@ dependencies:
   flutter:
     sdk: flutter
 dartvel:
-  org: com.example
+  org: dev.dartvel.speedtest
 ''');
   Directory(p.join(temp.path, 'lib')).createSync(recursive: true);
   File(p.join(temp.path, 'lib', 'main.dart'))

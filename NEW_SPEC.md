@@ -4125,6 +4125,74 @@ only drawn: Dartvel keeps a clear barrier over it with the tap outside that
 dismisses and the "Dismiss" label, so a barrier that replaces the default
 outright still leaves the dialog dismissible and announced.
 
+## Sign in with an external provider
+
+`DVExternalSignIn` signs people in with an account another site keeps: any
+OAuth 2.0 provider issuing authorization codes with PKCE `S256` (a partner's
+WordPress, Google, GitHub). The application registers a `DVExternalProvider`
+(id, button label, `DVOAuth2Config`, and how to read the user-info answer:
+OpenID Connect standard claims by default) in a server `@DVBoot` step. The
+generated server serves, whenever the application has accounts:
+
+| Route | What it does |
+|---|---|
+| `GET /auth/external` | The providers, `[{id, label, start}]`, for a sign-in page. |
+| `GET /auth/external/<id>/start?return=<path>` | 303 to the provider with state and PKCE; sets the state cookie. |
+| `GET /auth/external/<id>/callback` | Exchanges the code, reads the person, signs in, 303 to the return path. |
+
+They sit outside `apiBasePath` because the callback is a URL registered with
+the provider and must not move with the API. The generated server keeps links
+and pending starts in the application's database
+(`dv_external_identities`, `dv_external_pending`) and counts starts in the
+store the sign-in limits use.
+
+Guards, each of which still ends in a signed-in browser when it is missing:
+
+- **Login CSRF.** The state is random, carried in a `__Host-` (plain name on
+  local http), `HttpOnly`, `SameSite=Lax` cookie for ten minutes, and in the
+  redirect; both must match a pending row, which the callback deletes as it
+  reads it. A callback without the cookie, from another browser, late, or
+  replayed is refused before any code is exchanged.
+- **The verifier stays on the server.** It is in the pending row, never in
+  the cookie or the redirect.
+- **Accounts are linked by subject, never by e-mail.** An address the provider
+  never proved would hand its owner's account to whoever typed it there. An
+  address a local account already has is refused (`email_in_use`); signed in,
+  the same link connects the provider to the current account. A provider
+  account linked to somebody else is refused (`linked_elsewhere`).
+- **The session is the password sign-in's.** `DVAuthEndpoints.signInByRedirect`
+  issues it with the same cookie rules, replaces a session the browser carried,
+  announces `DVLoggedIn`, refuses a deleted account, and leaves an account with
+  a second factor with a session that authenticates nothing until the factor
+  is presented (redirected to the sign-in page with `second_factor=1`).
+  `emailVerification: required` refuses an unconfirmed address as sign-in does.
+- **Same-origin return only.** `return` must be a path beginning with one `/`.
+- **Nothing echoed.** Errors are a 303 to the sign-in page (`/login`, or
+  `DVExternalSignIn.useSignInPage`) with `external_error` = `cancelled`,
+  `state_mismatch`, `provider_failed`, `provider_refused`, `email_in_use`, `provider_unavailable`,
+  `linked_elsewhere`, `no_email`, `email_not_verified`, `account_deleted`,
+  `not_configured` or `unavailable`; no token, code or provider message
+  reaches the browser or a log line.
+- **Starts are limited per source** (30 per 15 minutes by default), because
+  each start writes a row.
+- **No dead page.** A provider registered with an `availabilityUrl` is asked
+  (GET, 3 s timeout, answer cached 10 minutes up and 1 minute down) before a
+  start sends anybody to it; down, a hang or an error is
+  `provider_unavailable`. `DVExternalSignIn.available(id)` and the list's
+  `available` field let a sign-in page show a note in place of the button.
+
+`DVExternalSignIn.onSignedIn` runs after every successful sign-in and before
+the session is issued, with `accountCreated` and `newlyLinked`: the place to
+make the application's own row and pick a role. Throwing
+`DVExternalSignInRefusal('<code>')` refuses with that code.
+`DVExternalSignIn.identitiesOf(userId)` and `unlink` serve an account page.
+
+Not built: refresh tokens are not kept (the provider is asked who the person
+is once, at sign-in), OpenID Connect ID tokens are not verified (user info is
+read over the back channel instead), and the prebuilt sign-in page does not
+draw the buttons yet; an application's own page links to
+`DVExternalSignIn.startPath`.
+
 ---
 
 # Sessions and Account Management
@@ -14247,7 +14315,26 @@ Image variants are made on an isolate pool and kept by
 source content. Asset encodings are kept by content in
 `~/.dartvel/cache/asset_encodings`, shared across projects, and Flutter's
 engine files are encoded there during Flutter's compile; the native encoder is
-an ordinary (non-leaf) FFI call so encoding isolates run in parallel.
+an ordinary (non-leaf) FFI call so encoding isolates run in parallel. A
+web-server build also encodes its own web output into that cache ahead of the
+pack (`dvPreEncodeWebOutput`, `dvPreEncodeWorkers` isolates): once Flutter's
+output is final, beside the semantics read, and again after the routes
+manifest; the pack encodes only what is not there, so a file rewritten later
+is encoded again and never stale.
+
+Each route's SSR-first document and the data-page theme are kept in
+`documents/` under the app's shared build cache (`DVDocumentCache`), keyed by a
+SHA-256 of every input: the route's semantics tree and layout capture (a
+missing file recorded as missing), `ssrFirst`, the fonts, `pubspec.yaml` (which
+hosts are the site's own) and `dvToolIdentity()`, which names the running
+CLI's code: under `dart run`, the transitive dependencies of dartvel_cli in
+the project's `package_graph.json`, each path package by the content of its
+`lib/` and pubspec and each hosted or git package by its pinned root, with
+the Dart SDK version (not the snapshot, which `dart run` rewrites in other
+bytes on the run after a change); an installed executable by its bytes; a
+CLI run from its Dart sources without a package config has no identity and
+keeps nothing. Entries unread for 14 days are
+pruned.
 
 The semantics read runs over a pool of browser windows (three quarters of the
 cores, at most eight, `--capture-jobs`), one window per page because Flutter
