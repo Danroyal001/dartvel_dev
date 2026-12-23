@@ -23,6 +23,11 @@ library dartvel_flutter.platform.web.capabilities;
 /// `DVNativeBridge.isRegistered` keeps telling the truth. Read
 /// [dvWebUnconditionalBindings] for the ones that need no probe.
 const Set<String> dvWebImplementedBindings = <String>{
+  // The pages handed over, printed from a frame of their own through the
+  // browser's dialog. The outcome is reported unknown: afterprint fires the
+  // same way whether the job was sent or cancelled.
+  'printing.print',
+
   // Fullscreen, Keyboard Lock and Pointer Lock, each needing a user gesture
   // and reported refused, with the browser's reason, when it is absent.
   'kiosk.enforce',
@@ -154,6 +159,8 @@ const Set<String> dvWebUnconditionalBindings = <String>{
   'deepLinks.initial',
   'media.pick',
   'dialogs.message',
+  // window.print() on a frame holding the pages; every browser has it.
+  'printing.print',
   'device.capabilityManifest',
   'device.health',
   'device.diagnostics.collect',
@@ -289,10 +296,6 @@ const Map<String, String> dvWebUnavailableBindings = <String, String>{
   'printing.toFile': 'The browser can print to a PDF, and the file goes '
       'where the person chooses without the page ever seeing the bytes. '
       'There is nothing to return and no path to return.',
-  'printing.print': 'window.print() prints the document, not the page images '
-      'this binding is handed, and afterprint fires the same way whether the '
-      'job was sent or cancelled. Every answer it could give would be a '
-      'guess.',
 
   'dialogs.openFile': 'The picker hands back an opaque handle, never a path. '
       'A path-shaped answer that files.readBytes then could not open is '

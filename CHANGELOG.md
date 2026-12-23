@@ -7,6 +7,11 @@ changes are called out explicitly below.
 
 ## Unreleased
 
+- App icon quick actions: `dartvel.appShortcuts` (or `DVAppShortcut` in code) is written at build time into the web manifest's `shortcuts`, Android's `shortcuts.xml` and launcher activity, iOS's `UIApplicationShortcutItems` and app delegate, and Linux desktop-entry actions. Each opens its route on a cold or warm launch.
+- `DVContextMenu`: one context menu per element, opened by right-click, long-press, the menu key or Shift+F10, with each item also a screen-reader action.
+- Printing on phones and the web: `DV.Platform.printing.print` opens Android's system print dialog (any print service, cloud printers included), AirPrint on iOS and iPadOS, and the browser's dialog on the web; `toFile` writes PDFs on Android. `DVPrintResult.outcomeKnown` is false where the platform does not say whether a job was sent (the web).
+- `DVShortcutScope` is tested on every target platform, including Android and iOS with a hardware keyboard. Android release builds now keep the classes Dartvel calls through JNI (`dev.dartvel.jni.**`) in `proguard-rules.pro`.
+
 - Billing: subscription lifecycle on Stripe and Paddle: change plan (with or without proration),
   cancel now or at period end, pause, resume, status, and a customer-portal link, each acting on the
   customer's current subscription.

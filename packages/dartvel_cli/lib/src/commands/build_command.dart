@@ -28,6 +28,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVDocsMount;
 
 import '../build/android_home_widget.dart';
+import '../build/android_printing.dart';
 import '../build/app_shortcuts.dart';
 import '../build/android_capture_bridge.dart';
 import '../build/android_context_provider.dart';
@@ -1081,6 +1082,11 @@ class BuildCommand extends Command<void> {
       _writeAndroidKioskFiles(_projectRoot);
       _writeAndroidHomeWidgets(_projectRoot);
       _writeAndroidAppShortcuts(_projectRoot);
+      // The print adapter DV.Platform.printing opens the system dialog with,
+      // and the keep rules every class Dartvel calls through JNI needs.
+      if (Directory(p.join(_projectRoot, 'android', 'app')).existsSync()) {
+        dvWriteAndroidPrinting(_projectRoot);
+      }
       _writeAndroidDeepLinks(_projectRoot, deepLinks);
     }
     // A development build pairs with `dartvel dev`: the tunnel,

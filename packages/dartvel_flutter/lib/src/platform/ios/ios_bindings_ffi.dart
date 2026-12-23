@@ -20,6 +20,7 @@ library dartvel_flutter.platform.ios.ffi;
 import 'dart:async';
 import 'dart:ffi';
 import 'dart:io' show Platform;
+import 'dart:typed_data';
 
 import 'package:dartvel_core/dartvel.dart'
     show
@@ -31,6 +32,7 @@ import 'package:ffi/ffi.dart';
 
 import '../../../dartvel_flutter.dart' show DVNativeBridge;
 import 'ios_capabilities.dart';
+import 'ios_printing_ffi.dart';
 
 typedef _ObjcGetClassNative = Pointer<Void> Function(Pointer<Utf8> name);
 typedef _ObjcGetClassDart = Pointer<Void> Function(Pointer<Utf8> name);
@@ -163,6 +165,16 @@ class DVIosBindings {
     DVNativeBridge.register(
         'tracking.requestAuthorization', (Object? _) => _requestTracking());
 
+    // AirPrint: the system print sheet with its preview and printers.
+    DVNativeBridge.register('printing.print', (Object? arguments) {
+      final map = arguments is Map ? arguments : const <Object?, Object?>{};
+      final pages = map['pages'];
+      return DVIosPrinting(_objc).print(
+        <Uint8List>[if (pages is List) for (final page in pages) if (page is Uint8List) page],
+        title: map['title'] as String?,
+      );
+    });
+
     // AudioToolbox is opened by path out of the dyld shared cache rather than
     // assumed to be linked into the app. If it is not there, registration
     // fails as a whole rather than installing a subset: `implemented` is what
@@ -175,6 +187,7 @@ class DVIosBindings {
       DVNativeBridge.unregister('deepLinks.initial');
       DVNativeBridge.unregister('homeWidgets.publish');
       DVNativeBridge.unregister('tracking.requestAuthorization');
+      DVNativeBridge.unregister('printing.print');
       return false;
     }
     for (final name in const <String>[

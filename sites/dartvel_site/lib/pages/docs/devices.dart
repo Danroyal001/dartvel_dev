@@ -123,7 +123,7 @@ Widget _docsDevicesPage(BuildContext context) => const DocsArticle(
                   'Linux, Windows and macOS.',
               'A window can accept dropped files or text, and gets what was '
                   'dropped and where.',
-              'Native print and file dialogs are bound on Linux first.',
+              'Native file dialogs are bound on Linux first.',
             ]),
             DocsCode('devices-desktop'),
             DocsNote('Platform access',
@@ -131,6 +131,35 @@ Widget _docsDevicesPage(BuildContext context) => const DocsArticle(
                 '`DV.Platform`. See the platform page for the full member list, '
                 'binding status per platform, and planned capabilities.'),
             DocsStatus('Desktop, Embedded, and Qt-Critical Capabilities'),
+          ],
+        ),
+        DocsSection(
+          id: 'menus-printing',
+          title: 'Menus and printing on every device',
+          children: <Widget>[
+            DocsText(
+              'DVContextMenu gives a piece of a page one menu that opens the '
+              'way each device opens one: a right-click or two-finger click, '
+              'a long-press on a touch screen, the menu key or Shift+F10 on a '
+              'keyboard. A screen reader gets each item as one of the '
+              'element\'s actions.',
+            ),
+            DocsCode('context-menu'),
+            DocsText(
+              'DV.Platform.printing.print opens the system print dialog with a '
+              'preview: Android\'s print service (with any cloud or network '
+              'printer the device has, and Save as PDF), AirPrint on iPhone and '
+              'iPad, the browser\'s dialog on the web, and the desktop dialogs '
+              'on Linux and Windows. printing.toFile writes a PDF without a '
+              'dialog on Android and the desktops.',
+            ),
+            DocsCode('printing'),
+            Bullets(<String>[
+              'A browser does not say whether the job was printed or '
+                  'cancelled, so result.outcomeKnown is false on the web.',
+              'macOS writes PDFs; its print dialog is not bound yet.',
+              'The iOS dialog has not been run on a device yet.',
+            ]),
           ],
         ),
       ],

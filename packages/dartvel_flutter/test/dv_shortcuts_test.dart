@@ -75,7 +75,11 @@ void main() {
     await chord(tester, .shiftLeft, .slash);
     expect(find.text('Keyboard shortcuts'), findsNothing);
   });
-  for (final platform in [TargetPlatform.macOS, TargetPlatform.windows]) {
+  // Every target with a keyboard: a phone or tablet with a hardware keyboard
+  // (Android, a keyboard phone, an iPad's Magic Keyboard) as much as a
+  // desktop. mod is Command on Apple platforms and Control everywhere else.
+  bool apple(TargetPlatform platform) => platform == .macOS || platform == .iOS;
+  for (final platform in TargetPlatform.values) {
     testWidgets(
       'mod resolves for $platform and does not accept the other modifier',
       (tester) async {
@@ -91,18 +95,36 @@ void main() {
         await tester.pump();
         await chord(
           tester,
-          platform == .macOS ? .metaLeft : .controlLeft,
+          apple(platform) ? .metaLeft : .controlLeft,
           .keyK,
         );
         expect(calls, 1);
         await chord(
           tester,
-          platform == .macOS ? .controlLeft : .metaLeft,
+          apple(platform) ? .controlLeft : .metaLeft,
           .keyK,
         );
         expect(calls, 1);
       },
     );
+
+    testWidgets('? lists the shortcuts with a hardware keyboard on $platform', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: platform),
+          home: DVShortcutScope.commands(
+            const [DVShortcut(keys: 'mod+k', command: 'search', label: 'Search')],
+            actions: {'search': () {}},
+            child: const Scaffold(body: Text('Page')),
+          ),
+        ),
+      );
+      await tester.pump();
+      await chord(tester, .shiftLeft, .slash);
+      await tester.pumpAndSettle();
+      expect(find.text('Keyboard shortcuts'), findsOneWidget);
+      expect(find.text('Search'), findsOneWidget);
+    });
   }
 
   testWidgets(

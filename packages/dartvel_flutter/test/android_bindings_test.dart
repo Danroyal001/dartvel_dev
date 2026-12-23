@@ -31,6 +31,8 @@ void main() {
         'haptics.lightVibrate',
         'haptics.impact',
         'share.text',
+        'printing.print',
+        'printing.toFile',
         'kiosk.enforce',
         'kiosk.release',
         // The launch Intent's URI. It belongs to the Activity, so it

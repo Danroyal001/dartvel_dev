@@ -46,6 +46,7 @@ import 'web_kiosk_js.dart';
 import 'web_media_js.dart';
 import 'web_nfc_js.dart';
 import 'web_permissions_js.dart';
+import 'web_printing_js.dart';
 import 'web_sensors_js.dart';
 
 // Re-exported so the capability lists and DVWebPermissionDenied reach an
@@ -225,6 +226,18 @@ class DVWebBindings {
     // DVInstallPrompt.show() flipped its own flags and never opened the
     // browser's dialog at all.
     register('install.prompt', (Object? _) => showInstallPrompt());
+
+    // The pages handed over, in a frame of their own, through the browser's
+    // print dialog: its preview, its printers, Save as PDF, and on Android
+    // the system print service with whatever cloud printer the device has.
+    register('printing.print', (Object? arguments) {
+      final Map<Object?, Object?> map = arguments is Map ? arguments : const <Object?, Object?>{};
+      final Object? pages = map['pages'];
+      return dvWebPrintPages(
+        <Uint8List>[if (pages is List) for (final Object? page in pages) if (page is Uint8List) page],
+        title: map['title'] as String?,
+      );
+    });
 
     final JSObject? clipboard = _clipboard();
     if (clipboard != null && dvJsMethod(clipboard, 'writeText') != null) {

@@ -39,6 +39,7 @@ import 'android_capabilities.dart';
 import 'android_capture_jni.dart';
 import 'android_device.dart';
 import 'android_kiosk_jni.dart';
+import 'android_printing_jni.dart';
 import 'android_radios_jni.dart';
 import 'android_system_jni.dart';
 import 'generated/android/app/Activity.dart';
@@ -126,6 +127,11 @@ class DVAndroidBindings {
     // delivered to an Activity, which is the one thing a Context cannot
     // take, so they go through the transparent Activity the build writes.
     DVAndroidCapture.register(DVNativeBridge.register);
+
+    // The system print dialog: its preview, the paper and copies, and every
+    // print service on the device, cloud printers included. Its adapter is
+    // an abstract class, so it is Java `dartvel build android` writes.
+    DVAndroidPrinting.register(DVNativeBridge.register);
 
     // What the application was opened with. The launch Intent belongs to the
     // Activity, so this was unanswerable until the Activity was -- and a

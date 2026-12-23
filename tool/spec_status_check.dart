@@ -198,6 +198,7 @@ List<String> _readmeDisagreements(String root, Map<String, Object?> decoded) {
     'Semantic Search': 'Semantic Search and Embeddings',
     'AI Integration': 'AI',
     'PWA': 'PWA',
+    'Shortcuts, Menus & Printing': 'Desktop, Embedded, and Qt-Critical Capabilities',
     'SEO': 'SEO',
     'Feature Flags': 'Feature Flags and Staged Rollout',
     'OTA Updates': 'OTA Updates',

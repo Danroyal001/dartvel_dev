@@ -14,7 +14,12 @@ class DVPrintResult {
   final String? path;
   final int pages;
 
-  const DVPrintResult({required this.pages, this.path});
+  /// Whether the platform said what happened to the job. A browser does
+  /// not: its dialog closes the same way for Print and for Cancel, so on the
+  /// web [pages] is what was sent to the dialog and this is false.
+  final bool outcomeKnown;
+
+  const DVPrintResult({required this.pages, this.path, this.outcomeKnown = true});
 }
 
 class DVPrinting {
@@ -56,7 +61,10 @@ class DVPrinting {
       'printing.print',
       <String, Object?>{'pages': pages, if (title != null) 'title': title},
     );
-    return DVPrintResult(pages: _pages(result, pages.length));
+    return DVPrintResult(
+      pages: _pages(result, pages.length),
+      outcomeKnown: !(result is Map && result['outcomeKnown'] == false),
+    );
   }
 
   static int _pages(Object? result, int sent) {

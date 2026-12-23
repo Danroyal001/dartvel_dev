@@ -93,12 +93,63 @@ Widget _docsShortcutsPage(BuildContext context) => const DocsArticle(
           'combinations are rejected. Keep saved command names stable when '
           'renaming labels.',
         ),
+      ],
+    ),
+    DocsSection(
+      id: 'every-device',
+      title: 'Every device with a keyboard',
+      children: <Widget>[
+        DocsText(
+          'DVShortcutScope works wherever a keyboard is attached: a desktop, '
+          'a Chromebook, an Android phone or tablet with a Bluetooth or USB '
+          'keyboard, a keyboard phone such as the Clicks Communicator, an iPad '
+          'with a Magic Keyboard, and the web. mod is Cmd on macOS and iOS and '
+          'Ctrl everywhere else.',
+        ),
+        Bullets(<String>[
+          'On an iPad, holding Cmd shows the shortcuts the system knows about. '
+              'Flutter does not publish its keys there, so ? is the list to '
+              'point people to on an iPad too.',
+          'A right-click menu also opens from the menu key and Shift+F10. '
+              'See DVContextMenu on the devices page.',
+        ]),
         DocsNote(
           'System-wide shortcuts',
-          'DV.Platform.shortcuts and the existing '
-              'DVShortcuts service register native system-wide shortcuts. '
-              'DVShortcutScope is the widget for keys inside your app.',
+          'DV.Platform.shortcuts registers a hotkey that fires while the app '
+              'is in the background. Linux, Windows and macOS have one; Android, '
+              'iOS and browsers give keys only to the app in front, so there '
+              'DVShortcutScope is the way to bind keys.',
         ),
+      ],
+    ),
+    DocsSection(
+      id: 'app-icon',
+      title: 'Actions on the app icon',
+      children: <Widget>[
+        DocsText(
+          'Long-press the icon on Android or iOS, or right-click an installed '
+          'web app or a Linux launcher entry, and the actions declared under '
+          'dartvel.appShortcuts appear. Each opens its page, whether the app '
+          'was closed or already open. dartvel build writes them where each '
+          'platform reads them; you never edit the android or ios folders.',
+        ),
+        DocsShell(<String>[
+          'dartvel:',
+          '  appShortcuts:',
+          '    - id: new-order',
+          '      title: New order',
+          '      route: /orders/new',
+          '      subtitle: Start an order from scratch',
+          '      icon: icons/new-order.png   # web only, under web/',
+        ]),
+        Bullets(<String>[
+          'Android and iOS show four. Declaring more is reported by the build.',
+          'A route that is not one of your pages is reported by the build.',
+          'Web: the manifest gets shortcuts. Android: res/xml and the launcher '
+              'activity. iOS: Info.plist and AppDelegate. Linux: the desktop '
+              'entry.',
+          'Windows jump lists and the macOS Dock menu are not written yet.',
+        ]),
       ],
     ),
   ],

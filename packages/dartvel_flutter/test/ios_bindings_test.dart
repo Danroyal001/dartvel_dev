@@ -33,6 +33,7 @@ void main() {
         // version, answering -1 where it cannot be shown, so a category is
         // never granted on a prompt nobody saw.
         'tracking.requestAuthorization',
+        'printing.print',
 
       });
     });

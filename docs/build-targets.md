@@ -136,6 +136,24 @@ passing dry run — not just `✓ Built build/web` — as the check.
 
 ---
 
+
+## Shortcuts, quick actions, menus and printing per target
+
+Checked 2026-10-02 on a copy of `examples/basic_app` with two `dartvel.appShortcuts`
+entries and a page using `DVContextMenu`.
+
+| Target | App icon quick actions | Printing (`print` / `toFile`) | Context menu, in-app shortcuts | Evidence |
+|---|---|---|---|---|
+| `web` (PWA) | manifest `shortcuts` | browser dialog / none (a page never gets a path) | ✅ widget tests | **Built and checked**: `build/web/manifest.json` carries both shortcuts; headless Chrome's `Page.getAppManifest` parsed them with no errors. `web_printing_browser_test.dart` ran in Chrome: one decoded image per page, in order, titled, frame removed after |
+| `android` | `res/xml/dartvel_shortcuts.xml` + launcher meta-data | system print dialog / PdfDocument | ✅ widget tests (Android target platform) | **Built and inspected**: `aapt2 dump` of the release APK shows `android.app.shortcuts` inside the MAIN/LAUNCHER activity, both shortcuts as VIEW intents with `dartvel:///…` data at `MainActivity`, and the label strings; `DartvelPrinting` is present in `classes.dex` after R8 (kept by `proguard-rules.pro`). Not run on a device |
+| `ios` / iPadOS | `UIApplicationShortcutItems` + delegate handler | AirPrint / — | ✅ widget tests (iOS target platform) | **Unit-tested only, unverified on a device**: generated `Info.plist` block and `AppDelegate.swift` method; the AirPrint binding is FFI that has not run on an iPhone or iPad |
+| `linux` | desktop entry `Actions=` | GTK dialog / PDF (unchanged) | ✅ | Unit-tested; not run in a desktop shell |
+| `windows` | jump list: not written yet | dialog / PDF (unchanged) | ✅ | Unit-tested only, unverified on device |
+| `macos` | Dock menu: not written yet | — / PDF (unchanged) | ✅ | Unit-tested only, unverified on device |
+
+System-wide hotkeys (`DV.Platform.shortcuts`) stay Linux, Windows and macOS: Android, iOS and
+browsers give keys only to the app in front, where `DVShortcutScope` covers them.
+
 ## Toolchain preflight
 
 Before building a target, `dartvel build` checks two things in order:

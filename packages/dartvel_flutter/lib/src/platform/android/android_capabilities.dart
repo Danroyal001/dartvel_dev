@@ -76,6 +76,12 @@ const Set<String> dvAndroidImplementedBindings = <String>{
   // Intent.ACTION_SEND through a chooser.
   'share.text',
 
+  // PrintManager with an adapter `dartvel build android` writes: the system
+  // dialog and preview, and every print service the device has. toFile is
+  // PdfDocument, with no dialog.
+  'printing.print',
+  'printing.toFile',
+
   // Lock task mode, held on the running Activity. Reached through
   // Application.registerActivityLifecycleCallbacks, because the application
   // Context that package:jni hands back is not an Activity and lock task is

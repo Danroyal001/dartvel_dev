@@ -45,7 +45,10 @@ const Set<String> dvIosImplementedBindings = <String>{
   // NSUserTrackingUsageDescription, which iOS terminates the app without --
   // so a category is never granted on a prompt nobody saw.
   'tracking.requestAuthorization',
-
+  // AirPrint through UIPrintInteractionController: the system sheet with
+  // its preview, the pages as UIImages, a completion block over
+  // NativeCallable for whether it printed.
+  'printing.print',
 };
 
 /// The system sound identifier that produces a given haptic.

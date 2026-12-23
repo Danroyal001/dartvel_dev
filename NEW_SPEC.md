@@ -7047,6 +7047,37 @@ Desktop APIs are backed by generated native bindings registered under
 `window.*`, `tray.*`, `menus.*`, and `shortcuts.*`; they must fail if the
 binding is missing or rejects the request.
 
+### Shortcuts, quick actions, menus and printing on every device
+
+Phones, tablets, foldables, keyboard phones, Chromebooks and the web have
+keyboards, menus and printers too, so these are not desktop-only:
+
+- **In-app keyboard shortcuts** are `DVShortcutScope`, which works with any
+  hardware keyboard on every target; `mod` is Command on Apple platforms and
+  Control elsewhere, and `?` lists the shortcuts in scope. That sheet is the
+  discoverable list on an iPad as well, because Flutter does not publish its
+  keys to the system's Command-hold overlay. `DV.Platform.shortcuts` stays
+  the system-wide hotkey, which only desktops grant: Android, iOS and
+  browsers give keys to the application in front.
+- **App icon quick actions** are declared once as `dartvel.appShortcuts`
+  (or the same list of `DVAppShortcut` in the Dart config class, which
+  serialises to it key for key) and written at build time where each
+  platform reads them: the web manifest's `shortcuts`, Android's
+  `shortcuts.xml` and launcher meta-data, iOS's `UIApplicationShortcutItems`
+  with an app-delegate handler, and a Linux desktop entry's actions. Each
+  opens its route through the launch link `dartvel:///<route>`, on a cold
+  launch and a warm one. Nobody edits the native folders for it. Windows
+  jump lists and the macOS Dock menu are planned.
+- **Context menus** are `DVContextMenu`: one list of `DVMenuItem`, opened by
+  right-click, long-press, the menu key or Shift+F10, with every enabled item
+  also a screen-reader action.
+- **Printing** is `DV.Platform.printing`: `print` opens the system dialog with
+  its preview (Android's print framework and its print services, AirPrint on
+  iOS and iPadOS, the browser's dialog on the web, the desktop dialogs on
+  Linux and Windows), and `toFile` writes a PDF without one (Android and the
+  desktops). A browser does not report whether the job was sent, so
+  `DVPrintResult.outcomeKnown` is false there rather than a guess.
+
 Embedded/device creation:
 - kiosk mode and fullscreen mode — specified in [Kiosk Mode](#kiosk-mode),
   which owns the policy, the two scopes, enforcement per target and exit
