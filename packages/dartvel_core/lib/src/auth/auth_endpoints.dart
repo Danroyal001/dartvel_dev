@@ -561,10 +561,10 @@ class DVAuthEndpoints {
     }
     await _verificationTokens.store.delete(_emailTargetKey(userId));
     await provider.deleteAccount(userId);
-    final DVSessions sessions = DVSessionAuthentication.sessions;
-    for (final DVSession session in await sessions.list(userId)) {
-      await sessions.revoke(session.id);
-    }
+    // Erased, not revoked: a revoked session keeps the device, the place and
+    // the times it recorded under the person's id, and there is no account
+    // left to show them to. Removing them also ends every one of them.
+    await DVSessionAuthentication.sessions.erase(userId);
   }
 
   /// Whether a provider is installed in this process.
