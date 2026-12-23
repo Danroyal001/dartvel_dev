@@ -162,6 +162,109 @@ File? dvLinuxIconSvg(String root) {
   return file;
 }
 
+
+// ---------------------------------------------------------------------------
+// Icons that are not square: TV banners, top shelves, tvOS layers.
+
+/// What a platform draws a picture that is not a square icon from: the icon
+/// (transparent where it draws nothing) and what goes behind it.
+class DVIconSource {
+  const DVIconSource({required this.front, required this.backgroundColour, this.backgroundImage});
+
+  /// The icon as a square: the foreground layer as a launcher shows it, or
+  /// the app icon itself.
+  final DVRgbaImage front;
+
+  /// Opaque ARGB, used when there is no [backgroundImage].
+  final int backgroundColour;
+  final DVRgbaImage? backgroundImage;
+}
+
+/// The icon and background [platform] draws from, or null when the project
+/// has no icon.
+DVIconSource? dvIconSource(String root, String platform) {
+  final Object? pwaSection = _dartvel(root)['pwa'];
+  final Map<Object?, Object?> pwa = pwaSection is Map ? pwaSection : const <Object?, Object?>{};
+  final File? source = dvPwaIconSource(root, pwa);
+  final DVAdaptiveIconLayers? layers = dvIconLayers(root, platform);
+  if (source == null && layers == null) return null;
+  final Object? colour = pwa['backgroundColor'] ?? pwa['themeColor'];
+  final DVRgbaImage front;
+  if (layers != null) {
+    // The foreground as a launcher shows it: the middle 72dp of the layer.
+    final DVRgbaImage layer = dvAdaptiveForeground(layers, 432);
+    final int visible = (432 * dvAndroidAdaptiveVisible).round();
+    front = _crop(layer, (432 - visible) ~/ 2, visible);
+  } else {
+    front = dvPngDecode(source!.readAsBytesSync());
+  }
+  return DVIconSource(
+    front: front,
+    backgroundColour: layers?.backgroundColour ?? (colour is String ? dvHexToArgb(colour) : 0xFFFFFFFF),
+    backgroundImage: layers?.backgroundImage,
+  );
+}
+
+DVRgbaImage _crop(DVRgbaImage image, int offset, int edge) {
+  final DVRgbaImage out = DVRgbaImage(edge, edge);
+  for (var y = 0; y < edge; y++) {
+    out.pixels.setRange(y * edge * 4, (y + 1) * edge * 4, image.pixels, ((y + offset) * image.width + offset) * 4);
+  }
+  return out;
+}
+
+/// The background at [width] x [height]: the image covering it (scaled to
+/// fill, the overflow cut off evenly), or the colour.
+DVRgbaImage _background(DVIconSource source, int width, int height) {
+  final DVRgbaImage? image = source.backgroundImage;
+  if (image != null) {
+    final double scale = math.max(width / image.width, height / image.height);
+    final int w = (image.width * scale).ceil(), h = (image.height * scale).ceil();
+    final DVRgbaImage scaled = dvResizeRgba(image, w, h);
+    final DVRgbaImage out = DVRgbaImage(width, height);
+    final int left = (w - width) ~/ 2, top = (h - height) ~/ 2;
+    for (var y = 0; y < height; y++) {
+      out.pixels.setRange(y * width * 4, (y + 1) * width * 4, scaled.pixels, ((y + top) * w + left) * 4);
+    }
+    return out;
+  }
+  final int c = source.backgroundColour;
+  final DVRgbaImage out = DVRgbaImage(width, height);
+  for (var i = 0; i < out.pixels.length; i += 4) {
+    out.pixels[i] = (c >> 16) & 0xFF;
+    out.pixels[i + 1] = (c >> 8) & 0xFF;
+    out.pixels[i + 2] = c & 0xFF;
+    out.pixels[i + 3] = 255;
+  }
+  return out;
+}
+
+/// A [width] x [height] picture with the icon in the middle, [iconShare] of
+/// the shorter side tall: over the background when [opaque], otherwise on
+/// transparent (a tvOS front layer).
+DVRgbaImage dvIconPicture(DVIconSource source, int width, int height,
+    {double iconShare = 0.75, bool opaque = true, bool icon = true}) {
+  final DVRgbaImage out = opaque ? _background(source, width, height) : DVRgbaImage(width, height);
+  if (!icon) return out;
+  final int side = (math.min(width, height) * iconShare).round();
+  final DVRgbaImage front = dvResizeRgba(source.front, side, side);
+  final int left = (width - side) ~/ 2, top = (height - side) ~/ 2;
+  for (var y = 0; y < side; y++) {
+    for (var x = 0; x < side; x++) {
+      final int f = (y * side + x) * 4;
+      final int b = ((y + top) * width + x + left) * 4;
+      final double fa = front.pixels[f + 3] / 255, ba = out.pixels[b + 3] / 255;
+      final double alpha = fa + ba * (1 - fa);
+      if (alpha <= 0) continue;
+      for (var c = 0; c < 3; c++) {
+        out.pixels[b + c] = ((front.pixels[f + c] * fa + out.pixels[b + c] * ba * (1 - fa)) / alpha).round();
+      }
+      out.pixels[b + 3] = (alpha * 255).round();
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Android TV
 
@@ -172,43 +275,10 @@ File? dvLinuxIconSvg(String root) {
 String? dvWriteAndroidTvBanner(String root) {
   final Directory res = Directory(p.join(root, 'android', 'app', 'src', 'main', 'res'));
   if (!res.parent.existsSync()) return null;
-  final Object? pwaSection = _dartvel(root)['pwa'];
-  final Map<Object?, Object?> pwa = pwaSection is Map ? pwaSection : const <Object?, Object?>{};
-  final File? source = dvPwaIconSource(root, pwa);
-  final DVAdaptiveIconLayers? layers = dvIconLayers(root, 'android');
-  if (source == null && layers == null) return null;
-
-  const int width = 320, height = 180, iconSize = 140;
-  final DVRgbaImage banner;
-  if (layers?.backgroundImage != null) {
-    banner = dvResizeRgba(layers!.backgroundImage!, width, height);
-  } else {
-    final Object? colour = pwa['backgroundColor'] ?? pwa['themeColor'];
-    final int argb = layers?.backgroundColour ?? (colour is String ? dvHexToArgb(colour) : 0xFFFFFFFF);
-    banner = DVRgbaImage(width, height);
-    for (var y = 0; y < height; y++) {
-      for (var x = 0; x < width; x++) {
-        banner.set(x, y, r: (argb >> 16) & 0xFF, g: (argb >> 8) & 0xFF, b: argb & 0xFF);
-      }
-    }
-  }
-  final DVRgbaImage icon = layers != null
-      ? dvAdaptiveComposite(layers, iconSize)
-      : dvResizeRgba(dvPngDecode(source!.readAsBytesSync()), iconSize, iconSize);
-  const int left = (width - iconSize) ~/ 2, top = (height - iconSize) ~/ 2;
-  for (var y = 0; y < iconSize; y++) {
-    for (var x = 0; x < iconSize; x++) {
-      final List<int> front = icon.get(x, y);
-      final List<int> back = banner.get(x + left, y + top);
-      final double alpha = front[3] / 255;
-      banner.set(x + left, y + top,
-          r: (front[0] * alpha + back[0] * (1 - alpha)).round(),
-          g: (front[1] * alpha + back[1] * (1 - alpha)).round(),
-          b: (front[2] * alpha + back[2] * (1 - alpha)).round());
-    }
-  }
+  final DVIconSource? source = dvIconSource(root, 'android');
+  if (source == null) return null;
   final File file = File(p.join(res.path, 'drawable-xhdpi', 'dv_tv_banner.png'));
   file.parent.createSync(recursive: true);
-  file.writeAsBytesSync(dvPngEncode(banner));
+  file.writeAsBytesSync(dvPngEncode(dvIconPicture(source, 320, 180, iconShare: 140 / 180)));
   return '@drawable/dv_tv_banner';
 }

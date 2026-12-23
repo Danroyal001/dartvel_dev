@@ -86,6 +86,7 @@ import '../build/ios_platform_shim.dart';
 import '../build/desktop_entry.dart';
 import '../build/elinux_bundle.dart';
 import '../build/app_icon.dart';
+import '../build/embedded_icons.dart';
 import '../build/launcher_identity.dart';
 import '../build/platform_scaffold.dart';
 import '../build/build_cache.dart';
@@ -3845,6 +3846,9 @@ class BuildCommand extends Command<void> {
     // After the scaffold exists and before the embedder packages it: Tizen
     // reads the app controls from tizen-manifest.xml.
     if (platform == 'tizen') _writeTizenFileAssociations(_projectRoot);
+    // The app's icon where each embedder reads it, over the vendor's placeholder.
+    final List<String> icons = dvWriteEmbeddedIcons(_projectRoot, platform, deviceProfile: deviceProfile);
+    if (icons.isNotEmpty) Logger.log('   App icon for $platform: ${icons.length} file(s) written.');
 
     final proc = await Process.start(
       plan.executable,
