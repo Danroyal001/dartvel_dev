@@ -17,6 +17,38 @@ class const DocsChangelogRelease(
 /// Every release from 3.47.0 on, newest first.
 const List<DocsChangelogRelease> kChangelog = <DocsChangelogRelease>[
   DocsChangelogRelease(
+    '3.50.9',
+    '2026-12-22',
+    <DocsChangelogItem>[
+      DocsChangelogItem('Fix: a server whose database is down at start starts again.'),
+      DocsChangelogItem('Fix: an Android app whose camera box is written with a type argument gets its camera.'),
+      DocsChangelogItem('`DVCameraBox`: the type of a camera box an application keeps.'),
+      DocsChangelogItem('Fix: Tab on a `DVNavLink` with a `semanticLabel` moves the accessibility focus too.'),
+      DocsChangelogItem('A backend function can read the request it is answering: `context.request`, with the body\'s exact bytes and the headers, so a signed webhook can be verified.'),
+      DocsChangelogItem('Fix: a `pubspec_overrides.yaml` that drops the application\'s own `dependency_overrides` is reported before anything is resolved.'),
+      DocsChangelogItem('Fix: a data model with an `id` and a `slug` is found by its id; `find(course.id)` no longer answers null.'),
+      DocsChangelogItem('Fix: a backend function\'s file can keep private declarations beside it.'),
+      DocsChangelogItem('Fix: a functional widget\'s parameters can be typed with classes and enums declared in its own file.'),
+      DocsChangelogItem('Fix: a page or functional widget reading a private top-level inside a string interpolation is refused at `dartvel routes`.'),
+      DocsChangelogItem('Fix: a backend with no database starts again.'),
+      DocsChangelogItem('Fix: a signed-out visitor of a page under a `_guard.dart` gets the page the app\'s guard sends them to, not a 401 that shows only "Loading...".'),
+      DocsChangelogItem('Fix: the build\'s accessibility gate says when a page was drawn without its data, and no longer fails on an h1 that is empty only for that reason.'),
+      DocsChangelogItem('Fix: a module may read its secrets through a private helper, and billing through `DVBilling.transportFor` counts as its egress.'),
+      DocsChangelogItem('Fix: a data model field named with an SQL keyword no longer crashes the web-server binary at start.'),
+      DocsChangelogItem('Fix: `DV.Theme.setMode(...)` redraws the running app.'),
+      DocsChangelogItem('Fix: `DV-CONV-015 missingRootPage` no longer fires when a module mounted at `/` serves the home page.'),
+      DocsChangelogItem('Fix: a module can have a list page and the detail page under it.'),
+      DocsChangelogItem('Modules switch on and off while the app runs, like WordPress plugins.'),
+      DocsChangelogItem('A module declares `dependsOn` (refused: disabling what an enabled module needs, removing what an installed one needs, enabling while a requirement is off; `DVModuleDependencyException` names the modules in the way),...'),
+      DocsChangelogItem('Extension points: `DVModuleSlot<T>`.'),
+      DocsChangelogItem('Fix: a fresh build now knows the data a mounted module owns (mounts are read again after the modules are generated).'),
+      DocsChangelogItem('Fix: a backend function may return a type from another package of the application.'),
+      DocsChangelogItem('Fix: two mounted modules can each have a backend function of the same name.'),
+      DocsChangelogItem('Fix: a backend function\'s client no longer asks for the request.'),
+      DocsChangelogItem('Fix: a type reached through a re-export is imported from the file that declares it.'),
+    ],
+  ),
+  DocsChangelogRelease(
     '3.50.8',
     '2026-12-17',
     <DocsChangelogItem>[
