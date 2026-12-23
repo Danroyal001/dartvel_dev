@@ -111,10 +111,13 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
                   'checks pass, with the CSRF check first on a generated path.',
               'An error thrown by the function answers 500, runs its '
                   'compensations and is recorded as a server crash.',
+              'The request ends completed once the whole response has been '
+                  'sent, including the last value of a stream, or cancelled '
+                  'if the client leaves first.',
             ]),
             DocsStatus('Backend Function Request Lifecycle', missing: <String>[
-              'Four stages are set today: received, executing, '
-                  'preparingResponse and failed.',
+              'Six stages are set today: received, executing, '
+                  'preparingResponse, completed, cancelled and failed.',
               'transaction is not a parameter of '
                   '@DVBackendFunction yet.',
               'The generated client does not send the binary flat-buffer '

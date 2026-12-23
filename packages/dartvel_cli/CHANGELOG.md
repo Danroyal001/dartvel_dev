@@ -1,5 +1,7 @@
 ## Unreleased
 
+- `context.lifecycle.request` reaches a terminal state in the generated backend: `completed` once the response (a streamed one included) has been sent, `cancelled` when the client goes away first. A function that throws stays `failed`.
+
 - `@DVBackendFunction(rateLimit: '100/hour')` is enforced by the generated backend: past the count the request is answered 429 with `Retry-After` before the function runs, after `authentication` and ahead of `mfa` and `policy`. A value that is not a `'<count>/<second|minute|hour|day>'` literal stops `dartvel routes`, naming the file.
 
 - `@DVBackendFunction(authentication: DVAuthentication.required)` is enforced by the generated backend: a request with no session, API key or OAuth token is answered 401 with `WWW-Authenticate: Bearer` before the function runs, ahead of the `mfa` and `policy` checks. A value `dartvel routes` cannot read literally stops it, naming the file.

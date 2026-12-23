@@ -13754,8 +13754,13 @@ plugins, observability, security, debugging, Studio, and advanced behavior.
 
 The context injection is built. The stages are only partly reported: the
 generated handler sets `received`, `executing`, `preparingResponse` and
-`failed`. `DVRequestLifecycle` declares the other states, and nothing sets
-them yet.
+`failed`, and the request reaches a terminal state. `completed` is reported
+once the server has read the response body's last byte -- after the last
+value of a streamed response, not when the function returns -- and
+`cancelled` when the server stops reading first because the client went
+away; a body that throws is `failed`, and a request that failed stays failed
+through the 500 it answers with. `DVRequestLifecycle` declares the other
+states, and nothing sets them yet.
 
 ## Function configuration
 

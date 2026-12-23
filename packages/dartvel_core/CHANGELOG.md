@@ -1,5 +1,7 @@
 ## Unreleased
 
+- `dvRequestCompletes(lifecycle, run)`: moves a request lifecycle to `completed` once the server has read the response body's last byte, `cancelled` when it stops reading first, `failed` when the body throws; a failed request stays failed.
+
 - `@DVBackendFunction(rateLimit:)`, `dvParseRateLimit` and `dvFunctionRateLimited(request, function:, maxRequests:, window:)`: a function's own budget, 429 with `Retry-After` past it, counted per authenticated caller. `CommonMiddleware.rateLimit` takes `scope:` (part of the shared-store key) and `byCaller:`; both default to the old behaviour.
 
 - `DVAuthentication` (`optional`, `required`) and `@DVBackendFunction(authentication:)`. Breaking only for code outside this repository that declares its own top-level `DVAuthentication` and imports `package:dartvel_core/dartvel.dart`.

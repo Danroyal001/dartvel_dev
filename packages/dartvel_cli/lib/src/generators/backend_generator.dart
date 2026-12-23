@@ -1669,11 +1669,17 @@ ${backendEntries.map((e) {
                     '\n    final _dvCtx = core.DVContext(requestLifecycle: '
                     '_dvLifecycle);'
                     '\n    _dvLifecycle.set(core.DVRequestLifecycle.executing);'
-                    '\n    var _dvCommitted = false;' : '';
+                    '\n    var _dvCommitted = false;'
+                    // The rest of the handler runs inside dvRequestCompletes,
+                    // which watches the response body rather than the handler:
+                    // completed once the server has read its last byte,
+                    // cancelled when the client goes away first. Closed by
+                    // contextEnd.
+                    '\n    return core.dvRequestCompletes(_dvLifecycle, () async {' : '';
+          final String contextEnd = injectsContext ? '    });\n' : '';
           // After the function returns and before the response is encoded. Not
-          // completed: the body may be a stream this handler no longer owns, and
-          // reporting a request complete while it is still sending would be a
-          // state that lies rather than one that is missing.
+          // completed here: the body may be a stream this handler no longer
+          // owns, so completion is dvRequestCompletes's to report.
           final String contextDone = injectsContext ? '\n      _dvLifecycle.set('
                     'core.DVRequestLifecycle.preparingResponse);'
                     // The hooks the function registered on its context. The context
@@ -1715,7 +1721,7 @@ $contextFailed
       stderr.writeln(st);
       return dv.Response(500, body: Stream<List<int>>.value(conv.utf8.encode('Internal Server Error')));
     }
-$routeClose''';
+$contextEnd$routeClose''';
           }
           // The declared body limit, enforced where the body is read.
           //
@@ -1804,7 +1810,7 @@ $contextFailed
       stderr.writeln(st);
       return dv.Response(500, body: Stream<List<int>>.value(conv.utf8.encode('Internal Server Error')));
     }
-$routeClose''';
+$contextEnd$routeClose''';
           }
           return '''$limitDeclarations  router.$method($routeTarget, $handlerOpen
 $requestPrelude$mfaGate$policyGate$contextPrelude
@@ -1837,7 +1843,7 @@ $contextFailed
       stderr.writeln(st);
       return dv.Response(500, body: Stream<List<int>>.value(conv.utf8.encode('Internal Server Error')));
     }
-$routeClose''';
+$contextEnd$routeClose''';
         }).join('\n')}
   if (!_hasHealth) {
     // Public, because a load balancer asks it with no credential. A credential
