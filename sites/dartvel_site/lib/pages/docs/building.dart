@@ -121,11 +121,9 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
             'pages are laid out on every core, once per route for both, and '
             'kept for the next build while nothing they are made from changes. '
             'The web files are compressed beside the read, so packing the '
-            'binary does not wait for them. A WebAssembly build has Flutter '
-            'compile its own throwaway wasm module unoptimised and gives the '
-            'optimisation to the deferred-loading compile that replaces it; '
-            'the shipped files are the same. Subset fonts are kept in '
-            '~/.dartvel/cache for every project on the machine.'),
+            'binary does not wait for them. A WebAssembly build is split by '
+            "Flutter's own deferred loading, in one compile. Subset fonts are "
+            'kept in ~/.dartvel/cache for every project on the machine.'),
         DocsText('Every build ends with a table of where its time went, also '
             'written to build/dartvel_build_timings.json, so a slow build says '
             'which step was slow.'),

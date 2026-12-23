@@ -14255,9 +14255,7 @@ the Dart SDK version (not the snapshot, which `dart run` rewrites in other
 bytes on the run after a change); an installed executable by its bytes; a
 CLI run from its Dart sources without a package config has no identity and
 keeps nothing. Entries unread for 14 days are
-pruned. Generation (`dartvel routes`) runs the build's own snapshot when the
-build is the project's own `dart run` snapshot of dartvel_cli
-(`dvGenerationCommand`), and `dart run dartvel_cli:dartvel` otherwise.
+pruned.
 
 The semantics read runs over a pool of browser windows (three quarters of the
 cores, at most eight, `--capture-jobs`), one window per page because Flutter

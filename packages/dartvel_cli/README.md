@@ -463,9 +463,9 @@ are kept by content too (`documents/` in the app's shared build cache), under
 the route's capture files, the fonts, the pubspec and a hash of the Dartvel
 code that lays them out (the sources of every package dartvel_cli depends
 on, from the project's package graph; an installed executable by its bytes;
-nothing is kept when the CLI runs from its sources with neither). Generation runs the build's own
-`dart run` snapshot rather than a second `dart run`, which would check pub and
-run the build hooks again. `docs/build-performance.md` has the measurements.
+nothing is kept when the CLI runs from its sources with neither). A warm
+rebuild of dartvel.dev uses about half the CPU and half the memory it did;
+`docs/build-performance.md` has the measurements.
 `--no-cache` neither reads nor writes any of these; use it when a prerendered
 page reads changing external data or the clock. Native targets are always
 built. Set `SOURCE_DATE_EPOCH` to make two builds of the same sources
