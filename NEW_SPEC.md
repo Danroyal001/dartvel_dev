@@ -14361,7 +14361,10 @@ A route capture is keyed by every web-output file but the app's code files
 (path and `--version`); the entry keeps the code files the route's tab
 fetched from boot to the end of its read (`DVCaptureRun.appCode`,
 `dvAppCodeHashes`) and is reused only while every one is byte-identical
-(`dvCaptureDepsHold`; a record naming no code never holds). Under the
+(`dvCaptureDepsHold`; a record naming no code never holds). One build
+reads and hashes each code file once for every route it checks
+(`DVAppCodeHashes`), since every route is checked against the same web
+output. Under the
 capture's mark (`window.__dvCapture`) links preload nothing
 (`DVRoutePrefetch.offForCapture`), so a tab fetches only the code of the
 routes it reads.
