@@ -51,7 +51,14 @@ Uint8List write(
     }
     final List<int> hits = <int>[];
     for (int i = 0; i + 1 < bytes.length; i++) {
-      if (bytes[i] == Tag.Procedure && bytes[i + 1] == from) hits.add(i);
+      // The tag, the name, the file URI, then no offsets (-1, written as 0)
+      // and a plain method.
+      if (bytes[i] == Tag.Procedure &&
+          bytes[i + 1] == from &&
+          i + 7 < bytes.length &&
+          bytes.sublist(i + 3, i + 8).every((int b) => b == 0)) {
+        hits.add(i);
+      }
     }
     if (hits.length != 1) {
       throw 'procedure ${procedure.name.text}: ${hits.length} candidate headers';
@@ -260,6 +267,32 @@ Map<String, Uint8List> craft() {
     x.representationName = 'r';
     library.addExtensionTypeDeclaration(x);
     files['nested-extension-type'] =
+        write(component([library]), redirects: {p: m});
+  }
+
+  // The writer loads C early (A's body reads C's field), before it reaches
+  // D, whose member would otherwise load C with D's T on the stack.
+  {
+    final Library library = newLibrary('file:///a.dart');
+    final NominalParameter t = parameter('T');
+    final NominalParameter u = parameter('U');
+    final Procedure p = method('p');
+    final Procedure m = method('m');
+    final Field f = field('f', typeOf(u));
+    library.addClass(newClass('A', procedures: [
+      new Procedure(
+        new Name('a'),
+        ProcedureKind.Method,
+        new FunctionNode(new ReturnStatement(new InstanceGet(
+            InstanceAccessKind.Instance, new NullLiteral(), new Name('f'),
+            interfaceTarget: f, resultType: const DynamicType()))),
+        fileUri: fileUri,
+      )
+    ]));
+    library.addClass(newClass('D', typeParameters: [t], procedures: [p]));
+    library.addClass(newClass('C',
+        typeParameters: [u], fields: [f], procedures: [m]));
+    files['nested-after-early-load'] =
         write(component([library]), redirects: {p: m});
   }
 
