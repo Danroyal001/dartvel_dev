@@ -39,6 +39,16 @@ DVSceneFrame sphere({
   ],
 );
 void main() {
+  test('reflecting a symmetric box preserves its visible front faces', () async {
+    final renderer=DVSoftwareSceneRenderer();
+    DVSceneFrame frame(DVMat4 world)=>DVSceneFrame(view:DVSceneView.orbit(distance:5),width:100,height:100,
+      draws:[DVSceneDraw(nodeId:'box',world:world,primitive:const DVScenePrimitive.box(DVVec3(1,1,1)))]);
+    final normal=await pixels(renderer,frame(DVMat4.identity()));
+    final reflected=await pixels(renderer,frame(DVMat4.scaling(const DVVec3(-1,1,1))));
+    expect(reflected,normal);
+    renderer.dispose();
+  });
+
   test('large software viewport paints its scaled backing image', () async {
     final renderer = DVSoftwareSceneRenderer();
     final frame = DVSceneFrame(view: DVSceneView.orbit(distance: 5), width: 800, height: 450,

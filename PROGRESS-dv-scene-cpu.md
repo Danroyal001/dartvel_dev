@@ -70,3 +70,27 @@ Continuous-input no-WebGL run still failed 30fps (11.06fps, 120 compositor frame
 
 ## Step 22 — bounded backing image green
 Targeted final raster suite passed 9/9, including scaled backing image alpha at800x450 and unchanged small golden. Recording benchmark24.01ms/frame; analyzer no errors (one style info). Current fixture web artifact lacks90000 literal, so it definitely predates backing-image change; a final rebuild is required after code settles. Fourth build still capturing semantics with corrected level1 heading. Added quality tradeoff to README; no browser FPS success claim.
+
+## Step 23 — first successful server audit
+Fourth fixture build captured5/5 routes and passed accessibility on all5 with corrected level1 heading; backend executable compilation underway. It predates bounded raster path and is not final performance evidence. Latest bounded raster committed as be0a8f1d; targeted9/9 passed incl800x450 image pixels. Next: finish server compilation, rebuild exact final code (now settled), launch binary and run no-WebGL browser/performance, save evidence and clean temporary servers/builds.
+
+## Step 24 — full final runtime and server artifact
+Full final runtime suite21/21 passed; scaled backing image/golden/depth/emissive/auto fallback log+pixels/viewport interactions all green. CPU recording benchmark12.981ms/frame (not compositor FPS). Fourth web-server build succeeded: inspected build/server28.8MB, backend+web+native runtime, 70 embedded web files, all5 captured routes accessibility-clean. Final exact-code build now running as build-final.log, includes boundedbackingimage change (earlier successful server lacks it). Uses direct SDK Dart + temporary Dart Flutter launcher to suppress dry run, confirmed previous no Wasm warning output. Next: final binary browser30fps proof.
+
+## Step 25 — documentation/proof polish
+Updated site 3D docs, unreleased changelog and spec record with bounded-raster quality tradeoff; regenerated gaps (105 sections). Proof tool now validates HTTP200 plus SSR fixture heading/street label before checking GPU-disabled orbit images/compositor30fps. CLI tool analyzer no errors (one brace info before cleanup). Exact-code final web-server build still compiling. No renderer code changed after final21/21 suite.
+
+## Step 26 — exact final binary built / browser running
+Final exact-code web-server build succeeded (188.4s web compile;5/5 captured and accessibility-clean). Inspected28.8MB build/server,70 embedded web files,38 Brotli cache hits/4 newly encoded. Minified client contains sqrt(9e4/(...)) backing budget, confirming final renderer compiled. Launched temporary binary (tool session62035, port8769) with isolated SQLite under fixture/build/dartvel_data. Real-server browser proof running (session29825, tmp/browser-final). Spec checker again passes115 sections/105 labelled. Must stop binary/static-server and clean build temp after evidence.
+
+## Step 27 — real binary rendering proven, FPS failed
+Real binary browser proof: HTTP200,SSR heading/street label true,WebGL unavailable,orbit screenshot changed. Actual street visibly renders. Compositor113 frames at5.919fps over19.252s, so bounded backing path WORSENED performance vs direct batches16.11fps. 30fps requirement NOT met; task remains incomplete. Next: CPU browser profiling to identify bottleneck, remove/adjust expensive image filtering/backing path as evidence warrants, retest. Evidence tmp/browser-final. Binary still running(session62035), static server still PID2812940/session81422. Final renderercode21/21 and specchecker green; no push.
+
+## Step 28 — CPU profile diagnosis
+Private Chrome V8 CPU profile saved tmp/browser-profile.json. Most samples are CanvasKit wasm raster functions under final Canvas.drawPicture (not Dart geometry/JSON), confirming pixel sampling/raster dominates. Next diagnostic: nearest-neighbour image scaling instead of bilinear filtering; bounded raster currently causes expensive final raster sampling. No 30fps success claim.
+
+## Step 29 — ineffective scaling diagnostic / stronger native benchmark
+Nearest-neighbour diagnostic on temp generated JS also failed (~5.11fps), so changing filter alone does not solve Chrome CPU raster throughput. Diagnostic is NOT production source or final proof. Temporary generated client restored to direct primitive drawing for next opaque-Src blend experiment (CanvasKit prototype override only in private diagnostic browser). Real binary unchanged. Added actual NaijaLife street native CPU test in temp fixture: asserts FlutterGPU initialization fails, loads same material assets, measures complete800x450 picture raster+pixel readback (stronger than prior Canvas-recording-only test); running via heavy.sh. Must retain honest web performance limitation unless a measured fix passes.
+
+## Step 30 — diagnostic results and reflection test
+Opaque-Src diagnostic also below30fps (~7.76); not applied to production. Both scaling experiments harm/insufficiently improve software-Wasm raster. Removing bounded backing path is next (preserve full-quality direct Canvas vertices, keep actual beneficial batching/cache). Native actual-street test failed; inspect failure reason before drawing performance conclusion. Added expected pixel equivalence test for negative-X scale of symmetric box; queued red test to verify culling correctness. Browser rendering already proven on real binary, performance still open. No changes to live apps.

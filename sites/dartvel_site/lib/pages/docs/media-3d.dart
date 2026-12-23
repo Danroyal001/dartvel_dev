@@ -64,7 +64,9 @@ Widget _docsMedia3dPage(BuildContext context) => const DocsArticle(
               'Boxes, spheres and planes take small JSON materials (base colour, '
                   'metal, roughness, glow); glTF models load as they are.',
               'When Flutter GPU cannot start, primitive meshes render on Canvas with '
-                  'flat lighting and adaptive spheres. Drag and accessibility stay the same. '
+                  'flat lighting and adaptive spheres. Large software viewports use a smaller '
+                  'backing raster scaled to fit, trading detail for CPU speed. '
+                  'Drag and accessibility stay the same. '
                   'Set scene3d.renderer to software to force it, auto for fallback, or gpu '
                   'for GPU only. Software skips imported models, textures and shadows; '
                   'Flutter still needs a working Canvas backend.',
