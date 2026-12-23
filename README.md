@@ -1172,7 +1172,7 @@ void _signInWith360(DVBoot boot) {
 
 // The button: a link to the start, back to where the person was.
 DVNavLink.external(DVExternalSignIn.startPath('360', returnTo: DVRoutes.app.path),
-    openInNewTab: false, child: DVText('Sign in with 360'));
+    child: DVText('Sign in with 360'));
 ```
 
 The first sign-in opens a local account and links it to the provider's

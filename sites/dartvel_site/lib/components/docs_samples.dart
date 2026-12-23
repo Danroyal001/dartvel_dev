@@ -177,7 +177,6 @@ const Map<String, List<String>> kDocsSamples = <String, List<String>>{
   'auth-external-button': <String>[
     'Widget signInWith360Button() => DVNavLink.external(',
     '      DVExternalSignIn.startPath(\'360\', returnTo: DVRoutes.about.path),',
-    '      openInNewTab: false,',
     '      semanticLabel: \'Sign in with your 360 account\',',
     '      child: DVText(\'Sign in with 360\'),',
     '    );',
