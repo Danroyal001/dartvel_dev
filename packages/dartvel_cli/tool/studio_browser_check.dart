@@ -72,7 +72,12 @@ Future<void> main(List<String> args) async {
   // sign-in says which field the app had wrong.
   final List<Map<String, Object?>> signIns = <Map<String, Object?>>[];
   results['sign_in_requests'] = signIns;
+  final List<String> authRequests = <String>[];
+  results['auth_requests'] = authRequests;
   page.onRequest.listen((Request request) {
+    if (request.url.contains('/api/auth/')) {
+      authRequests.add('${request.method} ${Uri.parse(request.url).path} body ${(request.postData ?? '').length}');
+    }
     if (!request.url.endsWith('/api/auth/sign-in')) return;
     try {
       final Object? body = jsonDecode(request.postData ?? '{}');
@@ -88,6 +93,9 @@ Future<void> main(List<String> args) async {
       signIns.add(<String, Object?>{'unreadable': true});
     }
   });
+  final List<String> consoleLines = <String>[];
+  results['console'] = consoleLines;
+  page.onConsole.listen((ConsoleMessage e) => consoleLines.add('${e.type}: ${e.text}'));
   page.onConsole.listen((ConsoleMessage e) {
     if (e.type == ConsoleMessageType.error) errors.add(e.text ?? 'Console error');
   });
@@ -145,21 +153,49 @@ Future<void> main(List<String> args) async {
     // Typed once the app has the page: the takeover hides the server-rendered
     // form, and typing goes to the fields the app draws.
     await ready();
+    // The takeover is done when the app marks the document.
+    await page.waitForFunction("() => document.documentElement.hasAttribute('data-dv-app')",
+        timeout: const Duration(seconds: 60));
     // sendCharacter uses the browser's text-input path, avoiding Puppeteer's
     // inconsistent NumpadSubtract locations for a hyphen in an email/password.
     // Each field is read back from the input the app focused, and typed again
     // if the takeover was still settling when it was clicked.
+    // Real key events, as a person types; insertText (sendCharacter) only for
+    // a hyphen, whose key Puppeteer can place on the number pad.
+    Future<void> typeKeys(String text) => text.contains('-')
+        ? page.keyboard.sendCharacter(text)
+        : page.keyboard.type(text, delay: const Duration(milliseconds: 20));
     Future<void> typeInto(String label, String text) async {
       for (var attempt = 0; attempt < 3; attempt++) {
         await clickField(label);
         await page.evaluate<Object?>('() => { const e = document.activeElement; if (e && "value" in e) e.select(); }');
-        await page.keyboard.sendCharacter(text);
+        await typeKeys(text);
         await Future<void>.delayed(const Duration(milliseconds: 300));
         final String typed = await page.evaluate<String>('() => document.activeElement?.value ?? ""');
         if (typed == text) return;
       }
       check('login_typed_${label.toLowerCase()}', false, 'the field did not keep what was typed');
     }
+    final List<Map<String, Object?>> signInSteps = <Map<String, Object?>>[];
+    (results['sign_in_steps'] ??= <Object?>[]) as List<Object?>;
+    (results['sign_in_steps']! as List<Object?>).add(signInSteps);
+    Future<void> step(String name) async {
+      final Map<String, dynamic> state = await page.evaluate<Map<String, dynamic>>(r'''() => ({
+        navigations: performance.getEntriesByType('navigation').length,
+        timeOrigin: performance.timeOrigin,
+        app: document.documentElement.hasAttribute('data-dv-app'),
+        carried: document.documentElement.getAttribute('data-dv-carried'),
+        url: location.pathname + location.search,
+      })''');
+      String load = '';
+      try {
+        load = File('/proc/loadavg').readAsStringSync().split(' ').take(3).join(' ');
+      } on Object {
+        load = '?';
+      }
+      signInSteps.add(<String, Object?>{'step': name, ...state, 'load': load});
+    }
+    await step('before typing');
     await typeInto('Email', email);
     // Flutter moves one editing input between its fields, so the password is
     // reached the way a person reaches it from the email: Tab.
@@ -170,7 +206,7 @@ Future<void> main(List<String> args) async {
     var passwordKept = false;
     for (var attempt = 0; attempt < 3 && !passwordKept; attempt++) {
       await page.evaluate<Object?>('() => document.activeElement?.select?.()');
-      await page.keyboard.sendCharacter(password);
+      await typeKeys(password);
       await Future<void>.delayed(const Duration(milliseconds: 400));
       passwordKept = await page.evaluate<String>('() => document.activeElement?.value ?? ""') == password;
     }
@@ -193,12 +229,14 @@ Future<void> main(List<String> args) async {
           '() => !!document.activeElement?.closest("flutter-view, flt-semantics-host, flt-glass-pane")');
       check('login_tab_reaches_sign_in', order.last == 'Sign in' && inApp, <Object?>[...order, inApp ? 'in the app' : 'outside the app']);
       await shot('login-focused');
+      await step('at the login-focused screenshot');
       // Submitted from the password field, as the second sign-in is: Enter on
       // the focused Sign in button sent empty fields in every run (reported
       // separately), and this probe checks the screens behind the sign-in.
       await clickField('Password');
       await page.keyboard.press(Key.end);
     }
+    await step('before Enter');
     await page.keyboard.press(Key.enter);
     await page.waitForFunction('() => !location.pathname.endsWith("/login")',
         timeout: const Duration(seconds: 30));
