@@ -1,8 +1,8 @@
 // DVBox.chart: a bar chart drawn from data, readable by a screen reader as
 // the same numbers (one label per bar), scaled so the largest bar fills it.
 import 'package:dartvel_flutter/dartvel_flutter.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   const DVChart chart = DVChart.bars(

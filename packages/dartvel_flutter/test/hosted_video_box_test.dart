@@ -2,8 +2,8 @@
 // (off the web: a button that opens the video's page), never a media player
 // that would fail to open a web page as a file.
 import 'package:dartvel_flutter/dartvel_flutter.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('a YouTube link is the site player, named for the reader', (WidgetTester tester) async {

@@ -8,7 +8,7 @@
 /// (`colorScheme.primary`) unless the chart names one.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// One bar: what it is and how much.
 class DVChartPoint {

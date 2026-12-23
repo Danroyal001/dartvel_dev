@@ -12,8 +12,8 @@ library;
 
 import 'package:dartvel_core/dartvel.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show Tooltip;
 
 import '../routing/nav_link.dart' show DVLinkOpener;
 import 'hosted_video_frame_stub.dart'
@@ -75,11 +75,13 @@ class _DVHostedVideoViewState extends State<DVHostedVideoView> {
                 child: ColoredBox(
                   color: const Color(0xFF000000),
                   child: Center(
-                    child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+                    // The box is named by its label; the glyph and the word drawn
+                    // inside it would be read a second time.
+                    child: ExcludeSemantics(child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
                       const Text('\u25B6', style: TextStyle(color: Color(0xFFFFFFFF), fontSize: 48)),
                       const SizedBox(height: 8),
                       Text(frame.dvCanEmbedHostedVideo ? 'Play' : 'Watch on ${widget.video.siteName}', style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 16, fontWeight: FontWeight.w600)),
-                    ]),
+                    ])),
                   ),
                 ),
               ),
