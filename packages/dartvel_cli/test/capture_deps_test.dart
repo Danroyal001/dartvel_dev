@@ -69,6 +69,37 @@ void main() {
       expect(dvCaptureDepsHold(recorded, web), isFalse);
     });
 
+    // A warm rebuild of dartvel.dev checked 81 routes and hashed 3780 code
+    // files, 328 MB, to find the same 8.7 MB of code unchanged: 10 of the
+    // read's 26 seconds. One build looks at one web output, so each file is
+    // read and hashed once, however many routes fetched it.
+    test("one build reads each code file once, however many routes fetched it", () {
+      final List<Map<String, String>> routes = <Map<String, String>>[
+        for (int route = 0; route < 50; route++)
+          dvAppCodeHashes(web, <String>['main.dart.wasm', 'main.dart.mjs', if (route.isEven) 'main.dart_module1.wasm']),
+      ];
+      final DVAppCodeHashes hashes = DVAppCodeHashes(web);
+      for (final Map<String, String> recorded in routes) {
+        expect(dvCaptureDepsHold(recorded, web, hashes: hashes), isTrue);
+      }
+      expect(hashes.filesRead, 3);
+    });
+
+    test("a build's answers are the ones each route's own look gives", () {
+      final Map<String, String> fetchedOne = dvAppCodeHashes(web, <String>['main.dart.wasm', 'main.dart_module1.wasm']);
+      final Map<String, String> fetchedTwo = dvAppCodeHashes(web, <String>['main.dart.wasm', 'main.dart_module2.wasm']);
+      final Map<String, String> fetchedGone = dvAppCodeHashes(web, <String>['main.dart.mjs']);
+      File(p.join(web.path, 'main.dart_module2.wasm')).writeAsStringSync('two, edited');
+      File(p.join(web.path, 'main.dart.mjs')).deleteSync();
+      final DVAppCodeHashes hashes = DVAppCodeHashes(web);
+      for (final Map<String, String> recorded in <Map<String, String>>[fetchedOne, fetchedTwo, fetchedGone, const <String, String>{}]) {
+        expect(dvCaptureDepsHold(recorded, web, hashes: hashes), dvCaptureDepsHold(recorded, web), reason: '$recorded');
+      }
+      expect(dvCaptureDepsHold(fetchedOne, web, hashes: hashes), isTrue);
+      expect(dvCaptureDepsHold(fetchedTwo, web, hashes: hashes), isFalse);
+      expect(dvCaptureDepsHold(fetchedGone, web, hashes: hashes), isFalse);
+    });
+
     test('a code file it fetched that is gone, or a record that names nothing, does not hold', () {
       final Map<String, String> recorded = dvAppCodeHashes(web, <String>['main.dart.wasm', 'main.dart_module1.wasm']);
       File(p.join(web.path, 'main.dart_module1.wasm')).deleteSync();

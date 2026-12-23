@@ -120,6 +120,27 @@ two builds: the picture caught the docs menu's scrollbar part way through
 fading (and one cold build on `main` drew no card for two routes); that is the
 card capture's timing, on both sides, not this change.
 
+## Reusing captures: each code file hashed once, 23 December 2026
+
+A warm rebuild still spent most of its "semantics + SSR-first layout read"
+deciding that every route's capture could be reused: 23.7 of 26.3 s on
+dartvel.dev (timed inside the build). Each route's check read and hashed
+every code file its tab had fetched, 3780 files and 328 MB of SHA-256 for 81
+routes, to look at the same 8.7 MB of code; SHA-256 in Dart runs at about
+34 MB/s at nice 19 on this server. `DVAppCodeHashes` now reads and hashes
+each file once per build. Warm rebuilds of dartvel.dev, interleaved, load 4
+to 7:
+
+| Run | Read phase | Total | Wall s | CPU s |
+|---|---:|---:|---:|---:|
+| without, round 1 | 15.0 s | 69.5 s | 71.8 | 79.1 |
+| without, round 2 | 12.9 s | 60.4 s | 63.3 | 72.6 |
+| with, round 2 | 5.6 s | 54.9 s | 56.9 | 65.5 |
+
+(The first "with" build is left out: its new CLI code missed the kept
+documents and laid them out again.) The same routes are reused and read,
+since each answer is the one a route's own look gives (tested).
+
 ## Android: one ABI, Gradle's build cache (#240), 23 December 2026
 
 A `dartvel create` app, `dartvel build android --split-per-abi`, release,

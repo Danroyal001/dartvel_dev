@@ -5014,6 +5014,8 @@ class BuildCommand extends Command<void> {
     final String captureStage =
         'semantics-${webHash.isEmpty ? 'off' : webHash.substring(0, 16)}';
     final List<String> toCapture = <String>[];
+    // The routes share their code: each file is hashed once, not per route.
+    final DVAppCodeHashes codeHashes = DVAppCodeHashes(web);
     int reused = 0;
     for (final String route in routes) {
       final Directory outputs = Directory(
@@ -5030,7 +5032,7 @@ class BuildCommand extends Command<void> {
               deps.existsSync()
           ? dvDecodeCaptureDeps(deps.readAsStringSync())
           : null;
-      if (recorded != null && dvCaptureDepsHold(recorded, web)) {
+      if (recorded != null && dvCaptureDepsHold(recorded, web, hashes: codeHashes)) {
         _placeCaptureOutputs(root, route, outputs);
         reused++;
       } else {
