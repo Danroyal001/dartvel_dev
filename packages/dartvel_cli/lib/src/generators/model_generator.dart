@@ -701,7 +701,7 @@ class ModelGenerator {
         for (final field in fields) {
           final type = field['type']!;
           final name = field['name']!;
-          sb.writeln('  required final $type $name,');
+          sb.writeln('  ${_constructorParameter(field)},');
         }
         sb.writeln('${fields.isEmpty ? '' : '}'}) {');
         sb.writeln(
@@ -2033,7 +2033,7 @@ class ModelGenerator {
         // second `?` is a syntax error, not a more optional parameter.
         final params = fields.map((f) {
           final type = f['type']!;
-          return '${type.endsWith('?') ? type : '$type?'} ${f['name']}';
+          return '${_inClass(type.endsWith('?') ? type : '$type?')} ${f['name']}';
         }).join(', ');
         sb.writeln('  $className copyWith({$params}) {');
         sb.writeln('    final dvCopy = $className(');
@@ -2654,9 +2654,9 @@ class ModelGenerator {
               final kept = fallback == 'null'
                   ? 'stored?.$name'
                   : '(stored?.$name ?? $fallback)';
-              return "$name: $sent ? args['$name'] as $base : $kept";
+              return "$name: $sent ? args['$name'] as ${_inClass(base)} : $kept";
             }
-            return "$name: args['$name'] as $type";
+            return "$name: args['$name'] as ${_inClass(type)}";
           }).join(', ');
           sb.writeln('  DVGraphQL.registerMutation(DVGraphQLField(');
           sb.writeln("    'save$className',");
@@ -3440,6 +3440,14 @@ class ModelGenerator {
     if (baseType == 'List<double>') return 'const <double>[1.0]';
     if (baseType == 'List<num>') return 'const <num>[1]';
     if (baseType == 'List<bool>') return 'const <bool>[true]';
+    // Any other list or map -- of another data model, of an enum -- starts
+    // empty: the factory cannot invent an element, and stopping generation
+    // over one made a model with a list of models impossible to build.
+    final RegExpMatch? anyList = RegExp(r'^List<(.+)>$').firstMatch(baseType);
+    if (anyList != null) return 'const <${anyList.group(1)!.trim()}>[]';
+    final RegExpMatch? anyMap =
+        RegExp(r'^Map<\s*String\s*,\s*(.+)>$').firstMatch(baseType);
+    if (anyMap != null) return 'const <String, ${anyMap.group(1)!.trim()}>{}';
     if (baseType == 'Map<String,String>' || baseType == 'Map<String, String>') {
       return "const <String, String>{'test': 'value'}";
     }
@@ -3458,6 +3466,42 @@ class ModelGenerator {
       'explicit value with ${className}Factory($name: ...).',
     );
   }
+
+  /// One field as a parameter of the generated model's primary
+  /// constructor, asked for the way the model file asks for it: required when
+  /// the file marks it `required` or it can be neither null nor defaulted;
+  /// otherwise optional, with the default the file declares.
+  static String _constructorParameter(Map<String, String> field) {
+    final String type = _inClass(field['type']!);
+    final String name = field['name']!;
+    final String? fallback = field['default']?.trim();
+    // A parameter default is constant by the language's rules. A field
+    // initializer need not be (`final tags = <String>[]` in a class whose
+    // constructor is not const), and a parameter default that is not
+    // constant does not compile, so only a plainly constant one is used.
+    final bool constant = field['defaultIsParameter'] == 'true' ||
+        (fallback != null &&
+            (fallback.startsWith('const ') || !RegExp(r'[(\[{<]').hasMatch(fallback)));
+    if (fallback != null && fallback.isNotEmpty && constant) {
+      return 'final $type $name = ${_inClass(fallback)}';
+    }
+    if (field['required'] == 'true' || !type.endsWith('?')) {
+      return 'required final $type $name';
+    }
+    return 'final $type $name';
+  }
+
+  /// [type] as it is written inside a generated model class.
+  ///
+  /// The class holds a static `List` widget (`Shelf.List(...)`), and the Dart
+  /// front end resolves a primary constructor's parameter types in the
+  /// class's own scope, so a bare `List<String>` there names the widget and
+  /// the app does not compile -- although the analyzer accepts it. The file
+  /// imports `dart:core as core`, so `core.List` is right everywhere.
+  static String _inClass(String type) => type.replaceAllMapped(
+        RegExp(r'(?<![\w.$])List(?=\s*<)'),
+        (Match match) => 'core.List',
+      );
 
   /// How a field is written into a JSON map.
   ///
@@ -3514,7 +3558,7 @@ class ModelGenerator {
   static String? _structuredRead(String source, String type, Set<String> models) {
     final list = RegExp(r'^List<(.+)>$').firstMatch(type);
     if (list != null) {
-      return "(_dvAsJson($source) as List).map((item) => ${_elementRead('item', list.group(1)!.trim(), models)}).toList()";
+      return "(_dvAsJson($source) as Iterable).map((item) => ${_elementRead('item', list.group(1)!.trim(), models)}).toList()";
     }
     final map = RegExp(r'^Map<String,\s*(.+)>$').firstMatch(type);
     if (map != null) {

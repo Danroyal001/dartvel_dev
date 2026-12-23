@@ -85,7 +85,8 @@ class const _Order({
     test('declares its fields in a const primary constructor', () {
       expect(generated, contains('class const Order({'));
       expect(generated, contains('  required final String id,'));
-      expect(generated, contains('  required final String? note,'));
+      expect(generated, contains('  final String? note,'));
+      expect(generated, isNot(contains('required final String? note')));
       expect(generated, isNot(contains('required this.id')));
     });
 

@@ -54,12 +54,20 @@ List<Map<String, String>> dvModelFields(String source, String className) {
     final argsClose = _close(bodyMask, argsOpen, '(', ')');
     final args = body.substring(argsOpen + 1, argsClose);
     for (final parameter in dvModelConstructorParameters(args)) {
+      final required = RegExp(r'\brequired\s+this\.([A-Za-z_$][\w$]*)\b')
+          .firstMatch(dvModelCodeMask(parameter));
+      if (required != null) {
+        for (final field in fields) {
+          if (field['name'] == required.group(1)) field['required'] = 'true';
+        }
+      }
       final formal = RegExp(r'\bthis\.([A-Za-z_$][\w$]*)\s*=')
           .firstMatch(dvModelCodeMask(parameter));
       if (formal == null) continue;
       for (final field in fields) {
         if (field['name'] == formal.group(1)) {
           field['default'] = dvStripComments(parameter.substring(formal.end));
+          field['defaultIsParameter'] = 'true';
         }
       }
     }
