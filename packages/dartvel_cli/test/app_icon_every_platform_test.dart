@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -182,6 +183,53 @@ void main() {
       expect(result.written, contains('share/icons/hicolor/scalable/apps/my_app.svg'));
       expect(File('${bundle.path}/share/icons/hicolor/scalable/apps/my_app.svg').readAsStringSync(),
           contains('<svg'));
+    });
+  });
+
+  // Studio's App icon screen shows the icon as each platform shows it, from
+  // previews the build draws with the same code that draws the icons.
+  group('Studio previews', () {
+    test('one preview per platform and shape, each a picture of its stated size', () {
+      png('assets/icon.png', solid(64, 200, 30, 40));
+      png('brand/fg.png', safeDisc());
+      png('brand/mono.png', safeDisc());
+      pubspec('  icon:\n    background: "#0b7a75"\n    foreground: brand/fg.png\n'
+          '    monochrome: brand/mono.png\n  android:\n    icon:\n      background: "#112233"\n');
+      final List<Map<String, Object?>> previews = dvIconPreviews(root.path);
+      expect(previews.map((Map<String, Object?> e) => e['id']), containsAll(<String>[
+        'android-round', 'android-squircle', 'android-themed', 'android-legacy', 'android-tv',
+        'ios', 'macos', 'windows', 'linux', 'web-maskable', 'web-favicon', 'tvos', 'webos', 'tizen',
+      ]));
+      for (final Map<String, Object?> preview in previews) {
+        final DVRgbaImage picture = dvPngDecode(base64.decode(preview['png']! as String));
+        expect(<int>[picture.width, picture.height], <Object?>[preview['width'], preview['height']],
+            reason: '${preview['id']}');
+        expect(preview['platform'], isA<String>());
+        expect(preview['shape'], isA<String>());
+      }
+      DVRgbaImage of(String id) => dvPngDecode(base64.decode(
+          previews.firstWhere((Map<String, Object?> e) => e['id'] == id)['png']! as String));
+      final DVRgbaImage round = of('android-round');
+      expect(round.get(0, 0)[3], 0, reason: 'masked to the circle');
+      expect(round.get(64, 64), <int>[255, 255, 255, 255], reason: 'the foreground');
+      expect(round.get(64, 4).sublist(0, 3), <int>[0x11, 0x22, 0x33],
+          reason: 'Android\'s own background, laid over dartvel.icon');
+      expect(of('ios').get(64, 4).sublist(0, 3), <int>[0x0b, 0x7a, 0x75]);
+    });
+
+    test('the settings it was drawn from, and which platforms change them', () {
+      png('assets/icon.png', solid(64, 200, 30, 40));
+      pubspec('  icon:\n    image: assets/icon.png\n    background: "#0b7a75"\n'
+          '  android:\n    icon:\n      background: "#112233"\n');
+      final Map<String, Object?> config = dvIconPreviewConfig(root.path);
+      expect(config['image'], 'assets/icon.png');
+      expect(config['background'], '#0b7a75');
+      expect(config['overrides'], <String>['android']);
+    });
+
+    test('with no icon there is nothing to preview', () {
+      pubspec('  pwa:\n    name: Vault\n');
+      expect(dvIconPreviews(root.path), isEmpty);
     });
   });
 

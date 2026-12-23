@@ -12,6 +12,7 @@ import '../adoption/adoption_build_checks.dart' show dvGeneratedPageRoutes;
 import '../generators/route_utils.dart';
 import '../generators/primary_constructors.dart';
 import 'module_mounts.dart';
+import '../build/app_icon.dart' show dvIconPreviewConfig, dvIconPreviews;
 import '../config/dartvel_section.dart' show DVDartvelSection, dvDartvelSection;
 import 'package:dartvel_core/config.dart' show dvHtmlSnippetDirectory, dvWebFileProblem;
 
@@ -888,10 +889,21 @@ Map<String, Object?> dvGraphPlatforms(String root) {
               .where((String path) => path.endsWith('.html'))
               .toList()
             ..sort());
+  // The app icon as each platform shows it, for Studio's App icon screen. A
+  // setting that names a missing file is the build's to report; the graph
+  // leaves the previews out rather than failing.
+  List<Map<String, Object?>> previews = const <Map<String, Object?>>[];
+  try {
+    previews = dvIconPreviews(root);
+  } on Object {
+    previews = const <Map<String, Object?>>[];
+  }
   return <String, Object?>{
     'source': section.fromDartConfig ?? 'pubspec',
     if (plain.isNotEmpty) 'web': <String, Object?>{'document': plain},
     if (files.isNotEmpty) 'files': files,
     'webFiles': webFiles,
+    if (previews.isNotEmpty)
+      'icon': <String, Object?>{'config': dvIconPreviewConfig(root), 'previews': previews},
   };
 }

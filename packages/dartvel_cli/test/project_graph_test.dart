@@ -7,6 +7,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dartvel_cli/src/build/pwa_icons.dart';
 import 'package:dartvel_cli/src/graph/project_graph.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -394,6 +395,37 @@ class _Apple {
       });
       final Map<String, Object?> platforms = graph.toJson()['platforms']! as Map<String, Object?>;
       expect('${platforms['web']}', contains('name="b"'));
+    });
+
+    test('carries the app icon as each platform shows it, for Studio\'s App icon screen', () async {
+      final Directory root = await Directory.systemTemp.createTemp('dartvel_graph_icon_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File(p.join(root.path, 'pubspec.yaml'))
+          .writeAsStringSync('name: graph_app\ndartvel:\n  icon:\n    background: "#0b7a75"\n');
+      final DVRgbaImage art = DVRgbaImage(32, 32);
+      for (var i = 0; i < art.pixels.length; i += 4) {
+        art.pixels[i] = 200;
+        art.pixels[i + 3] = 255;
+      }
+      File(p.join(root.path, 'assets', 'icon.png'))
+        ..parent.createSync(recursive: true)
+        ..writeAsBytesSync(dvPngEncode(art));
+      final DartvelProjectGraph graph = await DartvelProjectGraph.build(root: root.path, pkgName: 'graph_app');
+      final Map<String, Object?> platforms = graph.toJson()['platforms']! as Map<String, Object?>;
+      final Map<String, Object?> icon = (platforms['icon']! as Map).cast<String, Object?>();
+      expect((icon['config']! as Map)['background'], '#0b7a75');
+      expect((icon['config']! as Map)['image'], 'assets/icon.png');
+      final List<Object?> previews = icon['previews']! as List<Object?>;
+      expect(previews.map((Object? e) => (e! as Map)['id']), contains('android-round'));
+      // Plain JSON all the way down: the graph is written as a file.
+      expect(jsonDecode(jsonEncode(icon)), isA<Map<String, Object?>>());
+    });
+
+    test('a project with no icon carries no app icon', () async {
+      final DartvelProjectGraph graph = await graphFor(<String, String>{
+        'pubspec.yaml': 'name: graph_app\ndartvel:\n  pwa:\n    name: Shop\n',
+      });
+      expect((graph.toJson()['platforms']! as Map).containsKey('icon'), isFalse);
     });
   });
 }

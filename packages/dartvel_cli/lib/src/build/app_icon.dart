@@ -20,6 +20,7 @@
 /// zone, Linux hicolor PNGs and the SVG.
 library dartvel_cli.build.app_icon;
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -281,4 +282,188 @@ String? dvWriteAndroidTvBanner(String root) {
   file.parent.createSync(recursive: true);
   file.writeAsBytesSync(dvPngEncode(dvIconPicture(source, 320, 180, iconShare: 140 / 180)));
   return '@drawable/dv_tv_banner';
+}
+
+// ---------------------------------------------------------------------------
+// Studio previews
+
+/// The edge, in pixels, of a square preview.
+const int dvIconPreviewSize = 128;
+
+/// [image] with every pixel outside the shape [inside] describes made
+/// transparent; [inside] answers how far inside the shape a point is, in
+/// pixels (negative outside), so the edge is antialiased.
+DVRgbaImage _masked(DVRgbaImage image, double Function(double x, double y) inside) {
+  final DVRgbaImage out = DVRgbaImage(image.width, image.height)..pixels.setAll(0, image.pixels);
+  for (var y = 0; y < image.height; y++) {
+    for (var x = 0; x < image.width; x++) {
+      final double coverage = (inside(x + 0.5, y + 0.5) + 0.5).clamp(0, 1).toDouble();
+      final int i = (y * image.width + x) * 4 + 3;
+      out.pixels[i] = (out.pixels[i] * coverage).round();
+    }
+  }
+  return out;
+}
+
+DVRgbaImage _circle(DVRgbaImage image) {
+  final double r = image.width / 2;
+  return _masked(image, (double x, double y) => r - math.sqrt((x - r) * (x - r) + (y - r) * (y - r)));
+}
+
+/// A superellipse (|x|^4 + |y|^4 = 1): the squircle some launchers mask to.
+DVRgbaImage _squircle(DVRgbaImage image) {
+  final double r = image.width / 2;
+  return _masked(image, (double x, double y) {
+    final double u = (x - r) / r, v = (y - r) / r;
+    return (1 - math.pow(u.abs(), 4) - math.pow(v.abs(), 4)) * r / 4;
+  });
+}
+
+DVRgbaImage _roundedSquare(DVRgbaImage image, double radiusShare) {
+  final double half = image.width / 2;
+  return _masked(image, (double x, double y) =>
+      -_roundedSquareDistance(x, y, half, half, image.width * radiusShare));
+}
+
+DVRgbaImage _fill(int width, int height, int argb) {
+  final DVRgbaImage out = DVRgbaImage(width, height);
+  for (var i = 0; i < out.pixels.length; i += 4) {
+    out.pixels[i] = (argb >> 16) & 0xFF;
+    out.pixels[i + 1] = (argb >> 8) & 0xFF;
+    out.pixels[i + 2] = argb & 0xFF;
+    out.pixels[i + 3] = 255;
+  }
+  return out;
+}
+
+/// [front] drawn over [back], same size.
+DVRgbaImage _over(DVRgbaImage back, DVRgbaImage front) {
+  final DVRgbaImage out = DVRgbaImage(back.width, back.height)..pixels.setAll(0, back.pixels);
+  for (var i = 0; i < out.pixels.length; i += 4) {
+    final double fa = front.pixels[i + 3] / 255, ba = out.pixels[i + 3] / 255;
+    final double alpha = fa + ba * (1 - fa);
+    if (alpha <= 0) continue;
+    for (var c = 0; c < 3; c++) {
+      out.pixels[i + c] = ((front.pixels[i + c] * fa + out.pixels[i + c] * ba * (1 - fa)) / alpha).round();
+    }
+    out.pixels[i + 3] = (alpha * 255).round();
+  }
+  return out;
+}
+
+/// The app icon as each platform shows it, for Studio's App icon screen:
+/// `id`, `platform`, `shape`, `width`, `height` and the picture (`png`, as
+/// base64). Drawn with the same code that draws each platform's icons, from
+/// the same settings, so what Studio shows is what the build ships. Empty
+/// when the project has no icon.
+List<Map<String, Object?>> dvIconPreviews(String root) {
+  final Object? pwaSection = _dartvel(root)['pwa'];
+  final Map<Object?, Object?> pwa = pwaSection is Map ? pwaSection : const <Object?, Object?>{};
+  final File? source = dvPwaIconSource(root, pwa);
+  final DVAdaptiveIconLayers? android = dvAdaptiveIconLayers(
+      root: root, pwa: pwa, androidIcon: dvIconSettings(root, 'android'), pwaIcon: source);
+  if (android == null) return const <Map<String, Object?>>[];
+  const int size = dvIconPreviewSize;
+  final List<Map<String, Object?>> previews = <Map<String, Object?>>[];
+  void add(String id, String platform, String shape, DVRgbaImage picture) => previews.add(<String, Object?>{
+        'id': id,
+        'platform': platform,
+        'shape': shape,
+        'width': picture.width,
+        'height': picture.height,
+        'png': base64.encode(dvPngEncode(picture)),
+      });
+  // The square art a platform without layers draws: the app icon, or the
+  // layers flattened when there is no app icon file.
+  final DVRgbaImage art =
+      source != null ? dvPngDecode(source.readAsBytesSync()) : dvAdaptiveComposite(android, 1024);
+
+  final DVRgbaImage adaptive = dvAdaptiveComposite(android, size);
+  add('android-round', 'Android', 'Round launchers (Samsung, Pixel)', _circle(adaptive));
+  add('android-squircle', 'Android', 'Squircle launchers', _squircle(adaptive));
+  if (android.monochrome != null) {
+    // Android 13 themed icons: the one-colour layer tinted by the wallpaper.
+    final DVRgbaImage mono = dvResizeRgba(android.monochrome!, 432, 432);
+    final int visible = (432 * dvAndroidAdaptiveVisible).round();
+    final DVRgbaImage shown = dvResizeRgba(_crop(mono, (432 - visible) ~/ 2, visible), size, size);
+    final DVRgbaImage ink = _fill(size, size, 0xFF1F3B38);
+    for (var i = 3; i < ink.pixels.length; i += 4) {
+      ink.pixels[i] = shown.pixels[i];
+    }
+    add('android-themed', 'Android 13+', 'Themed icon', _circle(_over(_fill(size, size, 0xFFD3E8E4), ink)));
+  }
+  add('android-legacy', 'Android 7 and older', 'Launcher icon', dvResizeRgba(art, size, size));
+  final DVIconSource? tv = dvIconSource(root, 'android');
+  if (tv != null) add('android-tv', 'Android TV', 'Banner', dvIconPicture(tv, 192, 108, iconShare: 140 / 180));
+
+  final DVAdaptiveIconLayers? iosLayers = dvIconLayers(root, 'ios');
+  final Object? colour = pwa['backgroundColor'];
+  final DVRgbaImage ios = iosLayers != null
+      ? dvAdaptiveComposite(iosLayers, size)
+      : _over(_fill(size, size, colour is String ? dvHexToArgb(colour) : 0xFFFFFFFF), dvResizeRgba(art, size, size));
+  add('ios', 'iPhone and iPad', 'Home screen', _roundedSquare(ios, 0.2237));
+  add('macos', 'macOS', 'Dock and Launchpad',
+      dvResizeRgba(dvMacIconMaster(art, dvIconLayers(root, 'macos')), size, size));
+  add('windows', 'Windows', 'Taskbar and Start', dvResizeRgba(art, size, size));
+  add('linux', 'Linux', 'App launcher', dvResizeRgba(art, size, size));
+
+  final DVAdaptiveIconLayers? webLayers = dvIconLayers(root, 'web');
+  final Object? web = pwa['backgroundColor'];
+  final DVRgbaImage maskable = webLayers != null
+      ? dvAdaptiveComposite(webLayers, size, share: dvMaskableLayerShare)
+      : () {
+          final int inner = (size * 0.8).round();
+          final DVRgbaImage tile = _fill(size, size, web is String ? dvHexToArgb(web) : 0xFFFFFFFF);
+          final DVRgbaImage placed = DVRgbaImage(size, size);
+          final DVRgbaImage scaled = dvResizeRgba(art, inner, inner);
+          final int offset = (size - inner) ~/ 2;
+          for (var y = 0; y < inner; y++) {
+            placed.pixels.setRange(((y + offset) * size + offset) * 4, ((y + offset) * size + offset + inner) * 4,
+                scaled.pixels, y * inner * 4);
+          }
+          return _over(tile, placed);
+        }();
+  add('web-maskable', 'Installed web app', 'Maskable icon, round', _circle(maskable));
+  add('web-favicon', 'Browser tab', 'Favicon, actual size', dvResizeRgba(art, 32, 32));
+
+  final DVIconSource? tvos = dvIconSource(root, 'tvos');
+  if (tvos != null) {
+    add('tvos', 'Apple TV', 'Layered app icon',
+        _over(dvIconPicture(tvos, 200, 120, icon: false), dvIconPicture(tvos, 200, 120, opaque: false)));
+  }
+  final DVIconSource? webos = dvIconSource(root, 'webos');
+  if (webos != null) {
+    add('webos', 'LG webOS', 'Launcher tile',
+        dvIconPicture(DVIconSource(front: webos.front, backgroundColour: webos.backgroundColour), size, size,
+            iconShare: 0.8));
+  }
+  add('tizen', 'Samsung Tizen', 'Launcher icon', dvResizeRgba(art, size, size));
+  return previews;
+}
+
+/// The settings the previews were drawn from: `dartvel.icon` as written
+/// (with the app icon the build found when `image` is not set), and which
+/// platforms change any of it under `dartvel.<platform>.icon`.
+Map<String, Object?> dvIconPreviewConfig(String root) {
+  final Map<Object?, Object?> dartvel = _dartvel(root);
+  final Object? shared = dartvel['icon'];
+  final Object? pwaSection = dartvel['pwa'];
+  final Map<Object?, Object?> pwa = pwaSection is Map ? pwaSection : const <Object?, Object?>{};
+  File? source;
+  try {
+    source = dvPwaIconSource(root, pwa);
+  } on DVPngError {
+    source = null;
+  }
+  return <String, Object?>{
+    if (shared is Map)
+      for (final MapEntry<Object?, Object?> e in shared.entries)
+        if (e.value is String) '${e.key}': e.value,
+    if ((shared is! Map || shared['image'] == null) && source != null)
+      'image': p.relative(source.path, from: root).replaceAll(r'\', '/'),
+    'overrides': <String>[
+      for (final MapEntry<Object?, Object?> e in dartvel.entries)
+        if (e.key != 'icon' && e.value is Map && (e.value as Map)['icon'] is Map) '${e.key}',
+    ],
+  };
 }
