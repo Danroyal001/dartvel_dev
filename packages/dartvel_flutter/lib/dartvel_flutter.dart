@@ -366,6 +366,8 @@ export 'package:dartvel_core/dartvel.dart'
         DVOAuth2Config,
         DVOAuth2Exception,
         DVOAuth2Tokens,
+        // A "Sign in with ..." button links to DVExternalSignIn.startPath(id).
+        DVExternalSignIn,
         DVPasswordHasher,
         dvSendAIHttpRequest,
         GeminiDVAIAdapter,
