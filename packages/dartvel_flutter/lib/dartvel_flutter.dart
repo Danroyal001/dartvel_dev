@@ -49,6 +49,7 @@ import 'src/primitives/modifier_chain.dart';
 import 'src/accessibility/selection_mirror.dart';
 import 'src/accessibility/switch_control.dart';
 import 'src/accessibility/tooltips.dart';
+import 'src/ads/ads.dart' show DVAds;
 import 'src/analytics/consent_ui.dart' show DVConsentBanner;
 import 'src/auth/ask_for_code.dart';
 import 'src/auth/auth_frame.dart';
@@ -917,6 +918,8 @@ export 'src/admin/route_admin.dart';
 export 'src/admin/route_info.dart';
 export 'src/admin/telemetry_admin.dart';
 export 'src/ai/web_mcp.dart' show DVWebMcp, DVWebMcpTool;
+export 'src/ads/ad_slot.dart';
+export 'src/ads/ads.dart';
 export 'src/analytics/app_tracking_transparency.dart';
 export 'src/analytics/consent_ui.dart';
 export 'src/seo/capture_hold.dart' show DVCaptureHold;
@@ -12729,6 +12732,11 @@ class DV {
   /// with the framework's own adapters installed. Throws until configured,
   /// which the generated server does from `DARTVEL_PRIVACY_KEY`.
   static DVPrivacy get Privacy => DVPrivacyRuntime.current;
+
+  /// `DV.Ads`: the ad settings every `DVAdSlot` reads and the visitor's
+  /// choice about ads. Configured by the generated runtime from
+  /// `dartvel.ads`.
+  static DVAds get Ads => const DVAds();
   static DVTheme get Theme => const DVTheme();
   static DVAI get AI => const DVAI();
   static DVBilling get Billing => const DVBilling();
