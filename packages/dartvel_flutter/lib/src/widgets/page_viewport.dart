@@ -32,7 +32,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'page_history_stub.dart'
     if (dart.library.js_interop) 'page_history_web.dart' as history;
-import 'page_scroll.dart' show DVPageJumpButton;
+import 'page_scroll.dart' show DVPageJumpButton, DVPageJumpCorner;
 
 /// Where each page was scrolled to, so back and forward return the reader
 /// there, and the test seams for the browser's part.
@@ -447,15 +447,17 @@ class DVPageViewportState extends State<DVPageViewport> {
       fit: StackFit.passthrough,
       children: <Widget>[
         shell,
-        Positioned(
-          right: 20,
-          bottom: 20,
+        // At the bottom right of the scroll view the button moves, so a
+        // bottom navigation bar under it and the safe area stay uncovered.
+        Positioned.fill(
           child: ListenableBuilder(
             listenable: Listenable.merge(<Listenable>[_ticks, _controller, ..._jumpFrames]),
             builder: (BuildContext context, Widget? _) {
               final ScrollPosition? position = _jumpPosition;
-              if (position == null) return const SizedBox.shrink();
-              return DVPageJumpButton.forPosition(position);
+              return DVPageJumpCorner(
+                position: position,
+                child: position == null ? const SizedBox.shrink() : DVPageJumpButton.forPosition(position),
+              );
             },
           ),
         ),
