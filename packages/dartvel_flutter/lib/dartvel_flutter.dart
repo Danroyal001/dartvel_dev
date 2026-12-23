@@ -77,6 +77,8 @@ import 'src/lists/near_screen.dart';
 import 'src/media/camera_view.dart';
 import 'src/media/image_view.dart';
 import 'src/media/media_box.dart';
+import 'src/media/hosted_video_view.dart' show DVHostedVideoView;
+import 'src/charts/chart.dart' show DVChart, DVChartView;
 import 'src/media/picked_files.dart';
 import 'src/media/web_media_mapping.dart' show DVWebCaptureStore;
 import 'src/media/widget_recorder.dart';
@@ -961,6 +963,7 @@ export 'src/media/image_view.dart'
 export 'src/media/media_box.dart' hide DVMediaView;
 export 'src/media/stored_image.dart';
 export 'src/media/video_frame.dart';
+export 'src/charts/chart.dart' show DVChart, DVChartPoint;
 export 'src/media/widget_recorder.dart' hide DVRecordedView;
 export 'src/modules/module_shell.dart';
 export 'src/modules/module_theme.dart';
@@ -2906,20 +2909,29 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
     DVMediaController? controller,
     DVModifier? modifier,
   }) : this._(
-          child: DVMediaView(
-            source: source,
-            kind: DVMediaKind.video,
-            poster: poster,
-            controls: controls,
-            background: background,
-            autoplay: autoplay,
-            session: session,
-            captions: captions,
-            loop: loop,
-            controller: controller,
-          ),
+          child: source.hostedVideo != null && controller == null
+              // A YouTube or Vimeo page link plays in that site's own player
+              // (DVHostedVideoView): they serve no file a player could open.
+              ? DVHostedVideoView(video: source.hostedVideo!, title: session?.title, autoplay: autoplay)
+              : DVMediaView(
+                  source: source,
+                  kind: DVMediaKind.video,
+                  poster: poster,
+                  controls: controls,
+                  background: background,
+                  autoplay: autoplay,
+                  session: session,
+                  captions: captions,
+                  loop: loop,
+                  controller: controller,
+                ),
           modifier: modifier,
         );
+
+  /// A chart drawn from data, as a box: `DVBox.chart(DVChart.bars(title: ...,
+  /// points: [DVChartPoint('Nov', 12)]))`. Each bar is a labelled value for a
+  /// screen reader, and the chart is named by its title.
+  DVBox.chart(DVChart chart, {DVModifier? modifier}) : this._(child: DVChartView(chart), modifier: modifier);
 
   /// An audio player, as a box. See [DVBox.video].
   DVBox.audio(

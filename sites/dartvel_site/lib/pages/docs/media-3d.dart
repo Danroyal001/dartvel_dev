@@ -35,6 +35,11 @@ Widget _docsMedia3dPage(BuildContext context) => const DocsArticle(
           'A player is not playing until the device says so, and a '
               'recording cut short by the app going to the background ends '
               'as interrupted, with the partial file kept.',
+          'A YouTube or Vimeo link plays in that site\'s own player inside '
+              'the page, loaded only when the reader presses Play; off the '
+              'web the press opens the video\'s page.',
+          'DVBox.chart(DVChart.bars(...)) draws a bar chart from data, and '
+              'a screen reader reads every bar as its label and value.',
           'Protected content with no DRM adapter is refused up front, '
               'never played broken.',
           'Captions are WebVTT or SubRip files, shown as real text over '
