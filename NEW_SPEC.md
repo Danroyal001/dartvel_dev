@@ -14216,7 +14216,15 @@ The web-server backend compile is cached under its own inputs (generated
 `.dart_tool` sources, `lib/`, path dependencies, lock, package config,
 defines, unit split, Dart SDK), never the web output, and starts beside
 Flutter's compile. There is no second dart2wasm compile: the wasm app is
-split by Flutter's own deferred loading. Image variants are made on an isolate pool and kept by
+split by Flutter's own deferred loading.
+
+`dartvel build android --arch <arm|arm64|x64>` builds that ABI alone
+(`--target-platform android-<arch>`); without `--arch` every ABI is built as
+before. The generated Android project's `gradle.properties` gets
+`org.gradle.caching=true` and `org.gradle.parallel=true` unless it already
+names them.
+
+Image variants are made on an isolate pool and kept by
 source content. Asset encodings are kept by content in
 `~/.dartvel/cache/asset_encodings`, shared across projects, and Flutter's
 engine files are encoded there during Flutter's compile; the native encoder is

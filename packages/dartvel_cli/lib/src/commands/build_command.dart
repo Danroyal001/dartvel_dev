@@ -113,6 +113,7 @@ import '../build/route_documents.dart';
 import '../build/capture_deps.dart';
 import '../build/chrome_launch.dart' show dvSystemChrome, dvNewestCachedChrome;
 import 'package:puppeteer/puppeteer.dart' as puppeteer show puppeteer;
+import '../build/android_gradle_speed.dart';
 import '../generators/backend_generator.dart' show dvServerOptions;
 import '../build/web_renderer.dart';
 import '../build/route_prefetch.dart';
@@ -487,7 +488,7 @@ class BuildCommand extends Command<void> {
       ..addOption('arch',
           allowed: ['arm', 'arm64', 'x64'],
           defaultsTo: 'arm64',
-          help: 'Target architecture for embedded builds')
+          help: 'Target architecture: for embedded builds, and on an Android build the one ABI to build (all three without it)')
       ..addFlag('split-per-abi',
           defaultsTo: false, help: 'Split APKs per ABI (Android)')
       ..addFlag('brownfield',
@@ -1428,6 +1429,8 @@ class BuildCommand extends Command<void> {
           reason: noPush);
       // Gradle writes native debug symbols only when asked.
       _writeAndroidSymbolsRequest(_projectRoot);
+      // Gradle's build cache and parallel execution, before Gradle starts.
+      dvWriteAndroidGradleSpeed(_projectRoot);
     }
     // After every other manifest writer, so the INTERNET line and the
     // <application> attributes are decided on the manifest that ships.
@@ -1504,6 +1507,8 @@ class BuildCommand extends Command<void> {
         studio: platform == 'web-server' && _servesStudio(_projectRoot) != null,
         wasm: webWasm,
         deprecatedJsInterop: _webDeprecatedJsInterop(_projectRoot),
+        // Only when --arch was typed: its default is for embedded builds.
+        androidArch: androidFamily && _options.archExplicit ? _options.arch : null,
       ),
       ...?variant?.flutterArguments,
       // dartvel.display: how big the app is drawn on a television, a signage
@@ -6733,6 +6738,7 @@ List<String> resolveFlutterBuildArguments({
   bool studio = false,
   bool wasm = false,
   bool deprecatedJsInterop = false,
+  String? androidArch,
 }) {
   final bool bundle = platform == 'android' && format == 'aab';
   final bool ipa = platform == 'ios' && format == 'ipa';
@@ -6821,6 +6827,12 @@ List<String> resolveFlutterBuildArguments({
 
   if (platform == 'android' && splitPerAbi && !bundle) {
     args.add('--split-per-abi');
+  }
+  // `--arch` on an Android build: that ABI alone. Flutter otherwise compiles
+  // the app ahead of time once per ABI (arm, arm64, x64) whether or not the
+  // build was asked for all three; the one asked for comes out the same.
+  if (androidArch != null && (command == 'apk' || command == 'appbundle')) {
+    args.addAll(<String>['--target-platform', 'android-$androidArch']);
   }
   if (ipa) {
     // Signed the way the project's Xcode signing is configured, or as the
