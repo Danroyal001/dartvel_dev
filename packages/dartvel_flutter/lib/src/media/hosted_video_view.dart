@@ -81,7 +81,8 @@ class _DVHostedVideoViewState extends State<DVHostedVideoView> {
                     // The box is named by its label; the glyph and the word drawn
                     // inside it would be read a second time.
                     child: ExcludeSemantics(child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-                      const Text('\u25B6', style: TextStyle(color: Color(0xFFFFFFFF), fontSize: 48)),
+                      // U+FE0E asks for the text form: some fonts draw U+25B6 as a coloured emoji.
+                      const Text('\u25B6\uFE0E', style: TextStyle(color: Color(0xFFFFFFFF), fontSize: 48)),
                       const SizedBox(height: 8),
                       Text(frame.dvCanEmbedHostedVideo ? 'Play' : 'Watch on ${widget.video.siteName}', style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 16, fontWeight: FontWeight.w600)),
                     ])),
