@@ -71,6 +71,20 @@ void main() {
     expect(off, isNot(contains('android:banner')));
   });
 
+  test('a generated TV banner is named, and turning the setting off removes it', () {
+    final String out =
+        dvAndroidHomeLauncherManifest(_manifest, enabled: true, banner: '@drawable/dv_tv_banner');
+    expect(out, contains('android:banner="@drawable/dv_tv_banner"'));
+    expect(out, isNot(contains('android:banner="@mipmap/ic_launcher"')));
+    expect(dvAndroidHomeLauncherManifest(out, enabled: true, banner: '@drawable/dv_tv_banner'), out);
+    expect(dvAndroidHomeLauncherManifest(out, enabled: false), isNot(contains('android:banner')));
+    // Switching from the icon to a generated banner replaces it, not adds a second.
+    final String before = dvAndroidHomeLauncherManifest(_manifest, enabled: true);
+    final String after =
+        dvAndroidHomeLauncherManifest(before, enabled: true, banner: '@drawable/dv_tv_banner');
+    expect('android:banner='.allMatches(after).length, 1);
+  });
+
   test('it may see the apps behind each dock role and the screens that choose the home app', () {
     final String out = dvAndroidHomeLauncherManifest(_manifest, enabled: true);
     for (final String wanted in const [
