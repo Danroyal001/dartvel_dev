@@ -94,6 +94,51 @@ void main() {
       expect(dvAndroidMediaUsage(<String>['DVBox.camera()']).player, isFalse);
     });
 
+    // The microphone is asked for only when the code can record video: a QR
+    // scanner or a photo box with no record button must not ship
+    // RECORD_AUDIO, which Google Play asks about and the Data safety form
+    // would have to declare (the Authenticator's 1.0.2 APK had it).
+    test('the microphone comes with recording, not with every camera', () {
+      List<String> asked(String source) =>
+          dvAndroidMediaPermissions(dvAndroidMediaUsage(<String>[source]));
+      expect(
+        asked(
+          'viewfinder.value = DVBox<DVCameraController>.camera(controls: DVCameraControls.none);',
+        ),
+        <String>['camera'],
+      );
+      expect(
+        asked('DVBox.camera(controls: .none, lens: DVCameraLens.back)'),
+        <String>['camera'],
+      );
+      // The standard controls have a record button.
+      expect(asked('DVBox.camera()'), <String>['camera', 'microphone']);
+      expect(asked('DVBox.camera(lens: DVCameraLens.front)'), <String>[
+        'camera',
+        'microphone',
+      ]);
+      expect(
+        asked('DVBox.camera(controls: DVCameraControls.standard)'),
+        <String>['camera', 'microphone'],
+      );
+      // Recording called directly, with or without a box.
+      expect(asked('final s = controller.recordVideo(quality: q);'), <String>[
+        'camera',
+        'microphone',
+      ]);
+      expect(
+        asked(
+          'DVBox.camera(controls: DVCameraControls.none); controller.recordVideo();',
+        ),
+        <String>['camera', 'microphone'],
+      );
+      // A comment naming recordVideo records nothing.
+      expect(
+        asked('DVBox.camera(controls: .none) // no recordVideo() here'),
+        <String>['camera'],
+      );
+    });
+
     test('a camera box named by its own type counts', () {
       // DVCameraBox is the type an application gives a camera box it keeps,
       // so the box is written `DVCameraBox.camera(...)`; missing it would
@@ -121,11 +166,15 @@ void main() {
         isTrue,
       );
       expect(
-        dvAndroidMediaUsage(<String>['DVBox<Widget>.video(DVMediaSource.url(u))']).player,
+        dvAndroidMediaUsage(<String>[
+          'DVBox<Widget>.video(DVMediaSource.url(u))',
+        ]).player,
         isTrue,
       );
       expect(
-        dvAndroidMediaUsage(<String>['DVBox< Map<String, Object?> >.audio(src)']).player,
+        dvAndroidMediaUsage(<String>[
+          'DVBox< Map<String, Object?> >.audio(src)',
+        ]).player,
         isTrue,
       );
     });
@@ -301,8 +350,15 @@ void main() {
 
     test('the permissions the camera box needs are asked for', () {
       expect(
-        dvAndroidMediaPermissions(const DVAndroidMediaUsage(camera: true)),
+        dvAndroidMediaPermissions(
+          const DVAndroidMediaUsage(camera: true, recording: true),
+        ),
         <String>['camera', 'microphone'],
+      );
+      // A camera that cannot record (a scanner, a photo box) has no microphone.
+      expect(
+        dvAndroidMediaPermissions(const DVAndroidMediaUsage(camera: true)),
+        <String>['camera'],
       );
       expect(
         dvAndroidMediaPermissions(const DVAndroidMediaUsage(player: true)),

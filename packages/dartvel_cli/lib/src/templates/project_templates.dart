@@ -39,6 +39,7 @@ class ProjectTemplates {
   static String pubspecTemplate({
     required String name,
     required String org,
+    String? appId,
     bool web = true,
     bool mobile = true,
     bool desktop = true,
@@ -113,6 +114,11 @@ flutter:
 
 dartvel:
   org: $org
+  # The application id every platform is built with: Android applicationId
+  # and namespace, Apple bundle id, Linux, Windows, Tizen and webOS ids.
+  # Stores tie the app to it for good.
+  app:
+    id: ${appId ?? '$org.$name'}
   backendHost: 0.0.0.0
   backendPort: 3000
   devBackendHost: http://localhost:3000

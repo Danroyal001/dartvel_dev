@@ -82,6 +82,16 @@ void main() {
       );
     });
 
+    test('with no dartvel.package.appId, the application id is the package id', () {
+      final DVPackageConfig config = dvPackageConfigOf(
+        pubspec: <Object?, Object?>{'name': 'my_shop', 'version': '1.0.0', 'description': 'x'},
+        dartvel: <Object?, Object?>{
+          'app': <Object?, Object?>{'id': 'digital.sigmadev.my_shop'},
+        },
+      );
+      expect(config.appId, 'digital.sigmadev.my_shop');
+    });
+
     test('an app id that is not reverse DNS is refused', () {
       expect(
         () => dvPackageConfigOf(

@@ -96,6 +96,39 @@ must start with an uppercase letter and must not start with `_`, so the CLI can
 import it. YAML config is internally normalized into the same strongly typed
 config shape.
 
+## Application id
+
+An application has one id, `dartvel.app.id`, a reverse-domain name such as
+`digital.sigmadev.shop`. App stores tie an application to its id for good, so
+it is declared once and every platform is built with it:
+
+```yaml
+dartvel:
+  app:
+    id: digital.sigmadev.shop
+```
+
+- Without `id`, `dartvel.app.domain` (`sigmadev.digital`) reversed plus the
+  package name is the id, and then the older `dartvel.org` plus the package
+  name. There is no default.
+- `dartvel build` refuses every installed target (android, fireos, ios, macos,
+  linux, windows, tizen, webos, tvos, sony-elinux) before generating anything
+  while the id is missing, malformed or a template placeholder (`com.example`,
+  `org.example`, `com.yourcompany`, `io.flutter`, `com.flutter.app` and the
+  like), with the fix in the message. Web and the server carry no id.
+- The native folders are generated, so the build writes the id into them
+  every time: Android `applicationId` and `namespace` (moving the activity's
+  package with it), the Apple bundle ids (camel-cased where the id has `_`, as
+  `flutter create` makes them; tests and extensions keep their suffix), Linux
+  and eLinux `APPLICATION_ID`, the Windows company, Tizen's package and app id,
+  and webOS's (lowercase, `-` for `_`). A Linux package uses it unless
+  `dartvel.package.appId` names another.
+- `dartvel create` never writes `com.example`. It takes `--domain` or `--org`,
+  else `domain:`/`org:` in the developer's `~/.dartvel/config.yaml`, else asks;
+  with nobody to ask it writes nothing and exits 64.
+- `dartvel doctor` reports the id, and any committed native folder still
+  carrying a placeholder.
+
 No controllers.
 
 No repositories.
@@ -14191,7 +14224,15 @@ The web-server backend compile is cached under its own inputs (generated
 `.dart_tool` sources, `lib/`, path dependencies, lock, package config,
 defines, unit split, Dart SDK), never the web output, and starts beside
 Flutter's compile. There is no second dart2wasm compile: the wasm app is
-split by Flutter's own deferred loading. Image variants are made on an isolate pool and kept by
+split by Flutter's own deferred loading.
+
+`dartvel build android --arch <arm|arm64|x64>` builds that ABI alone
+(`--target-platform android-<arch>`); without `--arch` every ABI is built as
+before. The generated Android project's `gradle.properties` gets
+`org.gradle.caching=true` and `org.gradle.parallel=true` unless it already
+names them.
+
+Image variants are made on an isolate pool and kept by
 source content. Asset encodings are kept by content in
 `~/.dartvel/cache/asset_encodings`, shared across projects, and Flutter's
 engine files are encoded there during Flutter's compile; the native encoder is
