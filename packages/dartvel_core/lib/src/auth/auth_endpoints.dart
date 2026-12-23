@@ -41,7 +41,7 @@ import '../../dartvel.dart'
         DVNotificationMail,
         DVNotificationsService,
         DVQueues;
-import '../admin/studio_access.dart' show DVStudioGrants;
+import '../admin/studio_access.dart' show dvEraseStudioGrants;
 import '../analytics/analytics_runtime.dart' show DVPrivacyRuntime;
 import '../database/adapter.dart' show DVDatabase;
 import '../edge/bot_protection.dart';
@@ -567,7 +567,9 @@ class DVAuthEndpoints {
     // erasure walks. Left behind, the deleted id stayed on the list of the
     // application's operators, on every tenant it had been granted. Before
     // the account goes, so a failure here leaves a deletion to try again.
-    await DVStudioGrants(privacy.database).revokeAll(userId);
+    // A function, not DVStudioGrants: a server built without Studio must
+    // not carry Studio's class (server_binary_build_test).
+    await dvEraseStudioGrants(privacy.database, userId);
     // The first-run owner record lives where the first run wrote it, the
     // configured database; none is configured, none was written. When it is
     // this account's, it kept the person's id and e-mail address.
