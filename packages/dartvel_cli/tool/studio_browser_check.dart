@@ -213,6 +213,7 @@ Future<void> main(List<String> args) async {
     } else {
       check('selection_copy', false, 'No visible text target');
     }
+    await _appIconChecks(page, base, out, check: check, shot: shot, visit: visit, path: path, control: control);
     await visit('/__studio/login?from=/__studio/components');
     await login(tab: false);
     check('password_enter_submits', await path() == '/__studio/components');
@@ -233,6 +234,80 @@ Future<void> main(List<String> args) async {
       results.values.any((Object? v) => v is Map && v['pass'] == false)) {
     exitCode = 1;
   }
+}
+
+/// Studio's App icon page (`/__studio/platforms/icon`): the server sends the
+/// previews as pictures a reader can find and a screen reader names, the
+/// pictures come from Studio's own API, the page has its own address and
+/// history, and it reads at a phone's, a tablet's and a laptop's width in
+/// light and dark.
+Future<void> _appIconChecks(
+  Page page,
+  String base,
+  Directory out, {
+  required void Function(String name, bool value, [Object? detail]) check,
+  required Future<void> Function(String name) shot,
+  required Future<void> Function(String route) visit,
+  required Future<String> Function() path,
+  required Future<void> Function(String label) control,
+}) async {
+  const String route = '/__studio/platforms/icon';
+  // The document, with scripting off: what a crawler, a printer or a reader
+  // without JavaScript gets.
+  await page.setJavaScriptEnabled(false);
+  final Response? served = await page.goto('$base$route', timeout: const Duration(seconds: 30));
+  final String html = await page.content ?? '';
+  File('${out.path}/server-rendered-app-icon.html').writeAsStringSync(html);
+  final List<String> alts = <String>[
+    for (final RegExpMatch m in RegExp(r'<img[^>]*alt="([^"]*)"').allMatches(html)) m.group(1)!,
+  ];
+  check('app_icon_server_renders_pictures', served?.status == 200 && alts.length >= 10,
+      '${served?.status}, ${alts.length} pictures: ${alts.take(4).join(' | ')}');
+  check('app_icon_server_renders_captions',
+      _visibleText(html).contains('Round launchers') && html.contains('<figcaption>'));
+  await page.setJavaScriptEnabled(true);
+
+  // Each picture is a PNG from Studio's API on the same origin.
+  final String types = await page.evaluate<String>(r'''async (route) => {
+    const r = await fetch(route.replace('/platforms/icon', '/api/platforms/icon/android-round.png'));
+    return r.status + ' ' + r.headers.get('content-type');
+  }''', args: <Object?>[route]);
+  check('app_icon_picture_endpoint', types == '200 image/png', types);
+
+  // Its own address, reached from Platforms, with history.
+  await visit('/__studio/platforms');
+  await control('Open App icon');
+  check('app_icon_opens_at_its_address', await path() == route, await path());
+  await page.goBack(wait: Until.networkIdle);
+  await Future<void>.delayed(const Duration(seconds: 2));
+  check('app_icon_back', await path() == '/__studio/platforms', await path());
+  await page.goForward(wait: Until.networkIdle);
+  await Future<void>.delayed(const Duration(seconds: 2));
+  check('app_icon_forward', await path() == route, await path());
+  await visit(route);
+  check('app_icon_deep_link', await path() == route, await path());
+
+  // Find, and what a screen reader hears.
+  check('app_icon_find', await page.evaluate<bool>('() => window.find("Round launchers")'));
+  final Object? tree = await page.accessibility.snapshot();
+  File('${out.path}/app-icon-accessibility.txt').writeAsStringSync('$tree');
+  check('app_icon_screen_reader_names',
+      '$tree'.contains('Android: Round launchers (Samsung, Pixel)') && '$tree'.contains('Apple TV'), null);
+
+  // A phone, a tablet and a laptop, light and dark.
+  for (final String scheme in <String>['light', 'dark']) {
+    await page.emulateMediaFeatures(<MediaFeature>[MediaFeature.prefersColorsScheme(scheme)]);
+    for (final int width in <int>[390, 1024, 1366]) {
+      await page.setViewport(DeviceViewport(width: width, height: 900));
+      await visit(route);
+      final bool overflow = await page.evaluate<bool>(
+          '() => document.documentElement.scrollWidth > window.innerWidth + 1');
+      check('app_icon_${width}_${scheme}_no_sideways_scroll', !overflow);
+      await shot('app-icon-$width-$scheme');
+    }
+  }
+  await page.emulateMediaFeatures(<MediaFeature>[MediaFeature.prefersColorsScheme('light')]);
+  await page.setViewport(const DeviceViewport(width: 1440, height: 1000));
 }
 
 /// The text a reader sees in a document, tags removed.
