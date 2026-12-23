@@ -43,6 +43,7 @@ import '../../dartvel.dart'
         DVQueues;
 import '../admin/studio_access.dart' show DVStudioGrants;
 import '../analytics/analytics_runtime.dart' show DVPrivacyRuntime;
+import '../database/adapter.dart' show DVDatabase;
 import '../edge/bot_protection.dart';
 import '../edge/credentials.dart';
 import '../events/events.dart' show DVEvents;
@@ -567,6 +568,12 @@ class DVAuthEndpoints {
     // application's operators, on every tenant it had been granted. Before
     // the account goes, so a failure here leaves a deletion to try again.
     await DVStudioGrants(privacy.database).revokeAll(userId);
+    // The first-run owner record lives where the first run wrote it, the
+    // configured database; none is configured, none was written. When it is
+    // this account's, it kept the person's id and e-mail address.
+    if (const DVDatabase().configuredAdapter != null) {
+      await DVFirstRunOwner.forget(userId, pseudonym: privacy.pseudonym(userId));
+    }
     await provider.deleteAccount(userId);
     // Erased, not revoked: a revoked session keeps the device, the place and
     // the times it recorded under the person's id, and there is no account

@@ -248,6 +248,39 @@ class DVFirstRunOwner {
     if (file.existsSync()) file.deleteSync();
   }
 
+  /// Forgets the first owner, if [userId] is that account, which is being
+  /// deleted: the record keeps [pseudonym] in place of the id and no
+  /// address, and the file that carried the printed password is removed.
+  ///
+  /// The record stays rather than going, because its being there is what
+  /// says the application had a first run: removed, [mayActAsOwner] would
+  /// make every operator granted Studio its owner the moment the owner left.
+  /// Kept under the deleted id, it held the person's id and e-mail address
+  /// after the account was gone. Throws when the table cannot be reached, so
+  /// the deletion is refused and can be tried again rather than reported
+  /// done over the record.
+  static Future<void> forget(
+    String userId, {
+    required String pseudonym,
+    DVDatabaseAdapter? database,
+  }) async {
+    final DVRecordAdapter records = database == null
+        ? const DVDatabase().records
+        : DVRecordAdapter.over(database);
+    await records.ensure(_shape);
+    final DVFilter theirs = DVFilter.equals('user_id', userId);
+    if (await records.count(table, where: theirs) == 0) return;
+    await records.update(
+      table,
+      <String, Object?>{'user_id': pseudonym, 'email': null},
+      where: theirs,
+    );
+    final String? directory = _dataDirectory;
+    if (directory == null) return;
+    final File file = File('$directory/$passwordFileName');
+    if (file.existsSync()) file.deleteSync();
+  }
+
   /// Forgets where the file was written. For tests.
   static void debugReset() => _dataDirectory = null;
 

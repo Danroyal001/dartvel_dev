@@ -12809,6 +12809,11 @@ dartvel:
   registers its own `Studio.access` action instead. Deleting an account
   (`POST /auth/account/delete`, or the sweep that finishes a scheduled
   deletion) removes its grants on every tenant before the account goes.
+  When the account is the owner the first run created, the record of that
+  first run keeps a pseudonym in place of the id and no e-mail address, and
+  the file that carried the printed password is removed. The record itself
+  stays, so the application still counts as having had a first run and no
+  operator becomes its owner by the owner leaving.
 - A caller who may not see the admin gets exactly the answer a route that does
   not exist gets: the same status, no `WWW-Authenticate`, nothing naming a
   studio. Everything under the mount is hidden with it. Admin responses are
