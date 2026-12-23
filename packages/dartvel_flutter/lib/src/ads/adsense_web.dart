@@ -57,7 +57,7 @@ Widget? dvAdSenseUnit({
           web.document.createElement('ins') as web.HTMLElement;
       dvAdSenseUnitAttributes(
               publisherId: publisherId, slot: slot, testMode: testMode)
-          .forEach(unit.setAttribute);
+          .forEach((String name, String value) => unit.setAttribute(name, value));
       unit.style
         ..display = 'block'
         ..width = '100%'
