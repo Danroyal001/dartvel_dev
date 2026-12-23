@@ -103,7 +103,9 @@ dependencies:
       final runner = CommandRunner<void>('dartvel', 'Dartvel CLI')
         ..addCommand(InitCommand());
 
-      await runner.run(['create', temp.path, '--project-name', 'ephemeral_app']);
+      // An organisation is required: create never writes com.example.
+      await runner.run(['create', temp.path, '--project-name', 'ephemeral_app',
+          '--domain', 'sigmadev.digital']);
 
       // Essential Dartvel files exist
       expect(File(p.join(temp.path, 'pubspec.yaml')).existsSync(), isTrue);
@@ -140,7 +142,7 @@ dependencies:
   flutter:
     sdk: flutter
 dartvel:
-  org: com.example.ephemeral
+  org: digital.sigmadev.ephemeral
   pwa:
     name: "Custom App Title"
   splash:

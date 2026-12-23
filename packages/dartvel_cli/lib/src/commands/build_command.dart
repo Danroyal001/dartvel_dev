@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import '../build/app_entry.dart';
+import '../build/app_id.dart';
 import '../build/brownfield.dart';
 import '../build/compiler_diagnostics.dart';
 import '../build/display_settings.dart';
@@ -955,6 +956,20 @@ class BuildCommand extends Command<void> {
           refused += 1;
           continue;
         }
+        // A placeholder application id (com.example), or none: stores
+        // refuse it, and an app shipped under it can never move.
+        final String? idProblem = brownfield
+            ? null
+            : dvAppIdRefusal(
+            root,
+            normalizeBuildTarget(
+                    DVBuildTargets.lookup(platform)?.basePlatform ?? platform)
+                .platform);
+        if (idProblem != null) {
+          Logger.log('❌ $idProblem');
+          refused += 1;
+          continue;
+        }
         buildablePlatforms.add(platform);
       } else {
         skipped += 1;
@@ -1308,6 +1323,7 @@ class BuildCommand extends Command<void> {
       processRun: _processRun,
     );
     if (!scaffoldOk) return DVBuildTargetResult.failed;
+    _applyAppId(project);
     // dartvel.deepLinks, before anything is built for a target it names
     // nothing for (DV-LINKS-001): a link file with no application in it is a
     // link that opens the browser, from a build that succeeded.
@@ -3694,6 +3710,20 @@ class BuildCommand extends Command<void> {
     }
   }
 
+  /// Writes `dartvel.app.id` into [platform]'s native folder, whatever its
+  /// template or an earlier build put there. Refused ids never get here:
+  /// [dvAppIdRefusal] stopped the build before generation.
+  void _applyAppId(String platform) {
+    final String? id = dvResolveAppId(_projectRoot).id;
+    if (id == null || dvAppIdRefusal(_projectRoot, platform) != null) return;
+    final List<String> changed =
+        dvApplyAppId(root: _projectRoot, platform: platform, id: id);
+    if (changed.isNotEmpty) {
+      Logger.log('   Application id ${dvPlatformAppId(id, platform)} written to '
+          '${changed.join(', ')}.');
+    }
+  }
+
   Future<DVBuildTargetResult> _buildEmbedded(
     String platform,
     String buildMode, {
@@ -3837,6 +3867,8 @@ class BuildCommand extends Command<void> {
       }
       Logger.log('   Generated $scaffoldDir/.');
     }
+
+    _applyAppId(platform);
 
     // After the scaffold exists and before the embedder packages it: Tizen
     // reads the app controls from tizen-manifest.xml.
