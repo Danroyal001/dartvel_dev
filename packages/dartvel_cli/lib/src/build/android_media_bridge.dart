@@ -42,15 +42,25 @@ const String dvAndroidMediaServicePath = '$_dir/DartvelMediaService.java';
 
 /// What an application's code uses.
 final class DVAndroidMediaUsage {
-  const DVAndroidMediaUsage({this.player = false, this.camera = false});
+  const DVAndroidMediaUsage({
+    this.player = false,
+    this.camera = false,
+    this.recording = false,
+  });
 
   final bool player;
   final bool camera;
 
+  /// Whether the code can record video: it calls `recordVideo`, or it has a
+  /// camera box with the standard controls, which include a record button.
+  /// Only then does the build ask for the microphone.
+  final bool recording;
+
   bool get any => player || camera;
 
   @override
-  String toString() => 'DVAndroidMediaUsage(player: $player, camera: $camera)';
+  String toString() =>
+      'DVAndroidMediaUsage(player: $player, camera: $camera, recording: $recording)';
 }
 
 final RegExp _comment = RegExp(r'//[^\n]*|/\*[\s\S]*?\*/');
@@ -61,32 +71,74 @@ final RegExp _comment = RegExp(r'//[^\n]*|/\*[\s\S]*?\*/');
 const String _box =
     r'\b(?:DVCameraBox\s*|DVBox\s*(?:<(?:[^<>]|<[^<>]*>)*>\s*)?)';
 final RegExp _playerCall = RegExp(
-  '$_box' r'\.\s*(?:video|audio)\s*\(|\bDVBackgroundVideo\s*\(|'
+  '$_box'
+  r'\.\s*(?:video|audio)\s*\(|\bDVBackgroundVideo\s*\(|'
   r'\.\s*backgroundVideo\s*\(|\.\s*precache\s*\(',
 );
 final RegExp _cameraCall = RegExp(
-  '$_box' r'\.\s*camera\s*\(|\.\s*recordVideo\s*\(',
+  '$_box'
+  r'\.\s*camera\s*\(|\.\s*recordVideo\s*\(',
 );
+final RegExp _cameraBoxCall = RegExp(
+  '$_box'
+  r'\.\s*camera\s*\(',
+);
+final RegExp _recordCall = RegExp(r'\.\s*recordVideo\s*\(');
+final RegExp _noControls = RegExp(
+  r'\bcontrols\s*:\s*(?:DVCameraControls)?\s*\.\s*none\b',
+);
+
+/// The arguments of the call whose open parenthesis ends at [open], up to
+/// the parenthesis that closes it.
+String _arguments(String code, int open) {
+  int depth = 1;
+  for (int index = open; index < code.length; index++) {
+    final String char = code[index];
+    if (char == '(') depth++;
+    if (char == ')' && --depth == 0) return code.substring(open, index);
+  }
+  return code.substring(open);
+}
+
+/// Whether [code] can record: a `recordVideo` call, or a camera box that
+/// keeps the standard controls (they have a record button).
+bool _records(String code) {
+  if (_recordCall.hasMatch(code)) return true;
+  for (final RegExpMatch box in _cameraBoxCall.allMatches(code)) {
+    if (!_noControls.hasMatch(_arguments(code, box.end))) return true;
+  }
+  return false;
+}
 
 /// What [sources] -- the Dart files under `lib/` -- use. Comments do not
 /// count: a doc comment mentioning `DVBox.video` is not a player.
 DVAndroidMediaUsage dvAndroidMediaUsage(Iterable<String> sources) {
   bool player = false;
   bool camera = false;
+  bool recording = false;
   for (final String source in sources) {
     final String code = source.replaceAll(_comment, '');
     player = player || _playerCall.hasMatch(code);
     camera = camera || _cameraCall.hasMatch(code);
-    if (player && camera) break;
+    recording = recording || _records(code);
+    if (player && recording) break;
   }
-  return DVAndroidMediaUsage(player: player, camera: camera);
+  return DVAndroidMediaUsage(
+    player: player,
+    camera: camera,
+    recording: recording,
+  );
 }
 
 /// The `dartvel.android.permissions` names [usage] needs on top of what the
-/// project declared. The camera box records video with sound, so it needs
-/// both; a player needs none.
-List<String> dvAndroidMediaPermissions(DVAndroidMediaUsage usage) =>
-    usage.camera ? const <String>['camera', 'microphone'] : const <String>[];
+/// project declared. A camera needs the camera; recording video records its
+/// sound too, so only code that can record asks for the microphone (a QR
+/// scanner or a photo box must not ship RECORD_AUDIO, which Google Play asks
+/// about). A player needs none.
+List<String> dvAndroidMediaPermissions(DVAndroidMediaUsage usage) => <String>[
+  if (usage.camera) 'camera',
+  if (usage.camera && usage.recording) 'microphone',
+];
 
 /// The static methods the Dart side calls, as Java declares them. A test
 /// checks every one is in the generated source, because a renamed method is
