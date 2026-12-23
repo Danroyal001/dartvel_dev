@@ -252,7 +252,7 @@ void main() {
   test('the providers are listed at /auth/external', () {
     final Map<String, Object?> list = jsonDecode(r['first list']! as String) as Map<String, Object?>;
     expect(list['providers'], <Object?>[
-      <String, Object?>{'id': '360', 'label': 'Sign in with 360', 'start': '/auth/external/360/start'},
+      <String, Object?>{'id': '360', 'label': 'Sign in with 360', 'start': '/auth/external/360/start', 'available': true},
     ]);
   });
 

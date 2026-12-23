@@ -114,6 +114,7 @@ class DVExternalProvider {
     required this.config,
     DVExternalProfile Function(Map<String, Object?> claims)? profile,
     this.transport = dvSendHttpRequest,
+    this.availabilityUrl,
   }) : profile = profile ?? DVExternalProfile.fromStandardClaims {
     if (!_idPattern.hasMatch(id)) {
       throw ArgumentError.value(id, 'id',
@@ -144,14 +145,16 @@ class DVExternalProvider {
   /// How the server talks to the provider; a test passes a fake.
   final DVHttpSend transport;
 
+  /// A URL that answers 2xx to a GET only once the provider can sign people
+  /// in -- its discovery document, say. With one, a start first asks it
+  /// (cached: [DVExternalSignIn.availableFor] up, [DVExternalSignIn.unavailableFor]
+  /// down), and a provider that is not ready sends the person back to the
+  /// sign-in page with `external_error=provider_unavailable` rather than to a
+  /// page that does not exist. Without one the provider is always available.
+  final Uri? availabilityUrl;
+
   /// Where a button for this provider links to.
   String startPath({String? returnTo}) => DVExternalSignIn.startPath(id, returnTo: returnTo);
-
-  Map<String, Object?> toJson() => <String, Object?>{
-        'id': id,
-        'label': label,
-        'start': startPath(),
-      };
 
   @override
   String toString() => 'DVExternalProvider($id)';
@@ -424,6 +427,17 @@ class DVExternalSignIn {
   /// How long a started sign-in may take to come back.
   static const Duration pendingLifetime = Duration(minutes: 10);
 
+  /// How long an availability check may take before it counts as down.
+  static Duration availabilityTimeout = const Duration(seconds: 3);
+
+  /// How long an availability answer is kept: long while up, short while
+  /// down, so a provider that has just been switched on is noticed soon.
+  static Duration availableFor = const Duration(minutes: 10);
+  static Duration unavailableFor = const Duration(minutes: 1);
+
+  static final Map<String, ({bool up, DateTime until})> _availability =
+      <String, ({bool up, DateTime until})>{};
+
   /// Starts per source in a window, before 429.
   static int startsPerSource = 30;
   static Duration startWindow = const Duration(minutes: 15);
@@ -442,7 +456,37 @@ class DVExternalSignIn {
   static DateTime Function() clock = DateTime.now;
 
   /// Offers [provider]. Registering the same id again replaces it.
-  static void register(DVExternalProvider provider) => _providers[provider.id] = provider;
+  static void register(DVExternalProvider provider) {
+    _providers[provider.id] = provider;
+    _availability.remove(provider.id);
+  }
+
+  /// Whether the provider [id] can sign people in now: registered, and its
+  /// [DVExternalProvider.availabilityUrl] (if any) answered 2xx within
+  /// [availabilityTimeout]. A hang, an error or any other status is down.
+  /// For a page that shows a note instead of a button that would fail.
+  static Future<bool> available(String id) async {
+    final DVExternalProvider? provider = _providers[id];
+    if (provider == null) return false;
+    final Uri? url = provider.availabilityUrl;
+    if (url == null) return true;
+    final DateTime now = clock().toUtc();
+    final ({bool up, DateTime until})? cached = _availability[id];
+    if (cached != null && now.isBefore(cached.until)) return cached.up;
+    bool up;
+    try {
+      final DVHttpResponse answer = await provider
+          .transport(DVHttpRequest(url: url, method: 'GET', headers: const <String, String>{'accept': 'application/json'}))
+          .timeout(availabilityTimeout);
+      up = answer.statusCode >= 200 && answer.statusCode < 300;
+    } on Object catch (error) {
+      DVObservability.logger.warn(
+          'The availability check of ${provider.id} failed (${error.runtimeType}); it counts as down.');
+      up = false;
+    }
+    _availability[id] = (up: up, until: now.add(up ? availableFor : unavailableFor));
+    return up;
+  }
 
   static void unregister(String id) => _providers.remove(id);
 
@@ -508,6 +552,10 @@ class DVExternalSignIn {
     _starts = DVMemoryVelocityStore();
     _signInPage = '/login';
     _hooks.clear();
+    _availability.clear();
+    availabilityTimeout = const Duration(seconds: 3);
+    availableFor = const Duration(minutes: 10);
+    unavailableFor = const Duration(minutes: 1);
     _random = Random.secure();
     clock = DateTime.now;
     startsPerSource = 30;
@@ -530,7 +578,15 @@ class DVExternalSignIn {
 
   /// `GET /auth/external`: the providers offered, `[{id, label, start}]`.
   static Future<Response> list(Request request) async => _json(200, <String, Object?>{
-        'providers': <Object?>[for (final DVExternalProvider p in _providers.values) p.toJson()],
+        'providers': <Object?>[
+          for (final DVExternalProvider p in _providers.values)
+            <String, Object?>{
+              'id': p.id,
+              'label': p.label,
+              'start': p.startPath(),
+              'available': await available(p.id),
+            },
+        ],
       });
 
   /// `GET /auth/external/<provider>/start`.
@@ -540,6 +596,7 @@ class DVExternalSignIn {
       if (provider == null) return _text(404, 'Not Found');
       final DVExternalIdentityStore? store = _store;
       if (store == null) return _fail('not_configured');
+      if (!await available(provider.id)) return _fail('provider_unavailable');
       final String source = DVClientAddress.sourceOf(request);
       final DateTime now = clock().toUtc();
       final String counter = 'external-start:$source';

@@ -418,7 +418,7 @@ void main() {
     final Map<String, Object?> body =
         jsonDecode(utf8.decode(await listed.body!.bytes())) as Map<String, Object?>;
     expect(body['providers'], <Object?>[
-      <String, Object?>{'id': '360', 'label': 'Sign in with 360', 'start': '/auth/external/360/start'},
+      <String, Object?>{'id': '360', 'label': 'Sign in with 360', 'start': '/auth/external/360/start', 'available': true},
     ]);
     expect(DVExternalSignIn.startPath('360', returnTo: '/app'), '/auth/external/360/start?return=%2Fapp');
     expect(DVExternalSignIn.startPath('360', returnTo: 'https://evil.example'),
@@ -433,6 +433,102 @@ void main() {
     }
     expect((await DVExternalSignIn.start(Browser().get('/auth/external/360/start'), '360')).status,
         429);
+  });
+
+  group('a provider that is not ready', () {
+    late int checks;
+    late bool up;
+    late DateTime now;
+    final Uri discovery = Uri.parse('https://id.example/wp-json/w360-auth/v1/discovery');
+
+    setUp(() {
+      checks = 0;
+      up = false;
+      now = DateTime.utc(2026, 12, 23, 12);
+      DVExternalSignIn.clock = () => now;
+      DVExternalSignIn.register(DVExternalProvider(
+        id: '360',
+        label: 'Sign in with 360',
+        config: provider.config,
+        availabilityUrl: discovery,
+        transport: (DVHttpRequest request) async {
+          if (request.url == discovery) {
+            checks++;
+            expect(request.method, 'GET');
+            return DVHttpResponse(statusCode: up ? 200 : 404, body: up ? '{}' : '');
+          }
+          return provider.send(request);
+        },
+      ));
+    });
+
+    test('start does not send anybody to a dead page', () async {
+      final Response started =
+          await DVExternalSignIn.start(Browser().get('/auth/external/360/start'), '360');
+      expect(started.status, 303);
+      expect(location(started), '/login?external_error=provider_unavailable');
+      expect(setCookies(started), isEmpty, reason: 'nothing was started');
+    });
+
+    test('the answer is cached: a minute while down, ten while up', () async {
+      expect(await DVExternalSignIn.available('360'), isFalse);
+      expect(await DVExternalSignIn.available('360'), isFalse);
+      expect(checks, 1);
+      up = true;
+      now = now.add(const Duration(seconds: 61));
+      expect(await DVExternalSignIn.available('360'), isTrue);
+      expect(checks, 2);
+      up = false;
+      now = now.add(const Duration(minutes: 9));
+      expect(await DVExternalSignIn.available('360'), isTrue, reason: 'still cached');
+      now = now.add(const Duration(minutes: 2));
+      expect(await DVExternalSignIn.available('360'), isFalse);
+      expect(checks, 3);
+    });
+
+    test('up, it starts as usual', () async {
+      up = true;
+      final Response started =
+          await DVExternalSignIn.start(Browser().get('/auth/external/360/start'), '360');
+      expect(Uri.parse(location(started)).host, 'id.example');
+    });
+
+    test('a check that hangs or throws counts as down', () async {
+      DVExternalSignIn.availabilityTimeout = const Duration(milliseconds: 50);
+      DVExternalSignIn.register(DVExternalProvider(
+        id: 'slow',
+        label: 'Slow',
+        config: provider.config,
+        availabilityUrl: discovery,
+        transport: (DVHttpRequest request) =>
+            Future<DVHttpResponse>.delayed(const Duration(seconds: 5),
+                () => const DVHttpResponse(statusCode: 200, body: '{}')),
+      ));
+      DVExternalSignIn.register(DVExternalProvider(
+        id: 'broken',
+        label: 'Broken',
+        config: provider.config,
+        availabilityUrl: discovery,
+        transport: (DVHttpRequest request) async => throw StateError('no route'),
+      ));
+      expect(await DVExternalSignIn.available('slow'), isFalse);
+      expect(await DVExternalSignIn.available('broken'), isFalse);
+    });
+
+    test('the list says whether each provider is available', () async {
+      final Response listed = await DVExternalSignIn.list(Browser().get('/auth/external'));
+      final Map<String, Object?> body =
+          jsonDecode(utf8.decode(await listed.body!.bytes())) as Map<String, Object?>;
+      expect((body['providers']! as List<Object?>).single,
+          containsPair('available', false));
+    });
+
+    test('with no availability URL a provider is always available', () async {
+      DVExternalSignIn.register(DVExternalProvider(
+          id: 'plain', label: 'Plain', config: provider.config, transport: provider.send));
+      expect(await DVExternalSignIn.available('plain'), isTrue);
+      expect(await DVExternalSignIn.available('nobody'), isFalse);
+    });
   });
 
   test('without a store the routes refuse rather than sign in', () async {
