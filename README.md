@@ -901,6 +901,11 @@ A Dart config class sets the same thing as `DartvelConfig.platforms`
 a compile error). Studio's **Platforms** screen (`/__studio/platforms/web`)
 edits the same setting: on `dartvel dev` it saves into `pubspec.yaml`, on a
 deployed app the GitHub screen sends it as a `pubspec.yaml` change.
+Its **App icon** page (`/__studio/platforms/icon`) shows the app icon as each
+platform shows it (Android round, squircle, themed, legacy and TV; iPhone and
+iPad; macOS; Windows; Linux; the installed web app and the browser tab; Apple
+TV; webOS; Tizen), drawn by the build with the same code that draws the icons,
+and the `dartvel.icon` settings they came from.
 
 The build writes the snippets into the shell every page is made from, so
 prerendered pages, pages the web server renders on request, the not-found and

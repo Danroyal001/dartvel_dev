@@ -857,6 +857,14 @@ HTML file under `html/`.
   action, the first-run owner by default; a project configured in Dart is
   shown read-only with where to change it. The screen previews the edges of
   every page as the next build writes them.
+- **App icon.** `<mount>/platforms/icon` shows the app icon as each platform
+  shows it, from previews the build draws into its graph (`platforms.icon`:
+  `config` and `previews`, each with `id`, `platform`, `shape`, `width`,
+  `height` and the PNG) with the same code that draws the icons. `GET
+  /api/platforms/icon` answers them with the settings; `GET
+  /api/platforms/icon/<id>.png` is one picture, same-origin, for the
+  server-rendered page's `<img>`, whose alt text and caption name the
+  platform and shape. Read-only: the icon is changed in `dartvel.icon`.
 - **Escape hatch.** The HTML runs with the page's full authority; the docs say
   so and Studio says so above the editor.
 - **Not yet:** per-route additions (a route pattern with extra snippets), and
