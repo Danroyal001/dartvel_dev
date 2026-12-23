@@ -663,6 +663,15 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
     if (!_dvValidateCsrf(req, null)) return _dvCsrfForbidden();
     return core.DVAuthEndpoints.resetPassword(req);
   }));
+  // Sign-in with an external OAuth 2.0 provider the application registered
+  // (DVExternalSignIn.register in a @DVBoot step): browser navigations, so
+  // outside the API base path, where the callback URL registered with the
+  // provider cannot move with it. GETs that change nothing on their own: the
+  // callback signs in only with this browser's state cookie and a code the
+  // provider issued for it. An id nobody registered is 404.
+  router.get(core.DVExternalSignIn.listPath, (dv.Request req) => core.dvWithRequestTenant(req, () => core.DVExternalSignIn.list(req)));
+  router.get(core.DVExternalSignIn.startPattern, (dv.Request req) => core.dvWithRequestTenant(req, () => core.DVExternalSignIn.start(req, Uri.decodeComponent(req.params['provider'] ?? ''))));
+  router.get(core.DVExternalSignIn.callbackPattern, (dv.Request req) => core.dvWithRequestTenant(req, () => core.DVExternalSignIn.callback(req, Uri.decodeComponent(req.params['provider'] ?? ''))));
   router.get(cfg.apiBasePath + core.DVAuthEndpoints.sessionPath, (dv.Request req) => _dvStaged(req, () => core.DVAuthEndpoints.session(req)));
   router.get(cfg.apiBasePath + core.DVAuthEndpoints.sessionsPath, (dv.Request req) => _dvStaged(req, () => core.DVAuthEndpoints.sessions(req)));
   router.post(cfg.apiBasePath + core.DVAuthEndpoints.revokePath, (dv.Request req) => _dvStaged(req, () async {
@@ -2879,6 +2888,12 @@ ${telegramProvider == null ? '' : '''  if (!core.DVAuthEndpoints.installed) {
       // Counted in the database: a limit that lived in each process's memory
       // would be doubled by a second instance and reset by a restart.
       velocity: core.DVVelocityLimiter(store: dartvelVelocityStore(dartvelDatabase))));
+  }
+  // Where external sign-ins keep their links and pending starts, and where
+  // starts are counted: this process's database, shared by every instance.
+  if (dartvelDatabase != null && !core.DVExternalSignIn.storeInstalled) {
+    core.DVExternalSignIn.useStore(core.DVDatabaseExternalIdentityStore(dartvelDatabase));
+    core.DVExternalSignIn.useStartCounter(dartvelVelocityStore(dartvelDatabase));
   }${authenticates ? '''
   // dartvel.platformApi: API keys and OAuth tokens authenticate on every
   // route, over the database this process resolves on the first request
