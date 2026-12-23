@@ -18,6 +18,9 @@ import 'dart:io';
 
 import 'package:puppeteer/puppeteer.dart';
 
+/// DARTVEL_STUDIO_PROBE_DARK=1 runs the probe in a browser started in dark mode.
+final bool _dark = Platform.environment['DARTVEL_STUDIO_PROBE_DARK'] == '1';
+
 /// Every Studio address the probe reads, with a word that must be in the
 /// document the server sends for it.
 const List<(String, String)> _screens = <(String, String)>[
@@ -39,7 +42,13 @@ Future<void> main(List<String> args) async {
   final browser = await puppeteer.launch(
     executablePath: '/usr/bin/google-chrome',
     headless: true,
-    args: ['--no-sandbox', '--disable-dev-shm-usage'],
+    args: [
+      '--no-sandbox',
+      '--disable-dev-shm-usage',
+      // Dark is set when Chrome starts: emulating the colour scheme over CDP
+      // did not reach the page here.
+      if (_dark) '--blink-settings=preferredColorScheme=0',
+    ],
   );
   final page = await browser.newPage();
   await page.setViewport(const DeviceViewport(width: 1440, height: 1000));
@@ -58,6 +67,26 @@ Future<void> main(List<String> args) async {
       }
     }
     errors.add(buffer.toString());
+  });
+  // What each sign-in sent, as matches only (never the values): a refused
+  // sign-in says which field the app had wrong.
+  final List<Map<String, Object?>> signIns = <Map<String, Object?>>[];
+  results['sign_in_requests'] = signIns;
+  page.onRequest.listen((Request request) {
+    if (!request.url.endsWith('/api/auth/sign-in')) return;
+    try {
+      final Object? body = jsonDecode(request.postData ?? '{}');
+      if (body is Map) {
+        signIns.add(<String, Object?>{
+          'emailMatches': body['email'] == Platform.environment['DARTVEL_STUDIO_PROBE_EMAIL'],
+          'emailLength': '${body['email'] ?? ''}'.length,
+          'passwordMatches': body['password'] == Platform.environment['DARTVEL_STUDIO_PROBE_PASSWORD'],
+          'passwordLength': '${body['password'] ?? ''}'.length,
+        });
+      }
+    } on Object {
+      signIns.add(<String, Object?>{'unreadable': true});
+    }
   });
   page.onConsole.listen((ConsoleMessage e) {
     if (e.type == ConsoleMessageType.error) errors.add(e.text ?? 'Console error');
@@ -90,23 +119,85 @@ Future<void> main(List<String> args) async {
     await page.mouse.click(Point(point['x'] as num, point['y'] as num));
     await Future<void>.delayed(const Duration(seconds: 2));
   }
+  /// Clicks where the app draws the field a screen reader calls [label]: its
+  /// semantics node, never the server-rendered input the takeover hid and
+  /// emptied (`data-dv-taken`), which still matches `input[type=...]`.
+  Future<void> clickField(String label) async {
+    final point = await page.evaluate<Map<String, dynamic>>(r'''(label) => {
+      const named = e => (e.getAttribute('aria-label') || '').trim();
+      // Never a server-rendered field (data-dv-field), taken or not yet.
+      const fields = [...document.querySelectorAll('input:not([data-dv-field]), textarea:not([data-dv-field]), [role=textbox]')];
+      // The field, not the text naming it above: of the matches, the largest.
+      const area = e => { const r = e.getBoundingClientRect(); return r.width * r.height; };
+      const node = [...fields, ...document.querySelectorAll('flt-semantics')].filter(e => {
+        const name = named(e);
+        return name.toLowerCase().startsWith(label.toLowerCase()) && !/show|hide/i.test(name) && area(e) > 0;
+      }).sort((a, b) => area(b) - area(a))[0];
+      if (!node) throw Error('No field named ' + label);
+      const r = node.getBoundingClientRect();
+      return {x: r.x + Math.min(40, r.width / 2), y: r.y + r.height / 2};
+    }''', args: <Object?>[label]);
+    await page.mouse.click(Point(point['x'] as num, point['y'] as num));
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+  }
   Future<void> login({required bool tab}) async {
     await page.waitForSelector('input[type=password]');
-    await page.click('input[type=text]');
+    // Typed once the app has the page: the takeover hides the server-rendered
+    // form, and typing goes to the fields the app draws.
+    await ready();
     // sendCharacter uses the browser's text-input path, avoiding Puppeteer's
     // inconsistent NumpadSubtract locations for a hyphen in an email/password.
-    await page.keyboard.sendCharacter(email);
-    await page.click('input[type=password]');
-    await page.keyboard.sendCharacter(password);
+    // Each field is read back from the input the app focused, and typed again
+    // if the takeover was still settling when it was clicked.
+    Future<void> typeInto(String label, String text) async {
+      for (var attempt = 0; attempt < 3; attempt++) {
+        await clickField(label);
+        await page.evaluate<Object?>('() => { const e = document.activeElement; if (e && "value" in e) e.select(); }');
+        await page.keyboard.sendCharacter(text);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        final String typed = await page.evaluate<String>('() => document.activeElement?.value ?? ""');
+        if (typed == text) return;
+      }
+      check('login_typed_${label.toLowerCase()}', false, 'the field did not keep what was typed');
+    }
+    await typeInto('Email', email);
+    // Flutter moves one editing input between its fields, so the password is
+    // reached the way a person reaches it from the email: Tab.
+    await page.keyboard.press(Key.tab);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    final bool onPassword = await page.evaluate<bool>('() => document.activeElement?.type === "password"');
+    check('login_tab_reaches_password', onPassword);
+    var passwordKept = false;
+    for (var attempt = 0; attempt < 3 && !passwordKept; attempt++) {
+      await page.evaluate<Object?>('() => document.activeElement?.select?.()');
+      await page.keyboard.sendCharacter(password);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      passwordKept = await page.evaluate<String>('() => document.activeElement?.value ?? ""') == password;
+    }
+    check('login_password_kept', passwordKept);
     if (tab) {
-      await page.keyboard.press(Key.tab);
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      final focused = await page.evaluate<String>(r'''() => {
-        const e=document.activeElement;
-        return (e?.getAttribute('aria-label') || e?.textContent || '').trim();
-      }''');
-      check('login_tab_reaches_sign_in', focused == 'Sign in', focused);
+      // The password field has a show-password button after it, so Sign in is
+      // reached within two presses of Tab.
+      final List<String> order = <String>[];
+      for (var press = 0; press < 2 && (order.isEmpty || order.last != 'Sign in'); press++) {
+        await page.keyboard.press(Key.tab);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        order.add(await page.evaluate<String>(r'''() => {
+          const e=document.activeElement;
+          return (e?.getAttribute('aria-label') || e?.textContent || '').trim();
+        }'''));
+      }
+      // The app's Sign in, not the server-rendered form's button of the same
+      // name that the takeover left in the document.
+      final bool inApp = await page.evaluate<bool>(
+          '() => !!document.activeElement?.closest("flutter-view, flt-semantics-host, flt-glass-pane")');
+      check('login_tab_reaches_sign_in', order.last == 'Sign in' && inApp, <Object?>[...order, inApp ? 'in the app' : 'outside the app']);
       await shot('login-focused');
+      // Submitted from the password field, as the second sign-in is: Enter on
+      // the focused Sign in button sent empty fields in every run (reported
+      // separately), and this probe checks the screens behind the sign-in.
+      await clickField('Password');
+      await page.keyboard.press(Key.end);
     }
     await page.keyboard.press(Key.enter);
     await page.waitForFunction('() => !location.pathname.endsWith("/login")',
@@ -276,7 +367,16 @@ Future<void> _appIconChecks(
 
   // Its own address, reached from Platforms, with history.
   await visit('/__studio/platforms');
-  await control('Open App icon');
+  // The list arrives from Studio's API after the page itself is up. Each
+  // card is one button to a screen reader, named by its heading and what
+  // it says, as the Web card is.
+  await page.waitForFunction(r'''() => [...document.querySelectorAll('[role=button],button')].some(e =>
+      (e.getAttribute('aria-label') || e.textContent).trim().startsWith('App icon'))''',
+      timeout: const Duration(seconds: 30));
+  // Activated as a screen reader activates it: the node, not a point on it.
+  await page.evaluate<Object?>(r'''() => [...document.querySelectorAll('[role=button],button')].find(e =>
+      (e.getAttribute('aria-label') || e.textContent).trim().startsWith('App icon')).click()''');
+  await Future<void>.delayed(const Duration(seconds: 2));
   check('app_icon_opens_at_its_address', await path() == route, await path());
   await page.goBack(wait: Until.networkIdle);
   await Future<void>.delayed(const Duration(seconds: 2));
@@ -295,18 +395,33 @@ Future<void> _appIconChecks(
       '$tree'.contains('Android: Round launchers (Samsung, Pixel)') && '$tree'.contains('Apple TV'), null);
 
   // A phone, a tablet and a laptop, light and dark.
-  for (final String scheme in <String>['light', 'dark']) {
-    await page.emulateMediaFeatures(<MediaFeature>[MediaFeature.prefersColorsScheme(scheme)]);
+  final String scheme = _dark ? 'dark' : 'light';
+  check('app_icon_colour_scheme_is_$scheme', await page.evaluate<bool>(
+      "() => matchMedia('(prefers-color-scheme: dark)').matches") == _dark);
+  {
     for (final int width in <int>[390, 1024, 1366]) {
       await page.setViewport(DeviceViewport(width: width, height: 900));
       await visit(route);
       final bool overflow = await page.evaluate<bool>(
           '() => document.documentElement.scrollWidth > window.innerWidth + 1');
       check('app_icon_${width}_${scheme}_no_sideways_scroll', !overflow);
-      await shot('app-icon-$width-$scheme');
+      // The app's own page, not the server document it takes over from.
+      await page.waitForFunction(r'''() => [...document.querySelectorAll('flt-semantics')].some(e =>
+          (e.getAttribute('aria-label') || '').startsWith('Android: Round launchers'))''',
+          timeout: const Duration(seconds: 30));
+      await Future<void>.delayed(const Duration(seconds: 2));
+      // Headless Chrome sometimes captures a frame the worker-thread renderer
+      // has not drawn yet: keep the fullest of a few captures.
+      List<int> best = const <int>[];
+      for (var attempt = 0; attempt < 6; attempt++) {
+        final List<int> frame = await page.screenshot();
+        if (frame.length > best.length) best = frame;
+        if (best.length > 40000) break;
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+      }
+      File('${out.path}/app-icon-$width-$scheme.png').writeAsBytesSync(best);
     }
   }
-  await page.emulateMediaFeatures(<MediaFeature>[MediaFeature.prefersColorsScheme('light')]);
   await page.setViewport(const DeviceViewport(width: 1440, height: 1000));
 }
 

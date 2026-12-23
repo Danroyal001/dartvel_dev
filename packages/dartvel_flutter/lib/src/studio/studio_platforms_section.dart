@@ -359,7 +359,9 @@ class _DVStudioPlatformsSectionState extends State<DVStudioPlatformsSection> {
           child: DVStudioStyle.card(
             padding: const .all(DVStudioStyle.space3),
             child: Column(
-              crossAxisAlignment: .center,
+              // Every caption starts at the same edge, short or wrapped; the
+              // picture is centred above it.
+              crossAxisAlignment: .stretch,
               children: <Widget>[
                 SizedBox(
                   height: 128,
