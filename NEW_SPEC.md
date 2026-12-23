@@ -12738,7 +12738,9 @@ dartvel:
   `dartvel_data/data.db`, else `DATABASE_URL`, else `dartvel.database`, and
   `--tenant` for a tenant other than the default. A database file that does
   not exist is refused. An application that already knows its operators
-  registers its own `Studio.access` action instead.
+  registers its own `Studio.access` action instead. Deleting an account
+  (`POST /auth/account/delete`, or the sweep that finishes a scheduled
+  deletion) removes its grants on every tenant before the account goes.
 - A caller who may not see the admin gets exactly the answer a route that does
   not exist gets: the same status, no `WWW-Authenticate`, nothing naming a
   studio. Everything under the mount is hidden with it. Admin responses are
