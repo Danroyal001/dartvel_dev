@@ -1146,6 +1146,7 @@ void _signInWith360(DVBoot boot) {
       redirectUri: Uri.parse('https://app.example/auth/external/360/callback'),
       scopes: const <String>['profile', 'email'],
     ),
+    availabilityUrl: Uri.parse('https://360.example/wp-json/w360-auth/v1/discovery'),
   ));
   DVExternalSignIn.onSignedIn((DVExternalSignInResult signedIn) async {
     if (signedIn.accountCreated) { /* the app's own row and role */ }
@@ -1166,7 +1167,11 @@ account. The session is the password sign-in's cookie, an account with a
 second factor still owes it, and the state that binds the callback to the
 browser that started is a single-use, ten-minute `__Host-` cookie. A problem
 returns to `/login?external_error=<code>` (`DVExternalSignIn.useSignInPage`
-changes the page).
+changes the page). With an `availabilityUrl` (the provider's discovery
+document, say), a start first checks that it answers 2xx within three seconds
+(cached ten minutes up, one minute down) and otherwise returns with
+`external_error=provider_unavailable`; `DVExternalSignIn.available(id)` and the
+`available` field of `GET /auth/external` let the page show a note instead.
 
 ---
 

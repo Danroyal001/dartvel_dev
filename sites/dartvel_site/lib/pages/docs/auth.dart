@@ -191,6 +191,10 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
                   'changes the page.',
               'GET /auth/external lists the providers, for a sign-in page that '
                   'draws one button each.',
+              'With availabilityUrl set, a provider that does not answer it yet '
+                  'sends people back with external_error=provider_unavailable '
+                  'instead of to a missing page. DVExternalSignIn.available(id) '
+                  'and the list\'s available field let your page show a note.',
             ]),
           ],
         ),

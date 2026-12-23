@@ -4161,12 +4161,17 @@ Guards, each of which still ends in a signed-in browser when it is missing:
 - **Same-origin return only.** `return` must be a path beginning with one `/`.
 - **Nothing echoed.** Errors are a 303 to the sign-in page (`/login`, or
   `DVExternalSignIn.useSignInPage`) with `external_error` = `cancelled`,
-  `state_mismatch`, `provider_failed`, `provider_refused`, `email_in_use`,
+  `state_mismatch`, `provider_failed`, `provider_refused`, `email_in_use`, `provider_unavailable`,
   `linked_elsewhere`, `no_email`, `email_not_verified`, `account_deleted`,
   `not_configured` or `unavailable`; no token, code or provider message
   reaches the browser or a log line.
 - **Starts are limited per source** (30 per 15 minutes by default), because
   each start writes a row.
+- **No dead page.** A provider registered with an `availabilityUrl` is asked
+  (GET, 3 s timeout, answer cached 10 minutes up and 1 minute down) before a
+  start sends anybody to it; down, a hang or an error is
+  `provider_unavailable`. `DVExternalSignIn.available(id)` and the list's
+  `available` field let a sign-in page show a note in place of the button.
 
 `DVExternalSignIn.onSignedIn` runs after every successful sign-in and before
 the session is issued, with `accountCreated` and `newlyLinked`: the place to
