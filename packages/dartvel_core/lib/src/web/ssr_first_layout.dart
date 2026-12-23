@@ -1593,6 +1593,18 @@ class _Layout {
         '.dvl input,.dvl textarea{background:transparent;border:0;color:inherit;font:inherit;'
         'box-sizing:border-box}',
       );
+    // A password field's eye: the app paints it (an icon the layer draws)
+    // and the document's reveal button is placed over it to take the press.
+    // With the browser's own button chrome that button was a grey square
+    // hiding the eye until Flutter took over (ChopDesk's sign-in, 3.50.9);
+    // without it the app's eye shows through, and the button stays the Tab
+    // stop, the name and the press.
+    if (_docControls.any(((_Node, String, _Token) control) => control.$2 == 'r|')) {
+      gated.write(
+        '.dvl .dv-reveal{background:transparent;border:0;padding:0;margin:0;color:inherit;'
+        'font:inherit;cursor:pointer;-webkit-appearance:none;appearance:none}',
+      );
+    }
     // Glyphs cut out of a gradient are drawn again when selected, in the
     // selection's own colour, so a selection never hides them.
     final bool gradientText = widths.any((_Width width) => width.items.any(
