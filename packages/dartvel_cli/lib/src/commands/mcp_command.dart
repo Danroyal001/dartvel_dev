@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
 
 import '../mcp/framework_mcp_server.dart';
 
@@ -9,23 +9,17 @@ import '../mcp/framework_mcp_server.dart';
 /// The transport is stdio, so the process speaks newline-delimited JSON-RPC on
 /// stdin and stdout and must print nothing else to stdout: a stray log line is
 /// a parse error to the client.
-class McpCommand extends Command<void> {
-  @override
-  final String name = 'mcp';
-
-  @override
-  final String description =
-      "Serve Dartvel's project-graph inspectors to a coding agent over MCP.";
-
-  @override
-  String get invocation => 'dartvel mcp';
-
-  @override
-  Future<void> run() async {
-    // Diagnostics go to stderr. stdout belongs to the protocol.
-    stderr.writeln(
-      'dartvel mcp: serving the project graph for ${Directory.current.path}',
-    );
-    await DartvelFrameworkMcpServer(root: Directory.current.path).serve();
-  }
+///
+/// A generation input: `dartvel routes`, run over this package, lowers it into
+/// lib/dartvel_client/commands.g.dart, and the CLI registers the generated
+/// command.
+@DVCommand(
+  description: "Serve Dartvel's project-graph inspectors to a coding agent over MCP.",
+  invocation: 'dartvel mcp',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _mcp() async {
+  // Diagnostics go to stderr. stdout belongs to the protocol.
+  stderr.writeln('dartvel mcp: serving the project graph for ${Directory.current.path}');
+  await DartvelFrameworkMcpServer(root: Directory.current.path).serve();
 }

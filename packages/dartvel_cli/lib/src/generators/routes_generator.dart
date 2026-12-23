@@ -70,10 +70,13 @@ Future<void> generate({
     exit(69); // EX_UNAVAILABLE
   }
 
-  // A pure-Dart project with @DVCommand functions is a command-line program:
-  // its commands are all there is to generate. Every Flutter client file
-  // would import Flutter it does not have.
-  if (!dvProjectDependsOnFlutter(root) && CommandGenerator.hasCommands(root)) {
+  // A pure-Dart project with @DVCommand functions and no backend is a
+  // command-line program: its commands are all there is to generate. Every
+  // Flutter client file would import Flutter it does not have. A pure-Dart
+  // project with a backend is a server with commands, and gets both.
+  if (!dvProjectDependsOnFlutter(root) &&
+      CommandGenerator.hasCommands(root) &&
+      !Directory(p.join(root, config.backendDir)).existsSync()) {
     await CommandGenerator.generate(root: root, pkgName: pkgName, entry: true);
     return;
   }

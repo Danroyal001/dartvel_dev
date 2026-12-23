@@ -116,6 +116,10 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
     }
   }
 
+  /// Whether a command entry runs any `@DVBoot` step, so the table carries
+  /// `dartvelCommandBoot`.
+  static bool hasCommandBoot(String root, String pkgName) => _commandBootHooks(root, pkgName).isNotEmpty;
+
   /// The `@DVBoot` steps a command entry runs: those whose entries include
   /// commands and whose file a pure-Dart process can load. One that names the
   /// command entry from a file importing Flutter is refused.

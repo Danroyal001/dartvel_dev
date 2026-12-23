@@ -45,6 +45,7 @@ import 'function_body.dart';
 import 'raw_path.dart';
 import 'job_generator.dart';
 import 'symbol_qualifier.dart';
+import 'command_generator.dart' show CommandGenerator;
 import 'client_generator.dart' show ClientGenerator, DVBootHook;
 
 import 'package:glob/glob.dart';
@@ -1117,6 +1118,11 @@ $openApiJson\'\'\';
     // server starts, which is the only place an application has that runs
     // before anything is served.
     final String tenancyConfiguration = _dvTenancyConfiguration(root);
+    // @DVCommand functions: `--dartvel-command <name> ...` runs one in this
+    // server's runtime (what `dartvel <name>` does). Nothing is emitted for a
+    // project that declares none.
+    final bool runsCommands = CommandGenerator.hasCommands(root);
+    final bool commandsBoot = runsCommands && CommandGenerator.hasCommandBoot(root, pkgName);
     // dartvel.cache: the store DV.Cache keeps its entries in, opened by
     // every role before it serves, works or ticks anything.
     final String cacheInstaller = _dvCacheInstaller(root);
@@ -1253,7 +1259,7 @@ import 'package:dartvel_shelf/dartvel_shelf.dart' as dv;
 ${telegramProvider?.serverImport == null ? '' : "import '${telegramProvider!.serverImport}' as ${telegramProvider.name};\n"}${servesCrashes ? "import 'package:dartvel_shelf/symbols.dart' as symbols;\n" : ''}import 'package:mime/mime.dart';
 import 'dartvel_backend.g.dart' as cfg;
 import 'dartvel_backend_boot.g.dart' as boot;
-import 'package:$pkgName/dartvel_client/model_pages.g.dart' show dartvelModelPages, dartvelStudioModels;
+${runsCommands ? "import 'package:$pkgName/dartvel_client/commands.g.dart' as dv_commands;\n" : ''}import 'package:$pkgName/dartvel_client/model_pages.g.dart' show dartvelModelPages, dartvelStudioModels;
 ${pageHooksImport ?? ''}
 ${serverModels ? "import 'package:$pkgName/dartvel_client/models_server.g.dart' as dv_server_models;" : ''}
 ${studioModules.map(((String, String) m) => "import 'package:${m.$1}/dartvel_client/model_pages.g.dart' as ${m.$2} show dartvelStudioModels;\n").join()}import 'package:$pkgName/dartvel_client/modules_data.g.dart' show registerDartvelModules;
@@ -2535,7 +2541,7 @@ List<String> _dartvelArguments = const <String>[];
 
 Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPreviewMembership? previewMembership, core.DVScheduleLease? scheduleLease, DateTime Function()? scheduleClock, Duration scheduleTick = const Duration(seconds: 20), String? webRoot, core.DVDatabaseConnection? defaultDatabase, String? updatesRoot, core.DVAdminMount? admin, String? adminRoot, Map<String, Uint8List> studioParts = const <String, Uint8List>{}, core.DVDocsMount? docs, String? docsRoot}) async {
   _dartvelArguments = arguments;
-  final core.DVProcessConfiguration process = core.DVProcessConfiguration.resolve(environment: Platform.environment, arguments: arguments, generatedPort: cfg.backendPort);
+${_dvCommandBranch(runsCommands)}  final core.DVProcessConfiguration process = core.DVProcessConfiguration.resolve(environment: Platform.environment, arguments: arguments, generatedPort: cfg.backendPort);
   final Future<void> stopped = until ?? Completer<void>().future;
   switch (process.role) {
     case core.DVProcessRole.web:
@@ -2652,7 +2658,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
   }
 }
 
-/// A worker or cron process's health endpoint, on DARTVEL_HEALTH_PORT when
+${_dvCommandRunner(runsCommands: runsCommands, boots: commandsBoot, tenancyConfiguration: tenancyConfiguration)}/// A worker or cron process's health endpoint, on DARTVEL_HEALTH_PORT when
 /// it was given one. Off by default: a port nobody asked for is a port
 /// somebody has to firewall.
 Future<core.DVProcessHealth?> _dartvelServeHealth(core.DVProcessConfiguration process) async {
@@ -5775,3 +5781,56 @@ String _dvSessionScopeSource(String root) {
       ? 'core.DVSessionScope.host(hosts: $hostList)'
       : 'core.DVSessionScope.site(domain: ${literal(domain)}, hosts: $hostList)';
 }
+
+/// `--dartvel-command <name> ...` at the top of the generated `dartvelMain`,
+/// when the project declares a @DVCommand: one of the application's commands,
+/// in its runtime, serving nothing. Read before the role: the arguments are
+/// the command's, not the server's.
+String _dvCommandBranch(bool runsCommands) => !runsCommands
+    ? ''
+    : r'''
+  if (arguments.isNotEmpty && arguments.first == '--dartvel-command') {
+    exitCode = await _dartvelRunCommand(arguments.sublist(1), defaultDatabase: defaultDatabase);
+    return;
+  }
+''';
+
+/// The generated `_dartvelRunCommand`: the start a worker makes, then the
+/// command entry's boot steps once the line has parsed, then the command.
+String _dvCommandRunner({required bool runsCommands, required bool boots, required String tenancyConfiguration}) =>
+    !runsCommands
+        ? ''
+        : '''
+/// Runs the @DVCommand [arguments] name in this application's runtime: the
+/// start a worker makes (HTTP, webhooks, billing, modules, AI tools, jobs,
+/// accounts, policies, the stores DATABASE_URL names and the cache), then the
+/// @DVBoot steps of the command entry once the line has parsed, then the
+/// command. Returns its exit status; serves, works and ticks nothing.
+Future<int> _dartvelRunCommand(List<String> arguments, {core.DVDatabaseConnection? defaultDatabase}) async {
+  configureDartvelHttp();
+  _dartvelConfigureWebhooks();
+  _dartvelConfigureBilling();
+  registerDartvelModules();$tenancyConfiguration
+  registerDartvelAITools();
+  registerDartvelJobs();
+  configureDartvelBackendAccounts();
+  dartvelRegisterBackendPolicies();
+  final core.DVProcessStores stores = core.DVProcessStores.install(fallback: defaultDatabase);
+  await _dartvelPrepareDatabase(stores);
+  await _dartvelInstallCache(stores.database);
+  final int status = await framework.dvRunCommands(
+    arguments,
+    dv_commands.dartvelCommands,
+    groups: dv_commands.dartvelCommandGroups,
+    executable: 'dartvel',
+    out: stdout,
+    err: stderr,
+    beforeRun: (framework.DVCommandSpec spec, List<String> line) => framework.dvRunBoot(
+        ${boots ? 'dv_commands.dartvelCommandBoot' : 'const <framework.DVBootStep>[]'},
+        core.DVBoot(entry: core.DVEntry.command(spec.name), args: line)),
+  );
+  await core.DVOpenTelemetry.shutdown();
+  return status;
+}
+
+''';

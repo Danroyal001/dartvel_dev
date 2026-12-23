@@ -3,8 +3,9 @@
 //
 // test/fixtures/cli_baseline/ holds the output of the CLI binary built from
 // the commit before each move (204bacab5 for doctor, explain, spec and
-// flags), captured with that binary rather than written by hand. Each case
-// here runs the same command line against today's CLI and compares bytes.
+// flags; c43777c37 for mcp, migrate-code and routes), captured with that
+// binary rather than written by hand. Each case here runs the same command
+// line against today's CLI and compares bytes.
 // Output that depends on the machine (doctor's tool versions and the whole
 // of `flutter doctor -v`) is not captured; the lines that come from Dartvel
 // itself are.
@@ -53,7 +54,7 @@ void main() {
 
   test('the moved commands come from the generated table', () {
     final Set<String> names = <String>{for (final command in dartvelCommands) command.name};
-    expect(names, containsAll(<String>['version', 'doctor', 'explain', 'spec status', 'flags list', 'flags prune']));
+    expect(names, containsAll(<String>['version', 'doctor', 'explain', 'spec status', 'flags list', 'flags prune', 'mcp', 'migrate-code', 'routes']));
   });
 
   // Each line: fixture file, then the arguments.
@@ -74,6 +75,11 @@ void main() {
     'help_flags_list.txt': <String>['help', 'flags', 'list'],
     'help_flags_prune.txt': <String>['help', 'flags', 'prune'],
     'flags_list_no_project.txt': <String>['flags', 'list'],
+    // Moved in phase 5; captured from the CLI built at c43777c37.
+    'help_mcp.txt': <String>['help', 'mcp'],
+    'help_migrate_code.txt': <String>['help', 'migrate-code'],
+    'migrate_code_no_project.txt': <String>['migrate-code'],
+    'help_routes.txt': <String>['help', 'routes'],
   };
 
   for (final MapEntry<String, List<String>> entry in cases.entries) {

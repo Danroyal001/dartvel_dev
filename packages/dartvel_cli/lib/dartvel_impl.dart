@@ -4,7 +4,6 @@ import 'package:args/command_runner.dart';
 
 import 'src/update/self_update.dart';
 import 'src/commands/update_command.dart';
-import 'src/commands/mcp_command.dart';
 import 'src/commands/migrate_code_command.dart';
 import 'src/commands/modules_command.dart';
 import 'src/commands/analyze_command.dart';
@@ -39,7 +38,6 @@ import 'src/commands/preview_command.dart';
 import 'src/commands/privacy_command.dart';
 import 'src/commands/store_command.dart';
 import 'src/commands/queue_command.dart';
-import 'src/commands/routes_command.dart';
 import 'src/commands/shell_command.dart';
 import 'src/commands/key_command.dart';
 import 'src/commands/push_command.dart';
@@ -49,6 +47,7 @@ import 'src/commands/updates_command.dart';
 import 'src/commands/upgrade_command.dart';
 import 'package:dartvel_core/framework.dart' show dvInvokeCommand;
 
+import 'src/commands/app_commands.dart';
 import 'src/commands/dv_command_adapter.dart';
 import 'src/tui/tui_launcher.dart';
 
@@ -66,6 +65,11 @@ Future<void> main(List<String> args) async {
   if (tuiStatus != null) exit(tuiStatus);
 
   final runner = dartvelCommandRunner();
+
+  // `dartvel <name>` for a name the CLI does not have and the project's
+  // @DVCommand table does: the application's command, in its runtime.
+  final int? appStatus = await dvMaybeRunApplicationCommand(args, cliCommands: runner.commands.keys.toSet());
+  if (appStatus != null) exit(appStatus);
 
   try {
     await runner.run(args);
@@ -93,10 +97,10 @@ DartvelCommandRunner dartvelCommandRunner() =>
       ..addCommand(DoctorCommand())
       ..addCommand(DevCommand())
       // run and start are aliases in DevCommand
-      ..addCommand(RoutesCommand())
+      ..addCommand(DVCommandAdapter(dvGeneratedCommand('routes')))
       ..addCommand(InspectCommand())
       ..addCommand(AnalyzeCommand())
-      ..addCommand(McpCommand())
+      ..addCommand(DVCommandAdapter(dvGeneratedCommand('mcp')))
       ..addCommand(BuildCommand())
       ..addCommand(TargetsCommand())
       ..addCommand(ArtifactCommand())
