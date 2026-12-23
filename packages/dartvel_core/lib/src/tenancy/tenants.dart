@@ -145,6 +145,13 @@ class DVTenants {
   DVTenantIsolation get isolation => _isolation;
   DVTenantSource get source => _source;
 
+  /// The header a tenant is read from when [source] is [DVTenantSource.header].
+  String get headerName => _headerName;
+
+  /// Whether the application maps requests to tenants with a resolver of its
+  /// own, which may read any part of the request.
+  bool get hasResolver => _resolver != null;
+
   /// Zone key carrying the tenant through [withTenant] scopes.
   static const Symbol _zoneTenant = #dartvelTenant;
 

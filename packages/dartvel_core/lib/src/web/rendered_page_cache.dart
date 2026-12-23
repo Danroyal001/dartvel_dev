@@ -7,6 +7,8 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import '../tenancy/tenants.dart';
+
 int _generation = 0;
 
 /// Shared by OTA and Studio. Lazy generation invalidation avoids retaining
@@ -99,21 +101,83 @@ bool dvMayCacheRenderedPage(
       }.contains(k.toLowerCase()),
     );
 
-/// Every request input is included conservatively. Conditional validators
-/// don't change the document and must not create a separate entry.
+/// The request headers that can change a cached document: the ones the
+/// document's `Vary` names (Cookie and Authorization never reach the cache,
+/// see [dvMayCacheRenderedPage]), Dartvel's own `x-dartvel-*` and the host a
+/// proxy forwarded. Everything else -- the visitor's address, user agent,
+/// referrer, `Accept` -- differs per visitor and not per document, and keyed
+/// on it the cache missed for every visitor behind a proxy.
+const Set<String> _documentHeaders = {
+  'host',
+  'x-forwarded-host',
+  'x-forwarded-proto',
+  'accept-encoding',
+  'accept-language',
+  'sec-gpc',
+};
+
+/// Query parameters an ad, a mail or a share adds to a link. They say where
+/// the visitor came from, which the page reads in the browser
+/// (`DV.Analytics.attribution`), and never change the document: an ad click
+/// carries a fresh `fbclid` or `gclid` every time.
+const Set<String> dvTrackingQueryParameters = {
+  'fbclid',
+  'gclid',
+  'gbraid',
+  'wbraid',
+  'dclid',
+  'msclkid',
+  'ttclid',
+  'twclid',
+  'li_fat_id',
+  'igshid',
+  'mc_cid',
+  'mc_eid',
+  '_ga',
+  '_gl',
+};
+
+bool _isTrackingParameter(String name) {
+  final String lower = name.toLowerCase();
+  return lower.startsWith('utm_') || dvTrackingQueryParameters.contains(lower);
+}
+
+/// The cache key for a rendered page: the site, the address without its
+/// tracking parameters, and the headers that can change the document.
+/// Conditional validators don't change the document and must not create a
+/// separate entry.
 String dvRenderedPageKey(String site, Uri uri, Map<String, String> headers) {
+  const tenants = DVTenants();
+  // A resolver of the application's own may read any header, so every one
+  // stays in the key; a tenant named by a header keeps that header.
+  final bool everyHeader = tenants.hasResolver;
+  final String? tenantHeader =
+      tenants.source == DVTenantSource.header ? tenants.headerName : null;
   final variants = <String, String>{
     for (final e in headers.entries)
-      if (!const {
-        'if-none-match',
-        'if-modified-since',
-      }.contains(e.key.toLowerCase()))
+      if (everyHeader
+          ? !const {'if-none-match', 'if-modified-since'}
+              .contains(e.key.toLowerCase())
+          : _documentHeaders.contains(e.key.toLowerCase()) ||
+              e.key.toLowerCase().startsWith('x-dartvel-') ||
+              e.key.toLowerCase() == tenantHeader)
         e.key.toLowerCase(): e.value,
   };
   final keys = variants.keys.toList()..sort();
+  final query = [
+    for (final String pair in uri.query.split('&'))
+      if (pair.isNotEmpty &&
+          !_isTrackingParameter(pair.split('=').first))
+        pair,
+  ];
+  final String base = uri
+      .replace(query: '')
+      .removeFragment()
+      .toString()
+      .replaceFirst(RegExp(r'\?$'), '');
   return jsonEncode([
     site,
-    uri.toString(),
+    query.isEmpty ? base : '$base?${query.join('&')}',
     for (final k in keys) [k, variants[k]],
   ]);
 }

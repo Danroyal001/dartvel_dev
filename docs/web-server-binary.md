@@ -126,7 +126,11 @@ How a request is answered:
    and so is anything that is already a URL.
 6. **Kept pages.** The rendered-page cache keys each document by the effective host's origin as well as
    by the request, so two hosts, or one `Host` header reached directly and through a trusted proxy, never
-   share a document.
+   share a document. Within a host one document serves every visitor: the key is the address without
+   its tracking parameters (`utm_*`, `fbclid`, `gclid`, `msclkid`, `ttclid` and the like, which the browser reads
+   for attribution) and only the headers that can change the document (`Host`, the forwarded host and
+   scheme, `Accept-Encoding`, `Accept-Language`, `Sec-GPC`, `X-Dartvel-*`), never the visitor's address or
+   user agent.
 7. **Guarded pages.** A signed-out reader is sent to the sign-in page's public URL
    (`https://example.com/sign-in?from=%2Fdocs%2Fprivate` from `docs.example.com/private`); `from` is the route.
 8. **robots.txt and sitemap.xml.** The build writes one sitemap listing every page at its public URL. Each
