@@ -248,9 +248,11 @@ class _DVSceneViewportState extends State<DVSceneViewport> {
                   _tap(runtime, details.localPosition, size),
               onScaleStart: _controls ? (ScaleStartDetails _) => _lastScale = 1 : null,
               onScaleUpdate: _controls ? _orbit : null,
-              child: CustomPaint(
-                size: size,
-                painter: _DVScenePainter(runtime, _renderer, _view!),
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  size: size,
+                  painter: _DVScenePainter(runtime, _renderer, _view!),
+                ),
               ),
             );
           },
@@ -314,11 +316,23 @@ class _DVScenePainter extends CustomPainter {
   // A renderer that finishes work after the frame it was given (a model that
   // imports asynchronously) says so by notifying, and the scene repaints.
   _DVScenePainter(this.runtime, this.renderer, this.view)
-      : super(repaint: renderer is Listenable ? renderer as Listenable : null);
+      : _content = <Object?>[
+          runtime.document,
+          view.eye, view.target, view.up, view.fovYDegrees, view.near, view.far,
+          for (final id in runtime.graph.ids) ...<Object?>[
+            id,
+            runtime.graph.isVisibleInWorld(id),
+            // Copy the scalar values: an old painter must retain the state
+            // from its build even when a matrix is subsequently changed.
+            ...runtime.graph.worldMatrix(id).storage,
+          ],
+        ],
+        super(repaint: renderer is Listenable ? renderer as Listenable : null);
 
   final DVSceneRuntime runtime;
   final DVSceneRenderer? renderer;
   final DVSceneView view;
+  final List<Object?> _content;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -329,5 +343,8 @@ class _DVScenePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DVScenePainter oldDelegate) => true;
+  bool shouldRepaint(_DVScenePainter oldDelegate) =>
+      runtime != oldDelegate.runtime ||
+      renderer != oldDelegate.renderer ||
+      !listEquals(_content, oldDelegate._content);
 }

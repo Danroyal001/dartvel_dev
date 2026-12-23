@@ -39,17 +39,65 @@ DVSceneFrame sphere({
   ],
 );
 void main() {
-  test('large software viewport paints its scaled backing image', () async {
+  test('reflected box retains outward faces and lighting', () async {
     final renderer = DVSoftwareSceneRenderer();
-    final frame = DVSceneFrame(view: DVSceneView.orbit(distance: 5), width: 800, height: 450,
-      draws: [DVSceneDraw(nodeId: 'box', world: DVMat4.identity(), primitive: const DVScenePrimitive.box(DVVec3(1,1,1)))]);
+    DVSceneFrame box(DVMat4 world, {bool mirrored = false}) => DVSceneFrame(
+      view: DVSceneView.orbit(distance: 5, yaw: 0.4, pitch: 0.3),
+      width: 100,
+      height: 100,
+      mirrored: mirrored,
+      draws: [
+        DVSceneDraw(
+          nodeId: 'box',
+          world: world,
+          primitive: const DVScenePrimitive.box(DVVec3(1, 1, 1)),
+        ),
+      ],
+      lights: [
+        DVSceneLightDraw(
+          nodeId: 'sun',
+          world: DVMat4.identity(),
+          light: const DVSceneLight.directional(direction: DVVec3(-1, -2, -3)),
+        ),
+      ],
+    );
+    final original = await pixels(renderer, box(DVMat4.identity()));
+    expect(
+      await pixels(renderer, box(DVMat4.scaling(const DVVec3(-1, 1, 1)))),
+      original,
+    );
+    expect(
+      await pixels(
+        renderer,
+        box(DVMat4.scaling(const DVVec3(1, 1, -1)), mirrored: true),
+      ),
+      original,
+    );
+    renderer.dispose();
+  });
+  test('large software viewport paints at full size', () async {
+    final renderer = DVSoftwareSceneRenderer();
+    final frame = DVSceneFrame(
+      view: DVSceneView.orbit(distance: 5),
+      width: 800,
+      height: 450,
+      draws: [
+        DVSceneDraw(
+          nodeId: 'box',
+          world: DVMat4.identity(),
+          primitive: const DVScenePrimitive.box(DVVec3(1, 1, 1)),
+        ),
+      ],
+    );
     final recorder = ui.PictureRecorder();
-    renderer.paint(ui.Canvas(recorder), const ui.Size(800,450), frame);
+    renderer.paint(ui.Canvas(recorder), const ui.Size(800, 450), frame);
     final picture = recorder.endRecording();
-    final image = await picture.toImage(800,450);
+    final image = await picture.toImage(800, 450);
     final bytes = (await image.toByteData())!;
-    expect(bytes.getUint8((225*800+400)*4+3), 255);
-    image.dispose(); picture.dispose(); renderer.dispose();
+    expect(bytes.getUint8((225 * 800 + 400) * 4 + 3), 255);
+    image.dispose();
+    picture.dispose();
+    renderer.dispose();
   });
 
   test(
@@ -247,7 +295,10 @@ void main() {
     expect(gpu.disposed, isTrue);
     final image = await pixels(renderer, sphere());
     expect(image.where((v) => v != 0).length, greaterThan(100));
-    expect(DVObservability.recentLogs.where((r) => r.code == 'DV-3D-SOFTWARE'), hasLength(1));
+    expect(
+      DVObservability.recentLogs.where((r) => r.code == 'DV-3D-SOFTWARE'),
+      hasLength(1),
+    );
     renderer.dispose();
   });
   test('software paints an opaque box without GPU', () async {

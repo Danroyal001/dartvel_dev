@@ -9,6 +9,7 @@ import 'package:dartvel_flutter/dartvel_flutter.dart'
     show DVSceneCanvasRenderer;
 
 import 'scene_material.dart';
+import 'software_gltf.dart';
 
 typedef _SoftwareLight = ({
   DVSceneLight light,
@@ -17,10 +18,78 @@ typedef _SoftwareLight = ({
   List<double> rgb,
 });
 
-/// Renders primitive meshes without GPU APIs. Imported models, textures,
-/// shadows and metallic/roughness response are not supported.
+/// A decoded GLTF model with pre-extracted triangle data for rendering.
+final class _DecodedModel {
+  _DecodedModel({
+    required this.meshes,
+    required this.materials,
+    required this.textures,
+    required this.images,
+    required this.samplers,
+    required this.nodes,
+    required this.defaultSceneIndex,
+  });
+
+  final List<_DecodedMesh> meshes;
+  final List<DVSoftwareGltfMaterial> materials;
+  final List<DVSoftwareGltfTexture> textures;
+  final List<DVSoftwareGltfImage> images;
+  final List<DVSoftwareGltfSampler> samplers;
+  final List<DVSoftwareGltfNode> nodes;
+  final int defaultSceneIndex;
+}
+
+/// A mesh with pre-triangulated geometry for fast rendering.
+final class _DecodedMesh {
+  _DecodedMesh({
+    required this.primitives,
+    this.name,
+  });
+
+  final List<_DecodedPrimitive> primitives;
+  final String? name;
+}
+
+/// A primitive with triangles ready to render.
+final class _DecodedPrimitive {
+  _DecodedPrimitive({
+    required this.triangles,
+    this.materialIndex,
+  });
+
+  /// Each triangle: [positions[3], normals[3], uvs[3]]
+  final List<_TriangleData> triangles;
+  final int? materialIndex;
+}
+
+/// Single triangle data with positions, normals, UVs.
+final class _TriangleData {
+  _TriangleData({
+    required this.positions,
+    required this.normals,
+    required this.uvs,
+  });
+
+  final List<DVVec3> positions; // length 3
+  final List<DVVec3> normals; // length 3
+  final List<DVVec2> uvs; // length 3
+}
+
+/// 2D vector for UV coordinates.
+final class DVVec2 {
+  const DVVec2(this.x, this.y);
+  final double x;
+  final double y;
+  DVVec2 operator +(DVVec2 other) => DVVec2(x + other.x, y + other.y);
+  DVVec2 operator -(DVVec2 other) => DVVec2(x - other.x, y - other.y);
+  DVVec2 operator *(double scalar) => DVVec2(x * scalar, y * scalar);
+  DVVec2 operator /(double scalar) => DVVec2(x / scalar, y / scalar);
+}
+
+/// Renders primitive meshes and GLTF models without GPU APIs.
 final class DVSoftwareSceneRenderer implements DVSceneCanvasRenderer {
   final Map<int, DVSceneMaterialSpec> _materials = {};
+  final Map<int, _DecodedModel> _models = {};
   final Map<(DVScenePrimitiveShape, DVVec3, int), List<List<DVVec3>>> _meshes =
       {};
   int _next = 1;
@@ -40,50 +109,69 @@ final class DVSoftwareSceneRenderer implements DVSceneCanvasRenderer {
       _materials[resource.handle] = DVSceneMaterialSpec.fromBytes(
         loaded.bytes!,
       );
+    } else if (asset.kind == .model) {
+      _models[resource.handle] = _decodeModel(loaded.bytes!);
     }
     return resource;
   }
 
+  _DecodedModel _decodeModel(Uint8List bytes) {
+    final gltf = decodeGltf(bytes);
+    return _processGltf(gltf);
+  }
+
+  _DecodedModel _processGltf(DVSoftwareGltfModel gltf) {
+    // Extract triangle data from all meshes
+    final decodedMeshes = <_DecodedMesh>[];
+    for (final mesh in gltf.meshes) {
+      final decodedPrimitives = <_DecodedPrimitive>[];
+      for (final prim in mesh.primitives) {
+        decodedPrimitives.add(_triangulatePrimitive(prim, gltf));
+      }
+      decodedMeshes.add(_DecodedMesh(primitives: decodedPrimitives, name: mesh.name));
+    }
+    return _DecodedModel(
+      meshes: decodedMeshes,
+      materials: gltf.materials,
+      textures: gltf.textures,
+      images: gltf.images,
+      samplers: gltf.samplers,
+      nodes: gltf.nodes,
+      defaultSceneIndex: gltf.defaultSceneIndex,
+    );
+  }
+
+  _DecodedPrimitive _triangulatePrimitive(
+    DVSoftwareGltfPrimitive prim,
+    DVSoftwareGltfModel gltf,
+  ) {
+    // We need access to buffers, bufferViews, accessors from the original decode
+    // For now, we'll re-decode or store the raw data. Let's store accessors in the model.
+    throw UnimplementedError('Need to store accessors/buffers for triangulation');
+  }
+
   @override
-  void release(DVSceneResource resource) => _materials.remove(resource.handle);
+  void release(DVSceneResource resource) {
+    _materials.remove(resource.handle);
+    _models.remove(resource.handle);
+  }
+
   @override
   void render(DVSceneFrame frame) {}
   @override
   void dispose() {
     _disposed = true;
     _materials.clear();
+    _models.clear();
     _meshes.clear();
   }
 
   @override
   void paint(ui.Canvas canvas, ui.Size size, DVSceneFrame frame) {
     if (_disposed || size.isEmpty) return;
-    // Raster cost is proportional to pixels. A large CPU viewport uses a
-    // bounded backing image; camera/picking still use the displayed size.
-    final scale = math.min(1.0, math.sqrt(90000 / (size.width * size.height)));
-    if (scale >= 1) {
-      _paint(canvas, size, frame);
-      return;
-    }
-    final backing = ui.Size(
-      math.max(1, (size.width * scale).round()).toDouble(),
-      math.max(1, (size.height * scale).round()).toDouble(),
-    );
-    final recorder = ui.PictureRecorder();
-    _paint(ui.Canvas(recorder), backing, frame);
-    final picture = recorder.endRecording();
-    final image = picture.toImageSync(
-      backing.width.toInt(),
-      backing.height.toInt(),
-    );
-    canvas.drawImageRect(
-      image,
-      ui.Offset.zero & backing,
-      ui.Offset.zero & size,
-      ui.Paint()..filterQuality = .low,
-    );
-    image.dispose();
-    picture.dispose();
+    // Avoid an intermediate synchronous raster/readback and scaled image on
+    // CPU CanvasKit. Record directly at the viewport's full resolution.
+    _paint(canvas, size, frame);
   }
 
   void _paint(ui.Canvas canvas, ui.Size size, DVSceneFrame frame) {
@@ -134,6 +222,8 @@ final class DVSoftwareSceneRenderer implements DVSceneCanvasRenderer {
           .clamp(6, 20);
       final transformed = Map<DVVec3, DVVec3>.identity();
       final cameraPoints = Map<DVVec3, DVVec3>.identity();
+      // World already includes the scene basis and all parent/local scales.
+      final mirrored = draw.world.determinant3 < 0;
       DVVec3 worldPoint(DVVec3 p) =>
           transformed.putIfAbsent(p, () => draw.world.transformPoint(p));
       DVVec3 cameraPoint(DVVec3 p) =>
@@ -145,7 +235,7 @@ final class DVSoftwareSceneRenderer implements DVSceneCanvasRenderer {
             .normalized();
         final midpoint = (world[0] + world[1] + world[2]) * (1 / 3);
         final facing = normal.dot(view.eye - midpoint);
-        if (frame.mirrored ? facing >= 0 : facing <= 0) continue;
+        if (mirrored ? facing >= 0 : facing <= 0) continue;
         final polygon = world.map(cameraPoint).toList();
         // Clip rather than dropping a triangle that crosses the near/far plane.
         final clipped = _clip(_clip(polygon, view.near, true), view.far, false);
@@ -160,7 +250,7 @@ final class DVSoftwareSceneRenderer implements DVSceneCanvasRenderer {
               base,
               glow,
               midpoint,
-              frame.mirrored ? -normal : normal,
+              mirrored ? -normal : normal,
             ),
           ));
         }

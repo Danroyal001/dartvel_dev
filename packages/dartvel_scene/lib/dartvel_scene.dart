@@ -9,4 +9,5 @@ library dartvel_scene;
 export 'src/auto_scene_renderer.dart';
 export 'src/flutter_scene_renderer.dart';
 export 'src/scene_material.dart';
+export 'src/software_gltf.dart';
 export 'src/software_scene_renderer.dart';

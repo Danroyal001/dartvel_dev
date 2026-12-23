@@ -1,0 +1,16 @@
+{
+  "httpStatus": 200,
+  "ssrHeading": true,
+  "ssrStreetLabel": true,
+  "webglAvailable": false,
+  "orbitScreenshotChanged": true,
+  "dragInputEvents": 120,
+  "compositorDrawFrames": 112,
+  "observedCompositorFps": 12.484366424027568,
+  "dragElapsedMs": 9082,
+  "console": [
+    "Injecting <script> tag. Using callback.",
+    "WARNING: Falling back to CPU-only rendering. Reason: webGLVersion is -1",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}
