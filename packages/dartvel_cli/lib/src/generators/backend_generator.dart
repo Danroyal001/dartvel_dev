@@ -3756,6 +3756,10 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
                 for (var i2 = 0; i2 < tparams.length; i2++)
                   if (i2 < ttypes.length) ttypes[i2],
               ],
+              // Imported from models.g.dart (clientModelTypes above).
+              alreadyImported: (e['pkg'] ?? pkgName) == pkgName
+                  ? declaredModels.toSet()
+                  : const <String>{},
             ),
           );
         }
