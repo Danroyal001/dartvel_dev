@@ -26,6 +26,7 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
         DocsShell(<String>[
           'dartvel build web',
           'dartvel build android',
+          'dartvel build android --split-per-abi --arch arm',
           'dartvel build    # every target this machine can build',
           'dartvel build linux --profile development',
         ]),
@@ -34,6 +35,10 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
           '--profile takes development, profile or release. release is the '
               'default.',
           'A target this host cannot build is skipped with the reason.',
+          '--arch on an Android build builds that one ABI (arm, arm64 or '
+              'x64); without it all three are built.',
+          'An Android build turns on Gradle\'s build cache, so a fresh '
+              'checkout of an app built before reuses what has not changed.',
           'When the app does not compile, the build ends with the '
               "compiler's own errors: file, line, message and the line of "
               'code. A web build keeps the whole Flutter log in '
