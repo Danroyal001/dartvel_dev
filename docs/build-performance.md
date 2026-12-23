@@ -120,6 +120,34 @@ two builds: the picture caught the docs menu's scrollbar part way through
 fading (and one cold build on `main` drew no card for two routes); that is the
 card capture's timing, on both sides, not this change.
 
+## Android: one ABI, Gradle's build cache (#240), 23 December 2026
+
+A `dartvel create` app, `dartvel build android --split-per-abi`, release,
+signed with a throwaway key. "Fresh" removes `build/` first, as a new
+checkout or a release worktree has none; `~/.gradle` is the machine's own,
+as on any developer machine. Interleaved main/branch, load 7 to 14.
+
+| Run | Wall s | CPU s | Peak memory |
+|---|---:|---:|---:|
+| main, fresh, all ABIs, round 1 | 287.8 | 763.7 | 3125 MB |
+| #240, fresh, all ABIs, round 1 | 92.5 | 174.6 | 1417 MB |
+| main, fresh, all ABIs, round 2 | 223.3 | 613.4 | 3561 MB |
+| #240, fresh, all ABIs, round 2 | 74.3 | 174.1 | 1426 MB |
+| #240, fresh, `--arch arm` | 69.7 | 161.1 | 1321 MB |
+| main, warm, all ABIs | 65.8 | 143.9 | 1274 MB |
+| #240, warm, `--arch arm` | 51.3 | 121.4 | 1208 MB |
+
+A fresh checkout of an app built before is **3 times faster and uses a
+quarter of the CPU and less than half the memory**: Gradle's build cache
+lives in `~/.gradle/caches`, which outlives the regenerated `android/`
+folder. The first build after the change pays full price to fill it (438 s,
+1020 CPU s at load 9 to 14, against main's 678 s, 1247 CPU s at load 20).
+
+Output: the APKs' entries (the CRC of every file) are identical between two
+branch builds, between an all-ABI build and `--arch arm` (`armeabi-v7a`), and
+between main and the branch except `libdartjni.so`, whose only difference is
+its 20-byte GNU build ID.
+
 ## Where a cold web-server build's time goes now
 
 `main`, cold, dartvel.dev (the "before" build above):
