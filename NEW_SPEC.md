@@ -4232,6 +4232,15 @@ session.isCurrent;
 session.mfaSatisfiedAt; // null until a second factor was presented
 ```
 
+Signing out or revoking a device ends the session and keeps its record, so the
+person can still be shown where they were signed in. Deleting the account does
+not: when the account is removed (`POST /auth/account/delete`, or the sweep
+that finishes a scheduled deletion), every session of it is erased from the
+store, revoked or not, with the device, place and times each recorded
+(`DVSessions.erase`, `DVSessionStore.deleteForUser` on every driver). During a
+deletion's grace window the sessions are only revoked, because signing in
+again cancels the deletion.
+
 Drivers follow the pattern the rest of the platform uses — SQLite by default so
 a new project needs no infrastructure, Redis or a database table when there is
 more than one backend process, and the driver is configuration rather than
