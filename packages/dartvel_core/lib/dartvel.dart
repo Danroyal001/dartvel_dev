@@ -273,6 +273,7 @@ export 'src/media/media_controller.dart';
 export 'src/media/now_playing.dart';
 export 'src/media/media_fakes.dart';
 export 'src/media/media_signal.dart';
+export 'src/media/hosted_video.dart';
 export 'src/media/media_source.dart';
 export 'src/media/player_backend.dart';
 export 'src/metering/meters.dart';
