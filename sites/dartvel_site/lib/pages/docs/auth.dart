@@ -164,6 +164,41 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'external',
+          title: 'Sign in with another site\'s accounts',
+          children: <Widget>[
+            DocsText('People who already have an account somewhere else -- a '
+                'partner\'s site, Google, GitHub -- can sign in with it. '
+                'Register the provider in a server boot step with its OAuth 2.0 '
+                'endpoints and the client id and secret it gave you:'),
+            DocsCode('auth-external-register'),
+            DocsText('Your server then serves /auth/external/360/start and '
+                '/auth/external/360/callback. Register the callback address '
+                'with the provider. The button is a link to the start:'),
+            DocsCode('auth-external-button'),
+            Bullets(<String>[
+              'The first sign-in opens an account here and links it to the '
+                  'provider\'s id for the person, not to the e-mail address. '
+                  'onSignedIn runs every time, with accountCreated on the first.',
+              'An address that already has an account here is refused '
+                  '(external_error=email_in_use). The person signs in with the '
+                  'password, then follows the same link to connect the two.',
+              'The person gets the same session cookie as a password sign-in, '
+                  'and an account with a second factor still asks for it.',
+              'A problem comes back to /login with external_error set to a '
+                  'short code: cancelled, state_mismatch, provider_failed, '
+                  'email_in_use, no_email. DVExternalSignIn.useSignInPage '
+                  'changes the page.',
+              'GET /auth/external lists the providers, for a sign-in page that '
+                  'draws one button each.',
+              'With availabilityUrl set, a provider that does not answer it yet '
+                  'sends people back with external_error=provider_unavailable '
+                  'instead of to a missing page. DVExternalSignIn.available(id) '
+                  'and the list\'s available field let your page show a note.',
+            ]),
+          ],
+        ),
+        DocsSection(
           id: 'sessions',
           title: 'List and revoke sessions',
           children: <Widget>[
