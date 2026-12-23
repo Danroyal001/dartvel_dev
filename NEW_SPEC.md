@@ -6233,6 +6233,26 @@ Adaptive streaming (HLS and DASH) is the default for a remote source, because
 a fixed-bitrate file is the wrong answer on every network a television or a
 phone actually sits on.
 
+A YouTube or Vimeo page link is not a file any player can open, so
+`DVBox.video(DVMediaSource.url(link))` with one draws that site's own player
+instead (Shipped): a Play button that is the box's accessible name and
+tooltip, then the site's player in a `credentialless` embedded frame
+(YouTube's no-cookie host, Vimeo with `dnt=1`), so a cross-origin isolated
+wasm page can show it and no video data loads before the press. Off the web
+the press opens the video's page. `dvHostedVideoOf(link)` reads the link
+(`watch?v=`, `youtu.be`, `shorts`, `embed`, `live`, a `t=` start). A
+controller cannot drive another site's player, so a box given a
+`controller:` keeps the media player.
+
+## A chart is a box mode
+
+Charts follow the same rule: `DVBox.chart(DVChart.bars(title: ..., points:
+[DVChartPoint('Nov', 12)], format: ...))` (Shipped: bars only). Every bar is
+a semantics node named "label: value" under the chart's title, so the figures
+are in the server-rendered document, found by Ctrl+F and read by a screen
+reader; a chart with no points says so. Line, area and pie charts are not
+built.
+
 ## What playback drags in with it
 
 The unglamorous half, which is the half applications are judged on:
