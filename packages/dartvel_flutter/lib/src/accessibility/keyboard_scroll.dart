@@ -13,6 +13,7 @@
 library;
 
 import 'dart:async';
+import 'dart:ui' show ViewFocusEvent, ViewFocusState;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -57,7 +58,8 @@ class DVKeyboardScroll extends StatefulWidget {
   State<DVKeyboardScroll> createState() => _DVKeyboardScrollState();
 }
 
-class _DVKeyboardScrollState extends State<DVKeyboardScroll> {
+class _DVKeyboardScrollState extends State<DVKeyboardScroll>
+    with WidgetsBindingObserver {
   /// Holds focus while nothing on the page does, so the page gets the keys
   /// at all. Out of the tab order: the first Tab belongs to the first link,
   /// not to the page.
@@ -75,11 +77,13 @@ class _DVKeyboardScrollState extends State<DVKeyboardScroll> {
     // either -- and from then on the page answered no key. The reader had to
     // find a link to click before scrolling worked again.
     FocusManager.instance.addListener(_focusChanged);
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
     FocusManager.instance.removeListener(_focusChanged);
+    WidgetsBinding.instance.removeObserver(this);
     _node.dispose();
     super.dispose();
   }
@@ -97,6 +101,10 @@ class _DVKeyboardScrollState extends State<DVKeyboardScroll> {
   /// page beneath, and Esc never reached the dialog.
   void _focusChanged() {
     if (!mounted || !_node.canRequestFocus) return;
+    // While the view itself is unfocused Flutter parks focus on the root
+    // scope on purpose; that is not focus landing nowhere, and taking it from
+    // there is what lost the text field in a blink. See didChangeViewFocus.
+    if (_viewAway) return;
     final FocusNode? focused = FocusManager.instance.primaryFocus;
     if (identical(focused, _node)) return;
     if (focused == null ||
@@ -104,6 +112,24 @@ class _DVKeyboardScrollState extends State<DVKeyboardScroll> {
         (focused is FocusScopeNode && _node.ancestors.contains(focused))) {
       _node.requestFocus();
     }
+  }
+
+  /// True from the moment the browser reports the view unfocused until it
+  /// reports it focused again.
+  ///
+  /// On the web the engine re-creates a text field's accessibility element
+  /// now and then -- clicking a multi-line field right after a button that
+  /// kept the focus did it every time -- and blurs the old element as it
+  /// does, so the browser reports the Flutter view unfocused and, a few
+  /// milliseconds later, focused again. Flutter parks focus on the root scope
+  /// in between and puts it back where it was when the view returns. Taking
+  /// the parked focus for the page in that gap made the page the thing focus
+  /// went back to, and typing went nowhere.
+  bool _viewAway = false;
+
+  @override
+  void didChangeViewFocus(ViewFocusEvent event) {
+    _viewAway = event.state == ViewFocusState.unfocused;
   }
 
   @override
