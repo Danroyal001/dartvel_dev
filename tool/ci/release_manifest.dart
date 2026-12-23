@@ -46,14 +46,54 @@ int _run(List<String> arguments) {
     final String digest = line.substring(0, gap).trim();
     final String name = line.substring(gap).trim().replaceFirst('*', '');
     if (name.isEmpty || name == 'SHA256SUMS' || name == 'latest.json') continue;
-    assets[name] = <String, Object?>{
-      'url': '$base/$name',
-      'sha256': digest,
-    };
+    assets[name] = <String, Object?>{'url': '$base/$name', 'sha256': digest};
   }
 
-  stdout.write(const JsonEncoder.withIndent('  ')
-      .convert(<String, Object?>{'version': version, 'assets': assets}));
+  String capture(String file, RegExp pattern, String description) {
+    final match = pattern.firstMatch(File(file).readAsStringSync());
+    if (match == null) {
+      throw StateError('Release metadata is missing $description.');
+    }
+    return match.group(1)!;
+  }
+
+  final cliVersion = capture(
+    'packages/dartvel_cli/pubspec.yaml',
+    RegExp(r'^version:\s*(\S+)', multiLine: true),
+    'CLI version',
+  );
+  if (cliVersion != version) {
+    stderr.writeln(
+      'CLI pubspec version $cliVersion differs from release $version.',
+    );
+    return 1;
+  }
+  final project = <String, Object?>{
+    'version': version,
+    'generator': capture(
+      'packages/dartvel_generator/pubspec.yaml',
+      RegExp(r'^version:\s*(\S+)', multiLine: true),
+      'generator version',
+    ),
+    'dart': capture(
+      'packages/dartvel_cli/pubspec.yaml',
+      RegExp(r'sdk:\s*.*?>=\s*(\d+\.\d+\.\d+)'),
+      'Dart floor',
+    ),
+    'flutter': capture(
+      'packages/dartvel_cli/lib/src/build/sdk_floor.dart',
+      RegExp(r"const String dvFlutterFloor = '([^']+)';"),
+      'Flutter floor',
+    ),
+  };
+
+  stdout.write(
+    const JsonEncoder.withIndent('  ').convert(<String, Object?>{
+      'version': version,
+      'assets': assets,
+      'project': project,
+    }),
+  );
   return 0;
 }
 

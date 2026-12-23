@@ -11855,9 +11855,10 @@ studio` command.
 
 `dartvel upgrade --plan`, `dartvel compatibility-check` and `dartvel
 migrate-code` complete the last step. All three exist. `dartvel upgrade`
-without `--plan` upgrades the CLI binary
-transactionally; applying a project plan remains manual. `dartvel update`
-also upgrades the CLI; `dartvel updates` ships application patches.
+without `--plan` upgrades the CLI binary and the enclosing Dartvel project's
+hosted dependencies, SDK constraints and generated client in one transaction.
+`--no-project` upgrades only the CLI. Source migrations remain explicit.
+`dartvel update` upgrades only the CLI; `dartvel updates` ships application patches.
 
 During development, generation happens incrementally through `dartvel dev`.
 
@@ -14777,17 +14778,32 @@ until a subsequent CLI invocation can delete them. `dartvel update` uses the
 same flow, retaining --check and --force. `dartvel updates` ships application
 patches.
 
-`dartvel upgrade --plan` plans against the release of the CLI it is run with,
-because that is the only release whose floors, constraints and rewrites the CLI
-knows; `dartvel upgrade` fetches a newer one first. It writes nothing and lists
-each area above: the SDK constraint and the installed Dart and Flutter, each
-Dartvel package's constraint and resolved version, shared dependencies, the
-names `migrate-code` would rewrite, the generated files this CLI's generator
-would change with the lines each gains and loses, the protocol lockfile, and
-each mounted module's Dartvel constraints. An area it cannot check is listed as
-not checked, never as unchanged, and a project already newer than the CLI is
-blocked rather than planned backwards. Applying the project plan remains
-manual; upgrading the CLI does not modify project source or dependencies.
+After installing the CLI, the same transaction upgrades the nearest enclosing
+project whose pubspec declares `dartvel:` or a `dartvel_*` dependency. Hosted
+Dartvel dependencies and dev dependencies receive the new release's caret
+constraint; `dartvel_generator` receives its separately released version.
+Release metadata supplies the Dart and Flutter minimums; stricter project
+minimums and compatible upper bounds are preserved. The CLI uses `yaml_edit`
+to preserve comments and formatting. Path/git declarations and dependency
+overrides, including `pubspec_overrides.yaml`, stay untouched and are reported.
+Then `flutter pub get` (or `dart pub get` for a Dart-only project) resolves the
+project and the installed CLI runs `routes`. If either fails, the pubspec,
+lockfile, resolution state and generated files are restored alongside the CLI
+and PATH. Untracked generated output is included in the rollback.
+
+`--no-project` skips this step, and outside a Dartvel project it is silently
+skipped. A current CLI still upgrades an older project. `dartvel update`
+continues to update only the CLI.
+
+`dartvel upgrade --plan` reads the latest release metadata and reports the same
+dependency and SDK edits without writing them. It also lists installed SDK
+checks, deprecated names, generated output checks, protocol and mounted module
+checks. Source migrations remain explicit through `migrate-code --apply`.
+Generated/source compatibility checks use the running CLI and are identified
+as such; they do not promise the unpublished output of another generator.
+An area the plan cannot check is listed as not checked, never as unchanged.
+A project constraint newer than the target or an SDK upper bound excluding its
+floor is blocked rather than silently downgraded.
 
 `dartvel migrate-code` is a dry run that prints every rewritten line;
 `--apply` writes them, and writes nothing if a file changed after the plan was

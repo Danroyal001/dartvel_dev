@@ -23,7 +23,11 @@ Widget _docsCliPage(BuildContext context) => DocsArticle(
         'if installation, PATH configuration or stale-copy cleanup fails. '
         'Open a new terminal to refresh PATH. Windows retires locked old binaries '
         'on a later invocation. dartvel update uses the same flow. '
-        'dartvel upgrade --plan remains a read-only project plan.',
+        'Inside a Dartvel project upgrade also updates hosted dependencies and SDK '
+        'minimums, runs pub get and regenerates the client. Failure restores the '
+        'project and CLI together. Path/git sources and overrides stay unchanged. '
+        'Use --no-project for CLI-only upgrades; outside a project it skips silently. '
+        '--plan previews the same dependency and SDK edits without writing them.',
   ],
   sections: <DocsSection>[
     for (final DocsCliCommand command in kCliCommands)

@@ -1,10 +1,10 @@
-/// What `dartvel upgrade --plan` reports: what moving a project to this CLI's
-/// Dartvel release would change, area by area, without changing anything.
+/// The selected release's project edits and compatibility diagnostics.
 ///
-/// The target is the running CLI's release. The CLI knows its own floors, the
-/// constraints it writes and the rewrites it carries; it does not know another
-/// release's, so a project is planned against the CLI it is being run with,
-/// and `dartvel update` is how a newer target is fetched.
+/// The command supplies release metadata so dependency and SDK edits share
+/// the write path's planner. Direct callers without metadata retain the
+/// running CLI's compatibility checks. Source/generated checks always use
+/// the running CLI and identify that limit rather than guessing another
+/// release's output.
 ///
 /// Every area the specification says an upgrade preserves is listed. One this
 /// plan cannot check says so as `unchecked`, which is never a pass: a plan that
@@ -27,6 +27,7 @@ import '../graph/module_mounts.dart';
 import '../module_trust/module_trust.dart' show dvResolvePackageRoot;
 import '../templates/project_templates.dart';
 import 'code_migrations.dart';
+import 'project_upgrade.dart';
 
 enum DVUpgradeOutcome {
   /// Checked, and the upgrade does not touch it.
@@ -97,7 +98,7 @@ class DVUpgradePlan {
     final StringBuffer out = StringBuffer()
       ..writeln(
         'Upgrade plan: Dartvel ${current ?? '(version unknown)'} → '
-        '$target (this CLI). Nothing has been changed.',
+        '$target. Nothing has been changed.',
       );
     String? area;
     for (final DVUpgradeItem item in items) {
@@ -137,67 +138,119 @@ Future<DVUpgradePlan> dvPlanUpgrade(
   String root, {
   DVToolchainProbe? probe,
   DVGeneratedCheck? generatedCheck,
+  DVProjectRelease? release,
 }) async {
-  final String pubspecText = File(
-    p.join(root, 'pubspec.yaml'),
-  ).readAsStringSync();
+  final String pubspecText = File(p.join(root, 'pubspec.yaml'))
+      .readAsStringSync();
   final Object? parsed = loadYaml(pubspecText);
   final YamlMap pubspec = parsed is YamlMap ? parsed : YamlMap();
   final bool flutter = _isFlutter(pubspec);
   final Map<String, String> locked = _lockedVersions(root);
   final List<DVUpgradeItem> items = <DVUpgradeItem>[];
 
-  // toolchain
-  items.add(
-    _fromAdoption(
-      'toolchain',
-      dvSdkConstraintCheck(pubspec),
-      blockedHint: 'set it to ">=$dvDartFloor <4.0.0"',
-    ),
-  );
-  final DVToolchainVersions installed =
-      await (probe ?? () => dvProbeToolchain(flutter: flutter))();
-  items.add(
-    _installed('installed Dart', installed.dart, dvDartFloor, 'dart --version'),
-  );
-  if (flutter) {
+  if (release != null) {
+    try {
+      final edits = dvProjectUpgradePlan(root, release);
+      for (final report in edits.reports) {
+        items.add(
+          DVUpgradeItem(
+            report.startsWith('environment.') ? 'toolchain' : 'dependencies',
+            report.split(':').first,
+            report.contains('left unchanged') ? .unchecked : .changes,
+            report,
+          ),
+        );
+      }
+    } on Object catch (error) {
+      items.add(
+        DVUpgradeItem(
+          'dependencies',
+          'project edits',
+          .blocked,
+          error.toString(),
+        ),
+      );
+    }
+    final installed =
+        await (probe ?? () => dvProbeToolchain(flutter: flutter))();
     items.add(
       _installed(
-        'installed Flutter',
-        installed.flutter,
-        dvFlutterFloor,
-        'flutter --version',
+        'installed Dart',
+        installed.dart,
+        release.dart,
+        'dart --version',
+        target: release.version,
       ),
     );
-  }
-
-  // dependencies
-  for (final String name in _dartvelPackages) {
-    final DVUpgradeItem? item = _dartvelPackage(pubspec, locked, name);
-    if (item != null) items.add(item);
-  }
-  if (_declaration(pubspec, 'dartvel_generator') != null) {
+    if (flutter) {
+      items.add(
+        _installed(
+          'installed Flutter',
+          installed.flutter,
+          release.flutter,
+          'flutter --version',
+          target: release.version,
+        ),
+      );
+    }
+  } else {
+    // toolchain
     items.add(
-      const DVUpgradeItem(
-        'dependencies',
-        'dartvel_generator',
-        DVUpgradeOutcome.changes,
-        'its build_runner builders are retired and removed in 2.0.0; the CLI '
-            'generates the whole client, so remove it, and remove build_runner '
-            'too unless another package\'s builders use it',
+      _fromAdoption(
+        'toolchain',
+        dvSdkConstraintCheck(pubspec),
+        blockedHint: 'set it to ">=$dvDartFloor <4.0.0"',
       ),
     );
-  }
-  final List<String> wanted = <String>[
-    'dartvel_core',
-    if (flutter || _declaration(pubspec, 'dartvel_flutter') != null)
-      'dartvel_flutter',
-  ];
-  for (final DVAdoptionCheck check in dvSharedDependencyChecks(
-    pubspec,
-    wanted,
-  )) {
-    items.add(_fromAdoption('dependencies', check));
+    final DVToolchainVersions installed =
+        await (probe ?? () => dvProbeToolchain(flutter: flutter))();
+    items.add(
+      _installed(
+        'installed Dart',
+        installed.dart,
+        dvDartFloor,
+        'dart --version',
+      ),
+    );
+    if (flutter) {
+      items.add(
+        _installed(
+          'installed Flutter',
+          installed.flutter,
+          dvFlutterFloor,
+          'flutter --version',
+        ),
+      );
+    }
+
+    // dependencies
+    for (final String name in _dartvelPackages) {
+      final DVUpgradeItem? item = _dartvelPackage(pubspec, locked, name);
+      if (item != null) items.add(item);
+    }
+    if (_declaration(pubspec, 'dartvel_generator') != null) {
+      items.add(
+        const DVUpgradeItem(
+          'dependencies',
+          'dartvel_generator',
+          DVUpgradeOutcome.changes,
+          'its build_runner builders are retired and removed in 2.0.0; the CLI '
+              'generates the whole client, so remove it, and remove build_runner '
+              'too unless another package\'s builders use it',
+        ),
+      );
+    }
+    final List<String> wanted = <String>[
+      'dartvel_core',
+      if (flutter || _declaration(pubspec, 'dartvel_flutter') != null)
+        'dartvel_flutter',
+    ];
+    for (final DVAdoptionCheck check in dvSharedDependencyChecks(
+      pubspec,
+      wanted,
+    )) {
+      items.add(_fromAdoption('dependencies', check));
+    }
   }
 
   // source
@@ -252,7 +305,7 @@ Future<DVUpgradePlan> dvPlanUpgrade(
             'changes to this project\'s own models',
       ),
     )
-    ..addAll(_modules(root, locked))
+    ..addAll(_modules(root, locked, release: release))
     ..add(
       const DVUpgradeItem(
         'plugins',
@@ -277,7 +330,7 @@ Future<DVUpgradePlan> dvPlanUpgrade(
       _constraintText(_declaration(pubspec, 'dartvel_core'));
   return DVUpgradePlan(
     current: current,
-    target: dartvelPackageVersion,
+    target: release?.version ?? dartvelPackageVersion,
     items: items,
   );
 }
@@ -343,9 +396,8 @@ DVToolchainVersions dvParseToolchainVersions({
     }
   }
   if (dartVersion != null) {
-    final RegExpMatch? match = RegExp(
-      r'Dart SDK version:\s*(\S+)',
-    ).firstMatch(dartVersion);
+    final RegExpMatch? match = RegExp(r'Dart SDK version:\s*(\S+)')
+        .firstMatch(dartVersion);
     dart ??= match?.group(1);
   }
   return DVToolchainVersions(dart: dart, flutter: flutter);
@@ -372,8 +424,9 @@ DVUpgradeItem _installed(
   String subject,
   String? version,
   String floor,
-  String command,
-) {
+  String command, {
+  String target = dartvelPackageVersion,
+}) {
   if (version == null) {
     return DVUpgradeItem(
       'toolchain',
@@ -402,7 +455,7 @@ DVUpgradeItem _installed(
       'toolchain',
       subject,
       DVUpgradeOutcome.blocked,
-      '$version is older than the $floor Dartvel $dartvelPackageVersion '
+      '$version is older than the $floor Dartvel $target '
           'needs; upgrade it first',
     );
   }
@@ -591,7 +644,11 @@ DVUpgradeItem _protocol(String root) {
   );
 }
 
-List<DVUpgradeItem> _modules(String root, Map<String, String> locked) {
+List<DVUpgradeItem> _modules(
+  String root,
+  Map<String, String> locked, {
+  DVProjectRelease? release,
+}) {
   final List<DVModuleMount> mounts;
   try {
     mounts = dvDiscoverModuleMounts(root);
@@ -642,9 +699,11 @@ List<DVUpgradeItem> _modules(String root, Map<String, String> locked) {
     for (final String name in _dartvelPackages) {
       final Object? declared = _declaration(yaml, name);
       if (declared == null) continue;
-      final String target = name == 'dartvel_shelf'
-          ? dartvelShelfVersion
-          : dartvelPackageVersion;
+      final String target =
+          release?.version ??
+          (name == 'dartvel_shelf'
+              ? dartvelShelfVersion
+              : dartvelPackageVersion);
       final String? text = declared is _Override
           ? null
           : _constraintText(declared);

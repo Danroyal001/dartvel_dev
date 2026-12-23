@@ -10,7 +10,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:dartvel_core/dartvel.dart' show DVTransactionRunner;
+import 'package:dartvel_core/dartvel.dart' show DVContext, DVTransactionRunner;
 import 'package:path/path.dart' as p;
 
 import '../build/ensure_path.dart';
@@ -204,6 +204,7 @@ Future<bool> dvUpgradeExecutable({
   required Future<List<int>> Function(String) download,
   Future<void> Function(String)? checkpoint,
   Future<String> Function(String)? powershell,
+  Future<void> Function(DVContext, File, String)? projectUpgrade,
   bool force = false,
   bool checkOnly = false,
 }) async {
@@ -213,6 +214,17 @@ Future<bool> dvUpgradeExecutable({
   );
   if (!force &&
       !dvIsNewer(published: target.version, running: runningVersion)) {
+    if (!checkOnly && projectUpgrade != null) {
+      if (target.version != runningVersion) {
+        throw StateError(
+          'Refusing to downgrade the project to an older CLI release.',
+        );
+      }
+      await DVTransactionRunner().call<void>(
+        (context) => projectUpgrade(context, current, target.version),
+        isolated: true,
+      );
+    }
     return false;
   }
   if (checkOnly) return true;
@@ -367,6 +379,7 @@ Future<bool> dvUpgradeExecutable({
       preserve(stale);
     }
     await checkpoint?.call('cleanup');
+    await projectUpgrade?.call(context, installed, target.version);
     for (final backup in backups) {
       try {
         backup.deleteSync();

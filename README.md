@@ -1298,7 +1298,14 @@ stale copies. Framework transaction compensations restore the previous binary
 and PATH configuration if a step fails. Open a new terminal to refresh PATH.
 Windows deletes locked rename-aside binaries on a later CLI invocation.
 
-`dartvel update` uses the same flow, with `--check` and `--force`.
-`dartvel upgrade --plan` still reports project changes without writing them;
-applying that project plan remains manual. For a pub installation, use
-`dart pub global activate dartvel_cli`. See [CLI upgrade](docs/cli-upgrade.md).
+Inside a Dartvel project (including a subdirectory), `dartvel upgrade` also
+updates hosted `dartvel_*` constraints and SDK minimums to the installed release,
+runs pub get and regenerates the client. Comments, formatting and path/git
+declarations and overrides are preserved. A failure restores the project and
+the CLI together. Use `--no-project` for a CLI-only upgrade; outside a project
+the project step is skipped silently. `--plan` shows the same dependency and SDK
+edits without writing them; source migrations remain explicit.
+
+`dartvel update` upgrades only the CLI, with `--check` and `--force`. For a pub
+installation, use `dart pub global activate dartvel_cli`. See
+[CLI upgrade](docs/cli-upgrade.md).

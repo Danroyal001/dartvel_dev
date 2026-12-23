@@ -416,7 +416,7 @@ void main() {
 
   group('the command', () {
     test(
-      'upgrade without --plan updates the CLI and leaves the project alone',
+      'upgrade --no-project updates the CLI and leaves the project alone',
       () async {
         oldProject();
         final Map<String, String> before = snapshot();
@@ -424,6 +424,7 @@ void main() {
         var upgraded = false;
         final int code = await dvRunUpgrade(
           root.path,
+          noProject: true,
           selfUpgrade: () async {
             upgraded = true;
           },

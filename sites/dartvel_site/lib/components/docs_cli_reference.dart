@@ -950,9 +950,11 @@ const List<DocsCliCommand> kCliCommands = <DocsCliCommand>[
   ),
   DocsCliCommand(
     name: 'upgrade',
-    description: 'Upgrade the CLI, or plan a project upgrade with --plan.',
+    description: 'Upgrade the CLI and enclosing Dartvel project transactionally.',
     options: <String>[
-      '    --plan    Report what the upgrade changes across the toolchain, dependencies, source, generated code, protocol, database, modules, plugins and deployment. Writes nothing.',
+      '    --plan            Show the latest release project edits and compatibility checks. Writes nothing.',
+      '    --[no-]project    Upgrade the enclosing Dartvel project; --no-project only upgrades the CLI.',
+      '                      (defaults to on)',
     ],
   ),
   DocsCliCommand(

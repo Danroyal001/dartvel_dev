@@ -1,74 +1,120 @@
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
-import 'package:path/path.dart' as p;
 
+import '../upgrade/project_upgrade.dart';
+import '../upgrade/release_metadata.dart';
 import '../upgrade/upgrade_plan.dart';
 import 'update_command.dart';
 
-/// Upgrade the CLI transactionally; --plan keeps project planning read-only.
+/// The CLI and project upgrade share one compensation boundary.
 class UpgradeCommand extends Command<void> {
   UpgradeCommand() {
-    argParser.addFlag(
-      'plan',
-      negatable: false,
-      help:
-          'Report what the upgrade changes across the toolchain, '
-          'dependencies, source, generated code, protocol, database, modules, '
-          'plugins and deployment. Writes nothing.',
-    );
+    argParser
+      ..addFlag(
+        'plan',
+        negatable: false,
+        help: 'Show the latest release project edits and compatibility checks. Writes nothing.',
+      )
+      ..addFlag(
+        'project',
+        defaultsTo: true,
+        help: 'Upgrade the enclosing Dartvel project; --no-project only upgrades the CLI.',
+      );
   }
 
   @override
   final String name = 'upgrade';
-
   @override
   final String description =
-      'Upgrade the CLI, or plan a project upgrade with --plan.';
-
+      'Upgrade the CLI and enclosing Dartvel project transactionally.';
   @override
-  String get invocation => 'dartvel upgrade [--plan]';
+  String get invocation => 'dartvel upgrade [--plan] [--no-project]';
 
   @override
   Future<void> run() async {
-    final int code = await dvRunUpgrade(
+    final code = await dvRunUpgrade(
       Directory.current.path,
       plan: argResults!['plan'] as bool,
+      noProject: !(argResults!['project'] as bool),
       out: stdout.writeln,
+      fetchManifest: dvFetchReleaseManifest,
     );
     if (code != 0) exitCode = code;
   }
 }
 
-/// The body of `dartvel upgrade`: 0 when the plan has nothing blocked, 1 when
-/// it does or when it was refused.
 Future<int> dvRunUpgrade(
   String root, {
   required bool plan,
   required void Function(String) out,
+  bool noProject = false,
   Future<void> Function()? selfUpgrade,
+  Future<Map<String, Object?>> Function()? fetchManifest,
+  DVProjectRelease? release,
   DVToolchainProbe? probe,
   DVGeneratedCheck? generatedCheck,
 }) async {
-  if (!plan) {
-    if (selfUpgrade != null) {
-      await selfUpgrade();
-    } else {
-      final runner = CommandRunner<void>('dartvel', 'Dartvel CLI')
-        ..addCommand(UpdateCommand());
-      await runner.run(['update']);
+  final project = noProject ? null : dvFindUpgradeProject(root);
+  if (plan && project == null) {
+    out(
+      noProject
+          ? 'Project upgrade disabled. Nothing has been changed.'
+          : 'No Dartvel project found. Nothing has been changed.',
+    );
+    return noProject ? 0 : 1;
+  }
+  final manifest = fetchManifest != null
+      ? await fetchManifest()
+      : (!plan && selfUpgrade == null ? await dvFetchReleaseManifest() : null);
+  final target =
+      release ??
+      (project != null && manifest != null
+          ? await dvReadProjectRelease(manifest)
+          : null);
+  if (plan) {
+    final result = await dvPlanUpgrade(
+      project!,
+      release: target,
+      probe: probe,
+      generatedCheck: generatedCheck,
+    );
+    out(result.render().trimRight());
+    return result.blocked ? 1 : 0;
+  }
+  if (selfUpgrade != null) {
+    // Legacy injection for CLI-only command tests.
+    if (project != null) {
+      throw StateError(
+        'A project upgrade requires the transactional CLI updater.',
+      );
     }
-    return 0;
+    await selfUpgrade();
+  } else {
+    await dvRunCliUpdate(
+      manifest: manifest,
+      projectUpgrade: project == null
+          ? null
+          : (context, installed, version) async {
+              final metadata =
+                  target ??
+                  await dvReadProjectRelease(
+                    manifest ?? await dvFetchReleaseManifest(),
+                  );
+              if (metadata.version != version) {
+                throw StateError(
+                  'Project target does not match installed CLI $version.',
+                );
+              }
+              await dvApplyProjectUpgrade(
+                context,
+                project,
+                metadata,
+                executable: installed.path,
+                out: out,
+              );
+            },
+    );
   }
-  if (!File(p.join(root, 'pubspec.yaml')).existsSync()) {
-    out('No pubspec.yaml here. Run upgrade --plan from the root of a project.');
-    return 1;
-  }
-  final DVUpgradePlan result = await dvPlanUpgrade(
-    root,
-    probe: probe,
-    generatedCheck: generatedCheck,
-  );
-  out(result.render().trimRight());
-  return result.blocked ? 1 : 0;
+  return 0;
 }
