@@ -13,7 +13,7 @@ library;
 import 'package:dartvel_core/dartvel.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Tooltip;
+import 'package:material_ui/material_ui.dart' show Icon, Icons, Tooltip;
 
 import '../routing/nav_link.dart' show DVLinkOpener;
 import 'hosted_video_frame_stub.dart'
@@ -81,8 +81,9 @@ class _DVHostedVideoViewState extends State<DVHostedVideoView> {
                     // The box is named by its label; the glyph and the word drawn
                     // inside it would be read a second time.
                     child: ExcludeSemantics(child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-                      // U+FE0E asks for the text form: some fonts draw U+25B6 as a coloured emoji.
-                      const Text('\u25B6\uFE0E', style: TextStyle(color: Color(0xFFFFFFFF), fontSize: 48)),
+                      // An icon, not the U+25B6 character: where the only font that has it
+                      // is an emoji font, it is drawn as an orange emoji.
+                      const Icon(Icons.play_arrow_rounded, color: Color(0xFFFFFFFF), size: 56),
                       const SizedBox(height: 8),
                       Text(frame.dvCanEmbedHostedVideo ? 'Play' : 'Watch on ${widget.video.siteName}', style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 16, fontWeight: FontWeight.w600)),
                     ])),
