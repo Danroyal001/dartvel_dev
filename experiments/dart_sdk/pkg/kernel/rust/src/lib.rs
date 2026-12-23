@@ -14,6 +14,7 @@ pub mod binary;
 pub mod canonical_name;
 pub mod class_hierarchy;
 pub mod core_types;
+pub mod import_table;
 pub mod reference_index;
 pub mod src;
 pub mod text;

@@ -20,7 +20,7 @@ use std::process::Command;
 
 use kernel::binary::ast_from_binary::{loadComponentFromBytes, withDeepStack};
 use kernel::reference_index::NodeIndex;
-use kernel::text::ast_to_text::writeComponentFile;
+use kernel::text::ast_to_text::{writeComponentFile, writeLibraryFile};
 
 fn sdk_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().unwrap()
@@ -51,7 +51,10 @@ fn expected_path(input: &Path) -> PathBuf {
 }
 
 fn ensure_upstream(files: &[PathBuf]) {
-    let missing: Vec<&PathBuf> = files.iter().filter(|f| !expected_path(f).exists()).collect();
+    let missing: Vec<&PathBuf> = files
+        .iter()
+        .filter(|f| !expected_path(f).exists() || !expected_path(f).with_extension("libraries.txt").exists())
+        .collect();
     if missing.is_empty() {
         return;
     }
@@ -103,22 +106,48 @@ fn print_corpus() {
     for file in &files {
         let name = file.file_name().unwrap().to_str().unwrap().to_string();
         let expected = fs::read_to_string(expected_path(file)).unwrap();
+        let expected_libraries = fs::read_to_string(oracle_dir().join("upstream").join(format!("{name}.libraries.txt"))).unwrap();
         let bytes = fs::read(file).unwrap();
         let path = file.clone();
+        let name_for_thread = name.clone();
         let actual = withDeepStack(move || {
             std::panic::catch_unwind(|| {
+                let name = &name_for_thread;
                 let component = loadComponentFromBytes(&bytes).unwrap_or_else(|e| panic!("{}: {e:?}", path.display()));
                 let index = NodeIndex::new(&component);
-                writeComponentFile(&index, true)
+                // Each library on its own (oracle/print_text.dart's
+                // `.libraries.txt`).
+                let all = name == "vm_platform.dill" || name == "hello-aot.dill";
+                let mut libraries = String::new();
+                for library in &component.libraries {
+                    if name.ends_with(".part") {
+                        break;
+                    }
+                    let uri = index.importUri(library);
+                    if !all && uri.starts_with("dart:") {
+                        continue;
+                    }
+                    libraries.push_str(&format!("=== {uri}\n"));
+                    libraries.push_str(&writeLibraryFile(&index, library, true));
+                }
+                (writeComponentFile(&index, true), libraries)
             })
         });
         match actual {
-            Ok(text) if text == expected => identical += 1,
-            Ok(text) => {
-                let lines = expected.lines().count();
-                let same = text.lines().zip(expected.lines()).filter(|(a, b)| a == b).count();
-                failures.push(format!("{name}: {same} of {lines} lines identical; first difference at {}", first_difference(&text, &expected)));
-                let _ = fs::write(oracle_dir().join(format!("{name}.rust.txt")), &text);
+            Ok((text, libraries)) => {
+                for (what, text, expected) in [("component", text, &expected), ("libraries", libraries, &expected_libraries)] {
+                    if text == *expected {
+                        identical += 1;
+                        continue;
+                    }
+                    let lines = expected.lines().count();
+                    let same = text.lines().zip(expected.lines()).filter(|(a, b)| a == b).count();
+                    failures.push(format!(
+                        "{name} ({what}): {same} of {lines} lines identical; first difference at {}",
+                        first_difference(&text, expected)
+                    ));
+                    let _ = fs::write(oracle_dir().join(format!("{name}.{what}.rust.txt")), &text);
+                }
             }
             Err(panic) => {
                 let message = panic
@@ -130,7 +159,11 @@ fn print_corpus() {
             }
         }
     }
-    eprintln!("ast_to_text: {identical} of {} components identical to upstream's text", files.len());
+    eprintln!(
+        "ast_to_text: {identical} of {} texts identical to upstream's ({} components, each whole and library by library)",
+        2 * files.len(),
+        files.len()
+    );
     for f in &failures {
         eprintln!("FAIL {f}");
     }

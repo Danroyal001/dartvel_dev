@@ -22,6 +22,7 @@ use std::collections::{HashMap, HashSet};
 use crate::ast::*;
 use crate::binary::tag::Tag;
 use crate::core_types::Nullability;
+use crate::import_table::LibraryImportTable;
 use crate::reference_index::{MemberNode, MemberParent, NodeIndex, TypeParameterDeclaration};
 use crate::src::printer::{doubleToString, escapeString};
 use crate::visitor::{Node, visitDescendants};
@@ -1012,6 +1013,45 @@ impl<'a, 'o> Printer<'a, 'o> {
             self.endLine("}");
         }
         self.writeConstantTable();
+    }
+
+    /// `writeLibraryFile`.
+    pub fn writeLibraryFile(&mut self, library: &'a Library) {
+        self.writeAnnotationList(&library.annotations, true);
+        self.writeWord("library");
+        if let Some(name) = self.index().libraryName(library) {
+            self.writeWord(&name);
+        }
+        let importUri = self.index().importUri(library);
+        if library.flags & (1 << 1) == 0 && importUri.starts_with("dart:") {
+            self.writeWord("/*!conditionalImportSupported*/");
+        }
+        self.endLine(";");
+        let imports = LibraryImportTable::new(library, self.index());
+        let mut inner = PState::new(
+            ImportTable::Library { order: imports.importedLibraries.clone(), paths: imports.importPaths.clone() },
+            true,
+        );
+        // `writeStandardLibraryContent(library, outerPrinter: this,
+        // importsToPrint: imports)` on the inner printer.
+        inner.currentLibrary = Some(library.reference);
+        self.writeProblemsAsJson("Problems in library", library.problemsAsJson.as_deref());
+        self.printLibraryImportTable(&imports);
+        self.with(&mut inner, |p| p.writeLibraryBody(library));
+    }
+
+    /// `printLibraryImportTable`.
+    fn printLibraryImportTable(&mut self, imports: &LibraryImportTable) {
+        for &library in &imports.importedLibraries {
+            let importPath = &imports.importPaths[&library];
+            if importPath.is_empty() {
+                let prefix = self.nameLibraryPrefix(library, Some("self"));
+                self.endLine(&format!("import self as {prefix};"));
+            } else {
+                let prefix = self.nameLibraryPrefix(library, None);
+                self.endLine(&format!("import \"{importPath}\" as {prefix};"));
+            }
+        }
     }
 
     /// `writeConstantTable`.
@@ -3225,6 +3265,24 @@ pub fn writeComponentFile(index: &NodeIndex, showMetadata: bool) -> String {
     let mut out = Out { sink: String::new(), names: NameSystem::new() };
     let mut printer = Printer::new(&ctx, &mut out, PState::new(ImportTable::None, false));
     printer.writeComponentFile();
+    out.sink
+}
+
+/// The text pkg/vm's `kernelLibraryToString` starts from: a fresh
+/// `Printer(buffer, showMetadata: [showMetadata])`, `writeLibraryFile(library)`
+/// then `writeConstantTable(component)`.
+pub fn writeLibraryFile(index: &NodeIndex, library: &Library, showMetadata: bool) -> String {
+    let ctx = Ctx::new(index, showMetadata);
+    writeLibraryFileWith(&ctx, library)
+}
+
+/// [writeLibraryFile] with a printing context the caller made (and may
+/// have given metadata).
+pub fn writeLibraryFileWith<'a>(ctx: &'a Ctx<'a>, library: &'a Library) -> String {
+    let mut out = Out { sink: String::new(), names: NameSystem::new() };
+    let mut printer = Printer::new(ctx, &mut out, PState::new(ImportTable::None, false));
+    printer.writeLibraryFile(library);
+    printer.writeConstantTable();
     out.sink
 }
 
