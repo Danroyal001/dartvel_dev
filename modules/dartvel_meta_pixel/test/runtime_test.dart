@@ -56,6 +56,8 @@ void main() {
   late FakeBrowser browser;
   late List<Map<String, Object?>> relayed;
   late bool granted;
+  late int idLookups;
+  String? serverPixelId;
   int ids = 0;
 
   MetaPixelRuntime runtime({
@@ -64,6 +66,10 @@ void main() {
     bool relayBreaks = false,
   }) =>
       MetaPixelRuntime(
+        idLookup: () async {
+          idLookups++;
+          return serverPixelId;
+        },
         config: config,
         browser: browser,
         environment: environment,
@@ -85,6 +91,8 @@ void main() {
     relayed = <Map<String, Object?>>[];
     granted = true;
     ids = 0;
+    idLookups = 0;
+    serverPixelId = null;
     DVHttp.reset();
     DVSecrets.reset();
   });
@@ -243,6 +251,88 @@ void main() {
       expect(browser.log, isEmpty);
       expect(relayed, isEmpty);
       expect(context, isEmpty);
+    });
+  });
+
+  group('the pixel id only in the server\'s environment (META_PIXEL_ID)', () {
+    test('a browser asks the backend for it, then loads the pixel with it',
+        () async {
+      serverPixelId = '5556667778';
+      final MetaPixelRuntime pixel = runtime(config: const MetaPixelConfig());
+      await pixel.pageShown(page('/pricing'));
+
+      expect(browser.log, <String>[
+        'load 5556667778 '
+            'assets/packages/dartvel_meta_pixel/assets/meta_pixel.js',
+        'track PageView {} id-1',
+      ]);
+      expect(relayed.single['name'], 'PageView');
+    });
+
+    test('it is asked for once, however many events follow', () async {
+      serverPixelId = '5556667778';
+      final MetaPixelRuntime pixel = runtime(config: const MetaPixelConfig());
+      await pixel.pageShown(page('/'));
+      await pixel.pageShown(page('/pricing'));
+      await pixel.track(MetaPixelEvent.contact());
+      expect(idLookups, 1);
+    });
+
+    test('nothing is asked or loaded before consent, and the page waiting '
+        'is sent once consent is given', () async {
+      serverPixelId = '5556667778';
+      granted = false;
+      final MetaPixelRuntime pixel = runtime(config: const MetaPixelConfig());
+      await pixel.pageShown(page('/pricing'));
+      await pixel.track(MetaPixelEvent.lead());
+      await pixel.consentChanged();
+      expect(idLookups, 0);
+      expect(browser.log, isEmpty);
+      expect(relayed, isEmpty);
+
+      granted = true;
+      await pixel.consentChanged();
+      expect(idLookups, 1);
+      expect(browser.log, <String>[
+        'load 5556667778 '
+            'assets/packages/dartvel_meta_pixel/assets/meta_pixel.js',
+        'track PageView {} id-1',
+      ]);
+    });
+
+    test('when the server has none either, nothing loads and nothing is '
+        'sent', () async {
+      final MetaPixelRuntime pixel = runtime(config: const MetaPixelConfig());
+      await pixel.pageShown(page('/'));
+      await pixel.track(MetaPixelEvent.lead());
+      await pixel.consentChanged();
+      expect(browser.log, isEmpty);
+      expect(relayed, isEmpty);
+    });
+
+    test('an answer that is not a pixel id is not used', () async {
+      serverPixelId = '<script>';
+      final MetaPixelRuntime pixel = runtime(config: const MetaPixelConfig());
+      await pixel.pageShown(page('/'));
+      expect(browser.log, isEmpty);
+      expect(relayed, isEmpty);
+    });
+
+    test('the mount\'s own id is used without asking', () async {
+      serverPixelId = '5556667778';
+      await runtime().pageShown(page('/'));
+      expect(idLookups, 0);
+      expect(browser.log.first, startsWith('load 1234567890 '));
+    });
+
+    test('the backend answers with the id its environment gives, and only '
+        'a usable one', () async {
+      final MetaPixelRuntime backend =
+          runtime(config: const MetaPixelConfig(),
+              environment: DVModuleEnvironment.backend);
+      expect(backend.publicId(), <String, Object?>{});
+      DVSecrets.configure(<String, String>{'META_PIXEL_ID': '9876543210'});
+      expect(backend.publicId(), <String, Object?>{'pixelId': '9876543210'});
     });
   });
 
