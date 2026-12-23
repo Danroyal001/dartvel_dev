@@ -4,6 +4,7 @@ import 'package:args/command_runner.dart';
 // dart:io's Platform, which this file uses for environment and OS checks.
 import 'package:dartvel_core/dartvel.dart' show DVKioskTarget, dvPlatformTargets;
 import 'package:path/path.dart' as p;
+import '../build/app_id.dart' show dvAppIdDoctorLines;
 import 'package:yaml/yaml.dart';
 
 import '../analysis/conventions_check.dart';
@@ -539,6 +540,10 @@ class DoctorCommand extends Command<void> {
 
     // Check for deprecated config keys
     _checkDeprecatedConfigKeys(pubspec);
+
+    // A placeholder or missing application id; dartvel build refuses the
+    // native targets on the same answer.
+    dvAppIdDoctorLines(cwd).forEach(Logger.log);
 
     // The project's own directories; the defaults only when its config cannot
     // be read, which the lines above have already said.

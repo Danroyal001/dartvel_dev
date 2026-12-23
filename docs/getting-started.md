@@ -49,11 +49,21 @@ Flags for `create`:
 | Flag | Default | Effect |
 |---|---|---|
 | `--project-name` | the folder's name | Package name, when it should differ from the folder's |
-| `--org` | `com.example` | Organisation domain |
+| `--domain` | asked | Your web domain (`sigmadev.digital`); the app id becomes `digital.sigmadev.<name>` |
+| `--org` | from `--domain` | Organisation, reverse-domain (`digital.sigmadev`), instead of `--domain` |
 | `--[no-]web` | on | Include web |
 | `--[no-]mobile` | on | Include Android and iOS |
 | `--[no-]desktop` | on | Include Linux, macOS, Windows |
 | `--[no-]ssr` | — | Enable SSR/SSG features |
+
+The application id goes into `pubspec.yaml` as `dartvel.app.id`. App stores
+know an app by that id for good, so `dartvel create` never writes `com.example`:
+it uses `--domain`/`--org`, else `domain:` (or `org:`) in `~/.dartvel/config.yaml`,
+else it asks. With no terminal to ask at and nothing given, it stops and writes
+nothing. `dartvel build` refuses native targets while the id is missing or a
+placeholder, and writes it into every generated native folder (Android
+`applicationId` and `namespace`, Apple bundle ids camel-cased as Flutter makes
+them, Linux, Windows, Tizen and webOS ids). `dartvel doctor` reports it.
 
 It scaffolds a Flutter project with Dartvel configuration, writes `.env` and `.env.example`,
 and runs `flutter pub get`. Native platform folders (`android/`, `ios/`, `web/`, `linux/`,

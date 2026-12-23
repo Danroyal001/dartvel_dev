@@ -42,6 +42,38 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
       ],
     ),
     DocsSection(
+      id: 'app-id',
+      title: 'Give the app its id',
+      children: <Widget>[
+        DocsText('App stores know an app by its id for good: an update under '
+            'another id is a different app, and nobody who installed the first '
+            'one gets it. Set it once, in one place, before the first upload.'),
+        DocsShell(<String>[
+          '# pubspec.yaml',
+          'dartvel:',
+          '  app:',
+          '    id: digital.sigmadev.shop   # your domain backwards, then the app',
+        ]),
+        Bullets(<String>[
+          'Every platform is built with it: the Android application id and '
+              'namespace, the iPhone, Mac and Apple TV bundle id, and the '
+              'Linux, Windows, Tizen and webOS ids.',
+          'Apple ids take no underscore, so shop_app becomes shopApp there, '
+              'as Flutter has always made it. webOS ids are lowercase with '
+              'a hyphen.',
+          'domain: shop.dev under dartvel.app gives dev.shop.<app name> '
+              'instead. The older dartvel.org still works.',
+          '`dartvel build` refuses android, ios and the other installed targets '
+              'while the id is missing or a template placeholder such as '
+              'com.example, and says what to write. `dartvel doctor` reports the '
+              'same.',
+          '`dartvel create` asks for your domain, or takes --domain or --org. '
+              'Put domain: yourcompany.com in ~/.dartvel/config.yaml to answer '
+              'once for every project.',
+        ]),
+      ],
+    ),
+    DocsSection(
       id: 'build-flags',
       title: 'Stop a stalled build and tighten the checks',
       children: <Widget>[

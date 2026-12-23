@@ -219,6 +219,9 @@ void main() {
     Future<List<String>> generationArgumentsFor(List<String> command) async {
       final Directory temp =
           Directory.systemTemp.createTempSync('dartvel_render_flag_');
+      // A native target needs a real application id before it builds.
+      File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync(
+          'name: render_flag\ndartvel:\n  app:\n    id: digital.sigmadev.render_flag\n');
       final List<String> invocations = <String>[];
       final BuildCommand build = BuildCommand(
         root: temp.path,
