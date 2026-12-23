@@ -384,11 +384,14 @@ dartvel:
 | iOS | Every size the app icon set lists, opaque (the App Store refuses alpha); with layers, the background full bleed with the foreground on it |
 | macOS | Apple's rounded square (824 of 1024) with its margin and shadow, cut from a full-bleed icon or the layers; an icon drawn with its own shape is kept as drawn |
 | Android TV | A 320x180 banner (the background across it, the icon in the middle) for a home app (`dartvel.android.launcher: true`) |
+| tvOS | Every image the app icon brand assets name: the layered app icons (an opaque back from the background, the icon on a transparent front) and the top shelf images |
+| webOS | `meta/icon.png` (80x80) and `largeIcon.png` (130x130), named in `appinfo.json` with the app's name and the background as `iconColor` |
+| Tizen | The icon `tizen-manifest.xml` names, 512x512, or 512x423 for a TV (`--device-profile tv`) |
 | Windows | `app_icon.ico` at 16 to 256 |
 | Linux | hicolor PNGs at 16 to 512 and the SVG, in the bundle, deb, rpm, flatpak, snap and AppImage |
 | Web | `favicon.ico` (16, 32, 48), `favicon.png`, `apple-touch-icon.png`, the manifest icons, and maskable icons whose 80% safe zone holds the foreground's safe circle |
 
-Not built yet: tvOS layered icons, webOS and Tizen icons, MSIX tiles (Dartvel builds no MSIX) and an icon preview in Studio.
+Not built yet: MSIX tiles (Dartvel builds no MSIX) and an icon preview in Studio.
 
 ### Paid targets
 

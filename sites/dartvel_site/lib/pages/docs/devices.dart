@@ -97,8 +97,9 @@ Widget _docsDevicesPage(BuildContext context) => const DocsArticle(
             ]),
             DocsText(
               'Android TV: a home app gets a banner drawn from the icon. '
-              'Not built yet: tvOS layered icons, webOS and Tizen icons, '
-              'Windows tile images (Dartvel builds no MSIX), '
+              'tvOS gets its layered icon and top shelf images, webOS its two '
+              'icons, Tizen its launcher icon (512x423 on a TV). '
+              'Not built yet: Windows tile images (Dartvel builds no MSIX) '
               'and a preview of the icon on each platform in Studio.',
             ),
           ],

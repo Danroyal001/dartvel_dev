@@ -16950,8 +16950,13 @@ fields in this order:
   Web: `favicon.ico` at 16, 32 and 48; with layers, maskable icons whose 80% safe
   zone holds the foreground's 66dp safe circle. Android TV: a home app gets a
   320x180 `drawable-xhdpi/dv_tv_banner.png` (background across it, icon in the
-  middle) as its banner. Not built: tvOS layered icons, webOS and Tizen icons,
-  MSIX tiles, a Studio preview.
+  middle) as its banner. tvOS: every image `AppIcon.brandassets` names (layered
+  app icons with an opaque back and the icon on a transparent front; top shelf
+  images). webOS: `meta/icon.png` 80x80 and `largeIcon.png` 130x130, named in
+  `appinfo.json` with the app's title and `iconColor`. Tizen: the icon
+  `tizen-manifest.xml` names, 512x512, or 512x423 for `--device-profile tv`.
+  Written after the embedder's scaffold, before it packages. Not built: MSIX
+  tiles (Dartvel builds no MSIX), a Studio preview.
 - **Main content** — the largest text block, chosen from long-text metadata,
   declaration order, schema type, display priority, and actual non-empty length.
 - Sensitive and hidden fields are excluded (see Sensitive Model Fields).
