@@ -8,6 +8,8 @@
 // The silent failures:
 //  * sessions marked revoked rather than removed: each kept the device, the
 //    place and the times it recorded, under the deleted person's id;
+//  * Studio grants (dv_studio_grants) left under the deleted id, on every
+//    tenant, so the id stayed on the list of the application's operators;
 import 'dart:convert';
 
 import 'package:dartvel_core/dartvel.dart' hide Platform;
@@ -133,6 +135,42 @@ void main() {
 
         expect(await stores.sessions.forUser(adaId), isEmpty);
         expect(await stored(), isNot(contains(adaId)));
+      });
+      test('removes the deleted account\'s Studio grants, on every tenant',
+          () async {
+        final (String adaId, DVIssuedSession adaPhone) = await account('ada@example.com');
+        final (String bobId, _) = await account('bob@example.com');
+        final DVStudioGrants grants = DVStudioGrants(stores.database);
+        await grants.grant(adaId);
+        await grants.grant(adaId, tenant: 'acme');
+        await grants.grant(bobId);
+
+        expect(await deleteAccount(adaPhone), 200);
+
+        expect(await grants.isGranted(adaId), isFalse);
+        expect(await grants.isGranted(adaId, tenant: 'acme'), isFalse);
+        expect(await grants.isGranted(bobId), isTrue);
+        final String rows = jsonEncode(
+            await stores.database.query('SELECT * FROM dv_studio_grants'));
+        expect(rows, isNot(contains(adaId)));
+        expect(rows, contains(bobId));
+      });
+
+      test('a scheduled deletion removes the grants when its window closes',
+          () async {
+        DVAuthEndpoints.useDeletionGracePeriod(const Duration(days: 7));
+        final (String adaId, DVIssuedSession adaPhone) = await account('ada@example.com');
+        final DVStudioGrants grants = DVStudioGrants(stores.database);
+        await grants.grant(adaId);
+
+        expect(await deleteAccount(adaPhone), 202);
+        expect(await grants.isGranted(adaId), isTrue,
+            reason: 'within the window the account can still be kept');
+
+        now = now.add(const Duration(days: 8));
+        await DVAuthEndpoints.eraseScheduledAccount(DVAccountErasureJob(adaId));
+
+        expect(await grants.isGranted(adaId), isFalse);
       });
     });
   }

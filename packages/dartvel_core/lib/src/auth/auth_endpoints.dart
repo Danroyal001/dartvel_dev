@@ -41,6 +41,7 @@ import '../../dartvel.dart'
         DVNotificationMail,
         DVNotificationsService,
         DVQueues;
+import '../admin/studio_access.dart' show DVStudioGrants;
 import '../analytics/analytics_runtime.dart' show DVPrivacyRuntime;
 import '../edge/bot_protection.dart';
 import '../edge/credentials.dart';
@@ -490,7 +491,7 @@ class DVAuthEndpoints {
         throw StateError('The account erasure could not reach '
             '${erasure.unreached.join(', ')} (DV-PRIVACY-009).');
       }
-      await _removeAccount(provider, job.userId);
+      await _removeAccount(provider, job.userId, privacy);
       await store.move(job.userId,
           from: DVAccountDeletionState.erasing,
           to: DVAccountDeletionState.erased,
@@ -553,13 +554,19 @@ class DVAuthEndpoints {
   static Response _accountDeleted() => _error(
       403, 'account_deleted', 'This account has been deleted.');
 
-  static Future<void> _removeAccount(DVAccountProvider provider, String userId) async {
+  static Future<void> _removeAccount(
+      DVAccountProvider provider, String userId, DVPrivacy privacy) async {
     final DVSecondFactors? factors = _secondFactors;
     if (factors != null) {
       await factors.removeTotp(userId);
       await factors.removeRecoveryCodes(userId);
     }
     await _verificationTokens.store.delete(_emailTargetKey(userId));
+    // Studio grants are kept in the application's database, the one the
+    // erasure walks. Left behind, the deleted id stayed on the list of the
+    // application's operators, on every tenant it had been granted. Before
+    // the account goes, so a failure here leaves a deletion to try again.
+    await DVStudioGrants(privacy.database).revokeAll(userId);
     await provider.deleteAccount(userId);
     // Erased, not revoked: a revoked session keeps the device, the place and
     // the times it recorded under the person's id, and there is no account
@@ -1385,7 +1392,7 @@ class DVAuthEndpoints {
             'unreached': erasure.unreached,
           });
         }
-        await _removeAccount(provider, userId);
+        await _removeAccount(provider, userId, privacy);
         final DVSessionAuthentication stage = _stage();
         return _json(
           200,

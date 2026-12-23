@@ -82,6 +82,18 @@ class DVStudioGrants {
     return true;
   }
 
+  /// Takes every grant of [userId] away, on every tenant, and answers how
+  /// many there were. For an account being deleted: a grant left under its
+  /// id keeps the person on the list of the application's operators.
+  Future<int> revokeAll(String userId) async {
+    final String user = _required(userId, 'userId');
+    await _ensure();
+    final DVFilter theirs = DVFilter.equals('user_id', user);
+    final int count = await _records.count(table, where: theirs);
+    if (count > 0) await _records.delete(table, where: theirs);
+    return count;
+  }
+
   /// Whether [userId] may open Studio on [tenant].
   Future<bool> isGranted(
     String userId, {
