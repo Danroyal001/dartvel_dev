@@ -60,6 +60,9 @@ class _DVHostedVideoViewState extends State<DVHostedVideoView> {
         label: action,
         child: Tooltip(
           message: action,
+          // The box is already named by these words; on the web a tooltip is
+          // joined to the name, so the reader would hear them twice.
+          excludeFromSemantics: true,
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
             child: GestureDetector(

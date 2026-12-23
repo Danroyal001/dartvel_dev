@@ -19,4 +19,14 @@ void main() {
     expect(find.text('Watch on YouTube'), findsNothing);
     expect(find.textContaining('Watch on'), findsNothing);
   });
+
+  testWidgets('the Play button carries its name once, not again as a tooltip', (WidgetTester tester) async {
+    // On the web the engine joins a node's label and tooltip into its
+    // accessible name, so the same words in both are read twice
+    // ("Play: X Play: X") and printed twice in the server-rendered page.
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: DVBox.video(const DVMediaSource.url('https://vimeo.com/76979871'), session: const DVMediaSession(title: 'Lesson one')))));
+    expect(tester.getSemantics(find.bySemanticsLabel('Watch on Vimeo: Lesson one')).tooltip, isEmpty);
+    semantics.dispose();
+  });
 }
