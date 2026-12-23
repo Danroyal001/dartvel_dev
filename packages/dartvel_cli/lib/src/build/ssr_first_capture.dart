@@ -391,6 +391,20 @@ Future<String> dvWithSsrFirstThemeInParallel(
   Map<String, String> pages,
   Map<String, List<DVLayoutFont>> fonts, {
   int? workers,
+}) async =>
+    dvShellWithSsrFirstTheme(shell, await dvSsrFirstThemeInParallel(projectRoot, pages, fonts, workers: workers));
+
+/// [shell] carrying [theme] (a [dvSsrFirstThemeInParallel] result) in place
+/// of any theme it had; with no theme, the shell without one.
+String dvShellWithSsrFirstTheme(String shell, String? theme) => _withTheme(_withoutTheme(shell), theme);
+
+/// The theme [dvWithSsrFirstThemeInParallel] writes into the shell, or null
+/// when nothing captured gives one.
+Future<String?> dvSsrFirstThemeInParallel(
+  String projectRoot,
+  Map<String, String> pages,
+  Map<String, List<DVLayoutFont>> fonts, {
+  int? workers,
 }) async {
   final List<MapEntry<String, String>> entries = pages.entries.toList();
   final int count = (workers ?? Platform.numberOfProcessors - 1).clamp(1, entries.isEmpty ? 1 : entries.length);
@@ -425,7 +439,7 @@ Future<String> dvWithSsrFirstThemeInParallel(
       ordered[index] = page;
     }
   }
-  return _withTheme(_withoutTheme(shell), dvSsrFirstThemeFromPages(ordered, fonts: fonts));
+  return dvSsrFirstThemeFromPages(ordered, fonts: fonts);
 }
 
 /// One page's part of the theme, from its layout capture; null as

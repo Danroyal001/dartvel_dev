@@ -118,3 +118,12 @@ Widget accountEntry(BuildContext context) {
   return DVText(user == null ? 'Sign in' : user.email ?? 'Account');
 }
 // docs:end
+
+// docs:start auth-external-button
+Widget signInWith360Button() => DVNavLink.external(
+      DVExternalSignIn.startPath('360', returnTo: DVRoutes.about.path),
+      openInNewTab: false,
+      semanticLabel: 'Sign in with your 360 account',
+      child: DVText('Sign in with 360'),
+    );
+// docs:end

@@ -570,6 +570,10 @@ class DVAuthEndpoints {
   /// Whether a provider is installed in this process.
   static bool get installed => _credentials != null;
 
+  /// The installed provider, for the framework's other sign-in routes
+  /// (`DVExternalSignIn`) that open accounts without a password typed here.
+  static AuthProvider? get accountProvider => _credentials?.provider;
+
   /// The installed provider, when it can describe an account by its id.
   static DVAccountDirectory? get accountDirectory {
     final Object? provider = _credentials?.provider;
@@ -2068,6 +2072,63 @@ class DVAuthEndpoints {
       'mfaRequired': mfaRequired,
       if (deletionCancelled) 'deletionCancelled': true,
     });
+  }
+
+  /// Issues [user] a browser session as [signIn] does, for a sign-in the
+  /// framework finished another way (`DVExternalSignIn`'s callback), and
+  /// answers with a 303: to [to] once signed in, to [secondFactorTo] when the
+  /// account has a second factor (the session authenticates nothing until it
+  /// is presented), or to [refusedTo] for a deleted account.
+  ///
+  /// Always a cookie, never a token in a body: the caller is a browser
+  /// following a redirect. The cookie rules are [signIn]'s, a session the
+  /// browser already carried is replaced, and the login is announced.
+  /// Applications never call this; it signs in whoever it is given.
+  static Future<Response> signInByRedirect(
+    Request request,
+    AuthUser user, {
+    required String to,
+    required String secondFactorTo,
+    required String refusedTo,
+    List<String> extraCookies = const <String>[],
+  }) async {
+    final DVSessionAuthentication stage = _stage();
+    final DVSessions sessions = DVSessionAuthentication.sessions;
+    final DVSecondFactors? factors = _secondFactors;
+    final bool mfaRequired = factors != null && await factors.hasTotp(user.id);
+    final (Response? deleted, bool _) =
+        await _deletionAtSignIn(user.id, complete: !mfaRequired);
+    Response redirect(String location, List<String> cookies) => Response(
+          303,
+          headers: Headers(<String, Object?>{
+            'location': location,
+            if (cookies.isNotEmpty) 'set-cookie': cookies,
+            ..._noStore,
+          }),
+          body: Stream<List<int>>.value(const <int>[]),
+        );
+    if (deleted != null) return redirect(refusedTo, extraCookies);
+    final _Presented? presented = _presented(request, stage);
+    if (presented != null) {
+      final DVSession? previous = (await sessions.check(
+        presented.token,
+        tenant: const DVTenants().currentTenant,
+      ))
+          .session;
+      if (previous != null) await sessions.revoke(previous.id);
+    }
+    final DVIssuedSession issued = await sessions.create(
+      user.id,
+      device: _device(request),
+      claims: mfaRequired
+          ? const <String, Object?>{DVSession.mfaPendingClaim: true}
+          : const <String, Object?>{},
+    );
+    if (!mfaRequired) await _announceLoggedIn(user, request);
+    return redirect(mfaRequired ? secondFactorTo : to, <String>[
+      ..._sessionCookies(request, stage, issued.token),
+      ...extraCookies,
+    ]);
   }
 
   /// [bearer] is whether the session being replaced was presented as a
