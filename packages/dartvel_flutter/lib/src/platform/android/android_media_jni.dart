@@ -40,6 +40,10 @@ final class _Bridge implements DVNativeMediaBridge {
     'setTorch': '(JZ)V',
     'pollCamera': '(J)Ljava/lang/String;',
     'disposeCamera': '(J)V',
+    'lockCamera': '(JLjava/lang/String;)V',
+    'unlockCamera': '(J)V',
+    'measureCamera': '(JJLjava/lang/String;)V',
+    'measuredSamples': '(JJ)[S',
     'publish': '(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZJJ)V',
     'clear': '()V',
     'commands': '()Ljava/lang/String;',
@@ -68,6 +72,19 @@ final class _Bridge implements DVNativeMediaBridge {
         case 'V':
           id.call(type, jvoid.type, args);
           return null;
+        case '[S':
+          // A measurement's box: copied out once, then released.
+          final JShortArray? array = id.callNullable(
+            type,
+            JShortArray.type,
+            args,
+          );
+          if (array == null) return null;
+          try {
+            return array.getRange(0, array.length);
+          } finally {
+            array.release();
+          }
         default:
           return id
               .callNullable(type, JString.type, args)

@@ -42,6 +42,33 @@ Widget stageCamera(DVCameraDevice device) =>
 Widget sharedScreen() => DVBox.camera(lens: .screen, controls: .none);
 // docs:end
 
+// docs:start media3d-camera-meter
+// The phone camera as a light meter: settings held still, and the light in
+// the middle tenth of the frame read from the sensor's RAW photosites.
+final DVCameraController meter = dvMakeCameraController(lens: .back);
+
+Widget meterView() => DVBox.camera(controller: meter, controls: .none);
+
+Future<DVCameraMeasurement?> readPatch() async {
+  final DVCameraCapabilities can = meter.capabilities;
+  if (!can.regionStatistics || !can.manualExposure) return null;
+  await meter.lock(DVCameraManualSettings(
+    sensitivity: .lowest,
+    focus: can.manualFocus ? DVCameraFocus.closest : null,
+    lockWhiteBalance: can.whiteBalanceLock,
+  ));
+  final DVCameraMeasurement reading = await meter.measure(
+    const DVCameraMeasureRequest(
+      region: 0.1,
+      exposureTime: Duration(milliseconds: 4),
+      raw: .preferred,
+    ),
+  );
+  // Clipped: too much light for this exposure. Measure again, shorter.
+  return reading.clipped ? null : reading;
+}
+// docs:end
+
 // docs:start media3d-recorder
 // Whatever the box draws -- a video, a camera, a lyric slide -- is what is
 // recorded, at 720 lines.

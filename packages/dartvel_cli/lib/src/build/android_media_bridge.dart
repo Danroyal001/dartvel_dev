@@ -22,6 +22,8 @@ import 'package:dartvel_core/dartvel.dart'
         dvAndroidMediaPlayerClass,
         dvAndroidMediaSessionClass;
 
+import 'android_camera_meter.dart';
+
 /// Media3's version, pinned rather than floating: the session API moved
 /// between minor versions and a build that resolved a different one tomorrow
 /// is a regression nobody changed anything to cause.
@@ -39,6 +41,9 @@ final String dvAndroidMediaSessionPath = _path(dvAndroidMediaSessionClass);
 final String dvAndroidAudioFocusPath = _path(dvAndroidAudioFocusClass);
 final String dvAndroidCameraPath = _path(dvAndroidCameraClass);
 const String dvAndroidMediaServicePath = '$_dir/DartvelMediaService.java';
+
+/// Camera2 manual control and region measurement, beside the camera.
+const String dvAndroidCameraMeterPath = '$_dir/DartvelCameraMeter.java';
 
 /// What an application's code uses.
 final class DVAndroidMediaUsage {
@@ -116,6 +121,10 @@ const List<String> dvAndroidMediaJavaMethods = <String>[
   'long cameraTextureId(long handle)',
   'String pollCamera(long handle)',
   'void disposeCamera(long handle)',
+  'void lockCamera(long handle, String settings)',
+  'void unlockCamera(long handle)',
+  'void measureCamera(long handle, long id, String request)',
+  'short[] measuredSamples(long handle, long id)',
 ];
 
 /// The Java [usage] needs, by path. Empty when it needs none.
@@ -127,7 +136,10 @@ Map<String, String> dvAndroidMediaSources(DVAndroidMediaUsage usage) =>
         dvAndroidMediaServicePath: _serviceSource,
         dvAndroidAudioFocusPath: _focusSource,
       },
-      if (usage.camera) dvAndroidCameraPath: _cameraSource,
+      if (usage.camera) ...<String, String>{
+        dvAndroidCameraPath: _cameraSource,
+        dvAndroidCameraMeterPath: dvAndroidCameraMeterSource,
+      },
     };
 
 /// Every path [dvAndroidMediaSources] can write, for removing what a build
@@ -138,6 +150,7 @@ List<String> get dvAndroidMediaAllPaths => <String>[
   dvAndroidMediaServicePath,
   dvAndroidAudioFocusPath,
   dvAndroidCameraPath,
+  dvAndroidCameraMeterPath,
 ];
 
 // --- Gradle -----------------------------------------------------------------
