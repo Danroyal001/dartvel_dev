@@ -77,6 +77,7 @@ class DVDocumentTheme {
     this.headings = const <DVDocumentTextStyle>[],
     this.button = const DVDocumentTextStyle(),
     this.fieldRadius,
+    this.field,
     this.fonts = const <String, List<String>>{},
   });
 
@@ -102,6 +103,10 @@ class DVDocumentTheme {
       ],
       button: DVDocumentTextStyle.fromJson(json['button']),
       fieldRadius: _number(json['fieldRadius'], 0, 999),
+      field: const <String>{'outline', 'underline', 'filled'}
+              .contains(json['field'])
+          ? json['field']! as String
+          : null,
       fonts: <String, List<String>>{
         if (fonts is Map)
           for (final MapEntry<Object?, Object?> entry in fonts.entries)
@@ -148,6 +153,10 @@ class DVDocumentTheme {
   final DVDocumentTextStyle button;
   final double? fieldRadius;
 
+  /// How a text field is drawn: `outline`, `underline` (Material's default)
+  /// or `filled`.
+  final String? field;
+
   /// Each font family the application bundles, and the asset files it is
   /// loaded from, as the build's `FontManifest.json` lists them.
   final Map<String, List<String>> fonts;
@@ -170,6 +179,7 @@ class DVDocumentTheme {
         ],
         'button': button.toJson(),
         if (fieldRadius != null) 'fieldRadius': fieldRadius,
+        if (field != null) 'field': field,
         if (fonts.isNotEmpty) 'fonts': fonts,
       };
 }
@@ -343,7 +353,20 @@ String _type(DVDocumentTheme theme) {
   if (theme.button.radius != null) {
     put('button-radius', _px(theme.button.radius!));
   }
-  if (theme.fieldRadius != null) put('field-radius', _px(theme.fieldRadius!));
+  switch (theme.field) {
+    case 'underline':
+      put('field-border', '0 0 1px');
+      put('field-radius', '0');
+      put('field-pad', '12px 0');
+    case 'filled':
+      put('field-border', '0 0 1px');
+      put('field-radius', '4px 4px 0 0');
+      put('field-bg', 'var(--dv-container)');
+    default:
+      if (theme.fieldRadius != null) {
+        put('field-radius', _px(theme.fieldRadius!));
+      }
+  }
   return out.toString();
 }
 

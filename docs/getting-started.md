@@ -164,9 +164,11 @@ dartvel:
     enabled: true
 ```
 
-Images are PNG. On the web the splash is in `index.html` and in every
-prerendered page, painted before any script runs and removed on the first
-frame. On Android it is the launch background and the Android 12 splash; on
+Images are PNG. On the web the splash is in `index.html` and shows only on a
+page the server sends no document for: every page that has one opens as that
+document, readable in the app's theme, with a thin loading bar until the app
+takes over in place (see
+[the page before the app loads](https://dartvel.dev/docs/web-hosting#first-frame)). On Android it is the launch background and the Android 12 splash; on
 iOS the launch storyboard; on macOS the view's colour until it draws. Dartvel
 replaces those files only while they are still Flutter's templates or carry
 its `dartvel:splash` marker, so a launch screen you designed stays yours

@@ -111,6 +111,17 @@ void main() {
       }
     });
 
+    test('a field is drawn the way the theme draws one', () {
+      final String underline = dvDocumentThemeCss(
+          light: DVDocumentTheme.fromJson(<String, Object?>{..._light, 'field': 'underline'}));
+      expect(underline, contains('--dv-field-border:0 0 1px'));
+      expect(underline, contains('--dv-field-radius:0'));
+      final String outline = dvDocumentThemeCss(
+          light: DVDocumentTheme.fromJson(<String, Object?>{..._light, 'field': 'outline'}));
+      expect(outline, isNot(contains('--dv-field-border')));
+      expect(outline, contains('--dv-field-radius:4px'));
+    });
+
     test('the type is the theme type', () {
       expect(css, contains('--dv-font:"Manrope"'));
       expect(css, contains('--dv-body-size:16px'));

@@ -121,6 +121,42 @@ Widget _docsWebHostingPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'first-frame',
+          title: 'The page before the app loads',
+          children: <Widget>[
+            DocsText('Every page arrives as a real document. You can read it, '
+                'select text, search it with Ctrl+F, Tab through its links, '
+                'fields and buttons, and a screen reader reads it, while the '
+                'app is still loading. With JavaScript off it is the page.'),
+            Bullets(<String>[
+              'It is drawn in your app\'s theme, light and dark. The build '
+                  'runs your app in a browser and reads its colours, its '
+                  'fonts and its type scale, so there is nothing to set.',
+              'It is laid out the way your app lays the page out: the same '
+                  'rows, the same side column beside the content, the same '
+                  'spacing and text sizes. A side column your app hides on a '
+                  'phone folds into a menu there.',
+              'The splash does not cover it. A thin loading bar along the '
+                  'top shows the app is still on its way.',
+              'When the app has drawn the same page, it takes over in place. '
+                  'The paragraph you were reading stays where it was, the '
+                  'field you were in keeps its text and the cursor, and a '
+                  'button you pressed while it loaded is pressed again.',
+              'If you are selecting text, the app waits until you let go.',
+            ]),
+            DocsText('The web and web-server targets send the same document: '
+                'one function renders it, at build time for web and on each '
+                'request for web-server. There is nothing to add to a page.'),
+            DocsNote('Limits',
+                'The layout comes from what the build saw at 1280 and 390 '
+                'pixels wide. At other widths, and on a page whose content '
+                'changed after the build, the document can differ a little '
+                'from the app, and some text moves when the app takes over. '
+                'Text in a font the app downloads at run time, rather than '
+                'one it bundles, shows in a system font until then.'),
+          ],
+        ),
+        DocsSection(
           id: 'find-in-page',
           title: 'Find text with Ctrl+F',
           children: <Widget>[
@@ -131,10 +167,10 @@ Widget _docsWebHostingPage(BuildContext context) => const DocsArticle(
                 'browser searches the document. So every page keeps a copy of '
                 'its text in the document where the browser can search it:'),
             Bullets(<String>[
-              'The build writes each page\'s text into its HTML for crawlers, '
-                  'no-script readers and printers. Each paragraph is marked '
-                  'hidden="until-found", which the browser searches and does '
-                  'not draw.',
+              'Until the app takes over, that text is the page on screen, '
+                  'and the browser finds it as on any page. When the app '
+                  'takes over, each paragraph is marked hidden="until-found", '
+                  'which the browser searches and does not draw.',
               'When a match lands in a paragraph, the browser fires '
                   'beforematch. Dartvel scrolls the Flutter page to that '
                   'paragraph, highlights it, and hides the copy again.',

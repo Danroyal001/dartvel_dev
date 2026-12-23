@@ -12,14 +12,17 @@
 /// built, for a page whose words legitimately changed since the build.
 library;
 
+import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
 import 'package:dartvel_core/dartvel.dart' show dvFindAnchorAttribute;
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
 import '../find/find_in_page.dart';
+import 'document_capture.dart';
 import 'document_handover.dart';
 
 bool _installed = false;
@@ -88,13 +91,16 @@ List<String> _documentTexts() {
 
 void _check() {
   if (_handedOver) return;
+  globalContext.setProperty('__dvCheckDebug'.toJS, 'active=${DVFindInPage.active != null}'.toJS); // DEBUG-REMOVE
   if (DVFindInPage.active == null) return;
   final List<String> drawn = <String>[
     for (final DVFoundParagraph paragraph
         in DVFindInPage.paragraphs(evenIfNotFindable: true))
       paragraph.block.text,
   ];
-  if (dvHandoverCoverage(_documentTexts(), drawn) >= _enough) _handOver();
+  final double coverage = dvHandoverCoverage(_documentTexts(), drawn);
+  globalContext.setProperty('__dvCoverageDebug'.toJS, '$coverage ${drawn.length} ${_documentTexts().length}'.toJS); // DEBUG-REMOVE
+  if (coverage >= _enough) _handOver();
 }
 
 void _handOver() {
@@ -116,6 +122,32 @@ void _handOver() {
       // The fade is the document's; once it is clipped the find runtime
       // owns the block, and the page has to draw again for it to look.
       SchedulerBinding.instance.scheduleFrame();
+    }).toJS,
+  );
+}
+
+bool _captureInstalled = false;
+
+/// Lets the build's capture read how the page looks (`document_capture.dart`):
+/// `globalThis.__dartvelPaint()` answers the theme, every paragraph's style
+/// and place, and the filled boxes, as JSON. Only when the capture asked for
+/// it before the application started (`globalThis.__dartvelCapture`).
+void dvDocumentCaptureInstall() {
+  if (_captureInstalled) return;
+  _captureInstalled = true;
+  final JSAny? asked = globalContext.getProperty<JSAny?>('__dartvelCapture'.toJS);
+  if (asked == null || asked.dartify() != true) return;
+  globalContext.setProperty(
+    '__dartvelPaint'.toJS,
+    (() {
+      final BuildContext? root = DVFindInPage.active?.findRoot;
+      final Element? app = WidgetsBinding.instance.rootElement;
+      if (root == null || !root.mounted || app == null) return '{}'.toJS;
+      return jsonEncode(<String, Object?>{
+        'theme': dvCaptureTheme(root),
+        'paragraphs': dvCaptureParagraphs(app),
+        'boxes': dvCaptureBoxes(app),
+      }).toJS;
     }).toJS,
   );
 }

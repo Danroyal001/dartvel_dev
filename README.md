@@ -473,8 +473,11 @@ Studio inherits the application’s effective Material theme. New projects use
 `dartvelDefaultTheme(.light)` and `dartvelDefaultTheme(.dark)`, shared with the
 Dartvel site, including its bundled Manrope font. Full theme parity is still
 partial: Studio’s control colour tokens now resolve against the application’s colour
-scheme. Complete browser-flow and server-rendered first-frame parity remain
-unverified.
+scheme. Every web page opens as its server-rendered document, in the application's
+theme and laid out as the app lays it out, and Flutter takes over in place
+(scroll, focus, typed values kept); see
+[the page before the app loads](https://dartvel.dev/docs/web-hosting#first-frame).
+Studio's own browser-flow parity remains unverified.
 
 `dartvel build web-server` writes `build/server`, a single executable that
 carries the backend, the native server library and the web app. It runs on
@@ -490,8 +493,8 @@ ssh host 'cd /srv/my_app && DARTVEL_PORT=8080 ./server'
 With no `DATABASE_URL` it creates a SQLite database in `dartvel_data/` beside
 itself on the first run, with a table per model, and reuses it after that.
 `DARTVEL_DATA_DIR` moves that directory. Pages are rendered on request, with
-the head, structured data and crawler-visible text generated from each page's
-data.
+the head, structured data and the visible first-frame document generated from
+each page's data, by the same function the static build uses.
 
 Studio’s inspector edits uniform or per-side padding and margin. Named edges
 override the uniform value; saved documents and exported Dart preserve those

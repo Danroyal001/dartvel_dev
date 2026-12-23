@@ -5,8 +5,9 @@
 //
 // Prints one markdown row per URL: time to first byte, first and largest
 // contentful paint, time to interactive, total blocking time, the bytes the
-// page transferred, and the bytes of the pieces a Flutter web page is made
-// of -- the compiled app, the renderer, the fonts. docs/web-performance.md
+// page transferred, the bytes of the pieces a Flutter web page is made of --
+// the compiled app, the renderer, the fonts -- cumulative layout shift and
+// the performance score. docs/web-performance.md
 // keeps the rows from before and after each change.
 //
 // Lighthouse runs from npx (LIGHTHOUSE names another), in headless Chrome.
@@ -84,8 +85,17 @@ String row(String url, String profile, Map<String, Object?> report) {
     }
   }
   String kb(int b) => '${(b / 1024).round()} KB';
+  final Object? performance =
+      (report['categories'] as Map<String, Object?>?)?['performance'];
+  final num? rawScore = performance is Map<String, Object?>
+      ? performance['score'] as num?
+      : null;
+  final String score = rawScore == null ? '-' : '${(rawScore * 100).round()}';
   return '| $url | $profile | ${ms('server-response-time')} | '
       '${ms('first-contentful-paint')} | ${ms('largest-contentful-paint')} | '
       '${ms('interactive')} | ${ms('total-blocking-time')} | ${kb(total)} | '
-      '${kb(app)} | ${kb(renderer)} | ${kb(fonts)} |';
+      '${kb(app)} | ${kb(renderer)} | ${kb(fonts)} | '
+      // Layout shift and the overall score: a page whose server-rendered
+      // document is handed over to Flutter must not jump while it happens.
+      '${value('cumulative-layout-shift').toStringAsFixed(3)} | $score |';
 }

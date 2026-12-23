@@ -10701,6 +10701,9 @@ class _DVPageShellState extends State<DVPageShell> implements DVFindPage {
     // then Flutter takes over in place, where the reader is. See
     // document_handover.dart.
     document_handover.dvDocumentHandoverInstall();
+    // And what the build's capture reads to draw that document in the
+    // application's own theme; nothing unless the capture asked.
+    document_handover.dvDocumentCaptureInstall();
     WidgetsBinding.instance.addPostFrameCallback((_) => _followAddress());
   }
 

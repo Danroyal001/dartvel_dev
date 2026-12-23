@@ -466,8 +466,15 @@ The table is the contract. Each row says which entries a target has, what
   the route's HTML, its semantic fallback and, where used, its server state.
   `DV.run` reads that embedded state in phase 5, so the first Flutter frame is
   the same page with the same data and the route's data is not fetched twice.
-  `ready` is when Flutter has taken over; the fallback and the splash are
-  removed then, not before.
+  The route's HTML is the page until then: visible, in the application's theme
+  (read from the running app by the build's capture, light and dark), laid
+  out from the capture's geometry, selectable, findable and reachable by Tab
+  and screen readers, with Flutter's view inert under it. The splash does not
+  cover a page that has a document. The page shell hands over once Flutter
+  has drawn the same route -- not on a loading frame -- carrying the scroll
+  position, the focused control, typed values and a press made while loading;
+  the document then fades out and stays only for find and print. One render
+  function writes it for `web` (at build time) and `web-server` (per request).
 - **Service worker** registration is phase 7. The service worker is generated
   JavaScript (`push`, `notificationclick`, precache), not a Dart entry; a push
   that must run Dart while no tab is open is out of reach on the web and

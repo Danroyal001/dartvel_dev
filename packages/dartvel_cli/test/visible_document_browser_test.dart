@@ -309,6 +309,36 @@ void main() {
     await page.close();
   });
 
+  test("Flutter's view cannot take the focus while the document is the page",
+      () async {
+    // The engine moves the DOM focus into its own tree as it boots. With the
+    // document on the screen that took the keyboard from a reader typing in
+    // it, a second before the page they could see became the app.
+    final Page page = await _open();
+    await page.click('#dv-field-1');
+    await page.evaluate<void>('''() => {
+      const view = document.createElement('flutter-view');
+      const own = document.createElement('input');
+      view.appendChild(own);
+      document.body.appendChild(view);
+    }''');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(await page.evaluate<bool>('() => document.querySelector("flutter-view").inert'),
+        isTrue);
+    await page.evaluate<void>('() => document.querySelector("flutter-view input").focus()');
+    expect(await page.evaluate<String>('() => document.activeElement.id'), 'dv-field-1');
+    // Tab does not wander into it either.
+    await page.keyboard.press(Key.tab);
+    expect(
+        await page.evaluate<bool>(
+            '() => document.activeElement.closest("flutter-view") === null'),
+        isTrue);
+    await page.evaluate<void>('() => window.__dvHandover(() => {})');
+    expect(await page.evaluate<bool>('() => document.querySelector("flutter-view").inert'),
+        isFalse, reason: 'the application is the page now');
+    await page.close();
+  });
+
   test('a reader selecting text is not interrupted', () async {
     final Page page = await _open();
     await page.evaluate<bool>('() => window.find("answer within a day")');

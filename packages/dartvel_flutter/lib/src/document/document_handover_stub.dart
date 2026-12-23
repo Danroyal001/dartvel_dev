@@ -7,3 +7,6 @@ void dvDocumentHandoverInstall() {}
 
 /// There never was a document.
 bool get dvDocumentHandedOver => true;
+
+/// No capture without a browser.
+void dvDocumentCaptureInstall() {}

@@ -38,7 +38,10 @@ void main() {
           node(level: 1, label: 'From nothing to a running app.'),
           node(level: 2, label: 'Install'),
         ]),
-        '<h1>From nothing to a running app.</h1>\n<h2>Install</h2>',
+        // With the ids the running app gives them, so a link to one lands
+        // before Flutter has loaded as well as after.
+        '<h1 id="from-nothing-to-a-running-app">From nothing to a running app.</h1>\n'
+        '<h2 id="install">Install</h2>',
       );
     });
 
@@ -145,7 +148,7 @@ void main() {
 ''');
 
       expect(dvSemanticHtml(nodes),
-          '<nav>\n<a href="/docs" title="Docs" aria-label="Docs">Docs</a>\n<h1>Title</h1>\n</nav>');
+          '<nav>\n<a href="/docs" title="Docs" aria-label="Docs">Docs</a>\n<h1 id="title">Title</h1>\n</nav>');
     });
 
     test('nothing at all is not a crash', () {
@@ -211,7 +214,7 @@ void wrappingControlTests() {
     expect(html, contains('To the bottom'));
     expect(html, contains('Call Anthropic, OpenAI or Gemini.'),
         reason: 'the page was inside the button and was dropped');
-    expect(html, contains('<h2>Pick a provider</h2>'));
+    expect(html, contains('<h2 id="pick-a-provider">Pick a provider</h2>'));
   });
 
   test('every control carries its name as a title and an aria-label', () {
@@ -234,14 +237,29 @@ void wrappingControlTests() {
     expect(html, contains('title="Cart" aria-label="Cart"'));
   });
 
-  test('a button with nothing inside is still just a button', () {
+  test('a button is a real button the keyboard reaches', () {
+    // It was a <strong role="button"> inside a paragraph: announced as a
+    // button, never focusable, so Tab skipped every control on the page.
+    // It needs the application to do anything (`dv-js`): with scripting off
+    // it is not drawn, and pressed before Flutter loads it is pressed again
+    // once it has.
     const List<DVSemanticNode> tree = <DVSemanticNode>[
       DVSemanticNode(role: 'button', label: 'Copy code to clipboard'),
     ];
 
     expect(dvSemanticHtml(tree),
-        '<p><strong role="button" title="Copy code to clipboard" '
-            'aria-label="Copy code to clipboard">Copy code to clipboard</strong></p>');
+        '<button type="button" class="dv-js" title="Copy code to clipboard" '
+            'aria-label="Copy code to clipboard">Copy code to clipboard</button>');
+  });
+
+  test('two headings with the same words get two ids', () {
+    expect(
+      dvSemanticHtml(const <DVSemanticNode>[
+        DVSemanticNode(headingLevel: 2, label: 'Setup'),
+        DVSemanticNode(headingLevel: 2, label: 'Setup'),
+      ]),
+      '<h2 id="setup">Setup</h2>\n<h2 id="setup-2">Setup</h2>',
+    );
   });
 
   test('an image that wraps something keeps it too', () {

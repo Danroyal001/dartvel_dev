@@ -15,6 +15,8 @@ import '../build/docs_mount.dart';
 import '../docs/docs_site.dart';
 import '../build/image_variants_build.dart';
 import '../build/minify.dart';
+import 'package:dartvel_core/framework.dart'
+    show DVDocumentTheme, dvApplyDocumentTheme, dvDocumentThemeCss;
 import 'package:dartvel_core/dartvel.dart'
     show
         DVDevClientManifest,
@@ -78,6 +80,7 @@ import '../build/build_lifecycle.dart';
 import '../build/favicon_derivative.dart';
 import '../build/seo_head.dart';
 import '../build/page_text.dart';
+import '../build/document_layout.dart';
 import '../build/semantic_html.dart';
 import '../build/semantics_capture.dart';
 import '../build/server_config.dart';
@@ -1338,6 +1341,9 @@ class BuildCommand extends Command<void> {
         // Into index.html before the route pages are made from it, so every
         // prerendered page opens on the splash rather than on a blank page.
         _writeWebSplash(root);
+        // And the application's theme, which the document every page opens
+        // as is drawn in.
+        _writeDocumentTheme(root);
         // Also into index.html first, for the same reason: every page,
         // served or prerendered, starts fetching the renderer while it parses.
         _writeRendererHints(root);
@@ -3657,9 +3663,97 @@ class BuildCommand extends Command<void> {
     final file = File(
         p.join(root, '.dart_tool', 'dartvel_semantics', '$name.json'));
     if (!file.existsSync()) return null;
-    final String html =
-        dvSemanticHtml(DVSemanticNode.listFromJson(file.readAsStringSync()));
+    final String html = dvSemanticHtml(
+      DVSemanticNode.listFromJson(file.readAsStringSync()),
+      // Laid out and set as the application draws it, when the capture read
+      // its geometry: the document is the page until Flutter takes over, and
+      // the handover is only seamless if they look alike.
+      layout: _documentLayout(root, route),
+    );
     return html.trim().isEmpty ? null : html;
+  }
+
+  /// The capture's layout for [route], with the application's light theme,
+  /// or null when there is none.
+  DVDocumentLayout? _documentLayout(String root, String route) {
+    final File file = File(dvLayoutPathFor(root, route));
+    if (!file.existsSync()) return null;
+    try {
+      final Map<String, Object?>? light = _capturedTheme(root)?.$1;
+      return DVDocumentLayout.fromJson(
+        jsonDecode(file.readAsStringSync()),
+        theme: light == null ? null : DVDocumentTheme.fromJson(light),
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// The application's theme as the capture read it: light, and dark when
+  /// the application has one.
+  (Map<String, Object?>, Map<String, Object?>?)? _capturedTheme(String root) {
+    final File file = File(dvThemePathFor(root));
+    if (!file.existsSync()) return null;
+    try {
+      final Object? json = jsonDecode(file.readAsStringSync());
+      if (json is! Map || json['light'] is! Map) return null;
+      return (
+        (json['light']! as Map).cast<String, Object?>(),
+        json['dark'] is Map ? (json['dark']! as Map).cast<String, Object?>() : null,
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// The application's theme into the shell every page is rendered from, as
+  /// the document's colours, type and fonts (document_theme.dart in
+  /// dartvel_core). Both targets render from this shell, so the static pages
+  /// and the web server send the same document. No captured theme -- a build
+  /// with no browser -- takes an old one out and leaves the plain defaults.
+  void _writeDocumentTheme(String root) {
+    final File index = File(p.join(root, 'build', 'web', 'index.html'));
+    if (!index.existsSync()) return;
+    final (Map<String, Object?>, Map<String, Object?>?)? captured =
+        _capturedTheme(root);
+    String css = '';
+    if (captured != null) {
+      final Map<String, List<String>> fonts = _bundledFonts(root);
+      DVDocumentTheme read(Map<String, Object?> json) =>
+          DVDocumentTheme.fromJson(<String, Object?>{...json, 'fonts': fonts});
+      final DVDocumentTheme light = read(captured.$1);
+      final DVDocumentTheme? dark =
+          captured.$2 == null ? null : read(captured.$2!);
+      css = dvDocumentThemeCss(light: light, dark: dark);
+      Logger.log('   Document theme: ${light.background ?? '?'} / '
+          '${dark?.background ?? light.background ?? '?'}, '
+          '${light.fontFamily ?? 'system'} type.');
+    }
+    final String before = index.readAsStringSync();
+    final String after = dvApplyDocumentTheme(before, css);
+    if (after != before) index.writeAsStringSync(after);
+  }
+
+  /// Each font family the build bundles and its files, from Flutter's
+  /// FontManifest.json, relative to `assets/`.
+  Map<String, List<String>> _bundledFonts(String root) {
+    final File manifest =
+        File(p.join(root, 'build', 'web', 'assets', 'FontManifest.json'));
+    if (!manifest.existsSync()) return const <String, List<String>>{};
+    try {
+      final Object? json = jsonDecode(manifest.readAsStringSync());
+      if (json is! List) return const <String, List<String>>{};
+      return <String, List<String>>{
+        for (final Object? family in json)
+          if (family is Map && family['family'] is String && family['fonts'] is List)
+            family['family']! as String: <String>[
+              for (final Object? font in family['fonts']! as List)
+                if (font is Map && font['asset'] is String) font['asset']! as String,
+            ],
+      };
+    } on FormatException {
+      return const <String, List<String>>{};
+    }
   }
 
   /// Each route's page, as both targets render it: `dartvel build web` at
