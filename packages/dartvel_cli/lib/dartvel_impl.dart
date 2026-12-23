@@ -7,6 +7,7 @@ import 'src/commands/update_command.dart';
 import 'src/commands/mcp_command.dart';
 import 'src/commands/migrate_code_command.dart';
 import 'src/commands/modules_command.dart';
+import 'src/commands/flutter_command.dart';
 import 'src/commands/analyze_command.dart';
 import 'src/commands/inspect_command.dart';
 import 'src/commands/admin_command.dart';
@@ -121,6 +122,7 @@ DartvelCommandRunner dartvelCommandRunner() =>
       ..addCommand(AiCommand())
       ..addCommand(AdminCommand())
       ..addCommand(DevtoolsCommand())
+      ..addCommand(FlutterCommand())
       ..addCommand(ShCommand())
       ..addCommand(TaskCommand())
       ..addCommand(TestCommand())

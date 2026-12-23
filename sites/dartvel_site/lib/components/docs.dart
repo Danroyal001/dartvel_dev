@@ -301,6 +301,12 @@ const List<DocsPageInfo> kDocsPages = <DocsPageInfo>[
     'Reference',
   ),
   DocsPageInfo(
+    DVRoutes.docsfluttermigrate,
+    'Flutter migration',
+    'Convert a plain Flutter app to Dartvel',
+    'Reference',
+  ),
+  DocsPageInfo(
     DVRoutes.docsagents,
     'Coding agents',
     'One generated block, in every agent\'s file',

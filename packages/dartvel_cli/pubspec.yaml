@@ -28,6 +28,7 @@ dependencies:
   file: ^7.0.0
   watcher: ^1.1.0
   puppeteer: ^3.0.0
+  analyzer: ^14.4.0
   dartvel_core:
     version: ^0.11.5
   dartvel_shelf:
