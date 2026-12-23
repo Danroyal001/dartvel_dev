@@ -1139,6 +1139,56 @@ host, and a `sessionDomain` that is a public suffix is refused at build time.
 `DV.Auth.currentUser` is the signed-in person from the moment the app starts,
 after a reload too, and `DV.Auth.user.watch(context)` rebuilds on every change.
 Passkeys as a second factor and per-tenant MFA policy are not built yet.
+### Sign in with another site's accounts
+
+People who have an account at a partner's site, Google or GitHub sign in with
+it through any OAuth 2.0 provider that issues authorization codes with PKCE.
+Register it in a server boot step; the generated server then serves
+`GET /auth/external/<id>/start` and `/auth/external/<id>/callback` (outside the
+API base path, so the callback registered with the provider never moves) and
+`GET /auth/external`, which lists the providers for a sign-in page:
+
+```dart
+@DVBoot(entries: {DVEntryKind.server})
+void _signInWith360(DVBoot boot) {
+  DVExternalSignIn.register(DVExternalProvider(
+    id: '360',
+    label: 'Sign in with 360',
+    config: DVOAuth2Config(
+      clientId: Platform.environment['W360_CLIENT_ID']!,
+      clientSecret: Platform.environment['W360_CLIENT_SECRET'],
+      authorizationEndpoint: Uri.parse('https://360.example/w360-auth/authorize'),
+      tokenEndpoint: Uri.parse('https://360.example/wp-json/w360-auth/v1/token'),
+      userInfoEndpoint: Uri.parse('https://360.example/wp-json/w360-auth/v1/userinfo'),
+      redirectUri: Uri.parse('https://app.example/auth/external/360/callback'),
+      scopes: const <String>['profile', 'email'],
+    ),
+    availabilityUrl: Uri.parse('https://360.example/wp-json/w360-auth/v1/discovery'),
+  ));
+  DVExternalSignIn.onSignedIn((DVExternalSignInResult signedIn) async {
+    if (signedIn.accountCreated) { /* the app's own row and role */ }
+  });
+}
+
+// The button: a link to the start, back to where the person was.
+DVNavLink.external(DVExternalSignIn.startPath('360', returnTo: DVRoutes.app.path),
+    openInNewTab: false, child: DVText('Sign in with 360'));
+```
+
+The first sign-in opens a local account and links it to the provider's
+subject (never to the e-mail address); later ones find it by that link, in
+the `dv_external_identities` table. An address a local account already has is
+refused (`external_error=email_in_use`): the person signs in with the password
+and follows the same link, which connects the provider to the signed-in
+account. The session is the password sign-in's cookie, an account with a
+second factor still owes it, and the state that binds the callback to the
+browser that started is a single-use, ten-minute `__Host-` cookie. A problem
+returns to `/login?external_error=<code>` (`DVExternalSignIn.useSignInPage`
+changes the page). With an `availabilityUrl` (the provider's discovery
+document, say), a start first checks that it answers 2xx within three seconds
+(cached ten minutes up, one minute down) and otherwise returns with
+`external_error=provider_unavailable`; `DVExternalSignIn.available(id)` and the
+`available` field of `GET /auth/external` let the page show a note instead.
 
 ---
 

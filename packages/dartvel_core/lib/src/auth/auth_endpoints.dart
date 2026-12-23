@@ -41,7 +41,9 @@ import '../../dartvel.dart'
         DVNotificationMail,
         DVNotificationsService,
         DVQueues;
+import '../admin/studio_access.dart' show DVStudioGrants;
 import '../analytics/analytics_runtime.dart' show DVPrivacyRuntime;
+import '../database/adapter.dart' show DVDatabase;
 import '../edge/bot_protection.dart';
 import '../edge/credentials.dart';
 import '../events/events.dart' show DVEvents;
@@ -490,7 +492,7 @@ class DVAuthEndpoints {
         throw StateError('The account erasure could not reach '
             '${erasure.unreached.join(', ')} (DV-PRIVACY-009).');
       }
-      await _removeAccount(provider, job.userId);
+      await _removeAccount(provider, job.userId, privacy);
       await store.move(job.userId,
           from: DVAccountDeletionState.erasing,
           to: DVAccountDeletionState.erased,
@@ -553,22 +555,38 @@ class DVAuthEndpoints {
   static Response _accountDeleted() => _error(
       403, 'account_deleted', 'This account has been deleted.');
 
-  static Future<void> _removeAccount(DVAccountProvider provider, String userId) async {
+  static Future<void> _removeAccount(
+      DVAccountProvider provider, String userId, DVPrivacy privacy) async {
     final DVSecondFactors? factors = _secondFactors;
     if (factors != null) {
       await factors.removeTotp(userId);
       await factors.removeRecoveryCodes(userId);
     }
     await _verificationTokens.store.delete(_emailTargetKey(userId));
-    await provider.deleteAccount(userId);
-    final DVSessions sessions = DVSessionAuthentication.sessions;
-    for (final DVSession session in await sessions.list(userId)) {
-      await sessions.revoke(session.id);
+    // Studio grants are kept in the application's database, the one the
+    // erasure walks. Left behind, the deleted id stayed on the list of the
+    // application's operators, on every tenant it had been granted. Before
+    // the account goes, so a failure here leaves a deletion to try again.
+    await DVStudioGrants(privacy.database).revokeAll(userId);
+    // The first-run owner record lives where the first run wrote it, the
+    // configured database; none is configured, none was written. When it is
+    // this account's, it kept the person's id and e-mail address.
+    if (const DVDatabase().configuredAdapter != null) {
+      await DVFirstRunOwner.forget(userId, pseudonym: privacy.pseudonym(userId));
     }
+    await provider.deleteAccount(userId);
+    // Erased, not revoked: a revoked session keeps the device, the place and
+    // the times it recorded under the person's id, and there is no account
+    // left to show them to. Removing them also ends every one of them.
+    await DVSessionAuthentication.sessions.erase(userId);
   }
 
   /// Whether a provider is installed in this process.
   static bool get installed => _credentials != null;
+
+  /// The installed provider, for the framework's other sign-in routes
+  /// (`DVExternalSignIn`) that open accounts without a password typed here.
+  static AuthProvider? get accountProvider => _credentials?.provider;
 
   /// The installed provider, when it can describe an account by its id.
   static DVAccountDirectory? get accountDirectory {
@@ -1381,7 +1399,7 @@ class DVAuthEndpoints {
             'unreached': erasure.unreached,
           });
         }
-        await _removeAccount(provider, userId);
+        await _removeAccount(provider, userId, privacy);
         final DVSessionAuthentication stage = _stage();
         return _json(
           200,
@@ -2068,6 +2086,63 @@ class DVAuthEndpoints {
       'mfaRequired': mfaRequired,
       if (deletionCancelled) 'deletionCancelled': true,
     });
+  }
+
+  /// Issues [user] a browser session as [signIn] does, for a sign-in the
+  /// framework finished another way (`DVExternalSignIn`'s callback), and
+  /// answers with a 303: to [to] once signed in, to [secondFactorTo] when the
+  /// account has a second factor (the session authenticates nothing until it
+  /// is presented), or to [refusedTo] for a deleted account.
+  ///
+  /// Always a cookie, never a token in a body: the caller is a browser
+  /// following a redirect. The cookie rules are [signIn]'s, a session the
+  /// browser already carried is replaced, and the login is announced.
+  /// Applications never call this; it signs in whoever it is given.
+  static Future<Response> signInByRedirect(
+    Request request,
+    AuthUser user, {
+    required String to,
+    required String secondFactorTo,
+    required String refusedTo,
+    List<String> extraCookies = const <String>[],
+  }) async {
+    final DVSessionAuthentication stage = _stage();
+    final DVSessions sessions = DVSessionAuthentication.sessions;
+    final DVSecondFactors? factors = _secondFactors;
+    final bool mfaRequired = factors != null && await factors.hasTotp(user.id);
+    final (Response? deleted, bool _) =
+        await _deletionAtSignIn(user.id, complete: !mfaRequired);
+    Response redirect(String location, List<String> cookies) => Response(
+          303,
+          headers: Headers(<String, Object?>{
+            'location': location,
+            if (cookies.isNotEmpty) 'set-cookie': cookies,
+            ..._noStore,
+          }),
+          body: Stream<List<int>>.value(const <int>[]),
+        );
+    if (deleted != null) return redirect(refusedTo, extraCookies);
+    final _Presented? presented = _presented(request, stage);
+    if (presented != null) {
+      final DVSession? previous = (await sessions.check(
+        presented.token,
+        tenant: const DVTenants().currentTenant,
+      ))
+          .session;
+      if (previous != null) await sessions.revoke(previous.id);
+    }
+    final DVIssuedSession issued = await sessions.create(
+      user.id,
+      device: _device(request),
+      claims: mfaRequired
+          ? const <String, Object?>{DVSession.mfaPendingClaim: true}
+          : const <String, Object?>{},
+    );
+    if (!mfaRequired) await _announceLoggedIn(user, request);
+    return redirect(mfaRequired ? secondFactorTo : to, <String>[
+      ..._sessionCookies(request, stage, issued.token),
+      ...extraCookies,
+    ]);
   }
 
   /// [bearer] is whether the session being replaced was presented as a

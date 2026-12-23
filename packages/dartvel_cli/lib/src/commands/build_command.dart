@@ -112,6 +112,7 @@ import '../build/cross_origin_isolation.dart'
 import '../build/wasm_deferred.dart';
 import '../build/build_timings.dart';
 import '../build/route_documents.dart';
+import '../build/tool_identity.dart';
 import '../build/capture_deps.dart';
 import '../build/chrome_launch.dart' show dvSystemChrome, dvNewestCachedChrome;
 import 'package:puppeteer/puppeteer.dart' as puppeteer show puppeteer;
@@ -130,7 +131,7 @@ import '../build/guard_probe.dart';
 import '../build/semantics_capture.dart';
 import '../build/seo_cards.dart'
     show DVSeoCardInputs, dvPlaceSeoCard, dvSeoCardAppCode, dvSeoCardLogo, dvSeoCardPathFor, dvSeoCardPlanPathFor;
-import '../build/ssr_first_capture.dart' show dvLayoutCapturePathFor, dvLayoutFonts, dvWithSsrFirstThemeInParallel;
+import '../build/ssr_first_capture.dart' show dvLayoutCapturePathFor, dvLayoutFonts, dvShellWithSsrFirstTheme;
 import '../build/server_config.dart';
 import '../build/supervisor_unit.dart';
 import '../build/render_backends.dart';
@@ -141,7 +142,7 @@ import '../build/server_binary.dart';
 import '../build/linux_package_build.dart';
 import '../packaging/formats.dart' show dvPackageFormats;
 import '../packaging/package_model.dart' show DVLinuxArch;
-import '../build/server_assets.dart' show dvPreEncodeAssets, dvSharedAssetEncodings, dvSharedBuildCache, dvTrimSharedBuildCache;
+import '../build/server_assets.dart' show dvPreEncodeAssets, dvPreEncodeWebOutput, dvPreEncodeWorkers, dvSharedAssetEncodings, dvSharedBuildCache, dvTrimSharedBuildCache;
 import '../build/server_compile.dart'
     show DVCompiledServer, dvReadCompiledServer, dvServerCompileKey, dvWriteCompiledServer;
 import '../build/web_server.dart';
@@ -1772,6 +1773,9 @@ class BuildCommand extends Command<void> {
         // The readable /sitemap page reads sitemap.xml, so it has to exist
         // when the capture loads that page.
         await _timings.time('sitemap', () => _writeSitemapBeforeCapture(root));
+        // Flutter's output is final now (Studio's code is out, the image
+        // variants and fonts are written): encoded beside the semantics read.
+        if (platform == 'web-server') _preEncodeWebOutput(root);
         await _captureSemantics(root, server: platform == 'web-server');
         final Stopwatch documentClock = Stopwatch()..start();
         await _writePwaManifest(root);
@@ -1796,6 +1800,10 @@ class BuildCommand extends Command<void> {
         _timings.add('PWA, SEO, splash, hints, versioning, document slots', documentClock.elapsed);
         if (platform == 'web-server') {
           await _timings.time('routes manifest (SSR documents)', () => _writeWebServerManifest(root));
+          // The manifest (every route's document, most of a hot rebuild's
+          // new bytes) and the pages rewritten since, beside Studio, the
+          // docs, the minify pass and the service worker list.
+          _preEncodeWebOutput(root);
           final ({bool ok, DVAdminMount? admin}) dashboard =
               await _timings.time('Studio pages', () => _writeAdminDashboard(root));
           if (!dashboard.ok) {
@@ -1901,6 +1909,40 @@ class BuildCommand extends Command<void> {
   Directory? _assetEncodings;
   Future<int>? _preEncoding;
 
+  /// How the pack will encode the web files (set beside Flutter's build when
+  /// the shared encoding cache is used), and the encodings of this build's
+  /// own web output begun ahead of the pack ([_preEncodeWebOutput]).
+  ({DVAssetCompression compression, String codecLibrary})? _webEncoding;
+  final List<Future<void>> _webPreEncodings = <Future<void>>[];
+  Duration _webPreEncodingTime = Duration.zero;
+  int _webPreEncoded = 0;
+
+  /// Encodes what build/web holds now into the cache the pack reads, beside
+  /// whatever the build does next: the pack then finds those files done
+  /// instead of encoding them after everything else. On [dvPreEncodeWorkers]
+  /// isolates, so the semantics read it runs beside keeps the cores it is
+  /// sized to. Content-keyed: a file rewritten later is encoded again by the
+  /// pack, never served stale.
+  void _preEncodeWebOutput(String root) {
+    final ({DVAssetCompression compression, String codecLibrary})? settings = _webEncoding;
+    final Directory? cache = _assetEncodings;
+    if (settings == null || cache == null) return;
+    final Stopwatch clock = Stopwatch()..start();
+    _webPreEncodings.add(dvPreEncodeWebOutput(
+      webRoot: p.join(root, 'build', 'web'),
+      cache: cache,
+      compression: settings.compression,
+      codecLibrary: settings.codecLibrary,
+      workers: dvPreEncodeWorkers,
+    ).then((int encoded) {
+      _webPreEncoded += encoded;
+      _webPreEncodingTime += clock.elapsed;
+    }, onError: (Object error) {
+      // The pack encodes whatever is not in the cache.
+      Logger.log('   ⚠ Encoding the web output ahead failed ($error); the pack encodes it.');
+    }));
+  }
+
   Map<String, String> _serverDefines({required bool studio}) =>
       <String, String>{'dartvel.studio': studio ? 'true' : 'false'};
 
@@ -1933,6 +1975,7 @@ class BuildCommand extends Command<void> {
         dvAssetCompression(_webServerSection(root)['compression']);
     if (shared != null && flutterRoot != null && compression != DVAssetCompression.none) {
       _assetEncodings = shared;
+      _webEncoding = (compression: compression, codecLibrary: lookup.file!.path);
       _preEncoding = dvPreEncodeAssets(
         source: Directory(p.join(flutterRoot, 'bin', 'cache', 'flutter_web_sdk', 'canvaskit')),
         cache: shared,
@@ -2008,6 +2051,11 @@ class BuildCommand extends Command<void> {
     } on Object catch (error) {
       Logger.log('   ⚠ Encoding Flutter\'s engine files ahead failed ($error); '
           'the pack encodes them.');
+    }
+    if (_webPreEncodings.isNotEmpty) {
+      await Future.wait(_webPreEncodings);
+      _timings.add('web output encoded ahead', _webPreEncodingTime,
+          beside: true, depth: 1, detail: '$_webPreEncoded file(s)');
     }
     final DVServerBinaryResult result = await dvBuildServerBinary(
       root: root,
@@ -5168,11 +5216,27 @@ class BuildCommand extends Command<void> {
 
   /// [_semanticHtmlFor] for every one of [routes], in isolates: the same
   /// documents, laid out on every core instead of one after another.
+  ///
+  /// A route whose capture files, fonts, pubspec and Dartvel code are what
+  /// an earlier build laid out gets the document that build kept
+  /// ([DVDocumentCache]).
   Future<void> _primeSemanticHtml(String root, List<String> routes) async {
     _semanticHtml.addAll(await dvRouteSemanticHtmlInParallel(root, routes,
         ssrFirst: DVSplash.of(root).ssrFirst,
-        fonts: dvLayoutFonts(p.join(root, 'build', 'web'))));
+        fonts: dvLayoutFonts(p.join(root, 'build', 'web')),
+        cache: _documentCache(root)));
   }
+
+  /// Each route's document and the data-page theme, kept between builds of
+  /// the app in its shared build cache; null with --no-cache or when this
+  /// Dartvel runs from its sources (dvToolIdentity).
+  DVDocumentCache? _documentCache(String root) => _documentCaches.putIfAbsent(
+      root,
+      () => DVDocumentCache.open(dvSharedBuildCacheRoot(root),
+          toolIdentity: dvToolIdentity(), enabled: argResults?['cache'] as bool? ?? true)
+        ?..prune());
+
+  final Map<String, DVDocumentCache?> _documentCaches = <String, DVDocumentCache?>{};
 
   /// Each route's page, as both targets render it: `dartvel build web` at
   /// build time and the web-server binary on request, from its manifest.
@@ -5767,31 +5831,24 @@ class BuildCommand extends Command<void> {
     final routes = _generatedRoutes(root);
     if (routes.isEmpty) return;
 
-    // Every route's document, laid out in isolates while the theme below is
-    // worked out in one of its own: two passes over every capture that took
-    // 23 and 26 seconds one after the other on a site of 225 routes.
+    // Every route's document and, for SSR-first, the app's look for a page the
+    // build could not capture (a parameterised route's data document) from
+    // the pages it did, so the server lays such a page out in it rather than
+    // as a reading column. One layout per route gives both, in isolates
+    // (dvRouteDocumentsAndTheme); each used to be laid out twice at once.
     final Stopwatch documentsClock = Stopwatch()..start();
-    final Future<void> documents = _primeSemanticHtml(root, routes);
-
-    // SSR-first: the app's look for a page the build could not capture (a
-    // parameterised route's data document), from the pages it did, so the
-    // server lays such a page out in it rather than as a reading column.
     if (DVSplash.of(root).ssrFirst && shellFile.existsSync()) {
-      final Map<String, String> captured = <String, String>{};
-      for (final String route in routes) {
-        final File tree = File(dvSemanticsPathFor(root, route));
-        if (!tree.existsSync()) continue;
-        final String html = dvSemanticHtml(DVSemanticNode.listFromJson(tree.readAsStringSync()),
-            ownHost: dvOwnHostCheck(root));
-        if (html.trim().isNotEmpty) captured[route] = html;
-      }
-      final String shell = shellFile.readAsStringSync();
-      final fonts = dvLayoutFonts(web.path);
-      shellFile.writeAsStringSync(
-          await dvWithSsrFirstThemeInParallel(root, shell, captured, fonts));
+      final ({Map<String, String?> documents, String? theme}) both = await dvRouteDocumentsAndTheme(
+          root, routes,
+          fonts: dvLayoutFonts(web.path), cache: _documentCache(root));
+      _semanticHtml.addAll(both.documents);
+      shellFile.writeAsStringSync(dvShellWithSsrFirstTheme(shellFile.readAsStringSync(), both.theme));
+    } else {
+      await _primeSemanticHtml(root, routes);
     }
-    await documents;
-    _timings.add('documents and theme, on every core', documentsClock.elapsed, depth: 1);
+    final DVDocumentCache? kept = _documentCache(root);
+    _timings.add('documents and theme, on every core', documentsClock.elapsed,
+        depth: 1, detail: kept == null || kept.reused == 0 ? null : '${kept.reused} kept, ${kept.computed} laid out');
     final Stopwatch pagesClock = Stopwatch()..start();
     final Map<String, List<String>> routeText = _routeText(root);
     _timings.add('page text from the sources', pagesClock.elapsed, depth: 1);
