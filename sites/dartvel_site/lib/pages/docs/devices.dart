@@ -70,6 +70,30 @@ Widget _docsDevicesPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'app-icon',
+          title: 'Fill the launcher shape with your app icon on Android',
+          children: <Widget>[
+            DocsText(
+              'Every Android build writes an adaptive icon, so a launcher '
+              'that masks icons to a circle fills it instead of shrinking '
+              'your picture onto a white plate. Your PWA icon becomes the '
+              'foreground, inside the middle 66dp of the 108dp layer, and '
+              'dartvel.pwa.backgroundColor (else themeColor, else white) '
+              'the background.',
+            ),
+            Bullets(<String>[
+              'dartvel.android.icon.background takes a colour in quotes, '
+                  'such as "#0b7a75", or an image drawn full bleed.',
+              'dartvel.android.icon.foreground takes an image of the whole '
+                  'layer, with the art inside the middle 66dp. It also gives '
+                  'Android 13 a themed icon from its outline.',
+              'dartvel.android.icon.monochrome names the themed icon '
+                  'yourself.',
+              'Older Android keeps the plain icon.',
+            ]),
+          ],
+        ),
+        DocsSection(
           id: 'home-widgets',
           title: 'Put a widget on the home screen',
           children: <Widget>[

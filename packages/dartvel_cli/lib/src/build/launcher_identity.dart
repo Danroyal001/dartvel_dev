@@ -26,6 +26,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
+import 'android_adaptive_icon.dart';
 import 'pwa_icons.dart';
 
 /// Launcher icon edge in pixels for each Android density bucket.
@@ -58,16 +59,39 @@ List<String> dvWriteAndroidLauncher(String root) {
 
   // Only an icon the project names or keeps in a known place; never a default.
   final File? source = dvPwaIconSource(root, pwa);
-  if (source != null) {
-    final DVRgbaImage art = dvPngDecode(source.readAsBytesSync());
+  final String res = p.join(main.path, 'res');
+  final DVAdaptiveIconLayers? layers = dvAdaptiveIconLayers(
+      root: root, pwa: pwa, androidIcon: _androidIconSettings(root), pwaIcon: source);
+  // Android 7 and older, and launchers that ignore adaptive icons: the PWA
+  // icon resized, or the adaptive layers flattened when there is no PWA icon.
+  final DVRgbaImage? art =
+      source == null ? null : dvPngDecode(source.readAsBytesSync());
+  if (art != null || layers != null) {
     dvAndroidLauncherSizes.forEach((String density, int size) {
-      final File icon = File(p.join(main.path, 'res', 'mipmap-$density', 'ic_launcher.png'));
+      final File icon = File(p.join(res, 'mipmap-$density', 'ic_launcher.png'));
       icon.parent.createSync(recursive: true);
-      icon.writeAsBytesSync(dvPngEncode(dvResizeRgba(art, size, size)));
+      icon.writeAsBytesSync(dvPngEncode(
+          art != null ? dvResizeRgba(art, size, size) : dvAdaptiveComposite(layers!, size)));
       changed.add(p.relative(icon.path, from: root));
     });
   }
+  if (layers != null) changed.addAll(dvWriteAndroidAdaptiveIcon(root, res, layers));
   return changed;
+}
+
+/// `dartvel.android.icon`, or an empty map.
+Map<Object?, Object?> _androidIconSettings(String root) {
+  final File pubspec = File(p.join(root, 'pubspec.yaml'));
+  if (!pubspec.existsSync()) return const <Object?, Object?>{};
+  try {
+    final Object? document = loadYaml(pubspec.readAsStringSync());
+    final Object? dartvel = document is Map ? document['dartvel'] : null;
+    final Object? android = dartvel is Map ? dartvel['android'] : null;
+    final Object? icon = android is Map ? android['icon'] : null;
+    return icon is Map ? icon : const <Object?, Object?>{};
+  } on Object {
+    return const <Object?, Object?>{};
+  }
 }
 
 /// [manifest] with the `<application>` element's `android:label` set to [label].

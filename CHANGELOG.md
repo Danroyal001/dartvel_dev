@@ -1,5 +1,7 @@
 ## Unreleased
 
+- **Fix: Android apps fill the launcher's shape with their icon.** `dartvel build android` wrote only legacy `ic_launcher.png` mipmaps, so a launcher that masks icons to a circle (Samsung One UI, Pixel) shrank the picture onto a white plate: Dartvel Authenticator showed as a small rounded square in a white circle on a Galaxy A37 while other apps filled theirs. The build now also writes an adaptive icon (`mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml`): the PWA icon inside the 66dp safe zone of a 108dp foreground layer at every density, over `dartvel.pwa.backgroundColor`, else `themeColor`, else white. New `dartvel.android.icon` settings take the layers an app draws itself: `background` (a colour, or an image drawn full bleed), `foreground` (the whole 108dp layer) and `monochrome` (Android 13 themed icons; an explicit foreground gives one from its silhouette). A named layer that does not exist fails the build. The legacy mipmaps stay for older Android.
+
 ## 3.50.9 — 2026-12-22
 
 - **Fix: a server whose database is down at start starts again.** Reading module state (since 3.50.9's module switching) stopped it with the database's error. The modules now come up as their declarations say, `DV.Modules.stateProblem` and a warning say why, and the state is read again on the next start; a change someone asks for while the database is down still reports that it was not kept.
