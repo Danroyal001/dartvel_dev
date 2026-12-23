@@ -4,6 +4,7 @@
 // visitor can see. The document itself stays what it was: same elements,
 // same text, same order.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart' show dvDocumentField;
 import 'package:test/test.dart';
 
 Map<String, Object?> _text(String text, List<num> rect,
@@ -562,6 +563,56 @@ void main() {
       expect(ruleOf('#fafafa'), contains('pointer-events:auto'), reason: 'the banner takes the press');
       expect(ruleOf('#ffffff'), isNot(contains('pointer-events')), reason: 'a background behind the links stays click-through');
       expect(RegExp(r'<a id="dva\d+" href="/pricing"[^>]*>').hasMatch(out), isTrue);
+    });
+
+    // ChopDesk's sign-in, SSR-first (Dartvel 3.50.9): the eye the app paints
+    // (a MaterialIcons glyph, drawn by the layer) sat under the document's
+    // reveal button, which kept the browser's own chrome -- a grey fill and
+    // a border -- with its words hidden for the eye. A grey empty square
+    // stood where the app draws the eye until Flutter took over.
+    test('a password field\'s eye shows the app\'s eye, not an empty button over it', () {
+      final String doc = '${dvDocumentField(type: 'password', label: 'Password', id: 'dv-field-1')}\n';
+      final String out = dvSsrFirstLayout(
+        doc,
+        _capture(<Map<String, Object?>>[
+          _width(390, <Map<String, Object?>>[
+            _text('Password', <num>[20, 80, 200, 20], z: 1),
+            _box(<num>[20, 100, 350, 50], '#ffffff', z: 2, scrolls: true),
+            // visibility_outlined, where the app paints it.
+            _text('\u{e8f4}', <num>[330, 113, 24, 24], z: 4, family: 'MaterialIcons', colour: '#49454f'),
+          ], controls: <Map<String, Object?>>[
+            <String, Object?>{'k': 'f', 'name': 'Password', 'r': <num>[20, 100, 350, 50]},
+            <String, Object?>{'k': 'r', 'r': <num>[322, 105, 40, 40]},
+          ]),
+        ]),
+      );
+      final RegExpMatch button = RegExp(r'<button id="(dva\d+)"[^>]*class="dv-reveal"[^>]*>').firstMatch(out) ??
+          (throw TestFailure('no reveal button in $out'));
+      expect(button.group(0), contains('aria-label="Show password"'), reason: 'its name is unchanged');
+      expect(button.group(0), contains('title="Show password"'));
+      expect(button.group(0), contains('onclick='), reason: 'it still works before the app has loaded');
+      expect(button.group(0), isNot(contains('tabindex="-1"')), reason: 'still a Tab stop');
+      expect(RegExp('#${button.group(1)}\\{[^}]*left:322px[^}]*top:105px').hasMatch(out), isTrue,
+          reason: 'placed where the app draws its eye, to be pressed there');
+      expect(out, contains('content:"\\e8f4 "'), reason: 'the app\'s own eye is drawn by the layer');
+      final RegExpMatch chrome = RegExp(r'\.dvl \.dv-reveal\{([^}]*)\}').firstMatch(out) ??
+          (throw TestFailure('nothing takes the browser\'s chrome off the button over the eye in $out'));
+      expect(chrome.group(1), allOf(contains('background:transparent'), contains('border:0'),
+          contains('padding:0'), contains('appearance:none')));
+      final int gate = out.indexOf('@media screen and (scripting:enabled)');
+      expect(gate, isNonNegative);
+      expect(out.indexOf('.dvl .dv-reveal{'), greaterThan(gate),
+          reason: 'only the laid-out page: the reading column without scripting keeps hiding the eye');
+    });
+
+    test('a page with no password field carries no eye rules', () {
+      final String out = dvSsrFirstLayout(
+        _doc,
+        _capture(<Map<String, Object?>>[
+          _width(390, <Map<String, Object?>>[_text('Ship faster', <num>[20, 40, 300, 40])]),
+        ]),
+      );
+      expect(out, isNot(contains('dv-reveal')));
     });
 
     // sigmadev.digital's tools, SSR-first: each field drew its box and stood

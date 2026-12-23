@@ -15,6 +15,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dartvel_core/config.dart'
     show DVDocumentSlot, dvHtmlSnippetProblems, dvWebFileProblem;
@@ -82,10 +83,36 @@ class _DVStudioPlatformsSectionState extends State<DVStudioPlatformsSection> {
   List<String> _serverProblems = const <String>[];
   bool _busy = false;
 
+  /// The App icon page's answer: the previews the build drew, and the
+  /// settings they came from. Null until it is asked for.
+  Map<String, Object?>? _icon;
+  String? _iconProblem;
+
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+    if (widget.platform == 'icon') unawaited(_loadIcon());
+  }
+
+  @override
+  void didUpdateWidget(DVStudioPlatformsSection old) {
+    super.didUpdateWidget(old);
+    if (widget.platform == 'icon' && _icon == null) unawaited(_loadIcon());
+  }
+
+  Future<void> _loadIcon() async {
+    try {
+      final DVStudioReply reply = await widget.client.transport('GET', 'api/platforms/icon');
+      if (!mounted) return;
+      final Object? body = reply.body;
+      setState(() {
+        _icon = body is Map ? body.cast<String, Object?>() : <String, Object?>{};
+        _iconProblem = reply.status == 200 ? null : '${_icon!['message'] ?? 'The server answered ${reply.status}.'}';
+      });
+    } on Object catch (error) {
+      if (mounted) setState(() => _iconProblem = '$error');
+    }
   }
 
   Future<void> _load() async {
@@ -186,7 +213,11 @@ class _DVStudioPlatformsSectionState extends State<DVStudioPlatformsSection> {
       color: DVStudioStyle.canvas,
       child: ListView(
         padding: const .all(DVStudioStyle.space6),
-        children: widget.platform == 'web' ? _web(state) : _list(state),
+        children: switch (widget.platform) {
+          'web' => _web(state),
+          'icon' => _iconPage(),
+          _ => _list(state),
+        },
       ),
     );
   }
@@ -228,7 +259,130 @@ class _DVStudioPlatformsSectionState extends State<DVStudioPlatformsSection> {
           ],
         ),
       ),
+      const SizedBox(height: DVStudioStyle.space4),
+      DVStudioStyle.card(
+        padding: const .all(DVStudioStyle.space4),
+        child: Column(
+          crossAxisAlignment: .stretch,
+          children: <Widget>[
+            DVStudioStyle.heading('App icon'),
+            const SizedBox(height: DVStudioStyle.space1),
+            DVStudioStyle.body(
+              'The app icon as each platform shows it: phones, desktops, the web and TVs.',
+              color: DVStudioStyle.muted,
+            ),
+            const SizedBox(height: DVStudioStyle.space3),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _button('dv-studio-platforms-open-icon', 'Open App icon', () => widget.onSelect('icon'),
+                  icon: Icons.apps),
+            ),
+          ],
+        ),
+      ),
     ];
+  }
+
+  /// What each `dartvel.icon` setting is called, in the order a person sets them.
+  static const Map<String, String> _iconSettings = <String, String>{
+    'image': 'The app icon',
+    'background': 'Background',
+    'foreground': 'Foreground',
+    'monochrome': 'One-colour (themed) icon',
+    'svg': 'Scalable icon (SVG)',
+  };
+
+  /// The App icon page: the icon as each platform shows it, each preview a
+  /// picture a screen reader names by its platform and shape, and the
+  /// settings it was drawn from.
+  List<Widget> _iconPage() {
+    final Map<String, Object?>? icon = _icon;
+    final List<Map<Object?, Object?>> previews = <Map<Object?, Object?>>[
+      for (final Object? preview in (icon?['previews'] as List?) ?? const <Object?>[])
+        if (preview is Map && preview['png'] is String) preview,
+    ];
+    final Object? config = icon?['config'];
+    final Object? overrides = config is Map ? config['overrides'] : null;
+    return <Widget>[
+      DVStudioStyle.title('App icon'),
+      const SizedBox(height: DVStudioStyle.space1),
+      DVStudioStyle.body(
+        'How the app icon looks where each platform shows it, drawn by the build '
+        'from dartvel.icon in pubspec.yaml. Change the icon there and the next '
+        'build draws every one of these again.',
+        color: DVStudioStyle.muted,
+      ),
+      const SizedBox(height: DVStudioStyle.space4),
+      if (_iconProblem != null)
+        DVStudioStyle.body(_iconProblem!, color: DVStudioStyle.danger)
+      else if (icon == null)
+        DVStudioStyle.caption('Loading…')
+      else if (previews.isEmpty)
+        DVStudioStyle.body(
+          'This project has no app icon yet. Set dartvel.icon.image in '
+          'pubspec.yaml, or put the icon at assets/icon.png, and the next build '
+          'draws it for every platform.',
+        )
+      else ...<Widget>[
+        if (config is Map) ...<Widget>[
+          DVStudioStyle.heading('Drawn from'),
+          const SizedBox(height: DVStudioStyle.space2),
+          for (final MapEntry<String, String> setting in _iconSettings.entries)
+            if (config[setting.key] is String && '${config[setting.key]}'.isNotEmpty)
+              DVStudioStyle.body('${setting.value}: ${config[setting.key]}'),
+          if (overrides is List && overrides.isNotEmpty)
+            DVStudioStyle.body('Changed for one platform: ${overrides.join(', ')}'),
+          const SizedBox(height: DVStudioStyle.space5),
+        ],
+        DVStudioStyle.heading('On each platform'),
+        const SizedBox(height: DVStudioStyle.space3),
+        Wrap(
+          spacing: DVStudioStyle.space4,
+          runSpacing: DVStudioStyle.space4,
+          children: <Widget>[for (final Map<Object?, Object?> preview in previews) _iconPreview(preview)],
+        ),
+      ],
+    ];
+  }
+
+  Widget _iconPreview(Map<Object?, Object?> preview) {
+    final String caption = '${preview['platform'] ?? ''}: ${preview['shape'] ?? ''}';
+    final double width = ((preview['width'] as num?) ?? 128).toDouble();
+    final double height = ((preview['height'] as num?) ?? 128).toDouble();
+    return Semantics(
+      container: true,
+      image: true,
+      label: caption,
+      child: ExcludeSemantics(
+        child: SizedBox(
+          width: 208,
+          child: DVStudioStyle.card(
+            padding: const .all(DVStudioStyle.space3),
+            child: Column(
+              // Every caption starts at the same edge, short or wrapped; the
+              // picture is centred above it.
+              crossAxisAlignment: .stretch,
+              children: <Widget>[
+                SizedBox(
+                  height: 128,
+                  child: Center(
+                    child: Image.memory(
+                      base64.decode('${preview['png']}'),
+                      width: width,
+                      height: height,
+                      filterQuality: .medium,
+                      gaplessPlayback: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: DVStudioStyle.space2),
+                DVStudioStyle.caption(caption),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   List<Widget> _web(Map<String, Object?> state) {

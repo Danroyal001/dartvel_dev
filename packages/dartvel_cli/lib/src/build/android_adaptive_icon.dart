@@ -27,6 +27,7 @@
 library dartvel_cli.build.android_adaptive_icon;
 
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:path/path.dart' as p;
 
@@ -158,10 +159,11 @@ DVRgbaImage dvAdaptiveBackground(DVAdaptiveIconLayers layers, int size) {
 }
 
 /// Foreground over background at [layerSize], the part a launcher shows
-/// ([dvAndroidAdaptiveVisible]) cut out and scaled to [size]: what a legacy
+/// ([share], by default [dvAndroidAdaptiveVisible]) cut out and scaled to [size]: what a legacy
 /// launcher icon looks like when there is no PWA icon to resize.
 DVRgbaImage dvAdaptiveComposite(DVAdaptiveIconLayers layers, int size,
-    {int layerSize = 432}) {
+    {int? layerSize, double share = dvAndroidAdaptiveVisible}) {
+  layerSize ??= math.max(432, (size / share).ceil());
   final DVRgbaImage back = dvAdaptiveBackground(layers, layerSize);
   final DVRgbaImage front = dvAdaptiveForeground(layers, layerSize);
   for (var i = 0; i < back.pixels.length; i += 4) {
@@ -172,7 +174,7 @@ DVRgbaImage dvAdaptiveComposite(DVAdaptiveIconLayers layers, int size,
     }
     back.pixels[i + 3] = 255;
   }
-  final int visible = (layerSize * dvAndroidAdaptiveVisible).round();
+  final int visible = (layerSize * share).round();
   final int offset = (layerSize - visible) ~/ 2;
   final DVRgbaImage cut = DVRgbaImage(visible, visible);
   for (var y = 0; y < visible; y++) {

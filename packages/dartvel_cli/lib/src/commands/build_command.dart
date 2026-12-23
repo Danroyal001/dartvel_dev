@@ -86,6 +86,8 @@ import '../build/ios_deep_links.dart';
 import '../build/ios_platform_shim.dart';
 import '../build/desktop_entry.dart';
 import '../build/elinux_bundle.dart';
+import '../build/app_icon.dart';
+import '../build/embedded_icons.dart';
 import '../build/launcher_identity.dart';
 import '../build/platform_scaffold.dart';
 import '../build/build_cache.dart';
@@ -2331,7 +2333,10 @@ class BuildCommand extends Command<void> {
       return;
     }
     final String before = manifest.readAsStringSync();
-    final String after = dvAndroidHomeLauncherManifest(before, enabled: enabled);
+    // Android TV lists the app by its banner: one drawn from the app icon.
+    final String? banner = enabled ? dvWriteAndroidTvBanner(root) : null;
+    final String after = dvAndroidHomeLauncherManifest(before,
+        enabled: enabled, banner: banner ?? '@mipmap/ic_launcher');
     if (after != before) manifest.writeAsStringSync(after);
 
     // The wallpaper behind the app, in both window themes, light and dark.
@@ -3878,6 +3883,9 @@ class BuildCommand extends Command<void> {
     // After the scaffold exists and before the embedder packages it: Tizen
     // reads the app controls from tizen-manifest.xml.
     if (platform == 'tizen') _writeTizenFileAssociations(_projectRoot);
+    // The app's icon where each embedder reads it, over the vendor's placeholder.
+    final List<String> icons = dvWriteEmbeddedIcons(_projectRoot, platform, deviceProfile: deviceProfile);
+    if (icons.isNotEmpty) Logger.log('   App icon for $platform: ${icons.length} file(s) written.');
 
     final proc = await Process.start(
       plan.executable,
@@ -4210,6 +4218,7 @@ class BuildCommand extends Command<void> {
         source: art,
         into: Directory(p.join(root, 'build', 'web')),
         background: dvHexToArgb(brand.backgroundColor),
+        layers: dvIconLayers(root, 'web'),
       );
       Logger.log('   Web icons written from $from: ${written.length}.');
     } on DVPngError catch (error) {
