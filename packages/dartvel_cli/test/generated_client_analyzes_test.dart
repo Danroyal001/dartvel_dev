@@ -195,6 +195,12 @@ class TicketDraft {
 
 enum Urgency { low, high }
 
+/// A helper taking a function: the top-level scan once read this parameter
+/// list as a declaration named `Function`, and the widget below was emitted
+/// with `void w0.Function(...)`, which does not compile.
+@pragma('vm:entry-point')
+void ticketFirstBuild(BuildContext context, Future<void> Function(String) load) {}
+
 @DVFunctionalWidget()
 @pragma('vm:entry-point')
 Widget _ticketFields(
