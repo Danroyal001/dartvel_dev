@@ -356,9 +356,12 @@
       "stability": "Draft",
       "status": "Partial",
       "evidence": [
-        "packages/dartvel_flutter/test/dartvel_flutter_test.dart"
+        "packages/dartvel_flutter/test/dartvel_flutter_test.dart",
+        "packages/dartvel_flutter/test/app_theme_test.dart",
+        "packages/dartvel_core/test/theme_config_test.dart",
+        "packages/dartvel_cli/test/app_theme_build_test.dart"
       ],
-      "absent": "Built: DV.Theme.mode and setMode, which is light/dark/system switching and the whole of what DVTheme is -- a mode holder. Designed: the token vocabulary (colour, type, spacing, radius, elevation, motion) that modifiers name, per-mode token resolution including high contrast, fonts declared in configuration and bundled per target with fallback chains, per-tenant token overrides as a model, icon and splash generation from one master, and Figma variable import with two-way drift reporting. The section was labelled Contract/Shipped against a class with one field, which is why the stability drops to Draft: a surface this far from finished cannot promise that a breaking change takes the migration path rather than a spec edit."
+      "absent": "Built: dartvel.theme (seed, mode, colors by role and mode) with DVThemeConfig parity in DartvelConfig.theme; the generated root draws the app in it through DVAppTheme and installs it before the first boot step; DV.Theme.mode, setMode, config, configure, data and colors(context), which redraw the app in place; Dartvel's focus ring and focus fill, text selection, Studio, the splash and its loading bar, the SSR-first document, the page a reader without scripting gets, the sitemap stylesheet, the manifest theme_color and a theme-color meta tag per appearance all read it; nothing declared is dartvelDefaultTheme unchanged. Designed: spacing, type, radius, elevation and motion tokens and DVColor constants that modifiers name, a high contrast palette, fonts declared in configuration and bundled per target with fallback chains, per-tenant token overrides as a model, icon and splash generation from one master, and Figma variable import with two-way drift reporting."
     },
     {
       "section": "Platform",

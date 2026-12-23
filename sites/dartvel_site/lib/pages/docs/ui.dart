@@ -264,15 +264,42 @@ Widget _docsUiPage(BuildContext context) => const DocsArticle(
     ),
     DocsSection(
       id: 'theme',
-      title: 'Switch light and dark mode',
+      title: 'Give the app its own colours, light and dark',
       children: <Widget>[
+        DocsText(
+          'Name your colours once under dartvel.theme in pubspec.yaml. A seed '
+          'is your brand colour: buttons, links and the focus ring use it '
+          'exactly in light mode, a lighter tone of it in dark mode, and every '
+          'colour you leave out is derived from it. Name any role yourself, as '
+          'one colour or one per mode: accent, onAccent, background, text, '
+          'surface, onSurface, mutedText, outline, danger, onDanger, link, focus '
+          'and selection.',
+        ),
+        DocsYaml('yaml-theme'),
+        DocsText(
+          'Everything that shows a colour reads it: Material widgets, the focus '
+          'ring, text selection and its handles, Studio, the splash and its '
+          'loading bar, the server-rendered first screen, the page a reader '
+          'with scripting off gets, the web manifest and the browser toolbar. '
+          'A project that names nothing keeps the theme dartvel.dev uses. A '
+          'Dart config class sets the same thing with a DVThemeConfig, key for '
+          'key.',
+        ),
+        DocsText(
+          'At run time DV.Theme switches the mode, changes the colours (a '
+          "tenant's brand, a setting someone chose) and redraws the app in "
+          'place. DV.Theme.colors(context) gives the colours by what they are '
+          'for, so your own widgets follow light and dark. An existing Flutter '
+          'root in @DVAppRoot gets the same themes as parts.theme and '
+          'parts.darkTheme.',
+        ),
         DocsCode('ui-theme'),
         DocsStatus(
           'Theme',
           missing: <String>[
-            'Only the light, dark and system mode switch is built.',
-            'Design tokens, fonts, per-tenant themes and icon generation are '
-                'not built yet.',
+            'Spacing, type, radius and motion tokens, declared fonts, a high '
+                'contrast palette and per-tenant themes stored as a data model '
+                'are not built yet.',
           ],
         ),
       ],

@@ -83,4 +83,15 @@ Widget _priceTag(BuildContext context, int cents, {String currency = 'USD'}) =>
 
 // docs:start ui-theme
 void useDarkMode() => DV.Theme.setMode(.dark);
+
+// A tenant's brand at run time: the whole app redraws in it.
+void useBrand(String colour) => DV.Theme.configure(DV.Theme.config.copyWith(seed: colour));
+
+// The theme's colours by what they are for, in light and dark.
+Widget priceTag(BuildContext context, String price) {
+  final DVThemeColors colours = DV.Theme.colors(context);
+  return DVText(price).modifier(
+    DVModifier().color(colours.onAccent).backgroundColor(colours.accent).padding(8).rounded(8),
+  );
+}
 // docs:end

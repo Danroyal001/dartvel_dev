@@ -3685,20 +3685,61 @@ Styling has `DVModifier` and no vocabulary for it to name, which is why every
 padding in an application ends up a number, and why the number is different on
 the fourth screen.
 
-## Modes, which is what ships today
+## Modes and colours, which is what ships today
 
-```dart
-DV.Theme.mode;                    // ThemeMode: light | dark | system
-DV.Theme.setMode(ThemeMode.dark);
+Stability: `Draft` · Status: `Shipped`
+
+```yaml
+dartvel:
+  theme:
+    seed: '#B83A12'          # the brand colour; every role not named is derived
+    mode: system             # system | light | dark
+    colors:                  # a role is one colour, or one per mode
+      accent:     { light: '#B83A12', dark: '#FF8A5C' }
+      background: { light: '#FAF7F2', dark: '#141210' }
+      focus: '#1C1917'
 ```
 
+```dart
+DV.Theme.mode;                         // ThemeMode: light | dark | system
+DV.Theme.setMode(.dark);
+DV.Theme.config;                       // DVThemeConfig: the colours in force
+DV.Theme.configure(DV.Theme.config.copyWith(seed: '#1C6B38'));
+DV.Theme.colors(context).accent;       // DVThemeColors, by role, this mode
+DV.Theme.data(.light);                 // the ThemeData those colours make
+```
+
+The roles are what a person sees, not Material slots: `accent`, `onAccent`,
+`background`, `text`, `surface`, `onSurface`, `mutedText`, `outline`,
+`danger`, `onDanger`, `link`, `focus` and `selection`. The seed is the light
+accent exactly; in dark mode Material's lighter tone of it, so it reads on a
+dark page, unless `accent.dark` is named. A role naming one mode only is that
+colour in both, never Dartvel's blue in the other. A bad value is a build
+warning naming the key, and costs that entry only.
+
+One declaration, read everywhere a colour is shown: the generated root's
+Material theme (the root wraps `MaterialApp` in `DVAppTheme`, so
+`DV.Theme.configure` and `setMode` redraw the app in place), Dartvel's own
+focus ring and the focus fill, text selection, cursor and handles, Studio
+(which has no palette of its own), the splash and its loading bar where
+`dartvel.splash` names no colour, the SSR-first document's page and link
+colours per mode, the page a reader with scripting off gets, the sitemap's
+stylesheet, the manifest's `theme_color` and `background_color`, and a
+`theme-color` meta tag per appearance. `@DVAppRoot` gets the same themes as
+`parts.theme`, `parts.darkTheme` and `parts.themeMode`. The theme is in force
+before the first `@DVBoot` step, so a boot hook can change it.
+
+A project that declares nothing gets `DVThemeConfig.dartvel`, the theme
+dartvel.dev uses, byte for byte what it had before: `dartvelDefaultTheme`.
+The Dart config class carries the same object as `DartvelConfig.theme`, and
+`DVThemeConfig.toPubspec` writes exactly the YAML above.
+
 Light is the fallback where the platform reports no system preference — an
-embedded panel, a kiosk — and system is the default everywhere else. This much
-is built; everything below is designed.
+embedded panel, a kiosk — and system is the default everywhere else.
 
 ## Tokens
 
-Stability: `Draft`
+Stability: `Draft` · Status: `Designed`
 
 ```dart
 DVColor.surface; DVColor.onSurface; DVColor.accent; DVColor.danger;
@@ -3713,28 +3754,24 @@ Modifiers take tokens, and still take raw values — a one-off inset is a real
 thing and a framework that forbids it produces a token named `space13`. What
 raw values lose is the second half of every token's job: a token has a value
 per mode, so `DVColor.surface` is already correct in dark and high contrast,
-and `#FFFFFF` is correct in exactly one of them.
+and `#FFFFFF` is correct in exactly one of them. Until `DVColor` exists,
+`DV.Theme.colors(context)` is that value per mode.
 
-Each token resolves per mode — light, dark, high contrast — and the set is
-declared in configuration, so it is one file rather than a constants class
-somebody has to be told about:
+The rest of the vocabulary sits next to `colors` in the same section:
 
 ```yaml
 dartvel:
   theme:
-    tokens:
-      color:
-        surface:   { light: '#FFFFFF', dark: '#101114', highContrast: '#000000' }
-        accent:    { light: '#2C6BED', dark: '#5C8DFF' }
-      space: { xs: 4, sm: 8, md: 16, lg: 24 }
+    colors:
+      surface: { light: '#FFFFFF', dark: '#101114', highContrast: '#000000' }
+    space: { xs: 4, sm: 8, md: 16, lg: 24 }
     fonts:
       body:    { family: Inter, fallback: [system-ui, sans-serif], variable: true }
       mono:    { family: JetBrains Mono, fallback: [monospace] }
     dynamicColor: platform        # platform | off — Material You where offered
 ```
 
-A missing token is a build error naming the token and the mode it is missing
-in, not a transparent pixel at runtime.
+`highContrast`, `space`, `fonts` and `dynamicColor` are not read yet.
 
 **Fonts are bundled per target with a fallback chain**, and the chain is not
 decoration: Flutter web cannot resolve the generic `monospace` family, so a

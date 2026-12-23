@@ -57,13 +57,15 @@ Widget _docsDevicesPage(BuildContext context) => const DocsArticle(
           children: <Widget>[
             DocsText(
               'Every target shows your splash before the first screen: '
-              'dartvel.splash in pubspec.yaml sets its colours and picture. '
+              'dartvel.splash in pubspec.yaml sets its colours and picture; a '
+              'colour it leaves out comes from dartvel.theme. '
               'On a phone, tablet or desktop the loading bar runs along the '
               'top while your @DVBoot steps finish, as it does on the web, '
               'and the app replaces it. Screen readers hear how far it is.',
             ),
             Bullets(<String>[
-              "splash.progressColor sets the bar's colour.",
+              "splash.progressColor sets the bar's colour; without it the bar is "
+                  'the accent of dartvel.theme.',
               "splash.progress: false keeps the platform's launch screen "
                   'until the first screen, with no bar.',
             ]),

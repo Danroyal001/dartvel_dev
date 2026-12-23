@@ -543,12 +543,37 @@ send ETags and require revalidation, so browsers and CDNs can reuse bytes while
 seeing content changes. See [the cache policy](docs/web-server-binary.md#rendered-public-page-cache).
 
 
-Studio inherits the application’s effective Material theme. New projects use
-`dartvelDefaultTheme(.light)` and `dartvelDefaultTheme(.dark)`, shared with the
-Dartvel site, including its bundled Manrope font. Full theme parity is still
-partial: Studio’s control colour tokens now resolve against the application’s colour
-scheme. Complete browser-flow and server-rendered first-frame parity remain
-unverified.
+### Your app's colours
+
+Name the app's colours once, under `dartvel.theme` in `pubspec.yaml`:
+
+```yaml
+dartvel:
+  theme:
+    seed: "#B83A12"            # brand colour; every role you leave out is derived
+    mode: system               # system (default), light or dark
+    colors:                    # any role, one colour or { light, dark }
+      background: { light: "#FAF7F2", dark: "#141210" }
+      focus: "#1C1917"
+```
+
+The seed is the light accent exactly and a lighter tone of it in dark mode.
+The roles are `accent`, `onAccent`, `background`, `text`, `surface`,
+`onSurface`, `mutedText`, `outline`, `danger`, `onDanger`, `link`, `focus` and
+`selection`. Everything that shows a colour reads them: Material widgets,
+Dartvel's focus ring, text selection and its handles, Studio, the splash and its
+loading bar (when `dartvel.splash` names no colour), the SSR-first document,
+the page a reader with scripting off gets, the manifest's `theme_color` and the
+browser's `theme-color`. A project that names nothing keeps dartvel.dev's theme
+(`dartvelDefaultTheme`, with its bundled Manrope font). A Dart config class sets
+the same object with `DVThemeConfig` (`DartvelConfig.theme`).
+
+At run time `DV.Theme.setMode(.dark)` switches the mode,
+`DV.Theme.configure(config)` changes the colours (a tenant's brand) and the app
+redraws in place, and `DV.Theme.colors(context)` returns the colours by role
+(`DVThemeColors`). An `@DVAppRoot` gets the same themes as `parts.theme` and
+`parts.darkTheme`. Studio has no palette of its own: it draws in the app's
+theme, light and dark.
 
 `dartvel build web-server` writes `build/server`, a single executable that
 carries the backend, the native server library and the web app. It runs on

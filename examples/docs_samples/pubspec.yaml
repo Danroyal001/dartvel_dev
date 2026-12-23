@@ -141,6 +141,16 @@ dartvel:
     ratio: 0.25                          # keep a quarter of new traces
   # docs:end
 
+  # docs:start yaml-theme
+  theme:
+    seed: "#B83A12"            # your brand colour; every role you leave out is derived
+    mode: system               # system (default), light or dark
+    colors:                    # any role, one colour or { light, dark }
+      background: { light: "#FAF7F2", dark: "#141210" }
+      text: { light: "#1C1917", dark: "#F3EEE8" }
+      focus: { light: "#1C1917", dark: "#F3EEE8" }
+  # docs:end
+
   # docs:start yaml-cache
 
   cache:

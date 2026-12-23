@@ -18,3 +18,18 @@ Widget banner() => const DVBox(DVText('Now shipping')).modifier(
       const DVModifier().backgroundImage(DVAsset.hero).padding(48),
     );
 // docs:end
+
+// docs:start media-pick
+Future<void> choosePhoto() async {
+  if (!DV.Platform.media.canPick) return;
+  final DVFile? photo = await DV.Platform.media.pickImage(); // null: cancelled
+  if (photo == null) return;
+  final Uint8List bytes = await DV.Platform.media.readCapture(photo);
+  // Decode it, or upload it.
+}
+
+Future<List<DVFile>> chooseMenus() => DV.Platform.media.pickFiles(
+      types: <String>['application/pdf', '.csv'],
+      multiple: true,
+    );
+// docs:end
