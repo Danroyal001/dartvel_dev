@@ -104,7 +104,11 @@ void main() {
   testWidgets('a layout with a NavigationBar under its pages, as the Authenticator has', (WidgetTester tester) async {
     phone(tester);
     await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: _TabsLayout(child: SingleChildScrollView(child: longColumn()))),
+      // As the generated router composes it: the page shell, the layout, the page.
+      home: DVPageShell(
+        spec: const DVPageScaffoldSpec(title: 'Codes'),
+        child: _TabsLayout(child: SingleChildScrollView(child: longColumn())),
+      ),
     ));
     await tester.pumpAndSettle();
     expectClearOfBar(tester, NavigationBar);
