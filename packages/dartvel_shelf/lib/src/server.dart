@@ -33,6 +33,8 @@ export 'mime_type.dart' show getMimeType;
 import 'request_body.dart';
 import 'web_socket.dart';
 import 'ssr_helper.dart';
+import 'handover.dart';
+export 'handover.dart' show dvInheritedListenFd, dvTerminationRequested, dvListenFdsStart;
 import 'package:ffi/ffi.dart' as pkgffi;
 
 typedef _NativeCb = gen.DartReqHandlerFunction;
@@ -45,6 +47,53 @@ const int _nativeAbiVersion = 2;
 /// The native side's own default, so a library that cannot be configured is
 /// refused only when a caller asked for something else.
 const Duration _defaultRequestTimeout = Duration(seconds: 60);
+
+/// How long [ServerHandle.stop] lets accepted requests finish by default.
+const Duration _defaultDrainTimeout = Duration(seconds: 10);
+
+/// aw_begin_stop, or -1 for a library built before it (which then keeps the
+/// blocking stop aw_stop has always done).
+int _beginStop(gen.DartvelShelfBindings api, int serverId, Duration drain) {
+  try {
+    return api.aw_begin_stop(serverId, drain.inMilliseconds);
+  } on ArgumentError {
+    return -1;
+  }
+}
+
+/// Sends [state] to the supervisor at [socket]; false when it was not sent,
+/// including from a library built before aw_sd_notify.
+bool _notifySupervisor(gen.DartvelShelfBindings api, String socket, String state) {
+  final socketBytes = dvFfiBytes(socket);
+  final stateBytes = dvFfiBytes(state);
+  final socketPtr = pkgffi.malloc<ffi.Uint8>(socketBytes.isEmpty ? 1 : socketBytes.length)
+    ..asTypedList(socketBytes.length).setAll(0, socketBytes);
+  final statePtr = pkgffi.malloc<ffi.Uint8>(stateBytes.isEmpty ? 1 : stateBytes.length)
+    ..asTypedList(stateBytes.length).setAll(0, stateBytes);
+  final socketStr = pkgffi.calloc<gen.FfiStr>();
+  final stateStr = pkgffi.calloc<gen.FfiStr>();
+  socketStr.ref
+    ..ptr = socketPtr.cast()
+    ..len = socketBytes.length;
+  stateStr.ref
+    ..ptr = statePtr.cast()
+    ..len = stateBytes.length;
+  try {
+    return api.aw_sd_notify(socketStr.ref, stateStr.ref) == 0;
+  } on ArgumentError {
+    return false;
+  } finally {
+    pkgffi.malloc.free(socketPtr);
+    pkgffi.malloc.free(statePtr);
+    pkgffi.calloc.free(socketStr);
+    pkgffi.calloc.free(stateStr);
+  }
+}
+
+/// Whether this process has already served from the socket its supervisor
+/// passed. The descriptor is taken once: a second server adopting it would
+/// close it a second time when it stopped.
+bool _inheritedListenerTaken = false;
 typedef _NativeCancelCb = gen.DartStreamCancelHandlerFunction;
 typedef _NativeAckCb = gen.DartStreamAckHandlerFunction;
 typedef _NativeWakeupCb = gen.DartWsWakeupHandlerFunction;
@@ -79,6 +128,13 @@ class ServerHandle {
   bool _stopped = false;
   final Set<NativeWebSocketChannel> _webSockets;
 
+  /// How long [stop] lets accepted requests finish when it is not told.
+  final Duration drainTimeout;
+
+  /// The supervisor's notification socket (systemd's NOTIFY_SOCKET), told
+  /// `STOPPING=1` when the server starts to drain; null when there is none.
+  final String? _notifySocket;
+
   ServerHandle(
     this.host,
     this.port,
@@ -90,12 +146,38 @@ class ServerHandle {
     this._dartStreamAckHandler,
     this._webSockets = const {},
     this._dartWsWakeupHandler,
+    this.drainTimeout = _defaultDrainTimeout,
+    this._notifySocket,
   ]);
 
-  Future<void> stop() async {
+  /// Stops the server: it stops accepting at once, answers every request it
+  /// has already accepted, and closes whatever is still open after [drain]
+  /// ([drainTimeout] when not given).
+  ///
+  /// Under a shared socket (see [serve]'s `listenFd`) stopping to accept is
+  /// all a release switch needs from the old process: connections go on
+  /// arriving in the socket's one accept queue, and the new process takes
+  /// them.
+  Future<void> stop({Duration? drain}) async {
     if (_stopped) return;
     _stopped = true;
+    final Duration limit = drain ?? drainTimeout;
+    final String? notifySocket = _notifySocket;
+    if (notifySocket != null) _notifySupervisor(_api, notifySocket, 'STOPPING=1');
     for (final channel in _webSockets.toList()) { channel.dispose(); }
+    // Waited for here, with the isolate free, and not inside aw_stop: the
+    // requests being drained are answered by this isolate, and aw_stop blocks
+    // it in a join, so every one of them ran into the limit and was cut off.
+    // A library built before aw_begin_stop keeps the old blocking stop.
+    if (_beginStop(_api, _id, limit) == 0) {
+      // A little past the limit: past it the native side closes what is left
+      // itself, and the thread then ends.
+      final Stopwatch waited = Stopwatch()..start();
+      final Duration patience = limit + const Duration(seconds: 2);
+      while (_api.aw_server_stopped(_id) == 0 && waited.elapsed < patience) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    }
     _api.aw_stop(_id);
     _dartHandler.close();
     _dartCancelHandler.close();
@@ -191,6 +273,23 @@ Future<ServerHandle> serve(
   // HTML each page is sent with, so a new build's scripts are never refused
   // by a list made for the previous one. Null sends none.
   String? pageContentSecurityPolicy,
+  // An already-listening socket to serve from in place of binding host and
+  // port. Null takes the one the supervisor passed (systemd socket
+  // activation: LISTEN_FDS for this process) when [inheritListener] is on,
+  // and binds host:port otherwise. The descriptor becomes the server's.
+  int? listenFd,
+  bool inheritListener = true,
+  // A path answered through the whole application before the server accepts
+  // anything: an answer of 500 or more, or a throw, and serve() refuses to
+  // start, so a release that cannot render never takes a request. Null
+  // probes nothing.
+  String? readinessPath,
+  // Where READY=1 goes once the server accepts, and STOPPING=1 when it starts
+  // to drain: systemd's NOTIFY_SOCKET when null. With Type=notify that is
+  // what holds `systemctl start` until the new release can answer.
+  String? notifySocket,
+  // How long stop() lets accepted requests finish before closing them.
+  Duration drainTimeout = _defaultDrainTimeout,
 }) async {
   if (requestTimeout <= Duration.zero) {
     throw ArgumentError.value(requestTimeout, 'requestTimeout',
@@ -387,6 +486,24 @@ Future<ServerHandle> serve(
   // preview's whole web build would be readable by anybody and every file
   // indexable.
   final effective = preview == null ? routed : preview.wrap(routed);
+
+  // Readiness, before anything can be accepted: one request through the
+  // whole application, as a visitor's would go. Under a shared socket the
+  // first connection this process accepts is a real visitor's, so a release
+  // that cannot render must find that out here, while the previous release
+  // is still answering everybody.
+  if (readinessPath != null) {
+    await _probeReadiness(effective, host: host, port: port, path: readinessPath);
+  }
+
+  // The socket to serve from: the one given, else the one the supervisor
+  // passed this process, else none (aw_start binds host:port).
+  int? adopted = listenFd;
+  if (adopted == null && inheritListener && !_inheritedListenerTaken) {
+    adopted = dvInheritedListenFd();
+    if (adopted != null) _inheritedListenerTaken = true;
+  }
+  final String? supervisor = notifySocket ?? Platform.environment['NOTIFY_SOCKET'];
 
   final activeSubscriptions = <int, StreamSubscription<List<int>>>{};
   final activeStreamStates = <int, _StreamResponseState>{};
@@ -767,6 +884,31 @@ Future<ServerHandle> serve(
     ..len = hostBytes.length;
 
   final flags = h2c ? 0x01 : 0x00; // AW_FLAG_H2C
+  // Adopted on this thread just before aw_start, which takes it from here.
+  if (adopted != null) {
+    int refused;
+    try {
+      refused = api.aw_adopt_listener(adopted);
+    } on ArgumentError {
+      refused = -5;
+    }
+    if (refused != 0) {
+      pkgffi.malloc.free(hostPtr);
+      pkgffi.calloc.free(hostFfiPtr);
+      dartRequestHandler.close();
+      dartCancelHandler.close();
+      dartBodyChunkHandler?.close();
+      dartStreamAckHandler.close();
+      dartWsWakeupHandler.close();
+      throw StateError(refused == -5
+          ? 'dartvel: the native server library at ${native.origin} cannot '
+              'serve from an inherited socket (descriptor $adopted). Rebuild it: '
+              'cargo build --release --target <triple> in dartvel_shelf/rust.'
+          : 'dartvel: descriptor $adopted is not a listening TCP socket, so '
+              'there is nothing to serve from. A systemd unit passes one with '
+              'Sockets= naming a .socket unit with ListenStream=.');
+    }
+  }
   final serverId = api.aw_start(hostFfiPtr.ref, port, flags);
 
   pkgffi.malloc.free(hostPtr);
@@ -790,7 +932,7 @@ Future<ServerHandle> serve(
   final boundPort = api.aw_server_port(serverId);
   if (boundPort != 0) urlPort = boundPort;
 
-  return ServerHandle(
+  final handle = ServerHandle(
     host,
     boundPort == 0 ? port : boundPort,
     serverId,
@@ -801,7 +943,39 @@ Future<ServerHandle> serve(
     dartStreamAckHandler,
     webSockets,
     dartWsWakeupHandler,
+    drainTimeout,
+    supervisor,
   );
+  // Serving: tell the supervisor, which with Type=notify is what lets a
+  // release switch move on to stopping the old process.
+  if (supervisor != null) _notifySupervisor(api, supervisor, 'READY=1\nSTATUS=serving on ${handle.host}:${handle.port}');
+  return handle;
+}
+
+/// Sends GET [path] through [handler] and refuses to go on unless it answers
+/// below 500. The body is read, so a page that fails while streaming fails
+/// here too.
+Future<void> _probeReadiness(Future<Response> Function(Request) handler,
+    {required String host, required int port, required String path}) async {
+  final String authority = host.contains(':') && !host.startsWith('[') ? '[$host]' : host;
+  final Uri url = Uri.parse('http://$authority:${port == 0 ? 80 : port}${path.startsWith('/') ? path : '/$path'}');
+  final Response response;
+  try {
+    response = await handler(Request(
+      method: 'GET',
+      url: url,
+      headers: Headers(),
+      bodyStream: const Stream<List<int>>.empty(),
+    )).timeout(const Duration(seconds: 60));
+    await response.body?.stream.drain<void>().timeout(const Duration(seconds: 60));
+  } on Object catch (error) {
+    throw StateError('dartvel: not ready: GET $path failed before the server '
+        'accepted anything ($error), so it is not serving.');
+  }
+  if (response.status >= 500) {
+    throw StateError('dartvel: not ready: GET $path answered '
+        '${response.status}, so the server is not serving.');
+  }
 }
 
 /// A response body no larger than this, and already whole when the handler

@@ -88,6 +88,57 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'zero-downtime',
+          title: 'Deploy a new release without dropping a request',
+          children: <Widget>[
+            DocsText('`dartvel build web-server` also writes build/systemd: a '
+                'socket unit, a service template and a switch script. '
+                'Install them once, and every release after that goes live '
+                'with no refused connection and no failed request.'),
+            DocsText('systemd opens the socket and keeps it open across '
+                'releases. Every server process it starts serves from that '
+                'socket, so a connection that arrives while a process '
+                'restarts waits instead of being refused. Restarting the '
+                'service the old way (moving the current link and killing the '
+                'process) refused hundreds of requests on one deploy.'),
+            DocsShell(<String>[
+              r'$ sudo cp build/systemd/shop.socket build/systemd/shop@.service /etc/systemd/system/',
+              r'$ sudo systemctl daemon-reload',
+              r'$ sudo systemctl enable --now shop.socket shop@main.service',
+              r'# each release: install it, point current at it, switch',
+              r'$ ln -sfn /srv/shop/releases/42 /srv/shop/current.next && mv -Tf /srv/shop/current.next /srv/shop/current',
+              r'$ SYSTEMCTL="sudo systemctl" build/systemd/shop-switch.sh',
+            ]),
+            Bullets(<String>[
+              'The switch starts shop@handover on the new release and waits '
+                  'until it is ready. It then restarts shop@main on the new '
+                  'release while handover serves, and stops handover.',
+              'Ready means the server has answered its readiness path, / by '
+                  'default, through your whole app before it accepts a '
+                  'connection. A release that answers 500 there never takes '
+                  'a request: the switch fails and the old release keeps '
+                  'serving.',
+              'On SIGTERM a server stops accepting, finishes the requests it '
+                  'has already accepted, and exits. It waits 30 seconds at '
+                  'most by default.',
+              'dartvel.server.handover sets drainTimeout, readinessPath, and '
+                  'unit, root, listen, user and environmentFile for the '
+                  'generated units. handover: false turns all of it off.',
+              'Without systemd the binary binds its port as before.',
+            ]),
+            DocsShell(<String>[
+              'dartvel:',
+              '  server:',
+              '    handover:',
+              '      drainTimeout: 30s',
+              '      readinessPath: /',
+              '      root: /srv/shop',
+              '      listen: 127.0.0.1:8080',
+              '      user: shop',
+            ]),
+          ],
+        ),
+        DocsSection(
           id: 'rendering',
           title: 'Serve each page with its data and head tags',
           children: <Widget>[

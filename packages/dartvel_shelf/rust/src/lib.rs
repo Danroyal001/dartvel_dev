@@ -651,6 +651,181 @@ const AW_START_BIND_FAILED: i32 = -3;
 // Flags for aw_start
 pub const AW_FLAG_H2C: u32 = 0x01;
 
+/// aw_adopt_listener was handed something that is not a listening TCP socket:
+/// a closed descriptor, a file, a connected socket, a Unix socket.
+const AW_ADOPT_NOT_A_LISTENER: i32 = -4;
+
+/// A listening socket somebody else opened, waiting for the next aw_start on
+/// the thread that adopted it. Keyed by thread for the reason every other
+/// pending setting is: two isolates starting servers at once must not trade
+/// sockets.
+static PENDING_LISTENERS: OnceCell<Mutex<HashMap<std::thread::ThreadId, std::net::TcpListener>>> =
+    OnceCell::new();
+
+/// Hands the next aw_start on this thread an already-listening socket in place
+/// of binding one: the socket a supervisor such as systemd opened and passed
+/// down (socket activation), which outlives every process that serves from it.
+///
+/// That is what makes a release switch lose nothing. The kernel keeps one
+/// accept queue for the socket, the old process and the new one both accept
+/// from it while they overlap, and a connection that arrives while neither is
+/// accepting waits in the queue instead of being refused.
+///
+/// The descriptor is checked before it is taken: it must be a stream socket
+/// that is listening on an IPv4 or IPv6 address. Anything else answers -4 and
+/// stays the caller's, untouched. Once taken it belongs to the server, which
+/// closes its copy when it stops; the socket itself stays open for as long as
+/// the supervisor (or any other process) holds it.
+#[no_mangle]
+pub extern "C" fn aw_adopt_listener(fd: i32) -> i32 {
+    match adopt_listener(fd) {
+        Some(listener) => {
+            safe_lock(PENDING_LISTENERS.get_or_init(Default::default))
+                .insert(std::thread::current().id(), listener);
+            0
+        }
+        None => AW_ADOPT_NOT_A_LISTENER,
+    }
+}
+
+#[cfg(unix)]
+fn adopt_listener(fd: i32) -> Option<std::net::TcpListener> {
+    use std::os::unix::io::{FromRawFd, IntoRawFd};
+    if fd < 0 {
+        return None;
+    }
+    let mut accepting: libc::c_int = 0;
+    let mut kind: libc::c_int = 0;
+    let mut size = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+    // SAFETY: plain getsockopt calls into stack integers sized for them.
+    let listening = unsafe {
+        libc::getsockopt(fd, libc::SOL_SOCKET, libc::SO_ACCEPTCONN,
+            &mut accepting as *mut _ as *mut libc::c_void, &mut size) == 0
+    } && accepting == 1;
+    size = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+    let stream = unsafe {
+        libc::getsockopt(fd, libc::SOL_SOCKET, libc::SO_TYPE,
+            &mut kind as *mut _ as *mut libc::c_void, &mut size) == 0
+    } && kind == libc::SOCK_STREAM;
+    if !listening || !stream {
+        return None;
+    }
+    // SAFETY: fd is an open, listening stream socket (checked above). If it
+    // turns out not to be an IP socket it is handed back with into_raw_fd,
+    // never closed, because it is still the caller's.
+    let listener = unsafe { std::net::TcpListener::from_raw_fd(fd) };
+    match listener.local_addr() {
+        Ok(_) => {
+            // tokio reads from it without blocking; a socket systemd made is
+            // blocking unless the unit said NonBlocking=yes.
+            if listener.set_nonblocking(true).is_err() {
+                let _ = listener.into_raw_fd();
+                return None;
+            }
+            Some(listener)
+        }
+        Err(_) => {
+            let _ = listener.into_raw_fd();
+            None
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn adopt_listener(_fd: i32) -> Option<std::net::TcpListener> {
+    None
+}
+
+fn take_pending_listener() -> Option<std::net::TcpListener> {
+    PENDING_LISTENERS
+        .get()
+        .and_then(|pending| safe_lock(pending).remove(&std::thread::current().id()))
+}
+
+/// Starts stopping [server_id] without waiting for it: it stops accepting at
+/// once, every request already accepted is answered, and whatever is still
+/// open after [drain_ms] milliseconds is closed.
+///
+/// Separate from aw_stop because the waiting cannot happen on the caller's
+/// thread. The caller is the Dart isolate that answers this server's
+/// requests; blocked in a join, it can answer none of them, so every request
+/// in flight ran into the drain limit and was cut off. The isolate instead
+/// polls aw_server_stopped while it keeps answering, then calls aw_stop,
+/// which by then has nothing left to wait for.
+#[no_mangle]
+pub extern "C" fn aw_begin_stop(server_id: u64, drain_ms: u64) -> i32 {
+    let handle = SERVER_HANDLES
+        .get()
+        .and_then(|handles| safe_lock(handles).get(&server_id).cloned());
+    match handle {
+        Some(handle) => {
+            handle.graceful_shutdown(Some(std::time::Duration::from_millis(drain_ms)));
+            0
+        }
+        None => 1,
+    }
+}
+
+/// 1 once [server_id]'s serving thread has finished (or there is none), else
+/// 0. See aw_begin_stop.
+#[no_mangle]
+pub extern "C" fn aw_server_stopped(server_id: u64) -> i32 {
+    let finished = SERVER_THREADS
+        .get()
+        .and_then(|threads| safe_lock(threads).get(&server_id).map(|t| t.is_finished()))
+        .unwrap_or(true);
+    if finished { 1 } else { 0 }
+}
+
+/// Sends [state] (`READY=1`, `STOPPING=1`, ...) to the supervisor listening on
+/// the datagram socket [socket]: systemd's NOTIFY_SOCKET, a path or, starting
+/// with `@`, an abstract name. 0 when sent, -1 when it could not be.
+///
+/// Readiness is what lets a supervisor hold traffic until the new process can
+/// answer it: with Type=notify, `systemctl start` returns only after READY=1,
+/// so a release switch moves on only once the new release is serving.
+#[no_mangle]
+pub extern "C" fn aw_sd_notify(socket: FfiStr, state: FfiStr) -> i32 {
+    if socket.ptr.is_null() || state.ptr.is_null() {
+        return -1;
+    }
+    // SAFETY: FfiStr contract guarantees ptr is valid for len bytes
+    let socket = unsafe { std::slice::from_raw_parts(socket.ptr, socket.len) };
+    let state = unsafe { std::slice::from_raw_parts(state.ptr, state.len) };
+    match sd_notify(socket, state) {
+        Ok(()) => 0,
+        Err(_) => -1,
+    }
+}
+
+#[cfg(unix)]
+fn sd_notify(socket: &[u8], state: &[u8]) -> std::io::Result<()> {
+    use std::os::unix::net::UnixDatagram;
+    let sender = UnixDatagram::unbound()?;
+    if let Some(name) = socket.strip_prefix(b"@") {
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        {
+            use std::os::linux::net::SocketAddrExt;
+            let address = std::os::unix::net::SocketAddr::from_abstract_name(name)?;
+            sender.send_to_addr(state, &address)?;
+            return Ok(());
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        {
+            let _ = name;
+            return Err(std::io::Error::from(std::io::ErrorKind::Unsupported));
+        }
+    }
+    use std::os::unix::ffi::OsStrExt;
+    sender.send_to(state, std::ffi::OsStr::from_bytes(socket))?;
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn sd_notify(_socket: &[u8], _state: &[u8]) -> std::io::Result<()> {
+    Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
+}
+
 fn stream_ack(req_id: u64, server_id: Option<u64>) {
     let cb = server_id
         .and_then(|id| {
@@ -1516,20 +1691,30 @@ pub extern "C" fn aw_start(host: FfiStr, port: u16, _flags: u32) -> i32 {
     // Parsed as an IP first: `format!("{host}:{port}")` is not a socket
     // address for IPv6, where "::1:8080" is ambiguous and "[::1]:8080" is what
     // the parser wants, so every IPv6 host was refused as unparseable.
-    let parsed_addr: std::net::SocketAddr = match host_string
-        .trim_start_matches('[')
-        .trim_end_matches(']')
-        .parse::<std::net::IpAddr>()
-    {
-        Ok(ip) => std::net::SocketAddr::new(ip, port),
-        Err(_) => match format!("{}:{}", host_string, port).parse() {
-            Ok(parsed) => parsed,
-            Err(_) => return AW_START_BAD_ADDRESS,
-        },
-    };
-    let listener = match std::net::TcpListener::bind(parsed_addr) {
-        Ok(listener) => listener,
-        Err(_) => return AW_START_BIND_FAILED,
+    //
+    // A socket the caller adopted (aw_adopt_listener) is served as it is,
+    // and host:port are not even parsed: its address is the supervisor's
+    // decision, and binding as well would either fail or open a second,
+    // unshared socket.
+    let listener = match take_pending_listener() {
+        Some(listener) => listener,
+        None => {
+            let parsed_addr: std::net::SocketAddr = match host_string
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .parse::<std::net::IpAddr>()
+            {
+                Ok(ip) => std::net::SocketAddr::new(ip, port),
+                Err(_) => match format!("{}:{}", host_string, port).parse() {
+                    Ok(parsed) => parsed,
+                    Err(_) => return AW_START_BAD_ADDRESS,
+                },
+            };
+            match std::net::TcpListener::bind(parsed_addr) {
+                Ok(listener) => listener,
+                Err(_) => return AW_START_BIND_FAILED,
+            }
+        }
     };
     // Port 0 asks the OS to choose, so what was requested and what was bound
     // are different numbers and only this one is callable.

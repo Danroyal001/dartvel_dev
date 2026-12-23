@@ -2037,6 +2037,19 @@ const int dartvelIpv6SourcePrefix = ${server.ipv6SourcePrefix};
 /// bodyLimit or uploadLimit, and the crash endpoint, register their own.
 const int dartvelMaxBodyBytes = ${server.maxBodyBytes};
 
+/// Zero-downtime handover, from `dartvel.server.handover`: serve from the
+/// socket the supervisor passes (systemd socket activation), answer the
+/// readiness path through the whole application before accepting anything,
+/// tell the supervisor READY=1, and on SIGTERM stop accepting and drain.
+const bool dartvelHandover = ${server.handover.enabled};
+
+/// What a starting server answers before it accepts anything; null probes
+/// nothing.
+const String? dartvelReadinessPath = ${server.handover.enabled ? server.handover.readinessPath == null ? 'null' : server.handover.readinessPathSource : 'null'};
+
+/// How long a stopping server lets the requests it accepted finish.
+const Duration dartvelDrainTimeout = ${server.handover.drainTimeoutSource};
+
 /// Where this server answers the Shorebird updater, from the path of
 /// shorebird.yaml's base_url, or null when the project's patches do not come
 /// from its own server. `dartvel updates patch --patch-source` publishes here.
@@ -2313,7 +2326,7 @@ ${studioOff ? '''  // Studio is off (dartvel.admin.enabled: false): no dashboard
   final Future<dv.Response> Function(dv.Request) siteHandler = docsServer == null
       ? handler
       : (dv.Request request) async => await docsServer.respond(request) ?? await handler(request);
-  return dv.serve(siteHandler, host: bindHost, port: bindPort, tls: tls, h2c: h2c, cors: cors ?? dartvelConfiguredCors, spaRoot: spaRoot, pageData: dartvelPageData, pageStore: pageStore, publishedRoutes: publishedPages?.routes, compression: compression ?? dartvelCompression, securityHeaders: dartvelSecurityHeaders, pageContentSecurityPolicy: dartvelPageContentSecurityPolicy, previewMembership: previewMembership, maxBodyBytes: maxBodyBytes ?? dartvelMaxBodyBytes, routeBodyLimits: <dv.DVRouteBodyLimit>[
+  return dv.serve(siteHandler, host: bindHost, port: bindPort, tls: tls, h2c: h2c, cors: cors ?? dartvelConfiguredCors, spaRoot: spaRoot, pageData: dartvelPageData, pageStore: pageStore, publishedRoutes: publishedPages?.routes, compression: compression ?? dartvelCompression, securityHeaders: dartvelSecurityHeaders, pageContentSecurityPolicy: dartvelPageContentSecurityPolicy, previewMembership: previewMembership, maxBodyBytes: maxBodyBytes ?? dartvelMaxBodyBytes, inheritListener: dartvelHandover, readinessPath: dartvelReadinessPath, drainTimeout: dartvelDrainTimeout, routeBodyLimits: <dv.DVRouteBodyLimit>[
     // A patch is larger than a request body usually is.
     if (patchPrefix != null) dv.DVRouteBodyLimit('POST', '\$patchPrefix/_dartvel/publish', $dvPatchPublishMaxBytes),
     ...router.bodyLimits,
@@ -2412,7 +2425,9 @@ List<String> _dartvelArguments = const <String>[];
 Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPreviewMembership? previewMembership, core.DVScheduleLease? scheduleLease, DateTime Function()? scheduleClock, Duration scheduleTick = const Duration(seconds: 20), String? webRoot, core.DVDatabaseConnection? defaultDatabase, String? updatesRoot, core.DVAdminMount? admin, String? adminRoot, Map<String, Uint8List> studioParts = const <String, Uint8List>{}, core.DVDocsMount? docs, String? docsRoot}) async {
   _dartvelArguments = arguments;
   final core.DVProcessConfiguration process = core.DVProcessConfiguration.resolve(environment: Platform.environment, arguments: arguments, generatedPort: cfg.backendPort);
-  final Future<void> stopped = until ?? Completer<void>().future;
+  // Until the supervisor asks it to stop (SIGTERM, or Ctrl-C), and then it
+  // drains rather than dying mid-response: see dartvel.server.handover.
+  final Future<void> stopped = until ?? (dartvelHandover ? dv.dvTerminationRequested() : Completer<void>().future);
   switch (process.role) {
     case core.DVProcessRole.web:
       final handle = await startBackend(previewMembership: previewMembership, process: process, scheduleLease: scheduleLease, scheduleClock: scheduleClock, scheduleTick: scheduleTick, spaRoot: webRoot, defaultDatabase: defaultDatabase, updatesRoot: updatesRoot, admin: admin, adminRoot: adminRoot, studioParts: studioParts, docs: docs, docsRoot: docsRoot);
@@ -2422,7 +2437,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       _dartvelAccountSweepTimer?.cancel();
       _dartvelPrivacyTimer?.cancel();
       _dartvelCaptureTimer?.cancel();
-      await handle.stop();
+      await handle.stop(drain: dartvelDrainTimeout);
     case core.DVProcessRole.worker:
       // The same start a web process makes, less what only serving needs: a
       // preview's worker must consume the preview's queues, and a module's
@@ -2567,6 +2582,10 @@ Future<void> main(List<String> arguments) async {
     stderr.writeln('dartvel: \$error');
     exit(78);
   }
+  // dartvelMain returns once the server has drained after SIGTERM. Whatever
+  // else is still open (a database pool, a timer) must not keep a stopped
+  // server's process alive past it: the supervisor is waiting for the exit.
+  exit(0);
 }
 ''');
 

@@ -620,6 +620,50 @@ inherited and two classes named `DV` clash when both are imported, so the
 Flutter barrel hides core's `DV` and exports its own, a superset that delegates
 to it. The application keeps importing one barrel and sees one `DV`.
 
+### Zero-downtime handover (web server)
+
+A release switch refuses no connection and fails no request. This is the
+server's own behaviour, in `dartvel_shelf` and the generated backend, so every
+web-server deployment has it; it is never a proxy or host trick.
+
+- **The socket outlives the process.** Under systemd the server serves from the
+  listening socket the supervisor passes (socket activation: `LISTEN_FDS` and
+  `LISTEN_PID` for this process, descriptor 3), and binds `host:port` only
+  when it is given none. The kernel keeps one accept queue for that socket;
+  every process serving from it accepts from the same queue, and a connection
+  that arrives while none is accepting waits there instead of being refused.
+  SO_REUSEPORT was rejected: each process has its own queue, the connections
+  waiting in a closing process's queue are reset (unless
+  `net.ipv4.tcp_migrate_req` is on), and a crashed process's port is closed
+  until it restarts.
+- **Ready before it accepts.** Before accepting anything the server answers
+  `dartvel.server.handover.readinessPath` (`/` by default) through the whole
+  application; 500 or more, or a throw, and it refuses to start. Once
+  serving it sends `READY=1` to `NOTIFY_SOCKET`, so with `Type=notify`
+  `systemctl start` returns only when the new release can answer.
+- **Drain on SIGTERM.** The server stops accepting at once, answers every
+  request it has accepted, closes what is still open after
+  `drainTimeout` (30 s by default), sends `STOPPING=1`, and exits. The drain
+  is awaited with the isolate free to keep answering; waiting inside the
+  native stop blocked the very isolate that answers the requests being
+  drained.
+- **The units.** `dartvel build web-server` writes `build/systemd/`:
+  `<app>.socket` (`ListenStream=`, `Service=<app>@main.service`, no
+  ReusePort), `<app>@.service` (`Sockets=`, `Type=notify`, `KillMode=mixed`,
+  `TimeoutStopSec` past the drain, `ExecStart=<root>/current/server`) and
+  `<app>-switch.sh`, which restarts `<app>@handover` on the release `current`
+  points at and waits until it is ready, restarts `<app>@main` onto it while
+  handover serves, then stops handover. At every moment at least one ready
+  process accepts from the socket.
+- **Configuration.** `dartvel.server.handover` is on by default: `false`
+  turns it off, or a map sets `drainTimeout`, `readinessPath` (`false`
+  probes nothing) and, for the units, `unit`, `root`, `listen`, `user` and
+  `environmentFile`. An unknown key or an unreadable value fails the build.
+- **Proof.** `packages/dartvel_cli/test/e2e/zero_downtime_switch_test.dart`
+  hammers a server through real systemd units while switching its release:
+  the previous method (move `current`, SIGTERM the main process,
+  `Restart=always`) fails requests, and the generated units fail none.
+
 ### Television, embedded and kiosk
 
 - **Sony eLinux images** start the bundle from a systemd unit at boot; `DV.run`

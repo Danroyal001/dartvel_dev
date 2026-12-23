@@ -21,7 +21,10 @@ import 'package:dartvel_core/dartvel.dart'
         dvDefaultMaxBodyBytes,
         dvDefaultSecurityHeaders;
 
+import 'server_handover.dart';
 import 'web_renderer.dart' show dvWebWasm;
+
+export 'server_handover.dart' show DVHandoverSettings;
 
 /// A CORS policy, as configured.
 class DVCorsSettings {
@@ -59,7 +62,12 @@ class DVServerOptions {
     this.maxBodyBytes = dvDefaultMaxBodyBytes,
     this.crossOriginIsolated = false,
     this.crossOriginIsolationDecided = true,
+    this.handover = const DVHandoverSettings(),
   });
+
+  /// `dartvel.server.handover`: zero-downtime release switches. On unless
+  /// the project turns it off.
+  final DVHandoverSettings handover;
 
   final int maxBodyBytes;
 
@@ -82,6 +90,7 @@ class DVServerOptions {
         ipv6SourcePrefix: ipv6SourcePrefix,
         maxBodyBytes: maxBodyBytes,
         crossOriginIsolated: on,
+        handover: handover,
       );
 
   /// The headers every response gets: the runtime's defaults, plus
@@ -210,6 +219,7 @@ class DVServerOptions {
       maxBodyBytes: _maxBodyBytes(_value(server, 'maxBodyBytes')),
       crossOriginIsolated: crossOriginIsolated,
       crossOriginIsolationDecided: decided,
+      handover: DVHandoverSettings.parse(_value(server, 'handover')),
     );
   }
 

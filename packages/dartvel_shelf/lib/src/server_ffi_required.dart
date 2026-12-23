@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:dartvel_core/http.dart';
 
 /// Server handle for builds where the native FFI server is not linked.
@@ -13,7 +14,7 @@ class ServerHandle {
   ServerHandle(this.host, this.port);
 
   /// Stops the server.
-  Future<void> stop() async {
+  Future<void> stop({Duration? drain}) async {
     _stopped = true;
   }
 
@@ -75,6 +76,11 @@ Future<ServerHandle> serve(
   Iterable<DVRouteBodyLimit> routeBodyLimits = const <DVRouteBodyLimit>[],
   Map<String, String> securityHeaders = dvDefaultSecurityHeaders,
   String? pageContentSecurityPolicy,
+  int? listenFd,
+  bool inheritListener = true,
+  String? readinessPath,
+  String? notifySocket,
+  Duration drainTimeout = const Duration(seconds: 10),
 }) async {
   throw StateError(
     'Dartvel Shelf server requires the FFI native backend. Build with dart.library.ffi and the ffigen-generated server bindings.',
@@ -87,3 +93,12 @@ void embedNativeServerLibrary(List<int> bytes) {}
 
 /// Where there is no FFI there is no library to embed.
 void embedNativeServerLibraryAt(String path, {required int offset, required int length}) {}
+
+/// The first descriptor a supervisor passes. See the FFI server.
+const int dvListenFdsStart = 3;
+
+/// No supervisor passes sockets to a build without the native server.
+int? dvInheritedListenFd({Map<String, String>? environment, int? processId}) => null;
+
+/// Never completes: a build without the native server has nothing to stop.
+Future<Object> dvTerminationRequested() => Completer<Object>().future;

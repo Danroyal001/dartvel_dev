@@ -80,6 +80,14 @@ the same executable. See [the binary layout and HTTP policy](docs/web-server-bin
 With `dartvel.security.pageCsp` it also sends each page its own
 Content-Security-Policy, filling `'inline-scripts'` with the hashes of that
 page's inline scripts, so a new build is never refused by an old list.
+Releases go live with zero downtime. The build also writes `build/systemd/`: a
+socket unit systemd keeps open across releases, a service template whose
+instances all serve from it, and a switch script that starts the new release,
+waits until it has answered its readiness path, and only then retires the old
+one, which stops accepting and finishes the requests it already took. No
+connection is refused and no request fails during a switch
+(`dartvel.server.handover`, on by default; see NEW_SPEC.md, "Zero-downtime
+handover").
 A page whose content comes from your data sends that content in the first
 document too: export `dartvelRoutePageData` from `lib/backend/page_data/index.dart`
 and return `DVPageData` with a `document` of headings, paragraphs and links.

@@ -132,6 +132,55 @@ typedef void *DartHandle;
 
 uint32_t aw_abi_version(void);
 
+/**
+ * Hands the next aw_start on this thread an already-listening socket in place
+ * of binding one: the socket a supervisor such as systemd opened and passed
+ * down (socket activation), which outlives every process that serves from it.
+ *
+ * That is what makes a release switch lose nothing. The kernel keeps one
+ * accept queue for the socket, the old process and the new one both accept
+ * from it while they overlap, and a connection that arrives while neither is
+ * accepting waits in the queue instead of being refused.
+ *
+ * The descriptor is checked before it is taken: it must be a stream socket
+ * that is listening on an IPv4 or IPv6 address. Anything else answers -4 and
+ * stays the caller's, untouched. Once taken it belongs to the server, which
+ * closes its copy when it stops; the socket itself stays open for as long as
+ * the supervisor (or any other process) holds it.
+ */
+int32_t aw_adopt_listener(int32_t fd);
+
+/**
+ * Starts stopping [server_id] without waiting for it: it stops accepting at
+ * once, every request already accepted is answered, and whatever is still
+ * open after [drain_ms] milliseconds is closed.
+ *
+ * Separate from aw_stop because the waiting cannot happen on the caller's
+ * thread. The caller is the Dart isolate that answers this server's
+ * requests; blocked in a join, it can answer none of them, so every request
+ * in flight ran into the drain limit and was cut off. The isolate instead
+ * polls aw_server_stopped while it keeps answering, then calls aw_stop,
+ * which by then has nothing left to wait for.
+ */
+int32_t aw_begin_stop(uint64_t server_id, uint64_t drain_ms);
+
+/**
+ * 1 once [server_id]'s serving thread has finished (or there is none), else
+ * 0. See aw_begin_stop.
+ */
+int32_t aw_server_stopped(uint64_t server_id);
+
+/**
+ * Sends [state] (`READY=1`, `STOPPING=1`, ...) to the supervisor listening on
+ * the datagram socket [socket]: systemd's NOTIFY_SOCKET, a path or, starting
+ * with `@`, an abstract name. 0 when sent, -1 when it could not be.
+ *
+ * Readiness is what lets a supervisor hold traffic until the new process can
+ * answer it: with Type=notify, `systemctl start` returns only after READY=1,
+ * so a release switch moves on only once the new release is serving.
+ */
+int32_t aw_sd_notify(struct FfiStr socket, struct FfiStr state);
+
 void aw_register_handler(DartReqHandler cb);
 
 void aw_register_cancel_handler(DartStreamCancelHandler cb);

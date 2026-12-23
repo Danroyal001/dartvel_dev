@@ -22,6 +22,83 @@ class DartvelShelfBindings {
     ffi.Pointer<T> Function<T extends ffi.NativeType>(String symbolName) lookup,
   ) : _lookup = lookup;
 
+  /// Hands the next aw_start on this thread an already-listening socket in place
+  /// of binding one: the socket a supervisor such as systemd opened and passed
+  /// down (socket activation), which outlives every process that serves from it.
+  ///
+  /// That is what makes a release switch lose nothing. The kernel keeps one
+  /// accept queue for the socket, the old process and the new one both accept
+  /// from it while they overlap, and a connection that arrives while neither is
+  /// accepting waits in the queue instead of being refused.
+  ///
+  /// The descriptor is checked before it is taken: it must be a stream socket
+  /// that is listening on an IPv4 or IPv6 address. Anything else answers -4 and
+  /// stays the caller's, untouched. Once taken it belongs to the server, which
+  /// closes its copy when it stops; the socket itself stays open for as long as
+  /// the supervisor (or any other process) holds it.
+  int aw_adopt_listener(int fd) {
+    return _aw_adopt_listener(fd);
+  }
+
+  late final _aw_adopt_listenerPtr =
+      _lookup<ffi.NativeFunction<ffi.Int32 Function(ffi.Int32)>>(
+        'aw_adopt_listener',
+      );
+  late final _aw_adopt_listener = _aw_adopt_listenerPtr
+      .asFunction<int Function(int)>();
+
+  /// Starts stopping [server_id] without waiting for it: it stops accepting at
+  /// once, every request already accepted is answered, and whatever is still
+  /// open after [drain_ms] milliseconds is closed.
+  ///
+  /// Separate from aw_stop because the waiting cannot happen on the caller's
+  /// thread. The caller is the Dart isolate that answers this server's
+  /// requests; blocked in a join, it can answer none of them, so every request
+  /// in flight ran into the drain limit and was cut off. The isolate instead
+  /// polls aw_server_stopped while it keeps answering, then calls aw_stop,
+  /// which by then has nothing left to wait for.
+  int aw_begin_stop(int server_id, int drain_ms) {
+    return _aw_begin_stop(server_id, drain_ms);
+  }
+
+  late final _aw_begin_stopPtr =
+      _lookup<ffi.NativeFunction<ffi.Int32 Function(ffi.Uint64, ffi.Uint64)>>(
+        'aw_begin_stop',
+      );
+  late final _aw_begin_stop = _aw_begin_stopPtr
+      .asFunction<int Function(int, int)>();
+
+  /// 1 once [server_id]'s serving thread has finished (or there is none), else
+  /// 0. See aw_begin_stop.
+  int aw_server_stopped(int server_id) {
+    return _aw_server_stopped(server_id);
+  }
+
+  late final _aw_server_stoppedPtr =
+      _lookup<ffi.NativeFunction<ffi.Int32 Function(ffi.Uint64)>>(
+        'aw_server_stopped',
+      );
+  late final _aw_server_stopped = _aw_server_stoppedPtr
+      .asFunction<int Function(int)>();
+
+  /// Sends [state] (`READY=1`, `STOPPING=1`, ...) to the supervisor listening on
+  /// the datagram socket [socket]: systemd's NOTIFY_SOCKET, a path or, starting
+  /// with `@`, an abstract name. 0 when sent, -1 when it could not be.
+  ///
+  /// Readiness is what lets a supervisor hold traffic until the new process can
+  /// answer it: with Type=notify, `systemctl start` returns only after READY=1,
+  /// so a release switch moves on only once the new release is serving.
+  int aw_sd_notify(FfiStr socket, FfiStr state) {
+    return _aw_sd_notify(socket, state);
+  }
+
+  late final _aw_sd_notifyPtr =
+      _lookup<ffi.NativeFunction<ffi.Int32 Function(FfiStr, FfiStr)>>(
+        'aw_sd_notify',
+      );
+  late final _aw_sd_notify = _aw_sd_notifyPtr
+      .asFunction<int Function(FfiStr, FfiStr)>();
+
   int aw_abi_version() {
     return _aw_abi_version();
   }

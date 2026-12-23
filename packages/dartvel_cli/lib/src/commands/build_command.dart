@@ -100,6 +100,8 @@ import '../build/cross_origin_isolation.dart'
     show dvCrossOriginIsolationBlockers;
 import '../build/wasm_deferred.dart';
 import '../generators/backend_generator.dart' show dvServerOptions;
+import '../config/dartvel_config.dart' show DartvelConfig;
+import '../build/server_handover.dart' show dvWriteProjectHandoverUnits;
 import '../build/web_renderer.dart';
 import '../build/route_prefetch.dart';
 import '../build/sdk_floor.dart';
@@ -1877,6 +1879,19 @@ class BuildCommand extends Command<void> {
       Logger.log('   $line');
     }
     if (!result.ok) {
+      return DVBuildTargetResult.failed;
+    }
+    // dartvel.server.handover: the systemd socket, service template and
+    // switch that deploy this binary without refusing a connection.
+    try {
+      final DartvelConfig config = await DartvelConfig.load(Directory(root));
+      final List<String> units = dvWriteProjectHandoverUnits(root,
+          settings: dvServerOptions(root).handover, host: config.backendHost, port: config.backendPort);
+      if (units.isNotEmpty) {
+        Logger.log('   Zero-downtime units: ${units.map((String path) => p.relative(path, from: root)).join(', ')}');
+      }
+    } on FormatException catch (error) {
+      Logger.log('❌ ${error.message}');
       return DVBuildTargetResult.failed;
     }
     return DVBuildTargetResult.succeeded;

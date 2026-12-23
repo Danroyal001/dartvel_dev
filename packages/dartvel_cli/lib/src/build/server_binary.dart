@@ -360,6 +360,10 @@ Future<void> main(List<String> arguments) async {
     stderr.writeln('dartvel: $error');
     exit(78);
   }
+  // dartvelMain returns once the server has drained after SIGTERM. Whatever
+  // else is still open (a database pool, a timer) must not keep a stopped
+  // server's process alive past it: the supervisor is waiting for the exit.
+  exit(0);
 }
 ''';
 

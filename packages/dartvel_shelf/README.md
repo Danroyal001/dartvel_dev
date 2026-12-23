@@ -417,17 +417,42 @@ otherwise. See [example/https_demo.dart](example/https_demo.dart).
 
 ## Stopping the server
 
-`serve()` returns a `ServerHandle` with `host`, `port` and `stop()`. `stop()`
-stops accepting connections, gives open ones up to five seconds, and returns
-once the server has closed; calling it twice is harmless.
+`serve()` returns a `ServerHandle` with `host`, `port` and `stop()`.
+`stop({Duration? drain})` stops accepting connections at once, answers every
+request already accepted, closes whatever is still open after `drain`
+(`serve(drainTimeout:)`, 10 seconds by default), and returns once the server
+has closed. Your isolate stays free while it waits, so a handler that is still
+awaiting something finishes normally. Calling it twice is harmless.
 
-It is a blocking call into the native side, so while it runs your isolate
-cannot finish a handler that is still awaiting something: such a request is
-answered 504 or cut off. To let running requests finish, count them in a
-middleware and wait for the count to reach zero before calling `stop()`.
-[example/graceful_shutdown.dart](example/graceful_shutdown.dart) does this and
-also answers `/health` with 503 while draining, so a load balancer stops
-sending new requests.
+To drain when a supervisor stops the process (SIGTERM from systemd, Docker or
+Kubernetes, or Ctrl-C):
+
+```dart
+final server = await serve(router.call, port: 8080, drainTimeout: const Duration(seconds: 30));
+await dvTerminationRequested();
+await server.stop();
+```
+
+## Zero-downtime release switches
+
+`serve()` takes an already-listening socket instead of binding one, so the
+socket can outlive every process that serves from it:
+
+- `listenFd:` names a descriptor to serve from. With none given, a socket
+  systemd passed this process (`LISTEN_FDS`/`LISTEN_PID`, socket activation)
+  is used, once per process; `inheritListener: false` turns that off. Two
+  processes serving from one socket share the kernel's one accept queue, so
+  while one stops and the other starts no connection is refused.
+- `readinessPath:` is answered through your whole handler before the server
+  accepts anything; 500 or more, or a throw, and `serve()` throws instead of
+  serving.
+- `notifySocket:` (systemd's `NOTIFY_SOCKET` when not given) is sent
+  `READY=1` once the server serves and `STOPPING=1` when it starts to drain,
+  which is what `Type=notify` units wait for.
+
+A Dartvel app gets all of this from the generated server, with the systemd
+units to run it: see "Deploy a new release without dropping a request" on
+dartvel.dev.
 
 ## Deploying as a compiled executable
 
