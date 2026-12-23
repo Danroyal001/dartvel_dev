@@ -42,4 +42,22 @@ void main() {
     ]);
     expect(html, '<!-- dartvel:rows -->\n<!-- dartvel:row -->\n<p>Merged row text</p>\n<!-- /dartvel:row -->\n<!-- /dartvel:rows -->');
   });
+
+  // sigmadev.digital: a gap row with nothing to say had no node, and the
+  // document lost a row. The capture says each row's index and each
+  // collection's count, and the marks carry them.
+  test('marks carry the row index and the collection count the capture gave', () {
+    final String html = dvSemanticHtml(<DVSemanticNode>[
+      const DVSemanticNode(role: 'rows', index: 3, children: <DVSemanticNode>[
+        DVSemanticNode(role: 'row', index: 0, children: <DVSemanticNode>[DVSemanticNode(label: 'Page')]),
+        DVSemanticNode(role: 'row', index: 2, children: <DVSemanticNode>[DVSemanticNode(label: 'Footer')]),
+      ]),
+    ]);
+    expect(html, contains('<!-- dartvel:rows 3 -->'));
+    expect(html, contains('<!-- dartvel:row 2 -->'));
+    final rows = dvDocumentRows(html).single.rows;
+    expect(rows, hasLength(3));
+    expect(rows[2].parts.single.text, 'Footer');
+    expect(DVSemanticNode.fromJson(<String, Object?>{'role': 'row', 'index': 2}).index, 2);
+  });
 }

@@ -59,6 +59,18 @@ void main() {
     expect(nodes.where((n) => n['label'] == 'Only'), hasLength(1));
   });
 
+  test('a lazy row says its index, and an empty one is kept', () async {
+    final nodes = await capture(
+        '<flt-semantics flt-semantics-identifier="dartvel:rows|3">'
+        '<flt-semantics flt-semantics-identifier="dartvel:row|0"><flt-semantics><span>Page</span></flt-semantics></flt-semantics>'
+        '<flt-semantics flt-semantics-identifier="dartvel:row|1"></flt-semantics>'
+        '</flt-semantics>');
+    final rows = nodes.singleWhere((n) => n['role'] == 'rows');
+    expect(rows['index'], 3);
+    expect(nodes.where((n) => n['role'] == 'row').map((n) => n['index']), <Object?>[0, 1]);
+    expect(rows['media'], isNull);
+  });
+
   test('a link placed in a sentence keeps its role and says it is in the sentence', () async {
     // DVWidgetSpan marks the node it places with the identifier
     // dartvel:in-sentence. It is still a link (the audit checks links by role),

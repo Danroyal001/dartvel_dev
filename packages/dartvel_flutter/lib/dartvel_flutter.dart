@@ -3213,7 +3213,7 @@ class DVBox<T> extends StatelessWidget {
     final int childCount = children.length;
     final bool lazy = (_layout == _DVBoxLayout.vertical || _layout == _DVBoxLayout.grid) &&
         (childCount > 24 || (_layout == _DVBoxLayout.vertical && _scrollable));
-    if (lazy && DVLazyLists.buildWhole) children = <Widget>[for (final Widget child in children) dvMarkRow(child)];
+    if (lazy && DVLazyLists.buildWhole) children = <Widget>[for (int index = 0; index < children.length; index++) dvMarkRow(children[index], index)];
     // A long collection that does not scroll by itself but sits in a page that
     // does: rows past the first screenful are built when they come near.
     if (_layout == _DVBoxLayout.vertical) children = _nearScreen(children, keep: 12);

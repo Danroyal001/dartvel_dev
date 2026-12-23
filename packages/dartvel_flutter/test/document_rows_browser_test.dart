@@ -59,7 +59,7 @@ void main() {
       ..setAttribute('data-dv-path', web.window.location.pathname);
     block.innerHTML = layoutDocument().toJS;
     web.document.body!.append(block);
-    addTearDown(block.remove);
+    addTearDown(() => block.remove());
     final SemanticsHandle semantics = tester.ensureSemantics();
     await tester.pumpWidget(longLayout());
     await tester.pumpAndSettle();

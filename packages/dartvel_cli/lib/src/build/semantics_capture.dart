@@ -78,6 +78,14 @@ const String _extract = r"""() => {
         try { media = JSON.parse(declared.slice(bar + 1)); } catch (e) {}
         declared = declared.slice(0, bar);
       }
+      // A lazy collection says its count of rows, and each row its index
+      // (`dartvel:rows|3`, `dartvel:row|0`); kept even when it says nothing,
+      // so the document keeps every row in its place.
+      let index = null;
+      if (declared === 'rows' || declared === 'row') {
+        index = typeof media === 'number' ? media : null;
+        media = null;
+      }
       // A link (or anything) DVWidgetSpan placed inside a run of text. It
       // keeps its own role -- the identifier says where it sits, not what it
       // is -- and the document writes it inside its sentence.
@@ -110,11 +118,13 @@ const String _extract = r"""() => {
         href: child.getAttribute('href'),
         media: media,
         inSentence: inSentence,
+        index: index,
         children: walk(child),
       };
       // Nothing to say, nowhere to go, nothing inside.
-      if (!node.label && !node.href && !node.media
+      if (!node.label && !node.href && !node.media && index === null
           && node.children.length === 0) continue;
+      if (index === null) delete node.index;
       if (!node.inSentence) delete node.inSentence;
       out.push(node);
     }

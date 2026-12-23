@@ -48,6 +48,21 @@ void main() {
     expect(dvDocumentRows(doc).single.rows.single.parts.map((DVDocumentRowPart p) => p.text), <String>['Kept']);
   });
 
+  // sigmadev.digital: the layout's scrollable list is [page, a 24 px gap,
+  // footer]. The gap says nothing to a reader, so its row had no node in
+  // the semantics tree the build reads: the document had two rows, the app
+  // three, and nothing matched. Each mark carries its index and each
+  // collection its number of rows.
+  test('a row that says nothing keeps its place: marks carry their index and count', () {
+    const String doc = '<!-- dartvel:rows 3 --><!-- dartvel:row 0 --><p>Page</p><!-- /dartvel:row -->'
+        '<!-- dartvel:row 2 --><p>Footer</p><!-- /dartvel:row --><!-- /dartvel:rows -->';
+    final DVDocumentCollection collection = dvDocumentRows(doc).single;
+    expect(collection.rows, hasLength(3));
+    expect(collection.rows[0].parts.single.text, 'Page');
+    expect(collection.rows[1].parts, isEmpty);
+    expect(collection.rows[2].parts.single.text, 'Footer');
+  });
+
   test('a document with no marks has no rows', () {
     expect(dvDocumentRows('<h1>Hi</h1><p>There</p>'), isEmpty);
   });

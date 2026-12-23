@@ -33,6 +33,7 @@ class DVSemanticNode {
     this.fieldInputMode,
     this.fieldAutocomplete,
     this.inSentence = false,
+    this.index,
     this.children = const <DVSemanticNode>[],
   });
 
@@ -70,6 +71,11 @@ class DVSemanticNode {
   /// paragraph with this one in its place.
   final bool inSentence;
 
+  /// For a lazy collection (`rows`), how many rows it has; for one of its
+  /// rows (`row`), its index. The capture says both, so a row with nothing
+  /// to say keeps its place in the document (document_rows.dart).
+  final int? index;
+
   final List<DVSemanticNode> children;
 
   static String? _inputMode(Object? value) =>
@@ -94,6 +100,7 @@ class DVSemanticNode {
         fieldInputMode: _inputMode(json['inputmode']),
         fieldAutocomplete: _autocomplete(json['autocomplete']),
         inSentence: json['inSentence'] == true,
+        index: (json['index'] as num?)?.toInt(),
         children: <DVSemanticNode>[
           for (final Object? child
               in (json['children'] as List<Object?>? ?? const <Object?>[]))
@@ -149,7 +156,7 @@ void _write(StringBuffer out, List<DVSemanticNode> nodes, int depth,
     // dartvel_core). Comments, which the minifier keeps (`dartvel:`), so
     // nothing a reader, a crawler or a stylesheet sees changes.
     if (node.role == 'rows' || node.role == 'row') {
-      out.writeln('<!-- dartvel:${node.role} -->');
+      out.writeln('<!-- dartvel:${node.role}${node.index == null ? '' : ' ${node.index}'} -->');
       if (hasLabel) {
         _write(out, <DVSemanticNode>[DVSemanticNode(label: label, headingLevel: node.headingLevel)], depth, fields);
       }

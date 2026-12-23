@@ -53,14 +53,15 @@ class DVLazyCollection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DVLazyLists.buildWhole
-      ? Semantics(container: true, explicitChildNodes: true, identifier: dvRowsIdentifier, child: child)
+      ? Semantics(container: true, explicitChildNodes: true, identifier: '$dvRowsIdentifier|$childCount', child: child)
       : child;
 }
 
-/// [child], the row at its index in a lazy collection, marked while the
-/// build captures the page; as it is otherwise.
-Widget dvMarkRow(Widget child) => DVLazyLists.buildWhole
-    ? Semantics(container: true, explicitChildNodes: true, identifier: dvRowIdentifier, child: child)
+/// [child], the row at [index] in a lazy collection, marked with its index
+/// while the build captures the page (so a row with nothing to say keeps its
+/// place in the document); as it is otherwise.
+Widget dvMarkRow(Widget child, int index) => DVLazyLists.buildWhole
+    ? Semantics(container: true, explicitChildNodes: true, identifier: '$dvRowIdentifier|$index', child: child)
     : child;
 
 /// One row, or a run of cells, of a lazy collection: which children of the
@@ -231,12 +232,25 @@ class _Matcher {
   /// Matches [app]'s collections with [document]'s. With [hoist], inside a
   /// scrollable list: what is not built goes into it rather than in place.
   void match(List<Element> app, List<DVDocumentCollection> document, List<DVDocumentRowPart>? hoist) {
-    if (app.length != document.length) return;
+    int next = 0;
     for (int index = 0; index < app.length && given < limit; index++) {
       final DVLazyCollection collection = app[index].widget as DVLazyCollection;
-      final List<DVDocumentRow> rows = document[index].rows;
-      if (rows.length != collection.childCount) continue;
       final (List<Element> built, DVStandInList? list, Element? listElement) = _rowsUnder(app[index]);
+      // Its collection in the document: the next one with as many rows whose
+      // rows say what the rows the app has built say. A collection that says
+      // nothing to a reader (pictures, decoration) has no marks in the
+      // document, and is passed over.
+      int found = -1;
+      for (int candidate = next; candidate < document.length; candidate++) {
+        if (document[candidate].rows.length == collection.childCount &&
+            _agrees(built, document[candidate].rows)) {
+          found = candidate;
+          break;
+        }
+      }
+      if (found < 0) continue;
+      next = found + 1;
+      final List<DVDocumentRow> rows = document[found].rows;
       if (list != null) {
         if (hoist != null) {
           // A scrollable list inside another: read after the outer one's.
@@ -329,3 +343,50 @@ Widget dvListStandInsBox(List<DVDocumentRowPart> parts) => Semantics(
       sortKey: const OrdinalSortKey(1),
       child: IgnorePointer(child: dvStandIn(parts, 1.0 * parts.length)),
     );
+
+/// Whether the rows the app has built say what the document's rows at the
+/// same places say: the first words each draws are in its document row.
+bool _agrees(List<Element> built, List<DVDocumentRow> rows) {
+  int checked = 0;
+  int agreed = 0;
+  for (final Element element in built) {
+    if (checked >= 4) break;
+    final DVLazyRow row = element.widget as DVLazyRow;
+    if (row.firstChild < 0 || row.firstChild >= rows.length) return false;
+    final String? drawn = _firstWords(element);
+    if (drawn == null) continue;
+    final String said = _normalised(<String>[
+      for (int child = row.firstChild; child < row.firstChild + row.childCount && child < rows.length; child++)
+        for (final DVDocumentRowPart part in rows[child].parts) part.text,
+    ].join(' '));
+    if (said.contains(drawn)) agreed++;
+    checked++;
+  }
+  // A label can name a control in other words than it draws; one row that
+  // agrees is enough, none of several is a different collection.
+  return checked == 0 || agreed > 0;
+}
+
+String _normalised(String text) => text.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// The first words a built row draws, or null when it draws none.
+String? _firstWords(Element row) {
+  String? found;
+  void visit(Element element) {
+    if (found != null) return;
+    if (element is RenderObjectElement) {
+      final RenderObject render = element.renderObject;
+      if (render is RenderParagraph) {
+        final String text = _normalised(render.text.toPlainText(includeSemanticsLabels: false, includePlaceholders: false));
+        if (text.length >= 3) {
+          found = text.length > 24 ? text.substring(0, 24) : text;
+          return;
+        }
+      }
+    }
+    element.visitChildElements(visit);
+  }
+
+  row.visitChildElements(visit);
+  return found;
+}

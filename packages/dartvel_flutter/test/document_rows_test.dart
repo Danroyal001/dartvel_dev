@@ -172,8 +172,8 @@ void main() {
 
       visit(tester.binding.pipelineOwner.semanticsOwner!.rootSemanticsNode!);
       // The scrollable list (3 rows) and the long one (30 rows) inside it.
-      expect(identifiers.where((String id) => id == dvRowsIdentifier), hasLength(2));
-      expect(identifiers.where((String id) => id == dvRowIdentifier), hasLength(33));
+      expect(identifiers.where((String id) => id == '$dvRowsIdentifier|30' || id == '$dvRowsIdentifier|3'), hasLength(2));
+      expect(identifiers.where((String id) => id.startsWith('$dvRowIdentifier|')), hasLength(33));
       semantics.dispose();
     });
   });

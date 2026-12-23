@@ -17,9 +17,9 @@
 /// changes:
 ///
 /// ```html
-/// <!-- dartvel:rows -->
-///   <!-- dartvel:row --> ...row 0... <!-- /dartvel:row -->
-///   <!-- dartvel:row --> ...row 1... <!-- /dartvel:row -->
+/// <!-- dartvel:rows 2 -->
+///   <!-- dartvel:row 0 --> ...row 0... <!-- /dartvel:row -->
+///   <!-- dartvel:row 1 --> ...row 1... <!-- /dartvel:row -->
 /// <!-- /dartvel:rows -->
 /// ```
 ///
@@ -158,10 +158,17 @@ List<DVDocumentCollection> dvDocumentRows(String document) {
     final String? comment = match.group(1)?.trim();
     if (comment != null) {
       if (skip != null) continue;
-      switch (comment) {
+      // A mark may carry a number: a collection its count of rows, a row its
+      // index, so a row with nothing to say keeps its place.
+      final List<String> words = comment.split(RegExp(r'\s+'));
+      final int? number = words.length > 1 ? int.tryParse(words[1]) : null;
+      switch (words.first) {
         case 'dartvel:rows':
           flush();
           final DVDocumentCollection collection = DVDocumentCollection();
+          for (int index = 0; index < (number ?? 0); index++) {
+            collection.rows.add(DVDocumentRow());
+          }
           if (rows.isEmpty) {
             top.add(collection);
           } else {
@@ -182,8 +189,14 @@ List<DVDocumentCollection> dvDocumentRows(String document) {
         case 'dartvel:row':
           flush();
           if (collections.isNotEmpty && rows.length == rowDepthAt.last) {
-            final DVDocumentRow row = DVDocumentRow();
-            collections.last.rows.add(row);
+            final List<DVDocumentRow> all = collections.last.rows;
+            final DVDocumentRow row;
+            if (number != null && number >= 0 && number < all.length) {
+              row = all[number];
+            } else {
+              row = DVDocumentRow();
+              all.add(row);
+            }
             rows.add(row);
             href = null;
             heading = null;
