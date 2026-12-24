@@ -20,6 +20,7 @@
 // is the bug, and a contains() check is satisfied by it.
 import 'package:dartvel_cli/src/build/android_capture_bridge.dart';
 import 'package:dartvel_cli/src/build/android_media_bridge.dart';
+import 'package:dartvel_cli/src/build/android_release_hardening.dart';
 import 'package:test/test.dart';
 
 /// Flutter's release template, as `dartvel build` generates it.
@@ -218,6 +219,37 @@ void main() {
     ], declared: <String>['camera']);
     expect(_permissions(out), <String>{'CAMERA', 'INTERNET', 'VIBRATE'});
     expect(_removed(out), <String>{_profileInstaller, _bluetoothValidation});
+  });
+
+  // Found by building a real App Bundle: the release step puts
+  // tools:replace on <application> and adds the tools namespace to the root
+  // only when the manifest does not mention it yet. The removed components
+  // declare the namespace on their own element, so the root never got it and
+  // Gradle's merger refused the file ("Error parsing AndroidManifest.xml").
+  test('a release build still declares the tools namespace on the root', () {
+    final List<String> sources = <String>[
+      _facade,
+      'DVBox.audio(bell, controls: .none)',
+    ];
+    final DVAndroidMediaUsage usage = dvAndroidMediaUsage(sources);
+    String build(String manifest) => dvAndroidHardenedManifest(
+          dvAndroidMediaManifest(
+            dvAndroidCaptureManifest(manifest, <String>[
+              ...dvAndroidMediaPermissions(usage),
+              ...dvAndroidCodePermissions(sources),
+            ]),
+            usage,
+          ),
+          const DVAndroidReleaseConfig(),
+        );
+    String rootTag(String manifest) =>
+        manifest.substring(manifest.indexOf('<manifest'),
+            manifest.indexOf('>', manifest.indexOf('<manifest')));
+    final String once = build(_template);
+    expect(once, contains('tools:replace='));
+    expect(rootTag(once), contains('xmlns:tools="http://schemas.android.com/tools"'));
+    final String twice = build(once);
+    expect(twice, once);
   });
 
   test('the whole manifest is idempotent across builds', () {
