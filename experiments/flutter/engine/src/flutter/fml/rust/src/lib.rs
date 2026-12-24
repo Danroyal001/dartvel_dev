@@ -18,6 +18,7 @@ pub mod endianness;
 pub mod file;
 pub mod hash_combine;
 pub mod hex_codec;
+pub mod icu_util;
 pub mod log_level;
 pub mod log_settings;
 pub mod logging;
@@ -63,6 +64,8 @@ mod endianness_unittests;
 mod hash_combine_unittests;
 #[cfg(test)]
 mod hex_codec_unittest;
+#[cfg(test)]
+mod icu_util_unittests;
 #[cfg(test)]
 mod logging_unittests;
 #[cfg(test)]
