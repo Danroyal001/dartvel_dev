@@ -209,6 +209,30 @@ void main() {
       expect(box.camera.flash.value, DVFlashMode.auto);
     });
 
+    // A photo box (a dish picture, a logo, a receipt) has a shutter, the lens
+    // and the flash, and no record button: the build reads the same
+    // `controls: .photo` to leave the microphone out of the manifest, so a
+    // record button here would be one that cannot record sound.
+    testWidgets('photo controls take photos and never record',
+        (WidgetTester tester) async {
+      final DVBox<Object?> box = DVBox.camera(
+          controls: DVCameraControls.photo,
+          controller: DVCameraController(DVMediaBackends.createCamera()!,
+              environment: DVCameraEnvironment(
+                  permissions: _Granted(),
+                  files: const _NoFiles(),
+                  lifecycle: app)));
+      await tester.pumpWidget(host(box));
+      await tester.pump();
+      await tester.pump();
+      expect(box.camera.state.value, DVCameraState.ready);
+      expect(find.dvTooltip('Take photo'), findsOneWidget);
+      expect(find.dvTooltip('Switch camera (now back)'), findsOneWidget);
+      expect(find.dvTooltip('Flash: off'), findsOneWidget);
+      expect(find.dvTooltip('Record video'), findsNothing);
+      expect(find.dvTooltip('Torch on'), findsNothing);
+    });
+
     testWidgets('a box the application owns the controller of keeps it open',
         (WidgetTester tester) async {
       await tester.pumpWidget(cameraHost());
