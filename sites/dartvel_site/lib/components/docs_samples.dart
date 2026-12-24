@@ -182,7 +182,7 @@ const Map<String, List<String>> kDocsSamples = <String, List<String>>{
     '    );',
   ],
   'auth-external-presets': <String>[
-    '@DVBoot(entries: {DVEntryKind.server})',
+    '\u0040DVBoot(entries: {DVEntryKind.server})',
     'void _socialSignIn(DVBoot boot) {',
     '  final Uri site = Uri.parse(\'https://app.example\');',
     '  DVExternalSignIn.register(DVExternalProvider.google(site: site));',
