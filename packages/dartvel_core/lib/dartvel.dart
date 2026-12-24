@@ -192,6 +192,7 @@ export 'src/http/refusal.dart';
 // A backend function declared offline: true keeps a call it cannot send and
 // says so with DVCallQueued; DV.Platform.network.queue reads the queue.
 export 'src/data/offline_calls.dart' show DVCallQueued, DVQueuedCalls, DVRefusedCall;
+export 'src/http/idempotency.dart';
 export 'src/validation/validator.dart';
 export 'src/session/session_data.dart';
 export 'src/http/link_preview.dart';
