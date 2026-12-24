@@ -713,6 +713,13 @@ The readable `/data`, `/sitemap` and `/team` aliases under the Studio mount
 preserve existing `/models`, `/routes` and `/access` links. Data record forms
 open at `<mount>/data/<model>/<record>` and report stale links explicitly.
 
+A model's records are listed 50 at a time, with where the page is in the whole
+(`1–50 of 120`), a header per column that sorts it, a search the server
+answers, a filter by a field's value, and a box on each row to choose several
+and delete them at once after a confirmation. The list is part of the address
+(`<mount>/data/<Model>?sort=name&order=asc&filter=tier:paid&q=ada&page=2`), so
+it can be linked to and Back undoes a sort.
+
 ## Agent driver
 
 `DV.Test.driver(pump: tester.pump)` lets a test, or a coding agent, use a page

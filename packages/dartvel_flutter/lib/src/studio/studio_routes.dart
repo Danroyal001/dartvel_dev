@@ -119,6 +119,7 @@ List<RouteBase> dvStudioRoutes({
                 mount: mount,
                 screen: dvStudioScreenAliases[id] ?? id,
                 object: object,
+                query: state.uri.queryParametersAll,
                 location: location?.call(state),
                 open: open,
                 // Navigated to, not pushed: the address bar follows the
@@ -253,7 +254,13 @@ void _openStudio({
   final String path = object == null
       ? '$mount/$section'
       : '$mount/$section/${object.replaceFirst(RegExp('^/+'), '')}';
-  if (router.state.uri.path == path) return;
+  // An object may end in a query, which is the rest of where the person is:
+  // `User?sort=name&order=asc` is the User records sorted by name. Compared
+  // with it, so a sort is a history entry of its own and Back undoes it.
+  final Uri here = router.state.uri;
+  final String current =
+      here.query.isEmpty ? here.path : '${here.path}?${here.query}';
+  if (current == path) return;
   router.go(path);
 }
 

@@ -15,7 +15,8 @@ import 'studio_server.dart' show DVStudioApp, DVStudioClient, DVStudioTransport;
 /// grant has gone in the meantime.
 ///
 /// [screen] and [object] are what the address names: which screen, and what
-/// is open in it. [onSelect] is how a section says the person chose
+/// is open in it; [query] is the rest of the address, such as how a list
+/// of records is sorted. [onSelect] is how a section says the person chose
 /// something else, so the route can put it in the address.
 Widget dvStudioAppFor({
   required DVStudioTransport transport,
@@ -23,6 +24,7 @@ Widget dvStudioAppFor({
   String? mount,
   String? screen,
   String? object,
+  Map<String, List<String>> query = const <String, List<String>>{},
   Uri? location,
   void Function(String path)? open,
   void Function(String screen, String? object)? onSelect,
@@ -32,6 +34,7 @@ Widget dvStudioAppFor({
   mount: mount,
   screen: screen,
   object: object,
+  query: query,
   location: location,
   open: open,
   onSelect: onSelect,

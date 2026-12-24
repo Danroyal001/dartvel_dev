@@ -133,7 +133,7 @@ class _FakeServer {
         ],
       });
     }
-    if (method == 'GET' && path == 'api/models/Order/records') {
+    if (method == 'GET' && path.split('?').first == 'api/models/Order/records') {
       return reply(200, <String, Object?>{'records': <Object?>[order]});
     }
     if (method == 'PUT' && path == 'api/models/Order/records/o1') {
@@ -143,7 +143,7 @@ class _FakeServer {
           .addAll(sentBody['values']! as Map<String, Object?>);
       return reply(200, order);
     }
-    if (method == 'GET' && path == 'api/models/User/records') {
+    if (method == 'GET' && path.split('?').first == 'api/models/User/records') {
       return reply(200, <String, Object?>{'records': users.values.toList()});
     }
     if (method == 'PUT' && path == 'api/models/User/records/ada') {
