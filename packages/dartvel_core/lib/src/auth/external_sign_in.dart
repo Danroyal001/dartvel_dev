@@ -197,12 +197,20 @@ class DVExternalPending {
     required this.codeVerifier,
     required this.returnTo,
     required this.expiresAt,
+    this.origin,
   });
 
   final String providerId;
   final String codeVerifier;
   final String returnTo;
   final DateTime expiresAt;
+
+  /// Where the sign-in started, when that is not the host of the callback
+  /// registered with the provider: a tenant's subdomain
+  /// (`https://grand.example.com` for a callback on `example.com`). The
+  /// provider's answer is forwarded there, where the state cookie is, so the
+  /// person is signed in on the tenant they started on. Null otherwise.
+  final String? origin;
 }
 
 /// Where links and pending sign-ins are kept.
@@ -334,7 +342,9 @@ class DVDatabaseExternalIdentityStore implements DVExternalIdentityStore {
         stateHash,
         pending.providerId,
         pending.codeVerifier,
-        pending.returnTo,
+        // The origin rides in front of the path (a return path starts with
+        // one slash), so the table keeps the shape it has.
+        '${pending.origin ?? ''}${pending.returnTo}',
         pending.expiresAt.toUtc().millisecondsSinceEpoch,
       ],
     );
@@ -357,10 +367,14 @@ class DVDatabaseExternalIdentityStore implements DVExternalIdentityStore {
     );
     if (deleted < 1) return null;
     final Map<String, Object?> row = rows.first;
+    final String stored = '${row['return_to']}';
+    final Uri? from = stored.startsWith('http') ? Uri.tryParse(stored) : null;
+    final String? origin = from == null || !from.hasAuthority ? null : from.origin;
     return DVExternalPending(
       providerId: '${row['provider_id']}',
       codeVerifier: '${row['verifier']}',
-      returnTo: '${row['return_to']}',
+      returnTo: origin == null ? stored : stored.substring(origin.length),
+      origin: origin,
       expiresAt: DateTime.fromMillisecondsSinceEpoch((row['expires_at'] as num).toInt(),
           isUtc: true),
     );
@@ -616,6 +630,7 @@ class DVExternalSignIn {
           codeVerifier: authorization.codeVerifier,
           returnTo: returnTo,
           expiresAt: now.add(pendingLifetime),
+          origin: _tenantOrigin(request, provider),
         ),
       );
       return Response(
@@ -634,6 +649,49 @@ class DVExternalSignIn {
     }
   }
 
+  /// The origin of a start made on a subdomain of [provider]'s callback
+  /// host (a tenant's `grand.example.com` for `example.com`), or null when
+  /// it was made on the callback's own host or anywhere else. Only a
+  /// subdomain: the start's host is the request's, and a host that is not
+  /// the application's must never be where the provider's code is sent.
+  static String? _tenantOrigin(Request request, DVExternalProvider provider) {
+    final String? host = DVSessionScope.requestHost(request);
+    final String callbackHost = provider.config.redirectUri.host.toLowerCase();
+    if (host == null || host == callbackHost || !host.endsWith('.$callbackHost')) {
+      return null;
+    }
+    final String scheme = DVSessionScope.requestSecure(request)
+        ? 'https'
+        : provider.config.redirectUri.scheme;
+    return '$scheme://$host';
+  }
+
+  /// Where the provider's answer to a start made on a tenant's subdomain
+  /// goes: that host's own callback, with the query as the provider sent it.
+  /// The pending sign-in is put back for that host to take; one that is not
+  /// a tenant's, or is for another provider or has expired, is spent here
+  /// and the caller refuses it.
+  static Future<String?> _forwardToTenant(Request request, DVExternalProvider provider,
+      DVExternalIdentityStore store, String state) async {
+    final String key = _hash(state);
+    final DVExternalPending? pending = await store.takePending(key);
+    final String? origin = pending?.origin;
+    if (pending == null ||
+        origin == null ||
+        pending.providerId != provider.id ||
+        !clock().toUtc().isBefore(pending.expiresAt)) {
+      return null;
+    }
+    final Uri target = Uri.parse(origin);
+    final String callbackHost = provider.config.redirectUri.host.toLowerCase();
+    if (target.host == DVSessionScope.requestHost(request) ||
+        !target.host.endsWith('.$callbackHost')) {
+      return null;
+    }
+    await store.savePending(key, pending);
+    return '$origin${callbackPath(provider.id)}?${request.url.query}';
+  }
+
   /// `GET /auth/external/<provider>/callback`.
   static Future<Response> callback(Request request, String providerId) async {
     // Whatever happens next, the state cookie has done its job.
@@ -646,13 +704,22 @@ class DVExternalSignIn {
       final Map<String, String> query = request.url.queryParameters;
       final String returnedState = query['state'] ?? '';
       final String? carried = _readStateCookie(request);
+      if (returnedState.isNotEmpty && carried == null) {
+        // Back on the callback the provider knows, from a sign-in that
+        // started on a tenant's subdomain: the state cookie is on that host.
+        // The answer goes there untouched, to be checked against it.
+        final String? onward = await _forwardToTenant(request, provider, store, returnedState);
+        if (onward != null) return _redirect(onward);
+      }
       if (returnedState.isEmpty || carried == null || !_sameText(carried, returnedState)) {
         return _fail('state_mismatch', clear: clearState);
       }
       final DVExternalPending? pending = await store.takePending(_hash(returnedState));
       if (pending == null ||
           pending.providerId != provider.id ||
-          !clock().toUtc().isBefore(pending.expiresAt)) {
+          !clock().toUtc().isBefore(pending.expiresAt) ||
+          (pending.origin != null &&
+              Uri.parse(pending.origin!).host != DVSessionScope.requestHost(request))) {
         return _fail('state_mismatch', clear: clearState);
       }
       if (query['error'] != null) {

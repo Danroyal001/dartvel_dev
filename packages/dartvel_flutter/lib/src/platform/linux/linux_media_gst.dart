@@ -19,6 +19,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dartvel_core/dartvel.dart' hide Platform;
+import 'package:dbus/dbus.dart' show DBusClient;
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/widgets.dart' show BuildContext, Widget;
@@ -29,6 +30,7 @@ import '../../media/video_frame.dart';
 import '../../media/widget_recorder.dart';
 import '../../windowing/displays.dart' show DVDisplay;
 import 'gstreamer_values.dart';
+import 'linux_mpris.dart';
 
 part 'linux_gst_pipeline.dart';
 
@@ -1987,8 +1989,18 @@ abstract final class DVLinuxMedia {
     DVMediaBackends.registerCamera(DVGStreamerCamera.new,
         capabilities: DVGStreamerCamera().capabilities,
         directory: captureDirectory());
+    registerNowPlaying();
     return true;
   }
+
+  /// Puts every player on MPRIS, the session bus surface GNOME's and KDE's
+  /// media controls, the lock screen, `playerctl` and a headset's buttons
+  /// read. Nothing is claimed on the bus until something plays, and a
+  /// desktop with no session bus only loses the controls.
+  static void registerNowPlaying(
+          {DBusClient? client, String? identity}) =>
+      DVMediaBackends.registerNowPlaying(
+          DVMprisNowPlaying(client: client, identity: identity));
 
   /// `$XDG_CACHE_HOME/<executable>/dartvel-media`: the media disk cache.
   /// Under the cache directory, because everything in it can be fetched

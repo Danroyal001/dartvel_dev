@@ -3826,7 +3826,9 @@ class ModelGenerator {
       '${generatedHeader}/// The generated surface a backend function imports: the data\n'
       '/// models, without the widgets a server has no Flutter to build.\n'
       'library dartvel_client_server;\n\n'
-      "export 'models_server.g.dart';\n",
+      "export 'models_server.g.dart';\n"
+      // The typed routes, for a page's data function that redirects.
+      '${File(p.join(clientDir.path, 'routes.g.dart')).existsSync() ? "export 'routes.g.dart';\n" : ''}',
     );
 
     // The schema, where something other than Dart can read it.
