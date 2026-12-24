@@ -6325,6 +6325,35 @@ DVBox.camera(lens: found.last.lens, device: found.last.id);
 DVBox.camera(lens: .screen); // the display, shared like a camera
 ```
 
+### What the Android manifest declares, and why
+
+The Android build reads the code under `lib/` and declares a permission only
+for what that code can do (Shipped, 3.50.11). Google Play shows every line of
+the manifest against the application, asks about the sensitive ones and flags
+components guarded by permissions only the system holds, so a permission the
+framework adds "in case" is a question the application's author has to
+answer for code they never wrote.
+
+| Permission | Declared when |
+|---|---|
+| `CAMERA` | a camera box, `recordVideo(...)`, or `camera` in `dartvel.android.permissions` |
+| `RECORD_AUDIO` | the code can record video: `recordVideo(...)`, or a camera box with `controls: .standard` (the default; it has a record button), or `microphone` declared. `controls: .photo` (shutter, lens, flash) and `controls: .none` do not |
+| `USE_BIOMETRIC` | the code uses `DV.Biometrics`, or `biometrics` is declared. Without it `canAuthenticate()` answers false |
+| `INTERNET` | a player (`DVBox.video`/`.audio`), or the release build's own setting |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK` and the media service | a player opts into background playback: `background: DVBackgroundPlayback.audio`, or a `DVMediaSession` (lock-screen controls). A sound played in the foreground gets none of them |
+| `VIBRATE` | always: haptics is bound on every build and is a normal permission |
+
+Never declared, and removed when a library merges them in: components guarded
+by system-only permissions. androidx.profileinstaller's
+`ProfileInstallReceiver` (guarded by `DUMP`, used only by adb and benchmark
+tools) is removed from every build; media3's `BluetoothValidationActivity`
+(guarded by `BLUETOOTH_PRIVILEGED`) is removed unless the application is a
+background player, which is what that activity lists it to Bluetooth as.
+
+```dart
+DVBox.camera(controls: .photo, onPhoto: keep); // CAMERA, no RECORD_AUDIO
+```
+
 A desktop has several cameras of one kind -- two webcams, a capture card -- so
 a lens is not enough to say which. `DVCameraDevice` names each by the id the
 backend opens and the name the system gives it. `DVCameraLens.screen` is the

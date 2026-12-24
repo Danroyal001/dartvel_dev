@@ -89,6 +89,9 @@ Widget _docsMedia3dPage(BuildContext context) => const DocsArticle(
               'is a typed error, never an empty picture.',
           'Photos and clips are written where only your app can read them, '
               'and a clip is the same recording session recordVideo gives.',
+          'A box that only takes pictures uses controls: .photo, which '
+              'keeps the shutter, lens and flash and has no record button. '
+              'On Android it then needs only the camera, not the microphone.',
           'A camera box you keep, in a signal or a field, is a DVCameraBox: '
               'write DVSignal<DVCameraBox?> and DVCameraBox.camera(...), and '
               'read its camera as box.camera.',
