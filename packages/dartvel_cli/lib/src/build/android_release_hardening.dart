@@ -149,8 +149,14 @@ String dvAndroidHardenedManifest(
     String manifest, DVAndroidReleaseConfig config) {
   String out = _replaceBlock(manifest, _markStart, _markEnd);
 
-  // tools:replace below needs the namespace on the root element.
-  if (!out.contains(_toolsNamespace)) {
+  // tools:replace below needs the namespace on the root element. The root's
+  // own start tag is what counts: a component the build removes declares
+  // the namespace on itself, and reading that as the root's left
+  // tools:replace with an undeclared prefix, which Gradle refuses to parse.
+  final int root = out.indexOf('<manifest');
+  final String rootTag =
+      root < 0 ? '' : out.substring(root, out.indexOf('>', root) + 1);
+  if (!rootTag.contains(_toolsNamespace)) {
     out = out.replaceFirst(
         '<manifest ', '<manifest $_toolsNamespace\n    ');
   }

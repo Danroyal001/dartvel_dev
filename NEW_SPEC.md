@@ -711,6 +711,26 @@ The table is the contract. Each row says which entries a target has, what
   it, a bar pinned to the bottom -- gets a `dvh` term
   (`calc(Apx + Bvw + Cdvh)`), so the document fits a screen of any height as
   the app does; one that does not is written as before.
+  *Pinned and scrolled.* The document scrolls only what the app scrolls.
+  The snapshot reports the region the app scrolls the page in (`pg`): the
+  whole screen when the page shell scrolls the page with its layout, the
+  space between a header and a bottom bar when the layout gives the page an
+  `Expanded` and the page scrolls there. The shell's own scroll view counts
+  only while it scrolls, so a header, a bottom bar or a rail outside that
+  region is pinned (`position: fixed`) as the app keeps it, and stacked over
+  everything that scrolls whatever its paint order: in the app the region
+  clips the page, so nothing scrolled is ever drawn over them. Each pinned
+  solid background that reaches outside the region (the screen's) is drawn
+  again on the bands outside it, in its place in the paint order, so behind a
+  translucent header or around a header's words there is the background, as
+  in the app, and never a row scrolled under it. The
+  document's scroll height ends with the page's last row above a bottom bar,
+  where the app's scroll ends, and `scroll-padding` keeps an anchor, a find
+  match or a focused link clear of what is pinned above and below. The page
+  still scrolls as the document itself, so find, selection, Tab, screen
+  readers, back/forward and anchors work as on any page. A header the app
+  scrolls with the page (a layout with no `Expanded`) scrolls with it here
+  too.
   *Paint the render tree cannot say.* A `CustomPainter` and a `ShaderMask`
   are code: the snapshot sees their box, not what they drew. Three DV
   primitives draw the common cases from values it can read, and the document
@@ -890,6 +910,14 @@ HTML file under `html/`.
   action, the first-run owner by default; a project configured in Dart is
   shown read-only with where to change it. The screen previews the edges of
   every page as the next build writes them.
+- **App icon.** `<mount>/platforms/icon` shows the app icon as each platform
+  shows it, from previews the build draws into its graph (`platforms.icon`:
+  `config` and `previews`, each with `id`, `platform`, `shape`, `width`,
+  `height` and the PNG) with the same code that draws the icons. `GET
+  /api/platforms/icon` answers them with the settings; `GET
+  /api/platforms/icon/<id>.png` is one picture, same-origin, for the
+  server-rendered page's `<img>`, whose alt text and caption name the
+  platform and shape. Read-only: the icon is changed in `dartvel.icon`.
 - **Escape hatch.** The HTML runs with the page's full authority; the docs say
   so and Studio says so above the editor.
 - **Not yet:** per-route additions (a route pattern with extra snippets), and
@@ -1516,7 +1544,10 @@ DVClassWidget or DartvelLayout, give a long page a round "To the bottom / Back
 to top" button at its bottom right, in the app theme: an attribute, not a
 widget the app nests its page in. The generated class (or the class's element)
 puts the framework's frame round what it builds; a page under 400 px of
-scrolling shows no button.
+scrolling shows no button. The button sits at the bottom right of the scroll
+view it moves, never over what is below that view: a bottom navigation bar or
+tab bar keeps every tab uncovered, and the button stays above the safe area
+(the home indicator), with nothing for the app to say.
 
 Every page keeps its content inside the safe area with nothing added: clear of
 the status bar, a notch or camera cutout, the navigation or gesture bar and,
@@ -1561,7 +1592,15 @@ height exactly as before, when the page scrolls itself (a
 `DVBox` list, a `PageView`) or fills the screen (an `Expanded`, `Flexible` or
 `Spacer` in a column, a `Scaffold`, a stretched row, `SizedBox.expand`, an
 expanding `Stack`, a platform view such as a map). A page that shows a spinner
-and then a list changes over by itself. `@DVPage(scroll: false)` turns the
+and then a list changes over by itself. The same holds whatever the layout
+does with the page: when a layout fills the screen itself (the page area an
+`Expanded` over a bottom bar, a sidebar beside it) and the shell steps aside
+for it, a page in that area that does not scroll by itself still scrolls in
+its own space, with the back-to-top button at that space's bottom right,
+above the bar. The generated router puts the page in a scroll view of its own
+under the layouts (`DVPageBody`), which steps aside wherever the shell
+scrolls the page, so there is still one scroll view and one scroll container
+for a screen reader. `@DVPage(scroll: false)` turns the
 shell's scrolling off for a page that must never scroll, such as a kiosk screen
 sized to its display. Long `DVBox` lists in a page the shell scrolls build their
 rows as they come near the screen, as they do in any scroll view.
@@ -4117,6 +4156,74 @@ only drawn: Dartvel keeps a clear barrier over it with the tap outside that
 dismisses and the "Dismiss" label, so a barrier that replaces the default
 outright still leaves the dialog dismissible and announced.
 
+## Sign in with an external provider
+
+`DVExternalSignIn` signs people in with an account another site keeps: any
+OAuth 2.0 provider issuing authorization codes with PKCE `S256` (a partner's
+WordPress, Google, GitHub). The application registers a `DVExternalProvider`
+(id, button label, `DVOAuth2Config`, and how to read the user-info answer:
+OpenID Connect standard claims by default) in a server `@DVBoot` step. The
+generated server serves, whenever the application has accounts:
+
+| Route | What it does |
+|---|---|
+| `GET /auth/external` | The providers, `[{id, label, start}]`, for a sign-in page. |
+| `GET /auth/external/<id>/start?return=<path>` | 303 to the provider with state and PKCE; sets the state cookie. |
+| `GET /auth/external/<id>/callback` | Exchanges the code, reads the person, signs in, 303 to the return path. |
+
+They sit outside `apiBasePath` because the callback is a URL registered with
+the provider and must not move with the API. The generated server keeps links
+and pending starts in the application's database
+(`dv_external_identities`, `dv_external_pending`) and counts starts in the
+store the sign-in limits use.
+
+Guards, each of which still ends in a signed-in browser when it is missing:
+
+- **Login CSRF.** The state is random, carried in a `__Host-` (plain name on
+  local http), `HttpOnly`, `SameSite=Lax` cookie for ten minutes, and in the
+  redirect; both must match a pending row, which the callback deletes as it
+  reads it. A callback without the cookie, from another browser, late, or
+  replayed is refused before any code is exchanged.
+- **The verifier stays on the server.** It is in the pending row, never in
+  the cookie or the redirect.
+- **Accounts are linked by subject, never by e-mail.** An address the provider
+  never proved would hand its owner's account to whoever typed it there. An
+  address a local account already has is refused (`email_in_use`); signed in,
+  the same link connects the provider to the current account. A provider
+  account linked to somebody else is refused (`linked_elsewhere`).
+- **The session is the password sign-in's.** `DVAuthEndpoints.signInByRedirect`
+  issues it with the same cookie rules, replaces a session the browser carried,
+  announces `DVLoggedIn`, refuses a deleted account, and leaves an account with
+  a second factor with a session that authenticates nothing until the factor
+  is presented (redirected to the sign-in page with `second_factor=1`).
+  `emailVerification: required` refuses an unconfirmed address as sign-in does.
+- **Same-origin return only.** `return` must be a path beginning with one `/`.
+- **Nothing echoed.** Errors are a 303 to the sign-in page (`/login`, or
+  `DVExternalSignIn.useSignInPage`) with `external_error` = `cancelled`,
+  `state_mismatch`, `provider_failed`, `provider_refused`, `email_in_use`, `provider_unavailable`,
+  `linked_elsewhere`, `no_email`, `email_not_verified`, `account_deleted`,
+  `not_configured` or `unavailable`; no token, code or provider message
+  reaches the browser or a log line.
+- **Starts are limited per source** (30 per 15 minutes by default), because
+  each start writes a row.
+- **No dead page.** A provider registered with an `availabilityUrl` is asked
+  (GET, 3 s timeout, answer cached 10 minutes up and 1 minute down) before a
+  start sends anybody to it; down, a hang or an error is
+  `provider_unavailable`. `DVExternalSignIn.available(id)` and the list's
+  `available` field let a sign-in page show a note in place of the button.
+
+`DVExternalSignIn.onSignedIn` runs after every successful sign-in and before
+the session is issued, with `accountCreated` and `newlyLinked`: the place to
+make the application's own row and pick a role. Throwing
+`DVExternalSignInRefusal('<code>')` refuses with that code.
+`DVExternalSignIn.identitiesOf(userId)` and `unlink` serve an account page.
+
+Not built: refresh tokens are not kept (the provider is asked who the person
+is once, at sign-in), OpenID Connect ID tokens are not verified (user info is
+read over the back channel instead), and the prebuilt sign-in page does not
+draw the buttons yet; an application's own page links to
+`DVExternalSignIn.startPath`.
+
 ---
 
 # Sessions and Account Management
@@ -4155,6 +4262,15 @@ session.location;      // coarse, from the request, and only if configured (not 
 session.isCurrent;
 session.mfaSatisfiedAt; // null until a second factor was presented
 ```
+
+Signing out or revoking a device ends the session and keeps its record, so the
+person can still be shown where they were signed in. Deleting the account does
+not: when the account is removed (`POST /auth/account/delete`, or the sweep
+that finishes a scheduled deletion), every session of it is erased from the
+store, revoked or not, with the device, place and times each recorded
+(`DVSessions.erase`, `DVSessionStore.deleteForUser` on every driver). During a
+deletion's grace window the sessions are only revoked, because signing in
+again cancels the deletion.
 
 Drivers follow the pattern the rest of the platform uses — SQLite by default so
 a new project needs no infrastructure, Redis or a database table when there is
@@ -6148,6 +6264,26 @@ Adaptive streaming (HLS and DASH) is the default for a remote source, because
 a fixed-bitrate file is the wrong answer on every network a television or a
 phone actually sits on.
 
+A YouTube or Vimeo page link is not a file any player can open, so
+`DVBox.video(DVMediaSource.url(link))` with one draws that site's own player
+instead (Shipped): a Play button that is the box's accessible name and
+tooltip, then the site's player in a `credentialless` embedded frame
+(YouTube's no-cookie host, Vimeo with `dnt=1`), so a cross-origin isolated
+wasm page can show it and no video data loads before the press. Off the web
+the press opens the video's page. `dvHostedVideoOf(link)` reads the link
+(`watch?v=`, `youtu.be`, `shorts`, `embed`, `live`, a `t=` start). A
+controller cannot drive another site's player, so a box given a
+`controller:` keeps the media player.
+
+## A chart is a box mode
+
+Charts follow the same rule: `DVBox.chart(DVChart.bars(title: ..., points:
+[DVChartPoint('Nov', 12)], format: ...))` (Shipped: bars only). Every bar is
+a semantics node named "label: value" under the chart's title, so the figures
+are in the server-rendered document, found by Ctrl+F and read by a screen
+reader; a chart with no points says so. Line, area and pie charts are not
+built.
+
 ## What playback drags in with it
 
 The unglamorous half, which is the half applications are judged on:
@@ -6187,6 +6323,35 @@ validation and variant generation without an intermediate format.
 final List<DVCameraDevice> found = await DV.Platform.media.cameras();
 DVBox.camera(lens: found.last.lens, device: found.last.id);
 DVBox.camera(lens: .screen); // the display, shared like a camera
+```
+
+### What the Android manifest declares, and why
+
+The Android build reads the code under `lib/` and declares a permission only
+for what that code can do (Shipped, 3.50.11). Google Play shows every line of
+the manifest against the application, asks about the sensitive ones and flags
+components guarded by permissions only the system holds, so a permission the
+framework adds "in case" is a question the application's author has to
+answer for code they never wrote.
+
+| Permission | Declared when |
+|---|---|
+| `CAMERA` | a camera box, `recordVideo(...)`, or `camera` in `dartvel.android.permissions` |
+| `RECORD_AUDIO` | the code can record video: `recordVideo(...)`, or a camera box with `controls: .standard` (the default; it has a record button), or `microphone` declared. `controls: .photo` (shutter, lens, flash) and `controls: .none` do not |
+| `USE_BIOMETRIC` | the code uses `DV.Biometrics`, or `biometrics` is declared. Without it `canAuthenticate()` answers false |
+| `INTERNET` | a player (`DVBox.video`/`.audio`), or the release build's own setting |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK` and the media service | a player opts into background playback: `background: DVBackgroundPlayback.audio`, or a `DVMediaSession` (lock-screen controls). A sound played in the foreground gets none of them |
+| `VIBRATE` | always: haptics is bound on every build and is a normal permission |
+
+Never declared, and removed when a library merges them in: components guarded
+by system-only permissions. androidx.profileinstaller's
+`ProfileInstallReceiver` (guarded by `DUMP`, used only by adb and benchmark
+tools) is removed from every build; media3's `BluetoothValidationActivity`
+(guarded by `BLUETOOTH_PRIVILEGED`) is removed unless the application is a
+background player, which is what that activity lists it to Bluetooth as.
+
+```dart
+DVBox.camera(controls: .photo, onPhoto: keep); // CAMERA, no RECORD_AUDIO
 ```
 
 A desktop has several cameras of one kind -- two webcams, a capture card -- so
@@ -12722,7 +12887,14 @@ dartvel:
   `dartvel_data/data.db`, else `DATABASE_URL`, else `dartvel.database`, and
   `--tenant` for a tenant other than the default. A database file that does
   not exist is refused. An application that already knows its operators
-  registers its own `Studio.access` action instead.
+  registers its own `Studio.access` action instead. Deleting an account
+  (`POST /auth/account/delete`, or the sweep that finishes a scheduled
+  deletion) removes its grants on every tenant before the account goes.
+  When the account is the owner the first run created, the record of that
+  first run keeps a pseudonym in place of the id and no e-mail address, and
+  the file that carried the printed password is removed. The record itself
+  stays, so the application still counts as having had a first run and no
+  operator becomes its owner by the owner leaving.
 - A caller who may not see the admin gets exactly the answer a route that does
   not exist gets: the same status, no `WWW-Authenticate`, nothing naming a
   studio. Everything under the mount is hidden with it. Admin responses are
@@ -14217,11 +14389,41 @@ The web-server backend compile is cached under its own inputs (generated
 `.dart_tool` sources, `lib/`, path dependencies, lock, package config,
 defines, unit split, Dart SDK), never the web output, and starts beside
 Flutter's compile. There is no second dart2wasm compile: the wasm app is
-split by Flutter's own deferred loading. Image variants are made on an isolate pool and kept by
+split by Flutter's own deferred loading.
+
+`dartvel build android --arch <arm|arm64|x64>` builds that ABI alone
+(`--target-platform android-<arch>`); without `--arch` every ABI is built as
+before. The generated Android project's `gradle.properties` gets
+`org.gradle.caching=true` and `org.gradle.parallel=true` unless it already
+names them.
+
+Image variants are made on an isolate pool and kept by
 source content. Asset encodings are kept by content in
 `~/.dartvel/cache/asset_encodings`, shared across projects, and Flutter's
 engine files are encoded there during Flutter's compile; the native encoder is
-an ordinary (non-leaf) FFI call so encoding isolates run in parallel.
+an ordinary (non-leaf) FFI call so encoding isolates run in parallel. A
+web-server build also encodes its own web output into that cache ahead of the
+pack (`dvPreEncodeWebOutput`, `dvPreEncodeWorkers` isolates): once Flutter's
+output is final, beside the semantics read, and again after the routes
+manifest; the pack encodes only what is not there, so a file rewritten later
+is encoded again and never stale. Every file a browser downloads is encoded
+at the codec's highest level; the routes manifest (`dartvel_routes.json`),
+which only the binary reads, at brotli 9 (`dvAssetEncodingLevel`), and the
+cache keeps a lower level under its own name.
+
+Each route's SSR-first document and the data-page theme are kept in
+`documents/` under the app's shared build cache (`DVDocumentCache`), keyed by a
+SHA-256 of every input: the route's semantics tree and layout capture (a
+missing file recorded as missing), `ssrFirst`, the fonts, `pubspec.yaml` (which
+hosts are the site's own) and `dvToolIdentity()`, which names the running
+CLI's code: under `dart run`, the transitive dependencies of dartvel_cli in
+the project's `package_graph.json`, each path package by the content of its
+`lib/` and pubspec and each hosted or git package by its pinned root, with
+the Dart SDK version (not the snapshot, which `dart run` rewrites in other
+bytes on the run after a change); an installed executable by its bytes; a
+CLI run from its Dart sources without a package config has no identity and
+keeps nothing. Entries unread for 14 days are
+pruned.
 
 The semantics read runs over a pool of browser windows (three quarters of the
 cores, at most eight, `--capture-jobs`), one window per page because Flutter
@@ -14255,11 +14457,19 @@ both are byte-identical to the one-core pass. Web fonts are kept in
 `~/.dartvel/cache/web_fonts/<version>` keyed by font content, kept characters
 and the font-subset binary's hash, trimmed to 128 MB least recently used.
 A route capture is keyed by every web-output file but the app's code files
-(`dvCaptureStaticHash`), the route, the capture version and the browser
+(`dvCaptureStaticHash`; Flutter's bootstrap is read with its hashes of the
+app's code files left out, and what the build writes after the read, the
+routes manifest, the service worker's file list and the link-preview cards,
+is left out too: `dvWrittenAfterTheRead`), the route, the link-preview cards'
+inputs without the app's code (`captureIdentity`: the card is drawn in the
+route's tab, so its code is among the route's recorded code files), the capture version and the browser
 (path and `--version`); the entry keeps the code files the route's tab
 fetched from boot to the end of its read (`DVCaptureRun.appCode`,
 `dvAppCodeHashes`) and is reused only while every one is byte-identical
-(`dvCaptureDepsHold`; a record naming no code never holds). Under the
+(`dvCaptureDepsHold`; a record naming no code never holds). One build
+reads and hashes each code file once for every route it checks
+(`DVAppCodeHashes`), since every route is checked against the same web
+output. Under the
 capture's mark (`window.__dvCapture`) links preload nothing
 (`DVRoutePrefetch.offForCapture`), so a tab fetches only the code of the
 routes it reads.
@@ -16974,6 +17184,23 @@ fields in this order:
   (Android 13 themed icons): `dartvel.android.icon.monochrome`, else the
   silhouette of an explicit foreground; a PWA icon alone gets none. A named
   layer that does not exist fails the build.
+- **App icons, one config** — `dartvel.icon` (`image`, `background`, `foreground`,
+  `monochrome`, `svg`) is read by every platform, with `dartvel.<platform>.icon`
+  laid over it key by key; `image` is the app icon when `dartvel.pwa.icon` is not
+  set. iOS: every size the app icon set lists, opaque; with layers, the background
+  full bleed with the foreground on it. macOS: a full-bleed icon or the layers cut
+  to Apple's 824/1024 rounded square with its margin and shadow; an icon drawn with
+  its own shape is kept. Linux: hicolor PNGs at 16 to 512 and `svg` as scalable.
+  Web: `favicon.ico` at 16, 32 and 48; with layers, maskable icons whose 80% safe
+  zone holds the foreground's 66dp safe circle. Android TV: a home app gets a
+  320x180 `drawable-xhdpi/dv_tv_banner.png` (background across it, icon in the
+  middle) as its banner. tvOS: every image `AppIcon.brandassets` names (layered
+  app icons with an opaque back and the icon on a transparent front; top shelf
+  images). webOS: `meta/icon.png` 80x80 and `largeIcon.png` 130x130, named in
+  `appinfo.json` with the app's title and `iconColor`. Tizen: the icon
+  `tizen-manifest.xml` names, 512x512, or 512x423 for `--device-profile tv`.
+  Written after the embedder's scaffold, before it packages. Not built: MSIX
+  tiles (Dartvel builds no MSIX), a Studio preview.
 - **Main content** — the largest text block, chosen from long-text metadata,
   declaration order, schema type, display priority, and actual non-empty length.
 - Sensitive and hidden fields are excluded (see Sensitive Model Fields).
@@ -17792,6 +18019,9 @@ Stability: `Draft` · Status: `Partial`
 The single executable carries an indexed asset pack: startup reads its index,
 and requests read each file in place. Precompressed assets negotiate encoding,
 ETags and byte ranges; protected Studio assets remain private and uncached.
+The routes manifest (`dartvel_routes.json`, every route's server-rendered
+document) is read by the server and never sent: a request for it is answered
+as for a path the site does not have (`dvServerOnlySiteFiles`).
 Decoded public assets may use a bounded memory cache and a build-specific disk
 cache. Linux builds with the required SDK tools carry deferred AOT loading
 units inside the executable and map them on first use; other hosts compile

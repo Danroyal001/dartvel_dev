@@ -299,6 +299,11 @@ abstract class DVSessionStore {
   /// Every session of [userId], revoked or not.
   Future<List<DVSessionRecord>> forUser(String userId);
 
+  /// Removes every session of [userId], revoked or not, with the device,
+  /// place and times each recorded. For an account that no longer exists: a
+  /// revoked session is still a record of the person.
+  Future<void> deleteForUser(String userId);
+
   /// The stored rows as they are held, for tests that prove what is and is
   /// not written down.
   Future<List<Map<String, Object?>>> debugRows();
@@ -355,6 +360,12 @@ class DVMemorySessionStore implements DVSessionStore {
         for (final DVSessionRecord record in _byHash.values)
           if (record.session.userId == userId) record,
       ];
+
+  @override
+  Future<void> deleteForUser(String userId) async {
+    _byHash.removeWhere(
+        (String _, DVSessionRecord record) => record.session.userId == userId);
+  }
 
   @override
   Future<List<Map<String, Object?>>> debugRows() async => <Map<String, Object?>>[
@@ -475,6 +486,15 @@ class DVDatabaseSessionStore implements DVSessionStore {
       <Object?>[userId],
     );
     return rows.map(_DVSessionRows.fromRow).toList();
+  }
+
+  @override
+  Future<void> deleteForUser(String userId) async {
+    await _ensure();
+    await adapter.execute(
+      'DELETE FROM $table WHERE user_id = ?',
+      <Object?>[userId],
+    );
   }
 
   @override
@@ -700,6 +720,26 @@ return 1
       }
     }
     return records;
+  }
+
+  // Every key of every session on the person's list, and the list. A
+  // session that expired away has no keys left to remove.
+  static const String _deleteForUserScript = '''
+local p = ARGV[1]
+local ids = redis.call('SMEMBERS', KEYS[1])
+for _, id in ipairs(ids) do
+  local hash = redis.call('GET', p .. 'i:' .. id)
+  if hash then redis.call('DEL', p .. 'h:' .. hash) end
+  redis.call('DEL', p .. 'i:' .. id)
+end
+redis.call('DEL', KEYS[1])
+return #ids
+''';
+
+  @override
+  Future<void> deleteForUser(String userId) async {
+    await _run(_deleteForUserScript, <String>['${keyPrefix}u:$userId'],
+        <String>[keyPrefix]);
   }
 
   @override
@@ -939,6 +979,12 @@ class DVSessions {
 
   /// Revokes one session by its listed [id]. Its next request fails.
   Future<void> revoke(String id) => store.revoke(id, _now);
+
+  /// Removes every session of [userId] from the store, revoked or not: their
+  /// next request fails as an unknown token, and nothing of them -- device,
+  /// place, times -- is left. For an account being deleted; a person signing
+  /// out keeps a revoked record they can be shown.
+  Future<void> erase(String userId) => store.deleteForUser(userId);
 
   /// Revokes every other live session of the person [currentToken] belongs
   /// to, and returns how many.
