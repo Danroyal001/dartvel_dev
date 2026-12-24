@@ -18,6 +18,11 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
+import '../build/app_id.dart';
+import 'store_texts.dart';
+
+export 'store_texts.dart' show DVStoreText;
+
 /// The stores `dartvel deploy --store` takes, each declared under
 /// `dartvel.deploy.stores.<store>` in pubspec.yaml.
 ///
@@ -46,6 +51,7 @@ class DVStorePlan {
     required this.artifact,
     required this.toolchain,
     this.problems = const <String>[],
+    this.play,
   });
 
   /// A plan that cannot run, and why.
@@ -53,7 +59,8 @@ class DVStorePlan {
     : executable = '',
       arguments = const <String>[],
       artifact = '',
-      toolchain = '';
+      toolchain = '',
+      play = null;
 
   final String store;
   final String executable;
@@ -69,7 +76,35 @@ class DVStorePlan {
 
   final List<String> problems;
 
+  /// What a Google Play publish sends, which Dartvel does itself through
+  /// Google's API rather than through a tool; null for the other stores.
+  final DVPlayUpload? play;
+
   bool get ok => problems.isEmpty;
+}
+
+/// A Google Play publish: one bundle, released on one track.
+class DVPlayUpload {
+  const DVPlayUpload({
+    required this.packageName,
+    required this.track,
+    required this.credentials,
+    this.rolloutPercent,
+    this.listings = const <String, DVStoreText>{},
+  });
+
+  /// The application id, which Play knows the app by.
+  final String packageName;
+  final String track;
+
+  /// The path of the service account key file.
+  final String credentials;
+
+  /// The share of users a staged release reaches; null releases to all.
+  final num? rolloutPercent;
+
+  /// Listing text and release notes per language, from `store/<locale>.arb`.
+  final Map<String, DVStoreText> listings;
 }
 
 /// The plan for [store], read from the project at [root].
@@ -128,19 +163,44 @@ DVStorePlan _play(
       'publishes to ${dvPlayTracks.join(', ')}.',
     );
   }
+
+  final Object? rollout = declared['rollout'];
+  num? rolloutPercent;
+  if (rollout != null) {
+    // Refused rather than clamped: 0 releases to nobody and 150 is a typo
+    // for something, and either guess puts the build in front of the wrong
+    // share of people.
+    if (rollout is num && rollout > 0 && rollout <= 100) {
+      rolloutPercent = rollout;
+    } else {
+      problems.add(
+        'dartvel.deploy.stores.play.rollout is "$rollout". It is the '
+        'percentage of users the release reaches, more than 0 and at most '
+        '100.',
+      );
+    }
+  }
+
   final bool fromEnvironment = keyFile != null && keyFile.trim().isNotEmpty;
   final Object? credentials = fromEnvironment
       ? keyFile
       : declared['credentials'];
   if (credentials == null || '$credentials'.trim().isEmpty) {
-    // Without it fastlane prompts, and a pipeline with no terminal waits for
-    // an answer until the job's cap.
+    // Refused here, before minutes of upload, rather than by Google after.
     problems.add(
       'dartvel.deploy.stores.play.credentials names no service account '
-      'key. Add it to pubspec.yaml: without one the upload stops to ask, '
-      'and a pipeline has nobody to answer.',
+      'key. Add its path to pubspec.yaml: without one Google Play has no '
+      'way to know who is publishing.',
     );
   }
+
+  // Play keys an app on its id for life, and the id is the one the build
+  // wrote into the bundle.
+  final String? idRefusal = dvAppIdRefusal(root, 'android');
+  if (idRefusal != null) problems.add(idRefusal);
+
+  final DVStoreTexts texts = dvReadStoreTexts(root);
+  problems.addAll(texts.problems);
 
   // The bundle, not the APK. Play has taken app bundles for years and an APK
   // is refused at the end of the upload rather than the start.
@@ -156,25 +216,20 @@ DVStorePlan _play(
   if (problems.isNotEmpty) return DVStorePlan.refused('play', problems);
   return DVStorePlan(
     store: 'play',
-    executable: 'fastlane',
-    arguments: <String>[
-      'supply',
-      '--aab',
-      artifact,
-      '--track',
-      track,
-      '--json_key',
+    // Google Play's own API, from Dart: nothing to install.
+    executable: '',
+    arguments: const <String>[],
+    artifact: artifact,
+    toolchain: '',
+    play: DVPlayUpload(
+      packageName: dvPlatformAppId(dvResolveAppId(root).id!, 'android'),
+      track: track,
+      rolloutPercent: rolloutPercent,
       // A Dartvel Cloud worker names the key it was given by path; a project
       // names its own relative to itself.
-      fromEnvironment ? keyFile : p.join(root, '$credentials'),
-      // Uploaded and left alone. A publish that also promoted the build would
-      // do two things under one word, and the second is somebody's decision.
-      '--skip_upload_metadata',
-      '--skip_upload_images',
-      '--skip_upload_screenshots',
-    ],
-    artifact: artifact,
-    toolchain: 'fastlane',
+      credentials: fromEnvironment ? keyFile : p.join(root, '$credentials'),
+      listings: texts.byLocale,
+    ),
   );
 }
 

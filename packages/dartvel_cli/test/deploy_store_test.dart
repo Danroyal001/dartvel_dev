@@ -6,12 +6,17 @@
 // deploy already had a meaning for it: a store is not a hosting provider,
 // and "firebase" named Firebase Hosting on one command and App Distribution
 // on the other.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
 import 'package:dartvel_cli/src/cloud/cloud_build.dart';
 import 'package:dartvel_cli/src/commands/deploy_command.dart';
 import 'package:dartvel_cli/dartvel_impl.dart';
+import 'package:dartvel_core/dartvel.dart' show DVHttpRequest, DVHttpResponse;
+
+import 'fixtures/play_test_key.dart';
+
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -41,6 +46,8 @@ class _Capture implements Stdout {
 
 const String _play = '''
 dartvel:
+  app:
+    id: com.shopfront.app
   deploy:
     stores:
       play:
@@ -53,12 +60,14 @@ void main() {
   late List<List<String>> ran;
   late _RecordingCloud cloud;
   late _Capture output;
+  late List<DVHttpRequest> sent;
 
   setUp(() {
     root = Directory.systemTemp.createTempSync('dartvel_deploy_store_');
     ran = <List<String>>[];
     cloud = _RecordingCloud();
     output = _Capture();
+    sent = <DVHttpRequest>[];
     exitCode = 0;
   });
 
@@ -67,9 +76,9 @@ void main() {
     exitCode = 0;
   });
 
-  void declare(String yaml) => File(
-    p.join(root.path, 'pubspec.yaml'),
-  ).writeAsStringSync('name: shopfront\n$yaml');
+  void declare(String yaml) =>
+      File(p.join(root.path, 'pubspec.yaml'))
+          .writeAsStringSync('name: shopfront\n$yaml');
 
   void buildBundle() =>
       File(
@@ -100,14 +109,36 @@ void main() {
     () =>
         (CommandRunner<void>('dartvel', 'test')..addCommand(
               DeployCommand(
-                processRun:
-                    (
-                      String executable,
-                      List<String> arguments, {
-                      bool runInShell = false,
-                    }) => record(executable, arguments, runInShell: runInShell),
+                processRun: (
+                  String executable,
+                  List<String> arguments, {
+                  bool runInShell = false,
+                }) => record(executable, arguments, runInShell: runInShell),
                 root: root.path,
                 cloud: cloud,
+                storeHttp: (DVHttpRequest request) async {
+                  sent.add(request);
+                  final String path = request.url.path;
+                  if (request.url.host == 'oauth2.googleapis.com') {
+                    return const DVHttpResponse(
+                      statusCode: 200,
+                      body: '{"access_token": "ya29.test", "expires_in": 3600}',
+                    );
+                  }
+                  if (path.endsWith('/edits')) {
+                    return const DVHttpResponse(
+                      statusCode: 200,
+                      body: '{"id": "e1"}',
+                    );
+                  }
+                  if (path.endsWith('/bundles')) {
+                    return const DVHttpResponse(
+                      statusCode: 200,
+                      body: '{"versionCode": 42}',
+                    );
+                  }
+                  return const DVHttpResponse(statusCode: 200, body: '{}');
+                },
               ),
             ))
             .run(args),
@@ -127,7 +158,11 @@ void main() {
         // Not even the production build the web form starts with: a store
         // artifact is built by `dartvel build`, and a dry run changes nothing.
         expect(ran, isEmpty);
-        expect(output.out.toString(), contains('fastlane supply --aab'));
+        expect(sent, isEmpty);
+        final String said = output.out.toString();
+        expect(said, contains('com.shopfront.app'));
+        expect(said, contains('internal'));
+        expect(said, contains('app-release.aab'));
       },
     );
 
@@ -141,6 +176,58 @@ void main() {
 
         expect(exitCode, 78);
         expect(ran, isEmpty);
+      },
+    );
+
+    test('Play is published through its API, with no tool installed', () async {
+      declare(_play);
+      buildBundle();
+      File(p.join(root.path, 'secrets', 'play.json'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          jsonEncode(<String, String>{
+            'type': 'service_account',
+            'project_id': 'shopfront',
+            'client_email': 'publisher@shopfront.iam.gserviceaccount.com',
+            'private_key': playTestPrivateKeyPem,
+          }),
+        );
+      File(p.join(root.path, 'store', 'en-US.arb'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('{"releaseNotes": "Faster checkout."}');
+
+      await run(<String>['deploy', '--store', 'play']);
+
+      expect(exitCode, 0, reason: output.out.toString());
+      // No process: not fastlane, not anything else.
+      expect(ran, isEmpty);
+      final DVHttpRequest token = sent.first;
+      expect(token.url.host, 'oauth2.googleapis.com');
+      expect(utf8.decode(token.body), contains('jwt-bearer'));
+      final DVHttpRequest upload = sent.singleWhere(
+        (DVHttpRequest r) => r.url.path.endsWith('/bundles'),
+      );
+      expect(upload.body, utf8.encode('a bundle'));
+      expect(upload.headers['authorization'], 'Bearer ya29.test');
+      final DVHttpRequest track = sent.singleWhere(
+        (DVHttpRequest r) => r.url.path.endsWith('/tracks/internal'),
+      );
+      expect(utf8.decode(track.body), contains('Faster checkout.'));
+      expect(sent.last.url.path, endsWith(':commit'));
+      expect(output.out.toString(), contains('42'));
+    });
+
+    test(
+      'a key file that is not there stops before anything is sent',
+      () async {
+        declare(_play);
+        buildBundle();
+
+        await run(<String>['deploy', '--store', 'play']);
+
+        expect(exitCode, isNot(0));
+        expect(sent, isEmpty);
+        expect(output.out.toString(), contains('secrets/play.json'));
       },
     );
 

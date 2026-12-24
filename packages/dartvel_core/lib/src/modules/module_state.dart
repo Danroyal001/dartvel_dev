@@ -165,9 +165,30 @@ abstract class DVModuleStateStore {
 
 /// A store that forgets on exit: tests, and a process that was handed its
 /// state by another (a browser client handed the server's).
-class DVMemoryModuleStateStore implements DVModuleStateStore {
+class DVMemoryModuleStateStore
+    implements DVModuleStateStore, DVModuleTenantSwitchStore {
   DVMemoryModuleStateStore([Map<String, DVModuleState>? initial])
       : states = <String, DVModuleState>{...?initial};
+
+  /// What each tenant switched off, by tenant.
+  final Map<String, Set<String>> tenantSwitches = <String, Set<String>>{};
+
+  @override
+  Future<Map<String, Set<String>>> loadTenantSwitches() async =>
+      <String, Set<String>>{
+        for (final MapEntry<String, Set<String>> e in tenantSwitches.entries)
+          e.key: <String>{...e.value},
+      };
+
+  @override
+  Future<void> saveTenantSwitch(String tenant, String moduleId,
+      {required bool enabled}) async {
+    if (enabled) {
+      tenantSwitches[tenant]?.remove(moduleId);
+    } else {
+      (tenantSwitches[tenant] ??= <String>{}).add(moduleId);
+    }
+  }
 
   /// What was saved, by module id.
   final Map<String, DVModuleState> states;
@@ -449,4 +470,17 @@ class DVModuleContribution<T> {
 
   /// Lower comes first; ties keep the order they were added in.
   final int order;
+}
+
+/// A [DVModuleStateStore] that also keeps the modules each tenant switched
+/// off for itself (`dvModuleRegistry.disable(id, tenant: ...)`). The
+/// database and memory stores do; with another store a tenant's switch
+/// lasts until the process restarts.
+abstract interface class DVModuleTenantSwitchStore {
+  /// Every tenant's switched-off modules, by tenant.
+  Future<Map<String, Set<String>>> loadTenantSwitches();
+
+  /// Records [tenant]'s switch for module [moduleId].
+  Future<void> saveTenantSwitch(String tenant, String moduleId,
+      {required bool enabled});
 }

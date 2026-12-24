@@ -89,10 +89,9 @@ fn run(command: &mut Command) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
-#[test]
-fn damaged_input_does_what_upstream_does() {
-    let work = under_root(&std::env::var("KERNEL_WORK").unwrap_or_else(|_| "target/kernel_oracle/damage".into()));
-    fs::create_dir_all(&work).unwrap();
+/// The package config upstream runs with (this checkout's packages).
+fn package_config(work: &Path) -> PathBuf {
+    fs::create_dir_all(work).unwrap();
     let packages = work.join("package_config.json");
     let entries: Vec<String> = ["kernel", "_fe_analyzer_shared", "meta"]
         .iter()
@@ -100,24 +99,18 @@ fn damaged_input_does_what_upstream_does() {
             sdk_root().join("pkg").join(name).display()))
         .collect();
     fs::write(&packages, format!("{{\"configVersion\": 2, \"packages\": [{}]}}\n", entries.join(", "))).unwrap();
-    let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let inputs: Vec<PathBuf> = match std::env::var("DAMAGE_INPUTS") {
-        Ok(list) => list.split(':').filter(|s| !s.is_empty()).map(under_root).collect(),
-        Err(_) => vec![
-            crate_dir.join("tests/fixtures/empty.dill"),
-            crate_dir.join("tests/fixtures/hello-unlinked.dill"),
-            crate_dir.join("tests/fixtures/json_roundtrip-unlinked.dill"),
-            under_root("target/kernel_oracle/corpus/hello-aot.dill"),
-        ],
-    };
-    let samples: usize = std::env::var("DAMAGE_SAMPLES").ok().and_then(|s| s.parse().ok()).unwrap_or(60);
+    packages
+}
+
+/// Runs each input's mutations through upstream and the port; returns how
+/// many there were, how many differ, and a report of the first ones.
+fn compare(work: &Path, inputs: &[(PathBuf, Vec<String>)]) -> (usize, usize, Vec<String>) {
+    let packages = package_config(work);
     let dart = std::env::var("DART").unwrap_or_else(|_| "dart".into());
     let mut report = Vec::new();
     let mut total = 0;
     let mut different = 0;
-    for input in &inputs {
-        let length = fs::metadata(input).unwrap_or_else(|e| panic!("{}: {e}", input.display())).len() as usize;
-        let lines = mutations(length, samples);
+    for (input, lines) in inputs {
         let list = work.join(format!("{}.mutations", input.file_name().unwrap().to_string_lossy()));
         fs::write(&list, lines.join("\n") + "\n").unwrap();
         // A bounded heap: damaged lengths can make upstream allocate without
@@ -148,5 +141,61 @@ fn damaged_input_does_what_upstream_does() {
         different += here;
         eprintln!("{}: {} of {} mutations differ", input.display(), here, lines.len());
     }
+    (total, different, report)
+}
+
+fn work_dir() -> PathBuf {
+    under_root(&std::env::var("KERNEL_WORK").unwrap_or_else(|_| "target/kernel_oracle/damage".into()))
+}
+
+#[test]
+fn damaged_input_does_what_upstream_does() {
+    let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let bases: Vec<PathBuf> = match std::env::var("DAMAGE_INPUTS") {
+        Ok(list) => list.split(':').filter(|s| !s.is_empty()).map(under_root).collect(),
+        Err(_) => vec![
+            crate_dir.join("tests/fixtures/empty.dill"),
+            crate_dir.join("tests/fixtures/hello-unlinked.dill"),
+            crate_dir.join("tests/fixtures/json_roundtrip-unlinked.dill"),
+            under_root("target/kernel_oracle/corpus/hello-aot.dill"),
+        ],
+    };
+    let samples: usize = std::env::var("DAMAGE_SAMPLES").ok().and_then(|s| s.parse().ok()).unwrap_or(60);
+    let inputs: Vec<(PathBuf, Vec<String>)> = bases
+        .into_iter()
+        .map(|input| {
+            let length = fs::metadata(&input).unwrap_or_else(|e| panic!("{}: {e}", input.display())).len() as usize;
+            let lines = mutations(length, samples);
+            (input, lines)
+        })
+        .collect();
+    let (total, different, report) = compare(&work_dir(), &inputs);
     assert!(different == 0, "{different} of {total} damaged inputs differ from upstream:\n{}", report.join("\n"));
+}
+
+/// The crafted inputs (`tests/fixtures/crafted`, made by
+/// oracle/craft_inputs.dart): declarations read twice, and lazy loads
+/// inside lazily read parts, each read as it is and with every byte
+/// flipped and every truncation.
+#[test]
+fn crafted_input_does_what_upstream_does() {
+    let crafted = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/crafted");
+    let mut files: Vec<PathBuf> = fs::read_dir(&crafted)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|e| e == "dill"))
+        .collect();
+    files.sort();
+    assert!(!files.is_empty());
+    let inputs: Vec<(PathBuf, Vec<String>)> = files
+        .into_iter()
+        .map(|input| {
+            let length = fs::metadata(&input).unwrap().len() as usize;
+            let mut lines = vec![format!("T {length}")];
+            lines.extend(mutations(length, 0));
+            (input, lines)
+        })
+        .collect();
+    let (total, different, report) = compare(&work_dir().join("crafted"), &inputs);
+    assert!(different == 0, "{different} of {total} crafted inputs differ from upstream:\n{}", report.join("\n"));
 }
