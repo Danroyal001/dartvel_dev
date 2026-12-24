@@ -29,6 +29,9 @@ Widget _docsTenancyPage(BuildContext context) => const DocsArticle(
               'header and queryParameter rename the header (x-tenant) and the '
                   'parameter (tenant).',
               'require: true refuses a request with no tenant.',
+              'siteUrl is each tenant\'s address. A tenant\'s password-reset '
+                  'and other mailed links, its canonical links and its sitemap '
+                  'use it; the default tenant keeps seo.siteUrl.',
               'subdomain reads the Host header the visitor sent (acme.example.com '
                   'is acme), behind a proxy too. X-Forwarded-Host counts only from '
                   'a proxy in dartvel.server.trustedProxies.',
