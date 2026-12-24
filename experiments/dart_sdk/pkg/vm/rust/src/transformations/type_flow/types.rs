@@ -184,6 +184,9 @@ pub enum TFConstant {
     Double(f64),
     String(String),
     Table(ConstId),
+    /// A `StaticTearOffConstant` the analysis makes for a tear-off that is
+    /// not in the component's constant table (one that is, is [Table]).
+    StaticTearOff(CnId),
 }
 
 impl PartialEq for TFConstant {
@@ -194,6 +197,7 @@ impl PartialEq for TFConstant {
             (TFConstant::Double(a), TFConstant::Double(b)) => a.to_bits() == b.to_bits(),
             (TFConstant::String(a), TFConstant::String(b)) => a == b,
             (TFConstant::Table(a), TFConstant::Table(b)) => a == b,
+            (TFConstant::StaticTearOff(a), TFConstant::StaticTearOff(b)) => a == b,
             _ => false,
         }
     }
@@ -209,6 +213,7 @@ impl Hash for TFConstant {
             TFConstant::Double(d) => (2u8, d.to_bits()).hash(state),
             TFConstant::String(s) => (3u8, s).hash(state),
             TFConstant::Table(id) => (4u8, id).hash(state),
+            TFConstant::StaticTearOff(r) => (5u8, r).hash(state),
         }
     }
 }
@@ -233,6 +238,11 @@ impl TFConstant {
                 printer.writeConstantId(*id);
                 printer.getText()
             }
+            TFConstant::StaticTearOff(r) => {
+                let mut printer = AstPrinter::new(env.index, None);
+                printer.writeMemberName(*r);
+                printer.getText()
+            }
             primitive => primitive.primitiveText().unwrap(),
         }
     }
@@ -244,7 +254,7 @@ impl TFConstant {
             TFConstant::Int(i) => i.to_string(),
             TFConstant::Double(d) => doubleToString(*d),
             TFConstant::String(s) => format!("\"{}\"", escapeString(s)),
-            TFConstant::Table(_) => return None,
+            TFConstant::Table(_) | TFConstant::StaticTearOff(_) => return None,
         })
     }
 }
@@ -257,6 +267,9 @@ pub enum MemberId {
     /// `Field.immutable(Name(name))`, as the summary collector test's
     /// entry points listener makes for record fields.
     SyntheticField(String),
+    /// The field `_TFClassImpl._initDispatchTargets` makes for a record
+    /// class [cls] (by `TFClass.id`) that has no member of that name.
+    RecordField { cls: i64, name: String },
     /// `Closure.createCallMethod()`.
     ClosureCall(Box<Closure>),
 }
@@ -267,6 +280,7 @@ impl MemberId {
         match self {
             MemberId::Node(r) => AstPrinter::new(env.index, None).qualifiedMemberName(*r, true),
             MemberId::SyntheticField(name) => name.clone(),
+            MemberId::RecordField { name, .. } => name.clone(),
             MemberId::ClosureCall(_) => "call".into(),
         }
     }
@@ -1325,6 +1339,9 @@ pub fn constantConcreteType(cls: &Rc<TFClass>, constant: TFConstant, typeArgs: O
 }
 
 fn closureForConstant(constant: &TFConstant, env: &Env) -> Option<Closure> {
+    if let TFConstant::StaticTearOff(r) = constant {
+        return Some(Closure { member: *r, function: None });
+    }
     let TFConstant::Table(id) = constant else { return None };
     match &env.index.component.constants[*id as usize] {
         Constant::Instantiation { tearOffConstant, .. } => closureForConstant(&TFConstant::Table(*tearOffConstant), env),

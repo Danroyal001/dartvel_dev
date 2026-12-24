@@ -16,7 +16,7 @@ use kernel::ast::*;
 use kernel::binary::tag::Tag;
 use kernel::core_types::{Nullability, getMember};
 use kernel::reference_index::MemberNode;
-use kernel::src::printer::{AstPrinter, VariableFlags};
+use kernel::src::printer::VariableFlags;
 use kernel::type_algebra::{Substitution, nullability};
 use kernel::type_environment::{StaticTypeContext, constantType};
 use kernel::visitor::{Node, children};
@@ -24,15 +24,18 @@ use kernel::visitor::{Node, children};
 use super::Env;
 use super::analysis::{EntryPointsListener, GenericInterfacesInfoImpl};
 use super::calls::{Args, CallKind, Selector};
-use super::summary::{BinaryOp, Statement as SStatement, StatementKind, StmtId, Summary, TypeExpr, UnaryOp};
+use super::summary::{
+    BinaryOp, NodeId, NullTest, SharedVariable, Statement as SStatement, StatementKind, StmtId, Summary, TypeCheckNode, TypeExpr, UnaryOp, canBeNotNullFlag,
+    canBeNullFlag, handleNullArgument,
+};
 use super::types::*;
 use crate::modular::target::vm::VmTarget;
 
 /// `SharedVariableBuilder`: names the variables shared between a function
 /// and its closures (summaries print a shared variable by its name).
 pub trait SharedVariableBuilder {
-    fn getSharedVariable(&self, variable: &Variable, env: &Env) -> String;
-    fn getSharedCapturedThis(&self, member: CnId, env: &Env) -> String;
+    fn getSharedVariable(&self, variable: &Variable, env: &Env) -> SharedVariable;
+    fn getSharedCapturedThis(&self, member: CnId, env: &Env) -> SharedVariable;
 }
 
 /// A local function (`FunctionDeclaration` or `FunctionExpression`), by
@@ -325,7 +328,7 @@ pub struct SummaryCollector<'a> {
     tb: &'a dyn TypesBuilder,
     gii: &'a GenericInterfacesInfoImpl<'a>,
     svb: &'a dyn SharedVariableBuilder,
-    summary: Summary,
+    summary: Summary<'a>,
     vi: VariablesInfo,
     variableValues: State,
     aggregateVariable: Vec<bool>,
@@ -347,6 +350,8 @@ pub struct SummaryCollector<'a> {
     nullMethodsAndGetters: Vec<Name>,
     nullSetters: Vec<Name>,
     cachedHasOverriddenEquals: HashMap<CnId, bool>,
+    /// `fieldSummaryType == FieldSummaryType.kFieldGuard`.
+    fieldGuard: bool,
 }
 
 impl<'a> SummaryCollector<'a> {
@@ -387,6 +392,7 @@ impl<'a> SummaryCollector<'a> {
             nullMethodsAndGetters: env.hierarchy.getInterfaceMemberNames(nullClass, false),
             nullSetters: env.hierarchy.getInterfaceMemberNames(nullClass, true),
             cachedHasOverriddenEquals: HashMap::new(),
+            fieldGuard: false,
         }
     }
 
@@ -394,7 +400,7 @@ impl<'a> SummaryCollector<'a> {
         self.ctx.as_ref().expect("static type context")
     }
 
-    fn add(&mut self, kind: StatementKind) -> StmtId {
+    fn add(&mut self, kind: StatementKind<'a>) -> StmtId {
         let mut s = SStatement::new(kind);
         s.condition = self.currentCondition.clone();
         self.summary.addNew(s)
@@ -416,22 +422,12 @@ impl<'a> SummaryCollector<'a> {
         Type::Cone(self.tb.getTFClass(c))
     }
 
-    fn nodeText(&self, node: Node) -> String {
-        let mut p = AstPrinter::new(self.env.index, Some(&self.ctx().variables));
-        match node {
-            Node::Expression(e) => p.writeExpression(e, None),
-            Node::Variable(v) => p.writeVariableNode(v),
-            _ => unreachable!(),
-        }
-        p.getText()
-    }
-
     fn localFunctionName(&self, f: &LocalFunction) -> String {
         f.name(self.env, self.enclosingFileUri)
     }
 
     /// `createSummary`.
-    pub fn createSummary(&mut self, member: MemberNode<'a>, localFunction: Option<LocalFunction<'a>>) -> Summary {
+    pub fn createSummary(&mut self, member: MemberNode<'a>, localFunction: Option<LocalFunction<'a>>) -> Summary<'a> {
         let env = self.env;
         let memberRef = member.reference();
         assert!(self.enclosingMember.is_none(), "Unable to create summary recursively");
@@ -443,7 +439,9 @@ impl<'a> SummaryCollector<'a> {
         let mut vi = VariablesInfo { summaryFunction: localFunction.map(|f| f.key()), ..Default::default() };
         {
             let vars = &self.ctx.as_ref().unwrap().variables;
-            vi.visitMember(member, env, vars);
+            if !self.fieldGuard {
+                vi.visitMember(member, env, vars);
+            }
         }
         self.vi = vi;
         let n = self.vi.numVariables();
@@ -466,7 +464,8 @@ impl<'a> SummaryCollector<'a> {
         let hasReceiver = hasReceiverArg(member, env);
         if let (MemberNode::Field(field), None) = (member, localFunction) {
             if hasReceiver {
-                self.summary = Summary::new(1, 1, 0);
+                let numArgs = if self.fieldGuard { 2 } else { 1 };
+                self.summary = Summary::new(numArgs, numArgs, 0);
                 let cls = env.index.enclosingClass(memberRef).unwrap();
                 let receiver = self.declareParameter("this", Some(&env.coreTypes.nonNullableRawType(cls)), None, true);
                 self.receiver = Some(TypeExpr::Stmt(receiver));
@@ -481,8 +480,14 @@ impl<'a> SummaryCollector<'a> {
                 self.summary = Summary::new(0, 0, 0);
             }
             self.functionTypeVariables = None;
-            let result = self.visit(field.initializer.as_ref().unwrap());
-            self.summary.result = result;
+            if self.fieldGuard {
+                let valueParam = self.declareParameter("value", Some(&field.r#type), None, false);
+                let check = self.typeCheck(TypeExpr::Stmt(valueParam), &field.r#type, TypeCheckNode::Field(field.fieldReference));
+                self.summary.result = TypeExpr::Stmt(check);
+            } else {
+                let result = self.visit(field.initializer.as_ref().unwrap());
+                self.summary.result = result;
+            }
         } else {
             let function = match localFunction {
                 Some(f) => f.function,
@@ -531,7 +536,7 @@ impl<'a> SummaryCollector<'a> {
                 let mut param = TypeExpr::Stmt(self.summary.statements[count]);
                 count += 1;
                 if useTypeCheckForParameter(decl) {
-                    param = TypeExpr::Stmt(self.typeCheck(param, &decl.r#type, Node::Variable(decl)));
+                    param = TypeExpr::Stmt(self.typeCheck(param, &decl.r#type, TypeCheckNode::Variable(decl)));
                 }
                 self.declareVariable(decl, param);
             }
@@ -556,7 +561,15 @@ impl<'a> SummaryCollector<'a> {
                 }
             }
             match &function.body {
-                None => panic!("native procedures (NativeCodeOracle) are not ported yet"),
+                None => {
+                    let ty = self.nativeProcedureType(member);
+                    if matches!(ty, TypeExpr::Type(Type::Concrete(_)) | TypeExpr::Stmt(_)) {
+                        self.joinAdd(rv, ty);
+                    } else {
+                        let check = self.typeCheck(ty, &function.returnType, TypeCheckNode::Function(function));
+                        self.joinAdd(rv, TypeExpr::Stmt(check));
+                    }
+                }
                 Some(body) => {
                     self.visitStatement(body);
                     if nullability(&function.returnType, env.index) != Nullability::nonNullable
@@ -602,9 +615,135 @@ impl<'a> SummaryCollector<'a> {
         }
         self.enclosingMember = None;
         let mut summary = std::mem::replace(&mut self.summary, Summary::new(0, 0, 0));
+        summary.member = Some(member);
         normalize(&mut summary, self.tb, env);
         self.ctx = None;
         summary
+    }
+
+    /// `createSummary(field, null, fieldSummaryType: kFieldGuard)`: the
+    /// summary that narrows a value stored into a covariant field.
+    pub fn createFieldGuardSummary(&mut self, member: MemberNode<'a>) -> Summary<'a> {
+        self.fieldGuard = true;
+        let s = self.createSummary(member, None);
+        self.fieldGuard = false;
+        s
+    }
+
+    /// `GenericInterfacesInfoImpl.closedTypeTranslator.translate`, for
+    /// types that name no type parameter.
+    pub fn translateClosed(&mut self, types: &[DartType]) -> Vec<Type> {
+        let savedCache = std::mem::take(&mut self.typesCache);
+        let savedVars = self.functionTypeVariables.take();
+        let out = types
+            .iter()
+            .map(|t| match self.translate(t) {
+                TypeExpr::Type(t) => t,
+                TypeExpr::Stmt(_) => panic!("closed type translated to a statement"),
+            })
+            .collect();
+        self.typesCache = savedCache;
+        self.functionTypeVariables = savedVars;
+        out
+    }
+
+    /// `NativeCodeOracle.handleNativeProcedure` (native_code.dart): the
+    /// result of a native method, from its `vm:exact-result-type` pragma
+    /// when it has one (the last one wins), else its static return type.
+    fn nativeProcedureType(&mut self, member: MemberNode<'a>) -> TypeExpr {
+        let env = self.env;
+        let mut returnType: Option<TypeExpr> = None;
+        for a in member.annotations() {
+            let Some(pragma) = self.parseResultTypePragma(a) else { continue };
+            let library = env.index.enclosingLibrary(member.reference()).unwrap();
+            if !env.index.importUri(library).starts_with("dart:") {
+                panic!("ERROR: Cannot use vm:exact-result-type outside core libraries.");
+            }
+            match pragma {
+                ResultTypePragma::ByType { ty, usesPassed, usesReceiver } => {
+                    let DartType::Interface { classReference, .. } = ty else {
+                        panic!("ERROR: Invalid return type for native method: {ty:?}");
+                    };
+                    let concreteClass = self.epl.addAllocatedClass(classReference);
+                    if usesPassed || usesReceiver {
+                        let params: Vec<DartType> = if usesReceiver {
+                            let cls = env.index.class(env.index.enclosingClass(member.reference()).unwrap()).unwrap();
+                            cls.typeParameters.iter().map(|p| typeParameterType(p, env)).collect()
+                        } else {
+                            member.function().unwrap().typeParameters.iter().map(|p| typeParameterType(p, env)).collect()
+                        };
+                        returnType = Some(self.instantiateConcreteType(concreteClass, &params));
+                    } else {
+                        returnType = Some(TypeExpr::Type(concreteClass));
+                    }
+                }
+                ResultTypePragma::ByPath(path) => {
+                    let parts: Vec<&str> = path.split('#').collect();
+                    if parts.len() != 2 {
+                        panic!("ERROR: Could not parse native method return type: {path}");
+                    }
+                    let klass = env
+                        .index
+                        .component
+                        .libraries
+                        .iter()
+                        .find(|l| env.index.importUri(l) == parts[0])
+                        .and_then(|l| l.classes.iter().find(|c| env.index.string(c.name) == parts[1]))
+                        .map(|c| c.reference)
+                        .unwrap_or_else(|| panic!("class {path} not found"));
+                    returnType = Some(TypeExpr::Type(self.epl.addAllocatedClass(klass)));
+                }
+            }
+        }
+        match returnType {
+            Some(t) => t,
+            None => TypeExpr::Type(self.fromStaticType(&member.function().unwrap().returnType, true)),
+        }
+    }
+
+    /// `ConstantPragmaAnnotationParser.parsePragma`, for the
+    /// `vm:exact-result-type` pragma only (the one the collector reads).
+    fn parseResultTypePragma(&self, annotation: &Expression) -> Option<ResultTypePragma> {
+        let env = self.env;
+        let Expression::ConstantExpression { constant, .. } = annotation else { return None };
+        let constants = &env.index.component.constants;
+        let Constant::Instance { classReference, fieldValues, .. } = &constants[*constant as usize] else { return None };
+        let cls = env.index.class(*classReference)?;
+        if env.index.string(cls.name) != "pragma" || env.index.importUri(env.index.classLibrary(*classReference)?) != "dart:core" {
+            return None;
+        }
+        let field = |name: &str| {
+            fieldValues
+                .iter()
+                .find(|(f, _)| env.index.member(*f).is_some_and(|m| env.index.string(m.name().text) == name))
+                .map(|(_, v)| &constants[*v as usize])
+        };
+        let Some(Constant::String(name)) = field("name") else { return None };
+        if env.index.string(*name) != "vm:exact-result-type" {
+            return None;
+        }
+        match field("options") {
+            Some(Constant::TypeLiteral { r#type }) => {
+                Some(ResultTypePragma::ByType { ty: r#type.clone(), usesPassed: false, usesReceiver: false })
+            }
+            Some(Constant::String(s)) => Some(ResultTypePragma::ByPath(env.index.string(*s))),
+            Some(Constant::List { entries, .. }) if entries.len() == 2 => {
+                match (&constants[entries[0] as usize], &constants[entries[1] as usize]) {
+                    (Constant::TypeLiteral { r#type }, Constant::String(s)) => {
+                        let value = env.index.string(*s);
+                        if value == "result-type-uses-passed-type-arguments" {
+                            Some(ResultTypePragma::ByType { ty: r#type.clone(), usesPassed: true, usesReceiver: false })
+                        } else if value == "result-type-uses-receiver-type-arguments" {
+                            Some(ResultTypePragma::ByType { ty: r#type.clone(), usesPassed: false, usesReceiver: true })
+                        } else {
+                            panic!("ERROR: Unsupported option to 'vm:exact-result-type' pragma")
+                        }
+                    }
+                    _ => panic!("ERROR: Unsupported option to 'vm:exact-result-type' pragma"),
+                }
+            }
+            _ => panic!("ERROR: Unsupported option to 'vm:exact-result-type' pragma"),
+        }
     }
 
     fn collectLocalFunctions(&mut self, member: MemberNode<'a>) {
@@ -668,11 +807,7 @@ impl<'a> SummaryCollector<'a> {
     /// `_declareParameter`.
     fn declareParameter(&mut self, name: &str, ty: Option<&DartType>, defaultValue: Option<&'a Expression>, isReceiver: bool) -> StmtId {
         let staticType = ty.map(|t| self.fromStaticType(t, !isReceiver));
-        let id = self.summary.addNew(SStatement::new(StatementKind::Parameter {
-            name: name.into(),
-            staticTypeForNarrowing: staticType,
-            defaultValue: None,
-        }));
+        let id = self.summary.addNew(SStatement::new(StatementKind::parameter(name.into(), staticType)));
         let index = self.summary.st(id).index as usize;
         if index >= self.summary.requiredParameterCount {
             let value = match defaultValue {
@@ -712,7 +847,7 @@ impl<'a> SummaryCollector<'a> {
         }
     }
 
-    fn sharedName(&self, v: VarId) -> String {
+    fn sharedName(&self, v: VarId) -> SharedVariable {
         let variable = self.ctx().variable(v);
         self.svb.getSharedVariable(variable, self.env)
     }
@@ -912,11 +1047,10 @@ impl<'a> SummaryCollector<'a> {
     }
 
     /// `_typeCheck`.
-    fn typeCheck(&mut self, value: TypeExpr, ty: &DartType, node: Node<'a>) -> StmtId {
+    fn typeCheck(&mut self, value: TypeExpr, ty: &DartType, node: TypeCheckNode<'a>) -> StmtId {
         let runtimeType = self.translate(ty);
         let staticType = self.fromStaticType(ty, true);
-        let nodeText = self.nodeText(node);
-        self.add(StatementKind::TypeCheck { arg: value, type_: runtimeType, nodeText, staticType })
+        self.add(StatementKind::typeCheck(value, runtimeType, node, staticType))
     }
 
     fn declareVariableWithStaticType(&mut self, decl: &'a Variable) {
@@ -955,13 +1089,23 @@ impl<'a> SummaryCollector<'a> {
             }
         }
         let isEmpty = matches!(staticResultType, Some(Type::Empty));
-        let call = self.add(StatementKind::Call { selector, args, staticResultType, isInstanceCreation, isResultUsed: false });
+        let call = self.add(StatementKind::call(selector, args, staticResultType, isInstanceCreation));
+        if let Some(e) = node {
+            self.summary.callSites.push((NodeId::expression(e), call));
+        }
         if isEmpty {
             self.currentCondition = Some(TypeExpr::empty());
             self.variableValues = self.makeEmptyVariableValues();
             return TypeExpr::empty();
         }
         TypeExpr::Stmt(call)
+    }
+
+    /// `_makeCall` for a call site that is an initializer.
+    fn makeCallAt(&mut self, node: &'a Initializer, selector: Selector, args: Args) {
+        if let TypeExpr::Stmt(call) = self.makeCall(None, selector, args, false) {
+            self.summary.callSites.push((NodeId(node as *const Initializer as usize), call));
+        }
     }
 
     fn isInstanceCreationCall(&self, s: StmtId) -> bool {
@@ -1009,22 +1153,39 @@ impl<'a> SummaryCollector<'a> {
         TypeExpr::Stmt(self.add(StatementKind::Narrow { arg, type_: ty }))
     }
 
-    /// `_makeNarrowNotNull` (the null test side table is not kept).
-    fn makeNarrowNotNull(&mut self, arg: TypeExpr) -> TypeExpr {
+    /// `_makeNarrowNotNull`, with its `nullTests` entry for [node].
+    fn makeNarrowNotNull(&mut self, node: &'a Expression, arg: TypeExpr) -> TypeExpr {
+        let id = NodeId::expression(node);
+        let alwaysNotNull = NullTest::Fixed(canBeNotNullFlag);
         match &arg {
             TypeExpr::Stmt(s) => match &self.summary.st(*s).kind {
-                StatementKind::NarrowNotNull { .. } => return arg,
-                StatementKind::Narrow { type_, .. } if !type_.isNullable() => return arg,
+                StatementKind::NarrowNotNull { .. } => {
+                    self.summary.nullTests.push((id, NullTest::Statement(*s)));
+                    return arg;
+                }
+                StatementKind::Narrow { type_, .. } if !type_.isNullable() => {
+                    self.summary.nullTests.push((id, alwaysNotNull));
+                    return arg;
+                }
                 _ => {}
             },
             TypeExpr::Type(t) => {
                 return TypeExpr::Type(match t {
-                    Type::Nullable(b) => (**b).clone(),
-                    _ => t.clone(),
+                    Type::Nullable(b) => {
+                        let test = if matches!(**b, Type::Empty) { canBeNullFlag } else { canBeNullFlag | canBeNotNullFlag };
+                        self.summary.nullTests.push((id, NullTest::Fixed(test)));
+                        (**b).clone()
+                    }
+                    _ => {
+                        self.summary.nullTests.push((id, alwaysNotNull));
+                        t.clone()
+                    }
                 });
             }
         }
-        TypeExpr::Stmt(self.add(StatementKind::NarrowNotNull { arg }))
+        let narrow = self.add(StatementKind::narrowNotNull(arg));
+        self.summary.nullTests.push((id, NullTest::Statement(narrow)));
+        TypeExpr::Stmt(narrow)
     }
 
     fn makeUnary(&mut self, op: UnaryOp, arg: TypeExpr) -> StmtId {
@@ -1040,7 +1201,7 @@ impl<'a> SummaryCollector<'a> {
         let TypeExpr::Stmt(s) = arg else { return };
         let kind = self.summary.st(*s).kind.clone();
         match kind {
-            StatementKind::Narrow { arg, .. } | StatementKind::NarrowNotNull { arg } => self.addUse(&arg),
+            StatementKind::Narrow { arg, .. } | StatementKind::NarrowNotNull { arg, .. } => self.addUse(&arg),
             StatementKind::Join { .. } | StatementKind::Call { .. } | StatementKind::TypeCheck { .. } | StatementKind::ReadVariable { .. } => {
                 self.summary.addNew(SStatement::new(StatementKind::Use { arg: arg.clone() }));
             }
@@ -1231,7 +1392,7 @@ impl<'a> SummaryCollector<'a> {
                     Args::new(vec![expr.clone(), TypeExpr::Type(Self::nullType())]),
                     false,
                 );
-                let narrowedNotNull = self.makeNarrowNotNull(expr.clone());
+                let narrowedNotNull = self.makeNarrowNotNull(node, expr.clone());
                 let result = self.makeUnary(UnaryOp::IsNull, expr);
                 if self.canNarrowVariable(*variable) {
                     let i = self.varIndexOf(*variable);
@@ -1246,7 +1407,8 @@ impl<'a> SummaryCollector<'a> {
             Expression::IsExpression { operand, r#type, .. } if matches!(**operand, Expression::VariableGet { .. }) => {
                 let Expression::VariableGet { variable, .. } = &**operand else { unreachable!() };
                 let value = self.visit(operand);
-                let typeCheck = self.typeCheck(value, r#type, Node::Expression(node));
+                let typeCheck = self.typeCheck(value, r#type, TypeCheckNode::Expression(node));
+                self.summary.isTests.push((NodeId::expression(node), typeCheck));
                 self.narrowVariable(*variable, TypeExpr::Stmt(typeCheck), Some(trueState));
                 let isEmpty = self.makeUnary(UnaryOp::IsEmpty, TypeExpr::Stmt(typeCheck));
                 let result = self.makeUnary(UnaryOp::Not, TypeExpr::Stmt(isEmpty));
@@ -1325,7 +1487,8 @@ impl<'a> SummaryCollector<'a> {
         match e {
             AsExpression { operand, r#type, .. } => {
                 let value = self.visit(operand);
-                let result = self.typeCheck(value, r#type, Node::Expression(e));
+                let result = self.typeCheck(value, r#type, TypeCheckNode::Expression(e));
+                self.summary.explicitCasts.push((NodeId::expression(e), result));
                 if let VariableGet { variable, .. } = &**operand {
                     self.narrowVariable(*variable, TypeExpr::Stmt(result), None);
                 }
@@ -1333,7 +1496,7 @@ impl<'a> SummaryCollector<'a> {
             }
             NullCheck { operand, .. } => {
                 let value = self.visit(operand);
-                let result = self.makeNarrowNotNull(value);
+                let result = self.makeNarrowNotNull(e, value);
                 if let VariableGet { variable, .. } = &**operand {
                     self.narrowVariable(*variable, result.clone(), None);
                 }
@@ -1383,7 +1546,8 @@ impl<'a> SummaryCollector<'a> {
             Invalid { .. } => TypeExpr::empty(),
             IsExpression { operand, r#type, .. } => {
                 let value = self.visit(operand);
-                self.typeCheck(value, r#type, Node::Expression(e));
+                let typeCheck = self.typeCheck(value, r#type, TypeCheckNode::Expression(e));
+                self.summary.isTests.push((NodeId::expression(e), typeCheck));
                 TypeExpr::Type(self.boolType())
             }
             Let { variable, body, .. } => {
@@ -1457,6 +1621,8 @@ impl<'a> SummaryCollector<'a> {
                         false,
                     );
                 }
+                let recordNode = NodeId::expression(e);
+                self.summary.callSites.retain(|(n, _)| *n != recordNode);
                 let cls = receiver.concrete().unwrap().cls.clone();
                 TypeExpr::Stmt(self.add(StatementKind::CreateRecordType { cls, fieldTypes: fieldValues }))
             }
@@ -1533,7 +1699,7 @@ impl<'a> SummaryCollector<'a> {
             }
             EqualsNull { expression, .. } => {
                 let arg = self.visit(expression);
-                self.makeNarrowNotNull(arg.clone());
+                self.makeNarrowNotNull(e, arg.clone());
                 let objectEquals = env.coreTypes.objectEquals;
                 let st = TypeExpr::Type(self.staticType(expression));
                 self.makeCall(
@@ -1742,18 +1908,18 @@ impl<'a> SummaryCollector<'a> {
                 let v = self.visit(value);
                 let args = Args::new(vec![self.readReceiver(), v]);
                 let m = self.memberOfTarget(*fieldReference);
-                self.makeCall(None, Selector::Direct { member: m, callKind: CallKind::SetFieldInConstructor }, args, false);
+                self.makeCallAt(i, Selector::Direct { member: m, callKind: CallKind::SetFieldInConstructor }, args);
             }
             Initializer::Redirecting { targetReference, arguments, .. } => {
                 let args = self.visitArguments(Some(self.readReceiver()), arguments, false);
-                self.makeCall(None, Selector::Direct { member: MemberId::Node(*targetReference), callKind: CallKind::Method }, args, false);
+                self.makeCallAt(i, Selector::Direct { member: MemberId::Node(*targetReference), callKind: CallKind::Method }, args);
             }
             Initializer::Super { targetReference, arguments, .. } => {
                 let args = self.visitArguments(Some(self.readReceiver()), arguments, false);
                 let targetName = self.env.index.member(*targetReference).unwrap().name();
                 let superclass = self.env.index.class(self.superclass()).unwrap();
                 let target = superclass.constructors.iter().find(|c| c.name == targetName).map(|c| c.reference).expect("super constructor");
-                self.makeCall(None, Selector::Direct { member: MemberId::Node(target), callKind: CallKind::Method }, args, false);
+                self.makeCallAt(i, Selector::Direct { member: MemberId::Node(target), callKind: CallKind::Method }, args);
             }
             Initializer::Local { variable, .. } => self.defaultVariable(variable),
             Initializer::Assert { statement, .. } => self.visitStatement(statement),
@@ -2336,8 +2502,8 @@ pub fn numTypeParams(member: MemberNode) -> usize {
 
 // _SummaryNormalizer, with the statements' `simplify`.
 
-struct Normalizer<'s, 'e> {
-    summary: &'s mut Summary,
+struct Normalizer<'s, 'e, 'a> {
+    summary: &'s mut Summary<'a>,
     tb: &'s dyn TypesBuilder,
     env: &'s Env<'e>,
     processed: HashSet<StmtId>,
@@ -2345,12 +2511,12 @@ struct Normalizer<'s, 'e> {
     inLoop: bool,
 }
 
-pub fn normalize(summary: &mut Summary, tb: &dyn TypesBuilder, env: &Env) {
+pub fn normalize<'a>(summary: &mut Summary<'a>, tb: &dyn TypesBuilder, env: &Env) {
     let mut n = Normalizer { summary, tb, env, processed: HashSet::new(), pending: HashSet::new(), inLoop: false };
     n.normalize();
 }
 
-impl<'s, 'e> Normalizer<'s, 'e> {
+impl<'s, 'e, 'a> Normalizer<'s, 'e, 'a> {
     fn normalize(&mut self) {
         let statements = self.summary.statements.clone();
         for &st in statements.iter().rev() {
@@ -2421,7 +2587,7 @@ impl<'s, 'e> Normalizer<'s, 'e> {
         }
         let st = self.summary.st(e).clone();
         // `simplifyUnaryStatement`.
-        let unary = |this: &mut Self, cache: &mut HashMap<StmtId, TypeExpr>, origArg: TypeExpr, create: &dyn Fn(TypeExpr) -> SStatement| -> TypeExpr {
+        let unary = |this: &mut Self, cache: &mut HashMap<StmtId, TypeExpr>, origArg: TypeExpr, create: &dyn Fn(TypeExpr) -> SStatement<'a>| -> TypeExpr {
             if let Some(r) = cache.get(&e) {
                 return r.clone();
             }
@@ -2567,7 +2733,7 @@ impl<'s, 'e> Normalizer<'s, 'e> {
             StatementKind::Use { .. } => panic!("\"Use\" statement should not be referenced"),
             StatementKind::ReadVariable { .. } => {}
             StatementKind::Narrow { arg, .. }
-            | StatementKind::NarrowNotNull { arg }
+            | StatementKind::NarrowNotNull { arg, .. }
             | StatementKind::Extract { arg, .. }
             | StatementKind::ApplyNullability { arg, .. }
             | StatementKind::Unary { arg, .. }
@@ -2645,7 +2811,7 @@ impl<'s, 'e> Normalizer<'s, 'e> {
     fn setArg(&mut self, s: StmtId, n: TypeExpr) {
         match &mut self.summary.stMut(s).kind {
             StatementKind::Narrow { arg, .. }
-            | StatementKind::NarrowNotNull { arg }
+            | StatementKind::NarrowNotNull { arg, .. }
             | StatementKind::Extract { arg, .. }
             | StatementKind::ApplyNullability { arg, .. }
             | StatementKind::Unary { arg, .. }
@@ -2720,11 +2886,11 @@ impl<'s, 'e> Normalizer<'s, 'e> {
                     }
                 }
             }
-            StatementKind::NarrowNotNull { arg } => match arg {
-                TypeExpr::Type(t) => Some(TypeExpr::Type(match t {
-                    Type::Nullable(b) => *b,
-                    other => other,
-                })),
+            StatementKind::NarrowNotNull { arg, .. } => match arg {
+                TypeExpr::Type(t) => match &self.summary.st(s).kind {
+                    StatementKind::NarrowNotNull { flags, .. } => Some(TypeExpr::Type(handleNullArgument(flags, t))),
+                    _ => unreachable!(),
+                },
                 _ => None,
             },
             StatementKind::Join { values, .. } => {
@@ -2748,7 +2914,7 @@ impl<'s, 'e> Normalizer<'s, 'e> {
                         let arg = match &e {
                             TypeExpr::Stmt(x) => match &self.summary.st(*x).kind {
                                 StatementKind::Unary { op: UnaryOp::Move, arg } => arg.clone(),
-                                StatementKind::Narrow { arg, .. } | StatementKind::NarrowNotNull { arg } => arg.clone(),
+                                StatementKind::Narrow { arg, .. } | StatementKind::NarrowNotNull { arg, .. } => arg.clone(),
                                 _ => break,
                             },
                             _ => break,
@@ -2876,4 +3042,15 @@ impl<'s, 'e> Normalizer<'s, 'e> {
             _ => None,
         }
     }
+}
+
+/// `ParsedResultTypeByTypePragma` / `ParsedResultTypeByPathPragma`.
+enum ResultTypePragma {
+    ByType { ty: DartType, usesPassed: bool, usesReceiver: bool },
+    ByPath(String),
+}
+
+/// `TypeParameterType.withDefaultNullability(parameter)`.
+fn typeParameterType(p: &TypeParameter, env: &Env) -> DartType {
+    DartType::TypeParameter { declaredNullability: kernel::class_hierarchy::computeNullabilityFromBound(p, env.index), parameter: p.id }
 }
