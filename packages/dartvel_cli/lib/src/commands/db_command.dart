@@ -657,6 +657,7 @@ class DVMigrationReport {
     this.failedForeignKeys = const <String>[],
     this.typeMismatches = const <String>[],
     this.upgraded = const <String>[],
+    this.rekeyed = const <String>[],
     this.skippedReason,
     this.sqlFile,
   });
@@ -672,6 +673,9 @@ class DVMigrationReport {
   /// Number columns still stored as text, and those converted.
   final List<String> typeMismatches;
   final List<String> upgraded;
+
+  /// Tenant-scoped tables rebuilt to be keyed by tenant and id.
+  final List<String> rekeyed;
 
   /// Tables whose statement ran.
   final List<String> applied;
@@ -863,6 +867,7 @@ DVMigrationReport _migrationReportOf(DVGeneratedSchemaReport report) =>
       failedForeignKeys: report.failedForeignKeys,
       typeMismatches: report.typeMismatches,
       upgraded: report.upgraded,
+      rekeyed: report.rekeyed,
     );
 
 /// The columns a SQLite table actually has.

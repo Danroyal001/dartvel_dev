@@ -1,5 +1,7 @@
 ## Unreleased
 
+- **Fix: `dartvel_cli` compiles again.** `dartvel db migrate` printed the tables rebuilt to be keyed by tenant and id from a `rekeyed` list that the CLI's own `DVMigrationReport` did not carry, so every command, `dartvel routes` and `dartvel build` included, failed to compile on main. The report now carries it from the schema report.
+
 - **Publish to Google Play with nothing installed, with your store text.** `dartvel deploy --store play` no longer runs fastlane (Ruby and a gem on every machine that published). It talks to the Google Play Developer API itself, from Linux, macOS or Windows, with the service account key `dartvel.deploy.stores.play.credentials` already names. One edit carries the App Bundle, the store text and the release on its track, and is committed only when every step worked and deleted when one failed. New:
   - **Store text in the repository.** `store/<language>.arb` (`store/en-US.arb`, `store/fr-FR.arb`), in the ARB format the app's own strings use: `title`, `shortDescription`, `fullDescription` and `releaseNotes`, each optional. The listing fields update that language's Play listing (fields a file leaves out stay as they are) and `releaseNotes` goes on the release. A misspelt key, a file not named for a language, or text over Play's limits (30, 80, 4000 and 500 characters) stops the command before the upload, not after. Expo Metadata does not cover Google Play.
   - **Staged rollout.** `rollout: 10` under `dartvel.deploy.stores.play` releases to 10% of users; a value outside 0-100 is refused, not clamped.
