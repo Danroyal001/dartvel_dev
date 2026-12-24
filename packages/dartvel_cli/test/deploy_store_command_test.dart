@@ -12,6 +12,8 @@ import 'package:test/test.dart';
 
 const String _play = '''
 dartvel:
+  app:
+    id: com.shopfront.app
   deploy:
     stores:
       play:
@@ -106,7 +108,7 @@ $publish
 
     await publish(<String>['play', '--artifact', other.path]);
 
-    // Nothing ran, because fastlane is not installed here -- but the
+    // Nothing was sent, because there is no key here -- but the
     // artifact check passed, which is what this is asserting: the file it
     // was given, not the one the build would have made.
     expect(exitCode, isNot(66));
