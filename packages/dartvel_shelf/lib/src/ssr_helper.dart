@@ -1,7 +1,8 @@
 import 'dart:io';
 import 'dart:convert';
 import 'package:dartvel_core/dartvel.dart'
-    show DVOffSwitches, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry;
+    show DVTenants, DVOffSwitches, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry;
+    show DVPageRedirect, DVOffSwitches, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry;
 import 'package:dartvel_core/dv.dart' show DV;
 import 'package:dartvel_core/http.dart';
 import 'package:dartvel_core/framework.dart' show dvAssetPath;
@@ -228,7 +229,11 @@ Future<Response> _fromManifest(
   }
   final String path = hosted?.path ?? _trimmed(raw);
   final String pagePath = hosted?.pagePath ?? path;
-  final String? pageSiteUrl = hosted?.siteUrl ?? siteUrl;
+  // A tenant's page is at the tenant's address (dartvel.tenancy.siteUrl):
+  // its canonical link, Open Graph URL and structured data name it, not the
+  // bare site's. This runs inside the request's tenant scope.
+  final String? pageSiteUrl =
+      hosted?.siteUrl ?? const DVTenants().siteUrl ?? siteUrl;
   final DVSiteSeo pageSite = hosted == null
       ? site
       : DVSiteSeo(
@@ -286,6 +291,32 @@ Future<Response> _fromManifest(
   if (pageData != null && matched != null) {
     data = await (cache ?? _cacheFor(spaRoot, settings, pageStore))
         .resolve(matched, pageData, settings.pageDataMode);
+  }
+  // A path no route serves asks the not-found route's data function, which
+  // may send it on (a dead link with somewhere to go) rather than be the
+  // not-found page. Only a redirect is taken from it here: the page it
+  // answers otherwise is the not-found page, below.
+  if (pageData != null && matched == null && routeMap.containsKey('/404')) {
+    final DVPageData? notFound = await pageData(DVPageRequest(
+      path: path,
+      pattern: '/404',
+      params: const <String, String>{},
+      headers: req.headers.singleValueMap,
+      query: req.url.queryParameters,
+    ));
+    if (notFound?.redirect != null) data = notFound;
+  }
+  final DVPageRedirect? sendOn = data?.redirect;
+  if (sendOn != null) {
+    return Response(
+      sendOn.status.code,
+      headers: Headers()
+        ..set('location', hosted == null
+            ? sendOn.to
+            : hosted.publicUrl(Uri.parse(sendOn.to).path, query: Uri.parse(sendOn.to).query))
+        ..set('cache-control', sendOn.status.isPermanent ? 'public, max-age=3600' : 'no-store'),
+      body: const Stream<List<int>>.empty(),
+    );
   }
 
   Map<String, Object?>? route = matched == null ? null : (routeMap[matched.pattern] as Map?)?.cast<String, Object?>();
@@ -400,7 +431,7 @@ Future<Response> _fromManifest(
       : null;
   final bool notFoundPage = missing && data == null && manifestPage != null;
   final String page = data == null && manifestPage != null
-      ? dvRenderRoutePage(shell, notFoundPage ? manifestPage.at(manifestPage.route, siteUrl: hosted?.siteUrl) : manifestPage.at(pagePath, siteUrl: hosted?.siteUrl),
+      ? dvRenderRoutePage(shell, notFoundPage ? manifestPage.at(manifestPage.route, siteUrl: hosted?.siteUrl ?? const DVTenants().siteUrl) : manifestPage.at(pagePath, siteUrl: hosted?.siteUrl ?? const DVTenants().siteUrl),
           documentPath: notFoundPage ? pagePath : null,
           onUncaptured: (String r) => stderr.writeln('dartvel: $r has no captured page; serving its source text'))
       : data == null
@@ -408,7 +439,7 @@ Future<Response> _fromManifest(
       : dvRenderPage(shell: shell, path: pagePath, data: data, siteUrl: pageSiteUrl, siteName: siteName, description: pageSite.description, image: site.image,
           // The route's manifest entry: its hreflang alternates, robots and
           // schema type, which the data does not carry.
-          route: routePage is Map ? DVRoutePage.fromJson(routePage.cast<String, Object?>()).at(pagePath, siteUrl: hosted?.siteUrl) : null);
+          route: routePage is Map ? DVRoutePage.fromJson(routePage.cast<String, Object?>()).at(pagePath, siteUrl: hosted?.siteUrl ?? const DVTenants().siteUrl) : null);
   // On a mounted host a link to a route outside the mount is that route's
   // URL on the host that owns it; left a path, it names a page this host
   // does not have.
@@ -649,7 +680,10 @@ Future<Response?> dvHostSiteFile(Request req, String spaRoot) async {
   }
   if (manifest is! Map) return null;
   final DVHosts hosts = DVHosts.fromJson(manifest['hosts']);
-  if (hosts.isEmpty) return null;
+  if (hosts.isEmpty) {
+    return dvWithRequestTenant(
+        req, () async => _tenantSiteFile(path, (manifest as Map)['siteUrl'], spaRoot));
+  }
   final Object? routes = manifest['routes'];
   final DVHostSiteFile? file = dvHostSiteFileFor(
     hosts,
@@ -666,6 +700,33 @@ Future<Response?> dvHostSiteFile(Request req, String spaRoot) async {
     headers: Headers()
       ..set('content-type', file.contentType)
       ..set('cache-control', file.status == 200 ? 'public, no-cache' : 'no-store'),
+  );
+}
+
+/// The built robots.txt or sitemap at the current tenant's address
+/// (`dartvel.tenancy.siteUrl`), or null for the site itself and a tenant
+/// with no address, which are served the file as it was built. The build
+/// writes the site's origin into both; a tenant's crawler is sent to the
+/// tenant's pages.
+Response? _tenantSiteFile(String path, Object? siteUrl, String spaRoot) {
+  final String? tenantUrl = const DVTenants().siteUrl;
+  final Uri? site = siteUrl is String ? Uri.tryParse(siteUrl) : null;
+  if (tenantUrl == null || site == null || !site.hasAuthority) return null;
+  final String? built =
+      dvSiteText(spaRoot, path == '/robots.txt' ? 'robots.txt' : 'sitemap.xml');
+  if (built == null) return null;
+  // The origin only where a URL starts with it: `https://example.com/` and
+  // the bare origin at the end of a line or tag.
+  final String body = built.replaceAllMapped(
+      RegExp('${RegExp.escape(site.origin)}(?=[/<"\\s]|\$)'),
+      (Match _) => tenantUrl);
+  return Response.text(
+    body,
+    headers: Headers()
+      ..set('content-type', path == '/robots.txt'
+          ? 'text/plain; charset=utf-8'
+          : 'application/xml; charset=utf-8')
+      ..set('cache-control', 'public, no-cache'),
   );
 }
 

@@ -13,12 +13,10 @@
 use std::process::ExitCode;
 use std::time::Instant;
 
-use kernel::binary::ast_from_binary::loadComponentFromBytes;
-use kernel::binary::ast_to_binary::writeComponentToBytes;
+use kernel::binary::ast_to_binary::roundTrip;
 
 fn round_trip(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let component = loadComponentFromBytes(bytes).map_err(|e| e.to_string())?;
-    writeComponentToBytes(&component).map_err(|e| e.to_string())
+    roundTrip(bytes)
 }
 
 fn main() -> ExitCode {

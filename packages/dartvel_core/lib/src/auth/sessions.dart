@@ -304,6 +304,11 @@ abstract class DVSessionStore {
   /// revoked session is still a record of the person.
   Future<void> deleteForUser(String userId);
 
+  /// Removes every session issued on [tenant], revoked or not. For a tenant
+  /// being closed (`DV.Tenants.remove`): its sessions authenticate on that
+  /// tenant only, and each still records a person's device, place and times.
+  Future<void> deleteForTenant(String tenant);
+
   /// The stored rows as they are held, for tests that prove what is and is
   /// not written down.
   Future<List<Map<String, Object?>>> debugRows();
@@ -365,6 +370,12 @@ class DVMemorySessionStore implements DVSessionStore {
   Future<void> deleteForUser(String userId) async {
     _byHash.removeWhere(
         (String _, DVSessionRecord record) => record.session.userId == userId);
+  }
+
+  @override
+  Future<void> deleteForTenant(String tenant) async {
+    _byHash.removeWhere(
+        (String _, DVSessionRecord record) => record.session.tenant == tenant);
   }
 
   @override
@@ -494,6 +505,15 @@ class DVDatabaseSessionStore implements DVSessionStore {
     await adapter.execute(
       'DELETE FROM $table WHERE user_id = ?',
       <Object?>[userId],
+    );
+  }
+
+  @override
+  Future<void> deleteForTenant(String tenant) async {
+    await _ensure();
+    await adapter.execute(
+      'DELETE FROM $table WHERE tenant = ?',
+      <Object?>[tenant],
     );
   }
 
@@ -742,6 +762,48 @@ return #ids
         <String>[keyPrefix]);
   }
 
+  // Each session hash in KEYS that was issued on the tenant: the hash, its
+  // id pointer and its place on the person's list.
+  static const String _deleteForTenantScript = '''
+local p = ARGV[1]
+local removed = 0
+for _, key in ipairs(KEYS) do
+  if redis.call('HGET', key, 'tenant') == ARGV[2] then
+    local id = redis.call('HGET', key, 'id')
+    local userId = redis.call('HGET', key, 'user_id')
+    if id then redis.call('DEL', p .. 'i:' .. id) end
+    if id and userId then redis.call('SREM', p .. 'u:' .. userId, id) end
+    redis.call('DEL', key)
+    removed = removed + 1
+  end
+end
+return removed
+''';
+
+  @override
+  Future<void> deleteForTenant(String tenant) async {
+    // No index by tenant, and none worth keeping for something done once
+    // per tenant's life: the sessions are scanned for it.
+    String cursor = '0';
+    do {
+      final List<Object?> reply = await client.command(<String>[
+        'SCAN',
+        cursor,
+        'MATCH',
+        '${keyPrefix}h:*',
+        'COUNT',
+        '500',
+      ]) as List<Object?>;
+      cursor = reply[0]! as String;
+      final List<String> keys = <String>[
+        for (final Object? key in reply[1]! as List<Object?>) '$key',
+      ];
+      if (keys.isNotEmpty) {
+        await _run(_deleteForTenantScript, keys, <String>[keyPrefix, tenant]);
+      }
+    } while (cursor != '0');
+  }
+
   @override
   Future<List<Map<String, Object?>>> debugRows() async {
     final List<Map<String, Object?>> rows = <Map<String, Object?>>[];
@@ -985,6 +1047,11 @@ class DVSessions {
   /// place, times -- is left. For an account being deleted; a person signing
   /// out keeps a revoked record they can be shown.
   Future<void> erase(String userId) => store.deleteForUser(userId);
+
+  /// Removes every session issued on [tenant]: a tenant being closed
+  /// (`DV.Tenants.remove`) leaves no one signed in to it, and no record of
+  /// where they were.
+  Future<void> eraseTenant(String tenant) => store.deleteForTenant(tenant);
 
   /// Revokes every other live session of the person [currentToken] belongs
   /// to, and returns how many.
