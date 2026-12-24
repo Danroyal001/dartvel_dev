@@ -46,6 +46,7 @@ import 'src/accessibility/lazy_traversal.dart';
 import 'src/accessibility/page_escape.dart';
 import 'src/accessibility/accessibility_controls.dart';
 import 'src/primitives/modifier_chain.dart';
+import 'src/primitives/layout_diagnostics.dart';
 import 'src/accessibility/selection_mirror.dart';
 import 'src/accessibility/switch_control.dart';
 import 'src/accessibility/tooltips.dart';
@@ -3511,8 +3512,12 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
     }
 
     // Outermost, because Expanded only works as the direct child of the
-    // list or row it fills.
-    if (m?.fillValue ?? false) result = Expanded(child: result);
+    // list or row it fills. Anywhere else a release build draws a grey box
+    // and says nothing, so a debug build says which box and why.
+    if (m?.fillValue ?? false) {
+      assert(dvDebugCheckFillParent(context, _debugName(context)));
+      result = Expanded(child: result);
+    }
     return result;
   }
 
@@ -3626,7 +3631,7 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         result = _buildThreePane(context, children);
         break;
     }
-    return _maybeScrollable(result);
+    return _maybeScrollable(_debugBounds(result, children));
   }
 
   /// True when a row should stack its children rather than overflow.
@@ -3648,7 +3653,103 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
 
   /// A box that takes the room the rest leave (DVModifier.fill): a row that
   /// wrapped it would have no room left over to give it.
-  static bool _fills(Widget child) => child is DVBox && child._modifier?.fillValue == true;
+  ///
+  /// Any primitive with a modifier chain, not only a DVBox: a DVText with
+  /// fill() builds the same Expanded, and a row that took it for a plain
+  /// child stacked it in an OverflowBar, where an Expanded cannot go -- a
+  /// grey box in release (the hotel twin's month title, 22 Dec 2026).
+  static bool _fills(Widget child) =>
+      child is DVModifierChain && (child as DVModifierChain).chainModifier?.fillValue == true;
+
+  /// How a debug message names [widget]: as the application wrote it.
+  static String _debugNameOf(Widget widget) {
+    String short(String text) =>
+        text.length > 40 ? '${text.substring(0, 37)}...' : text;
+    return switch (widget) {
+      DVText(:final String text) => "DVText('${short(text)}')",
+      DVBox() => widget._debugLabel,
+      _ => widget.runtimeType.toString(),
+    };
+  }
+
+  String get _debugLabel {
+    final Widget? child = _child;
+    if (child != null) return 'DVBox(${_debugNameOf(child)})';
+    return switch (_layout) {
+      _DVBoxLayout.vertical => 'DVBox.list',
+      _DVBoxLayout.row => 'DVBox.row',
+      _DVBoxLayout.grid => 'DVBox.grid',
+      _DVBoxLayout.wrap => 'DVBox.wrap',
+      _DVBoxLayout.stack => 'DVBox.stack',
+      _DVBoxLayout.horizontalScrollable => 'DVBox.horizontalScrollable',
+      _DVBoxLayout.masonry => 'DVBox.masonry',
+      _DVBoxLayout.twoPane => 'DVBox.twoPane',
+      _DVBoxLayout.threePane => 'DVBox.threePane',
+    };
+  }
+
+  /// This box's name in a debug message. A DVText draws its box half with a
+  /// DVBox, and the application wrote the DVText.
+  String _debugName(BuildContext context) {
+    Widget? parent;
+    context.visitAncestorElements((Element element) {
+      parent = element.widget;
+      return false;
+    });
+    final Widget? owner = parent;
+    return owner is DVText ? _debugNameOf(owner) : _debugLabel;
+  }
+
+  /// In a debug build, explains a list or row with a fill() child that was
+  /// given no room along its own axis, and a grid given no width to share
+  /// between its columns. Flutter's own error for both names a RenderFlex.
+  Widget _debugBounds(Widget result, List<Widget> children) {
+    Widget checked = result;
+    assert(() {
+      final bool row = _layout == _DVBoxLayout.row;
+      if (row || _layout == _DVBoxLayout.vertical) {
+        final Widget? filling = children.where(_fills).firstOrNull;
+        if (filling == null) return true;
+        final String name = _debugNameOf(filling);
+        checked = DVDebugLayoutBounds(
+          needsWidth: row,
+          needsHeight: !row,
+          message: (bool _) => row
+              ? 'DVModifier.fill() on $name has no room to fill: its DVBox.row '
+                  'has no width limit (it is inside a horizontal scroll, or a '
+                  'row that grows with its content). fill() takes the width '
+                  'the other children of a row leave, and a row with no width '
+                  'limit leaves none. Remove fill(), or give the row a width '
+                  'with .width(...), or fill() on the row itself in the list '
+                  'or row around it. A release build draws this as a grey box '
+                  'with no message.'
+              : 'DVModifier.fill() on $name has no room to fill: its DVBox.list '
+                  'has no height limit (it is inside something that scrolls, '
+                  'or a list that grows with its content). fill() takes the '
+                  'height the other children of a list leave, and a list with '
+                  'no height limit leaves none. Remove fill(), or give the '
+                  'list a height with .height(...), or put it where the page '
+                  'does not scroll. A release build draws this as a grey box '
+                  'with no message.',
+          child: result,
+        );
+      } else if (_layout == _DVBoxLayout.grid) {
+        checked = DVDebugLayoutBounds(
+          needsWidth: true,
+          needsHeight: false,
+          message: (bool _) => 'DVBox.grid has no width limit: it is inside a '
+              'DVBox.row or a horizontal scroll, which lets each child be as '
+              'wide as it likes, and a grid shares its width out between its '
+              'columns. Give the grid .fill() so it takes the width the row '
+              'leaves, or a fixed .width(...). A release build draws this as '
+              'a grey box with no message.',
+          child: result,
+        );
+      }
+      return true;
+    }());
+    return checked;
+  }
 
   /// A row where the children fit, and a column, in order, where they do not.
   Widget _adaptiveRow(List<Widget> children) {
