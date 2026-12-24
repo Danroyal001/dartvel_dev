@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'package:dartvel_core/dartvel.dart'
-    show DVOffSwitches, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry;
+    show DVPageRedirect, DVOffSwitches, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry;
 import 'package:dartvel_core/dv.dart' show DV;
 import 'package:dartvel_core/http.dart';
 import 'package:dartvel_core/framework.dart' show dvAssetPath;
@@ -286,6 +286,32 @@ Future<Response> _fromManifest(
   if (pageData != null && matched != null) {
     data = await (cache ?? _cacheFor(spaRoot, settings, pageStore))
         .resolve(matched, pageData, settings.pageDataMode);
+  }
+  // A path no route serves asks the not-found route's data function, which
+  // may send it on (a dead link with somewhere to go) rather than be the
+  // not-found page. Only a redirect is taken from it here: the page it
+  // answers otherwise is the not-found page, below.
+  if (pageData != null && matched == null && routeMap.containsKey('/404')) {
+    final DVPageData? notFound = await pageData(DVPageRequest(
+      path: path,
+      pattern: '/404',
+      params: const <String, String>{},
+      headers: req.headers.singleValueMap,
+      query: req.url.queryParameters,
+    ));
+    if (notFound?.redirect != null) data = notFound;
+  }
+  final DVPageRedirect? sendOn = data?.redirect;
+  if (sendOn != null) {
+    return Response(
+      sendOn.status.code,
+      headers: Headers()
+        ..set('location', hosted == null
+            ? sendOn.to
+            : hosted.publicUrl(Uri.parse(sendOn.to).path, query: Uri.parse(sendOn.to).query))
+        ..set('cache-control', sendOn.status.isPermanent ? 'public, max-age=3600' : 'no-store'),
+      body: const Stream<List<int>>.empty(),
+    );
   }
 
   Map<String, Object?>? route = matched == null ? null : (routeMap[matched.pattern] as Map?)?.cast<String, Object?>();

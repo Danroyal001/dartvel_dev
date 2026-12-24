@@ -9,13 +9,19 @@ library dartvel_core.dv;
 
 import 'dart:async';
 
+import '../dartvel.dart' show DVQueues;
+import 'analytics/analytics_runtime.dart' show DVPrivacyRuntime;
 import 'auth/auth_endpoints.dart' show DVAuthEndpoints;
 import 'auth/signed_routes.dart';
 import 'billing/dv_billing.dart';
 import 'cache/dv_cache.dart';
+import 'database/adapter.dart' show DVDatabase;
 import 'edge/rate_limiter.dart';
 import 'events/events.dart' show DVEvents;
+import 'http/outbound.dart' show DVHttp;
 import 'observability/observability.dart';
+import 'privacy/privacy.dart' show DVPrivacy;
+import 'secrets/secrets.dart' show DVSecrets;
 import 'session/session_data.dart';
 import 'storage/adapters.dart';
 import 'storage/transactional.dart';
@@ -237,6 +243,38 @@ abstract final class DV {
   /// File storage's server half: `DV.FileStorage.signedRoute(...)`.
   // ignore: non_constant_identifier_names -- the specification's spelling.
   static const DVServerFileStorage FileStorage = DVServerFileStorage();
+
+  /// The database the data models are read and written through. Which one it
+  /// is is configuration -- `DATABASE_URL`, or `dartvel.database` in
+  /// pubspec.yaml -- and a data model is how data reaches it. The same
+  /// DV.Database a page reaches.
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVDatabase Database = DVDatabase();
+
+  /// Secrets: the process environment, the supervisor's credentials, then
+  /// `.env`. The same DV.Secrets a page reaches.
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVSecrets Secrets = DVSecrets();
+
+  /// Outbound HTTP to the hosts `dartvel.http` declares, with their retries,
+  /// timeouts and circuit breakers. The same DV.Http a page reaches.
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVHttp Http = DVHttp();
+
+  /// Durable jobs. A generated job class dispatches itself with its declared
+  /// queue and retries: `SendWelcomeEmail(userId: id).dispatch()`.
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVQueues Jobs = DVQueues();
+
+  /// The same queues as [Jobs], by the specification's other name.
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static const DVQueues Queues = DVQueues();
+
+  /// Erasure, export and retention over the declared data models: the
+  /// configured privacy runtime, as on the Flutter layer. Throws naming
+  /// `DARTVEL_PRIVACY_KEY` until the server is given one.
+  // ignore: non_constant_identifier_names -- the specification's spelling.
+  static DVPrivacy get Privacy => DVPrivacyRuntime.current;
 
   static final DVTransactionRunner _transactionRunner = DVTransactionRunner();
 

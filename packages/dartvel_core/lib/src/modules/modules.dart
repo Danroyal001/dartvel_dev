@@ -5,6 +5,7 @@ import '../lifecycle/lifecycle.dart';
 import '../observability/logging.dart' show DVLogLevel;
 import '../observability/observability.dart' show DVObservability;
 import '../web/rendered_page_cache.dart' show dvPurgeRenderedPages;
+import '../tenancy/tenants.dart' show DVTenants;
 import 'module_state.dart';
 
 
@@ -669,7 +670,8 @@ class DVModuleRegistry {
   /// stay on the server.
   Map<String, Object?> publicStates() => <String, Object?>{
         for (final DVModule m in _modules.values)
-          m.id: <String, Object?>{'enabled': m.enabled, 'installed': m.installed},
+          // As the asking tenant has it: the server answers this per request.
+          m.id: <String, Object?>{'enabled': isEnabled(m.id), 'installed': m.installed},
       };
 
   /// Framework-only: takes on what [publicStates] sent, without running any
@@ -689,8 +691,65 @@ class DVModuleRegistry {
     });
   }
 
-  /// Whether the module [id] is switched on. False for an unknown id.
-  bool isEnabled(String id) => _modules[id]?.enabled ?? false;
+  /// Whether the module [id] is switched on, for the tenant the current work
+  /// is for: on for the application and not switched off by that tenant
+  /// ([disable] with `tenant:`). False for an unknown id.
+  bool isEnabled(String id) => isEnabledFor(id, const DVTenants().currentTenant);
+
+  /// Whether the module [id] is on for [tenant].
+  bool isEnabledFor(String id, String tenant) =>
+      (_modules[id]?.enabled ?? false) &&
+      !(_tenantOff[tenant]?.contains(id) ?? false);
+
+  /// Modules each tenant switched off for itself, by tenant.
+  final Map<String, Set<String>> _tenantOff = <String, Set<String>>{};
+
+  /// Forgets every switch [tenant] made, for a tenant being removed
+  /// (`DV.Tenants.remove`): a tenant opened later under the name starts with
+  /// the modules as the application has them.
+  Future<void> forgetTenant(String tenant) async {
+    final Set<String> off = _tenantOff.remove(tenant) ?? const <String>{};
+    final DVModuleStateStore store = _store;
+    if (store is DVModuleTenantSwitchStore) {
+      for (final String id in off) {
+        await (store as DVModuleTenantSwitchStore)
+            .saveTenantSwitch(tenant, id, enabled: true);
+      }
+    }
+  }
+
+  /// The modules [tenant] switched off for itself.
+  Set<String> switchedOffBy(String tenant) =>
+      Set<String>.unmodifiable(_tenantOff[tenant] ?? const <String>{});
+
+  Future<void> _switchForTenant(String id, String tenant, {required bool on}) async {
+    final DVModule m = get(id);
+    if (on) {
+      final List<String> off = <String>[
+        for (final String r in m.dependsOn)
+          if (!isEnabledFor(r, tenant)) r,
+      ];
+      if (off.isNotEmpty) throw DVModuleDependencyException(id, 'enable', off);
+      _tenantOff[tenant]?.remove(id);
+    } else {
+      if (m.isRequired) throw DVModuleRequiredException(id, 'disable');
+      final List<String> needing = <String>[
+        for (final String d in dependentsOf(id))
+          if (isEnabledFor(d, tenant)) d,
+      ];
+      if (needing.isNotEmpty) {
+        throw DVModuleDependencyException(id, 'disable', needing);
+      }
+      (_tenantOff[tenant] ??= <String>{}).add(id);
+    }
+    final DVModuleStateStore store = _store;
+    if (store is DVModuleTenantSwitchStore) {
+      await (store as DVModuleTenantSwitchStore)
+          .saveTenantSwitch(tenant, id, enabled: on);
+    }
+    dvPurgeRenderedPages();
+    _changes.add(m);
+  }
 
   /// Whether the module [id] is installed. False for an unknown id.
   bool isInstalled(String id) => _modules[id]?.installed ?? false;
@@ -748,6 +807,17 @@ class DVModuleRegistry {
   /// rest still start.
   Future<void> boot(DVModuleStateStore store) async {
     _store = store;
+    _tenantOff.clear();
+    if (store is DVModuleTenantSwitchStore) {
+      try {
+        for (final MapEntry<String, Set<String>> e
+            in (await (store as DVModuleTenantSwitchStore).loadTenantSwitches()).entries) {
+          _tenantOff[e.key] = <String>{...e.value};
+        }
+      } on Object catch (error) {
+        _stateProblem('Tenant module switches could not be read: $error');
+      }
+    }
     Map<String, DVModuleState> saved;
     try {
       saved = await store.load();
@@ -789,7 +859,8 @@ class DVModuleRegistry {
   ///
   /// Refused with [DVModuleDependencyException] while a module it requires is
   /// off.
-  Future<void> enable(String id) async {
+  Future<void> enable(String id, {String? tenant}) async {
+    if (tenant != null) return _switchForTenant(id, tenant, on: true);
     final DVModule m = get(id);
     if (m.enabled) return;
     final List<String> off = <String>[
@@ -812,7 +883,8 @@ class DVModuleRegistry {
   ///
   /// Refused with [DVModuleRequiredException] for a required module and with
   /// [DVModuleDependencyException] while an enabled module requires it.
-  Future<void> disable(String id) async {
+  Future<void> disable(String id, {String? tenant}) async {
+    if (tenant != null) return _switchForTenant(id, tenant, on: false);
     final DVModule m = get(id);
     if (m.isRequired) throw DVModuleRequiredException(id, 'disable');
     if (!m.enabled) return;
@@ -1029,6 +1101,7 @@ class DVModuleRegistry {
   /// Test-only: empties the registry.
   void resetForTesting() {
     _modules.clear();
+    _tenantOff.clear();
     _subscribers.clear();
     _contributions.clear();
     _store = DVMemoryModuleStateStore();

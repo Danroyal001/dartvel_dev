@@ -58,6 +58,21 @@ Widget _docsTenancyPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'remove',
+          title: 'Close a tenant',
+          children: <Widget>[
+            DocsCode('tenancy-remove'),
+            Bullets(<String>[
+              'remove answers how many data model rows went.',
+              'Modules\' tenant-scoped tables are included, wherever the '
+                  'module keeps them.',
+              'The default tenant cannot be removed.',
+              'Only under shared-database isolation; under the other two, drop '
+                  'the tenant\'s schema or database.',
+            ]),
+          ],
+        ),
+        DocsSection(
           id: 'isolation',
           title: 'Keep tenants in separate schemas or databases',
           children: <Widget>[

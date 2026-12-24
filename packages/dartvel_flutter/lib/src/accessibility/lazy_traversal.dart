@@ -29,9 +29,14 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../lists/near_screen.dart';
+import 'typed_text_settle.dart';
 
 /// Tab: see the library comment.
 class DVLazyNextFocusAction extends Action<NextFocusIntent> {
+  DVLazyNextFocusAction() {
+    DVTypedText.ensureTracking();
+  }
+
   @override
   bool invoke(NextFocusIntent intent) => DVLazyTraversal.move(forward: true);
 
@@ -42,6 +47,10 @@ class DVLazyNextFocusAction extends Action<NextFocusIntent> {
 
 /// Shift+Tab: see the library comment.
 class DVLazyPreviousFocusAction extends Action<PreviousFocusIntent> {
+  DVLazyPreviousFocusAction() {
+    DVTypedText.ensureTracking();
+  }
+
   @override
   bool invoke(PreviousFocusIntent intent) => DVLazyTraversal.move(forward: false);
 
@@ -57,6 +66,7 @@ abstract final class DVLazyTraversal {
   static const int maxSteps = 400;
 
   static bool _walking = false;
+  static bool _settling = false;
 
   /// Moves the focus one control on, building what is in the way first.
   ///
@@ -68,6 +78,23 @@ abstract final class DVLazyTraversal {
     if (current == null) return false;
     // A press while a walk is still scrolling: the walk answers for both.
     if (_walking) return true;
+    // Tab right after typing: the text of the last keys may still be on its
+    // way (see typed_text_settle.dart), so the focus moves once it has come.
+    if (_settling) return true;
+    if (DVTypedText.waitsFor(current)) {
+      _settling = true;
+      unawaited(DVTypedText.settle().whenComplete(() {
+        _settling = false;
+        // The reader may have moved the focus meanwhile; then it stays there.
+        if (!identical(FocusManager.instance.primaryFocus, current)) return;
+        _moveFrom(current, forward);
+      }));
+      return true;
+    }
+    return _moveFrom(current, forward);
+  }
+
+  static bool _moveFrom(FocusNode current, bool forward) {
     if (_stepFor(current, forward) == null) return _traverse(current, forward);
     _walking = true;
     unawaited(_walk(current, forward).whenComplete(() => _walking = false));

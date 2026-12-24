@@ -1,0 +1,34 @@
+// A throwaway RSA key generated for these tests only (openssl genpkey 2048).
+// It signs nothing real: no Google project trusts it. Do not reuse it.
+library;
+
+const String playTestPrivateKeyPem = '''
+-----BEGIN PRIVATE KEY-----
+MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC4cXPCKMontuFR
+6DhaYqj/intt2WimPXs6Duqw1QWPtY85RzYVFFokQMbiCwdRlB7euTlpCVXlbfIg
+MGp7yxUpaRT7yxUNevxOCgauW9w6CkGwUGfv/1QMJq6rjpcdE7hdHURYvjus9Iue
+O2R7eJpfb575xgZ/I/3Fal4Z4fUJ1V71S1hwIl25jkewj4JxR/fDcwgZxxvfO6MD
+gSACqJm4T2CyKA8hLq48BiqdrUfekFCWA6e8c+F7U9FuqomBm0+sl4GVGU2LxLfD
+WDZsv8j7wFyJ8stK8xKVbhjNv84qa/4OMfnlsDgEXUoq9tL7HQLEieH+dsTpwRPX
++l8rC+lbAgMBAAECggEAFtadgdYxKffAMLczeyWqTXIlVHXOOn90abz9HIZUGPZf
+VLVXogaSHtkSh1zcPCK+K8/9pt7sDuutRoUYOlnsNeN4ILGF2tR2t2cQarifLWSl
+u6JJLHOOQa7sg/u1BHmzo3wDQYXUt9bUDvTFvXAylUyp/72ggk+/lZlVK5lKETxv
+hsPtZ2yWOjBL8xGsvsbbKY4SPoKr0ks0qJOhjGZVxojGKGvD4mNsBZ7dkn2zFUZT
+MLDvq1D39Ka0M8eH9zrtNwAD1dt1MDDjnYPhbNHvazoyPiL+m8rdEHvwfFS4vksN
+hQTQC4johPpwSug0qqaoITWRQtExOjcoJUNAdqYwQQKBgQDoCX4I92XgXmYefTxL
+NyMJFb7AdPyXigfqf8OdCtuyYfKjZj/xZMO5rWcPrhnjdD1Kxda8DrLiIw306kVT
+dkc/fK29Gdo97wqkbmMNewaVCO3bMY8P38v0RPv+KeWJsrjdYjktQSi40TwOfbvX
+qdHr8zlNNOWUH2CAniF5rjzO4QKBgQDLfbC5VKW5XVk+Mu1DY8xaBLO/+a94mT88
+m1Pz93UCcJ+Ie0KtNGk9JPG4LxoT6NAfHOyV/YvlZN7l7zBQzaB0cb5VSLMWb/W8
+cKPNqHYIaMFcVKjbysFiqiHh2QiTTUatNZE66xmuhejBnL9VMrbsC3btS3YfTQfi
+7kfivwEruwKBgDzZEGYFin+2AY2JReBrixJ801Lg2sRafAzwiDmMeWRj7x8OV0JU
+LEdqw5YHD97nwpLzIoaaTCqlCqnpLVjfsXtilKT8PJD1OJM6J1uHoYg/mTBb5KpD
+A9cAqBxUnE7pwTS850WIysb8h4U9T58Ud2oqlCI89t9LAyF3Vkv0dxnBAoGBAI68
+YYP+XijB0+GPM2I71JGoDrWwXGcJh5PpmF/eyhKmESFY5JI92zvqeCsrzuz8N1A7
+p7AmI0ULFlbPCmMDeXN0fX+w+P3aFtLRZ/TQH8sSP9+V+sQBWtjsYcvbwuogIF1K
+384mLuN+Rp/YZVVLt4enGwqkDf0yuT9yyLXCKP4VAoGBAJtX+tRevd5pwEkjLx7J
+B05tUXzGD6+OPKkRrPDU4n1TjMhDd1oou92QlSF/YrejDCA0kS+oKGPHGf0cT6u4
+fzoIoHqA/hv5Hm6ooOH8a9cH/0cHAutq+YH02LfDSV/uP9BzaQ5e2Nw6b6ligIw4
+Ht+t25XkXTt5i4dHIHYOw7Tw
+-----END PRIVATE KEY-----
+''';

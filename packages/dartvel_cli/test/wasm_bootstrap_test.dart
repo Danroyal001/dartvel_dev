@@ -35,7 +35,7 @@ const String safari261 =
 /// `_flutter.loader.load` was given, then [after] (JavaScript, with `given`
 /// the options), and returns what [after] printed.
 Future<String> run(String bootstrap,
-    {String userAgent = safari262, String after = ''}) async {
+    {String userAgent = safari262, String before = '', String after = ''}) async {
   final Directory temp = Directory.systemTemp.createTempSync('dv_bootstrap_');
   try {
     // Flutter's own first line defines window._flutter; the fake loader
@@ -46,6 +46,7 @@ Future<String> run(String bootstrap,
 globalThis.window = globalThis;
 Object.defineProperty(globalThis, "navigator", {value: ${jsonEncode(<String, String>{'vendor': 'Apple Computer, Inc.', 'userAgent': userAgent})}, configurable: true});
 globalThis.document = { baseURI: 'https://shop.example/app/' };
+$before
 ${withFakeLoader.replaceAll('_flutter.buildConfig', 'window._flutter.buildConfig')}
 $after
 ''');
@@ -178,6 +179,82 @@ await given.config.wasmDeferredModulesLoader(['main.dart_module3.wasm'], async (
       // flutter.js is not defined yet above it, so nothing can wrap the loader.
       const String odd = '_flutter.loader.load({});\n';
       expect(dvBootstrapWithLoaderConfig(odd, DVWasmEngines.all), odd);
+    });
+  });
+
+  // Flutter's web engine 3.50 reads a key's logical value from a table by
+  // the event's `location` and throws (`Exception: Exception` in a wasm
+  // build, a TypeError in dart2js) when the table has nothing there. A numpad
+  // key whose key-up says location 1 -- what Chrome sends under puppeteer, so
+  // every "type a-b" test hit it -- logged an uncaught error on every press,
+  // on every page, focused field or not. The physical key decides where it
+  // is, so the bootstrap puts the location back before the engine reads it.
+  group('the key location', () {
+    /// Registers the bootstrap's listeners, then sends [events] (JSON of
+    /// key/code/location) through every keydown/keyup listener, the way the
+    /// window does in its capture phase, and prints the location each
+    /// listener after the bootstrap's own saw.
+    Future<List<Object?>> locations(List<Map<String, Object>> events) async {
+      final String printed = await run(written, after: '''
+class FakeKeyboardEvent {
+  constructor(type, init) { this.type = type; this._init = init; }
+  get key() { return this._init.key; }
+  get code() { return this._init.code; }
+  get location() { return this._init.location; }
+}
+const seen = [];
+for (const init of ${jsonEncode(events)}) {
+  const event = new FakeKeyboardEvent(init.type, init);
+  for (const [type, listener, capture] of globalThis.listeners) {
+    if (type === init.type && capture) listener(event);
+  }
+  seen.push(event.location);
+}
+console.log(JSON.stringify(seen));
+''', before: '''
+globalThis.listeners = [];
+globalThis.addEventListener = (type, listener, capture) =>
+  globalThis.listeners.push([type, listener, capture === true || (capture && capture.capture === true)]);
+''');
+      return jsonDecode(printed) as List<Object?>;
+    }
+
+    test('a numpad key-up that says location 1 is read as the numpad',
+        () async {
+      expect(
+          await locations(<Map<String, Object>>[
+            for (final String code in <String>[
+              'NumpadSubtract',
+              'NumpadAdd',
+              'NumpadDivide',
+              'NumpadMultiply',
+            ])
+              <String, Object>{'type': 'keyup', 'key': '-', 'code': code, 'location': 1},
+            <String, Object>{'type': 'keydown', 'key': '-', 'code': 'NumpadSubtract', 'location': 0},
+          ]),
+          <int>[3, 3, 3, 3, 3]);
+    });
+
+    test('a modifier says which side it is on, as its physical key does',
+        () async {
+      expect(
+          await locations(<Map<String, Object>>[
+            <String, Object>{'type': 'keyup', 'key': 'Shift', 'code': 'ShiftLeft', 'location': 0},
+            <String, Object>{'type': 'keydown', 'key': 'Control', 'code': 'ControlRight', 'location': 3},
+          ]),
+          <int>[1, 2]);
+    });
+
+    test('every other key is left exactly as the browser sent it', () async {
+      expect(
+          await locations(<Map<String, Object>>[
+            <String, Object>{'type': 'keydown', 'key': '-', 'code': 'Minus', 'location': 0},
+            <String, Object>{'type': 'keydown', 'key': 'ArrowLeft', 'code': 'ArrowLeft', 'location': 0},
+            <String, Object>{'type': 'keydown', 'key': '-', 'code': 'NumpadSubtract', 'location': 3},
+            <String, Object>{'type': 'keydown', 'key': '-', 'code': '', 'location': 0},
+            <String, Object>{'type': 'keydown', 'key': 'Unidentified', 'code': 'KeyA', 'location': 0},
+          ]),
+          <int>[0, 0, 3, 0, 0]);
     });
   });
 }
