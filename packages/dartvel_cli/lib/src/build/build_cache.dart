@@ -29,7 +29,7 @@ import 'package:yaml/yaml.dart';
 
 /// Bumped when the semantics capture changes what it writes, so captures
 /// from an older capture are never reused.
-const int dvSemanticsCaptureVersion = 7; // 2: walks into landmark wrappers (header, nav, main). 3: first-frame pictures are lossless. 4: no first-frame pictures. 5: SSR-first layout read at its own width and scheme. 6: each entry keeps the code files its tab fetched (capture_deps.dart). 7: how the page was drawn (unanswered backend calls, empty headings) beside each tree.
+const int dvSemanticsCaptureVersion = 8; // 2: walks into landmark wrappers (header, nav, main). 3: first-frame pictures are lossless. 4: no first-frame pictures. 5: SSR-first layout read at its own width and scheme. 6: each entry keeps the code files its tab fetched (capture_deps.dart). 7: how the page was drawn (unanswered backend calls, empty headings) beside each tree. 8: the paint snapshot reports the region the page scrolls in (pg) and pins what the layout keeps outside it.
 
 /// Where the cache lives inside a project, when it is not shared.
 const String dvBuildCacheDirectory = '.dartvel/cache';

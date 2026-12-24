@@ -275,6 +275,7 @@ Future<bool> dvCaptureLayout(
         entry['tall'] = <String, Object?>{
           'height': tallHeight,
           'items': tall.snapshot['items'],
+          if (tall.snapshot['pg'] != null) 'pg': tall.snapshot['pg'],
           'controls': tall.controls,
         };
       }

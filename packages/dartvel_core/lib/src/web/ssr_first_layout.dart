@@ -142,7 +142,8 @@ List<double> _rect(Object? value) {
 }
 
 class _Width {
-  _Width(this.width, this.height, this.items, this.controls, [this.tallHeight]);
+  _Width(this.width, this.height, this.items, this.controls,
+      [this.tallHeight, this.region, this.tallRegion]);
 
   factory _Width.fromJson(Map<String, Object?> json) {
     List<_Item> itemsOf(Object? snapshot) => <_Item>[
@@ -175,11 +176,13 @@ class _Width {
     // as wide there: a lazy list that built another row or a layout that
     // switched is left as it is at the first height.
     double? tallHeight;
+    List<double>? tallRegion;
     final Object? tall = json['tall'];
     if (tall is Map && tall['height'] is num) {
       final double second = (tall['height']! as num).toDouble();
       if ((second - height).abs() >= 1) {
         tallHeight = second;
+        tallRegion = _regionOf(tall['pg']);
         final Map<String, List<_Item>> byKind = <String, List<_Item>>{};
         for (final Object? item
             in (tall['items'] as List<Object?>? ?? const <Object?>[])) {
@@ -226,6 +229,8 @@ class _Width {
       light,
       controls,
       tallHeight,
+      _regionOf(json['light'] is Map ? (json['light']! as Map)['pg'] : null),
+      tallRegion,
     );
   }
 
@@ -237,8 +242,45 @@ class _Width {
   /// The second screen height the width was captured at, if any.
   final double? tallHeight;
 
+  /// The region of the screen the app scrolls the page in (`pg`), as
+  /// `[left, top, width, height]`; null when the capture does not say. What
+  /// is pinned outside it (a header above, a bar below, a rail beside) is
+  /// never under anything that scrolls: the region clips what it scrolls.
+  final List<double>? region;
+
+  /// The same region at the second screen height.
+  final List<double>? tallRegion;
+
+  /// How much of the screen is pinned below the region: a bottom bar, the
+  /// safe area under it. The app's scroll ends with the page's last row
+  /// above it, so the document's does too.
+  double get endInset => _inset(height, region);
+
+  /// [endInset] at the second screen height.
+  double get tallEndInset => _inset(tallHeight ?? height, tallRegion ?? region);
+
+  static double _inset(double screen, List<double>? region) =>
+      region == null ? 0 : math.max(0, screen - (region[1] + region[3]));
+
+  /// Whether [rect] lies outside the region, not overlapping it anywhere.
+  bool outsideRegion(List<double> rect) {
+    final List<double>? area = region;
+    if (area == null) return false;
+    const double slack = 0.5;
+    return rect[0] + rect[2] <= area[0] + slack ||
+        rect[0] >= area[0] + area[2] - slack ||
+        rect[1] + rect[3] <= area[1] + slack ||
+        rect[1] >= area[1] + area[3] - slack;
+  }
+
   int get topZ =>
       items.fold<int>(0, (int top, _Item item) => math.max(top, item.z));
+}
+
+/// A captured region `[left, top, width, height]`, or null.
+List<double>? _regionOf(Object? value) {
+  if (value is! List || value.length != 4 || value.any((Object? v) => v is! num)) return null;
+  return <double>[for (final Object? v in value) (v! as num).toDouble()];
 }
 
 /// What an item is, apart from where: paired across screen heights by it.
@@ -1664,6 +1706,20 @@ class _Layout {
           block.write('.dvl{$height}');
           lastGeometry['.dvl'] = height;
         }
+        // What is pinned above and below the region the app scrolls: an
+        // anchor, a find match or a focused link is scrolled clear of it.
+        final List<double>? region = widths[range.near].region;
+        if (withHeight && region != null) {
+          final double top = math.max(0, region[1]);
+          final double end = widths[range.near].endInset;
+          final String padding = top < 0.5 && end < 0.5
+              ? ''
+              : '&{scroll-padding:${_num(top)}px 0 ${_num(end)}px}';
+          if ((lastGeometry['&'] ?? '') != padding) {
+            block.write(padding.isEmpty ? '&{scroll-padding:0}' : padding);
+            lastGeometry['&'] = padding;
+          }
+        }
         final Map<String, List<String>> styleGroups = <String, List<String>>{};
         final Map<String, List<String>> darkGroups = <String, List<String>>{};
         for (final _Node node in nodes) {
@@ -1766,11 +1822,12 @@ class _Layout {
     final double? tall = widths[w].tallHeight;
     if (tall == null) return 0;
     double bottom = tall;
+    final double inset = widths[w].tallEndInset;
     for (final _Item item in widths[w].items) {
       if (!item.scrolls) continue;
       // Not found at the second height: taken to stay where it is.
       final List<double> rect = item.tall?.rect ?? item.rect;
-      bottom = math.max(bottom, rect[1] + rect[3]);
+      bottom = math.max(bottom, rect[1] + rect[3] + inset);
     }
     return (bottom - _contentHeight(w)) / (tall - widths[w].height);
   }
@@ -1827,8 +1884,9 @@ class _Layout {
 
   double _contentHeight(int w) {
     double bottom = widths[w].height;
+    final double inset = widths[w].endInset;
     for (final _Item item in widths[w].items) {
-      if (item.scrolls) bottom = math.max(bottom, item.rect[1] + item.rect[3]);
+      if (item.scrolls) bottom = math.max(bottom, item.rect[1] + item.rect[3] + inset);
     }
     return bottom;
   }
@@ -1930,8 +1988,16 @@ class _Layout {
         : pinned && node.container?.boxes[range.near] == null;
     final int? z = control ? node.controlZ : item?.z;
     final int? first = _firstControlContentZ;
-    // Pinned over the page's links: see _css.
-    final bool lifted = fixed && z != null && first != null && (control || z > first);
+    // Pinned over the page's links: see _css. And pinned outside the region
+    // the app scrolls (a header, a bottom bar, a rail): in the app that
+    // region clips the page, so nothing that scrolls is ever drawn over it,
+    // whatever the paint order. In the document the page scrolls under it.
+    final bool outside = !control &&
+        item != null &&
+        widths[range.near].outsideRegion(item.rect);
+    final bool lifted = fixed &&
+        z != null &&
+        (outside || (first != null && (control || z > first)));
     return (
       box: 'left:${placed(0)};top:${placed(1)};width:${placed(2)};height:${placed(3)}',
       display: clamp ? '-webkit-box' : 'block',
