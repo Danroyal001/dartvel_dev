@@ -4171,6 +4171,21 @@ generated server serves, whenever the application has accounts:
 | `GET /auth/external/<id>/start?return=<path>` | 303 to the provider with state and PKCE; sets the state cookie. |
 | `GET /auth/external/<id>/callback` | Exchanges the code, reads the person, signs in, 303 to the return path. |
 
+The common providers are one line each, ready-made:
+`DVExternalProvider.google(site: ...)`, and `.github`, `.gitlab` (with `host:`
+for a self-managed one), `.bitbucket`, `.microsoft` (with `tenant:`),
+`.linkedin`, `.slack` and `.x`. Each takes the application's public address,
+registers `<site>/auth/external/<id>/callback` as its redirect, reads
+`<ID>_CLIENT_ID` and `<ID>_CLIENT_SECRET` from `DVSecrets` unless they are
+passed (a missing id is `DVSecretNotFoundException` at registration, not a
+failed sign-in later), carries the endpoints its provider documents, and reads
+that provider's own user answer: GitHub's numeric `id` and `login`,
+Bitbucket's `uuid` and `display_name`, X's `data.id`. X wants a confidential
+client's secret in a Basic header (`DVOAuth2ClientAuthentication.basic`), and
+neither X nor Bitbucket gives an address, so a person new to the application
+connects them from an account they already have. Facebook is not a preset: it
+documents its token exchange as a GET, which this flow does not send.
+
 They sit outside `apiBasePath` because the callback is a URL registered with
 the provider and must not move with the API. The generated server keeps links
 and pending starts in the application's database
