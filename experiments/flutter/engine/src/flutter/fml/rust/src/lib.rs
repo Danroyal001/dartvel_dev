@@ -83,6 +83,8 @@ mod raster_thread_merger_unittests;
 #[cfg(test)]
 mod string_conversion_unittests;
 #[cfg(test)]
+mod task_runner_unittests;
+#[cfg(test)]
 mod task_runner_util_unittests;
 #[cfg(test)]
 mod task_source_unittests;
