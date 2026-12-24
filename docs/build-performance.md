@@ -141,6 +141,48 @@ to 7:
 documents and laid them out again.) The same routes are reused and read,
 since each answer is the one a route's own look gives (tested).
 
+## The routes manifest at brotli 9, 24 December 2026
+
+`dartvel_routes.json` (16.5 MB on dartvel.dev) is rewritten on every build
+that changes a page, after the read, so its encoding is the last thing the
+pack waits for. With the binary's own codec on the live manifest (nice 19,
+load 10 to 15):
+
+| Level | Time | Size |
+|---|---:|---:|
+| brotli 11 (before) | 76.5 s | 1.15 MB |
+| brotli 9 (after) | 4.5 s | 1.51 MB |
+| brotli 7 | 2.9 s | 1.56 MB |
+| brotli 5 | 1.3 s | 1.64 MB |
+
+Builds after a one-sentence edit to the features page, interleaved, load 8 to
+17 (every route was read again in these builds, since the edit changed
+`main.dart.js`, which every route's tab loads, so their totals move with the
+read and are not compared):
+
+| Run | backend compile wait + pack |
+|---|---:|
+| before, round 1 | 128.1 s |
+| after, round 1 | 35.6 s |
+| before, round 2 | 129.3 s |
+| after, round 2 | 31.1 s |
+
+The pack after a page edit is **about 95 s shorter**, for 360 KB more inside
+the binary. The manifest decodes to the same bytes (tested), so every page
+is the same. Only the server reads the file; since #520 it is never sent.
+
+## Tried and dropped: layout pictures at half the device scale
+
+The pictures are the render tree in logical pixels, so taking them at device
+scale 0.5 should leave them unchanged while each software-rendered frame has a
+quarter of the pixels. Three reads of every route from the same sources, on 24
+December (load 13 to 18): every layout capture and every SSR document was
+byte-identical at both scales, but the layout read took 1292 and 1459
+route-seconds at 0.5 against 1191 at 1. The pixels are not what the read waits
+for, so the change was not made. (An earlier pair suggested halving; it
+compared a run with timing instrumentation, at a different load, against one
+without.)
+
 ## Android: one ABI, Gradle's build cache (#240), 23 December 2026
 
 A `dartvel create` app, `dartvel build android --split-per-abi`, release,
@@ -198,10 +240,15 @@ and generation 19 s. Laying each route out once took the documents phase from
 ## The next biggest opportunities
 
 1. **The SSR-first layout read**: about 70% of every route's read, 18
-   software-rendered pictures a route, and the phase most slowed by a loaded
-   machine. Keep the Chrome read; make each picture cheaper.
-2. **`dartvel_routes.json`** (13 MB, about 70 s of brotli 11 on one core) is
-   the long pole of a pack after a one-page edit, since it is rewritten after
-   the read and nothing is left to overlap with its encoding.
+   pictures a route. A profile of one cold read (24 December, 1549 pictures):
+   49% of it is the page settling after each resize or scheme switch (the app
+   drawing at the new size until it is idle), 33% is carrying the pictures
+   from Chrome to the build (122 MB of JSON), 10% is the resizes themselves,
+   5% is the app making the picture. Rendering at fewer pixels did not help
+   (above); fewer settles or a smaller picture would.
+2. **A page edit reads every route again**: the edit changes `main.dart.js`,
+   which every route's tab loads, so the capture's per-route code tracking
+   finds every route's code changed. Telling which parts of the app's code a
+   route ran would leave the read to the routes the edit touched.
 3. **Peak memory** is Flutter's compile: dart2js, dart2wasm and the backend
    compile at once, 3.4 GB on dartvel.dev.
