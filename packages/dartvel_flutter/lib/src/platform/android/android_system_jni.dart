@@ -138,11 +138,21 @@ class DVAndroidBiometrics {
   /// understatement on a device with a fingerprint reader and the older
   /// `FingerprintManager` — but the prompt is not bound either, so saying yes
   /// would promise something no other binding here can deliver.
+  ///
+  /// False as well, with the service never asked, when the application did
+  /// not declare USE_BIOMETRIC: the build declares it only for code that
+  /// uses `DV.Biometrics`, and the service throws SecurityException without
+  /// it.
   static bool canAuthenticate(Context context) {
     final JObject? service = context.getSystemService('biometric'.toJString());
     if (service == null) return false;
-    final int status = service.as(BiometricManager.type).canAuthenticate();
-    return dvAndroidBiometricAvailable(status);
+    return dvAndroidBiometricAnswer(
+      declared: context.checkSelfPermission(
+            'android.permission.USE_BIOMETRIC'.toJString(),
+          ) ==
+          0,
+      status: () => service.as(BiometricManager.type).canAuthenticate(),
+    );
   }
 }
 

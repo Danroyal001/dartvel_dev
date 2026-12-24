@@ -17,7 +17,9 @@ const String _filterStart = '            <!-- dartvel.android.launcher: begin --
 const String _filterEnd = '            <!-- dartvel.android.launcher: end -->';
 const String _queriesStart = '    <!-- dartvel.android.launcher queries: begin -->';
 const String _queriesEnd = '    <!-- dartvel.android.launcher queries: end -->';
-const String _banner = ' android:banner="@mipmap/ic_launcher"';
+/// The banner attribute this file writes: the launcher icon, or the TV banner
+/// `dvWriteAndroidTvBanner` drew.
+final RegExp _bannerWritten = RegExp(r' android:banner="@(?:mipmap/ic_launcher|drawable/dv_tv_banner)"');
 
 /// Whether `dartvel.android.launcher` is true in [dartvel] (the `dartvel:` map
 /// from pubspec.yaml).
@@ -31,15 +33,17 @@ String _strip(String manifest, String start, String end) =>
 
 /// [manifest] with the HOME intent filter in its launcher activity and the
 /// `<queries>` declaration, or with neither when [enabled] is false.
-String dvAndroidHomeLauncherManifest(String manifest, {required bool enabled}) {
-  String out = _strip(_strip(manifest, _filterStart, _filterEnd), _queriesStart, _queriesEnd).replaceFirst(_banner, '');
+String dvAndroidHomeLauncherManifest(String manifest,
+    {required bool enabled, String banner = '@mipmap/ic_launcher'}) {
+  String out = _strip(_strip(manifest, _filterStart, _filterEnd), _queriesStart, _queriesEnd)
+      .replaceFirst(_bannerWritten, '');
   if (!enabled) return out;
 
   // The TV app row shows a banner; without one it shows nothing. The app's
   // icon, unless the application already names a banner of its own.
   final int app = out.indexOf('<application');
   if (app >= 0 && !out.substring(app, out.indexOf('>', app)).contains('android:banner=')) {
-    out = out.replaceFirst('<application', '<application$_banner');
+    out = out.replaceFirst('<application', '<application android:banner="$banner"');
   }
 
   // The HOME filter, inside the activity that already answers LAUNCHER.

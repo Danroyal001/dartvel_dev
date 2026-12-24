@@ -16,6 +16,7 @@ import '../config/dartvel_section.dart';
 import 'file_associations.dart';
 export 'file_associations.dart' show DVFileAssociation, DVFileAssociationRole;
 
+import 'app_icon.dart' show dvLinuxIconSizes, dvLinuxIconSvg;
 import 'launcher_identity.dart' show dvLauncherArt, dvLauncherLabel;
 import 'pwa_icons.dart' show DVRgbaImage, dvPngEncode, dvResizeRgba;
 
@@ -206,11 +207,22 @@ DVDesktopWrite dvWriteLinuxDesktopFiles(String root, String bundle) {
   final List<String> written = <String>[];
   final DVRgbaImage? art = settings.icon == null ? dvLauncherArt(root) : null;
   if (art != null) {
-    final String icon = 'share/icons/hicolor/256x256/apps/$app.png';
-    File('$bundle/$icon')
-      ..parent.createSync(recursive: true)
-      ..writeAsBytesSync(dvPngEncode(dvResizeRgba(art, 256, 256)));
-    written.add(icon);
+    // Every hicolor size a desktop asks for, so a panel or a 4K launcher grid
+    // never scales a 256 up or down itself; and the SVG when the project has one.
+    for (final int size in dvLinuxIconSizes) {
+      final String icon = 'share/icons/hicolor/${size}x$size/apps/$app.png';
+      File('$bundle/$icon')
+        ..parent.createSync(recursive: true)
+        ..writeAsBytesSync(dvPngEncode(dvResizeRgba(art, size, size)));
+      written.add(icon);
+    }
+    final File? svg = dvLinuxIconSvg(root);
+    if (svg != null) {
+      final String icon = 'share/icons/hicolor/scalable/apps/$app.svg';
+      File('$bundle/$icon').parent.createSync(recursive: true);
+      svg.copySync('$bundle/$icon');
+      written.add(icon);
+    }
     settings = DVDesktopSettings(
       app: settings.app,
       name: settings.name,

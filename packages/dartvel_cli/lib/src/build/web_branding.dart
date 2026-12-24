@@ -18,6 +18,9 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import 'android_adaptive_icon.dart';
+import 'app_icon.dart';
+import 'launcher_identity.dart' show dvIcoEncode;
 import 'pwa_icons.dart';
 
 /// The md5 of every icon Flutter's web template ships: favicon.png,
@@ -131,12 +134,17 @@ String dvBrandIndexHtml(String html, DVWebBrand brand, {String? packageName}) {
 }
 
 /// The browser-tab and home-screen icons, from the project's icon art:
-/// favicon.png (32), apple-touch-icon.png (180), and the four manifest icons.
-/// Returns the paths written, relative to [into].
+/// favicon.png (32), favicon.ico (16, 32, 48), apple-touch-icon.png (180),
+/// and the four manifest icons. With [layers] (`dartvel.icon` names a
+/// foreground or background) the maskable icons are the background full
+/// bleed with the foreground's safe circle filling their own 80% safe zone,
+/// and the touch icon is the layers as a launcher shows them. Returns the
+/// paths written, relative to [into].
 List<String> dvGenerateWebIcons({
   required DVRgbaImage source,
   required Directory into,
   int background = 0xFFFFFFFF,
+  DVAdaptiveIconLayers? layers,
 }) {
   into.createSync(recursive: true);
   final Directory scratch = Directory.systemTemp.createTempSync('dv-icon');
@@ -144,10 +152,22 @@ List<String> dvGenerateWebIcons({
     final File art = File('${scratch.path}/art.png')..writeAsBytesSync(dvPngEncode(source));
     final List<String> written = dvGeneratePwaIcons(source: art, into: into, background: background);
     File('${into.path}/favicon.png').writeAsBytesSync(dvPngEncode(dvResizeRgba(source, 32, 32)));
+    // Browsers and feed readers ask for /favicon.ico whatever the page links.
+    File('${into.path}/favicon.ico').writeAsBytesSync(dvIcoEncode(source, sizes: const <int>[16, 32, 48]));
     // iOS draws the touch icon on its own rounded tile and shows transparency
     // as black, so it is composited over the background.
-    File('${into.path}/apple-touch-icon.png').writeAsBytesSync(dvPngEncode(_over(dvResizeRgba(source, 180, 180), background)));
-    return <String>['favicon.png', 'apple-touch-icon.png', ...written];
+    final DVRgbaImage touch = layers == null
+        ? _over(dvResizeRgba(source, 180, 180), background)
+        : dvAdaptiveComposite(layers, 180);
+    File('${into.path}/apple-touch-icon.png').writeAsBytesSync(dvPngEncode(touch));
+    if (layers != null) {
+      for (final String rel in written.where((String rel) => rel.contains('maskable'))) {
+        final int size = dvPngDecode(File('${into.path}/$rel').readAsBytesSync()).width;
+        File('${into.path}/$rel').writeAsBytesSync(
+            dvPngEncode(dvAdaptiveComposite(layers, size, share: dvMaskableLayerShare)));
+      }
+    }
+    return <String>['favicon.png', 'favicon.ico', 'apple-touch-icon.png', ...written];
   } finally {
     scratch.deleteSync(recursive: true);
   }

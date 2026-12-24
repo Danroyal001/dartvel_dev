@@ -248,6 +248,10 @@ void nestedLayoutOrderTests() {
             .replaceAll(';', '');
         expect(wrapped, startsWith('$rootAlias.RootLayout(child: '));
         expect(wrapped, contains('.DocsLayout(child: seoWrapped)'));
+        // The page sits in its own scroll view under the layouts, so a
+        // layout that gives it an Expanded over a bottom bar still lets a
+        // plain tall page scroll (PR #516 follow-up).
+        expect(router, contains('child: DVPageBody(child: loaderWrapped)'));
       } finally {
         root.deleteSync(recursive: true);
       }

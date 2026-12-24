@@ -77,6 +77,8 @@ import 'src/lists/near_screen.dart';
 import 'src/media/camera_view.dart';
 import 'src/media/image_view.dart';
 import 'src/media/media_box.dart';
+import 'src/media/hosted_video_view.dart' show DVHostedVideoView;
+import 'src/charts/chart.dart' show DVChart, DVChartView;
 import 'src/media/picked_files.dart';
 import 'src/media/web_media_mapping.dart' show DVWebCaptureStore;
 import 'src/media/widget_recorder.dart';
@@ -366,6 +368,8 @@ export 'package:dartvel_core/dartvel.dart'
         DVOAuth2Config,
         DVOAuth2Exception,
         DVOAuth2Tokens,
+        // A "Sign in with ..." button links to DVExternalSignIn.startPath(id).
+        DVExternalSignIn,
         DVPasswordHasher,
         dvSendAIHttpRequest,
         GeminiDVAIAdapter,
@@ -961,6 +965,7 @@ export 'src/media/image_view.dart'
 export 'src/media/media_box.dart' hide DVMediaView;
 export 'src/media/stored_image.dart';
 export 'src/media/video_frame.dart';
+export 'src/charts/chart.dart' show DVChart, DVChartPoint;
 export 'src/media/widget_recorder.dart' hide DVRecordedView;
 export 'src/modules/module_shell.dart';
 export 'src/modules/module_theme.dart';
@@ -1062,6 +1067,7 @@ export 'src/widgets/described_paint.dart'
     show DVDescribedPainter, DVDescribedShape, DVGradientPainter, DVShape, DVGradientSpan, DVGradientText, DVRadialGradient;
 export 'src/widgets/home_widgets.dart';
 export 'src/widgets/page_scroll.dart' show DVPageScrollFrame;
+export 'src/widgets/page_viewport.dart' show DVPageBody;
 export 'src/widgets/shortcuts.dart';
 export 'src/widgets/widget_span.dart' show DVWidgetSpan;
 export 'src/windowing/app_launch.dart';
@@ -2906,20 +2912,29 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
     DVMediaController? controller,
     DVModifier? modifier,
   }) : this._(
-          child: DVMediaView(
-            source: source,
-            kind: DVMediaKind.video,
-            poster: poster,
-            controls: controls,
-            background: background,
-            autoplay: autoplay,
-            session: session,
-            captions: captions,
-            loop: loop,
-            controller: controller,
-          ),
+          child: source.hostedVideo != null && controller == null
+              // A YouTube or Vimeo page link plays in that site's own player
+              // (DVHostedVideoView): they serve no file a player could open.
+              ? DVHostedVideoView(video: source.hostedVideo!, title: session?.title, autoplay: autoplay)
+              : DVMediaView(
+                  source: source,
+                  kind: DVMediaKind.video,
+                  poster: poster,
+                  controls: controls,
+                  background: background,
+                  autoplay: autoplay,
+                  session: session,
+                  captions: captions,
+                  loop: loop,
+                  controller: controller,
+                ),
           modifier: modifier,
         );
+
+  /// A chart drawn from data, as a box: `DVBox.chart(DVChart.bars(title: ...,
+  /// points: [DVChartPoint('Nov', 12)]))`. Each bar is a labelled value for a
+  /// screen reader, and the chart is named by its title.
+  DVBox.chart(DVChart chart, {DVModifier? modifier}) : this._(child: DVChartView(chart), modifier: modifier);
 
   /// An audio player, as a box. See [DVBox.video].
   DVBox.audio(
@@ -2951,6 +2966,11 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
 
   /// A live camera, as a box: the preview, and a shutter, record, lens,
   /// flash and torch where the device has them.
+  ///
+  /// `controls: DVCameraControls.photo` keeps the shutter, lens and flash and
+  /// drops record and torch, for a box that only takes pictures. The Android
+  /// build then leaves the microphone out of the manifest; with the standard
+  /// controls it cannot, because their record button records sound.
   ///
   /// The box's element owns the camera: mounting asks for permission and
   /// opens it, leaving the page closes it, and it closes while the
@@ -4913,6 +4933,19 @@ class DVText extends StatelessWidget with DVModifierChain<DVText> {
       // reader, and showing where the focus is. `DVBox` does the same for a
       // tap on the box, so a button is a button whichever of the two an
       // application reached for.
+      //
+      // The press is the whole box, as `DVBox` and Flutter's own buttons
+      // have it: the padding, the fill and the border are drawn inside the
+      // control, not round it. Drawn outside, only the words took a press
+      // and the button's semantics node -- what a screen reader focuses and
+      // the server-rendered page turns into the clickable element -- was the
+      // size of the words ("only clicking directly on the text works",
+      // owner, 24 Dec 2026; dartvel.dev's "On this page" entries).
+      if (modifier.hasBoxStyling) {
+        result = DVBox(result).modifier(
+          modifier._copyWith(clearInteraction: true),
+        );
+      }
       result = _DVPressable(
         onTap: modifier.onTapCallback!,
         onLongPress: modifier.onLongPressCallback,
@@ -5014,7 +5047,8 @@ class DVText extends StatelessWidget with DVModifierChain<DVText> {
       );
     }
 
-    if (modifier != null && modifier.hasBoxStyling) {
+    // A pressed text already has its box, inside the press (above).
+    if (modifier != null && modifier.hasBoxStyling && !textPressable) {
       result = DVBox(result).modifier(
         modifier._copyWith(clearInteraction: true),
       );

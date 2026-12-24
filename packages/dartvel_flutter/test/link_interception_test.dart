@@ -62,6 +62,20 @@ void main() {
   });
 
   group('the browser keeps it', () {
+    // Served by the server only: the start of an external sign-in redirects to
+    // the provider and the callback sets the session cookie. Routed in-app they
+    // land on a page that does not exist, and a keyboard or screen-reader user
+    // pressing "Sign in with 360" is never signed in.
+    test('an external sign-in start or callback', () {
+      expect(dvRoutedLinkPath(activation('/auth/external/360/start?return=%2Fdesk')), isNull);
+      expect(dvRoutedLinkPath(activation('https://dartvel.dev/auth/external/360/callback?code=c&state=s')), isNull);
+      expect(dvRoutedLinkPath(activation('/auth/external')), isNull);
+    });
+
+    test('a page whose path only begins like the sign-in routes is still routed', () {
+      expect(dvRoutedLinkPath(activation('/auth/externals')), '/auth/externals');
+    });
+
     test('a modified click, which means open in a tab or window', () {
       expect(dvRoutedLinkPath(activation('/features', withModifier: true)),
           isNull);

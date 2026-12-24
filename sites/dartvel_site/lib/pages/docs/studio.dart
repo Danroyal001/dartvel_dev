@@ -216,6 +216,15 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
                   'with no per-page code and no embed block.',
             ],
             <String>[
+              'App icon',
+              '/__studio/platforms/icon',
+              'Your app icon as each platform shows it: Android round, '
+                  'squircle, themed and TV, iPhone and iPad, macOS, Windows, '
+                  'Linux, the installed web app, Apple TV, webOS and Tizen, '
+                  'drawn by the build from dartvel.icon.',
+              'Read-only: change the icon in dartvel.icon.',
+            ],
+            <String>[
               'GitHub',
               '/__studio/repository',
               'A diff of what Studio would change in your repository, then '
