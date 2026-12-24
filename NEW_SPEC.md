@@ -19795,7 +19795,8 @@ The plan is resolved and validated before anything runs,
 because the expensive part is an upload of a binary that took minutes to
 produce. A Play track outside `internal`, `alpha`, `beta` and `production` is
 refused instead of guessed at. Play credentials that were never declared are
-refused before fastlane can stop to ask. App Store Connect and TestFlight are
+refused before the upload, and so is a project with no application id, since
+Play knows the app by it. App Store Connect and TestFlight are
 refused off macOS at the start, since the upload runs through Xcode's
 `xcrun altool`. `--dry-run` prints the command that would run, and
 `--artifact` names the file when it is not where the build put it.
@@ -19809,11 +19810,22 @@ dartvel build ios --format ipa
 dartvel deploy --store testflight
 ```
 
-Each store is driven through its own tool: fastlane `supply` for Play,
-`xcrun altool` for App Store Connect and TestFlight, and the `firebase` CLI for
-App Distribution. Dartvel checks the tool is on PATH and does not install it.
-The upload uploads the App Bundle, IPA or APK and does nothing else. Promoting
-a build, metadata and screenshots are left alone.
+Google Play is published to through the Google Play Developer API, from Dart,
+on any operating system, with nothing to install: the service account key is
+exchanged for an access token the way FCM's is, and one edit carries the App
+Bundle, the store text and the release on its track. The edit is committed only
+when every step worked and deleted when one failed, so a failed publish leaves
+nothing half-done in the Play Console. While Play still holds a new app as a
+draft it takes only draft releases, so the release is made as a draft and the
+command says so, rather than refusing the first upload Play asks for.
+`dartvel.deploy.stores.play.rollout` (more than 0, at most 100) makes it a
+staged release to that percentage of users; anything else is refused rather
+than clamped.
+
+The other stores are driven through their own tools: `xcrun altool` for App
+Store Connect and TestFlight, and the `firebase` CLI for App Distribution.
+Dartvel checks the tool is on PATH and does not install it, and they upload the
+IPA or APK and do nothing else.
 
 `dartvel deploy --store <store> --cloud` builds in release on Dartvel Cloud
 and deploys from the worker, with the credentials kept there by `dartvel key
@@ -19921,8 +19933,22 @@ only. `android:debuggable` is never set.
 
 ## Tracks, rollout and metadata
 
-Designed. The track is read from `dartvel.deploy.stores.play.track` today, and none
-of these flags exist yet:
+The track and the rollout are read from `dartvel.deploy.stores.play` today.
+
+Store text for Google Play is built. It lives in the repository as
+`store/<language>.arb`, one file per language (`en-US.arb`; `en_US.arb` is read
+as `en-US`), in the ARB format the application's own strings are translated in.
+Its keys are `title`, `shortDescription`, `fullDescription` and `releaseNotes`,
+every one optional; ARB's `@` metadata is ignored. Listing keys update that
+language's listing and leave the fields a file does not name alone, and
+`releaseNotes` goes on the release. A key that is not one of the four, a file
+not named for a language, text that is not JSON, and text over Play's limits
+(title 30 characters, short description 80, full description 4000, release
+notes 500, counted as characters rather than UTF-16 units) are refused before
+the upload, since the store would refuse them after it. App Store text is not
+sent yet.
+
+Designed, and none of these flags exist yet:
 
 ```bash
 dartvel deploy --store play --track beta --rollout 10
@@ -19930,11 +19956,9 @@ dartvel deploy --store testflight --group "Internal QA"
 dartvel deploy --store appstore --phased
 ```
 
-Store metadata is versioned in the repository and localized through
-Internationalization and Localization, so the description a store shows is
-reviewed like any other text and translated by the same pipeline. A locale the
-store lists as supported with no metadata written for it is reported before the
-upload rather than published in English (`DV-STORE-004`).
+Designed: a locale the store lists as supported with no store text written
+for it is reported before the upload rather than published in English
+(`DV-STORE-004`).
 
 **Screenshots come from golden tests.** The application already renders
 deterministic goldens at declared device sizes under `dartvel test golden`; a
