@@ -87,3 +87,30 @@ Widget _connectionBanner(BuildContext context) {
   ]);
 }
 // docs:end
+
+// docs:start offline-function-call
+// A call that could not reach the server is kept on this device and throws
+// DVCallQueued, so the till prints a waiting slip rather than an error.
+Future<void> takeTicket() async {
+  try {
+    final String slip = await placeTicket('jollof', 2);
+    DV.log('Placed $slip');
+  } on DVCallQueued catch (queued) {
+    DV.log('Kept since ${queued.queuedAt}; it will be sent.');
+  }
+}
+// docs:end
+
+// docs:start offline-queue-banner
+// How many calls wait, and which the server refused, as a signal.
+@DVFunctionalWidget()
+@pragma('vm:entry-point')
+Widget _waitingBanner(BuildContext context) {
+  final DVQueuedCalls queue = DV.Platform.network.queue.watch(context);
+  return DVBox.list(<Widget>[
+    if (queue.waiting > 0) DVText('Offline, ${queue.waiting} waiting'),
+    for (final DVRefusedCall refused in queue.refused)
+      DVText('Not sent: ${refused.reason}'),
+  ]);
+}
+// docs:end
