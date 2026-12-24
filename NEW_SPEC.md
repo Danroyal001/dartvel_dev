@@ -9874,10 +9874,21 @@ an accepting window, and `onHover` on `.dropTarget(...)` when it is over that
 widget.
 
 `.draggable(DVDragPayload(...))` on a widget carries text, links or files.
-In a browser the press starts the browser's own drag, so it can land in
-another tab or application as well as on a drop target in the page; where
-the platform has no drag out (the desktops, today), the drag stays inside
-the application and still reaches a `.dropTarget(...)`.
+Inside the application the drag is Flutter's own: a mouse drags at once, a
+finger holds first so a swipe stays a scroll, and the widget follows the
+pointer onto the `.dropTarget(...)` that takes it. Where the platform has no
+drag out (some embedded displays) that is the only drag.
+
+In a browser a drag can also leave the page for another tab or application,
+but a browser starts its own drag only from the press, from an element it
+was told is draggable, and cannot turn a drag already under way into one.
+So the choice is made before the press: when a `.dropTarget(...)` in the
+application takes what the draggable carries (by its `types`), the drag is
+the application's own and lands there; when nothing in the application takes
+it, the press starts the browser's drag, which goes out of the page (and
+still lands on a drop target in it, through the browser's drop). A
+draggable that a widget in the same app takes cannot also be dragged out of
+a browser page.
 
 A drop zone and a draggable are named like every hoverable control: the
 words inside them, or `.tooltip('...')`, which is also the screen reader
@@ -9887,7 +9898,10 @@ build with its file and line,
 and by the tooltip lint `dartvel build` runs. Dragging is an extra way in,
 never the only one: put a named control beside a drop zone that calls
 `DV.Platform.dragDrop.chooseInstead()`, which opens the file picker and
-delivers the choice as the same drop.
+delivers the choice as the same drop. The same goes for moving something
+between widgets: a draggable has no keyboard or screen-reader action of its
+own yet, so give the keyboard a named control that does the move (a "Move
+to..." button on a board card).
 
 Desktop incoming drops retain the GTK, OLE and AppKit backends. Linux has
 an Xvfb/GTK integration suite; headless Chrome takes a file

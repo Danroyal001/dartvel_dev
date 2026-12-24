@@ -7,7 +7,10 @@
 // one. Drags go through Chrome's own drag pipeline (CDP
 // Input.dispatchDragEvent), so the page receives the dragenter, dragover and
 // drop events, and the DataTransfer, that a drag from another application
-// produces -- a real file read from disk, a link, plain text. Dragging out is
+// produces -- a real file read from disk, a link, plain text. While the zone
+// takes the draggable's link, a real mouse press, move and release drags it
+// onto the zone inside the page (Flutter's own drag). With the zone switched
+// off nothing in the page takes it, and dragging out is
 // checked with Input.setInterceptDrags: a real mouse press and move on the
 // draggable starts the browser's drag, Chrome reports what it carries, and
 // that is dropped back onto the drop zone. It is not a drag from a second
@@ -201,6 +204,49 @@ Future<void> main(List<String> args) async {
           await bodyHas('"text":"browser text payload"'),
         );
 
+        // Dragging inside the page: the zone takes the draggable's link, so
+        // the drag is the app's own. The page is not marked draggable (the
+        // browser would take the press), and a mouse press, a move in steps
+        // and a release land the payload on the zone.
+        final Map<String, dynamic> card = await rectOf(draggableName);
+        await page.mouse.move(Point<num>(card['x'] as num, card['y'] as num));
+        check(
+          '$at: a draggable the page takes leaves the page undraggable',
+          (await page.evaluate<bool>(
+                "() => document.querySelector('flutter-view').draggable",
+              )) ==
+              false,
+        );
+        await page.mouse.down();
+        for (var step = 1; step <= 20; step++) {
+          await page.mouse.move(
+            Point<num>(
+              (card['x'] as num) +
+                  ((zone['x'] as num) - (card['x'] as num)) * step / 20,
+              (card['y'] as num) +
+                  ((zone['y'] as num) - (card['y'] as num)) * step / 20,
+            ),
+          );
+        }
+        await page.mouse.up();
+        check(
+          '$at: a mouse drags the draggable onto the zone inside the page',
+          await bodyHas(
+            '"urls":["https://dartvel.dev/docs/devices"],"text":"Dartvel drag payload"',
+          ),
+        );
+        Future<void> tap(String label) async {
+          final Map<String, dynamic> control = await rectOf(label);
+          await page.mouse.click(
+            Point<num>(control['x'] as num, control['y'] as num),
+          );
+        }
+
+        // Nothing in the page takes the link once the zone is gone, so the
+        // press becomes the browser's drag out of the page.
+        await tap('Stop taking drops');
+        check('$at: the zone is gone', await bodyHas('Not taking drops'));
+
         // Dragging out: a real press and move on the draggable.
         await cdp.send('Input.setInterceptDrags', <String, Object?>{
           'enabled': true,
@@ -269,6 +315,12 @@ Future<void> main(List<String> args) async {
         await cdp.send('Input.setInterceptDrags', <String, Object?>{
           'enabled': false,
         });
+        await tap('Take drops again');
+        await page.waitForFunction(
+          '(name) => [...document.querySelectorAll("flt-semantics")].some((e) => (e.getAttribute("aria-label") || e.textContent || "").includes(name))',
+          args: <Object?>[zoneName],
+          timeout: const Duration(seconds: 10),
+        );
         if (data != null) {
           await drag(Map<String, Object?>.from(data));
           check(
