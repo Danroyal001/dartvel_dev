@@ -16,6 +16,8 @@ library dartvel_cli.build.pwa_icons;
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:yaml/yaml.dart';
+
 /// Something that is not a PNG this code can read, or a file it cannot.
 class DVPngError implements Exception {
   const DVPngError(this.message);
@@ -423,11 +425,34 @@ File? dvPwaIconSource(String root, Map<Object?, Object?> pwaSettings) {
     }
     return file;
   }
+  // dartvel.icon.image: the one icon config every platform reads.
+  final String? shared = _sharedIconImage(root);
+  if (shared != null) {
+    final File file = File('$root/$shared');
+    if (!file.existsSync()) {
+      throw DVPngError('dartvel.icon.image names $shared, which does not exist.');
+    }
+    return file;
+  }
   for (final String candidate in <String>['assets/icon.png', 'web/icon.png']) {
     final File file = File('$root/$candidate');
     if (file.existsSync()) return file;
   }
   return null;
+}
+
+String? _sharedIconImage(String root) {
+  final File pubspec = File('$root/pubspec.yaml');
+  if (!pubspec.existsSync()) return null;
+  try {
+    final Object? document = loadYaml(pubspec.readAsStringSync());
+    final Object? dartvel = document is Map ? document['dartvel'] : null;
+    final Object? icon = dartvel is Map ? dartvel['icon'] : null;
+    final Object? image = icon is Map ? icon['image'] : null;
+    return image is String && image.trim().isNotEmpty ? image.trim() : null;
+  } on Object {
+    return null;
+  }
 }
 
 /// `#RRGGBB` or `#RGB` as opaque ARGB. Anything else is white.

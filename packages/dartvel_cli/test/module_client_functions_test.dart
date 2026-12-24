@@ -336,4 +336,45 @@ Future<int> freeAtTopLevel() => free(night: 'mon');
     expect(client.indexOf("'/rooms/list'", rooms), isNonNegative);
     expect(client.indexOf("'/bookings/list'", bookings), isNonNegative);
   });
+
+  // sigmadev on 3.50.9: a function imports the generated server surface
+  // (dartvel_server.dart exports models_server.g.dart) and returns its own
+  // data model. The client imported models_server.g.dart beside
+  // models.g.dart, so 'OrderLine' was imported from both and the web build
+  // failed.
+  test('a function returning the application\'s own data model imports it '
+      'once, from models.g.dart, never from models_server.g.dart', () async {
+    final Directory app = project(
+      lib: <String, String>{
+        'models/order_line.dart': '''
+import 'package:dartvel_core/dartvel.dart';
+
+@DVModel(generatePages: false)
+class const _OrderLine({required final String id, final int amount = 0});
+''',
+        'backend/functions/my_order_lines.dart': '''
+import 'package:dartvel_core/dartvel.dart';
+
+import '../../dartvel_client/dartvel_server.dart';
+
+@DVBackendFunction()
+Future<List<OrderLine>> _myOrderLines(DVContext context) async =>
+    <OrderLine>[];
+''',
+      },
+    );
+    const String check = '''
+import 'dartvel_client/models.g.dart';
+import 'dartvel_client/functions.g.dart';
+
+Future<List<OrderLine>> call() => myOrderLines();
+''';
+    // The first generation writes dartvel_server.dart; the second is the
+    // one every later build of the app runs, with that barrel in place.
+    await analyseClient(app, check);
+    final String errors = await analyseClient(app, check);
+    final String client = functionsOf(app);
+    expect(client, isNot(contains('models_server.g.dart')));
+    expect(errors, isEmpty);
+  });
 }

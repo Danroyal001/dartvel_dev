@@ -112,8 +112,9 @@ Widget _privacyPage(BuildContext context) => const SiteScroll(<Widget>[
         'apps to secure them and to meter usage.',
       ),
       Body(
-        'To delete your Cloud account, email info@sigmadev.digital. Prices '
-        'and plans are on the Cloud page.',
+        'To delete your Cloud account, sign in and delete it yourself at '
+        'cloud.dartvel.dev/delete-account. If you cannot sign in, email '
+        'info@sigmadev.digital. Prices and plans are on the Cloud page.',
       ),
     ],
   ),

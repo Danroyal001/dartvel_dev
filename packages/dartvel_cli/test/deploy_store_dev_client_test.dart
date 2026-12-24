@@ -112,6 +112,8 @@ void main() {
       File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync('''
 name: shopfront
 dartvel:
+  app:
+    id: com.shopfront.app
   deploy:
     stores:
 ${yaml.replaceAll(RegExp('^(?=.)', multiLine: true), '  ')}

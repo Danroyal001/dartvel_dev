@@ -139,6 +139,14 @@ final class DVAssetCache {
   }
 }
 
+/// Files of the site that the server reads itself and never sends.
+///
+/// `dartvel_routes.json` is every route's server-rendered document and the
+/// data the server renders pages from (16.5 MB on dartvel.dev). No page
+/// fetches it; each page is sent rendered. A request for it is answered as
+/// for any path the site does not have.
+const Set<String> dvServerOnlySiteFiles = <String>{'dartvel_routes.json'};
+
 /// The response for [request] from [source], or null when the source has no
 /// file at its path -- or the request is not a GET or HEAD -- and something
 /// else should answer.
@@ -157,7 +165,7 @@ Future<Response?> dvAssetResponse(
   final bool head = request.method == 'HEAD';
   if (!head && request.method != 'GET') return null;
   final String? path = dvAssetPath(request.url.path);
-  if (path == null) return null;
+  if (path == null || dvServerOnlySiteFiles.contains(path)) return null;
   final DVAssetFile? file = source.file(path);
   if (file == null) return null;
 

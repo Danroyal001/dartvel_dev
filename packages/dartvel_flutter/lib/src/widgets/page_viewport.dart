@@ -32,7 +32,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'page_history_stub.dart'
     if (dart.library.js_interop) 'page_history_web.dart' as history;
-import 'page_scroll.dart' show DVPageJumpButton;
+import 'page_scroll.dart' show DVPageJumpButton, DVPageJumpCorner;
 
 /// Where each page was scrolled to, so back and forward return the reader
 /// there, and the test seams for the browser's part.
@@ -99,9 +99,15 @@ class DVPageViewport extends StatefulWidget {
     required this.child,
     this.address,
     this.onTop = true,
+    this.inLayout = false,
   });
 
   final Widget child;
+
+  /// The page's own scroll view inside its layouts ([DVPageBody]): the shell
+  /// reads the page's fit through it, and the page's back-to-top frames keep
+  /// handing their button to the shell.
+  final bool inLayout;
 
   /// The page's own address, for remembering where it was scrolled to.
   /// Null for a body inside a layout (DartvelLayout's header and footer),
@@ -411,7 +417,9 @@ class DVPageViewportState extends State<DVPageViewport> {
     final SelectionRegistrar? registrar = SelectionContainer.maybeOf(context);
     Widget body = KeyedSubtree(
       key: _bodyKey,
-      child: DVPageViewportScope(host: this, child: widget.child),
+      // A page's own scroll view inside its layouts leaves the button to the
+      // shell, which finds this scroll view as the page's main one.
+      child: widget.inLayout ? widget.child : DVPageViewportScope(host: this, child: widget.child),
     );
     if (registrar != null) body = SelectionRegistrarScope(registrar: registrar, child: body);
     final Widget scrollable = NotificationListener<Notification>(
@@ -436,6 +444,7 @@ class DVPageViewportState extends State<DVPageViewport> {
               child: _DVPageViewportBox(
                 offset: offset,
                 onDecided: _layoutDecided,
+                transparent: widget.inLayout,
                 child: body,
               ),
             ),
@@ -447,15 +456,17 @@ class DVPageViewportState extends State<DVPageViewport> {
       fit: StackFit.passthrough,
       children: <Widget>[
         shell,
-        Positioned(
-          right: 20,
-          bottom: 20,
+        // At the bottom right of the scroll view the button moves, so a
+        // bottom navigation bar under it and the safe area stay uncovered.
+        Positioned.fill(
           child: ListenableBuilder(
             listenable: Listenable.merge(<Listenable>[_ticks, _controller, ..._jumpFrames]),
             builder: (BuildContext context, Widget? _) {
               final ScrollPosition? position = _jumpPosition;
-              if (position == null) return const SizedBox.shrink();
-              return DVPageJumpButton.forPosition(position);
+              return DVPageJumpCorner(
+                position: position,
+                child: position == null ? const SizedBox.shrink() : DVPageJumpButton.forPosition(position),
+              );
             },
           ),
         ),
@@ -465,20 +476,27 @@ class DVPageViewportState extends State<DVPageViewport> {
 }
 
 class _DVPageViewportBox extends SingleChildRenderObjectWidget {
-  const _DVPageViewportBox({required this.offset, required this.onDecided, super.child});
+  const _DVPageViewportBox({
+    required this.offset,
+    required this.onDecided,
+    this.transparent = false,
+    super.child,
+  });
 
   final ViewportOffset offset;
   final ValueChanged<bool> onDecided;
+  final bool transparent;
 
   @override
   RenderDVPageViewport createRenderObject(BuildContext context) =>
-      RenderDVPageViewport(offset: offset, onDecided: onDecided);
+      RenderDVPageViewport(offset: offset, onDecided: onDecided, transparent: transparent);
 
   @override
   void updateRenderObject(BuildContext context, RenderDVPageViewport renderObject) {
     renderObject
       ..offset = offset
-      ..onDecided = onDecided;
+      ..onDecided = onDecided
+      ..transparent = transparent;
   }
 }
 
@@ -505,6 +523,12 @@ enum DVPageFit {
 DVPageFit dvPageFitOf(RenderObject node, BoxConstraints screen) {
   if (node is RenderDVPageAndFooter) {
     final RenderBox? page = node.page;
+    return page == null ? DVPageFit.grows : dvPageFitOf(page, screen);
+  }
+  // A page's own scroll view inside its layouts: the page decides, as if it
+  // were not there, so the shell scrolls what it scrolled before.
+  if (node is RenderDVPageViewport && node.transparent) {
+    final RenderBox? page = node.child;
     return page == null ? DVPageFit.grows : dvPageFitOf(page, screen);
   }
   if (node is RenderAbstractViewport) return DVPageFit.fills;
@@ -596,10 +620,22 @@ DVPageFit _combine(DVPageFit a, DVPageFit b) {
 class RenderDVPageViewport extends RenderBox
     with RenderObjectWithChildMixin<RenderBox>
     implements RenderAbstractViewport {
-  RenderDVPageViewport({required ViewportOffset offset, required this.onDecided})
-      : _offset = offset;
+  RenderDVPageViewport({required ViewportOffset offset, required this.onDecided, bool transparent = false})
+      : _offset = offset,
+        _transparent = transparent;
 
   ValueChanged<bool> onDecided;
+
+  /// Whether a page viewport above reads the page's fit through this one
+  /// ([DVPageBody]) instead of taking it for a scroll view of the page's own.
+  bool get transparent => _transparent;
+  bool _transparent;
+  set transparent(bool value) {
+    if (value == _transparent) return;
+    _transparent = value;
+    // The viewport above decides from it in its own layout.
+    parent?.markNeedsLayout();
+  }
 
   ViewportOffset get offset => _offset;
   ViewportOffset _offset;
@@ -928,4 +964,36 @@ class RenderDVPageAndFooter extends RenderBox
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       defaultHitTestChildren(result, position: position);
+}
+
+/// The page itself, inside its layouts: what the generated router puts round
+/// every page, under the layouts and above the page.
+///
+/// The page shell scrolls the page together with its layouts, and steps
+/// aside when the layout fills the screen by itself -- the page area
+/// Expanded over a bottom bar, a Scaffold. A page in that area that does not
+/// scroll by itself (a plain tall Column) then had nothing to scroll it: its
+/// rows were cut off at the bar and it had no "To the bottom" button (found
+/// on 23 Dec 2026 while placing that button, PR #516). This is the page's own
+/// scroll view for that case, so every page scrolls when it is taller than
+/// its space, whatever the layout, with nothing in the application.
+///
+/// It does nothing the shell already does. While the shell scrolls, the page
+/// is given unbounded height here and this steps aside; the shell reads its
+/// fit straight through it, so which one scrolls is decided exactly as it was
+/// before. A page that scrolls itself or fills its space is left as it is.
+/// Without a page shell above, or under `@DVPage(scroll: false)` or on
+/// Studio's canvas (where the shell has no scroll view), it is just the page.
+/// The back-to-top button stays the shell's: drawn at the bottom right of
+/// this scroll view when this is the one that scrolls, so above the bar.
+class DVPageBody extends StatelessWidget {
+  const DVPageBody({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (DVPageViewportScope.maybeOf(context) == null) return child;
+    return DVPageViewport(inLayout: true, child: child);
+  }
 }

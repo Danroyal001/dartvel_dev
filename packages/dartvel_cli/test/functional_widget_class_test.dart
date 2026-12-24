@@ -318,4 +318,25 @@ void main() {
     expect(widgets, isNot(contains('w0.DVSignal')));
     expect(widgets, isNot(contains('w0.String')));
   });
+  // Elena's widget file had a helper taking a `Future<void> Function(...)`.
+  // The scan for the file's top-level names read that parameter list as a
+  // declaration named `Function`, so every function type in the file's
+  // widgets came out as `void w0.Function(String message)`, which does not
+  // compile.
+  test('a function-typed parameter keeps `Function` unprefixed beside a '
+      'helper that takes one', () async {
+    final String widgets = await widgetsFor('$_imports'
+        'void onFirstBuild(BuildContext context, Future<void> Function(String) load) {}\n'
+        '@DVFunctionalWidget()\n'
+        'Widget _entityRow(\n'
+        '  BuildContext context,\n'
+        '  String entityId, {\n'
+        '  required void Function(String message) onAction,\n'
+        '}) =>\n'
+        '    DVText(entityId);\n');
+
+    expect(widgets,
+        contains('required final void Function(String message) onAction'));
+    expect(widgets, isNot(contains('w0.Function')));
+  });
 }

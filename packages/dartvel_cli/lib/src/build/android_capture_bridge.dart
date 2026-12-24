@@ -223,6 +223,10 @@ String dvAndroidCaptureManifest(String manifest, List<String> requested) {
     // The camera application reaches it through the grant on the Intent,
     // which is why it can stay unexported.
     ..writeln('            android:grantUriPermissions="true"/>')
+    ..writeln('        <!-- Guarded by DUMP, a permission only the system')
+    ..writeln('             holds; used by adb and benchmarks, never by a')
+    ..writeln('             store install. -->')
+    ..write(_dvRemovedComponents)
     ..write(_appMarkEnd);
 
   return '${out.substring(0, lineStart)}$block${out.substring(lineStart)}';
@@ -1250,12 +1254,11 @@ public final class DartvelCaptureFiles extends ContentProvider {
 /// Android permissions every Dartvel build needs, whatever the project asked.
 ///
 /// A permission belongs here only when the framework binds the capability
-/// unconditionally. VIBRATE qualifies because all three haptics names are
-/// registered by every Android build; USE_BIOMETRIC because
-/// biometrics.canAuthenticate is, and asking whether a device has biometrics
-/// needs no dialog and no decision from anybody. A camera permission never
-/// would: the camera binding is registered either way, but the permission is
-/// the project's decision and the dialog is the person's.
+/// unconditionally and the binding throws without it. VIBRATE qualifies
+/// because all three haptics names are registered by every Android build.
+/// A camera permission never would: the camera binding is registered either
+/// way, but the permission is the project's decision and the dialog is the
+/// person's.
 ///
 /// Normal permissions only, for the same reason: these are added without
 /// anybody asking, so they must be ones Android grants at install with no
@@ -1267,12 +1270,61 @@ public final class DartvelCaptureFiles extends ContentProvider {
 /// and the answer to that is a refusal the caller can read, not a permission
 /// nobody chose.
 ///
-/// Both entries arrived the same way, one emulator run apart, and neither was
-/// visible from anywhere else. The application ran, the binding was
-/// registered, the capability list claimed it, and the call threw where
-/// nobody was looking -- because a normal permission prompts nobody, so its
-/// absence looks like nothing at all.
+/// USE_BIOMETRIC was here until 3.50.11, on the same reasoning: the
+/// canAuthenticate binding is registered on every build. It came out because
+/// Google Play lists every uses-permission line against the application, and
+/// a restaurant till that never asks for a fingerprint should not be listed
+/// as using biometrics. The binding now answers false when the permission is
+/// not declared, and [dvAndroidCodePermissions] declares it for code that
+/// uses biometrics.
 const List<String> _dvAlwaysBound = <String>[
   'android.permission.VIBRATE',
-  'android.permission.USE_BIOMETRIC',
 ];
+
+final RegExp _codeComment = RegExp(r'//[^\n]*|/\*[\s\S]*?\*/');
+
+/// The generated facade's getter, which every application has whether or
+/// not it uses biometrics: `static DVBiometrics get Biometrics => ...;`.
+final RegExp _biometricsFacade =
+    RegExp(r'\bDVBiometrics\s+get\s+Biometrics\s*=>[^;]*;');
+
+/// A use: `DV.Biometrics`, the `DVBiometrics` class itself, or the binding
+/// name called directly through the native bridge.
+final RegExp _biometricsUse = RegExp(
+  r'\bDV\s*\.\s*Biometrics\b|\bDVBiometrics\b|'
+  r'''['"]biometrics\.(?:canAuthenticate|authenticate)['"]''',
+);
+
+/// The `dartvel.android.permissions` names the code under lib/ needs that
+/// the project need not declare by hand: `biometrics` when it uses
+/// `DV.Biometrics`. Comments do not count, and neither does the getter the
+/// generated facade declares for every application.
+///
+/// Read from the code rather than added to every build, because each line
+/// in the manifest is a line Google Play shows against the application.
+List<String> dvAndroidCodePermissions(Iterable<String> sources) {
+  for (final String source in sources) {
+    final String code = source
+        .replaceAll(_codeComment, '')
+        .replaceAll(_biometricsFacade, '');
+    if (_biometricsUse.hasMatch(code)) return const <String>['biometrics'];
+  }
+  return const <String>[];
+}
+
+/// Library components the build removes from every application.
+///
+/// androidx.profileinstaller, which every Flutter application links, merges
+/// in a receiver guarded by android.permission.DUMP so that only adb and the
+/// benchmark tools can send to it. DUMP is a permission only the system
+/// holds, and Google Play's review flags an application that names one. The
+/// profile a store install compiles is installed by profileinstaller's
+/// startup initializer, not by this receiver, so removing it changes nothing
+/// for anybody who installed the application from a store.
+///
+/// The tools namespace is declared on the element itself, so the manifest's
+/// root is left as the template wrote it.
+const String _dvRemovedComponents =
+    '        <receiver xmlns:tools="http://schemas.android.com/tools"\n'
+    '            android:name="androidx.profileinstaller.ProfileInstallReceiver"\n'
+    '            tools:node="remove"/>\n';

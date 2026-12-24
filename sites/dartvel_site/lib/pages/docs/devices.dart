@@ -71,26 +71,37 @@ Widget _docsDevicesPage(BuildContext context) => const DocsArticle(
         ),
         DocsSection(
           id: 'app-icon',
-          title: 'Fill the launcher shape with your app icon on Android',
+          title: 'Give every platform its app icon from one config',
           children: <Widget>[
             DocsText(
-              'Every Android build writes an adaptive icon, so a launcher '
-              'that masks icons to a circle fills it instead of shrinking '
-              'your picture onto a white plate. Your PWA icon becomes the '
-              'foreground, inside the middle 66dp of the 108dp layer, and '
-              'dartvel.pwa.backgroundColor (else themeColor, else white) '
-              'the background.',
+              'dartvel.icon in pubspec.yaml names your app icon (image) and, '
+              'if you want them, separate layers: a background (a colour in '
+              'quotes, such as "#0b7a75", or an image drawn full bleed), a '
+              'foreground (the art inside the middle 66dp of a 108dp layer), '
+              'a monochrome layer and an SVG. Every build draws what its '
+              'platform expects from it, and dartvel.<platform>.icon '
+              'overrides any key for one platform.',
             ),
             Bullets(<String>[
-              'dartvel.android.icon.background takes a colour in quotes, '
-                  'such as "#0b7a75", or an image drawn full bleed.',
-              'dartvel.android.icon.foreground takes an image of the whole '
-                  'layer, with the art inside the middle 66dp. It also gives '
-                  'Android 13 a themed icon from its outline.',
-              'dartvel.android.icon.monochrome names the themed icon '
-                  'yourself.',
-              'Older Android keeps the plain icon.',
+              'Android: an adaptive icon that fills the launcher\'s circle '
+                  'or squircle, a themed icon on Android 13, and the plain '
+                  'icon for older phones.',
+              'iOS: every size, with no transparency, as the App Store '
+                  'requires.',
+              'macOS: Apple\'s rounded square with its margin and shadow.',
+              'Windows: app_icon.ico from 16 to 256.',
+              'Linux: every size from 16 to 512 and your SVG, in every '
+                  'package format.',
+              'Web: favicon.ico, the manifest icons, maskable icons and the '
+                  'iOS home-screen icon.',
             ]),
+            DocsText(
+              'Android TV: a home app gets a banner drawn from the icon. '
+              'tvOS gets its layered icon and top shelf images, webOS its two '
+              'icons, Tizen its launcher icon (512x423 on a TV). '
+              'Not built yet: Windows tile images (Dartvel builds no MSIX) '
+              'and a preview of the icon on each platform in Studio.',
+            ),
           ],
         ),
         DocsSection(

@@ -244,6 +244,54 @@ Future<void> main() async {
               throwsA(isA<DVSessionInvalid>()));
         });
       });
+
+      // A tenant being closed (DV.Tenants.remove): nobody stays signed in to
+      // it, and nothing records where they were.
+      test("erasing a tenant removes every session issued on it, and only its",
+          () async {
+        final DVIssuedSession onAcme = await sessions.create('user-1',
+            tenant: 'acme', device: 'Pixel 9 at acme');
+        final DVIssuedSession revoked = await sessions.create('user-2',
+            tenant: 'acme', device: 'Laptop at acme');
+        await sessions.revoke(revoked.session.id);
+        final DVIssuedSession onGlobex = await sessions.create('user-1',
+            tenant: 'globex', device: 'Pixel 9 at globex');
+
+        await sessions.eraseTenant('acme');
+
+        expect((await sessions.check(onAcme.token)).failure,
+            DVSessionFailure.unknown);
+        final String rows = (await store.debugRows()).toString();
+        expect(rows, isNot(contains('at acme')));
+        expect(await sessions.authenticate(onGlobex.token), isNotNull);
+        expect((await store.forUser('user-1')).map((r) => r.session.tenant),
+            <String>['globex']);
+      });
+
+      // An account being deleted: revoking left each session's device, place
+      // and times stored under the person's id.
+      test('erasing a person removes every session of theirs, and only theirs',
+          () async {
+        final DVIssuedSession phone = await sessions.create('user-1',
+            device: 'Pixel 9 of user one', location: 'Uyo');
+        final DVIssuedSession laptop = await sessions.create('user-1',
+            device: 'Laptop of user one', location: 'Eket');
+        await sessions.revoke(laptop.session.id);
+        final DVIssuedSession rotated = await sessions.rotate(phone.token);
+        final DVIssuedSession other =
+            await sessions.create('user-2', device: 'Tablet of user two');
+
+        await sessions.erase('user-1');
+
+        expect(await store.forUser('user-1'), isEmpty);
+        expect((await sessions.check(rotated.token)).failure,
+            DVSessionFailure.unknown);
+        final String rows = (await store.debugRows()).toString();
+        expect(rows, isNot(contains('user-1')));
+        expect(rows, isNot(contains('of user one')));
+        expect(await sessions.authenticate(other.token), isNotNull);
+        expect(rows, contains('Tablet of user two'));
+      });
     });
   }
 

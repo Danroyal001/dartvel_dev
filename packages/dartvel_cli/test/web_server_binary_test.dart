@@ -108,6 +108,9 @@ void main() {
         p.join(packages, 'dartvel_cli', 'bin', 'dartvel.dart'),
         'create',
         'shop',
+        // Since 3.50.10 create refuses to guess an application id.
+        '--domain',
+        'sigmadev.digital',
       ],
       workingDirectory: work.path,
     );
