@@ -34,7 +34,7 @@ Flutter engine (Cargo workspace `flutter/Cargo.toml`):
 |---|---|---|---|
 | `flutter/engine/src/flutter/fml/rust` | `fml`, the engine's foundation library | 113 | about 19,500 |
 | `flutter/engine/src/flutter/impeller/geometry/rust` | Impeller's geometry library | 52 | about 23,000 |
-| `flutter/engine/src/flutter/display_list/rust` | the start of the display list (partial) | 8 | about 800 |
+| `flutter/engine/src/flutter/display_list/rust` | the display list's region, R-tree, color, storage and vertices (partial; no builder yet) | 22 | about 4,500 |
 
 Each crate's own `README.md` says what is ported, what is not, and what has
 been measured. Dart tooling for the effort:

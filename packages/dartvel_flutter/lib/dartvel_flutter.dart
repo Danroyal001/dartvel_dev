@@ -107,6 +107,7 @@ import 'src/platform/storage/device_storage_stub.dart'
 // DV.Updates.applyPages installs page bundles, which are these types.
 import 'src/progress/top_progress.dart';
 import 'src/purchases/purchases_runtime.dart' show dvInstallPurchaseRuntime;
+import 'src/calls/calls.dart' show DVCalls;
 import 'src/pwa/install_prompt.dart';
 import 'src/routing/capture_hook_stub.dart'
     if (dart.library.js_interop) 'src/routing/capture_hook_web.dart';
@@ -810,6 +811,12 @@ export 'package:dartvel_core/dartvel.dart'
         DVInvoiceStatus,
         DVMoney,
         Entitlement,
+        // One-to-one audio calls, reached through DV.Calls. The backend seam
+        // and its fake stay with the framework.
+        DVCall,
+        DVCallState,
+        DVCallUnavailable,
+        DVIceServer,
         // Store purchases and the ledger entitlements are read from, reached
         // through DV.Purchases. Every type its methods take or return is here,
         // or a route calling it names a type this library does not export.
@@ -1036,6 +1043,7 @@ export 'src/platform/webcrypto_key_store_io.dart'
     if (dart.library.js_interop) 'src/platform/webcrypto_key_store_web.dart';
 export 'src/platform/windows/windows_bindings.dart';
 export 'src/progress/top_progress.dart' show DVTopProgress, DVTopProgressBar;
+export 'src/calls/calls.dart' show DVCalls, DVCallWatch;
 export 'src/purchases/purchases_runtime.dart'
     show DVPurchasesWatch, dvPurchaseChannel, dvInstallPurchaseRuntime;
 export 'src/push/device_push.dart';
@@ -12937,6 +12945,10 @@ class DV {
   static DVTheme get Theme => const DVTheme();
   static DVAI get AI => const DVAI();
   static DVBilling get Billing => const DVBilling();
+
+  /// `DV.Calls`: one-to-one audio calls over WebRTC, the descriptions carried
+  /// between the sides by the application's own backend functions.
+  static DVCalls get Calls => const DVCalls();
 
   /// `DV.Purchases`: store purchases, verified on the server. Throws until
   /// `DVPurchases.configure(...)` has run, rather than inventing a store that

@@ -6,6 +6,10 @@ are not added to the total. This page records what was measured before and
 after each change that made builds faster or lighter, so a claim here can be
 checked against the run that produced it.
 
+For a comparison with a plain Flutter build of a fresh app (cold, warm and
+one-line web builds, the Android APK), see
+[benchmarks/build-speed-vs-flutter.md](benchmarks/build-speed-vs-flutter.md).
+
 ## How it is measured
 
 On the shared 8-core production server, through `~/heavy.sh` (nice 19, its own

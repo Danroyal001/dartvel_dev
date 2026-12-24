@@ -14,6 +14,8 @@ library dartvel_flutter.platform.network;
 
 import 'dart:async';
 
+import 'package:dartvel_core/dartvel.dart' show DVQueuedCalls, DVRefusedCall;
+import 'package:dartvel_core/framework.dart' show DVOfflineCalls;
 import 'package:flutter/widgets.dart';
 
 import 'network_source.dart';
@@ -53,6 +55,12 @@ class DVNetwork {
   /// own failure is what says the network is gone.
   bool get canReachTheServer => status != DVNetworkStatus.offline;
 
+  /// Calls to `offline: true` backend functions kept on this device while
+  /// the server could not be reached: how many wait, since when, and which
+  /// the server refused. `queue.watch(context)` rebuilds a banner as they
+  /// change -- "Offline, 3 waiting".
+  DVNetworkQueue get queue => const DVNetworkQueue();
+
   /// The status, rebuilding the widget [context] belongs to when it changes.
   ///
   /// One subscription per element, however often it rebuilds. Nothing tells
@@ -77,4 +85,64 @@ class DVNetwork {
 
   static final Expando<StreamSubscription<DVNetworkStatus>> _watchers =
       Expando<StreamSubscription<DVNetworkStatus>>('DV.Platform.network');
+}
+
+/// `DV.Platform.network.queue`: the backend function calls this device is
+/// keeping until the server can take them.
+///
+/// A call to a function declared `@DVBackendFunction(offline: true)` that
+/// could not reach the server throws `DVCallQueued` and waits here. The
+/// framework sends the queue, oldest first, as soon as the server can be
+/// reached; the app shows it and decides about the refused ones.
+///
+/// ```dart
+/// final queue = DV.Platform.network.queue.watch(context);
+/// if (queue.waiting > 0) DVText('Offline, ${queue.waiting} waiting');
+/// for (final refused in queue.refused) DVText(refused.reason);
+/// ```
+class DVNetworkQueue {
+  const DVNetworkQueue();
+
+  /// Calls waiting to be sent.
+  int get waiting => DVOfflineCalls.current.waiting;
+
+  /// When the oldest waiting call was made, or null.
+  DateTime? get oldest => DVOfflineCalls.current.oldest;
+
+  /// Calls the server refused when they were sent, oldest first, each with
+  /// the server's reason.
+  List<DVRefusedCall> get refused => DVOfflineCalls.current.refused;
+
+  /// The queue as it stands.
+  DVQueuedCalls get current => DVOfflineCalls.current;
+
+  /// Each change.
+  Stream<DVQueuedCalls> get changes => DVOfflineCalls.changes;
+
+  /// Sends a refused call again, at the back of the queue.
+  Future<void> retry(DVRefusedCall call) => DVOfflineCalls.retry(call);
+
+  /// Forgets a refused call.
+  Future<void> drop(DVRefusedCall call) => DVOfflineCalls.drop(call);
+
+  /// The queue, rebuilding the widget [context] belongs to when it changes.
+  DVQueuedCalls watch(BuildContext context) {
+    final Element element = context as Element;
+    if (_watchers[element] == null) {
+      late final StreamSubscription<DVQueuedCalls> subscription;
+      subscription = changes.listen((DVQueuedCalls _) {
+        if (element.mounted) {
+          element.markNeedsBuild();
+          return;
+        }
+        _watchers[element] = null;
+        unawaited(subscription.cancel());
+      });
+      _watchers[element] = subscription;
+    }
+    return current;
+  }
+
+  static final Expando<StreamSubscription<DVQueuedCalls>> _watchers =
+      Expando<StreamSubscription<DVQueuedCalls>>('DV.Platform.network.queue');
 }

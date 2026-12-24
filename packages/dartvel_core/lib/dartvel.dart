@@ -102,6 +102,9 @@ export 'src/billing/flutterwave.dart';
 export 'src/billing/bachs.dart';
 export 'src/billing/config.dart';
 export 'src/billing/dv_billing.dart';
+export 'src/calls/call.dart';
+export 'src/calls/call_names.dart';
+export 'src/calls/fake_call_backend.dart';
 export 'src/commerce/commerce.dart';
 export 'src/commerce/disputes.dart';
 export 'src/commerce/payouts.dart';
@@ -190,6 +193,10 @@ export 'src/http/peer_address.dart' show DVIpAddress, DVPeerAddress;
 export 'src/http/security_headers.dart'
     show dvApplySecurityHeaders, dvDefaultSecurityHeaders, dvDefaultStrictTransportSecurity;
 export 'src/http/refusal.dart';
+// A backend function declared offline: true keeps a call it cannot send and
+// says so with DVCallQueued; DV.Platform.network.queue reads the queue.
+export 'src/data/offline_calls.dart' show DVCallQueued, DVQueuedCalls, DVRefusedCall;
+export 'src/http/idempotency.dart';
 export 'src/validation/validator.dart';
 export 'src/session/session_data.dart';
 export 'src/http/link_preview.dart';
