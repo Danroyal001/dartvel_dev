@@ -17,6 +17,21 @@ class const DocsChangelogRelease(
 /// Every release from 3.47.0 on, newest first.
 const List<DocsChangelogRelease> kChangelog = <DocsChangelogRelease>[
   DocsChangelogRelease(
+    '3.50.11',
+    '2026-12-24',
+    <DocsChangelogItem>[
+      DocsChangelogItem('Fix: a text button is pressed anywhere on its box, not only on its words.'),
+      DocsChangelogItem('Fix: a button whose semantics node is the whole screen no longer covers the server-rendered page.'),
+      DocsChangelogItem('Fix: a "Sign in with" link works from the keyboard and from a screen reader.'),
+      DocsChangelogItem('Security fix: the web-server no longer sends its routes manifest.'),
+      DocsChangelogItem('Faster page-edit builds.'),
+      DocsChangelogItem('Fix: the server-rendered page keeps a header and a bottom bar fixed, as the app does.'),
+      DocsChangelogItem('Fix: an Android app declares only the permissions its code uses, and no component guarded by a system-only permission.'),
+      DocsChangelogItem('Fix: a page in a layout that fills the screen scrolls, and gets its "To the bottom" button.'),
+      DocsChangelogItem('Fix: the "To the bottom / Back to top" button no longer covers the last tab of a bottom navigation bar.'),
+    ],
+  ),
+  DocsChangelogRelease(
     '3.50.10',
     '2026-12-23',
     <DocsChangelogItem>[
