@@ -2947,14 +2947,18 @@ class BuildCommand extends Command<void> {
   }
 
   /// What the code under lib/ uses of Dartvel's media.
-  DVAndroidMediaUsage _androidMediaUsage(String root) {
+  DVAndroidMediaUsage _androidMediaUsage(String root) =>
+      dvAndroidMediaUsage(_libSources(root));
+
+  /// The Dart files under lib/, read lazily.
+  Iterable<String> _libSources(String root) {
     final Directory lib = Directory(p.join(root, 'lib'));
-    if (!lib.existsSync()) return const DVAndroidMediaUsage();
-    return dvAndroidMediaUsage(lib
+    if (!lib.existsSync()) return const <String>[];
+    return lib
         .listSync(recursive: true)
         .whereType<File>()
         .where((File f) => f.path.endsWith('.dart'))
-        .map((File f) => f.readAsStringSync()));
+        .map((File f) => f.readAsStringSync());
   }
 
   /// ExoPlayer, the media session and CameraX: their Java, Gradle
@@ -2992,7 +2996,10 @@ class BuildCommand extends Command<void> {
     }
     if (usage.any) {
       Logger.log('   Media: ${<String>[
-        if (usage.player) 'ExoPlayer and a media session',
+        if (usage.player)
+          usage.background
+              ? 'ExoPlayer and a background media session'
+              : 'ExoPlayer',
         if (usage.camera) 'CameraX',
       ].join(' and ')} for the code under lib/.');
     }
@@ -3010,15 +3017,18 @@ class BuildCommand extends Command<void> {
 
     final DVFileStorageConfig fileStorage =
         DVFileStorageConfig.parse(_dartvelSection(root)['fileStorage']);
-    final List<String> requested = <String>[
+    final List<String> requested = <String>{
       ...dvAndroidMediaPermissions(_androidMediaUsage(root)),
+      // What the code uses that needs no pubspec line: biometrics, for
+      // code that calls DV.Biometrics.
+      ...dvAndroidCodePermissions(_libSources(root)),
       // dartvel.push.android implies the notifications permission, which
       // Android 13 and later will not show a banner without.
       ...dvAndroidPushPermissions(
         declared: _androidPushConfig(root) != null,
         requested: dvAndroidRequestedPermissions(_dartvelSection(root)),
       ),
-    ];
+    }.toList();
     // dartvel.fileStorage asks for its own, so a project declares what it
     // reads once rather than again under dartvel.android.permissions.
     for (final String name in dvFileStorageAndroidPermissionNames(fileStorage)) {
