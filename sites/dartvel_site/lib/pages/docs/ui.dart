@@ -329,7 +329,10 @@ Widget _docsUiPage(BuildContext context) => const DocsArticle(
           'true), or pass pageScrollToTop: true to a DVClassWidget or a '
           'DartvelLayout (a layout turns it on for every page inside it). '
           'It is an attribute, so nothing is nested round the page, and it '
-          'takes the colours of the app theme.',
+          'takes the colours of the app theme. It sits at the bottom right of '
+          'the page\'s scroll view, so a bottom navigation bar under the page '
+          'keeps every tab uncovered, and it stays above the safe area on a '
+          'phone.',
         ),
       ],
     ),

@@ -8,6 +8,8 @@
 /// takes the app theme's colours, light and dark.
 library;
 
+import 'dart:math' as math;
+
 import 'package:dartvel_core/dartvel.dart' show DVOffSwitches;
 import 'package:material_ui/material_ui.dart';
 
@@ -84,19 +86,116 @@ class _DVPageScrollFrameState extends State<DVPageScrollFrame> {
       child: Stack(
         children: <Widget>[
           Positioned.fill(child: primary),
-          Positioned(
-            right: 20,
-            bottom: 20,
+          Positioned.fill(
             child: ListenableBuilder(
               listenable: _controller,
               builder: (BuildContext context, Widget? _) {
-                if (_controller.positions.length != 1) return const SizedBox.shrink();
-                return DVPageJumpButton.forPosition(_controller.position, minimumScroll: widget.minimumScroll);
+                final ScrollPosition? position = _controller.positions.length == 1 ? _controller.position : null;
+                return DVPageJumpCorner(
+                  position: position,
+                  child: position == null
+                      ? const SizedBox.shrink()
+                      : DVPageJumpButton.forPosition(position, minimumScroll: widget.minimumScroll),
+                );
               },
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Places the jump button at the bottom right of the scroll view it moves,
+/// 20 points in, and above the safe area: filling the area the button floats
+/// over, it lets every tap outside the button through.
+///
+/// It used to sit 20 points from the bottom right of the window, so on a
+/// phone it covered the last tab of an app's bottom navigation bar and sat in
+/// the home indicator's gesture area (owner, 23 Dec 2026). The bottom of the
+/// page's scroll view is above any bar the page has below it -- a Scaffold's
+/// bottomNavigationBar, a tab bar in a Column -- in every app, with nothing
+/// for the app to say. A bar drawn over the scroll view (`extendBody`) gives
+/// the view a bottom padding instead, and so does the safe area; a bar below
+/// the view already stands clear of the safe area, so the larger of the two
+/// counts, not their sum.
+///
+/// Measured from the last frame's layout, which is the current one by the
+/// time the button shows (a page has no button until it has been laid out),
+/// and checked again after every frame it is rebuilt in.
+class DVPageJumpCorner extends StatefulWidget {
+  const DVPageJumpCorner({super.key, required this.position, required this.child});
+
+  /// The scroll view the button moves, or null while there is none.
+  final ScrollPosition? position;
+
+  final Widget child;
+
+  /// How far in from the corner the button sits.
+  static const double margin = 20;
+
+  @override
+  State<DVPageJumpCorner> createState() => _DVPageJumpCornerState();
+}
+
+class _DVPageJumpCornerState extends State<DVPageJumpCorner> {
+  /// How far above the bottom and in from the right of this area the scroll
+  /// view's usable corner is, as last measured.
+  EdgeInsets? _inset;
+  bool _checkPending = false;
+
+  /// The scroll view's usable corner, or null when it has not been laid out.
+  EdgeInsets? _measure() {
+    final BuildContext? scrollContext = widget.position?.context.notificationContext;
+    final RenderObject? view = scrollContext?.findRenderObject();
+    final RenderBox? area = context.findAncestorRenderObjectOfType<RenderBox>();
+    if (scrollContext == null || view is! RenderBox || area == null) return null;
+    if (!view.attached || !area.attached || !view.hasSize || !area.hasSize) return null;
+    final double viewBottom = view.localToGlobal(view.size.bottomRight(Offset.zero)).dy;
+    final double areaBottom = area.localToGlobal(area.size.bottomRight(Offset.zero)).dy;
+    // Read without depending on it: the scroll view's own MediaQuery, whose
+    // bottom padding is the safe area, or a bar drawn over the view.
+    final EdgeInsets padding =
+        scrollContext.getInheritedWidgetOfExactType<MediaQuery>()?.data.padding ?? EdgeInsets.zero;
+    return EdgeInsets.only(
+      right: MediaQuery.paddingOf(context).right,
+      bottom: math.max(areaBottom - viewBottom, padding.bottom).clamp(0.0, double.infinity),
+    );
+  }
+
+  static bool _same(EdgeInsets a, EdgeInsets b) =>
+      (a.right - b.right).abs() < 0.5 && (a.bottom - b.bottom).abs() < 0.5;
+
+  /// A bar that comes or goes, a turned phone or a page that moved into a new
+  /// scroll view changes the corner after this build: look again once laid out.
+  void _checkAfterFrame() {
+    if (_checkPending) return;
+    _checkPending = true;
+    WidgetsBinding.instance.addPostFrameCallback((Duration _) {
+      _checkPending = false;
+      if (!mounted) return;
+      final EdgeInsets? measured = _measure();
+      final EdgeInsets? shown = _inset;
+      if (measured != null && (shown == null || !_same(measured, shown))) setState(() {});
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // The window's safe area until the scroll view can be measured. Depending
+    // on it also rebuilds this when the window turns or resizes.
+    final EdgeInsets window = MediaQuery.paddingOf(context);
+    final EdgeInsets inset = _measure() ?? _inset ?? EdgeInsets.only(right: window.right, bottom: window.bottom);
+    _inset = inset;
+    _checkAfterFrame();
+    return Stack(
+      children: <Widget>[
+        Positioned(
+          right: DVPageJumpCorner.margin + inset.right,
+          bottom: DVPageJumpCorner.margin + inset.bottom,
+          child: widget.child,
+        ),
+      ],
     );
   }
 }
