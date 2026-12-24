@@ -6434,6 +6434,7 @@ recorded separately in `docs/build-targets.md`.
 | `DV-MEDIA-102` | protected content with no DRM adapter configured for this target | `error` |
 | `DV-MEDIA-103` | background audio requested without the platform capability declared | `warning` |
 | `DV-MEDIA-104` | capture permission refused by the person using the application | `info` |
+| `DV-MEDIA-105` | a camera did not open (busy or not ready); trying again | `info` |
 
 ## Deliberately absent
 
