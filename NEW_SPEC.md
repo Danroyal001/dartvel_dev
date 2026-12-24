@@ -6300,6 +6300,9 @@ The unglamorous half, which is the half applications are judged on:
 - **Background audio and lock-screen controls.** Declared, not improvised:
   `DVMediaSession` publishes title, artwork and position to the OS's now-playing
   surface, and the transport controls it shows are wired to the same controller.
+  On Linux that surface is MPRIS (`org.mpris.MediaPlayer2` on the session bus,
+  claimed while something plays), which GNOME's and KDE's media controls, the
+  lock screen, `playerctl` and a headset's buttons read.
 - **Picture-in-picture** where the platform has it, reported where it does not.
 - **Casting** — AirPlay and Chromecast — as adapters, so a route can hand off
   to a device without the application knowing which protocol answered.
