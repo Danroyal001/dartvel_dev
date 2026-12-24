@@ -1391,6 +1391,8 @@ class _Layout {
           node.boxes.remove(w);
         } else if (!_paintedIn(node, w)) {
           node.boxes.remove(w);
+        } else {
+          _shrinkToOwnWords(node, w);
         }
       }
       // Never placed but for its screen-sized box: a reader control, which
@@ -1414,6 +1416,33 @@ class _Layout {
     final _Width width = widths[w];
     final double screen = width.width * (width.height > 0 ? width.height : width.width);
     return screen > 0 && box[2] * box[3] >= screen / 2;
+  }
+
+  /// A [control] that paints words of its own but whose box at width [w] is
+  /// half the screen or more is a node merged into the page's (a Semantics
+  /// that is not a container): its box is the page, not the control. Placed
+  /// there it lay over every other control and took every click (dartvel.dev's
+  /// "Search the site" on main after 3.50.10, pinned and lifted above all
+  /// links). It is placed at the words it paints, which is where a visitor
+  /// sees it and presses it.
+  void _shrinkToOwnWords(_Node control, int w) {
+    final List<double> box = control.boxes[w]!;
+    final _Width width = widths[w];
+    final double screen = width.width * (width.height > 0 ? width.height : width.width);
+    if (screen <= 0 || box[2] * box[3] < screen / 2) return;
+    double? left, top, right, bottom;
+    for (final _Node run in runs) {
+      if (run.container != control) continue;
+      final _Item? item = run.items[w];
+      if (item == null) continue;
+      final List<double> r = item.rect;
+      left = left == null ? r[0] : math.min(left, r[0]);
+      top = top == null ? r[1] : math.min(top, r[1]);
+      right = right == null ? r[0] + r[2] : math.max(right, r[0] + r[2]);
+      bottom = bottom == null ? r[1] + r[3] : math.max(bottom, r[1] + r[3]);
+    }
+    if (left == null) return;
+    control.boxes[w] = <double>[left, top!, right! - left, bottom! - top];
   }
 
   /// Whether anything is painted inside [control]'s box at width [w]: one of

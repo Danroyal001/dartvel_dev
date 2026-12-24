@@ -4933,6 +4933,19 @@ class DVText extends StatelessWidget with DVModifierChain<DVText> {
       // reader, and showing where the focus is. `DVBox` does the same for a
       // tap on the box, so a button is a button whichever of the two an
       // application reached for.
+      //
+      // The press is the whole box, as `DVBox` and Flutter's own buttons
+      // have it: the padding, the fill and the border are drawn inside the
+      // control, not round it. Drawn outside, only the words took a press
+      // and the button's semantics node -- what a screen reader focuses and
+      // the server-rendered page turns into the clickable element -- was the
+      // size of the words ("only clicking directly on the text works",
+      // owner, 24 Dec 2026; dartvel.dev's "On this page" entries).
+      if (modifier.hasBoxStyling) {
+        result = DVBox(result).modifier(
+          modifier._copyWith(clearInteraction: true),
+        );
+      }
       result = _DVPressable(
         onTap: modifier.onTapCallback!,
         onLongPress: modifier.onLongPressCallback,
@@ -5034,7 +5047,8 @@ class DVText extends StatelessWidget with DVModifierChain<DVText> {
       );
     }
 
-    if (modifier != null && modifier.hasBoxStyling) {
+    // A pressed text already has its box, inside the press (above).
+    if (modifier != null && modifier.hasBoxStyling && !textPressable) {
       result = DVBox(result).modifier(
         modifier._copyWith(clearInteraction: true),
       );

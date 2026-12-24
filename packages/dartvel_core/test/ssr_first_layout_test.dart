@@ -232,6 +232,35 @@ void main() {
       expect(out, contains('#$link{left:590px;top:10px'));
     });
 
+    test('a button with words whose box is the whole screen is placed at its words, not over the page', () {
+      // dartvel.dev on main after 3.50.10: the header's "Search the site"
+      // button merged its node into the page's (a Semantics that is not a
+      // container), so on the semantics host its box was the whole screen,
+      // while the app paints its word "Search" in the header. Having words of
+      // its own it was placed at that box, pinned and lifted above every
+      // control, and the server page took no click anywhere at 1366.
+      const String doc = '<p><strong role="button" aria-label="Search the site"><span>Search</span> the site</strong></p>\n'
+          '<a href="/pricing" title="See pricing" aria-label="See pricing">See pricing</a>\n';
+      final String out = dvSsrFirstLayout(
+        doc,
+        _capture(<Map<String, Object?>>[
+          _width(1366, <Map<String, Object?>>[
+            _box(<num>[0, 0, 1366, 800], '#ffffff'),
+            _text('Search', <num>[932, 25, 48, 20], z: 2, scrolls: false),
+            _text('See pricing', <num>[600, 300, 90, 24], z: 3),
+          ], controls: <Map<String, Object?>>[
+            <String, Object?>{'k': 'b', 'name': 'Search the site', 'r': <num>[0, 0, 1366, 800], 's': false},
+            <String, Object?>{'k': 'a', 'href': '/pricing', 'name': 'See pricing', 'r': <num>[590, 290, 110, 44]},
+          ]),
+        ]),
+      );
+      final String button = RegExp(r'<strong [^>]*id="(dva\d+)"').firstMatch(out)!.group(1)!;
+      final String link = RegExp(r'<a id="(dva\d+)"').firstMatch(out)!.group(1)!;
+      expect(out, isNot(matches(RegExp('#$button\\{left:0px;top:0px'))), reason: 'not laid over the page');
+      expect(out, contains('#$button{left:932px;top:25px;width:48px;height:20px'), reason: 'at its words');
+      expect(out, contains('#$link{left:590px;top:290px'));
+    });
+
     test('a menu link off screen at a width does not take the same words painted elsewhere', () {
       // "Tools" is a header link (in a closed menu at 390) and a footer
       // heading. At 390 only the heading is painted; the link must not claim
