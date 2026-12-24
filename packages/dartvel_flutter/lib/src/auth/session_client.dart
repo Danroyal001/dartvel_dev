@@ -28,12 +28,14 @@ import 'dart:convert';
 
 import 'package:dartvel_core/dartvel.dart';
 import 'package:dartvel_core/dv.dart';
+import 'package:dartvel_core/framework.dart' show DVLocalModels;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/widgets.dart' show BuildContext, Element;
 
 import '../../dartvel_flutter.dart' show DVAuthProvider, DVAuthUser;
 import '../platform/platform_host.dart';
+import '../platform/network.dart' show DVNetwork, DVNetworkStatus;
 
 /// What a session from this install is recorded as: the platform and the
 /// kind of client, such as `Android app` or `Web browser`.
@@ -297,7 +299,9 @@ class DVSessionClient {
     bool? web,
     this.device,
     Future<DVHttpResponse> Function(DVHttpRequest request)? send,
+    DVSessionTokenSink? remembered,
   })  : _tokens = tokens,
+        _remembered = remembered,
         web = web ?? kIsWeb,
         _send = send ?? dvSendHttpRequest;
 
@@ -328,6 +332,14 @@ class DVSessionClient {
   final String? device;
 
   final Future<DVHttpResponse> Function(DVHttpRequest request) _send;
+
+  /// Where the last session the server confirmed is described, so a launch
+  /// with no network starts signed in as it. The description only -- the
+  /// session, who it belongs to -- never a token: in a browser the cookie is
+  /// the session, on a device the sealed token store holds it, and the
+  /// server judges every call either way.
+  final DVSessionTokenSink? _remembered;
+  StreamSubscription<DVNetworkStatus>? _recheck;
 
   String? _token;
   String? _pendingToken;
@@ -436,7 +448,18 @@ class DVSessionClient {
   Future<DVSession?> refresh() async {
     if (!web && _token == null) return null;
     const String path = DVAuthEndpoints.sessionPath;
-    final DVHttpResponse response = await _request('GET', path, bearer: _token);
+    final DVHttpResponse response;
+    try {
+      response = await _request('GET', path, bearer: _token);
+    } on Exception catch (_) {
+      // The server could not be reached. The session it last confirmed is
+      // still the best answer there is, and it is checked again as soon as
+      // the network is back; with nothing remembered the launch is signed
+      // out, as before.
+      final DVSession? remembered = await _recall();
+      if (remembered == null) rethrow;
+      return remembered;
+    }
     if (response.statusCode == 401) {
       // A browser with no session cookie is answered 401 too, and that is
       // somebody signed out, not a session that ended: nothing to report.
@@ -467,6 +490,7 @@ class DVSessionClient {
       emailVerified: described is Map ? described['emailVerified'] as bool? : null,
     );
     _session.set(session);
+    await _remember(session);
     return session;
   }
 
@@ -792,7 +816,72 @@ class DVSessionClient {
     _session.set(session);
   }
 
+  Future<void> _remember(DVSession session) async {
+    final DVSessionTokenSink? memory = _remembered;
+    if (memory == null) return;
+    final DVAuthUser? user = _user;
+    try {
+      await memory.write(jsonEncode(<String, Object?>{
+        'session': session.toJson(),
+        if (user != null)
+          'user': <String, Object?>{
+            'id': user.id,
+            'email': user.email,
+            'name': user.metadata['name'],
+            'emailVerified': user.emailVerified,
+          },
+      }));
+    } on Object {
+      // Nowhere to keep it: the next offline launch is signed out.
+    }
+  }
+
+  Future<DVSession?> _recall() async {
+    final DVSessionTokenSink? memory = _remembered;
+    if (memory == null) return null;
+    final Map<String, Object?> kept;
+    try {
+      final String? text = await memory.read();
+      if (text == null) return null;
+      kept = Map<String, Object?>.from(jsonDecode(text) as Map);
+    } on Object {
+      return null;
+    }
+    final Object? described = kept['session'];
+    if (described is! Map) return null;
+    final DVSession session =
+        DVSession.fromJson(Map<String, Object?>.from(described));
+    final Object? user = kept['user'];
+    final Object? name = user is Map ? user['name'] : null;
+    _user = DVAuthUser(
+      id: user is Map && user['id'] is String ? user['id']! as String : session.userId,
+      email: user is Map ? user['email'] as String? : null,
+      provider: 'email',
+      metadata: name is String ? <String, Object?>{'name': name} : const <String, Object?>{},
+      createdAt: session.createdAt,
+      emailVerified: user is Map ? user['emailVerified'] as bool? : null,
+    );
+    _session.set(session);
+    // Checked with the server the moment it can be reached: a session ended
+    // elsewhere while this device was offline is forgotten then.
+    unawaited(_recheck?.cancel());
+    _recheck = const DVNetwork().changes.listen((DVNetworkStatus status) {
+      if (status == DVNetworkStatus.offline) return;
+      unawaited(_recheck?.cancel());
+      _recheck = null;
+      unawaited(refresh().then<void>((_) {}, onError: (Object _) {}));
+    });
+    return session;
+  }
+
   Future<void> _forget() async {
+    unawaited(_recheck?.cancel());
+    _recheck = null;
+    try {
+      await _remembered?.write(null);
+    } on Object {
+      // Nothing kept.
+    }
     final bool held = _token != null;
     _token = null;
     _user = null;
@@ -1025,4 +1114,46 @@ class DVSessionAuthProvider implements DVAuthProvider {
 
   @override
   Future<DVAuthUser> signInWithWeb3() async => _unsupported('signInWithWeb3');
+}
+
+/// The last session the server confirmed, kept in the device's own
+/// database -- the local data models' file, IndexedDB in a browser -- so a
+/// launch with no network starts signed in as it. The generated runtime
+/// hands it to [DVSessionClient] as `remembered`. It holds the server's
+/// description of the session and its person, never a token.
+class DVRememberedSession implements DVSessionTokenSink {
+  const DVRememberedSession();
+
+  static const String _table = 'dv_remembered_session';
+
+  Future<DVDatabaseAdapter> _database() async {
+    final DVDatabaseAdapter database = await DVLocalModels.open();
+    await database.execute(
+      'CREATE TABLE IF NOT EXISTS $_table (slot VARCHAR(16), payload TEXT)',
+    );
+    return database;
+  }
+
+  @override
+  Future<String?> read() async {
+    final List<Map<String, Object?>> rows = await (await _database()).query(
+      'SELECT payload FROM $_table WHERE slot = ?',
+      <Object?>['current'],
+    );
+    return rows.isEmpty ? null : rows.first['payload'] as String?;
+  }
+
+  @override
+  Future<void> write(String? value) async {
+    final DVDatabaseAdapter database = await _database();
+    await database.execute(
+      'DELETE FROM $_table WHERE slot = ?',
+      <Object?>['current'],
+    );
+    if (value == null) return;
+    await database.execute(
+      'INSERT INTO $_table (slot, payload) VALUES (?, ?)',
+      <Object?>['current', value],
+    );
+  }
 }
