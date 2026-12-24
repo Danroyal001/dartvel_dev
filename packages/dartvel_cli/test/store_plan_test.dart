@@ -29,6 +29,8 @@ $publish
 
 const String _play = '''
 dartvel:
+  app:
+    id: com.shopfront.app
   deploy:
     stores:
       play:
@@ -73,39 +75,57 @@ void main() {
       );
 
       expect(plan.problems, isEmpty);
-      expect(plan.executable, 'fastlane');
-      expect(
-        plan.arguments,
-        containsAllInOrder(<String>['--track', 'internal']),
-      );
+      // Google's own API, so no tool has to be installed to publish.
+      expect(plan.toolchain, isEmpty);
+      final DVPlayUpload play = plan.play!;
+      expect(play.track, 'internal');
+      expect(play.rolloutPercent, isNull);
+      // The id the build gave the app is the one Play knows it by.
+      expect(play.packageName, 'com.shopfront.app');
       // The bundle, not the APK. Play has taken app bundles for years and an
       // APK upload is refused at the end of the upload rather than the start.
       expect(plan.artifact, endsWith('.aab'));
-      expect(plan.arguments, contains(plan.artifact));
     });
 
-    test(
-      'a service account key in DARTVEL_PLAY_SERVICE_ACCOUNT is used as declared',
-      () {
-        // A Cloud worker writes the kept key outside the project and names it
-        // here, so the pubspec does not have to point at a file in the repo.
-        final DVStorePlan plan = dvStorePlan(
-          store: 'play',
-          root: workspace(
-            _play.replaceAll('      credentials: secrets/play.json\n', ''),
-          ).path,
-          host: 'linux',
-          environment: const <String, String>{
-            'DARTVEL_PLAY_SERVICE_ACCOUNT': '/run/keys/play.json',
-          },
-        );
-        expect(plan.problems, isEmpty);
+    test('a service account key in DARTVEL_PLAY_SERVICE_ACCOUNT is used as declared', () {
+      // A Cloud worker writes the kept key outside the project and names it
+      // here, so the pubspec does not have to point at a file in the repo.
+      final DVStorePlan plan = dvStorePlan(
+        store: 'play',
+        root: workspace(
+          _play.replaceAll('        credentials: secrets/play.json\n', ''),
+        ).path,
+        host: 'linux',
+        environment: const <String, String>{
+          'DARTVEL_PLAY_SERVICE_ACCOUNT': '/run/keys/play.json',
+        },
+      );
+      expect(plan.problems, isEmpty);
+      expect(plan.play!.credentials, '/run/keys/play.json');
+    });
+
+    test('a declared key is found relative to the project', () {
+      final Directory root = workspace(_play);
+      final DVStorePlan plan = dvStorePlan(
+        store: 'play',
+        root: root.path,
+        host: 'linux',
+      );
+      expect(plan.play!.credentials, p.join(root.path, 'secrets/play.json'));
+    });
+
+    test('Play is published to from any machine, not only a Mac', () {
+      for (final String host in <String>['linux', 'windows', 'macos']) {
         expect(
-          plan.arguments,
-          containsAllInOrder(<String>['--json_key', '/run/keys/play.json']),
+          dvStorePlan(
+            store: 'play',
+            root: workspace(_play).path,
+            host: host,
+          ).problems,
+          isEmpty,
         );
-      },
-    );
+      }
+    });
 
     test('a track nobody publishes to is refused', () {
       final DVStorePlan plan = dvStorePlan(
@@ -124,16 +144,88 @@ void main() {
       final DVStorePlan plan = dvStorePlan(
         store: 'play',
         root: workspace(
-          _play.replaceAll('      credentials: secrets/play.json\n', ''),
+          _play.replaceAll('        credentials: secrets/play.json\n', ''),
         ).path,
         host: 'linux',
       );
 
       expect(plan.problems.join(' '), contains('credentials'));
-      // The failure this prevents: fastlane prompts, and a pipeline with no
-      // terminal waits for an answer until the job's cap.
       expect(plan.problems.join(' '), contains('pubspec.yaml'));
     });
+
+    test('a project with no application id is refused, naming the fix', () {
+      // Play keys an app on its id for life; publishing without knowing it
+      // would upload to whichever app the key happens to reach.
+      final DVStorePlan plan = dvStorePlan(
+        store: 'play',
+        root: workspace(
+          _play.replaceAll('  app:\n    id: com.shopfront.app\n', ''),
+        ).path,
+        host: 'linux',
+      );
+      expect(plan.problems.join(' '), contains('dartvel:'));
+      expect(plan.problems.join(' '), contains('id:'));
+    });
+
+    test('a rollout is a percentage of users, staged', () {
+      final DVStorePlan plan = dvStorePlan(
+        store: 'play',
+        root: workspace(
+          _play.replaceAll(
+            'track: internal\n',
+            'track: production\n        rollout: 10\n',
+          ),
+        ).path,
+        host: 'linux',
+      );
+      expect(plan.problems, isEmpty);
+      expect(plan.play!.rolloutPercent, 10);
+    });
+
+    test('a rollout outside 1 to 100 is refused, not clamped', () {
+      for (final String rollout in <String>['0', '150', 'half']) {
+        final DVStorePlan plan = dvStorePlan(
+          store: 'play',
+          root: workspace(
+            _play.replaceAll(
+              'track: internal\n',
+              'track: production\n        rollout: $rollout\n',
+            ),
+          ).path,
+          host: 'linux',
+        );
+        expect(plan.problems.join(' '), contains('rollout'), reason: rollout);
+      }
+    });
+
+    test(
+      'the listing in store/ goes with the upload, and its faults stop it',
+      () {
+        final Directory root = workspace(_play);
+        File(p.join(root.path, 'store', 'en-US.arb'))
+          ..createSync(recursive: true)
+          ..writeAsStringSync('{"releaseNotes": "Faster checkout."}');
+        expect(
+          dvStorePlan(
+            store: 'play',
+            root: root.path,
+            host: 'linux',
+          ).play!.listings['en-US']!.releaseNotes,
+          'Faster checkout.',
+        );
+
+        File(p.join(root.path, 'store', 'en-US.arb'))
+            .writeAsStringSync('{"title": "${'a' * 31}"}');
+        expect(
+          dvStorePlan(
+            store: 'play',
+            root: root.path,
+            host: 'linux',
+          ).problems.join(' '),
+          contains('title is 31 characters'),
+        );
+      },
+    );
   });
 
   group('App Store Connect', () {
@@ -275,7 +367,7 @@ void main() {
     );
   });
 
-  test('every store names the tool that has to be installed', () {
+  test('every store that uploads through a tool names it; Play needs none', () {
     // The build toolchain rule: check host support, then the tooling, before
     // doing any work. A plan whose executable nobody has is a build that
     // finishes and then cannot deliver.
@@ -293,7 +385,13 @@ void main() {
       );
 
       expect(plan.problems, isEmpty, reason: store);
-      expect(plan.toolchain, isNotEmpty, reason: store);
+      // Play is published to through Google's API from Dart, so there is
+      // nothing to install; the others still go through their own tools.
+      expect(
+        plan.toolchain,
+        store == 'play' ? isEmpty : isNotEmpty,
+        reason: store,
+      );
     }
   });
 }
