@@ -3272,6 +3272,15 @@ Client
 @DVClientCron(...)
 ```
 
+`dartvel inspect schedules` lists every `@DVBackendCron` and
+`@DVClientCron` as the generated server and client register them (the same
+reading, `BackendGenerator.cronSchedules`, not a second scan that could
+disagree): the name, the expression, whether it runs on the server or in the
+app, its catch-up setting, its file, and the next run on the clock the
+scheduler ticks on. An expression that can never occur (`0 0 31 2 *`) says
+`never` rather than a date. `--json` gives the same as a list with the next
+run in ISO 8601.
+
 ## Whose midnight
 
 A schedule written as `0 0 * * *` runs at midnight somewhere. For a

@@ -208,7 +208,7 @@ had.
 | `generate page\|model\|form\|backend-function <name>` | Write a starter file. `generate --check` fails when generated output is stale. |
 | `test` | Run `dart test` or `flutter test`, with `--watch`, sharding and golden updates. |
 | `dev --release` | Serve the existing production build locally on port 8080. Build first with `dartvel build web` or `dartvel build web-server`; use `--host` and `--port` to change the bind address. |
-| `inspect` | Print the project graph: `routes`, `models`, `functions`, `jobs` and more. `--json`. |
+| `inspect` | Print the project graph: `routes`, `models`, `functions`, `jobs`, `schedules` and more. `--json`. |
 | `explain <code>` | Explain a diagnostic such as `DV-WINDOW-004`, or every code in a family. |
 | `docs` | Build a documentation site for the application from its project graph. |
 | `mcp` | Serve the project-graph inspectors to a coding agent over MCP. |
