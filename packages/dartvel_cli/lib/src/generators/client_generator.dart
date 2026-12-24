@@ -1537,7 +1537,11 @@ ${(() {
     props: SeoProps(title: page.pageScaffold.title)
         .merge(page.buildWebSeo(params, query)),
     defaults: _defaultSeo,
-    child: loaderWrapped,
+    // The page's own scroll view inside its layouts: a layout that fills the
+    // screen (the page Expanded over a bottom bar) left a page that does not
+    // scroll by itself cut off at the bar. Steps aside wherever the shell
+    // scrolls the page. See DVPageBody.
+    child: DVPageBody(child: loaderWrapped),
   );
   final ownLayouts = layout ? ${wrapWithLayouts(e.directory, 'seoWrapped')} : seoWrapped;
   // A parent mounting this project as a module puts its own layouts here,

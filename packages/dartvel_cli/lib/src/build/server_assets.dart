@@ -118,11 +118,16 @@ Future<DVServerAssetsResult> dvServerAssetPack({
   // twice is encoded once.
   final Map<String, Uint8List> byHash = <String, Uint8List>{};
   final Map<String, String> hashes = <String, String>{};
+  // Each file's encoding by its content and the level it is encoded at
+  // ([dvAssetEncodingLevel]).
+  final Map<String, String> keys = <String, String>{};
   for (final (String path, Uint8List bytes, bool _) in files) {
     final String hash = sha256.convert(bytes).toString();
     hashes[path] = hash;
+    final String key = keys[path] = _encodingKey(
+        hash, encoding == null || !path.startsWith('web/') ? null : dvAssetEncodingLevel(path.substring(4), encoding));
     if (encoding != null && dvAssetWorthEncoding(path) && bytes.length >= 64) {
-      byHash[hash] = bytes;
+      byHash[key] = bytes;
     }
   }
 
@@ -161,8 +166,8 @@ Future<DVServerAssetsResult> dvServerAssetPack({
       DVAssetPackEntry(
         path,
         bytes,
-        stored: encoded[hashes[path]],
-        encoding: encoded[hashes[path]] == null ? DVAssetEncoding.identity : encoding!,
+        stored: encoded[keys[path]],
+        encoding: encoded[keys[path]] == null ? DVAssetEncoding.identity : encoding!,
         protected: protected,
       ),
   ];
@@ -324,14 +329,40 @@ Future<int> dvPreEncodeWebOutput({
   for (final MapEntry<String, List<int>> file in dvServerWebFiles(webRoot).entries) {
     if (!dvAssetWorthEncoding(file.key) || file.value.length < 64) continue;
     final Uint8List bytes = _bytes(file.value);
-    final String hash = sha256.convert(bytes).toString();
-    final File kept = File(p.join(cache.path, '$hash.${encoding.token}'));
+    final String key = _encodingKey(sha256.convert(bytes).toString(), dvAssetEncodingLevel(file.key, encoding));
+    final File kept = File(p.join(cache.path, '$key.${encoding.token}'));
     if (kept.existsSync() || File('${kept.path}.none').existsSync()) continue;
-    byHash[hash] = bytes;
+    byHash[key] = bytes;
   }
   if (byHash.isEmpty) return 0;
   await _encodeIntoCache(byHash, encoding, codecLibrary, cache, workers: workers);
   return byHash.length;
+}
+
+/// The routes manifest: every route's SSR-first document, which the binary
+/// reads itself (no page fetches it).
+const String dvRoutesManifestFile = 'dartvel_routes.json';
+
+/// The brotli level [webPath] (a path in the web output) is encoded at, or
+/// null for the codec's highest.
+///
+/// The routes manifest is encoded at 9. It is the largest file of a
+/// web-server build (16.5 MB on dartvel.dev), it is rewritten on every build
+/// that changes a page, and it is written after the semantics read, so its
+/// encoding is the last thing the pack waits for: 76.5 s at brotli 11 against
+/// 4.5 s at 9, for 1.51 MB instead of 1.15 MB inside the binary. Every file a
+/// browser downloads stays at the highest level.
+int? dvAssetEncodingLevel(String webPath, DVAssetEncoding encoding) =>
+    encoding == DVAssetEncoding.br && webPath == dvRoutesManifestFile ? 9 : null;
+
+/// The name an encoding is kept under in the cache: the content's hash, and
+/// the level when it is not the highest, so an encoding made at one level is
+/// never handed back for another.
+String _encodingKey(String hash, int? level) => level == null ? hash : '$hash-q$level';
+
+int? _levelOf(String key) {
+  final RegExpMatch? match = RegExp(r'-q(\d+)$').firstMatch(key);
+  return match == null ? null : int.parse(match.group(1)!);
 }
 
 Uint8List _bytes(List<int> bytes) => bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
@@ -359,7 +390,7 @@ Map<String, Uint8List?> _encodeAll(
             final Uint8List out = Uint8List.fromList(GZipCodec(level: 9).encode(f.value));
             return out.length < f.value.length ? out : null;
           })(),
-        _ => codec!.encode(encoding, f.value),
+        _ => codec!.encode(encoding, f.value, level: _levelOf(f.key)),
       },
   };
 }

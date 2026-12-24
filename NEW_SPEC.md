@@ -1572,7 +1572,15 @@ height exactly as before, when the page scrolls itself (a
 `DVBox` list, a `PageView`) or fills the screen (an `Expanded`, `Flexible` or
 `Spacer` in a column, a `Scaffold`, a stretched row, `SizedBox.expand`, an
 expanding `Stack`, a platform view such as a map). A page that shows a spinner
-and then a list changes over by itself. `@DVPage(scroll: false)` turns the
+and then a list changes over by itself. The same holds whatever the layout
+does with the page: when a layout fills the screen itself (the page area an
+`Expanded` over a bottom bar, a sidebar beside it) and the shell steps aside
+for it, a page in that area that does not scroll by itself still scrolls in
+its own space, with the back-to-top button at that space's bottom right,
+above the bar. The generated router puts the page in a scroll view of its own
+under the layouts (`DVPageBody`), which steps aside wherever the shell
+scrolls the page, so there is still one scroll view and one scroll container
+for a screen reader. `@DVPage(scroll: false)` turns the
 shell's scrolling off for a page that must never scroll, such as a kiosk screen
 sized to its display. Long `DVBox` lists in a page the shell scrolls build their
 rows as they come near the screen, as they do in any scroll view.
@@ -14377,7 +14385,10 @@ web-server build also encodes its own web output into that cache ahead of the
 pack (`dvPreEncodeWebOutput`, `dvPreEncodeWorkers` isolates): once Flutter's
 output is final, beside the semantics read, and again after the routes
 manifest; the pack encodes only what is not there, so a file rewritten later
-is encoded again and never stale.
+is encoded again and never stale. Every file a browser downloads is encoded
+at the codec's highest level; the routes manifest (`dartvel_routes.json`),
+which only the binary reads, at brotli 9 (`dvAssetEncodingLevel`), and the
+cache keeps a lower level under its own name.
 
 Each route's SSR-first document and the data-page theme are kept in
 `documents/` under the app's shared build cache (`DVDocumentCache`), keyed by a

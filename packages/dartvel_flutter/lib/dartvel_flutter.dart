@@ -1067,6 +1067,7 @@ export 'src/widgets/described_paint.dart'
     show DVDescribedPainter, DVDescribedShape, DVGradientPainter, DVShape, DVGradientSpan, DVGradientText, DVRadialGradient;
 export 'src/widgets/home_widgets.dart';
 export 'src/widgets/page_scroll.dart' show DVPageScrollFrame;
+export 'src/widgets/page_viewport.dart' show DVPageBody;
 export 'src/widgets/shortcuts.dart';
 export 'src/widgets/widget_span.dart' show DVWidgetSpan;
 export 'src/windowing/app_launch.dart';
