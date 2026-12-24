@@ -5,6 +5,7 @@ use kernel::reference_index::NodeIndex;
 use kernel::type_environment::TypeEnvironment;
 
 pub mod analysis;
+pub mod analysis_results;
 pub mod calls;
 pub mod summary;
 pub mod summary_collector;
