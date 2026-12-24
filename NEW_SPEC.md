@@ -15731,9 +15731,9 @@ Future<String> _paystackWebhook(DVContext context) async {
   if (event.foreign || reference == null) return 'ok';
   final DVBillingOrderStatus status =
       await DV.Billing.orderStatus(reference: reference);
-  final Order? order = await Order.find(reference);
-  if (order != null && status.paid && !order.paid) {
-    await order.copyWith(paid: true).save();
+  final Purchase? purchase = await Purchase.find(reference);
+  if (purchase != null && status.paid && !purchase.paid) {
+    await purchase.copyWith(paid: true).save();
   }
   return 'ok';
 }
