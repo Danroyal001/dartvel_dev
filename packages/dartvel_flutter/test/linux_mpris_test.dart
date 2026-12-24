@@ -12,6 +12,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dartvel_flutter/dartvel_flutter.dart';
+import 'package:dartvel_flutter/src/platform/linux/linux_media_gst.dart';
 import 'package:dartvel_flutter/src/platform/linux/linux_mpris.dart';
 import 'package:dbus/dbus.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -153,4 +154,24 @@ void main() {
     expect(offline.lastFailure, isNotNull);
     await offline.close();
   });
+
+  // The binding is what puts MPRIS in front of every player: a player
+  // claims the process's now-playing surface, never a backend by name.
+  test('the Linux media binding puts players on MPRIS', () async {
+    DVLinuxMedia.registerNowPlaying(
+        client: DBusClient(DBusAddress(address!)), identity: 'dartvel_bound');
+    addTearDown(DVMediaBackends.reset);
+    final Object player = Object();
+    await dvNowPlaying.claim(
+      player,
+      const DVMediaSession(title: 'Through the binding'),
+      const DVNowPlayingState(playing: true, position: .zero, duration: .zero),
+      onCommand: (_) {},
+    );
+    expect(await shell.listNames(),
+        contains('org.mpris.MediaPlayer2.dartvel_bound'));
+    await dvNowPlaying.release(player);
+    expect(await shell.listNames(),
+        isNot(contains('org.mpris.MediaPlayer2.dartvel_bound')));
+  }, skip: hasDaemon ? null : 'no dbus-daemon');
 }
