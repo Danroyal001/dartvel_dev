@@ -651,8 +651,27 @@ export 'package:dartvel_core/dartvel.dart'
         DVMailProvider,
         DVMailProviderException,
         DVHttpMailProvider,
+        // DV.Http: the types a page names to declare a host, answer it in a test
+        // and catch what it throws. Not Response and Headers: package:http has
+        // classes with the same names, and a page importing both would get an
+        // ambiguous name. A response is read through inference.
         DVHttpRequest,
         DVHttpResponse,
+        DVHttp,
+        DVHttpHost,
+        DVHttpHostConfig,
+        DVHttpRetryPolicy,
+        DVHttpBreakerPolicy,
+        DVHttpCall,
+        DVHttpFixture,
+        DVHttpStub,
+        DVHttpFake,
+        DVHttpStreamSend,
+        DVHttpStreamedResponse,
+        DVHttpUndeclaredHostException,
+        DVHttpCircuitOpenException,
+        DVHttpTimeoutException,
+        DVHttpNetworkBlockedException,
         DVHttpSend,
         DVAwsCredentials,
         DVAppKey,
