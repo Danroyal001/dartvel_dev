@@ -15,6 +15,7 @@ import 'linux_associations.dart';
 import 'linux_bluetooth.dart';
 import 'linux_clipboard_ffi.dart';
 import 'linux_device.dart';
+import 'linux_device_apis.dart';
 import 'linux_dialogs_ffi.dart';
 import 'linux_dnd_ffi.dart';
 import 'linux_fonts_ffi.dart';
@@ -163,6 +164,9 @@ class DVLinuxBindings {
   /// The binding names this platform implements. Everything else on
   /// `DV.Platform` remains unregistered on Linux.
   static const Set<String> implemented = <String>{
+    // sysfs, and the freedesktop screensaver's Inhibit.
+    'battery.read',
+    'screen.keepAwake',
     'clipboard.copy',
     'clipboard.paste',
     // The PRIMARY selection: highlight here, middle-click there. X11's own,
@@ -394,6 +398,8 @@ class DVLinuxBindings {
     // Needs a session bus rather than X11, and says so when there is none:
     // an item nothing can watch is not a failure of the other bindings.
     DVLinuxTray.register(DVNativeBridge.register);
+    // Keep awake: the screensaver's Inhibit, on the same session bus.
+    DVLinuxKeepAwake.register(DVNativeBridge.register);
     DVLinuxWindow.register(_gtk!, _glib!, DVNativeBridge.register);
     // A desktop deep link arrives as a launch argument; the launch keeps
     // the first one. The stream is fed by the launch as well.
@@ -431,6 +437,8 @@ class DVLinuxBindings {
     DVLinuxUsbTransfers.register(DVNativeBridge.register);
     DVLinuxBluetooth.register(DVNativeBridge.register);
     DVLinuxNfc.register(DVNativeBridge.register);
+    // The battery, from sysfs: a panel with no desktop has one too.
+    DVNativeBridge.register('battery.read', (Object? _) => dvLinuxBatteryReading());
     // A restart loop the watchdog finds goes to whatever kiosk host is on
     // screen, unless the app wired its own.
     DVLinuxDevice.onRestartLoop ??= DVKioskHost.reportRestartLoop;

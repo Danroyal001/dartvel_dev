@@ -19,6 +19,8 @@ library dartvel_flutter.platform.macos.capabilities;
 /// crashes rather than misbehaves, so it is left out until it can be done
 /// through the engine's platform thread.
 const Set<String> dvMacosImplementedBindings = <String>{
+  // IOPMAssertionCreateWithName.
+  'screen.keepAwake',
   // NSPasteboard through the Objective-C runtime.
   'clipboard.copy',
   'clipboard.paste',
