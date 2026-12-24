@@ -25,10 +25,13 @@
 //       compile <test.dart> <vm_platform.dill> <out/input.dill>  # a TFA testcase
 //   dart --packages=... tool/ci/tfa_transformer_oracle.dart \
 //       run <input.dill> <outdir> <stage> [--testcase]
+//   dart --packages=... tool/ci/tfa_transformer_oracle.dart \
+//       testcase <test.dart> <vm_platform.dill> <outdir>  # compile + all
 //
-// <stage> is stock, c0, analysis, c1 or final: each run reads input.dill
-// afresh and stops after writing that file (writing a component in the
-// middle of the stage disturbs what follows, so each file has its own run).
+// <stage> is stock, c0, analysis, c1, final or all: each step reads
+// input.dill afresh and stops after writing its file (writing a component
+// in the middle of the stage disturbs what follows, so each file comes from
+// its own pass over a fresh copy).
 //
 // `--testcase` runs the stage as pkg/vm's transformer_test.dart does
 // (protobuf tree shaking on, a pragma parser given); without it, as
@@ -73,6 +76,8 @@ const int dumpVersion = 1;
 /// See `nodeKeyBase` in analysis_results.rs.
 const int nodeKeyBase = 1 << 29;
 
+const _stages = ['stock', 'c0', 'analysis', 'c1', 'final'];
+
 Target _target() => VmTarget(TargetFlags(supportMirrors: false));
 
 Component _read(String path) {
@@ -108,6 +113,16 @@ Future<void> main(List<String> args) async {
       _prepare(args[1], args[2]);
     case 'compile':
       await _compile(args[1], args[2], args[3]);
+    case 'testcase':
+      final dir = args[3];
+      await _compile(args[1], args[2], '$dir/input.dill');
+      for (final stage in _stages) {
+        _run('$dir/input.dill', dir, stage, testcase: true);
+      }
+    case 'run' when args[3] == 'all':
+      for (final stage in _stages) {
+        _run(args[1], args[2], stage, testcase: args.contains('--testcase'));
+      }
     case 'run':
       _run(
         args[1],
