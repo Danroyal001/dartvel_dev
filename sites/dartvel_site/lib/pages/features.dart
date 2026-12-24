@@ -550,9 +550,11 @@ const List<(String, String, String)> partial = <(String, String, String)>[
   (
     'App Store Deployment and Privacy Manifests',
     '`dartvel deploy --store`',
-    'Present: `dartvel deploy --store` uploads an App Bundle to Play or an IPA to App '
-        'Store Connect. It drives the stores\' own tools. Absent: generated privacy '
-        'manifests, and an upload made from CI to a real store account.',
+    'Present: `dartvel deploy --store` publishes an App Bundle to Play through '
+        'its API, with store text and release notes from store/, and uploads an '
+        'IPA to App Store Connect with Xcode. Absent: generated privacy '
+        'manifests, App Store text, and an upload made from CI to a real store '
+        'account.',
   ),
   (
     'Dartvel Cloud',

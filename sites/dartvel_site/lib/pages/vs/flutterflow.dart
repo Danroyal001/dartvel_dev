@@ -67,9 +67,9 @@ Widget _vsFlutterflowPage(BuildContext context) => const SiteScroll(<Widget>[
             'writing Dart. Studio asks less of you than Dart does, and '
             'its parity list marks what is still partial or missing.',
         'FlutterFlow publishes to the web, and to the App Store and '
-            'Google Play, straight from Studio. Dartvel hands the '
-            "upload to each store's own tool with `dartvel deploy "
-            '--store`, and no store has been published to from CI yet.',
+            'Google Play, straight from Studio. Dartvel publishes from '
+            'the command line with `dartvel deploy --store`, and no '
+            'store has been published to from CI yet.',
         'FlutterFlow connects Firebase or Supabase for data, sign-in '
             'and storage, and any REST API, with an AI agent in the '
             'editor. Studio has no AI that builds an app for you.',
