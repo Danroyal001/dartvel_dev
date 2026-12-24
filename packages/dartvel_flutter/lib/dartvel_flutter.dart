@@ -644,6 +644,7 @@ export 'package:dartvel_core/dartvel.dart'
         DVJobPayload,
         DVJobState,
         DVMailAddress,
+        DVMailAttachment,
         DVMailMessage,
         DVMailPriority,
         DVMailProvider,
