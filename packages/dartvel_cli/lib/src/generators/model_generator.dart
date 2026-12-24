@@ -2646,6 +2646,9 @@ class ModelGenerator {
             'createSql': 'CREATE TABLE IF NOT EXISTS "$tableName" ($cols)',
           });
         }
+        if (ownModuleId != null && !local && tenantScoped) {
+          scopedTables.add(tableName);
+        }
         if (ownModuleId == null && !local) {
           if (tenantScoped) scopedTables.add(tableName);
           schemaTables.add(<String, Object?>{
@@ -3737,10 +3740,13 @@ class ModelGenerator {
     // leaving the answer to whatever ran before it. The runtime adds rather
     // than replaces, because a module's client registers its own tables in
     // the same process.
-    sb.writeln(
-      '  dvRegisterTenantScopedTables(<String>{'
-      '${scopedTables.map((String t) => "'$t'").join(', ')}});',
-    );
+    // A module's names are its own; its mount decides what they are in the
+    // application, and the runtime resolves them when it reads them.
+    final String scopedSet =
+        '<String>{${scopedTables.map((String t) => "'$t'").join(', ')}}';
+    sb.writeln(ownModuleId == null
+        ? '  dvRegisterTenantScopedTables($scopedSet);'
+        : "  dvRegisterModuleTenantScopedTables('$ownModuleId', $scopedSet);");
     // Sensitive fields are redacted from every log record by name, on the
     // client and the server alike.
     sb.writeln(
