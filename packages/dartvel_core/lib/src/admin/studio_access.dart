@@ -172,3 +172,20 @@ class DVStudioGrants {
     return trimmed;
   }
 }
+
+/// Removes every Studio grant on [tenant], for whoever it was given to, and
+/// answers how many there were. For a tenant being closed
+/// (`DV.Tenants.remove`): a grant on a tenant that is gone would let its
+/// operators into Studio on a tenant of the same name opened later.
+Future<int> dvEraseStudioGrantsOfTenant(
+  DVDatabaseAdapter adapter,
+  String tenant, {
+  String table = dvStudioGrantsTable,
+}) async {
+  final DVRecordAdapter records = DVRecordAdapter.over(adapter);
+  await records.ensure(_grantsShape(table));
+  final DVFilter onIt = DVFilter.equals('tenant', tenant);
+  final int count = await records.count(table, where: onIt);
+  if (count > 0) await records.delete(table, where: onIt);
+  return count;
+}

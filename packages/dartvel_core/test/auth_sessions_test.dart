@@ -245,6 +245,29 @@ Future<void> main() async {
         });
       });
 
+      // A tenant being closed (DV.Tenants.remove): nobody stays signed in to
+      // it, and nothing records where they were.
+      test("erasing a tenant removes every session issued on it, and only its",
+          () async {
+        final DVIssuedSession onAcme = await sessions.create('user-1',
+            tenant: 'acme', device: 'Pixel 9 at acme');
+        final DVIssuedSession revoked = await sessions.create('user-2',
+            tenant: 'acme', device: 'Laptop at acme');
+        await sessions.revoke(revoked.session.id);
+        final DVIssuedSession onGlobex = await sessions.create('user-1',
+            tenant: 'globex', device: 'Pixel 9 at globex');
+
+        await sessions.eraseTenant('acme');
+
+        expect((await sessions.check(onAcme.token)).failure,
+            DVSessionFailure.unknown);
+        final String rows = (await store.debugRows()).toString();
+        expect(rows, isNot(contains('at acme')));
+        expect(await sessions.authenticate(onGlobex.token), isNotNull);
+        expect((await store.forUser('user-1')).map((r) => r.session.tenant),
+            <String>['globex']);
+      });
+
       // An account being deleted: revoking left each session's device, place
       // and times stored under the person's id.
       test('erasing a person removes every session of theirs, and only theirs',
