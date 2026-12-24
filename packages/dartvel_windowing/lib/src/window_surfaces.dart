@@ -41,15 +41,47 @@ abstract class DVWindowSurfaceFactory {
 /// **A degraded window never gets a surface.** `DVWindowManager.open` always
 /// presents the route, navigating to it when a window cannot be created. A
 /// surface for that window would present the same route twice.
+///
+/// **A closed window is destroyed after its last frame, not before.** The
+/// surface leaves [live] at once, so its content leaves the widget tree on the
+/// next build, but the OS window is destroyed only once the engine has
+/// rastered a frame built after that (the [rasterFence]). Destroying it in the
+/// same turn raced the raster thread: Flutter's Linux embedder clears the
+/// view renderer's frame mutex when GTK disposes the view, while the raster
+/// thread can still hold it presenting the view's last frame, and
+/// `g_mutex_clear() called on uninitialised or locked mutex` ends the process
+/// (flutter/flutter#196679; closing the projector repeatedly in Media-Bits'
+/// test rig). The embedder is Google's prebuilt library, so the window layer
+/// is where this is avoided; the raster thread is a single queue, so a frame
+/// rastered after the removal means every earlier present has finished.
 class DVWindowSurfaces {
   DVWindowSurfaces({
     required DVWindowSurfaceFactory factory,
     required Widget Function(DVWindow window) contentFor,
+    Future<void> Function()? rasterFence,
+    this.closeTimeout = const Duration(seconds: 1),
   })  : _factory = factory,
-        _contentFor = contentFor;
+        _contentFor = contentFor,
+        _rasterFence = rasterFence ?? dvRasterFence;
 
   final DVWindowSurfaceFactory _factory;
   final Widget Function(DVWindow window) _contentFor;
+  final Future<void> Function() _rasterFence;
+
+  /// The longest a closed window waits for the fence before it is destroyed
+  /// anyway, so a frame that never comes cannot keep a window on screen.
+  final Duration closeTimeout;
+
+  /// Closed surfaces whose OS window is waiting for its last frame.
+  final List<DVWindowSurface> _closing = <DVWindowSurface>[];
+  final List<Future<void>> _closings = <Future<void>>[];
+
+  /// Completes when every window closed so far has been destroyed.
+  Future<void> get settled async {
+    while (_closings.isNotEmpty) {
+      await Future.wait(List<Future<void>>.of(_closings));
+    }
+  }
 
   final List<DVWindowSurface> _live = <DVWindowSurface>[];
   List<DVWindow> _pending = <DVWindow>[];
@@ -87,8 +119,8 @@ class DVWindowSurfaces {
 
     for (final surface in _live.toList()) {
       if (!wanted.contains(surface.window)) {
-        surface.destroy();
         _live.remove(surface);
+        _close(surface);
       }
     }
 
@@ -96,6 +128,22 @@ class DVWindowSurfaces {
       if (_live.any((s) => identical(s.window, window))) continue;
       _live.add(_factory.create(window, _contentFor(window)));
     }
+  }
+
+  /// Takes [surface] out of play and destroys its OS window after the next
+  /// frame. The fence starts now, before the rebuild that drops the content,
+  /// so the frame it waits for is built without it.
+  void _close(DVWindowSurface surface) {
+    _closing.add(surface);
+    late final Future<void> closing;
+    closing = Future<void>.sync(_rasterFence)
+        .timeout(closeTimeout, onTimeout: () {})
+        .catchError((Object _) {})
+        .whenComplete(() {
+      if (_closing.remove(surface)) surface.destroy();
+      _closings.remove(closing);
+    });
+    _closings.add(closing);
   }
 
   /// The surface presenting the window with [nativeId], if one exists yet.
@@ -113,8 +161,41 @@ class DVWindowSurfaces {
       surface.destroy();
     }
     _live.clear();
+    // The process is ending: nothing renders any more, so there is no frame
+    // to wait for.
+    for (final surface in List<DVWindowSurface>.of(_closing)) {
+      _closing.remove(surface);
+      surface.destroy();
+    }
     _pending = <DVWindow>[];
   }
+}
+
+/// Completes once the engine has rastered a frame whose build began after
+/// this call.
+///
+/// Rastering is one queue, so when that frame is done every earlier present,
+/// the one of a view that was just taken out of the tree included, is done
+/// too. Frame timings are reported in batches, so this takes up to about a
+/// tenth of a second. A frame is asked for, so it completes on an idle app.
+Future<void> dvRasterFence() {
+  final binding = SchedulerBinding.instance;
+  // Timeline.now and FrameTiming's stamps are the same monotonic clock.
+  final int since = Timeline.now;
+  final done = Completer<void>();
+  late final TimingsCallback callback;
+  callback = (List<FrameTiming> timings) {
+    for (final timing in timings) {
+      if (timing.timestampInMicroseconds(FramePhase.buildStart) >= since) {
+        binding.removeTimingsCallback(callback);
+        if (!done.isCompleted) done.complete();
+        return;
+      }
+    }
+  };
+  binding.addTimingsCallback(callback);
+  binding.scheduleFrame();
+  return done.future.whenComplete(() => binding.removeTimingsCallback(callback));
 }
 
 /// What a surface that can be placed on a display and read back offers, beyond
