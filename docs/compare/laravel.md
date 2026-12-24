@@ -10,7 +10,7 @@ with file and test evidence for each, is [`docs/laravel-parity.md`](../laravel-p
   linked from it (Cashier, Horizon, Pennant, Pulse, Reverb, Sanctum, Scout,
   Socialite, Telescope).
 - Dartvel side: `main` on 24 December 2026 (after release 3.50.11), plus the
-  two pull requests of 24 December listed under "Built on 24 December". A
+  three pull requests of 24 December listed under "Built on 24 December". A
   row is **Covered** only where the code exists with a test; **Partial** says
   what is missing; **Missing** means nothing in the code does it;
   **Different** means Dartvel meets the same need another way, and says how.
@@ -35,7 +35,7 @@ with file and test evidence for each, is [`docs/laravel-parity.md`](../laravel-p
 | Seeders | `dartvel db seed` runs seed files | Partial | `packages/dartvel_cli/lib/src/commands/db_command.dart` | Run one seeder (`--class`), `migrate:fresh --seed` |
 | Migrations | The schema follows the data models: `dartvel db migrate` plans and applies it, expand/contract and backfills for zero-downtime changes | Different | `packages/dartvel_core/lib/src/schema/schema_planner.dart`, `packages/dartvel_core/lib/src/schema/expand_contract.dart` | Migration files with `up`/`down`, status, rollback; a data migration has nowhere to live except a seed |
 | Queues and jobs | `@DVJob`, `DV.Jobs`, `DVQueues`: priorities, retries, growing backoff, delay, unique jobs, dead letters, pause; seven brokers | Partial | `packages/dartvel_core/lib/src/queues/`, `packages/dartvel_core/test/queue_scheduling_test.dart` | Chains, batches, job middleware, per-job timeout; delay and unique keys only on the memory and database queues |
-| Task scheduling | `@DVBackendCron`, `@DVClientCron`, one runner across servers by lease, catch-up | Covered | `packages/dartvel_core/lib/src/scheduling/scheduler.dart`, `packages/dartvel_core/test/schedule_lease_test.dart` | Per-task time zone, `schedule:list`, before/after/success hooks |
+| Task scheduling | `@DVBackendCron`, `@DVClientCron`, one runner across servers by lease, catch-up; **`dartvel inspect schedules` since 24 December** | Covered | `packages/dartvel_core/lib/src/scheduling/scheduler.dart`, `packages/dartvel_core/test/schedule_lease_test.dart`, `packages/dartvel_cli/test/inspect_schedules_test.dart` | Per-task time zone (designed in the spec, not built), before/after/success hooks |
 | Events | `DV.Events` with queued and after-commit listeners | Covered | `packages/dartvel_core/lib/src/events/events.dart`, `packages/dartvel_core/test/events_test.dart` | none |
 | Broadcasting (Reverb) | Data model sync and presence across servers over Redis; a WebSocket server in the web-server binary | Partial | `packages/dartvel_core/lib/src/websocket/ws.dart` | Arbitrary application events with per-channel authorisation; Pusher protocol (Echo) |
 | Notifications | `DV.Notifications`: email, in-app, push, web push, SMS channels | Partial | `packages/dartvel_core/lib/dartvel.dart` (`DVNotifications`) | A stored in-app inbox (read and unread); the in-app channel is in memory |
@@ -82,6 +82,8 @@ beyond the rows above:
 - Mail copies, blind copies, a reply-to address and attachments on all six
   providers. This was a spec promise (Mail and Notifications) that the code
   did not keep.
+- `dartvel inspect schedules`, Laravel's `schedule:list`: every cron
+  schedule, where it runs and when it runs next.
 
 ## Ranked: what to build next
 

@@ -12,10 +12,10 @@ Audited against **Laravel 13.x** (laravel.com/php/docs, the current stable line;
 
 | Status | Rows | Share | First pass |
 |---|---|---|---|
-| Covered (shipped, evidence in code) | 500 | 34% | 432 |
+| Covered (shipped, evidence in code) | 501 | 34% | 432 |
 | Partial (some of it exists) | 327 | 22% | 320 |
 | Different by design (Dartvel's own equivalent) | 187 | 13% | 185 |
-| Missing | 389 | 27% | 465 |
+| Missing | 388 | 26% | 465 |
 | Not applicable (for example Blade, PHP tooling) | 62 | 4% | 62 |
 
 Covered plus Different by design is about 47% of rows (it was 42%). A little over a quarter is Missing (it was a third). The first pass reported 1464 rows; a recount of the file finds 1465, one extra Missing row under First-party packages, so the first-pass Missing figure of 465 was one low.
@@ -56,7 +56,7 @@ Dartvel also has features Laravel does not (offline-first models, sync, native a
 |---|---|---|---|---|---|---|
 | Getting started and architecture | 52 | 40 | 31 | 30 | 5 | 158 |
 | The basics | 88 | 42 | 35 | 37 | 15 | 217 |
-| Digging deeper | 102 | 68 | 23 | 94 | 11 | 298 |
+| Digging deeper | 103 | 68 | 23 | 93 | 11 | 298 |
 | Security | 41 | 17 | 5 | 14 | 1 | 78 |
 | Database | 38 | 26 | 13 | 53 | 3 | 133 |
 | Eloquent | 34 | 15 | 18 | 45 | 8 | 120 |
@@ -64,7 +64,7 @@ Dartvel also has features Laravel does not (offline-first models, sync, native a
 | Testing | 10 | 16 | 6 | 25 | 5 | 62 |
 | First-party packages | 120 | 76 | 39 | 58 | 13 | 306 |
 | Laravel products (not framework features) | 0 | 0 | 7 | 0 | 1 | 8 |
-| **All** | 500 | 327 | 187 | 389 | 62 | 1465 |
+| **All** | 501 | 327 | 187 | 388 | 62 | 1465 |
 
 ### What matters most: ranked gaps for building real apps
 
@@ -1028,7 +1028,7 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 | Maintenance mode, pause, `evenWhenPaused` | None. `DVMiddlewares.maintenance` covers HTTP only | Missing | Searched | Small |
 | Schedule groups | None | Missing | Searched | Small |
 | Running the scheduler (cron entry, `schedule:run`, `schedule:work`) | `DARTVEL_ROLE=cron` process ticks on a timer; a plain process also ticks | Different by design | `packages/dartvel_core/lib/src/process/process_configuration.dart`; `packages/dartvel_cli/lib/src/generators/backend_generator.dart` l.3647, 4206; `packages/dartvel_cli/test/process_roles_backend_test.dart` | None |
-| `schedule:list` | None found | Missing | Searched inspect and CLI commands; `nextRun` exists in API | Small |
+| `schedule:list` | `dartvel inspect schedules` (`--json`): name, expression, server or app, catch-up, file, next run | Covered | `packages/dartvel_cli/lib/src/commands/inspect_command.dart`; `packages/dartvel_cli/test/inspect_schedules_test.dart` | None |
 | Task output, hooks (before, after, onSuccess, onFailure, ping URLs) | `onFailure` callback and recorded `DVScheduledFailure`; reported as server crash | Partial | `packages/dartvel_core/lib/src/scheduling/scheduler.dart` l.134-146, 360 | No before, after, success, output, or ping hooks |
 | Scheduler events | None | Missing | Searched | Small |
 | Preview environments | A preview runs only schedules it declared | Covered | `packages/dartvel_core/lib/src/scheduling/scheduler.dart`; `packages/dartvel_core/lib/src/preview/preview_outbound.dart` | Beyond Laravel |
