@@ -1,5 +1,6 @@
 ## Unreleased
 
+- **Fix: closing a window no longer breaks on a throwing fence or destroys the window too early.** A closed window's native window is destroyed only after the engine has rastered a frame without it, and a fence that throws as it is called no longer stops the close.
 - **Fix: Tab straight after typing keeps what was typed.** On the desktop shell, Tab pressed right after typing moved focus before the last keys reached the field, so the end of the text was lost; Tab now waits for exactly the keys typed before it (not ones typed after), and the keyboard watcher is put back on every shell after a keyboard reset.
 - **Fix: a camera another app still holds is opened again instead of failing at once.** Opening a busy camera device now retries with a growing wait before it gives up, so a camera box that starts while the previous user is releasing the device gets its picture.
 - **Fix: `dartvel_cli` compiles again.** `dartvel db migrate` printed the tables rebuilt to be keyed by tenant and id from a `rekeyed` list that the CLI's own `DVMigrationReport` did not carry, so every command, `dartvel routes` and `dartvel build` included, failed to compile on main. The report now carries it from the schema report.
