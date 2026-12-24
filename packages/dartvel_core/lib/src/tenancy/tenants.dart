@@ -196,6 +196,10 @@ class DVTenants {
   /// A dotted-quad host.
   static final RegExp _ipv4 = RegExp(r'^\d{1,3}(\.\d{1,3}){3}$');
   static String? Function(Uri uri, Map<String, String> headers)? _resolver;
+  static String? _siteUrl;
+
+  /// A tenant id that can be a host label: what `{tenant}` may become.
+  static final RegExp _hostLabel = RegExp(r'^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$');
 
   /// Host labels that are never a tenant. `www.example.com` is the site, not a
   /// tenant called "www".
@@ -266,7 +270,9 @@ class DVTenants {
     String? queryParameterName,
     Set<String>? ignoredHostLabels,
     String? Function(Uri uri, Map<String, String> headers)? resolver,
+    String? siteUrl,
   }) {
+    if (siteUrl != null) _siteUrl = _checkedSiteUrl(siteUrl);
     if (isolation != null) _isolation = isolation;
     if (source != null) _source = source;
     if (headerName != null) _headerName = headerName.toLowerCase();
@@ -279,6 +285,58 @@ class DVTenants {
     if (resolver != null) _resolver = resolver;
   }
 
+  /// The tenants' public address, `dartvel.tenancy.siteUrl`: an http(s)
+  /// origin with `{tenant}` once in its host, such as
+  /// `https://{tenant}.example.com`. Null when none is configured.
+  String? get siteUrlTemplate => _siteUrl;
+
+  /// The current tenant's public origin: [siteUrlTemplate] with its id, or
+  /// null for the default tenant (the site, at `dartvel.seo.siteUrl`) and
+  /// when no template is configured. What the framework's absolute links on
+  /// a tenant's behalf use -- the link in a password-reset mail, a page's
+  /// canonical link and sitemap -- so each tenant's people are sent to their
+  /// own address rather than the bare one.
+  String? get siteUrl => siteUrlFor(currentTenant);
+
+  /// [tenant]'s public origin, as [siteUrl] describes. Null too for an id
+  /// that cannot be a host label: from a header or a query a tenant id is
+  /// whatever a client sent, and written into a host it would send the link
+  /// anywhere.
+  String? siteUrlFor(String tenant) {
+    final String? template = _siteUrl;
+    final String id = tenant.trim().toLowerCase();
+    if (template == null || id == defaultTenant || !_hostLabel.hasMatch(id)) {
+      return null;
+    }
+    return template.replaceFirst('{tenant}', id);
+  }
+
+  static String _checkedSiteUrl(String written) {
+    final String template = written.trim().replaceAll(RegExp(r'/+$'), '');
+    const String sentinel = 'dvtenantlabel';
+    final Uri? probe = Uri.tryParse(template.replaceAll('{tenant}', sentinel));
+    final bool origin = probe != null &&
+        (probe.scheme == 'https' || probe.scheme == 'http') &&
+        probe.host.isNotEmpty &&
+        probe.path.isEmpty &&
+        !probe.hasQuery &&
+        !probe.hasFragment &&
+        probe.userInfo.isEmpty;
+    final int marks = '{tenant}'.allMatches(template).length;
+    // A whole label of the host: in a path, a port or half a label it would
+    // not be the tenant's address.
+    final bool wholeLabel =
+        probe != null && probe.host.split('.').contains(sentinel);
+    if (!origin || marks != 1 || !wholeLabel) {
+      throw ArgumentError.value(
+          written,
+          'siteUrl',
+          'is the tenants\' address: an http(s) origin with {tenant} once in '
+              'its host, such as https://{tenant}.example.com');
+    }
+    return template;
+  }
+
   /// Restores the defaults. Intended for tests.
   static void reset() {
     dvResetTenantScopedTables();
@@ -289,6 +347,7 @@ class DVTenants {
     _queryParameterName = 'tenant';
     _ignoredHostLabels = const <String>{'www'};
     _resolver = null;
+    _siteUrl = null;
   }
 
   /// The tenant [uri] and [headers] identify, or null when they identify none.

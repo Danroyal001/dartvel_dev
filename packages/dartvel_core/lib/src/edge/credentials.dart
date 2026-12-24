@@ -78,7 +78,17 @@ class DVVelocityRefusal implements Exception {
 
   String get code => 'DV-EDGE-005';
 
-  String get message => 'Too many failed attempts. Try again later.';
+  /// What a sign-in screen can show: that it is a lock, not a typo, and how
+  /// long it lasts. "Too many tries. Wait 15 minutes."
+  ///
+  /// Says nothing about the account. The wait is counted from the failures
+  /// recorded against the identifier that was submitted, and those are kept
+  /// whether or not an account has it, so an address with no account is
+  /// locked in the same words for the same time.
+  String get message {
+    if (retryAfter <= Duration.zero) return 'Too many tries. Try again later.';
+    return 'Too many tries. Wait ${_waitText(retryAfter)}.';
+  }
 
   @override
   String toString() => 'DVVelocityRefusal($code, $scope): $message';
@@ -128,7 +138,48 @@ class DVVelocityLimiter {
     final now = _clock();
     await store.record(_accountKey(account), now, keepFor: perAccount.window);
     await store.record(_sourceKey(source), now, keepFor: perSource.window);
+    await _logWhenLocked('account', _accountKey(account), perAccount, now);
+    await _logWhenLocked('source', _sourceKey(source), perSource, now);
   }
+
+  /// One warning at the failure that fills a budget: the moment the lock
+  /// begins, not every refusal after it, so a flood is one line. Without it
+  /// a right password refused for fifteen minutes looked, from the log, like
+  /// a provider that had stopped accepting passwords.
+  ///
+  /// Names the scope, the budget and how long the lock lasts. Never the
+  /// account (an e-mail address) or the source (a client address): both are
+  /// personal data, and neither is needed to know that a lock happened.
+  Future<void> _logWhenLocked(
+    String scope,
+    String key,
+    DVVelocityBudget budget,
+    DateTime now,
+  ) async {
+    final recent = await store.since(key, now.subtract(budget.window));
+    if (recent.length != budget.failures) return;
+    final retryAfter = recent.first.add(budget.window).difference(now);
+    final who = scope == 'account' ? 'One account' : 'One source';
+    DVObservability.logger.log(
+      '$who reached ${budget.failures} failed attempts within '
+      '${_waitText(budget.window)} and is locked for '
+      '${_waitText(retryAfter)}: attempts are refused with '
+      'too_many_attempts, the right password included. '
+      'The account and the client address are not logged.',
+      level: DVLogLevel.warn,
+      event: 'auth.locked',
+      code: 'DV-EDGE-005',
+      context: <String, Object?>{
+        'scope': scope,
+        'failures': budget.failures,
+        'windowSeconds': budget.window.inSeconds,
+        'retryAfterSeconds': _seconds(retryAfter),
+      },
+    );
+  }
+
+  static int _seconds(Duration duration) =>
+      (duration.inMilliseconds / 1000).ceil();
 
   /// The per-source refusal alone, for attempts whose failure must not be
   /// counted against an account -- a sign-up that hit a taken address, where
@@ -155,6 +206,16 @@ class DVVelocityLimiter {
     final freesAt = recent[recent.length - budget.failures].add(budget.window);
     return DVVelocityRefusal(scope: scope, retryAfter: freesAt.difference(now));
   }
+}
+
+/// A wait in the words a person reads: "15 minutes", "a minute", "2 hours".
+/// Rounded up, so a lock is never said to end before it does.
+String _waitText(Duration wait) {
+  final int minutes = (wait.inSeconds / 60).ceil();
+  if (minutes <= 1) return 'a minute';
+  if (minutes < 120) return '$minutes minutes';
+  final int hours = (minutes / 60).ceil();
+  return '$hours hours';
 }
 
 // --- breached passwords -------------------------------------------------------
@@ -331,7 +392,8 @@ class DVCredentialGuard {
     final locked = await velocity.check(account: email, source: source);
     if (locked != null) {
       DVObservability.log(
-        'A ${locked.scope} velocity limit tripped; the sign-in was not tried.',
+        'The ${locked.scope} velocity limit is locked for '
+        '${_waitText(locked.retryAfter)}; the sign-in was not tried.',
         level: DVLogLevel.warn,
         code: locked.code,
       );

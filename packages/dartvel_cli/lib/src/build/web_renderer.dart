@@ -79,7 +79,9 @@ final RegExp _buildConfigLine =
 ///    beside the app (the loader's `entrypointBaseUrl`), and forgets one
 ///    that failed so the next ask tries again. flutter.js's own fetches a
 ///    module every time one is asked for, and every page library names the
-///    shared modules it needs as well as its own.
+///    shared modules it needs as well as its own;
+///  * [dvKeyLocationJs]: a key event's location set from its physical key,
+///    before the engine reads it.
 ///
 /// What the application passes itself wins: its own allow-list entries and
 /// its own loader. A bootstrap without a build config is returned as it was.
@@ -100,7 +102,8 @@ String dvBootstrapWithLoaderConfig(String bootstrap, DVWasmEngines engines) {
       'm.set(n,(async()=>instantiate(n,await fetch(u)))()'
       '.catch((e)=>{m.delete(n);throw e;}));}'
       'return m.get(n);}));}'
-      'return load({...o,config:c});};})();';
+      'return load({...o,config:c});};})();'
+      '$dvKeyLocationJs';
   final String head = cleared.substring(0, config.end);
   final String separator = head.endsWith('\n') ? '' : '\n';
   final String result = '$head$separator$dvLoaderConfigMarker\n$line\n'
@@ -160,3 +163,27 @@ bool dvWebDeprecatedJsInterop(Object? value) {
       'default) or true, not "$value". false refuses dart:html, dart:js and '
       'dart:js_util in the dart2js app; true allows them.');
 }
+
+/// Puts a key event's `location` back to where its physical key is, before
+/// the engine reads it. Added to `flutter_bootstrap.js` by
+/// [dvBootstrapWithLoaderConfig], so it listens on the window ahead of the
+/// engine (capture listeners on one target run in the order they were added).
+///
+/// Flutter's web engine (3.50) looks a key's logical value up in a table by
+/// `key` and `location` and throws when the table has nothing at that
+/// location: `Exception: Exception` in a wasm build, a TypeError in dart2js.
+/// Chrome sent a numpad key's key-up as location 1 (seen under puppeteer, so
+/// every automated test that typed "-" hit it), and the error was logged on
+/// every press on every page, field focused or not. `code` names the
+/// physical key, so it decides: every `Numpad*` key is on the numpad (3), a
+/// modifier's `*Left`/`*Right` is that side (1/2). Every other key, and an
+/// event that already says the right place, is left exactly as it came.
+const String dvKeyLocationJs = '(()=>{if(typeof window.addEventListener!=="function")return;'
+    'const f=(e)=>{const c=e.code;if(!c)return;let l=-1;'
+    'if(c.startsWith("Numpad"))l=3;'
+    r'else{const m=/^(Shift|Control|Alt|Meta)(Left|Right)$/.exec(c);'
+    'if(m)l=m[2]==="Left"?1:2;}'
+    'if(l<0||e.location===l)return;'
+    'try{Object.defineProperty(e,"location",{value:l,configurable:true});}catch(_){}};'
+    'window.addEventListener("keydown",f,true);'
+    'window.addEventListener("keyup",f,true);})();';
