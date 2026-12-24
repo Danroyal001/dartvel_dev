@@ -40,6 +40,7 @@ import 'package:dartvel_core/dartvel.dart'
         dvWithPreloads;
 import 'package:dartvel_core/dartvel.dart' as core
     show
+        DVPageRedirect,
         dvGuardProbePath,
         dvGuardSignedOutLocation,
         DVHostRedirect,
@@ -598,7 +599,28 @@ Handler dvWebServerHandler({
       }
     }
 
-    final DVPageData? data = await resolve(matched);
+    DVPageData? data = await resolve(matched);
+    // As the deployed server answers (dartvel_shelf's SSR): a page's data
+    // may send the browser on, and a path no route serves asks the
+    // not-found route's data function whether it goes somewhere.
+    if (pageData != null && matched == null && routeMap.containsKey('/404')) {
+      final DVPageData? notFound = await pageData(DVPageRequest(
+        path: cleanPath,
+        pattern: '/404',
+        params: const <String, String>{},
+        headers: request.headers,
+        query: request.url.queryParameters,
+      ));
+      if (notFound?.redirect != null) data = notFound;
+    }
+    final core.DVPageRedirect? sendOn = data?.redirect;
+    if (sendOn != null) {
+      final Uri to = Uri.parse(sendOn.to);
+      return Response(sendOn.status.code, headers: <String, String>{
+        'location': hosted == null ? sendOn.to : hosted.publicUrl(to.path, query: to.query),
+        'cache-control': sendOn.status.isPermanent ? 'public, max-age=3600' : 'no-store',
+      });
+    }
 
     // A guarded route for somebody signed out goes where the application's
     // own guard sent the build's browser, as the deployed server sends it
