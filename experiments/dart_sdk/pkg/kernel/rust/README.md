@@ -28,8 +28,10 @@ upstream at this checkout does.
 Upstream runs from source (this checkout's `pkg/kernel` on the installed Dart
 VM), so its SDK hash is `0000000000`, which the port writes too. Upstream's
 plain `BinaryBuilder` ignores metadata and its `BinaryPrinter` writes none
-when the component has no repositories; the port does the same until the
-VM's metadata repositories are ported (they belong to `pkg/vm`).
+when the component has no repositories; the port does the same. Reading and
+writing metadata (`BinaryBuilderWithMetadata`, the writer's metadata
+section) is checked by pkg/vm's metadata oracle with the VM's repositories
+(`../../vm/rust/README.md`).
 
 ### The corpus
 
@@ -100,8 +102,8 @@ differ are kept, and the test names the first differing byte of each.
 | Dart (`../lib/...`) | Rust (`src/...`) |
 |---|---|
 | `binary/tag.dart` | `binary/tag.rs` |
-| `binary/ast_from_binary.dart` (`BinaryBuilder`, without metadata; lazily read parts are read in file order, their errors thrown where upstream reads them) | `binary/ast_from_binary.rs` |
-| `binary/ast_to_binary.dart` (`BinaryPrinter` and its indexers, without metadata) | `binary/ast_to_binary.rs` |
+| `binary/ast_from_binary.dart` (`BinaryBuilder`, and `BinaryBuilderWithMetadata` for a single component; lazily read parts are read in file order, their errors thrown where upstream reads them) | `binary/ast_from_binary.rs` |
+| `binary/ast_to_binary.dart` (`BinaryPrinter` and its indexers, with the metadata section) | `binary/ast_to_binary.rs` |
 | `canonical_name.dart` (the tree and `getChild`) | `canonical_name.rs` |
 | `ast.dart` and `src/ast/*.dart` (the fields the format carries) | `ast.rs` |
 | `text/ast_to_text.dart` (`Printer`: `writeComponentFile`, `writeLibraryFile`, `writeConstantTable`, with `NameSystem`, `Precedence`; metadata through a `MetadataSource` the caller supplies) | `text/ast_to_text.rs` |
@@ -122,8 +124,16 @@ differ are kept, and the test names the first differing byte of each.
 
 ## Limits
 
-- Metadata is dropped on read and not written, as upstream's plain reader
-  and writer do; the VM's repositories come with the type-flow port.
+- Metadata is read only with repositories (`loadComponentWithMetadataInOrder`)
+  and only on the nodes the VM annotates: components, libraries, classes,
+  members, typedefs, extensions, expressions, statements, variables and
+  function nodes. Upstream keys a repository by node identity; the port
+  names a node by its owner (the named node around it), its kind and its
+  position (`MetadataNode` in `ast.rs`). Metadata on any other node (a
+  type, `Arguments`, an initializer, a switch case), or in a concatenated
+  file that reads a library twice, makes the reader refuse the input rather
+  than drop it. Damaged
+  metadata is not covered by the damage oracle.
 - **Damaged input** (`tests/damage_oracle.rs`, numbers below) is matched on
   the four base files the oracle damages (no difference left): the header, the component index,
   the string, link, source and constant tables, string decoding

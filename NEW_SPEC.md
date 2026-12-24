@@ -3931,6 +3931,15 @@ Credential stuffing is defended in Authentication, where the credentials are:
   punishes an office behind one address.
 - Refusals are **the same shape and the same duration** whether the account
   exists or not. A faster "no such user" is an account-enumeration oracle.
+- A locked sign-in **says it is a lock and how long it lasts**: the 429
+  `too_many_attempts` carries `retryAfter` (seconds) and a `Retry-After`
+  header, and `DVVelocityRefusal.message` reads "Too many tries. Wait 15
+  minutes." The wait comes from the failures counted against the identifier
+  that was submitted, so an address with no account is locked in the same
+  words for the same time. The operator gets one `auth.locked` warning
+  (`DV-EDGE-005`) when a lock begins, with the scope, the budget and the wait
+  and never the address or the client address; `DVLockedOut` is still
+  announced to listeners at every refused attempt.
 
 ## Scanning belongs in the gate, not in a report nobody reads
 
@@ -6303,6 +6312,9 @@ The unglamorous half, which is the half applications are judged on:
 - **Background audio and lock-screen controls.** Declared, not improvised:
   `DVMediaSession` publishes title, artwork and position to the OS's now-playing
   surface, and the transport controls it shows are wired to the same controller.
+  On Linux that surface is MPRIS (`org.mpris.MediaPlayer2` on the session bus,
+  claimed while something plays), which GNOME's and KDE's media controls, the
+  lock screen, `playerctl` and a headset's buttons read.
 - **Picture-in-picture** where the platform has it, reported where it does not.
 - **Casting** — AirPlay and Chromecast — as adapters, so a route can hand off
   to a device without the application knowing which protocol answered.
@@ -6437,6 +6449,7 @@ recorded separately in `docs/build-targets.md`.
 | `DV-MEDIA-102` | protected content with no DRM adapter configured for this target | `error` |
 | `DV-MEDIA-103` | background audio requested without the platform capability declared | `warning` |
 | `DV-MEDIA-104` | capture permission refused by the person using the application | `info` |
+| `DV-MEDIA-105` | a camera did not open (busy or not ready); trying again | `info` |
 
 ## Deliberately absent
 
@@ -8556,6 +8569,61 @@ one is a framework nobody bumps the version in.
 | `DV-ANALYTICS-005` | an analytics provider is configured with no consent category declared | `error` |
 | `DV-ANALYTICS-006` | a consent choice could not be recorded; it is not treated as consent | `error` |
 
+## Ads
+
+Advertising is one more purpose a person consents to, so it lives under the
+consent policy rather than beside it. `dartvel.ads` names the consent
+category that decides it and the IDs Google gives:
+
+```yaml
+dartvel:
+  analytics:
+    consent:
+      version: "2026-12-01"
+      categories:
+        ads: { default: denied, tracking: true }
+  ads:
+    consent: ads
+    adsense: { publisherId: ca-pub-1234567890123456, testMode: false, autoAds: false }
+    admob:
+      androidAppId: ca-app-pub-1234567890123456~1111111111
+      iosAppId: ca-app-pub-1234567890123456~2222222222
+```
+
+- `dartvel routes` reads it before writing anything. An ID in the wrong
+  shape stops the build naming the key (a unit ID with `/` pasted where the
+  app ID with `~` goes is the common one, and the Mobile Ads SDK ends the app
+  on launch over it). A consent category `dartvel.analytics.consent` does not
+  declare stops it with `DV-ADS-001`: nothing would ever ask, so no ad would
+  ever load.
+- `DVAdSlot(adsenseSlot:, androidUnitId:, iosUnitId:, height:)` is one
+  place on a page, the same widget on every target. It always takes its
+  height plus a caption line, so nothing moves when an ad arrives. Before the
+  visitor has chosen it is that labelled, empty box (or what `beforeChoice`
+  draws in it), and that is all the server-rendered document ever holds: the
+  ad is loaded in the browser or on the device after the choice, never on
+  the server.
+- Nothing loads before a choice. A yes is personalised ads; a no is
+  non-personalised ads (`requestNonPersonalizedAds = 1` is set before the
+  script runs). A category granted by default is not a choice.
+- On the web the AdSense script loads once, `async`, after the choice; each
+  slot is an `<ins class="adsbygoogle">` unit in a platform view. `autoAds`
+  loads the script on every page once the visitor has chosen.
+- On Android and iOS the build writes the AdMob app ID into the manifest and
+  Info.plist in a marked block, and takes it out when the declaration goes.
+  The banner is drawn by the builder `DV.Ads.useAdMobBanner` installs.
+- `DV.Ads.choose(personalised:)` records the choice into the consent
+  category, or, where the application asks with a banner of its own and
+  declares no category, keeps it on the device for twelve months.
+  `DV.Ads.openChoices(context)` lets the visitor change it ("Ad choices" on
+  every slot). `DV.Ads.useConsent(listenable)` takes the choice from a
+  Google-certified consent tool instead, which Google requires for
+  personalised ads in the EEA, the UK and Switzerland.
+
+| Code | Meaning | Severity |
+|---|---|---|
+| `DV-ADS-001` | `dartvel.ads.consent` names a category the consent policy does not declare | `error` |
+
 ## Deliberately absent
 
 - **Sampling product events.** See above; a sampled funnel is a wrong answer
@@ -9049,6 +9117,38 @@ signed webhook for another application's order is acknowledged as `foreign` and 
 Because Flutterwave keeps a single webhook address per account, the other applications confirm from the
 buyer's return (`DV.Billing.returnReference(query)`, then `orderStatus`) and by asking the API about
 orders still pending.
+
+An application can take several providers, the customer choosing at checkout (Paystack and Flutterwave
+side by side is common in Nigeria). `dartvel.billing.provider` is the default; `dartvel.billing.providers`
+lists the others, by name (their default secret variables and the top-level `prices`) or as a map of each
+to what is its own: `prices` (its plan ids), and `apiKey` and `webhookSecret` (the names of the variables
+holding its keys, never the keys). Entitlements, `successUrl`, `cancelUrl` and `referencePrefix` belong to
+the application and are declared once. A block without `providers` reads and writes exactly as before.
+
+```yaml
+dartvel:
+  billing:
+    provider: paystack
+    prices: {pro: PLN_xxxx}
+    entitlements: {pro: [courses]}
+    successUrl: https://lms.example/payments/return
+    cancelUrl: https://lms.example/pricing
+    providers:
+      flutterwave:
+        prices: {pro: "41234"}
+        apiKey: LMS_FLW_SECRET_KEY
+        webhookSecret: LMS_FLW_WEBHOOK_HASH
+```
+
+`DV.Billing.providers` lists the providers taken (the default first) and `availableProviders` those whose
+keys are set. `checkout`, `checkoutOrder`, `orderStatus`, `refundOrder`, `invoices` and `recordUsage` take
+`provider:`; without it they use the default. A `provider:` the application does not take is refused
+before anything is sent, even when that provider's keys are in the environment, because the choice can
+come from a customer's form. `handleWebhook(payload, headers, provider:)` verifies with the named
+provider's declared secret and never with its default variable; the payload is the request body decoded as
+UTF-8, which is what each provider signs. `hasEntitlement` asks every provider whose keys are set, so a plan
+paid through the second provider counts, and `invoices` without `provider:` merges them newest first.
+`DARTVEL_BILLING_PROVIDER` naming a declared provider makes it the default with its own declaration.
 
 # Purchases and Entitlements
 
@@ -15678,9 +15778,9 @@ Future<String> _paystackWebhook(DVContext context) async {
   if (event.foreign || reference == null) return 'ok';
   final DVBillingOrderStatus status =
       await DV.Billing.orderStatus(reference: reference);
-  final Order? order = await Order.find(reference);
-  if (order != null && status.paid && !order.paid) {
-    await order.copyWith(paid: true).save();
+  final Purchase? purchase = await Purchase.find(reference);
+  if (purchase != null && status.paid && !purchase.paid) {
+    await purchase.copyWith(paid: true).save();
   }
   return 'ok';
 }
