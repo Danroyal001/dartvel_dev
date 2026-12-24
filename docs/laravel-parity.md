@@ -1,5 +1,7 @@
 # Laravel parity audit
 
+The short version, one row per feature people reach for, is [`docs/compare/laravel.md`](compare/laravel.md).
+
 Audited against **Laravel 13.x** (laravel.com/php/docs, the current stable line; docs read on 10 Dec 2026). First pass: Dartvel at `main` commit `7aaf35cfe` (release 3.50.4). Refreshed on 15 Dec 2026 against `main` commit `7c1a5f691` (release 3.50.6 plus what is listed as Unreleased in `CHANGELOG.md`); 222 commits landed in between. laravel.com now also lists Laravel Rust and Laravel Go (both 0.x); they are not audited here.
 
 ## Summary
@@ -10,10 +12,10 @@ Audited against **Laravel 13.x** (laravel.com/php/docs, the current stable line;
 
 | Status | Rows | Share | First pass |
 |---|---|---|---|
-| Covered (shipped, evidence in code) | 497 | 34% | 432 |
-| Partial (some of it exists) | 328 | 22% | 320 |
+| Covered (shipped, evidence in code) | 500 | 34% | 432 |
+| Partial (some of it exists) | 327 | 22% | 320 |
 | Different by design (Dartvel's own equivalent) | 187 | 13% | 185 |
-| Missing | 391 | 27% | 465 |
+| Missing | 389 | 27% | 465 |
 | Not applicable (for example Blade, PHP tooling) | 62 | 4% | 62 |
 
 Covered plus Different by design is about 47% of rows (it was 42%). A little over a quarter is Missing (it was a third). The first pass reported 1464 rows; a recount of the file finds 1465, one extra Missing row under First-party packages, so the first-pass Missing figure of 465 was one low.
@@ -38,7 +40,7 @@ What is still missing is narrower. The things a Laravel developer reaches for th
 1. Migrations as files: no `up`/`down`, no status, no rollback. Schema is declarative only.
 2. The rest of the query and relationship surface: joins, `groupBy`, `chunk`/`lazy`, `pluck`, `select`/`distinct`, update and delete by query, `firstOrCreate`, scopes, one-to-one, many-to-many, polymorphic and through relations, `withCount`, relationship writes (`attach`, `sync`).
 3. Middleware that runs after the response is sent (terminable), `signed` and `verified` as middleware keys, and a per-route rate-limit budget.
-4. Mail and notifications: attachments, cc and bcc, queued mail, a mailable or template layer, a database notification inbox.
+4. Mail and notifications: queued mail, a mailable or Markdown layer, a database notification inbox. (Attachments, cc, bcc and reply-to were built on 24 December.)
 5. Test tooling: an in-process HTTP test client, database assertions, factories that persist.
 6. A service container beyond `DV.global`: factory, scoped, contextual and tagged bindings.
 7. Job chains and batches, job middleware, per-job timeout, encrypted jobs, and delayed or unique jobs on the Redis, SQS, AMQP, Kafka and Pub/Sub adapters.
@@ -54,15 +56,15 @@ Dartvel also has features Laravel does not (offline-first models, sync, native a
 |---|---|---|---|---|---|---|
 | Getting started and architecture | 52 | 40 | 31 | 30 | 5 | 158 |
 | The basics | 88 | 42 | 35 | 37 | 15 | 217 |
-| Digging deeper | 100 | 68 | 23 | 96 | 11 | 298 |
+| Digging deeper | 102 | 68 | 23 | 94 | 11 | 298 |
 | Security | 41 | 17 | 5 | 14 | 1 | 78 |
 | Database | 38 | 26 | 13 | 53 | 3 | 133 |
 | Eloquent | 34 | 15 | 18 | 45 | 8 | 120 |
 | AI | 15 | 27 | 10 | 33 | 0 | 85 |
 | Testing | 10 | 16 | 6 | 25 | 5 | 62 |
-| First-party packages | 119 | 77 | 39 | 58 | 13 | 306 |
+| First-party packages | 120 | 76 | 39 | 58 | 13 | 306 |
 | Laravel products (not framework features) | 0 | 0 | 7 | 0 | 1 | 8 |
-| **All** | 497 | 328 | 187 | 391 | 62 | 1465 |
+| **All** | 500 | 327 | 187 | 389 | 62 | 1465 |
 
 ### What matters most: ranked gaps for building real apps
 
@@ -73,7 +75,7 @@ Ordered by what a Laravel developer reaches for in week one, among what is still
 | 1 | Migrations as files with `up`/`down`, status and rollback | Missing | medium to large | `dartvel db migrate` applies the schema the models describe and reports a plan; a data migration, a rename or a backfill that is not expand/contract has nowhere to live except a seed or raw SQL. |
 | 2 | Query builder breadth: joins, `groupBy`/`having`, `chunk`, `lazy`, `pluck`, `select`/`distinct`, `increment`, update and delete by query, `firstOrCreate`, user-defined scopes | Missing | medium | Typed queries cover `where`, `orderBy`, paging and aggregates; reports and bulk updates still fall back to raw SQL. |
 | 3 | Relationships beyond belongs-to and has-many: one-to-one, many-to-many with pivot, polymorphic, through, `withCount`, nested eager loading, `attach`/`sync` | Missing | large | A tags, roles or likes feature has no model-level answer. |
-| 4 | Mail attachments, cc, bcc, reply-to, queued mail, a template layer; database notification inbox | Partial | medium | `DVMailMessage` has none of them; the in-app notification channel is an in-memory list. |
+| 4 | Queued mail, a mailable or Markdown layer; database notification inbox | Partial | medium | Attachments, cc, bcc and reply-to exist since 24 December; the in-app notification channel is an in-memory list. |
 | 5 | HTTP test client and database test tooling (factories that persist, `assertDatabaseHas`, rollback refresh) | Missing | medium | Every Laravel feature test starts here. |
 | 6 | Middleware: work after the response (terminable), `signed` and `verified` as keys, a per-route rate-limit budget | Partial | small to medium | Application middleware, arguments, groups and a response stage exist; these three do not. |
 | 7 | Queue breadth: chains, batches, job middleware, per-job timeout, and scheduling on adapters other than memory and database | Partial | medium to large | Backoff, delay and unique keys work on two adapters; the rest refuse them. |
@@ -855,10 +857,10 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 | Generating mailables / mailable class | `DVMailMessage` value object (from, to, subject, text, html, priority, headers) | Partial | `packages/dartvel_core/lib/dartvel.dart` l.3082 | No mailable class, no generator (`dartvel generate` has page, model, backend-function, form only) |
 | Configure sender (`from`, global from) | Per-message `from`; `DV.Notifications.useMailSender` is the global sender, used only by the notification email channel and auth mail | Partial | `packages/dartvel_core/lib/dartvel.dart` `DVNotificationsService.useMailSender` | No global default `from` for direct sends |
 | Recipients: to | `to` list of `DVMailAddress` (email plus name) | Covered | `packages/dartvel_core/lib/dartvel.dart` l.3075-3100; `packages/dartvel_core/test/mail_providers_test.dart` | None |
-| Recipients: cc, bcc, replyTo | None | Missing | `DVMailMessage` has no such fields; SMTP/HTTP providers send only `to` | Real gap for support and transactional mail |
+| Recipients: cc, bcc, replyTo | `DVMailMessage(cc:, bcc:, replyTo:)` on every provider; a blind copy is an SMTP envelope recipient only | Covered | `packages/dartvel_core/lib/dartvel.dart`; `packages/dartvel_core/test/mail_cc_bcc_attachments_test.dart` | None |
 | Views: Blade, view data, `with` | No template layer. `text` and `html` are plain strings | Not applicable | Blade is replaced by Dartvel widgets | There is no widget-to-email-HTML renderer, so HTML is hand-built |
 | Plain text emails | `text` is required, `html` optional (multipart/alternative) | Covered | `packages/dartvel_core/test/smtp_test.dart` buildMessage group | None |
-| Attachments (disk, raw data, `Attachable`) | None | Missing | No attachment field; SMTP builder writes no multipart/mixed | Large for invoices and receipts |
+| Attachments (disk, raw data, `Attachable`) | `DVMailAttachment(name, bytes, contentType:)` on every provider; SMTP writes `multipart/mixed` | Covered | `packages/dartvel_core/lib/src/mail/mail_attachment.dart`; `packages/dartvel_core/test/mail_cc_bcc_attachments_test.dart` | No `Attachable` from a stored file in one call |
 | Inline attachments (CID) | None | Missing | Same | Same |
 | Custom headers | `headers` map; `dvMailWireHeaders` merges priority headers, explicit entries win | Covered | `packages/dartvel_core/lib/dartvel.dart` l.3082-3140; `packages/dartvel_core/test/mail_priority_test.dart` | None |
 | Tags and metadata (Mailgun/Postmark tags) | None | Missing | Provider request builders send no tag/metadata fields | Small |
@@ -2069,7 +2071,7 @@ A relation is declared by a model-typed field, or by a String `<model>Id`, `<mod
 
 | Laravel feature | Dartvel equivalent | Status | Evidence | Gap |
 |---|---|---|---|---|
-| Providers: Facebook, X, LinkedIn, Google, GitHub, GitLab, Bitbucket, Slack | Presets: Google, GitHub, GitLab (self-host), Bitbucket, Microsoft; generic config for others | Partial | `packages/dartvel_core/lib/src/auth/oauth2.dart`; `packages/dartvel_core/test/oauth2_test.dart` "provider presets" | No Facebook, X, LinkedIn, Slack, Apple presets |
+| Providers: Facebook, X, LinkedIn, Google, GitHub, GitLab, Bitbucket, Slack | `DVExternalProvider.google/github/gitlab/bitbucket/microsoft/linkedin/slack/x(site:)`, keys from `DVSecrets`; generic `DVOAuth2Config` for others | Covered | `packages/dartvel_core/lib/src/auth/external_sign_in.dart`; `packages/dartvel_core/test/external_provider_presets_test.dart` | No Facebook preset (its token exchange is documented as GET) |
 | Redirect and callback flow (authorization code with PKCE and state) | `DVOAuth2Client.createAuthorization`, `exchangeCode` | Covered | `packages/dartvel_core/lib/src/auth/oauth2.dart`; `packages/dartvel_core/test/oauth2_test.dart` (state mismatch refused before request) | none |
 | Retrieve user details (`user`, `userFromToken`) | `fetchUserInfo` | Covered | `packages/dartvel_core/lib/src/auth/oauth2.dart`; `packages/dartvel_core/test/oauth2_test.dart` group "fetchUserInfo" | Raw profile map |
 | Access scopes, optional parameters | Per-call scope override; extra params | Covered | `packages/dartvel_core/test/oauth2_test.dart` "honours a per-call scope override" | none |
