@@ -32,6 +32,9 @@ Widget _docsTenancyPage(BuildContext context) => const DocsArticle(
               'siteUrl is each tenant\'s address. A tenant\'s password-reset '
                   'and other mailed links, its canonical links and its sitemap '
                   'use it; the default tenant keeps seo.siteUrl.',
+              'subdomain reads the Host header the visitor sent (acme.example.com '
+                  'is acme), behind a proxy too. X-Forwarded-Host counts only from '
+                  'a proxy in dartvel.server.trustedProxies.',
             ]),
           ],
         ),
@@ -55,6 +58,21 @@ Widget _docsTenancyPage(BuildContext context) => const DocsArticle(
             DocsCode('tenancy-scope'),
             DocsText('A job dispatched inside withTenant runs in that tenant. '
                 'Cache keys are prefixed with it.'),
+          ],
+        ),
+        DocsSection(
+          id: 'remove',
+          title: 'Close a tenant',
+          children: <Widget>[
+            DocsCode('tenancy-remove'),
+            Bullets(<String>[
+              'remove answers how many data model rows went.',
+              'Modules\' tenant-scoped tables are included, wherever the '
+                  'module keeps them.',
+              'The default tenant cannot be removed.',
+              'Only under shared-database isolation; under the other two, drop '
+                  'the tenant\'s schema or database.',
+            ]),
           ],
         ),
         DocsSection(
