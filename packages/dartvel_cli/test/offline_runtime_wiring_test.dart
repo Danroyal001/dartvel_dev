@@ -115,7 +115,9 @@ class _Order {
       () {
     expect(configure(), contains('remembered: const DVRememberedSession()'));
     // Named in the import too, or the runtime does not compile.
-    final String runtime = configure();
+    final String runtime =
+        File(p.join(dir.path, 'lib', 'dartvel_client', 'dartvel_runtime.dart'))
+            .readAsStringSync();
     final String flutterImport = runtime.substring(
         runtime.indexOf("import 'package:dartvel_flutter/dartvel_flutter.dart'"));
     expect(flutterImport.substring(0, flutterImport.indexOf(';')),
