@@ -2639,6 +2639,23 @@ Data, Site map and Team also answer the readable `/data`, `/sitemap` and
 `<mount>/data/<model>/<record>`; selecting, saving and closing its form updates
 the address. A missing model or record must not silently open another object.
 
+A data model's records are a list a person works through, and the server does
+the work. `GET <mount>/api/models/<Model>/records` takes `q` (searched in every
+field that may be seen), `filter=field:value` (repeatable, all apply), `sort`
+and `order` (`asc`/`desc`), `offset` and `limit` (at most 500), and answers
+`total` beside the page; with none of them it answers every record, as before.
+A sensitive field is never searched, sorted or filtered by.
+`POST <mount>/api/models/<Model>/records/delete` with `records: [{key,
+version}]` deletes several, each checked as a single delete is, and reports
+each one it could not delete. The Data screen shows 50 records a page with
+where they are in the whole (`1–50 of 120`) and the way to the next; each
+column header sorts and says which way to a screen reader; the search is asked
+of the server; a filter takes a field and one of its values; a box on each row
+and one in the header choose records, and Delete asks before deleting them all
+at once. The list is in the address -- `<mount>/data/<Model>?sort=name&
+order=desc&filter=tier:paid&q=ada&page=2` -- so a filtered list is a link, a
+reload lands on it, and Back undoes a sort.
+
 ### Undo over page documents
 
 Studio's undo over page documents and this are the same mechanism seen twice:
