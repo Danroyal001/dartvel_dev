@@ -6,6 +6,7 @@
 // format that is compressed already. Encoding at brotli's highest level is
 // slow, so the build keeps each encoding and a rebuild reuses it.
 import 'dart:async';
+import 'dart:ffi' show DynamicLibrary;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -16,6 +17,7 @@ import 'package:dartvel_cli/src/build/admin_mount.dart';
 import 'package:dartvel_cli/src/build/server_assets.dart';
 import 'package:dartvel_cli/src/build/server_binary.dart';
 import 'package:dartvel_core/binary_payload.dart';
+import 'package:dartvel_shelf/native_codec.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -239,6 +241,48 @@ void main() {
   test('zstd when that is what was declared', () async {
     final (DVAssetPack pack, _) = await build(compression: DVAssetCompression.zstd);
     expect(pack['web/main.dart.js']!.encoding, DVAssetEncoding.zstd);
+  });
+
+  // dartvel_routes.json carries every route's SSR document (16.5 MB on
+  // dartvel.dev). The binary reads it itself and no page fetches it, yet it
+  // was encoded at brotli 11: 76.5 s on one core, after the read, on every
+  // build that changed one page. Brotli 9 takes 4.5 s and is 31% larger.
+  group('the routes manifest', () {
+    late Uint8List manifest;
+    setUp(() {
+      manifest = Uint8List.fromList(utf8.encode(jsonEncode(<String, Object?>{
+        'routes': <String, Object?>{
+          for (int route = 0; route < 400; route++)
+            '/docs/page-$route': <String, Object?>{
+              'html': '<main><h1>Page $route</h1>${List<String>.generate(20, (int line) => '<p>Line $line of page $route, ${route * line}</p>').join()}</main>',
+            },
+        },
+      })));
+      File(p.join(web, 'dartvel_routes.json')).writeAsBytesSync(manifest);
+      // The same bytes under another name: an ordinary web file.
+      File(p.join(web, 'data.json')).writeAsBytesSync(manifest);
+    });
+
+    test('is packed at brotli 9; every other file at the highest level', () async {
+      final DVNativeCodec codec = DVNativeCodec.of(DynamicLibrary.open(library.path))!;
+      final (DVAssetPack pack, _) = await build();
+      expect(pack['web/dartvel_routes.json']!.encoding, DVAssetEncoding.br);
+      expect(pack.readStored(pack['web/dartvel_routes.json']!), codec.encode(DVAssetEncoding.br, manifest, level: 9));
+      expect(pack.readStored(pack['web/data.json']!), codec.encode(DVAssetEncoding.br, manifest));
+      expect(codec.decode(DVAssetEncoding.br, pack.readStored(pack['web/dartvel_routes.json']!), manifest.length), manifest);
+    });
+
+    test('encoded ahead, it is the same pack', () async {
+      final Directory shared = Directory(p.join(project.path, 'shared'));
+      await dvPreEncodeWebOutput(webRoot: web, cache: shared, codecLibrary: library.path);
+      final DVServerAssetsResult ahead = await dvServerAssetPack(
+          projectRoot: project.path, webRoot: web, codecLibrary: library.path, encodingCache: shared);
+      expect(ahead.encoded, 0);
+      final DVServerAssetsResult now = await dvServerAssetPack(
+          projectRoot: project.path, webRoot: web, codecLibrary: library.path,
+          encodingCache: Directory(p.join(project.path, 'fresh')));
+      expect(ahead.pack, now.pack);
+    });
   });
 
   test('the declared compression is read by name, and anything else is brotli', () {

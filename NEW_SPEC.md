@@ -14372,7 +14372,10 @@ web-server build also encodes its own web output into that cache ahead of the
 pack (`dvPreEncodeWebOutput`, `dvPreEncodeWorkers` isolates): once Flutter's
 output is final, beside the semantics read, and again after the routes
 manifest; the pack encodes only what is not there, so a file rewritten later
-is encoded again and never stale.
+is encoded again and never stale. Every file a browser downloads is encoded
+at the codec's highest level; the routes manifest (`dartvel_routes.json`),
+which only the binary reads, at brotli 9 (`dvAssetEncodingLevel`), and the
+cache keeps a lower level under its own name.
 
 Each route's SSR-first document and the data-page theme are kept in
 `documents/` under the app's shared build cache (`DVDocumentCache`), keyed by a

@@ -458,7 +458,10 @@ the brotli encodings of the web files by content in
 Flutter's engine files are encoded there while Flutter compiles, and a
 web-server build's own web output is encoded there on two isolates while the
 semantics read runs (and again once the routes manifest is written), so the
-pack finds it done. Each route's SSR-first document and the data-page theme
+pack finds it done. Every file a browser downloads is kept at brotli's
+highest level; the routes manifest, which only the binary reads and which a
+page edit rewrites, at brotli 9 (4.5 s instead of 76.5 s on dartvel.dev's
+16.5 MB, for 1.51 MB instead of 1.15 MB in the binary). Each route's SSR-first document and the data-page theme
 are kept by content too (`documents/` in the app's shared build cache), under
 the route's capture files, the fonts, the pubspec and a hash of the Dartvel
 code that lays them out (the sources of every package dartvel_cli depends
