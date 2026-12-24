@@ -1,5 +1,16 @@
 ## Unreleased
 
+- **Phone device APIs Expo had and Dartvel did not.** State is a signal a page reads; an action is one call that answers true when it happened and false where the platform cannot do it (never an exception in a tap handler). None needs an Android permission.
+  - `DV.Platform.screen.keepAwake()` / `keepAwake(false)`: the screen stays on while the app is in front. Android, iOS, the web (Wake Lock, asked for again when the tab comes back), Linux, Windows, macOS.
+  - `DV.Platform.screen.orientation`: portrait or landscape as a signal (`watch(context)` rebuilds on a turn, `changes`), and `lock(.portrait)`, `lock(.landscape)`, `unlock()`. Android, iOS; a browser locks only in full screen or as an installed app.
+  - `DV.Platform.screen.brightness()` and `setBrightness(level)`, `null` giving it back to the system. Android (this app's window, never the phone's setting) and iOS.
+  - `DV.Platform.battery`: `level` (0 to 1, null where unknown), `state` (`charging`, `discharging`, `notCharging`, `full`, `unknown`), `isLow`, `watch(context)`, `read()`. Android, iOS, Chromium browsers, Linux (sysfs), Windows.
+  - `DV.Platform.review.request()`: the App Store's rating sheet on iOS; the app's Play listing on Android (Google's in-app sheet needs the Play library and is not built).
+  - `DV.Platform.calendar.add(DVCalendarEvent(...))`: the calendar's own new-event screen, filled in; the person saves it. Android and iOS; an `.ics` file on the web and desktops. iOS gets NSCalendarsUsageDescription only when the code calls it.
+  - `DV.Platform.compose.mail(...)` and `.sms(...)`: the person's own mail or messaging app with the message filled in. Every target; iOS gains `links.open`, so external links open there too.
+  - `DV.Platform.secureStorage.set/get/delete`: small secrets sealed under the app key the platform keyring holds (Android Keystore, Keychain, DPAPI, Secret Service, WebCrypto). Where no keyring answers, `set` throws rather than keep a secret in plain text.
+  Background tasks with the app closed are not built: `@DVClientCron` still runs only while the app is open. iOS and macOS code is written and not compiled or run (no Mac); Android has not yet run on a phone. The iOS shim protocol is version 2, so rebuild an iOS app. Proven by `packages/dartvel_flutter/test/device_apis_test.dart`, `android_device_apis_test.dart`, `desktop_device_apis_test.dart` and `packages/dartvel_cli/test/ios_device_apis_test.dart`. Docs: Native access, `docs/compare/expo.md`.
+
 - **Fix: `dartvel_cli` compiles again.** `dartvel db migrate` printed the tables rebuilt to be keyed by tenant and id from a `rekeyed` list that the CLI's own `DVMigrationReport` did not carry, so every command, `dartvel routes` and `dartvel build` included, failed to compile on main. The report now carries it from the schema report.
 
 - **Publish to Google Play with nothing installed, with your store text.** `dartvel deploy --store play` no longer runs fastlane (Ruby and a gem on every machine that published). It talks to the Google Play Developer API itself, from Linux, macOS or Windows, with the service account key `dartvel.deploy.stores.play.credentials` already names. One edit carries the App Bundle, the store text and the release on its track, and is committed only when every step worked and deleted when one failed. New:
