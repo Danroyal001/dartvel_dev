@@ -17950,6 +17950,9 @@ Stability: `Draft` · Status: `Partial`
 The single executable carries an indexed asset pack: startup reads its index,
 and requests read each file in place. Precompressed assets negotiate encoding,
 ETags and byte ranges; protected Studio assets remain private and uncached.
+The routes manifest (`dartvel_routes.json`, every route's server-rendered
+document) is read by the server and never sent: a request for it is answered
+as for a path the site does not have (`dvServerOnlySiteFiles`).
 Decoded public assets may use a bounded memory cache and a build-specific disk
 cache. Linux builds with the required SDK tools carry deferred AOT loading
 units inside the executable and map them on first use; other hosts compile
