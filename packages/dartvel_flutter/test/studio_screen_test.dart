@@ -5,6 +5,7 @@
 // page, creating one, publishing it, and reverting a route to its compiled
 // page.
 import 'package:dartvel_flutter/dartvel_flutter.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

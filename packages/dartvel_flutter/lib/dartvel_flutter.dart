@@ -8,7 +8,8 @@ import 'dart:ui' as ui;
 import 'package:dartvel_core/dartvel.dart';
 // The offline queue, which signing out empties. The framework's own, and
 // not re-exported to applications.
-import 'package:dartvel_core/framework.dart' show DVOfflineSync;
+import 'package:dartvel_core/framework.dart'
+    show DVDatabaseFramework, DVOfflineSync, MemoryDVDatabaseAdapter;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -234,21 +235,6 @@ export 'package:dartvel_core/dartvel.dart'
         DVCronEntry,
         DVCronTarget,
         DVDatabase,
-        DVDatabaseAdapter,
-        // Storage-Neutral Records: what framework code persists through.
-        DVAllFilter,
-        DVAnyFilter,
-        DVCompare,
-        DVFieldFilter,
-        DVFieldType,
-        DVFilter,
-        DVMemoryRecordEngine,
-        DVNullFilter,
-        DVRecordAdapter,
-        DVRecordShape,
-        DVSort,
-        DVSqlRecordAdapter,
-        dvStudioPagesShape,
         DVFileStorageAdapter,
         DVFileStorageException,
         DVFormControls,
@@ -293,12 +279,10 @@ export 'package:dartvel_core/dartvel.dart'
         GeminiDVAIAdapter,
         LocalAuthProvider,
         LocalDVAIAdapter,
-        MemoryDVDatabaseAdapter,
         OllamaDVAIAdapter,
         OpenAIDVAIAdapter,
         OpenRouterDVAIAdapter,
         S3FileStorageAdapter,
-        SqliteDVDatabaseAdapter,
         // Lifecycle
         DVAppLifecycle,
         DVPageLifecycle,
@@ -6818,10 +6802,12 @@ extension DVFlutterTestHarness on DVTestHarness {
     return adapter;
   }
 
-  MemoryDVDatabaseAdapter fakeDatabase() {
-    final adapter = MemoryDVDatabaseAdapter();
-    DV.Database.configure(adapter);
-    return adapter;
+  /// A fresh in-memory database for this test. The data models make their
+  /// own tables in it the first time they are used, so a test saves and
+  /// reads models with nothing else to set up. Nothing is handed back: a
+  /// test reads what it wrote through the models, as the application does.
+  void fakeDatabase() {
+    DV.Database.configure(MemoryDVDatabaseAdapter());
   }
 
   LocalDVAIAdapter fakeAI() {

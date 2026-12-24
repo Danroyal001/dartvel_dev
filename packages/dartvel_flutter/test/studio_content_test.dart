@@ -9,6 +9,7 @@
 // that leaves the override serving, and a bundle that forgets who approved
 // what it carries.
 import 'package:dartvel_flutter/dartvel_flutter.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _User {

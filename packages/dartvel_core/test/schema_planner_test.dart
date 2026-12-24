@@ -8,6 +8,7 @@
 // snapshot is the one production's server would apply, not the one their
 // empty local database implies.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 final DVPostgresSchemaRules postgres16 = DVPostgresSchemaRules(

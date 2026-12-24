@@ -9,7 +9,8 @@ import 'dart:io';
 import 'package:args/command_runner.dart';
 import 'package:dartvel_cli/src/commands/admin_command.dart';
 import 'package:dartvel_core/dartvel.dart'
-    show DVStudioGrants, SqliteDVDatabaseAdapter;
+    show DVStudioGrants;
+import 'package:dartvel_core/framework.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 

@@ -11,6 +11,7 @@ import 'dart:io' hide Platform;
 import 'dart:io' as io show Platform;
 
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 final DVPreviewIdentity id = DVPreviewIdentity.forBranch(

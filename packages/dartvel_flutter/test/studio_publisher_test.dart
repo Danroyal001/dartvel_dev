@@ -3,6 +3,7 @@
 // replace it -- an approval step that holds the page for review is the case
 // -- and the Pages tab's Publish button does not need to know.
 import 'package:dartvel_flutter/dartvel_flutter.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

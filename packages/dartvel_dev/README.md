@@ -51,7 +51,7 @@ It exposes them through these libraries:
 | `package:dartvel_dev/dartvel_ui.dart` | The whole of `dartvel_flutter`. |
 | `package:dartvel_dev/dartvel_core.dart` | The whole of `dartvel_core`. |
 | `package:dartvel_dev/dartvel_backend.dart` | `@DVBackendFunction`, `@DVBackendCron`, request and response types, and `dartvel_shelf`. |
-| `package:dartvel_dev/dartvel_database.dart` | `DV.Database`, its adapters, and the cache adapters. |
+| `package:dartvel_dev/dartvel_database.dart` | `DV.Database`. Data is written through data models, and the database is configuration. |
 | `package:dartvel_dev/dartvel_storage.dart` | `DV.FileStorage`, with its in-memory and S3 adapters. |
 | `package:dartvel_dev/dartvel_auth.dart` | `DV.Auth`, providers and password hashing. |
 | `package:dartvel_dev/dartvel_ai.dart` | `DV.AI` and the adapters for Claude, OpenAI, Gemini, OpenRouter, Ollama and a local one. |

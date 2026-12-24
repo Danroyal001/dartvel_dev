@@ -3,6 +3,7 @@
 import 'dart:io';
 
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 Future<bool> _reachable() async {

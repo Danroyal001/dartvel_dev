@@ -743,81 +743,23 @@ int _compareValues(Object? a, Object? b) {
   return a.toString().compareTo(b.toString());
 }
 
-/// The database facade behind `DV.Database`.
+/// The database behind `DV.Database`.
 ///
-/// Lives in core, not the Flutter layer: it wraps only [DVDatabaseAdapter],
-/// and a backend isolate needs it as much as a widget does.
+/// What an application sees of it is [acrossTenants]. Data is written through
+/// the generated data models, and which database they reach is configuration
+/// -- `DATABASE_URL`, or `dartvel.database` in pubspec.yaml. Configuring an
+/// adapter, reaching it, and the record and SQL operations are
+/// [DVDatabaseFramework], which the framework and its generated code import
+/// from `framework.dart` and an application does not.
+///
+/// Lives in core, not the Flutter layer: a backend isolate needs it as much
+/// as a widget does.
 class DVDatabase {
   const DVDatabase();
   static DVDatabaseAdapter? _adapter;
   static DVDatabaseAdapter Function(String tenant)? _openForTenant;
   static final Map<String, DVDatabaseAdapter> _perTenant =
       <String, DVDatabaseAdapter>{};
-
-  void configure(DVDatabaseAdapter adapter) {
-    // In a preview, only the preview's own database.
-    DVPreviewDatabaseGuard.check(adapter);
-    _adapter = adapter;
-  }
-
-  /// The adapter [configure] was given, or null when nothing configured one.
-  ///
-  /// Unlike [adapter] this never throws and never resolves a tenant's
-  /// database: it is for a process deciding whether something already chose
-  /// its database -- a preview does, before anything else runs -- rather
-  /// than opening a second connection beside it.
-  DVDatabaseAdapter? get configuredAdapter => _adapter;
-
-  /// How to open the database for one tenant, under
-  /// [DVTenantIsolation.databasePerTenant].
-  ///
-  /// Required under that strategy and unused under the others. Without it
-  /// every tenant would read the one configured adapter, which is the leak
-  /// the strategy exists to prevent -- and every query would still return
-  /// rows, so nothing would look wrong.
-  ///
-  /// Called once per tenant and the result kept. A connection per query is a
-  /// connection pool nobody wrote, and on SQLite it is a second write lock
-  /// over the same file.
-  void configureTenantDatabases(
-    DVDatabaseAdapter Function(String tenant) open,
-  ) {
-    _openForTenant = open;
-    _perTenant.clear();
-  }
-
-  /// Forgets the configured adapter. Intended for tests.
-  void unconfigure() {
-    _adapter = null;
-    _openForTenant = null;
-    _perTenant.clear();
-  }
-
-  /// The record operations for the configured database: the adapter itself
-  /// when it is a record engine, as a document database is, and otherwise
-  /// the operations compiled to SQL through this facade, tenant checks and
-  /// all. Framework code persists through this rather than [query].
-  DVRecordAdapter get records {
-    final DVDatabaseAdapter? configured = _adapter;
-    if (configured is DVRecordAdapter) return configured as DVRecordAdapter;
-    return DVSqlRecordAdapter();
-  }
-
-  Future<List<Map<String, Object?>>> query(
-    String sql, [
-    List<Object?>? params,
-  ]) {
-    _refuseUnscoped(sql);
-    return _configuredAdapter.query(sql, params);
-  }
-
-  Future<int> execute(String sql, [List<Object?>? params]) {
-    // Writes too, and a write without the column is the worse half: it puts
-    // a row in the table belonging to nobody, which every tenant then cannot
-    // see.
-    _refuseUnscoped(sql);
-    return _configuredAdapter.execute(sql, params);
-  }
 
   /// Runs [body] with the tenant check off.
   ///
@@ -845,13 +787,6 @@ class DVDatabase {
     );
   }
 
-  /// The configured adapter.
-  ///
-  /// Public because a module that shares the application's database needs
-  /// the same connection rather than a second one: two adapters over one
-  /// SQLite file is two write locks over one file.
-  DVDatabaseAdapter get adapter => _configuredAdapter;
-
   static DVDatabaseAdapter get _configuredAdapter {
     const DVTenants tenants = DVTenants();
     if (tenants.isolation == DVTenantIsolation.databasePerTenant) {
@@ -878,4 +813,85 @@ class DVDatabase {
     }
     return adapter;
   }
+}
+
+/// What the framework and its generated code do with [DVDatabase]:
+/// configure it, reach the adapter, and run records and SQL through it.
+///
+/// Not in a barrel an application imports. A data model is how an
+/// application writes data, and nothing it sees assumes SQL: a document
+/// database sits behind the same models, and `query(sql)` is a question it
+/// cannot answer.
+extension DVDatabaseFramework on DVDatabase {
+  void configure(DVDatabaseAdapter adapter) {
+    // In a preview, only the preview's own database.
+    DVPreviewDatabaseGuard.check(adapter);
+    DVDatabase._adapter = adapter;
+  }
+
+  /// The adapter [configure] was given, or null when nothing configured one.
+  ///
+  /// Unlike [adapter] this never throws and never resolves a tenant's
+  /// database: it is for a process deciding whether something already chose
+  /// its database -- a preview does, before anything else runs -- rather
+  /// than opening a second connection beside it.
+  DVDatabaseAdapter? get configuredAdapter => DVDatabase._adapter;
+
+  /// How to open the database for one tenant, under
+  /// [DVTenantIsolation.databasePerTenant].
+  ///
+  /// Required under that strategy and unused under the others. Without it
+  /// every tenant would read the one configured adapter, which is the leak
+  /// the strategy exists to prevent -- and every query would still return
+  /// rows, so nothing would look wrong.
+  ///
+  /// Called once per tenant and the result kept. A connection per query is a
+  /// connection pool nobody wrote, and on SQLite it is a second write lock
+  /// over the same file.
+  void configureTenantDatabases(
+    DVDatabaseAdapter Function(String tenant) open,
+  ) {
+    DVDatabase._openForTenant = open;
+    DVDatabase._perTenant.clear();
+  }
+
+  /// Forgets the configured adapter. Intended for tests.
+  void unconfigure() {
+    DVDatabase._adapter = null;
+    DVDatabase._openForTenant = null;
+    DVDatabase._perTenant.clear();
+  }
+
+  /// The record operations for the configured database: the adapter itself
+  /// when it is a record engine, as a document database is, and otherwise
+  /// the operations compiled to SQL through this facade, tenant checks and
+  /// all. Framework code persists through this rather than [query].
+  DVRecordAdapter get records {
+    final DVDatabaseAdapter? configured = DVDatabase._adapter;
+    if (configured is DVRecordAdapter) return configured as DVRecordAdapter;
+    return DVSqlRecordAdapter();
+  }
+
+  Future<List<Map<String, Object?>>> query(
+    String sql, [
+    List<Object?>? params,
+  ]) {
+    DVDatabase._refuseUnscoped(sql);
+    return DVDatabase._configuredAdapter.query(sql, params);
+  }
+
+  Future<int> execute(String sql, [List<Object?>? params]) {
+    // Writes too, and a write without the column is the worse half: it puts
+    // a row in the table belonging to nobody, which every tenant then cannot
+    // see.
+    DVDatabase._refuseUnscoped(sql);
+    return DVDatabase._configuredAdapter.execute(sql, params);
+  }
+
+  /// The configured adapter.
+  ///
+  /// Public because a module that shares the application's database needs
+  /// the same connection rather than a second one: two adapters over one
+  /// SQLite file is two write locks over one file.
+  DVDatabaseAdapter get adapter => DVDatabase._configuredAdapter;
 }

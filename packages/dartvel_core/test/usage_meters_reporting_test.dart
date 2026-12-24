@@ -7,6 +7,7 @@
 // And a difference between Dartvel's figure and the provider's, resolved
 // automatically, hides the class of bug reconciliation exists to find.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 /// The local provider, with a switch that makes usage reports fail.

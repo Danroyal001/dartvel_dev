@@ -7,6 +7,7 @@
 // database on that server, so one preview secret serves every branch and each
 // branch still reaches only its own database.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 void main() {

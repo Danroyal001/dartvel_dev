@@ -10,6 +10,7 @@
 // the protocol window still reads it (DV-SCHEMA-005) or while the release
 // being replaced does.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 final DateTime t0 = DateTime.utc(2026, 9, 14, 9);

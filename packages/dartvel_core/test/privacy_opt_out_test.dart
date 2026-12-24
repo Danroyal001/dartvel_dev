@@ -12,6 +12,7 @@
 // does, and answered where consent is decided rather than wherever somebody
 // remembers to check.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 const DVConsentCategory advertising = DVConsentCategory('advertising');

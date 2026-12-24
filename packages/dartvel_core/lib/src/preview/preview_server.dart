@@ -13,7 +13,8 @@ library;
 
 import 'dart:async';
 
-import '../../dartvel.dart' show DVDatabase, DVDatabaseConnection, DVQueues;
+import '../../dartvel.dart' show DVDatabaseConnection, DVQueues;
+import '../database/adapter.dart' show DVDatabase, DVDatabaseFramework;
 import '../http/wintercg.dart';
 import 'preview_access.dart';
 import 'preview_database_guard.dart';

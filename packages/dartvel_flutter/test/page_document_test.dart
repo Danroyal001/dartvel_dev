@@ -3,6 +3,7 @@
 // navigate through a real router, the store persists through real SQLite, and
 // the exporter emits ordinary @DVPage source.
 import 'package:dartvel_flutter/dartvel_flutter.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

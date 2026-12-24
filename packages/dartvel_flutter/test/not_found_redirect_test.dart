@@ -7,6 +7,7 @@
 // read, generated, and never once applied: an unknown path rendered the 404
 // fallback whatever the pubspec said.
 import 'package:dartvel_flutter/dartvel_flutter.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

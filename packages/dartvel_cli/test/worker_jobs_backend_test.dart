@@ -21,7 +21,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:dartvel_core/dartvel.dart' hide Platform;
+import 'package:dartvel_core/framework.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -30,7 +30,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dartvel_core/dartvel.dart' hide Platform;
 import 'package:jobs_probe/backend/schedules.dart' as cron;
 import 'package:jobs_probe/dartvel_client/jobs.g.dart' as jobs;
 

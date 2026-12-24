@@ -18,6 +18,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 
 import '../../dartvel.dart';
+import '../database/adapter.dart';
 import '../database/framework_tables.dart' show dvEnsureFrameworkTable;
 import 'webhook_resolver_unsupported.dart'
     if (dart.library.io) 'webhook_resolver_io.dart' as resolver;

@@ -12,6 +12,7 @@
 // query returns rows, the application behaves, and the separation somebody
 // selected is simply not there.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 void main() {

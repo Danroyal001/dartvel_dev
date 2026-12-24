@@ -7,6 +7,7 @@
 // that contracts while the release gate holds, or the reverse, leaves the
 // pipeline and the database telling different stories.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 const String migration = 'orders.total-to-integer';

@@ -12,9 +12,9 @@ import 'package:dartvel_core/dartvel.dart'
     show
         DVAdminMount,
         DVAdminServer,
-        DVDatabaseAdapter,
         DVPublishedPages,
         DVStudioDevGrant;
+import 'package:dartvel_core/framework.dart';
 
 import '../build/dev_studio.dart';
 import '../build/web_server.dart';

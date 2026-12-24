@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'package:dartvel_core/dartvel.dart'
     show DVDiagnostics, dvDevClientServerContext;
+import 'package:dartvel_core/framework.dart';
 import 'package:dartvel_flutter/dartvel_flutter.dart';
 import 'package:dartvel_flutter/dev_client.dart';
 import 'package:flutter_test/flutter_test.dart';

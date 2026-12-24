@@ -9,6 +9,7 @@
 import 'dart:convert';
 
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 Request _get(String path, {String method = 'GET'}) => Request(

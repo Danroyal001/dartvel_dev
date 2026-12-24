@@ -9,6 +9,7 @@ import 'dart:io' as io;
 import 'dart:io' show Directory, File;
 
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 
 import 'package:test/test.dart';
 

@@ -12,6 +12,16 @@
 /// import this.
 library;
 
+// The database engines and the record operations every framework store
+// persists through (Storage-Neutral Records), and what the framework does
+// with DV.Database: configure it, reach its adapter, run records and SQL.
+// An application writes data through its data models and chooses a database
+// by configuration, so none of this is in dartvel.dart.
+export 'src/database/adapters.dart' hide DVDatabase;
+export 'src/database/mysql.dart';
+export 'src/database/postgres.dart';
+export 'src/database/records.dart';
+export 'src/admin/studio_api.dart' show dvStudioPagesShape;
 export 'src/data/offline_database.dart';
 export 'src/data/offline_replay.dart';
 export 'src/data/offline_sync.dart';

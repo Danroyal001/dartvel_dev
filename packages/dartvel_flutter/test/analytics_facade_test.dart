@@ -1,6 +1,7 @@
 // DV.Analytics and DV.Privacy: the names an application reaches the
 // pipeline and the privacy walk by.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:dartvel_flutter/dartvel_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 

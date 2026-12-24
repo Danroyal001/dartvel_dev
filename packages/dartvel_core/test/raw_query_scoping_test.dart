@@ -11,6 +11,7 @@
 // negative leaves today's behaviour exactly as it is. The one thing it must
 // not do is guess quietly in the direction of allowing.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 /// Records what reached the adapter.

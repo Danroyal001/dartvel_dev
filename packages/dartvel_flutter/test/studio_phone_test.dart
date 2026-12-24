@@ -8,6 +8,7 @@
 // the bottom, and the editor shows one pane at a time -- Elements, Page or
 // Style -- chosen from a bar of its own.
 import 'package:dartvel_flutter/dartvel_flutter.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

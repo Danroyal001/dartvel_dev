@@ -67,6 +67,8 @@ String dvStaticPathsEntrySource(String package) =>
     "import 'dart:io' as io;\n"
     "\n"
     "import 'package:dartvel_core/dartvel.dart' show DVDatabaseConnection;\n"
+    "import 'package:dartvel_core/framework.dart'\n"
+    "    show DVDatabaseFramework, SqliteDVDatabaseAdapter;\n"
     "import 'package:$package/dartvel_client/dartvel_client.dart';\n"
     "import 'package:flutter_test/flutter_test.dart';\n"
     "\n"

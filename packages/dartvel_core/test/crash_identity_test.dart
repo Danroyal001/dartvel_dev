@@ -16,6 +16,7 @@
 //    into an experiment — or that is taken when the report is sent, a launch
 //    later, under different rules.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 const DVConsentCategory crashIdentity = DVConsentCategory('crash_identity');

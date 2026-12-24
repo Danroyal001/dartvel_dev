@@ -6,6 +6,7 @@
 // serving, a bundle applied twice that undoes an edit made since, and a bundle
 // with one malformed scene that writes the others before failing.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 class _User {

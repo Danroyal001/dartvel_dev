@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:args/command_runner.dart';
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 
 class CacheCommand extends Command<void> {
   @override

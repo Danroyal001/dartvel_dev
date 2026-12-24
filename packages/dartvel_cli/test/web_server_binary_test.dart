@@ -28,13 +28,13 @@ import 'package:dartvel_cli/src/build/server_binary.dart'
 import 'package:dartvel_core/binary_payload.dart';
 import 'package:dartvel_core/dartvel.dart'
     show
-        DVDatabaseAdapter,
         DVDatabaseConnection,
         DVDatabaseEngine,
         DVDatabaseSessionStore,
         DVIssuedSession,
         DVSessions,
         DVTenants;
+import 'package:dartvel_core/framework.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 

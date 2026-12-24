@@ -60,17 +60,16 @@ void main() {
     expect(oauth.createAuthorization(), isA<auth.DVOAuth2Authorization>());
   });
 
-  test('dartvel_database can configure the facade it exposes', () async {
-    final adapter = db.MemoryDVDatabaseAdapter();
-    expect(adapter, isA<db.DVDatabaseAdapter>());
-    db.DV.Database.configure(adapter);
-    expect(await db.DV.Database.query('select 1'), isNotEmpty);
-
-    expect(
-      db.DVDatabaseCacheAdapter(adapter),
-      isA<db.DVCacheAdapter>(),
-    );
-    expect(db.SqliteDVDatabaseAdapter, isNotNull);
+  // The database is the exception to the rule above, deliberately. Data is
+  // written through the generated data models and which database they reach
+  // is configuration -- DATABASE_URL, or dartvel.database in pubspec.yaml --
+  // so there is no adapter for an application to construct, and no SQL for
+  // it to run: the entrypoint carries DV.Database and nothing that writes
+  // through it.
+  test('dartvel_database exposes DV.Database, not the engines',
+      () {
+    expect(db.DV.Database, isA<db.DVDatabase>());
+    expect(db.DV.Database.acrossTenants(() => 'report'), 'report');
   });
 
   test('dartvel_storage can configure the facade it exposes', () async {

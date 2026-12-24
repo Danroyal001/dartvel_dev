@@ -7,6 +7,7 @@ import 'package:file/local.dart';
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
 import 'annotation_args.dart';
+import 'model_constructor.dart';
 import 'primary_constructors.dart';
 import 'record_columns.dart';
 import 'tenant_column.dart';
@@ -88,15 +89,27 @@ class ModelGenerator {
     sb.writeln("import 'dart:core' as core;");
     sb.writeln("import 'dart:math' as math;");
     sb.writeln();
-    sb.writeln("import 'package:flutter/widgets.dart';");
     sb.writeln("import 'package:dartvel_core/dartvel.dart';");
     // Publishing a change and embedding a record are the framework's own
     // work, and this file is the framework doing it. An application sees the
     // members these back -- Model.changes, Model.semanticSearch -- and never
     // the machinery, which is why it is not in dartvel.dart.
     sb.writeln("import 'package:dartvel_core/framework.dart';");
-    sb.writeln("import 'package:dartvel_flutter/dartvel_flutter.dart';");
+    // Pure Dart, so a backend function, a job and a policy can import it: a
+    // server build has no Flutter. The widget members -- Form, Table, Page,
+    // Admin -- are written in models_flutter.g.dart and reached through this
+    // prefix. A process with dart:cli -- `dart run`, an AOT server -- is not
+    // Flutter, and gets models_server.g.dart instead, whose widget members
+    // refuse. The analyzer and every Flutter build take the default.
+    sb.writeln(
+      "import 'models_flutter.g.dart' if (dart.library.cli) 'models_server.g.dart' as dvui;",
+    );
     sb.writeln();
+    // The Flutter side of every model, and the server's stand-in for it.
+    final StringBuffer ui = StringBuffer();
+    final StringBuffer uiPlatform = StringBuffer();
+    final StringBuffer stub = StringBuffer();
+    final StringBuffer stubPlatform = StringBuffer();
     sb.writeln('/// Reads a numeric column. The generated columns have TEXT');
     sb.writeln('/// affinity, which coerces bound numbers to strings.');
     sb.writeln('num _dvAsNum(Object? value) =>');
@@ -169,6 +182,10 @@ class ModelGenerator {
           );
         }
         final className = sourceClassName.substring(1);
+        // The prefix this model's members take on DartvelModelPlatform, the
+        // class through which models.g.dart reaches its Flutter side.
+        final String lc =
+            '${className[0].toLowerCase()}${className.substring(1)}';
         final constructorPrefix = RegExp(
           '\\bconst\\s+${RegExp.escape(sourceClassName)}\\s*\\(',
         ).hasMatch(content)
@@ -624,10 +641,23 @@ class ModelGenerator {
         sb.writeln(
           'class $constructorPrefix$className(${fields.isEmpty ? '' : '{'}',
         );
+        // Each field taken the way the input takes it: its default where it
+        // declares one, optional where it is nullable and not required, and
+        // required otherwise. Every field used to be required, so a model
+        // declaring `final int priceCents = 0` could not be built without it.
+        final Map<String, ({bool required, String? defaultValue})> taken =
+            dvModelConstructorParameters(content, sourceClassName);
         for (final field in fields) {
           final type = field['type']!;
           final name = field['name']!;
-          sb.writeln('  required final $type $name,');
+          final ({bool required, String? defaultValue})? how = taken[name];
+          if (how != null && !how.required && how.defaultValue != null) {
+            sb.writeln('  final $type $name = ${how.defaultValue},');
+          } else if (how != null && !how.required && type.endsWith('?')) {
+            sb.writeln('  final $type $name,');
+          } else {
+            sb.writeln('  required final $type $name,');
+          }
         }
         sb.writeln('${fields.isEmpty ? '' : '}'}) {');
         sb.writeln(

@@ -6,6 +6,7 @@
 // retries a notification against the other instance is still told it is a
 // replay, and a refund applied on one instance revokes on both.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 const Entitlement analytics = Entitlement('analytics');

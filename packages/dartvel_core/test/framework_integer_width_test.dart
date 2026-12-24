@@ -7,7 +7,7 @@
 // written the same way, on a machine with no server to catch it.
 import 'dart:io';
 
-import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:dartvel_core/src/database/framework_tables.dart';
 import 'package:test/test.dart';
 

@@ -5,6 +5,7 @@
 // persistence — a version that only calls its own callbacks would pass while
 // nothing was written.
 import 'package:dartvel_flutter/dartvel_flutter.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

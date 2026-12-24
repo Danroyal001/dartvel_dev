@@ -7,6 +7,7 @@
 // to parameterised SQL; a MongoDB engine will map the same tree to a filter
 // document. See Storage-Neutral Records in NEW_SPEC.md.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 /// A database that records the SQL it was handed and answers from a script.

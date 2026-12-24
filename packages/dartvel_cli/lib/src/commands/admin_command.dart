@@ -6,12 +6,11 @@ import '../utils/logger.dart';
 import 'db_command.dart' show dvDatabaseSettings;
 import 'package:dartvel_core/dartvel.dart'
     show
-        DVDatabaseAdapter,
         DVDatabaseConnection,
         DVStudioGrant,
         DVStudioGrants,
-        DVTenants,
-        SqliteDVDatabaseAdapter;
+        DVTenants;
+import 'package:dartvel_core/framework.dart';
 import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 

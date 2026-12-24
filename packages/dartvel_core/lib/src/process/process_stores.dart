@@ -14,7 +14,8 @@
 library;
 
 import '../../dartvel.dart' show DVDatabaseQueueAdapter, DVQueues;
-import '../database/adapter.dart' show DVDatabase, DVDatabaseAdapter;
+import '../database/adapter.dart'
+    show DVDatabase, DVDatabaseAdapter, DVDatabaseFramework;
 import '../database/connection.dart' show DVDatabaseConnection;
 import '../preview/preview_server.dart' show DVPreviewServer;
 import '../scheduling/scheduler.dart'

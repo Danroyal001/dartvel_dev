@@ -16,8 +16,8 @@ import 'package:dartvel_core/dartvel.dart'
         DVPublishedPages,
         DVStudioDevGrant,
         DVStudioFieldSpec,
-        DVStudioModelSpec,
-        MemoryDVDatabaseAdapter;
+        DVStudioModelSpec;
+import 'package:dartvel_core/framework.dart';
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 

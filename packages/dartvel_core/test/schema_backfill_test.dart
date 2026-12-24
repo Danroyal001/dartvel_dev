@@ -9,6 +9,7 @@
 // discrepancy (DV-SCHEMA-007). The throttle halves under load and steps back
 // up, and says when it has been stuck below its floor (DV-SCHEMA-003).
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 /// `orders.total` is TEXT; the new shape is an INTEGER column beside it.

@@ -9,6 +9,7 @@
 // tenants' rows -- with their titles and descriptions in the results,
 // because that is what search results are.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 class _RecordingAdapter implements DVDatabaseAdapter {

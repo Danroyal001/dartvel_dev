@@ -839,7 +839,7 @@ const String? _dvCaptureDeclaration = $captureDeclaration;
 /// Configured where the pubspec declares capture or a data model is
 /// captured, and before DV.Privacy, whose registration of a captured model
 /// names the log configured here.
-void _dartvelConfigureCapture(core.DVDatabaseAdapter? database) {
+void _dartvelConfigureCapture(framework.DVDatabaseAdapter? database) {
   final List<core.DVStudioModelSpec> models = ${studioModules.isEmpty ? 'dartvelStudioModels' : '<core.DVStudioModelSpec>[...dartvelStudioModels, ${studioModules.map(((String, String) m) => '...${m.$2}.dartvelStudioModels').join(', ')}]'};
   final String? declared = _dvCaptureDeclaration;
   if (declared == null && !models.any((core.DVStudioModelSpec m) => m.capture)) return;
@@ -869,7 +869,7 @@ Timer? _dartvelCaptureTimer;
 /// MySQL are migrated with `dartvel db migrate`, where a blocking change is
 /// gated rather than run by whichever instance starts first.
 Future<void> _dartvelPrepareDatabase(core.DVProcessStores stores) async {
-  final core.DVDatabaseAdapter? database = stores.database;
+  final framework.DVDatabaseAdapter? database = stores.database;
   if (database == null) return;
   if (const core.DVDatabase().configuredAdapter == null) {
     const core.DVDatabase().configure(database);
@@ -1729,7 +1729,7 @@ Future<dv.ServerHandle> startBackend({String? host, int? port, dv.TlsConfig? tls
   // DV.Analytics and DV.Privacy over the application's database, when this
   // process has one. Analytics first, so its adapters are in the privacy
   // walk; DV.Privacy is configured only where DARTVEL_PRIVACY_KEY is set.
-  final core.DVDatabaseAdapter? dartvelDatabase = const core.DVDatabase().configuredAdapter ?? stores.database;
+  final framework.DVDatabaseAdapter? dartvelDatabase = const core.DVDatabase().configuredAdapter ?? stores.database;
   if (dartvelDatabase != null) configureDartvelAnalytics(database: () => dartvelDatabase);
   // Change capture from dartvel.capture: its log, its jobs and its
   // destinations. Before DV.Privacy, whose registration of a captured data
@@ -1876,7 +1876,7 @@ Timer? _dartvelPrivacyTimer;
 /// the database it shares, as a web process does, and starts the privacy
 /// walk: its tables, and its erasure and retention jobs.
 Future<void> _dartvelStartBackendPrivacy(core.DVProcessStores stores) async {
-  final core.DVDatabaseAdapter? database = const core.DVDatabase().configuredAdapter ?? stores.database;
+  final framework.DVDatabaseAdapter? database = const core.DVDatabase().configuredAdapter ?? stores.database;
   if (database != null) configureDartvelAnalytics(database: () => database);
   configureDartvelBackendPrivacy(database: database, environment: Platform.environment);
   await core.DVPrivacyRuntime.start();
@@ -4417,7 +4417,7 @@ String _dvCacheInstaller(String root) {
   const String none = '''
 /// `dartvel.cache` names no store, so DV.Cache keeps its entries in this
 /// process's memory.
-Future<void> _dartvelInstallCache(core.DVDatabaseAdapter? database) async {}
+Future<void> _dartvelInstallCache(framework.DVDatabaseAdapter? database) async {}
 ''';
   final File pubspec = File(p.join(root, 'pubspec.yaml'));
   if (!pubspec.existsSync()) return none;
@@ -4441,7 +4441,7 @@ Future<void> _dartvelInstallCache(core.DVDatabaseAdapter? database) async {}
 /// opened before this process serves, works or ticks anything. Refuses to
 /// start (DV-CACHE-004, DV-CACHE-005) rather than fall back to a cache of
 /// this process's own, which would make every lock a lock on one instance.
-Future<void> _dartvelInstallCache(core.DVDatabaseAdapter? database) =>
+Future<void> _dartvelInstallCache(framework.DVDatabaseAdapter? database) =>
     core.DVCacheConfig.read(const <String, Object?>{$entries})!
         .install(database: database);
 ''';

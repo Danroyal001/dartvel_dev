@@ -125,6 +125,9 @@ class AnalyticsGenerator {
       ..writeln("import 'dart:async';")
       ..writeln()
       ..writeln("import 'package:dartvel_core/dartvel.dart';")
+      // The database the runtime hands in is the framework's to name.
+      ..writeln(
+          "import 'package:dartvel_core/framework.dart' show DVDatabaseAdapter;")
       ..writeln();
 
     if (settings == null) {

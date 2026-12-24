@@ -6,6 +6,7 @@
 // database does, every one of these failed naming its statement. They now
 // persist through DV.Database.records.
 import 'package:dartvel_flutter/dartvel_flutter.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 DVPageDocument page(String route, String title) =>

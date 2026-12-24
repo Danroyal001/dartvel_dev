@@ -2,6 +2,7 @@
 library dartvel_core.search.postgres_search;
 
 import '../../dartvel.dart';
+import '../database/adapter.dart';
 
 /// Search over a PostgreSQL table using its own full-text engine.
 ///

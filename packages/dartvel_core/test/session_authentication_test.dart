@@ -15,6 +15,7 @@
 //  * a session credential ignored because nothing was installed, which hands
 //    the route a request its caller believes is authenticated.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 class _Account {

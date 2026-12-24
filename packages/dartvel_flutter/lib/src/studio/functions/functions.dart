@@ -10,6 +10,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 
 /// Thrown when a workflow cannot run: an unknown action, a missing variable,
 /// a malformed step.

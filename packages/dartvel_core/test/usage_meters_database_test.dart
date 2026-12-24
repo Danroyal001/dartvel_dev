@@ -5,6 +5,7 @@
 // pointed at one database see one total per tenant, and a retry that lands on
 // the other instance is still recognised as a retry.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 void main() {

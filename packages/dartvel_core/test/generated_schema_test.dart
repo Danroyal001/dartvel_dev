@@ -2,6 +2,7 @@
 // them when it starts: on a first run against a database it has just
 // created, and on every later run against the one it left.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 Map<String, Object?> _notes({bool withPinned = false}) => <String, Object?>{

@@ -15,10 +15,9 @@ import 'dart:io';
 import 'package:dartvel_core/dartvel.dart'
     show
         DVAdminMount,
-        DVDatabaseAdapter,
         DVDatabaseConnection,
-        DVStudioModelSpec,
-        SqliteDVDatabaseAdapter;
+        DVStudioModelSpec;
+import 'package:dartvel_core/framework.dart';
 import 'package:path/path.dart' as p;
 
 import '../commands/db_command.dart' show dvDatabaseSettings;

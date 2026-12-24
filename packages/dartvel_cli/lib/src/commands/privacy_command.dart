@@ -7,7 +7,6 @@ import 'package:dartvel_core/dartvel.dart'
     show
         DVAnalyticsRuntime,
         DVAnalyticsSettings,
-        DVDatabaseAdapter,
         DVDatabaseConnection,
         DVDatabaseEngine,
         DVErasureResult,
@@ -20,8 +19,8 @@ import 'package:dartvel_core/dartvel.dart'
         DVPrivacyRuntime,
         DVRetentionPlan,
         DVSubject,
-        SqliteDVDatabaseAdapter,
         dvPrivacyKeyFrom;
+import 'package:dartvel_core/framework.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 

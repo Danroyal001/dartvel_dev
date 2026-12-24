@@ -21,8 +21,8 @@ import 'package:dartvel_core/dartvel.dart'
         DVSchemaPlan,
         DVSchemaPlanner,
         DVSchemaSnapshot,
-        DVSchemaSnapshotTable,
-        SqliteDVDatabaseAdapter;
+        DVSchemaSnapshotTable;
+import 'package:dartvel_core/framework.dart';
 import 'package:path/path.dart' as p;
 
 // Where they were defined before the server needed them too.

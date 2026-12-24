@@ -18,6 +18,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVFlagSubject,
         DVFlagTarget,
         DVFlags;
+import 'package:dartvel_core/framework.dart';
 import 'package:dartvel_flutter/dartvel_flutter.dart';
 import 'package:dartvel_flutter/src/studio/studio_flags.dart';
 import 'package:flutter/material.dart';

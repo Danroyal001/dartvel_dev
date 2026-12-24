@@ -16,6 +16,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 /// A transport that answers from [answer] and records what it was asked.

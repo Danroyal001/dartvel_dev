@@ -6,7 +6,7 @@
 // OR, so a filter the layer publishes threw on the database `dartvel dev`
 // uses when a project has configured none -- named in docs/spec-status.json
 // as a gap in Storage-Neutral Records.
-import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 const DVRecordShape _shape = DVRecordShape(

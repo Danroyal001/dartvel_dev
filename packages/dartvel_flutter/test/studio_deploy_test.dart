@@ -5,6 +5,7 @@
 // live says Deploy, the word `dartvel deploy` uses, and its menu holds the
 // other ways out: deploy now, or put the page from the last build back.
 import 'package:dartvel_flutter/dartvel_flutter.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

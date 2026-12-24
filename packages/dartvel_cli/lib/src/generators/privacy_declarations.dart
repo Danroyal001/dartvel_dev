@@ -1,10 +1,9 @@
 import 'dart:io';
 
 // The record layer is the framework's, not an application's.
-import 'package:dartvel_core/framework.dart' show DVCapture, DVRecordTable;
+import 'package:dartvel_core/framework.dart';
 import 'package:dartvel_core/dartvel.dart'
     show
-        DVDatabaseAdapter,
         DVHistory,
         DVLogLevel,
         DVPrivacy,
@@ -13,8 +12,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVRetain,
         DVRetention,
         DVRetentionAction,
-        DVSubject,
-        MemoryDVDatabaseAdapter;
+        DVSubject;
 import 'package:path/path.dart' as p;
 
 import 'annotation_args.dart';

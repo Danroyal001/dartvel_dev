@@ -8,6 +8,7 @@
 // called Order, mounted into an application that also has orders, reads and
 // writes somebody else's rows and reports no error at all.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 DVModule _module(String id, String data) => DVModule(

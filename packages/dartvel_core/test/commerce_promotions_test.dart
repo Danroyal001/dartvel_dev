@@ -9,6 +9,7 @@
 import 'dart:async';
 
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 DVMoney usd(int amount) => DVMoney(amount: amount, currency: 'USD');

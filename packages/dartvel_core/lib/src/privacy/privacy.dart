@@ -16,6 +16,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../../dartvel.dart';
+import '../database/adapter.dart';
 // The capture log, which the public barrel hides too: an erasure purges it
 // and the copies it feeds.
 import '../data/change_capture.dart' show DVCapture, DVCapturePrivacyAdapter;

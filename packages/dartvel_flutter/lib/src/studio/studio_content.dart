@@ -9,6 +9,7 @@
 /// edits the same documents through the same operations.
 library dartvel_flutter.studio.content;
 
+import 'package:dartvel_core/framework.dart';
 import '../../dartvel_flutter.dart';
 
 export 'studio_content_diff.dart';

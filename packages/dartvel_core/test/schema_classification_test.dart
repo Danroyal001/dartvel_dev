@@ -7,6 +7,7 @@
 // as cheap: that is an outage nobody predicted, so an unclassifiable change
 // is treated as blocking and says so (DV-SCHEMA-006).
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 const DVSchemaChangeClass instant = DVSchemaChangeClass.instant;

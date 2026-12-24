@@ -5,6 +5,7 @@
 import 'dart:async';
 
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart';
 import 'package:dartvel_core/dv.dart';
 import 'package:test/test.dart';
 

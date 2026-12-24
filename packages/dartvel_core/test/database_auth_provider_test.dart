@@ -15,6 +15,7 @@
 import 'dart:io';
 
 import 'package:dartvel_core/dartvel.dart' hide Platform;
+import 'package:dartvel_core/framework.dart';
 import 'package:test/test.dart';
 
 const String _password = 'correct horse battery staple';

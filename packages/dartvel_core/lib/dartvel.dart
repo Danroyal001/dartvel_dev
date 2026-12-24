@@ -62,7 +62,7 @@ export 'src/auth/secret_hash.dart';
 export 'src/admin/admin_server.dart';
 export 'src/admin/published_pages.dart';
 export 'src/admin/studio_access.dart';
-export 'src/admin/studio_api.dart';
+export 'src/admin/studio_api.dart' hide dvStudioPagesShape;
 export 'src/admin/studio_dev_grant.dart';
 export 'src/auth/session_authentication.dart';
 export 'src/billing/invoice.dart';
@@ -106,11 +106,14 @@ export 'src/crashes/crashes.dart';
 export 'src/crypto/app_key.dart';
 export 'src/crypto/field_cipher.dart';
 export 'src/crypto/key_stores.dart';
-export 'src/database/adapters.dart';
+// DV.Database, and nothing that writes through it. Data is written through
+// the generated data models, and nothing an application sees assumes SQL:
+// the adapters, the record operations and their filters, and DV.Database's
+// configure, query, execute and records are the framework's contract with
+// its engines, in framework.dart. Which database is configuration --
+// DATABASE_URL, or dartvel.database in pubspec.yaml.
+export 'src/database/adapters.dart' show DVDatabase;
 export 'src/database/connection.dart';
-export 'src/database/mysql.dart';
-export 'src/database/postgres.dart';
-export 'src/database/records.dart';
 export 'src/diagnostics/startup_profile.dart';
 export 'src/edge/bot_protection.dart';
 export 'src/edge/credentials.dart';
