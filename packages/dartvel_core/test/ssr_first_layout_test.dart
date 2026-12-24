@@ -1136,7 +1136,7 @@ void main() {
       // bar, not under it.
       expect(out, contains('.dvl{height:1580px}'));
       // An anchor, a find match or a focused link is scrolled clear of them.
-      expect(out, contains('&{scroll-padding:60px 0 56px}'));
+      expect(out, contains('.dv-fallback:has(>.dvl){scroll-padding:60px 0 56px}'));
     });
 
     test('a capture that names no scrolling region keeps its pinned pieces in paint order', () {

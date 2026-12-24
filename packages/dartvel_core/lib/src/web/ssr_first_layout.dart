@@ -1714,10 +1714,10 @@ class _Layout {
           final double end = widths[range.near].endInset;
           final String padding = top < 0.5 && end < 0.5
               ? ''
-              : '&{scroll-padding:${_num(top)}px 0 ${_num(end)}px}';
-          if ((lastGeometry['&'] ?? '') != padding) {
-            block.write(padding.isEmpty ? '&{scroll-padding:0}' : padding);
-            lastGeometry['&'] = padding;
+              : '.dv-fallback:has(>.dvl){scroll-padding:${_num(top)}px 0 ${_num(end)}px}';
+          if ((lastGeometry['scroll-padding'] ?? '') != padding) {
+            block.write(padding.isEmpty ? '.dv-fallback:has(>.dvl){scroll-padding:0}' : padding);
+            lastGeometry['scroll-padding'] = padding;
           }
         }
         final Map<String, List<String>> styleGroups = <String, List<String>>{};
