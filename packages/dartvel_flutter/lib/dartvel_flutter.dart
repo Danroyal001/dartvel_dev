@@ -305,6 +305,7 @@ export 'package:dartvel_core/dartvel.dart'
         DVBillingProvider,
         DVBillingConfig,
         DVBillingConfigException,
+        DVBillingProviderSettings,
         DVBillingProviderName,
         DVBillingOrder,
         DVBillingOrderLine,
