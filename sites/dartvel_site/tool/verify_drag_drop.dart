@@ -315,12 +315,33 @@ Future<void> main(List<String> args) async {
         await cdp.send('Input.setInterceptDrags', <String, Object?>{
           'enabled': false,
         });
-        await tap('Take drops again');
-        await page.waitForFunction(
-          '(name) => [...document.querySelectorAll("flt-semantics")].some((e) => (e.getAttribute("aria-label") || e.textContent || "").includes(name))',
-          args: <Object?>[zoneName],
-          timeout: const Duration(seconds: 10),
-        );
+        // The browser's drag was intercepted and never ended in the page:
+        // until it is cancelled Chrome keeps it in progress and the page
+        // gets no clicks. Cancel it, then switch the zone back on (tapped
+        // until it is back, at most three times).
+        if (data != null) {
+          await cdp.send('Input.dispatchDragEvent', <String, Object?>{
+            'type': 'dragCancel',
+            'x': source['x'],
+            'y': source['y'],
+            'data': <String, Object?>{'dragOperationsMask': 1, ...data},
+          });
+        }
+        var zoneBack = false;
+        for (var attempt = 0; attempt < 3 && !zoneBack; attempt++) {
+          await tap('Take drops again');
+          try {
+            await page.waitForFunction(
+              '(name) => [...document.querySelectorAll("flt-semantics")].some((e) => (e.getAttribute("aria-label") || e.textContent || "").includes(name))',
+              args: <Object?>[zoneName],
+              timeout: const Duration(seconds: 5),
+            );
+            zoneBack = true;
+          } on TimeoutException {
+            zoneBack = false;
+          }
+        }
+        check('$at: the zone takes drops again', zoneBack);
         if (data != null) {
           await drag(Map<String, Object?>.from(data));
           check(
