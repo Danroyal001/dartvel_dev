@@ -146,5 +146,7 @@ void main() {
     expect(source, contains('final loaderWrapped = DvDataLoader('));
     expect(source, contains('load: () => page.loadData(params, query),'));
     expect(source, isNot(contains('final loaderWrapped = withI18n;')));
+    // The page sits in its own scroll view under its layouts (DVPageBody).
+    expect(source, contains('child: DVPageBody(child: loaderWrapped)'));
   });
 }

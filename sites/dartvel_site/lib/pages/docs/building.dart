@@ -26,6 +26,7 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
         DocsShell(<String>[
           'dartvel build web',
           'dartvel build android',
+          'dartvel build android --split-per-abi --arch arm',
           'dartvel build    # every target this machine can build',
           'dartvel build linux --profile development',
         ]),
@@ -34,10 +35,46 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
           '--profile takes development, profile or release. release is the '
               'default.',
           'A target this host cannot build is skipped with the reason.',
+          '--arch on an Android build builds that one ABI (arm, arm64 or '
+              'x64); without it all three are built.',
+          'An Android build turns on Gradle\'s build cache, so a fresh '
+              'checkout of an app built before reuses what has not changed.',
           'When the app does not compile, the build ends with the '
               "compiler's own errors: file, line, message and the line of "
               'code. A web build keeps the whole Flutter log in '
               'build/flutter_web_build.log.',
+        ]),
+      ],
+    ),
+    DocsSection(
+      id: 'app-id',
+      title: 'Give the app its id',
+      children: <Widget>[
+        DocsText('App stores know an app by its id for good: an update under '
+            'another id is a different app, and nobody who installed the first '
+            'one gets it. Set it once, in one place, before the first upload.'),
+        DocsShell(<String>[
+          '# pubspec.yaml',
+          'dartvel:',
+          '  app:',
+          '    id: digital.sigmadev.shop   # your domain backwards, then the app',
+        ]),
+        Bullets(<String>[
+          'Every platform is built with it: the Android application id and '
+              'namespace, the iPhone, Mac and Apple TV bundle id, and the '
+              'Linux, Windows, Tizen and webOS ids.',
+          'Apple ids take no underscore, so shop_app becomes shopApp there, '
+              'as Flutter has always made it. webOS ids are lowercase with '
+              'a hyphen.',
+          'domain: shop.dev under dartvel.app gives dev.shop.<app name> '
+              'instead. The older dartvel.org still works.',
+          '`dartvel build` refuses android, ios and the other installed targets '
+              'while the id is missing or a template placeholder such as '
+              'com.example, and says what to write. `dartvel doctor` reports the '
+              'same.',
+          '`dartvel create` asks for your domain, or takes --domain or --org. '
+              'Put domain: yourcompany.com in ~/.dartvel/config.yaml to answer '
+              'once for every project.',
         ]),
       ],
     ),
@@ -81,11 +118,12 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
         DocsText('The number of windows also follows the memory the build may '
             'use, so a busy server reads with fewer instead of swapping. After '
             'the read, each route\'s SSR-first document and the theme for data '
-            'pages are laid out on every core. A WebAssembly build has Flutter '
-            'compile its own throwaway wasm module unoptimised and gives the '
-            'optimisation to the deferred-loading compile that replaces it; '
-            'the shipped files are the same. Subset fonts are kept in '
-            '~/.dartvel/cache for every project on the machine.'),
+            'pages are laid out on every core, once per route for both, and '
+            'kept for the next build while nothing they are made from changes. '
+            'The web files are compressed beside the read, so packing the '
+            'binary does not wait for them. A WebAssembly build is split by '
+            "Flutter's own deferred loading, in one compile. Subset fonts are "
+            'kept in ~/.dartvel/cache for every project on the machine.'),
         DocsText('Every build ends with a table of where its time went, also '
             'written to build/dartvel_build_timings.json, so a slow build says '
             'which step was slow.'),

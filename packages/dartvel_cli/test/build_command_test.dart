@@ -532,6 +532,9 @@ void main() {
 
     test('generates routes before running build_runner', () async {
       final temp = Directory.systemTemp.createTempSync('dartvel_build_test_');
+      // A native target needs a real application id before it builds.
+      File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync(
+          'name: build_test\ndartvel:\n  app:\n    id: digital.sigmadev.build_test\n');
       final processInvocations = <String>[];
       final command = BuildCommand(
         root: temp.path,
@@ -561,7 +564,8 @@ void main() {
       expect(processInvocations, <String>[
         'dart run dartvel_cli:dartvel routes --render gui',
         'dart run build_runner build --delete-conflicting-outputs',
-        'flutter create --platforms=windows --project-name ${p.basename(temp.path)} .',
+        // The organisation of dartvel.app.id, so the folder starts near it.
+        'flutter create --platforms=windows --project-name build_test --org digital.sigmadev .',
       ]);
     });
 

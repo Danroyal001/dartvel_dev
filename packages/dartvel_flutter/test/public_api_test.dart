@@ -159,6 +159,9 @@ void main() {
     );
     expect(oauth.createAuthorization(), isA<DVOAuth2Authorization>());
     expect(const DVOAuth2Tokens(accessToken: 'a').tokenType, 'Bearer');
+    // A page's "Sign in with ..." button links here; the server serves it.
+    expect(DVExternalSignIn.startPath('360', returnTo: '/app'),
+        '/auth/external/360/start?return=%2Fapp');
   });
 
   test('the shared HTTP and signing seam is reachable', () {

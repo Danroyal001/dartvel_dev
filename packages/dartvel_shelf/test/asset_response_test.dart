@@ -61,6 +61,7 @@ void main() {
     final Uint8List bytes = dvWriteAssetPack(<DVAssetPackEntry>[
       br('web/main.dart.js', js),
       br('web/index.html', html),
+      br('web/dartvel_routes.json', js),
       br('web/app.3f2a9c1b.js', js),
       DVAssetPackEntry('web/big.png', png),
       br('admin/main.dart.js', js, protected: true),
@@ -247,6 +248,17 @@ void main() {
       expect(await dvAssetResponse(request(path), site), isNull, reason: path);
     }
     expect(await dvAssetResponse(request('/main.dart.js', method: 'POST'), site), isNull);
+  });
+
+  // dartvel_routes.json is every route's server-rendered document, 16.5 MB on
+  // dartvel.dev, which the server reads to render pages. No page fetches it,
+  // and dartvel.dev sent all of it to anybody who asked.
+  test("the routes manifest is the server's own and is not sent", () async {
+    for (final String method in <String>['GET', 'HEAD']) {
+      expect(await dvAssetResponse(request('/dartvel_routes.json', method: method), site), isNull, reason: method);
+    }
+    expect(site.file('dartvel_routes.json'), isNotNull, reason: 'the server still reads it');
+    expect((await ask('/main.dart.js')).status, 200);
   });
 
   group('the server\'s own cache', () {

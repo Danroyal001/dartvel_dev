@@ -68,6 +68,17 @@ class DVSeoCardInputs {
 
   /// What the cache key of a capture must carry so a changed card setting is
   /// a different key.
+  /// [identity] without the app's code: what keys a route's capture, card
+  /// included. The card is drawn in the route's own tab after its read, so
+  /// the code that drew it is among the code files recorded for the route
+  /// (capture_deps.dart), and only the routes whose code changed are read
+  /// again. A kept card ([identity]) is still keyed by all of it.
+  String get captureIdentity => jsonEncode(<String, Object?>{
+        'version': dvSeoCardVersion,
+        'siteName': siteName,
+        'logo': logo == null ? null : sha256.convert(logo!).toString(),
+      });
+
   String get identity => jsonEncode(<String, Object?>{
         'version': dvSeoCardVersion,
         'app': appCode,

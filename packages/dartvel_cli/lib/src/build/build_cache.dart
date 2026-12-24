@@ -29,7 +29,7 @@ import 'package:yaml/yaml.dart';
 
 /// Bumped when the semantics capture changes what it writes, so captures
 /// from an older capture are never reused.
-const int dvSemanticsCaptureVersion = 7; // 2: walks into landmark wrappers (header, nav, main). 3: first-frame pictures are lossless. 4: no first-frame pictures. 5: SSR-first layout read at its own width and scheme. 6: each entry keeps the code files its tab fetched (capture_deps.dart). 7: how the page was drawn (unanswered backend calls, empty headings) beside each tree.
+const int dvSemanticsCaptureVersion = 8; // 2: walks into landmark wrappers (header, nav, main). 3: first-frame pictures are lossless. 4: no first-frame pictures. 5: SSR-first layout read at its own width and scheme. 6: each entry keeps the code files its tab fetched (capture_deps.dart). 7: how the page was drawn (unanswered backend calls, empty headings) beside each tree. 8: the paint snapshot reports the region the page scrolls in (pg) and pins what the layout keeps outside it.
 
 /// Where the cache lives inside a project, when it is not shared.
 const String dvBuildCacheDirectory = '.dartvel/cache';
@@ -290,7 +290,12 @@ String dvCaptureInputHash(Directory web, {Set<String> skip = const <String>{}}) 
         file
             .readAsStringSync()
             .replaceAll(RegExp(r'serviceWorkerVersion: "\d+"'), 'serviceWorkerVersion: ""')
-            .replaceAll(RegExp(r'flutter_service_worker\.js\?v=\d+'), 'flutter_service_worker.js?v='),
+            .replaceAll(RegExp(r'flutter_service_worker\.js\?v=\d+'), 'flutter_service_worker.js?v=')
+            // Its hashes of the app's code files: each is tracked by the
+            // routes whose tab fetched it (capture_deps.dart).
+            .replaceAllMapped(
+                RegExp(r'"(main\.dart(?:\.js|\.js_\d+\.part\.js|\.wasm|\.mjs|_module\d+\.wasm))":"[0-9a-f]{64}"'),
+                (Match match) => '"${match.group(1)}":""'),
       );
     } else {
       hash.addFile(relative, file);

@@ -26,6 +26,8 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
+import 'android_adaptive_icon.dart';
+import 'app_icon.dart';
 import 'pwa_icons.dart';
 
 /// Launcher icon edge in pixels for each Android density bucket.
@@ -58,15 +60,23 @@ List<String> dvWriteAndroidLauncher(String root) {
 
   // Only an icon the project names or keeps in a known place; never a default.
   final File? source = dvPwaIconSource(root, pwa);
-  if (source != null) {
-    final DVRgbaImage art = dvPngDecode(source.readAsBytesSync());
+  final String res = p.join(main.path, 'res');
+  final DVAdaptiveIconLayers? layers = dvAdaptiveIconLayers(
+      root: root, pwa: pwa, androidIcon: dvIconSettings(root, 'android'), pwaIcon: source);
+  // Android 7 and older, and launchers that ignore adaptive icons: the PWA
+  // icon resized, or the adaptive layers flattened when there is no PWA icon.
+  final DVRgbaImage? art =
+      source == null ? null : dvPngDecode(source.readAsBytesSync());
+  if (art != null || layers != null) {
     dvAndroidLauncherSizes.forEach((String density, int size) {
-      final File icon = File(p.join(main.path, 'res', 'mipmap-$density', 'ic_launcher.png'));
+      final File icon = File(p.join(res, 'mipmap-$density', 'ic_launcher.png'));
       icon.parent.createSync(recursive: true);
-      icon.writeAsBytesSync(dvPngEncode(dvResizeRgba(art, size, size)));
+      icon.writeAsBytesSync(dvPngEncode(
+          art != null ? dvResizeRgba(art, size, size) : dvAdaptiveComposite(layers!, size)));
       changed.add(p.relative(icon.path, from: root));
     });
   }
+  if (layers != null) changed.addAll(dvWriteAndroidAdaptiveIcon(root, res, layers));
   return changed;
 }
 
@@ -199,6 +209,13 @@ List<String> _writeApple(String root, String platform) {
     final int background = _background(root);
     final Object? decoded = jsonDecode(contents.readAsStringSync());
     final Object? images = decoded is Map ? decoded['images'] : null;
+    final DVAdaptiveIconLayers? layers = dvIconLayers(root, platform);
+    // iOS: the background full bleed with the foreground on it, when the
+    // project gives layers (iOS draws its own rounded mask and refuses alpha).
+    // macOS: Apple's rounded square with its margin and shadow.
+    final DVRgbaImage? master = platform == 'macos'
+        ? dvMacIconMaster(art, layers)
+        : (layers == null ? null : dvAdaptiveComposite(layers, 1024));
     for (final Object? image in images is List ? images : const <Object?>[]) {
       if (image is! Map) continue;
       final Object? name = image['filename'];
@@ -208,8 +225,8 @@ List<String> _writeApple(String root, String platform) {
       final int size = (points * scale).round();
       final File icon = File(p.join(contents.parent.path, name));
       icon.writeAsBytesSync(platform == 'ios'
-          ? dvPngEncode(_opaque(art, size, background), alpha: false)
-          : dvPngEncode(dvResizeRgba(art, size, size)));
+          ? dvPngEncode(_opaque(master ?? art, size, background), alpha: false)
+          : dvPngEncode(dvResizeRgba(master!, size, size)));
       changed.add(p.relative(icon.path, from: root));
     }
   }

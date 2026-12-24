@@ -94,6 +94,91 @@ void main() {
       expect(dvAndroidMediaUsage(<String>['DVBox.camera()']).player, isFalse);
     });
 
+    // The microphone is asked for only when the code can record video: a QR
+    // scanner or a photo box with no record button must not ship
+    // RECORD_AUDIO, which Google Play asks about and the Data safety form
+    // would have to declare (the Authenticator's 1.0.2 APK had it).
+    test('the microphone comes with recording, not with every camera', () {
+      List<String> asked(String source) =>
+          dvAndroidMediaPermissions(dvAndroidMediaUsage(<String>[source]));
+      expect(
+        asked(
+          'viewfinder.value = DVBox<DVCameraController>.camera(controls: DVCameraControls.none);',
+        ),
+        <String>['camera'],
+      );
+      expect(
+        asked('DVBox.camera(controls: .none, lens: DVCameraLens.back)'),
+        <String>['camera'],
+      );
+      // The standard controls have a record button.
+      expect(asked('DVBox.camera()'), <String>['camera', 'microphone']);
+      expect(asked('DVBox.camera(lens: DVCameraLens.front)'), <String>[
+        'camera',
+        'microphone',
+      ]);
+      expect(
+        asked('DVBox.camera(controls: DVCameraControls.standard)'),
+        <String>['camera', 'microphone'],
+      );
+      // Recording called directly, with or without a box.
+      expect(asked('final s = controller.recordVideo(quality: q);'), <String>[
+        'camera',
+        'microphone',
+      ]);
+      expect(
+        asked(
+          'DVBox.camera(controls: DVCameraControls.none); controller.recordVideo();',
+        ),
+        <String>['camera', 'microphone'],
+      );
+      // A comment naming recordVideo records nothing.
+      expect(
+        asked('DVBox.camera(controls: .none) // no recordVideo() here'),
+        <String>['camera'],
+      );
+    });
+
+    test('a camera box named by its own type counts', () {
+      // DVCameraBox is the type an application gives a camera box it keeps,
+      // so the box is written `DVCameraBox.camera(...)`; missing it would
+      // ship an APK with no camera, as the type argument once did.
+      expect(
+        dvAndroidMediaUsage(<String>[
+          'viewfinder.value = DVCameraBox.camera(controls: DVCameraControls.none);',
+        ]).camera,
+        isTrue,
+      );
+      expect(
+        dvAndroidMediaUsage(<String>['final DVCameraBox? box = null;']).camera,
+        isFalse,
+      );
+    });
+
+    test('a box written with its type argument still counts', () {
+      // The Authenticator's scanner keeps the box in a signal, so it writes
+      // `DVBox<Object?>.camera(...)`; the APK built from it had no camera
+      // bridge and its scanner said "this target has no camera" on a phone.
+      expect(
+        dvAndroidMediaUsage(<String>[
+          'viewfinder.value = DVBox<Object?>.camera(controls: DVCameraControls.none);',
+        ]).camera,
+        isTrue,
+      );
+      expect(
+        dvAndroidMediaUsage(<String>[
+          'DVBox<Widget>.video(DVMediaSource.url(u))',
+        ]).player,
+        isTrue,
+      );
+      expect(
+        dvAndroidMediaUsage(<String>[
+          'DVBox< Map<String, Object?> >.audio(src)',
+        ]).player,
+        isTrue,
+      );
+    });
+
     test('a comment is not a call site', () {
       expect(
         dvAndroidMediaUsage(<String>[
@@ -209,10 +294,15 @@ void main() {
   });
 
   group('manifest', () {
-    test('the player gets INTERNET, the service and picture-in-picture', () {
+    // The service and its permissions are for a player that opts into
+    // background playback (3.50.11). Before, every DVBox.audio got them, and
+    // ChopDesk's kitchen bell had to justify a media-playback foreground
+    // service to Google Play.
+    test('a background player gets INTERNET, the service and '
+        'picture-in-picture', () {
       final String out = dvAndroidMediaManifest(
         _manifest,
-        const DVAndroidMediaUsage(player: true),
+        const DVAndroidMediaUsage(player: true, background: true),
       );
       expect(out, contains('android.permission.INTERNET'));
       expect(out, contains('android.permission.FOREGROUND_SERVICE"'));
@@ -232,8 +322,26 @@ void main() {
       );
     });
 
+    test('a foreground player gets INTERNET and no service', () {
+      final String out = dvAndroidMediaManifest(
+        _manifest,
+        const DVAndroidMediaUsage(player: true),
+      );
+      expect(out, contains('android.permission.INTERNET'));
+      expect(out, isNot(contains('FOREGROUND_SERVICE')));
+      // ExoPlayer's library manifest declares WAKE_LOCK; a foreground
+      // player removes it rather than declaring it.
+      expect(
+        out,
+        contains('android:name="android.permission.WAKE_LOCK"\n'
+            '        tools:node="remove"/>'),
+      );
+      expect(out, isNot(contains('DartvelMediaService')));
+    });
+
     test('is idempotent and reversible', () {
-      const DVAndroidMediaUsage usage = DVAndroidMediaUsage(player: true);
+      const DVAndroidMediaUsage usage =
+          DVAndroidMediaUsage(player: true, background: true);
       final String once = dvAndroidMediaManifest(_manifest, usage);
       expect(dvAndroidMediaManifest(once, usage), once);
       expect(
@@ -265,8 +373,15 @@ void main() {
 
     test('the permissions the camera box needs are asked for', () {
       expect(
-        dvAndroidMediaPermissions(const DVAndroidMediaUsage(camera: true)),
+        dvAndroidMediaPermissions(
+          const DVAndroidMediaUsage(camera: true, recording: true),
+        ),
         <String>['camera', 'microphone'],
+      );
+      // A camera that cannot record (a scanner, a photo box) has no microphone.
+      expect(
+        dvAndroidMediaPermissions(const DVAndroidMediaUsage(camera: true)),
+        <String>['camera'],
       );
       expect(
         dvAndroidMediaPermissions(const DVAndroidMediaUsage(player: true)),

@@ -33,6 +33,14 @@
 /// with the page, false when it is pinned (an app bar, a bottom bar); `op`
 /// when it is drawn translucent; and `cl` `[left, top, right, bottom]` when
 /// a clip cuts part of it off.
+///
+/// `pg` is the region the app scrolls the page in, `[left, top, width,
+/// height]`, when it scrolls one: the whole screen when the page shell
+/// scrolls the page with its layout, the space between a layout's header
+/// and bottom bar when the layout gives the page an `Expanded` and the page
+/// scrolls in it. The page shell's own scroll view counts only while it
+/// scrolls: when it steps aside for a layout that fills the screen, what the
+/// layout draws outside the page's region is pinned, as the app keeps it.
 library;
 
 import 'dart:math' as math;
@@ -44,6 +52,7 @@ import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show ColorScheme, InputBorder, InputDecorationTheme, InputDecorator, OutlineInputBorder, Theme, ThemeData, UnderlineInputBorder, WidgetState, WidgetStateProperty;
 
 import '../widgets/described_paint.dart';
+import '../widgets/page_viewport.dart' show RenderDVPageViewport;
 
 /// The paint snapshot of the app as it is on screen now.
 Map<String, Object?> dvPaintSnapshot() {
@@ -64,6 +73,10 @@ Map<String, Object?> dvPaintSnapshot() {
     // switch to reach it before reading the colours.
     'brightness': binding.platformDispatcher.platformBrightness.name,
     'items': snapshot.items,
+    if (snapshot.region case final Rect region)
+      'pg': <double>[
+        _round(region.left), _round(region.top), _round(region.width), _round(region.height),
+      ],
   };
 }
 
@@ -122,6 +135,9 @@ class _Snapshot {
   final Size size;
   late double _scale;
   final List<Map<String, Object?>> items = <Map<String, Object?>>[];
+
+  /// The region the page scrolls in: the outermost page scroller's box.
+  Rect? region;
 
   /// [box]'s rectangle in logical pixels of the view.
   Rect? _rectOf(RenderBox box) {
@@ -204,6 +220,12 @@ class _Snapshot {
             );
           } else if (object is RenderClipPath && object.clipBehavior != Clip.none) {
             next = next.copyWith(clip: next.clip.intersect(rect));
+          } else if (object is RenderDVPageViewport && !object.scrolls) {
+            // The page shell stepping aside: the layout fills the screen
+            // itself (a header, the page Expanded, a bottom bar) and scrolls
+            // the page in its own region, or the page is inside something
+            // that already scrolls it. It neither scrolls nor clips, so what
+            // is inside keeps what it inherits.
           } else if (object is RenderAbstractViewport) {
             // A sliver viewport knows its axis; a SingleChildScrollView's does
             // not say, and takes its Scrollable's.
@@ -219,6 +241,7 @@ class _Snapshot {
                 rect.width >= size.width * 0.5 &&
                 rect.height >= size.height * 0.5;
             if (page) {
+              if (!next.scrolls) region ??= rect;
               // The page's own scroller: what it built below the fold is the
               // rest of the document, so only its sides clip.
               next = next.copyWith(
