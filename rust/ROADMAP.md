@@ -57,9 +57,11 @@ stage of `gen_kernel --aot`, which `dartvel build web-server` and every AOT
 build run: kernel in, kernel out, so the reader, writer and lattice already
 done are most of its edges, and since 24 Dec so is the metadata the stage
 writes its results in. What it still needs is the analysis engine and the
-transformer (about 10,000 Dart lines, not started), and a VM at the port's
-Dart version to run the `gen_snapshot` checks end to end (Dartvel is on
-Dart 3.14; the port is at 3.15.0-dev).
+transformer (about 10,000 Dart lines, not started). The Dart version is not
+in the way: on 24 Dec the reader and writer were run on kernel written by
+the Dart Dartvel ships (3.14.2) and gave it back identical apart from the
+SDK hash (see "Shipping check" below), so `gen_snapshot` checks can run on
+today's SDK once the stage writes that SDK's hash.
 
 ## Phase B: the engine
 
@@ -92,21 +94,131 @@ the next piece that can ship (the type-flow stage) is about a third done.
 - **No shipped consumer yet** for the kernel reader, `Uri.parse`, TFA or
   the engine ports. The graduation rule (`experiments/README.md`) needs one,
   so they stay in `experiments/` until the TFA stage or the engine build
-  exists.
-- **Dart version.** The port follows Dart 3.15.0-dev; Dartvel ships Dart
-  3.14 (Flutter 3.50). The kernel format differs (141 against 138), so a
-  kernel stage can only ship once Dartvel moves to the Flutter release that
-  carries 3.15. Checked 24 Dec: Flutter's beta is 3.51.0-0.3.pre with Dart
-  3.15.0-118.1.beta, whose kernel format is 141, the port's; stable is still
-  3.50.x. So it is a Dartvel version bump (to the Flutter stable that
-  carries Dart 3.15, expected as 3.52), and the plan is to wait for that
-  stable rather than ship on beta. Until then a kernel stage has nothing to
-  plug into, whatever its progress.
+  exists. Re-checked call site by call site for 3.50.12 (below, "Shipping
+  check").
+- **Dart version: not a blocker after all (corrected 24 Dec).** This row
+  said Dartvel's Dart 3.14 writes kernel format 138 and the port reads 141.
+  The 138 came from the server's stray `/snap/bin/dart` (3.13.4). The Dart
+  Dartvel ships, 3.14.2 in Flutter 3.50.2, writes **141**: the first eight
+  bytes of its `vm_platform_product.dill` are `90 ab cd ef 00 00 00 8d`. So
+  a kernel stage can plug into the current Dart; what it lacks is the TFA
+  analysis and transformer, not a version.
 - **Engine build.** The `-dv` engine fork has not been built on this
   machine (disk and memory); Phase B waits on it.
 - **Oracles need upstream.** The byte-for-byte oracles run against the full
   upstream checkouts, which live on branch `feat/rust-stack-experiments`,
   not on `main`.
+
+## Shipping check for 3.50.12 (24 Dec 2026)
+
+The owner asked for every proven piece to go live in the next release. Each
+proven piece was looked for a place in shipped Dartvel (the CLI, the build
+pipeline, `dartvel_core`/`dartvel_shelf`, `dartvel_flutter`) that does the
+same job in Dart today, because a drop-in needs a job to drop into. A call
+added where no such job exists would run Rust for nothing and only cost
+time, so none was added.
+
+| Piece | Proof | Where shipped Dartvel does that job | Verdict |
+|---|---|---|---|
+| Scanner, parser, AST (`rust/`) | 5,152 files identical | `dartvel build`/`doctor` syntax check | **already live** since 3.47.2; unchanged |
+| Kernel reader/writer, metadata | 230 + 13/13 components identical | nowhere: `dvCompileServer` runs the SDK's `gen_kernel` and `gen_snapshot`; no Dartvel Dart code reads or writes a `.dill` (`grep` of `packages/*/lib`) | not shippable alone: a read-then-write in the pipeline changes nothing and adds time. It ships inside the TFA stage, which replaces the type-flow part of `gen_kernel --aot` |
+| Kernel text printer | 28/28 texts identical | nowhere: no Dartvel command prints kernel | nothing to replace |
+| Damage oracle | 0 of 56,567 mutations differ | a test of the reader, not a feature | nothing to ship |
+| `Uri.parse` | 1,240,813 inputs identical | `Uri.parse`/`tryParse` all over the CLI and server; the hot one is `_requestUrl` in `dartvel_shelf/lib/src/server.dart`, once per request | not a speed-up: the port returns `Uri.parse(s).toString()` text, and every caller needs a Dart `Uri` object, so Dart still parses after Rust. Measured below |
+| `display_list` region, R-tree, color, storage, vertices | 71/75 upstream tests, oracle identical | nowhere in Dart: Dartvel has no region or R-tree of its own (`grep -i rtree\|DlRegion` over `packages/` is empty); SSR layout and hit-testing are Flutter's framework (Dart) and the engine (C++) | engine only; see below |
+| Impeller geometry | 350/351 upstream tests | the engine (C++) | engine only; see below |
+| `fml` (portable + POSIX/Linux) | every upstream test of it | the engine (C++) | engine only; see below |
+
+### Measurements
+
+**`Uri.parse`**, 24 Dec, both AOT-compiled (`dart compile exe`, Dart 3.14.2;
+the port in release with thin LTO), 400,000 calls per URL, request URLs as
+`_requestUrl` builds them, results identical:
+
+| URL | Dart `Uri.tryParse` | Rust port, native loop | Rust over FFI, then the `Uri` the server needs |
+|---|---|---|---|
+| `http://127.0.0.1:8740/` (22 chars) | 300 ns | 397 ns | 1,224 ns |
+| `/docs/getting-started` (42) | 498 ns | 553 ns | 2,051 ns |
+| `/docs/studio/parity?tab=layout&from=home#x` (63) | 619 ns | 605 ns | 2,301 ns |
+| `/api/v1/orders/12345/items?expand=...` (87) | 599 ns | 681 ns | 2,986 ns |
+| `/search?q=caf%C3%A9%20menu&lang=en` (55) | 1,154 ns | 1,286 ns | 4,247 ns |
+
+The port is a faithful copy of `uri.dart`, so natively it runs at Dart's
+speed (within -2% to +32%); across FFI, with the strings copied each way
+and the `Uri` still built in Dart, a request pays 3.7 to 4.9 times more.
+It would make every request slower, so it does not go on that path.
+
+**Kernel reader and writer on Dartvel's own kernel**, 24 Dec. Kernel
+written by the SDK Dartvel ships (Dart 3.14.2, `gen_kernel_aot`, the exact
+step `dvCompileServer` runs), read and written again by the port:
+
+| Kernel | Size | `gen_kernel` (SDK) | Port round trip | Bytes that differ |
+|---|---|---|---|---|
+| `hello`, plain | 8.5 MB | 1.2 s | 0.17-0.20 s in process | 8 (the SDK hash) |
+| `hello`, `--aot` | 5.3 MB | 2.8 s | 0.25 s, metadata included | 8 (the SDK hash) |
+| the Dartvel CLI, `--aot` | 46.0 MB | 76.1 s, 816 MB | 5.5 s, 389 MB, metadata included | 8 (the SDK hash) |
+
+The eight bytes are the SDK hash, which the port writes as `0000000000`,
+as upstream run from source does (`tag.rs`, `expectedSdkHash`); a stage
+inside `dartvel build` would write the SDK's own hash. Without the VM's
+metadata repositories (plain `BinaryBuilder`, as upstream) an AOT kernel
+loses its metadata, as upstream's does. So the reader and writer are proven
+on real Dartvel kernel at the Dart it ships; what is missing for a speed-up
+is the TFA stage that does work between the two.
+
+### What an engine fork would take (answer to "wire them into the engine")
+
+Dartvel does **not** build or fork the Flutter engine for any app it ships.
+Every app runs Google's prebuilt engine: `libflutter.so` on Android, the
+Linux GTK and embedder libraries, the iOS/macOS frameworks, CanvasKit and
+skwasm from `gstatic.com` on the web, and the `dartaotruntime` of the Dart
+SDK on the web-server binary. `dartvel engine build`
+(`packages/dartvel_cli/lib/src/build/engine_build.dart`,
+`.github/workflows/engine-build.yml`) compiles **stock** upstream source,
+unpatched, for what Google does not publish (32-bit ARM for webOS, debug and
+profile embedder engines), on a GitHub runner; it has no step that swaps a
+source file. So Impeller geometry, `display_list` and `fml` cannot be live in
+any app today, and saying otherwise would be false. To make them live:
+
+1. **Port at the right revision.** The engine ports follow `flutter/flutter`
+   `c3f5b027df2b` (main, 29 Oct); Dartvel ships Flutter 3.50.2, whose engine
+   is `243fd893673d`, and `c3f5b027df2b` is not an ancestor of it. Every
+   ported file is diffed against the 3.50.2 source and the oracles re-run
+   there (or Dartvel moves to a Flutter whose engine contains the port's
+   commit).
+2. **A C++ face for each Rust piece.** The engine calls these as C++
+   classes, not functions: `fml::TaskRunner`, `fml::MessageLoop` and the
+   other `fml` types are subclassed and held by `shared_ptr` across `shell/`,
+   `flow/` and `runtime/`. Each needs a header with the same class names and
+   layout over the Rust (with the `cxx` crate or hand-written `extern "C"`),
+   and upstream's C++ unit tests linked against it, unchanged.
+3. **Only where FFI cannot lose.** About two thirds of Impeller geometry
+   (5,900 of 9,100 lines) is inline code in headers (`Matrix`, `Point`,
+   `Rect`, `Size` arithmetic) that the C++ compiler inlines into every
+   caller. A call across a language boundary per vector operation is slower
+   than inlined C++, so those stay C++; only out-of-line work (matrix
+   decomposition, round-rect and superellipse parameters, path sources,
+   `DlRegion` and `DlRTree` building) is a candidate, each measured in
+   `impeller/geometry/geometry_benchmarks.cc` before it is switched.
+4. **Rust in the engine's GN build.** The engine's buildroot has no Rust
+   toolchain wired for these targets; add one (Chromium's `build/rust`
+   templates are the starting point) for every target triple: Linux x64,
+   arm64 and arm; Android arm, arm64 and x64 (NDK); iOS and macOS (on
+   Codemagic, the only Mac we have); Windows x64 and arm64; and
+   `wasm32-unknown-emscripten` for CanvasKit and skwasm on the web.
+5. **Build and host the engines.** One engine build per target and mode
+   (debug, profile, release): the checkout is tens of gigabytes and a build
+   wants 16 GB or more of memory. This server has 20 GB of disk free and runs
+   production, and GitHub Actions is billing-locked, so it needs a build
+   machine. The artifacts are then served the way Google serves its own (an
+   `engine.version` stamp in Dartvel's Flutter fork and an artifact host set
+   through `FLUTTER_STORAGE_BASE_URL`), and `dartvel build` checks their
+   hashes.
+6. **Prove it per app.** Golden-image tests of the engine and every Dartvel
+   app's screenshots identical before and after, plus frame-time numbers, as
+   the bar at the top of this file requires.
+
+Until steps 1 to 5 exist, Phase B stays at "proven, not shipped".
 
 ## Updating this file
 

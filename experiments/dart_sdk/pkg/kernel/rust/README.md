@@ -14,8 +14,11 @@ and names that library in its first line; files that are not ports
 (`lib.rs`, `mod.rs`, the round-trip binary, the test) say so in theirs.
 
 Format version: 141, this checkout's (`ceea75dd2b82`, Dart 3.15.0-dev). The
-installed SDK (Dart 3.13.4) writes version 138, which this crate refuses, as
-upstream at this checkout does.
+server's stray `/snap/bin/dart` (3.13.4) writes version 138, which this crate
+refuses, as upstream at this checkout does. The Dart Dartvel ships (3.14.2,
+Flutter 3.50.2) writes 141: its kernel, the Dartvel CLI's own 46 MB `--aot`
+component included, reads and writes back identical apart from the SDK hash
+(`rust/ROADMAP.md`, "Shipping check for 3.50.12").
 
 ## The oracle
 
