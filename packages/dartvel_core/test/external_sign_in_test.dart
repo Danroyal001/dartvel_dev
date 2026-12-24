@@ -138,6 +138,7 @@ List<String> setCookies(Response response) => response.headers.getAll('set-cooki
 String location(Response response) => response.headers.get('location') ?? '';
 
 void main() {
+  group('on tenant subdomains', tenantSubdomains);
   late FakeProvider provider;
   late DVDatabaseAuthProvider accounts;
   late DVSessions sessions;
@@ -555,5 +556,142 @@ void main() {
               redirectUri: Uri.parse('https://app.example/cb'),
             )),
         throwsArgumentError);
+  });
+}
+
+// Sign in with an external provider on a tenant's subdomain (hotel-dv's
+// "Sign in with 360" on grand.app.example). The provider sends everybody back
+// to the one callback registered with it, on the bare host, where the state
+// cookie set on the tenant's host is not sent: every sign-in that started on
+// a tenant failed with state_mismatch, and had it gone through, the person
+// would have been signed in (and joined, by the application's hook) on the
+// bare site rather than on their tenant.
+void tenantSubdomains() {
+  late FakeProvider provider;
+  late DVSessions sessions;
+  late MemoryDVDatabaseAdapter database;
+
+  setUp(() {
+    provider = FakeProvider();
+    database = MemoryDVDatabaseAdapter();
+    sessions = DVSessions();
+    DVSessionAuthentication.install(sessions: sessions);
+    DVAuthEndpoints.install(
+      credentials: DVCredentialGuard(
+          provider: DVDatabaseAuthProvider(database,
+              hasher: DVPasswordHasher(iterations: 1000)),
+          refusalFloor: Duration.zero),
+    );
+    DVExternalSignIn.reset();
+    DVExternalSignIn.useStore(DVDatabaseExternalIdentityStore(database));
+    DVExternalSignIn.register(DVExternalProvider(
+      id: '360',
+      label: 'Sign in with 360',
+      config: provider.config,
+      transport: provider.send,
+    ));
+  });
+
+  tearDown(() {
+    DVExternalSignIn.reset();
+    DVAuthEndpoints.uninstall();
+    DVSessionAuthentication.uninstall();
+    DVTenants.reset();
+  });
+
+  // As the generated routes call them: inside the request's tenant scope.
+  Future<Response> route(Request request,
+          Future<Response> Function(Request, String) handler) =>
+      dvWithRequestTenant(request, () => handler(request, '360'));
+
+  test('a sign-in started on a tenant comes back to the tenant, signed in there',
+      () async {
+    // One person, one browser: a cookie jar per host, as browsers keep
+    // host-only cookies.
+    final Browser onTenant = Browser(origin: 'https://grand.app.example');
+    final Browser onSite = Browser(origin: 'https://app.example');
+    final List<String> tenantsSeen = <String>[];
+    DVExternalSignIn.onSignedIn((DVExternalSignInResult r) async =>
+        tenantsSeen.add(const DVTenants().currentTenant));
+
+    final Response started = await route(
+        onTenant.get('/auth/external/360/start?return=/rooms'),
+        DVExternalSignIn.start);
+    onTenant.keep(started);
+    final Uri authorize = Uri.parse(location(started));
+    expect(authorize.queryParameters['redirect_uri'],
+        'https://app.example/auth/external/360/callback',
+        reason: 'the provider knows one callback');
+
+    final String code = provider.approve(authorize, '42');
+    final String state = authorize.queryParameters['state']!;
+    final Response atSite = await route(
+        onSite.get('/auth/external/360/callback?code=$code&state=$state'),
+        DVExternalSignIn.callback);
+    expect(atSite.status, 303);
+    expect(location(atSite),
+        'https://grand.app.example/auth/external/360/callback?code=$code&state=$state');
+    expect(setCookies(atSite).where((String c) => c.contains('dv_session')),
+        isEmpty, reason: 'nobody is signed in on the bare site');
+
+    final Uri forwarded = Uri.parse(location(atSite));
+    final Response atTenant = await route(
+        onTenant.get('${forwarded.path}?${forwarded.query}'),
+        DVExternalSignIn.callback);
+    onTenant.keep(atTenant);
+    expect(atTenant.status, 303);
+    expect(location(atTenant), '/rooms');
+    expect(tenantsSeen, <String>['grand'],
+        reason: "the application's hook runs as the tenant it started on");
+    final String? token = DVSessionAuthentication.installed!.cookie.read(
+        onTenant.cookies.entries
+            .map((MapEntry<String, String> e) => '${e.key}=${e.value}')
+            .join('; '),
+        development: false);
+    final DVSession? session = token == null ? null : (await sessions.check(token)).session;
+    expect(session?.tenant, 'grand');
+  });
+
+  test('a forwarded callback in a browser that did not start it signs nobody in',
+      () async {
+    // Login CSRF across hosts: somebody else's code and state, opened in
+    // this browser, has no state cookie on the tenant's host to match.
+    final Browser attacker = Browser(origin: 'https://grand.app.example');
+    final Browser victim = Browser(origin: 'https://grand.app.example');
+    final Response started = await route(
+        attacker.get('/auth/external/360/start'), DVExternalSignIn.start);
+    final Uri authorize = Uri.parse(location(started));
+    final String code = provider.approve(authorize, '42');
+    final String state = authorize.queryParameters['state']!;
+
+    final Response atSite = await route(
+        Browser(origin: 'https://app.example')
+            .get('/auth/external/360/callback?code=$code&state=$state'),
+        DVExternalSignIn.callback);
+    final Uri forwarded = Uri.parse(location(atSite));
+    final Response atTenant = await route(
+        victim.get('${forwarded.path}?${forwarded.query}'),
+        DVExternalSignIn.callback);
+
+    expect(location(atTenant), contains('external_error=state_mismatch'));
+  });
+
+  test('only a subdomain of the callback host is sent the code', () async {
+    // The host a start was made on is the request's; a made-up Host header
+    // must not become where the provider's code is forwarded.
+    final Browser elsewhere = Browser(origin: 'https://evil.example');
+    final Response started = await route(
+        elsewhere.get('/auth/external/360/start'), DVExternalSignIn.start);
+    final Uri authorize = Uri.parse(location(started));
+    final String code = provider.approve(authorize, '42');
+    final String state = authorize.queryParameters['state']!;
+
+    final Response atSite = await route(
+        Browser(origin: 'https://app.example')
+            .get('/auth/external/360/callback?code=$code&state=$state'),
+        DVExternalSignIn.callback);
+
+    expect(location(atSite), isNot(contains('evil.example')));
+    expect(location(atSite), contains('external_error=state_mismatch'));
   });
 }
