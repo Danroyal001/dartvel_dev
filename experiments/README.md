@@ -23,7 +23,7 @@ Dart SDK (Cargo workspace `dart_sdk/Cargo.toml`):
 |---|---|---|---|
 | `dart_sdk/pkg/_fe_analyzer_shared/rust` | the scanner and the parser | 71 | about 45,000 |
 | `dart_sdk/pkg/analyzer/rust` | the AST, `AstBuilder`, diagnostics, visitors, `toSource`, `NodeLocator2`, the element model and parts of resolution and type analysis | 105 | about 133,000 |
-| `dart_sdk/pkg/kernel/rust` | the kernel AST and the `.dill` binary reader and writer | 23 | about 14,000 |
+| `dart_sdk/pkg/kernel/rust` | the kernel AST, the `.dill` binary reader and writer, and the text printer | 28 | about 19,000 |
 | `dart_sdk/pkg/vm/rust` | the AOT global type-flow analysis (TFA) | 13 | about 6,000 |
 | `dart_sdk/sdk/lib/core/rust` | parts of `dart:core`, starting with `Uri` | 5 | about 2,700 |
 | `dart_sdk/third_party/pkg/dart_style/rust` | the first pieces of the formatter's back end (no formatter yet) | 12 | about 800 |
@@ -60,7 +60,7 @@ Dartvel's platform forks (`dartvel_tizen`, `dartvel_webos`, `dartvel_tvos`,
   Licence: `flutter/LICENSE`, `flutter/engine/src/flutter/LICENSE` and
   `flutter/PATENT_GRANT`.
 - Ported on branch `feat/rust-stack-experiments` (pull request #180), up to
-  commit `dddd44bf7466`. That branch holds the full upstream checkouts
+  commit `86a143d67` (pull request #542). That branch holds the full upstream checkouts
   in-tree beside the Rust (about 75,000 files, 470 MiB). `main` keeps only
   what Dartvel wrote: the `rust/` crates, the two workspace manifests, the
   licences and the Dart tooling above.
