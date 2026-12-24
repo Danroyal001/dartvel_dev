@@ -329,7 +329,13 @@ void main() {
       );
       expect(out, contains('android.permission.INTERNET'));
       expect(out, isNot(contains('FOREGROUND_SERVICE')));
-      expect(out, isNot(contains('WAKE_LOCK')));
+      // ExoPlayer's library manifest declares WAKE_LOCK; a foreground
+      // player removes it rather than declaring it.
+      expect(
+        out,
+        contains('android:name="android.permission.WAKE_LOCK"\n'
+            '        tools:node="remove"/>'),
+      );
       expect(out, isNot(contains('DartvelMediaService')));
     });
 

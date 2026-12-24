@@ -59,9 +59,22 @@ String _manifestFor(List<String> sources, {List<String> declared = const []}) {
   return dvAndroidMediaManifest(withCapture, usage);
 }
 
+/// The permissions the manifest declares. A line marked
+/// `tools:node="remove"` takes a library's declaration away rather than
+/// adding one, so it is not counted.
 Set<String> _permissions(String manifest) => <String>{
   for (final RegExpMatch match in RegExp(
-    r'<uses-permission\s+android:name="android\.permission\.([A-Z_]+)"',
+    r'<uses-permission\s+(?:xmlns:tools="[^"]*"\s+)?'
+    r'android:name="android\.permission\.([A-Z_]+)"([^>]*)>',
+  ).allMatches(manifest))
+    if (!match.group(2)!.contains('tools:node="remove"')) match.group(1)!,
+};
+
+/// Permissions a library declares that the build takes away again.
+Set<String> _permissionsRemoved(String manifest) => <String>{
+  for (final RegExpMatch match in RegExp(
+    r'<uses-permission\s+(?:xmlns:tools="[^"]*"\s+)?'
+    r'android:name="android\.permission\.([A-Z_]+)"\s+tools:node="remove"',
   ).allMatches(manifest))
     match.group(1)!,
 };
@@ -155,6 +168,10 @@ void main() {
       ]);
       expect(_permissions(out), <String>{'INTERNET', 'VIBRATE'});
       expect(out, isNot(contains('DartvelMediaService')));
+      // ExoPlayer's own manifest declares WAKE_LOCK, for setWakeMode, which
+      // Dartvel calls for no player; found in ChopDesk's real App Bundle.
+      // Only a background player keeps it.
+      expect(_permissionsRemoved(out), <String>{'WAKE_LOCK'});
       // Bluetooth validation is for an app that lists as a media player.
       expect(_removed(out), containsAll(<String>[
         _profileInstaller,
@@ -177,6 +194,7 @@ void main() {
           'VIBRATE',
         }, reason: source);
         expect(out, contains('dev.dartvel.jni.DartvelMediaService'));
+        expect(_permissionsRemoved(out), isEmpty);
         // A real background player keeps media3's Bluetooth listing.
         expect(_removed(out), isNot(contains(_bluetoothValidation)));
       }

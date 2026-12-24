@@ -338,6 +338,17 @@ String dvAndroidMediaManifest(String manifest, DVAndroidMediaUsage usage) {
   for (final String name in permissions) {
     perms.writeln('    <uses-permission android:name="$name"/>');
   }
+  // ExoPlayer's own library manifest declares WAKE_LOCK for setWakeMode,
+  // which the generated player never calls. Only a background player keeps
+  // the screen-off playback a wake lock is for, so a foreground one takes
+  // the library's line away. Left alone when the application declared it
+  // itself.
+  if (!usage.background && !out.contains('"android.permission.WAKE_LOCK"')) {
+    perms
+      ..writeln('    <uses-permission xmlns:tools="http://schemas.android.com/tools"')
+      ..writeln('        android:name="android.permission.WAKE_LOCK"')
+      ..writeln('        tools:node="remove"/>');
+  }
   perms.write(_permEnd);
   out =
       out.substring(0, lineStart) + perms.toString() + out.substring(lineStart);
