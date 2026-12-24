@@ -137,8 +137,8 @@ void main() {
     expect(find.byType(Card), findsNothing);
   });
 
-  // Where the browser follows anchors, it may follow only the ones a keyboard
-  // or a screen reader activates. A pointer is Flutter's to read.
+  // Where the browser follows anchors, it may follow only the ones a screen
+  // reader activates. A pointer and a key (Enter, Space) are Flutter's to read.
   //
   // Every DVNavLink renders a real anchor in the semantics tree, and on the
   // web that anchor is positioned by the semantics update rather than by the
@@ -190,6 +190,50 @@ void main() {
       await tester.pump();
 
       expect(inNewTab, <String>['https://pub.dev/packages/dartvel_dev']);
+      expect(opened, isEmpty);
+    });
+
+    // Enter and Space reach Flutter, not the anchor: the web engine hands the
+    // key to the framework and cancels its default action when a shortcut
+    // handles it, so the browser never follows the focused anchor. "Sign in
+    // with 360" on the CRM, LMS and oil-and-gas POCs did nothing on Enter
+    // (real Chrome, Dartvel 3.50.11) while a screen reader's click worked.
+    testWidgets('Enter on a focused external link opens it, once',
+        (tester) async {
+      await pump(
+        tester,
+        const DVNavLink.external(
+          'https://pub.dev/packages/dartvel_dev',
+          autofocus: true,
+          child: DVText('pub.dev'),
+        ),
+      );
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+
+      expect(opened, <String>['https://pub.dev/packages/dartvel_dev']);
+      expect(inNewTab, isEmpty);
+    });
+
+    testWidgets('Enter on a focused new-tab link opens it beside, once',
+        (tester) async {
+      await pump(
+        tester,
+        DVNavLink(
+          to: const DVRouteTarget('/docs'),
+          target: DVLinkTarget.newTab,
+          autofocus: true,
+          child: const DVText('Docs'),
+        ),
+      );
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+
+      expect(inNewTab, hasLength(1));
       expect(opened, isEmpty);
     });
 

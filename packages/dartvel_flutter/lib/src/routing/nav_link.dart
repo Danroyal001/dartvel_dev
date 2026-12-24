@@ -711,8 +711,18 @@ class _DVNavLinkState extends State<DVNavLink> {
     );
   }
 
-  void _activate({bool fromPointer = false}) {
+  /// [fromPointer]: a pointer's click, which the interceptor cancels on the
+  /// anchor. [fromKeyboard]: Enter or Space while the link has focus. Neither
+  /// is followed by the browser, so either opens the link here. On the web
+  /// the engine gives the key to the framework and cancels its default action
+  /// when a shortcut handles it, so the focused anchor never sees Enter: an
+  /// external link left to the browser did nothing ("Sign in with 360" on
+  /// the CRM, LMS and oil-and-gas POCs, real Chrome, Dartvel 3.50.11). Only a
+  /// screen reader's activation reaches the anchor, and that one stays the
+  /// browser's.
+  void _activate({bool fromPointer = false, bool fromKeyboard = false}) {
     if (!widget.enabled) return;
+    final bool opensHere = fromPointer || fromKeyboard;
     _count();
     _previewTimer?.cancel();
     _previewPending = false;
@@ -722,7 +732,7 @@ class _DVNavLinkState extends State<DVNavLink> {
     if (widget.target == DVLinkTarget.newTab) {
       // Asked for a tab. Where the browser follows anchors, Enter and a screen
       // reader reach the anchor, which the interceptor marked target=_blank.
-      if (DVLinkOpener.browserFollowsAnchors && !fromPointer) return;
+      if (DVLinkOpener.browserFollowsAnchors && !opensHere) return;
       final void Function(String)? override = widget.openInNewTab;
       if (override != null) {
         override(_href);
@@ -741,12 +751,12 @@ class _DVNavLinkState extends State<DVNavLink> {
       // page. Opening it here too would send the reader's own tab after it.
       // A pointer's click on the anchor is cancelled, so a pointer opens it
       // here.
-      if (DVLinkOpener.browserFollowsAnchors && !fromPointer) return;
+      if (DVLinkOpener.browserFollowsAnchors && !opensHere) return;
       DVLinkOpener.open(external);
       return;
     }
     if (_wantsNewTab) {
-      _openBeside(fromPointer: fromPointer);
+      _openBeside(fromPointer: opensHere);
       return;
     }
     DV.Navigation.navigate(widget.to);
@@ -890,7 +900,7 @@ class _DVNavLinkState extends State<DVNavLink> {
             actions: <Type, Action<Intent>>{
               ActivateIntent: CallbackAction<ActivateIntent>(
                 onInvoke: (ActivateIntent intent) {
-                  _activate();
+                  _activate(fromKeyboard: true);
                   return null;
                 },
               ),
