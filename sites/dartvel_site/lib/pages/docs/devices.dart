@@ -199,8 +199,11 @@ Widget _docsDevicesPage(BuildContext context) => const DocsArticle(
               'Drag and drop: a window, or one widget with .dropTarget(), takes files, '
                   'links and text dropped from another app, and a dropped file is read '
                   'with readBytes() whether or not it has a path. .draggable() carries '
-                  'text, links or files to a drop target in the app, and out of a browser '
-                  'page to other apps. Built on Linux, Windows and macOS, and checked in '
+                  'text, links or files to a drop target in the app (a mouse drags at '
+                  'once, a finger holds first), and out of a browser page to other apps '
+                  'when nothing in the app takes what it carries: a browser decides at '
+                  'the press, so one draggable cannot do both there. Give the keyboard a '
+                  'named control that does the same move. Built on Linux, Windows and macOS, and checked in '
                   'headless Chrome; on Android and iOS the build writes the bridges, which '
                   'have not yet been run on a device.',
               'Native print and file dialogs have Linux, Windows and macOS bindings.',

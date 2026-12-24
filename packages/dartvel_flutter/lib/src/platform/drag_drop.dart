@@ -381,6 +381,25 @@ class DVDragDrop {
     }
   }
 
+  /// Whether a drop target in the application takes something [payload]
+  /// carries. A browser decides at the press whether a drag is its own, and
+  /// cannot hand a drag it started back to the page's widgets, so a
+  /// draggable asks this before the press: when a widget here would take the
+  /// payload, the drag stays the application's own.
+  static bool takenInApp(DVDragPayload payload) {
+    for (final DVDropTargetRegistration target in _targets) {
+      final Set<DVDropType> types = target.types;
+      if ((types.contains(DVDropType.text) &&
+              payload.text != null &&
+              payload.text!.isNotEmpty) ||
+          (types.contains(DVDropType.urls) && payload.urls.isNotEmpty) ||
+          (types.contains(DVDropType.files) && payload.files.isNotEmpty)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   static void removeTarget(DVDropTargetRegistration registration) {
     _targets.remove(registration);
     if (!_accepting && _targets.isEmpty) unawaited(_stopNative());

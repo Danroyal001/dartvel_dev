@@ -3373,6 +3373,7 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         onHoldStart: m.onHoldStartCallback,
         onHoldEnd: m.onHoldEndCallback,
         onLongPress: m.onLongPressCallback,
+        dragged: m.draggableValue != null,
         name: m.semanticLabelValue,
         tooltip: m.tooltipValue,
         site: m.tapSite,
@@ -3412,8 +3413,9 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
       result = DVTooltipTarget(
         label: m!.tooltipValue ?? m.semanticLabelValue,
         required: dragDrop,
-        // A long press the box answers is the box's; hover and focus still show it.
-        longPressShows: longPressOnly == null,
+        // A long press the box answers is the box's, and a finger drags a
+        // draggable by holding it; hover and focus still show it.
+        longPressShows: longPressOnly == null && m.draggableValue == null,
         site: m.dragDropSite,
         // A drag surface is named without pretending to be a button. The
         // capture uses this identifier to retain its title and aria-label
@@ -4375,6 +4377,7 @@ class _DVPressable extends StatefulWidget {
   const _DVPressable({
     required this.onTap,
     this.onLongPress,
+    this.dragged = false,
     this.onHoldStart,
     this.onHoldEnd,
     required this.child,
@@ -4408,6 +4411,10 @@ class _DVPressable extends StatefulWidget {
 
   /// A second action on a long press, or null for none.
   final VoidCallback? onLongPress;
+
+  /// Whether the control is also a draggable, which a finger drags by
+  /// holding it: the long press is the drag's, not the tooltip's.
+  final bool dragged;
 
   /// A control that works while held (see `DVModifier.onHold`): started when
   /// the press starts, ended however it ends. Both or neither.
@@ -4562,7 +4569,7 @@ class _DVPressableState extends State<_DVPressable> {
     return DVTooltipTarget(
       label: widget.tooltip ?? widget.name,
       site: widget.site,
-      longPressShows: widget.onLongPress == null && !widget.held,
+      longPressShows: widget.onLongPress == null && !widget.held && !widget.dragged,
       builder: _control,
       child: widget.child,
     );
@@ -4908,6 +4915,7 @@ class DVText extends StatelessWidget with DVModifierChain<DVText> {
       result = _DVPressable(
         onTap: modifier.onTapCallback!,
         onLongPress: modifier.onLongPressCallback,
+        dragged: modifier.draggableValue != null,
         // A control with text is named by its text (WCAG 2.5.3); the tooltip
         // still shows on hover, focus and long press.
         name: modifier.semanticLabelValue ?? text,
@@ -5001,7 +5009,8 @@ class DVText extends StatelessWidget with DVModifierChain<DVText> {
       result = DVTooltipTarget(
         label: tooltip,
         required: false,
-        longPressShows: modifier.inputValue != true,
+        // Nor on a draggable, which a finger drags by holding it.
+        longPressShows: modifier.inputValue != true && modifier.draggableValue == null,
         child: result,
       );
     }
