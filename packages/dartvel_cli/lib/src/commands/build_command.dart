@@ -106,6 +106,7 @@ import '../build/declaration_check.dart';
 import '../doctor/pubspec_overrides_check.dart';
 import '../build/module_call_check.dart';
 import '../build/device_profile_check.dart';
+import '../build/default_app_icon.dart' show dvIsDefaultIcon;
 import '../build/pwa_icons.dart';
 import '../build/web_branding.dart';
 import '../build/pwa_manifest.dart';
@@ -4371,7 +4372,9 @@ class BuildCommand extends Command<void> {
           '(or set dartvel.pwa.icon) for its real icon.');
     } else {
       art = dvPngDecode(source.readAsBytesSync());
-      from = p.relative(source.path, from: root);
+      from = dvIsDefaultIcon(source)
+          ? 'the Dartvel logo (no icon set; dartvel.icon.image replaces it)'
+          : p.relative(source.path, from: root);
     }
     try {
       final List<String> written = dvGenerateWebIcons(
