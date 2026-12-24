@@ -2423,6 +2423,12 @@ const Map<String, List<String>> kDocsSamples = <String, List<String>>{
     '  DV.log(\'\${invoices.length} invoices for acme\');',
     '});',
   ],
+  'tenancy-remove': <String>[
+    '// On the server, once the caller is known to be allowed to close it:',
+    'final int removed = await DV.Tenants.remove(\'acme\');',
+    '// Its rows in every tenant-scoped data model (modules too), its sessions',
+    '// and its Studio grants are gone; accounts stay, being the app\'s.',
+  ],
   'testing-factories': <String>[
     'setUp(ProductFactory.resetSequence);',
     '',
