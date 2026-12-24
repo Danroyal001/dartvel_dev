@@ -195,6 +195,18 @@ classes:
   - android.graphics.Region
   - android.net.Uri
 
+  # Device APIs (DV.Platform.screen, battery, review, calendar).
+  # WindowManager brings WindowManager$LayoutParams, which holds the window's
+  # own screenBrightness; until it was listed it was a stub, so the window's
+  # brightness could not be read or set. Settings brings Settings$System,
+  # where the phone's own brightness is read when the app has not set one.
+  - android.view.WindowManager
+  - android.provider.Settings
+  # The battery is read from the sticky ACTION_BATTERY_CHANGED intent:
+  # registerReceiver(null, filter) answers the last one without registering
+  # anything. IntentFilter was a stub until this.
+  - android.content.IntentFilter
+
 exclude:
   methods:
     # Deprecated overloads that generate ambiguous Dart names and that nothing
