@@ -5790,8 +5790,15 @@ await DV.Notifications.send(
 ```
 
 Mail:
-- typed `DVMailMessage`, `DVMailAddress`, attachments, headers, tags, and
-  priority
+- typed `DVMailMessage`, `DVMailAddress`, copies (`cc`), blind copies
+  (`bcc`), a `replyTo` address, attachments (`DVMailAttachment`: a file name,
+  its bytes and a media type taken from the name unless given), headers, tags,
+  and priority. A blind copy is a recipient of the envelope only and is named
+  in no header; an attachment's name with a control character, a quote or a
+  path separator is refused when the attachment is made. Every provider
+  carries all of them: Resend, SendGrid, Postmark and SES in their JSON,
+  Mailgun as multipart form data when there is a file, and SMTP as a
+  `multipart/mixed` message with each file in base64
 - templates for text, HTML, and Markdown
 - localized templates
 - queued sending by default
