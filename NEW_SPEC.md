@@ -4035,9 +4035,23 @@ dartvel:
   an account on it (it used to be the only switch, and it left every
   endpoint open).
 
-`DVAuthAppearance` supplies the prebuilt pages' identity and an optional
-`brandPanelBuilder` widget slot. Generated defaults read `dartvel.pwa.name`
-and `icon`, plus `dartvel.auth.tagline`, `heroImage` and `brandPanelColor`.
+`DVAuthAppearance` supplies the prebuilt pages' identity, generated from what
+the application already declares, so the zero-config pages are the app's and
+not Dartvel's: the name from `dartvel.pwa.shortName`, then `pwa.name`, then
+`seo.siteName`, then the package name made readable; the icon from
+`dartvel.pwa.icon` (a monogram of the name when there is none); the colour from
+`dartvel.auth.brandPanelColor`, then `pwa.themeColor`, then the theme's
+primary; the tagline from `dartvel.auth.tagline`; the description from
+`dartvel.pwa.description`, then the pubspec `description` (scaffold
+placeholders are ignored); a picture from `dartvel.auth.heroImage`. Dartvel
+adds no copy of its own. The headings carry the name ("Sign in to Harvest",
+"Create your Harvest account"). From 720 logical pixels the default frame is a
+split hero (the brand fills one side, full height, in its colour); narrower,
+the brand is a band above the form. Two hooks replace parts of it:
+`brandPanelBuilder` (the brand side) and `frameBuilder` (the whole screen
+around the framework's form). `dartvel.auth.landing` names a landing page:
+a signed-out visitor at `/` behind a guard is sent there rather than to the
+sign-in page; deeper links still go to sign in with `from`.
 The Flutter forms use the app theme, next/done input actions, autofill,
 pending indicators and announced errors; generated data-model forms await
 their saves. Sign-up preserves the internal `from` destination. Interactive
