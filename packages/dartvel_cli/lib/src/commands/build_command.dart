@@ -5017,7 +5017,7 @@ class BuildCommand extends Command<void> {
       ..addText('layout', DVSplash.of(root).ssrFirstWidths.join(','))
       ..addText('dartvel', dartvelCliVersion)
       ..addText('browser', browser)
-      ..addText('cards', cards.identity)
+      ..addText('cards', cards.captureIdentity)
       ..addText('head', '${cards.heads[route]?.title}|${cards.heads[route]?.description}');
     // One stage per web output: every route's capture of one build is a
     // group, and the newest three groups are kept.

@@ -14,6 +14,7 @@ import 'dart:io';
 import 'package:dartvel_cli/src/build/capture_completeness.dart' show DVCaptureRun;
 import 'package:dartvel_cli/src/build/capture_deps.dart';
 import 'package:dartvel_cli/src/build/semantics_capture.dart';
+import 'package:dartvel_cli/src/build/seo_cards.dart' show DVSeoCardInputs;
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -33,6 +34,19 @@ void main() {
     expect(dvAppCodePathOf('http://127.0.0.1:4100/main.dart_module7.wasm?v=3', 'http://127.0.0.1:4100'), 'main.dart_module7.wasm');
     expect(dvAppCodePathOf('http://127.0.0.1:4100/about', 'http://127.0.0.1:4100'), isNull);
     expect(dvAppCodePathOf('https://cdn.example/main.dart.js', 'http://127.0.0.1:4100'), isNull);
+  });
+
+  // The card is drawn in the route's own tab, after its read, so the code it
+  // ran is among the code files recorded for the route. A hash of every code
+  // file of the app in the key shared by all routes read all 81 of
+  // dartvel.dev's routes again after a one-sentence edit to one page.
+  test("a route's capture is keyed by what its card is drawn from, but not by all of the app's code", () {
+    DVSeoCardInputs inputs({String app = 'code before', String siteName = 'Site'}) =>
+        DVSeoCardInputs(heads: const <String, ({String title, String? description})>{}, siteName: siteName, appCode: app);
+    expect(inputs(app: 'code after').captureIdentity, inputs().captureIdentity);
+    expect(inputs(siteName: 'Another site').captureIdentity, isNot(inputs().captureIdentity));
+    expect(inputs(app: 'code after').identity, isNot(inputs().identity),
+        reason: 'a card kept between builds is still keyed by the code that drew it');
   });
 
   group('against a web output', () {
