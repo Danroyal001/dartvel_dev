@@ -163,7 +163,7 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
               'For payments, DV.Billing.handleWebhook checks the provider\'s '
                   'own signature (x-paystack-signature for Paystack, '
                   'verif-hash for Flutterwave) with its own secret, then '
-                  'applies the event. Mark the order paid through the data '
+                  'applies the event. Mark the purchase paid through the data '
                   'model, after asking the provider whether it is.',
             ]),
             DocsCode('backend-verify-hmac'),
