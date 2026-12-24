@@ -17291,7 +17291,11 @@ fields in this order:
 - **App icons, one config** — `dartvel.icon` (`image`, `background`, `foreground`,
   `monochrome`, `svg`) is read by every platform, with `dartvel.<platform>.icon`
   laid over it key by key; `image` is the app icon when `dartvel.pwa.icon` is not
-  set. iOS: every size the app icon set lists, opaque; with layers, the background
+  set. With no icon art anywhere (no `dartvel.icon.image`, `dartvel.pwa.icon`,
+  `foreground` or `assets/icon.png`) every target gets the Dartvel logo: the
+  brand badge as the app icon, the brand gradient and white D as the adaptive
+  layers and monochrome, the badge SVG for Linux, and the badge on the splash;
+  never Flutter's scaffold icon. Any key the project sets is laid over it. iOS: every size the app icon set lists, opaque; with layers, the background
   full bleed with the foreground on it. macOS: a full-bleed icon or the layers cut
   to Apple's 824/1024 rounded square with its margin and shadow; an icon drawn with
   its own shape is kept. Linux: hicolor PNGs at 16 to 512 and `svg` as scalable.
