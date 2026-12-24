@@ -105,6 +105,22 @@ const Set<String> dvIosShimBindings = <String>{
   // Guided Access, which iOS grants only on a supervised device.
   'kiosk.enforce',
   'kiosk.release',
+  // UIApplication.isIdleTimerDisabled.
+  'screen.keepAwake',
+  // The window scene's geometry request, and the root view controller's
+  // supported orientations held to the lock.
+  'screen.lockOrientation',
+  // UIScreen.brightness, put back as it was when the app lets go.
+  'screen.brightness',
+  'screen.setBrightness',
+  // UIDevice battery monitoring.
+  'battery.read',
+  // SKStoreReviewController.
+  'review.request',
+  // EKEventEditViewController.
+  'calendar.add',
+  // UIApplication.open: links, mailto: and sms: for DV.Platform.compose.
+  'links.open',
 };
 
 /// Where the device runtime keeps its id and provisioning record, given the

@@ -152,6 +152,10 @@ const Map<String, DVAndroidPermissionGroup> dvAndroidPermissions =
   // than a refusal nobody can act on.
   'clipboard': DVAndroidPermissionGroup(<DVAndroidPermission>[]),
   'files': DVAndroidPermissionGroup(<DVAndroidPermission>[]),
+  // DV.Platform.calendar.add goes to the calendar app's own insert screen,
+  // which does the writing: nothing to declare on Android. Named so the one
+  // vocabulary matches iOS, where it is NSCalendarsUsageDescription.
+  'calendar': DVAndroidPermissionGroup(<DVAndroidPermission>[]),
 };
 
 /// The names [dvAndroidPermissions] knows.
