@@ -45,20 +45,21 @@ decision first.
 | Rest of `_fe_analyzer_shared` (flow analysis, shared type inference, exhaustiveness) | about 43,700 | 0% | no | comes with the analyzer's resolver |
 | `pkg/analyzer` | 328,700 (incl. generated) | parse path complete (AST, `AstBuilder`, diagnostics, visitors, `toSource`); element model linking and body resolution in slices. Estimate **about 15%** proven; the Rust files name Dart files totalling 161,000 lines, the upper bound | parse path only (`rust/analyzer`) | linking (inference from initializers, overrides, constants), then body resolution and flow analysis |
 | `pkg/front_end` (the CFE, Dart to kernel) | 221,100 | **0%** | no | the largest single part; nothing started |
-| `pkg/kernel` | 88,300 | binary reader and writer (230 components byte-identical; damaged input 0 of 56,567 mutations differ on 31 bases), canonical names, the text printer (28 of 28 texts identical), import table, partial core types / class hierarchy / type environment. About **20%** | no | metadata repositories in the writer (needed by TFA's transformer) |
-| `pkg/vm` type-flow analysis (TFA) | 16,100 | `types.dart` (446/446 + 51,005 lattice cases identical), `summary_collector.dart` (12/12 `.expect` files identical), parts of `summary.dart`, `calls.dart`. About **35%** | no | `analysis.dart`, `transformer.dart`, `signature_shaking.dart`, `rta.dart`, then the `gen_kernel --aot` stage |
+| `pkg/kernel` | 88,300 | binary reader and writer (230 components byte-identical; damaged input 0 of 56,567 mutations differ on 31 bases), canonical names, the text printer (28 of 28 texts identical), import table, partial core types / class hierarchy / type environment; since 24 Dec the metadata section in the reader and writer (with the VM's repositories: 13 of 13 components identical, 11 carrying metadata, among them the Dartvel CLI's own `--aot` kernel, 46.8 MB with 437,455 metadata entries). About **20%** (the metadata code is a few hundred upstream lines) | no | the class hierarchy, type environment and cloning TFA's analysis and transformer need |
+| `pkg/vm` type-flow analysis (TFA) | 16,100 | `types.dart` (446/446 + 51,005 lattice cases identical), `summary_collector.dart` (12/12 `.expect` files identical), parts of `summary.dart`, `calls.dart`. About **35%** (unchanged on 24 Dec: none of `analysis.dart` or `transformer.dart` is ported yet) | no | `analysis.dart` (2,436 lines; first the rest of `summary.dart`, `apply`, and summaries that name variables and nodes by identity rather than by their text, as the collector port does now), `transformer.dart` (3,074), `signature_shaking.dart`, `table_selector_assigner.dart`, `unboxing_info.dart`, then the `gen_kernel --aot` stage |
+| `pkg/vm` metadata repositories (`lib/metadata`, `modular/metadata`) | 1,200 | the binary form of all twelve repositories in its ten files (the metadata oracle in the `pkg/kernel` row). **100%** of what the stage reads and writes | no | used by the TFA stage |
 | `dart_style` (formatter) | 26,200 | `GroupCode`, `State`/`Shape` (260 + 442 rows identical). About **3%** | no | piece classes, solver, AST-to-piece visitor |
 | `dart:core` `Uri.parse` | (one function of `uri.dart`) | 1,240,813 inputs identical | no | used by the kernel reader only |
-| **Phase A total** | **about 758,000** | **about 15%** (110,000 lines) | **about 7%** (the parse path) | |
+| **Phase A total** | **about 758,000** | **about 15%** (111,500 lines) | **about 7%** (the parse path) | |
 
 The first part of Phase A that can ship after the parser is the type-flow
 stage of `gen_kernel --aot`, which `dartvel build web-server` and every AOT
 build run: kernel in, kernel out, so the reader, writer and lattice already
-done are most of its edges. What it still needs is the analysis engine and
-the transformer (about 10,000 Dart lines), the VM metadata repositories in
-the kernel writer, and a VM at the port's Dart version to run the
-`gen_snapshot` checks end to end (Dartvel is on Dart 3.14; the port is at
-3.15.0-dev).
+done are most of its edges, and since 24 Dec so is the metadata the stage
+writes its results in. What it still needs is the analysis engine and the
+transformer (about 10,000 Dart lines, not started), and a VM at the port's
+Dart version to run the `gen_snapshot` checks end to end (Dartvel is on
+Dart 3.14; the port is at 3.15.0-dev).
 
 ## Phase B: the engine
 
@@ -93,8 +94,14 @@ the next piece that can ship (the type-flow stage) is about a third done.
   so they stay in `experiments/` until the TFA stage or the engine build
   exists.
 - **Dart version.** The port follows Dart 3.15.0-dev; Dartvel ships Dart
-  3.14. The kernel format differs (141 against 138), so a kernel stage can
-  only ship once Dartvel moves to the Flutter release that carries 3.15.
+  3.14 (Flutter 3.50). The kernel format differs (141 against 138), so a
+  kernel stage can only ship once Dartvel moves to the Flutter release that
+  carries 3.15. Checked 24 Dec: Flutter's beta is 3.51.0-0.3.pre with Dart
+  3.15.0-118.1.beta, whose kernel format is 141, the port's; stable is still
+  3.50.x. So it is a Dartvel version bump (to the Flutter stable that
+  carries Dart 3.15, expected as 3.52), and the plan is to wait for that
+  stable rather than ship on beta. Until then a kernel stage has nothing to
+  plug into, whatever its progress.
 - **Engine build.** The `-dv` engine fork has not been built on this
   machine (disk and memory); Phase B waits on it.
 - **Oracles need upstream.** The byte-for-byte oracles run against the full
