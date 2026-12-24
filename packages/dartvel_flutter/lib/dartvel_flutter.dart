@@ -50,6 +50,7 @@ import 'src/primitives/layout_diagnostics.dart';
 import 'src/accessibility/selection_mirror.dart';
 import 'src/accessibility/switch_control.dart';
 import 'src/accessibility/tooltips.dart';
+import 'src/ads/ads.dart' show DVAds;
 import 'src/analytics/consent_ui.dart' show DVConsentBanner;
 import 'src/auth/ask_for_code.dart';
 import 'src/auth/auth_frame.dart';
@@ -135,6 +136,8 @@ import 'src/windowing/window.dart';
 
 export 'package:dartvel_core/dartvel.dart'
     show
+        // A typed route target, shared with the server.
+        DVRouteTarget,
         // Model queries and relationships: what a query returns and what an
         // application may name -- a reusable predicate is a function of
         // DVRow<Order>, a page is a DVPaginator<Order>.
@@ -303,6 +306,7 @@ export 'package:dartvel_core/dartvel.dart'
         DVBillingProvider,
         DVBillingConfig,
         DVBillingConfigException,
+        DVBillingProviderSettings,
         DVBillingProviderName,
         DVBillingOrder,
         DVBillingOrderLine,
@@ -650,8 +654,27 @@ export 'package:dartvel_core/dartvel.dart'
         DVMailProvider,
         DVMailProviderException,
         DVHttpMailProvider,
+        // DV.Http: the types a page names to declare a host, answer it in a test
+        // and catch what it throws. Not Response and Headers: package:http has
+        // classes with the same names, and a page importing both would get an
+        // ambiguous name. A response is read through inference.
         DVHttpRequest,
         DVHttpResponse,
+        DVHttp,
+        DVHttpHost,
+        DVHttpHostConfig,
+        DVHttpRetryPolicy,
+        DVHttpBreakerPolicy,
+        DVHttpCall,
+        DVHttpFixture,
+        DVHttpStub,
+        DVHttpFake,
+        DVHttpStreamSend,
+        DVHttpStreamedResponse,
+        DVHttpUndeclaredHostException,
+        DVHttpCircuitOpenException,
+        DVHttpTimeoutException,
+        DVHttpNetworkBlockedException,
         DVHttpSend,
         DVAwsCredentials,
         DVAppKey,
@@ -922,6 +945,8 @@ export 'src/admin/route_admin.dart';
 export 'src/admin/route_info.dart';
 export 'src/admin/telemetry_admin.dart';
 export 'src/ai/web_mcp.dart' show DVWebMcp, DVWebMcpTool;
+export 'src/ads/ad_slot.dart';
+export 'src/ads/ads.dart';
 export 'src/analytics/app_tracking_transparency.dart';
 export 'src/analytics/consent_ui.dart';
 export 'src/seo/capture_hold.dart' show DVCaptureHold;
@@ -12864,6 +12889,11 @@ class DV {
   /// with the framework's own adapters installed. Throws until configured,
   /// which the generated server does from `DARTVEL_PRIVACY_KEY`.
   static DVPrivacy get Privacy => DVPrivacyRuntime.current;
+
+  /// `DV.Ads`: the ad settings every `DVAdSlot` reads and the visitor's
+  /// choice about ads. Configured by the generated runtime from
+  /// `dartvel.ads`.
+  static DVAds get Ads => const DVAds();
   static DVTheme get Theme => const DVTheme();
   static DVAI get AI => const DVAI();
   static DVBilling get Billing => const DVBilling();
@@ -13002,36 +13032,6 @@ class DV {
 // Existing Routing & Page Transitions
 // ==========================================
 
-class DVRouteTarget {
-  final String path;
-  const DVRouteTarget(this.path);
-
-  /// This route with [query] appended, still a route rather than a string.
-  ///
-  /// `/sign-in?from=/account` used to be written out whole at every call
-  /// site, because a target held a path and nothing else. Two paths in one
-  /// literal drift when either page moves, and neither half is a compile
-  /// error -- which is what typed routes exist to prevent. Now both halves
-  /// are generated targets:
-  ///
-  /// ```dart
-  /// DVRoutes.signin.withQuery(<String, String>{
-  ///   'from': DVRoutes.account.path,
-  /// })
-  /// ```
-  ///
-  /// Values are encoded, so a path or a space in one is safe to pass.
-  DVRouteTarget withQuery(Map<String, String> query) {
-    if (query.isEmpty) return this;
-    final String separator = path.contains('?') ? '&' : '?';
-    final String encoded = query.entries
-        .map((MapEntry<String, String> entry) =>
-            '${Uri.encodeQueryComponent(entry.key)}='
-            '${Uri.encodeQueryComponent(entry.value)}')
-        .join('&');
-    return DVRouteTarget('$path$separator$encoded');
-  }
-}
 
 extension DartvelNavigationX on BuildContext {
   void navigateToPage(DVRouteTarget target) {

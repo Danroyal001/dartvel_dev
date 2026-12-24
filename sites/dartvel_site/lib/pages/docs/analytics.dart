@@ -247,6 +247,57 @@ Widget _docsAnalyticsPage(BuildContext context) => const DocsArticle(
       ],
     ),
     DocsSection(
+      id: 'ads',
+      title: 'Ads: AdSense and AdMob',
+      children: <Widget>[
+        DocsShell(<String>[
+          '# pubspec.yaml',
+          'dartvel:',
+          '  analytics:',
+          '    consent:',
+          '      version: "2026-12-04"',
+          '      categories:',
+          '        ads: { default: denied, tracking: true }',
+          '  ads:',
+          '    consent: ads',
+          '    adsense: { publisherId: ca-pub-1234567890123456 }',
+          '    admob:',
+          '      androidAppId: ca-app-pub-1234567890123456~1111111111',
+          '      iosAppId: ca-app-pub-1234567890123456~2222222222',
+        ]),
+        DocsText(
+          'Place an ad with `DVAdSlot(adsenseSlot: \'1234567890\', '
+          'height: 90)` anywhere on a page. It is the same widget on '
+          'every target.',
+        ),
+        Bullets(<String>[
+          'A slot always takes its height plus one caption line, '
+              '"Advertisement", so the page does not move when an ad '
+              'arrives. Before the visitor has chosen it is that empty, '
+              'labelled box, and that is all the server-rendered page '
+              'holds. Ads are loaded in the browser or on the device, '
+              'never on the server.',
+          'Nothing loads before the visitor answers the `ads` category. '
+              'Yes gives personalised ads. No gives non-personalised ads. '
+              'Every ad has an "Ad choices" link to change the answer.',
+          'The build checks every ID by its shape and names the key. It '
+              'stops with DV-ADS-001 when `consent` names a category the '
+              'consent policy does not declare.',
+          'On Android and iOS the build writes the AdMob app ID into the '
+              'manifest and Info.plist for you. Dartvel does not link the '
+              'Google Mobile Ads SDK yet: a slot there draws the banner '
+              'that `DV.Ads.useAdMobBanner(...)` installs, and stays empty '
+              'without one.',
+          'Asking with a banner of your own: call `DV.Ads.choose('
+              'personalised: true)` or `false` from its buttons. Without a '
+              'consent category the answer is kept on the device for 12 '
+              'months. In the EU, the UK and Switzerland Google needs a '
+              'certified consent tool for personalised ads; pass its answer '
+              'to `DV.Ads.useConsent(...)`.',
+        ]),
+      ],
+    ),
+    DocsSection(
       id: 'status',
       title: 'Status',
       children: <Widget>[
