@@ -7,6 +7,9 @@ import '../dartvel_client/dartvel_client.dart';
 Widget _indexPage(BuildContext context) {
   final report = context.signal('Waiting for a file, link or text');
   final hovering = context.signal('Not hovering');
+  // Off, nothing in the page takes the draggable's link, so pressing it
+  // starts the browser's drag out of the page; on, the drag is the app's own.
+  final taking = context.signal(true);
   Future<void> receive(DVDropEvent event) async {
     final files = <Object?>[];
     for (final file in event.files) {
@@ -26,16 +29,23 @@ Widget _indexPage(BuildContext context) {
   return DVBox.list([
     const DVText('Drag and drop verification')
         .modifier(const DVModifier().semanticHeading(1)),
-    const DVText('Drop a file, link or text here').modifier(
-      DVModifier()
-          .height(160)
-          .padding(24)
-          .tooltip('Drop a file, link or text here')
-          .dropTarget(
-            onDrop: receive,
-            onHover: (over) => hovering.value = over ? 'Hovering' : 'Not hovering',
-          ),
-    ),
+    if (taking.value)
+      const DVText('Drop a file, link or text here').modifier(
+        DVModifier()
+            .height(160)
+            .padding(24)
+            .tooltip('Drop a file, link or text here')
+            .dropTarget(
+              onDrop: receive,
+              onHover: (over) => hovering.value = over ? 'Hovering' : 'Not hovering',
+            ),
+      )
+    else
+      const DVText('Not taking drops').modifier(const DVModifier().height(160).padding(24)),
+    DVText(taking.value ? 'Stop taking drops' : 'Take drops again').modifier(DVModifier().onTap(() {
+      taking.value = !taking.value;
+      report.value = 'Waiting for a file, link or text';
+    })),
     DVText('Received: ${report.value}'),
     DVText('Hover: ${hovering.value}'),
     const DVText('Drag this link out').modifier(
