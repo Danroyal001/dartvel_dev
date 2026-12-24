@@ -178,6 +178,42 @@ import '../dartvel_client/dartvel_client.dart';
 Widget _indexPageLoading(BuildContext context) => const DVText('Loading');
 ''';
 
+/// A functional widget whose parameters are typed with a class and an enum
+/// declared in its own file. widgets.g.dart reaches that file only through
+/// its import prefix; written bare, `DVSignal<TicketDraft>` failed the web
+/// build with "Type 'TicketDraft' not found".
+const String _ticketFields = r'''
+import 'package:flutter/widgets.dart';
+
+import '../dartvel_client/dartvel_client.dart';
+
+class TicketDraft {
+  const TicketDraft({this.title = ''});
+
+  final String title;
+}
+
+enum Urgency { low, high }
+
+/// A helper taking a function: the top-level scan once read this parameter
+/// list as a declaration named `Function`, and the widget below was emitted
+/// with `void w0.Function(...)`, which does not compile.
+@pragma('vm:entry-point')
+void ticketFirstBuild(BuildContext context, Future<void> Function(String) load) {}
+
+@DVFunctionalWidget()
+@pragma('vm:entry-point')
+Widget _ticketFields(
+  BuildContext context, {
+  required DVSignal<TicketDraft> draft,
+  List<TicketDraft>? others,
+  Urgency urgency = Urgency.low,
+  TicketDraft fallback = const TicketDraft(),
+  void Function(TicketDraft next)? onChange,
+}) =>
+    DVText('${draft.value.title} ${others?.length} ${urgency.name} ${fallback.title} ${onChange == null}');
+''';
+
 const String _indexError = '''
 import 'package:flutter/widgets.dart';
 
@@ -423,6 +459,7 @@ void main() {
         _indexLoading);
     write(p.join(project.path, 'lib', 'pages', 'index.error.dart'),
         _indexError);
+    write(p.join(project.path, 'lib', 'ui', 'ticket_fields.dart'), _ticketFields);
     write(p.join(project.path, 'lib', 'pages', 'posts', '[slug].page.dart'),
         _postPage);
     write(p.join(project.path, 'lib', 'pages', 'account.page.dart'),
@@ -581,6 +618,17 @@ dependency_overrides:
     ]));
     expect(analysis.exitCode, anyOf(0, 1),
         reason: 'flutter analyze did not run: ${analysis.stderr}');
+  });
+
+  test('a widget typed with its own file\'s classes is in the analyzed client',
+      () {
+    // Without this the fixture could stop being picked up and the analyzer
+    // would pass on a widgets.g.dart that no longer contains it.
+    final String widgets = File(
+      p.join(project.path, 'lib', 'dartvel_client', 'widgets.g.dart'),
+    ).readAsStringSync();
+    expect(widgets, contains('class const TicketFields('));
+    expect(widgets, contains('DVSignal<w'));
   });
 
   test('a functional loading and error companion are the ones rendered', () {

@@ -56,6 +56,7 @@ import 'background_options.dart';
 import 'job_generator.dart';
 import 'middleware_config.dart';
 import 'symbol_qualifier.dart';
+import 'private_declarations.dart';
 import 'client_generator.dart' show ClientGenerator, DVBootHook, dvModuleGetterName;
 
 import 'package:glob/glob.dart';
@@ -662,6 +663,15 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
     if (!_dvValidateCsrf(req, null)) return _dvCsrfForbidden();
     return core.DVAuthEndpoints.resetPassword(req);
   }));
+  // Sign-in with an external OAuth 2.0 provider the application registered
+  // (DVExternalSignIn.register in a @DVBoot step): browser navigations, so
+  // outside the API base path, where the callback URL registered with the
+  // provider cannot move with it. GETs that change nothing on their own: the
+  // callback signs in only with this browser's state cookie and a code the
+  // provider issued for it. An id nobody registered is 404.
+  router.get(core.DVExternalSignIn.listPath, (dv.Request req) => core.dvWithRequestTenant(req, () => core.DVExternalSignIn.list(req)));
+  router.get(core.DVExternalSignIn.startPattern, (dv.Request req) => core.dvWithRequestTenant(req, () => core.DVExternalSignIn.start(req, Uri.decodeComponent(req.params['provider'] ?? ''))));
+  router.get(core.DVExternalSignIn.callbackPattern, (dv.Request req) => core.dvWithRequestTenant(req, () => core.DVExternalSignIn.callback(req, Uri.decodeComponent(req.params['provider'] ?? ''))));
   router.get(cfg.apiBasePath + core.DVAuthEndpoints.sessionPath, (dv.Request req) => _dvStaged(req, () => core.DVAuthEndpoints.session(req)));
   router.get(cfg.apiBasePath + core.DVAuthEndpoints.sessionsPath, (dv.Request req) => _dvStaged(req, () => core.DVAuthEndpoints.sessions(req)));
   router.post(cfg.apiBasePath + core.DVAuthEndpoints.revokePath, (dv.Request req) => _dvStaged(req, () async {
@@ -2190,13 +2200,14 @@ ${backendEntries.map((e) {
           // Built per request, because the lifecycle it carries is this
           // request's. Only where a function asked: a context nothing reads is a
           // cost on every request for the functions that did not.
-          final String ctxPrelude = injectsContext ? '\n    final _dvLifecycle = '
+          String ctxPreludeWith(String request) => injectsContext ? '\n    final _dvLifecycle = '
                     'core.DVMutableLifecycleSignal<core.DVRequestLifecycle>('
                     'core.DVRequestLifecycle.received);'
                     '\n    final _dvCtx = core.DVContext(requestLifecycle: '
-                    '_dvLifecycle);'
+                    '_dvLifecycle$request);'
                     '\n    _dvLifecycle.set(core.DVRequestLifecycle.executing);'
                     '\n    var _dvCommitted = false;' : '';
+          final String ctxPrelude = ctxPreludeWith('');
           // After the function returns and before the response is encoded. Not
           // completed: the body may be a stream this handler no longer owns, and
           // reporting a request complete while it is still sending would be a
@@ -2220,7 +2231,17 @@ ${backendEntries.map((e) {
           // context is the worker's, built in the registered body below, and
           // the route has nothing to commit or compensate.
           final bool background = e['bg'] == '1';
-          final String contextPrelude = background ? '' : ctxPrelude;
+          final bool takesOnlyRequest = tparams.length == 1 && !tnamed && (ttypes[0].trim() == 'Request' || ttypes[0].trim() == 'RequestType' || ttypes[0].trim() == 'dv.Request' || ttypes[0].trim() == 'core.Request');
+          final bool isRawHandler = typed.isEmpty || takesOnlyRequest;
+          // The request as it arrived, for context.request: what a webhook's
+          // signature is checked against. The bytes are the ones the body was
+          // read into below, so the function and the decoder see the same
+          // body. A raw handler streams its own body, so there are none.
+          final String contextPrelude = background
+              ? ''
+              : ctxPreludeWith(isRawHandler
+                  ? ', request: core.DVBackendRequest.from(req)'
+                  : ', request: core.DVBackendRequest.from(req, rawBody: _dvRawBody ?? Uint8List(0))');
           final String contextDone = background ? '' : ctxDone;
           final String contextFailed = background ? '' : ctxFailed;
 
@@ -2258,9 +2279,6 @@ ${backendEntries.map((e) {
               contextFailed: ctxFailed,
             ));
           }
-
-          final bool takesOnlyRequest = tparams.length == 1 && !tnamed && (ttypes[0].trim() == 'Request' || ttypes[0].trim() == 'RequestType' || ttypes[0].trim() == 'dv.Request' || ttypes[0].trim() == 'core.Request');
-          final bool isRawHandler = typed.isEmpty || takesOnlyRequest;
 
           if (isRawHandler) {
             // A raw handler owns the request, so there is no body prelude and no
@@ -2321,16 +2339,26 @@ $routeClose''';
           return _dvTooLarge(_dvLimit);
         }
         final _dvBody = await core.dvReadCapped(req.body.stream, _dvLimit);
-        if (_dvBody == null) return _dvTooLarge(_dvLimit);
+        if (_dvBody == null) return _dvTooLarge(_dvLimit);${injectsContext ? '\n        _dvRawBody = _dvBody;' : ''}
         if (ct.contains('multipart/form-data')) {
           body = await _parseMultipart(Stream<List<int>>.value(_dvBody), ct);
         } else {
-          final raw = conv.utf8.decode(_dvBody, allowMalformed: true);''' : '''        if (ct.contains('multipart/form-data')) {
+          final raw = conv.utf8.decode(_dvBody, allowMalformed: true);''' : injectsContext
+              // Read whole, once: context.request.rawBody is these bytes, and
+              // the parameters are decoded from them. Decoded strictly, as
+              // req.body.text() did, so a body that is not UTF-8 still decodes
+              // to no parameters while the function has every byte of it.
+              ? '''        final _dvBody = await req.body.bytesU8();
+        _dvRawBody = _dvBody;
+        if (ct.contains('multipart/form-data')) {
+          body = await _parseMultipart(Stream<List<int>>.value(_dvBody), ct);
+        } else {
+          final raw = conv.utf8.decode(_dvBody);''' : '''        if (ct.contains('multipart/form-data')) {
           body = await _parseMultipart(req.body.stream, ct);
         } else {
           final raw = await req.body.text();''';
 
-          final requestPrelude = '''    Object? body;
+          final requestPrelude = '''    Object? body;${injectsContext ? '\n    Uint8List? _dvRawBody;' : ''}
     try {
       if (req.method != 'GET' && req.method != 'HEAD') {
         final ct = req.headers.get('content-type') ?? '';
@@ -2787,7 +2815,7 @@ Future<dv.ServerHandle> startBackend({String? host, int? port, dv.TlsConfig? tls
   // process that serves, once the application's own boot has configured
   // what a hook may use. Before the first request, so a switched-off
   // module's pages and functions are never served.
-  await core.dvModuleRegistry.boot(core.DVDatabaseModuleStateStore(const core.DVDatabase().configuredAdapter ?? stores.database));
+  await core.dvModuleRegistry.boot(core.DVModuleStateStore.forServer(const core.DVDatabase().configuredAdapter ?? stores.database));
   // DV.Analytics and DV.Privacy over the application's database, when this
   // process has one. Analytics first, so its adapters are in the privacy
   // walk; DV.Privacy is configured only where DARTVEL_PRIVACY_KEY is set.
@@ -2860,6 +2888,12 @@ ${telegramProvider == null ? '' : '''  if (!core.DVAuthEndpoints.installed) {
       // Counted in the database: a limit that lived in each process's memory
       // would be doubled by a second instance and reset by a restart.
       velocity: core.DVVelocityLimiter(store: dartvelVelocityStore(dartvelDatabase))));
+  }
+  // Where external sign-ins keep their links and pending starts, and where
+  // starts are counted: this process's database, shared by every instance.
+  if (dartvelDatabase != null && !core.DVExternalSignIn.storeInstalled) {
+    core.DVExternalSignIn.useStore(core.DVDatabaseExternalIdentityStore(dartvelDatabase));
+    core.DVExternalSignIn.useStartCounter(dartvelVelocityStore(dartvelDatabase));
   }${authenticates ? '''
   // dartvel.platformApi: API keys and OAuth tokens authenticate on every
   // route, over the database this process resolves on the first request
@@ -3122,7 +3156,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       // module's jobs and schedules see it off here too. No hook runs in this
       // process; the serving one runs them.
       try {
-        core.dvModuleRegistry.adopt(await core.DVDatabaseModuleStateStore().load());
+        core.dvModuleRegistry.adopt(await core.DVModuleStateStore.forServer(null).load());
       } on Object catch (error) {
         stderr.writeln('dartvel: module state could not be read, so every module counts as on: \$error');
       }
@@ -3183,7 +3217,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       // module's jobs and schedules see it off here too. No hook runs in this
       // process; the serving one runs them.
       try {
-        core.dvModuleRegistry.adopt(await core.DVDatabaseModuleStateStore().load());
+        core.dvModuleRegistry.adopt(await core.DVModuleStateStore.forServer(null).load());
       } on Object catch (error) {
         stderr.writeln('dartvel: module state could not be read, so every module counts as on: \$error');
       }
@@ -3737,6 +3771,10 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
                 for (var i2 = 0; i2 < tparams.length; i2++)
                   if (i2 < ttypes.length) ttypes[i2],
               ],
+              // Imported from models.g.dart (clientModelTypes above).
+              alreadyImported: (e['pkg'] ?? pkgName) == pkgName
+                  ? declaredModels.toSet()
+                  : const <String>{},
             ),
           );
         }
@@ -5253,12 +5291,25 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
       }
       out.writeln("import '$target'${match.group(3)};");
     }
-    if (qualified) {
+    // The private declarations the function reaches go with it (see
+    // private_declarations.dart); public names they use are reached through
+    // the source file, as the body's are.
+    final String carried = dvCarriedPrivateDeclarations(
+      source: source,
+      reaching: function,
+      relative: relative,
+    );
+    final String carriedQualified = _qualifySourceSymbols(
+      carried,
+      _dvSourcePrefix,
+      _topLevelPublicSourceSymbols(source),
+    );
+    if (qualified || carriedQualified != carried) {
       out.writeln("import '$sourceImport' as $_dvSourcePrefix;");
     }
-    out
-      ..writeln()
-      ..writeln(function);
+    out.writeln();
+    if (carriedQualified.isNotEmpty) out..writeln(carriedQualified)..writeln();
+    out.writeln(function);
     return out.toString();
   }
 

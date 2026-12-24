@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../database/adapter.dart';
+import '../observability/observability.dart';
+import 'module_store.dart';
 import 'modules.dart';
 
 /// What a module asks to be told about its own life, named in its pubspec:
@@ -133,6 +136,26 @@ class DVModuleState {
 /// restart; a client is handed the server's answer. Applications never name
 /// this.
 abstract class DVModuleStateStore {
+  /// Framework-only: the store a server keeps module state in.
+  ///
+  /// [database] when the server has one (the configured adapter otherwise);
+  /// with no database at all, state lives in memory for the run, and a
+  /// warning says so: an application without a database still starts, its
+  /// modules still switch on and off, and a restart brings every module
+  /// back to what its declaration says.
+  factory DVModuleStateStore.forServer(DVDatabaseAdapter? database) {
+    final DVDatabaseAdapter? adapter =
+        database ?? const DVDatabase().configuredAdapter;
+    if (adapter != null) return DVDatabaseModuleStateStore(adapter);
+    DVObservability.log(
+      'No database is configured, so module state (on, off, removed, '
+      'settings) is kept in memory and is lost when the server restarts.',
+      level: DVLogLevel.warn,
+      tag: 'modules',
+    );
+    return DVMemoryModuleStateStore();
+  }
+
   /// Every module's state that has been saved.
   Future<Map<String, DVModuleState>> load();
 
@@ -142,9 +165,30 @@ abstract class DVModuleStateStore {
 
 /// A store that forgets on exit: tests, and a process that was handed its
 /// state by another (a browser client handed the server's).
-class DVMemoryModuleStateStore implements DVModuleStateStore {
+class DVMemoryModuleStateStore
+    implements DVModuleStateStore, DVModuleTenantSwitchStore {
   DVMemoryModuleStateStore([Map<String, DVModuleState>? initial])
       : states = <String, DVModuleState>{...?initial};
+
+  /// What each tenant switched off, by tenant.
+  final Map<String, Set<String>> tenantSwitches = <String, Set<String>>{};
+
+  @override
+  Future<Map<String, Set<String>>> loadTenantSwitches() async =>
+      <String, Set<String>>{
+        for (final MapEntry<String, Set<String>> e in tenantSwitches.entries)
+          e.key: <String>{...e.value},
+      };
+
+  @override
+  Future<void> saveTenantSwitch(String tenant, String moduleId,
+      {required bool enabled}) async {
+    if (enabled) {
+      tenantSwitches[tenant]?.remove(moduleId);
+    } else {
+      (tenantSwitches[tenant] ??= <String>{}).add(moduleId);
+    }
+  }
 
   /// What was saved, by module id.
   final Map<String, DVModuleState> states;
@@ -426,4 +470,17 @@ class DVModuleContribution<T> {
 
   /// Lower comes first; ties keep the order they were added in.
   final int order;
+}
+
+/// A [DVModuleStateStore] that also keeps the modules each tenant switched
+/// off for itself (`dvModuleRegistry.disable(id, tenant: ...)`). The
+/// database and memory stores do; with another store a tenant's switch
+/// lasts until the process restarts.
+abstract interface class DVModuleTenantSwitchStore {
+  /// Every tenant's switched-off modules, by tenant.
+  Future<Map<String, Set<String>>> loadTenantSwitches();
+
+  /// Records [tenant]'s switch for module [moduleId].
+  Future<void> saveTenantSwitch(String tenant, String moduleId,
+      {required bool enabled});
 }

@@ -1543,7 +1543,11 @@ ${(() {
     props: SeoProps(title: page.pageScaffold.title)
         .merge(page.buildWebSeo(params, query)),
     defaults: _defaultSeo,
-    child: loaderWrapped,
+    // The page's own scroll view inside its layouts: a layout that fills the
+    // screen (the page Expanded over a bottom bar) left a page that does not
+    // scroll by itself cut off at the bar. Steps aside wherever the shell
+    // scrolls the page. See DVPageBody.
+    child: DVPageBody(child: loaderWrapped),
   );
   final ownLayouts = layout ? ${wrapWithLayouts(e.directory, 'seoWrapped')} : seoWrapped;
   // A parent mounting this project as a module puts its own layouts here,
@@ -4693,9 +4697,24 @@ void startDartvelKiosk() {
         _widgetParameters(entry.parameters);
     // A widget already has a context; asking the caller for one would be the
     // threading a function forced.
-    final List<_WidgetParameter> fields = parameters
-        .where((_WidgetParameter p) => !p.isBuildContext)
-        .toList(growable: false);
+    // The widget's own file is imported only through its prefix, so a type
+    // (or a default) declared there is reached through it, inside generics
+    // and function types too. Written bare, `DVSignal<TicketDraft>` analysed
+    // clean in its file and failed the web build: "Type 'TicketDraft' not
+    // found".
+    String own(String code) =>
+        _qualifySourceSymbols(code, entry.alias, entry.sourceSymbols);
+    final List<_WidgetParameter> fields = <_WidgetParameter>[
+      for (final _WidgetParameter p in parameters)
+        if (!p.isBuildContext)
+          _WidgetParameter(
+            type: own(p.type),
+            name: p.name,
+            isNamed: p.isNamed,
+            isRequired: p.isRequired,
+            defaultValue: p.defaultValue == null ? null : own(p.defaultValue!),
+          ),
+    ];
 
     // Declaring parameters of a primary constructor: each one is the field.
     final List<String> positional = <String>[
@@ -4935,10 +4954,27 @@ void startDartvelKiosk() {
     if (declared.isEmpty) return;
 
     final Set<String> referenced = <String>{};
+    // Where the body's string literals are: a `$` inside one starts an
+    // interpolation (`'links#$_generation'`), which reads the name, while a
+    // `$` in code is part of a longer identifier (`a$_b`). Excluding every
+    // `$` let an interpolated private name through to the web compile.
+    final DVDartSourceView view = dvDartSourceView(body);
+    bool interpolated(int dollar) =>
+        view.code.codeUnitAt(dollar) == 0x24 &&
+        view.masked.codeUnitAt(dollar) == 0x20 &&
+        (dollar == 0 || body[dollar - 1] != r'\');
     for (final String name in declared) {
-      if (RegExp('(?<![A-Za-z0-9_.\$])${RegExp.escape(name)}(?![A-Za-z0-9_])')
-          .hasMatch(body)) {
+      final RegExp use = RegExp(
+        '(?<![A-Za-z0-9_.])${RegExp.escape(name)}(?![A-Za-z0-9_])',
+      );
+      for (final RegExpMatch match in use.allMatches(body)) {
+        if (match.start > 0 &&
+            body[match.start - 1] == r'$' &&
+            !interpolated(match.start - 1)) {
+          continue;
+        }
         referenced.add(name);
+        break;
       }
     }
     if (referenced.isEmpty) return;
@@ -5014,8 +5050,26 @@ void startDartvelKiosk() {
     for (final match in types.allMatches(source)) {
       symbols.add(match.group(1)!);
     }
+    // The scans read lines, not Dart, and a parameter list can look like a
+    // declaration: `void onFirstBuild(BuildContext context, Future<void>
+    // Function(String) load)` matched as a function named `Function`, and
+    // every function type in the file's widgets came out as
+    // `void w0.Function(String)`, which does not compile. A reserved word is
+    // never a declaration, and `Function` in a type is always dart:core's
+    // function type, so none of them is reached through the file's prefix.
+    symbols.removeAll(_notDeclarableNames);
     return symbols;
   }
+
+  /// Names never qualified with a source file's prefix: Dart's reserved
+  /// words, and `Function`, which in a type is always the function type.
+  static const Set<String> _notDeclarableNames = <String>{
+    'Function', 'assert', 'break', 'case', 'catch', 'class', 'const',
+    'continue', 'default', 'do', 'else', 'enum', 'extends', 'false', 'final',
+    'finally', 'for', 'if', 'in', 'is', 'new', 'null', 'rethrow', 'return',
+    'super', 'switch', 'this', 'throw', 'true', 'try', 'var', 'void',
+    'while', 'with',
+  };
 
   static String _qualifySourceSymbols(
     String expression,

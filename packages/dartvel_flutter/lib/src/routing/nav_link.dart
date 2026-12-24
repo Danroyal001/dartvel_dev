@@ -835,11 +835,18 @@ class _DVNavLinkState extends State<DVNavLink> {
       // An explicit label replaces the child's text rather than being read
       // before it. Without this a screen reader announces both -- "Read more
       // about pricing, Read more" -- which is worse than the bare label the
-      // caller was trying to improve on.
-      excludeSemantics: widget.semanticLabel != null,
-      // And so the tap has to be here too. Excluding the child took the
-      // gesture detector's tap action with its text, and a labelled link
-      // announced itself as a link with nothing to activate.
+      // caller was trying to improve on. So the child's own semantics are
+      // excluded below, around the child alone.
+      //
+      // Not here with excludeSemantics: that also dropped the focus widget's
+      // focusable and focused flags, and on the web the engine moves DOM
+      // focus to a node only when it says it is focused. Tab visibly reached
+      // each labelled menu link while document.activeElement and the
+      // accessibility tree stayed on the control before it, so a screen
+      // reader announced nothing (the CRM twin's menu, 22 Dec 2026).
+      //
+      // The tap is declared here for a labelled link, and the gesture
+      // detector below is kept out of the tree, so there is one tap action.
       onTap: widget.semanticLabel != null && widget.enabled ? _activate : null,
       child: MouseRegion(
         cursor: widget.enabled
@@ -890,6 +897,7 @@ class _DVNavLinkState extends State<DVNavLink> {
             },
             child: GestureDetector(
               behavior: .opaque,
+              excludeFromSemantics: widget.semanticLabel != null,
               // Everything but the mouse. Its primary button is handled on the
               // press, above, and a release that also counted as a tap would
               // follow the link twice whenever the link outlives the
@@ -918,7 +926,12 @@ class _DVNavLinkState extends State<DVNavLink> {
                 // I-beam over the hand ("Verify on Credly", 13 Nov 2026).
                 child: DefaultSelectionStyle.merge(
                   mouseCursor: widget.enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-                  child: Padding(padding: widget.padding, child: widget.child),
+                  child: Padding(
+                    padding: widget.padding,
+                    child: widget.semanticLabel == null
+                        ? widget.child
+                        : ExcludeSemantics(child: widget.child),
+                  ),
                 ),
               ),
             ),

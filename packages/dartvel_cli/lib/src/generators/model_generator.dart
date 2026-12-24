@@ -990,7 +990,11 @@ class ModelGenerator {
           '  static const ${className}PageComponent Page = ${className}PageComponent._();',
         );
         if (generatesPublicPages) {
-          final publicPathField = publicPages.keyField!;
+          final publicPathField = publicPages.pageField!;
+          // The page carries the slug where there is one, and the record is
+          // found by its key, the id where there is one. When they differ the
+          // page looks the slug up itself: find() only ever takes the key.
+          final String pageKeyField = _keyFieldOf(fields);
           final publishedField = publicPages.publishedField;
           final bool personal = publicPages.personal;
           final bool viewPolicy = viewPolicies.contains(className);
@@ -1106,7 +1110,23 @@ class ModelGenerator {
           sb.writeln('    return Page.fromId(');
           sb.writeln('      $publicPathField,');
           sb.writeln('      findById: (String value) async {');
-          sb.writeln('        final found = await find(value);');
+          if (publicPathField == pageKeyField) {
+            sb.writeln('        final found = await find(value);');
+          } else if (offlineStrategy != null) {
+            // An offline model's records are this device's copy, which has
+            // no query: the page reads them through all().
+            sb.writeln('        $className? found;');
+            sb.writeln('        for (final record in await all()) {');
+            sb.writeln('          if (record.$publicPathField == value) {');
+            sb.writeln('            found = record;');
+            sb.writeln('            break;');
+            sb.writeln('          }');
+            sb.writeln('        }');
+          } else {
+            sb.writeln(
+              '        final found = await where((row) => row.$publicPathField.equals(value)).firstOrNull();',
+            );
+          }
           sb.writeln(
               "        final viewer = DVBackendPolicy.callerFor('$className.view') ??");
           sb.writeln('            const DVAuth().currentUser;');
@@ -1306,7 +1326,7 @@ class ModelGenerator {
             ? null
             : (() {
                 try {
-                  return _publicPathField(fields);
+                  return _keyFieldOf(fields);
                 } on StateError {
                   // No String field: the first field is the key, which works
                   // for a number but not for a nested model, a list or a map
@@ -2626,6 +2646,9 @@ class ModelGenerator {
             'createSql': 'CREATE TABLE IF NOT EXISTS "$tableName" ($cols)',
           });
         }
+        if (ownModuleId != null && !local && tenantScoped) {
+          scopedTables.add(tableName);
+        }
         if (ownModuleId == null && !local) {
           if (tenantScoped) scopedTables.add(tableName);
           schemaTables.add(<String, Object?>{
@@ -3717,10 +3740,13 @@ class ModelGenerator {
     // leaving the answer to whatever ran before it. The runtime adds rather
     // than replaces, because a module's client registers its own tables in
     // the same process.
-    sb.writeln(
-      '  dvRegisterTenantScopedTables(<String>{'
-      '${scopedTables.map((String t) => "'$t'").join(', ')}});',
-    );
+    // A module's names are its own; its mount decides what they are in the
+    // application, and the runtime resolves them when it reads them.
+    final String scopedSet =
+        '<String>{${scopedTables.map((String t) => "'$t'").join(', ')}}';
+    sb.writeln(ownModuleId == null
+        ? '  dvRegisterTenantScopedTables($scopedSet);'
+        : "  dvRegisterModuleTenantScopedTables('$ownModuleId', $scopedSet);");
     // Sensitive fields are redacted from every log record by name, on the
     // client and the server alike.
     sb.writeln(
@@ -4023,7 +4049,7 @@ class ModelGenerator {
   static bool _hasKeyField(List<Map<String, String>> fields) {
     if (fields.isEmpty) return false;
     try {
-      _publicPathField(fields);
+      _keyFieldOf(fields);
       return true;
     } on StateError {
       return const <String>{'int', 'double', 'num', 'bool', 'DateTime'}.contains(
@@ -4138,7 +4164,7 @@ class ModelGenerator {
         if (fields.isEmpty) continue;
         String? key;
         try {
-          key = _publicPathField(fields);
+          key = _keyFieldOf(fields);
         } on StateError {
           continue;
         }
@@ -4585,18 +4611,22 @@ class ModelGenerator {
     return resources;
   }
 
-  static String _publicPathField(List<Map<String, String>> fields) {
-    final stringFields = fields
-        .where((field) => field['type'] == 'String')
-        .map((field) => field['name']!)
-        .toList(growable: false);
-    if (stringFields.contains('slug')) return 'slug';
-    if (stringFields.contains('id')) return 'id';
-    if (stringFields.isNotEmpty) return stringFields.first;
+  /// The field a model's records are stored and found under: `id`, else
+  /// `slug`, else the first String field ([dvModelKeyField]). Throws
+  /// [StateError] for a model with no String field.
+  ///
+  /// Not the field its page route carries ([dvModelPageField]), which
+  /// prefers the slug: a model with both is found by its id, and its page
+  /// looks the slug up on its own.
+  static String _keyFieldOf(List<Map<String, String>> fields) {
+    final String? key = dvModelKeyField(<DVPublicPagesField>[
+      for (final Map<String, String> field in fields)
+        (name: field['name']!, type: field['type']!),
+    ]);
+    if (key != null) return key;
     throw StateError(
-      '@DVModel(generatePages: true) requires a String slug, id, or '
-      'other String field so Dartvel can generate a parameterized public '
-      'page route.',
+      'A data model needs a String id, slug, or other String field to be '
+      'the key its records are found by.',
     );
   }
 

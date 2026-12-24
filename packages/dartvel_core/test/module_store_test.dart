@@ -68,4 +68,68 @@ void main() {
     expect(await records.count('reports'), 0);
     expect(await records.count('invoices'), 1);
   });
+
+  group('a server with no database', () {
+    test('boots its modules and keeps their state for the run', () async {
+      // The generated server passes the configured adapter, which is null
+      // when the application has no database: that must not stop it.
+      expect(const DVDatabase().configuredAdapter, isNull);
+      final DVModuleStateStore store = DVModuleStateStore.forServer(null);
+      final DVModuleRegistry modules = DVModuleRegistry()
+        ..register(
+          id: 'reports',
+          mountPath: '/reports',
+          config: const <String, Object?>{'deployment': 'embedded', 'version': '1'},
+        );
+      await modules.boot(store);
+      expect(modules.isEnabled('reports'), isTrue);
+      await modules.disable('reports');
+      expect(modules.isEnabled('reports'), isFalse);
+      expect((await store.load())['reports']!.enabled, isFalse);
+    });
+
+    test('uses the database when there is one', () async {
+      final DVModuleStateStore store = DVModuleStateStore.forServer(database);
+      await store.save(const DVModuleState(id: 'a', enabled: false, installedVersion: '1'));
+      expect((await DVDatabaseModuleStateStore(database).load())['a']!.enabled, isFalse);
+    });
+  });
+
+  group('a server whose database is down', () {
+    test('still starts: modules come up as declared, and it says why',
+        () async {
+      // A down database must not stop the server starting (the signing
+      // startup test holds the server to that); module state is no
+      // exception.
+      final DVModuleRegistry modules = DVModuleRegistry()
+        ..register(
+          id: 'reports',
+          mountPath: '/reports',
+          config: const <String, Object?>{'deployment': 'embedded', 'version': '1'},
+        )
+        ..register(
+          id: 'extras',
+          mountPath: '/extras',
+          config: const <String, Object?>{
+            'deployment': 'embedded',
+            'version': '1',
+            'enabled': false,
+          },
+        );
+      await modules.boot(_DownStore());
+      expect(modules.isEnabled('reports'), isTrue);
+      expect(modules.isEnabled('extras'), isFalse);
+      expect(modules.stateProblem, contains('database down'));
+    });
+  });
+}
+
+class _DownStore implements DVModuleStateStore {
+  @override
+  Future<Map<String, DVModuleState>> load() async =>
+      throw StateError('database down');
+
+  @override
+  Future<void> save(DVModuleState state) async =>
+      throw StateError('database down');
 }

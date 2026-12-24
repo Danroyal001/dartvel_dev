@@ -122,6 +122,26 @@ Future<void> main() async {
     }
   });
 
+  test('erasing a person leaves no key of theirs: session, id pointer or list',
+      () async {
+    final DVSessions sessions = await backend();
+    await sessions.create('user-1', device: 'Pixel');
+    final DVIssuedSession kept = await sessions.create('user-2');
+    final List<Object?> before = await inspector.command(
+      <String>['KEYS', 'dartvel:session:*'],
+    ) as List<Object?>;
+
+    await sessions.erase('user-1');
+
+    final List<Object?> after = await inspector.command(
+      <String>['KEYS', 'dartvel:session:*'],
+    ) as List<Object?>;
+    expect(after.length, before.length - 3,
+        reason: 'the session hash, its id pointer and the person\'s list');
+    expect(after, isNot(contains('dartvel:session:u:user-1')));
+    expect(await sessions.authenticate(kept.token), isNotNull);
+  });
+
   test('use keeps a session alive: touching it renews the expiry', () async {
     final DVSessions sessions = await backend();
     final DVIssuedSession issued = await sessions.create('user-1');

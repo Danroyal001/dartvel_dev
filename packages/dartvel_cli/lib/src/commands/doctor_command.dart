@@ -4,6 +4,7 @@ import 'package:args/command_runner.dart';
 // dart:io's Platform, which this file uses for environment and OS checks.
 import 'package:dartvel_core/dartvel.dart' show DVKioskTarget, dvPlatformTargets;
 import 'package:path/path.dart' as p;
+import '../build/app_id.dart' show dvAppIdDoctorLines;
 import 'package:yaml/yaml.dart';
 
 import '../analysis/conventions_check.dart';
@@ -18,6 +19,7 @@ import '../doctor/kiosk_check.dart';
 import '../doctor/memory_check.dart';
 import '../doctor/module_check.dart';
 import '../doctor/project_layout_check.dart';
+import '../doctor/pubspec_overrides_check.dart';
 import '../utils/logger.dart';
 import 'build_command.dart'
     show embeddedBuildPlatforms, dvTargetContextFor;
@@ -539,6 +541,10 @@ class DoctorCommand extends Command<void> {
     // Check for deprecated config keys
     _checkDeprecatedConfigKeys(pubspec);
 
+    // A placeholder or missing application id; dartvel build refuses the
+    // native targets on the same answer.
+    dvAppIdDoctorLines(cwd).forEach(Logger.log);
+
     // The project's own directories; the defaults only when its config cannot
     // be read, which the lines above have already said.
     DartvelConfig? config;
@@ -554,6 +560,20 @@ class DoctorCommand extends Command<void> {
       backendDir: config?.backendDir ?? 'lib/backend',
     );
     layout.lines.forEach(Logger.log);
+
+    // Overrides pubspec_overrides.yaml leaves out are not applied at all.
+    final DVPubspecOverridesCheck overrides = DVPubspecOverridesCheck.run(cwd);
+    if (overrides.ok) {
+      if (File(p.join(cwd, DVPubspecOverridesCheck.fileName)).existsSync()) {
+        Logger.log('[+] ${DVPubspecOverridesCheck.fileName} keeps every '
+            'override pubspec.yaml declares');
+      }
+    } else {
+      Logger.log('[!] ${overrides.lines.first}');
+      for (final String line in overrides.lines.skip(1)) {
+        Logger.log('    $line');
+      }
+    }
 
     // Whether the project's own sources parse; the build stops on the same
     // list before it generates anything.

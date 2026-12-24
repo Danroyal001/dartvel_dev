@@ -231,6 +231,20 @@ const int dvAndroidBiometricSuccess = 0;
 bool dvAndroidBiometricAvailable(int status) =>
     status == dvAndroidBiometricSuccess;
 
+/// `biometrics.canAuthenticate`'s answer: false, without asking the system
+/// service, when the application did not declare USE_BIOMETRIC.
+///
+/// The build declares it only for code that uses `DV.Biometrics` (3.50.11;
+/// before, every build carried it and Google Play listed every Dartvel app
+/// as using biometrics), while the binding is registered on every build.
+/// `BiometricManager.canAuthenticate` throws SecurityException without the
+/// permission, so [status] is only called once [declared] is known.
+bool dvAndroidBiometricAnswer({
+  required bool declared,
+  required int Function() status,
+}) =>
+    declared && dvAndroidBiometricAvailable(status());
+
 /// The channel every Dartvel local notification is posted on.
 const String dvAndroidNotificationChannelId = 'dartvel.local';
 

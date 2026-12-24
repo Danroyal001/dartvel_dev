@@ -12,6 +12,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import '../build/app_id.dart' show dvAppIdOf;
 import 'elf_needs.dart';
 import 'package_model.dart';
 
@@ -83,7 +84,9 @@ DVPackageConfig dvPackageConfigOf({
     throw const FormatException('pubspec.yaml has no version: a package needs one (or pass --build-name).');
   }
   final String version = versionText.trim().split('+').first;
-  final String? appId = text('appId');
+  // dartvel.package.appId when the package needs its own, else the
+  // application's one id (dartvel.app.id).
+  final String? appId = text('appId') ?? dvAppIdOf(pubspec: pubspec, dartvel: dartvel).id;
   if (appId != null && !RegExp(r'^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z][A-Za-z0-9_-]*){2,}$').hasMatch(appId)) {
     throw FormatException('dartvel.package.appId "$appId" is not a reverse-DNS id such as com.example.Shop.');
   }
@@ -215,7 +218,10 @@ DVPackageSpec dvPlanBundlePackage({
     }
     if (relative.startsWith('share/')) {
       final String target = '/usr/$relative';
-      if (RegExp(r'^share/icons/.+\.(png|svg)$').hasMatch(relative) && iconFile == null && relative.contains('/apps/')) {
+      // The 256 PNG when there is one (snap, AppImage and flatpak take one
+      // file, and the bundle now carries every hicolor size from 16 up).
+      if (RegExp(r'^share/icons/.+\.(png|svg)$').hasMatch(relative) && relative.contains('/apps/') &&
+          (iconFile == null || (relative.contains('/256x256/') && !iconFile.contains('/256x256/')))) {
         iconFile = target;
       }
       entries.add(DVPackageEntry.file(target, source: file.path, mode: 420));

@@ -36,6 +36,7 @@ final class DVGeneratedSchemaReport {
     this.failedForeignKeys = const <String>[],
     this.typeMismatches = const <String>[],
     this.upgraded = const <String>[],
+    this.rekeyed = const <String>[],
   });
 
   /// Tables whose statement ran.
@@ -87,6 +88,11 @@ final class DVGeneratedSchemaReport {
 
   /// Columns converted from text to their declared type, as `table.column`.
   final List<String> upgraded;
+
+  /// Tables that became tenant-scoped and lost the single-column primary key
+  /// of their old definition, so each tenant may use the same ids: the key
+  /// is the unique (dv_tenant, id) index, as on a table made scoped.
+  final List<String> rekeyed;
 }
 
 /// The column [column] of a generated [table], as the change that adds it.
@@ -356,6 +362,7 @@ Future<DVGeneratedSchemaReport> dvApplyGeneratedSchema(
   final List<String> failedForeignKeys = <String>[];
   final List<String> typeMismatches = <String>[];
   final List<String> upgraded = <String>[];
+  final List<String> rekeyed = <String>[];
 
   final DVSqlCompiler sql = _compilerFor(engine);
 
@@ -427,6 +434,11 @@ Future<DVGeneratedSchemaReport> dvApplyGeneratedSchema(
       } else {
         typeMismatches.addAll(<String>[for (final String c in mismatched) '$name.$c']);
       }
+      if (table['tenantScoped'] == true &&
+          await _singleColumnKey(database, engine, name) != null) {
+        await _dropSingleColumnKey(database, engine, table);
+        rekeyed.add(name);
+      }
     }
 
     // Indexes: made when not there; one that cannot be made is reported.
@@ -481,6 +493,7 @@ Future<DVGeneratedSchemaReport> dvApplyGeneratedSchema(
     failedForeignKeys: failedForeignKeys,
     typeMismatches: typeMismatches,
     upgraded: upgraded,
+    rekeyed: rekeyed,
   );
 }
 
@@ -712,6 +725,113 @@ Future<void> _upgradeTypes(
         await database.execute('DROP TABLE $quotedTable');
         await database.execute('ALTER TABLE $fresh RENAME TO $quotedTable');
       }
+      if (transactional != null) {
+        await transactional.transaction<void>(rebuild);
+      } else {
+        await rebuild();
+      }
+  }
+}
+
+/// The one column [table]'s primary key is on, or null when its key is on
+/// several columns or it has none.
+Future<String?> _singleColumnKey(
+  DVDatabaseAdapter database,
+  DVDatabaseEngine engine,
+  String table,
+) async {
+  final DVSqlCompiler sql = _compilerFor(engine);
+  final List<String> key;
+  switch (engine) {
+    case DVDatabaseEngine.sqlite:
+      key = <String>[
+        for (final Map<String, Object?> row
+            in await database.query('PRAGMA table_info(${sql.table(table)})'))
+          if (row['pk'] is num && (row['pk']! as num) > 0) '${row['name']}',
+      ];
+    case DVDatabaseEngine.postgres:
+      key = <String>[
+        for (final Map<String, Object?> row in await database.query(
+          'SELECT k.column_name AS name FROM information_schema.table_constraints c '
+          'JOIN information_schema.key_column_usage k '
+          'ON k.constraint_name = c.constraint_name AND k.table_schema = c.table_schema '
+          "WHERE c.table_name = ? AND c.table_schema = current_schema() "
+          "AND c.constraint_type = 'PRIMARY KEY'",
+          <Object?>[table],
+        ))
+          '${row['name']}',
+      ];
+    case DVDatabaseEngine.mysql:
+      key = <String>[
+        for (final Map<String, Object?> row in await database.query(
+          'SELECT column_name AS name FROM information_schema.key_column_usage '
+          "WHERE table_name = ? AND table_schema = DATABASE() AND constraint_name = 'PRIMARY'",
+          <Object?>[table],
+        ))
+          '${row['name']}',
+      ];
+  }
+  return key.length == 1 ? key.single : null;
+}
+
+/// Takes the single-column primary key off a table that became
+/// tenant-scoped. SQLite cannot drop a key, so the table is rebuilt from the
+/// generated definition (which has none) with its rows, in one transaction;
+/// PostgreSQL and MySQL drop the constraint. The unique (dv_tenant, id) index
+/// is made after this, with the table's other indexes.
+Future<void> _dropSingleColumnKey(
+  DVDatabaseAdapter database,
+  DVDatabaseEngine engine,
+  Map<String, Object?> spec,
+) async {
+  final DVSqlCompiler sql = _compilerFor(engine);
+  final String table = '${spec['table']}';
+  final String quotedTable = sql.table(table);
+  switch (engine) {
+    case DVDatabaseEngine.postgres:
+      final List<Map<String, Object?>> found = await database.query(
+        'SELECT constraint_name AS name FROM information_schema.table_constraints '
+        "WHERE table_name = ? AND table_schema = current_schema() "
+        "AND constraint_type = 'PRIMARY KEY'",
+        <Object?>[table],
+      );
+      for (final Map<String, Object?> row in found) {
+        await database.execute(
+            'ALTER TABLE $quotedTable DROP CONSTRAINT ${sql.identifier('${row['name']}')}');
+      }
+    case DVDatabaseEngine.mysql:
+      await database.execute('ALTER TABLE $quotedTable DROP PRIMARY KEY');
+    case DVDatabaseEngine.sqlite:
+      final String create = '${spec['createSql']}';
+      final RegExpMatch? header = RegExp(
+        '^CREATE TABLE IF NOT EXISTS (?:"${RegExp.escape(table)}"|${RegExp.escape(table)}) \\(',
+      ).firstMatch(create);
+      if (header == null) {
+        throw StateError('Cannot rebuild $table: its CREATE TABLE is not in the generated form.');
+      }
+      final String fresh = sql.table('${table}__dv_new');
+      final List<String> old = (await dvTableColumnTypes(database, engine, table)).keys.toList();
+      final List<String> copy = <String>[
+        for (final Object? column in spec['columns']! as List<Object?>)
+          if (old.contains('$column'.toLowerCase())) '$column',
+      ];
+      final List<Map<Object?, Object?>> keys = <Map<Object?, Object?>>[
+        for (final Object? key in (spec['foreignKeys'] as List<Object?>? ?? const <Object?>[]))
+          if (key is Map) key,
+      ];
+      Future<void> rebuild() async {
+        await database.execute('DROP TABLE IF EXISTS $fresh');
+        await database.execute(
+          _withForeignKeys('CREATE TABLE $fresh (${create.substring(header.end)}', keys, sql),
+        );
+        final String columns = copy.map(sql.identifier).join(', ');
+        await database.execute(
+            'INSERT INTO $fresh ($columns) SELECT $columns FROM $quotedTable');
+        await database.execute('DROP TABLE $quotedTable');
+        await database.execute('ALTER TABLE $fresh RENAME TO $quotedTable');
+      }
+      final DVTransactional? transactional =
+          database is DVTransactional ? database as DVTransactional : null;
       if (transactional != null) {
         await transactional.transaction<void>(rebuild);
       } else {

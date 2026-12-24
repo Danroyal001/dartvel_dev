@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import '../build/app_entry.dart';
+import '../build/app_id.dart';
 import '../build/brownfield.dart';
 import '../build/compiler_diagnostics.dart';
 import '../build/display_settings.dart';
@@ -88,6 +89,8 @@ import '../build/ios_deep_links.dart';
 import '../build/ios_platform_shim.dart';
 import '../build/desktop_entry.dart';
 import '../build/elinux_bundle.dart';
+import '../build/app_icon.dart';
+import '../build/embedded_icons.dart';
 import '../build/launcher_identity.dart';
 import '../build/platform_scaffold.dart';
 import '../build/build_cache.dart';
@@ -98,6 +101,7 @@ import '../build/native_splash.dart';
 import '../build/capture_completeness.dart';
 import '../build/home_widget_check.dart';
 import '../build/declaration_check.dart';
+import '../doctor/pubspec_overrides_check.dart';
 import '../build/module_call_check.dart';
 import '../build/device_profile_check.dart';
 import '../build/pwa_icons.dart';
@@ -111,9 +115,11 @@ import '../build/cross_origin_isolation.dart'
 import '../build/wasm_deferred.dart';
 import '../build/build_timings.dart';
 import '../build/route_documents.dart';
+import '../build/tool_identity.dart';
 import '../build/capture_deps.dart';
 import '../build/chrome_launch.dart' show dvSystemChrome, dvNewestCachedChrome;
 import 'package:puppeteer/puppeteer.dart' as puppeteer show puppeteer;
+import '../build/android_gradle_speed.dart';
 import '../generators/backend_generator.dart' show dvServerOptions;
 import '../build/web_renderer.dart';
 import '../build/route_prefetch.dart';
@@ -124,10 +130,11 @@ import '../build/seo_head.dart';
 import '../build/page_text.dart';
 import '../build/semantic_html.dart';
 import '../build/removed_web_options.dart';
+import '../build/guard_probe.dart';
 import '../build/semantics_capture.dart';
 import '../build/seo_cards.dart'
     show DVSeoCardInputs, dvPlaceSeoCard, dvSeoCardAppCode, dvSeoCardLogo, dvSeoCardPathFor, dvSeoCardPlanPathFor;
-import '../build/ssr_first_capture.dart' show dvLayoutCapturePathFor, dvLayoutFonts, dvWithSsrFirstThemeInParallel;
+import '../build/ssr_first_capture.dart' show dvLayoutCapturePathFor, dvLayoutFonts, dvShellWithSsrFirstTheme;
 import '../build/server_config.dart';
 import '../build/supervisor_unit.dart';
 import '../build/render_backends.dart';
@@ -138,7 +145,7 @@ import '../build/server_binary.dart';
 import '../build/linux_package_build.dart';
 import '../packaging/formats.dart' show dvPackageFormats;
 import '../packaging/package_model.dart' show DVLinuxArch;
-import '../build/server_assets.dart' show dvPreEncodeAssets, dvSharedAssetEncodings, dvSharedBuildCache, dvTrimSharedBuildCache;
+import '../build/server_assets.dart' show dvPreEncodeAssets, dvPreEncodeWebOutput, dvPreEncodeWorkers, dvSharedAssetEncodings, dvSharedBuildCache, dvTrimSharedBuildCache;
 import '../build/server_compile.dart'
     show DVCompiledServer, dvReadCompiledServer, dvServerCompileKey, dvWriteCompiledServer;
 import '../build/web_server.dart';
@@ -487,7 +494,7 @@ class BuildCommand extends Command<void> {
       ..addOption('arch',
           allowed: ['arm', 'arm64', 'x64'],
           defaultsTo: 'arm64',
-          help: 'Target architecture for embedded builds')
+          help: 'Target architecture: for embedded builds, and on an Android build the one ABI to build (all three without it)')
       ..addFlag('split-per-abi',
           defaultsTo: false, help: 'Split APKs per ABI (Android)')
       ..addFlag('brownfield',
@@ -820,6 +827,16 @@ class BuildCommand extends Command<void> {
       exit(78); // EX_CONFIG
     }
 
+    // pub reads the overrides in pubspec_overrides.yaml in place of the
+    // pubspec's and says nothing about the ones it dropped, which then show
+    // up as a compile error minutes into the build. Said before anything is
+    // resolved; the build goes on, since leaving one out can be deliberate.
+    final DVPubspecOverridesCheck overridesCheck =
+        DVPubspecOverridesCheck.run(root);
+    for (final String line in overridesCheck.lines) {
+      Logger.log('⚠ $line');
+    }
+
     final DVDeclarationCheck declarations = DVDeclarationCheck.run(root);
     if (!declarations.ok) {
       Logger.log('❌ The project declares something this build cannot honour:');
@@ -943,6 +960,20 @@ class BuildCommand extends Command<void> {
             root, DVBuildTargets.lookup(platform)?.basePlatform ?? platform);
         if (rendererProblem != null) {
           Logger.log('❌ $rendererProblem');
+          refused += 1;
+          continue;
+        }
+        // A placeholder application id (com.example), or none: stores
+        // refuse it, and an app shipped under it can never move.
+        final String? idProblem = brownfield
+            ? null
+            : dvAppIdRefusal(
+            root,
+            normalizeBuildTarget(
+                    DVBuildTargets.lookup(platform)?.basePlatform ?? platform)
+                .platform);
+        if (idProblem != null) {
+          Logger.log('❌ $idProblem');
           refused += 1;
           continue;
         }
@@ -1299,6 +1330,7 @@ class BuildCommand extends Command<void> {
       processRun: _processRun,
     );
     if (!scaffoldOk) return DVBuildTargetResult.failed;
+    _applyAppId(project);
     // dartvel.deepLinks, before anything is built for a target it names
     // nothing for (DV-LINKS-001): a link file with no application in it is a
     // link that opens the browser, from a build that succeeded.
@@ -1405,6 +1437,8 @@ class BuildCommand extends Command<void> {
           reason: noPush);
       // Gradle writes native debug symbols only when asked.
       _writeAndroidSymbolsRequest(_projectRoot);
+      // Gradle's build cache and parallel execution, before Gradle starts.
+      dvWriteAndroidGradleSpeed(_projectRoot);
     }
     // After every other manifest writer, so the INTERNET line and the
     // <application> attributes are decided on the manifest that ships.
@@ -1481,6 +1515,8 @@ class BuildCommand extends Command<void> {
         studio: platform == 'web-server' && _servesStudio(_projectRoot) != null,
         wasm: webWasm,
         deprecatedJsInterop: _webDeprecatedJsInterop(_projectRoot),
+        // Only when --arch was typed: its default is for embedded builds.
+        androidArch: androidFamily && _options.archExplicit ? _options.arch : null,
       ),
       ...?variant?.flutterArguments,
       // dartvel.display: how big the app is drawn on a television, a signage
@@ -1742,7 +1778,10 @@ class BuildCommand extends Command<void> {
         // The readable /sitemap page reads sitemap.xml, so it has to exist
         // when the capture loads that page.
         await _timings.time('sitemap', () => _writeSitemapBeforeCapture(root));
-        await _captureSemantics(root);
+        // Flutter's output is final now (Studio's code is out, the image
+        // variants and fonts are written): encoded beside the semantics read.
+        if (platform == 'web-server') _preEncodeWebOutput(root);
+        await _captureSemantics(root, server: platform == 'web-server');
         final Stopwatch documentClock = Stopwatch()..start();
         await _writePwaManifest(root);
         _writeSeoHead(root);
@@ -1766,6 +1805,10 @@ class BuildCommand extends Command<void> {
         _timings.add('PWA, SEO, splash, hints, versioning, document slots', documentClock.elapsed);
         if (platform == 'web-server') {
           await _timings.time('routes manifest (SSR documents)', () => _writeWebServerManifest(root));
+          // The manifest (every route's document, most of a hot rebuild's
+          // new bytes) and the pages rewritten since, beside Studio, the
+          // docs, the minify pass and the service worker list.
+          _preEncodeWebOutput(root);
           final ({bool ok, DVAdminMount? admin}) dashboard =
               await _timings.time('Studio pages', () => _writeAdminDashboard(root));
           if (!dashboard.ok) {
@@ -1871,6 +1914,40 @@ class BuildCommand extends Command<void> {
   Directory? _assetEncodings;
   Future<int>? _preEncoding;
 
+  /// How the pack will encode the web files (set beside Flutter's build when
+  /// the shared encoding cache is used), and the encodings of this build's
+  /// own web output begun ahead of the pack ([_preEncodeWebOutput]).
+  ({DVAssetCompression compression, String codecLibrary})? _webEncoding;
+  final List<Future<void>> _webPreEncodings = <Future<void>>[];
+  Duration _webPreEncodingTime = Duration.zero;
+  int _webPreEncoded = 0;
+
+  /// Encodes what build/web holds now into the cache the pack reads, beside
+  /// whatever the build does next: the pack then finds those files done
+  /// instead of encoding them after everything else. On [dvPreEncodeWorkers]
+  /// isolates, so the semantics read it runs beside keeps the cores it is
+  /// sized to. Content-keyed: a file rewritten later is encoded again by the
+  /// pack, never served stale.
+  void _preEncodeWebOutput(String root) {
+    final ({DVAssetCompression compression, String codecLibrary})? settings = _webEncoding;
+    final Directory? cache = _assetEncodings;
+    if (settings == null || cache == null) return;
+    final Stopwatch clock = Stopwatch()..start();
+    _webPreEncodings.add(dvPreEncodeWebOutput(
+      webRoot: p.join(root, 'build', 'web'),
+      cache: cache,
+      compression: settings.compression,
+      codecLibrary: settings.codecLibrary,
+      workers: dvPreEncodeWorkers,
+    ).then((int encoded) {
+      _webPreEncoded += encoded;
+      _webPreEncodingTime += clock.elapsed;
+    }, onError: (Object error) {
+      // The pack encodes whatever is not in the cache.
+      Logger.log('   ⚠ Encoding the web output ahead failed ($error); the pack encodes it.');
+    }));
+  }
+
   Map<String, String> _serverDefines({required bool studio}) =>
       <String, String>{'dartvel.studio': studio ? 'true' : 'false'};
 
@@ -1903,6 +1980,7 @@ class BuildCommand extends Command<void> {
         dvAssetCompression(_webServerSection(root)['compression']);
     if (shared != null && flutterRoot != null && compression != DVAssetCompression.none) {
       _assetEncodings = shared;
+      _webEncoding = (compression: compression, codecLibrary: lookup.file!.path);
       _preEncoding = dvPreEncodeAssets(
         source: Directory(p.join(flutterRoot, 'bin', 'cache', 'flutter_web_sdk', 'canvaskit')),
         cache: shared,
@@ -1978,6 +2056,11 @@ class BuildCommand extends Command<void> {
     } on Object catch (error) {
       Logger.log('   ⚠ Encoding Flutter\'s engine files ahead failed ($error); '
           'the pack encodes them.');
+    }
+    if (_webPreEncodings.isNotEmpty) {
+      await Future.wait(_webPreEncodings);
+      _timings.add('web output encoded ahead', _webPreEncodingTime,
+          beside: true, depth: 1, detail: '$_webPreEncoded file(s)');
     }
     final DVServerBinaryResult result = await dvBuildServerBinary(
       root: root,
@@ -2303,7 +2386,10 @@ class BuildCommand extends Command<void> {
       return;
     }
     final String before = manifest.readAsStringSync();
-    final String after = dvAndroidHomeLauncherManifest(before, enabled: enabled);
+    // Android TV lists the app by its banner: one drawn from the app icon.
+    final String? banner = enabled ? dvWriteAndroidTvBanner(root) : null;
+    final String after = dvAndroidHomeLauncherManifest(before,
+        enabled: enabled, banner: banner ?? '@mipmap/ic_launcher');
     if (after != before) manifest.writeAsStringSync(after);
 
     // The wallpaper behind the app, in both window themes, light and dark.
@@ -2866,14 +2952,18 @@ class BuildCommand extends Command<void> {
   }
 
   /// What the code under lib/ uses of Dartvel's media.
-  DVAndroidMediaUsage _androidMediaUsage(String root) {
+  DVAndroidMediaUsage _androidMediaUsage(String root) =>
+      dvAndroidMediaUsage(_libSources(root));
+
+  /// The Dart files under lib/, read lazily.
+  Iterable<String> _libSources(String root) {
     final Directory lib = Directory(p.join(root, 'lib'));
-    if (!lib.existsSync()) return const DVAndroidMediaUsage();
-    return dvAndroidMediaUsage(lib
+    if (!lib.existsSync()) return const <String>[];
+    return lib
         .listSync(recursive: true)
         .whereType<File>()
         .where((File f) => f.path.endsWith('.dart'))
-        .map((File f) => f.readAsStringSync()));
+        .map((File f) => f.readAsStringSync());
   }
 
   /// ExoPlayer, the media session and CameraX: their Java, Gradle
@@ -2911,7 +3001,10 @@ class BuildCommand extends Command<void> {
     }
     if (usage.any) {
       Logger.log('   Media: ${<String>[
-        if (usage.player) 'ExoPlayer and a media session',
+        if (usage.player)
+          usage.background
+              ? 'ExoPlayer and a background media session'
+              : 'ExoPlayer',
         if (usage.camera) 'CameraX',
       ].join(' and ')} for the code under lib/.');
     }
@@ -2929,15 +3022,18 @@ class BuildCommand extends Command<void> {
 
     final DVFileStorageConfig fileStorage =
         DVFileStorageConfig.parse(_dartvelSection(root)['fileStorage']);
-    final List<String> requested = <String>[
+    final List<String> requested = <String>{
       ...dvAndroidMediaPermissions(_androidMediaUsage(root)),
+      // What the code uses that needs no pubspec line: biometrics, for
+      // code that calls DV.Biometrics.
+      ...dvAndroidCodePermissions(_libSources(root)),
       // dartvel.push.android implies the notifications permission, which
       // Android 13 and later will not show a banner without.
       ...dvAndroidPushPermissions(
         declared: _androidPushConfig(root) != null,
         requested: dvAndroidRequestedPermissions(_dartvelSection(root)),
       ),
-    ];
+    }.toList();
     // dartvel.fileStorage asks for its own, so a project declares what it
     // reads once rather than again under dartvel.android.permissions.
     for (final String name in dvFileStorageAndroidPermissionNames(fileStorage)) {
@@ -3707,6 +3803,20 @@ class BuildCommand extends Command<void> {
     }
   }
 
+  /// Writes `dartvel.app.id` into [platform]'s native folder, whatever its
+  /// template or an earlier build put there. Refused ids never get here:
+  /// [dvAppIdRefusal] stopped the build before generation.
+  void _applyAppId(String platform) {
+    final String? id = dvResolveAppId(_projectRoot).id;
+    if (id == null || dvAppIdRefusal(_projectRoot, platform) != null) return;
+    final List<String> changed =
+        dvApplyAppId(root: _projectRoot, platform: platform, id: id);
+    if (changed.isNotEmpty) {
+      Logger.log('   Application id ${dvPlatformAppId(id, platform)} written to '
+          '${changed.join(', ')}.');
+    }
+  }
+
   Future<DVBuildTargetResult> _buildEmbedded(
     String platform,
     String buildMode, {
@@ -3851,9 +3961,14 @@ class BuildCommand extends Command<void> {
       Logger.log('   Generated $scaffoldDir/.');
     }
 
+    _applyAppId(platform);
+
     // After the scaffold exists and before the embedder packages it: Tizen
     // reads the app controls from tizen-manifest.xml.
     if (platform == 'tizen') _writeTizenFileAssociations(_projectRoot);
+    // The app's icon where each embedder reads it, over the vendor's placeholder.
+    final List<String> icons = dvWriteEmbeddedIcons(_projectRoot, platform, deviceProfile: deviceProfile);
+    if (icons.isNotEmpty) Logger.log('   App icon for $platform: ${icons.length} file(s) written.');
 
     final proc = await Process.start(
       plan.executable,
@@ -4186,6 +4301,7 @@ class BuildCommand extends Command<void> {
         source: art,
         into: Directory(p.join(root, 'build', 'web')),
         background: dvHexToArgb(brand.backgroundColor),
+        layers: dvIconLayers(root, 'web'),
       );
       Logger.log('   Web icons written from $from: ${written.length}.');
     } on DVPngError catch (error) {
@@ -4847,22 +4963,25 @@ class BuildCommand extends Command<void> {
     );
   }
 
-  Future<void> _captureSemantics(String root) async {
+  Future<void> _captureSemantics(String root, {bool server = false}) async {
     final Stopwatch clock = Stopwatch()..start();
     String? detail;
     try {
-      detail = await _captureSemanticsTimed(root);
+      detail = await _captureSemanticsTimed(root, server: server);
     } finally {
       _timings.add('semantics + SSR-first layout read', clock.elapsed, detail: detail);
     }
   }
 
   /// [_captureSemantics], saying what it read for the timings table.
-  Future<String?> _captureSemanticsTimed(String root) async {
+  Future<String?> _captureSemanticsTimed(String root, {bool server = false}) async {
     // First, whatever else this build does: a guarded route is never
     // captured, so an old capture of it would be served as its page.
     final Set<String> guarded = dvGuardedRoutes(_routerSource(root));
     dvForgetGuardedCaptures(root, guarded);
+    // And what an earlier build saw a guard do: the guard may have changed.
+    final File signedOutFile = File(dvSignedOutPathFor(root));
+    if (signedOutFile.existsSync()) signedOutFile.deleteSync();
     // Asked for explicitly. The build is otherwise right to refuse to ship
     // pages with no crawler-visible content, and this is the one way to say
     // the pages are not going to be served to anybody.
@@ -4875,9 +4994,32 @@ class BuildCommand extends Command<void> {
     }
     final web = Directory(p.join(root, 'build', 'web'));
     if (!web.existsSync()) return null;
+    // Where each guarded route's own guard sends somebody signed out, for the
+    // server to send a signed-out request to the same place (guard_probe.dart).
+    // A guard that keeps a signed-out visitor in place shows them the page
+    // itself, a sign-in form, and that is read below like any public page.
+    Set<String> keptInPlace = const <String>{};
+    if (server && guarded.isNotEmpty) {
+      final Stopwatch probeClock = Stopwatch()..start();
+      Logger.log('   Asking ${guarded.length} guarded route(s) where a signed-out visitor goes...');
+      final Map<String, String>? landed = await dvProbeSignedOut(
+        projectRoot: root,
+        webRoot: web.path,
+        guarded: guarded,
+        concurrency: dvCaptureConcurrency(
+          processors: Platform.numberOfProcessors,
+          requested: argResults?['capture-jobs'] as String?,
+          availableMemoryMb: dvAvailableMemoryMb(),
+        ),
+      );
+      keptInPlace = dvKeptInPlace(landed ?? const <String, String>{});
+      _timings.add('guards, signed out', probeClock.elapsed,
+          depth: 1,
+          detail: landed == null ? 'no browser' : '${landed.length} of ${guarded.length} settled');
+    }
     final routes = dvRoutesToCapture(
       routes: await _pagesToGenerate(root),
-      guarded: guarded,
+      guarded: guarded.difference(keptInPlace),
     );
     if (routes.isEmpty) return null;
 
@@ -4900,13 +5042,15 @@ class BuildCommand extends Command<void> {
       ..addText('layout', DVSplash.of(root).ssrFirstWidths.join(','))
       ..addText('dartvel', dartvelCliVersion)
       ..addText('browser', browser)
-      ..addText('cards', cards.identity)
+      ..addText('cards', cards.captureIdentity)
       ..addText('head', '${cards.heads[route]?.title}|${cards.heads[route]?.description}');
     // One stage per web output: every route's capture of one build is a
     // group, and the newest three groups are kept.
     final String captureStage =
         'semantics-${webHash.isEmpty ? 'off' : webHash.substring(0, 16)}';
     final List<String> toCapture = <String>[];
+    // The routes share their code: each file is hashed once, not per route.
+    final DVAppCodeHashes codeHashes = DVAppCodeHashes(web);
     int reused = 0;
     for (final String route in routes) {
       final Directory outputs = Directory(
@@ -4923,7 +5067,7 @@ class BuildCommand extends Command<void> {
               deps.existsSync()
           ? dvDecodeCaptureDeps(deps.readAsStringSync())
           : null;
-      if (recorded != null && dvCaptureDepsHold(recorded, web)) {
+      if (recorded != null && dvCaptureDepsHold(recorded, web, hashes: codeHashes)) {
         _placeCaptureOutputs(root, route, outputs);
         reused++;
       } else {
@@ -5109,11 +5253,27 @@ class BuildCommand extends Command<void> {
 
   /// [_semanticHtmlFor] for every one of [routes], in isolates: the same
   /// documents, laid out on every core instead of one after another.
+  ///
+  /// A route whose capture files, fonts, pubspec and Dartvel code are what
+  /// an earlier build laid out gets the document that build kept
+  /// ([DVDocumentCache]).
   Future<void> _primeSemanticHtml(String root, List<String> routes) async {
     _semanticHtml.addAll(await dvRouteSemanticHtmlInParallel(root, routes,
         ssrFirst: DVSplash.of(root).ssrFirst,
-        fonts: dvLayoutFonts(p.join(root, 'build', 'web'))));
+        fonts: dvLayoutFonts(p.join(root, 'build', 'web')),
+        cache: _documentCache(root)));
   }
+
+  /// Each route's document and the data-page theme, kept between builds of
+  /// the app in its shared build cache; null with --no-cache or when this
+  /// Dartvel runs from its sources (dvToolIdentity).
+  DVDocumentCache? _documentCache(String root) => _documentCaches.putIfAbsent(
+      root,
+      () => DVDocumentCache.open(dvSharedBuildCacheRoot(root),
+          toolIdentity: dvToolIdentity(), enabled: argResults?['cache'] as bool? ?? true)
+        ?..prune());
+
+  final Map<String, DVDocumentCache?> _documentCaches = <String, DVDocumentCache?>{};
 
   /// Each route's page, as both targets render it: `dartvel build web` at
   /// build time and the web-server binary on request, from its manifest.
@@ -5708,31 +5868,24 @@ class BuildCommand extends Command<void> {
     final routes = _generatedRoutes(root);
     if (routes.isEmpty) return;
 
-    // Every route's document, laid out in isolates while the theme below is
-    // worked out in one of its own: two passes over every capture that took
-    // 23 and 26 seconds one after the other on a site of 225 routes.
+    // Every route's document and, for SSR-first, the app's look for a page the
+    // build could not capture (a parameterised route's data document) from
+    // the pages it did, so the server lays such a page out in it rather than
+    // as a reading column. One layout per route gives both, in isolates
+    // (dvRouteDocumentsAndTheme); each used to be laid out twice at once.
     final Stopwatch documentsClock = Stopwatch()..start();
-    final Future<void> documents = _primeSemanticHtml(root, routes);
-
-    // SSR-first: the app's look for a page the build could not capture (a
-    // parameterised route's data document), from the pages it did, so the
-    // server lays such a page out in it rather than as a reading column.
     if (DVSplash.of(root).ssrFirst && shellFile.existsSync()) {
-      final Map<String, String> captured = <String, String>{};
-      for (final String route in routes) {
-        final File tree = File(dvSemanticsPathFor(root, route));
-        if (!tree.existsSync()) continue;
-        final String html = dvSemanticHtml(DVSemanticNode.listFromJson(tree.readAsStringSync()),
-            ownHost: dvOwnHostCheck(root));
-        if (html.trim().isNotEmpty) captured[route] = html;
-      }
-      final String shell = shellFile.readAsStringSync();
-      final fonts = dvLayoutFonts(web.path);
-      shellFile.writeAsStringSync(
-          await dvWithSsrFirstThemeInParallel(root, shell, captured, fonts));
+      final ({Map<String, String?> documents, String? theme}) both = await dvRouteDocumentsAndTheme(
+          root, routes,
+          fonts: dvLayoutFonts(web.path), cache: _documentCache(root));
+      _semanticHtml.addAll(both.documents);
+      shellFile.writeAsStringSync(dvShellWithSsrFirstTheme(shellFile.readAsStringSync(), both.theme));
+    } else {
+      await _primeSemanticHtml(root, routes);
     }
-    await documents;
-    _timings.add('documents and theme, on every core', documentsClock.elapsed, depth: 1);
+    final DVDocumentCache? kept = _documentCache(root);
+    _timings.add('documents and theme, on every core', documentsClock.elapsed,
+        depth: 1, detail: kept == null || kept.reused == 0 ? null : '${kept.reused} kept, ${kept.computed} laid out');
     final Stopwatch pagesClock = Stopwatch()..start();
     final Map<String, List<String>> routeText = _routeText(root);
     _timings.add('page text from the sources', pagesClock.elapsed, depth: 1);
@@ -5763,6 +5916,9 @@ class BuildCommand extends Command<void> {
         federated: dvFederatedRoutes(root),
         // So `streaming: shell` knows which routes it must not answer early.
         guarded: dvGuardedRoutes(_routerSource(root)),
+        // Where each guarded route's own guard sent the build's signed-out
+        // browser (guard_probe.dart).
+        signedOut: dvReadSignedOut(root),
         signIn: dvSignInRouteFrom(_routerSource(root)),
         redirects: _configuredRedirects(root),
         // dartvel.images, for the server's /_dartvel/image: which widths it
@@ -6685,6 +6841,7 @@ List<String> resolveFlutterBuildArguments({
   bool studio = false,
   bool wasm = false,
   bool deprecatedJsInterop = false,
+  String? androidArch,
 }) {
   final bool bundle = platform == 'android' && format == 'aab';
   final bool ipa = platform == 'ios' && format == 'ipa';
@@ -6773,6 +6930,12 @@ List<String> resolveFlutterBuildArguments({
 
   if (platform == 'android' && splitPerAbi && !bundle) {
     args.add('--split-per-abi');
+  }
+  // `--arch` on an Android build: that ABI alone. Flutter otherwise compiles
+  // the app ahead of time once per ABI (arm, arm64, x64) whether or not the
+  // build was asked for all three; the one asked for comes out the same.
+  if (androidArch != null && (command == 'apk' || command == 'appbundle')) {
+    args.addAll(<String>['--target-platform', 'android-$androidArch']);
   }
   if (ipa) {
     // Signed the way the project's Xcode signing is configured, or as the
