@@ -258,9 +258,9 @@ void _openStudio({
   // `User?sort=name&order=asc` is the User records sorted by name. Compared
   // with it, so a sort is a history entry of its own and Back undoes it.
   final Uri here = router.state.uri;
-  final String current =
+  final String address =
       here.query.isEmpty ? here.path : '${here.path}?${here.query}';
-  if (current == path) return;
+  if (address == path) return;
   router.go(path);
 }
 

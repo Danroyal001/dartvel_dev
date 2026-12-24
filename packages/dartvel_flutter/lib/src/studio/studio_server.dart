@@ -397,7 +397,9 @@ class DVStudioRecordList {
   bool operator ==(Object other) =>
       other is DVStudioRecordList &&
       other.search == search &&
-      listEquals(other.filters, filters) &&
+      other.filters.length == filters.length &&
+      <int>[for (int i = 0; i < filters.length; i++) i]
+          .every((int i) => other.filters[i] == filters[i]) &&
       other.sort == sort &&
       other.descending == descending &&
       other.page == page;
@@ -2426,7 +2428,6 @@ String _recordCount(int count) => count == 1 ? '1 record' : '$count records';
 /// reader is told and what the focus and the press do are one thing.
 class _DVStudioPressable extends StatefulWidget {
   const _DVStudioPressable({
-    super.key,
     required this.label,
     required this.tooltip,
     required this.onTap,
