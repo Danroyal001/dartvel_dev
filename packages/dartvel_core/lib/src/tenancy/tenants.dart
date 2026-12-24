@@ -334,7 +334,8 @@ class DVTenants {
   /// Closes [tenant]: removes its rows from every tenant-scoped data model's
   /// table (the application's, and every mounted module's, in whichever
   /// database the module keeps them), every session issued on it, and every
-  /// Studio grant on it. Answers how many data model rows went.
+  /// Studio grant on it. The modules it switched off for itself are
+  /// forgotten too. Answers how many data model rows went.
   ///
   /// What stays is what is not the tenant's: accounts are the application's
   /// (a person may work for two tenants), so an application that wants a
@@ -395,6 +396,7 @@ class DVTenants {
             : DVSessionAuthentication.sessions);
     await signedIn?.eraseTenant(id);
     await dvEraseStudioGrantsOfTenant(const DVDatabase().adapter, id);
+    await dvModuleRegistry.forgetTenant(id);
     return removed;
   }
 
