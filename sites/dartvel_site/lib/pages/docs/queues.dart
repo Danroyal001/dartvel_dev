@@ -140,9 +140,9 @@ Widget _docsQueuesPage(BuildContext context) => const DocsArticle(
                   'database, so two cron processes do not both run it. Without '
                   'one, a cron process refuses to start unless '
                   'DARTVEL_SCHEDULE_LEASE=none says it is the only one.',
-              'dartvel inspect schedules lists every schedule, whether it runs '
+              '`dartvel inspect schedules` lists every schedule, whether it runs '
                   'on the server or in the app, and when it runs next on this '
-                  'machine\'s clock; --json for a script.',
+                  'machine\'s clock; `--json` for a script.',
             ]),
             DocsStatus('Scheduling', missing: <String>[
               'No per-target capability report or doctor check for schedules.',
