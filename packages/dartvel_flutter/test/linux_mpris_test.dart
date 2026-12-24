@@ -11,6 +11,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dartvel_core/dartvel.dart' show dvNowPlaying;
 import 'package:dartvel_flutter/dartvel_flutter.dart';
 import 'package:dartvel_flutter/src/platform/linux/linux_media_gst.dart';
 import 'package:dartvel_flutter/src/platform/linux/linux_mpris.dart';
