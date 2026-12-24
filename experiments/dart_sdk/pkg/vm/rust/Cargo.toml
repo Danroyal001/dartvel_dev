@@ -27,3 +27,7 @@ path = "src/bin/metadata_roundtrip.rs"
 [[test]]
 name = "metadata_roundtrip_oracle"
 path = "tests/metadata_roundtrip_oracle.rs"
+
+[[test]]
+name = "analysis_oracle"
+path = "tests/analysis_oracle.rs"
