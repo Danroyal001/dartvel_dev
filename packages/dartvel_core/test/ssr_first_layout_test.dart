@@ -1132,6 +1132,23 @@ void main() {
       expect(zOf(run('Dartvel')), greaterThan(zOf(box('#101010'))), reason: "the header's words stay on the header");
       expect(rule(run('Row 0')), isNot(contains('position:fixed')));
       expect(zOf(box('#fafafa')), lessThan(zOf(run('Row 0'))), reason: 'a background behind the page stays behind');
+      // In the app the page area clips the page, so behind a translucent
+      // header (sigmadev.digital's is 96% white) or a header with no surface
+      // of its own there is only the background, never a scrolled row. The
+      // background is drawn again over the bands outside the region, under
+      // the header and the bar and over the page.
+      final List<String> bands = <String>[
+        for (final RegExpMatch match
+            in RegExp(r'((?:#dvp\d+,)*#dvp\d+)\{[^}]*background-color:#fafafa').allMatches(out))
+          for (final String id in match.group(1)!.split(',').map((String id) => id.substring(1)))
+            if (RegExp('#$id\\{[^}]*position:fixed').hasMatch(out) && zOf(id) > zOf(run('Row 29'))) id,
+      ];
+      expect(bands.map((String id) => RegExp(r'top:([\d.]+)px;width:[^;]+;height:([\d.]+)px').firstMatch(rule(id))?.group(0)),
+          unorderedEquals(<String>['top:0px;width:390px;height:60px', 'top:744px;width:390px;height:56px']),
+          reason: out);
+      for (final String band in bands) {
+        expect(zOf(band), lessThan(zOf(box('#101010'))), reason: 'the header is drawn over the band');
+      }
       // The document ends where the app's scroll ends: the last row above the
       // bar, not under it.
       expect(out, contains('.dvl{height:1580px}'));
