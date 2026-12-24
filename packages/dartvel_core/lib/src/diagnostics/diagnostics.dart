@@ -302,6 +302,11 @@ final class DVDiagnostics {
       level: 'info',
     ),
     DVDiagnostic(
+      code: 'DV-MEDIA-105',
+      reason: 'a camera did not open (busy or not ready); trying again',
+      level: 'info',
+    ),
+    DVDiagnostic(
       code: 'DV-HTTP-001',
       reason: 'request to an undeclared host',
       level: 'error',

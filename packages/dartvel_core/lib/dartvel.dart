@@ -376,6 +376,7 @@ export 'src/web/find_in_page.dart';
 export 'src/web/host_routing.dart';
 export 'src/web/public_suffix.dart' show dvRegistrableDomain, dvIsPublicSuffix;
 export 'src/web/page_data.dart' hide dvPageResolverIsStatic;
+export 'src/web/route_target.dart';
 export 'src/web/page_text.dart';
 export 'src/config/accessibility_controls.dart';
 export 'src/web/off_switches.dart' show DVOffSwitches, dvOffVariable, dvOffMetaName;
