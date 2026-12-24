@@ -5,6 +5,8 @@
 // the same name. See README.md.
 
 pub mod ascii_trie;
+// backtrace_stub.cc stands in for backtrace.cc in a build without backtraces.
+#[cfg_attr(feature = "no_backtrace", path = "backtrace_stub.rs")]
 pub mod backtrace;
 pub mod base32;
 pub mod closure;
