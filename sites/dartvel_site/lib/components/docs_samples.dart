@@ -1597,7 +1597,7 @@ const Map<String, List<String>> kDocsSamples = <String, List<String>>{
     '// DVCallQueued, so the till prints a waiting slip rather than an error.',
     'Future<void> takeTicket() async {',
     '  try {',
-    '    final String slip = await placeTicket(\'jollof\', 2);',
+    '    final String slip = await placeTicket(dish: \'jollof\', quantity: 2);',
     '    DV.log(\'Placed \$slip\');',
     '  } on DVCallQueued catch (queued) {',
     '    DV.log(\'Kept since \${queued.queuedAt}; it will be sent.\');',

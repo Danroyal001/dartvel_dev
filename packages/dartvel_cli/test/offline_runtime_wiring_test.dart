@@ -114,5 +114,11 @@ class _Order {
   test('the session client remembers the last confirmed session on the device',
       () {
     expect(configure(), contains('remembered: const DVRememberedSession()'));
+    // Named in the import too, or the runtime does not compile.
+    final String runtime = configure();
+    final String flutterImport = runtime.substring(
+        runtime.indexOf("import 'package:dartvel_flutter/dartvel_flutter.dart'"));
+    expect(flutterImport.substring(0, flutterImport.indexOf(';')),
+        contains('DVRememberedSession'));
   });
 }
