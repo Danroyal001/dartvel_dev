@@ -237,6 +237,7 @@ List<String> _readmeDisagreements(String root, Map<String, Object?> decoded) {
     'Outbound HTTP': 'Outbound HTTP',
     'Outbound Webhooks': 'Outbound Webhooks',
     'Platform APIs': 'Platform',
+    'Audio Calls': 'Platform',
     'Notifications': 'Mail and Notifications',
     'Search': 'Search',
     'Semantic Search': 'Semantic Search and Embeddings',
