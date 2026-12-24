@@ -5351,6 +5351,58 @@ display: previewed, photographed and recorded through the same calls, asking
 for the `screen` permission (on the web and Wayland, the system's own share
 prompt). Switching lens never lands on the screen.
 
+### Locking the camera and measuring light
+
+```dart
+final DVCameraController meter = dvMakeCameraController(lens: .back);
+DVBox.camera(controller: meter, controls: .none);
+
+await meter.lock(const DVCameraManualSettings(
+  sensitivity: .lowest,      // or .iso(100)
+  focus: .closest,           // .infinity, .distance(0.5)
+  lockWhiteBalance: true,
+  exposureTime: Duration(milliseconds: 4),
+));
+final DVCameraMeasurement reading = await meter.measure(
+  const DVCameraMeasureRequest(region: 0.1, raw: .required),
+);
+reading.mean.green;      // RAW photosite counts, black level not subtracted
+reading.clipped;         // any photosite >= 98% of white, or a plateau
+reading.settings;        // what the device applied: compare with a profile
+```
+
+A light meter, a document scanner and a colour picker need what a preview
+camera hides: settings that stay put, and numbers instead of a picture.
+`DVCameraCapabilities` reports `manualExposure`, `manualSensitivity`,
+`manualFocus`, `whiteBalanceLock`, `apertures`, `rawCapture` and
+`regionStatistics` with the exposure, ISO and focus ranges, and `lock` and
+`measure` refuse with `DVCameraUnavailable` what the camera cannot do before
+the device is asked. `lock` answers with `DVCameraAppliedSettings`, the values
+the device used (also on the `manualSettings` signal); the lock is dropped
+while the application is in the background and put back on return, and photos
+and video are refused while locked.
+
+`measure` exposes one frame and reads the centred box (`region` of the width
+and height, on whole 2x2 cells): per-colour means, the maximum, the share of
+samples at 98% of the white level, a plateau (over 1% of the box within 0.3%
+of its top value, which catches a sensor whose real ceiling is below its
+documented one), the spread of the four quarters, black and white levels, the
+CFA pattern and the exposure's start and end. With RAW the numbers are
+photosite counts before any processing; without it they are linear light,
+0 to 1, from the processed frame (sRGB linearised), and `raw` says which.
+Measurements run one at a time. A backend implements `DVCameraManualBackend`
+and hands over the box's samples; the statistics are computed once, in Dart.
+
+Android opens the camera through Camera2 while it is locked (CameraX hands
+the device over and takes it back on `unlock`): `SENSOR_EXPOSURE_TIME`,
+`SENSOR_SENSITIVITY`, `LENS_FOCUS_DISTANCE`, `CONTROL_AWB_LOCK`,
+`LENS_APERTURE`, and a `RAW_SENSOR` ImageReader where the camera reports the
+RAW capability (YUV otherwise), with the levels from the capture result or
+the characteristics and timestamps from the sensor clock. Browsers apply the
+Image Capture constraints that `getCapabilities()` reports and read the box
+off a canvas, without RAW. iOS (AVCapturePhotoOutput RAW with custom exposure
+is the planned route), macOS and Linux report no manual capabilities yet.
+
 ### Recording what the application draws
 
 ```dart

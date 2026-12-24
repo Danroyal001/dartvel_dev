@@ -15,6 +15,7 @@ import 'dart:async';
 import '../lifecycle/lifecycle.dart';
 import '../storage/file.dart';
 import 'capture.dart';
+import 'camera_manual.dart';
 import 'capture_backend.dart';
 import 'media_controller.dart' show dvLogMediaDiagnostic;
 import 'media_signal.dart';
@@ -84,6 +85,18 @@ final class DVCameraCapabilities {
     this.video = false,
     this.preview = false,
     this.videoQualities = const <DVVideoQuality>{},
+    this.manualExposure = false,
+    this.manualSensitivity = false,
+    this.manualFocus = false,
+    this.whiteBalanceLock = false,
+    this.apertures = const <double>[],
+    this.rawCapture = false,
+    this.regionStatistics = false,
+    this.minExposureTime,
+    this.maxExposureTime,
+    this.minSensitivity,
+    this.maxSensitivity,
+    this.closestFocusDistance,
   });
 
   /// Nothing: a target with no camera binding.
@@ -99,7 +112,49 @@ final class DVCameraCapabilities {
   final bool preview;
   final Set<DVVideoQuality> videoQualities;
 
+  // What `DVCameraController.lock` and `measure` can do. On a device with
+  // several cameras these describe the main back camera; a lock on another
+  // camera that cannot take it fails rather than pretending.
+
+  /// The exposure time can be fixed: `DVCameraManualSettings.exposureTime`
+  /// and `DVCameraMeasureRequest.exposureTime`.
+  final bool manualExposure;
+
+  /// The ISO can be fixed.
+  final bool manualSensitivity;
+
+  /// The focus distance can be fixed.
+  final bool manualFocus;
+
+  /// White balance can be held where it settled.
+  final bool whiteBalanceLock;
+
+  /// The f-numbers the lens can be set to. One value is a fixed aperture,
+  /// reported but not settable; empty is unknown.
+  final List<double> apertures;
+
+  /// Measurements can read the sensor's RAW (Bayer) photosites.
+  final bool rawCapture;
+
+  /// `DVCameraController.measure` works at all.
+  final bool regionStatistics;
+
+  /// The sensor's exposure time range, when known.
+  final Duration? minExposureTime;
+  final Duration? maxExposureTime;
+
+  /// The sensor's ISO range, when known.
+  final int? minSensitivity;
+  final int? maxSensitivity;
+
+  /// The nearest the lens focuses, in metres. Null for a fixed-focus lens
+  /// or one that does not say.
+  final double? closestFocusDistance;
+
   bool get available => lenses.isNotEmpty;
+
+  /// The aperture can be set, not only read.
+  bool get adjustableAperture => apertures.length > 1;
 }
 
 /// A camera device.
@@ -240,6 +295,10 @@ final class DVCameraController {
       DVMutableMediaSignal<String?>(null);
   final DVMutableMediaSignal<(int, int)?> _previewSize =
       DVMutableMediaSignal<(int, int)?>(null);
+  final DVMutableMediaSignal<DVCameraAppliedSettings?> _manual =
+      DVMutableMediaSignal<DVCameraAppliedSettings?>(null);
+  DVCameraManualSettings? _wantedLock;
+  Future<void> _measuring = Future<void>.value();
 
   StreamSubscription<DVCameraEvent>? _events;
   StreamSubscription<DVAppLifecycle>? _lifecycle;
@@ -259,6 +318,10 @@ final class DVCameraController {
 
   /// The preview's width and height, once the device reports them.
   DVMediaSignal<(int, int)?> get previewSize => _previewSize;
+
+  /// What the device applied for the current [lock], or null while the
+  /// camera is automatic or closed.
+  DVMediaSignal<DVCameraAppliedSettings?> get manualSettings => _manual;
 
   bool get _disposed => _state.value == DVCameraState.disposed;
 
@@ -526,6 +589,7 @@ final class DVCameraController {
       _torch.close(),
       _error.close(),
       _previewSize.close(),
+      _manual.close(),
     ]);
   }
 }

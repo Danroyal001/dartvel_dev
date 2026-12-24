@@ -102,6 +102,43 @@ Widget _docsMedia3dPage(BuildContext context) => const DocsArticle(
       ],
     ),
     DocsSection(
+      id: 'camera-meter',
+      title: 'Lock the camera and measure light',
+      children: <Widget>[
+        Bullets(<String>[
+          'lock holds exposure time, ISO, focus, white balance and aperture '
+              'where you put them, and answers with what the camera really '
+              'used. Compare it with the settings you calibrated at.',
+          'measure takes one picture and reads a box in the middle of it: '
+              'the average red, green and blue, the brightest value, how '
+              'much is clipped, how even the box is, and when the light was '
+              'collected.',
+          'Where the camera has RAW, the numbers are the sensor\'s own, '
+              'before any processing, with its black and white levels. '
+              'Elsewhere they are linear light from the processed picture, '
+              'and the reading says which.',
+          'Each setting is checked against what the camera reports first, '
+              'and refused if it cannot do it. Readings run one at a time.',
+          'The lock is put back when the app returns from the background. '
+              'Photos and video wait until the camera is unlocked.',
+        ]),
+        DocsCode('media3d-camera-meter'),
+        DocsStatus(
+          'Media Playback and Capture',
+          missing: <String>[
+            'Android uses Camera2 directly while locked, with RAW where the '
+                'phone has it. It is unit-tested and compiled, not yet run '
+                'on a phone.',
+            'In a browser, Chrome on Android exposes manual exposure, '
+                'focus and white balance; desktop browsers mostly do not. '
+                'No browser gives RAW, and exposure times are approximate.',
+            'iOS, macOS and Linux report no manual control yet, so lock and '
+                'measure are refused there.',
+          ],
+        ),
+      ],
+    ),
+    DocsSection(
       id: 'record-screen',
       title: 'Record or stream part of the screen',
       children: <Widget>[

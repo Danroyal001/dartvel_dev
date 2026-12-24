@@ -130,6 +130,7 @@ class _DVCameraViewState extends State<DVCameraView> {
       _camera.flash,
       _camera.torch,
       _camera.previewSize,
+      _camera.manualSettings,
     ]) {
       _subscriptions.add(signal.changes.listen((_) {
         if (mounted) setState(() {});
@@ -193,6 +194,8 @@ class _DVCameraViewState extends State<DVCameraView> {
         state == DVCameraState.takingPhoto ||
         state == DVCameraState.recording;
     final (int, int)? size = _camera.previewSize.value;
+    // A locked camera is measuring; photos and video wait for unlock.
+    final bool locked = _camera.manualSettings.value != null;
 
     final Widget preview = live && backend is DVCameraSurface
         ? (backend as DVCameraSurface).buildPreview(context)
@@ -218,7 +221,8 @@ class _DVCameraViewState extends State<DVCameraView> {
                   IconButton.filled(
                     tooltip: 'Take photo',
                     icon: const Icon(Icons.camera_alt),
-                    onPressed: state == DVCameraState.ready ? _shutter : null,
+                    onPressed:
+                        state == DVCameraState.ready && !locked ? _shutter : null,
                   ),
                 if (can.video)
                   IconButton.filled(
@@ -226,7 +230,7 @@ class _DVCameraViewState extends State<DVCameraView> {
                     icon: Icon(_recording == null
                         ? Icons.fiber_manual_record
                         : Icons.stop),
-                    onPressed: live ? _record : null,
+                    onPressed: live && (!locked || _recording != null) ? _record : null,
                   ),
                 if (can.lenses
                         .where((DVCameraLens lens) => lens != DVCameraLens.screen)

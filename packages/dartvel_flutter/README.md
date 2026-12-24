@@ -501,6 +501,17 @@ Widget scanner(void Function(DVFile photo) keep) =>
 
 With several cameras, `DV.Platform.media.cameras()` lists them and
 `DVBox.camera(device: id)` opens one; `lens: .screen` shares the display.
+A camera can be locked and measured, for a light meter, a document scanner
+or a colour picker: `controller.lock(DVCameraManualSettings(sensitivity:
+.lowest, focus: .closest, lockWhiteBalance: true))` holds the settings and
+answers with what the device applied, and `controller.measure(const
+DVCameraMeasureRequest(region: 0.1, exposureTime: Duration(milliseconds: 4)))`
+reads the middle of one frame: per-colour means (RAW photosite counts where
+the camera has RAW, linear light otherwise), the brightest value, clipping,
+evenness, black and white levels and the exposure's start and end.
+`DVCameraCapabilities` says what the camera can do before anything is asked.
+Android does it through Camera2; browsers through the Image Capture
+constraints where they have them; iOS, macOS and Linux report none yet.
 `DVBox.recorded(recorder: r, child: ...)` makes whatever a subtree draws
 recordable: `r.start()` records an MP4, `r.start(streamTo: rtmpUrl)` streams
 it live. On Linux, video frames, webcams, the X11 screen and the encoder all
