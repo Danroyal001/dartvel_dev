@@ -9,7 +9,7 @@
 import 'dart:convert';
 
 import 'package:dartvel_flutter/dartvel_flutter.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -153,6 +153,9 @@ Finder _key(String key) => find.byKey(ValueKey<String>(key));
 
 void main() {
   late _Server server;
+  // Studio's screens are deferred libraries; loaded once, on the real clock,
+  // so every case finds them (see dvStudioLoadLibrariesForTest).
+  setUpAll(dvStudioLoadLibrariesForTest);
   setUp(() => server = _Server());
 
   testWidgets('a page at a time, with where it is in the whole',

@@ -26,6 +26,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVStudioFieldSpec,
         DVStudioIndexSpec,
         DVStudioModelOrigin;
+import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../../dartvel_flutter.dart';
@@ -2462,6 +2463,20 @@ class _DVStudioPressableState extends State<_DVStudioPressable> {
               if (value != _focused && mounted) {
                 setState(() => _focused = value);
               }
+            },
+            // Space and Enter press the focused control here, before any
+            // shortcut further up -- the page shell's keyboard scrolling
+            // binds Space too -- can take the key for something else.
+            onKeyEvent: (FocusNode node, KeyEvent event) {
+              if (event is! KeyDownEvent) return KeyEventResult.ignored;
+              final LogicalKeyboardKey key = event.logicalKey;
+              if (key == LogicalKeyboardKey.space ||
+                  key == LogicalKeyboardKey.enter ||
+                  key == LogicalKeyboardKey.numpadEnter) {
+                widget.onTap();
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
             },
             child: MouseRegion(
               cursor: SystemMouseCursors.click,
