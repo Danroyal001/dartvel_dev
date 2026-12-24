@@ -195,6 +195,10 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
                   'sends people back with external_error=provider_unavailable '
                   'instead of to a missing page. DVExternalSignIn.available(id) '
                   'and the list\'s available field let your page show a note.',
+              'On a tenant\'s subdomain (grand.example.com) the button works '
+                  'with the one callback on example.com: the provider\'s answer '
+                  'is sent on to the tenant\'s host, and the person is signed in '
+                  'there, with onSignedIn running as that tenant.',
             ]),
           ],
         ),

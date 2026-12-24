@@ -6699,6 +6699,13 @@ String _dvTenancyConfiguration(String root) {
   final Object? header = tenancy['header'];
   final Object? queryParameter = tenancy['queryParameter'];
   final Object? ignored = tenancy['ignoredHostLabels'];
+  final Object? siteUrl = tenancy['siteUrl'];
+  if (siteUrl != null && !'$siteUrl'.contains('{tenant}')) {
+    throw StateError(
+      'dartvel.tenancy.siteUrl: "$siteUrl" is the tenants\' address and '
+      'needs {tenant} where the tenant goes, such as https://{tenant}.example.com.',
+    );
+  }
 
   final List<String> arguments = <String>[
     if (isolation != null) 'isolation: core.DVTenantIsolation.$isolation',
@@ -6714,6 +6721,8 @@ String _dvTenancyConfiguration(String root) {
     if (ignored is YamlList && ignored.isNotEmpty)
       'ignoredHostLabels: const <String>{'
           "${ignored.map((Object? l) => "'${esc('$l'.trim().toLowerCase())}'").join(', ')}}",
+    if (siteUrl != null)
+      "siteUrl: '${esc('$siteUrl'.trim().replaceAll(RegExp(r'/+$'), ''))}'",
   ];
 
   final StringBuffer out = StringBuffer();
