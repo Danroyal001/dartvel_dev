@@ -83,4 +83,26 @@ void main() {
       expect(() => architectureDirectory('any'), throwsArgumentError);
     });
   });
+
+  // 3.50.10 was the first two-digit patch: `ls` handed repo-add 3.50.10
+  // before 3.50.6..3.50.9, and repo-add keeps the last one it is given, so the
+  // database named 3.50.9 as the newest and the publish was refused.
+  group('repoAddOrder', () {
+    test('hands repo-add the packages oldest first, by pacman version', () {
+      expect(
+        repoAddOrder(<String>[
+          'dartvel-3.50.10-1-x86_64.pkg.tar.zst',
+          'dartvel-3.50.6-1-x86_64.pkg.tar.zst',
+          'dartvel-3.50.9-1-x86_64.pkg.tar.zst',
+          'dartvel-3.50.9-1-x86_64.pkg.tar.zst.sig',
+          'dartvel.db.tar.gz',
+        ]),
+        <String>[
+          'dartvel-3.50.6-1-x86_64.pkg.tar.zst',
+          'dartvel-3.50.9-1-x86_64.pkg.tar.zst',
+          'dartvel-3.50.10-1-x86_64.pkg.tar.zst',
+        ],
+      );
+    });
+  });
 }
