@@ -99,4 +99,20 @@ class _Order {
     expect(body, contains('DVLocalModels.install('));
     expect(body, contains("dvLocalModelDatabase('offline_probe'"));
   });
+
+  test('kept backend function calls are sent by the runtime, from the local '
+      'store, with this session, when the server can be reached', () {
+    final String body = configure();
+    final int install = body.indexOf('DVOfflineCalls.install(');
+    expect(install, greaterThan(-1));
+    final String call = body.substring(install, body.indexOf(');', install));
+    expect(call, contains('database: DVLocalModels.open'));
+    expect(call, contains('send: dvQueuedCallSend'));
+    expect(call, contains('canReachTheServer'));
+  });
+
+  test('the session client remembers the last confirmed session on the device',
+      () {
+    expect(configure(), contains('remembered: const DVRememberedSession()'));
+  });
 }

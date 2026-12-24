@@ -1121,6 +1121,20 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
                     .contains(declaredTypes.first.trim())),
         parameterTypes: declaredTypes,
       );
+      // Whether the call is kept on the device when the server cannot be
+      // reached, refused here when it could not be.
+      final bool offlineFunction = dvOfflineFunctionFromSource(
+        src,
+        rel: rel,
+        method: method,
+        returnType: rtype,
+        raw: typedName.isEmpty ||
+            (declaredTypes.length == 1 &&
+                !tnamed.contains('1') &&
+                const <String>['Request', 'RequestType', 'dv.Request', 'core.Request']
+                    .contains(declaredTypes.first.trim())),
+        parameterTypes: declaredTypes,
+      );
       // The generated client function takes its own query, body and headers
       // arguments; a parameter with one of those names would be declared
       // twice there, and the compile error would point into a generated file.
@@ -1191,6 +1205,8 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
         'bgQueue': backgroundOptions.queue ?? '',
         'bgBackoff': backgroundOptions.backoff ?? '',
         'bgTimeout': backgroundOptions.timeout ?? '',
+        // offline: true -- the route answers an idempotency key once.
+        'offline': offlineFunction ? '1' : '',
       });
     }
 
@@ -2106,6 +2122,10 @@ ${backendEntries.map((e) {
             if (chainKeys.isNotEmpty) ('_dvGuarded(req, const <String>['
                   "${chainKeys.map((String k) => "'$k'").join(', ')}"
                   '], ', '()'),
+            // offline: true: a key this route has answered is answered again
+            // with that answer, and the function is not run a second time.
+            // Inside authentication, so a key is scoped to who is calling.
+            if (e['offline'] == '1') ('core.dvIdempotentCall(req, ', '()'),
           ];
           for (int layer = 0; layer < layers.length; layer++) {
             final (String call, String parameters) = layers[layer];
@@ -3346,6 +3366,8 @@ const String dvGenBuildId = '$backendHash';
     sbClient.writeln("import 'dart:convert';");
     sbClient.writeln("import 'dart:math' as math;");
     sbClient.writeln("import 'package:dartvel_core/dartvel.dart';");
+    // The device queue an offline: true function is sent through.
+    sbClient.writeln("import 'package:dartvel_core/framework.dart' show DVOfflineCalls;");
     // The runtime import is decided after the body is written; see below.
     sbClient.writeln('''
 /// Multipart fields for a generated POST. Modelled here rather than taken
@@ -3469,6 +3491,13 @@ Future<Object?> dvModuleRpcSend(String path, Map<String, Object?> arguments) asy
   final Object? data = r.data;
   return data is Map ? data['result'] : null;
 }
+
+/// Sends a call the device kept for an offline: true backend function:
+/// installed as DVOfflineCalls' sender, so the queue a previous session
+/// left goes with the session and CSRF token of this one.
+Future<DVHttpResponse> dvQueuedCallSend(String method, Uri uri,
+        {Object? data, Map<String, String>? headers}) =>
+    _dvRequest(method, uri, data: data, headers: headers);
 
 /// Reads which modules the server has switched on and mirrors it here.
 /// Installed as DV.Modules.refreshFromServer. A client that cannot reach
@@ -4024,9 +4053,17 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
           } else {
             sbClient.writeln('  final reqPayload = body ?? fb;');
           }
-          sbClient.writeln(
-            "  final r = await _dvRequest('$method', uri, data: reqPayload, headers: reqHeaders);",
-          );
+          if (e['offline'] == '1') {
+            // offline: true -- sent with an idempotency key, or kept on the
+            // device when the server cannot be reached and DVCallQueued thrown.
+            sbClient.writeln(
+              "  final r = await DVOfflineCalls.call('$fnameApi', '$method', uri, data: reqPayload, headers: reqHeaders, send: _dvRequest);",
+            );
+          } else {
+            sbClient.writeln(
+              "  final r = await _dvRequest('$method', uri, data: reqPayload, headers: reqHeaders);",
+            );
+          }
           // A failure is thrown, never decoded as the result: the error page's
           // text came back as a String result (Payseal opened
           // /tip/Internal%20Server%20Error) and a Map result failed a type
@@ -4106,6 +4143,13 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
               .map((String uri) => "\nimport '$uri';")
               .join(),
     );
+    // The queue's import only where an offline: true function uses it.
+    if (!clientBody.contains('DVOfflineCalls.call(')) {
+      clientBody = clientBody.replaceFirst(
+        "import 'package:dartvel_core/framework.dart' show DVOfflineCalls;\n",
+        '',
+      );
+    }
     if (modelTypes.isNotEmpty) {
       clientBody = clientBody.replaceFirst(
         '// ignore_for_file: unused_element',
