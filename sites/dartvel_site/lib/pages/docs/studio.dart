@@ -178,9 +178,12 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
             <String>[
               'Modules',
               '/__studio/modules',
-              'The modules your app mounts, with the text to paste into '
-                  'pubspec.yaml.',
-              'Missing as a plugin store. It only shows text to paste.',
+              'The modules your app mounts, each with an On/Off switch, '
+                  'Remove (it names the data it deletes first) and its '
+                  'settings at /__studio/modules/<id>. Adding one is still '
+                  'text to paste into pubspec.yaml.',
+              'Partial. Managing installed modules is done; there is no '
+                  'store to install from yet.',
             ],
             <String>[
               'Tasks',
@@ -211,6 +214,15 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
                   'it by default (`Studio.editPlatforms`).',
               'Partial against Webflow\'s custom code. It is site-wide, '
                   'with no per-page code and no embed block.',
+            ],
+            <String>[
+              'App icon',
+              '/__studio/platforms/icon',
+              'Your app icon as each platform shows it: Android round, '
+                  'squircle, themed and TV, iPhone and iPad, macOS, Windows, '
+                  'Linux, the installed web app, Apple TV, webOS and Tizen, '
+                  'drawn by the build from dartvel.icon.',
+              'Read-only: change the icon in dartvel.icon.',
             ],
             <String>[
               'GitHub',

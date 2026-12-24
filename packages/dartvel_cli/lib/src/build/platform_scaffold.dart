@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 import '../utils/logger.dart';
+import 'app_id.dart';
 
 typedef BuildProcessRun = Future<ProcessResult> Function(
   String executable,
@@ -86,7 +87,12 @@ Future<bool> dvEnsurePlatformScaffold({
   if (platformDir.existsSync()) return true;
 
   final String projectName = _readProjectName(root) ?? p.basename(root);
-  final String? org = _readOrg(root);
+  // The organisation part of dartvel.app.id, so the generated folder starts
+  // near it; the build then writes the exact id into it.
+  final String? appId = dvResolveAppId(root).id;
+  final String? org = appId != null && appId.contains('.')
+      ? appId.substring(0, appId.lastIndexOf('.'))
+      : _readOrg(root);
 
   Logger.log('   No $folderName/ scaffold; generating it...');
   final run = processRun ?? _defaultProcessRun;

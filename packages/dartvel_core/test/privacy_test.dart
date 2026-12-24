@@ -885,6 +885,103 @@ void main() {
           },
         );
 
+        // An account deleting itself asks for its own erasure:
+        // DVAuthEndpoints.deleteAccount passed requestedBy: userId, and the
+        // request log -- and its ten-year change log -- kept the erased
+        // person's own account id beside the pseudonym meant to replace it.
+        test(
+          'a subject who asks for their own erasure is recorded as the '
+          'pseudonym, never by their id',
+          () async {
+            await privacy.erase(
+              subject: 'u1',
+              reason: 'The account holder deleted their account.',
+              requestedBy: 'u1',
+              runBy: 'DVAuthEndpoints.deleteAccount',
+            );
+            final DVRecord request = (await privacy.requests.all()).single;
+            expect(request.values['requested_by'], privacy.pseudonym('u1'));
+            final String stored = jsonEncode(<Object?>[
+              await site.database.query('SELECT * FROM dv_privacy_requests'),
+              await site.database.query(
+                'SELECT * FROM dv_privacy_requests__history',
+              ),
+            ]);
+            expect(stored, isNot(contains('"u1"')));
+          },
+        );
+
+        test(
+          'a queued self-erasure is recorded as the pseudonym too',
+          () async {
+            await privacy.requestErasure(
+              subject: 'u1',
+              reason: 'DSAR',
+              requestedBy: 'u1',
+              queues: const DVQueues(),
+            );
+            await privacy.checkErasureDeadlines(staleAfter: Duration.zero);
+            final DVRecord request = (await privacy.requests.all()).single;
+            expect(request.values['requested_by'], privacy.pseudonym('u1'));
+          },
+        );
+
+        test(
+          'request log rows from before the fix lose the subject\'s id when '
+          'the schema is ensured',
+          () async {
+            // What an erasure wrote before: the subject's own id as the
+            // requester, in the row and in the change log.
+            await privacy.requests.write(<String, Object?>{
+              'id': 'erase-old',
+              'kind': 'erase',
+              'subject': privacy.pseudonym('u1'),
+              'reason': 'The account holder deleted their account.',
+              'requested_by': 'u1',
+              'run_by': 'DVAuthEndpoints.deleteAccount',
+              'requested_at': _now.toIso8601String(),
+              'completed_at': _now.toIso8601String(),
+              'covered': '[]',
+              'kept': 0,
+              'complete': 1,
+            });
+            // An operator's request names the operator, and keeps doing so.
+            await privacy.requests.write(<String, Object?>{
+              'id': 'erase-dpo',
+              'kind': 'erase',
+              'subject': privacy.pseudonym('u2'),
+              'reason': 'DSAR',
+              'requested_by': 'dpo',
+              'run_by': 'ops',
+              'requested_at': _now.toIso8601String(),
+              'completed_at': _now.toIso8601String(),
+              'covered': '[]',
+              'kept': 0,
+              'complete': 1,
+            });
+            await privacy.ensureSchema();
+            await privacy.ensureSchema();
+            expect(
+              (await privacy.requests.read('erase-old'))!
+                  .values['requested_by'],
+              privacy.pseudonym('u1'),
+            );
+            expect(
+              (await privacy.requests.read('erase-dpo'))!
+                  .values['requested_by'],
+              'dpo',
+            );
+            final String stored = jsonEncode(<Object?>[
+              await site.database.query('SELECT * FROM dv_privacy_requests'),
+              await site.database.query(
+                'SELECT * FROM dv_privacy_requests__history',
+              ),
+            ]);
+            expect(stored, isNot(contains('"u1"')));
+            expect(stored, isNot(contains(r'\"u1\"')));
+          },
+        );
+
         test(
           'a restored backup is erased again before it serves anything',
           () async {
@@ -1108,7 +1205,7 @@ void main() {
           String key,
         ) => db.pauseBefore(
           (String sql, List<Object?> params) =>
-              RegExp(r'^(DELETE FROM|UPDATE) visits ').hasMatch(sql) &&
+              RegExp(r'^(DELETE FROM|UPDATE) "visits" ').hasMatch(sql) &&
               params.contains(key),
         );
 

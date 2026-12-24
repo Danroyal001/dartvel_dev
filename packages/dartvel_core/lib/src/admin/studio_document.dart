@@ -32,6 +32,7 @@ import 'dart:convert';
 import 'studio_api.dart' show DVStudioFieldSpec, DVStudioModelSpec;
 import 'studio_site.dart' show DVStudioPageKind, DVStudioSitePage;
 import 'studio_platforms.dart' show dvStudioSlotHelp, dvStudioSlotLabel;
+import 'studio_modules.dart' show dvStudioModuleStateLabel;
 import '../web/document_slots.dart' show DVDocumentSlot;
 import '../web/asset_source.dart';
 import '../web/document_fields.dart';
@@ -314,6 +315,7 @@ class DVStudioProjectData {
     this.jobs = const <String>[],
     this.queues = const <String>[],
     this.modules = const <String>[],
+    this.moduleStates = const <Map<String, Object?>>[],
     this.platforms = const <String, Object?>{},
     this.analytics,
   });
@@ -346,6 +348,10 @@ class DVStudioProjectData {
 
   /// The modules it mounts.
   final List<String> modules;
+
+  /// Every module the running server holds, with its state and settings, as
+  /// the Modules screen's API answers them (`dvStudioModulesState`).
+  final List<Map<String, Object?>> moduleStates;
 
   /// `dartvel.platforms` as the build wrote it into the graph: the settings
   /// per platform, where they are written (`source`), and the text of each
@@ -622,14 +628,37 @@ DVStudioDocument _screenDocument(
         ],
       );
     case 'modules':
+      // The build's modules, then any the running server holds that the
+      // graph does not name, each with the state the server says it is in.
+      Map<String, Object?>? live(String id) => data.moduleStates
+          .where((Map<String, Object?> m) => m['id'] == id)
+          .firstOrNull;
+      final List<String> ids = <String>[
+        ...data.modules,
+        for (final Map<String, Object?> m in data.moduleStates)
+          if (!data.modules.contains('${m['id']}')) '${m['id']}',
+      ];
       table(
         'Modules',
-        <DVStudioColumn>[name],
+        <DVStudioColumn>[
+          name,
+          const DVStudioColumn('State'),
+          const DVStudioColumn('Can be switched off'),
+        ],
         <DVStudioRow>[
-          for (final String module in data.modules)
+          for (final String module in ids)
             DVStudioRow(
-              label: module,
+              label: '${live(module)?['name'] ?? module}',
               href: '$mount/modules/${Uri.encodeComponent(module)}',
+              head: true,
+              detail: live(module) == null
+                  ? null
+                  : dvStudioModuleStateLabel(live(module)!),
+              extra: live(module) == null
+                  ? null
+                  : live(module)!['required'] == true
+                      ? 'No, required'
+                      : 'Yes',
             ),
         ],
       );
@@ -743,6 +772,12 @@ DVStudioDocument _screenDocument(
             href: '$mount/platforms/web',
             head: true,
             detail: _snippetSummary(data.platforms),
+          ),
+          DVStudioRow(
+            label: 'App icon',
+            href: '$mount/platforms/icon',
+            head: true,
+            detail: _iconSummary(data.platforms),
           ),
         ],
       );
@@ -909,16 +944,80 @@ DVStudioDocument? _objectDocument(
         text: <String>[name, 'A queue this application\'s tasks run on.'],
       );
     case 'modules':
-      if (!data.modules.contains(name)) return null;
-      html
-        ..writeln('<h1>${_escape.convert(name)}</h1>')
-        ..writeln('<p>A module this application mounts.</p>');
+      final Map<String, Object?>? module = data.moduleStates
+          .where((Map<String, Object?> m) => m['id'] == name)
+          .firstOrNull;
+      if (module == null) {
+        if (!data.modules.contains(name)) return null;
+        html
+          ..writeln('<h1>${_escape.convert(name)}</h1>')
+          ..writeln('<p>A module this application mounts.</p>');
+        return DVStudioDocument(
+          heading: name,
+          html: html.toString(),
+          text: <String>[name, 'A module this application mounts.'],
+        );
+      }
+      final String title = '${module['name'] ?? name}';
+      final List<String> text = <String>[title];
+      void line(String words) {
+        html.writeln('<p>${_escape.convert(words)}</p>');
+        text.add(words);
+      }
+      html.writeln('<h1>${_escape.convert(title)}</h1>');
+      if (module['description'] != null) line('${module['description']}');
+      line('State: ${dvStudioModuleStateLabel(module)}'
+          '${module['required'] == true ? ' (required, so it cannot be switched off)' : ''}');
+      if (module['version'] != null) line('Version ${module['version']}');
+      List<String> names(String key) => <String>[
+            for (final Object? v in (module[key] as List?) ?? const <Object?>[])
+              '$v',
+          ];
+      if (names('dependsOn').isNotEmpty) {
+        line('Needs: ${names('dependsOn').join(', ')}');
+      }
+      if (names('dependents').isNotEmpty) {
+        line('Needed by: ${names('dependents').join(', ')}');
+      }
+      line(names('ownedData').isEmpty
+          ? 'It keeps no data of its own.'
+          : 'Removing it deletes: ${names('ownedData').join(', ')}');
+      if (module['failure'] != null) {
+        line('It could not be switched on: ${module['failure']}');
+      }
+      final List<Map<String, Object?>> settings = <Map<String, Object?>>[
+        for (final Object? s in (module['settings'] as List?) ?? const <Object?>[])
+          if (s is Map) s.cast<String, Object?>(),
+      ];
+      html.writeln('<h2>Settings</h2>');
+      text.add('Settings');
+      if (settings.isEmpty) {
+        line('It declares no settings.');
+      } else {
+        html.writeln('<dl>');
+        for (final Map<String, Object?> s in settings) {
+          final String label = '${s['label'] ?? s['key']}';
+          final String value = '${s['value'] ?? ''}';
+          html
+            ..writeln('<dt>${_escape.convert(label)}</dt>')
+            ..writeln('<dd>${_escape.convert(value)}</dd>');
+          text
+            ..add(label)
+            ..add(value);
+          if (s['help'] != null) {
+            html.writeln('<dd>${_escape.convert('${s['help']}')}</dd>');
+            text.add('${s['help']}');
+          }
+        }
+        html.writeln('</dl>');
+      }
       return DVStudioDocument(
-        heading: name,
+        heading: title,
         html: html.toString(),
-        text: <String>[name, 'A module this application mounts.'],
+        text: text,
       );
     case 'platforms':
+      if (name == 'icon') return _iconDocument(mount: mount, data: data);
       if (name != 'web') return null;
       const String about =
           'HTML every page of this application carries, as it is written: '
@@ -1055,4 +1154,87 @@ String _snippetSummary(Map<String, Object?> platforms) {
     1 => '1 piece of HTML on every page',
     _ => '$count pieces of HTML on every page',
   };
+}
+
+/// The previews the build drew of the app icon, from [platforms]' `icon`.
+List<Map<Object?, Object?>> _iconPreviews(Map<String, Object?> platforms) {
+  final Object? icon = platforms['icon'];
+  final Object? previews = icon is Map ? icon['previews'] : null;
+  return <Map<Object?, Object?>>[
+    for (final Object? preview in previews is List ? previews : const <Object?>[])
+      if (preview is Map && preview['id'] is String) preview,
+  ];
+}
+
+/// The App icon row's detail, in words.
+String _iconSummary(Map<String, Object?> platforms) {
+  final int count = _iconPreviews(platforms).length;
+  return count == 0 ? 'No app icon set' : 'How it looks on $count platforms and shapes';
+}
+
+const HtmlEscape _attribute = HtmlEscape(HtmlEscapeMode.attribute);
+
+/// What each `dartvel.icon` setting is called, in the order a person sets them.
+const Map<String, String> _iconSettingLabels = <String, String>{
+  'image': 'The app icon',
+  'background': 'Background',
+  'foreground': 'Foreground',
+  'monochrome': 'One-colour (themed) icon',
+  'svg': 'Scalable icon (SVG)',
+};
+
+/// The App icon screen: the app icon as each platform shows it, each preview
+/// a picture with its platform and shape as both its alt text and its
+/// caption, and the settings it was drawn from as text a reader can find.
+DVStudioDocument _iconDocument({required String mount, required DVStudioProjectData data}) {
+  const String about =
+      'How the app icon looks where each platform shows it, drawn by the build '
+      'from dartvel.icon in pubspec.yaml. Change the icon there and the next '
+      'build draws every one of these again.';
+  final StringBuffer html = StringBuffer()
+    ..writeln('<h1>App icon</h1>')
+    ..writeln('<p>${_escape.convert(about)}</p>');
+  final List<String> text = <String>['App icon', about];
+  final List<Map<Object?, Object?>> previews = _iconPreviews(data.platforms);
+  if (previews.isEmpty) {
+    const String none =
+        'This project has no app icon yet. Set dartvel.icon.image in '
+        'pubspec.yaml, or put the icon at assets/icon.png, and the next build '
+        'draws it for every platform.';
+    html.writeln('<p>${_escape.convert(none)}</p>');
+    text.add(none);
+    return DVStudioDocument(heading: 'App icon', html: html.toString(), text: text);
+  }
+  final Object? icon = data.platforms['icon'];
+  final Object? config = icon is Map ? icon['config'] : null;
+  if (config is Map && config.isNotEmpty) {
+    html.writeln('<h2>Drawn from</h2>');
+    text.add('Drawn from');
+    html.writeln('<dl>');
+    for (final MapEntry<String, String> setting in _iconSettingLabels.entries) {
+      final Object? value = config[setting.key];
+      if (value is! String || value.isEmpty) continue;
+      html.writeln('<dt>${_escape.convert(setting.value)}</dt><dd>${_escape.convert(value)}</dd>');
+      text.add('${setting.value}: $value');
+    }
+    final Object? overrides = config['overrides'];
+    if (overrides is List && overrides.isNotEmpty) {
+      final String line = 'Changed for one platform: ${overrides.join(', ')}';
+      html.writeln('<dt>Per platform</dt><dd>${_escape.convert(line)}</dd>');
+      text.add(line);
+    }
+    html.writeln('</dl>');
+  }
+  html.writeln('<h2>On each platform</h2>');
+  text.add('On each platform');
+  for (final Map<Object?, Object?> preview in previews) {
+    final String caption = '${preview['platform'] ?? ''}: ${preview['shape'] ?? ''}';
+    final String src = '$mount/api/platforms/icon/${Uri.encodeComponent('${preview['id']}')}.png';
+    html.writeln('<figure><img src="${_attribute.convert(src)}" '
+        'alt="${_attribute.convert(caption)}" '
+        'width="${preview['width'] ?? 128}" height="${preview['height'] ?? 128}">'
+        '<figcaption>${_escape.convert(caption)}</figcaption></figure>');
+    text.add(caption);
+  }
+  return DVStudioDocument(heading: 'App icon', html: html.toString(), text: text);
 }

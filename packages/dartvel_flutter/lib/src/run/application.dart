@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../dartvel_flutter.dart';
 import '../display/browser_safe_area.dart' show DVBrowserSafeArea;
 import '../routing/first_frame_gate.dart' show dvWatchWebFirstFrame;
+import '../theme/theme_mode_frame.dart' show DVThemeModeFrame;
 
 /// The generated router and Flutter configuration an existing host keeps.
 class const DVAppParts({
@@ -91,7 +92,9 @@ Future<void> dvRunApplication(
         });
         // The browser's safe-area insets, which Flutter's web engine does not
         // report, before the display scale divides every inset by its factor.
-        runApp(DVBrowserSafeArea(child: DVDisplayScale(child: root())));
+        // DV.Theme's mode round the root, so setMode redraws it in place.
+        runApp(DVBrowserSafeArea(
+            child: DVDisplayScale(child: DVThemeModeFrame(child: root()))));
         WidgetsBinding.instance.scheduleFrame();
         completed.complete();
       } catch (error, stack) {
@@ -163,9 +166,12 @@ List<DVBootStep> _withSplash(
   ];
   final ValueNotifier<double> progress = ValueNotifier<double>(0);
   int finished = 0;
-  runApp(Directionality(
-    textDirection: .ltr,
-    child: DVStudioSplashView(splash, progress: progress),
+  // In the mode a boot step may already have chosen, like the app after it.
+  runApp(DVThemeModeFrame(
+    child: Directionality(
+      textDirection: .ltr,
+      child: DVStudioSplashView(splash, progress: progress),
+    ),
   ));
   WidgetsBinding.instance.scheduleFrame();
   return <DVBootStep>[

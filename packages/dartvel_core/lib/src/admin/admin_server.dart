@@ -32,7 +32,9 @@ import 'studio_access.dart';
 import 'studio_api.dart';
 import 'studio_dev_grant.dart';
 import 'studio_document.dart';
+import 'studio_modules.dart' show dvStudioModulesState;
 import 'studio_platforms.dart' show dvStudioPendingPlatforms;
+import '../modules/modules.dart' show dvModuleRegistry;
 
 /// One of the application's own auth endpoints, as the mount answers it.
 typedef DVAdminAuthEndpoint = Future<Response> Function(Request);
@@ -652,6 +654,9 @@ class DVAdminServer {
       jobs: graph.jobs,
       queues: graph.queues,
       modules: graph.modules,
+      // Each module's state as the running server holds it, so the page says
+      // what the app's Modules screen says.
+      moduleStates: dvStudioModulesState(dvModuleRegistry),
       // The Analytics screen's counts, read only for that screen: the last
       // 30 days, rolled up, nothing about any one visitor.
       analytics: analytics && database != null

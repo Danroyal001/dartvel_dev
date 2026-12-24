@@ -44,10 +44,17 @@ import '../schema/schema_planner.dart';
 import 'adapter.dart';
 import 'mysql.dart';
 import 'postgres.dart';
+import 'sql_compiler.dart';
+
+/// An identifier as DDL writes it: bare, double-quoted or in MySQL's backticks.
+const String _name = r'(?:[A-Za-z_][A-Za-z0-9_]*|"[A-Za-z_][A-Za-z0-9_]*"|`[A-Za-z_][A-Za-z0-9_]*`)';
+
+/// [name] without the quotes DDL may have written it in.
+String _bare(String name) => name.replaceAll(RegExp(r'["`]'), '');
 
 final RegExp _createTable = RegExp(
   r'^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?'
-  r'((?:[A-Za-z_][A-Za-z0-9_]*\.)?[A-Za-z_][A-Za-z0-9_]*)\s*\(',
+  '((?:$_name\\.)?$_name)\\s*\\(',
   caseSensitive: false,
 );
 
@@ -64,12 +71,12 @@ final RegExp _sqlType = RegExp(
 bool dvIsSqlType(String type) => _sqlType.hasMatch(type);
 
 final RegExp _bigIntColumn = RegExp(
-  r'(?:^|[(,])\s*([A-Za-z_][A-Za-z0-9_]*)\s+BIGINT\b',
+  '(?:^|[(,])\\s*($_name)\\s+BIGINT\\b',
   caseSensitive: false,
 );
 
 final RegExp _doubleColumn = RegExp(
-  r'(?:^|[(,])\s*([A-Za-z_][A-Za-z0-9_]*)\s+DOUBLE(?:\s+PRECISION)?\b',
+  '(?:^|[(,])\\s*($_name)\\s+DOUBLE(?:\\s+PRECISION)?\\b',
   caseSensitive: false,
 );
 
@@ -122,12 +129,12 @@ class DVFrameworkTableError extends Error {
   final Map<int, ({String name, String type})> found =
       <int, ({String name, String type})>{
         for (final RegExpMatch m in _bigIntColumn.allMatches(body))
-          m.start: (name: m.group(1)!, type: 'BIGINT'),
+          m.start: (name: _bare(m.group(1)!), type: 'BIGINT'),
         for (final RegExpMatch m in _doubleColumn.allMatches(body))
-          m.start: (name: m.group(1)!, type: 'DOUBLE PRECISION'),
+          m.start: (name: _bare(m.group(1)!), type: 'DOUBLE PRECISION'),
       };
   return (
-    table: create.group(1)!,
+    table: _bare(create.group(1)!),
     columns: <({String name, String type})>[
       for (final int at in found.keys.toList()..sort()) found[at]!,
     ],
@@ -174,7 +181,7 @@ List<String> dvFrameworkTableProblems(String createSql) {
     caseSensitive: false,
   ).firstMatch(createSql);
   if (head == null) return const <String>[];
-  final String table = head.group(1)!;
+  final String table = _bare(head.group(1)!);
   final List<String> definitions = <String>[];
   final StringBuffer current = StringBuffer();
   var depth = 1;
@@ -207,13 +214,13 @@ List<String> dvFrameworkTableProblems(String createSql) {
         keyed.addAll(
           (tableConstraint.group(2) ?? '')
               .split(',')
-              .map((String c) => c.trim().toLowerCase()),
+              .map((String c) => _bare(c.trim()).toLowerCase()),
         );
       }
       continue;
     }
     final List<String> words = definition.split(RegExp(r'\s+'));
-    final String name = words.first;
+    final String name = _bare(words.first);
     final String? type =
         words.length < 2 || _notTypes.contains(words[1].toUpperCase())
         ? null
@@ -253,20 +260,25 @@ String dvWidenToBigIntSql(
 ], mysql: mysql);
 
 /// The statement that changes each of [columns] of [table] to its type.
+///
+/// [identifier] writes each name, the table's included; the names go in as
+/// given when it is left out.
 String dvWidenColumnsSql(
   String table,
   List<({String name, String type, bool nullable})> columns, {
   required bool mysql,
+  String Function(String name)? identifier,
 }) {
+  final String Function(String name) named = identifier ?? (String name) => name;
   final List<String> clauses = <String>[
     for (final ({String name, String type, bool nullable}) column in columns)
       if (mysql)
-        'MODIFY COLUMN ${column.name} ${column.type} '
+        'MODIFY COLUMN ${named(column.name)} ${column.type} '
             '${column.nullable ? 'NULL' : 'NOT NULL'}'
       else
-        'ALTER COLUMN ${column.name} TYPE ${column.type}',
+        'ALTER COLUMN ${named(column.name)} TYPE ${column.type}',
   ];
-  return 'ALTER TABLE $table ${clauses.join(', ')}';
+  return 'ALTER TABLE ${table.split('.').map(named).join('.')} ${clauses.join(', ')}';
 }
 
 /// Runs [createSql] and makes sure every column it declares `BIGINT` is 64
@@ -356,6 +368,7 @@ Future<void> dvEnsureFrameworkTable(
       for (final c in narrow) (name: c.name, type: c.to, nullable: c.nullable),
     ],
     mysql: mysql,
+    identifier: DVSqlCompiler(dvSqlDialectOf(adapter)).identifier,
   );
   final DVSchemaPlan plan = await const DVSchemaPlanner().planFor(
     adapter,
@@ -369,7 +382,7 @@ Future<void> dvEnsureFrameworkTable(
   );
   if (holdsAnybody) {
     final List<Map<String, Object?>> counted = await adapter.query(
-      'SELECT COUNT(*) AS n FROM $table',
+      'SELECT COUNT(*) AS n FROM ${DVSqlCompiler(dvSqlDialectOf(adapter)).table(table)}',
     );
     final int rows = int.parse('${counted.single['n']}');
     if (rows > 0) {

@@ -466,4 +466,151 @@ final v = DV.Secrets.get(other.key);
       expect(a.unresolved, hasLength(1));
     });
   });
+
+  // A module that reads several secrets the same way writes one helper and
+  // calls it with each name. The read inside the helper names a parameter,
+  // so on its own it is a secret named at runtime. A runtime check cannot
+  // settle it -- nothing at run time can say which module's code made a
+  // call -- but the build can, when the helper is private to its library:
+  // then every call is in that library, and if each passes a name the build
+  // can read, those are the names the helper reads.
+  group('a secret name passed through a library-private helper', () {
+    DVModuleCodeAnalysis analyseFiles(Map<String, String> files) =>
+        dvAnalyseModuleSources(files);
+
+    test('each call naming a literal or a const is a use of that name', () {
+      final DVModuleCodeAnalysis a = analyse('''
+const String clientIdName = 'TWIN_CLIENT_ID';
+String? _read(String name) => const DVSecrets().maybeGet(name);
+final id = _read(clientIdName);
+final secret = _read('TWIN_CLIENT_SECRET');
+''');
+      expect(a.uses.secrets, <String>{'TWIN_CLIENT_ID', 'TWIN_CLIENT_SECRET'});
+      expect(a.unresolved, isEmpty);
+    });
+
+    test('a private method with a block body, called through this', () {
+      final DVModuleCodeAnalysis a = analyse('''
+final class Keys {
+  String _secret(final String key) {
+    return DV.Secrets.get(key);
+  }
+  String get api => this._secret('API_KEY');
+  String get hook => _secret(Keys.hookName);
+  static const String hookName = 'HOOK_KEY';
+}
+''');
+      expect(a.uses.secrets, <String>{'API_KEY', 'HOOK_KEY'});
+      expect(a.unresolved, isEmpty);
+    });
+
+    test('one call with a name built at runtime leaves it unresolved there', () {
+      final DVModuleCodeAnalysis a = analyse('''
+String? _read(String name) => const DVSecrets().maybeGet(name);
+final ok = _read('KNOWN');
+final leak = _read(request.query);
+''');
+      expect(a.unresolved.single.what, contains('secret'));
+      expect(a.unresolved.single.line, 3);
+    });
+
+    test('a public helper is not followed: any package may call it', () {
+      // Another module could pass a name this module was granted.
+      final DVModuleCodeAnalysis a = analyse('''
+String? read(String name) => const DVSecrets().maybeGet(name);
+final id = read('TWIN_CLIENT_ID');
+''');
+      expect(a.uses.secrets, isEmpty);
+      expect(a.unresolved.single.what, contains('secret'));
+    });
+
+    test('a tear-off of the helper is a call the build cannot see', () {
+      final DVModuleCodeAnalysis a = analyse('''
+String? _read(String name) => const DVSecrets().maybeGet(name);
+final one = _read('A');
+final all = names.map(_read);
+''');
+      expect(a.uses.secrets, isEmpty);
+      expect(a.unresolved, isNotEmpty);
+    });
+
+    test('a parameter the helper changes is not the name it was given', () {
+      final DVModuleCodeAnalysis a = analyse(r'''
+String? _read(String name) {
+  name = '${name}_LIVE';
+  return const DVSecrets().maybeGet(name);
+}
+final v = _read('KEY');
+''');
+      expect(a.uses.secrets, isEmpty);
+      expect(a.unresolved, isNotEmpty);
+    });
+
+    test('a closure parameter shadowing the helper parameter is refused', () {
+      final DVModuleCodeAnalysis a = analyse('''
+String? _read(String name) =>
+    others.map((name) => const DVSecrets().maybeGet(name)).first;
+final v = _read('KEY');
+''');
+      expect(a.uses.secrets, isEmpty);
+      expect(a.unresolved, isNotEmpty);
+    });
+
+    test('a call from a part of the library is followed', () {
+      final DVModuleCodeAnalysis a = analyseFiles(<String, String>{
+        'lib/keys.dart': '''
+part 'src/keys_use.dart';
+String? _read(String name) => const DVSecrets().maybeGet(name);
+''',
+        'lib/src/keys_use.dart': '''
+part of '../keys.dart';
+final v = _read('PART_KEY');
+''',
+      });
+      expect(a.uses.secrets, <String>{'PART_KEY'});
+      expect(a.unresolved, isEmpty);
+    });
+
+    test('a private name in another library is a different helper', () {
+      // `_read` in b.dart is not a.dart's `_read`: a call there tells the
+      // build nothing about what a.dart's helper is given.
+      final DVModuleCodeAnalysis a = analyseFiles(<String, String>{
+        'lib/a.dart': '''
+String? _read(String name) => const DVSecrets().maybeGet(name);
+final v = _read(request.query);
+''',
+        'lib/b.dart': '''
+String? _read(String name) => name;
+final v = _read('OTHER');
+''',
+      });
+      expect(a.uses.secrets, isEmpty);
+      expect(a.unresolved.single.file, 'lib/a.dart');
+    });
+  });
+
+  // DVBilling.transportFor sends only to the provider's own API hosts, so a
+  // module building its billing transport through it reaches exactly those.
+  group('egress through a framework transport', () {
+    test('DVBilling.transportFor reaches its provider\'s API hosts', () {
+      final DVModuleCodeAnalysis a = analyse('''
+final fetch = DVBilling.transportFor(DVBillingProviderName.stripe);
+final paddle = DVBilling.transportFor(.paddle);
+''');
+      expect(a.uses.egress, <String>{
+        'api.stripe.com',
+        'api.paddle.com',
+        'sandbox-api.paddle.com',
+      });
+      expect(a.unresolved, isEmpty);
+    });
+
+    test('a provider chosen at runtime is unresolved egress', () {
+      final DVModuleCodeAnalysis a = analyse('''
+final fetch = DVBilling.transportFor(config.provider);
+''');
+      expect(a.uses.egress, isEmpty);
+      expect(a.unresolved.single.what, contains('egress'));
+    });
+  });
 }

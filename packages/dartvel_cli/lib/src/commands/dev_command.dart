@@ -13,6 +13,7 @@ import 'package:yaml/yaml.dart';
 import '../agents/agent_docs.dart';
 import '../agents/architecture_docs.dart';
 import '../config/dartvel_config.dart';
+import '../doctor/pubspec_overrides_check.dart';
 import '../build/app_entry.dart';
 import '../build/release_server.dart';
 import '../devclient/android_dev_client.dart';
@@ -152,6 +153,12 @@ class DevCommand extends Command<void> {
     } else {
       Logger.log(
           '📘 Architecture docs updated: ${[...archDocs.created, ...archDocs.updated].join(', ')}');
+    }
+
+    // pub reads the overrides in pubspec_overrides.yaml in place of the
+    // pubspec's, and says nothing about the ones it dropped.
+    for (final String line in DVPubspecOverridesCheck.run(root).lines) {
+      Logger.log('⚠ $line');
     }
 
     if (release) {

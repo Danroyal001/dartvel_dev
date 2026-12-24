@@ -59,6 +59,31 @@ running from source:
 compiled with `dart compile exe` from this checkout, which is faster than
 running it from source for every program.
 
+### The text printer
+
+`tests/ast_to_text_oracle.rs` prints every component of the corpus with
+the port and compares it with upstream's `Printer` on the same `.dill`
+(`oracle/print_text.dart`): the whole component (`writeComponentFile`,
+`showMetadata: true`), and library by library (`writeLibraryFile` then
+`writeConstantTable`, as pkg/vm's `kernelLibraryToString` prints a
+library; every library of `vm_platform.dill` and `hello-aot.dill`, the
+non-`dart:` libraries of the others). Upstream's texts go to
+`target/text_oracle` (or `TEXT_ORACLE`).
+
+On the 14-file corpus now in `target/kernel_oracle` (the platform; hello,
+json_roundtrip, language and http_handler, plain and `--aot`; the three
+concatenations; the two unlinked parts) **28 of 28** texts are identical:
+14 whole components and 14 library-by-library files (every library of
+the platform and of `hello-aot.dill`, the program libraries of the
+others; an unlinked `.part` has none, as upstream's import table throws
+on its unbound references). The first run, before any fix, gave 6 of 14
+components. Two mutations (the import table's visiting order of fields
+and procedures, the precedence of `is`/`as`) give 26 and 19 of 28.
+
+```sh
+DART=/path/to/dart cargo test -p kernel --test ast_to_text_oracle -- --nocapture
+```
+
 ## Running it
 
 ```sh
@@ -79,6 +104,8 @@ differ are kept, and the test names the first differing byte of each.
 | `binary/ast_to_binary.dart` (`BinaryPrinter` and its indexers, without metadata) | `binary/ast_to_binary.rs` |
 | `canonical_name.dart` (the tree and `getChild`) | `canonical_name.rs` |
 | `ast.dart` and `src/ast/*.dart` (the fields the format carries) | `ast.rs` |
+| `text/ast_to_text.dart` (`Printer`: `writeComponentFile`, `writeLibraryFile`, `writeConstantTable`, with `NameSystem`, `Precedence`; metadata through a `MetadataSource` the caller supplies) | `text/ast_to_text.rs` |
+| `import_table.dart` (`LibraryImportTable`, its builder's reference walk, `relativeUriPath`) | `import_table.rs` |
 
 ### Conventions
 

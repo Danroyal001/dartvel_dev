@@ -67,6 +67,7 @@ export 'src/auth/auth_endpoints.dart';
 export 'src/auth/auth_events.dart';
 export 'src/auth/backend_policy.dart';
 export 'src/auth/database_auth_provider.dart';
+export 'src/auth/external_sign_in.dart';
 export 'src/auth/first_run_owner.dart';
 export 'src/auth/oauth_endpoints.dart';
 export 'src/auth/platform_api.dart';
@@ -83,6 +84,7 @@ export 'src/admin/studio_model_schema.dart';
 export 'src/admin/studio_site.dart';
 export 'src/admin/studio_repository.dart';
 export 'src/admin/studio_platforms.dart';
+export 'src/admin/studio_modules.dart';
 export 'src/admin/studio_source_files.dart';
 export 'src/admin/studio_dev_grant.dart';
 export 'src/auth/session_authentication.dart';
@@ -209,6 +211,7 @@ export 'src/midi/midi.dart';
 // widget. Server code that wants the full set imports
 // `package:dartvel_core/http.dart`.
 export 'src/http/wintercg.dart' show Request, Response, Headers;
+export 'src/http/backend_request.dart' show DVBackendRequest, DVHmacAlgorithm;
 export 'src/compute/web_worker_protocol.dart' hide dvDebugResetCopiedReport;
 export 'src/compute/worker_buffer_stub.dart'
     if (dart.library.ffi) 'src/compute/worker_buffer_ffi.dart';
@@ -274,6 +277,7 @@ export 'src/media/media_controller.dart';
 export 'src/media/now_playing.dart';
 export 'src/media/media_fakes.dart';
 export 'src/media/media_signal.dart';
+export 'src/media/hosted_video.dart';
 export 'src/media/media_source.dart';
 export 'src/media/player_backend.dart';
 export 'src/metering/meters.dart';
@@ -287,6 +291,8 @@ export 'src/middleware/page_middleware_keys.dart';
 export 'src/modules/manifest.dart';
 export 'src/modules/module_outcome.dart';
 export 'src/modules/module_rpc.dart';
+export 'src/modules/module_state.dart';
+export 'src/modules/module_store.dart';
 export 'src/modules/modules.dart';
 export 'src/modules/page_views.dart';
 // The device side of push. Exported by nothing until now, so the API that

@@ -66,6 +66,22 @@ Future<String> _notATool() async => 'plain';
     expect(out, isNot(contains('notATool')), reason: 'not an AI tool');
   });
 
+  // The server passes its own request, so the client function has no
+  // `request` parameter, and a tool that handed one over called a parameter
+  // that does not exist.
+  test('a tool does not pass the client what the server injects', () async {
+    final String out = await _webMcpFor('''
+import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_shelf/dartvel_shelf.dart';
+
+@DVBackendFunction(aiTool: DVAITool(description: 'Look a room up'))
+Future<int> _lookUp(DVContext context, Request request, String room) async => room.length;
+''');
+    expect(out, contains("name: 'lookUp'"));
+    expect(out, contains("room: _dvWebToolArg(input, 'room', 'String') as String"));
+    expect(out, isNot(contains('request')));
+  });
+
   test('a project with no AI tools registers none, and says so', () async {
     final String out = await _webMcpFor('''
 import 'package:dartvel_core/dartvel.dart';
@@ -103,4 +119,63 @@ Widget _indexPage(BuildContext context) => const DVText('Home');
     expect(web, isNot(-1));
     expect(runtime.indexOf('registerDartvelWebMcpTools();', web), greaterThan(web));
   });
+
+  // A mounted module's functions are members of its DV.Modules.<id>Functions
+  // class in the application's client, so its tools call them there: a
+  // top-level name may be another module's function, or nothing at all.
+  test(
+    "a mounted module's tool calls its function through the module's class",
+    () async {
+      final Directory root = await Directory.systemTemp.createTemp(
+        'dartvel_web_mcp_module_',
+      );
+      addTearDown(() => root.deleteSync(recursive: true));
+      void write(String relative, String content) =>
+          File(p.join(root.path, relative))
+            ..parent.createSync(recursive: true)
+            ..writeAsStringSync(content);
+      write('pubspec.yaml', '''
+name: web_mcp_app
+dartvel:
+  modules:
+    rooms:
+      source: { path: modules/rooms }
+      mount: /
+      deployment: embedded
+''');
+      Directory(p.join(root.path, '.dart_tool')).createSync();
+      Directory(p.join(root.path, 'lib', 'dartvel_client'))
+          .createSync(recursive: true);
+      write('modules/rooms/pubspec.yaml', '''
+name: hotel_rooms
+dartvel:
+  module:
+    id: rooms
+    version: 1.0.0
+''');
+      write('modules/rooms/lib/backend/functions/rooms/free.get.dart', '''
+import 'package:dartvel_core/dartvel.dart';
+
+@DVBackendFunction(aiTool: DVAITool(description: 'Free rooms on a night'))
+Future<int> _free(String night) async => night.length;
+''');
+      await BackendGenerator.generate(
+        root: root.path,
+        backendDir: 'lib/backend',
+        pkgName: 'web_mcp_app',
+        buildId: 'test',
+        backendHost: '127.0.0.1',
+        backendPort: 3000,
+        apiBasePath: '/api',
+      );
+      final String out = File(
+        p.join(root.path, 'lib', 'dartvel_client', 'web_mcp.g.dart'),
+      ).readAsStringSync();
+      expect(out, contains('const client.RoomsModuleFunctions().free('));
+      final String functions = File(
+        p.join(root.path, 'lib', 'dartvel_client', 'functions.g.dart'),
+      ).readAsStringSync();
+      expect(functions, contains('class RoomsModuleFunctions {'));
+    },
+  );
 }

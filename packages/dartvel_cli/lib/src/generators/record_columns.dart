@@ -23,9 +23,12 @@ class DVRecordColumn {
   /// Whether the column is the table's primary key.
   final bool primaryKey;
 
-  /// The column as it is written in `CREATE TABLE` and `ADD COLUMN`.
+  /// The column as it is written in `CREATE TABLE` and `ADD COLUMN`: its
+  /// name in double quotes, so a field called `group` or `order` is a column
+  /// and not a syntax error. `dvGeneratedSqlFor` puts the name in MySQL's
+  /// backticks, or PostgreSQL's lower case, where the statement runs.
   String get definition =>
-      '$name $type${primaryKey ? ' PRIMARY KEY' : ''}${nullable ? '' : ' NOT NULL'}'
+      '"$name" $type${primaryKey ? ' PRIMARY KEY' : ''}${nullable ? '' : ' NOT NULL'}'
       '${defaultSql == null ? '' : ' DEFAULT $defaultSql'}';
 
   /// How `.dart_tool/dartvel_schema.g.json` records the column's type, so
@@ -137,5 +140,5 @@ const List<DVRecordColumn> dvHistoryColumns = <DVRecordColumn>[
 
 /// The statement that creates [table]'s history table.
 String dvHistoryCreateSql(String table) =>
-    'CREATE TABLE IF NOT EXISTS ${table}__history '
+    'CREATE TABLE IF NOT EXISTS "${table}__history" '
     '(${dvHistoryColumns.map((DVRecordColumn c) => c.definition).join(', ')})';

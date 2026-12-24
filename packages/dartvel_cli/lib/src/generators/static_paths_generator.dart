@@ -152,8 +152,8 @@ class StaticPathsGenerator {
             'dartvel_client/dartvel_client.dart.',
           );
         }
-        final String keyField = pages.keyField ??
-            dvModelKeyField(fields) ??
+        final String pageField = pages.pageField ??
+            dvModelPageField(fields) ??
             (throw StateError(
               '@DVModel(publicPathsResolver:) on _$className requires a '
               'String slug, id, or other String field so Dartvel can '
@@ -172,10 +172,10 @@ class StaticPathsGenerator {
                 ? importPath
                 : 'package:$pkgName/dartvel_client/dartvel_client.dart',
             resolveExpression: resolver ?? '$className.publicStaticPaths',
-            route: '/${dvPluralRouteSegment(className)}/:$keyField',
+            route: '/${dvPluralRouteSegment(className)}/:$pageField',
             generatesPage: resolver == null,
             className: className,
-            param: keyField,
+            param: pageField,
           ),
         );
       }

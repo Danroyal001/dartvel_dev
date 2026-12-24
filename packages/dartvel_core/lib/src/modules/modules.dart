@@ -2,6 +2,11 @@ import 'dart:async';
 
 import '../database/adapter.dart';
 import '../lifecycle/lifecycle.dart';
+import '../observability/logging.dart' show DVLogLevel;
+import '../observability/observability.dart' show DVObservability;
+import '../web/rendered_page_cache.dart' show dvPurgeRenderedPages;
+import '../tenancy/tenants.dart' show DVTenants;
+import 'module_state.dart';
 
 
 /// Where a module's data lives, as the parent declared it.
@@ -83,12 +88,148 @@ class DVModule {
     required String mountPath,
     Map<String, Object?> config = const <String, Object?>{},
     Map<String, String> assets = const <String, String>{},
+    this.hooks = const DVModuleHooks(),
   })  : _mountPath = mountPath,
         config = Map.unmodifiable(config),
         assets = Map.unmodifiable(assets);
 
   /// The module identifier, matching the generated `DV.Modules.<id>`.
   final String id;
+
+  /// The install, enable, disable, uninstall and upgrade hooks the module
+  /// named under `dartvel.module.hooks`.
+  final DVModuleHooks hooks;
+
+  DVModuleRegistry? _registry;
+  DVModuleState? _state;
+  String? _failure;
+
+  /// The module's display name (`dartvel.module.name`), or its id.
+  String get name {
+    final Object? declared = config['name'];
+    return declared == null || '$declared'.trim().isEmpty ? id : '$declared';
+  }
+
+  /// What the module says it does (`dartvel.module.description`).
+  String? get description {
+    final Object? declared = config['description'];
+    return declared == null || '$declared'.trim().isEmpty ? null : '$declared';
+  }
+
+  /// The version this build carries (`dartvel.module.version`).
+  String? get version {
+    final Object? declared = config['version'];
+    return declared == null || '$declared'.trim().isEmpty ? null : '$declared';
+  }
+
+  /// The ids of the modules this one needs (`dartvel.module.dependsOn`).
+  List<String> get dependsOn {
+    final Object? declared = config['dependsOn'];
+    if (declared is! List) return const <String>[];
+    return <String>[
+      for (final Object? id in declared)
+        if ('$id'.trim().isNotEmpty) '$id'.trim(),
+    ];
+  }
+
+  /// Whether the application cannot run without this module
+  /// (`dartvel.module.required`), so it can be neither disabled nor removed.
+  bool get isRequired => config['required'] == true;
+
+  /// Whether the module is switched on. A disabled module's pages answer
+  /// 404, its contributions are hidden and its topic subscriptions are quiet;
+  /// the rest of the application keeps working.
+  ///
+  /// True for every registered module until the framework restores saved
+  /// state, which is how modules behaved before they could be switched off.
+  bool get enabled {
+    if (_failure != null) return false;
+    final DVModuleState? state = _state;
+    return state == null || (state.enabled && state.installed);
+  }
+
+  /// Whether the module is installed: switched on at least once and not
+  /// uninstalled since.
+  bool get installed => _state?.installed ?? true;
+
+  /// Why the last transition failed, when a hook threw.
+  String? get failure => _failure;
+
+  DVModuleSettings? _settings;
+
+  /// This module's settings, declared under `dartvel.module.settings`.
+  DVModuleSettings get settings => _settings ??= DVModuleSettings(this, <DVModuleSetting>[
+        if (config['settings'] is Map)
+          for (final MapEntry<Object?, Object?> e
+              in (config['settings']! as Map).entries)
+            DVModuleSetting.fromDeclaration('${e.key}', e.value),
+      ]);
+
+  /// Framework-only: the settings saved for this module.
+  Map<String, Object?> get savedSettings =>
+      _state?.settings ?? const <String, Object?>{};
+
+  /// Framework-only: saves one setting. Use [settings] instead.
+  Future<void> saveSetting(String key, Object? value) async {
+    final DVModuleState state = _state ?? _defaultState();
+    final Map<String, Object?> next = Map<String, Object?>.of(state.settings);
+    if (value == null) {
+      next.remove(key);
+    } else {
+      next[key] = value;
+    }
+    _state = state.copyWith(settings: next);
+    await _registry?._persist(this);
+  }
+
+  String get _currentVersion => version ?? '0.0.0';
+
+  DVModuleState _defaultState() =>
+      DVModuleState(id: id, installedVersion: version ?? '0.0.0');
+
+  final List<_OwnedData> _ownedData = <_OwnedData>[];
+
+  /// Names data this module owns and how to delete all of it, so uninstalling
+  /// the module removes it. The generated registration calls this for every
+  /// data model the module declares; a module may call it for anything else
+  /// it keeps (files, a search index).
+  void ownsData(String label, FutureOr<void> Function() purge) {
+    _ownedData.removeWhere((_OwnedData d) => d.label == label);
+    _ownedData.add(_OwnedData(label, purge));
+  }
+
+  /// The labels of the data this module owns, for a confirmation that says
+  /// what an uninstall will delete.
+  List<String> get ownedData =>
+      <String>[for (final _OwnedData d in _ownedData) d.label];
+
+  /// Adds [value] to [slot] on behalf of this module. It is listed while the
+  /// module is enabled and hidden while it is not. Lower [order] first.
+  void contribute<T>(DVModuleSlot<T> slot, T value, {int order = 0}) {
+    final DVModuleRegistry? registry = _registry;
+    if (registry == null) {
+      throw StateError('Module "$id" is not registered, so it has nowhere to '
+          'contribute to.');
+    }
+    registry._addContribution(slot, value, id, order);
+  }
+
+  /// Subscribes to [topic] on behalf of this module: [listener] hears
+  /// nothing while the module is disabled.
+  void Function() subscribe(
+    String topic,
+    FutureOr<void> Function(Object? payload) listener,
+  ) {
+    final DVModuleRegistry? registry = _registry;
+    if (registry == null) {
+      throw StateError('Module "$id" is not registered, so it cannot '
+          'subscribe to "$topic".');
+    }
+    return registry.subscribe(topic, (Object? payload) {
+      if (!enabled) return null;
+      return listener(payload);
+    });
+  }
 
   String _mountPath;
 
@@ -392,9 +533,14 @@ class DVModuleRegistry {
     required String mountPath,
     Map<String, Object?> config = const <String, Object?>{},
     Map<String, String> assets = const <String, String>{},
+    DVModuleHooks hooks = const DVModuleHooks(),
   }) {
-    final module = DVModule(id: id, mountPath: mountPath, config: config, assets: assets);
+    final module = DVModule(
+        id: id, mountPath: mountPath, config: config, assets: assets, hooks: hooks)
+      .._registry = this;
     _modules[id] = module;
+    _contributions.updateAll((String _, List<_Contribution> list) =>
+        list..removeWhere((_Contribution c) => c.moduleId == id));
     // What registering a module actually says about it. The signal was
     // created at discovered and moved by nothing: twelve states, one of them
     // ever produced, so an application waiting for a module to be usable
@@ -493,12 +639,492 @@ class DVModuleRegistry {
     return Future.wait<void>(pending).then((_) {});
   }
 
+  // ---------------------------------------------------------------------
+  // Switching modules on and off, the way plugins are.
+  // ---------------------------------------------------------------------
+
+  DVModuleStateStore _store = DVMemoryModuleStateStore();
+  final StreamController<DVModule> _changes =
+      StreamController<DVModule>.broadcast();
+
+  /// Announces a module whenever it is enabled, disabled, uninstalled or its
+  /// settings change, so a menu or a Studio screen can rebuild.
+  Stream<DVModule> get changes => _changes.stream;
+
+  /// Framework-only: the module that owns each mounted page, by route
+  /// pattern. The generated registration sets it, so the router and the
+  /// server answer a switched-off module's pages with not found.
+  Map<String, String> routeOwners = const <String, String>{};
+
+  /// Framework-and-host: how a client asks its server which modules are on.
+  /// The generated runtime installs it; null on the server, which decides.
+  Future<void> Function()? refreshFromServer;
+
+  /// Asks the server again which modules are switched on, where this
+  /// process mirrors one. Studio calls it after changing a module; nothing
+  /// happens on the server itself.
+  Future<void> refresh() async => await refreshFromServer?.call();
+
+  /// Framework-only: what a client needs to know about each module, as the
+  /// server sends it: whether it is on and whether it is installed. Settings
+  /// stay on the server.
+  Map<String, Object?> publicStates() => <String, Object?>{
+        for (final DVModule m in _modules.values)
+          // As the asking tenant has it: the server answers this per request.
+          m.id: <String, Object?>{'enabled': isEnabled(m.id), 'installed': m.installed},
+      };
+
+  /// Framework-only: takes on what [publicStates] sent, without running any
+  /// hook. Ids this process does not know are ignored.
+  void adoptPublic(Map<String, Object?> wire) {
+    adopt(<String, DVModuleState>{
+      for (final MapEntry<String, Object?> e in wire.entries)
+        if (e.value is Map && _modules.containsKey(e.key))
+          e.key: DVModuleState(
+            id: e.key,
+            enabled: (e.value! as Map)['enabled'] != false,
+            installedVersion: (e.value! as Map)['installed'] == false
+                ? null
+                : (_modules[e.key]!.version ?? '0.0.0'),
+            settings: _modules[e.key]!.savedSettings,
+          ),
+    });
+  }
+
+  /// Whether the module [id] is switched on, for the tenant the current work
+  /// is for: on for the application and not switched off by that tenant
+  /// ([disable] with `tenant:`). False for an unknown id.
+  bool isEnabled(String id) => isEnabledFor(id, const DVTenants().currentTenant);
+
+  /// Whether the module [id] is on for [tenant].
+  bool isEnabledFor(String id, String tenant) =>
+      (_modules[id]?.enabled ?? false) &&
+      !(_tenantOff[tenant]?.contains(id) ?? false);
+
+  /// Modules each tenant switched off for itself, by tenant.
+  final Map<String, Set<String>> _tenantOff = <String, Set<String>>{};
+
+  /// Forgets every switch [tenant] made, for a tenant being removed
+  /// (`DV.Tenants.remove`): a tenant opened later under the name starts with
+  /// the modules as the application has them.
+  Future<void> forgetTenant(String tenant) async {
+    final Set<String> off = _tenantOff.remove(tenant) ?? const <String>{};
+    final DVModuleStateStore store = _store;
+    if (store is DVModuleTenantSwitchStore) {
+      for (final String id in off) {
+        await (store as DVModuleTenantSwitchStore)
+            .saveTenantSwitch(tenant, id, enabled: true);
+      }
+    }
+  }
+
+  /// The modules [tenant] switched off for itself.
+  Set<String> switchedOffBy(String tenant) =>
+      Set<String>.unmodifiable(_tenantOff[tenant] ?? const <String>{});
+
+  Future<void> _switchForTenant(String id, String tenant, {required bool on}) async {
+    final DVModule m = get(id);
+    if (on) {
+      final List<String> off = <String>[
+        for (final String r in m.dependsOn)
+          if (!isEnabledFor(r, tenant)) r,
+      ];
+      if (off.isNotEmpty) throw DVModuleDependencyException(id, 'enable', off);
+      _tenantOff[tenant]?.remove(id);
+    } else {
+      if (m.isRequired) throw DVModuleRequiredException(id, 'disable');
+      final List<String> needing = <String>[
+        for (final String d in dependentsOf(id))
+          if (isEnabledFor(d, tenant)) d,
+      ];
+      if (needing.isNotEmpty) {
+        throw DVModuleDependencyException(id, 'disable', needing);
+      }
+      (_tenantOff[tenant] ??= <String>{}).add(id);
+    }
+    final DVModuleStateStore store = _store;
+    if (store is DVModuleTenantSwitchStore) {
+      await (store as DVModuleTenantSwitchStore)
+          .saveTenantSwitch(tenant, id, enabled: on);
+    }
+    dvPurgeRenderedPages();
+    _changes.add(m);
+  }
+
+  /// Whether the module [id] is installed. False for an unknown id.
+  bool isInstalled(String id) => _modules[id]?.installed ?? false;
+
+  /// The ids of the registered modules that require [id].
+  List<String> dependentsOf(String id) => <String>[
+        for (final DVModule m in _modules.values)
+          if (m.dependsOn.contains(id)) m.id,
+      ];
+
+  /// The ids [id] requires.
+  List<String> dependenciesOf(String id) => get(id).dependsOn;
+
+  /// The module whose pages answer at [path], when that module is disabled;
+  /// null when [path] belongs to an enabled module or to the application.
+  ///
+  /// [owners] maps each route pattern a module contributes to that module's
+  /// id, and defaults to [routeOwners]: two modules can share a mount point
+  /// and only the route knows its owner.
+  String? disabledOwnerOf(String path, [Map<String, String>? owners]) {
+    for (final MapEntry<String, String> route
+        in (owners ?? routeOwners).entries) {
+      if (_routeMatches(route.key, path) && !isEnabled(route.value)) {
+        return route.value;
+      }
+    }
+    return null;
+  }
+
+  static bool _routeMatches(String pattern, String path) {
+    final List<String> want =
+        pattern.split('/').where((String s) => s.isNotEmpty).toList();
+    final List<String> have = Uri.parse(path)
+        .path
+        .split('/')
+        .where((String s) => s.isNotEmpty)
+        .toList();
+    for (int i = 0; i < want.length; i++) {
+      final String segment = want[i];
+      if (segment.startsWith(':') && segment.endsWith('(.*)')) return true;
+      if (segment == '*') return true;
+      if (i >= have.length) return false;
+      if (segment.startsWith(':')) continue;
+      if (segment != have[i]) return false;
+    }
+    return want.length == have.length;
+  }
+
+  /// Framework-only: restores saved state from [store] and brings every
+  /// module to it, running install, enable and upgrade hooks as needed.
+  ///
+  /// Requirements are handled before the modules that need them. A module
+  /// whose requirement is off is off too. A module whose hook throws is left
+  /// off with its lifecycle at failed and [DVModule.failure] saying why; the
+  /// rest still start.
+  Future<void> boot(DVModuleStateStore store) async {
+    _store = store;
+    _tenantOff.clear();
+    if (store is DVModuleTenantSwitchStore) {
+      try {
+        for (final MapEntry<String, Set<String>> e
+            in (await (store as DVModuleTenantSwitchStore).loadTenantSwitches()).entries) {
+          _tenantOff[e.key] = <String>{...e.value};
+        }
+      } on Object catch (error) {
+        _stateProblem('Tenant module switches could not be read: $error');
+      }
+    }
+    Map<String, DVModuleState> saved;
+    try {
+      saved = await store.load();
+      stateProblem = null;
+    } on Object catch (error) {
+      // A database that is down must not stop the server starting. The
+      // modules come up as their declarations say, and the state is read
+      // again on the next start.
+      saved = <String, DVModuleState>{};
+      _stateProblem('Module state could not be read, so every module is as '
+          'its declaration says until the next start: $error');
+    }
+    for (final DVModule m in _inRequirementOrder()) {
+      final DVModuleState state = saved[m.id] ??
+          DVModuleState(id: m.id, enabled: m.config['enabled'] != false);
+      m._state = state;
+      m._failure = null;
+      final bool requirementsOn = m.dependsOn.every(isEnabled);
+      if (state.enabled && !requirementsOn) {
+        m._state = state.copyWith(enabled: false);
+        _settle(m);
+        await _persist(m, announce: false, tolerate: true);
+        continue;
+      }
+      if (m._failure == null &&
+          state.enabled &&
+          (!state.installed || state.installedVersion != m._currentVersion)) {
+        if (await _switchOn(m, state, announceEnable: !state.installed)) {
+          await _persist(m, announce: false, tolerate: true);
+        }
+        continue;
+      }
+      _settle(m);
+    }
+  }
+
+  /// Switches the module [id] on, installing it first when it is not
+  /// installed and upgrading it when its version changed.
+  ///
+  /// Refused with [DVModuleDependencyException] while a module it requires is
+  /// off.
+  Future<void> enable(String id, {String? tenant}) async {
+    if (tenant != null) return _switchForTenant(id, tenant, on: true);
+    final DVModule m = get(id);
+    if (m.enabled) return;
+    final List<String> off = <String>[
+      for (final String r in m.dependsOn)
+        if (!isEnabled(r)) r,
+    ];
+    if (off.isNotEmpty) throw DVModuleDependencyException(id, 'enable', off);
+    final DVModuleState from = m._state ?? m._defaultState();
+    if (await _switchOn(m, from, announceEnable: true)) {
+      await _persist(m);
+    } else {
+      _changes.add(m);
+      throw StateError('Module "$id" could not be enabled: ${m.failure}');
+    }
+  }
+
+  /// Switches the module [id] off. The application keeps working; the
+  /// module's pages, contributions and subscriptions go away until it is
+  /// enabled again, and its data stays.
+  ///
+  /// Refused with [DVModuleRequiredException] for a required module and with
+  /// [DVModuleDependencyException] while an enabled module requires it.
+  Future<void> disable(String id, {String? tenant}) async {
+    if (tenant != null) return _switchForTenant(id, tenant, on: false);
+    final DVModule m = get(id);
+    if (m.isRequired) throw DVModuleRequiredException(id, 'disable');
+    if (!m.enabled) return;
+    final List<String> needing = <String>[
+      for (final String d in dependentsOf(id))
+        if (isEnabled(d)) d,
+    ];
+    if (needing.isNotEmpty) {
+      throw DVModuleDependencyException(id, 'disable', needing);
+    }
+    await m.hooks.disable?.call(m);
+    m._state = (m._state ?? m._defaultState()).copyWith(enabled: false);
+    _settle(m);
+    await _persist(m);
+  }
+
+  /// Disables the module [id], runs its uninstall hook, deletes the data it
+  /// owns and forgets its settings. Enabling it again installs it fresh.
+  ///
+  /// Refused with [DVModuleRequiredException] for a required module and with
+  /// [DVModuleDependencyException] while an installed module requires it --
+  /// installed, not only enabled, because a switched-off module's data can
+  /// still point at this one's.
+  Future<void> uninstall(String id) async {
+    final DVModule m = get(id);
+    if (m.isRequired) throw DVModuleRequiredException(id, 'uninstall');
+    final List<String> needing = <String>[
+      for (final String d in dependentsOf(id))
+        if (isInstalled(d)) d,
+    ];
+    if (needing.isNotEmpty) {
+      throw DVModuleDependencyException(id, 'uninstall', needing);
+    }
+    if (m.enabled) await m.hooks.disable?.call(m);
+    if (m.installed) {
+      await m.hooks.uninstall?.call(m);
+      for (final _OwnedData data in m._ownedData) {
+        await data.purge();
+      }
+    }
+    m._state = DVModuleState(id: id, enabled: false);
+    m._failure = null;
+    _settle(m);
+    await _persist(m);
+  }
+
+  /// Framework-only: every module's saved state, as a client is handed it.
+  Map<String, DVModuleState> get states => <String, DVModuleState>{
+        for (final DVModule m in _modules.values)
+          m.id: m._state ?? m._defaultState(),
+      };
+
+  /// Framework-only: takes on state decided elsewhere (a browser client
+  /// mirroring its server) without running any hook, since the server ran
+  /// them.
+  void adopt(Map<String, DVModuleState> states) {
+    states.forEach((String id, DVModuleState state) {
+      final DVModule? m = _modules[id];
+      if (m == null) return;
+      m._state = state;
+      m._failure = null;
+      _settle(m);
+      _changes.add(m);
+    });
+    dvPurgeRenderedPages();
+  }
+
+  /// Brings [m] on from [from]: install when it is not installed, upgrade
+  /// when its version changed, then the enable hook when [announceEnable].
+  /// Returns false, leaving [from] as the saved state and the module failed,
+  /// when a hook throws.
+  Future<bool> _switchOn(DVModule m, DVModuleState from,
+      {required bool announceEnable}) async {
+    try {
+      if (!from.installed) {
+        await m.hooks.install?.call(m);
+      } else if (from.installedVersion != m._currentVersion) {
+        await m.hooks.upgrade?.call(
+            m,
+            DVModuleUpgrade(
+                from: from.installedVersion!, to: m._currentVersion));
+      }
+      if (announceEnable) await m.hooks.enable?.call(m);
+    } on Object catch (error) {
+      m._state = from;
+      m._failure = '$error';
+      m.setLifecycle(DVModuleLifecycle.failed);
+      return false;
+    }
+    m._state = from.copyWith(enabled: true, installedVersion: m._currentVersion);
+    m._failure = null;
+    _settle(m);
+    return true;
+  }
+
+  /// Puts the lifecycle where the state says.
+  void _settle(DVModule m) {
+    if (m._failure != null) {
+      m.setLifecycle(DVModuleLifecycle.failed);
+    } else if (!m.installed) {
+      m.setLifecycle(DVModuleLifecycle.unloaded);
+    } else if (!m.enabled) {
+      m.setLifecycle(DVModuleLifecycle.suspended);
+    } else {
+      m.setLifecycle(m.config['deployment'] == 'federated'
+          ? DVModuleLifecycle.mounted
+          : DVModuleLifecycle.active);
+    }
+  }
+
+  /// Why module state could not be read or kept, when it could not: a
+  /// database that is down at start. Null when it was. Studio shows it.
+  String? stateProblem;
+
+  void _stateProblem(String message) {
+    stateProblem = message;
+    DVObservability.log(message, level: DVLogLevel.warn, tag: 'modules');
+  }
+
+  /// Saves [m]'s state. At boot ([tolerate]) a store that fails is reported
+  /// and the module keeps running as decided; a change someone asked for
+  /// (enable, disable, uninstall, a setting) throws, so they know it was
+  /// not kept.
+  Future<void> _persist(DVModule m,
+      {bool announce = true, bool tolerate = false}) async {
+    final DVModuleState? state = m._state;
+    if (state != null) {
+      try {
+        await _store.save(state);
+      } on Object catch (error) {
+        if (!tolerate) rethrow;
+        _stateProblem('Module state for "${m.id}" could not be kept: $error');
+      }
+    }
+    // A kept page may show this module's page, menu entry or card; none of
+    // it is current any more.
+    dvPurgeRenderedPages();
+    if (announce) _changes.add(m);
+  }
+
+  /// Modules ordered so every requirement comes before what requires it. A
+  /// module in a requirement cycle, or requiring a module that is not
+  /// mounted, is left off with a failure that says so.
+  List<DVModule> _inRequirementOrder() {
+    final List<DVModule> ordered = <DVModule>[];
+    final Set<String> done = <String>{};
+    final Set<String> visiting = <String>{};
+    void visit(DVModule m) {
+      if (done.contains(m.id)) return;
+      if (!visiting.add(m.id)) {
+        m._failure = 'Module "${m.id}" is part of a requirement cycle.';
+        return;
+      }
+      for (final String r in m.dependsOn) {
+        final DVModule? requirement = _modules[r];
+        if (requirement != null) visit(requirement);
+      }
+      visiting.remove(m.id);
+      done.add(m.id);
+      ordered.add(m);
+    }
+
+    _modules.values.forEach(visit);
+    return ordered;
+  }
+
+  // ---------------------------------------------------------------------
+  // Extension points.
+  // ---------------------------------------------------------------------
+
+  final Map<String, List<_Contribution>> _contributions =
+      <String, List<_Contribution>>{};
+  int _contributionSequence = 0;
+
+  /// Adds [value] to [slot] on behalf of the application: always listed.
+  /// A module contributes through `DV.Modules.<id>.contribute`, so its
+  /// additions disappear when it is disabled.
+  void contribute<T>(DVModuleSlot<T> slot, T value, {int order = 0}) =>
+      _addContribution(slot, value, null, order);
+
+  void _addContribution<T>(
+      DVModuleSlot<T> slot, T value, String? moduleId, int order) {
+    (_contributions[slot.name] ??= <_Contribution>[])
+        .add(_Contribution(value, moduleId, order, _contributionSequence++));
+    final DVModule? owner = moduleId == null ? null : _modules[moduleId];
+    if (owner != null) _changes.add(owner);
+  }
+
+  /// What has been added to [slot] by the application and by enabled
+  /// modules, lowest order first.
+  List<T> contributions<T>(DVModuleSlot<T> slot) => <T>[
+        for (final DVModuleContribution<T> c in contributionsWithOwners(slot))
+          c.value,
+      ];
+
+  /// [contributions] with the module that added each.
+  List<DVModuleContribution<T>> contributionsWithOwners<T>(
+      DVModuleSlot<T> slot) {
+    final List<_Contribution> live = <_Contribution>[
+      for (final _Contribution c
+          in _contributions[slot.name] ?? const <_Contribution>[])
+        if (c.value is T && (c.moduleId == null || isEnabled(c.moduleId!))) c,
+    ]..sort((_Contribution a, _Contribution b) {
+        final int byOrder = a.order.compareTo(b.order);
+        return byOrder != 0 ? byOrder : a.sequence.compareTo(b.sequence);
+      });
+    return <DVModuleContribution<T>>[
+      for (final _Contribution c in live)
+        DVModuleContribution<T>(
+            value: c.value as T, moduleId: c.moduleId, order: c.order),
+    ];
+  }
+
   /// Test-only: empties the registry.
   void resetForTesting() {
     _modules.clear();
+    _tenantOff.clear();
     _subscribers.clear();
+    _contributions.clear();
+    _store = DVMemoryModuleStateStore();
   }
 }
+
+class _Contribution {
+  _Contribution(this.value, this.moduleId, this.order, this.sequence);
+  final Object? value;
+  final String? moduleId;
+  final int order;
+  final int sequence;
+}
+
+class _OwnedData {
+  _OwnedData(this.label, this.purge);
+  final String label;
+  final FutureOr<void> Function() purge;
+}
+
+/// Where a server answers [DVModuleRegistry.publicStates], under its API
+/// base path, for a client to mirror.
+const String dvModuleStatePath = '/_dv/module-state';
 
 /// The process-wide module registry.
 ///

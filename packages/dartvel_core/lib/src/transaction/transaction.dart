@@ -5,6 +5,7 @@ import '../auth/api_scopes.dart' show DVApiPrincipal;
 import '../auth/session_authentication.dart' show DVSessionPrincipal;
 import '../database/adapter.dart' show DVDatabase;
 import '../database/transactions.dart' show DVTransactional;
+import '../http/backend_request.dart' show DVBackendRequest;
 import '../lifecycle/lifecycle.dart';
 
 /// Lifecycle signals scoped to a single context.
@@ -104,7 +105,9 @@ class DVContext {
     DVContext? parent,
     DVSessionPrincipal? session,
     DVApiPrincipal? apiPrincipal,
+    DVBackendRequest? request,
   })  : _parent = parent,
+        _request = request ?? parent?._request,
         _id = parent == null ? _dvNewTransactionId() : '',
         session = session ?? parent?.session ?? DVSessionPrincipal.current,
         apiPrincipal =
@@ -131,6 +134,30 @@ class DVContext {
   /// null for a request with no session or an application that resolves no
   /// user.
   Object? get user => session?.user;
+
+  final DVBackendRequest? _request;
+
+  /// The request this backend function is answering, as it arrived: its
+  /// method, URL, headers and the body's exact bytes.
+  ///
+  /// What a webhook is verified with -- `context.request.verifyHmac(...)`,
+  /// or `context.request.text` and `headers` handed to
+  /// `DV.Billing.handleWebhook` -- and there for every backend function, a
+  /// `rawPath` one or not, beside the parameters the body was decoded into.
+  ///
+  /// Throws a [StateError] where there is no request: a `DV.transaction`
+  /// outside a backend function, or a background function, which runs on a
+  /// worker after the request has been answered.
+  DVBackendRequest get request {
+    final DVBackendRequest? request = _request;
+    if (request == null) {
+      throw StateError(
+        'context.request is only available inside a backend function '
+        'answering a request.',
+      );
+    }
+    return request;
+  }
 
   /// The enclosing context when transactions are nested.
   final DVContext? _parent;

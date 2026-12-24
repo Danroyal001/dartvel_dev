@@ -52,18 +52,19 @@ void main() {
       expect(out, contains('android.permission.VIBRATE'));
     });
 
-    test('USE_BIOMETRIC too, for the same reason', () {
-      // biometrics.canAuthenticate is bound on every Android build -- asking
-      // whether a device has biometrics needs no dialog and no decision from
-      // anybody -- and BiometricManager.canAuthenticate() throws
-      // SecurityException without this line. USE_BIOMETRIC is normal, so it
-      // is granted at install and nobody is asked.
-      //
-      // biometrics.authenticate, the prompt itself, is a different matter and
-      // is not bound at all: it needs a Java shim, and it is the part a person
-      // actually answers.
+    test('but not USE_BIOMETRIC, which comes with code that uses it', () {
+      // Until 3.50.11 it was written into every build, because
+      // biometrics.canAuthenticate is bound on every build. Google Play lists
+      // each uses-permission line against the application, so an app that
+      // never asks for a fingerprint was listed as using biometrics. The
+      // binding now answers false without the permission, and the build
+      // declares it when the code uses DV.Biometrics.
       final String out = dvAndroidCaptureManifest(_manifest, const <String>[]);
-      expect(out, contains('android.permission.USE_BIOMETRIC'));
+      expect(out, isNot(contains('android.permission.USE_BIOMETRIC')));
+      expect(
+        dvAndroidCaptureManifest(_manifest, const <String>['biometrics']),
+        contains('android.permission.USE_BIOMETRIC'),
+      );
     });
 
     test('but never a dangerous permission nobody asked for', () {

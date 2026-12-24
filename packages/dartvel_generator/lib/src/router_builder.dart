@@ -403,7 +403,8 @@ ${(() {
         final seoWrapped = DartvelSeo(
           props: page.buildWebSeo(params, query),
           defaults: _defaultSeo,
-          child: loaderWrapped,
+          // The page's own scroll view under its layouts. See DVPageBody.
+          child: DVPageBody(child: loaderWrapped),
         );
         final spec = ${e.isFunctional ? '_projectDefaultTransition' : '''page.transition == const PageTransitionSpec()
             ? _projectDefaultTransition

@@ -56,7 +56,8 @@ import 'background_options.dart';
 import 'job_generator.dart';
 import 'middleware_config.dart';
 import 'symbol_qualifier.dart';
-import 'client_generator.dart' show ClientGenerator, DVBootHook;
+import 'private_declarations.dart';
+import 'client_generator.dart' show ClientGenerator, DVBootHook, dvModuleGetterName;
 
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
@@ -662,6 +663,15 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
     if (!_dvValidateCsrf(req, null)) return _dvCsrfForbidden();
     return core.DVAuthEndpoints.resetPassword(req);
   }));
+  // Sign-in with an external OAuth 2.0 provider the application registered
+  // (DVExternalSignIn.register in a @DVBoot step): browser navigations, so
+  // outside the API base path, where the callback URL registered with the
+  // provider cannot move with it. GETs that change nothing on their own: the
+  // callback signs in only with this browser's state cookie and a code the
+  // provider issued for it. An id nobody registered is 404.
+  router.get(core.DVExternalSignIn.listPath, (dv.Request req) => core.dvWithRequestTenant(req, () => core.DVExternalSignIn.list(req)));
+  router.get(core.DVExternalSignIn.startPattern, (dv.Request req) => core.dvWithRequestTenant(req, () => core.DVExternalSignIn.start(req, Uri.decodeComponent(req.params['provider'] ?? ''))));
+  router.get(core.DVExternalSignIn.callbackPattern, (dv.Request req) => core.dvWithRequestTenant(req, () => core.DVExternalSignIn.callback(req, Uri.decodeComponent(req.params['provider'] ?? ''))));
   router.get(cfg.apiBasePath + core.DVAuthEndpoints.sessionPath, (dv.Request req) => _dvStaged(req, () => core.DVAuthEndpoints.session(req)));
   router.get(cfg.apiBasePath + core.DVAuthEndpoints.sessionsPath, (dv.Request req) => _dvStaged(req, () => core.DVAuthEndpoints.sessions(req)));
   router.post(cfg.apiBasePath + core.DVAuthEndpoints.revokePath, (dv.Request req) => _dvStaged(req, () async {
@@ -1127,6 +1137,9 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
         'i': '$i',
         'method': method,
         'path': urlPath,
+        // The module this function came from, so the route answers not found
+        // while that module is switched off.
+        'owner': fnFiles[i].owner ?? '',
         // Where the function is served when that is not its generated path:
         // rawPath outside the API base path, rawPathSuffix after the
         // generated path. The generated path still names the client function.
@@ -1820,6 +1833,22 @@ dv.Response _dvUnauthenticated() => dv.Response(401,
 /// cookie is the credential a browser attaches to a cross-site request on its
 /// own. Not reading it is what lets a raw path take a POST without a CSRF
 /// token and still give a forged one no session to act as.
+/// Runs [run] while the module [id] is switched on, and answers 404 while it
+/// is off: a switched-off module's functions are paths nobody serves, as its
+/// pages are.
+Future<dv.Response> _dvModuleOn(
+  String id,
+  Future<dv.Response> Function() run,
+) async {
+  if (core.dvModuleRegistry.isEnabled(id)) return run();
+  return dv.Response(404,
+      headers: dv.Headers({
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': 'no-store',
+      }),
+      body: Stream<List<int>>.value(conv.utf8.encode('Not found')));
+}
+
 Future<dv.Response> _dvAuthenticated(
   dv.Request req,
   Future<dv.Response> Function() run, {
@@ -2054,7 +2083,11 @@ ${backendEntries.map((e) {
           // sits inside tracing, so a refused credential is still a traced
           // request, and outside the declared chain, so a route's middleware
           // runs knowing who is calling.
+          final String owner = e['owner'] ?? '';
           final List<(String, String)> layers = <(String, String)>[
+            // A function of a module switched off at runtime answers as a
+            // path nobody serves, before anything else runs.
+            if (owner.isNotEmpty) ("_dvModuleOn('$owner', ", '()'),
             ('core.dvWithRequestTenant(req, ', '()'),
             // The request's Sec-GPC header, read once here rather than wherever
             // somebody remembers to ask. It is an opt-out of sale and sharing
@@ -2167,13 +2200,14 @@ ${backendEntries.map((e) {
           // Built per request, because the lifecycle it carries is this
           // request's. Only where a function asked: a context nothing reads is a
           // cost on every request for the functions that did not.
-          final String ctxPrelude = injectsContext ? '\n    final _dvLifecycle = '
+          String ctxPreludeWith(String request) => injectsContext ? '\n    final _dvLifecycle = '
                     'core.DVMutableLifecycleSignal<core.DVRequestLifecycle>('
                     'core.DVRequestLifecycle.received);'
                     '\n    final _dvCtx = core.DVContext(requestLifecycle: '
-                    '_dvLifecycle);'
+                    '_dvLifecycle$request);'
                     '\n    _dvLifecycle.set(core.DVRequestLifecycle.executing);'
                     '\n    var _dvCommitted = false;' : '';
+          final String ctxPrelude = ctxPreludeWith('');
           // After the function returns and before the response is encoded. Not
           // completed: the body may be a stream this handler no longer owns, and
           // reporting a request complete while it is still sending would be a
@@ -2197,7 +2231,17 @@ ${backendEntries.map((e) {
           // context is the worker's, built in the registered body below, and
           // the route has nothing to commit or compensate.
           final bool background = e['bg'] == '1';
-          final String contextPrelude = background ? '' : ctxPrelude;
+          final bool takesOnlyRequest = tparams.length == 1 && !tnamed && (ttypes[0].trim() == 'Request' || ttypes[0].trim() == 'RequestType' || ttypes[0].trim() == 'dv.Request' || ttypes[0].trim() == 'core.Request');
+          final bool isRawHandler = typed.isEmpty || takesOnlyRequest;
+          // The request as it arrived, for context.request: what a webhook's
+          // signature is checked against. The bytes are the ones the body was
+          // read into below, so the function and the decoder see the same
+          // body. A raw handler streams its own body, so there are none.
+          final String contextPrelude = background
+              ? ''
+              : ctxPreludeWith(isRawHandler
+                  ? ', request: core.DVBackendRequest.from(req)'
+                  : ', request: core.DVBackendRequest.from(req, rawBody: _dvRawBody ?? Uint8List(0))');
           final String contextDone = background ? '' : ctxDone;
           final String contextFailed = background ? '' : ctxFailed;
 
@@ -2235,9 +2279,6 @@ ${backendEntries.map((e) {
               contextFailed: ctxFailed,
             ));
           }
-
-          final bool takesOnlyRequest = tparams.length == 1 && !tnamed && (ttypes[0].trim() == 'Request' || ttypes[0].trim() == 'RequestType' || ttypes[0].trim() == 'dv.Request' || ttypes[0].trim() == 'core.Request');
-          final bool isRawHandler = typed.isEmpty || takesOnlyRequest;
 
           if (isRawHandler) {
             // A raw handler owns the request, so there is no body prelude and no
@@ -2298,16 +2339,26 @@ $routeClose''';
           return _dvTooLarge(_dvLimit);
         }
         final _dvBody = await core.dvReadCapped(req.body.stream, _dvLimit);
-        if (_dvBody == null) return _dvTooLarge(_dvLimit);
+        if (_dvBody == null) return _dvTooLarge(_dvLimit);${injectsContext ? '\n        _dvRawBody = _dvBody;' : ''}
         if (ct.contains('multipart/form-data')) {
           body = await _parseMultipart(Stream<List<int>>.value(_dvBody), ct);
         } else {
-          final raw = conv.utf8.decode(_dvBody, allowMalformed: true);''' : '''        if (ct.contains('multipart/form-data')) {
+          final raw = conv.utf8.decode(_dvBody, allowMalformed: true);''' : injectsContext
+              // Read whole, once: context.request.rawBody is these bytes, and
+              // the parameters are decoded from them. Decoded strictly, as
+              // req.body.text() did, so a body that is not UTF-8 still decodes
+              // to no parameters while the function has every byte of it.
+              ? '''        final _dvBody = await req.body.bytesU8();
+        _dvRawBody = _dvBody;
+        if (ct.contains('multipart/form-data')) {
+          body = await _parseMultipart(Stream<List<int>>.value(_dvBody), ct);
+        } else {
+          final raw = conv.utf8.decode(_dvBody);''' : '''        if (ct.contains('multipart/form-data')) {
           body = await _parseMultipart(req.body.stream, ct);
         } else {
           final raw = await req.body.text();''';
 
-          final requestPrelude = '''    Object? body;
+          final requestPrelude = '''    Object? body;${injectsContext ? '\n    Uint8List? _dvRawBody;' : ''}
     try {
       if (req.method != 'GET' && req.method != 'HEAD') {
         final ct = req.headers.get('content-type') ?? '';
@@ -2428,6 +2479,18 @@ ${dvModuleRpcRegistrations(moduleRpcRoutes)}  // Writes a device made while it c
   // models that declared offline:, so the route can write to those tables
   // and no others, and each mutation is put to that model's policy before
   // anything is written.
+  // Which modules are switched on, for a client to mirror: its router sends
+  // a switched-off module's pages to not found and its menus leave them out.
+  // Whether a module is on is not a secret; its settings stay here.
+  router.get(cfg.apiBasePath + core.dvModuleStatePath, (dv.Request req) async {
+    return dv.Response(200,
+        headers: dv.Headers({
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': 'no-store',
+        }),
+        body: Stream<List<int>>.value(
+            conv.utf8.encode(conv.jsonEncode(core.dvModuleRegistry.publicStates()))));
+  });
   router.post(cfg.apiBasePath + framework.DVOfflineReplay.path, (dv.Request req) => _dvStaged(req, () async {
     if (core.DVSessionPrincipal.current == null) {
       return dv.Response(401,
@@ -2747,6 +2810,12 @@ Future<dv.ServerHandle> startBackend({String? host, int? port, dv.TlsConfig? tls
   // The application's @DVBoot functions, after the providers and modules
   // and before anything is served.
   await framework.dvRunBoot(boot.dartvelBootSteps, core.DVBoot(entry: const core.DVEntry.server(role: core.DVServerRole.web), args: _dartvelArguments));
+  // Modules switched on and off at runtime: their saved state, from the
+  // framework database, with install and upgrade hooks run here, in the
+  // process that serves, once the application's own boot has configured
+  // what a hook may use. Before the first request, so a switched-off
+  // module's pages and functions are never served.
+  await core.dvModuleRegistry.boot(core.DVModuleStateStore.forServer(const core.DVDatabase().configuredAdapter ?? stores.database));
   // DV.Analytics and DV.Privacy over the application's database, when this
   // process has one. Analytics first, so its adapters are in the privacy
   // walk; DV.Privacy is configured only where DARTVEL_PRIVACY_KEY is set.
@@ -2819,6 +2888,12 @@ ${telegramProvider == null ? '' : '''  if (!core.DVAuthEndpoints.installed) {
       // Counted in the database: a limit that lived in each process's memory
       // would be doubled by a second instance and reset by a restart.
       velocity: core.DVVelocityLimiter(store: dartvelVelocityStore(dartvelDatabase))));
+  }
+  // Where external sign-ins keep their links and pending starts, and where
+  // starts are counted: this process's database, shared by every instance.
+  if (dartvelDatabase != null && !core.DVExternalSignIn.storeInstalled) {
+    core.DVExternalSignIn.useStore(core.DVDatabaseExternalIdentityStore(dartvelDatabase));
+    core.DVExternalSignIn.useStartCounter(dartvelVelocityStore(dartvelDatabase));
   }${authenticates ? '''
   // dartvel.platformApi: API keys and OAuth tokens authenticate on every
   // route, over the database this process resolves on the first request
@@ -3077,6 +3152,14 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       // dartvel.billing: the provider DV.Billing builds at first use.
       _dartvelConfigureBilling();
       registerDartvelModules();$tenancyConfiguration
+      // The module state the serving process keeps, mirrored: a switched-off
+      // module's jobs and schedules see it off here too. No hook runs in this
+      // process; the serving one runs them.
+      try {
+        core.dvModuleRegistry.adopt(await core.DVModuleStateStore.forServer(null).load());
+      } on Object catch (error) {
+        stderr.writeln('dartvel: module state could not be read, so every module counts as on: \$error');
+      }
       registerDartvelAITools();
       // The codecs and the handlers a server can run, and the queue this
       // deployment's processes share. Neither was here, because the jobs
@@ -3130,6 +3213,14 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       // dartvel.billing: the provider DV.Billing builds at first use.
       _dartvelConfigureBilling();
       registerDartvelModules();$tenancyConfiguration
+      // The module state the serving process keeps, mirrored: a switched-off
+      // module's jobs and schedules see it off here too. No hook runs in this
+      // process; the serving one runs them.
+      try {
+        core.dvModuleRegistry.adopt(await core.DVModuleStateStore.forServer(null).load());
+      } on Object catch (error) {
+        stderr.writeln('dartvel: module state could not be read, so every module counts as on: \$error');
+      }
       registerDartvelAITools();
       // A schedule may dispatch a job, and that job has to reach the worker.
       registerDartvelJobs();
@@ -3379,6 +3470,20 @@ Future<Object?> dvModuleRpcSend(String path, Map<String, Object?> arguments) asy
   return data is Map ? data['result'] : null;
 }
 
+/// Reads which modules the server has switched on and mirrors it here.
+/// Installed as DV.Modules.refreshFromServer. A client that cannot reach
+/// the server keeps what it had: every module counts as on until told
+/// otherwise, and the server still refuses a switched-off module's calls.
+Future<void> dvModuleStateRefresh() async {
+  try {
+    final r = await _dvRequest('get', DartvelRuntime.api(dvModuleStatePath));
+    final Object? data = r.data;
+    if (data is Map) dvModuleRegistry.adoptPublic(data.cast<String, Object?>());
+  } on Object catch (_) {
+    // Offline, or a server built before modules could be switched off.
+  }
+}
+
 Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
     {String method = "GET", Object? data, Map<String, String>? headers}) async* {
   final methodUpper = method.toUpperCase();
@@ -3424,11 +3529,36 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
     // Every route's own client function, so a typed wrapper cannot take a
     // name one of them already has: two declarations of one name is a
     // compile error inside a generated file, pointing at nothing.
-    final Map<String, String> routeFunctionNames = <String, String>{
-      for (final e in backendEntries)
-        RouteUtils.funcNameForFromUrl(e['method']!, e['path']!):
-            '${e['method']!.toUpperCase()} ${e['path']!}',
-    };
+    //
+    // Per namespace. The application's own functions are top-level, as they
+    // always were; each mounted module's are members of a class of its own,
+    // reached as DV.Modules.<id>Functions. Two modules each listing their
+    // own records with `_list` -- at /rooms/list and /bookings/list -- put
+    // two top-level `list` functions in this file, and the application
+    // stopped compiling at the end of a web build. A module's own pages call
+    // the client generated in the module, so nothing it ships changes.
+    final List<String> clientOwners = <String>{
+      '',
+      for (final e in backendEntries) e['owner'] ?? '',
+    }.toList();
+    final List<Map<String, String>> clientEntries = <Map<String, String>>[
+      for (final String owner in clientOwners)
+        ...backendEntries.where((e) => (e['owner'] ?? '') == owner),
+    ];
+    final Map<String, Map<String, String>> routeFunctionNamesByOwner =
+        <String, Map<String, String>>{
+          for (final String owner in clientOwners)
+            owner: <String, String>{
+              for (final e in backendEntries)
+                if ((e['owner'] ?? '') == owner)
+                  RouteUtils.funcNameForFromUrl(e['method']!, e['path']!):
+                      '${e['method']!.toUpperCase()} ${e['path']!}',
+            },
+        };
+    // The names written in each namespace, for the forwarders below.
+    final Map<String, List<String>> clientNamesByOwner =
+        <String, List<String>>{};
+    String moduleFunctionsClass(String owner) => _dvModuleFunctionsClass(owner);
 
     // The application's types the typed wrappers below name.
     final Set<String> clientTypeImports = <String>{};
@@ -3438,7 +3568,27 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
     // compiled against dartvel_core's @Post annotation instead.
 
     final Set<String> clientModelTypes = <String>{};
-    for (final e in backendEntries) {
+    String openOwner = '';
+    for (final e in clientEntries) {
+      final String owner = e['owner'] ?? '';
+      if (owner != openOwner) {
+        if (openOwner.isNotEmpty) sbClient.writeln('}\n');
+        final String className = moduleFunctionsClass(owner);
+        sbClient
+          ..writeln('/// The `$owner` module\'s backend functions, as this')
+          ..writeln('/// application calls them: DV.Modules.'
+              '${dvModuleGetterName(owner)}Functions.')
+          ..writeln('class $className {')
+          ..writeln('  const $className();')
+          ..writeln();
+        openOwner = owner;
+      }
+      final Map<String, String> routeFunctionNames =
+          routeFunctionNamesByOwner[owner]!;
+      final List<String> clientNames = clientNamesByOwner.putIfAbsent(
+        owner,
+        () => <String>[],
+      );
       final method = e['method']!;
       final urlPath = e['path']!;
       final colon = RouteUtils.toColonPath(urlPath);
@@ -3509,6 +3659,8 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
       sbClient.writeln('}');
       sbClient.writeln('');
 
+      clientNames.addAll(<String>[fname, '${fname}Data', '${fname}As']);
+
       // Data-only variant
       sbClient.writeln('Future<Object?> ${fname}Data($sig) async {');
       sbClient.writeln('  final r = await $fname($argsNamed);');
@@ -3526,11 +3678,22 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
       sbClient.writeln('');
 
       // API-style typed wrapper returning backend return type, using typed function params
-      final tparams = (e['tparams'] ?? '')
+      final declaredParams = (e['tparams'] ?? '')
           .split(',')
           .where((s) => s.isNotEmpty)
           .toList();
-      final ttypes = RouteUtils.splitTopLevel(e['ttypes'] ?? '');
+      final declaredTypes = RouteUtils.splitTopLevel(e['ttypes'] ?? '');
+      // Only what the caller supplies. The request (and a DVContext) is the
+      // server's own: the client asked for a `Request` it cannot have, and
+      // sent its toString as an argument nobody reads.
+      final tparams = <String>[];
+      final ttypes = <String>[];
+      for (var i2 = 0; i2 < declaredParams.length; i2++) {
+        final String type = i2 < declaredTypes.length ? declaredTypes[i2] : '';
+        if (RouteUtils.injectedByServer(type)) continue;
+        tparams.add(declaredParams[i2]);
+        ttypes.add(type);
+      }
       final rtype = (e['rtype'] ?? '').trim();
       final clientReturnType = _clientReturnType(rtype);
       if (rtype.isNotEmpty &&
@@ -3608,6 +3771,10 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
                 for (var i2 = 0; i2 < tparams.length; i2++)
                   if (i2 < ttypes.length) ttypes[i2],
               ],
+              // Imported from models.g.dart (clientModelTypes above).
+              alreadyImported: (e['pkg'] ?? pkgName) == pkgName
+                  ? declaredModels.toSet()
+                  : const <String>{},
             ),
           );
         }
@@ -3633,6 +3800,8 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
             '_$suggestion.',
           );
         }
+
+        clientNames.add(fnameApi);
 
         final isStreamType = clientReturnType.startsWith('Stream<');
 
@@ -3875,6 +4044,49 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
         }
       }
     }
+    if (openOwner.isNotEmpty) sbClient.writeln('}\n');
+
+    final List<String> moduleOwners = <String>[
+      for (final String owner in clientOwners)
+        if (owner.isNotEmpty) owner,
+    ];
+    if (moduleOwners.isNotEmpty) {
+      sbClient
+        ..writeln('/// The backend functions of each module this application')
+        ..writeln('/// mounts, by module: DV.Modules.<id>Functions.<name>(...).')
+        ..writeln('extension DartvelModuleFunctions on DVModuleRegistry {');
+      for (final String owner in moduleOwners) {
+        final String className = moduleFunctionsClass(owner);
+        sbClient
+          ..writeln('  /// The `$owner` module\'s backend functions.')
+          ..writeln('  $className get ${dvModuleGetterName(owner)}Functions =>')
+          ..writeln('      const $className();')
+          ..writeln();
+      }
+      sbClient.writeln('}\n');
+
+      // Module functions used to be top-level here. One whose name nothing
+      // else in this file takes stays reachable there, deprecated, so an
+      // application that called it keeps compiling for a release; one whose
+      // name is taken never compiled, so it has nothing to keep.
+      final Set<String> ownNames = <String>{...?clientNamesByOwner['']};
+      final Map<String, int> moduleNameCounts = <String, int>{};
+      for (final String owner in moduleOwners) {
+        for (final String name in clientNamesByOwner[owner] ?? <String>[]) {
+          moduleNameCounts[name] = (moduleNameCounts[name] ?? 0) + 1;
+        }
+      }
+      for (final String owner in moduleOwners) {
+        final String getter = dvModuleGetterName(owner);
+        for (final String name in clientNamesByOwner[owner] ?? <String>[]) {
+          if (ownNames.contains(name) || moduleNameCounts[name] != 1) continue;
+          sbClient
+            ..writeln("@Deprecated('Use DV.Modules.${getter}Functions.$name.')")
+            ..writeln('final $name = const ${moduleFunctionsClass(owner)}().$name;')
+            ..writeln();
+        }
+      }
+    }
 
     // Emitted only when the body actually uses it. An unconditional import
     // warns on every project whose backend functions happen not to need the
@@ -3954,8 +4166,14 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
       ),
     );
     File(p.join(libClientDir.path, 'web_mcp.g.dart')).writeAsStringSync(
-      _webMcpSource(await _aiToolEntries(
-          root: root, pkgName: pkgName, backendDir: backendDir)),
+      _webMcpSource(
+        await _aiToolEntries(
+            root: root, pkgName: pkgName, backendDir: backendDir),
+        moduleOfPackage: <String, String>{
+          for (final _DVBackendFunctionFile file in _moduleFunctionFiles(root))
+            file.packageName: file.owner!,
+        },
+      ),
     );
 
     // Update .gitignore to exclude generated files (idempotent)
@@ -4907,7 +5125,14 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
   /// the one way in, as for a person pressing a button. `@DVAITool` on a
   /// function that is not a backend function runs only in the backend's
   /// registry, since nothing in the browser can call it.
-  static String _webMcpSource(List<_AIToolEntry> all) {
+  ///
+  /// [moduleOfPackage] names the module whose client functions a package's
+  /// tools are: those are members of its DV.Modules.<id>Functions class, not
+  /// top-level functions of the client.
+  static String _webMcpSource(
+    List<_AIToolEntry> all, {
+    Map<String, String> moduleOfPackage = const <String, String>{},
+  }) {
     final List<_AIToolEntry> tools = <_AIToolEntry>[
       for (final _AIToolEntry entry in all)
         if (entry.backendFunction) entry,
@@ -4935,7 +5160,8 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
     for (final _AIToolEntry tool in tools) {
       final List<int> args = <int>[
         for (var i = 0; i < tool.parameterNames.length; i++)
-          if (tool.parameterTypes[i].replaceAll('?', '').trim() != 'DVContext') i,
+          // What the server injects is not the client function's to take.
+          if (!RouteUtils.injectedByServer(tool.parameterTypes[i])) i,
       ];
       final String properties = args
           .map((int i) =>
@@ -4945,7 +5171,12 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
           .where((int i) => !tool.parameterTypes[i].trim().endsWith('?'))
           .map((int i) => "'${esc(tool.parameterNames[i])}'")
           .join(', ');
-      final String call = 'client.${tool.name}(' +
+      final String? module = moduleOfPackage[
+          Uri.parse(tool.importUri).pathSegments.first];
+      final String callee = module == null
+          ? 'client.${tool.name}'
+          : 'const client.${_dvModuleFunctionsClass(module)}().${tool.name}';
+      final String call = '$callee(' +
           args
               .map((int i) =>
                   "${tool.parameterNames[i]}: _dvWebToolArg(input, '${esc(tool.parameterNames[i])}', '${esc(tool.parameterTypes[i])}') as ${tool.parameterTypes[i]}")
@@ -5060,12 +5291,25 @@ Stream<T> _dvStream<T>(Uri uri, T Function(Object?) fromJson,
       }
       out.writeln("import '$target'${match.group(3)};");
     }
-    if (qualified) {
+    // The private declarations the function reaches go with it (see
+    // private_declarations.dart); public names they use are reached through
+    // the source file, as the body's are.
+    final String carried = dvCarriedPrivateDeclarations(
+      source: source,
+      reaching: function,
+      relative: relative,
+    );
+    final String carriedQualified = _qualifySourceSymbols(
+      carried,
+      _dvSourcePrefix,
+      _topLevelPublicSourceSymbols(source),
+    );
+    if (qualified || carriedQualified != carried) {
       out.writeln("import '$sourceImport' as $_dvSourcePrefix;");
     }
-    out
-      ..writeln()
-      ..writeln(function);
+    out.writeln();
+    if (carriedQualified.isNotEmpty) out..writeln(carriedQualified)..writeln();
+    out.writeln(function);
     return out.toString();
   }
 
@@ -5951,6 +6195,13 @@ List<_DVBackendFunctionFile> _moduleFunctionFiles(String root) {
   return files;
 }
 
+/// The class a mounted module's backend functions are generated into in the
+/// application's client, reached as DV.Modules.<id>Functions.
+String _dvModuleFunctionsClass(String id) {
+  final String getter = dvModuleGetterName(id);
+  return '${getter[0].toUpperCase()}${getter.substring(1)}ModuleFunctions';
+}
+
 /// Refuses two functions that would answer the same request.
 ///
 /// A module's client asks for the module's own paths, because it was
@@ -6596,7 +6847,11 @@ List<Map<String, Object?>> dvServerSchemaTables(String root) {
       tables.add(<String, Object?>{
         ...table,
         'table': '$prefix$name',
-        'createSql': createSql.replaceFirst('CREATE TABLE IF NOT EXISTS $name (', 'CREATE TABLE IF NOT EXISTS $prefix$name ('),
+        // Quoted as the generator writes it now, or bare as a module built
+        // by an earlier release wrote it.
+        'createSql': createSql
+            .replaceFirst('CREATE TABLE IF NOT EXISTS "$name" (', 'CREATE TABLE IF NOT EXISTS "$prefix$name" (')
+            .replaceFirst('CREATE TABLE IF NOT EXISTS $name (', 'CREATE TABLE IF NOT EXISTS $prefix$name ('),
       });
     }
   }

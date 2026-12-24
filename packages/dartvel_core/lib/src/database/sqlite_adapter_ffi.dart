@@ -36,7 +36,19 @@ class SqliteDVDatabaseAdapter
       schemaRules.classify(change);
   bool _closed = false;
 
-  SqliteDVDatabaseAdapter._(this._db, this.location);
+  SqliteDVDatabaseAdapter._(this._db, this.location) {
+    // SQLite reads a double-quoted name that matches no column as a string
+    // literal. The framework quotes every identifier it writes, so with
+    // that on, `"group" = ?` against a table missing the column compares the
+    // word group and answers no rows instead of failing. Off, a quoted name
+    // is only ever a name; a string is written in single quotes, as the
+    // standard has it. A SQLite older than 3.29 has no switch for it.
+    try {
+      _db.config.doubleQuotedStringLiterals = false;
+    } on Object {
+      // Nothing to turn off.
+    }
+  }
 
   /// In-memory database. Nothing is persisted; each instance is isolated.
   /// This is the adapter tests should use.

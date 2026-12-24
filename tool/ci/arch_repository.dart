@@ -152,6 +152,23 @@ List<String> prunePackages(List<String> fileNames, {required int keep}) {
   return remove;
 }
 
+/// The package files of [fileNames] in the order repo-add must be given them:
+/// oldest first by pacman's version order, so the newest of each package is
+/// the one its database keeps. repo-add keeps the last version it is handed,
+/// and `ls` sorts 3.50.10 before 3.50.9.
+List<String> repoAddOrder(List<String> fileNames) {
+  final List<PkgFile> files = <PkgFile>[
+    for (final String fileName in fileNames)
+      if (parsePkgFileName(fileName) case final PkgFile file) file,
+  ];
+  files.sort((PkgFile a, PkgFile b) {
+    final int byName = a.name.compareTo(b.name);
+    if (byName != 0) return byName;
+    return compareArchVersions('${a.version}-${a.release}', '${b.version}-${b.release}');
+  });
+  return <String>[for (final PkgFile file in files) file.fileName];
+}
+
 /// The block users append to /etc/pacman.conf. The database and every package
 /// are checked against the key (`DatabaseRequired`, since the database is signed).
 String pacmanConfSnippet({required String host}) => '[dartvel]\n'
@@ -228,18 +245,24 @@ Future<int> _run(List<String> arguments) async {
     }
 
     // 2. The database of each architecture, written by repo-add in a throwaway container.
+    // Each architecture's packages are named oldest first (repoAddOrder):
+    // repo-add keeps the last version it is given.
+    final StringBuffer perArch = StringBuffer();
+    for (final String arch in archArchitectures) {
+      final Directory directory = Directory('${staging.path}/$arch');
+      final List<String> ordered = directory.existsSync()
+          ? repoAddOrder(<String>[for (final File f in directory.listSync().whereType<File>()) f.uri.pathSegments.last])
+          : const <String>[];
+      if (ordered.isEmpty) continue;
+      perArch
+        ..writeln('cd "/repo/$arch"')
+        ..writeln('rm -f dartvel.db* dartvel.files*')
+        ..writeln("repo-add --quiet dartvel.db.tar.gz ${ordered.map((String name) => "'$name'").join(' ')}");
+    }
     final String script = '''
 set -eu
 ${dvChownBack('/repo')}
-cd /repo
-for arch in x86_64 aarch64; do
-  cd "\$arch"
-  ls *.pkg.tar.* >/dev/null 2>&1 || { cd ..; continue; }
-  rm -f dartvel.db* dartvel.files*
-  repo-add --quiet dartvel.db.tar.gz \$(ls *.pkg.tar.zst *.pkg.tar.xz 2>/dev/null)
-  cd ..
-done
-''';
+$perArch''';
     final Directory scriptDir = Directory.systemTemp.createTempSync('dartvel-arch');
     try {
       File('${scriptDir.path}/run.sh').writeAsStringSync(script);

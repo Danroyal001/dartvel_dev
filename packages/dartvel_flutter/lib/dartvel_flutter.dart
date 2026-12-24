@@ -77,6 +77,8 @@ import 'src/lists/near_screen.dart';
 import 'src/media/camera_view.dart';
 import 'src/media/image_view.dart';
 import 'src/media/media_box.dart';
+import 'src/media/hosted_video_view.dart' show DVHostedVideoView;
+import 'src/charts/chart.dart' show DVChart, DVChartView;
 import 'src/media/picked_files.dart';
 import 'src/media/web_media_mapping.dart' show DVWebCaptureStore;
 import 'src/media/widget_recorder.dart';
@@ -122,6 +124,7 @@ import 'src/seo_platform_memory.dart'
 import 'src/studio/page_document.dart';
 import 'src/studio/studio_app_shortcuts.dart' show DVStudioAppShortcuts;
 import 'src/studio/studio_host.dart' show DVPagePreviewScope;
+import 'src/theme/theme_mode_frame.dart' show dvSetThemeMode, dvThemeMode, dvThemeModeListenable;
 import 'src/widgets/browser_menu.dart';
 import 'src/widgets/page_safe_box.dart' show DVPageSafeBox, dvMeasurePageOuterBox;
 import 'src/widgets/page_scroll.dart' show DVPageScrollFrame;
@@ -366,6 +369,8 @@ export 'package:dartvel_core/dartvel.dart'
         DVOAuth2Config,
         DVOAuth2Exception,
         DVOAuth2Tokens,
+        // A "Sign in with ..." button links to DVExternalSignIn.startPath(id).
+        DVExternalSignIn,
         DVPasswordHasher,
         dvSendAIHttpRequest,
         GeminiDVAIAdapter,
@@ -405,6 +410,15 @@ export 'package:dartvel_core/dartvel.dart'
         // Modules
         DVModule,
         DVModuleRegistry,
+        DVModuleSlot,
+        DVModuleContribution,
+        DVModuleHooks,
+        DVModuleUpgrade,
+        DVModuleSettings,
+        DVModuleSetting,
+        DVModuleSettingType,
+        DVModuleDependencyException,
+        DVModuleRequiredException,
         DVStartupFinding,
         DVStartupPhase,
         DVStartupProfile,
@@ -896,6 +910,7 @@ export 'package:dartvel_core/dartvel.dart'
 export 'package:go_router/go_router.dart';
 
 export 'src/accessibility/keyboard_scroll.dart';
+export 'src/modules/module_slots.dart';
 export 'src/media/picked_files.dart' show DVPickUnsupported;
 export 'src/accessibility/selection_column.dart';
 export 'src/accessibility/accessibility_controls.dart'
@@ -957,6 +972,7 @@ export 'src/media/image_view.dart'
 export 'src/media/media_box.dart' hide DVMediaView;
 export 'src/media/stored_image.dart';
 export 'src/media/video_frame.dart';
+export 'src/charts/chart.dart' show DVChart, DVChartPoint;
 export 'src/media/widget_recorder.dart' hide DVRecordedView;
 export 'src/modules/module_shell.dart';
 export 'src/modules/module_theme.dart';
@@ -1059,6 +1075,7 @@ export 'src/widgets/described_paint.dart'
     show DVDescribedPainter, DVDescribedShape, DVGradientPainter, DVShape, DVGradientSpan, DVGradientText, DVRadialGradient;
 export 'src/widgets/home_widgets.dart';
 export 'src/widgets/page_scroll.dart' show DVPageScrollFrame;
+export 'src/widgets/page_viewport.dart' show DVPageBody;
 export 'src/widgets/shortcuts.dart';
 export 'src/widgets/widget_span.dart' show DVWidgetSpan;
 export 'src/windowing/app_launch.dart';
@@ -2530,6 +2547,14 @@ WrapCrossAlignment dvWrapCrossAlignmentOf(DVCrossAlign align) =>
 
 typedef DVWidgetBuilder<T> = Widget Function(T item);
 
+/// A camera box, as an application names one it keeps: in a signal, a
+/// field, a list. `DVBox`'s own type argument is the item type of a list
+/// box, which a camera has none of, so this is the type to write --
+/// `DVSignal<DVCameraBox?>`, `DVCameraBox.camera(...)` -- rather than a
+/// made-up argument. It is `DVBox<DVCameraController>`, so `box.camera` is
+/// there and every modifier still returns the same box.
+typedef DVCameraBox = DVBox<DVCameraController>;
+
 class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
   /// A 3D viewport: `DVBox.scene(DVScene(nodes: [...]))`. The box owns size,
   /// modifiers, gestures and semantics; the scene owns the 3D content.
@@ -2895,20 +2920,29 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
     DVMediaController? controller,
     DVModifier? modifier,
   }) : this._(
-          child: DVMediaView(
-            source: source,
-            kind: DVMediaKind.video,
-            poster: poster,
-            controls: controls,
-            background: background,
-            autoplay: autoplay,
-            session: session,
-            captions: captions,
-            loop: loop,
-            controller: controller,
-          ),
+          child: source.hostedVideo != null && controller == null
+              // A YouTube or Vimeo page link plays in that site's own player
+              // (DVHostedVideoView): they serve no file a player could open.
+              ? DVHostedVideoView(video: source.hostedVideo!, title: session?.title, autoplay: autoplay)
+              : DVMediaView(
+                  source: source,
+                  kind: DVMediaKind.video,
+                  poster: poster,
+                  controls: controls,
+                  background: background,
+                  autoplay: autoplay,
+                  session: session,
+                  captions: captions,
+                  loop: loop,
+                  controller: controller,
+                ),
           modifier: modifier,
         );
+
+  /// A chart drawn from data, as a box: `DVBox.chart(DVChart.bars(title: ...,
+  /// points: [DVChartPoint('Nov', 12)]))`. Each bar is a labelled value for a
+  /// screen reader, and the chart is named by its title.
+  DVBox.chart(DVChart chart, {DVModifier? modifier}) : this._(child: DVChartView(chart), modifier: modifier);
 
   /// An audio player, as a box. See [DVBox.video].
   DVBox.audio(
@@ -2940,6 +2974,11 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
 
   /// A live camera, as a box: the preview, and a shutter, record, lens,
   /// flash and torch where the device has them.
+  ///
+  /// `controls: DVCameraControls.photo` keeps the shutter, lens and flash and
+  /// drops record and torch, for a box that only takes pictures. The Android
+  /// build then leaves the microphone out of the manifest; with the standard
+  /// controls it cannot, because their record button records sound.
   ///
   /// The box's element owns the camera: mounting asks for permission and
   /// opens it, leaving the page closes it, and it closes while the
@@ -4902,6 +4941,19 @@ class DVText extends StatelessWidget with DVModifierChain<DVText> {
       // reader, and showing where the focus is. `DVBox` does the same for a
       // tap on the box, so a button is a button whichever of the two an
       // application reached for.
+      //
+      // The press is the whole box, as `DVBox` and Flutter's own buttons
+      // have it: the padding, the fill and the border are drawn inside the
+      // control, not round it. Drawn outside, only the words took a press
+      // and the button's semantics node -- what a screen reader focuses and
+      // the server-rendered page turns into the clickable element -- was the
+      // size of the words ("only clicking directly on the text works",
+      // owner, 24 Dec 2026; dartvel.dev's "On this page" entries).
+      if (modifier.hasBoxStyling) {
+        result = DVBox(result).modifier(
+          modifier._copyWith(clearInteraction: true),
+        );
+      }
       result = _DVPressable(
         onTap: modifier.onTapCallback!,
         onLongPress: modifier.onLongPressCallback,
@@ -5003,7 +5055,8 @@ class DVText extends StatelessWidget with DVModifierChain<DVText> {
       );
     }
 
-    if (modifier != null && modifier.hasBoxStyling) {
+    // A pressed text already has its box, inside the press (above).
+    if (modifier != null && modifier.hasBoxStyling && !textPressable) {
       result = DVBox(result).modifier(
         modifier._copyWith(clearInteraction: true),
       );
@@ -12257,13 +12310,46 @@ class _ProviderAuthPage extends StatelessWidget {
       );
 }
 
+/// `DV.Theme`: whether the application is drawn light, dark, or as the
+/// device says.
 class DVTheme {
   const DVTheme();
-  static ThemeMode _mode = ThemeMode.system;
-  ThemeMode get mode => _mode;
-  void setMode(ThemeMode mode) {
-    _mode = mode;
+
+  /// The chosen mode; [ThemeMode.system] until [setMode] says otherwise.
+  ThemeMode get mode => dvThemeMode;
+
+  /// Draws the running application in [mode] from the next frame.
+  ///
+  /// The root is not rebuilt: the route, the page and its state stay, and
+  /// the theme changes with the `MaterialApp`'s own animation. The choice
+  /// lasts for the run; an application that keeps it across launches saves
+  /// it and calls this again from a `@DVBoot` function.
+  void setMode(ThemeMode mode) => dvSetThemeMode(mode);
+
+  /// The mode, rebuilding the widget [context] belongs to when it changes:
+  /// a settings control showing the current choice.
+  ///
+  /// One listener per element, however often it rebuilds; it goes with the
+  /// first change after the element is unmounted.
+  ThemeMode watch(BuildContext context) {
+    final Element element = context as Element;
+    if (_watchers[element] == null) {
+      late final VoidCallback listener;
+      listener = () {
+        if (element.mounted) {
+          element.markNeedsBuild();
+          return;
+        }
+        _watchers[element] = null;
+        dvThemeModeListenable.removeListener(listener);
+      };
+      dvThemeModeListenable.addListener(listener);
+      _watchers[element] = listener;
+    }
+    return mode;
   }
+
+  static final Expando<VoidCallback> _watchers = Expando<VoidCallback>('DV.Theme');
 }
 
 class DVAI {

@@ -35,6 +35,11 @@ Widget _docsMedia3dPage(BuildContext context) => const DocsArticle(
           'A player is not playing until the device says so, and a '
               'recording cut short by the app going to the background ends '
               'as interrupted, with the partial file kept.',
+          'A YouTube or Vimeo link plays in that site\'s own player inside '
+              'the page, loaded only when the reader presses Play; off the '
+              'web the press opens the video\'s page.',
+          'DVBox.chart(DVChart.bars(...)) draws a bar chart from data, and '
+              'a screen reader reads every bar as its label and value.',
           'Protected content with no DRM adapter is refused up front, '
               'never played broken.',
           'Captions are WebVTT or SubRip files, shown as real text over '
@@ -84,6 +89,12 @@ Widget _docsMedia3dPage(BuildContext context) => const DocsArticle(
               'is a typed error, never an empty picture.',
           'Photos and clips are written where only your app can read them, '
               'and a clip is the same recording session recordVideo gives.',
+          'A box that only takes pictures uses controls: .photo, which '
+              'keeps the shutter, lens and flash and has no record button. '
+              'On Android it then needs only the camera, not the microphone.',
+          'A camera box you keep, in a signal or a field, is a DVCameraBox: '
+              'write DVSignal<DVCameraBox?> and DVCameraBox.camera(...), and '
+              'read its camera as box.camera.',
         ]),
         DocsCode('media3d-camera'),
         DocsText('With more than one camera, list them and open the one you '

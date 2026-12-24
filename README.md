@@ -172,6 +172,16 @@ A module is a whole Dartvel application mounted inside another, or a
 capability behind one Dart surface, added with `dartvel add` and reached as
 `DV.Modules.<id>`. See [the Modules docs](https://dartvel.dev/docs/modules).
 
+Modules switch on and off while the app runs, like WordPress plugins:
+`DV.Modules.enable/disable/uninstall(id)` or Studio's Modules screen
+(`/__studio/modules`), with no rebuild. A disabled module's pages and
+functions answer 404 and its menu links and dashboard cards go away; removing
+one runs its uninstall hook and deletes the records its data models own. A
+module declares what it needs (`dependsOn`), whether it can be switched off
+(`required`), its `hooks` (install, enable, disable, uninstall, upgrade), its
+`settings` (edited in Studio) and its menu links and cards (`ui`, through
+`DVModuleSlots`). See [Switch modules on and off](https://dartvel.dev/docs/modules#switch-on-and-off).
+
 ### First-party modules
 
 The modules Dartvel maintains itself live in [`modules/`](modules/README.md)
@@ -349,6 +359,40 @@ Apple targets need macOS. `dartvel build` skips what the host cannot build
 instead of failing the whole run, and the
 [CI matrix](.github/workflows/platform-build-matrix.yml) covers the hosts a
 development machine does not have.
+
+### App icons on every platform
+
+One icon config, `dartvel.icon`, and every build draws what its platform
+expects from it. Each platform can override any key under its own
+`dartvel.<platform>.icon` (`android`, `ios`, `macos`, `web`, `linux`).
+
+```yaml
+dartvel:
+  icon:
+    image: assets/icon.png           # the app icon (dartvel.pwa.icon still works)
+    background: "#0b7a75"            # a colour (quote it), or an image drawn full bleed
+    foreground: assets/icon_fg.png   # a 108dp layer: the art inside the middle 66dp
+    monochrome: assets/icon_mono.png # Android 13 themed icons
+    svg: assets/icon.svg             # Linux's scalable icon
+  android:
+    icon:
+      background: "#000000"          # Android only
+```
+
+| Platform | What the build writes |
+| :--- | :--- |
+| Android | An adaptive icon (Android 8+): the foreground, or the app icon inside the 66dp safe zone, over the background (else `dartvel.pwa.backgroundColor`, `themeColor`, white); a monochrome layer for themed icons when there is a foreground or a `monochrome`; the legacy mipmaps for older Android |
+| iOS | Every size the app icon set lists, opaque (the App Store refuses alpha); with layers, the background full bleed with the foreground on it |
+| macOS | Apple's rounded square (824 of 1024) with its margin and shadow, cut from a full-bleed icon or the layers; an icon drawn with its own shape is kept as drawn |
+| Android TV | A 320x180 banner (the background across it, the icon in the middle) for a home app (`dartvel.android.launcher: true`) |
+| tvOS | Every image the app icon brand assets name: the layered app icons (an opaque back from the background, the icon on a transparent front) and the top shelf images |
+| webOS | `meta/icon.png` (80x80) and `largeIcon.png` (130x130), named in `appinfo.json` with the app's name and the background as `iconColor` |
+| Tizen | The icon `tizen-manifest.xml` names, 512x512, or 512x423 for a TV (`--device-profile tv`) |
+| Windows | `app_icon.ico` at 16 to 256 |
+| Linux | hicolor PNGs at 16 to 512 and the SVG, in the bundle, deb, rpm, flatpak, snap and AppImage |
+| Web | `favicon.ico` (16, 32, 48), `favicon.png`, `apple-touch-icon.png`, the manifest icons, and maskable icons whose 80% safe zone holds the foreground's safe circle |
+
+Not built yet: MSIX tiles (Dartvel builds no MSIX) and an icon preview in Studio.
 
 ### Paid targets
 
@@ -858,6 +902,11 @@ A Dart config class sets the same thing as `DartvelConfig.platforms`
 a compile error). Studio's **Platforms** screen (`/__studio/platforms/web`)
 edits the same setting: on `dartvel dev` it saves into `pubspec.yaml`, on a
 deployed app the GitHub screen sends it as a `pubspec.yaml` change.
+Its **App icon** page (`/__studio/platforms/icon`) shows the app icon as each
+platform shows it (Android round, squircle, themed, legacy and TV; iPhone and
+iPad; macOS; Windows; Linux; the installed web app and the browser tab; Apple
+TV; webOS; Tizen), drawn by the build with the same code that draws the icons,
+and the `dartvel.icon` settings they came from.
 
 The build writes the snippets into the shell every page is made from, so
 prerendered pages, pages the web server renders on request, the not-found and
@@ -1091,6 +1140,56 @@ host, and a `sessionDomain` that is a public suffix is refused at build time.
 `DV.Auth.currentUser` is the signed-in person from the moment the app starts,
 after a reload too, and `DV.Auth.user.watch(context)` rebuilds on every change.
 Passkeys as a second factor and per-tenant MFA policy are not built yet.
+### Sign in with another site's accounts
+
+People who have an account at a partner's site, Google or GitHub sign in with
+it through any OAuth 2.0 provider that issues authorization codes with PKCE.
+Register it in a server boot step; the generated server then serves
+`GET /auth/external/<id>/start` and `/auth/external/<id>/callback` (outside the
+API base path, so the callback registered with the provider never moves) and
+`GET /auth/external`, which lists the providers for a sign-in page:
+
+```dart
+@DVBoot(entries: {DVEntryKind.server})
+void _signInWith360(DVBoot boot) {
+  DVExternalSignIn.register(DVExternalProvider(
+    id: '360',
+    label: 'Sign in with 360',
+    config: DVOAuth2Config(
+      clientId: Platform.environment['W360_CLIENT_ID']!,
+      clientSecret: Platform.environment['W360_CLIENT_SECRET'],
+      authorizationEndpoint: Uri.parse('https://360.example/w360-auth/authorize'),
+      tokenEndpoint: Uri.parse('https://360.example/wp-json/w360-auth/v1/token'),
+      userInfoEndpoint: Uri.parse('https://360.example/wp-json/w360-auth/v1/userinfo'),
+      redirectUri: Uri.parse('https://app.example/auth/external/360/callback'),
+      scopes: const <String>['profile', 'email'],
+    ),
+    availabilityUrl: Uri.parse('https://360.example/wp-json/w360-auth/v1/discovery'),
+  ));
+  DVExternalSignIn.onSignedIn((DVExternalSignInResult signedIn) async {
+    if (signedIn.accountCreated) { /* the app's own row and role */ }
+  });
+}
+
+// The button: a link to the start, back to where the person was.
+DVNavLink.external(DVExternalSignIn.startPath('360', returnTo: DVRoutes.app.path),
+    child: DVText('Sign in with 360'));
+```
+
+The first sign-in opens a local account and links it to the provider's
+subject (never to the e-mail address); later ones find it by that link, in
+the `dv_external_identities` table. An address a local account already has is
+refused (`external_error=email_in_use`): the person signs in with the password
+and follows the same link, which connects the provider to the signed-in
+account. The session is the password sign-in's cookie, an account with a
+second factor still owes it, and the state that binds the callback to the
+browser that started is a single-use, ten-minute `__Host-` cookie. A problem
+returns to `/login?external_error=<code>` (`DVExternalSignIn.useSignInPage`
+changes the page). With an `availabilityUrl` (the provider's discovery
+document, say), a start first checks that it answers 2xx within three seconds
+(cached ten minutes up, one minute down) and otherwise returns with
+`external_error=provider_unavailable`; `DVExternalSignIn.available(id)` and the
+`available` field of `GET /auth/external` let the page show a note instead.
 
 ---
 

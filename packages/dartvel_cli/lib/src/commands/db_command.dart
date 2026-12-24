@@ -10,7 +10,8 @@ import 'package:dartvel_core/dartvel.dart'
         DVDatabaseConnection,
         DVMySqlDatabaseAdapter,
         DVPostgresDatabaseAdapter,
-        dvIndexName,
+        dvGeneratedSqlFor,
+        dvIndexSql,
         DVDatabaseEngine,
         DVGeneratedSchemaReport,
         dvAddColumnFor,
@@ -283,6 +284,9 @@ class DbMigrateSubcommand extends Command<void> {
     }
     for (final String column in report.upgraded) {
       Logger.log('  [~] $column converted from text to its declared type');
+    }
+    for (final String table in report.rekeyed) {
+      Logger.log('  [~] $table keyed by tenant and id, so tenants may share ids');
     }
     for (final String failure in report.failedIndexes) {
       Logger.log('  ! index not made: $failure', isError: true);
@@ -653,6 +657,7 @@ class DVMigrationReport {
     this.failedForeignKeys = const <String>[],
     this.typeMismatches = const <String>[],
     this.upgraded = const <String>[],
+    this.rekeyed = const <String>[],
     this.skippedReason,
     this.sqlFile,
   });
@@ -668,6 +673,9 @@ class DVMigrationReport {
   /// Number columns still stored as text, and those converted.
   final List<String> typeMismatches;
   final List<String> upgraded;
+
+  /// Tenant-scoped tables rebuilt to be keyed by tenant and id.
+  final List<String> rekeyed;
 
   /// Tables whose statement ran.
   final List<String> applied;
@@ -748,15 +756,26 @@ Future<DVMigrationReport> dvApplyMigrations(
   }
 
   final ({String provider, String path}) settings = dvDatabaseSettings(root);
+  // The engine the written-out statements are for: each one's own quotes
+  // around every name, so a field called order is a column there too.
+  final DVDatabaseEngine engine = switch (settings.provider) {
+    'postgres' || 'postgresql' => DVDatabaseEngine.postgres,
+    'mysql' || 'mariadb' => DVDatabaseEngine.mysql,
+    _ => DVDatabaseEngine.sqlite,
+  };
   final List<String> statements = <String>[
     for (final Map<String, Object?> table in tables)
-      if (table['createSql'] is String) table['createSql']! as String,
+      if (table['createSql'] is String)
+        dvGeneratedSqlFor(table['createSql']! as String, engine),
     for (final Map<String, Object?> table in tables) ...<String>[
       for (final Object? index in (table['indexes'] as List<Object?>? ?? const <Object?>[]))
         if (index is Map)
-          'CREATE ${index['unique'] == true ? 'UNIQUE ' : ''}INDEX '
-              '${dvIndexName('${table['table']}', <String>[for (final Object? c in index['columns'] as List<Object?>) '$c'], unique: index['unique'] == true)} '
-              'ON ${table['table']} (${(index['columns'] as List<Object?>).join(', ')})',
+          dvIndexSql(
+            '${table['table']}',
+            <String>[for (final Object? c in index['columns'] as List<Object?>) '$c'],
+            unique: index['unique'] == true,
+            engine: engine,
+          ),
     ],
     // A table made before generated models carried a version is not changed
     // by CREATE TABLE IF NOT EXISTS, and the privacy walk refuses a table
@@ -768,7 +787,7 @@ Future<DVMigrationReport> dvApplyMigrations(
         if (table['columnTypes'] is Map)
           for (final Object? column in (table['columnTypes']! as Map).keys)
             dvAddColumnSql(dvAddColumnFor(table, '$column'),
-                ifNotExists: true),
+                ifNotExists: true, engine: engine),
   ];
 
   // PostgreSQL and MySQL are applied when a connection is given: DATABASE_URL
@@ -848,6 +867,7 @@ DVMigrationReport _migrationReportOf(DVGeneratedSchemaReport report) =>
       failedForeignKeys: report.failedForeignKeys,
       typeMismatches: report.typeMismatches,
       upgraded: report.upgraded,
+      rekeyed: report.rekeyed,
     );
 
 /// The columns a SQLite table actually has.

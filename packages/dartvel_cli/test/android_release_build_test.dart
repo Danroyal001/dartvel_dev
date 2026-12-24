@@ -61,7 +61,7 @@ dependencies:
   flutter:
     sdk: flutter
 dartvel:
-  org: com.example
+  org: digital.sigmadev
 ${signing ? '  android:\n    signing:\n      keyProperties: signing/key.properties\n' : ''}''');
   Directory(p.join(temp.path, 'lib')).createSync(recursive: true);
   File(p.join(temp.path, 'lib', 'main.dart')).writeAsStringSync('void main() {}');

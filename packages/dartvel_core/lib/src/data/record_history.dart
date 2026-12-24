@@ -433,7 +433,18 @@ class DVRecordTable {
   final DVRecordScope? scope;
 
   /// ` AND column = ?` for the scope, or nothing.
-  String get _scopeAnd => scope == null ? '' : ' AND ${scope!.column} = ?';
+  String get _scopeAnd =>
+      scope == null ? '' : ' AND ${quotedName(scope!.column)} = ?';
+
+  /// [name] quoted for the database these rows live in, so a column called
+  /// `group` or `order` is a column and not a syntax error.
+  String quotedName(String name) => _compiler.identifier(name);
+
+  /// The table, quoted.
+  String get quotedTable => _compiler.table(table);
+
+  /// The change log, quoted.
+  String get quotedHistoryTable => _compiler.table(historyTable);
 
   List<Object?> get _scopeParams =>
       scope == null ? const <Object?>[] : <Object?>[scope!.value];
@@ -464,18 +475,19 @@ class DVRecordTable {
   Future<void> ensureSchema() async {
     final Map<String, String>? declared = types;
     final List<String> definitions = declared == null
-        ? _storedColumns
+        ? _storedColumns.map(quotedName).toList()
         : <String>[
-            for (final String column in columns) '$column ${declared[column]}',
-            '$versionColumn INTEGER NOT NULL DEFAULT 1',
-            '$deletedColumn TEXT',
+            for (final String column in columns)
+              '${quotedName(column)} ${declared[column]}',
+            '${quotedName(versionColumn)} INTEGER NOT NULL DEFAULT 1',
+            '${quotedName(deletedColumn)} TEXT',
           ];
     await database.execute(
-      'CREATE TABLE IF NOT EXISTS $table (${definitions.join(', ')})',
+      'CREATE TABLE IF NOT EXISTS $quotedTable (${definitions.join(', ')})',
     );
     if (historyPolicy != null) {
       await database.execute(
-        'CREATE TABLE IF NOT EXISTS $historyTable (entry_id TEXT, '
+        'CREATE TABLE IF NOT EXISTS $quotedHistoryTable (entry_id TEXT, '
         'record_key TEXT, record_version INTEGER, actor TEXT, tenant TEXT, '
         'transaction_id TEXT, occurred_at TEXT, changes TEXT, '
         'deleted INTEGER, restored INTEGER)',
@@ -487,7 +499,7 @@ class DVRecordTable {
   /// [withDeleted].
   Future<DVRecord?> read(Object id, {bool withDeleted = false}) async {
     final List<Map<String, Object?>> rows = await database.query(
-      'SELECT * FROM $table WHERE $key = ?$_scopeAnd',
+      'SELECT * FROM $quotedTable WHERE ${quotedName(key)} = ?$_scopeAnd',
       <Object?>[id, ..._scopeParams],
     );
     if (rows.isEmpty) return null;
@@ -509,7 +521,7 @@ class DVRecordTable {
       throw ArgumentError.value(column, 'column', 'is not one of the columns');
     }
     final List<Map<String, Object?>> rows = await database.query(
-      'SELECT * FROM $table WHERE $column = ?$_scopeAnd',
+      'SELECT * FROM $quotedTable WHERE ${quotedName(column)} = ?$_scopeAnd',
       <Object?>[value, ..._scopeParams],
     );
     for (final Map<String, Object?> row in rows) {
@@ -524,13 +536,13 @@ class DVRecordTable {
   /// Every record, excluding soft-deleted ones unless [withDeleted].
   Future<List<DVRecord>> all({bool withDeleted = false}) async {
     final List<String> where = <String>[
-      if (scope != null) '${scope!.column} = ?',
-      if (!withDeleted && softDelete) '$deletedColumn IS NULL',
+      if (scope != null) '${quotedName(scope!.column)} = ?',
+      if (!withDeleted && softDelete) '${quotedName(deletedColumn)} IS NULL',
     ];
     final List<Map<String, Object?>> rows = await database.query(
       where.isEmpty
-          ? 'SELECT * FROM $table'
-          : 'SELECT * FROM $table WHERE ${where.join(' AND ')}',
+          ? 'SELECT * FROM $quotedTable'
+          : 'SELECT * FROM $quotedTable WHERE ${where.join(' AND ')}',
       _scopeParams,
     );
     return <DVRecord>[
@@ -573,7 +585,7 @@ class DVRecordTable {
   }) async {
     final DVSqlCompiler compiler = _compiler;
     final List<Object?> params = <Object?>[];
-    final StringBuffer sql = StringBuffer('SELECT * FROM $table')
+    final StringBuffer sql = StringBuffer('SELECT * FROM $quotedTable')
       ..write(compiler.where(_visible(where, withDeleted), params))
       ..write(compiler.orderBy(orderBy));
     if (limit != null) sql.write(' LIMIT ${DVSqlCompiler.count(limit)}');
@@ -591,7 +603,7 @@ class DVRecordTable {
   Future<int> countWhere({DVFilter? where, bool withDeleted = false}) async {
     final List<Object?> params = <Object?>[];
     final List<Map<String, Object?>> rows = await database.query(
-      'SELECT COUNT(*) AS n FROM $table'
+      'SELECT COUNT(*) AS n FROM $quotedTable'
       '${_compiler.where(_visible(where, withDeleted), params)}',
       params,
     );
@@ -614,7 +626,7 @@ class DVRecordTable {
     }
     final List<Object?> params = <Object?>[];
     final List<Map<String, Object?>> rows = await database.query(
-      'SELECT ${function.toUpperCase()}($column) AS v FROM $table'
+      'SELECT ${function.toUpperCase()}(${quotedName(column)}) AS v FROM $quotedTable'
       '${_compiler.where(_visible(where, withDeleted), params)}',
       params,
     );
@@ -733,7 +745,8 @@ class DVRecordTable {
     }
 
     final int affected = await database.execute(
-      'DELETE FROM $table WHERE $key = ? AND $versionColumn = ?$_scopeAnd',
+      'DELETE FROM $quotedTable WHERE ${quotedName(key)} = ? AND '
+        '${quotedName(versionColumn)} = ?$_scopeAnd',
       <Object?>[id, current.version, ..._scopeParams],
     );
     if (affected != 1) {
@@ -801,7 +814,8 @@ class DVRecordTable {
       final Object? value = current.values[field];
       if (value == null) continue;
       final List<Map<String, Object?>> holders = await database.query(
-        'SELECT $key FROM $table WHERE $field = ? AND $deletedColumn IS NULL'
+        'SELECT ${quotedName(key)} FROM $quotedTable WHERE ${quotedName(field)} = ? '
+        'AND ${quotedName(deletedColumn)} IS NULL'
         '$_scopeAnd',
         <Object?>[value, ..._scopeParams],
       );
@@ -823,7 +837,7 @@ class DVRecordTable {
     // Scoped by the tenant each entry was written under, which is the
     // scope's: another tenant's record with the same key is another record.
     final List<Map<String, Object?>> rows = await database.query(
-      'SELECT * FROM $historyTable WHERE record_key = ? '
+      'SELECT * FROM $quotedHistoryTable WHERE record_key = ? '
       '${scope == null ? '' : 'AND tenant = ? '}'
       'ORDER BY record_version ASC',
       <Object?>[id, if (scope != null) _tenant(null)],
@@ -890,7 +904,7 @@ class DVRecordTable {
     if (keep == null) return 0;
     final String cutoff = _stamp((now ?? DateTime.now()).subtract(keep));
     final int removed = await database.execute(
-      'DELETE FROM $historyTable WHERE occurred_at < ?',
+      'DELETE FROM $quotedHistoryTable WHERE occurred_at < ?',
       <Object?>[cutoff],
     );
     if (removed > 0) {
@@ -933,7 +947,8 @@ class DVRecordTable {
       );
     } catch (error) {
       await database.execute(
-        'DELETE FROM $table WHERE $key = ? AND $versionColumn = ?$_scopeAnd',
+        'DELETE FROM $quotedTable WHERE ${quotedName(key)} = ? AND '
+        '${quotedName(versionColumn)} = ?$_scopeAnd',
         <Object?>[id, 1, ..._scopeParams],
       );
       throw DVHistoryWriteError(table: table, key: id, cause: error);
@@ -949,7 +964,8 @@ class DVRecordTable {
       );
     } catch (error) {
       await database.execute(
-        'DELETE FROM $table WHERE $key = ? AND $versionColumn = ?$_scopeAnd',
+        'DELETE FROM $quotedTable WHERE ${quotedName(key)} = ? AND '
+        '${quotedName(versionColumn)} = ?$_scopeAnd',
         <Object?>[id, 1, ..._scopeParams],
       );
       await _unlog(entry);
@@ -957,7 +973,8 @@ class DVRecordTable {
     }
     DVTransactionRunner.activeContext?.compensate(() async {
       await database.execute(
-        'DELETE FROM $table WHERE $key = ? AND $versionColumn = ?$_scopeAnd',
+        'DELETE FROM $quotedTable WHERE ${quotedName(key)} = ? AND '
+        '${quotedName(versionColumn)} = ?$_scopeAnd',
         <Object?>[id, 1, ..._scopeParams],
       );
       await _unlog(entry);
@@ -966,7 +983,7 @@ class DVRecordTable {
   }
 
   Future<void> _insertRow(DVRecord record) => database.execute(
-        'INSERT INTO $table (${_storedColumns.join(', ')}) '
+        'INSERT INTO $quotedTable (${_storedColumns.map(quotedName).join(', ')}) '
         'VALUES (${List<String>.filled(_storedColumns.length, '?').join(', ')})',
         <Object?>[
           for (final String column in columns) record.values[column],
@@ -1048,10 +1065,10 @@ class DVRecordTable {
   /// Writes [record] over the row, if the row is at version [expected].
   Future<int> _setRow(DVRecord record, {required int expected}) {
     final String assignments =
-        _storedColumns.map((String column) => '$column = ?').join(', ');
+        _storedColumns.map((String column) => '${quotedName(column)} = ?').join(', ');
     return database.execute(
-      'UPDATE $table SET $assignments '
-      'WHERE $key = ? AND $versionColumn = ?$_scopeAnd',
+      'UPDATE $quotedTable SET $assignments '
+      'WHERE ${quotedName(key)} = ? AND ${quotedName(versionColumn)} = ?$_scopeAnd',
       <Object?>[
         for (final String column in columns) record.values[column],
         record.version,
@@ -1077,7 +1094,7 @@ class DVRecordTable {
     if (historyPolicy == null) return null;
     final String entry = _newEntryId();
     await database.execute(
-      'INSERT INTO $historyTable (entry_id, record_key, record_version, actor, '
+      'INSERT INTO $quotedHistoryTable (entry_id, record_key, record_version, actor, '
       'tenant, transaction_id, occurred_at, changes, deleted, restored) '
       'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       <Object?>[
@@ -1102,7 +1119,7 @@ class DVRecordTable {
   Future<void> _unlog(String? entry) async {
     if (entry == null) return;
     await database.execute(
-      'DELETE FROM $historyTable WHERE entry_id = ?',
+      'DELETE FROM $quotedHistoryTable WHERE entry_id = ?',
       <Object?>[entry],
     );
   }
