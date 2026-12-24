@@ -4634,6 +4634,7 @@ void startDartvelKiosk() {
   static DVTheme get Theme => runtime.DV.Theme;
   static DVAI get AI => runtime.DV.AI;
   static DVBilling get Billing => runtime.DV.Billing;
+  static DVCalls get Calls => runtime.DV.Calls;
   static DVPurchases get Purchases => runtime.DV.Purchases;
   static DVDatabase get DB => runtime.DV.DB;
   static DVDatabase get Database => runtime.DV.Database;
