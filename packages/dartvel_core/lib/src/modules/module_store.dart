@@ -17,12 +17,27 @@ const DVRecordShape _moduleStateShape = DVRecordShape(
   },
 );
 
+/// The framework collection the modules each tenant switched off for itself
+/// are kept in: one record per tenant and module.
+const String dvModuleTenantStateTable = 'dartvel_module_tenant_state';
+
+const DVRecordShape _tenantSwitchShape = DVRecordShape(
+  collection: dvModuleTenantStateTable,
+  key: 'id',
+  fields: <String, DVFieldType>{
+    'id': DVFieldType.text,
+    'tenant': DVFieldType.text,
+    'module': DVFieldType.text,
+  },
+);
+
 /// Framework-and-host: module state in the framework database, one record
 /// per module, so a module switched off in Studio is still off after the
 /// server restarts and no rebuild is needed to change it.
 ///
 /// The generated server boots `DV.Modules` with this store.
-class DVDatabaseModuleStateStore implements DVModuleStateStore {
+class DVDatabaseModuleStateStore
+    implements DVModuleStateStore, DVModuleTenantSwitchStore {
   DVDatabaseModuleStateStore([DVDatabaseAdapter? database])
       : _database = database;
 
@@ -58,6 +73,35 @@ class DVDatabaseModuleStateStore implements DVModuleStateStore {
       'id': state.id,
       'state': jsonEncode(state.toJson()),
     });
+  }
+
+  @override
+  Future<Map<String, Set<String>>> loadTenantSwitches() async {
+    final DVRecordAdapter records = _records;
+    await records.ensure(_tenantSwitchShape);
+    final Map<String, Set<String>> off = <String, Set<String>>{};
+    for (final Map<String, Object?> row
+        in await records.find(dvModuleTenantStateTable)) {
+      (off['${row['tenant']}'] ??= <String>{}).add('${row['module']}');
+    }
+    return off;
+  }
+
+  @override
+  Future<void> saveTenantSwitch(String tenant, String moduleId,
+      {required bool enabled}) async {
+    final DVRecordAdapter records = _records;
+    await records.ensure(_tenantSwitchShape);
+    final String id = jsonEncode(<String>[tenant, moduleId]);
+    await records.delete(dvModuleTenantStateTable,
+        where: DVFilter.equals('id', id));
+    if (!enabled) {
+      await records.insert(dvModuleTenantStateTable, <String, Object?>{
+        'id': id,
+        'tenant': tenant,
+        'module': moduleId,
+      });
+    }
   }
 }
 

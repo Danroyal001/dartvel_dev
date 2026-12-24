@@ -11,7 +11,7 @@ use std::collections::HashMap;
 
 use crate::ast::*;
 use crate::binary::ast_from_binary::{
-    callerStackBudget, castError, needsDeepStack, needsStackCheck, nullCheckError, stackAddress, withDeepStack,
+    callerStackBudget, castError, loadComponentFromBytesInOrder, needsDeepStack, needsStackCheck, nullCheckError, stackAddress, withDeepStack,
 };
 use crate::binary::tag::{ConstantTag, Tag, expectedSdkHash, numberOfFixedFields};
 use crate::canonical_name::CanonicalNames;
@@ -181,6 +181,12 @@ pub struct BinaryPrinter<'c> {
     members: HashMap<CnId, MemberInfo>,
     /// Which entries of [Bindings::classes] upstream has loaded.
     loadedClasses: Vec<bool>,
+    /// (class, class its loading loaded through `Reference.node`), for the
+    /// classes the writer's loading of another loaded.
+    loadedWith: Vec<(u32, u32)>,
+    /// The classes this writer loaded that the reader loaded as a writer
+    /// would (not while reading), in the order it loaded them.
+    writerLoads: Vec<u32>,
     /// The last library whose `"${library.importUri}"` the binding pass
     /// needed, and that URI.
     lastImportUri: Option<(CnId, Vec<u8>)>,
@@ -257,7 +263,16 @@ impl<'c> BinaryPrinter<'c> {
             canonicalNameIndex: vec![-1; component.names.len()],
             knownCanonicalNameNonRootTops: vec![false; component.names.len()],
             members: HashMap::new(),
-            loadedClasses: component.bindings.classes.iter().map(|c| c.loaded || c.loadedLater).collect(),
+            loadedClasses: component.bindings.classes.iter().map(|c| c.loaded && c.loadedBy == noRegion).collect(),
+            writerLoads: Vec::new(),
+            loadedWith: component
+                .bindings
+                .classes
+                .iter()
+                .enumerate()
+                .filter(|(region, c)| c.loaded && c.loadedBy != noRegion && c.loadedBy != *region as u32)
+                .map(|(region, c)| (c.loadedBy, region as u32))
+                .collect(),
             lastImportUri: None,
             includeSources: true,
             includeSourceBytes: true,
@@ -612,12 +627,32 @@ impl<'c> BinaryPrinter<'c> {
     /// The node [name]'s reference points at, unless it is a member of a
     /// class whose members upstream has not loaded yet.
     fn visibleNode(&self, name: CnId) -> Option<BoundNode> {
-        let node = self.component.bindings.nodes.get(name as usize).copied().flatten()?;
+        let mut node = self.component.bindings.nodes.get(name as usize).copied().flatten()?;
+        if !self.component.bindings.history.is_empty() {
+            node = self.nodeBeforeLaterLoads(name, node);
+        }
         if node.region == noRegion || self.loadedClasses.get(node.region as usize).copied().unwrap_or(true) {
             Some(node)
         } else {
             None
         }
+    }
+
+    /// What [name]'s reference points at now: the loading of a class the
+    /// writer has not loaded yet has not pointed it elsewhere yet.
+    #[cold]
+    #[inline(never)]
+    fn nodeBeforeLaterLoads(&self, name: CnId, mut node: BoundNode) -> BoundNode {
+        for &(changed, before, by) in self.component.bindings.history.iter().rev() {
+            if changed != name {
+                continue;
+            }
+            if self.loadedClasses.get(by as usize).copied().unwrap_or(true) {
+                break;
+            }
+            node = before;
+        }
+        node
     }
 
     /// `Class.ensureLoaded`: the members upstream reads lazily, read now,
@@ -630,9 +665,48 @@ impl<'c> BinaryPrinter<'c> {
             return Ok(());
         }
         *loaded = true;
+        if self.component.bindings.orderSensitive && self.component.bindings.classes[region as usize].loadedBy != noRegion {
+            self.writerLoads.push(region);
+        }
+        if !self.loadedWith.is_empty() {
+            self.markLoadedWith(region);
+        }
         match &self.component.bindings.classes[region as usize].error {
             Some(thrown) => error(thrown.to_string()),
             None => Ok(()),
+        }
+    }
+
+    /// What the member node [nodeId] holds now, when it was read more than
+    /// once: what was read into it last, before the writer ran or while it
+    /// loaded a class it has loaded by now.
+    #[inline]
+    fn sharedVersion<'a>(&self, nodeId: u32, component: &'a Component) -> Option<&'a SharedMember> {
+        if component.bindings.memberVersions.is_empty() {
+            return None;
+        }
+        self.sharedVersionSlow(nodeId, component)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn sharedVersionSlow<'a>(&self, nodeId: u32, component: &'a Component) -> Option<&'a SharedMember> {
+        component.bindings.memberVersions.get(&nodeId)?.iter().rev().find(|v| {
+            v.by == noRegion || self.loadedClasses.get(v.by as usize).copied().unwrap_or(false)
+        }).map(|v| &v.member)
+    }
+
+    /// The classes that loading [region] loaded too (its members'
+    /// references into them made `Reference.node` load them).
+    #[cold]
+    #[inline(never)]
+    fn markLoadedWith(&mut self, region: u32) {
+        for &(by, inner) in &self.loadedWith {
+            if by == region
+                && let Some(loaded) = self.loadedClasses.get_mut(inner as usize)
+            {
+                *loaded = true;
+            }
         }
     }
 
@@ -714,6 +788,10 @@ impl<'c> BinaryPrinter<'c> {
                 self.bindPath(parent, &[b"@typedefs", component.strings.get(typedef.name)], typedef.reference)?;
             }
             for field in &library.fields {
+                let field = match self.sharedVersion(field.nodeId, component) {
+                    Some(SharedMember::Field(shared)) => shared,
+                    _ => field,
+                };
                 self.bindQualified(parent, b"@fields", &field.name, field.fieldReference)?;
                 self.bindQualified(parent, b"@getters", &field.name, field.getterReference)?;
                 if let Some(setter) = field.setterReference {
@@ -721,6 +799,10 @@ impl<'c> BinaryPrinter<'c> {
                 }
             }
             for procedure in &library.procedures {
+                let procedure = match self.sharedVersion(procedure.nodeId, component) {
+                    Some(SharedMember::Procedure(shared)) => shared,
+                    _ => procedure,
+                };
                 self.bindProcedure(parent, procedure)?;
             }
             for class in &library.classes {
@@ -732,6 +814,10 @@ impl<'c> BinaryPrinter<'c> {
             for declaration in &library.extensionTypeDeclarations {
                 self.bindPath(parent, &[component.strings.get(declaration.name)], declaration.reference)?;
                 for procedure in &declaration.procedures {
+                    let procedure = match self.sharedVersion(procedure.nodeId, component) {
+                        Some(SharedMember::Procedure(shared)) => shared,
+                        _ => procedure,
+                    };
                     self.bindProcedure(declaration.reference, procedure)?;
                 }
             }
@@ -957,6 +1043,10 @@ impl<'c> BinaryPrinter<'c> {
 
     /// `writeComponentFile`.
     pub fn writeComponentFile(mut self) -> Result<Vec<u8>> {
+        self.writeComponent()
+    }
+
+    fn writeComponent(&mut self) -> Result<Vec<u8>> {
         let component = self.component;
         self.computeCanonicalNames()?;
         self.indexMembers();
@@ -982,7 +1072,7 @@ impl<'c> BinaryPrinter<'c> {
         self.writeMetadataSection();
         self.writeStringTable();
         self.writeComponentIndex();
-        Ok(self.sink)
+        Ok(std::mem::take(&mut self.sink))
     }
 
     fn writeListOfStrings(&mut self, strings: Option<&[Box<[u8]>]>) {
@@ -1389,6 +1479,51 @@ impl<'c> BinaryPrinter<'c> {
         Ok(())
     }
 
+    /// `_typeParameterIndexer[parameter]` of a parameter not in scope:
+    /// `ArgumentError('Type parameter $parameter is not indexed')`, the
+    /// parameter as its `toString()` prints it (its name qualified by its
+    /// declaration, as `qualifiedTypeParameterNameToString` does).
+    #[cold]
+    #[inline(never)]
+    fn notIndexed<T>(&self, parameter: TypeParamId) -> Result<T> {
+        let Some(owner) = self.component.bindings.typeParameterOwners.get(parameter as usize).copied() else {
+            return error(format!("Invalid argument(s): Type parameter {parameter} is not indexed"));
+        };
+        let structural = owner.kind == TypeParameterOwnerKind::Structural;
+        let name = if self.component.strings.get(owner.name).is_empty() {
+            // `node.name ?? "null-named ... ${node.runtimeType} ${node.hashCode}"`:
+            // the identity hash code differs from run to run upstream.
+            if structural {
+                "null-named StructuralParameter StructuralParameter 0".to_string()
+            } else {
+                "null-named TypeParameter NominalParameter 0".to_string()
+            }
+        } else {
+            self.text(owner.name)
+        };
+        let node = self.component.bindings.nodes.get(owner.reference as usize).copied().flatten();
+        let qualified = match owner.kind {
+            TypeParameterOwnerKind::Structural => return error(format!(
+                "Invalid argument(s): Type parameter StructuralParameter({name}) is not indexed"
+            )),
+            // `parent.parent as GenericDeclaration`.
+            TypeParameterOwnerKind::Constructor => return error(castError("Constructor", "GenericDeclaration")),
+            TypeParameterOwnerKind::Local => name,
+            TypeParameterOwnerKind::Declaration => match node {
+                Some(node) => format!("{}.{name}", self.text(node.name)),
+                None => format!("null.{name}"),
+            },
+            TypeParameterOwnerKind::Procedure => match node {
+                Some(BoundNode { parent: Some((_, parent)), name: member, .. }) => {
+                    format!("{}.{}.{name}", self.text(parent), self.text(member))
+                }
+                Some(node) => format!("{}.{name}", self.text(node.name)),
+                None => name,
+            },
+        };
+        error(format!("Invalid argument(s): Type parameter NominalParameter({qualified}) is not indexed"))
+    }
+
     fn enterParameters(&mut self, parameters: &[TypeParameter]) {
         for p in parameters {
             self.typeParameterIndexer.enter(p.id);
@@ -1645,6 +1780,11 @@ impl<'c> BinaryPrinter<'c> {
     }
 
     fn visitField(&mut self, node: &Field) -> Result<()> {
+        let component = self.component;
+        let node = match self.sharedVersion(node.nodeId, component) {
+            Some(SharedMember::Field(shared)) => shared,
+            _ => node,
+        };
         self.variableIndexer.reset();
         self.enterOptionalContexts(&node.scope);
         self.writeByte(Tag::Field);
@@ -1668,6 +1808,11 @@ impl<'c> BinaryPrinter<'c> {
     }
 
     fn visitConstructor(&mut self, node: &Constructor) -> Result<()> {
+        let component = self.component;
+        let node = match self.sharedVersion(node.nodeId, component) {
+            Some(SharedMember::Constructor(shared)) => shared,
+            _ => node,
+        };
         self.variableIndexer.reset();
         self.writeByte(Tag::Constructor);
         self.writeNonNullReference(node.reference)?;
@@ -1696,6 +1841,11 @@ impl<'c> BinaryPrinter<'c> {
     }
 
     fn visitProcedure(&mut self, node: &Procedure) -> Result<()> {
+        let component = self.component;
+        let node = match self.sharedVersion(node.nodeId, component) {
+            Some(SharedMember::Procedure(shared)) => shared,
+            _ => node,
+        };
         self.procedureOffsets.push(self.getBufferOffset());
         let currentlyInNonimplementationSaved = self.currentlyInNonimplementation;
         if node.isNoSuchMethodForwarder() || node.isSyntheticForwarder() {
@@ -2076,7 +2226,7 @@ impl<'c> BinaryPrinter<'c> {
                 self.writeByte(*declaredNullability as u32);
                 match self.typeParameterIndexer.get(*parameter) {
                     Some(index) => self.writeUInt30(index),
-                    None => return error(format!("Type parameter {parameter} is not indexed")),
+                    None => return self.notIndexed(*parameter),
                 }
             }
             DartType::Intersection { left, right } => {
@@ -3646,6 +3796,46 @@ impl<'c> BinaryPrinter<'c> {
         self.exitOptionalContexts(&node.scope);
         self.leaveVariableScope();
         Ok(())
+    }
+}
+
+/// [writeComponentToBytes], and the classes it loaded that the reader had
+/// loaded as a writer would (see `BinaryPrinter::writerLoads`).
+fn writeRecordingLoads(component: &Component) -> (std::result::Result<Vec<u8>, WriteError>, Vec<u32>) {
+    let mut printer = BinaryPrinter::new(component);
+    match printer.writeComponent() {
+        Err(WriteError(message)) if message == needsDeepStack => withDeepStack(|| {
+            let mut printer = BinaryPrinter::new(component);
+            printer.stackBudget = None;
+            let result = printer.writeComponent();
+            (result, printer.writerLoads)
+        }),
+        result => (result, printer.writerLoads),
+    }
+}
+
+/// Reads [bytes] and writes what was read, as upstream's
+/// `BinaryBuilder(bytes).readComponent(component)` then
+/// `BinaryPrinter(sink).writeComponentFile(component)` do: the bytes
+/// written, or what either throws.
+///
+/// Upstream reads a class's members when its writer first needs them,
+/// which is not always in the order it writes the classes (a body that
+/// calls a later class's method loads that class there). When what the
+/// reader read depends on that order (only in damaged input), and the
+/// writer loaded the classes in another order than the reader assumed,
+/// the component is read again in the writer's order.
+pub fn roundTrip(bytes: &[u8]) -> std::result::Result<Vec<u8>, String> {
+    let mut order: Vec<u32> = Vec::new();
+    let mut attempts = 0;
+    loop {
+        let component = loadComponentFromBytesInOrder(bytes, &order).map_err(|e| e.to_string())?;
+        let (result, loads) = writeRecordingLoads(&component);
+        attempts += 1;
+        if !component.bindings.orderSensitive || component.bindings.writerLoadOrder.starts_with(&loads) || attempts == 16 {
+            return result.map_err(|e| e.to_string());
+        }
+        order = loads;
     }
 }
 

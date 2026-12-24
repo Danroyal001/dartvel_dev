@@ -5,6 +5,7 @@ import '../secrets/secrets_analysis.dart';
 import 'dart:io';
 import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVHttpSend;
 import '../cloud/cloud_build.dart';
 import '../deploy/store_deploy.dart';
 import '../deploy/store_plan.dart';
@@ -29,6 +30,7 @@ class DeployCommand extends Command<void> {
     DateTime Function()? clock,
     void Function(String line)? out,
     Map<String, String>? environment,
+    DVHttpSend? storeHttp,
   })  : _root = root,
         _previewHost = previewHost ?? dvNoPreviewHost,
         _git = git ?? dvRunGit,
@@ -46,6 +48,7 @@ class DeployCommand extends Command<void> {
                   processRun(executable, arguments, runInShell: runInShell),
           root: root,
           cloud: cloud,
+          http: storeHttp,
         ) {
     argParser
       ..addFlag('preview', negatable: false, help: 'Create or redeploy an isolated branch deployment')
@@ -89,7 +92,8 @@ class DeployCommand extends Command<void> {
       ..addOption('store',
           allowed: dvStores,
           allowedHelp: {
-            'play': 'Google Play, to the track dartvel.deploy.stores.play names.',
+            'play': 'Google Play, through its API, to the track '
+                'dartvel.deploy.stores.play names, with the text in store/.',
             'appstore': 'App Store Connect.',
             'testflight': 'TestFlight.',
             'firebase-app-distribution':

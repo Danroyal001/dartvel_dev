@@ -309,12 +309,73 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
                   'railway or bare-metal.',
             ]),
             DocsText('Uploads to Google Play, the App Store, TestFlight and '
-                'Firebase App Distribution use `dartvel deploy --store`. See App '
-                'stores.'),
+                'Firebase App Distribution use `dartvel deploy --store`, '
+                'below.'),
             DocsStatus('Deployment', missing: <String>[
               '`dartvel deploy` calls each host\'s own CLI. It holds no cloud '
                   'credentials itself.',
               'There is no plan or rollback step for `dartvel deploy` yet.',
+            ]),
+          ],
+        ),
+        DocsSection(
+          id: 'stores',
+          title: 'Publish to the app stores with `dartvel deploy --store`',
+          children: <Widget>[
+            DocsShell(<String>[
+              'dartvel build android --format aab',
+              'dartvel deploy --store play --dry-run',
+              'dartvel deploy --store play',
+            ]),
+            DocsShell(<String>[
+              '# pubspec.yaml',
+              'dartvel:',
+              '  app:',
+              '    id: digital.sigmadev.shop',
+              '  deploy:',
+              '    stores:',
+              '      play:',
+              '        track: production       # internal, alpha, beta or production',
+              '        rollout: 10             # optional: per cent of users',
+              '        credentials: secrets/play.json',
+            ]),
+            Bullets(<String>[
+              'Google Play is published to through its own API, from any '
+                  'computer, with nothing else to install. The key is a '
+                  'Google Cloud service account key with release access in '
+                  'the Play Console. Keep it out of git.',
+              'One edit carries the bundle, the store text and the release, '
+                  'and is only committed when every step worked.',
+              'While Play still holds a new app as a draft, the release is '
+                  'made as a draft and the command says so. Finish the '
+                  'listing in the Play Console and roll it out there.',
+              '--dry-run says what would be published and sends nothing.',
+            ]),
+            DocsText('The store text lives beside your code, one file per '
+                'language, in the format your app\'s own strings are '
+                'translated in. Every key is optional; a file with only '
+                'releaseNotes leaves that language\'s listing as it is.'),
+            DocsShell(<String>[
+              '// store/en-US.arb',
+              '{',
+              '  "title": "Shop",',
+              '  "shortDescription": "Order from the shop down the road.",',
+              '  "fullDescription": "Everything the shop sells, delivered.",',
+              '  "releaseNotes": "Faster checkout."',
+              '}',
+            ]),
+            DocsText('Text over Play\'s limits (title 30 characters, short '
+                'description 80, full description 4000, release notes 500) '
+                'or a key spelt wrong stops the command before anything is '
+                'uploaded.'),
+            DocsText('appstore and testflight upload an IPA with Xcode\'s '
+                'xcrun altool, so they run on a Mac, or with --cloud on a '
+                'Dartvel Cloud Mac. firebase-app-distribution uses the '
+                'firebase CLI.'),
+            DocsStatus('App Store Deployment and Privacy Manifests', missing: <String>[
+              'App Store text, screenshots and phased release are not sent.',
+              'No store has been published to from CI with a real account '
+                  'yet.',
             ]),
           ],
         ),
