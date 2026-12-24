@@ -43,9 +43,12 @@ Widget _vsExpoPage(BuildContext context) => const SiteScroll(<Widget>[
             'tizen, sony-elinux and more, on your own machine. '
             '`--cloud` sends the build to Dartvel Cloud, which builds '
             'some targets only.',
-        '`dartvel deploy --store play`, appstore, testflight or '
-            'firebase-app-distribution hands the upload to that '
-            "store's own tool.",
+        '`dartvel deploy --store play` publishes to Google Play through '
+            "Google's own API, with nothing to install, and sends the "
+            'store text and release notes kept in store/ in your '
+            'repository. appstore, testflight and '
+            "firebase-app-distribution hand the upload to that store's "
+            'own tool.',
         '`dartvel updates patch` sends a Dart fix over the air through '
             'Shorebird, or to Android apps from your own web-server '
             'binary. A patch has been applied on Android and not yet on '
@@ -89,8 +92,13 @@ Widget _vsExpoPage(BuildContext context) => const SiteScroll(<Widget>[
           ],
           <String>[
             'Store submission',
-            'Expo Submit',
-            "`dartvel deploy --store`, through each store's own tool",
+            'Expo Submit, from any machine',
+            '`dartvel deploy --store`. Google Play through its API from any machine; the App Store through Xcode, so on a Mac or with `--cloud`',
+          ],
+          <String>[
+            'Store text',
+            'Expo Metadata, for the App Store only, in beta',
+            'store/<language>.arb in your repository: title, descriptions and release notes, sent to Google Play with every upload. None for the App Store yet',
           ],
           <String>[
             'Over the air',
@@ -186,6 +194,13 @@ Widget _vsExpoPage(BuildContext context) => const SiteScroll(<Widget>[
             'today, and Expo has a free plan and paid plans. $kCloudToday Local '
             'builds, store uploads and Android patches from your own '
             'binary are free and work now.',
+        'Expo Submit uploads to the App Store from any machine. '
+            "Dartvel's App Store upload runs Xcode's tool, so it needs a "
+            'Mac or a Dartvel Cloud Mac.',
+        'Expo sends push notifications to iPhones and Android phones '
+            'through its push service. Dartvel sends Web Push and '
+            'Android push from your own server, has no iPhone push yet, '
+            'and Android push has not reached a real phone.',
         "Expo Update reaches iOS and Android. Dartvel's over-the-air "
             'patches are proven on Android only, and its own patch '
             'source serves Android only.',
@@ -217,7 +232,12 @@ Widget _vsExpoPage(BuildContext context) => const SiteScroll(<Widget>[
         GhostLink('What ships today', '/features'),
         GhostLink('Build without a Mac', '/flutter-without-a-mac'),
       ], spacing: 12),
-      VersusChecked('Expo', 'https://docs.expo.dev/llms.txt', '2026-12-10'),
+      VersusChecked('Expo', 'https://docs.expo.dev/llms.txt', '2026-12-24'),
+      VersusChecked(
+        'Expo Metadata',
+        'https://docs.expo.dev/eas/metadata/',
+        '2026-12-24',
+      ),
       VersusChecked(
         'Expo names',
         'https://docs.expo.dev/eas-to-expo.md',

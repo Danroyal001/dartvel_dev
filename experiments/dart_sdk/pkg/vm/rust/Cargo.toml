@@ -19,3 +19,11 @@ path = "tests/types_test.rs"
 
 [dependencies]
 kernel = { path = "../../kernel/rust" }
+
+[[bin]]
+name = "metadata_roundtrip"
+path = "src/bin/metadata_roundtrip.rs"
+
+[[test]]
+name = "metadata_roundtrip_oracle"
+path = "tests/metadata_roundtrip_oracle.rs"

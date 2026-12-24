@@ -831,7 +831,7 @@ class ModelGenerator {
           // one with a declared default keeps it, a nullable one is null.
           if (declaredDefault != null && declaredDefault.isNotEmpty) {
             sb.writeln('  final $type $name = $declaredDefault,');
-          } else if (type.endsWith('?')) {
+          } else if (type.endsWith('?') && field['required'] != 'true') {
             sb.writeln('  final $type $name,');
           } else {
             sb.writeln('  required final $type $name,');
@@ -2646,6 +2646,9 @@ class ModelGenerator {
             'createSql': 'CREATE TABLE IF NOT EXISTS "$tableName" ($cols)',
           });
         }
+        if (ownModuleId != null && !local && tenantScoped) {
+          scopedTables.add(tableName);
+        }
         if (ownModuleId == null && !local) {
           if (tenantScoped) scopedTables.add(tableName);
           schemaTables.add(<String, Object?>{
@@ -3188,6 +3191,17 @@ class ModelGenerator {
                   ? 'stored?.$name'
                   : '(stored?.$name ?? $fallback)';
               return "$name: $sent ? args['$name'] as $base : $kept";
+            }
+            // An enum arrives as its name, a nested data model or a list as
+            // decoded JSON: a cast of either throws on every save.
+            final nullable = type.endsWith('?');
+            final base = nullable ? type.substring(0, type.length - 1) : type;
+            final structured = _structuredRead(
+                "args['$name']", base, studioModelNames, studioEnums);
+            if (structured != null) {
+              return nullable
+                  ? "$name: args['$name'] == null ? null : ($structured)"
+                  : '$name: $structured';
             }
             return "$name: args['$name'] as $type";
           }).join(', ');
@@ -3737,10 +3751,13 @@ class ModelGenerator {
     // leaving the answer to whatever ran before it. The runtime adds rather
     // than replaces, because a module's client registers its own tables in
     // the same process.
-    sb.writeln(
-      '  dvRegisterTenantScopedTables(<String>{'
-      '${scopedTables.map((String t) => "'$t'").join(', ')}});',
-    );
+    // A module's names are its own; its mount decides what they are in the
+    // application, and the runtime resolves them when it reads them.
+    final String scopedSet =
+        '<String>{${scopedTables.map((String t) => "'$t'").join(', ')}}';
+    sb.writeln(ownModuleId == null
+        ? '  dvRegisterTenantScopedTables($scopedSet);'
+        : "  dvRegisterModuleTenantScopedTables('$ownModuleId', $scopedSet);");
     // Sensitive fields are redacted from every log record by name, on the
     // client and the server alike.
     sb.writeln(
@@ -3809,7 +3826,9 @@ class ModelGenerator {
       '${generatedHeader}/// The generated surface a backend function imports: the data\n'
       '/// models, without the widgets a server has no Flutter to build.\n'
       'library dartvel_client_server;\n\n'
-      "export 'models_server.g.dart';\n",
+      "export 'models_server.g.dart';\n"
+      // The typed routes, for a page's data function that redirects.
+      '${File(p.join(clientDir.path, 'routes.g.dart')).existsSync() ? "export 'routes.g.dart';\n" : ''}',
     );
 
     // The schema, where something other than Dart can read it.

@@ -187,6 +187,16 @@ takes the rest, with nothing fixed for a larger font to overflow:
 DVBox.list([header, DVBox(apps).fill()], spacing: 0);
 ```
 
+`.fill()` works on a `DVText` too (`DVText('Name').align(.centerLeft).fill()`
+in a row takes the width the row leaves). Where it cannot work, a release
+build draws a grey box and says nothing, so a debug build (`dartvel dev`)
+names the box and says what to write instead: `.fill()` on a box that is not
+the direct child of a `DVBox.list` or `DVBox.row` (a grid cell, inside an
+`.align(...)`), a list with a filling child inside something that scrolls, a
+row with a filling child inside a horizontal scroll, and a `DVBox.grid` inside
+a `DVBox.row` with no width to share between its columns. The checks run
+only under `assert`, so a release build pays nothing.
+
 `DVBox` is the one layout primitive and `DVText` the one text primitive.
 Styling, layout, interaction and semantics are one immutable chain of
 modifiers, written on the widget itself. The chain is Dartvel's own, rendered

@@ -117,6 +117,7 @@ block starts and the space after each kind of block.
 | **Local data models** | `@DVModel(local: true)`: the same `save()`, `destroy()`, `find()`, `where()` and `orderBy()`, kept in the device's own database with no server and no queue, so there is no bound on how much it holds and sign-out leaves it alone. Search over a local model and relations between local models are not built | ⚠️ Partial |
 | **Backend Runtime** | Axum/Tokio Rust server calling Dart over FFI, with SSE streams | ⚠️ Partial |
 | **Platform APIs** | `DV.Platform` through `dart:ffi` and jnigen, never platform channels. Coverage differs per target; iOS now binds about what Android does (most of it through a Swift shim `dartvel build ios` compiles in, not yet run on an iPhone); `dart tool/binding_coverage.dart` counts it from the source | ⚠️ Partial |
+| **Audio Calls** | `DV.Calls.audio()`: a one-to-one audio call over WebRTC, the two descriptions carried between the sides by the app's own backend functions (no signalling server), `call.watch(context)` for the state. Works in browsers (secure pages) and on Android builds that declare `dartvel.calls: true`, including Android TV. Not built yet for iOS, macOS, Windows and Linux, which answer `unavailable` | ⚠️ Partial |
 | **Authentication** | Local provider with salted password hashes, OAuth2 (PKCE) presets for Google, GitHub, GitLab, Bitbucket and Microsoft, LDAP, SAML 2.0, passkeys (WebAuthn) and Sign-In with Ethereum; e-mail confirmation at sign-up by a signed single-use link (`dartvel.auth.emailVerification`), and signed links for any route (`DV.FileStorage.signedRoute`). Password reset by e-mailed link (`dartvel.auth.passwordReset`); authentication events (`DVLoggedIn`, `DVLoginFailed`, `DVLockedOut` ...) | ⚠️ Partial |
 | **Sessions & Second Factor** | Hashed session tokens rotated at every privilege change, device lists and revocation, TOTP with recovery codes, served by the generated backend, in memory, in the database or in Redis (`dartvel.sessions`). No passkey second factor or per-tenant MFA policy yet | ⚠️ Partial |
 | **Outbound HTTP** | `DV.Http` with declared hosts, retries, a per-host circuit breaker and test fakes. A native client speaks HTTP/2 and HTTP/3 ([details](docs/http-transport.md)). No provider adapters use `DV.Http` yet | ⚠️ Partial |
@@ -254,6 +255,36 @@ events per 100 visits, top pages, top clicks, referrers and each day, and
 `DVInteractionSettings.privacyNotice()` gives the paragraphs for your privacy
 page. With the Google Analytics module mounted, clicks are also sent as
 `click`, `outbound_click` and each named event.
+
+### Ads (AdSense and AdMob)
+
+`dartvel.ads` names the consent category that decides advertising and the
+IDs Google gave you; `DVAdSlot` places one ad. The slot reserves its height,
+so nothing moves when the ad arrives, and holds nothing until the visitor has
+answered: yes is personalised ads, no is non-personalised. The server-rendered
+page only ever has the empty, labelled box.
+
+```yaml
+dartvel:
+  analytics:
+    consent:
+      version: "2026-12-04"
+      categories:
+        ads: { default: denied, tracking: true }
+  ads:
+    consent: ads
+    adsense: { publisherId: ca-pub-1234567890123456 }
+    admob: { androidAppId: ca-app-pub-1234567890123456~1111111111 }
+```
+
+```dart
+DVAdSlot(adsenseSlot: '1234567890', androidUnitId: 'ca-app-pub-1234567890123456/2222222222', height: 90)
+```
+
+The build writes the AdMob app ID into the Android manifest and the iOS
+Info.plist. The Google Mobile Ads SDK is not linked yet: on Android and iOS a
+slot draws the banner `DV.Ads.useAdMobBanner(...)` installs. See
+[Analytics and consent](https://dartvel.dev/docs/analytics#ads).
 
 ---
 

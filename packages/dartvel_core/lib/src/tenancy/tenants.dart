@@ -1,5 +1,12 @@
 import 'dart:async';
 
+import '../admin/studio_access.dart' show dvEraseStudioGrantsOfTenant;
+import '../auth/session_authentication.dart' show DVSessionAuthentication;
+import '../auth/sessions.dart' show DVSessions;
+import '../database/adapter.dart' show DVDatabase;
+import '../database/records.dart' show DVFilter, DVRecordAdapter;
+import '../modules/modules.dart' show DVModule, DVModuleDataMode, dvModuleRegistry;
+
 /// How tenant data is separated.
 enum DVTenantIsolation {
   /// One database, one schema, rows scoped by a tenant column.
@@ -59,10 +66,60 @@ void dvRegisterTenantScopedTables(Set<String> tables) {
 }
 
 /// Forgets every registered table. Called by [DVTenants.reset].
-void dvResetTenantScopedTables() => _scopedTables.clear();
+void dvResetTenantScopedTables() {
+  _scopedTables.clear();
+  _moduleScopedTables.clear();
+}
 
-/// The tables currently registered as tenant-scoped.
-Set<String> get dvTenantScopedTables => Set<String>.unmodifiable(_scopedTables);
+/// A mounted module's tenant-scoped tables, by module id, as the module's
+/// own model declares them.
+final Map<String, Set<String>> _moduleScopedTables = <String, Set<String>>{};
+
+/// Records which of module [moduleId]'s tables carry the tenant column.
+/// Called by a module's generated client.
+///
+/// The names are the module's own (`orders`); what they are in the
+/// application is the mount's decision, made at run time (`store_orders`
+/// for a schema-isolated module), so they are resolved when read, not here.
+/// A module's client used to register an empty set for that reason, which
+/// left every module table out of the unscoped-SQL check and out of any
+/// list of a tenant's tables.
+void dvRegisterModuleTenantScopedTables(String moduleId, Set<String> tables) {
+  (_moduleScopedTables[moduleId] ??= <String>{}).addAll(tables);
+}
+
+/// Where each tenant-scoped table is: the application's own, and each
+/// module's under the name its mount gives it, in the database it uses. A
+/// remote module has no tables here. `ownDatabase` is the module whose own
+/// database (`database-isolated`) holds the table; null for the application's.
+List<({String table, DVModule? ownDatabase})> dvTenantScopedTableLocations() {
+  final List<({String table, DVModule? ownDatabase})> found =
+      <({String table, DVModule? ownDatabase})>[
+    for (final String table in _scopedTables) (table: table, ownDatabase: null),
+  ];
+  for (final MapEntry<String, Set<String>> module in _moduleScopedTables.entries) {
+    final DVModule? mounted = dvModuleRegistry.maybeGet(module.key);
+    // A module nobody mounted is its own application, in the configured
+    // database under its plain names.
+    final DVModuleDataMode mode = mounted?.dataMode ?? DVModuleDataMode.shared;
+    if (mode == DVModuleDataMode.remote) continue;
+    for (final String name in module.value) {
+      found.add((
+        table: mounted?.table(name) ?? name,
+        ownDatabase: mode == DVModuleDataMode.databaseIsolated ? mounted : null,
+      ));
+    }
+  }
+  return found;
+}
+
+/// The tables currently registered as tenant-scoped in the application's
+/// database: its own, and those of modules that keep their tables there.
+Set<String> get dvTenantScopedTables => Set<String>.unmodifiable(<String>{
+      for (final ({String table, DVModule? ownDatabase}) location
+          in dvTenantScopedTableLocations())
+        if (location.ownDatabase == null) location.table,
+    });
 
 /// The scoped tables a statement names without scoping by tenant.
 ///
@@ -84,11 +141,13 @@ List<String> dvUnscopedTablesIn(String sql) {
   if (const DVTenants().isolation != DVTenantIsolation.sharedDatabase) {
     return const <String>[];
   }
-  if (_scopedTables.isEmpty) return const <String>[];
+  final Set<String> tables =
+      _moduleScopedTables.isEmpty ? _scopedTables : dvTenantScopedTables;
+  if (tables.isEmpty) return const <String>[];
   final String lower = sql.toLowerCase();
   if (lower.contains(dvTenantColumnName)) return const <String>[];
   return <String>[
-    for (final String table in _scopedTables)
+    for (final String table in tables)
       // On a word boundary: "orders" inside "workorders" is a different
       // table, and refusing it would teach people to reach for the escape
       // hatch out of habit.
@@ -137,6 +196,10 @@ class DVTenants {
   /// A dotted-quad host.
   static final RegExp _ipv4 = RegExp(r'^\d{1,3}(\.\d{1,3}){3}$');
   static String? Function(Uri uri, Map<String, String> headers)? _resolver;
+  static String? _siteUrl;
+
+  /// A tenant id that can be a host label: what `{tenant}` may become.
+  static final RegExp _hostLabel = RegExp(r'^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$');
 
   /// Host labels that are never a tenant. `www.example.com` is the site, not a
   /// tenant called "www".
@@ -207,7 +270,9 @@ class DVTenants {
     String? queryParameterName,
     Set<String>? ignoredHostLabels,
     String? Function(Uri uri, Map<String, String> headers)? resolver,
+    String? siteUrl,
   }) {
+    if (siteUrl != null) _siteUrl = _checkedSiteUrl(siteUrl);
     if (isolation != null) _isolation = isolation;
     if (source != null) _source = source;
     if (headerName != null) _headerName = headerName.toLowerCase();
@@ -220,6 +285,58 @@ class DVTenants {
     if (resolver != null) _resolver = resolver;
   }
 
+  /// The tenants' public address, `dartvel.tenancy.siteUrl`: an http(s)
+  /// origin with `{tenant}` once in its host, such as
+  /// `https://{tenant}.example.com`. Null when none is configured.
+  String? get siteUrlTemplate => _siteUrl;
+
+  /// The current tenant's public origin: [siteUrlTemplate] with its id, or
+  /// null for the default tenant (the site, at `dartvel.seo.siteUrl`) and
+  /// when no template is configured. What the framework's absolute links on
+  /// a tenant's behalf use -- the link in a password-reset mail, a page's
+  /// canonical link and sitemap -- so each tenant's people are sent to their
+  /// own address rather than the bare one.
+  String? get siteUrl => siteUrlFor(currentTenant);
+
+  /// [tenant]'s public origin, as [siteUrl] describes. Null too for an id
+  /// that cannot be a host label: from a header or a query a tenant id is
+  /// whatever a client sent, and written into a host it would send the link
+  /// anywhere.
+  String? siteUrlFor(String tenant) {
+    final String? template = _siteUrl;
+    final String id = tenant.trim().toLowerCase();
+    if (template == null || id == defaultTenant || !_hostLabel.hasMatch(id)) {
+      return null;
+    }
+    return template.replaceFirst('{tenant}', id);
+  }
+
+  static String _checkedSiteUrl(String written) {
+    final String template = written.trim().replaceAll(RegExp(r'/+$'), '');
+    const String sentinel = 'dvtenantlabel';
+    final Uri? probe = Uri.tryParse(template.replaceAll('{tenant}', sentinel));
+    final bool origin = probe != null &&
+        (probe.scheme == 'https' || probe.scheme == 'http') &&
+        probe.host.isNotEmpty &&
+        probe.path.isEmpty &&
+        !probe.hasQuery &&
+        !probe.hasFragment &&
+        probe.userInfo.isEmpty;
+    final int marks = '{tenant}'.allMatches(template).length;
+    // A whole label of the host: in a path, a port or half a label it would
+    // not be the tenant's address.
+    final bool wholeLabel =
+        probe != null && probe.host.split('.').contains(sentinel);
+    if (!origin || marks != 1 || !wholeLabel) {
+      throw ArgumentError.value(
+          written,
+          'siteUrl',
+          'is the tenants\' address: an http(s) origin with {tenant} once in '
+              'its host, such as https://{tenant}.example.com');
+    }
+    return template;
+  }
+
   /// Restores the defaults. Intended for tests.
   static void reset() {
     dvResetTenantScopedTables();
@@ -230,6 +347,7 @@ class DVTenants {
     _queryParameterName = 'tenant';
     _ignoredHostLabels = const <String>{'www'};
     _resolver = null;
+    _siteUrl = null;
   }
 
   /// The tenant [uri] and [headers] identify, or null when they identify none.
@@ -270,6 +388,75 @@ class DVTenants {
       case DVTenantSource.queryParameter:
         return _normalize(uri.queryParameters[_queryParameterName]);
     }
+  }
+
+  /// Closes [tenant]: removes its rows from every tenant-scoped data model's
+  /// table (the application's, and every mounted module's, in whichever
+  /// database the module keeps them), every session issued on it, and every
+  /// Studio grant on it. The modules it switched off for itself are
+  /// forgotten too. Answers how many data model rows went.
+  ///
+  /// What stays is what is not the tenant's: accounts are the application's
+  /// (a person may work for two tenants), so an application that wants a
+  /// tenant's people gone deletes their accounts itself, knowing who else
+  /// they work for. Cached entries expire on their own time-to-live, and
+  /// jobs already queued for the tenant find no rows when they run.
+  ///
+  /// [sessions] defaults to the sessions the server's sign-in uses. The
+  /// [defaultTenant] is not removable: it is where every request that names
+  /// no tenant runs, and a single-tenant application's whole data. Only
+  /// [DVTenantIsolation.sharedDatabase]: under the other two the tenant is a
+  /// schema or a database, which is dropped where it was created.
+  Future<int> remove(String tenant, {DVSessions? sessions}) async {
+    final String id = tenant.trim();
+    if (id.isEmpty) {
+      throw ArgumentError.value(tenant, 'tenant', 'must not be empty');
+    }
+    if (id == defaultTenant) {
+      throw ArgumentError.value(tenant, 'tenant',
+          'is the default tenant, where every request that names none runs');
+    }
+    if (isolation != DVTenantIsolation.sharedDatabase) {
+      throw UnsupportedError(
+          'DV.Tenants.remove removes rows under shared-database isolation. '
+          'Under ${isolation.name} drop the tenant\'s schema or database.');
+    }
+    final DVFilter theirs = DVFilter.equals(dvTenantColumnName, id);
+    int removed = 0;
+    final List<String> failed = <String>[];
+    for (final ({String table, DVModule? ownDatabase}) location
+        in dvTenantScopedTableLocations()) {
+      final DVRecordAdapter records = DVRecordAdapter.over(
+          location.ownDatabase?.database ?? const DVDatabase().adapter);
+      final int count;
+      try {
+        count = await records.count(location.table, where: theirs);
+      } on Object {
+        // A data model never used has no table yet, so nothing of anyone's.
+        continue;
+      }
+      if (count == 0) continue;
+      try {
+        await records.delete(location.table, where: theirs);
+        removed += count;
+      } on Object catch (error) {
+        failed.add('${location.table}: $error');
+      }
+    }
+    // Then who could still act on it, so a failure above leaves a tenant
+    // that can be removed again rather than one nobody can sign in to.
+    if (failed.isNotEmpty) {
+      throw StateError('Tenant "$id" was not fully removed; these tables '
+          'kept its rows: ${failed.join('; ')}. Run DV.Tenants.remove again.');
+    }
+    final DVSessions? signedIn = sessions ??
+        (DVSessionAuthentication.installed == null
+            ? null
+            : DVSessionAuthentication.sessions);
+    await signedIn?.eraseTenant(id);
+    await dvEraseStudioGrantsOfTenant(const DVDatabase().adapter, id);
+    await dvModuleRegistry.forgetTenant(id);
+    return removed;
   }
 
   /// Resolves the tenant for [uri] and makes it current, returning what it

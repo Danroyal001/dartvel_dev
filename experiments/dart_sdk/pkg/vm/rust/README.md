@@ -41,6 +41,30 @@ Inputs go to `target/tfa_oracle` (or `TFA_ORACLE`); the test builds them
 when they are missing. Each run writes the port's text to
 `<name>.rust.txt` beside the `.dill`.
 
+## The metadata oracle
+
+The type-flow stage writes its results as kernel metadata, so the kernel
+writer has to write metadata exactly as upstream does.
+`oracle/metadata_roundtrip.dart` reads each `.dill` with
+`BinaryBuilderWithMetadata` into a component holding every repository
+`gen_kernel --aot` can leave (call-site attributes, direct call, inferred
+type, inferred argument and return types, unreachable, procedure
+attributes, table selectors, closure ids, unboxing info, obfuscation
+prohibitions, loading units, in that order) and writes it with
+`BinaryPrinter`; `src/bin/metadata_roundtrip.rs` does the same with the
+port. `tests/metadata_roundtrip_oracle.rs` compares them byte for byte.
+Upstream's output is identical to its `--aot` input, so the port has to
+reproduce what `gen_kernel` wrote, payloads and mappings included.
+
+```sh
+DART=/path/to/dart-3.15.0-dev ORACLE_PACKAGES=/path/to/package_config.json \
+  KERNEL_CORPUS=/path/to/corpus cargo test -p vm --test metadata_roundtrip_oracle -- --nocapture
+```
+
+`ORACLE_PACKAGES` resolves `kernel`, `vm`, `front_end` and their
+dependencies to this checkout's upstream sources (on branch
+`feat/rust-stack-experiments`).
+
 ## The types oracle
 
 Upstream's `test/transformations/type_flow/types_test.dart` calls
@@ -101,6 +125,7 @@ On a stub (first commit) the oracle passed 0 of 12.
 | `transformations/type_flow/summary_collector.dart` | same | `SummaryCollector`, `_SummaryNormalizer`, `_VariablesInfoCollector`, `RuntimeTypeTranslatorImpl`, `ConstantAllocationCollector`; not native procedures, protobuf handler, field guards, `UsedFieldsCollector`, the side tables the transformer reads |
 | `transformations/type_flow/analysis.dart` | same | `GenericInterfacesInfoImpl`, the `EntryPointsListener` interface |
 | `modular/target/vm.dart` | same | `VmTarget`'s concrete classes |
+| `metadata/*.dart` (the nine VM repositories), `modular/metadata/call_site_attributes.dart` | same paths | each payload's `writeToBinary` and `readFromBinary`; `src/metadata/mod.rs` holds the shared `Repository` |
 
 In the kernel crate (new modules; the binary reader and writer are not
 touched): `reference_index.rs` (what `Reference.node` and parents give

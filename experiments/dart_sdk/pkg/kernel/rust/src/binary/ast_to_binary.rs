@@ -11,7 +11,7 @@ use std::collections::HashMap;
 
 use crate::ast::*;
 use crate::binary::ast_from_binary::{
-    callerStackBudget, castError, needsDeepStack, needsStackCheck, nullCheckError, stackAddress, withDeepStack,
+    callerStackBudget, castError, loadComponentFromBytesInOrder, needsDeepStack, needsStackCheck, nullCheckError, stackAddress, withDeepStack,
 };
 use crate::binary::tag::{ConstantTag, Tag, expectedSdkHash, numberOfFixedFields};
 use crate::canonical_name::CanonicalNames;
@@ -181,6 +181,12 @@ pub struct BinaryPrinter<'c> {
     members: HashMap<CnId, MemberInfo>,
     /// Which entries of [Bindings::classes] upstream has loaded.
     loadedClasses: Vec<bool>,
+    /// (class, class its loading loaded through `Reference.node`), for the
+    /// classes the writer's loading of another loaded.
+    loadedWith: Vec<(u32, u32)>,
+    /// The classes this writer loaded that the reader loaded as a writer
+    /// would (not while reading), in the order it loaded them.
+    writerLoads: Vec<u32>,
     /// The last library whose `"${library.importUri}"` the binding pass
     /// needed, and that URI.
     lastImportUri: Option<(CnId, Vec<u8>)>,
@@ -194,9 +200,119 @@ pub struct BinaryPrinter<'c> {
     /// See `BinaryBuilder`'s fields of the same names.
     stackBase: usize,
     stackBudget: Option<usize>,
+    /// `_metadataSubsections != null`: the component has repositories.
+    metadataActive: bool,
+    /// `_metadataSink`, swapped with [sink] while a payload is written.
+    metadataSink: Vec<u8>,
+    /// Whether [sink] is the metadata sink now (`!identical(_sink, _mainSink)`).
+    inMetadataPayload: bool,
+    /// Each repository's `metadataMapping` (node offset, payload offset).
+    metadataMappings: Vec<Vec<u32>>,
+    /// The owners being written and, for each, how many nodes of each
+    /// [MetadataNodeKind] it has had (see `MetadataNode`).
+    metadataScopes: Vec<(MetadataOwner, [u32; metadataNodeKindCount])>,
+}
+
+impl<'c> BinarySink for BinaryPrinter<'c> {
+    fn writeByte(&mut self, byte: u32) {
+        BinaryPrinter::writeByte(self, byte)
+    }
+    fn writeUInt30(&mut self, value: u32) {
+        BinaryPrinter::writeUInt30(self, value)
+    }
+    fn writeUInt32(&mut self, value: u32) {
+        BinaryPrinter::writeUInt32(self, value)
+    }
+    fn writeStringReference(&mut self, string: StrId) {
+        BinaryPrinter::writeStringReference(self, string)
+    }
+    fn writeStringReferenceText(&mut self, text: &[u8]) {
+        let index = self.putStringContent(text);
+        BinaryPrinter::writeUInt30(self, index)
+    }
+    fn writeDartType(&mut self, t: &DartType) -> Result<()> {
+        BinaryPrinter::writeDartType(self, t)
+    }
+    fn writeConstantReference(&mut self, constant: ConstId) {
+        BinaryPrinter::writeConstantReference(self, constant)
+    }
+    fn writeNullAllowedCanonicalNameReference(&mut self, name: Ref) {
+        match name {
+            None => BinaryPrinter::writeUInt30(self, 0),
+            Some(name) => {
+                self.checkCanonicalName(name);
+                let index = self.canonicalNameIndex[name as usize];
+                BinaryPrinter::writeUInt30(self, (index + 1) as u32)
+            }
+        }
+    }
 }
 
 impl<'c> BinaryPrinter<'c> {
+    // Metadata (`_writeNodeMetadata`).
+
+    /// Starts writing a named node that owns metadata nodes, and writes its
+    /// own metadata. Returns the scope depth for [Self::leaveMetadataOwner].
+    fn enterMetadataOwner(&mut self, owner: MetadataOwner) -> Result<usize> {
+        if !self.metadataActive {
+            return Ok(0);
+        }
+        let depth = self.metadataScopes.len();
+        self.metadataScopes.push((owner, [0; metadataNodeKindCount]));
+        self.writeNodeMetadataAt(MetadataNode::owner(owner), self.getBufferOffset())?;
+        Ok(depth)
+    }
+
+    fn leaveMetadataOwner(&mut self, depth: usize) {
+        if self.metadataActive {
+            self.metadataScopes.truncate(depth);
+        }
+    }
+
+    /// `_writeNodeMetadata` for a node of [kind] inside the current owner.
+    #[inline]
+    fn writeNodeMetadata(&mut self, kind: MetadataNodeKind) -> Result<()> {
+        if !self.metadataActive || self.inMetadataPayload {
+            return Ok(());
+        }
+        let Some((owner, counts)) = self.metadataScopes.last_mut() else {
+            return Ok(());
+        };
+        let index = counts[kind as usize];
+        counts[kind as usize] += 1;
+        let node = MetadataNode {
+            owner: *owner,
+            kind,
+            index,
+        };
+        self.writeNodeMetadataAt(node, self.getBufferOffset())
+    }
+
+    fn writeNodeMetadataAt(&mut self, node: MetadataNode, nodeOffset: u32) -> Result<()> {
+        let component: &'c Component = self.component;
+        for (i, repository) in component.metadata.iter().enumerate() {
+            if !repository.has(&node) {
+                continue;
+            }
+            if self.inMetadataPayload {
+                return error(format!(
+                    "Node written into metadata can't have metadata (metadata: {}, node: {node:?})",
+                    repository.tag()
+                ));
+            }
+            std::mem::swap(&mut self.sink, &mut self.metadataSink);
+            self.inMetadataPayload = true;
+            let payloadOffset = self.getBufferOffset();
+            self.metadataMappings[i].push(nodeOffset);
+            self.metadataMappings[i].push(payloadOffset);
+            let result = repository.writeToBinary(&node, self);
+            self.inMetadataPayload = false;
+            std::mem::swap(&mut self.sink, &mut self.metadataSink);
+            result?;
+        }
+        Ok(())
+    }
+
     /// One more level of nesting: past `nestingLimit`, upstream runs out of
     /// stack and throws a `StackOverflowError`.
     #[inline(always)]
@@ -257,7 +373,16 @@ impl<'c> BinaryPrinter<'c> {
             canonicalNameIndex: vec![-1; component.names.len()],
             knownCanonicalNameNonRootTops: vec![false; component.names.len()],
             members: HashMap::new(),
-            loadedClasses: component.bindings.classes.iter().map(|c| c.loaded || c.loadedLater).collect(),
+            loadedClasses: component.bindings.classes.iter().map(|c| c.loaded && c.loadedBy == noRegion).collect(),
+            writerLoads: Vec::new(),
+            loadedWith: component
+                .bindings
+                .classes
+                .iter()
+                .enumerate()
+                .filter(|(region, c)| c.loaded && c.loadedBy != noRegion && c.loadedBy != *region as u32)
+                .map(|(region, c)| (c.loadedBy, region as u32))
+                .collect(),
             lastImportUri: None,
             includeSources: true,
             includeSourceBytes: true,
@@ -265,6 +390,11 @@ impl<'c> BinaryPrinter<'c> {
             nesting: 0,
             stackBase: stackAddress(),
             stackBudget: Some(callerStackBudget),
+            metadataActive: !component.metadata.is_empty(),
+            metadataSink: Vec::new(),
+            inMetadataPayload: false,
+            metadataMappings: vec![Vec::new(); component.metadata.len()],
+            metadataScopes: Vec::new(),
         }
     }
 
@@ -612,12 +742,32 @@ impl<'c> BinaryPrinter<'c> {
     /// The node [name]'s reference points at, unless it is a member of a
     /// class whose members upstream has not loaded yet.
     fn visibleNode(&self, name: CnId) -> Option<BoundNode> {
-        let node = self.component.bindings.nodes.get(name as usize).copied().flatten()?;
+        let mut node = self.component.bindings.nodes.get(name as usize).copied().flatten()?;
+        if !self.component.bindings.history.is_empty() {
+            node = self.nodeBeforeLaterLoads(name, node);
+        }
         if node.region == noRegion || self.loadedClasses.get(node.region as usize).copied().unwrap_or(true) {
             Some(node)
         } else {
             None
         }
+    }
+
+    /// What [name]'s reference points at now: the loading of a class the
+    /// writer has not loaded yet has not pointed it elsewhere yet.
+    #[cold]
+    #[inline(never)]
+    fn nodeBeforeLaterLoads(&self, name: CnId, mut node: BoundNode) -> BoundNode {
+        for &(changed, before, by) in self.component.bindings.history.iter().rev() {
+            if changed != name {
+                continue;
+            }
+            if self.loadedClasses.get(by as usize).copied().unwrap_or(true) {
+                break;
+            }
+            node = before;
+        }
+        node
     }
 
     /// `Class.ensureLoaded`: the members upstream reads lazily, read now,
@@ -630,9 +780,48 @@ impl<'c> BinaryPrinter<'c> {
             return Ok(());
         }
         *loaded = true;
+        if self.component.bindings.orderSensitive && self.component.bindings.classes[region as usize].loadedBy != noRegion {
+            self.writerLoads.push(region);
+        }
+        if !self.loadedWith.is_empty() {
+            self.markLoadedWith(region);
+        }
         match &self.component.bindings.classes[region as usize].error {
             Some(thrown) => error(thrown.to_string()),
             None => Ok(()),
+        }
+    }
+
+    /// What the member node [nodeId] holds now, when it was read more than
+    /// once: what was read into it last, before the writer ran or while it
+    /// loaded a class it has loaded by now.
+    #[inline]
+    fn sharedVersion<'a>(&self, nodeId: u32, component: &'a Component) -> Option<&'a SharedMember> {
+        if component.bindings.memberVersions.is_empty() {
+            return None;
+        }
+        self.sharedVersionSlow(nodeId, component)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn sharedVersionSlow<'a>(&self, nodeId: u32, component: &'a Component) -> Option<&'a SharedMember> {
+        component.bindings.memberVersions.get(&nodeId)?.iter().rev().find(|v| {
+            v.by == noRegion || self.loadedClasses.get(v.by as usize).copied().unwrap_or(false)
+        }).map(|v| &v.member)
+    }
+
+    /// The classes that loading [region] loaded too (its members'
+    /// references into them made `Reference.node` load them).
+    #[cold]
+    #[inline(never)]
+    fn markLoadedWith(&mut self, region: u32) {
+        for &(by, inner) in &self.loadedWith {
+            if by == region
+                && let Some(loaded) = self.loadedClasses.get_mut(inner as usize)
+            {
+                *loaded = true;
+            }
         }
     }
 
@@ -714,6 +903,10 @@ impl<'c> BinaryPrinter<'c> {
                 self.bindPath(parent, &[b"@typedefs", component.strings.get(typedef.name)], typedef.reference)?;
             }
             for field in &library.fields {
+                let field = match self.sharedVersion(field.nodeId, component) {
+                    Some(SharedMember::Field(shared)) => shared,
+                    _ => field,
+                };
                 self.bindQualified(parent, b"@fields", &field.name, field.fieldReference)?;
                 self.bindQualified(parent, b"@getters", &field.name, field.getterReference)?;
                 if let Some(setter) = field.setterReference {
@@ -721,6 +914,10 @@ impl<'c> BinaryPrinter<'c> {
                 }
             }
             for procedure in &library.procedures {
+                let procedure = match self.sharedVersion(procedure.nodeId, component) {
+                    Some(SharedMember::Procedure(shared)) => shared,
+                    _ => procedure,
+                };
                 self.bindProcedure(parent, procedure)?;
             }
             for class in &library.classes {
@@ -732,6 +929,10 @@ impl<'c> BinaryPrinter<'c> {
             for declaration in &library.extensionTypeDeclarations {
                 self.bindPath(parent, &[component.strings.get(declaration.name)], declaration.reference)?;
                 for procedure in &declaration.procedures {
+                    let procedure = match self.sharedVersion(procedure.nodeId, component) {
+                        Some(SharedMember::Procedure(shared)) => shared,
+                        _ => procedure,
+                    };
                     self.bindProcedure(declaration.reference, procedure)?;
                 }
             }
@@ -957,6 +1158,10 @@ impl<'c> BinaryPrinter<'c> {
 
     /// `writeComponentFile`.
     pub fn writeComponentFile(mut self) -> Result<Vec<u8>> {
+        self.writeComponent()
+    }
+
+    fn writeComponent(&mut self) -> Result<Vec<u8>> {
         let component = self.component;
         self.computeCanonicalNames()?;
         self.indexMembers();
@@ -967,6 +1172,9 @@ impl<'c> BinaryPrinter<'c> {
         // `StringIndexer()` puts the empty string first.
         self.putStringContent(b"");
         self.indexLinkTable();
+        if self.metadataActive {
+            self.writeNodeMetadataAt(MetadataNode::owner(MetadataOwner::Component), 0)?;
+        }
         // `component.mainMethod`: `mainMethodName?.asProcedure`.
         if let Some(main) = component.mainMethod {
             let node = self.asNode(main, NamedNodeKind::Procedure, "Procedure", "A procedure was expected")?;
@@ -982,7 +1190,7 @@ impl<'c> BinaryPrinter<'c> {
         self.writeMetadataSection();
         self.writeStringTable();
         self.writeComponentIndex();
-        Ok(self.sink)
+        Ok(std::mem::take(&mut self.sink))
     }
 
     fn writeListOfStrings(&mut self, strings: Option<&[Box<[u8]>]>) {
@@ -1005,8 +1213,26 @@ impl<'c> BinaryPrinter<'c> {
             self.writeByte(0);
         }
         self.binaryOffsetForMetadataPayloads = self.getBufferOffset();
+        let component: &'c Component = self.component;
+        let subsections: Vec<usize> = (0..component.metadata.len()).filter(|&i| !self.metadataMappings[i].is_empty()).collect();
+        if subsections.is_empty() {
+            self.binaryOffsetForMetadataMappings = self.getBufferOffset();
+            self.writeUInt32(0); // Empty section.
+            return;
+        }
+        let payloads = std::mem::take(&mut self.metadataSink);
+        self.writeBytes(&payloads);
         self.binaryOffsetForMetadataMappings = self.getBufferOffset();
-        self.writeUInt32(0); // Empty section.
+        for &i in &subsections {
+            let tag = self.putStringContent(component.metadata[i].tag().as_bytes());
+            self.writeUInt32(tag);
+            let mapping = std::mem::take(&mut self.metadataMappings[i]);
+            for &offset in &mapping {
+                self.writeUInt32(offset);
+            }
+            self.writeUInt32((mapping.len() / 2) as u32);
+        }
+        self.writeUInt32(subsections.len() as u32);
     }
 
     fn writeComponentIndex(&mut self) {
@@ -1389,6 +1615,51 @@ impl<'c> BinaryPrinter<'c> {
         Ok(())
     }
 
+    /// `_typeParameterIndexer[parameter]` of a parameter not in scope:
+    /// `ArgumentError('Type parameter $parameter is not indexed')`, the
+    /// parameter as its `toString()` prints it (its name qualified by its
+    /// declaration, as `qualifiedTypeParameterNameToString` does).
+    #[cold]
+    #[inline(never)]
+    fn notIndexed<T>(&self, parameter: TypeParamId) -> Result<T> {
+        let Some(owner) = self.component.bindings.typeParameterOwners.get(parameter as usize).copied() else {
+            return error(format!("Invalid argument(s): Type parameter {parameter} is not indexed"));
+        };
+        let structural = owner.kind == TypeParameterOwnerKind::Structural;
+        let name = if self.component.strings.get(owner.name).is_empty() {
+            // `node.name ?? "null-named ... ${node.runtimeType} ${node.hashCode}"`:
+            // the identity hash code differs from run to run upstream.
+            if structural {
+                "null-named StructuralParameter StructuralParameter 0".to_string()
+            } else {
+                "null-named TypeParameter NominalParameter 0".to_string()
+            }
+        } else {
+            self.text(owner.name)
+        };
+        let node = self.component.bindings.nodes.get(owner.reference as usize).copied().flatten();
+        let qualified = match owner.kind {
+            TypeParameterOwnerKind::Structural => return error(format!(
+                "Invalid argument(s): Type parameter StructuralParameter({name}) is not indexed"
+            )),
+            // `parent.parent as GenericDeclaration`.
+            TypeParameterOwnerKind::Constructor => return error(castError("Constructor", "GenericDeclaration")),
+            TypeParameterOwnerKind::Local => name,
+            TypeParameterOwnerKind::Declaration => match node {
+                Some(node) => format!("{}.{name}", self.text(node.name)),
+                None => format!("null.{name}"),
+            },
+            TypeParameterOwnerKind::Procedure => match node {
+                Some(BoundNode { parent: Some((_, parent)), name: member, .. }) => {
+                    format!("{}.{}.{name}", self.text(parent), self.text(member))
+                }
+                Some(node) => format!("{}.{name}", self.text(node.name)),
+                None => name,
+            },
+        };
+        error(format!("Invalid argument(s): Type parameter NominalParameter({qualified}) is not indexed"))
+    }
+
     fn enterParameters(&mut self, parameters: &[TypeParameter]) {
         for p in parameters {
             self.typeParameterIndexer.enter(p.id);
@@ -1411,6 +1682,13 @@ impl<'c> BinaryPrinter<'c> {
     }
 
     fn visitLibrary(&mut self, node: &Library) -> Result<()> {
+        let depth = self.enterMetadataOwner(MetadataOwner::Node(node.reference))?;
+        let result = self.visitLibraryBody(node);
+        self.leaveMetadataOwner(depth);
+        result
+    }
+
+    fn visitLibraryBody(&mut self, node: &Library) -> Result<()> {
         self.libraryOffsets.push(self.getBufferOffset());
         self.writeByte(node.flags as u32);
         self.writeUInt30(node.languageVersionMajor);
@@ -1501,6 +1779,13 @@ impl<'c> BinaryPrinter<'c> {
     }
 
     fn visitTypedef(&mut self, node: &Typedef) -> Result<()> {
+        let depth = self.enterMetadataOwner(MetadataOwner::Node(node.reference))?;
+        let result = self.visitTypedefBody(node);
+        self.leaveMetadataOwner(depth);
+        result
+    }
+
+    fn visitTypedefBody(&mut self, node: &Typedef) -> Result<()> {
         self.variableIndexer.reset();
         self.writeNonNullReference(node.reference)?;
         self.writeUriReference(node.fileUri);
@@ -1534,6 +1819,13 @@ impl<'c> BinaryPrinter<'c> {
     }
 
     fn visitClass(&mut self, node: &Class) -> Result<()> {
+        let depth = self.enterMetadataOwner(MetadataOwner::Node(node.reference))?;
+        let result = self.visitClassBody(node);
+        self.leaveMetadataOwner(depth);
+        result
+    }
+
+    fn visitClassBody(&mut self, node: &Class) -> Result<()> {
         self.classOffsets.push(self.getBufferOffset());
         if node.isAnonymousMixin() {
             self.currentlyInNonimplementation = true;
@@ -1608,6 +1900,13 @@ impl<'c> BinaryPrinter<'c> {
     }
 
     fn visitExtension(&mut self, node: &Extension) -> Result<()> {
+        let depth = self.enterMetadataOwner(MetadataOwner::Node(node.reference))?;
+        let result = self.visitExtensionBody(node);
+        self.leaveMetadataOwner(depth);
+        result
+    }
+
+    fn visitExtensionBody(&mut self, node: &Extension) -> Result<()> {
         self.writeByte(Tag::Extension);
         self.writeNonNullReference(node.reference)?;
         self.writeStringReference(node.name);
@@ -1623,6 +1922,13 @@ impl<'c> BinaryPrinter<'c> {
     }
 
     fn visitExtensionTypeDeclaration(&mut self, node: &ExtensionTypeDeclaration) -> Result<()> {
+        let depth = self.enterMetadataOwner(MetadataOwner::Node(node.reference))?;
+        let result = self.visitExtensionTypeDeclarationBody(node);
+        self.leaveMetadataOwner(depth);
+        result
+    }
+
+    fn visitExtensionTypeDeclarationBody(&mut self, node: &ExtensionTypeDeclaration) -> Result<()> {
         self.writeByte(Tag::ExtensionTypeDeclaration);
         self.writeNonNullReference(node.reference)?;
         self.writeStringReference(node.name);
@@ -1645,6 +1951,18 @@ impl<'c> BinaryPrinter<'c> {
     }
 
     fn visitField(&mut self, node: &Field) -> Result<()> {
+        let depth = self.enterMetadataOwner(MetadataOwner::Node(node.fieldReference))?;
+        let result = self.visitFieldBody(node);
+        self.leaveMetadataOwner(depth);
+        result
+    }
+
+    fn visitFieldBody(&mut self, node: &Field) -> Result<()> {
+        let component = self.component;
+        let node = match self.sharedVersion(node.nodeId, component) {
+            Some(SharedMember::Field(shared)) => shared,
+            _ => node,
+        };
         self.variableIndexer.reset();
         self.enterOptionalContexts(&node.scope);
         self.writeByte(Tag::Field);
@@ -1668,6 +1986,18 @@ impl<'c> BinaryPrinter<'c> {
     }
 
     fn visitConstructor(&mut self, node: &Constructor) -> Result<()> {
+        let depth = self.enterMetadataOwner(MetadataOwner::Node(node.reference))?;
+        let result = self.visitConstructorBody(node);
+        self.leaveMetadataOwner(depth);
+        result
+    }
+
+    fn visitConstructorBody(&mut self, node: &Constructor) -> Result<()> {
+        let component = self.component;
+        let node = match self.sharedVersion(node.nodeId, component) {
+            Some(SharedMember::Constructor(shared)) => shared,
+            _ => node,
+        };
         self.variableIndexer.reset();
         self.writeByte(Tag::Constructor);
         self.writeNonNullReference(node.reference)?;
@@ -1696,6 +2026,18 @@ impl<'c> BinaryPrinter<'c> {
     }
 
     fn visitProcedure(&mut self, node: &Procedure) -> Result<()> {
+        let depth = self.enterMetadataOwner(MetadataOwner::Node(node.reference))?;
+        let result = self.visitProcedureBody(node);
+        self.leaveMetadataOwner(depth);
+        result
+    }
+
+    fn visitProcedureBody(&mut self, node: &Procedure) -> Result<()> {
+        let component = self.component;
+        let node = match self.sharedVersion(node.nodeId, component) {
+            Some(SharedMember::Procedure(shared)) => shared,
+            _ => node,
+        };
         self.procedureOffsets.push(self.getBufferOffset());
         let currentlyInNonimplementationSaved = self.currentlyInNonimplementation;
         if node.isNoSuchMethodForwarder() || node.isSyntheticForwarder() {
@@ -1788,6 +2130,7 @@ impl<'c> BinaryPrinter<'c> {
     }
 
     fn visitFunctionNode(&mut self, node: &FunctionNode) -> Result<()> {
+        self.writeNodeMetadata(MetadataNodeKind::FunctionNode)?;
         self.writeByte(Tag::FunctionNode);
         self.enterParameters(&node.typeParameters);
         self.enterVariableScope();
@@ -1862,6 +2205,7 @@ impl<'c> BinaryPrinter<'c> {
     // Variables.
 
     fn writeVariable(&mut self, node: &Variable) -> Result<()> {
+        self.writeNodeMetadata(MetadataNodeKind::Variable)?;
         let slot = node.id as usize;
         if self.variableOffsets.len() <= slot {
             self.variableOffsets.resize(slot + 1, 0);
@@ -2076,7 +2420,7 @@ impl<'c> BinaryPrinter<'c> {
                 self.writeByte(*declaredNullability as u32);
                 match self.typeParameterIndexer.get(*parameter) {
                     Some(index) => self.writeUInt30(index),
-                    None => return error(format!("Type parameter {parameter} is not indexed")),
+                    None => return self.notIndexed(*parameter),
                 }
             }
             DartType::Intersection { left, right } => {
@@ -2136,6 +2480,7 @@ impl<'c> BinaryPrinter<'c> {
     }
 
     fn writeExpression(&mut self, node: &Expression) -> Result<()> {
+        self.writeNodeMetadata(MetadataNodeKind::Expression)?;
         self.enterNesting()?;
         let result = self.writeExpressionUnnested(node);
         self.nesting -= 1;
@@ -3299,6 +3644,7 @@ impl<'c> BinaryPrinter<'c> {
     }
 
     fn writeStatement(&mut self, node: &Statement) -> Result<()> {
+        self.writeNodeMetadata(MetadataNodeKind::Statement)?;
         self.enterNesting()?;
         let result = self.writeStatementUnnested(node);
         self.nesting -= 1;
@@ -3492,7 +3838,11 @@ impl<'c> BinaryPrinter<'c> {
                 self.writeExpression(condition)?;
                 self.writeStatement(then)?;
                 match otherwise {
-                    None => self.writeByte(Tag::EmptyStatement),
+                    None => {
+                        // Read back as a statement (`readStatementOrNullIfEmpty`).
+                        self.writeNodeMetadata(MetadataNodeKind::Statement)?;
+                        self.writeByte(Tag::EmptyStatement)
+                    }
                     Some(s) => self.writeStatement(s)?,
                 }
             }
@@ -3649,6 +3999,46 @@ impl<'c> BinaryPrinter<'c> {
     }
 }
 
+/// [writeComponentToBytes], and the classes it loaded that the reader had
+/// loaded as a writer would (see `BinaryPrinter::writerLoads`).
+fn writeRecordingLoads(component: &Component) -> (std::result::Result<Vec<u8>, WriteError>, Vec<u32>) {
+    let mut printer = BinaryPrinter::new(component);
+    match printer.writeComponent() {
+        Err(WriteError(message)) if message == needsDeepStack => withDeepStack(|| {
+            let mut printer = BinaryPrinter::new(component);
+            printer.stackBudget = None;
+            let result = printer.writeComponent();
+            (result, printer.writerLoads)
+        }),
+        result => (result, printer.writerLoads),
+    }
+}
+
+/// Reads [bytes] and writes what was read, as upstream's
+/// `BinaryBuilder(bytes).readComponent(component)` then
+/// `BinaryPrinter(sink).writeComponentFile(component)` do: the bytes
+/// written, or what either throws.
+///
+/// Upstream reads a class's members when its writer first needs them,
+/// which is not always in the order it writes the classes (a body that
+/// calls a later class's method loads that class there). When what the
+/// reader read depends on that order (only in damaged input), and the
+/// writer loaded the classes in another order than the reader assumed,
+/// the component is read again in the writer's order.
+pub fn roundTrip(bytes: &[u8]) -> std::result::Result<Vec<u8>, String> {
+    let mut order: Vec<u32> = Vec::new();
+    let mut attempts = 0;
+    loop {
+        let component = loadComponentFromBytesInOrder(bytes, &order).map_err(|e| e.to_string())?;
+        let (result, loads) = writeRecordingLoads(&component);
+        attempts += 1;
+        if !component.bindings.orderSensitive || component.bindings.writerLoadOrder.starts_with(&loads) || attempts == 16 {
+            return result.map_err(|e| e.to_string());
+        }
+        order = loads;
+    }
+}
+
 /// Writes [component] in the binary format, as upstream's
 /// `BinaryPrinter(sink).writeComponentFile(component)` does.
 pub fn writeComponentToBytes(component: &Component) -> std::result::Result<Vec<u8>, WriteError> {
@@ -3668,4 +4058,25 @@ pub fn writeComponentToBytes(component: &Component) -> std::result::Result<Vec<u
 enum ComputedName {
     Existing(CnId),
     Child(Box<ComputedName>, Box<[u8]>),
+}
+
+/// [roundTrip] with metadata: upstream's `BinaryBuilderWithMetadata`
+/// reading into a component whose `metadata` holds [repositories], then
+/// its `BinaryPrinter` writing it (with their payloads).
+pub fn roundTripWithMetadata(
+    bytes: &[u8],
+    repositories: &(dyn Fn() -> Vec<Box<dyn MetadataRepository>> + Sync),
+) -> std::result::Result<Vec<u8>, String> {
+    let mut order: Vec<u32> = Vec::new();
+    let mut attempts = 0;
+    loop {
+        let component = crate::binary::ast_from_binary::loadComponentWithMetadataInOrder(bytes, &order, repositories)
+            .map_err(|e| e.to_string())?;
+        let (result, loads) = writeRecordingLoads(&component);
+        attempts += 1;
+        if !component.bindings.orderSensitive || component.bindings.writerLoadOrder.starts_with(&loads) || attempts == 16 {
+            return result.map_err(|e| e.to_string());
+        }
+        order = loads;
+    }
 }

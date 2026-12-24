@@ -2291,8 +2291,25 @@ class DVAuthEndpoints {
     throw error;
   }
 
-  static Response _velocity(DVVelocityRefusal refusal) =>
-      _error(429, 'too_many_attempts', refusal.message);
+  /// 429 `too_many_attempts`, with how long the lock lasts in `retryAfter`
+  /// (seconds) and `Retry-After`, so a sign-in screen can say "Wait 15
+  /// minutes" rather than "wrong password". The wait comes from the counts
+  /// kept against the identifier that was submitted, whether or not an
+  /// account has it, so it tells nothing the 429 did not.
+  static Response _velocity(DVVelocityRefusal refusal) {
+    final int seconds = refusal.retryAfter <= Duration.zero
+        ? 0
+        : (refusal.retryAfter.inMilliseconds / 1000).ceil();
+    return _json(
+      429,
+      <String, Object?>{
+        'error': 'too_many_attempts',
+        'message': refusal.message,
+        if (seconds > 0) 'retryAfter': seconds,
+      },
+      headers: <String, Object>{if (seconds > 0) 'retry-after': '$seconds'},
+    );
+  }
 
   static Response _missingCredentials() => _error(
       400, 'invalid_request', 'An e-mail address and a password are required.');

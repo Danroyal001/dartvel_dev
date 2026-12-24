@@ -115,6 +115,131 @@ pub struct Component {
     pub nextSwitchCase: SwitchCaseId,
     /// Upstream's references and the nodes they point at, for its errors.
     pub bindings: Bindings,
+    /// `metadata`: the repositories, in the order they were added
+    /// (`addMetadataRepository`), which is the order the writer writes
+    /// their subsections in.
+    pub metadata: Vec<Box<dyn MetadataRepository>>,
+}
+
+impl Component {
+    /// `addMetadataRepository`: a repository with the same tag is replaced
+    /// in place.
+    pub fn addMetadataRepository(&mut self, repository: Box<dyn MetadataRepository>) {
+        match self.metadata.iter().position(|r| r.tag() == repository.tag()) {
+            Some(index) => self.metadata[index] = repository,
+            None => self.metadata.push(repository),
+        }
+    }
+
+    /// `metadata[tag]`.
+    pub fn metadataRepository(&self, tag: &str) -> Option<&dyn MetadataRepository> {
+        self.metadata.iter().find(|r| r.tag() == tag).map(|r| r.as_ref())
+    }
+
+    pub fn metadataRepositoryMut(&mut self, tag: &str) -> Option<&mut Box<dyn MetadataRepository>> {
+        self.metadata.iter_mut().find(|r| r.tag() == tag)
+    }
+}
+
+// Metadata (`MetadataRepository`, `BinarySink`, `BinarySource` of
+// lib/src/ast/components.dart and lib/ast.dart).
+//
+// Upstream keys a repository's mapping by node identity. Here a node does
+// not carry an identity of its own, so a metadata entry names its node by
+// where it sits: the named node that owns it (the component, or a library,
+// class, typedef, extension, extension type declaration or member, by its
+// canonical name), and for a node inside one, its kind and its position
+// among the nodes of that kind in the owner, in the order the binary
+// format lays them out (the reader's and the writer's order). Members are
+// owners of their own, so a class's members read lazily do not shift the
+// count of anything else.
+
+/// The named node a metadata entry's node belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum MetadataOwner {
+    Component,
+    Node(CnId),
+}
+
+/// The kinds of node that can carry metadata in the port: the owner
+/// itself, and expressions, variables and function nodes inside it (the
+/// nodes the VM's repositories annotate). Metadata on any other node is
+/// refused by the reader.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum MetadataNodeKind {
+    Owner = 0,
+    Expression = 1,
+    Variable = 2,
+    FunctionNode = 3,
+    Statement = 4,
+}
+
+pub const metadataNodeKindCount: usize = 5;
+
+/// A node that metadata can be attached to (see above).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct MetadataNode {
+    pub owner: MetadataOwner,
+    pub kind: MetadataNodeKind,
+    /// The node's position among the owner's nodes of [kind] (0 for the
+    /// owner itself).
+    pub index: u32,
+}
+
+impl MetadataNode {
+    pub fn owner(owner: MetadataOwner) -> Self {
+        MetadataNode {
+            owner,
+            kind: MetadataNodeKind::Owner,
+            index: 0,
+        }
+    }
+}
+
+/// `BinarySink`: what a repository writes its payloads with.
+pub trait BinarySink {
+    fn writeByte(&mut self, byte: u32);
+    fn writeUInt30(&mut self, value: u32);
+    fn writeUInt32(&mut self, value: u32);
+    fn writeStringReference(&mut self, string: StrId);
+    /// A string that need not be in the component's pool.
+    fn writeStringReferenceText(&mut self, text: &[u8]);
+    fn writeDartType(&mut self, t: &DartType) -> std::result::Result<(), crate::binary::ast_to_binary::WriteError>;
+    fn writeConstantReference(&mut self, constant: ConstId);
+    fn writeNullAllowedCanonicalNameReference(&mut self, name: Ref);
+}
+
+/// `BinarySource`: what a repository reads its payloads with.
+pub trait BinarySource {
+    fn readByte(&mut self) -> std::result::Result<u32, crate::binary::ast_from_binary::ParseError>;
+    fn readUInt30(&mut self) -> std::result::Result<u32, crate::binary::ast_from_binary::ParseError>;
+    fn readUint32(&mut self) -> std::result::Result<u32, crate::binary::ast_from_binary::ParseError>;
+    fn readStringReference(&mut self) -> std::result::Result<StrId, crate::binary::ast_from_binary::ParseError>;
+    fn readDartType(&mut self) -> std::result::Result<DartType, crate::binary::ast_from_binary::ParseError>;
+    fn readConstantReference(&mut self) -> std::result::Result<ConstId, crate::binary::ast_from_binary::ParseError>;
+    fn readNullableCanonicalNameReference(&mut self) -> std::result::Result<Ref, crate::binary::ast_from_binary::ParseError>;
+}
+
+/// `MetadataRepository<T>`: a tag, and a payload for some nodes, which it
+/// writes and reads itself.
+pub trait MetadataRepository: std::fmt::Debug + std::any::Any + Send + Sync {
+    fn tag(&self) -> &str;
+    /// Whether [node] has a payload (`mapping[node] != null`).
+    fn has(&self, node: &MetadataNode) -> bool;
+    /// `writeToBinary(mapping[node], node, sink)`.
+    fn writeToBinary(
+        &self,
+        node: &MetadataNode,
+        sink: &mut dyn BinarySink,
+    ) -> std::result::Result<(), crate::binary::ast_to_binary::WriteError>;
+    /// `mapping[node] = readFromBinary(node, source)`.
+    fn readFromBinary(
+        &mut self,
+        node: MetadataNode,
+        source: &mut dyn BinarySource,
+    ) -> std::result::Result<(), crate::binary::ast_from_binary::ParseError>;
+    fn asAny(&self) -> &dyn std::any::Any;
+    fn asAnyMut(&mut self) -> &mut dyn std::any::Any;
 }
 
 /// The class of a named node, as upstream's `runtimeType` prints it.
@@ -178,22 +303,36 @@ pub struct BoundNode {
     pub members: u32,
 }
 
-/// A class whose members upstream reads lazily (`Class.lazyBuilder`).
+/// A class whose members upstream reads lazily (`Class.lazyBuilder`): what
+/// its builder closes over, and what loading it did.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LazyClass {
     /// The class's canonical name.
     pub reference: CnId,
-    /// Where upstream's reader is after loading the members
-    /// (`procedureOffsets.last`).
-    pub endOffset: usize,
-    /// What reading the members throws, if anything.
+    /// The class's name when it was read (its members' `parent`).
+    pub name: StrId,
+    /// Where the members start (`savedByteOffset`), and the procedures'
+    /// offsets (`procedureOffsets`; the reader is left at the last one).
+    pub memberOffset: usize,
+    pub procedureOffsets: Vec<usize>,
+    /// `componentStartOffset` and `_currentLibrary`'s dependency count.
+    pub componentStartOffset: usize,
+    pub libraryDependencyCount: Option<usize>,
+    /// The class's type parameters (`node.typeParameters`, pushed when the
+    /// members are read): the first id and how many.
+    pub typeParameters: (TypeParamId, u32),
+    /// What reading the members threw, if anything.
     pub error: Option<Box<str>>,
-    /// Whether upstream has loaded them (while reading, through
-    /// `Reference.node`).
+    /// Whether the builder has run (upstream clears it before running it).
     pub loaded: bool,
-    /// Whether upstream's writer loads them through `Reference.node`
-    /// while it reads a lazily read part before it reaches the class.
-    pub loadedLater: bool,
+    /// When it ran: [noRegion] while the component was read (before the
+    /// writer starts); otherwise the class whose loading by the writer
+    /// ran it (itself, or the class being loaded when a reference into
+    /// this one made `Reference.node` load it).
+    pub loadedBy: u32,
+    /// The members read (fields, constructors, procedures), until they are
+    /// put into the class.
+    pub members: Option<Box<(Vec<Field>, Vec<Constructor>, Vec<Procedure>)>>,
 }
 
 /// Upstream's `Reference`s as far as its errors need them: which canonical
@@ -207,6 +346,63 @@ pub struct Bindings {
     pub classes: Vec<LazyClass>,
     /// The ids handed out so far.
     pub nextId: u32,
+    /// Who declares each type parameter, by id (upstream's
+    /// `TypeParameter.declaration`, for the writer's `... is not indexed`).
+    pub typeParameterOwners: Vec<TypeParameterOwner>,
+    /// The versions of each member node read more than once (see
+    /// `shareReusedMembers`), by node id.
+    pub memberVersions: std::collections::HashMap<u32, Vec<MemberVersion>>,
+    /// What a reference pointed at before the writer's loading of a class
+    /// pointed it elsewhere: (canonical name, node before, that class), in
+    /// the order it happened.
+    pub history: Vec<(CnId, BoundNode, u32)>,
+    /// The classes the reader loaded as the writer does, in order, and
+    /// whether what it read depends on that order (a member read into a
+    /// node already bound, a cast of one, or a class loaded inside another
+    /// while the writer's loads were read).
+    pub writerLoadOrder: Vec<u32>,
+    pub orderSensitive: bool,
+}
+
+/// What a member node read more than once holds after one of its reads.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MemberVersion {
+    /// The class whose loading by the writer made this read ([noRegion]:
+    /// before the writer runs).
+    pub by: u32,
+    pub member: SharedMember,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum SharedMember {
+    Field(Field),
+    Constructor(Constructor),
+    Procedure(Procedure),
+}
+
+/// A type parameter's declaration and name, as its `toString()` prints
+/// them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TypeParameterOwner {
+    pub kind: TypeParameterOwnerKind,
+    /// The declaring class, typedef, extension, extension type declaration
+    /// or procedure (whose node, at the time of the message, is printed).
+    pub reference: CnId,
+    /// `name`, empty when null.
+    pub name: StrId,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TypeParameterOwnerKind {
+    /// A class, typedef, extension or extension type declaration.
+    Declaration,
+    Procedure,
+    /// A constructor's function (`parent.parent as GenericDeclaration`
+    /// fails on it).
+    Constructor,
+    /// A local function, or one not declared yet.
+    Local,
+    Structural,
 }
 
 /// How upstream reads a function's body: with the function (`Eager`),
@@ -276,6 +472,8 @@ pub struct LibraryPart {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Typedef {
+    /// See [Field::nodeId].
+    pub nodeId: u32,
     pub reference: CnId,
     pub fileUri: UriId,
     pub fileOffset: Offset,
@@ -295,6 +493,8 @@ pub struct Supertype {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Class {
+    /// See [Field::nodeId].
+    pub nodeId: u32,
     pub reference: CnId,
     pub fileUri: UriId,
     pub startFileOffset: Offset,
@@ -334,6 +534,8 @@ pub struct ExtensionMemberDescriptor {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Extension {
+    /// See [Field::nodeId].
+    pub nodeId: u32,
     pub reference: CnId,
     pub name: StrId,
     pub annotations: Vec<Expression>,
@@ -347,6 +549,8 @@ pub struct Extension {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExtensionTypeDeclaration {
+    /// See [Field::nodeId].
+    pub nodeId: u32,
     pub reference: CnId,
     pub name: StrId,
     pub annotations: Vec<Expression>,
@@ -366,6 +570,9 @@ pub struct Field {
     /// The node's identity ([BoundNode::id]): upstream reuses the node a
     /// reference points at, so one read twice is one node in two places.
     pub nodeId: u32,
+    /// When it was read, among the members (which one of a node read twice
+    /// was read last).
+    pub readSeq: u32,
     pub fieldReference: CnId,
     pub getterReference: CnId,
     pub setterReference: Ref,
@@ -385,6 +592,7 @@ pub struct Field {
 pub struct Constructor {
     /// See [Field::nodeId].
     pub nodeId: u32,
+    pub readSeq: u32,
     pub reference: CnId,
     pub fileUri: UriId,
     pub startFileOffset: Offset,
@@ -421,6 +629,7 @@ pub mod ProcedureStubKind {
 pub struct Procedure {
     /// See [Field::nodeId].
     pub nodeId: u32,
+    pub readSeq: u32,
     pub reference: CnId,
     pub fileUri: UriId,
     pub fileStartOffset: Offset,

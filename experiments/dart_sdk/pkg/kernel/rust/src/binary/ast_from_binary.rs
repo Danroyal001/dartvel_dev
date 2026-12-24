@@ -4,9 +4,12 @@
 // The reader follows upstream's order of reads and its stacks (variables,
 // type parameters, labels, switch cases, variable contexts) exactly, since
 // the format refers to declarations by their position on those stacks.
-// Upstream's lazy reading of class members and function bodies is not
-// ported: it reads the same bytes in the same way, later. Metadata is
-// ignored, as upstream's plain `BinaryBuilder` ignores it.
+// Class members are read lazily as upstream reads them: when a reference
+// into the class makes `Reference.node` load them while the component is
+// read, or else in the order its writer loads them; function bodies are
+// read with the function (they read nothing that depends on when), and
+// what reading them throws is thrown where the writer reaches them.
+// Metadata is ignored, as upstream's plain `BinaryBuilder` ignores it.
 
 use crate::ast::*;
 use crate::binary::tag::{ConstantTag, Tag, isValidSdkHash, numberOfFixedFields, sdkHashLength};
@@ -91,6 +94,7 @@ struct ComponentIndex {
     binaryOffsetForStringTable: usize,
     binaryOffsetForConstantTable: usize,
     mainMethodReference: u32,
+    binaryOffsetForMetadataPayloads: usize,
 }
 
 /// `BinaryBuilder`.
@@ -148,10 +152,23 @@ pub struct BinaryBuilder<'a> {
     currentLibraryDependencyCount: Option<usize>,
     /// The error [Self::deferError] kept last.
     lastDeferred: Option<Box<str>>,
-    /// Inside a part upstream reads lazily: how many of [Bindings::classes]
-    /// its writer has loaded by the time it reads that part (those before
-    /// it). None outside one.
-    lazyHorizon: Option<u32>,
+    /// [noRegion] while the component is read; while the class members
+    /// upstream's writer loads are read, the class it is loading.
+    writerLoad: u32,
+    /// Members read so far (each member's `readSeq`).
+    memberReads: u32,
+    /// Where each class the writer loads starts in [Self::memberReads], and
+    /// the class.
+    writerLoadStarts: Vec<(u32, u32)>,
+    /// Classes to load first, in this order, as the writer does.
+    pub writerOrder: Vec<u32>,
+    /// A declaration's type parameters by node id (first id, count):
+    /// upstream reads a declaration read again into the same parameters
+    /// when there are as many.
+    declarationTypeParameters: std::collections::HashMap<u32, (TypeParamId, u32), FxBuildHasher>,
+    /// The declarations read again, as read last, by node id (see
+    /// [shareReusedDeclarations]).
+    reusedDeclarations: std::collections::HashMap<u32, ReusedDeclaration, FxBuildHasher>,
     /// Whether a named node was read twice (see [shareReusedMembers]).
     reusedNodes: bool,
     /// The ids of the structural parameters made (first, count).
@@ -165,6 +182,18 @@ pub struct BinaryBuilder<'a> {
     /// reader may use on the caller's thread (None on [withDeepStack]'s).
     stackBase: usize,
     stackBudget: Option<usize>,
+    /// The repositories metadata is read into (`component.metadata`
+    /// before reading), moved into the component at the end.
+    pub metadataRepositories: Vec<Box<dyn MetadataRepository>>,
+    /// `_subsections`: by node offset (from the component start), the
+    /// repositories with a payload for it and where the payload is.
+    metadataByOffset: std::collections::HashMap<u32, Vec<(usize, usize)>, FxBuildHasher>,
+    /// How many mapping entries were read, and how many reached a node.
+    metadataEntries: usize,
+    metadataAssociated: usize,
+    metadataAssociatedOffsets: std::collections::HashSet<u32, FxBuildHasher>,
+    /// As the writer's: the owners being read, with their counts.
+    metadataScopes: Vec<(MetadataOwner, [u32; metadataNodeKindCount])>,
 }
 
 impl<'a> BinaryBuilder<'a> {
@@ -196,13 +225,24 @@ impl<'a> BinaryBuilder<'a> {
             currentRegion: noRegion,
             currentLibraryDependencyCount: None,
             lastDeferred: None,
-            lazyHorizon: None,
+            writerLoad: noRegion,
+            memberReads: 0,
+            writerLoadStarts: Vec::new(),
+            writerOrder: Vec::new(),
+            declarationTypeParameters: Default::default(),
+            reusedDeclarations: Default::default(),
             reusedNodes: false,
             structuralRanges: Vec::new(),
             simpleInterfaceTypes: Vec::new(),
             variableKinds: Vec::new(),
             stackBase: stackAddress(),
             stackBudget: Some(callerStackBudget),
+            metadataRepositories: Vec::new(),
+            metadataByOffset: Default::default(),
+            metadataEntries: 0,
+            metadataAssociated: 0,
+            metadataAssociatedOffsets: Default::default(),
+            metadataScopes: Vec::new(),
         }
     }
 
@@ -381,7 +421,11 @@ impl<'a> BinaryBuilder<'a> {
     /// points at if that is a [kind], null if none (after `_tryLoadNode`),
     /// or upstream's cast error.
     fn nodeOf(&mut self, name: CnId, kind: NamedNodeKind) -> Result<Option<BoundNode>> {
-        match self.boundNode(name)? {
+        let node = self.boundNode(name)?;
+        if node.is_some() && self.writerLoad != noRegion {
+            self.component.bindings.orderSensitive = true;
+        }
+        match node {
             None => Ok(None),
             Some(node) if node.kind == kind => Ok(Some(node)),
             Some(node) => self.castFailure(node.kind.runtimeType(), &format!("{}?", kind.runtimeType())),
@@ -393,10 +437,8 @@ impl<'a> BinaryBuilder<'a> {
     /// the nearest `@`-name (and makes that class's reference).
     fn boundNode(&mut self, name: CnId) -> Result<Option<BoundNode>> {
         let bound = self.component.bindings.nodes.get(name as usize).copied().flatten();
-        if let Some(node) = bound
-            && (node.region == noRegion || self.regionLoaded(node.region))
-        {
-            return Ok(Some(node));
+        if bound.is_some() {
+            return Ok(bound);
         }
         // `_tryLoadNode`.
         let names = &self.component.names;
@@ -413,52 +455,51 @@ impl<'a> BinaryBuilder<'a> {
             self.markReference(owner);
             if let Some(Some(node)) = self.component.bindings.nodes.get(owner as usize).copied()
                 && node.kind == NamedNodeKind::Class
-                && (node.region == noRegion || self.regionLoaded(node.region))
                 && node.members != noRegion
-                && !self.regionLoaded(node.members)
+                && !self.component.bindings.classes[node.members as usize].loaded
             {
                 self.loadRegion(node.members)?;
             }
         }
-        let bound = self.component.bindings.nodes.get(name as usize).copied().flatten();
-        Ok(bound.filter(|node| node.region == noRegion || self.regionLoaded(node.region)))
+        Ok(self.component.bindings.nodes.get(name as usize).copied().flatten())
     }
 
-    fn regionLoaded(&self, region: u32) -> bool {
-        // The members being read are being loaded (upstream clears the
-        // lazy builder before it runs it).
-        if region == self.currentRegion {
-            return true;
-        }
-        let Some(class) = self.component.bindings.classes.get(region as usize) else {
-            return false;
-        };
-        match self.lazyHorizon {
-            None => class.loaded,
-            // Upstream reads this part when its writer reaches it, after it
-            // has loaded the classes before it.
-            Some(horizon) => region < horizon || class.loaded || class.loadedLater,
-        }
-    }
-
-    /// `Class.ensureLoaded` while reading: upstream reads the members then
-    /// (its reader is left after them, and its type parameter stack
-    /// empty), throwing what reading them throws.
+    /// `Class.ensureLoaded`: the class's lazy builder, run now. It reads
+    /// the members where the class left them, with the class's type
+    /// parameters pushed onto whatever the stack holds (a part being read
+    /// keeps its own below them), and leaves the reader after them, at the
+    /// class's library, with the type parameter stack empty.
     #[cold]
     #[inline(never)]
     fn loadRegion(&mut self, region: u32) -> Result<()> {
+        if self.writerLoad != noRegion && self.currentRegion != noRegion {
+            self.component.bindings.orderSensitive = true;
+        }
         let class = &mut self.component.bindings.classes[region as usize];
-        match self.lazyHorizon {
-            None => class.loaded = true,
-            Some(_) => class.loadedLater = true,
-        }
-        let class = &self.component.bindings.classes[region as usize];
-        if let Some(error) = &class.error {
-            return self.thrown(error.to_string());
-        }
-        self.byteOffset = class.endOffset;
+        class.loaded = true;
+        class.loadedBy = self.writerLoad;
+        let procedureOffsets = std::mem::take(&mut class.procedureOffsets);
+        let (first, count) = class.typeParameters;
+        let parent = Some((NamedNodeKind::Class, class.name));
+        self.byteOffset = class.memberOffset;
+        self.componentStartOffset = class.componentStartOffset;
+        self.currentLibraryDependencyCount = class.libraryDependencyCount;
+        self.typeParameterStack.extend(first..first + count);
+        let savedRegion = self.currentRegion;
+        self.currentRegion = region;
+        let result = self.readClassPartialContent(&procedureOffsets, parent);
+        self.currentRegion = savedRegion;
         self.typeParameterStack.clear();
-        Ok(())
+        match result {
+            Ok(members) => {
+                self.component.bindings.classes[region as usize].members = Some(Box::new(members));
+                Ok(())
+            }
+            Err(error) => {
+                self.component.bindings.classes[region as usize].error = Some(error.message.as_str().into());
+                Err(error)
+            }
+        }
     }
 
     /// A new node of [kind] made for [name]'s reference (`reference.node =
@@ -480,7 +521,13 @@ impl<'a> BinaryBuilder<'a> {
 
     fn setBinding(&mut self, name: CnId, node: BoundNode) {
         if let Some(slot) = self.component.bindings.nodes.get_mut(name as usize) {
-            *slot = Some(node);
+            let before = slot.replace(node);
+            if self.writerLoad != noRegion
+                && let Some(before) = before
+                && before != node
+            {
+                self.component.bindings.history.push((name, before, self.writerLoad));
+            }
         }
     }
 
@@ -786,10 +833,75 @@ impl<'a> BinaryBuilder<'a> {
             self.readOneComponent(componentFileSize)?;
             componentFileIndex += 1;
         }
-        if self.reusedNodes {
-            shareReusedMembers(&mut self.component);
+        if !self.reusedDeclarations.is_empty() {
+            shareReusedDeclarations(&mut self.component, &self.reusedDeclarations);
         }
+        if !self.disableLazyReading {
+            self.loadMembersAsWriterDoes()?;
+            self.placeMembers();
+        }
+        if self.reusedNodes {
+            shareReusedMembers(&mut self.component, &self.writerLoadStarts);
+        }
+        self.finishMetadata()?;
         Ok(self.component)
+    }
+
+    /// The classes upstream's writer loads as it reaches them (`node.fields`
+    /// in `visitClass`), in its order, each read then (its errors kept for
+    /// the writer to throw where it loads the class). Upstream's reader has
+    /// left its type parameter stack empty by then (a lazily read part
+    /// clears it when it is done).
+    fn loadMembersAsWriterDoes(&mut self) -> Result<()> {
+        // The order the writer loaded them in last time (see `roundTrip`),
+        // then the order it reaches them in.
+        let regions: Vec<u32> = std::mem::take(&mut self.writerOrder)
+            .into_iter()
+            .chain(self.component.libraries.iter().flat_map(|library| library.classes.iter().map(|class| class.lazyRegion)))
+            .collect();
+        let savedMark = self.referenceMark;
+        self.referenceMark = 2;
+        for region in regions {
+            if self.component.bindings.classes.get(region as usize).is_none_or(|class| class.loaded) {
+                continue;
+            }
+            self.writerLoad = region;
+            self.writerLoadStarts.push((self.memberReads, region));
+            self.component.bindings.writerLoadOrder.push(region);
+            self.typeParameterStack.clear();
+            let saved = self.saveStacks();
+            if let Err(error) = self.loadRegion(region) {
+                self.deferError(error)?;
+                self.restoreStacks(saved);
+                self.component.bindings.classes[region as usize].error = self.lastDeferred.take();
+            }
+        }
+        self.writerLoad = noRegion;
+        self.referenceMark = savedMark;
+        Ok(())
+    }
+
+    /// Each class gets the members its lazy builder read (one read twice
+    /// has them in each place).
+    fn placeMembers(&mut self) {
+        let shared = !self.reusedDeclarations.is_empty();
+        let lazy = &mut self.component.bindings.classes;
+        for library in &mut self.component.libraries {
+            for class in &mut library.classes {
+                let Some(entry) = lazy.get_mut(class.lazyRegion as usize) else {
+                    continue;
+                };
+                let members = if shared { entry.members.clone() } else { entry.members.take() };
+                if let Some(members) = members {
+                    (class.fields, class.constructors, class.procedures) = *members;
+                }
+            }
+        }
+        if shared {
+            for entry in lazy.iter_mut() {
+                entry.members = None;
+            }
+        }
     }
 
     /// `_checkEmptyInput`.
@@ -885,7 +997,7 @@ impl<'a> BinaryBuilder<'a> {
         let binaryOffsetForConstantTable = start.wrapping_add(self.readUint32()? as usize);
         let _binaryOffsetForConstantTableIndex = self.readUint32()?;
         let binaryOffsetForCanonicalNames = start.wrapping_add(self.readUint32()? as usize);
-        let _binaryOffsetForMetadataPayloads = self.readUint32()?;
+        let binaryOffsetForMetadataPayloads = self.readUint32()?;
         let _binaryOffsetForMetadataMappings = self.readUint32()?;
         let binaryOffsetForStringTable = start.wrapping_add(self.readUint32()? as usize);
         let _binaryOffsetForStartOfComponentIndex = self.readUint32()?;
@@ -903,6 +1015,7 @@ impl<'a> BinaryBuilder<'a> {
             binaryOffsetForStringTable,
             binaryOffsetForConstantTable,
             mainMethodReference,
+            binaryOffsetForMetadataPayloads: start.wrapping_add(binaryOffsetForMetadataPayloads as usize),
         })
     }
 
@@ -917,6 +1030,9 @@ impl<'a> BinaryBuilder<'a> {
 
         self.byteOffset = index.binaryOffsetForStringTable;
         self.readStringTable()?;
+        if !self.metadataRepositories.is_empty() {
+            self.readMetadataMappings(index.binaryOffsetForStringTable, index.binaryOffsetForMetadataPayloads)?;
+        }
 
         self.byteOffset = index.binaryOffsetForCanonicalNames;
         self.readLinkTable()?;
@@ -935,6 +1051,12 @@ impl<'a> BinaryBuilder<'a> {
             let existing = self.component.libraries.iter().position(|l| l.reference == library.reference);
             match existing {
                 Some(existing) => {
+                    // Upstream keeps a re-read named node's old metadata and drops
+                    // that of the nodes inside it; the port, naming nodes by
+                    // position, cannot tell them apart, so it refuses.
+                    if self.metadataEntries > 0 {
+                        return self.thrown("The Rust port does not read metadata when a library is read twice.");
+                    }
                     self.component.libraries[existing] = library;
                 }
                 _ => self.component.libraries.push(library),
@@ -947,6 +1069,10 @@ impl<'a> BinaryBuilder<'a> {
         // the first component with a main method keeps it.
         if self.component.mainMethod.is_none() {
             self.component.mainMethod = mainMethod;
+        }
+        if !self.metadataRepositories.is_empty() {
+            let start = self.componentStartOffset;
+            self.associateMetadata(Some((start, MetadataNode::owner(MetadataOwner::Component))))?;
         }
         self.byteOffset = self.componentStartOffset.wrapping_add(componentFileSize);
         Ok(())
@@ -1415,6 +1541,14 @@ impl<'a> BinaryBuilder<'a> {
     }
 
     fn readLibrary(&mut self, endOffset: usize) -> Result<Library> {
+        let site = self.enterMetadataOwnerSite();
+        let result = self.readLibraryBody(endOffset);
+        let owner = result.as_ref().ok().map(|node| node.reference);
+        self.leaveMetadataOwnerSite(site, owner)?;
+        result
+    }
+
+    fn readLibraryBody(&mut self, endOffset: usize) -> Result<Library> {
         // The library's index, read as upstream reads it: the procedure
         // count, the class count, then both lists of offsets.
         let savedByteOffset = self.byteOffset;
@@ -1439,6 +1573,7 @@ impl<'a> BinaryBuilder<'a> {
         let languageVersionMajor = self.readUInt30()?;
         let languageVersionMinor = self.readUInt30()?;
         let reference = self.readNonNullCanonicalNameReference()?;
+        self.setMetadataOwner(reference);
         let existing = self.nodeOf(reference, NamedNodeKind::Library)?;
         let name = self.readStringReference()?;
         let fileUri = self.readUriReference()?;
@@ -1573,18 +1708,28 @@ impl<'a> BinaryBuilder<'a> {
     }
 
     fn readTypedef(&mut self) -> Result<Typedef> {
+        let site = self.enterMetadataOwnerSite();
+        let result = self.readTypedefBody();
+        let owner = result.as_ref().ok().map(|node| node.reference);
+        self.leaveMetadataOwnerSite(site, owner)?;
+        result
+    }
+
+    fn readTypedefBody(&mut self) -> Result<Typedef> {
         let reference = self.readNonNullCanonicalNameReference()?;
+        self.setMetadataOwner(reference);
         let existing = self.nodeOf(reference, NamedNodeKind::Typedef)?;
         let fileUri = self.readUriReference()?;
         let fileOffset = self.readOffset()?;
         let name = self.readStringReference()?;
-        self.bindOrRename(reference, existing, NamedNodeKind::Typedef, name, None);
+        let nodeId = self.bindOrRename(reference, existing, NamedNodeKind::Typedef, name, None);
         let annotations = self.readAnnotationList()?;
-        let typeParameters = self.readAndPushTypeParameterList()?;
+        let typeParameters = self.readAndPushDeclarationTypeParameterList(nodeId, existing.is_some(), reference)?;
         let r#type = self.readDartType()?;
         self.typeParameterStack.clear();
         self.variableStack.clear();
-        Ok(Typedef {
+        let node = Typedef {
+            nodeId,
             reference,
             fileUri,
             fileOffset,
@@ -1592,7 +1737,11 @@ impl<'a> BinaryBuilder<'a> {
             annotations,
             typeParameters,
             r#type,
-        })
+        };
+        if existing.is_some() {
+            self.reusedDeclarations.insert(nodeId, ReusedDeclaration::Typedef(node.clone()));
+        }
+        Ok(node)
     }
 
     /// A node made for [reference] (`new Node(reference: reference)`), or
@@ -1618,10 +1767,19 @@ impl<'a> BinaryBuilder<'a> {
     }
 
     fn readClass(&mut self, endOffset: usize) -> Result<Class> {
+        let site = self.enterMetadataOwnerSite();
+        let result = self.readClassBody(endOffset);
+        let owner = result.as_ref().ok().map(|node| node.reference);
+        self.leaveMetadataOwnerSite(site, owner)?;
+        result
+    }
+
+    fn readClassBody(&mut self, endOffset: usize) -> Result<Class> {
         // Upstream only asserts the tag (asserts are off in its oracle).
         let _tag = self.readByte()?;
         let (_procedureCount, procedureOffsets) = self.readOffsetsTable(endOffset, 0)?;
         let reference = self.readNonNullCanonicalNameReference()?;
+        self.setMetadataOwner(reference);
         let existing = self.nodeOf(reference, NamedNodeKind::Class)?;
         let fileUri = self.readUriReference()?;
         let startFileOffset = self.readOffset()?;
@@ -1629,9 +1787,9 @@ impl<'a> BinaryBuilder<'a> {
         let fileEndOffset = self.readOffset()?;
         let flags = self.readUInt30()?;
         let name = self.readStringReference()?;
-        self.bindOrRename(reference, existing, NamedNodeKind::Class, name, None);
+        let nodeId = self.bindOrRename(reference, existing, NamedNodeKind::Class, name, None);
         let annotations = self.readAnnotationList()?;
-        let typeParameters = self.readAndPushTypeParameterList()?;
+        let typeParameters = self.readAndPushDeclarationTypeParameterList(nodeId, existing.is_some(), reference)?;
         let supertype = self.readSupertypeOption()?;
         let mixedInType = self.readSupertypeOption()?;
         let length = self.readUInt30()?;
@@ -1640,21 +1798,27 @@ impl<'a> BinaryBuilder<'a> {
         for _ in 0..length {
             implementedTypes.push(self.readSupertype()?);
         }
-        let parent = Some((NamedNodeKind::Class, name));
         let (fields, constructors, procedures, lazyRegion) = if self.disableLazyReading {
+            let parent = Some((NamedNodeKind::Class, name));
             let (fields, constructors, procedures) = self.readClassPartialContent(&procedureOffsets, parent)?;
             (fields, constructors, procedures, noRegion)
         } else {
-            // `_setLazyLoadClass`: upstream reads the members when they are
-            // first used; they are read here, and what reading them throws
-            // is thrown when upstream would read them.
+            // `_setLazyLoadClass`: the members are read when the class is
+            // first loaded (by `Reference.node` while reading, or by the
+            // writer, see [Self::loadMembersAsWriterDoes]).
             let region = self.component.bindings.classes.len() as u32;
             self.component.bindings.classes.push(LazyClass {
                 reference,
-                endOffset: *procedureOffsets.last().unwrap(),
+                name,
+                memberOffset: self.byteOffset,
+                procedureOffsets,
+                componentStartOffset: self.componentStartOffset,
+                libraryDependencyCount: self.currentLibraryDependencyCount,
+                typeParameters: (typeParameters.first().map_or(0, |p| p.id), typeParameters.len() as u32),
                 error: None,
                 loaded: false,
-                loadedLater: false,
+                loadedBy: noRegion,
+                members: None,
             });
             if let Some(Some(node)) = self.component.bindings.nodes.get_mut(reference as usize)
                 && node.kind == NamedNodeKind::Class
@@ -1662,28 +1826,12 @@ impl<'a> BinaryBuilder<'a> {
                 // `node.lazyBuilder = ...`.
                 node.members = region;
             }
-            let saved = self.saveStacks();
-            let (savedMark, savedRegion) = (self.referenceMark, self.currentRegion);
-            self.referenceMark = 2;
-            self.currentRegion = region;
-            let savedHorizon = self.lazyHorizon.replace(region);
-            let result = self.readClassPartialContent(&procedureOffsets, parent);
-            self.referenceMark = savedMark;
-            self.currentRegion = savedRegion;
-            self.lazyHorizon = savedHorizon;
-            match result {
-                Ok((fields, constructors, procedures)) => (fields, constructors, procedures, region),
-                Err(error) => {
-                    self.deferError(error)?;
-                    self.restoreStacks(saved);
-                    self.component.bindings.classes[region as usize].error = Some(self.lastDeferred.take().unwrap());
-                    (Vec::new(), Vec::new(), Vec::new(), region)
-                }
-            }
+            (Vec::new(), Vec::new(), Vec::new(), region)
         };
         self.typeParameterStack.clear();
         self.byteOffset = endOffset;
-        Ok(Class {
+        let node = Class {
+            nodeId,
             reference,
             fileUri,
             startFileOffset,
@@ -1700,7 +1848,11 @@ impl<'a> BinaryBuilder<'a> {
             constructors,
             procedures,
             lazyRegion,
-        })
+        };
+        if existing.is_some() {
+            self.reusedDeclarations.insert(nodeId, ReusedDeclaration::Class(node.clone()));
+        }
+        Ok(node)
     }
 
     /// `readClassPartialContent`.
@@ -1778,20 +1930,30 @@ impl<'a> BinaryBuilder<'a> {
     }
 
     fn readExtension(&mut self) -> Result<Extension> {
+        let site = self.enterMetadataOwnerSite();
+        let result = self.readExtensionBody();
+        let owner = result.as_ref().ok().map(|node| node.reference);
+        self.leaveMetadataOwnerSite(site, owner)?;
+        result
+    }
+
+    fn readExtensionBody(&mut self) -> Result<Extension> {
         let _tag = self.readByte()?;
         let reference = self.readNonNullCanonicalNameReference()?;
+        self.setMetadataOwner(reference);
         let existing = self.nodeOf(reference, NamedNodeKind::Extension)?;
         let name = self.readStringReference()?;
         let annotations = self.readAnnotationList()?;
         let fileUri = self.readUriReference()?;
-        self.bindOrRename(reference, existing, NamedNodeKind::Extension, name, None);
+        let nodeId = self.bindOrRename(reference, existing, NamedNodeKind::Extension, name, None);
         let fileOffset = self.readOffset()?;
         let flags = self.readByte()? as u8;
-        let typeParameters = self.readAndPushTypeParameterList()?;
+        let typeParameters = self.readAndPushDeclarationTypeParameterList(nodeId, existing.is_some(), reference)?;
         let onType = self.readDartType()?;
         self.typeParameterStack.clear();
         let memberDescriptors = self.readExtensionMemberDescriptors(5)?;
-        Ok(Extension {
+        let node = Extension {
+            nodeId,
             reference,
             name,
             annotations,
@@ -1801,20 +1963,33 @@ impl<'a> BinaryBuilder<'a> {
             typeParameters,
             onType,
             memberDescriptors,
-        })
+        };
+        if existing.is_some() {
+            self.reusedDeclarations.insert(nodeId, ReusedDeclaration::Extension(node.clone()));
+        }
+        Ok(node)
     }
 
     fn readExtensionTypeDeclaration(&mut self) -> Result<ExtensionTypeDeclaration> {
+        let site = self.enterMetadataOwnerSite();
+        let result = self.readExtensionTypeDeclarationBody();
+        let owner = result.as_ref().ok().map(|node| node.reference);
+        self.leaveMetadataOwnerSite(site, owner)?;
+        result
+    }
+
+    fn readExtensionTypeDeclarationBody(&mut self) -> Result<ExtensionTypeDeclaration> {
         let _tag = self.readByte()?;
         let reference = self.readNonNullCanonicalNameReference()?;
+        self.setMetadataOwner(reference);
         let existing = self.nodeOf(reference, NamedNodeKind::ExtensionTypeDeclaration)?;
         let name = self.readStringReference()?;
         let annotations = self.readAnnotationList()?;
         let fileUri = self.readUriReference()?;
-        self.bindOrRename(reference, existing, NamedNodeKind::ExtensionTypeDeclaration, name, None);
+        let nodeId = self.bindOrRename(reference, existing, NamedNodeKind::ExtensionTypeDeclaration, name, None);
         let fileOffset = self.readOffset()?;
         let flags = self.readByte()? as u8;
-        let typeParameters = self.readAndPushTypeParameterList()?;
+        let typeParameters = self.readAndPushDeclarationTypeParameterList(nodeId, existing.is_some(), reference)?;
         let declaredRepresentationType = self.readDartType()?;
         let representationName = self.readStringReference()?;
         // `_readExtensionTypeDeclarationImplementsList`: each one `as
@@ -1839,7 +2014,8 @@ impl<'a> BinaryBuilder<'a> {
         }
         self.typeParameterStack.clear();
         let memberDescriptors = self.readExtensionMemberDescriptors(8)?;
-        Ok(ExtensionTypeDeclaration {
+        let node = ExtensionTypeDeclaration {
+            nodeId,
             reference,
             name,
             annotations,
@@ -1852,7 +2028,11 @@ impl<'a> BinaryBuilder<'a> {
             implements,
             procedures,
             memberDescriptors,
-        })
+        };
+        if existing.is_some() {
+            self.reusedDeclarations.insert(nodeId, ReusedDeclaration::ExtensionTypeDeclaration(node.clone()));
+        }
+        Ok(node)
     }
 
     fn readFieldList(&mut self, parent: Option<(NamedNodeKind, StrId)>) -> Result<Vec<Field>> {
@@ -1883,8 +2063,17 @@ impl<'a> BinaryBuilder<'a> {
     }
 
     fn readField(&mut self, parent: Option<(NamedNodeKind, StrId)>) -> Result<Field> {
+        let site = self.enterMetadataOwnerSite();
+        let result = self.readFieldBody(parent);
+        let owner = result.as_ref().ok().map(|node| node.fieldReference);
+        self.leaveMetadataOwnerSite(site, owner)?;
+        result
+    }
+
+    fn readFieldBody(&mut self, parent: Option<(NamedNodeKind, StrId)>) -> Result<Field> {
         let _tag = self.readByte()?;
         let fieldReference = self.readNonNullCanonicalNameReference()?;
+        self.setMetadataOwner(fieldReference);
         let getterReference = self.readNonNullCanonicalNameReference()?;
         let setterReference = self.readNullableCanonicalNameReference()?;
         let existing = self.nodeOf(fieldReference, NamedNodeKind::Field)?;
@@ -1926,6 +2115,7 @@ impl<'a> BinaryBuilder<'a> {
         let scope = self.readOptionalScope(scopeSize)?;
         Ok(Field {
             nodeId,
+            readSeq: self.nextMemberRead(),
             fieldReference,
             getterReference,
             setterReference,
@@ -1943,8 +2133,17 @@ impl<'a> BinaryBuilder<'a> {
     }
 
     fn readConstructor(&mut self, parent: Option<(NamedNodeKind, StrId)>) -> Result<Constructor> {
+        let site = self.enterMetadataOwnerSite();
+        let result = self.readConstructorBody(parent);
+        let owner = result.as_ref().ok().map(|node| node.reference);
+        self.leaveMetadataOwnerSite(site, owner)?;
+        result
+    }
+
+    fn readConstructorBody(&mut self, parent: Option<(NamedNodeKind, StrId)>) -> Result<Constructor> {
         let _tag = self.readByte()?;
         let reference = self.readNonNullCanonicalNameReference()?;
+        self.setMetadataOwner(reference);
         let existing = self.nodeOf(reference, NamedNodeKind::Constructor)?;
         let fileUri = self.readUriReference()?;
         let startFileOffset = self.readOffset()?;
@@ -1954,6 +2153,7 @@ impl<'a> BinaryBuilder<'a> {
         let name = self.readName()?;
         let annotations = self.readAnnotationList()?;
         let (function, preAllocatedContexts) = self.readFunctionNode(false, -1)?;
+        self.setFunctionOwner(&function, TypeParameterOwnerKind::Constructor, reference);
         let nodeId = self.bindOrRename(reference, existing, NamedNodeKind::Constructor, name.text, parent);
         if let Some(this) = &function.thisVariable {
             self.variableStack.push(this.id);
@@ -1976,6 +2176,7 @@ impl<'a> BinaryBuilder<'a> {
         self.variableStack.clear();
         Ok(Constructor {
             nodeId,
+            readSeq: self.nextMemberRead(),
             reference,
             fileUri,
             startFileOffset,
@@ -1992,8 +2193,17 @@ impl<'a> BinaryBuilder<'a> {
     /// `readProcedure(endOffset)`: -1 for a procedure of an extension type
     /// declaration (no offsets table).
     fn readProcedure(&mut self, endOffset: i64, parent: Option<(NamedNodeKind, StrId)>) -> Result<Procedure> {
+        let site = self.enterMetadataOwnerSite();
+        let result = self.readProcedureBody(endOffset, parent);
+        let owner = result.as_ref().ok().map(|node| node.reference);
+        self.leaveMetadataOwnerSite(site, owner)?;
+        result
+    }
+
+    fn readProcedureBody(&mut self, endOffset: i64, parent: Option<(NamedNodeKind, StrId)>) -> Result<Procedure> {
         let _tag = self.readByte()?;
         let reference = self.readNonNullCanonicalNameReference()?;
+        self.setMetadataOwner(reference);
         let existing = self.nodeOf(reference, NamedNodeKind::Procedure)?;
         let fileUri = self.readUriReference()?;
         let fileStartOffset = self.readOffset()?;
@@ -2020,9 +2230,11 @@ impl<'a> BinaryBuilder<'a> {
             return self.castFailure(self.dartTypeRuntimeType(t), "FunctionType?");
         }
         let (function, _) = self.readFunctionNode(!readFunctionNodeNow, endOffset)?;
+        self.setFunctionOwner(&function, TypeParameterOwnerKind::Procedure, reference);
         let nodeId = self.bindOrRename(reference, existing, NamedNodeKind::Procedure, name.text, parent);
         Ok(Procedure {
             nodeId,
+            readSeq: self.nextMemberRead(),
             reference,
             fileUri,
             fileStartOffset,
@@ -2037,6 +2249,22 @@ impl<'a> BinaryBuilder<'a> {
             signatureType,
             function,
         })
+    }
+
+    fn nextMemberRead(&mut self) -> u32 {
+        self.memberReads = self.memberReads.wrapping_add(1);
+        self.memberReads
+    }
+
+    /// The function's type parameters are declared by [reference]'s node
+    /// (`TypeParameter.declaration` is the function's parent).
+    fn setFunctionOwner(&mut self, function: &FunctionNode, kind: TypeParameterOwnerKind, reference: CnId) {
+        for p in &function.typeParameters {
+            if let Some(slot) = self.component.bindings.typeParameterOwners.get_mut(p.id as usize) {
+                slot.kind = kind;
+                slot.reference = reference;
+            }
+        }
     }
 
     fn readInitializer(&mut self) -> Result<Initializer> {
@@ -2112,6 +2340,15 @@ impl<'a> BinaryBuilder<'a> {
     /// `readFunctionNode(lazyLoadBody:, outerEndOffset:)`, with the
     /// contexts it allocated for its scope (`preAllocatedContexts`).
     fn readFunctionNode(&mut self, lazyLoadBody: bool, outerEndOffset: i64) -> Result<(FunctionNode, Vec<ContextId>)> {
+        let site = self.metadataSite(MetadataNodeKind::FunctionNode);
+        let result = self.readFunctionNodeBody(lazyLoadBody, outerEndOffset);
+        if result.is_ok() {
+            self.associateMetadata(site)?;
+        }
+        result
+    }
+
+    fn readFunctionNodeBody(&mut self, lazyLoadBody: bool, outerEndOffset: i64) -> Result<(FunctionNode, Vec<ContextId>)> {
         let _tag = self.readByte()?;
         let fileOffset = self.readOffset()?;
         let fileEndOffset = self.readOffset()?;
@@ -2201,14 +2438,6 @@ impl<'a> BinaryBuilder<'a> {
             let saved = self.saveStacks();
             let savedMark = self.referenceMark;
             self.referenceMark = 2;
-            // Upstream's writer reaches a class member's body after loading
-            // its class, and a library procedure's after all the classes
-            // read so far.
-            let horizon = match self.currentRegion {
-                region if region != noRegion => region + 1,
-                _ => self.component.bindings.classes.len() as u32,
-            };
-            let savedHorizon = self.lazyHorizon.replace(horizon);
             let result = (|| -> Result<_> {
                 let body = self.readStatementOption()?.map(Box::new);
                 let scope = self.readOptionalScope(scopeSize)?;
@@ -2216,7 +2445,6 @@ impl<'a> BinaryBuilder<'a> {
                 Ok((body, scope, capturedContexts))
             })();
             self.referenceMark = savedMark;
-            self.lazyHorizon = savedHorizon;
             match result {
                 Ok((body, scope, capturedContexts)) => (body, scope, capturedContexts, LazyBody::Lazy),
                 Err(error) => {
@@ -2271,6 +2499,15 @@ impl<'a> BinaryBuilder<'a> {
     }
 
     fn readVariable(&mut self) -> Result<Box<Variable>> {
+        let site = self.metadataSite(MetadataNodeKind::Variable);
+        let result = self.readVariableBody();
+        if result.is_ok() {
+            self.associateMetadata(site)?;
+        }
+        result
+    }
+
+    fn readVariableBody(&mut self) -> Result<Box<Variable>> {
         let kind = self.readByte()?;
         let fileOffset = self.readOffset()?;
         let fileEqualsOffset = self.readOffset()?;
@@ -2579,24 +2816,67 @@ impl<'a> BinaryBuilder<'a> {
         self.indexFailure(nullabilityIndex as i64, 3)
     }
 
-    /// `readAndPushTypeParameterList`: the parameters are on the stack
-    /// before their bounds are read.
+    /// `readAndPushFunctionTypeParameterList`: the parameters are on the
+    /// stack before their bounds are read.
     fn readAndPushTypeParameterList(&mut self) -> Result<Vec<TypeParameter>> {
-        self.readAndPushParameters(true)
+        let owner = TypeParameterOwner { kind: TypeParameterOwnerKind::Local, reference: 0, name: 0 };
+        self.readAndPushParameters(true, None, owner)
+    }
+
+    /// `readAndPushTypeParameterList(node.typeParameters, node)` for the
+    /// declaration [nodeId] of [reference]: a declaration read again
+    /// (`reused`) with as many parameters reads them into the ones it has.
+    fn readAndPushDeclarationTypeParameterList(
+        &mut self,
+        nodeId: u32,
+        reused: bool,
+        reference: CnId,
+    ) -> Result<Vec<TypeParameter>> {
+        let existing = if reused { self.declarationTypeParameters.get(&nodeId).copied() } else { None };
+        let owner = TypeParameterOwner { kind: TypeParameterOwnerKind::Declaration, reference, name: 0 };
+        let parameters = self.readAndPushParameters(true, existing, owner)?;
+        match parameters.first() {
+            // `TypeParameterList.empty`.
+            None => {
+                if reused {
+                    self.declarationTypeParameters.remove(&nodeId);
+                }
+            }
+            Some(p) => {
+                self.declarationTypeParameters.insert(nodeId, (p.id, parameters.len() as u32));
+            }
+        }
+        Ok(parameters)
     }
 
     fn readAndPushStructuralParameterList(&mut self) -> Result<Vec<TypeParameter>> {
-        self.readAndPushParameters(false)
+        let owner = TypeParameterOwner { kind: TypeParameterOwnerKind::Structural, reference: 0, name: 0 };
+        self.readAndPushParameters(false, None, owner)
     }
 
-    fn readAndPushParameters(&mut self, keepAnnotations: bool) -> Result<Vec<TypeParameter>> {
+    /// Reads [length] parameters: into the ones of [existing] when there
+    /// are as many, otherwise new ones.
+    fn readAndPushParameters(
+        &mut self,
+        keepAnnotations: bool,
+        existing: Option<(TypeParamId, u32)>,
+        owner: TypeParameterOwner,
+    ) -> Result<Vec<TypeParameter>> {
         let length = self.readUInt30()?;
-        // Upstream makes all the parameters before reading them.
-        self.dartObjects(length, 96)?;
-        let first = self.component.nextTypeParam;
-        self.component.nextTypeParam = match first.checked_add(length) {
-            Some(next) => next,
-            None => return self.fail("too many type parameters"),
+        let first = match existing {
+            Some((first, count)) if count == length && length > 0 => first,
+            _ => {
+                // Upstream makes all the parameters before reading them.
+                self.dartObjects(length, 96)?;
+                let first = self.component.nextTypeParam;
+                self.component.nextTypeParam = match first.checked_add(length) {
+                    Some(next) => next,
+                    None => return self.fail("too many type parameters"),
+                };
+                let owners = &mut self.component.bindings.typeParameterOwners;
+                owners.resize((first + length) as usize, owner);
+                first
+            }
         };
         for i in 0..length {
             self.typeParameterStack.push(first + i);
@@ -2613,6 +2893,9 @@ impl<'a> BinaryBuilder<'a> {
             // legacy-covariant marker (4).
             let variance = if variance == 4 { 4 } else { self.enumValue(variance, 4)? };
             let name = self.readStringReference()?;
+            if let Some(slot) = self.component.bindings.typeParameterOwners.get_mut((first + i) as usize) {
+                *slot = TypeParameterOwner { name, ..owner };
+            }
             let bound = self.readDartType()?;
             let defaultType = self.readDartType()?;
             parameters.push(TypeParameter {
@@ -2682,9 +2965,13 @@ impl<'a> BinaryBuilder<'a> {
 
     /// `readExpression`, nested no deeper than upstream's stack allows.
     fn readExpression(&mut self) -> Result<Expression> {
+        let site = self.metadataSite(MetadataNodeKind::Expression);
         self.enterNesting()?;
         let result = self.readExpressionUnnested();
         self.nesting -= 1;
+        if result.is_ok() {
+            self.associateMetadata(site)?;
+        }
         result
     }
 
@@ -3923,9 +4210,13 @@ impl<'a> BinaryBuilder<'a> {
 
     /// `readStatement`, nested no deeper than upstream's stack allows.
     fn readStatement(&mut self) -> Result<Statement> {
+        let site = self.metadataSite(MetadataNodeKind::Statement);
         self.enterNesting()?;
         let result = self.readStatementUnnested();
         self.nesting -= 1;
+        if result.is_ok() {
+            self.associateMetadata(site)?;
+        }
         result
     }
 
@@ -4299,14 +4590,22 @@ fn parseDartInt(text: &[u8]) -> Option<i64> {
 
 /// Reads the component in [bytes].
 pub fn loadComponentFromBytes(bytes: &[u8]) -> Result<Component> {
-    // On a thread with a stack deep enough for [nestingLimit] levels, so
+    loadComponentFromBytesInOrder(bytes, &[])
+}
+
+/// [loadComponentFromBytes], loading the classes in [writerOrder] first,
+/// in that order, as a writer that loads them in that order would.
+pub fn loadComponentFromBytesInOrder(bytes: &[u8], writerOrder: &[u32]) -> Result<Component> {
+    // On the caller's thread (its allocator arena is warm); only nesting
+    // too deep for that thread's stack is read again on a deep one, so
     // that the reader throws upstream's `Stack Overflow` instead of running
     // out of its own stack.
-    // On the caller's thread (its allocator arena is warm); only nesting
-    // too deep for that thread's stack is read again on a deep one.
-    match BinaryBuilder::new(bytes).readComponent() {
+    let mut builder = BinaryBuilder::new(bytes);
+    builder.writerOrder = writerOrder.to_vec();
+    match builder.readComponent() {
         Err(e) if e.message == needsDeepStack => withDeepStack(|| {
             let mut builder = BinaryBuilder::new(bytes);
+            builder.writerOrder = writerOrder.to_vec();
             builder.stackBudget = None;
             builder.readComponent()
         }),
@@ -5034,96 +5333,285 @@ pub fn formatExceptionToString(message: &str, source: &[u16], offset: Option<usi
 
 /// Upstream reads a member whose reference already points at a member of
 /// its kind into that node (`reference.node as Procedure?`, then sets its
-/// fields): the node is in both places, with what was read last. A
-/// procedure keeps the kind it was made with, a field its getter and
-/// setter references.
+/// fields): the node is in every place that read it, and holds what was
+/// read into it last by the time it is looked at. A procedure keeps the
+/// kind it was made with, a field its getter and setter references. Each
+/// place keeps what it read; the node's versions, in the order they were
+/// read and each with the class whose loading by the writer read it
+/// ([noRegion] before the writer runs), go to
+/// [Bindings::memberVersions], for the writer to take the one it sees.
 #[cold]
 #[inline(never)]
-fn shareReusedMembers(component: &mut Component) {
+fn shareReusedMembers(component: &mut Component, writerLoadStarts: &[(u32, u32)]) {
     use std::collections::HashMap;
-    fn eachMember(component: &Component, mut visit: impl FnMut(Member<'_>)) {
+    let mut versions: HashMap<u32, Vec<(u32, SharedMember)>> = HashMap::new();
+    {
+        let mut visit = |id: u32, seq: u32, member: SharedMember| versions.entry(id).or_default().push((seq, member));
         for library in &component.libraries {
             for c in &library.classes {
-                c.fields.iter().for_each(|f| visit(Member::Field(f)));
-                c.constructors.iter().for_each(|k| visit(Member::Constructor(k)));
-                c.procedures.iter().for_each(|p| visit(Member::Procedure(p)));
+                c.fields.iter().for_each(|f| visit(f.nodeId, f.readSeq, SharedMember::Field(f.clone())));
+                c.constructors.iter().for_each(|k| visit(k.nodeId, k.readSeq, SharedMember::Constructor(k.clone())));
+                c.procedures.iter().for_each(|p| visit(p.nodeId, p.readSeq, SharedMember::Procedure(p.clone())));
             }
             for e in &library.extensionTypeDeclarations {
-                e.procedures.iter().for_each(|p| visit(Member::Procedure(p)));
+                e.procedures.iter().for_each(|p| visit(p.nodeId, p.readSeq, SharedMember::Procedure(p.clone())));
             }
-            library.fields.iter().for_each(|f| visit(Member::Field(f)));
-            library.procedures.iter().for_each(|p| visit(Member::Procedure(p)));
+            library.fields.iter().for_each(|f| visit(f.nodeId, f.readSeq, SharedMember::Field(f.clone())));
+            library.procedures.iter().for_each(|p| visit(p.nodeId, p.readSeq, SharedMember::Procedure(p.clone())));
         }
     }
-    enum Member<'a> {
-        Field(&'a Field),
-        Constructor(&'a Constructor),
-        Procedure(&'a Procedure),
+    // The class whose loading by the writer read member number [seq].
+    let readBy = |seq: u32| match writerLoadStarts.partition_point(|&(start, _)| start < seq) {
+        0 => noRegion,
+        i => writerLoadStarts[i - 1].1,
+    };
+    let shared = &mut component.bindings.memberVersions;
+    for (id, mut list) in versions {
+        list.sort_by_key(|(seq, _)| *seq);
+        list.dedup_by_key(|(seq, _)| *seq);
+        if list.len() < 2 {
+            continue;
+        }
+        let first = list[0].1.clone();
+        let list: Vec<MemberVersion> = list
+            .into_iter()
+            .map(|(seq, mut member)| {
+                match (&mut member, &first) {
+                    (SharedMember::Field(f), SharedMember::Field(made)) => {
+                        f.getterReference = made.getterReference;
+                        f.setterReference = made.setterReference;
+                    }
+                    (SharedMember::Procedure(p), SharedMember::Procedure(made)) => p.kind = made.kind,
+                    _ => {}
+                }
+                MemberVersion { by: readBy(seq), member }
+            })
+            .collect();
+        shared.insert(id, list);
     }
-    let mut counts: HashMap<u32, u32> = HashMap::new();
-    eachMember(component, |m| {
-        let id = match m {
-            Member::Field(f) => f.nodeId,
-            Member::Constructor(k) => k.nodeId,
-            Member::Procedure(p) => p.nodeId,
-        };
-        *counts.entry(id).or_default() += 1;
-    });
-    let mut fields: HashMap<u32, Field> = HashMap::new();
-    let mut constructors: HashMap<u32, Constructor> = HashMap::new();
-    let mut procedures: HashMap<u32, Procedure> = HashMap::new();
-    eachMember(component, |m| match m {
-        Member::Field(f) if counts[&f.nodeId] > 1 => match fields.get_mut(&f.nodeId) {
-            None => {
-                fields.insert(f.nodeId, f.clone());
-            }
-            Some(shared) => {
-                let (getter, setter) = (shared.getterReference, shared.setterReference);
-                *shared = f.clone();
-                shared.getterReference = getter;
-                shared.setterReference = setter;
-            }
-        },
-        Member::Constructor(k) if counts[&k.nodeId] > 1 => {
-            constructors.insert(k.nodeId, k.clone());
-        }
-        Member::Procedure(p) if counts[&p.nodeId] > 1 => match procedures.get_mut(&p.nodeId) {
-            None => {
-                procedures.insert(p.nodeId, p.clone());
-            }
-            Some(shared) => {
-                let kind = shared.kind;
-                *shared = p.clone();
-                shared.kind = kind;
-            }
-        },
-        _ => {}
-    });
-    let replaceField = |f: &mut Field| {
-        if let Some(shared) = fields.get(&f.nodeId) {
-            *f = shared.clone();
-        }
-    };
-    let replaceConstructor = |k: &mut Constructor| {
-        if let Some(shared) = constructors.get(&k.nodeId) {
-            *k = shared.clone();
-        }
-    };
-    let replaceProcedure = |p: &mut Procedure| {
-        if let Some(shared) = procedures.get(&p.nodeId) {
-            *p = shared.clone();
-        }
-    };
+}
+
+/// A declaration as it was read last, when it was read more than once.
+#[derive(Debug, Clone)]
+pub enum ReusedDeclaration {
+    Class(Class),
+    Typedef(Typedef),
+    Extension(Extension),
+    ExtensionTypeDeclaration(ExtensionTypeDeclaration),
+}
+
+/// Upstream reads a class, typedef, extension or extension type
+/// declaration whose reference already points at one of its kind into
+/// that node (`reference.node as Class?`, then sets its fields; a class
+/// gets the lazy builder of the read, so the members it loads are those
+/// read last): the node is in every list that read it, with what was read
+/// last.
+#[cold]
+#[inline(never)]
+fn shareReusedDeclarations(
+    component: &mut Component,
+    reused: &std::collections::HashMap<u32, ReusedDeclaration, FxBuildHasher>,
+) {
     for library in &mut component.libraries {
-        for c in &mut library.classes {
-            c.fields.iter_mut().for_each(replaceField);
-            c.constructors.iter_mut().for_each(replaceConstructor);
-            c.procedures.iter_mut().for_each(replaceProcedure);
+        for node in &mut library.typedefs {
+            if let Some(ReusedDeclaration::Typedef(last)) = reused.get(&node.nodeId) {
+                *node = last.clone();
+            }
         }
-        for e in &mut library.extensionTypeDeclarations {
-            e.procedures.iter_mut().for_each(replaceProcedure);
+        for node in &mut library.classes {
+            if let Some(ReusedDeclaration::Class(last)) = reused.get(&node.nodeId) {
+                *node = last.clone();
+            }
         }
-        library.fields.iter_mut().for_each(replaceField);
-        library.procedures.iter_mut().for_each(replaceProcedure);
+        for node in &mut library.extensions {
+            if let Some(ReusedDeclaration::Extension(last)) = reused.get(&node.nodeId) {
+                *node = last.clone();
+            }
+        }
+        for node in &mut library.extensionTypeDeclarations {
+            if let Some(ReusedDeclaration::ExtensionTypeDeclaration(last)) = reused.get(&node.nodeId) {
+                *node = last.clone();
+            }
+        }
+    }
+}
+
+// Metadata (`BinaryBuilderWithMetadata`), when the component is read with
+// repositories (see `MetadataNode` in ast.rs for how nodes are named).
+impl<'a> BinaryBuilder<'a> {
+    /// `_readMetadataMappings`: the subsections are read from the end of
+    /// the mappings, which is where the string table starts.
+    fn readMetadataMappings(&mut self, stringTableOffset: usize, payloadsOffset: usize) -> Result<()> {
+        let savedByteOffset = self.byteOffset;
+        self.byteOffset = stringTableOffset.wrapping_sub(4);
+        let subsectionCount = self.readUint32()?;
+        let mut endOffset = self.byteOffset.wrapping_sub(4);
+        for _ in 0..subsectionCount {
+            self.byteOffset = endOffset.wrapping_sub(4);
+            let mappingLength = self.readUint32()? as usize;
+            let mappingStart = endOffset.wrapping_sub(4).wrapping_sub(8usize.wrapping_mul(mappingLength));
+            self.byteOffset = mappingStart.wrapping_sub(4);
+            let tagIndex = self.readUint32()? as usize;
+            if tagIndex >= self.stringTableLength {
+                return self.indexFailure(tagIndex as i64, self.stringTableLength);
+            }
+            let tag = match &self.stringTable {
+                None => tagIndex as StrId,
+                Some(table) => table[tagIndex],
+            };
+            let tag = self.component.strings.get(tag);
+            if let Some(repository) = self.metadataRepositories.iter().position(|r| r.tag().as_bytes() == tag) {
+                self.byteOffset = mappingStart;
+                for _ in 0..mappingLength {
+                    let nodeOffset = self.componentStartOffset.wrapping_add(self.readUint32()? as usize);
+                    let metadataOffset = payloadsOffset.wrapping_add(self.readUint32()? as usize);
+                    self.metadataByOffset.entry(nodeOffset as u32).or_default().push((repository, metadataOffset));
+                    self.metadataEntries += 1;
+                }
+            }
+            endOffset = mappingStart.wrapping_sub(4);
+        }
+        self.byteOffset = savedByteOffset;
+        Ok(())
+    }
+
+    /// A node of [kind] starts here: its name, when metadata is read.
+    #[inline]
+    fn metadataSite(&mut self, kind: MetadataNodeKind) -> Option<(usize, MetadataNode)> {
+        if self.metadataRepositories.is_empty() {
+            return None;
+        }
+        let (owner, counts) = self.metadataScopes.last_mut()?;
+        let index = counts[kind as usize];
+        counts[kind as usize] += 1;
+        Some((
+            self.byteOffset,
+            MetadataNode {
+                owner: *owner,
+                kind,
+                index,
+            },
+        ))
+    }
+
+    /// An owner starts here; its name is set when its reference is read.
+    fn enterMetadataOwnerSite(&mut self) -> Option<(usize, usize)> {
+        if self.metadataRepositories.is_empty() {
+            return None;
+        }
+        let depth = self.metadataScopes.len();
+        self.metadataScopes.push((MetadataOwner::Component, [0; metadataNodeKindCount]));
+        Some((self.byteOffset, depth))
+    }
+
+    fn setMetadataOwner(&mut self, reference: CnId) {
+        if let Some(scope) = self.metadataScopes.last_mut() {
+            scope.0 = MetadataOwner::Node(reference);
+        }
+    }
+
+    fn leaveMetadataOwnerSite(&mut self, site: Option<(usize, usize)>, owner: Option<CnId>) -> Result<()> {
+        let Some((offset, depth)) = site else {
+            return Ok(());
+        };
+        self.metadataScopes.truncate(depth);
+        match owner {
+            Some(owner) => self.associateMetadata(Some((offset, MetadataNode::owner(MetadataOwner::Node(owner))))),
+            None => Ok(()),
+        }
+    }
+
+    /// `_associateMetadata`: reads each payload the node at [site] has.
+    fn associateMetadata(&mut self, site: Option<(usize, MetadataNode)>) -> Result<()> {
+        let Some((offset, node)) = site else {
+            return Ok(());
+        };
+        let Some(entries) = self.metadataByOffset.get_mut(&(offset as u32)) else {
+            return Ok(());
+        };
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let entries = entries.clone();
+        let mut repositories = std::mem::take(&mut self.metadataRepositories);
+        let savedByteOffset = self.byteOffset;
+        let mut result = Ok(());
+        for &(repository, payload) in &entries {
+            self.byteOffset = payload;
+            result = repositories[repository].readFromBinary(node, self);
+            if result.is_err() {
+                break;
+            }
+        }
+        self.byteOffset = savedByteOffset;
+        self.metadataRepositories = repositories;
+        // Counted once, however often the node is read.
+        if result.is_ok() && self.metadataAssociatedOffsets.insert(offset as u32) {
+            self.metadataAssociated += entries.len();
+        }
+        result
+    }
+
+    /// After reading: every mapping entry must have reached a node the
+    /// port names, or the port refuses the input.
+    fn finishMetadata(&mut self) -> Result<()> {
+        if self.metadataRepositories.is_empty() {
+            return Ok(());
+        }
+        if self.metadataAssociated != self.metadataEntries {
+            return self.thrown(format!(
+                "The Rust port read {} of {} metadata entries: the others are on nodes it does not name.",
+                self.metadataAssociated, self.metadataEntries
+            ));
+        }
+        self.component.metadata = std::mem::take(&mut self.metadataRepositories);
+        Ok(())
+    }
+}
+
+impl<'a> BinarySource for BinaryBuilder<'a> {
+    fn readByte(&mut self) -> Result<u32> {
+        BinaryBuilder::readByte(self)
+    }
+    fn readUInt30(&mut self) -> Result<u32> {
+        BinaryBuilder::readUInt30(self)
+    }
+    fn readUint32(&mut self) -> Result<u32> {
+        BinaryBuilder::readUint32(self)
+    }
+    fn readStringReference(&mut self) -> Result<StrId> {
+        BinaryBuilder::readStringReference(self)
+    }
+    fn readDartType(&mut self) -> Result<DartType> {
+        BinaryBuilder::readDartType(self)
+    }
+    fn readConstantReference(&mut self) -> Result<ConstId> {
+        BinaryBuilder::readConstantReference(self)
+    }
+    fn readNullableCanonicalNameReference(&mut self) -> Result<Ref> {
+        BinaryBuilder::readNullableCanonicalNameReference(self)
+    }
+}
+
+/// `BinaryBuilderWithMetadata(bytes).readComponent(component)` for a
+/// component whose `metadata` holds [repositories] (made fresh for each
+/// attempt), in the order [loadComponentFromBytesInOrder] reads.
+pub fn loadComponentWithMetadataInOrder(
+    bytes: &[u8],
+    writerOrder: &[u32],
+    repositories: &(dyn Fn() -> Vec<Box<dyn MetadataRepository>> + Sync),
+) -> Result<Component> {
+    let mut builder = BinaryBuilder::new(bytes);
+    builder.writerOrder = writerOrder.to_vec();
+    builder.metadataRepositories = repositories();
+    match builder.readComponent() {
+        Err(e) if e.message == needsDeepStack => withDeepStack(|| {
+            let mut builder = BinaryBuilder::new(bytes);
+            builder.writerOrder = writerOrder.to_vec();
+            builder.metadataRepositories = repositories();
+            builder.stackBudget = None;
+            builder.readComponent()
+        }),
+        result => result,
     }
 }

@@ -656,11 +656,18 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               'build, and `dartvel doctor` says which.',
           'Install runs the first time a module is switched on; upgrade '
               'runs when the app carries a new version of it.',
+          'With tenant:, enable and disable switch a module for one tenant '
+              'only: its pages, functions, menu links and cards go for that '
+              'tenant, and DV.Modules.isEnabled answers for the tenant of the '
+              'request. Off for the whole app is off for every tenant; '
+              'install, upgrade and remove stay app-wide.',
         ]),
         DocsShell(<String>[
           'await DV.Modules.disable(\'invoicing\');',
           'await DV.Modules.enable(\'invoicing\');',
           'await DV.Modules.uninstall(\'invoicing\');',
+          '// One tenant only (the others keep it):',
+          'await DV.Modules.disable(\'invoicing\', tenant: DV.currentTenant);',
           'DV.Modules.invoicing.enabled;',
           'DV.Modules.invoicing.settings.get<String>(\'currency\');',
           'await DV.Modules.invoicing.settings.set(\'currency\', \'USD\');',

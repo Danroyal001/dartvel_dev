@@ -13,18 +13,26 @@ library;
 
 import 'dart:io';
 
+import 'package:dartvel_core/dartvel.dart'
+    show
+        DVGoogleAccessTokens,
+        DVGoogleServiceAccount,
+        DVHttpSend,
+        DVPushProviderException,
+        dvSendHttpRequest;
+
 import '../cloud/cloud_build.dart';
 import '../devclient/dev_client_artifact.dart';
 import '../utils/logger.dart';
+import 'play_publish.dart';
 import 'store_plan.dart';
 
-typedef StoreProcessRun =
-    Future<ProcessResult> Function(
-      String executable,
-      List<String> arguments, {
-      String? workingDirectory,
-      bool runInShell,
-    });
+typedef StoreProcessRun = Future<ProcessResult> Function(
+  String executable,
+  List<String> arguments, {
+  String? workingDirectory,
+  bool runInShell,
+});
 
 /// The name the Dartvel Cloud protocol gives [store], a store in [dvStores].
 ///
@@ -36,8 +44,15 @@ String dvCloudStoreName(String store) =>
 
 class DVStoreDeploy {
   /// [root] is the project; null reads the working directory when it runs.
-  DVStoreDeploy({StoreProcessRun? processRun, this._root, this._cloud})
-    : _processRun = processRun ?? _defaultRun;
+  /// [http] carries the requests to a store's API (Google Play's); null
+  /// reaches the real one.
+  DVStoreDeploy({
+    StoreProcessRun? processRun,
+    this._root,
+    this._cloud,
+    DVHttpSend? http,
+  }) : _processRun = processRun ?? _defaultRun,
+       _http = http ?? dvSendHttpRequest;
 
   static Future<ProcessResult> _defaultRun(
     String executable,
@@ -52,6 +67,7 @@ class DVStoreDeploy {
   );
 
   final StoreProcessRun _processRun;
+  final DVHttpSend _http;
   final String? _root;
   final DVCloudBuilder? _cloud;
 
@@ -106,16 +122,18 @@ class DVStoreDeploy {
     // Before the dry run, which would otherwise print a command that puts a
     // dev menu in front of the public.
     if (dvArtifactIsDevClient(upload)) {
-      final int track = plan.arguments.indexOf('--track');
       final String? refusal = dvDevClientStoreRefusal(
         store: store,
-        track: track < 0 ? null : plan.arguments[track + 1],
+        track: plan.play?.track,
       );
       if (refusal != null) {
         Logger.log('❌ $refusal');
         return 78; // EX_CONFIG
       }
     }
+
+    final DVPlayUpload? play = plan.play;
+    if (play != null) return _publishToPlay(play, upload, dryRun);
 
     final List<String> arguments = <String>[
       for (final String argument in plan.arguments)
@@ -154,6 +172,84 @@ class DVStoreDeploy {
     }
     Logger.log('✅ Deployed to $store.');
     return 0;
+  }
+
+  /// Google Play, through its API: nothing to install, nothing that stops
+  /// to ask.
+  Future<int> _publishToPlay(
+    DVPlayUpload play,
+    String upload,
+    bool dryRun,
+  ) async {
+    final String rollout = play.rolloutPercent == null
+        ? ''
+        : ', to ${play.rolloutPercent}% of users';
+    final List<String> languages = play.listings.keys.toList()..sort();
+    final String texts = languages.isEmpty
+        ? ''
+        : ', with the store text for ${languages.join(', ')}';
+    final String what =
+        '$upload as ${play.packageName} on the ${play.track} track'
+        '$rollout$texts';
+    if (dryRun) {
+      Logger.log(
+        'Google Play: would publish $what, signed in with the key '
+        'at ${play.credentials}.',
+      );
+      return 0;
+    }
+
+    final File key = File(play.credentials);
+    if (!key.existsSync()) {
+      Logger.log('❌ There is no service account key at ${play.credentials}.');
+      Logger.log(
+        '   Download a JSON key for a service account that has '
+        'release access in the Play Console, and put it there.',
+      );
+      return 78; // EX_CONFIG
+    }
+    final DVGoogleServiceAccount account;
+    try {
+      account = DVGoogleServiceAccount.fromJson(key.readAsStringSync());
+    } on ArgumentError catch (error) {
+      Logger.log(
+        '❌ ${play.credentials} is not a service account key: '
+        '${error.message}',
+      );
+      return 78; // EX_CONFIG
+    }
+
+    Logger.log('🚀 Publishing to Google Play: $what...');
+    final DVGoogleAccessTokens tokens = DVGoogleAccessTokens(
+      account: account,
+      scope: dvAndroidPublisherScope,
+      transport: _http,
+    );
+    try {
+      final int versionCode =
+          await DVPlayPublisher(
+            send: _http,
+            accessToken: tokens.call,
+            log: (String line) => Logger.log('   $line'),
+          ).publish(
+            packageName: play.packageName,
+            bundle: File(upload).readAsBytesSync(),
+            track: play.track,
+            rolloutPercent: play.rolloutPercent,
+            listings: play.listings,
+          );
+      Logger.log(
+        '✅ Published version $versionCode to Google Play '
+        '(${play.track}).',
+      );
+      return 0;
+    } on DVPlayPublishException catch (error) {
+      Logger.log('❌ ${error.message}');
+      return 1;
+    } on DVPushProviderException catch (error) {
+      Logger.log('❌ ${error.message}');
+      return 1;
+    }
   }
 
   /// What each store is built from in the cloud: the target, the package

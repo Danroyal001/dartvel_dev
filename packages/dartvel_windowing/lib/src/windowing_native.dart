@@ -11,12 +11,15 @@
 library dartvel_windowing.native;
 
 import 'dart:async';
+import 'dart:developer' show Timeline;
 import 'dart:ffi' as ffi;
 import 'dart:io' show Platform;
+import 'dart:ui' show FramePhase, FrameTiming;
 
 import 'package:dartvel_flutter/dartvel_flutter.dart';
 import 'package:ffi/ffi.dart' as ffi;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding, TimingsCallback;
 // ignore: invalid_use_of_internal_member
 import 'package:flutter/src/foundation/_features.dart';
 // ignore: invalid_use_of_internal_member

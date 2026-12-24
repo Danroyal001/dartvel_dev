@@ -3931,6 +3931,15 @@ Credential stuffing is defended in Authentication, where the credentials are:
   punishes an office behind one address.
 - Refusals are **the same shape and the same duration** whether the account
   exists or not. A faster "no such user" is an account-enumeration oracle.
+- A locked sign-in **says it is a lock and how long it lasts**: the 429
+  `too_many_attempts` carries `retryAfter` (seconds) and a `Retry-After`
+  header, and `DVVelocityRefusal.message` reads "Too many tries. Wait 15
+  minutes." The wait comes from the failures counted against the identifier
+  that was submitted, so an address with no account is locked in the same
+  words for the same time. The operator gets one `auth.locked` warning
+  (`DV-EDGE-005`) when a lock begins, with the scope, the budget and the wait
+  and never the address or the client address; `DVLockedOut` is still
+  announced to listeners at every refused attempt.
 
 ## Scanning belongs in the gate, not in a report nobody reads
 
@@ -4716,6 +4725,11 @@ Native APIs, including:
   - The same MainActivity tells the app what the system tells a home app, as it happens, over the `dev.dartvel/system_keys` channel: `homePresses`, `recentsPresses` and `homeAppSignals` (Home, Back, pause, stop, user-leave hint, focus, and each close-system-dialogs broadcast with its reason). Nothing waits for a resume or is polled.
   - What every standard launcher (Pixel, Lawnchair, Nova) needs from its own process, written into the same MainActivity and asked over `dev.dartvel/home_app`: `shortcuts(package)` and `openShortcut` (LauncherApps; static and dynamic shortcuts, at most five, in the app's order; a `StateError` until the app is the home app), `packageChanges` (one `DVPackageChange` per PACKAGE_ADDED, REMOVED, REPLACED and CHANGED broadcast; an update is one `replaced`), `expandNotifications()` (StatusBarManager, with EXPAND_STATUS_BAR declared), `lockScreen()` (GLOBAL_ACTION_LOCK_SCREEN through the Recents service while it is on; false otherwise), and through JNI `closeApp(package)` (ActivityManager.killBackgroundProcesses with KILL_BACKGROUND_PROCESSES declared by `dartvel.android.launcher`; Android 14 and later restrict it to the caller's own processes, so it answers false there; it never stops a foreground app or one a foreground service keeps alive; `canClose` says whether the call exists), `closeAppReport(package)` (the same request, returning the phone's make, build id, SDK level, permission state, stopped flag and any error), `appState(package)`, `foregroundServiceApps` (from the badge service's foreground-service notifications) and `forceStop(package)` (the opt-in Recents service opens the App info page, presses Force stop and the dialog's button by resource id then English label, checks FLAG_STOPPED, and goes back; the service declares canRetrieveWindowContent and its description says so; untested on a device), `pickWallpaper()` (a chooser of everything that answers ACTION_SET_WALLPAPER) and `openSystemSettings(DVSystemSettingsPage)` (each page with fallbacks and the words a search matches). `dartvel.android.notificationBadges: true` adds `DartvelBadgeService`, a NotificationListenerService the person allows once (`openNotificationAccessSettings()`, `isNotificationAccessOn`); `notificationCounts` starts with what is showing and follows each change, leaving out ongoing notifications, group summaries and channels with badges off. Only counts leave it.
   - `dartvel.android.recentsService: true` adds an opt-in accessibility service (`DartvelRecentsService`, written by the build with its config, its Settings wording and its manifest entry). A home app cannot be the system's Recents provider; with the service turned on by the person in Accessibility settings (`openRecentsServiceSettings()`, `isRecentsServiceOn`), the Recents key, the Recents button or the system's Recents window opening brings the home app forward and `recentsPresses` fires. It requests window-state changes, clicks and key events only, never window content, and does nothing while the app is not the home app.
+  - `dartvel.android.tv: true` lists the app on the Android TV and Google TV home row without making it a home app: the build adds a MAIN/LEANBACK_LAUNCHER filter beside the phone's LAUNCHER one, a 320x180 `android:banner` drawn from the app icon on the `dartvel.pwa` background (the launcher icon when the project has none; a banner the application names is kept), and declares `android.software.leanback` and `android.hardware.touchscreen` not required. With `dartvel.android.launcher` also on nothing is declared twice, and turning the setting off gives the manifest back as it was.
+- Audio calls (`DV.Calls`): `DV.Calls.audio(iceServers:)` gives a `DVCall` for one one-to-one audio call over WebRTC. There is no signalling server in the framework: the caller's `offer()` opens the microphone and answers a complete SDP (every route gathered first, at most three seconds, so no trickle), the application carries it to the other side through its own backend functions or data models, that side's `answer(offer)` answers its SDP, and the caller's `accept(answer)` connects them. `state` is `idle`, `preparing`, `waiting`, `connecting`, `live`, `ended`, `failed` or `unavailable`; `changes` streams each move, `problem` says in plain words why a call is unavailable or failed, `connectedAt` is set once live, and `call.watch(context)` rebuilds a widget on every change. A data channel both sides open with the same id tells one side at once that the other hung up. `DV.Calls.available()` answers whether this device can call.
+  - Web: `RTCPeerConnection` and `getUserMedia` (echo cancellation, noise suppression, auto gain), on a secure page only; the other side plays through a hidden audio element the backend makes and removes.
+  - Android: `dartvel.calls: true` makes the build write a Java bridge (`dev.dartvel.jni.DartvelCalls`, reached over JNI with start, poll and drain, no callbacks into Dart), the WebRTC library (`io.getstream:stream-webrtc-android`) in a marked Gradle block, and RECORD_AUDIO, MODIFY_AUDIO_SETTINGS, INTERNET and an optional microphone feature in the manifest; all of it comes back out when the setting goes. The microphone is asked for through the permission activity every Android build has, the call runs in communication mode on the speaker with the hardware echo canceller and noise suppressor where the device has them, and a device without a microphone, or a refused permission, makes the call `unavailable` with the reason.
+  - iOS, macOS, Windows and Linux are not built yet: `available()` is false and a call is `unavailable` with "Calls are not built for this device yet." That is a gap to close, not a limit of those platforms.
 - Notifications (`DV.Platform.notifications` / `DV.Notifications` proxy) - device-local notifications; mail is `DV.Notifications.mail`
 - Sensors (`DV.Platform.sensors`, deprecated alias `DV.Platform.sensors`, and `DV.Sensors` proxy)
 - Biometrics (`DV.Platform.biometrics`, deprecated alias `DV.Platform.biometrics`, and `DV.Biometrics` proxy)
@@ -6291,6 +6305,9 @@ The unglamorous half, which is the half applications are judged on:
 - **Background audio and lock-screen controls.** Declared, not improvised:
   `DVMediaSession` publishes title, artwork and position to the OS's now-playing
   surface, and the transport controls it shows are wired to the same controller.
+  On Linux that surface is MPRIS (`org.mpris.MediaPlayer2` on the session bus,
+  claimed while something plays), which GNOME's and KDE's media controls, the
+  lock screen, `playerctl` and a headset's buttons read.
 - **Picture-in-picture** where the platform has it, reported where it does not.
 - **Casting** — AirPlay and Chromecast — as adapters, so a route can hand off
   to a device without the application knowing which protocol answered.
@@ -6425,6 +6442,7 @@ recorded separately in `docs/build-targets.md`.
 | `DV-MEDIA-102` | protected content with no DRM adapter configured for this target | `error` |
 | `DV-MEDIA-103` | background audio requested without the platform capability declared | `warning` |
 | `DV-MEDIA-104` | capture permission refused by the person using the application | `info` |
+| `DV-MEDIA-105` | a camera did not open (busy or not ready); trying again | `info` |
 
 ## Deliberately absent
 
@@ -8544,6 +8562,61 @@ one is a framework nobody bumps the version in.
 | `DV-ANALYTICS-005` | an analytics provider is configured with no consent category declared | `error` |
 | `DV-ANALYTICS-006` | a consent choice could not be recorded; it is not treated as consent | `error` |
 
+## Ads
+
+Advertising is one more purpose a person consents to, so it lives under the
+consent policy rather than beside it. `dartvel.ads` names the consent
+category that decides it and the IDs Google gives:
+
+```yaml
+dartvel:
+  analytics:
+    consent:
+      version: "2026-12-01"
+      categories:
+        ads: { default: denied, tracking: true }
+  ads:
+    consent: ads
+    adsense: { publisherId: ca-pub-1234567890123456, testMode: false, autoAds: false }
+    admob:
+      androidAppId: ca-app-pub-1234567890123456~1111111111
+      iosAppId: ca-app-pub-1234567890123456~2222222222
+```
+
+- `dartvel routes` reads it before writing anything. An ID in the wrong
+  shape stops the build naming the key (a unit ID with `/` pasted where the
+  app ID with `~` goes is the common one, and the Mobile Ads SDK ends the app
+  on launch over it). A consent category `dartvel.analytics.consent` does not
+  declare stops it with `DV-ADS-001`: nothing would ever ask, so no ad would
+  ever load.
+- `DVAdSlot(adsenseSlot:, androidUnitId:, iosUnitId:, height:)` is one
+  place on a page, the same widget on every target. It always takes its
+  height plus a caption line, so nothing moves when an ad arrives. Before the
+  visitor has chosen it is that labelled, empty box (or what `beforeChoice`
+  draws in it), and that is all the server-rendered document ever holds: the
+  ad is loaded in the browser or on the device after the choice, never on
+  the server.
+- Nothing loads before a choice. A yes is personalised ads; a no is
+  non-personalised ads (`requestNonPersonalizedAds = 1` is set before the
+  script runs). A category granted by default is not a choice.
+- On the web the AdSense script loads once, `async`, after the choice; each
+  slot is an `<ins class="adsbygoogle">` unit in a platform view. `autoAds`
+  loads the script on every page once the visitor has chosen.
+- On Android and iOS the build writes the AdMob app ID into the manifest and
+  Info.plist in a marked block, and takes it out when the declaration goes.
+  The banner is drawn by the builder `DV.Ads.useAdMobBanner` installs.
+- `DV.Ads.choose(personalised:)` records the choice into the consent
+  category, or, where the application asks with a banner of its own and
+  declares no category, keeps it on the device for twelve months.
+  `DV.Ads.openChoices(context)` lets the visitor change it ("Ad choices" on
+  every slot). `DV.Ads.useConsent(listenable)` takes the choice from a
+  Google-certified consent tool instead, which Google requires for
+  personalised ads in the EEA, the UK and Switzerland.
+
+| Code | Meaning | Severity |
+|---|---|---|
+| `DV-ADS-001` | `dartvel.ads.consent` names a category the consent policy does not declare | `error` |
+
 ## Deliberately absent
 
 - **Sampling product events.** See above; a sampled funnel is a wrong answer
@@ -9037,6 +9110,38 @@ signed webhook for another application's order is acknowledged as `foreign` and 
 Because Flutterwave keeps a single webhook address per account, the other applications confirm from the
 buyer's return (`DV.Billing.returnReference(query)`, then `orderStatus`) and by asking the API about
 orders still pending.
+
+An application can take several providers, the customer choosing at checkout (Paystack and Flutterwave
+side by side is common in Nigeria). `dartvel.billing.provider` is the default; `dartvel.billing.providers`
+lists the others, by name (their default secret variables and the top-level `prices`) or as a map of each
+to what is its own: `prices` (its plan ids), and `apiKey` and `webhookSecret` (the names of the variables
+holding its keys, never the keys). Entitlements, `successUrl`, `cancelUrl` and `referencePrefix` belong to
+the application and are declared once. A block without `providers` reads and writes exactly as before.
+
+```yaml
+dartvel:
+  billing:
+    provider: paystack
+    prices: {pro: PLN_xxxx}
+    entitlements: {pro: [courses]}
+    successUrl: https://lms.example/payments/return
+    cancelUrl: https://lms.example/pricing
+    providers:
+      flutterwave:
+        prices: {pro: "41234"}
+        apiKey: LMS_FLW_SECRET_KEY
+        webhookSecret: LMS_FLW_WEBHOOK_HASH
+```
+
+`DV.Billing.providers` lists the providers taken (the default first) and `availableProviders` those whose
+keys are set. `checkout`, `checkoutOrder`, `orderStatus`, `refundOrder`, `invoices` and `recordUsage` take
+`provider:`; without it they use the default. A `provider:` the application does not take is refused
+before anything is sent, even when that provider's keys are in the environment, because the choice can
+come from a customer's form. `handleWebhook(payload, headers, provider:)` verifies with the named
+provider's declared secret and never with its default variable; the payload is the request body decoded as
+UTF-8, which is what each provider signs. `hasEntitlement` asks every provider whose keys are set, so a plan
+paid through the second provider counts, and `invoices` without `provider:` merges them newest first.
+`DARTVEL_BILLING_PROVIDER` naming a declared provider makes it the default with its own declaration.
 
 # Purchases and Entitlements
 
@@ -15666,9 +15771,9 @@ Future<String> _paystackWebhook(DVContext context) async {
   if (event.foreign || reference == null) return 'ok';
   final DVBillingOrderStatus status =
       await DV.Billing.orderStatus(reference: reference);
-  final Order? order = await Order.find(reference);
-  if (order != null && status.paid && !order.paid) {
-    await order.copyWith(paid: true).save();
+  final Purchase? purchase = await Purchase.find(reference);
+  if (purchase != null && status.paid && !purchase.paid) {
+    await purchase.copyWith(paid: true).save();
   }
   return 'ok';
 }
@@ -19786,7 +19891,8 @@ The plan is resolved and validated before anything runs,
 because the expensive part is an upload of a binary that took minutes to
 produce. A Play track outside `internal`, `alpha`, `beta` and `production` is
 refused instead of guessed at. Play credentials that were never declared are
-refused before fastlane can stop to ask. App Store Connect and TestFlight are
+refused before the upload, and so is a project with no application id, since
+Play knows the app by it. App Store Connect and TestFlight are
 refused off macOS at the start, since the upload runs through Xcode's
 `xcrun altool`. `--dry-run` prints the command that would run, and
 `--artifact` names the file when it is not where the build put it.
@@ -19800,11 +19906,22 @@ dartvel build ios --format ipa
 dartvel deploy --store testflight
 ```
 
-Each store is driven through its own tool: fastlane `supply` for Play,
-`xcrun altool` for App Store Connect and TestFlight, and the `firebase` CLI for
-App Distribution. Dartvel checks the tool is on PATH and does not install it.
-The upload uploads the App Bundle, IPA or APK and does nothing else. Promoting
-a build, metadata and screenshots are left alone.
+Google Play is published to through the Google Play Developer API, from Dart,
+on any operating system, with nothing to install: the service account key is
+exchanged for an access token the way FCM's is, and one edit carries the App
+Bundle, the store text and the release on its track. The edit is committed only
+when every step worked and deleted when one failed, so a failed publish leaves
+nothing half-done in the Play Console. While Play still holds a new app as a
+draft it takes only draft releases, so the release is made as a draft and the
+command says so, rather than refusing the first upload Play asks for.
+`dartvel.deploy.stores.play.rollout` (more than 0, at most 100) makes it a
+staged release to that percentage of users; anything else is refused rather
+than clamped.
+
+The other stores are driven through their own tools: `xcrun altool` for App
+Store Connect and TestFlight, and the `firebase` CLI for App Distribution.
+Dartvel checks the tool is on PATH and does not install it, and they upload the
+IPA or APK and do nothing else.
 
 `dartvel deploy --store <store> --cloud` builds in release on Dartvel Cloud
 and deploys from the worker, with the credentials kept there by `dartvel key
@@ -19912,8 +20029,22 @@ only. `android:debuggable` is never set.
 
 ## Tracks, rollout and metadata
 
-Designed. The track is read from `dartvel.deploy.stores.play.track` today, and none
-of these flags exist yet:
+The track and the rollout are read from `dartvel.deploy.stores.play` today.
+
+Store text for Google Play is built. It lives in the repository as
+`store/<language>.arb`, one file per language (`en-US.arb`; `en_US.arb` is read
+as `en-US`), in the ARB format the application's own strings are translated in.
+Its keys are `title`, `shortDescription`, `fullDescription` and `releaseNotes`,
+every one optional; ARB's `@` metadata is ignored. Listing keys update that
+language's listing and leave the fields a file does not name alone, and
+`releaseNotes` goes on the release. A key that is not one of the four, a file
+not named for a language, text that is not JSON, and text over Play's limits
+(title 30 characters, short description 80, full description 4000, release
+notes 500, counted as characters rather than UTF-16 units) are refused before
+the upload, since the store would refuse them after it. App Store text is not
+sent yet.
+
+Designed, and none of these flags exist yet:
 
 ```bash
 dartvel deploy --store play --track beta --rollout 10
@@ -19921,11 +20052,9 @@ dartvel deploy --store testflight --group "Internal QA"
 dartvel deploy --store appstore --phased
 ```
 
-Store metadata is versioned in the repository and localized through
-Internationalization and Localization, so the description a store shows is
-reviewed like any other text and translated by the same pipeline. A locale the
-store lists as supported with no metadata written for it is reported before the
-upload rather than published in English (`DV-STORE-004`).
+Designed: a locale the store lists as supported with no store text written
+for it is reported before the upload rather than published in English
+(`DV-STORE-004`).
 
 **Screenshots come from golden tests.** The application already renders
 deterministic goldens at declared device sizes under `dartvel test golden`; a
