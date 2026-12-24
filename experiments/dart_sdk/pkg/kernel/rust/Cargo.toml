@@ -39,3 +39,7 @@ path = "tests/deep_nesting.rs"
 
 [dependencies]
 dart_core = { path = "../../../sdk/lib/core/rust" }
+
+[[test]]
+name = "ast_to_text_oracle"
+path = "tests/ast_to_text_oracle.rs"
