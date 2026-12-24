@@ -31,6 +31,8 @@ import '../build/image_variants_build.dart';
 import '../build/minify.dart';
 import 'package:dartvel_core/dartvel.dart'
     show
+        DVAdMobSettings,
+        DVAdsSettings,
         DVDevClientManifest,
         DVWasmEngines,
         dvLegacyPlatformKeys,
@@ -65,6 +67,7 @@ import '../build/android_calls_bridge.dart';
 import '../build/android_home_launcher.dart';
 import '../build/android_tv.dart';
 import '../build/android_timers.dart';
+import '../build/ads_platform.dart';
 import '../build/app_shortcuts.dart';
 import '../build/document_slots.dart' show DVDocumentSlotsWrite, dvReadDocumentSlots, dvWriteDocumentSlots;
 import '../build/android_capture_bridge.dart';
@@ -1376,6 +1379,7 @@ class BuildCommand extends Command<void> {
     // After the deep links: the quick-action handler stores its route where
     // that capture does, and both are blocks in the same delegate.
     if (project == 'ios') _writeIosAppShortcuts(_projectRoot);
+    if (project == 'ios') _writeAdMob(_projectRoot, 'ios');
     // Before Xcode reads the project: the Swift the iOS DV.Platform
     // bindings call, and the usage descriptions iOS terminates an app
     // without.
@@ -1411,6 +1415,7 @@ class BuildCommand extends Command<void> {
         _writeAndroidHomeWidgets(_projectRoot);
       }
       _writeAndroidAppShortcuts(_projectRoot);
+      _writeAdMob(_projectRoot, 'android');
       _writeAndroidHomeLauncher(_projectRoot);
       // After the home launcher: with both on, it decides what is already there.
       _writeAndroidTv(_projectRoot);
@@ -3140,6 +3145,26 @@ class BuildCommand extends Command<void> {
     if (requested.isNotEmpty) {
       Logger.log('   Permissions declared: ${requested.join(', ')}.');
     }
+  }
+
+  /// dartvel.ads.admob: the AdMob app ID the Google Mobile Ads SDK reads
+  /// from the Android manifest or the iOS Info.plist, in a marked block that
+  /// comes back out when the declaration goes.
+  void _writeAdMob(String root, String platform) {
+    final Object? ads = _dartvelSection(root)['ads'];
+    final DVAdMobSettings? admob =
+        ads is Map ? DVAdsSettings.fromConfig(ads).admob : null;
+    final File target = File(platform == 'ios'
+        ? p.join(root, 'ios', 'Runner', 'Info.plist')
+        : p.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'));
+    if (!target.existsSync()) return;
+    final String before = target.readAsStringSync();
+    final String after = platform == 'ios'
+        ? dvInfoPlistWithAdMob(before, admob)
+        : dvAndroidManifestWithAdMob(before, admob);
+    if (after != before) target.writeAsStringSync(after);
+    final String? id = platform == 'ios' ? admob?.iosAppId : admob?.androidAppId;
+    if (id != null) Logger.log('   Ads: AdMob app ID $id written for $platform.');
   }
 
   /// `dartvel.fileStorage` into `<platform>/Runner/Info.plist` and, on macOS,

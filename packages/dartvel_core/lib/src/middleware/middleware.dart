@@ -11,6 +11,7 @@ import '../observability/observability.dart' show DVObservability;
 import '../privacy/opt_out.dart';
 import '../http/security_headers.dart' show dvDefaultSecurityHeaders, dvDefaultStrictTransportSecurity;
 import '../tenancy/tenants.dart';
+import '../web/host_routing.dart' show dvEffectiveHost;
 
 /// Request context for middleware
 class MiddlewareContext {
@@ -474,7 +475,7 @@ class CommonMiddleware {
 /// subdomain, and [_requestPath] deliberately returns only the path.
 Uri _requestUri(Object? request) {
   if (request is Uri) return request;
-  if (request is dv.Request) return request.url;
+  if (request is dv.Request) return _requestedUrl(request);
   if (request is Map<String, Object?>) {
     final url = request['url'];
     if (url is Uri) return url;
@@ -488,6 +489,31 @@ Uri _requestUri(Object? request) {
     }
   }
   return Uri(path: _requestPath(request));
+}
+
+/// [request]'s URL with the host the visitor asked for.
+///
+/// The server builds a request's URL from the address it is bound to
+/// (127.0.0.1 behind a proxy), so `request.url.host` is never the name in
+/// the address bar, and a tenant subdomain resolved from it never resolved:
+/// every request ran as the default tenant. The host is the Host header,
+/// or X-Forwarded-Host from a proxy `dartvel.server.trustedProxies` trusts
+/// (never from anyone else, who could name any tenant by sending it).
+Uri _requestedUrl(dv.Request request) {
+  final List<String> forwarded =
+      request.headers.getAll('x-forwarded-host').toList();
+  final String? host = dvEffectiveHost(
+    host: request.headers.get('host'),
+    forwardedHost: forwarded.isEmpty ? null : forwarded.join(','),
+    peerIsTrustedProxy: DVClientAddress.current.peerIsTrusted(request),
+  );
+  if (host == null || host == request.url.host) return request.url;
+  try {
+    return request.url.replace(host: host);
+  } on FormatException {
+    // A Host a client made up that is no host name names no tenant either.
+    return request.url;
+  }
 }
 
 /// Who the rate limit counts [request] against: the client's source as

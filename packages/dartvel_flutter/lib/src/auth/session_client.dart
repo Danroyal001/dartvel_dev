@@ -873,8 +873,15 @@ class DVSessionClient {
       'invalid_email' => const AuthException(
           AuthFailure.invalidEmail, 'That e-mail address is not valid.'),
       'breached_password' => const DVBreachedPasswordRefusal(),
-      'too_many_attempts' =>
-        const DVVelocityRefusal(scope: 'server', retryAfter: .zero),
+      // The wait the server counted, so the screen can say "Wait 15
+      // minutes"; anything but a positive whole number of seconds is not
+      // trusted and reads as a lock with no wait.
+      'too_many_attempts' => DVVelocityRefusal(
+          scope: 'server',
+          retryAfter: switch (decoded is Map ? decoded['retryAfter'] : null) {
+            final int seconds when seconds > 0 => Duration(seconds: seconds),
+            _ => .zero,
+          }),
       'challenge_failed' => const DVBotRefusal('the server refused the challenge'),
       'invalid_code' => const DVSecondFactorRefused(),
       'account_deleted' => const DVAccountDeleted(),

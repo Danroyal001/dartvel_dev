@@ -114,7 +114,7 @@ Widget _docsBillingPage(BuildContext context) => const DocsArticle(
     ),
     DocsSection(
       id: 'configure',
-      title: 'Choose the provider in pubspec.yaml, switch it without a rebuild',
+      title: 'Choose providers in pubspec.yaml, switch without a rebuild',
       children: <Widget>[
         Bullets(<String>[
           'dartvel.billing names the provider, its return addresses and the '
@@ -142,13 +142,32 @@ Widget _docsBillingPage(BuildContext context) => const DocsArticle(
               'variables (PAYSTACK_SECRET_KEY). DARTVEL_BILLING_SITE_URL '
               'sends buyers back to another origin, for a staging copy or a '
               'test on a spare port.',
+          'Take several providers and let the customer choose: provider: '
+              'paystack stays the default, and providers: lists the others, '
+              'each with its own prices and the names of its own secrets '
+              '(flutterwave: {prices: {pro: "41234"}, apiKey: '
+              'LMS_FLW_SECRET_KEY, webhookSecret: LMS_FLW_WEBHOOK_HASH}), or '
+              'just their names (providers: [flutterwave]) to use the '
+              'default variables. Entitlements, return addresses and '
+              'referencePrefix are declared once and shared. A block with '
+              'one provider reads as it always did.',
+          'DV.Billing.providers lists what the checkout page offers and '
+              'DV.Billing.availableProviders those whose keys are set. '
+              'checkout, checkoutOrder, orderStatus, refundOrder, invoices '
+              'and recordUsage take provider: for the one chosen; a provider '
+              'the application does not take is refused before anything is '
+              'sent, even with its keys in the environment. Each provider\'s '
+              'webhook route verifies with that provider\'s own secret, and '
+              'an entitlement bought through any of them counts in '
+              'hasEntitlement.',
         ]),
         DocsStatus(
           'Billing',
           missing: <String>[
-            'Plan ids in dartvel.billing.prices belong to the declared '
-                'provider, so a switch covers one-time orders unless the '
-                'prices hold the new provider\'s ids.',
+            'Plan ids in dartvel.billing.prices belong to the default '
+                'provider, so a switch to a provider not listed under '
+                'providers covers one-time orders unless the prices hold '
+                'its ids.',
           ],
         ),
       ],

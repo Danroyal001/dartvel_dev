@@ -94,6 +94,7 @@ struct ComponentIndex {
     binaryOffsetForStringTable: usize,
     binaryOffsetForConstantTable: usize,
     mainMethodReference: u32,
+    binaryOffsetForMetadataPayloads: usize,
 }
 
 /// `BinaryBuilder`.
@@ -181,6 +182,18 @@ pub struct BinaryBuilder<'a> {
     /// reader may use on the caller's thread (None on [withDeepStack]'s).
     stackBase: usize,
     stackBudget: Option<usize>,
+    /// The repositories metadata is read into (`component.metadata`
+    /// before reading), moved into the component at the end.
+    pub metadataRepositories: Vec<Box<dyn MetadataRepository>>,
+    /// `_subsections`: by node offset (from the component start), the
+    /// repositories with a payload for it and where the payload is.
+    metadataByOffset: std::collections::HashMap<u32, Vec<(usize, usize)>, FxBuildHasher>,
+    /// How many mapping entries were read, and how many reached a node.
+    metadataEntries: usize,
+    metadataAssociated: usize,
+    metadataAssociatedOffsets: std::collections::HashSet<u32, FxBuildHasher>,
+    /// As the writer's: the owners being read, with their counts.
+    metadataScopes: Vec<(MetadataOwner, [u32; metadataNodeKindCount])>,
 }
 
 impl<'a> BinaryBuilder<'a> {
@@ -224,6 +237,12 @@ impl<'a> BinaryBuilder<'a> {
             variableKinds: Vec::new(),
             stackBase: stackAddress(),
             stackBudget: Some(callerStackBudget),
+            metadataRepositories: Vec::new(),
+            metadataByOffset: Default::default(),
+            metadataEntries: 0,
+            metadataAssociated: 0,
+            metadataAssociatedOffsets: Default::default(),
+            metadataScopes: Vec::new(),
         }
     }
 
@@ -824,6 +843,7 @@ impl<'a> BinaryBuilder<'a> {
         if self.reusedNodes {
             shareReusedMembers(&mut self.component, &self.writerLoadStarts);
         }
+        self.finishMetadata()?;
         Ok(self.component)
     }
 
@@ -977,7 +997,7 @@ impl<'a> BinaryBuilder<'a> {
         let binaryOffsetForConstantTable = start.wrapping_add(self.readUint32()? as usize);
         let _binaryOffsetForConstantTableIndex = self.readUint32()?;
         let binaryOffsetForCanonicalNames = start.wrapping_add(self.readUint32()? as usize);
-        let _binaryOffsetForMetadataPayloads = self.readUint32()?;
+        let binaryOffsetForMetadataPayloads = self.readUint32()?;
         let _binaryOffsetForMetadataMappings = self.readUint32()?;
         let binaryOffsetForStringTable = start.wrapping_add(self.readUint32()? as usize);
         let _binaryOffsetForStartOfComponentIndex = self.readUint32()?;
@@ -995,6 +1015,7 @@ impl<'a> BinaryBuilder<'a> {
             binaryOffsetForStringTable,
             binaryOffsetForConstantTable,
             mainMethodReference,
+            binaryOffsetForMetadataPayloads: start.wrapping_add(binaryOffsetForMetadataPayloads as usize),
         })
     }
 
@@ -1009,6 +1030,9 @@ impl<'a> BinaryBuilder<'a> {
 
         self.byteOffset = index.binaryOffsetForStringTable;
         self.readStringTable()?;
+        if !self.metadataRepositories.is_empty() {
+            self.readMetadataMappings(index.binaryOffsetForStringTable, index.binaryOffsetForMetadataPayloads)?;
+        }
 
         self.byteOffset = index.binaryOffsetForCanonicalNames;
         self.readLinkTable()?;
@@ -1027,6 +1051,12 @@ impl<'a> BinaryBuilder<'a> {
             let existing = self.component.libraries.iter().position(|l| l.reference == library.reference);
             match existing {
                 Some(existing) => {
+                    // Upstream keeps a re-read named node's old metadata and drops
+                    // that of the nodes inside it; the port, naming nodes by
+                    // position, cannot tell them apart, so it refuses.
+                    if self.metadataEntries > 0 {
+                        return self.thrown("The Rust port does not read metadata when a library is read twice.");
+                    }
                     self.component.libraries[existing] = library;
                 }
                 _ => self.component.libraries.push(library),
@@ -1039,6 +1069,10 @@ impl<'a> BinaryBuilder<'a> {
         // the first component with a main method keeps it.
         if self.component.mainMethod.is_none() {
             self.component.mainMethod = mainMethod;
+        }
+        if !self.metadataRepositories.is_empty() {
+            let start = self.componentStartOffset;
+            self.associateMetadata(Some((start, MetadataNode::owner(MetadataOwner::Component))))?;
         }
         self.byteOffset = self.componentStartOffset.wrapping_add(componentFileSize);
         Ok(())
@@ -1507,6 +1541,14 @@ impl<'a> BinaryBuilder<'a> {
     }
 
     fn readLibrary(&mut self, endOffset: usize) -> Result<Library> {
+        let site = self.enterMetadataOwnerSite();
+        let result = self.readLibraryBody(endOffset);
+        let owner = result.as_ref().ok().map(|node| node.reference);
+        self.leaveMetadataOwnerSite(site, owner)?;
+        result
+    }
+
+    fn readLibraryBody(&mut self, endOffset: usize) -> Result<Library> {
         // The library's index, read as upstream reads it: the procedure
         // count, the class count, then both lists of offsets.
         let savedByteOffset = self.byteOffset;
@@ -1531,6 +1573,7 @@ impl<'a> BinaryBuilder<'a> {
         let languageVersionMajor = self.readUInt30()?;
         let languageVersionMinor = self.readUInt30()?;
         let reference = self.readNonNullCanonicalNameReference()?;
+        self.setMetadataOwner(reference);
         let existing = self.nodeOf(reference, NamedNodeKind::Library)?;
         let name = self.readStringReference()?;
         let fileUri = self.readUriReference()?;
@@ -1665,7 +1708,16 @@ impl<'a> BinaryBuilder<'a> {
     }
 
     fn readTypedef(&mut self) -> Result<Typedef> {
+        let site = self.enterMetadataOwnerSite();
+        let result = self.readTypedefBody();
+        let owner = result.as_ref().ok().map(|node| node.reference);
+        self.leaveMetadataOwnerSite(site, owner)?;
+        result
+    }
+
+    fn readTypedefBody(&mut self) -> Result<Typedef> {
         let reference = self.readNonNullCanonicalNameReference()?;
+        self.setMetadataOwner(reference);
         let existing = self.nodeOf(reference, NamedNodeKind::Typedef)?;
         let fileUri = self.readUriReference()?;
         let fileOffset = self.readOffset()?;
@@ -1715,10 +1767,19 @@ impl<'a> BinaryBuilder<'a> {
     }
 
     fn readClass(&mut self, endOffset: usize) -> Result<Class> {
+        let site = self.enterMetadataOwnerSite();
+        let result = self.readClassBody(endOffset);
+        let owner = result.as_ref().ok().map(|node| node.reference);
+        self.leaveMetadataOwnerSite(site, owner)?;
+        result
+    }
+
+    fn readClassBody(&mut self, endOffset: usize) -> Result<Class> {
         // Upstream only asserts the tag (asserts are off in its oracle).
         let _tag = self.readByte()?;
         let (_procedureCount, procedureOffsets) = self.readOffsetsTable(endOffset, 0)?;
         let reference = self.readNonNullCanonicalNameReference()?;
+        self.setMetadataOwner(reference);
         let existing = self.nodeOf(reference, NamedNodeKind::Class)?;
         let fileUri = self.readUriReference()?;
         let startFileOffset = self.readOffset()?;
@@ -1869,8 +1930,17 @@ impl<'a> BinaryBuilder<'a> {
     }
 
     fn readExtension(&mut self) -> Result<Extension> {
+        let site = self.enterMetadataOwnerSite();
+        let result = self.readExtensionBody();
+        let owner = result.as_ref().ok().map(|node| node.reference);
+        self.leaveMetadataOwnerSite(site, owner)?;
+        result
+    }
+
+    fn readExtensionBody(&mut self) -> Result<Extension> {
         let _tag = self.readByte()?;
         let reference = self.readNonNullCanonicalNameReference()?;
+        self.setMetadataOwner(reference);
         let existing = self.nodeOf(reference, NamedNodeKind::Extension)?;
         let name = self.readStringReference()?;
         let annotations = self.readAnnotationList()?;
@@ -1901,8 +1971,17 @@ impl<'a> BinaryBuilder<'a> {
     }
 
     fn readExtensionTypeDeclaration(&mut self) -> Result<ExtensionTypeDeclaration> {
+        let site = self.enterMetadataOwnerSite();
+        let result = self.readExtensionTypeDeclarationBody();
+        let owner = result.as_ref().ok().map(|node| node.reference);
+        self.leaveMetadataOwnerSite(site, owner)?;
+        result
+    }
+
+    fn readExtensionTypeDeclarationBody(&mut self) -> Result<ExtensionTypeDeclaration> {
         let _tag = self.readByte()?;
         let reference = self.readNonNullCanonicalNameReference()?;
+        self.setMetadataOwner(reference);
         let existing = self.nodeOf(reference, NamedNodeKind::ExtensionTypeDeclaration)?;
         let name = self.readStringReference()?;
         let annotations = self.readAnnotationList()?;
@@ -1984,8 +2063,17 @@ impl<'a> BinaryBuilder<'a> {
     }
 
     fn readField(&mut self, parent: Option<(NamedNodeKind, StrId)>) -> Result<Field> {
+        let site = self.enterMetadataOwnerSite();
+        let result = self.readFieldBody(parent);
+        let owner = result.as_ref().ok().map(|node| node.fieldReference);
+        self.leaveMetadataOwnerSite(site, owner)?;
+        result
+    }
+
+    fn readFieldBody(&mut self, parent: Option<(NamedNodeKind, StrId)>) -> Result<Field> {
         let _tag = self.readByte()?;
         let fieldReference = self.readNonNullCanonicalNameReference()?;
+        self.setMetadataOwner(fieldReference);
         let getterReference = self.readNonNullCanonicalNameReference()?;
         let setterReference = self.readNullableCanonicalNameReference()?;
         let existing = self.nodeOf(fieldReference, NamedNodeKind::Field)?;
@@ -2045,8 +2133,17 @@ impl<'a> BinaryBuilder<'a> {
     }
 
     fn readConstructor(&mut self, parent: Option<(NamedNodeKind, StrId)>) -> Result<Constructor> {
+        let site = self.enterMetadataOwnerSite();
+        let result = self.readConstructorBody(parent);
+        let owner = result.as_ref().ok().map(|node| node.reference);
+        self.leaveMetadataOwnerSite(site, owner)?;
+        result
+    }
+
+    fn readConstructorBody(&mut self, parent: Option<(NamedNodeKind, StrId)>) -> Result<Constructor> {
         let _tag = self.readByte()?;
         let reference = self.readNonNullCanonicalNameReference()?;
+        self.setMetadataOwner(reference);
         let existing = self.nodeOf(reference, NamedNodeKind::Constructor)?;
         let fileUri = self.readUriReference()?;
         let startFileOffset = self.readOffset()?;
@@ -2096,8 +2193,17 @@ impl<'a> BinaryBuilder<'a> {
     /// `readProcedure(endOffset)`: -1 for a procedure of an extension type
     /// declaration (no offsets table).
     fn readProcedure(&mut self, endOffset: i64, parent: Option<(NamedNodeKind, StrId)>) -> Result<Procedure> {
+        let site = self.enterMetadataOwnerSite();
+        let result = self.readProcedureBody(endOffset, parent);
+        let owner = result.as_ref().ok().map(|node| node.reference);
+        self.leaveMetadataOwnerSite(site, owner)?;
+        result
+    }
+
+    fn readProcedureBody(&mut self, endOffset: i64, parent: Option<(NamedNodeKind, StrId)>) -> Result<Procedure> {
         let _tag = self.readByte()?;
         let reference = self.readNonNullCanonicalNameReference()?;
+        self.setMetadataOwner(reference);
         let existing = self.nodeOf(reference, NamedNodeKind::Procedure)?;
         let fileUri = self.readUriReference()?;
         let fileStartOffset = self.readOffset()?;
@@ -2234,6 +2340,15 @@ impl<'a> BinaryBuilder<'a> {
     /// `readFunctionNode(lazyLoadBody:, outerEndOffset:)`, with the
     /// contexts it allocated for its scope (`preAllocatedContexts`).
     fn readFunctionNode(&mut self, lazyLoadBody: bool, outerEndOffset: i64) -> Result<(FunctionNode, Vec<ContextId>)> {
+        let site = self.metadataSite(MetadataNodeKind::FunctionNode);
+        let result = self.readFunctionNodeBody(lazyLoadBody, outerEndOffset);
+        if result.is_ok() {
+            self.associateMetadata(site)?;
+        }
+        result
+    }
+
+    fn readFunctionNodeBody(&mut self, lazyLoadBody: bool, outerEndOffset: i64) -> Result<(FunctionNode, Vec<ContextId>)> {
         let _tag = self.readByte()?;
         let fileOffset = self.readOffset()?;
         let fileEndOffset = self.readOffset()?;
@@ -2384,6 +2499,15 @@ impl<'a> BinaryBuilder<'a> {
     }
 
     fn readVariable(&mut self) -> Result<Box<Variable>> {
+        let site = self.metadataSite(MetadataNodeKind::Variable);
+        let result = self.readVariableBody();
+        if result.is_ok() {
+            self.associateMetadata(site)?;
+        }
+        result
+    }
+
+    fn readVariableBody(&mut self) -> Result<Box<Variable>> {
         let kind = self.readByte()?;
         let fileOffset = self.readOffset()?;
         let fileEqualsOffset = self.readOffset()?;
@@ -2841,9 +2965,13 @@ impl<'a> BinaryBuilder<'a> {
 
     /// `readExpression`, nested no deeper than upstream's stack allows.
     fn readExpression(&mut self) -> Result<Expression> {
+        let site = self.metadataSite(MetadataNodeKind::Expression);
         self.enterNesting()?;
         let result = self.readExpressionUnnested();
         self.nesting -= 1;
+        if result.is_ok() {
+            self.associateMetadata(site)?;
+        }
         result
     }
 
@@ -4082,9 +4210,13 @@ impl<'a> BinaryBuilder<'a> {
 
     /// `readStatement`, nested no deeper than upstream's stack allows.
     fn readStatement(&mut self) -> Result<Statement> {
+        let site = self.metadataSite(MetadataNodeKind::Statement);
         self.enterNesting()?;
         let result = self.readStatementUnnested();
         self.nesting -= 1;
+        if result.is_ok() {
+            self.associateMetadata(site)?;
+        }
         result
     }
 
@@ -5301,5 +5433,185 @@ fn shareReusedDeclarations(
                 *node = last.clone();
             }
         }
+    }
+}
+
+// Metadata (`BinaryBuilderWithMetadata`), when the component is read with
+// repositories (see `MetadataNode` in ast.rs for how nodes are named).
+impl<'a> BinaryBuilder<'a> {
+    /// `_readMetadataMappings`: the subsections are read from the end of
+    /// the mappings, which is where the string table starts.
+    fn readMetadataMappings(&mut self, stringTableOffset: usize, payloadsOffset: usize) -> Result<()> {
+        let savedByteOffset = self.byteOffset;
+        self.byteOffset = stringTableOffset.wrapping_sub(4);
+        let subsectionCount = self.readUint32()?;
+        let mut endOffset = self.byteOffset.wrapping_sub(4);
+        for _ in 0..subsectionCount {
+            self.byteOffset = endOffset.wrapping_sub(4);
+            let mappingLength = self.readUint32()? as usize;
+            let mappingStart = endOffset.wrapping_sub(4).wrapping_sub(8usize.wrapping_mul(mappingLength));
+            self.byteOffset = mappingStart.wrapping_sub(4);
+            let tagIndex = self.readUint32()? as usize;
+            if tagIndex >= self.stringTableLength {
+                return self.indexFailure(tagIndex as i64, self.stringTableLength);
+            }
+            let tag = match &self.stringTable {
+                None => tagIndex as StrId,
+                Some(table) => table[tagIndex],
+            };
+            let tag = self.component.strings.get(tag);
+            if let Some(repository) = self.metadataRepositories.iter().position(|r| r.tag().as_bytes() == tag) {
+                self.byteOffset = mappingStart;
+                for _ in 0..mappingLength {
+                    let nodeOffset = self.componentStartOffset.wrapping_add(self.readUint32()? as usize);
+                    let metadataOffset = payloadsOffset.wrapping_add(self.readUint32()? as usize);
+                    self.metadataByOffset.entry(nodeOffset as u32).or_default().push((repository, metadataOffset));
+                    self.metadataEntries += 1;
+                }
+            }
+            endOffset = mappingStart.wrapping_sub(4);
+        }
+        self.byteOffset = savedByteOffset;
+        Ok(())
+    }
+
+    /// A node of [kind] starts here: its name, when metadata is read.
+    #[inline]
+    fn metadataSite(&mut self, kind: MetadataNodeKind) -> Option<(usize, MetadataNode)> {
+        if self.metadataRepositories.is_empty() {
+            return None;
+        }
+        let (owner, counts) = self.metadataScopes.last_mut()?;
+        let index = counts[kind as usize];
+        counts[kind as usize] += 1;
+        Some((
+            self.byteOffset,
+            MetadataNode {
+                owner: *owner,
+                kind,
+                index,
+            },
+        ))
+    }
+
+    /// An owner starts here; its name is set when its reference is read.
+    fn enterMetadataOwnerSite(&mut self) -> Option<(usize, usize)> {
+        if self.metadataRepositories.is_empty() {
+            return None;
+        }
+        let depth = self.metadataScopes.len();
+        self.metadataScopes.push((MetadataOwner::Component, [0; metadataNodeKindCount]));
+        Some((self.byteOffset, depth))
+    }
+
+    fn setMetadataOwner(&mut self, reference: CnId) {
+        if let Some(scope) = self.metadataScopes.last_mut() {
+            scope.0 = MetadataOwner::Node(reference);
+        }
+    }
+
+    fn leaveMetadataOwnerSite(&mut self, site: Option<(usize, usize)>, owner: Option<CnId>) -> Result<()> {
+        let Some((offset, depth)) = site else {
+            return Ok(());
+        };
+        self.metadataScopes.truncate(depth);
+        match owner {
+            Some(owner) => self.associateMetadata(Some((offset, MetadataNode::owner(MetadataOwner::Node(owner))))),
+            None => Ok(()),
+        }
+    }
+
+    /// `_associateMetadata`: reads each payload the node at [site] has.
+    fn associateMetadata(&mut self, site: Option<(usize, MetadataNode)>) -> Result<()> {
+        let Some((offset, node)) = site else {
+            return Ok(());
+        };
+        let Some(entries) = self.metadataByOffset.get_mut(&(offset as u32)) else {
+            return Ok(());
+        };
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let entries = entries.clone();
+        let mut repositories = std::mem::take(&mut self.metadataRepositories);
+        let savedByteOffset = self.byteOffset;
+        let mut result = Ok(());
+        for &(repository, payload) in &entries {
+            self.byteOffset = payload;
+            result = repositories[repository].readFromBinary(node, self);
+            if result.is_err() {
+                break;
+            }
+        }
+        self.byteOffset = savedByteOffset;
+        self.metadataRepositories = repositories;
+        // Counted once, however often the node is read.
+        if result.is_ok() && self.metadataAssociatedOffsets.insert(offset as u32) {
+            self.metadataAssociated += entries.len();
+        }
+        result
+    }
+
+    /// After reading: every mapping entry must have reached a node the
+    /// port names, or the port refuses the input.
+    fn finishMetadata(&mut self) -> Result<()> {
+        if self.metadataRepositories.is_empty() {
+            return Ok(());
+        }
+        if self.metadataAssociated != self.metadataEntries {
+            return self.thrown(format!(
+                "The Rust port read {} of {} metadata entries: the others are on nodes it does not name.",
+                self.metadataAssociated, self.metadataEntries
+            ));
+        }
+        self.component.metadata = std::mem::take(&mut self.metadataRepositories);
+        Ok(())
+    }
+}
+
+impl<'a> BinarySource for BinaryBuilder<'a> {
+    fn readByte(&mut self) -> Result<u32> {
+        BinaryBuilder::readByte(self)
+    }
+    fn readUInt30(&mut self) -> Result<u32> {
+        BinaryBuilder::readUInt30(self)
+    }
+    fn readUint32(&mut self) -> Result<u32> {
+        BinaryBuilder::readUint32(self)
+    }
+    fn readStringReference(&mut self) -> Result<StrId> {
+        BinaryBuilder::readStringReference(self)
+    }
+    fn readDartType(&mut self) -> Result<DartType> {
+        BinaryBuilder::readDartType(self)
+    }
+    fn readConstantReference(&mut self) -> Result<ConstId> {
+        BinaryBuilder::readConstantReference(self)
+    }
+    fn readNullableCanonicalNameReference(&mut self) -> Result<Ref> {
+        BinaryBuilder::readNullableCanonicalNameReference(self)
+    }
+}
+
+/// `BinaryBuilderWithMetadata(bytes).readComponent(component)` for a
+/// component whose `metadata` holds [repositories] (made fresh for each
+/// attempt), in the order [loadComponentFromBytesInOrder] reads.
+pub fn loadComponentWithMetadataInOrder(
+    bytes: &[u8],
+    writerOrder: &[u32],
+    repositories: &(dyn Fn() -> Vec<Box<dyn MetadataRepository>> + Sync),
+) -> Result<Component> {
+    let mut builder = BinaryBuilder::new(bytes);
+    builder.writerOrder = writerOrder.to_vec();
+    builder.metadataRepositories = repositories();
+    match builder.readComponent() {
+        Err(e) if e.message == needsDeepStack => withDeepStack(|| {
+            let mut builder = BinaryBuilder::new(bytes);
+            builder.writerOrder = writerOrder.to_vec();
+            builder.metadataRepositories = repositories();
+            builder.stackBudget = None;
+            builder.readComponent()
+        }),
+        result => result,
     }
 }
