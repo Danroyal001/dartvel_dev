@@ -17,6 +17,7 @@ import 'model_page_access.dart';
 import 'page_text.dart';
 import 'rendered_page_cache.dart' show dvIsTrackingQueryParameter, dvWithoutTrackingQuery;
 import 'route_page.dart' show DVRoutePage, dvRenderRoutePage;
+import 'route_target.dart';
 import 'seo_head.dart';
 import 'ssr_first.dart' show dvIsSsrFirst;
 import 'ssr_first_layout.dart' show dvHasSsrFirstTheme, dvSsrThemeClass;
@@ -294,7 +295,7 @@ class DVPageData {
     this.structuredData,
     this.visibility = DVPageVisibility.public,
     this.slots = const <String, String>{},
-  });
+  }) : redirect = null;
 
   /// Only the text that changes by request, written into the page the build
   /// captured: each entry fills the text a widget marked with
@@ -309,7 +310,45 @@ class DVPageData {
         text = const <String>[],
         document = const <DVDocumentBlock>[],
         structuredData = null,
-        visibility = DVPageVisibility.public;
+        visibility = DVPageVisibility.public,
+        redirect = null;
+
+  /// An answer that sends the browser to [to], with [status] and a real
+  /// `Location`, rather than a page: a dead link (an expired pairing, a guest
+  /// link for a stay that ended) sent on to where it can go. [to] is a typed
+  /// route of this application (`DVRoutes.start`, with `withQuery` for a
+  /// query); anything else -- another host, a scheme, `//` -- is refused,
+  /// since a redirect to wherever data points is an open redirect. Returned
+  /// for the `/404` pattern it redirects a path no route serves.
+  factory DVPageData.redirect(
+    DVRouteTarget to, {
+    DVRedirectStatus status = DVRedirectStatus.temporary,
+  }) {
+    final String path = to.path;
+    if (!path.startsWith('/') ||
+        path.startsWith('//') ||
+        path.contains('\\') ||
+        path.contains(RegExp(r'[\x00-\x20]'))) {
+      throw ArgumentError.value(path, 'to',
+          'is a route of this application, such as /start');
+    }
+    return DVPageData._redirect(DVPageRedirect(path, status));
+  }
+
+  const DVPageData._redirect(this.redirect)
+      : title = '',
+        description = null,
+        image = null,
+        favicon = null,
+        text = const <String>[],
+        document = const <DVDocumentBlock>[],
+        structuredData = null,
+        visibility = DVPageVisibility.public,
+        slots = const <String, String>{};
+
+  /// Where this answer sends the browser instead of being a page; null for a
+  /// page.
+  final DVPageRedirect? redirect;
 
   final String title;
   final String? description;
@@ -344,12 +383,21 @@ class DVPageData {
         if (structuredData != null) 'structuredData': structuredData,
         if (visibility != DVPageVisibility.public) 'visibility': visibility.name,
         if (slots.isNotEmpty) 'slots': slots,
+        if (redirect != null)
+          'redirect': <String, Object?>{'to': redirect!.to, 'status': redirect!.status.code},
       };
 
   /// A page from what [toJson] wrote. Throws [FormatException] for anything
   /// that is not one, so a cache holding something else is ignored rather
   /// than served as a page with no title.
   factory DVPageData.fromJson(Map<String, Object?> json) {
+    final Object? kept = json['redirect'];
+    if (kept is Map && kept['to'] is String) {
+      return DVPageData.redirect(DVRouteTarget(kept['to']! as String),
+          status: DVRedirectStatus.values.firstWhere(
+              (DVRedirectStatus s) => s.code == kept['status'],
+              orElse: () => DVRedirectStatus.temporary));
+    }
     final Object? title = json['title'];
     if (title is! String) {
       throw const FormatException('a kept page has no title, so it is not a page');
@@ -1636,4 +1684,40 @@ List<String> _queryPairs(String query) =>
 String _queryPairName(String pair) {
   final int equalsAt = pair.indexOf('=');
   return equalsAt < 0 ? pair : pair.substring(0, equalsAt);
+}
+
+/// The HTTP status a page's redirect is sent with.
+enum DVRedirectStatus {
+  /// 301: moved for good; browsers and crawlers keep the new address. A
+  /// form posted to it may arrive as a GET.
+  movedPermanently(301),
+
+  /// 302: somewhere else this time. The default.
+  temporary(302),
+
+  /// 303: see the other page, with a GET (after a form).
+  seeOther(303),
+
+  /// 307: somewhere else this time, with the same method and body.
+  temporaryKeepMethod(307),
+
+  /// 308: moved for good, with the same method and body.
+  permanent(308);
+
+  const DVRedirectStatus(this.code);
+
+  /// The status code sent.
+  final int code;
+
+  /// Whether a browser may keep the redirect: 301 and 308.
+  bool get isPermanent => code == 301 || code == 308;
+}
+
+/// Where a page's answer sends the browser: [to], a path of this
+/// application with its query, with [status].
+class DVPageRedirect {
+  const DVPageRedirect(this.to, this.status);
+
+  final String to;
+  final DVRedirectStatus status;
 }

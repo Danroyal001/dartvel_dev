@@ -195,6 +195,10 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
                   'sends people back with external_error=provider_unavailable '
                   'instead of to a missing page. DVExternalSignIn.available(id) '
                   'and the list\'s available field let your page show a note.',
+              'On a tenant\'s subdomain (grand.example.com) the button works '
+                  'with the one callback on example.com: the provider\'s answer '
+                  'is sent on to the tenant\'s host, and the person is signed in '
+                  'there, with onSignedIn running as that tenant.',
             ]),
           ],
         ),
@@ -279,6 +283,13 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
                   'an account has the address.',
               'DVLockedOut is announced at the attempt that is refused, '
                   'before its password is tried, with when to come back.',
+              'The refused sign-in answers 429 with retryAfter in seconds and '
+                  'a Retry-After header, and DV.Auth throws a '
+                  'DVVelocityRefusal whose message says how long to wait: '
+                  '"Too many tries. Wait 15 minutes." An address with no '
+                  'account gets the same answer.',
+              'The server logs one auth.locked warning when a lock begins, '
+                  'never the address, the client address or the password.',
               'A listener that throws is logged by type and never reaches '
                   'the person signing in.',
             ]),

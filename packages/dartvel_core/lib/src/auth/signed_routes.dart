@@ -45,6 +45,7 @@ import 'package:crypto/crypto.dart' as crypto;
 
 import '../database/adapter.dart' show DVDatabaseAdapter;
 import '../database/framework_tables.dart';
+import '../tenancy/tenants.dart' show DVTenants;
 import 'secret_hash.dart';
 
 final RegExp _keyId = RegExp(r'^[A-Za-z0-9_-]{1,32}$');
@@ -574,6 +575,10 @@ class DVSignedRoutes {
       MapEntry<String, String>(signatureParameter, signature),
     ].map(_encode).join('&');
     final String relative = '${parsed.path}?$query';
+    // A tenant's link goes to the tenant's own address (dartvel.tenancy
+    // .siteUrl), where its people sign in; the bare one is the site's.
+    final String? tenantOrigin = const DVTenants().siteUrl;
+    if (tenantOrigin != null) return '$tenantOrigin$relative';
     final Uri? base = origin;
     return base == null ? relative : '${base.origin}$relative';
   }

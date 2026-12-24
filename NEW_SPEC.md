@@ -3931,6 +3931,15 @@ Credential stuffing is defended in Authentication, where the credentials are:
   punishes an office behind one address.
 - Refusals are **the same shape and the same duration** whether the account
   exists or not. A faster "no such user" is an account-enumeration oracle.
+- A locked sign-in **says it is a lock and how long it lasts**: the 429
+  `too_many_attempts` carries `retryAfter` (seconds) and a `Retry-After`
+  header, and `DVVelocityRefusal.message` reads "Too many tries. Wait 15
+  minutes." The wait comes from the failures counted against the identifier
+  that was submitted, so an address with no account is locked in the same
+  words for the same time. The operator gets one `auth.locked` warning
+  (`DV-EDGE-005`) when a lock begins, with the scope, the budget and the wait
+  and never the address or the client address; `DVLockedOut` is still
+  announced to listeners at every refused attempt.
 
 ## Scanning belongs in the gate, not in a report nobody reads
 
@@ -8544,6 +8553,61 @@ one is a framework nobody bumps the version in.
 | `DV-ANALYTICS-004` | an event payload names a sensitive field | `error` |
 | `DV-ANALYTICS-005` | an analytics provider is configured with no consent category declared | `error` |
 | `DV-ANALYTICS-006` | a consent choice could not be recorded; it is not treated as consent | `error` |
+
+## Ads
+
+Advertising is one more purpose a person consents to, so it lives under the
+consent policy rather than beside it. `dartvel.ads` names the consent
+category that decides it and the IDs Google gives:
+
+```yaml
+dartvel:
+  analytics:
+    consent:
+      version: "2026-12-01"
+      categories:
+        ads: { default: denied, tracking: true }
+  ads:
+    consent: ads
+    adsense: { publisherId: ca-pub-1234567890123456, testMode: false, autoAds: false }
+    admob:
+      androidAppId: ca-app-pub-1234567890123456~1111111111
+      iosAppId: ca-app-pub-1234567890123456~2222222222
+```
+
+- `dartvel routes` reads it before writing anything. An ID in the wrong
+  shape stops the build naming the key (a unit ID with `/` pasted where the
+  app ID with `~` goes is the common one, and the Mobile Ads SDK ends the app
+  on launch over it). A consent category `dartvel.analytics.consent` does not
+  declare stops it with `DV-ADS-001`: nothing would ever ask, so no ad would
+  ever load.
+- `DVAdSlot(adsenseSlot:, androidUnitId:, iosUnitId:, height:)` is one
+  place on a page, the same widget on every target. It always takes its
+  height plus a caption line, so nothing moves when an ad arrives. Before the
+  visitor has chosen it is that labelled, empty box (or what `beforeChoice`
+  draws in it), and that is all the server-rendered document ever holds: the
+  ad is loaded in the browser or on the device after the choice, never on
+  the server.
+- Nothing loads before a choice. A yes is personalised ads; a no is
+  non-personalised ads (`requestNonPersonalizedAds = 1` is set before the
+  script runs). A category granted by default is not a choice.
+- On the web the AdSense script loads once, `async`, after the choice; each
+  slot is an `<ins class="adsbygoogle">` unit in a platform view. `autoAds`
+  loads the script on every page once the visitor has chosen.
+- On Android and iOS the build writes the AdMob app ID into the manifest and
+  Info.plist in a marked block, and takes it out when the declaration goes.
+  The banner is drawn by the builder `DV.Ads.useAdMobBanner` installs.
+- `DV.Ads.choose(personalised:)` records the choice into the consent
+  category, or, where the application asks with a banner of its own and
+  declares no category, keeps it on the device for twelve months.
+  `DV.Ads.openChoices(context)` lets the visitor change it ("Ad choices" on
+  every slot). `DV.Ads.useConsent(listenable)` takes the choice from a
+  Google-certified consent tool instead, which Google requires for
+  personalised ads in the EEA, the UK and Switzerland.
+
+| Code | Meaning | Severity |
+|---|---|---|
+| `DV-ADS-001` | `dartvel.ads.consent` names a category the consent policy does not declare | `error` |
 
 ## Deliberately absent
 
@@ -15699,9 +15763,9 @@ Future<String> _paystackWebhook(DVContext context) async {
   if (event.foreign || reference == null) return 'ok';
   final DVBillingOrderStatus status =
       await DV.Billing.orderStatus(reference: reference);
-  final Order? order = await Order.find(reference);
-  if (order != null && status.paid && !order.paid) {
-    await order.copyWith(paid: true).save();
+  final Purchase? purchase = await Purchase.find(reference);
+  if (purchase != null && status.paid && !purchase.paid) {
+    await purchase.copyWith(paid: true).save();
   }
   return 'ok';
 }
