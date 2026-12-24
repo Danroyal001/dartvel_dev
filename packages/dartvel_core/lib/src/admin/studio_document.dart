@@ -773,6 +773,12 @@ DVStudioDocument _screenDocument(
             head: true,
             detail: _snippetSummary(data.platforms),
           ),
+          DVStudioRow(
+            label: 'App icon',
+            href: '$mount/platforms/icon',
+            head: true,
+            detail: _iconSummary(data.platforms),
+          ),
         ],
       );
     default:
@@ -1011,6 +1017,7 @@ DVStudioDocument? _objectDocument(
         text: text,
       );
     case 'platforms':
+      if (name == 'icon') return _iconDocument(mount: mount, data: data);
       if (name != 'web') return null;
       const String about =
           'HTML every page of this application carries, as it is written: '
@@ -1147,4 +1154,87 @@ String _snippetSummary(Map<String, Object?> platforms) {
     1 => '1 piece of HTML on every page',
     _ => '$count pieces of HTML on every page',
   };
+}
+
+/// The previews the build drew of the app icon, from [platforms]' `icon`.
+List<Map<Object?, Object?>> _iconPreviews(Map<String, Object?> platforms) {
+  final Object? icon = platforms['icon'];
+  final Object? previews = icon is Map ? icon['previews'] : null;
+  return <Map<Object?, Object?>>[
+    for (final Object? preview in previews is List ? previews : const <Object?>[])
+      if (preview is Map && preview['id'] is String) preview,
+  ];
+}
+
+/// The App icon row's detail, in words.
+String _iconSummary(Map<String, Object?> platforms) {
+  final int count = _iconPreviews(platforms).length;
+  return count == 0 ? 'No app icon set' : 'How it looks on $count platforms and shapes';
+}
+
+const HtmlEscape _attribute = HtmlEscape(HtmlEscapeMode.attribute);
+
+/// What each `dartvel.icon` setting is called, in the order a person sets them.
+const Map<String, String> _iconSettingLabels = <String, String>{
+  'image': 'The app icon',
+  'background': 'Background',
+  'foreground': 'Foreground',
+  'monochrome': 'One-colour (themed) icon',
+  'svg': 'Scalable icon (SVG)',
+};
+
+/// The App icon screen: the app icon as each platform shows it, each preview
+/// a picture with its platform and shape as both its alt text and its
+/// caption, and the settings it was drawn from as text a reader can find.
+DVStudioDocument _iconDocument({required String mount, required DVStudioProjectData data}) {
+  const String about =
+      'How the app icon looks where each platform shows it, drawn by the build '
+      'from dartvel.icon in pubspec.yaml. Change the icon there and the next '
+      'build draws every one of these again.';
+  final StringBuffer html = StringBuffer()
+    ..writeln('<h1>App icon</h1>')
+    ..writeln('<p>${_escape.convert(about)}</p>');
+  final List<String> text = <String>['App icon', about];
+  final List<Map<Object?, Object?>> previews = _iconPreviews(data.platforms);
+  if (previews.isEmpty) {
+    const String none =
+        'This project has no app icon yet. Set dartvel.icon.image in '
+        'pubspec.yaml, or put the icon at assets/icon.png, and the next build '
+        'draws it for every platform.';
+    html.writeln('<p>${_escape.convert(none)}</p>');
+    text.add(none);
+    return DVStudioDocument(heading: 'App icon', html: html.toString(), text: text);
+  }
+  final Object? icon = data.platforms['icon'];
+  final Object? config = icon is Map ? icon['config'] : null;
+  if (config is Map && config.isNotEmpty) {
+    html.writeln('<h2>Drawn from</h2>');
+    text.add('Drawn from');
+    html.writeln('<dl>');
+    for (final MapEntry<String, String> setting in _iconSettingLabels.entries) {
+      final Object? value = config[setting.key];
+      if (value is! String || value.isEmpty) continue;
+      html.writeln('<dt>${_escape.convert(setting.value)}</dt><dd>${_escape.convert(value)}</dd>');
+      text.add('${setting.value}: $value');
+    }
+    final Object? overrides = config['overrides'];
+    if (overrides is List && overrides.isNotEmpty) {
+      final String line = 'Changed for one platform: ${overrides.join(', ')}';
+      html.writeln('<dt>Per platform</dt><dd>${_escape.convert(line)}</dd>');
+      text.add(line);
+    }
+    html.writeln('</dl>');
+  }
+  html.writeln('<h2>On each platform</h2>');
+  text.add('On each platform');
+  for (final Map<Object?, Object?> preview in previews) {
+    final String caption = '${preview['platform'] ?? ''}: ${preview['shape'] ?? ''}';
+    final String src = '$mount/api/platforms/icon/${Uri.encodeComponent('${preview['id']}')}.png';
+    html.writeln('<figure><img src="${_attribute.convert(src)}" '
+        'alt="${_attribute.convert(caption)}" '
+        'width="${preview['width'] ?? 128}" height="${preview['height'] ?? 128}">'
+        '<figcaption>${_escape.convert(caption)}</figcaption></figure>');
+    text.add(caption);
+  }
+  return DVStudioDocument(heading: 'App icon', html: html.toString(), text: text);
 }

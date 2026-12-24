@@ -7,7 +7,7 @@
 /// smoke test notices.
 library dartvel_flutter.routing.link_interception;
 
-import 'package:dartvel_core/dartvel.dart' show dvKioskAllowsExternalUrl;
+import 'package:dartvel_core/dartvel.dart' show DVExternalSignIn, dvKioskAllowsExternalUrl;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'client_hosts.dart' show dvInstalledHosts;
@@ -134,6 +134,14 @@ String? dvRoutedLinkPath(DVLinkActivation activation) {
   if (here == null) return null;
   final Uri resolved = here.resolveUri(destination);
   if (!dvSameOrigin(resolved, here)) return null;
+  // Only the server serves an external sign-in: the start redirects to the
+  // provider and the callback sets the session cookie. The router has no page
+  // there, so a keyboard or screen-reader activation routed in-app would
+  // never sign anyone in.
+  if (resolved.path == DVExternalSignIn.basePath ||
+      resolved.path.startsWith('${DVExternalSignIn.basePath}/')) {
+    return null;
+  }
 
   if (resolved.path == here.path && resolved.fragment.isNotEmpty) return null;
 

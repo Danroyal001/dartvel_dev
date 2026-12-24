@@ -561,6 +561,22 @@ Widget scanner(void Function(DVFile photo) keep) =>
     DVBox.camera(lens: .back, onPhoto: keep);
 ```
 
+A YouTube or Vimeo page link plays in that site's own player inside the page,
+because those sites serve no file a player could open:
+`DVBox.video(DVMediaSource.url('https://youtu.be/AkFi90lZmXA'))` shows a
+Play button, and pressing it loads the player in an embedded frame (YouTube's
+no-cookie host, Vimeo with `dnt=1`; no video data until then). The frame is
+`credentialless`, so it works on a cross-origin isolated page, which a wasm
+build is by default. Off the web the same press opens the video's page.
+`dvHostedVideoOf(link)` tells you which site a link is for.
+
+A chart is a box too. `DVBox.chart(DVChart.bars(title: 'Enrolments by month',
+points: [DVChartPoint('Nov', 12), DVChartPoint('Dec', 30)]))` draws bars
+scaled to the largest value, each with its value above and its label below,
+in the theme's primary colour unless you pass `color:`. `format:` writes the
+values (`(kobo) => naira(kobo)`). A screen reader reads the title and then
+every bar as "Nov: 12", and a chart with no points says "Nothing to show yet."
+
 With several cameras, `DV.Platform.media.cameras()` lists them and
 `DVBox.camera(device: id)` opens one; `lens: .screen` shares the display.
 `DVBox.recorded(recorder: r, child: ...)` makes whatever a subtree draws

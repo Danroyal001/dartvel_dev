@@ -35,6 +35,7 @@ void main() {
       (String method, String path, {Object? body}) async {
         calls.add('$method $path');
         if (path == 'api/platforms' && method == 'GET') return DVStudioReply(200, state);
+        if (path == 'api/platforms/icon' && method == 'GET') return DVStudioReply(200, _icon);
         if (path == 'api/platforms/web/document' && method == 'PUT') {
           saved = body;
           return const DVStudioReply(200, <String, Object?>{'saved': true, 'written': 'pubspec.yaml'});
@@ -67,6 +68,7 @@ void main() {
   setUp(() {
     calls = <String>[];
     saved = null;
+    _icon = _iconState;
   });
 
   testWidgets('Platforms lists Web, which opens at its own address', (WidgetTester tester) async {
@@ -162,4 +164,61 @@ void main() {
     ];
     expect(ids, contains('platforms'));
   });
+
+  testWidgets('Platforms lists the app icon, which opens at its own address', (WidgetTester tester) async {
+    String? chosen;
+    await open(tester, _state(), object: null, onSelect: (String id) => chosen = id);
+    expect(find.text('App icon'), findsWidgets);
+    await tester.tap(_key('dv-studio-platforms-open-icon'));
+    await tester.pumpAndSettle();
+    expect(chosen, 'icon');
+  });
+
+  testWidgets('the app icon screen shows each platform\'s preview, named for a screen reader',
+      (WidgetTester tester) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await open(tester, _state(), object: 'icon');
+    expect(calls, contains('GET api/platforms/icon'));
+    expect(find.text('App icon'), findsWidgets);
+    expect(find.byType(Image), findsNWidgets(2));
+    expect(find.text('Android: Round launchers (Samsung, Pixel)'), findsOneWidget);
+    expect(find.bySemanticsLabel('Apple TV: Layered app icon'), findsOneWidget);
+    expect(find.textContaining('#0b7a75'), findsOneWidget);
+    expect(find.textContaining('assets/icon.png'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('a project with no icon is told how to give it one', (WidgetTester tester) async {
+    _icon = const <String, Object?>{'previews': <Object?>[], 'config': <String, Object?>{}};
+    await open(tester, _state(), object: 'icon');
+    expect(find.byType(Image), findsNothing);
+    expect(find.textContaining('dartvel.icon'), findsWidgets);
+  });
 }
+
+// A 1x1 PNG.
+const String _png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+Map<String, Object?> _icon = _iconState;
+
+const Map<String, Object?> _iconState = <String, Object?>{
+  'config': <String, Object?>{'image': 'assets/icon.png', 'background': '#0b7a75', 'overrides': <Object?>[]},
+  'previews': <Object?>[
+    <String, Object?>{
+      'id': 'android-round',
+      'platform': 'Android',
+      'shape': 'Round launchers (Samsung, Pixel)',
+      'width': 128,
+      'height': 128,
+      'png': _png,
+    },
+    <String, Object?>{
+      'id': 'tvos',
+      'platform': 'Apple TV',
+      'shape': 'Layered app icon',
+      'width': 200,
+      'height': 120,
+      'png': _png,
+    },
+  ],
+};

@@ -4,6 +4,7 @@
 // visitor can see. The document itself stays what it was: same elements,
 // same text, same order.
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart' show dvDocumentField;
 import 'package:test/test.dart';
 
 Map<String, Object?> _text(String text, List<num> rect,
@@ -229,6 +230,35 @@ void main() {
       expect(out, matches(RegExp('<strong id="$button"[^>]*class="dvf"|<strong[^>]*class="dvf"[^>]*id="$button"')),
           reason: 'kept for readers, a Tab stop that shows itself when focused');
       expect(out, contains('#$link{left:590px;top:10px'));
+    });
+
+    test('a button with words whose box is the whole screen is placed at its words, not over the page', () {
+      // dartvel.dev on main after 3.50.10: the header's "Search the site"
+      // button merged its node into the page's (a Semantics that is not a
+      // container), so on the semantics host its box was the whole screen,
+      // while the app paints its word "Search" in the header. Having words of
+      // its own it was placed at that box, pinned and lifted above every
+      // control, and the server page took no click anywhere at 1366.
+      const String doc = '<p><strong role="button" aria-label="Search the site"><span>Search</span> the site</strong></p>\n'
+          '<a href="/pricing" title="See pricing" aria-label="See pricing">See pricing</a>\n';
+      final String out = dvSsrFirstLayout(
+        doc,
+        _capture(<Map<String, Object?>>[
+          _width(1366, <Map<String, Object?>>[
+            _box(<num>[0, 0, 1366, 800], '#ffffff'),
+            _text('Search', <num>[932, 25, 48, 20], z: 2, scrolls: false),
+            _text('See pricing', <num>[600, 300, 90, 24], z: 3),
+          ], controls: <Map<String, Object?>>[
+            <String, Object?>{'k': 'b', 'name': 'Search the site', 'r': <num>[0, 0, 1366, 800], 's': false},
+            <String, Object?>{'k': 'a', 'href': '/pricing', 'name': 'See pricing', 'r': <num>[590, 290, 110, 44]},
+          ]),
+        ]),
+      );
+      final String button = RegExp(r'<strong [^>]*id="(dva\d+)"').firstMatch(out)!.group(1)!;
+      final String link = RegExp(r'<a id="(dva\d+)"').firstMatch(out)!.group(1)!;
+      expect(out, isNot(matches(RegExp('#$button\\{left:0px;top:0px'))), reason: 'not laid over the page');
+      expect(out, contains('#$button{left:932px;top:25px;width:48px;height:20px'), reason: 'at its words');
+      expect(out, contains('#$link{left:590px;top:290px'));
     });
 
     test('a menu link off screen at a width does not take the same words painted elsewhere', () {
@@ -562,6 +592,56 @@ void main() {
       expect(ruleOf('#fafafa'), contains('pointer-events:auto'), reason: 'the banner takes the press');
       expect(ruleOf('#ffffff'), isNot(contains('pointer-events')), reason: 'a background behind the links stays click-through');
       expect(RegExp(r'<a id="dva\d+" href="/pricing"[^>]*>').hasMatch(out), isTrue);
+    });
+
+    // ChopDesk's sign-in, SSR-first (Dartvel 3.50.9): the eye the app paints
+    // (a MaterialIcons glyph, drawn by the layer) sat under the document's
+    // reveal button, which kept the browser's own chrome -- a grey fill and
+    // a border -- with its words hidden for the eye. A grey empty square
+    // stood where the app draws the eye until Flutter took over.
+    test('a password field\'s eye shows the app\'s eye, not an empty button over it', () {
+      final String doc = '${dvDocumentField(type: 'password', label: 'Password', id: 'dv-field-1')}\n';
+      final String out = dvSsrFirstLayout(
+        doc,
+        _capture(<Map<String, Object?>>[
+          _width(390, <Map<String, Object?>>[
+            _text('Password', <num>[20, 80, 200, 20], z: 1),
+            _box(<num>[20, 100, 350, 50], '#ffffff', z: 2, scrolls: true),
+            // visibility_outlined, where the app paints it.
+            _text('\u{e8f4}', <num>[330, 113, 24, 24], z: 4, family: 'MaterialIcons', colour: '#49454f'),
+          ], controls: <Map<String, Object?>>[
+            <String, Object?>{'k': 'f', 'name': 'Password', 'r': <num>[20, 100, 350, 50]},
+            <String, Object?>{'k': 'r', 'r': <num>[322, 105, 40, 40]},
+          ]),
+        ]),
+      );
+      final RegExpMatch button = RegExp(r'<button id="(dva\d+)"[^>]*class="dv-reveal"[^>]*>').firstMatch(out) ??
+          (throw TestFailure('no reveal button in $out'));
+      expect(button.group(0), contains('aria-label="Show password"'), reason: 'its name is unchanged');
+      expect(button.group(0), contains('title="Show password"'));
+      expect(button.group(0), contains('onclick='), reason: 'it still works before the app has loaded');
+      expect(button.group(0), isNot(contains('tabindex="-1"')), reason: 'still a Tab stop');
+      expect(RegExp('#${button.group(1)}\\{[^}]*left:322px[^}]*top:105px').hasMatch(out), isTrue,
+          reason: 'placed where the app draws its eye, to be pressed there');
+      expect(out, contains('content:"\\e8f4 "'), reason: 'the app\'s own eye is drawn by the layer');
+      final RegExpMatch chrome = RegExp(r'\.dvl \.dv-reveal\{([^}]*)\}').firstMatch(out) ??
+          (throw TestFailure('nothing takes the browser\'s chrome off the button over the eye in $out'));
+      expect(chrome.group(1), allOf(contains('background:transparent'), contains('border:0'),
+          contains('padding:0'), contains('appearance:none')));
+      final int gate = out.indexOf('@media screen and (scripting:enabled)');
+      expect(gate, isNonNegative);
+      expect(out.indexOf('.dvl .dv-reveal{'), greaterThan(gate),
+          reason: 'only the laid-out page: the reading column without scripting keeps hiding the eye');
+    });
+
+    test('a page with no password field carries no eye rules', () {
+      final String out = dvSsrFirstLayout(
+        _doc,
+        _capture(<Map<String, Object?>>[
+          _width(390, <Map<String, Object?>>[_text('Ship faster', <num>[20, 40, 300, 40])]),
+        ]),
+      );
+      expect(out, isNot(contains('dv-reveal')));
     });
 
     // sigmadev.digital's tools, SSR-first: each field drew its box and stood
@@ -1034,6 +1114,89 @@ void main() {
         };
       final String out = dvSsrFirstLayout(_doc, _capture(<Map<String, Object?>>[width]));
       expect(out, contains('.dvl{height:3000px}'));
+    });
+
+    // dartvel.dev before the handover (found fixing PR #523): the header the
+    // app keeps fixed scrolled away with the document, and a bottom bar
+    // would too. The app scrolls only the page area between them, which the
+    // capture reports as `pg`. Outside it nothing scrolls in the app, and
+    // the page area clips what scrolls, so nothing that scrolls is ever
+    // drawn over the header or the bar, whatever their paint order.
+    test('a header and a bar outside the region the app scrolls stay fixed, over the page', () {
+      const String doc = '<header><p>Dartvel</p></header>\n<h1>Row 0</h1>\n<p>Row 29</p>\n<nav><p>Bottom bar</p></nav>\n';
+      Map<String, Object?> snapshot(num height) => <String, Object?>{
+            'width': 390,
+            'height': height,
+            'pg': <num>[0, 60, 390, height - 116],
+            'items': <Map<String, Object?>>[
+              // The page background, pinned behind everything.
+              _box(<num>[0, 0, 390, height], '#fafafa', z: 0),
+              // The header, painted before the page (a Column paints in order).
+              _box(<num>[0, 0, 390, 60], '#101010', z: 1),
+              _text('Dartvel', <num>[16, 18, 100, 24], z: 2, scrolls: false),
+              _text('Row 0', <num>[16, 80, 200, 24], z: 3),
+              _text('Row 29', <num>[16, 1500, 200, 24], z: 4),
+              _box(<num>[0, height - 56, 390, 56], '#202020', z: 5),
+              _text('Bottom bar', <num>[16, height - 40, 120, 24], z: 6, scrolls: false),
+            ],
+          };
+      final Map<String, Object?> width = <String, Object?>{
+        'width': 390,
+        'height': 800,
+        'light': snapshot(800),
+        'controls': <Object?>[],
+      };
+      final String out = dvSsrFirstLayout(doc, _capture(<Map<String, Object?>>[width]));
+      String rule(String id) => RegExp('#$id\\{[^}]*\\}').firstMatch(out)!.group(0)!;
+      int zOf(String id) => int.parse(RegExp(r'z-index:(\d+)').firstMatch(rule(id))?.group(1) ?? '0');
+      String box(String colour) =>
+          RegExp('#(dvp\\d+)\\{[^}]*background-color:$colour').firstMatch(out)!.group(1)!;
+      String run(String text) => RegExp('<span id="(dvr\\d+)">$text<').firstMatch(out)!.group(1)!;
+
+      for (final String pinned in <String>[box('#101010'), run('Dartvel'), box('#202020'), run('Bottom bar')]) {
+        expect(rule(pinned), contains('position:fixed'), reason: '$pinned stays put: ${rule(pinned)}');
+        expect(zOf(pinned), greaterThan(zOf(run('Row 0'))), reason: 'the page scrolls under $pinned, never over it');
+        expect(zOf(pinned), greaterThan(zOf(run('Row 29'))));
+      }
+      expect(zOf(run('Dartvel')), greaterThan(zOf(box('#101010'))), reason: "the header's words stay on the header");
+      expect(rule(run('Row 0')), isNot(contains('position:fixed')));
+      expect(zOf(box('#fafafa')), lessThan(zOf(run('Row 0'))), reason: 'a background behind the page stays behind');
+      // In the app the page area clips the page, so behind a translucent
+      // header (sigmadev.digital's is 96% white) or a header with no surface
+      // of its own there is only the background, never a scrolled row. The
+      // background is drawn again over the bands outside the region, under
+      // the header and the bar and over the page.
+      final List<String> bands = <String>[
+        for (final RegExpMatch match
+            in RegExp(r'((?:#dvp\d+,)*#dvp\d+)\{[^}]*background-color:#fafafa').allMatches(out))
+          for (final String id in match.group(1)!.split(',').map((String id) => id.substring(1)))
+            if (RegExp('#$id\\{[^}]*position:fixed').hasMatch(out) && zOf(id) > zOf(run('Row 29'))) id,
+      ];
+      expect(bands.map((String id) => RegExp(r'top:([\d.]+)px;width:[^;]+;height:([\d.]+)px').firstMatch(rule(id))?.group(0)),
+          unorderedEquals(<String>['top:0px;width:390px;height:60px', 'top:744px;width:390px;height:56px']),
+          reason: out);
+      for (final String band in bands) {
+        expect(zOf(band), lessThan(zOf(box('#101010'))), reason: 'the header is drawn over the band');
+      }
+      // The document ends where the app's scroll ends: the last row above the
+      // bar, not under it.
+      expect(out, contains('.dvl{height:1580px}'));
+      // An anchor, a find match or a focused link is scrolled clear of them.
+      expect(out, contains('.dv-fallback:has(>.dvl){scroll-padding:60px 0 56px}'));
+    });
+
+    test('a capture that names no scrolling region keeps its pinned pieces in paint order', () {
+      final String out = dvSsrFirstLayout(
+        _doc,
+        _capture(<Map<String, Object?>>[
+          _width(390, <Map<String, Object?>>[
+            _box(<num>[0, 0, 390, 60], '#101010', z: 1),
+            _text('Ship faster', <num>[16, 80, 200, 24], z: 3),
+          ]),
+        ]),
+      );
+      expect(out, isNot(contains('scroll-padding')));
+      expect(out, contains('.dvl{height:800px}'));
     });
 
     test('a capture with no second height is laid out as before', () {

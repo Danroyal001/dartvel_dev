@@ -10,8 +10,7 @@
 use std::fmt::Write as _;
 use std::process::ExitCode;
 
-use kernel::binary::ast_from_binary::loadComponentFromBytes;
-use kernel::binary::ast_to_binary::writeComponentToBytes;
+use kernel::binary::ast_to_binary::roundTrip;
 
 fn fnv1a64(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf29ce484222325;
@@ -66,9 +65,7 @@ fn main() -> ExitCode {
                 return ExitCode::from(65);
             }
         };
-        let result = loadComponentFromBytes(&input)
-            .map_err(|e| e.to_string())
-            .and_then(|component| writeComponentToBytes(&component).map_err(|e| e.to_string()));
+        let result = roundTrip(&input);
         match result {
             Ok(output) => {
                 let _ = writeln!(out, "ok {} {:016x}", output.len(), fnv1a64(&output));
