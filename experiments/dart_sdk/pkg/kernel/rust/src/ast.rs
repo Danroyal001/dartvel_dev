@@ -178,22 +178,36 @@ pub struct BoundNode {
     pub members: u32,
 }
 
-/// A class whose members upstream reads lazily (`Class.lazyBuilder`).
+/// A class whose members upstream reads lazily (`Class.lazyBuilder`): what
+/// its builder closes over, and what loading it did.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LazyClass {
     /// The class's canonical name.
     pub reference: CnId,
-    /// Where upstream's reader is after loading the members
-    /// (`procedureOffsets.last`).
-    pub endOffset: usize,
-    /// What reading the members throws, if anything.
+    /// The class's name when it was read (its members' `parent`).
+    pub name: StrId,
+    /// Where the members start (`savedByteOffset`), and the procedures'
+    /// offsets (`procedureOffsets`; the reader is left at the last one).
+    pub memberOffset: usize,
+    pub procedureOffsets: Vec<usize>,
+    /// `componentStartOffset` and `_currentLibrary`'s dependency count.
+    pub componentStartOffset: usize,
+    pub libraryDependencyCount: Option<usize>,
+    /// The class's type parameters (`node.typeParameters`, pushed when the
+    /// members are read): the first id and how many.
+    pub typeParameters: (TypeParamId, u32),
+    /// What reading the members threw, if anything.
     pub error: Option<Box<str>>,
-    /// Whether upstream has loaded them (while reading, through
-    /// `Reference.node`).
+    /// Whether the builder has run (upstream clears it before running it).
     pub loaded: bool,
-    /// Whether upstream's writer loads them through `Reference.node`
-    /// while it reads a lazily read part before it reaches the class.
-    pub loadedLater: bool,
+    /// When it ran: [noRegion] while the component was read (before the
+    /// writer starts); otherwise the class whose loading by the writer
+    /// ran it (itself, or the class being loaded when a reference into
+    /// this one made `Reference.node` load it).
+    pub loadedBy: u32,
+    /// The members read (fields, constructors, procedures), until they are
+    /// put into the class.
+    pub members: Option<Box<(Vec<Field>, Vec<Constructor>, Vec<Procedure>)>>,
 }
 
 /// Upstream's `Reference`s as far as its errors need them: which canonical
@@ -207,6 +221,63 @@ pub struct Bindings {
     pub classes: Vec<LazyClass>,
     /// The ids handed out so far.
     pub nextId: u32,
+    /// Who declares each type parameter, by id (upstream's
+    /// `TypeParameter.declaration`, for the writer's `... is not indexed`).
+    pub typeParameterOwners: Vec<TypeParameterOwner>,
+    /// The versions of each member node read more than once (see
+    /// `shareReusedMembers`), by node id.
+    pub memberVersions: std::collections::HashMap<u32, Vec<MemberVersion>>,
+    /// What a reference pointed at before the writer's loading of a class
+    /// pointed it elsewhere: (canonical name, node before, that class), in
+    /// the order it happened.
+    pub history: Vec<(CnId, BoundNode, u32)>,
+    /// The classes the reader loaded as the writer does, in order, and
+    /// whether what it read depends on that order (a member read into a
+    /// node already bound, a cast of one, or a class loaded inside another
+    /// while the writer's loads were read).
+    pub writerLoadOrder: Vec<u32>,
+    pub orderSensitive: bool,
+}
+
+/// What a member node read more than once holds after one of its reads.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MemberVersion {
+    /// The class whose loading by the writer made this read ([noRegion]:
+    /// before the writer runs).
+    pub by: u32,
+    pub member: SharedMember,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum SharedMember {
+    Field(Field),
+    Constructor(Constructor),
+    Procedure(Procedure),
+}
+
+/// A type parameter's declaration and name, as its `toString()` prints
+/// them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TypeParameterOwner {
+    pub kind: TypeParameterOwnerKind,
+    /// The declaring class, typedef, extension, extension type declaration
+    /// or procedure (whose node, at the time of the message, is printed).
+    pub reference: CnId,
+    /// `name`, empty when null.
+    pub name: StrId,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TypeParameterOwnerKind {
+    /// A class, typedef, extension or extension type declaration.
+    Declaration,
+    Procedure,
+    /// A constructor's function (`parent.parent as GenericDeclaration`
+    /// fails on it).
+    Constructor,
+    /// A local function, or one not declared yet.
+    Local,
+    Structural,
 }
 
 /// How upstream reads a function's body: with the function (`Eager`),
@@ -276,6 +347,8 @@ pub struct LibraryPart {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Typedef {
+    /// See [Field::nodeId].
+    pub nodeId: u32,
     pub reference: CnId,
     pub fileUri: UriId,
     pub fileOffset: Offset,
@@ -295,6 +368,8 @@ pub struct Supertype {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Class {
+    /// See [Field::nodeId].
+    pub nodeId: u32,
     pub reference: CnId,
     pub fileUri: UriId,
     pub startFileOffset: Offset,
@@ -334,6 +409,8 @@ pub struct ExtensionMemberDescriptor {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Extension {
+    /// See [Field::nodeId].
+    pub nodeId: u32,
     pub reference: CnId,
     pub name: StrId,
     pub annotations: Vec<Expression>,
@@ -347,6 +424,8 @@ pub struct Extension {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExtensionTypeDeclaration {
+    /// See [Field::nodeId].
+    pub nodeId: u32,
     pub reference: CnId,
     pub name: StrId,
     pub annotations: Vec<Expression>,
@@ -366,6 +445,9 @@ pub struct Field {
     /// The node's identity ([BoundNode::id]): upstream reuses the node a
     /// reference points at, so one read twice is one node in two places.
     pub nodeId: u32,
+    /// When it was read, among the members (which one of a node read twice
+    /// was read last).
+    pub readSeq: u32,
     pub fieldReference: CnId,
     pub getterReference: CnId,
     pub setterReference: Ref,
@@ -385,6 +467,7 @@ pub struct Field {
 pub struct Constructor {
     /// See [Field::nodeId].
     pub nodeId: u32,
+    pub readSeq: u32,
     pub reference: CnId,
     pub fileUri: UriId,
     pub startFileOffset: Offset,
@@ -421,6 +504,7 @@ pub mod ProcedureStubKind {
 pub struct Procedure {
     /// See [Field::nodeId].
     pub nodeId: u32,
+    pub readSeq: u32,
     pub reference: CnId,
     pub fileUri: UriId,
     pub fileStartOffset: Offset,

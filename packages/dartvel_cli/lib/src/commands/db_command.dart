@@ -285,6 +285,9 @@ class DbMigrateSubcommand extends Command<void> {
     for (final String column in report.upgraded) {
       Logger.log('  [~] $column converted from text to its declared type');
     }
+    for (final String table in report.rekeyed) {
+      Logger.log('  [~] $table keyed by tenant and id, so tenants may share ids');
+    }
     for (final String failure in report.failedIndexes) {
       Logger.log('  ! index not made: $failure', isError: true);
     }
