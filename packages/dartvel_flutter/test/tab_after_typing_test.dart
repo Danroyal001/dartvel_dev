@@ -5,7 +5,6 @@
 // gives a key to the framework first and turns it into text only when the framework says it did not use it, so the
 // text of the keys before Tab can reach the framework after Tab has already moved the focus, and the field it was
 // for has closed its connection. The page shell now lets the text that is on its way arrive before the focus moves.
-import 'dart:convert';
 
 import 'package:dartvel_flutter/dartvel_flutter.dart';
 import 'package:flutter/services.dart';
