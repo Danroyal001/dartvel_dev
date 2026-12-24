@@ -29,7 +29,8 @@ import 'dart:ui' as ui;
 import 'package:crypto/crypto.dart' show Hmac, sha256;
 import 'package:dartvel_core/dartvel.dart'
     show DVAppKey, DVAppKeyCipher, DVAppKeyStore, DVAppKeyStoreUnavailable;
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform, kIsWeb;
 import 'package:flutter/widgets.dart';
 
 import '../../dartvel_flutter.dart' show DVNativeBridge;
@@ -90,7 +91,9 @@ Future<bool> dvKeepAwake(bool on) async {
 Future<double?> dvBrightness() async {
   if (!DVNativeBridge.isRegistered('screen.brightness')) return null;
   try {
-    final Object? level = await DVNativeBridge.invoke<Object?>('screen.brightness');
+    final Object? level = await DVNativeBridge.invoke<Object?>(
+      'screen.brightness',
+    );
     return level is num ? level.toDouble().clamp(0.0, 1.0) : null;
   } on Object {
     return null;
@@ -100,9 +103,9 @@ Future<double?> dvBrightness() async {
 /// Sets this app's screen brightness, 0 to 1; null gives it back to the
 /// system. Only while the app is showing: it is never the phone's setting.
 Future<bool> dvSetBrightness(double? level) => _act(
-      'screen.setBrightness',
-      <String, Object?>{'level': level?.clamp(0.0, 1.0).toDouble()},
-    );
+  'screen.setBrightness',
+  <String, Object?>{'level': level?.clamp(0.0, 1.0).toDouble()},
+);
 
 /// `DV.Platform.screen.orientation`: which way the screen is, as a signal,
 /// and the lock.
@@ -114,10 +117,16 @@ class DVScreenOrientation {
   Orientation get value {
     // The binding's dispatcher rather than PlatformDispatcher.instance, so a
     // test's view is the one measured.
-    final List<ui.FlutterView> views = WidgetsBinding.instance.platformDispatcher.views.toList();
+    final List<ui.FlutterView> views = WidgetsBinding
+        .instance
+        .platformDispatcher
+        .views
+        .toList();
     if (views.isEmpty) return Orientation.portrait;
     final ui.Size size = views.first.physicalSize;
-    return size.width > size.height ? Orientation.landscape : Orientation.portrait;
+    return size.width > size.height
+        ? Orientation.landscape
+        : Orientation.portrait;
   }
 
   /// Each turn. An unchanged report is not one.
@@ -137,7 +146,9 @@ class DVScreenOrientation {
   /// False where the platform cannot lock (a desktop window, a browser
   /// outside full screen).
   Future<bool> lock(DVOrientationLock to) async {
-    final bool done = await _act('screen.lockOrientation', <String, Object?>{'orientation': to.name});
+    final bool done = await _act('screen.lockOrientation', <String, Object?>{
+      'orientation': to.name,
+    });
     if (done) DVScreenState.locked = to;
     return done;
   }
@@ -151,8 +162,11 @@ class _DVOrientationWatcher with WidgetsBindingObserver {
 
   static final _DVOrientationWatcher instance = _DVOrientationWatcher._();
 
-  final StreamController<Orientation> _changes = StreamController<Orientation>.broadcast();
-  final Expando<bool> _watching = Expando<bool>('DV.Platform.screen.orientation');
+  final StreamController<Orientation> _changes =
+      StreamController<Orientation>.broadcast();
+  final Expando<bool> _watching = Expando<bool>(
+    'DV.Platform.screen.orientation',
+  );
   final Set<Element> _elements = <Element>{};
   bool _observing = false;
   Orientation? _last;
@@ -232,11 +246,17 @@ class DVBatteryReading {
   /// with no name here are dropped rather than passed on as data.
   factory DVBatteryReading.fromMap(Map<Object?, Object?> map) {
     final Object? level = map['level'];
-    final double? at = level is num && level >= 0 && level <= 1 ? level.toDouble() : null;
+    final double? at = level is num && level >= 0 && level <= 1
+        ? level.toDouble()
+        : null;
     final String state = '${map['state'] ?? ''}';
     return DVBatteryReading(
       level: at,
-      state: DVBatteryState.values.where((DVBatteryState s) => s.name == state).firstOrNull ?? DVBatteryState.unknown,
+      state:
+          DVBatteryState.values
+              .where((DVBatteryState s) => s.name == state)
+              .firstOrNull ??
+          DVBatteryState.unknown,
     );
   }
 
@@ -264,10 +284,11 @@ class DVBatterySource {
 
   static DVBatteryReading _reading = const DVBatteryReading();
   static Timer? _timer;
-  static final StreamController<DVBatteryReading> _changes = StreamController<DVBatteryReading>.broadcast(
-    onListen: _start,
-    onCancel: _stop,
-  );
+  static final StreamController<DVBatteryReading> _changes =
+      StreamController<DVBatteryReading>.broadcast(
+        onListen: _start,
+        onCancel: _stop,
+      );
 
   static DVBatteryReading get reading => _reading;
   static Stream<DVBatteryReading> get changes => _changes.stream;
@@ -283,7 +304,9 @@ class DVBatterySource {
   static Future<DVBatteryReading> read() async {
     if (!DVNativeBridge.isRegistered('battery.read')) return _reading;
     try {
-      final Object? answer = await DVNativeBridge.invoke<Object?>('battery.read');
+      final Object? answer = await DVNativeBridge.invoke<Object?>(
+        'battery.read',
+      );
       if (answer is Map) report(DVBatteryReading.fromMap(answer));
     } on Object {
       // A failed read leaves the last one standing.
@@ -387,17 +410,19 @@ class DVCalendarEvent {
   final String? location;
   final String? notes;
 
-  DateTime get endOrDefault => end ?? start.add(allDay ? const Duration(days: 1) : const Duration(hours: 1));
+  DateTime get endOrDefault =>
+      end ??
+      start.add(allDay ? const Duration(days: 1) : const Duration(hours: 1));
 
   /// What the binding receives: times in milliseconds since the epoch.
   Map<String, Object?> toMap() => <String, Object?>{
-        'title': title,
-        'start': start.millisecondsSinceEpoch,
-        'end': endOrDefault.millisecondsSinceEpoch,
-        'allDay': allDay,
-        'location': location,
-        'notes': notes,
-      };
+    'title': title,
+    'start': start.millisecondsSinceEpoch,
+    'end': endOrDefault.millisecondsSinceEpoch,
+    'allDay': allDay,
+    'location': location,
+    'notes': notes,
+  };
 }
 
 /// `DV.Platform.calendar`.
@@ -413,14 +438,19 @@ class DVCalendar {
       return _act('calendar.add', event.toMap());
     }
     try {
-      return await opener.dvOpenCalendarFile(dvCalendarIcs(event), _icsName(event.title));
+      return await opener.dvOpenCalendarFile(
+        dvCalendarIcs(event),
+        _icsName(event.title),
+      );
     } on Object {
       return false;
     }
   }
 
   static String _icsName(String title) {
-    final String plain = title.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-').replaceAll(RegExp(r'^-+|-+$'), '');
+    final String plain = title
+        .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
     return '${plain.isEmpty ? 'event' : plain.toLowerCase()}.ics';
   }
 }
@@ -434,7 +464,8 @@ String _icsText(String value) => value
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
-String _icsDate(DateTime t) => '${t.year.toString().padLeft(4, '0')}${_two(t.month)}${_two(t.day)}';
+String _icsDate(DateTime t) =>
+    '${t.year.toString().padLeft(4, '0')}${_two(t.month)}${_two(t.day)}';
 
 String _icsTime(DateTime t) {
   final DateTime u = t.toUtc();
@@ -444,7 +475,8 @@ String _icsTime(DateTime t) {
 /// [event] as an iCalendar file (RFC 5545): one VEVENT, times in UTC, an
 /// all-day event as dates.
 String dvCalendarIcs(DVCalendarEvent event, {String? uid, DateTime? stamp}) {
-  final String id = uid ??
+  final String id =
+      uid ??
       '${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 32)}@dartvel';
   final List<String> lines = <String>[
     'BEGIN:VCALENDAR',
@@ -461,8 +493,10 @@ String dvCalendarIcs(DVCalendarEvent event, {String? uid, DateTime? stamp}) {
       'DTEND:${_icsTime(event.endOrDefault)}',
     ],
     'SUMMARY:${_icsText(event.title)}',
-    if (event.location != null && event.location!.isNotEmpty) 'LOCATION:${_icsText(event.location!)}',
-    if (event.notes != null && event.notes!.isNotEmpty) 'DESCRIPTION:${_icsText(event.notes!)}',
+    if (event.location != null && event.location!.isNotEmpty)
+      'LOCATION:${_icsText(event.location!)}',
+    if (event.notes != null && event.notes!.isNotEmpty)
+      'DESCRIPTION:${_icsText(event.notes!)}',
     'END:VEVENT',
     'END:VCALENDAR',
   ];
@@ -473,9 +507,10 @@ String dvCalendarIcs(DVCalendarEvent event, {String? uid, DateTime? stamp}) {
 // Compose.
 
 String _query(Map<String, String?> fields) => <String>[
-      for (final MapEntry<String, String?> entry in fields.entries)
-        if (entry.value != null && entry.value!.isNotEmpty) '${entry.key}=${Uri.encodeComponent(entry.value!)}',
-    ].join('&');
+  for (final MapEntry<String, String?> entry in fields.entries)
+    if (entry.value != null && entry.value!.isNotEmpty)
+      '${entry.key}=${Uri.encodeComponent(entry.value!)}',
+].join('&');
 
 /// A `mailto:` address (RFC 6068).
 Uri dvMailtoUri({
@@ -496,9 +531,15 @@ Uri dvMailtoUri({
 
 /// An `sms:` address. iOS's Messages reads the body after `&`, Android's
 /// after `?`, so the separator follows the platform.
-Uri dvSmsUri({List<String> to = const <String>[], String? body, bool ios = false}) {
+Uri dvSmsUri({
+  List<String> to = const <String>[],
+  String? body,
+  bool ios = false,
+}) {
   final String query = _query(<String, String?>{'body': body});
-  return Uri.parse('sms:${to.join(',')}${query.isEmpty ? '' : '${ios ? '&' : '?'}$query'}');
+  return Uri.parse(
+    'sms:${to.join(',')}${query.isEmpty ? '' : '${ios ? '&' : '?'}$query'}',
+  );
 }
 
 /// `DV.Platform.compose`: a mail or a text message, written by the person in
@@ -514,15 +555,18 @@ class DVCompose {
     List<String> bcc = const <String>[],
     String? subject,
     String? body,
-  }) =>
-      _open(dvMailtoUri(to: to, cc: cc, bcc: bcc, subject: subject, body: body));
+  }) => _open(
+    dvMailtoUri(to: to, cc: cc, bcc: bcc, subject: subject, body: body),
+  );
 
   /// Opens the messaging app with a text filled in. The person sends it.
-  Future<bool> sms({List<String> to = const <String>[], String? body}) => _open(dvSmsUri(
-        to: to,
-        body: body,
-        ios: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS,
-      ));
+  Future<bool> sms({List<String> to = const <String>[], String? body}) => _open(
+    dvSmsUri(
+      to: to,
+      body: body,
+      ios: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS,
+    ),
+  );
 
   static Future<bool> _open(Uri uri) async {
     if (DVNativeBridge.isRegistered('links.open')) {
@@ -560,7 +604,8 @@ class DVSecureStorage {
   static const String _prefix = 'dv.secure.';
 
   static Future<Uint8List> _key() async {
-    final DVAppKeyStore? store = await (keys ?? DVWindowSharedStore.defaultAppKeys)();
+    final DVAppKeyStore? store =
+        await (keys ?? DVWindowSharedStore.defaultAppKeys)();
     if (store == null) {
       throw const DVAppKeyStoreUnavailable(
         'the platform key store',
@@ -576,7 +621,10 @@ class DVSecureStorage {
   /// Keeps [value] under [name], replacing what was there.
   Future<void> set(String name, String value) async {
     final Uint8List key = await _key();
-    DVPreferenceStore.instance.write(_slot(key, name), DVAppKeyCipher(key).encrypt(value));
+    DVPreferenceStore.instance.write(
+      _slot(key, name),
+      DVAppKeyCipher(key).encrypt(value),
+    );
   }
 
   /// The value kept under [name], or null. A value that no longer opens (the

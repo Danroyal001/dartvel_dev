@@ -30,9 +30,13 @@ class DVWebDeviceApis {
   static bool _wanted = false;
   static bool _watchingVisibility = false;
 
-  static void register(void Function(String, FutureOr<Object?> Function(Object?)) register) {
+  static void register(
+    void Function(String, FutureOr<Object?> Function(Object?)) register,
+  ) {
     final JSObject? navigator = dvNavigator;
-    final JSObject? wakeLock = navigator == null ? null : dvJsObject(navigator, 'wakeLock');
+    final JSObject? wakeLock = navigator == null
+        ? null
+        : dvJsObject(navigator, 'wakeLock');
     if (wakeLock != null && dvJsMethod(wakeLock, 'request') != null) {
       register('screen.keepAwake', (Object? arguments) async {
         final bool on = !(arguments is Map && arguments['on'] == false);
@@ -46,10 +50,15 @@ class DVWebDeviceApis {
       });
     }
 
-    final JSObject? orientation = dvJsObject(web.window.screen as JSObject, 'orientation');
+    final JSObject? orientation = dvJsObject(
+      web.window.screen as JSObject,
+      'orientation',
+    );
     if (orientation != null && dvJsMethod(orientation, 'lock') != null) {
       register('screen.lockOrientation', (Object? arguments) async {
-        final String name = arguments is Map ? '${arguments['orientation'] ?? ''}' : '';
+        final String name = arguments is Map
+            ? '${arguments['orientation'] ?? ''}'
+            : '';
         try {
           if (name == 'any') {
             if (dvJsMethod(orientation, 'unlock') != null) {
@@ -71,7 +80,8 @@ class DVWebDeviceApis {
       register('battery.read', (Object? _) async {
         try {
           final JSAny? result = await dvJsCall(navigator, 'getBattery');
-          if (result == null || !result.isA<JSObject>()) return const <String, Object?>{'state': 'unknown'};
+          if (result == null || !result.isA<JSObject>())
+            return const <String, Object?>{'state': 'unknown'};
           final JSObject battery = result as JSObject;
           final num? level = dvJsNum(battery, 'level');
           final Object? charging = dvJsValue(battery, 'charging').dartify();
@@ -80,8 +90,8 @@ class DVWebDeviceApis {
             'state': charging == true
                 ? (level != null && level >= 1 ? 'full' : 'charging')
                 : charging == false
-                    ? 'discharging'
-                    : 'unknown',
+                ? 'discharging'
+                : 'unknown',
           };
         } on Object {
           return const <String, Object?>{'state': 'unknown'};
@@ -92,10 +102,14 @@ class DVWebDeviceApis {
 
   static Future<bool> _acquire() async {
     if (_sentinel != null) return true;
-    final JSObject? wakeLock = dvNavigator == null ? null : dvJsObject(dvNavigator!, 'wakeLock');
+    final JSObject? wakeLock = dvNavigator == null
+        ? null
+        : dvJsObject(dvNavigator!, 'wakeLock');
     if (wakeLock == null) return false;
     try {
-      final JSAny? sentinel = await dvJsCall(wakeLock, 'request', <JSAny?>['screen'.toJS]);
+      final JSAny? sentinel = await dvJsCall(wakeLock, 'request', <JSAny?>[
+        'screen'.toJS,
+      ]);
       if (sentinel == null || !sentinel.isA<JSObject>()) return false;
       _sentinel = sentinel as JSObject;
       // The browser releases it on its own when the tab is hidden.
@@ -128,7 +142,8 @@ class DVWebDeviceApis {
     web.document.addEventListener(
       'visibilitychange',
       ((web.Event _) {
-        if (_wanted && web.document.visibilityState == 'visible') unawaited(_acquire());
+        if (_wanted && web.document.visibilityState == 'visible')
+          unawaited(_acquire());
       }).toJS,
     );
   }

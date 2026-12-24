@@ -41,11 +41,18 @@ class DVAndroidDeviceApis {
     Map<Object?, Object?> argsOf(Object? arguments) =>
         arguments is Map ? arguments : const <Object?, Object?>{};
 
-    register('screen.keepAwake', (Object? arguments) => _keepAwake(argsOf(arguments)['on'] != false));
+    register(
+      'screen.keepAwake',
+      (Object? arguments) => _keepAwake(argsOf(arguments)['on'] != false),
+    );
     register('screen.lockOrientation', (Object? arguments) {
-      final int? orientation = dvAndroidOrientationFor('${argsOf(arguments)['orientation'] ?? ''}');
+      final int? orientation = dvAndroidOrientationFor(
+        '${argsOf(arguments)['orientation'] ?? ''}',
+      );
       if (orientation == null) return false;
-      return _withActivity((Activity activity) => activity.requestedOrientation = orientation);
+      return _withActivity(
+        (Activity activity) => activity.requestedOrientation = orientation,
+      );
     });
     register('screen.brightness', (Object? _) => _brightness(context));
     register('screen.setBrightness', (Object? arguments) {
@@ -54,7 +61,10 @@ class DVAndroidDeviceApis {
     });
     register('battery.read', (Object? _) => _battery(context));
     register('review.request', (Object? _) => _review(context));
-    register('calendar.add', (Object? arguments) => _addEvent(context, argsOf(arguments)));
+    register(
+      'calendar.add',
+      (Object? arguments) => _addEvent(context, argsOf(arguments)),
+    );
   }
 
   /// Runs [work] on the resumed Activity; false when there is none or it
@@ -71,37 +81,44 @@ class DVAndroidDeviceApis {
   }
 
   static bool _keepAwake(bool on) => _withActivity((Activity activity) {
-        final Window? window = activity.window;
-        if (window == null) throw StateError('the Activity has no window');
-        if (on) {
-          window.addFlags(dvAndroidFlagKeepScreenOn);
-        } else {
-          window.clearFlags(dvAndroidFlagKeepScreenOn);
-        }
-      });
+    final Window? window = activity.window;
+    if (window == null) throw StateError('the Activity has no window');
+    if (on) {
+      window.addFlags(dvAndroidFlagKeepScreenOn);
+    } else {
+      window.clearFlags(dvAndroidFlagKeepScreenOn);
+    }
+  });
 
   static double? _brightness(Context context) {
     double window = -1;
     final Activity? activity = DVAndroidActivities.current;
     try {
-      final WindowManager$LayoutParams? attributes = activity?.window?.attributes;
+      final WindowManager$LayoutParams? attributes =
+          activity?.window?.attributes;
       if (attributes != null) window = attributes.screenBrightness;
     } on Object {
       // The system's, below.
     }
     int system = -1;
     try {
-      system = Settings$System.getInt(context.contentResolver, Settings$System.SCREEN_BRIGHTNESS, -1);
+      system = Settings$System.getInt(
+        context.contentResolver,
+        Settings$System.SCREEN_BRIGHTNESS,
+        -1,
+      );
     } on Object {
       // Nothing reports a level.
     }
     return dvAndroidBrightness(window: window, system: system, systemMax: 255);
   }
 
-  static bool _setBrightness(double? level) => _withActivity((Activity activity) {
+  static bool _setBrightness(double? level) =>
+      _withActivity((Activity activity) {
         final Window? window = activity.window;
         final WindowManager$LayoutParams? attributes = window?.attributes;
-        if (window == null || attributes == null) throw StateError('the Activity has no window');
+        if (window == null || attributes == null)
+          throw StateError('the Activity has no window');
         attributes.screenBrightness = dvAndroidWindowBrightness(level);
         window.attributes = attributes;
       });
@@ -131,17 +148,28 @@ class DVAndroidDeviceApis {
   }
 
   static bool _review(Context context) {
-    final String? package = context.packageName?.toDartString(releaseOriginal: true);
+    final String? package = context.packageName?.toDartString(
+      releaseOriginal: true,
+    );
     if (package == null || package.isEmpty) return false;
     for (final String url in dvAndroidReviewUrls(package)) {
-      if (_start(context, Intent.new$3(Intent.ACTION_VIEW, Uri.parse(url.toJString())))) return true;
+      if (_start(
+        context,
+        Intent.new$3(Intent.ACTION_VIEW, Uri.parse(url.toJString())),
+      ))
+        return true;
     }
     return false;
   }
 
   static bool _addEvent(Context context, Map<Object?, Object?> event) {
-    final Intent intent = Intent.new$3(Intent.ACTION_INSERT, Uri.parse(dvAndroidCalendarInsertUri.toJString()));
-    for (final MapEntry<String, Object> extra in dvAndroidCalendarExtras(event).entries) {
+    final Intent intent = Intent.new$3(
+      Intent.ACTION_INSERT,
+      Uri.parse(dvAndroidCalendarInsertUri.toJString()),
+    );
+    for (final MapEntry<String, Object> extra in dvAndroidCalendarExtras(
+      event,
+    ).entries) {
       final JString key = extra.key.toJString();
       switch (extra.value) {
         case final bool value:

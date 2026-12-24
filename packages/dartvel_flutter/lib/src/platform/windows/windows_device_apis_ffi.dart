@@ -31,15 +31,21 @@ class DVWindowsDeviceApis {
     void Function(String, FutureOr<Object?> Function(Object?)) register, {
     required DynamicLibrary kernel32,
   }) {
-    final int Function(Pointer<_SystemPowerStatus>) status = kernel32.lookupFunction<
-        Int32 Function(Pointer<_SystemPowerStatus>), int Function(Pointer<_SystemPowerStatus>)>('GetSystemPowerStatus');
-    final int Function(int) execution =
-        kernel32.lookupFunction<Uint32 Function(Uint32), int Function(int)>('SetThreadExecutionState');
+    final int Function(Pointer<_SystemPowerStatus>) status = kernel32
+        .lookupFunction<
+          Int32 Function(Pointer<_SystemPowerStatus>),
+          int Function(Pointer<_SystemPowerStatus>)
+        >('GetSystemPowerStatus');
+    final int Function(int) execution = kernel32
+        .lookupFunction<Uint32 Function(Uint32), int Function(int)>(
+          'SetThreadExecutionState',
+        );
 
     register('battery.read', (Object? _) {
       final Pointer<_SystemPowerStatus> info = calloc<_SystemPowerStatus>();
       try {
-        if (status(info) == 0) return const <String, Object?>{'state': 'unknown'};
+        if (status(info) == 0)
+          return const <String, Object?>{'state': 'unknown'};
         return dvWindowsBatteryReading(
           acLine: info.ref.acLineStatus,
           flag: info.ref.batteryFlag,
@@ -51,7 +57,15 @@ class DVWindowsDeviceApis {
     });
     // Per thread, and Flutter's Dart runs on the platform thread on Windows,
     // so the state holds for the app's main thread until it is cleared.
-    register('screen.keepAwake', (Object? arguments) =>
-        execution(dvWindowsExecutionState(!(arguments is Map && arguments['on'] == false))) != 0);
+    register(
+      'screen.keepAwake',
+      (Object? arguments) =>
+          execution(
+            dvWindowsExecutionState(
+              !(arguments is Map && arguments['on'] == false),
+            ),
+          ) !=
+          0,
+    );
   }
 }

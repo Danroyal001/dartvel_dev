@@ -8,14 +8,17 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('orientation', () {
-    test('portrait and landscape follow the sensor both ways; any hands it back', () {
-      // ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT, _SENSOR_LANDSCAPE,
-      // _UNSPECIFIED. The plain PORTRAIT constant would pin it upright and
-      // refuse the phone turned the other way up.
-      expect(dvAndroidOrientationFor('portrait'), 7);
-      expect(dvAndroidOrientationFor('landscape'), 6);
-      expect(dvAndroidOrientationFor('any'), -1);
-    });
+    test(
+      'portrait and landscape follow the sensor both ways; any hands it back',
+      () {
+        // ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT, _SENSOR_LANDSCAPE,
+        // _UNSPECIFIED. The plain PORTRAIT constant would pin it upright and
+        // refuse the phone turned the other way up.
+        expect(dvAndroidOrientationFor('portrait'), 7);
+        expect(dvAndroidOrientationFor('landscape'), 6);
+        expect(dvAndroidOrientationFor('any'), -1);
+      },
+    );
 
     test('a name nobody knows is refused, not read as unlocked', () {
       expect(dvAndroidOrientationFor('sideways'), isNull);
@@ -24,28 +27,68 @@ void main() {
 
   group('battery', () {
     test('level is level over scale; the status code becomes a state', () {
-      expect(dvAndroidBatteryReading(level: 42, scale: 100, status: 2),
-          <String, Object?>{'level': 0.42, 'state': 'charging'});
-      expect(dvAndroidBatteryReading(level: 200, scale: 255, status: 3)['state'], 'discharging');
-      expect(dvAndroidBatteryReading(level: 80, scale: 100, status: 4)['state'], 'notCharging');
-      expect(dvAndroidBatteryReading(level: 100, scale: 100, status: 5)['state'], 'full');
-      expect(dvAndroidBatteryReading(level: 50, scale: 100, status: 1)['state'], 'unknown');
+      expect(
+        dvAndroidBatteryReading(level: 42, scale: 100, status: 2),
+        <String, Object?>{'level': 0.42, 'state': 'charging'},
+      );
+      expect(
+        dvAndroidBatteryReading(level: 200, scale: 255, status: 3)['state'],
+        'discharging',
+      );
+      expect(
+        dvAndroidBatteryReading(level: 80, scale: 100, status: 4)['state'],
+        'notCharging',
+      );
+      expect(
+        dvAndroidBatteryReading(level: 100, scale: 100, status: 5)['state'],
+        'full',
+      );
+      expect(
+        dvAndroidBatteryReading(level: 50, scale: 100, status: 1)['state'],
+        'unknown',
+      );
     });
 
-    test('a missing extra (-1) or a zero scale is no level, not an empty battery', () {
-      expect(dvAndroidBatteryReading(level: -1, scale: 100, status: 3).containsKey('level'), isFalse);
-      expect(dvAndroidBatteryReading(level: 50, scale: 0, status: 3).containsKey('level'), isFalse);
-    });
+    test(
+      'a missing extra (-1) or a zero scale is no level, not an empty battery',
+      () {
+        expect(
+          dvAndroidBatteryReading(
+            level: -1,
+            scale: 100,
+            status: 3,
+          ).containsKey('level'),
+          isFalse,
+        );
+        expect(
+          dvAndroidBatteryReading(
+            level: 50,
+            scale: 0,
+            status: 3,
+          ).containsKey('level'),
+          isFalse,
+        );
+      },
+    );
   });
 
   group('brightness', () {
     test("the window's own level wins; a negative one means the system's", () {
-      expect(dvAndroidBrightness(window: 0.3, system: 255, systemMax: 255), 0.3);
-      expect(dvAndroidBrightness(window: -1, system: 51, systemMax: 255), closeTo(0.2, 1e-9));
+      expect(
+        dvAndroidBrightness(window: 0.3, system: 255, systemMax: 255),
+        0.3,
+      );
+      expect(
+        dvAndroidBrightness(window: -1, system: 51, systemMax: 255),
+        closeTo(0.2, 1e-9),
+      );
     });
 
     test('no reading at all is null, never zero', () {
-      expect(dvAndroidBrightness(window: -1, system: -1, systemMax: 255), isNull);
+      expect(
+        dvAndroidBrightness(window: -1, system: -1, systemMax: 255),
+        isNull,
+      );
     });
 
     test('setting null asks for the system brightness back', () {
@@ -58,14 +101,16 @@ void main() {
 
   group('calendar', () {
     test('the insert intent carries CalendarContract extras by name', () {
-      final Map<String, Object> extras = dvAndroidCalendarExtras(<String, Object?>{
-        'title': 'Stand-up',
-        'start': 1000,
-        'end': 2000,
-        'allDay': false,
-        'location': 'Uyo',
-        'notes': null,
-      });
+      final Map<String, Object> extras = dvAndroidCalendarExtras(
+        <String, Object?>{
+          'title': 'Stand-up',
+          'start': 1000,
+          'end': 2000,
+          'allDay': false,
+          'location': 'Uyo',
+          'notes': null,
+        },
+      );
       expect(extras, <String, Object>{
         'title': 'Stand-up',
         'beginTime': 1000,
@@ -76,7 +121,10 @@ void main() {
     });
 
     test('the insert goes to the events table', () {
-      expect(dvAndroidCalendarInsertUri, 'content://com.android.calendar/events');
+      expect(
+        dvAndroidCalendarInsertUri,
+        'content://com.android.calendar/events',
+      );
     });
   });
 

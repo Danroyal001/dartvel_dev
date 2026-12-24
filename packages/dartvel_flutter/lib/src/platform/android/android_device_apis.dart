@@ -27,11 +27,11 @@ const int dvAndroidFlagKeepScreenOn = 0x00000080;
 /// side: the plain constants pin one rotation and refuse the phone held the
 /// other way.
 int? dvAndroidOrientationFor(String name) => switch (name) {
-      'portrait' => 7, // SCREEN_ORIENTATION_SENSOR_PORTRAIT
-      'landscape' => 6, // SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-      'any' => -1, // SCREEN_ORIENTATION_UNSPECIFIED
-      _ => null,
-    };
+  'portrait' => 7, // SCREEN_ORIENTATION_SENSOR_PORTRAIT
+  'landscape' => 6, // SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+  'any' => -1, // SCREEN_ORIENTATION_UNSPECIFIED
+  _ => null,
+};
 
 /// What `ACTION_BATTERY_CHANGED`'s extras mean.
 ///
@@ -43,17 +43,16 @@ Map<String, Object?> dvAndroidBatteryReading({
   required int level,
   required int scale,
   required int status,
-}) =>
-    <String, Object?>{
-      if (level >= 0 && scale > 0) 'level': (level / scale).clamp(0.0, 1.0),
-      'state': switch (status) {
-        2 => 'charging',
-        3 => 'discharging',
-        4 => 'notCharging',
-        5 => 'full',
-        _ => 'unknown',
-      },
-    };
+}) => <String, Object?>{
+  if (level >= 0 && scale > 0) 'level': (level / scale).clamp(0.0, 1.0),
+  'state': switch (status) {
+    2 => 'charging',
+    3 => 'discharging',
+    4 => 'notCharging',
+    5 => 'full',
+    _ => 'unknown',
+  },
+};
 
 /// The brightness this app's window is shown at, 0 to 1.
 ///
@@ -73,11 +72,13 @@ double? dvAndroidBrightness({
 
 /// The window's `screenBrightness` for [level]: null is
 /// `BRIGHTNESS_OVERRIDE_NONE` (-1), which gives it back to the system.
-double dvAndroidWindowBrightness(double? level) => level == null ? -1.0 : level.clamp(0.0, 1.0).toDouble();
+double dvAndroidWindowBrightness(double? level) =>
+    level == null ? -1.0 : level.clamp(0.0, 1.0).toDouble();
 
 /// Where an insert intent for a calendar event points:
 /// `CalendarContract.Events.CONTENT_URI`.
-const String dvAndroidCalendarInsertUri = 'content://com.android.calendar/events';
+const String dvAndroidCalendarInsertUri =
+    'content://com.android.calendar/events';
 
 /// The `CalendarContract` extras for an event from `DVCalendarEvent.toMap`.
 /// Empty values are left out, so the form shows its own placeholder.
@@ -102,6 +103,6 @@ Map<String, Object> dvAndroidCalendarExtras(Map<Object?, Object?> event) {
 /// app and only appears for an app installed from Play; the listing works
 /// for every install and is where the person rates it.
 List<String> dvAndroidReviewUrls(String packageName) => <String>[
-      'market://details?id=$packageName',
-      'https://play.google.com/store/apps/details?id=$packageName',
-    ];
+  'market://details?id=$packageName',
+  'https://play.google.com/store/apps/details?id=$packageName',
+];

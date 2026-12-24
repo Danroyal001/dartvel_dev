@@ -14,7 +14,8 @@ import 'package:dbus/dbus.dart';
 /// The first battery under [sysRoot] (`/sys` normally), as `{level, state}`.
 Map<String, Object?> dvLinuxBatteryReading([String sysRoot = '/sys']) {
   final Directory supplies = Directory('$sysRoot/class/power_supply');
-  if (!supplies.existsSync()) return const <String, Object?>{'state': 'unknown'};
+  if (!supplies.existsSync())
+    return const <String, Object?>{'state': 'unknown'};
   String? read(Directory dir, String name) {
     final File file = File('${dir.path}/$name');
     try {
@@ -24,17 +25,19 @@ Map<String, Object?> dvLinuxBatteryReading([String sysRoot = '/sys']) {
     }
   }
 
-  final List<Directory> batteries = supplies
-      .listSync()
-      .whereType<Directory>()
-      .where((Directory dir) => read(dir, 'type') == 'Battery')
-      .toList()
-    ..sort((Directory a, Directory b) => a.path.compareTo(b.path));
+  final List<Directory> batteries =
+      supplies
+          .listSync()
+          .whereType<Directory>()
+          .where((Directory dir) => read(dir, 'type') == 'Battery')
+          .toList()
+        ..sort((Directory a, Directory b) => a.path.compareTo(b.path));
   if (batteries.isEmpty) return const <String, Object?>{'state': 'unknown'};
   final Directory battery = batteries.first;
   final int? capacity = int.tryParse(read(battery, 'capacity') ?? '');
   return <String, Object?>{
-    if (capacity != null && capacity >= 0 && capacity <= 100) 'level': capacity / 100,
+    if (capacity != null && capacity >= 0 && capacity <= 100)
+      'level': capacity / 100,
     'state': switch (read(battery, 'status')) {
       'Charging' => 'charging',
       'Discharging' => 'discharging',
@@ -65,7 +68,10 @@ class DVLinuxKeepAwake {
         final DBusMethodSuccessResponse reply = await screensaver.callMethod(
           'org.freedesktop.ScreenSaver',
           'Inhibit',
-          <DBusValue>[const DBusString('dartvel'), const DBusString('The app asked to keep the screen on')],
+          <DBusValue>[
+            const DBusString('dartvel'),
+            const DBusString('The app asked to keep the screen on'),
+          ],
           replySignature: DBusSignature('u'),
         );
         _cookie = reply.returnValues.first.asUint32();
@@ -87,7 +93,13 @@ class DVLinuxKeepAwake {
     }
   }
 
-  static void register(void Function(String, FutureOr<Object?> Function(Object?)) register) {
-    register('screen.keepAwake', (Object? arguments) => set(!(arguments is Map && arguments['on'] == false)));
+  static void register(
+    void Function(String, FutureOr<Object?> Function(Object?)) register,
+  ) {
+    register(
+      'screen.keepAwake',
+      (Object? arguments) =>
+          set(!(arguments is Map && arguments['on'] == false)),
+    );
   }
 }
