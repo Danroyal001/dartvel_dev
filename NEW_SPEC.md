@@ -711,6 +711,26 @@ The table is the contract. Each row says which entries a target has, what
   it, a bar pinned to the bottom -- gets a `dvh` term
   (`calc(Apx + Bvw + Cdvh)`), so the document fits a screen of any height as
   the app does; one that does not is written as before.
+  *Pinned and scrolled.* The document scrolls only what the app scrolls.
+  The snapshot reports the region the app scrolls the page in (`pg`): the
+  whole screen when the page shell scrolls the page with its layout, the
+  space between a header and a bottom bar when the layout gives the page an
+  `Expanded` and the page scrolls there. The shell's own scroll view counts
+  only while it scrolls, so a header, a bottom bar or a rail outside that
+  region is pinned (`position: fixed`) as the app keeps it, and stacked over
+  everything that scrolls whatever its paint order: in the app the region
+  clips the page, so nothing scrolled is ever drawn over them. Each pinned
+  solid background that reaches outside the region (the screen's) is drawn
+  again on the bands outside it, in its place in the paint order, so behind a
+  translucent header or around a header's words there is the background, as
+  in the app, and never a row scrolled under it. The
+  document's scroll height ends with the page's last row above a bottom bar,
+  where the app's scroll ends, and `scroll-padding` keeps an anchor, a find
+  match or a focused link clear of what is pinned above and below. The page
+  still scrolls as the document itself, so find, selection, Tab, screen
+  readers, back/forward and anchors work as on any page. A header the app
+  scrolls with the page (a layout with no `Expanded`) scrolls with it here
+  too.
   *Paint the render tree cannot say.* A `CustomPainter` and a `ShaderMask`
   are code: the snapshot sees their box, not what they drew. Three DV
   primitives draw the common cases from values it can read, and the document
