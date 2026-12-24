@@ -61,6 +61,8 @@ void main() {
     surfaces = DVWindowSurfaces(
       factory: factory,
       contentFor: (DVWindow w) => Text(w.route.path, textDirection: .ltr),
+      // A closed window's native window waits for a rastered frame; there is no engine here.
+      rasterFence: () async {},
     );
   });
 
@@ -92,13 +94,14 @@ void main() {
     expect(factory.created, <String>['/operator', '/projector']);
   });
 
-  test('destroys the surface of a window that has gone', () {
+  test('destroys the surface of a window that has gone', () async {
     surfaces.markFirstFrame();
     final operator = _window(operatorRoute);
     final projector = _window(projectorRoute);
     surfaces.sync(<DVWindow>[operator, projector]);
 
     surfaces.sync(<DVWindow>[operator]);
+    await surfaces.settled;
 
     expect(factory.destroyed, <String>['/projector']);
     expect(surfaces.live.map((s) => s.window.route.path), <String>['/operator']);

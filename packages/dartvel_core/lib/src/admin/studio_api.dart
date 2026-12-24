@@ -1979,6 +1979,42 @@ class DVStudioApi {
     }
   }
 
+  /// The App icon screen: the previews the build drew of the app icon on
+  /// each platform, from its graph. `icon` answers them with their pictures
+  /// as base64 and the settings they were drawn from; `icon/<id>.png` is one
+  /// picture, for the document's `<img>`, same-origin so an application's
+  /// own Content-Security-Policy cannot block it.
+  Response _iconAt(String method, List<String> path) {
+    if (method != 'GET' && method != 'HEAD') _notAllowed();
+    final Object? icon = _builtPlatforms()['icon'];
+    final Map<Object?, Object?> built = icon is Map ? icon : const <Object?, Object?>{};
+    final List<Map<Object?, Object?>> previews = <Map<Object?, Object?>>[
+      for (final Object? preview in (built['previews'] as List?) ?? const <Object?>[])
+        if (preview is Map) preview,
+    ];
+    if (path.isEmpty) {
+      return _reply(<String, Object?>{
+        'previews': previews,
+        'config': built['config'] ?? const <String, Object?>{},
+      });
+    }
+    if (path.length == 1 && path.single.endsWith('.png')) {
+      final String id = path.single.substring(0, path.single.length - '.png'.length);
+      for (final Map<Object?, Object?> preview in previews) {
+        if (preview['id'] != id || preview['png'] is! String) continue;
+        return Response(
+          200,
+          headers: Headers(const <String, String>{
+            'content-type': 'image/png',
+            'cache-control': 'no-store',
+          }),
+          body: Stream<List<int>>.value(base64.decode(preview['png']! as String)),
+        );
+      }
+    }
+    throw _StudioRefusal(404, 'not_found', 'This build drew no such icon preview.');
+  }
+
   /// The project's file at [path] on a development server, or null.
   String? _projectFile(String path) {
     final String? source = sourceRoot;
@@ -2027,6 +2063,7 @@ class DVStudioApi {
   }
 
   Future<Response> _platformsAt(Request request, String method, List<String> path) async {
+    if (path.isNotEmpty && path.first == 'icon') return _iconAt(method, path.sublist(1));
     if (path.isEmpty) {
       if (method != 'GET' && method != 'HEAD') _notAllowed();
       final Map<String, Object?> built = _builtPlatforms();

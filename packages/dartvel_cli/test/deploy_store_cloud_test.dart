@@ -73,7 +73,7 @@ void main() {
   });
 
   test('Google Play builds an App Bundle in release and uploads it', () async {
-    declare('dartvel:\n  deploy:\n    stores:\n      play:\n        track: internal\n        credentials: play.json\n');
+    declare('dartvel:\n  app:\n    id: com.shopfront.app\n  deploy:\n    stores:\n      play:\n        track: internal\n        credentials: play.json\n');
     await publish(<String>['play', '--cloud']);
     expect(exitCode, 0);
     final DVCloudBuildRequest request = cloud.requests.single;

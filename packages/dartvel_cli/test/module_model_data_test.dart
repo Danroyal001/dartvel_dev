@@ -53,6 +53,7 @@ ${moduleId == null ? '  pagesDir: lib/pages' : '  module:\n    id: $moduleId'}
 }
 
 void main() {
+  _moduleTenantTables();
   group('an ordinary application', () {
     test('queries the table by name, through the application database',
         () async {
@@ -131,5 +132,38 @@ void main() {
         reason: "a module's statements resolve the table through DVModuleData",
       );
     });
+  });
+}
+
+// A module's client registered an empty set of tenant-scoped tables (its
+// table names are its mount's decision, made at run time), so in an app whose
+// data models live in modules the unscoped-raw-SQL check never refused a
+// report on a module table and nothing could list a tenant's tables (hotel-dv
+// read them out of sqlite_master to close a hotel).
+void _moduleTenantTables() {
+  test("a module registers its tenant-scoped tables by its own id", () async {
+    final Directory root =
+        await Directory.systemTemp.createTemp('dartvel_module_tenant_');
+    addTearDown(() => root.deleteSync(recursive: true));
+    Directory(p.join(root.path, 'lib', 'models')).createSync(recursive: true);
+    Directory(p.join(root.path, 'lib', 'dartvel_client'))
+        .createSync(recursive: true);
+    File(p.join(root.path, 'lib', 'models', 'order.dart'))
+        .writeAsStringSync(_model.replaceFirst(
+            '@DVModel()', '@DVModel(tenantScoped: true)'));
+    File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync('''
+name: orders_app
+dartvel:
+  module:
+    id: store
+''');
+    await ModelGenerator.generate(
+        root: root.path, pkgName: 'orders_app', buildId: 'test-build');
+    final String source =
+        File(p.join(root.path, 'lib', 'dartvel_client', 'models.g.dart'))
+            .readAsStringSync();
+
+    expect(source,
+        contains("dvRegisterModuleTenantScopedTables('store', <String>{'orders'})"));
   });
 }

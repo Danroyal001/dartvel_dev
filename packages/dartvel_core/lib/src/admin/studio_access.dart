@@ -23,6 +23,44 @@ import '../tenancy/tenants.dart';
 /// The action a signed-in caller needs to open Studio.
 const String dvStudioAccessAction = 'Studio.access';
 
+/// The table Studio grants are kept in, unless a [DVStudioGrants] names
+/// another.
+const String dvStudioGrantsTable = 'dv_studio_grants';
+
+/// The shape of the grants table: who, on which tenant, since when.
+DVRecordShape _grantsShape(String table) => DVRecordShape(
+      collection: table,
+      fields: const <String, DVFieldType>{
+        'user_id': DVFieldType.text,
+        'tenant': DVFieldType.text,
+        'granted_at': DVFieldType.integer,
+      },
+    );
+
+/// Removes every Studio grant of [userId], on every tenant, and answers how
+/// many there were. For an account being deleted: a grant left under its id
+/// keeps the person on the list of the application's operators.
+///
+/// A function rather than a [DVStudioGrants] method so account deletion,
+/// which every server carries, does not keep Studio's class in a binary
+/// built without Studio (`dartvel.studio` false). Rows a Studio build wrote
+/// before are still removed.
+Future<int> dvEraseStudioGrants(
+  DVDatabaseAdapter adapter,
+  String userId, {
+  String table = dvStudioGrantsTable,
+}) async {
+  if (userId.trim().isEmpty) {
+    throw ArgumentError.value(userId, 'userId', 'must not be empty');
+  }
+  final DVRecordAdapter records = DVRecordAdapter.over(adapter);
+  await records.ensure(_grantsShape(table));
+  final DVFilter theirs = DVFilter.equals('user_id', userId.trim());
+  final int count = await records.count(table, where: theirs);
+  if (count > 0) await records.delete(table, where: theirs);
+  return count;
+}
+
 /// One person allowed into Studio, on one tenant.
 typedef DVStudioGrant = ({String userId, String tenant, DateTime grantedAt});
 
@@ -30,7 +68,7 @@ typedef DVStudioGrant = ({String userId, String tenant, DateTime grantedAt});
 class DVStudioGrants {
   DVStudioGrants(
     this.adapter, {
-    this.table = 'dv_studio_grants',
+    this.table = dvStudioGrantsTable,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -43,14 +81,7 @@ class DVStudioGrants {
   /// Records, not SQL, so Studio can be granted on a document database.
   DVRecordAdapter get _records => DVRecordAdapter.over(adapter);
 
-  Future<void> _ensure() => _ready ??= _records.ensure(DVRecordShape(
-        collection: table,
-        fields: const <String, DVFieldType>{
-          'user_id': DVFieldType.text,
-          'tenant': DVFieldType.text,
-          'granted_at': DVFieldType.integer,
-        },
-      ));
+  Future<void> _ensure() => _ready ??= _records.ensure(_grantsShape(table));
 
   DVFilter _grantOf(String user, String tenant) => DVFilter.all(<DVFilter>[
         DVFilter.equals('user_id', user),
@@ -81,6 +112,12 @@ class DVStudioGrants {
     await _records.delete(table, where: _grantOf(user, tenant));
     return true;
   }
+
+  /// Takes every grant of [userId] away, on every tenant, and answers how
+  /// many there were. For an account being deleted: a grant left under its
+  /// id keeps the person on the list of the application's operators.
+  Future<int> revokeAll(String userId) =>
+      dvEraseStudioGrants(adapter, _required(userId, 'userId'), table: table);
 
   /// Whether [userId] may open Studio on [tenant].
   Future<bool> isGranted(
@@ -134,4 +171,21 @@ class DVStudioGrants {
     }
     return trimmed;
   }
+}
+
+/// Removes every Studio grant on [tenant], for whoever it was given to, and
+/// answers how many there were. For a tenant being closed
+/// (`DV.Tenants.remove`): a grant on a tenant that is gone would let its
+/// operators into Studio on a tenant of the same name opened later.
+Future<int> dvEraseStudioGrantsOfTenant(
+  DVDatabaseAdapter adapter,
+  String tenant, {
+  String table = dvStudioGrantsTable,
+}) async {
+  final DVRecordAdapter records = DVRecordAdapter.over(adapter);
+  await records.ensure(_grantsShape(table));
+  final DVFilter onIt = DVFilter.equals('tenant', tenant);
+  final int count = await records.count(table, where: onIt);
+  if (count > 0) await records.delete(table, where: onIt);
+  return count;
 }

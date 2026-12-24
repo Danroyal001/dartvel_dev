@@ -219,6 +219,26 @@ Widget _docsNativeAccessPage(BuildContext context) => const DocsArticle(
                 'A camera call checks the camera permission; a microphone '
                 'call checks the microphone permission. There is no global '
                 '"allow all" prompt.'),
+            DocsSubheading('What the Android build declares'),
+            DocsText('`dartvel build android` reads your code under `lib/` and '
+                'puts a permission in the manifest only for what that code '
+                'can do. Google Play shows every permission against your app '
+                'and asks about the sensitive ones, so nothing is added in '
+                'case you need it. Anything under '
+                '`dartvel.android.permissions` in `pubspec.yaml` is declared '
+                'as well.'),
+            DocsTable(
+              columns: <String>['Permission', 'Declared when'],
+              rows: <List<String>>[
+                <String>['CAMERA', 'A camera box or recordVideo(...) in your code'],
+                <String>['RECORD_AUDIO', 'Your code can record video: recordVideo(...), or a camera box with the standard controls, which have a record button. A box with controls: .photo or .none does not get it'],
+                <String>['USE_BIOMETRIC', 'Your code uses DV.Biometrics. Without it, canAuthenticate() answers false'],
+                <String>['INTERNET', 'A video or audio box, or the release build\'s own setting'],
+                <String>['FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK, WAKE_LOCK', 'A player asks to keep playing in the background: background: DVBackgroundPlayback.audio, or a DVMediaSession. A short sound in the foreground gets none of them'],
+                <String>['VIBRATE', 'Always. Haptics works on every build, and Android grants it without asking'],
+                <String>['DUMP, BLUETOOTH_PRIVILEGED', 'Never. Library components guarded by these system-only permissions are removed; media3\'s Bluetooth one stays only for a background player'],
+              ],
+            ),
           ],
         ),
         DocsSection(
