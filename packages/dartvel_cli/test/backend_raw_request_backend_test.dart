@@ -28,6 +28,7 @@ import 'package:test/test.dart';
 const String secret = 'sk_test_probe_0123';
 
 const String _probe = r'''
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -56,6 +57,28 @@ Future<Map<String, Object?>> send(int port, String method, String path,
   } finally {
     client.close(force: true);
   }
+}
+
+/// Sends only a head declaring [length] bytes and reads the answer. The
+/// server refuses an oversized body from the header and closes the
+/// connection, so writing the body itself would race that close.
+Future<Map<String, Object?>> declared(int port, String path, int length) async {
+  final Socket socket = await Socket.connect('127.0.0.1', port);
+  final List<int> received = <int>[];
+  final Completer<void> closed = Completer<void>();
+  socket.listen(received.addAll,
+      onDone: () { if (!closed.isCompleted) closed.complete(); },
+      onError: (Object _) { if (!closed.isCompleted) closed.complete(); });
+  socket.add(ascii.encode('POST $path HTTP/1.1\r\nHost: localhost\r\n'
+      'Content-Type: application/json\r\nX-Dartvel-Csrf-Token: $csrf\r\n'
+      'Content-Length: $length\r\n\r\n'));
+  await closed.future.timeout(const Duration(seconds: 10), onTimeout: () {});
+  socket.destroy();
+  final RegExpMatch? match =
+      RegExp(r'^HTTP/1\.1 (\d{3})').firstMatch(latin1.decode(received));
+  return <String, Object?>{
+    'status': match == null ? null : int.parse(match.group(1)!),
+  };
 }
 
 Future<void> main(List<String> args) async {
@@ -97,12 +120,7 @@ Future<void> main(List<String> args) async {
           'Content-Type': 'application/json',
           'X-Dartvel-Csrf-Token': csrf,
         });
-    out['limitedOver'] = await send(port, 'POST', '/api/limited',
-        body: utf8.encode(jsonEncode(<String, String>{'name': 'x' * 200})),
-        headers: <String, String>{
-          'Content-Type': 'application/json',
-          'X-Dartvel-Csrf-Token': csrf,
-        });
+    out['limitedOver'] = await declared(port, '/api/limited', 4096);
   } finally {
     await handle.stop();
   }
