@@ -831,7 +831,7 @@ class ModelGenerator {
           // one with a declared default keeps it, a nullable one is null.
           if (declaredDefault != null && declaredDefault.isNotEmpty) {
             sb.writeln('  final $type $name = $declaredDefault,');
-          } else if (type.endsWith('?')) {
+          } else if (type.endsWith('?') && field['required'] != 'true') {
             sb.writeln('  final $type $name,');
           } else {
             sb.writeln('  required final $type $name,');
@@ -3191,6 +3191,17 @@ class ModelGenerator {
                   ? 'stored?.$name'
                   : '(stored?.$name ?? $fallback)';
               return "$name: $sent ? args['$name'] as $base : $kept";
+            }
+            // An enum arrives as its name, a nested data model or a list as
+            // decoded JSON: a cast of either throws on every save.
+            final nullable = type.endsWith('?');
+            final base = nullable ? type.substring(0, type.length - 1) : type;
+            final structured = _structuredRead(
+                "args['$name']", base, studioModelNames, studioEnums);
+            if (structured != null) {
+              return nullable
+                  ? "$name: args['$name'] == null ? null : ($structured)"
+                  : '$name: $structured';
             }
             return "$name: args['$name'] as $type";
           }).join(', ');
