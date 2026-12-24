@@ -35,9 +35,12 @@ const DVAuthAuthorization().canAction(...);    // DV.Auth.authorization.canActio
 const DVNotificationsService().mail.send(...); // DV.Notifications.mail.send(...)
 ```
 
-Server-side code has no `DV` of its own beyond logging (`DV.log` and
-`DV.ObservabilityAndLogging`, from `package:dartvel_core/dv.dart`), so this
-spelling is the one a pure-Dart file uses today.
+Server-side code has a `DV` of its own in `package:dartvel_core/dv.dart`,
+spelled as a page spells it: `DV.log`, `DV.Cache`, `DV.transaction`,
+`DV.Events`, `DV.FileStorage`, `DV.RateLimiter`, `DV.Auth`, and `DV.Database`,
+`DV.Secrets`, `DV.Http`, `DV.Jobs`/`DV.Queues` and `DV.Privacy`. What it does
+not carry (`DV.Notifications`, the authorization helpers) is still reached by
+constructing the class, as above.
 
 ## Install
 
@@ -49,7 +52,7 @@ Dart 3.14 or later, the floor every Dartvel package declares.
 
 ```dart
 import 'package:dartvel_core/dartvel.dart';
-import 'package:dartvel_core/dv.dart'; // DV.log, for server-side code
+import 'package:dartvel_core/dv.dart'; // the server's DV, for server-side code
 ```
 
 HTTP/1.1 goes through `package:http`. HTTP/2 and HTTP/3 use a native client
