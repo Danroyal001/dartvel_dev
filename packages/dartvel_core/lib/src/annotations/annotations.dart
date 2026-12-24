@@ -1122,6 +1122,16 @@ class DVBackendFunction {
   /// A run that takes longer is a failed attempt. Only with [background].
   final Duration? timeout;
 
+  /// The call keeps working with no network. When the server cannot be
+  /// reached, the generated client keeps the call on the device and throws
+  /// `DVCallQueued`; the device sends it, oldest first, with an idempotency
+  /// key once the server can be reached, and the route answers a key it has
+  /// answered with the first answer, so a resend never runs it twice. A call
+  /// the server refuses is listed in `DV.Platform.network.queue.refused`.
+  /// Not on a GET, and not with a file or stream parameter: a call is kept
+  /// as JSON.
+  final bool offline;
+
   const DVBackendFunction({
     this.middleware = const <DVMiddlewareKey>[],
     this.policy,
@@ -1138,6 +1148,7 @@ class DVBackendFunction {
     this.queue,
     this.backoff = const Duration(seconds: 30),
     this.timeout,
+    this.offline = false,
   }) : assert(
          rawPath == null || rawPathSuffix == null,
          'rawPath and rawPathSuffix are mutually exclusive',
