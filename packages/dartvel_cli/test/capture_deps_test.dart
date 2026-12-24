@@ -51,6 +51,42 @@ void main() {
     });
     tearDown(() => web.deleteSync(recursive: true));
 
+    // A one-sentence edit to dartvel.dev's features page changed one wasm
+    // module, the features page's own, and every one of 81 routes was read
+    // again: Flutter's bootstrap names each file of the build with the hash
+    // of its content, so the app's code reached every route's key through
+    // it, past the per-route tracking of the code files.
+    test("the bootstrap's hashes of the app's code files key only the routes that fetched them", () {
+      String bootstrap({required String module, required String engine}) =>
+          '(()=>{var files={"canvaskit/canvaskit.wasm":"$engine","main.dart.wasm":"${'a' * 64}",'
+          '"main.dart_module1.wasm":"$module","main.dart.js":"${'c' * 64}"};_flutter.loader.load()})();';
+      final File file = File(p.join(web.path, 'flutter_bootstrap.js'))
+        ..writeAsStringSync(bootstrap(module: '1' * 64, engine: 'e' * 64));
+      final String before = dvCaptureStaticHash(web);
+      File(p.join(web.path, 'main.dart_module1.wasm')).writeAsStringSync('one, edited');
+      file.writeAsStringSync(bootstrap(module: '2' * 64, engine: 'e' * 64));
+      expect(dvCaptureStaticHash(web), before, reason: 'module 1 is tracked per route, by the routes that fetched it');
+      file.writeAsStringSync(bootstrap(module: '2' * 64, engine: 'f' * 64));
+      expect(dvCaptureStaticHash(web), isNot(before), reason: 'the engine is not tracked per route');
+    });
+
+    // The link-preview cards, the routes manifest and the service worker's
+    // file list are written after the read, from it, and no page loads them;
+    // a build finds the last build's still in its output.
+    test('what the build writes after the read does not key it', () {
+      final String before = dvCaptureStaticHash(web);
+      for (final String written in <String>['og/features.3f2a9c1b.jpg', 'dartvel_routes.json', 'dartvel_sw_assets.json']) {
+        File(p.join(web.path, written))
+          ..parent.createSync(recursive: true)
+          ..writeAsStringSync('from the last build: $written');
+      }
+      expect(dvCaptureStaticHash(web), before);
+      File(p.join(web.path, 'assets', 'logo.svg'))
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('<svg/>');
+      expect(dvCaptureStaticHash(web), isNot(before), reason: 'a file the page may load still keys every route');
+    });
+
     test('the rest of the output keys every route; a code file only the routes that fetched it', () {
       final String before = dvCaptureStaticHash(web);
       File(p.join(web.path, 'main.dart_module2.wasm')).writeAsStringSync('two, edited');

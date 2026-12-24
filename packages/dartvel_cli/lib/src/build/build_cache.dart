@@ -290,7 +290,12 @@ String dvCaptureInputHash(Directory web, {Set<String> skip = const <String>{}}) 
         file
             .readAsStringSync()
             .replaceAll(RegExp(r'serviceWorkerVersion: "\d+"'), 'serviceWorkerVersion: ""')
-            .replaceAll(RegExp(r'flutter_service_worker\.js\?v=\d+'), 'flutter_service_worker.js?v='),
+            .replaceAll(RegExp(r'flutter_service_worker\.js\?v=\d+'), 'flutter_service_worker.js?v=')
+            // Its hashes of the app's code files: each is tracked by the
+            // routes whose tab fetched it (capture_deps.dart).
+            .replaceAllMapped(
+                RegExp(r'"(main\.dart(?:\.js|\.js_\d+\.part\.js|\.wasm|\.mjs|_module\d+\.wasm))":"[0-9a-f]{64}"'),
+                (Match match) => '"${match.group(1)}":""'),
       );
     } else {
       hash.addFile(relative, file);
