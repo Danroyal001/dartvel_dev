@@ -13,6 +13,8 @@
 //                    dependencies to this checkout's upstream sources.
 //   KERNEL_CORPUS    `.dill` files and directories of them, separated by `:`.
 //   KERNEL_WORK      scratch directory (default: target/metadata_oracle).
+#![allow(non_snake_case)]
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
