@@ -308,7 +308,10 @@ Widget _docsUiPage(BuildContext context) => const DocsArticle(
           'and Tab scrolls the focused control into view. A page that scrolls '
           'itself (a ListView, a scrollable DVBox list) or fills the screen '
           '(an Expanded in a column, a Scaffold, a map) is left as it is, so '
-          'there is never a scroll inside a scroll. Back and forward return a '
+          'there is never a scroll inside a scroll. That holds whatever the '
+          'layout does: in a layout whose page area is an Expanded over a '
+          'bottom bar, a tall page scrolls in that area, with its button above '
+          'the bar. Back and forward return a '
           'page to where the reader left it. Write @DVPage(scroll: false) for a '
           'page that must never scroll. The scrollbar shows on desktop and is '
           'left out on phones, tablets and touch screens.',
