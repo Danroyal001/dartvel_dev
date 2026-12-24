@@ -294,10 +294,15 @@ void main() {
   });
 
   group('manifest', () {
-    test('the player gets INTERNET, the service and picture-in-picture', () {
+    // The service and its permissions are for a player that opts into
+    // background playback (3.50.11). Before, every DVBox.audio got them, and
+    // ChopDesk's kitchen bell had to justify a media-playback foreground
+    // service to Google Play.
+    test('a background player gets INTERNET, the service and '
+        'picture-in-picture', () {
       final String out = dvAndroidMediaManifest(
         _manifest,
-        const DVAndroidMediaUsage(player: true),
+        const DVAndroidMediaUsage(player: true, background: true),
       );
       expect(out, contains('android.permission.INTERNET'));
       expect(out, contains('android.permission.FOREGROUND_SERVICE"'));
@@ -317,8 +322,26 @@ void main() {
       );
     });
 
+    test('a foreground player gets INTERNET and no service', () {
+      final String out = dvAndroidMediaManifest(
+        _manifest,
+        const DVAndroidMediaUsage(player: true),
+      );
+      expect(out, contains('android.permission.INTERNET'));
+      expect(out, isNot(contains('FOREGROUND_SERVICE')));
+      // ExoPlayer's library manifest declares WAKE_LOCK; a foreground
+      // player removes it rather than declaring it.
+      expect(
+        out,
+        contains('android:name="android.permission.WAKE_LOCK"\n'
+            '        tools:node="remove"/>'),
+      );
+      expect(out, isNot(contains('DartvelMediaService')));
+    });
+
     test('is idempotent and reversible', () {
-      const DVAndroidMediaUsage usage = DVAndroidMediaUsage(player: true);
+      const DVAndroidMediaUsage usage =
+          DVAndroidMediaUsage(player: true, background: true);
       final String once = dvAndroidMediaManifest(_manifest, usage);
       expect(dvAndroidMediaManifest(once, usage), once);
       expect(

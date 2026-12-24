@@ -46,6 +46,7 @@ final class DVAndroidMediaUsage {
     this.player = false,
     this.camera = false,
     this.recording = false,
+    this.background = false,
   });
 
   final bool player;
@@ -56,11 +57,20 @@ final class DVAndroidMediaUsage {
   /// Only then does the build ask for the microphone.
   final bool recording;
 
+  /// Whether a player opts into playing on with the application in the
+  /// background: `background: DVBackgroundPlayback.audio`, or a
+  /// `DVMediaSession`, which puts it on the lock screen. Only then does the
+  /// build declare the foreground service and the permissions it needs; a
+  /// kitchen bell or a button click is played in the foreground and needs
+  /// none of them.
+  final bool background;
+
   bool get any => player || camera;
 
   @override
   String toString() =>
-      'DVAndroidMediaUsage(player: $player, camera: $camera, recording: $recording)';
+      'DVAndroidMediaUsage(player: $player, camera: $camera, '
+      'recording: $recording, background: $background)';
 }
 
 final RegExp _comment = RegExp(r'//[^\n]*|/\*[\s\S]*?\*/');
@@ -84,8 +94,17 @@ final RegExp _cameraBoxCall = RegExp(
   r'\.\s*camera\s*\(',
 );
 final RegExp _recordCall = RegExp(r'\.\s*recordVideo\s*\(');
+/// Controls with no record button: `.none`, where the application draws
+/// its own, and `.photo`, the shutter, lens and flash.
 final RegExp _noControls = RegExp(
-  r'\bcontrols\s*:\s*(?:DVCameraControls)?\s*\.\s*none\b',
+  r'\bcontrols\s*:\s*(?:DVCameraControls)?\s*\.\s*(?:none|photo)\b',
+);
+
+/// An opt-in to background playback. `background: .none` is the default
+/// written out, not an opt-in.
+final RegExp _backgroundCall = RegExp(
+  r'\bbackground\s*:\s*(?:DVBackgroundPlayback)?\s*\.\s*audio\b|'
+  r'\bDVMediaSession\s*\(',
 );
 
 /// The arguments of the call whose open parenthesis ends at [open], up to
@@ -116,17 +135,19 @@ DVAndroidMediaUsage dvAndroidMediaUsage(Iterable<String> sources) {
   bool player = false;
   bool camera = false;
   bool recording = false;
+  bool background = false;
   for (final String source in sources) {
     final String code = source.replaceAll(_comment, '');
     player = player || _playerCall.hasMatch(code);
     camera = camera || _cameraCall.hasMatch(code);
     recording = recording || _records(code);
-    if (player && recording) break;
+    background = background || _backgroundCall.hasMatch(code);
   }
   return DVAndroidMediaUsage(
     player: player,
     camera: camera,
     recording: recording,
+    background: player && background,
   );
 }
 
@@ -279,9 +300,14 @@ String _removeBlock(String text, String start, String end) {
   return text.substring(0, from) + text.substring(to + end.length);
 }
 
-/// [manifest] with what [usage] needs: INTERNET for a URL, the foreground
-/// service a session keeps playing in the background through, and
-/// picture-in-picture on the main activity. Marked, so a second build
+/// [manifest] with what [usage] needs: INTERNET for a URL,
+/// picture-in-picture on the main activity, and -- only for a player that
+/// opts into background playback -- the foreground service it keeps playing
+/// through. A player that does not opt in gets media3's Bluetooth validation
+/// activity removed instead: it is guarded by BLUETOOTH_PRIVILEGED, which
+/// only the system holds and Google Play flags, and it exists so Bluetooth
+/// lists the application as a media player, which only a background player
+/// is. Marked, so a second build
 /// rewrites rather than duplicates, and an application that stops using
 /// media gets its manifest back as it was.
 String dvAndroidMediaManifest(String manifest, DVAndroidMediaUsage usage) {
@@ -295,9 +321,14 @@ String dvAndroidMediaManifest(String manifest, DVAndroidMediaUsage usage) {
     // that streams worked in every build anyone tried and failed in release.
     if (!out.contains('"android.permission.INTERNET"'))
       'android.permission.INTERNET',
-    'android.permission.FOREGROUND_SERVICE',
-    'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
-    'android.permission.WAKE_LOCK',
+    // Background playback only. A short sound played in the foreground has
+    // no service, and Google Play asks every application that declares a
+    // foreground service type to justify it.
+    if (usage.background) ...<String>[
+      'android.permission.FOREGROUND_SERVICE',
+      'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+      'android.permission.WAKE_LOCK',
+    ],
   ].where((String name) => !out.contains('"$name"')).toList();
 
   final int application = out.indexOf('<application');
@@ -307,6 +338,17 @@ String dvAndroidMediaManifest(String manifest, DVAndroidMediaUsage usage) {
   for (final String name in permissions) {
     perms.writeln('    <uses-permission android:name="$name"/>');
   }
+  // ExoPlayer's own library manifest declares WAKE_LOCK for setWakeMode,
+  // which the generated player never calls. Only a background player keeps
+  // the screen-off playback a wake lock is for, so a foreground one takes
+  // the library's line away. Left alone when the application declared it
+  // itself.
+  if (!usage.background && !out.contains('"android.permission.WAKE_LOCK"')) {
+    perms
+      ..writeln('    <uses-permission xmlns:tools="http://schemas.android.com/tools"')
+      ..writeln('        android:name="android.permission.WAKE_LOCK"')
+      ..writeln('        tools:node="remove"/>');
+  }
   perms.write(_permEnd);
   out =
       out.substring(0, lineStart) + perms.toString() + out.substring(lineStart);
@@ -314,7 +356,15 @@ String dvAndroidMediaManifest(String manifest, DVAndroidMediaUsage usage) {
   final int close = out.indexOf('</application>');
   if (close < 0) return out;
   final int closeLine = out.lastIndexOf('\n', close) + 1;
-  final String service = StringBuffer()
+  final String service = !usage.background
+      ? '$_appStart'
+          '        <!-- Guarded by BLUETOOTH_PRIVILEGED, which only the system\n'
+          '             holds; for background players only. -->\n'
+          '        <activity xmlns:tools="http://schemas.android.com/tools"\n'
+          '            android:name="androidx.media3.session.BluetoothValidationActivity"\n'
+          '            tools:node="remove"/>\n'
+          '$_appEnd'
+      : StringBuffer()
       .let(
         (StringBuffer b) => b
           ..write(_appStart)

@@ -2967,6 +2967,11 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
   /// A live camera, as a box: the preview, and a shutter, record, lens,
   /// flash and torch where the device has them.
   ///
+  /// `controls: DVCameraControls.photo` keeps the shutter, lens and flash and
+  /// drops record and torch, for a box that only takes pictures. The Android
+  /// build then leaves the microphone out of the manifest; with the standard
+  /// controls it cannot, because their record button records sound.
+  ///
   /// The box's element owns the camera: mounting asks for permission and
   /// opens it, leaving the page closes it, and it closes while the
   /// application is in the background. Read [DVBox.camera] for the handle,
