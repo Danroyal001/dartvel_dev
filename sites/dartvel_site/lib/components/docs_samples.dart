@@ -2842,6 +2842,7 @@ const Map<String, List<String>> kDocsSamples = <String, List<String>>{
     'tenancy:',
     '  isolation: shared-database',
     '  source: subdomain',
+    '  siteUrl: https://{tenant}.example.com   # each tenant\'s own address',
   ],
   'yaml-theme': <String>[
     'theme:',
