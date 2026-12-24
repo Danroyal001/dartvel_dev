@@ -704,6 +704,20 @@ class DVModuleRegistry {
   /// Modules each tenant switched off for itself, by tenant.
   final Map<String, Set<String>> _tenantOff = <String, Set<String>>{};
 
+  /// Forgets every switch [tenant] made, for a tenant being removed
+  /// (`DV.Tenants.remove`): a tenant opened later under the name starts with
+  /// the modules as the application has them.
+  Future<void> forgetTenant(String tenant) async {
+    final Set<String> off = _tenantOff.remove(tenant) ?? const <String>{};
+    final DVModuleStateStore store = _store;
+    if (store is DVModuleTenantSwitchStore) {
+      for (final String id in off) {
+        await (store as DVModuleTenantSwitchStore)
+            .saveTenantSwitch(tenant, id, enabled: true);
+      }
+    }
+  }
+
   /// The modules [tenant] switched off for itself.
   Set<String> switchedOffBy(String tenant) =>
       Set<String>.unmodifiable(_tenantOff[tenant] ?? const <String>{});

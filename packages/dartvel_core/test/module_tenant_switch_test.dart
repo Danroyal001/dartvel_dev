@@ -23,6 +23,8 @@ void main() {
     DVTenants.reset();
   });
 
+  _removedTenant();
+
   const DVTenants tenants = DVTenants();
 
   Future<void> boot() async {
@@ -96,5 +98,25 @@ void main() {
     await dvModuleRegistry.disable('bar');
 
     expect(dvModuleRegistry.isEnabledFor('bar', 'grand'), isFalse);
+  });
+}
+
+void _removedTenant() {
+  test("a removed tenant's switches go with it", () async {
+    final MemoryDVDatabaseAdapter database = MemoryDVDatabaseAdapter();
+    const DVDatabase().configure(database);
+    addTearDown(() => const DVDatabase().unconfigure());
+    dvModuleRegistry.register(id: 'bar', mountPath: '/bar');
+    await dvModuleRegistry.boot(DVDatabaseModuleStateStore(database));
+    await dvModuleRegistry.disable('bar', tenant: 'grand');
+
+    await const DVTenants().remove('grand');
+
+    expect(dvModuleRegistry.switchedOffBy('grand'), isEmpty);
+    dvModuleRegistry.resetForTesting();
+    dvModuleRegistry.register(id: 'bar', mountPath: '/bar');
+    await dvModuleRegistry.boot(DVDatabaseModuleStateStore(database));
+    expect(dvModuleRegistry.isEnabledFor('bar', 'grand'), isTrue,
+        reason: 'a tenant opened later under the name starts as the app does');
   });
 }
