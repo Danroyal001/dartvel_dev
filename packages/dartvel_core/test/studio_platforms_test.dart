@@ -242,4 +242,112 @@ void main() {
       expect(document.html, isNot(contains('<script>window.chat')));
     });
   });
+
+  // The app icon screen: how the icon the build draws looks on each
+  // platform, from the previews the build wrote into its graph.
+  group('the app icon', () {
+    // A 1x1 PNG: the API serves the bytes it was given.
+    const String png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const Map<String, Object?> icon = <String, Object?>{
+      'config': <String, Object?>{'image': 'assets/icon.png', 'background': '#0b7a75'},
+      'previews': <Object?>[
+        <String, Object?>{
+          'id': 'android-round',
+          'platform': 'Android',
+          'shape': 'Round launchers (Samsung, Pixel)',
+          'width': 128,
+          'height': 128,
+          'png': png,
+        },
+        <String, Object?>{
+          'id': 'tvos',
+          'platform': 'Apple TV',
+          'shape': 'Layered app icon',
+          'width': 200,
+          'height': 120,
+          'png': png,
+        },
+      ],
+    };
+    late Directory admin;
+
+    setUp(() {
+      admin = Directory.systemTemp.createTempSync('dv_studio_icon_');
+      File(p.join(admin.path, 'graph.json')).writeAsStringSync(jsonEncode(<String, Object?>{
+        'routes': <Object?>[],
+        'platforms': <String, Object?>{'source': 'pubspec', 'icon': icon},
+      }));
+    });
+    tearDown(() => admin.deleteSync(recursive: true));
+
+    test('the API lists every preview with its picture, and the settings', () async {
+      final DVStudioApi api = DVStudioApi(database: MemoryDVDatabaseAdapter(), root: admin.path);
+      final Response response = await api.respond(_request('GET', 'platforms/icon'), 'platforms/icon');
+      expect(response.status, 200);
+      final Map<String, Object?> body =
+          (jsonDecode(utf8.decode(await response.body!.bytes())) as Map).cast<String, Object?>();
+      final List<Object?> previews = body['previews']! as List<Object?>;
+      expect(previews.map((Object? e) => (e! as Map)['id']), <String>['android-round', 'tvos']);
+      expect((previews.first! as Map)['png'], png);
+      expect((body['config']! as Map)['background'], '#0b7a75');
+    });
+
+    test('each preview is a picture of its own, for the page\'s <img>', () async {
+      final DVStudioApi api = DVStudioApi(database: MemoryDVDatabaseAdapter(), root: admin.path);
+      final Response response =
+          await api.respond(_request('GET', 'platforms/icon/tvos.png'), 'platforms/icon/tvos.png');
+      expect(response.status, 200);
+      expect(response.headers.get('content-type'), 'image/png');
+      expect(await response.body!.bytes(), base64.decode(png));
+      final Response missing =
+          await api.respond(_request('GET', 'platforms/icon/nothing.png'), 'platforms/icon/nothing.png');
+      expect(missing.status, 404);
+    });
+
+    test('a build with no icon answers no previews, not an error', () async {
+      File(p.join(admin.path, 'graph.json'))
+          .writeAsStringSync(jsonEncode(<String, Object?>{'routes': <Object?>[], 'platforms': <String, Object?>{}}));
+      final DVStudioApi api = DVStudioApi(database: MemoryDVDatabaseAdapter(), root: admin.path);
+      final Response response = await api.respond(_request('GET', 'platforms/icon'), 'platforms/icon');
+      expect(response.status, 200);
+      expect((jsonDecode(utf8.decode(await response.body!.bytes())) as Map)['previews'], isEmpty);
+    });
+
+    test('Platforms lists the app icon at its own address', () {
+      final DVStudioDocument document = dvStudioDocumentFor(
+        dvStudioTargetFor('/__studio/platforms', mount: '/__studio')!,
+        mount: '/__studio',
+        data: const DVStudioProjectData(platforms: <String, Object?>{'icon': icon}),
+      );
+      expect(document.html, contains('href="/__studio/platforms/icon"'));
+      expect(document.text, contains('App icon'));
+    });
+
+    test('the app icon document shows every preview as a captioned picture a reader can find', () {
+      final DVStudioDocument document = dvStudioDocumentFor(
+        dvStudioTargetFor('/__studio/platforms/icon', mount: '/__studio')!,
+        mount: '/__studio',
+        data: const DVStudioProjectData(platforms: <String, Object?>{'icon': icon}),
+      );
+      expect(document.heading, 'App icon');
+      expect(document.html, contains('<h1>App icon</h1>'));
+      expect(document.html, contains('src="/__studio/api/platforms/icon/android-round.png"'));
+      expect(document.html, contains('width="128" height="128"'));
+      expect(document.html, contains('alt="Android: Round launchers (Samsung, Pixel)"'));
+      expect(document.html, contains('<figcaption>'));
+      expect(document.text, contains('Apple TV: Layered app icon'));
+      expect(document.text.join('\n'), contains('assets/icon.png'));
+    });
+
+    test('a project with no icon is told how to give it one', () {
+      final DVStudioDocument document = dvStudioDocumentFor(
+        dvStudioTargetFor('/__studio/platforms/icon', mount: '/__studio')!,
+        mount: '/__studio',
+        data: const DVStudioProjectData(),
+      );
+      expect(document.heading, 'App icon');
+      expect(document.html, isNot(contains('<img')));
+      expect(document.text.join('\n'), contains('dartvel.icon'));
+    });
+  });
 }

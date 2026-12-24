@@ -63,6 +63,11 @@ Widget _docsSsrFirstPage(BuildContext context) => const DocsArticle(
               'and colours, over a layer that draws surfaces, borders, '
               'shadows, images and icons. Between two captured widths '
               'each box moves in a straight line.',
+          'Only what your app scrolls scrolls. A header, a bottom bar or a '
+              'side rail that your layout keeps outside the page area stays '
+              'fixed, and the page scrolls under it and ends above the bar, '
+              'as in the app. The page is still the document, so search, '
+              'selection, Tab and links to a section work as usual.',
           '`web` and `web-server` share one render path. A `web` build '
               'writes the pages at build time. A `web-server` build keeps '
               'the capture and renders each request through the same '

@@ -22,6 +22,7 @@ export 'android_capabilities.dart'
         dvAndroidSensorSample,
         dvAndroidBiometricSuccess,
         dvAndroidBiometricAvailable,
+        dvAndroidBiometricAnswer,
         dvAndroidNotificationChannelId,
         dvAndroidNotificationChannelName,
         dvAndroidNotificationNeedsChannel,

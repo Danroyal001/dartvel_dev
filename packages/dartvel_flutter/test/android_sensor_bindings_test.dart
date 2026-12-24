@@ -55,6 +55,28 @@ void main() {
       expect(dvAndroidBiometricAvailable(11), isFalse);
     });
 
+    // From 3.50.11 USE_BIOMETRIC is declared only for code that uses
+    // DV.Biometrics. The binding is still registered on every build, and
+    // BiometricManager.canAuthenticate throws SecurityException without the
+    // permission -- so an application that never declared it must hear
+    // "no", and the system service must not even be asked.
+    test('an application that did not declare USE_BIOMETRIC hears no', () {
+      int asked = 0;
+      expect(
+        dvAndroidBiometricAnswer(declared: false, status: () {
+          asked++;
+          return 0;
+        }),
+        isFalse,
+      );
+      expect(asked, 0);
+      expect(dvAndroidBiometricAnswer(declared: true, status: () => 0), isTrue);
+      expect(
+        dvAndroidBiometricAnswer(declared: true, status: () => 11),
+        isFalse,
+      );
+    });
+
     test('only outright success is a yes', () {
       expect(dvAndroidBiometricAvailable(0), isTrue);
       for (final int status in <int>[1, 11, 12, 15, -1, 99]) {
