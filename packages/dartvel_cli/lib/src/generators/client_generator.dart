@@ -2304,6 +2304,11 @@ List<auto_route.AutoRoute> dartvelAutoRoutes({
   ];
 }'''
         : '';
+    // DVRoutes again, in a file with no Flutter in it, for the server
+    // barrel (dartvel_server.dart): a page's data function redirecting to a
+    // typed route names routes as the app does. The two barrels are never
+    // imported together (their data models already share names).
+    String routesClassSource = '';
     final router = '''
 // GENERATED – do not edit.
 // ignore_for_file: unnecessary_import, unused_import, prefer_const_constructors${hideModels.isEmpty ? '' : ', $dvUndefinedHiddenName'}
@@ -2633,6 +2638,7 @@ ${(() {
         }
       }
       sbRoutes.writeln('}');
+      routesClassSource = sbRoutes.toString();
       // A manifest as well as the typed targets: DVRoutes is static consts,
       // which nothing can enumerate, so the admin's route explorer would have
       // no way to ask what routes exist.
@@ -2738,6 +2744,12 @@ ${(() {
     File(
       p.join(libClientDir.path, 'router.g.dart'),
     ).writeAsStringSync(router);
+    File(p.join(libClientDir.path, 'routes.g.dart')).writeAsStringSync(
+      '// GENERATED – do not edit.\n'
+      '// ignore_for_file: prefer_const_constructors\n'
+      "import 'package:dartvel_core/dartvel.dart' show DVRouteTarget;\n\n"
+      '$routesClassSource',
+    );
     _writeTestConfig(root, pkgName);
 
     // Every bundled file, as DVAsset: a page names one rather than typing a

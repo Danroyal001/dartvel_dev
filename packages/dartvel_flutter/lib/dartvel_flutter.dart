@@ -135,6 +135,8 @@ import 'src/windowing/window.dart';
 
 export 'package:dartvel_core/dartvel.dart'
     show
+        // A typed route target, shared with the server.
+        DVRouteTarget,
         // Model queries and relationships: what a query returns and what an
         // application may name -- a reusable predicate is a function of
         // DVRow<Order>, a page is a DVPaginator<Order>.
@@ -650,8 +652,27 @@ export 'package:dartvel_core/dartvel.dart'
         DVMailProvider,
         DVMailProviderException,
         DVHttpMailProvider,
+        // DV.Http: the types a page names to declare a host, answer it in a test
+        // and catch what it throws. Not Response and Headers: package:http has
+        // classes with the same names, and a page importing both would get an
+        // ambiguous name. A response is read through inference.
         DVHttpRequest,
         DVHttpResponse,
+        DVHttp,
+        DVHttpHost,
+        DVHttpHostConfig,
+        DVHttpRetryPolicy,
+        DVHttpBreakerPolicy,
+        DVHttpCall,
+        DVHttpFixture,
+        DVHttpStub,
+        DVHttpFake,
+        DVHttpStreamSend,
+        DVHttpStreamedResponse,
+        DVHttpUndeclaredHostException,
+        DVHttpCircuitOpenException,
+        DVHttpTimeoutException,
+        DVHttpNetworkBlockedException,
         DVHttpSend,
         DVAwsCredentials,
         DVAppKey,
@@ -12909,36 +12930,6 @@ class DV {
 // Existing Routing & Page Transitions
 // ==========================================
 
-class DVRouteTarget {
-  final String path;
-  const DVRouteTarget(this.path);
-
-  /// This route with [query] appended, still a route rather than a string.
-  ///
-  /// `/sign-in?from=/account` used to be written out whole at every call
-  /// site, because a target held a path and nothing else. Two paths in one
-  /// literal drift when either page moves, and neither half is a compile
-  /// error -- which is what typed routes exist to prevent. Now both halves
-  /// are generated targets:
-  ///
-  /// ```dart
-  /// DVRoutes.signin.withQuery(<String, String>{
-  ///   'from': DVRoutes.account.path,
-  /// })
-  /// ```
-  ///
-  /// Values are encoded, so a path or a space in one is safe to pass.
-  DVRouteTarget withQuery(Map<String, String> query) {
-    if (query.isEmpty) return this;
-    final String separator = path.contains('?') ? '&' : '?';
-    final String encoded = query.entries
-        .map((MapEntry<String, String> entry) =>
-            '${Uri.encodeQueryComponent(entry.key)}='
-            '${Uri.encodeQueryComponent(entry.value)}')
-        .join('&');
-    return DVRouteTarget('$path$separator$encoded');
-  }
-}
 
 extension DartvelNavigationX on BuildContext {
   void navigateToPage(DVRouteTarget target) {

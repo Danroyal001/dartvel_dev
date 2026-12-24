@@ -3931,6 +3931,15 @@ Credential stuffing is defended in Authentication, where the credentials are:
   punishes an office behind one address.
 - Refusals are **the same shape and the same duration** whether the account
   exists or not. A faster "no such user" is an account-enumeration oracle.
+- A locked sign-in **says it is a lock and how long it lasts**: the 429
+  `too_many_attempts` carries `retryAfter` (seconds) and a `Retry-After`
+  header, and `DVVelocityRefusal.message` reads "Too many tries. Wait 15
+  minutes." The wait comes from the failures counted against the identifier
+  that was submitted, so an address with no account is locked in the same
+  words for the same time. The operator gets one `auth.locked` warning
+  (`DV-EDGE-005`) when a lock begins, with the scope, the budget and the wait
+  and never the address or the client address; `DVLockedOut` is still
+  announced to listeners at every refused attempt.
 
 ## Scanning belongs in the gate, not in a report nobody reads
 
