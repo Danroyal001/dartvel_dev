@@ -141,6 +141,43 @@ to 7:
 documents and laid them out again.) The same routes are reused and read,
 since each answer is the one a route's own look gives (tested).
 
+## A page edit reads only the routes that ran its code, 24 December 2026
+
+A one-sentence edit to dartvel.dev's features page changes one of the app's
+316 code files in the WebAssembly build the read loads (the features page's
+own module; `main.dart.wasm` and `main.dart.mjs` do not change), yet every
+one of 81 routes was read again: 320 to 386 s of every page-edit build. Each
+route's capture was already keyed by the code files its tab fetched; two
+parts of the key every route shares defeated it:
+
+- Flutter's bootstrap names every file of the build with the hash of its
+  content, the app's code files included, and it is part of that key.
+- The link-preview cards' identity in that key held a hash of all of the
+  app's code. The card is drawn in the route's own tab after its read, so
+  the code that drew it is already among the route's recorded code files.
+
+The shared key now leaves out the bootstrap's hashes of the app's code files
+and the cards' code hash (a card kept between builds is still keyed by it),
+and what the build writes after the read (the routes manifest, the service
+worker's file list, the cards), which the next build finds still in its
+output and no page loads.
+
+Proof on dartvel.dev, 24 December, load 7 to 15: P0 a build with the change;
+P1 the features page edited and built again; P2 the same edited sources with
+the capture cache emptied, every route read afresh (the control).
+
+| Run | Routes read | Read phase | Wall |
+|---|---:|---:|---:|
+| P1, the edit | 3 (78 reused) | 39.2 s | 392 s |
+| P2, every route read afresh | 81 | 243.3 s | 302 s (Flutter's output reused) |
+| page-edit builds before the change (23 December) | 81 | 320 to 386 s | 785 to 886 s |
+
+P1 against P2: every route's semantics tree and layout capture is
+byte-identical, the shell (`index.html`) is identical, and every SSR
+document in the routes manifest is identical; the only differences are the
+file names of three link-preview card pictures, which differ between any two
+builds (the docs menu's scrollbar caught part way through fading).
+
 ## The routes manifest at brotli 9, 24 December 2026
 
 `dartvel_routes.json` (16.5 MB on dartvel.dev) is rewritten on every build
@@ -246,9 +283,8 @@ and generation 19 s. Laying each route out once took the documents phase from
    from Chrome to the build (122 MB of JSON), 10% is the resizes themselves,
    5% is the app making the picture. Rendering at fewer pixels did not help
    (above); fewer settles or a smaller picture would.
-2. **A page edit reads every route again**: the edit changes `main.dart.js`,
-   which every route's tab loads, so the capture's per-route code tracking
-   finds every route's code changed. Telling which parts of the app's code a
-   route ran would leave the read to the routes the edit touched.
+2. **A page edit still compiles the whole app**: Flutter's dart2js and
+   dart2wasm (about 5 minutes on this server) have no incremental release
+   mode; what follows the compile is now proportional to the edit.
 3. **Peak memory** is Flutter's compile: dart2js, dart2wasm and the backend
    compile at once, 3.4 GB on dartvel.dev.

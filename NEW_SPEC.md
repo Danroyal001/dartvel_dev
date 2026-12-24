@@ -14436,7 +14436,12 @@ both are byte-identical to the one-core pass. Web fonts are kept in
 `~/.dartvel/cache/web_fonts/<version>` keyed by font content, kept characters
 and the font-subset binary's hash, trimmed to 128 MB least recently used.
 A route capture is keyed by every web-output file but the app's code files
-(`dvCaptureStaticHash`), the route, the capture version and the browser
+(`dvCaptureStaticHash`; Flutter's bootstrap is read with its hashes of the
+app's code files left out, and what the build writes after the read, the
+routes manifest, the service worker's file list and the link-preview cards,
+is left out too: `dvWrittenAfterTheRead`), the route, the link-preview cards'
+inputs without the app's code (`captureIdentity`: the card is drawn in the
+route's tab, so its code is among the route's recorded code files), the capture version and the browser
 (path and `--version`); the entry keeps the code files the route's tab
 fetched from boot to the end of its read (`DVCaptureRun.appCode`,
 `dvAppCodeHashes`) and is reused only while every one is byte-identical
