@@ -14,6 +14,7 @@ import 'dart:io';
 import 'package:dartvel_cli/src/build/capture_completeness.dart' show DVCaptureRun;
 import 'package:dartvel_cli/src/build/capture_deps.dart';
 import 'package:dartvel_cli/src/build/semantics_capture.dart';
+import 'package:dartvel_cli/src/build/seo_cards.dart' show DVSeoCardInputs;
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -35,6 +36,19 @@ void main() {
     expect(dvAppCodePathOf('https://cdn.example/main.dart.js', 'http://127.0.0.1:4100'), isNull);
   });
 
+  // The card is drawn in the route's own tab, after its read, so the code it
+  // ran is among the code files recorded for the route. A hash of every code
+  // file of the app in the key shared by all routes read all 81 of
+  // dartvel.dev's routes again after a one-sentence edit to one page.
+  test("a route's capture is keyed by what its card is drawn from, but not by all of the app's code", () {
+    DVSeoCardInputs inputs({String app = 'code before', String siteName = 'Site'}) =>
+        DVSeoCardInputs(heads: const <String, ({String title, String? description})>{}, siteName: siteName, appCode: app);
+    expect(inputs(app: 'code after').captureIdentity, inputs().captureIdentity);
+    expect(inputs(siteName: 'Another site').captureIdentity, isNot(inputs().captureIdentity));
+    expect(inputs(app: 'code after').identity, isNot(inputs().identity),
+        reason: 'a card kept between builds is still keyed by the code that drew it');
+  });
+
   group('against a web output', () {
     late Directory web;
     setUp(() {
@@ -50,6 +64,42 @@ void main() {
       }
     });
     tearDown(() => web.deleteSync(recursive: true));
+
+    // A one-sentence edit to dartvel.dev's features page changed one wasm
+    // module, the features page's own, and every one of 81 routes was read
+    // again: Flutter's bootstrap names each file of the build with the hash
+    // of its content, so the app's code reached every route's key through
+    // it, past the per-route tracking of the code files.
+    test("the bootstrap's hashes of the app's code files key only the routes that fetched them", () {
+      String bootstrap({required String module, required String engine}) =>
+          '(()=>{var files={"canvaskit/canvaskit.wasm":"$engine","main.dart.wasm":"${'a' * 64}",'
+          '"main.dart_module1.wasm":"$module","main.dart.js":"${'c' * 64}"};_flutter.loader.load()})();';
+      final File file = File(p.join(web.path, 'flutter_bootstrap.js'))
+        ..writeAsStringSync(bootstrap(module: '1' * 64, engine: 'e' * 64));
+      final String before = dvCaptureStaticHash(web);
+      File(p.join(web.path, 'main.dart_module1.wasm')).writeAsStringSync('one, edited');
+      file.writeAsStringSync(bootstrap(module: '2' * 64, engine: 'e' * 64));
+      expect(dvCaptureStaticHash(web), before, reason: 'module 1 is tracked per route, by the routes that fetched it');
+      file.writeAsStringSync(bootstrap(module: '2' * 64, engine: 'f' * 64));
+      expect(dvCaptureStaticHash(web), isNot(before), reason: 'the engine is not tracked per route');
+    });
+
+    // The link-preview cards, the routes manifest and the service worker's
+    // file list are written after the read, from it, and no page loads them;
+    // a build finds the last build's still in its output.
+    test('what the build writes after the read does not key it', () {
+      final String before = dvCaptureStaticHash(web);
+      for (final String written in <String>['og/features.3f2a9c1b.jpg', 'dartvel_routes.json', 'dartvel_sw_assets.json']) {
+        File(p.join(web.path, written))
+          ..parent.createSync(recursive: true)
+          ..writeAsStringSync('from the last build: $written');
+      }
+      expect(dvCaptureStaticHash(web), before);
+      File(p.join(web.path, 'assets', 'logo.svg'))
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('<svg/>');
+      expect(dvCaptureStaticHash(web), isNot(before), reason: 'a file the page may load still keys every route');
+    });
 
     test('the rest of the output keys every route; a code file only the routes that fetched it', () {
       final String before = dvCaptureStaticHash(web);

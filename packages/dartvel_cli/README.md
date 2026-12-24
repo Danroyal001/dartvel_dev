@@ -513,7 +513,12 @@ An edit to one page changes that page's module (and `main.dart.js`), not
 `main.dart.wasm`, so only the routes whose tab ran that code are read again.
 While the capture reads, links preload nothing (a preload fetches another
 page's code without running it). A change to anything else in the output
-re-reads every route. To turn a framework feature off in production without
+re-reads every route, except Flutter's bootstrap's hashes of the app's code
+files and what the build writes after the read (the routes manifest, the
+service worker's file list, the link-preview cards), which no page loads.
+On dartvel.dev a one-sentence page edit reads 3 of 81 routes again (39 s
+instead of about 5 minutes), and they come out byte-identical to a fresh
+read. To turn a framework feature off in production without
 a rebuild, use the server's runtime off switches (`DARTVEL_OFF`).
 
 ### File types the app opens

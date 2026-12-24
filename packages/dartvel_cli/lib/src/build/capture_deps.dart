@@ -29,6 +29,8 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import 'build_cache.dart' show dvCaptureInputHash;
+import 'pwa_service_worker.dart' show dvServiceWorkerAssetsFile;
+import 'seo_cards.dart' show dvSeoCardFolder;
 
 /// The app's own compiled code at the top of the web output: dart2js's
 /// `main.dart.js` and its deferred parts, and dart2wasm's `main.dart.wasm`,
@@ -51,17 +53,32 @@ String? dvAppCodePathOf(String url, String base) {
   return dvIsAppCodeFile(path) ? path : null;
 }
 
-/// The content hash of every file of [web] but the app's code files (and
-/// [skip]), with Flutter's per-compile service worker version left out as
-/// [dvCaptureInputHash] leaves it out.
+/// What the build writes into the web output after the read, from it, and no
+/// page loads: the routes manifest, the service worker's file list and the
+/// link-preview cards. A build finds the last build's still there, so they
+/// would key the read on what it produced last time.
+const Set<String> dvWrittenAfterTheRead = <String>{'dartvel_routes.json', dvServiceWorkerAssetsFile};
+
+/// The content hash of every file of [web] but the app's code files, what
+/// the build writes after the read ([dvWrittenAfterTheRead], the cards under
+/// [dvSeoCardFolder]) and [skip], with Flutter's per-compile service worker
+/// version and its bootstrap's hashes of the app's code files left out as
+/// [dvCaptureInputHash] leaves them out: each code file keys only the routes
+/// that fetched it.
 String dvCaptureStaticHash(Directory web, {Set<String> skip = const <String>{}}) {
-  final Set<String> code = <String>{...skip};
+  final Set<String> left = <String>{...skip, ...dvWrittenAfterTheRead};
   if (web.existsSync()) {
     for (final FileSystemEntity entity in web.listSync(followLinks: false)) {
-      if (entity is File && dvIsAppCodeFile(p.basename(entity.path))) code.add(p.basename(entity.path));
+      if (entity is File && dvIsAppCodeFile(p.basename(entity.path))) left.add(p.basename(entity.path));
+    }
+    final Directory cards = Directory(p.join(web.path, dvSeoCardFolder));
+    if (cards.existsSync()) {
+      for (final FileSystemEntity entity in cards.listSync(recursive: true, followLinks: false)) {
+        if (entity is File) left.add(p.relative(entity.path, from: web.path).replaceAll(r'\', '/'));
+      }
     }
   }
-  return dvCaptureInputHash(web, skip: code);
+  return dvCaptureInputHash(web, skip: left);
 }
 
 /// Each of [paths] in [web] with the SHA-256 of its content, or `<missing>`.
