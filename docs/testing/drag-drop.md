@@ -37,6 +37,11 @@ At 360, 390, 1024, 1280 and 1366 pixels in light and dark it:
   Chrome's own drag pipeline (CDP `Input.dispatchDragEvent`), and checks what
   reached `.dropTarget(onDrop: ...)`, the file's bytes included, and that
   `onHover` turned on and off;
+- while the drop zone takes the draggable's link, presses the draggable with
+  a real mouse, moves in steps onto the zone and releases, and checks the
+  page is not marked draggable and the zone received the link and text
+  (Flutter's own drag inside the page); then switches the zone off with
+  "Stop taking drops", so nothing in the page takes the link, and
 - moves a mouse down the page until the draggable arms itself, presses and
   moves on it, and checks with `Input.setInterceptDrags` that the browser
   started its own drag carrying the link and text, then drops that drag back
