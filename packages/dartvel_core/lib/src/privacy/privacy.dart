@@ -596,6 +596,7 @@ class DVPrivacy {
   /// the open erasures. The generated server runs it at start.
   Future<void> ensureSchema() async {
     await requests.ensureSchema();
+    await _pseudonymizeSelfRequests();
     await dvEnsureFrameworkTable(
       database,
       'CREATE TABLE IF NOT EXISTS $tombstoneTable (subject TEXT, '
@@ -1422,6 +1423,93 @@ class DVPrivacy {
 
   // --- records --------------------------------------------------------------
 
+  /// Who asked, as the request log keeps it.
+  ///
+  /// A subject who asks about themselves -- an account deleting itself
+  /// (`DVAuthEndpoints.deleteAccount`, and the sweep that finishes a
+  /// scheduled deletion) -- is recorded by the same pseudonym as the
+  /// subject. Recorded by id, the log kept the erased person's account id
+  /// beside the pseudonym meant to replace it, in the row and for ten years
+  /// in its change log. Anyone else who asks (a DPO, an operator) is kept as
+  /// given: who acted on someone else's data is the record's point.
+  String? _requester(String? requestedBy, DVPrivacySubjectRef ref) =>
+      requestedBy != null && requestedBy == '${ref.id}'
+      ? ref.pseudonym
+      : requestedBy;
+
+  /// Rows written before [_requester] existed: a self-request recorded by
+  /// the subject's id. Found by keying each requester as a subject and
+  /// comparing with the row's pseudonym, so an operator's name is never
+  /// touched; the row and every change-log entry of it take the pseudonym.
+  /// Repeatable: a row already rewritten no longer matches.
+  Future<void> _pseudonymizeSelfRequests() async {
+    final String requestedByColumn = requests.quotedName('requested_by');
+    final List<Map<String, Object?>> rows = await database.query(
+      'SELECT * FROM ${requests.quotedTable}',
+    );
+    for (final Map<String, Object?> row in rows) {
+      final Object? requester = row['requested_by'];
+      final Object? subject = row['subject'];
+      if (requester is! String || subject is! String) continue;
+      if (requester == subject || pseudonym(requester) != subject) continue;
+      await database.execute(
+        'UPDATE ${requests.quotedTable} SET $requestedByColumn = ? '
+        'WHERE ${requests.quotedName('id')} = ? AND $requestedByColumn = ?',
+        <Object?>[subject, row['id'], requester],
+      );
+      if (requests.historyPolicy == null) continue;
+      final List<Map<String, Object?>> entries = await database.query(
+        'SELECT entry_id, changes FROM ${requests.quotedHistoryTable} '
+        'WHERE record_key = ?',
+        <Object?>[row['id']],
+      );
+      for (final Map<String, Object?> entry in entries) {
+        final Object? changes = entry['changes'];
+        if (changes is! String || !changes.contains(requester)) continue;
+        final Object? decoded = jsonDecode(changes);
+        final Object? rewritten = _replaceRequester(decoded, requester, subject);
+        await database.execute(
+          'UPDATE ${requests.quotedHistoryTable} SET changes = ? '
+          'WHERE entry_id = ?',
+          <Object?>[jsonEncode(rewritten), entry['entry_id']],
+        );
+      }
+    }
+  }
+
+  /// [value] with every `requested_by` change naming [id] naming [code]
+  /// instead, at any depth of a change-log entry.
+  static Object? _replaceRequester(Object? value, String id, String code) {
+    if (value is Map) {
+      return <String, Object?>{
+        for (final MapEntry<Object?, Object?> entry in value.entries)
+          '${entry.key}': entry.key == 'requested_by'
+              ? _replaceValue(entry.value, id, code)
+              : _replaceRequester(entry.value, id, code),
+      };
+    }
+    if (value is List) {
+      return <Object?>[
+        for (final Object? item in value) _replaceRequester(item, id, code),
+      ];
+    }
+    return value;
+  }
+
+  static Object? _replaceValue(Object? value, String id, String code) {
+    if (value == id) return code;
+    if (value is Map) {
+      return <String, Object?>{
+        for (final MapEntry<Object?, Object?> entry in value.entries)
+          '${entry.key}': _replaceValue(entry.value, id, code),
+      };
+    }
+    if (value is List) {
+      return <Object?>[for (final Object? item in value) _replaceValue(item, id, code)];
+    }
+    return value;
+  }
+
   Future<void> _record(
     String kind,
     DVPrivacySubjectRef ref, {
@@ -1441,7 +1529,7 @@ class DVPrivacy {
       'kind': kind,
       'subject': ref.pseudonym,
       'reason': reason,
-      'requested_by': requestedBy,
+      'requested_by': _requester(requestedBy, ref),
       'run_by': runBy,
       'requested_at': requestedAt.toUtc().toIso8601String(),
       'completed_at': completedAt.toUtc().toIso8601String(),

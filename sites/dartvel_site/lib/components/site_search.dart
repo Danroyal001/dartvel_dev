@@ -142,6 +142,9 @@ Widget _siteSearchButton(BuildContext context) {
   final bool compact = context.screen.isMobile || context.screen.isTablet;
   final String shortcut = siteSearchUsesCommand(context) ? 'Cmd K' : 'Ctrl K';
   return Semantics(
+    // A node of its own: without it the button merged into the page's node,
+    // which then was "Search the site" and the size of the screen.
+    container: true,
     button: true,
     label: 'Search the site',
     hint: compact ? null : 'Shortcut $shortcut',

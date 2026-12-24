@@ -1537,7 +1537,11 @@ ${(() {
     props: SeoProps(title: page.pageScaffold.title)
         .merge(page.buildWebSeo(params, query)),
     defaults: _defaultSeo,
-    child: loaderWrapped,
+    // The page's own scroll view inside its layouts: a layout that fills the
+    // screen (the page Expanded over a bottom bar) left a page that does not
+    // scroll by itself cut off at the bar. Steps aside wherever the shell
+    // scrolls the page. See DVPageBody.
+    child: DVPageBody(child: loaderWrapped),
   );
   final ownLayouts = layout ? ${wrapWithLayouts(e.directory, 'seoWrapped')} : seoWrapped;
   // A parent mounting this project as a module puts its own layouts here,
@@ -5039,8 +5043,26 @@ void startDartvelKiosk() {
     for (final match in types.allMatches(source)) {
       symbols.add(match.group(1)!);
     }
+    // The scans read lines, not Dart, and a parameter list can look like a
+    // declaration: `void onFirstBuild(BuildContext context, Future<void>
+    // Function(String) load)` matched as a function named `Function`, and
+    // every function type in the file's widgets came out as
+    // `void w0.Function(String)`, which does not compile. A reserved word is
+    // never a declaration, and `Function` in a type is always dart:core's
+    // function type, so none of them is reached through the file's prefix.
+    symbols.removeAll(_notDeclarableNames);
     return symbols;
   }
+
+  /// Names never qualified with a source file's prefix: Dart's reserved
+  /// words, and `Function`, which in a type is always the function type.
+  static const Set<String> _notDeclarableNames = <String>{
+    'Function', 'assert', 'break', 'case', 'catch', 'class', 'const',
+    'continue', 'default', 'do', 'else', 'enum', 'extends', 'false', 'final',
+    'finally', 'for', 'if', 'in', 'is', 'new', 'null', 'rethrow', 'return',
+    'super', 'switch', 'this', 'throw', 'true', 'try', 'var', 'void',
+    'while', 'with',
+  };
 
   static String _qualifySourceSymbols(
     String expression,

@@ -20,6 +20,14 @@ enum DVCameraControls {
   /// them.
   standard,
 
+  /// Shutter, switch lens and flash: a photo box, with no record button.
+  ///
+  /// `dartvel build` reads `controls: .photo` the way it reads `.none`: a box
+  /// that cannot record does not need the microphone, so the Android
+  /// manifest has no RECORD_AUDIO, Google Play does not ask about it, and
+  /// the Data safety form has no audio to declare.
+  photo,
+
   /// None: the application draws its own from the controller's signals.
   none,
 }
@@ -220,7 +228,7 @@ class _DVCameraViewState extends State<DVCameraView> {
                     icon: const Icon(Icons.camera_alt),
                     onPressed: state == DVCameraState.ready ? _shutter : null,
                   ),
-                if (can.video)
+                if (can.video && widget.controls == DVCameraControls.standard)
                   IconButton.filled(
                     tooltip: _recording == null ? 'Record video' : 'Stop recording',
                     icon: Icon(_recording == null
@@ -252,7 +260,7 @@ class _DVCameraViewState extends State<DVCameraView> {
                         (_camera.flash.value.index + 1) %
                             DVFlashMode.values.length]),
                   ),
-                if (can.torch)
+                if (can.torch && widget.controls == DVCameraControls.standard)
                   IconButton(
                     tooltip: _camera.torch.value ? 'Torch off' : 'Torch on',
                     isSelected: _camera.torch.value,

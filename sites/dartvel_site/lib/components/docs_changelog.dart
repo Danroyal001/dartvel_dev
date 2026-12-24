@@ -17,6 +17,44 @@ class const DocsChangelogRelease(
 /// Every release from 3.47.0 on, newest first.
 const List<DocsChangelogRelease> kChangelog = <DocsChangelogRelease>[
   DocsChangelogRelease(
+    '3.50.11',
+    '2026-12-24',
+    <DocsChangelogItem>[
+      DocsChangelogItem('Fix: a text button is pressed anywhere on its box, not only on its words.'),
+      DocsChangelogItem('Fix: a button whose semantics node is the whole screen no longer covers the server-rendered page.'),
+      DocsChangelogItem('Fix: a "Sign in with" link works from the keyboard and from a screen reader.'),
+      DocsChangelogItem('Security fix: the web-server no longer sends its routes manifest.'),
+      DocsChangelogItem('Faster page-edit builds.'),
+      DocsChangelogItem('Fix: the server-rendered page keeps a header and a bottom bar fixed, as the app does.'),
+      DocsChangelogItem('Fix: an Android app declares only the permissions its code uses, and no component guarded by a system-only permission.'),
+      DocsChangelogItem('Fix: a page in a layout that fills the screen scrolls, and gets its "To the bottom" button.'),
+      DocsChangelogItem('Fix: the "To the bottom / Back to top" button no longer covers the last tab of a bottom navigation bar.'),
+    ],
+  ),
+  DocsChangelogRelease(
+    '3.50.10',
+    '2026-12-23',
+    <DocsChangelogItem>[
+      DocsChangelogItem('Fix: a functional widget\'s function-typed parameter compiles beside a helper that takes a function.'),
+      DocsChangelogItem('Security fix: deleting the first-run owner\'s account forgets them on the first-run record.'),
+      DocsChangelogItem('Security fix: deleting an account removes its Studio grants.'),
+      DocsChangelogItem('Security fix: deleting an account erases its sessions, not only revokes them.'),
+      DocsChangelogItem('Fix: a backend function returning the app\'s own data model compiles in the client again.'),
+      DocsChangelogItem('Sign in with another site\'s accounts: `DVExternalSignIn`.'),
+      DocsChangelogItem('Security fix: the privacy request log no longer keeps a deleted account\'s id.'),
+      DocsChangelogItem('Studio: the App icon page.'),
+      DocsChangelogItem('Fix: a password field\'s eye shows in the server-rendered page, not a grey empty square.'),
+      DocsChangelogItem('One icon config for every platform: `dartvel.icon`.'),
+      DocsChangelogItem('Fix: an Android app asks for the microphone only when it can record video.'),
+      DocsChangelogItem('Fix: Android apps fill the launcher\'s shape with their icon.'),
+      DocsChangelogItem('YouTube and Vimeo play inside the page.'),
+      DocsChangelogItem('Charts: `DVBox.chart(DVChart.bars(...))`.'),
+      DocsChangelogItem('One application id for every platform; never `com.example`.'),
+      DocsChangelogItem('Faster Android builds: `--arch` builds one ABI, and Gradle\'s build cache is on.'),
+      DocsChangelogItem('Lighter web-server rebuilds.'),
+    ],
+  ),
+  DocsChangelogRelease(
     '3.50.9',
     '2026-12-22',
     <DocsChangelogItem>[

@@ -244,6 +244,31 @@ Future<void> main() async {
               throwsA(isA<DVSessionInvalid>()));
         });
       });
+
+      // An account being deleted: revoking left each session's device, place
+      // and times stored under the person's id.
+      test('erasing a person removes every session of theirs, and only theirs',
+          () async {
+        final DVIssuedSession phone = await sessions.create('user-1',
+            device: 'Pixel 9 of user one', location: 'Uyo');
+        final DVIssuedSession laptop = await sessions.create('user-1',
+            device: 'Laptop of user one', location: 'Eket');
+        await sessions.revoke(laptop.session.id);
+        final DVIssuedSession rotated = await sessions.rotate(phone.token);
+        final DVIssuedSession other =
+            await sessions.create('user-2', device: 'Tablet of user two');
+
+        await sessions.erase('user-1');
+
+        expect(await store.forUser('user-1'), isEmpty);
+        expect((await sessions.check(rotated.token)).failure,
+            DVSessionFailure.unknown);
+        final String rows = (await store.debugRows()).toString();
+        expect(rows, isNot(contains('user-1')));
+        expect(rows, isNot(contains('of user one')));
+        expect(await sessions.authenticate(other.token), isNotNull);
+        expect(rows, contains('Tablet of user two'));
+      });
     });
   }
 
