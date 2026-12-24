@@ -803,6 +803,7 @@ impl<'a> ConstantEvaluator<'a> {
                     _ => Err(Abort::error("ConstEvalError", "Only tear-off constants can be partially instantiated.")),
                 }
             }
+            RedirectingFactoryInvocation { expression, .. } => self.visit(expression),
             NullCheck { .. } | Throw { .. } => Err(self.notAConstantExpression()),
             CheckLibraryIsLoaded { .. } => Err(Abort::error("ConstEvalDeferredLibrary", "A deferred library can't be used in a constant expression.")),
             FunctionExpression { .. } => Err(Self::notConstantExpression("Function expression")),

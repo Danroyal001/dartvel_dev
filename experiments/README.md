@@ -23,6 +23,7 @@ Dart SDK (Cargo workspace `dart_sdk/Cargo.toml`):
 |---|---|---|---|
 | `dart_sdk/pkg/_fe_analyzer_shared/rust` | the scanner and the parser | 71 | about 45,000 |
 | `dart_sdk/pkg/analyzer/rust` | the AST, `AstBuilder`, diagnostics, visitors, `toSource`, `NodeLocator2`, the element model and parts of resolution and type analysis | 105 | about 133,000 |
+| `dart_sdk/pkg/front_end/rust` | the first slice of the CFE's constant evaluator (declines, so Dart decides, where it is not complete) | 8 | about 2,900 |
 | `dart_sdk/pkg/kernel/rust` | the kernel AST, the `.dill` binary reader and writer, and the text printer | 28 | about 19,000 |
 | `dart_sdk/pkg/vm/rust` | the AOT global type-flow analysis (TFA) | 13 | about 6,000 |
 | `dart_sdk/sdk/lib/core/rust` | parts of `dart:core`, starting with `Uri` | 5 | about 2,700 |
