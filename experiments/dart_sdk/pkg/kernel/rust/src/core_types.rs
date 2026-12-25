@@ -74,7 +74,9 @@ impl<'a> CoreTypes<'a> {
             typeClass: class("dart:core", "Type"),
             functionClass: class("dart:core", "Function"),
             recordClass: class("dart:core", "Record"),
-            futureClass: class("dart:async", "Future"),
+            // Upstream asks for `dart:core`'s `Future`, which the real `dart:core`
+            // re-exports from `dart:async` and a mock SDK declares itself.
+            futureClass: getClass(index, "dart:async", "Future").or_else(|| getClass(index, "dart:core", "Future")).unwrap_or_else(|| class("dart:async", "Future")),
             futureImplClass: class("dart:async", "_Future"),
             deprecatedFutureOrClass: class("dart:async", "FutureOr"),
             deprecatedNullClass: class("dart:core", "Null"),
