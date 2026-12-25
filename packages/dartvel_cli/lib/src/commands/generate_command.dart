@@ -1,12 +1,17 @@
 import 'dart:io';
 import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
 import 'package:path/path.dart' as p;
 
 import '../build/render_backends.dart';
 import '../generators/generate_check.dart';
 import '../utils/logger.dart';
+import 'dv_command_adapter.dart';
 
+/// `dartvel generate`: hand-written, because `--check` and `--render` are its
+/// own options beside its subcommands (dispatched by [DartvelCommandRunner]);
+/// the subcommands are @DVCommand functions.
 class GenerateCommand extends Command<void> {
   @override
   final String name = 'generate';
@@ -89,77 +94,103 @@ Future<int> runGenerateCheck(
   return 1;
 }
 
-class GeneratePageSubcommand extends Command<void> {
-  GeneratePageSubcommand({this._root});
+Map<String, Object> _rootPreset(String? root) => <String, Object>{if (root != null) 'root': root};
 
-  final String? _root;
+/// `dartvel generate page`, registered from the generated table.
+class GeneratePageSubcommand extends DVCommandAdapter {
+  GeneratePageSubcommand({String? root}) : super(dvGeneratedCommand('generate page'), presets: _rootPreset(root));
+}
 
-  @override
-  final String name = 'page';
-  @override
-  final String description = 'Generate a new page functional widget.';
+/// `dartvel generate model`, registered from the generated table.
+class GenerateModelSubcommand extends DVCommandAdapter {
+  GenerateModelSubcommand({String? root}) : super(dvGeneratedCommand('generate model'), presets: _rootPreset(root));
+}
 
-  @override
-  Future<void> run() async {
-    if (argResults?.rest.isEmpty ?? true) {
-      Logger.log('Usage: dartvel generate page <page_name>');
-      return;
-    }
-    final pageName = argResults!.rest.first;
-    final pagesDir =
-        Directory(p.join(_root ?? Directory.current.path, 'lib', 'pages'));
-    if (!pagesDir.existsSync()) {
-      pagesDir.createSync(recursive: true);
-    }
-    final file = File(p.join(pagesDir.path, '${pageName.toLowerCase()}.dart'));
-    if (file.existsSync()) {
-      Logger.log('Page file already exists: ${file.path}');
-      return;
-    }
-    final capitalized = pageName[0].toUpperCase() + pageName.substring(1);
-    file.writeAsStringSync('''import '../dartvel_client/dartvel_client.dart';
+/// `dartvel generate backend-function`, registered from the generated table.
+class GenerateBackendSubcommand extends DVCommandAdapter {
+  GenerateBackendSubcommand({String? root})
+      : super(dvGeneratedCommand('generate backend-function'), presets: _rootPreset(root));
+}
+
+/// `dartvel generate form`, registered from the generated table.
+class GenerateFormSubcommand extends DVCommandAdapter {
+  GenerateFormSubcommand({String? root}) : super(dvGeneratedCommand('generate form'), presets: _rootPreset(root));
+}
+
+@DVCommand(name: 'generate page', description: 'Generate a new page functional widget.', invocation: 'dartvel generate page [arguments]')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _generatePage(List<String> name, {@DVCommand.option(fromHost: true) String? root}) =>
+    dvGeneratePage(name, root ?? Directory.current.path);
+
+@DVCommand(name: 'generate model', description: 'Generate a new data model class.', invocation: 'dartvel generate model [arguments]')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _generateModel(List<String> name, {@DVCommand.option(fromHost: true) String? root}) =>
+    dvGenerateModel(name, root ?? Directory.current.path);
+
+@DVCommand(
+  name: 'generate backend-function',
+  description: 'Generate a new backend function.',
+  invocation: 'dartvel generate backend-function [arguments]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _generateBackendFunction(List<String> name, {@DVCommand.option(fromHost: true) String? root}) =>
+    dvGenerateBackendFunction(name, root ?? Directory.current.path);
+
+@DVCommand(name: 'generate form', description: 'Generate a form functional widget for a model.', invocation: 'dartvel generate form [arguments]')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _generateForm(List<String> name, {@DVCommand.option(fromHost: true) String? root}) =>
+    dvGenerateForm(name, root ?? Directory.current.path);
+
+/// `dartvel generate page`.
+Future<void> dvGeneratePage(List<String> rest, String root) async {
+  if (rest.isEmpty) {
+    Logger.log('Usage: dartvel generate page <page_name>');
+    return;
+  }
+  final pageName = rest.first;
+  final pagesDir =
+      Directory(p.join(root, 'lib', 'pages'));
+  if (!pagesDir.existsSync()) {
+    pagesDir.createSync(recursive: true);
+  }
+  final file = File(p.join(pagesDir.path, '${pageName.toLowerCase()}.dart'));
+  if (file.existsSync()) {
+    Logger.log('Page file already exists: ${file.path}');
+    return;
+  }
+  final capitalized = pageName[0].toUpperCase() + pageName.substring(1);
+  file.writeAsStringSync('''import '../dartvel_client/dartvel_client.dart';
 import 'package:material_ui/material_ui.dart';
 
 @DVPage()
 @pragma('vm:entry-point')
 Widget _${pageName.toLowerCase()}Page(BuildContext context) => const DVBox(DVText('$capitalized Page')).align(.center);
 ''');
-    Logger.log('Generated page: ${file.path}');
-  }
+  Logger.log('Generated page: ${file.path}');
 }
 
-class GenerateModelSubcommand extends Command<void> {
-  GenerateModelSubcommand({this._root});
-
-  final String? _root;
-
-  @override
-  final String name = 'model';
-  @override
-  final String description = 'Generate a new data model class.';
-
-  @override
-  Future<void> run() async {
-    if (argResults?.rest.isEmpty ?? true) {
-      Logger.log('Usage: dartvel generate model <model_name>');
-      return;
-    }
-    final modelName = argResults!.rest.first;
-    final modelsDir = Directory(
-      p.join(_root ?? Directory.current.path, 'lib', 'models'),
-    );
-    if (!modelsDir.existsSync()) {
-      modelsDir.createSync(recursive: true);
-    }
-    final file = File(
-      p.join(modelsDir.path, '${modelName.toLowerCase()}.dart'),
-    );
-    if (file.existsSync()) {
-      Logger.log('Model file already exists: ${file.path}');
-      return;
-    }
-    final capitalized = modelName[0].toUpperCase() + modelName.substring(1);
-    file.writeAsStringSync('''import 'package:dartvel_core/dartvel.dart';
+/// `dartvel generate model`.
+Future<void> dvGenerateModel(List<String> rest, String root) async {
+  if (rest.isEmpty) {
+    Logger.log('Usage: dartvel generate model <model_name>');
+    return;
+  }
+  final modelName = rest.first;
+  final modelsDir = Directory(
+    p.join(root, 'lib', 'models'),
+  );
+  if (!modelsDir.existsSync()) {
+    modelsDir.createSync(recursive: true);
+  }
+  final file = File(
+    p.join(modelsDir.path, '${modelName.toLowerCase()}.dart'),
+  );
+  if (file.existsSync()) {
+    Logger.log('Model file already exists: ${file.path}');
+    return;
+  }
+  final capitalized = modelName[0].toUpperCase() + modelName.substring(1);
+  file.writeAsStringSync('''import 'package:dartvel_core/dartvel.dart';
 
 @DVModel()
 @pragma('vm:entry-point')
@@ -170,83 +201,61 @@ class _$capitalized {
   const _$capitalized({required this.id, required this.name});
 }
 ''');
-    Logger.log('Generated model: ${file.path}');
-  }
+  Logger.log('Generated model: ${file.path}');
 }
 
-class GenerateBackendSubcommand extends Command<void> {
-  GenerateBackendSubcommand({this._root});
-
-  final String? _root;
-
-  @override
-  final String name = 'backend-function';
-  @override
-  final String description = 'Generate a new backend function.';
-
-  @override
-  Future<void> run() async {
-    if (argResults?.rest.isEmpty ?? true) {
-      Logger.log('Usage: dartvel generate backend-function <function_name>');
-      return;
-    }
-    final funcName = argResults!.rest.first;
-    final backendDir = Directory(
-      p.join(_root ?? Directory.current.path, 'lib', 'backend', 'functions'),
-    );
-    if (!backendDir.existsSync()) {
-      backendDir.createSync(recursive: true);
-    }
-    final file = File(
-      p.join(backendDir.path, '${funcName.toLowerCase()}.dart'),
-    );
-    if (file.existsSync()) {
-      Logger.log('Backend function file already exists: ${file.path}');
-      return;
-    }
-    final capitalized = funcName[0].toUpperCase() + funcName.substring(1);
-    file.writeAsStringSync('''import 'package:dartvel_core/dartvel.dart';
+/// `dartvel generate backend-function`.
+Future<void> dvGenerateBackendFunction(List<String> rest, String root) async {
+  if (rest.isEmpty) {
+    Logger.log('Usage: dartvel generate backend-function <function_name>');
+    return;
+  }
+  final funcName = rest.first;
+  final backendDir = Directory(
+    p.join(root, 'lib', 'backend', 'functions'),
+  );
+  if (!backendDir.existsSync()) {
+    backendDir.createSync(recursive: true);
+  }
+  final file = File(
+    p.join(backendDir.path, '${funcName.toLowerCase()}.dart'),
+  );
+  if (file.existsSync()) {
+    Logger.log('Backend function file already exists: ${file.path}');
+    return;
+  }
+  final capitalized = funcName[0].toUpperCase() + funcName.substring(1);
+  file.writeAsStringSync('''import 'package:dartvel_core/dartvel.dart';
 
 @DVBackendFunction()
 @pragma('vm:entry-point')
 Future<String> _get$capitalized(String input) async => 'Echo: \$input';
 ''');
-    Logger.log('Generated backend function: ${file.path}');
-  }
+  Logger.log('Generated backend function: ${file.path}');
 }
 
-class GenerateFormSubcommand extends Command<void> {
-  GenerateFormSubcommand({this._root});
-
-  final String? _root;
-
-  @override
-  final String name = 'form';
-  @override
-  final String description = 'Generate a form functional widget for a model.';
-
-  @override
-  Future<void> run() async {
-    if (argResults?.rest.isEmpty ?? true) {
-      Logger.log('Usage: dartvel generate form <model_name>');
-      exitCode = 64;
-      return;
-    }
-    final modelName = argResults!.rest.first;
-    final formsDir =
-        Directory(p.join(_root ?? Directory.current.path, 'lib', 'forms'));
-    if (!formsDir.existsSync()) {
-      formsDir.createSync(recursive: true);
-    }
-    final file =
-        File(p.join(formsDir.path, '${modelName.toLowerCase()}_form.dart'));
-    if (file.existsSync()) {
-      Logger.log('Form file already exists: ${file.path}');
-      return;
-    }
-    final capitalized = modelName[0].toUpperCase() + modelName.substring(1);
-    final lower = modelName[0].toLowerCase() + modelName.substring(1);
-    file.writeAsStringSync('''import '../dartvel_client/dartvel_client.dart';
+/// `dartvel generate form`.
+Future<void> dvGenerateForm(List<String> rest, String root) async {
+  if (rest.isEmpty) {
+    Logger.log('Usage: dartvel generate form <model_name>');
+    exitCode = 64;
+    return;
+  }
+  final modelName = rest.first;
+  final formsDir =
+      Directory(p.join(root, 'lib', 'forms'));
+  if (!formsDir.existsSync()) {
+    formsDir.createSync(recursive: true);
+  }
+  final file =
+      File(p.join(formsDir.path, '${modelName.toLowerCase()}_form.dart'));
+  if (file.existsSync()) {
+    Logger.log('Form file already exists: ${file.path}');
+    return;
+  }
+  final capitalized = modelName[0].toUpperCase() + modelName.substring(1);
+  final lower = modelName[0].toLowerCase() + modelName.substring(1);
+  file.writeAsStringSync('''import '../dartvel_client/dartvel_client.dart';
 import 'package:flutter/widgets.dart';
 
 @DVFunctionalWidget()
@@ -254,6 +263,5 @@ import 'package:flutter/widgets.dart';
 Widget _${lower}Form(BuildContext context, $capitalized model) =>
     model.Form();
 ''');
-    Logger.log('Generated form: ${file.path}');
-  }
+  Logger.log('Generated form: ${file.path}');
 }
