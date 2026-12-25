@@ -79,9 +79,13 @@ final class DialectWarning {
 }
 
 final class DialectResult {
-  const DialectResult(this.source, this.warnings);
+  const DialectResult(this.source, this.warnings, [this.insertions = const []]);
   final String source;
   final List<DialectWarning> warnings;
+
+  /// Where each semicolon went, as offsets into the dialect source (a
+  /// semicolon inserted at offset `o` comes before the character at `o`).
+  final List<int> insertions;
 }
 
 /// The dialect to standard Dart: a semicolon is inserted at every line break
@@ -120,7 +124,7 @@ DialectResult toDart(String dialectSource) {
     from = offset;
   }
   out.write(dialectSource.substring(from));
-  return DialectResult(out.toString(), warnings);
+  return DialectResult(out.toString(), warnings, insertions);
 }
 
 // ---------------------------------------------------------------------------
@@ -617,6 +621,18 @@ bool _canEnd(Token token, _Scan scan) {
       return kind == _Kind.closure || kind == _Kind.collection;
     case TokenType.PLUS_PLUS || TokenType.MINUS_MINUS || TokenType.BANG:
       return true;
+    case TokenType.GT || TokenType.GT_GT || TokenType.GT_GT_GT:
+      // The type arguments ending an `is`, `is!` or `as` check:
+      // `this is List<T>`.
+      final open = _matchingAngle(token);
+      final typeName = open?.previous;
+      final check = typeName?.previous;
+      return typeName != null &&
+          typeName.isIdentifier &&
+          check != null &&
+          (check.lexeme == 'is' ||
+              check.lexeme == 'as' ||
+              (check.type == TokenType.BANG && check.previous?.lexeme == 'is'));
     default:
   }
   if (_literalTypes.contains(token.type.name)) return true;
@@ -885,3 +901,7 @@ bool _inDeclarationHeader(Token token) {
   }
   return false;
 }
+
+/// The raw tokens of [source] from Dart's own scanner, with no parser
+/// recovery: what the `.dv` compiler reads its new syntax from.
+Token scanTokens(String source) => _scan(source);

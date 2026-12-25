@@ -54,6 +54,7 @@ dependencies:
   _fe_analyzer_shared: ">=111.0.0 <200.0.0"
   # Source maps (v3) from each generated .dart file back to its .dv source.
   source_maps: ^0.10.13
+  source_span: ^1.10.0
 dev_dependencies:
   lints: ^4.0.0
   # Used by semantics_capture_server_test to make real requests against the
