@@ -1973,7 +1973,7 @@ class BuildCommand extends Command<void> {
               : '   Routes: ${routes.changed.length} server document(s) changed (${routes.changed.take(8).join(', ')}'
                   '${routes.changed.length > 8 ? ', ...' : ''}); ${routes.unchanged} the same.');
     }
-    dvWriteBuildChanges(File(p.join(root, 'build', dvBuildChangesFile)), stages: _stageReports, routes: routes);
+    dvWriteBuildChanges(File(p.join(root, 'build', dvBuildChangesFile)), stages: _stageReports, routes: routes, profile: _profile.name);
   }
 
   /// Restores the last web compile and writes the changed assets over it,
