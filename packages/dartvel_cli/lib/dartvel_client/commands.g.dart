@@ -33,15 +33,16 @@ import 'package:dartvel_cli/src/commands/explain_command.dart' as command_source
 import 'package:dartvel_cli/src/commands/flags_command.dart' as command_source5;
 import 'package:dartvel_cli/src/commands/infra_command.dart' as command_source6;
 import 'package:dartvel_cli/src/commands/key_command.dart' as command_source7;
-import 'package:dartvel_cli/src/commands/observability_commands.dart' as command_source8;
-import 'package:dartvel_cli/src/commands/queue_command.dart' as command_source9;
-import 'package:dartvel_cli/src/commands/routes_command.dart' as command_source10;
-import 'package:dartvel_cli/src/commands/spec_command.dart' as command_source11;
-import 'package:dartvel_cli/src/commands/update_command.dart' as command_source12;
-import 'package:dartvel_cli/src/commands/version_command.dart' as command_source13;
+import 'package:dartvel_cli/src/commands/modules_command.dart' as command_source8;
+import 'package:dartvel_cli/src/commands/observability_commands.dart' as command_source9;
+import 'package:dartvel_cli/src/commands/queue_command.dart' as command_source10;
+import 'package:dartvel_cli/src/commands/routes_command.dart' as command_source11;
+import 'package:dartvel_cli/src/commands/spec_command.dart' as command_source12;
+import 'package:dartvel_cli/src/commands/update_command.dart' as command_source13;
+import 'package:dartvel_cli/src/commands/version_command.dart' as command_source14;
 import 'package:dartvel_cli/src/commands/version_command.dart';
 import 'package:dartvel_cli/src/config/dartvel_config.dart';
-import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source14;
+import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source15;
 import 'package:dartvel_cli/src/doctor/kiosk_check.dart';
 import 'package:dartvel_cli/src/doctor/memory_check.dart';
 import 'package:dartvel_cli/src/doctor/module_check.dart';
@@ -51,7 +52,13 @@ import 'package:dartvel_cli/src/generators/flag_generator.dart';
 import 'package:dartvel_cli/src/generators/routes_generator.dart' as routes;
 import 'package:dartvel_cli/src/generators/routes_generator.dart';
 import 'package:dartvel_cli/src/graph/live_windows.dart';
+import 'package:dartvel_cli/src/graph/module_manifest.dart';
+import 'package:dartvel_cli/src/graph/module_mounts.dart';
 import 'package:dartvel_cli/src/infra/ssh_host.dart';
+import 'package:dartvel_cli/src/module_trust/module_lock.dart';
+import 'package:dartvel_cli/src/module_trust/module_publish.dart';
+import 'package:dartvel_cli/src/module_trust/module_trust.dart';
+import 'package:dartvel_cli/src/module_trust/package_digest.dart';
 import 'package:dartvel_cli/src/secrets/secrets_analysis.dart';
 import 'package:dartvel_cli/src/update/self_update.dart';
 import 'package:dartvel_cli/src/utils/logger.dart';
@@ -223,19 +230,68 @@ Future<void> _keyCloudCommand(
       .run(arguments, delete: delete, cloudToken: cloudToken);
 }
 
+void _modulesListCommand({@DVCommand.option(fromHost: true) String? root}) => command_source8.dvModulesList(root ?? Directory.current.path);
+
+void _modulesManifestCommand({
+  @DVCommand.option(help: 'Where to write the manifest.') String out = 'build/module-manifest.json',
+  @DVCommand.option(
+    help:
+        'A file holding the 32-byte P-256 signing key, base64url. '
+        'Without it the manifest is written unsigned.',
+  )
+  String? key,
+  @DVCommand.option(help: 'The name a parent knows the signing key by.') String? keyId,
+  @DVCommand.option(fromHost: true) String? root,
+}) => command_source8.dvModulesManifest(root ?? Directory.current.path, out: out, keyPath: key, keyId: keyId);
+
+Future<void> _modulesPublishCommand({
+  @DVCommand.option(help: 'A file holding the 32-byte P-256 signing key, base64url.') String? key,
+  @DVCommand.option(help: 'Your name for the signing key.') String? keyId,
+  @DVCommand.option(
+    help:
+        'The verified pub.dev publisher, as a claim. Parents never '
+        'trust it for itself: they pin what the registry verifies.',
+  )
+  String? publisher,
+  @DVCommand.option(negatable: false, help: 'Sign, then run dart pub publish --dry-run.') bool dryRun = false,
+  @DVCommand.option(negatable: false, help: 'Sign, and leave publishing to you.') bool signOnly = false,
+  @DVCommand.option(fromHost: true) String? root,
+  @DVCommand.option(fromHost: true) command_source8.ModulesProcessRun? processRun,
+}) => command_source8.dvModulesPublish(
+  root ?? Directory.current.path,
+  processRun: processRun ?? command_source8.dvDefaultModulesProcessRun,
+  keyPath: key,
+  keyId: keyId,
+  publisher: publisher,
+  dryRun: dryRun,
+  signOnly: signOnly,
+);
+
+void _modulesPinCommand(
+  List<String> ids, {
+  @DVCommand.option(
+    negatable: false,
+    help:
+        'Pin a version older than the current pin. Without it, a '
+        'rollback is refused.',
+  )
+  bool allowDowngrade = false,
+  @DVCommand.option(fromHost: true) String? root,
+}) => command_source8.dvModulesPin(root ?? Directory.current.path, ids, allowDowngrade: allowDowngrade);
+
 Future<void> _logsCommand({
   @DVCommand.option(help: 'Base URL of the running Dartvel server to read from.') String url = 'http://localhost:8080',
   @DVCommand.option(help: 'Show only the most recent N entries.') String? limit,
   @DVCommand.option(negatable: false, help: 'Print each entry as the JSON the server sent, for piping.') bool json = false,
 }) =>
-    command_source8.dvReadDiagnostics(command_source8.DVDiagnosticsKind.logs, url: url, limit: limit, rawJson: json);
+    command_source9.dvReadDiagnostics(command_source9.DVDiagnosticsKind.logs, url: url, limit: limit, rawJson: json);
 
 Future<void> _tracesCommand({
   @DVCommand.option(help: 'Base URL of the running Dartvel server to read from.') String url = 'http://localhost:8080',
   @DVCommand.option(help: 'Show only the most recent N entries.') String? limit,
   @DVCommand.option(negatable: false, help: 'Print each entry as the JSON the server sent, for piping.') bool json = false,
 }) =>
-    command_source8.dvReadDiagnostics(command_source8.DVDiagnosticsKind.traces, url: url, limit: limit, rawJson: json);
+    command_source9.dvReadDiagnostics(command_source9.DVDiagnosticsKind.traces, url: url, limit: limit, rawJson: json);
 
 Future<void> _queueWorkCommand({
   @DVCommand.option(help: 'Queue name to work.') String queue = 'default',
@@ -243,11 +299,11 @@ Future<void> _queueWorkCommand({
   // The project whose worker runs; the working directory when absent.
   @DVCommand.option(fromHost: true) String? root,
 }) =>
-    command_source9.dvQueueWork(queue: queue, maxJobs: maxJobs, root: root);
+    command_source10.dvQueueWork(queue: queue, maxJobs: maxJobs, root: root);
 
-Future<void> _queueFailedCommand({@DVCommand.option(help: 'Queue name.') String queue = 'default'}) => command_source9.dvQueueFailed(queue);
+Future<void> _queueFailedCommand({@DVCommand.option(help: 'Queue name.') String queue = 'default'}) => command_source10.dvQueueFailed(queue);
 
-Future<void> _queueRetryCommand(List<String> id) => command_source9.dvQueueRetry(id);
+Future<void> _queueRetryCommand(List<String> id) => command_source10.dvQueueRetry(id);
 
 Future<void> _queueFlushCommand({@DVCommand.option(help: 'Queue name.') String queue = 'default'}) async {
   final removed = await const DVQueues().flush(queue: queue);
@@ -272,7 +328,7 @@ void _specStatusCommand({
     negatable: false,
   )
   bool contracts = false,
-}) => command_source11.dvSpecStatus(contracts: contracts);
+}) => command_source12.dvSpecStatus(contracts: contracts);
 
 Future<void> _updateCommand({
   @DVCommand.option(negatable: false, help: 'Report whether an update exists without installing it.')
@@ -280,10 +336,10 @@ Future<void> _updateCommand({
   @DVCommand.option(negatable: false, help: 'Reinstall even when the running version is already the latest.')
   bool force = false,
 }) =>
-    command_source12.DartvelUpdate().run(checkOnly: check, force: force);
+    command_source13.DartvelUpdate().run(checkOnly: check, force: force);
 
 Future<void> _versionCommand() async {
-  const version = command_source13.dartvelCliVersion;
+  const version = command_source14.dartvelCliVersion;
 
   Logger.log('Dartvel CLI: $version');
   Logger.log('Dart SDK:    ${Platform.version.split(' ').first}');
@@ -334,7 +390,7 @@ Future<void> _doctorCommand({
         'it), or, for android and ios, the deep-link verification '
         'documents the declared domains serve. Comma-separate several: '
         '--target android,ios.',
-    allowedFrom: command_source14.dvDoctorTargets,
+    allowedFrom: command_source15.dvDoctorTargets,
   )
   List<String> target = const <String>[],
   // The project checked by --modules, --target and --conventions; the
@@ -342,7 +398,7 @@ Future<void> _doctorCommand({
   @DVCommand.option(fromHost: true)
   String? root,
 }) =>
-    command_source14.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
+    command_source15.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
 
 /// The groups of subcommands this project declares with @DVCommand.group.
 const List<dv_framework.DVCommandGroupSpec> dartvelCommandGroups = <dv_framework.DVCommandGroupSpec>[
@@ -352,6 +408,7 @@ const List<dv_framework.DVCommandGroupSpec> dartvelCommandGroups = <dv_framework
   dv_framework.DVCommandGroupSpec(name: 'flags', description: 'List the declared feature flags, and the ones past their expiry.'),
   dv_framework.DVCommandGroupSpec(name: 'infra', description: 'Provision and check the hosts declared under dartvel.infra.'),
   dv_framework.DVCommandGroupSpec(name: 'key', description: 'The application key in the platform key store, and signing credentials in Dartvel Cloud.'),
+  dv_framework.DVCommandGroupSpec(name: 'modules', description: 'Inspect mounted modules, publish a signed module, and pin what is mounted.'),
   dv_framework.DVCommandGroupSpec(name: 'queue', description: 'Work and inspect Dartvel queues.'),
   dv_framework.DVCommandGroupSpec(name: 'spec', description: 'Inspect the specification status index.'),
 ];
@@ -553,6 +610,52 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     ],
   ),
   dv_framework.DVCommandSpec(
+    name: 'modules list',
+    description: 'The modules this application mounts.',
+    function: _modulesListCommand,
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'root', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'modules manifest',
+    description: 'Write the manifest this module publishes about itself.',
+    function: _modulesManifestCommand,
+    invocation: 'dartvel modules manifest [--out path] [--key file --key-id name]',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'out', type: .string, defaultText: '\'build/module-manifest.json\'', defaultValue: 'build/module-manifest.json', help: 'Where to write the manifest.'),
+      dv_framework.DVCommandParameter(name: 'key', type: .string, help: 'A file holding the 32-byte P-256 signing key, base64url. Without it the manifest is written unsigned.'),
+      dv_framework.DVCommandParameter(name: 'keyId', type: .string, help: 'The name a parent knows the signing key by.'),
+      dv_framework.DVCommandParameter(name: 'root', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'modules publish',
+    description: 'Check a module\'s declared capabilities against its code, sign it, and publish it to pub.dev.',
+    function: _modulesPublishCommand,
+    invocation: 'dartvel modules publish --key file --key-id name [--publisher domain] [--dry-run | --sign-only]',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'key', type: .string, help: 'A file holding the 32-byte P-256 signing key, base64url.'),
+      dv_framework.DVCommandParameter(name: 'keyId', type: .string, help: 'Your name for the signing key.'),
+      dv_framework.DVCommandParameter(name: 'publisher', type: .string, help: 'The verified pub.dev publisher, as a claim. Parents never trust it for itself: they pin what the registry verifies.'),
+      dv_framework.DVCommandParameter(name: 'dryRun', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Sign, then run dart pub publish --dry-run.'),
+      dv_framework.DVCommandParameter(name: 'signOnly', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Sign, and leave publishing to you.'),
+      dv_framework.DVCommandParameter(name: 'root', type: .host),
+      dv_framework.DVCommandParameter(name: 'processRun', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'modules pin',
+    description: 'Pin the version, digest, signing key and publisher of mounted modules into dartvel.module.lock.',
+    function: _modulesPinCommand,
+    invocation: 'dartvel modules pin [module id ...] [--allow-downgrade]',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'ids', type: .strings, positional: true, required: true),
+      dv_framework.DVCommandParameter(name: 'allowDowngrade', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Pin a version older than the current pin. Without it, a rollback is refused.'),
+      dv_framework.DVCommandParameter(name: 'root', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
     name: 'logs',
     description: 'Read the recent log records of a running Dartvel server.',
     function: _logsCommand,
@@ -645,7 +748,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'modules', type: .flag, defaultText: 'false', defaultValue: false, help: 'Verify every module pin (digest, signing key, publisher, version) and compare what each module uses against what this application grants.', negatable: false),
       dv_framework.DVCommandParameter(name: 'conventions', type: .flag, defaultText: 'false', defaultValue: false, help: 'Check application source against Dartvel conventions (DV-CONV-0xx rules).', negatable: false),
-      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source14.dvDoctorTargets),
+      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source15.dvDoctorTargets),
       dv_framework.DVCommandParameter(name: 'root', type: .host),
     ],
   ),
