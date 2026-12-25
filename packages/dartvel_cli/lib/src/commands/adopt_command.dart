@@ -1,10 +1,12 @@
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
 
 import '../adoption/adoption_plan.dart';
 import '../agents/agent_docs.dart';
 import '../agents/architecture_docs.dart';
+import 'dv_command_adapter.dart';
 import 'init_command.dart' show dvLocalPackagesDir;
 
 /// `dartvel init` -- Dartvel inside a project that already exists.
@@ -16,51 +18,47 @@ import 'init_command.dart' show dvLocalPackagesDir;
 ///
 /// The plan is always printed first. It is applied after a yes at a terminal
 /// or with `--yes`, never by default where nobody can answer.
-class AdoptCommand extends Command<void> {
-  AdoptCommand() {
-    argParser
-      ..addFlag(
-        'dry-run',
-        negatable: false,
-        help: 'Print the compatibility report and the pubspec changes; write '
-            'nothing.',
-      )
-      ..addFlag(
-        'yes',
-        abbr: 'y',
-        negatable: false,
-        help: 'Apply without asking. Required where there is no terminal to '
-            'ask at.',
-      );
+@DVCommand(
+  name: 'init',
+  description: 'Add Dartvel to an existing project: the dependency and the dartvel: '
+      'key, nothing else.',
+  invocation: 'dartvel init [<folder>] [--dry-run] [--yes]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<int> _adopt(
+  List<String> folder, {
+  @DVCommand.option(
+    negatable: false,
+    help: 'Print the compatibility report and the pubspec changes; write '
+        'nothing.',
+  )
+  bool dryRun = false,
+  @DVCommand.option(
+    abbr: 'y',
+    negatable: false,
+    help: 'Apply without asking. Required where there is no terminal to '
+        'ask at.',
+  )
+  bool yes = false,
+  // The runner the command is registered in, which runs `create`.
+  @DVCommand.option(fromHost: true) CommandRunner<void>? runner,
+}) async {
+  // With no project here, there is nothing to add Dartvel to: `init` makes
+  // one, exactly as `create` does, asking first whether this folder is it.
+  if (folder.isNotEmpty || dvInitCreatesProject(Directory.current.path)) {
+    await runner!.run(<String>['create', ...folder]);
+    return 0;
   }
+  return dvAdoptFromTerminal(Directory.current.path, dryRun: dryRun, assumeYes: yes);
+}
+
+/// `dartvel init`, registered from the generated table. The runner it is
+/// registered in is handed to the command, which runs `create` there.
+class AdoptCommand extends DVCommandAdapter {
+  AdoptCommand() : super(dvGeneratedCommand('init'));
 
   @override
-  final String name = 'init';
-
-  @override
-  final String description =
-      'Add Dartvel to an existing project: the dependency and the dartvel: '
-      'key, nothing else.';
-
-  @override
-  String get invocation => 'dartvel init [<folder>] [--dry-run] [--yes]';
-
-  @override
-  Future<void> run() async {
-    // With no project here, there is nothing to add Dartvel to: `init` makes
-    // one, exactly as `create` does, asking first whether this folder is it.
-    if (argResults!.rest.isNotEmpty ||
-        dvInitCreatesProject(Directory.current.path)) {
-      await runner!.run(['create', ...argResults!.rest]);
-      return;
-    }
-    final int code = await dvAdoptFromTerminal(
-      Directory.current.path,
-      dryRun: argResults!['dry-run'] as bool,
-      assumeYes: argResults!['yes'] as bool,
-    );
-    if (code != 0) exitCode = code;
-  }
+  Map<String, Object> get presets => <String, Object>{if (runner != null) 'runner': runner!};
 }
 
 /// [dvRunInit] at a terminal: the one adoption path `dartvel init` and
