@@ -92,13 +92,22 @@ those per-component directories) runs `src/bin/tfa_transformer.rs` on them:
 | c1 | the tree shaker | not ported |
 | final | devirtualization, signature shaking, unboxing, `AnnotateKernel` | not ported |
 
-Results (25 Dec 2026, upstream = the 3.15.0-dev checkout the port follows):
+Results (25 Dec 2026), upstream = **Dart 3.14.2**, the Dart Dartvel ships
+(`~/src/dart-sdk-3.14.2`, its `pkg/vm` run from source on the 3.14.2 VM;
+inputs compiled with 3.14.2's own `gen_kernel` and platform):
 
 | Components | steps == stock (upstream) | keys identical | c0 identical |
 |---|---|---|---|
 | hello, json_roundtrip, language, http_handler (gen_kernel's passes before TFA applied) | 4/4 | **4/4** | **4/4** |
-| the Dartvel CLI (plain kernel of `packages/dartvel_cli/bin/dartvel.dart`, 78.5 MB; 484,635 keyed nodes) | 1/1 | **1/1** | **1/1** |
-| pkg/vm's TFA transformer testcases (those with no `.options`, compiled and run as `transformer_test.dart` does) | 44/44 | **44/44** | **44/44** |
+| the Dartvel CLI (plain kernel of `packages/dartvel_cli/bin/dartvel.dart`; 484,914 keyed nodes) | 1/1 | **1/1** | **1/1** |
+| pkg/vm's TFA transformer testcases (every one with no `.options`, compiled and run as `transformer_test.dart` does) | 96/96 | **96/96** | **96/96** |
+
+The same port also matched the 3.15.0-dev checkout it was written against
+(4 corpus, the CLI, 44 testcases: 49/49 on both steps). Up to c0 the two
+versions' `transformer.dart` is the same; after it 3.15 adds record gets
+and local-function reachability, which 3.14.2's analysis does not answer
+(the dump then says every local function is used, which is what 3.14.2's
+tree shaker assumes).
 
 First runs: c0 0/4 (a clone of a moved initializer kept its offsets;
 `CloneVisitorNotMembers` gives a clone made outside any file none), then
@@ -108,11 +117,6 @@ reader drops when no repository is registered).
 The CLI's input is its plain kernel as it stands: `prepare`'s mixin
 deduplication leaves references to removed nodes that a file cannot hold,
 so its output does not read back; the corpus components read back fine.
-
-Dart 3.14.2 (what Dartvel ships) writes the same kernel format (141; see
-rust/ROADMAP.md); these step oracles need upstream's pkg/vm source to run
-step by step, which the 3.14.2 SDK does not ship (snapshots only), so they
-run on the 3.15.0-dev checkout until 3.14.2's source is fetched.
 
 ## The types oracle
 
