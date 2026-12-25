@@ -1,0 +1,13 @@
+name: list
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+database type=single
+--- help
+List the accounts that may open Studio.
+
+Usage: dartvel admin list [arguments]
+-h, --help        Print this usage information.
+    --database    The SQLite file the application uses, such as dartvel_data/data.db beside a web-server binary. Defaults to DATABASE_URL, then dartvel.database.
+
+Run "dartvel help" to see global options.

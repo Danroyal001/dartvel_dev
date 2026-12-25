@@ -1,0 +1,17 @@
+name: sh
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+print type=flag abbr=p defaultsTo=false negatable
+quiet type=flag abbr=q defaultsTo=false negatable
+env type=multiple defaultsTo=[]
+--- help
+Run a cross-platform command with Dartvel escaping, env, and glob handling.
+
+Usage: dartvel sh [arguments]
+-h, --help          Print this usage information.
+-p, --[no-]print    Print the resolved executable and arguments before running.
+-q, --[no-]quiet    Do not stream child process stdout/stderr.
+    --env           Environment override in KEY=value form. Can be repeated.
+
+Run "dartvel help" to see global options.

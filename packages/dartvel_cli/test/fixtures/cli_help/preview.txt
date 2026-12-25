@@ -1,0 +1,12 @@
+name: preview
+hidden
+subcommands: 
+--- options
+
+--- help
+Deprecated compatibility command.
+
+Usage: dartvel preview [arguments]
+
+
+Run "dartvel help" to see global options.

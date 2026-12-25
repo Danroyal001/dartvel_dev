@@ -1,0 +1,17 @@
+name: ensure-path
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+dry-run type=flag defaultsTo=false
+system type=flag defaultsTo=false
+directory type=single
+--- help
+Add the dartvel command to your PATH, if it is not already.
+
+Usage: dartvel ensure-path [--dry-run] [--system]
+-h, --help         Print this usage information.
+    --dry-run      Print what would change without changing anything.
+    --system       Change the PATH for every user rather than just this one. Needs administrator on Windows and root elsewhere.
+    --directory    The directory to add. Defaults to the one this binary is in.
+
+Run "dartvel help" to see global options.

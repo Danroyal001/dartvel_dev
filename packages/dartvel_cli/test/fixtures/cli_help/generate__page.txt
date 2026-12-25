@@ -1,0 +1,11 @@
+name: page
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Generate a new page functional widget.
+
+Usage: dartvel generate page [arguments]
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.

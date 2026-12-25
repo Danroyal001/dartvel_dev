@@ -1,0 +1,16 @@
+name: revoke
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+database type=single
+tenant type=single defaultsTo=default
+--- help
+Take an account's Studio access away.
+
+Usage: dartvel admin revoke [arguments]
+-h, --help        Print this usage information.
+    --database    The SQLite file the application uses, such as dartvel_data/data.db beside a web-server binary. Defaults to DATABASE_URL, then dartvel.database.
+    --tenant      The tenant the account signs in on.
+                  (defaults to "default")
+
+Run "dartvel help" to see global options.

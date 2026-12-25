@@ -1,0 +1,25 @@
+name: pty
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+seconds type=single defaultsTo=25
+rows type=single defaultsTo=40
+columns type=single defaultsTo=120
+interrupt type=flag defaultsTo=false
+exit-within type=single defaultsTo=15
+--- help
+Run a command under a pseudo-terminal and save its raw output.
+
+Usage: dartvel capture pty <output> --seconds <n> [--interrupt] -- <command...>
+-h, --help           Print this usage information.
+    --seconds        How long to let the command run before ending the capture.
+                     (defaults to "25")
+    --rows           Terminal height. The application lays out against this.
+                     (defaults to "40")
+    --columns        Terminal width.
+                     (defaults to "120")
+    --interrupt      End the capture by typing Ctrl+C, and fail unless the command then exits 0. Without it the command is killed.
+    --exit-within    With --interrupt, seconds the command has to exit.
+                     (defaults to "15")
+
+Run "dartvel help" to see global options.

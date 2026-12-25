@@ -1,0 +1,21 @@
+name: docs
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+output type=single abbr=o defaultsTo=build/docs
+serve type=flag defaultsTo=false
+port type=single defaultsTo=4180
+fatal-warnings type=flag defaultsTo=false
+--- help
+Build the documentation site from the project graph.
+
+Usage: dartvel docs [--output build/docs] [--serve [--port 4180]] [--fatal-warnings]
+-h, --help              Print this usage information.
+-o, --output            Where to write the site, relative to the project.
+                        (defaults to "build/docs")
+    --serve             Serve the site on loopback and rebuild it when the project changes.
+    --port              The port for --serve.
+                        (defaults to "4180")
+    --fatal-warnings    Exit non-zero when a decision names a node that is gone (DV-DOCS-001) or a node cannot be mapped to its source (DV-DOCS-002).
+
+Run "dartvel help" to see global options.

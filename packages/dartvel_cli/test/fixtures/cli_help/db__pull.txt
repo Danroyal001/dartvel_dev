@@ -1,0 +1,13 @@
+name: pull
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+local type=flag defaultsTo=false
+--- help
+Pull the remote database schema snapshot, or with --local print model suggestions from drift, isar and sqflite schemas.
+
+Usage: dartvel db pull [arguments]
+-h, --help     Print this usage information.
+    --local    Print @DVModel suggestions from the drift tables, isar collections and sqflite CREATE TABLE statements under lib/. Suggestions are printed, never applied.
+
+Run "dartvel help" to see global options.

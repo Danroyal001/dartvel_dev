@@ -1,0 +1,17 @@
+name: work
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+queue type=single defaultsTo=default
+max-jobs type=single defaultsTo=1
+--- help
+Run queued jobs for a queue.
+
+Usage: dartvel queue work [arguments]
+-h, --help        Print this usage information.
+    --queue       Queue name to work.
+                  (defaults to "default")
+    --max-jobs    Maximum jobs to reserve and process.
+                  (defaults to "1")
+
+Run "dartvel help" to see global options.

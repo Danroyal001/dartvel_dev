@@ -1,0 +1,18 @@
+name: rotate
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+store type=single defaultsTo=auto allowed=auto,secret-service,file
+home type=single
+app type=single
+--- help
+Replace the application key, recording both fingerprints.
+
+Usage: dartvel key rotate [arguments]
+-h, --help     Print this usage information.
+    --store    Where the key is held. auto uses the Secret Service when one answers, else a file only you can read.
+               [auto (default), secret-service, file]
+    --home     The home directory for the file store. Defaults to yours.
+    --app      The application the key belongs to. Defaults to the pubspec name here.
+
+Run "dartvel help" to see global options.

@@ -1,0 +1,16 @@
+name: plugin
+subcommands: add, list, remove
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Manage Dartvel plugins.
+
+Usage: dartvel plugin <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  add      Add a plugin to your project.
+  list     List available plugins.
+  remove   Remove a plugin from your project.
+
+Run "dartvel help" to see global options.

@@ -1,0 +1,41 @@
+name: dev
+aliases: run, start
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+device type=single abbr=d
+release type=flag defaultsTo=false negatable
+port type=single abbr=p defaultsTo=8080
+host type=single defaultsTo=127.0.0.1
+profile type=flag defaultsTo=false negatable
+debug type=flag defaultsTo=false negatable
+dart-define type=multiple defaultsTo=[]
+dart-define-from-file type=multiple defaultsTo=[]
+web-renderer type=single
+web-hostname type=single
+web-port type=single
+verbose type=flag abbr=v defaultsTo=false negatable
+pairing-port type=single defaultsTo=8787
+--- help
+Run the Dartvel development server and Flutter app. (Aliases: run, start)
+
+Usage: dartvel dev [arguments]
+-h, --help                     Print this usage information.
+-d, --device                   Target device id or name (prefixes allowed)
+    --[no-]release             Serve the existing production build locally (build/web), without hot reload
+-p, --port                     With --release: port to serve on
+                               (defaults to "8080")
+    --host                     With --release: host to bind to
+                               (defaults to "127.0.0.1")
+    --[no-]profile             Build in profile mode
+    --[no-]debug               Build in debug mode
+    --dart-define              Pass additional dart-defines to Flutter
+    --dart-define-from-file    Pass dart-define-from-file to Flutter
+    --web-renderer             Select web renderer (auto, html, canvaskit)
+    --web-hostname             Hostname for the Flutter web-server device
+    --web-port                 Port for the Flutter web-server device
+-v, --[no-]verbose             Verbose output
+    --pairing-port             Port development builds pair on. debug development serves pairing: it prints a QR code to scan with a development build (dartvel build <target> --profile development) and hot reloads every paired device on save.
+                               (defaults to "8787")
+
+Run "dartvel help" to see global options.
