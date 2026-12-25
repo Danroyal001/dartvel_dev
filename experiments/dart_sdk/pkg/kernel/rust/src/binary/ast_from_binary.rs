@@ -3836,13 +3836,17 @@ impl<'a> BinaryBuilder<'a> {
         {
             return self.castFailure(self.dartTypeRuntimeType(t), "RecordType?");
         }
-        let recordFieldIndex = self.readUInt30()?;
+        // The pre-lowering encoding writes recordFieldIndex + 1 (upstream's
+        // -1 becomes u32::MAX here) and then checkReturn.
+        let recordFieldIndex = if self.preLowering { self.readUInt30()?.wrapping_sub(1) } else { self.readUInt30()? };
         let typeArguments = if self.readAndCheckOptionTag()? {
             Some(self.readDartTypeList()?)
         } else {
             None
         };
+        let checkReturn = self.preLowering && self.readByte()? == 1;
         Ok(NamedPattern {
+            checkReturn,
             fileOffset,
             name,
             pattern,
@@ -4565,11 +4569,14 @@ impl<'a> BinaryBuilder<'a> {
                 }
                 let height = self.switchCaseStack.len() - count as usize;
                 self.switchCaseStack.truncate(height);
+                // The pre-lowering encoding ends with lastCaseTerminates.
+                let lastCaseTerminates = self.preLowering && self.readByte()? == 1;
                 Statement::PatternSwitch {
                     fileOffset,
                     expression,
                     expressionType,
                     cases,
+                    lastCaseTerminates,
                 }
             }
             _ => return self.fail(format!("unexpected statement tag: {tag}")),

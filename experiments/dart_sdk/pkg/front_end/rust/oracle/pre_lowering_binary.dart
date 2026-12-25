@@ -31,6 +31,14 @@
 //                         them, but nothing declares them: the OrPattern
 //                         owns them, so BinaryPrinter._getVariableIndex
 //                         fails).
+//   NamedPattern          recordFieldIndex + 1 (upstream writes the -1 of a
+//                         field that is not a record's positional one with
+//                         writeUInt30, which reads back as garbage), and
+//                         checkReturn as a final byte (not written
+//                         upstream; the lowering reads it).
+//   PatternSwitchStatement
+//                         lastCaseTerminates as a final byte (not written
+//                         upstream; the lowering reads it).
 //   PatternSwitchCase     its fileOffset is written first (upstream writes
 //                         none, and the lowering gives it to the switch
 //                         case and the block it makes).
@@ -43,6 +51,8 @@
 //                         wrong variable or fails).
 //   OrPattern             reads the joint variables as declarations and
 //                         pushes them.
+//   NamedPattern, PatternSwitchStatement
+//                         read those fields.
 //   PatternSwitchCase     reads that fileOffset; `labelUsers` (never
 //                         serialized) is rebuilt after reading: every
 //                         `continue` whose target is the case.
@@ -139,6 +149,37 @@ class PreLoweringBinaryPrinter extends BinaryPrinter {
     writeNode(node.left);
     writeNode(node.right);
     writeVariableList(node.orPatternJointVariables);
+  }
+
+  @override
+  void visitNamedPattern(NamedPattern node) {
+    writeByte(Tag.NamedPattern);
+    writeOffset(node.fileOffset);
+    writeStringReference(node.name);
+    writeNode(node.pattern);
+    writeName(node.fieldName);
+    writeByte(node.accessKind.index);
+    writeNullAllowedReference(node.targetReference);
+    writeOptionalNode(node.resultType);
+    writeOptionalNode(node.recordType);
+    // Upstream: writeUInt30(recordFieldIndex), which is -1 unless the field
+    // is a record's positional one.
+    writeUInt30(node.recordFieldIndex + 1);
+    if (node.typeArguments == null) {
+      writeByte(Tag.Nothing);
+    } else {
+      writeByte(Tag.Something);
+      writeNodeList(node.typeArguments!);
+    }
+    // Not written upstream; the lowering reads it.
+    writeByte(node.checkReturn ? 1 : 0);
+  }
+
+  @override
+  void visitPatternSwitchStatement(PatternSwitchStatement node) {
+    super.visitPatternSwitchStatement(node);
+    // Not written upstream; the lowering reads it.
+    writeByte(node.lastCaseTerminates ? 1 : 0);
   }
 
   @override
@@ -368,12 +409,14 @@ class PreLoweringBinaryBuilder extends BinaryBuilder {
         Reference? targetReference = readNullableMemberReference();
         DartType? resultType = readDartTypeOption();
         RecordType? recordType = readDartTypeOption() as RecordType?;
-        int recordFieldIndex = readUInt30();
+        int recordFieldIndex = readUInt30() - 1;
         DartTypeList? typeArguments;
         if (readAndCheckOptionTag()) {
           typeArguments = readDartTypeList();
         }
+        bool checkReturn = readByte() == 1;
         return new NamedPattern(name, pattern)
+          ..checkReturn = checkReturn
           ..fieldName = fieldName
           ..accessKind = accessKind
           ..targetReference = targetReference
@@ -613,6 +656,7 @@ class PreLoweringBinaryBuilder extends BinaryBuilder {
     }
     switchCaseStack.length -= count;
     return new PatternSwitchStatement(expression, cases)
+      ..lastCaseTerminates = readByte() == 1
       ..expressionTypeInternal = expressionType
       ..fileOffset = fileOffset;
   }

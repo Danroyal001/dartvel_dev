@@ -1343,6 +1343,9 @@ pub enum Statement {
         expression: Box<Expression>,
         expressionType: Option<DartType>,
         cases: Vec<PatternSwitchCase>,
+        /// Only in the oracle's pre-lowering encoding (format 141 does not
+        /// carry it; false there).
+        lastCaseTerminates: bool,
     },
 }
 
@@ -1371,6 +1374,9 @@ pub struct NamedPattern {
     pub recordType: Option<DartType>,
     pub recordFieldIndex: u32,
     pub typeArguments: Option<Vec<DartType>>,
+    /// Only in the oracle's pre-lowering encoding (format 141 does not carry
+    /// it; false there).
+    pub checkReturn: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

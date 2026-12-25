@@ -3325,6 +3325,9 @@ impl<'c> BinaryPrinter<'c> {
         self.writeNullAllowedReference(node.targetReference)?;
         self.writeOptionalDartType((&node.resultType).as_ref())?;
         self.writeOptionalDartType((&node.recordType).as_ref())?;
+        if node.recordFieldIndex == u32::MAX {
+            return error("a NamedPattern with upstream's recordFieldIndex -1 (read from the oracle's pre-lowering encoding) cannot be written in format 141");
+        }
         self.writeUInt30(node.recordFieldIndex);
         match &node.typeArguments {
             None => self.writeByte(Tag::Nothing),
@@ -3955,6 +3958,7 @@ impl<'c> BinaryPrinter<'c> {
                 expression,
                 expressionType,
                 cases,
+                ..
             } => {
                 let indexer = self.switchCaseIndexer.get_or_insert_with(StackIndexer::default);
                 for case in cases {
