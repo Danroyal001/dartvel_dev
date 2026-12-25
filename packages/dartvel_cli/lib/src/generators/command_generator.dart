@@ -32,7 +32,15 @@ class _Command {
     required this.source,
     required this.parameters,
     this.invocation,
+    this.aliases = const <String>[],
+    this.hidden = false,
   });
+
+  /// Other names the command answers to.
+  final List<String> aliases;
+
+  /// Whether the command runs but is left out of the command list.
+  final bool hidden;
 
   final String name;
   final String description;
@@ -206,6 +214,10 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
         ..writeln("    description: '${_escape(command.description)}',")
         ..writeln('    function: ${command.functionName},');
       if (command.invocation != null) out.writeln("    invocation: '${_escape(command.invocation!)}',");
+      if (command.aliases.isNotEmpty) {
+        out.writeln("    aliases: <String>[${command.aliases.map((String alias) => "'${_escape(alias)}'").join(', ')}],");
+      }
+      if (command.hidden) out.writeln('    hidden: true,');
       if (command.parameters.isNotEmpty) {
         out.writeln('    parameters: <dv_framework.DVCommandParameter>[');
         for (final String parameter in command.parameters) {
@@ -377,6 +389,7 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
           if (parameter.isPositional) 'positional: true',
           if (parameter.isRequired) 'required: true',
           if (defaultText != null) "defaultText: '${_escape(defaultText)}'",
+          if (_literalValue(parameter.defaultClause?.value) case final String value) 'defaultValue: $value',
           ...optionFields,
         ].join(', ')})');
       }
@@ -403,6 +416,8 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
       final String lowered = '${returnType == null ? '' : '${dvQualifySourceSymbols(returnType, alias, qualify)} '}'
           '$functionName${dvQualifySourceSymbols(signatureAndBody, alias, qualify)}';
       into.add(_Command(
+        aliases: _stringListArgument(annotation, 'aliases', rel: rel, declared: declared),
+        hidden: _boolArgument(annotation, 'hidden') ?? false,
         invocation: _stringArgument(annotation, 'invocation'),
         name: name,
         description: description,
@@ -458,11 +473,40 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
           if (value is! BooleanLiteral) {
             throw StateError('$rel: @DVCommand.option(fromHost:) on $declared parameter $name needs true or false.');
           }
-        case 'help':
+        case 'help' || 'abbr' || 'valueHelp':
           if (value is! StringLiteral || value.stringValue == null) {
-            throw StateError('$rel: @DVCommand.option(help:) on $declared parameter $name needs a string literal.');
+            throw StateError('$rel: @DVCommand.option($key:) on $declared parameter $name needs a string literal.');
           }
-          fields.add("help: '${_escape(value.stringValue!)}'");
+          if (key == 'abbr' && value.stringValue!.length != 1) {
+            throw StateError('$rel: @DVCommand.option(abbr:) on $declared parameter $name is one letter.');
+          }
+          fields.add("$key: '${_escape(value.stringValue!)}'");
+        case 'aliases':
+          final List<String>? aliases = _stringList(value);
+          if (aliases == null) {
+            throw StateError('$rel: @DVCommand.option(aliases:) on $declared parameter $name needs a list of string literals.');
+          }
+          fields.add("aliases: <String>[${aliases.map((String alias) => "'${_escape(alias)}'").join(', ')}]");
+        case 'allowedHelp':
+          if (value is! SetOrMapLiteral) {
+            throw StateError('$rel: @DVCommand.option(allowedHelp:) on $declared parameter $name needs a map literal.');
+          }
+          final List<String> entries = <String>[
+            for (final CollectionElement element in value.elements)
+              if (element is MapLiteralEntry && element.key is StringLiteral && element.value is StringLiteral)
+                "'${_escape((element.key as StringLiteral).stringValue!)}': '${_escape((element.value as StringLiteral).stringValue!)}'"
+              else
+                throw StateError('$rel: @DVCommand.option(allowedHelp:) on $declared parameter $name maps string literals to string literals.'),
+          ];
+          fields.add('allowedHelp: <String, String>{${entries.join(', ')}}');
+        case 'splitCommas':
+          if (value is! BooleanLiteral) {
+            throw StateError('$rel: @DVCommand.option(splitCommas:) on $declared parameter $name needs true or false.');
+          }
+          if (valueType != 'strings') {
+            throw StateError('$rel: @DVCommand.option(splitCommas:) is for a List<String>, and $declared parameter $name is not one.');
+          }
+          fields.add('splitCommas: ${value.value}');
         case 'negatable' || 'hidden':
           if (value is! BooleanLiteral) {
             throw StateError('$rel: @DVCommand.option($key:) on $declared parameter $name needs true or false.');
@@ -541,6 +585,51 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
   static bool _isCommandAnnotation(Annotation annotation, [String? constructor]) {
     final String written = <String>[annotation.name.name, ?annotation.constructorName?.name].join('.');
     return written == (constructor == null ? 'DVCommand' : 'DVCommand.$constructor');
+  }
+
+  /// A default written as a literal (a string, a number, a bool, a list of
+  /// strings), as source for `defaultValue:`; null for anything else.
+  static String? _literalValue(Expression? value) => switch (value) {
+        StringLiteral(:final String stringValue) => "'${_escape(stringValue)}'",
+        IntegerLiteral() || DoubleLiteral() || BooleanLiteral() => value!.toSource(),
+        PrefixExpression(operator: Token(lexeme: '-'), operand: IntegerLiteral() || DoubleLiteral()) => value.toSource(),
+        ListLiteral() => switch (_stringList(value)) {
+            final List<String> values => '<String>[${values.map((String item) => "'${_escape(item)}'").join(', ')}]',
+            null => null,
+          },
+        _ => null,
+      };
+
+  /// The strings of a list literal of string literals, or null.
+  static List<String>? _stringList(Expression value) {
+    if (value is! ListLiteral) return null;
+    final List<String> values = <String>[];
+    for (final CollectionElement element in value.elements) {
+      if (element is! StringLiteral || element.stringValue == null) return null;
+      values.add(element.stringValue!);
+    }
+    return values;
+  }
+
+  static List<String> _stringListArgument(Annotation annotation, String name, {required String rel, required String declared}) {
+    for (final Argument argument in annotation.arguments?.arguments ?? const <Argument>[]) {
+      if (argument is NamedArgument && argument.name.lexeme == name) {
+        final List<String>? values = _stringList(argument.argumentExpression);
+        if (values == null) throw StateError('$rel: @DVCommand($name:) on $declared needs a list of string literals.');
+        return values;
+      }
+    }
+    return const <String>[];
+  }
+
+  static bool? _boolArgument(Annotation annotation, String name) {
+    for (final Argument argument in annotation.arguments?.arguments ?? const <Argument>[]) {
+      if (argument is NamedArgument && argument.name.lexeme == name) {
+        final Expression value = argument.argumentExpression;
+        return value is BooleanLiteral ? value.value : null;
+      }
+    }
+    return null;
   }
 
   static String? _stringArgument(Annotation annotation, String name) {

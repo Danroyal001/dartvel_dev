@@ -119,6 +119,7 @@ Future<Run> run(List<String> args) async {
 
 void main() {
   groupedMain();
+  argsParityMain();
   setUp(calls.clear);
 
   test('the annotation carries a description and an optional name', () {
@@ -517,4 +518,81 @@ Future<Run> runProbe(List<String> args) async {
   final StringBuffer err = StringBuffer();
   final int code = await dvRunCommands(args, const <DVCommandSpec>[probeSpec], executable: 'tool', out: out, err: err);
   return Run(code, out.toString(), err.toString());
+}
+
+// What the CLI's hand-written commands use from package:args, so each one
+// can move onto @DVCommand with its options unchanged: abbreviations, option
+// aliases, value help, per-value help, commas kept, the default as a value,
+// and command aliases and hidden commands.
+void serve({String port = '8080', bool verbose = false, String? expectColour, List<String> header = const <String>[]}) =>
+    calls.add('serve port=$port verbose=$verbose colour=$expectColour header=$header');
+
+const DVCommandSpec serveSpec = DVCommandSpec(
+  name: 'serve',
+  description: 'Serve the app',
+  function: serve,
+  aliases: <String>['run', 'start'],
+  parameters: <DVCommandParameter>[
+    DVCommandParameter(name: 'port', type: .string, defaultText: "'8080'", defaultValue: '8080', abbr: 'p', valueHelp: 'port'),
+    DVCommandParameter(name: 'verbose', type: .flag, defaultText: 'false', defaultValue: false, abbr: 'v'),
+    DVCommandParameter(name: 'expectColour', type: .string, aliases: <String>['expect-color'], allowed: <String>['red', 'blue'], allowedHelp: <String, String>{'red': 'Warm', 'blue': 'Cold'}),
+    DVCommandParameter(name: 'header', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], splitCommas: false),
+  ],
+);
+
+const DVCommandSpec secretSpec = DVCommandSpec(name: 'secret', description: 'Not listed', function: flagsPrune, hidden: true);
+
+Future<Run> runServe(List<String> args) async {
+  final StringBuffer out = StringBuffer();
+  final StringBuffer err = StringBuffer();
+  final int code = await dvRunCommands(args, const <DVCommandSpec>[serveSpec, secretSpec], executable: 'tool', out: out, err: err);
+  return Run(code, out.toString(), err.toString());
+}
+
+void argsParityMain() {
+  group('abbreviations, aliases, value help and hidden commands', () {
+    test('an abbreviation sets the option and the flag', () async {
+      expect((await runServe(<String>['serve', '-p', '9000', '-v'])).code, 0);
+      expect(calls, <String>['serve port=9000 verbose=true colour=null header=[]']);
+    });
+
+    test('an option alias sets the option', () async {
+      await runServe(<String>['serve', '--expect-color', 'red']);
+      expect(calls, <String>['serve port=8080 verbose=false colour=red header=[]']);
+    });
+
+    test('splitCommas: false keeps a value with commas whole', () async {
+      await runServe(<String>['serve', '--header', 'a,b', '--header', 'c']);
+      expect(calls, <String>['serve port=8080 verbose=false colour=null header=[a,b, c]']);
+    });
+
+    test('a command alias runs the command, and a hidden command runs but is not listed', () async {
+      await runServe(<String>['start', '-v']);
+      expect(calls, <String>['serve port=8080 verbose=true colour=null header=[]']);
+      expect((await runServe(<String>['secret'])).code, 0);
+      expect((await runServe(<String>[])).out, isNot(contains('secret')));
+    });
+
+    test('help shows the abbreviation and the value help', () async {
+      expect((await runServe(<String>['serve', '--help'])).out, contains('-p, --port <port>'));
+    });
+
+    test('the annotations carry them', () {
+      const DVCommand option = DVCommand.option(
+        abbr: 'p',
+        valueHelp: 'port',
+        aliases: <String>['listen'],
+        allowedHelp: <String, String>{'a': 'A'},
+        splitCommas: false,
+      );
+      expect(option.abbr, 'p');
+      expect(option.valueHelp, 'port');
+      expect(option.aliases, <String>['listen']);
+      expect(option.allowedHelp, <String, String>{'a': 'A'});
+      expect(option.splitCommas, isFalse);
+      const DVCommand command = DVCommand(description: 'x', aliases: <String>['run'], hidden: true);
+      expect(command.aliases, <String>['run']);
+      expect(command.hidden, isTrue);
+    });
+  });
 }

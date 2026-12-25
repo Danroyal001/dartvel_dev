@@ -157,7 +157,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     function: _specStatusCommand,
     invocation: 'dartvel spec status [--contracts]',
     parameters: <dv_framework.DVCommandParameter>[
-      dv_framework.DVCommandParameter(name: 'contracts', type: .flag, defaultText: 'false', help: 'List the frozen surfaces that are not finished.', negatable: false),
+      dv_framework.DVCommandParameter(name: 'contracts', type: .flag, defaultText: 'false', defaultValue: false, help: 'List the frozen surfaces that are not finished.', negatable: false),
     ],
   ),
   dv_framework.DVCommandSpec(
@@ -170,9 +170,9 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     description: 'Check your environment and project for common issues.',
     function: _doctorCommand,
     parameters: <dv_framework.DVCommandParameter>[
-      dv_framework.DVCommandParameter(name: 'modules', type: .flag, defaultText: 'false', help: 'Verify every module pin (digest, signing key, publisher, version) and compare what each module uses against what this application grants.', negatable: false),
-      dv_framework.DVCommandParameter(name: 'conventions', type: .flag, defaultText: 'false', help: 'Check application source against Dartvel conventions (DV-CONV-0xx rules).', negatable: false),
-      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source4.dvDoctorTargets),
+      dv_framework.DVCommandParameter(name: 'modules', type: .flag, defaultText: 'false', defaultValue: false, help: 'Verify every module pin (digest, signing key, publisher, version) and compare what each module uses against what this application grants.', negatable: false),
+      dv_framework.DVCommandParameter(name: 'conventions', type: .flag, defaultText: 'false', defaultValue: false, help: 'Check application source against Dartvel conventions (DV-CONV-0xx rules).', negatable: false),
+      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source4.dvDoctorTargets),
       dv_framework.DVCommandParameter(name: 'root', type: .host),
     ],
   ),

@@ -345,6 +345,34 @@ void _probe({@DVCommand.option(fromHost: true) required Object runner}) {}
 ''', allOf(contains('lib/bad.dart'), contains('runner'), contains('fromHost')));
     });
 
+    test('carries what package:args takes, and the literal defaults as values', () {
+      final Directory root = project('argsparity', <String, String>{
+        'lib/commands/serve.dart': '''
+import 'package:dartvel_core/dartvel.dart';
+@DVCommand(description: 'Serve', aliases: <String>['run', 'start'], hidden: true)
+void _serve({
+  @DVCommand.option(abbr: 'p', valueHelp: 'port') String port = '8080',
+  @DVCommand.option(abbr: 'v') bool verbose = false,
+  @DVCommand.option(aliases: <String>['expect-color'], allowed: <String>['red'], allowedHelp: <String, String>{'red': 'Warm'})
+  String? expectColour,
+  @DVCommand.option(splitCommas: false) List<String> header = const <String>['a', 'b'],
+  int retries = 3,
+  double ratio = 0.5,
+}) {}
+''',
+      });
+      final String table = CommandGenerator.render(root: root.path, pkgName: 'argsparity')!;
+      expect(table, contains("aliases: <String>['run', 'start'],"));
+      expect(table, contains('hidden: true,'));
+      expect(table, contains("name: 'port', type: .string, defaultText: '\\'8080\\'', defaultValue: '8080', abbr: 'p', valueHelp: 'port'"));
+      expect(table, contains("name: 'verbose', type: .flag, defaultText: 'false', defaultValue: false, abbr: 'v'"));
+      expect(table, contains("aliases: <String>['expect-color']"));
+      expect(table, contains("allowedHelp: <String, String>{'red': 'Warm'}"));
+      expect(table, contains("defaultValue: <String>['a', 'b'], splitCommas: false"));
+      expect(table, contains("defaultValue: 3"));
+      expect(table, contains("defaultValue: 0.5"));
+    });
+
     test('refuses a public input', () {
       refuses('''
 import 'package:dartvel_core/dartvel.dart';

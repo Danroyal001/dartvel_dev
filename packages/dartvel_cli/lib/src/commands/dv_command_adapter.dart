@@ -24,24 +24,29 @@ class DVCommandAdapter extends Command<void> {
   DVCommandAdapter(this.spec, {this.presets = const <String, Object>{}}) {
     for (final DVCommandParameter parameter in spec.parameters) {
       if (parameter.positional) continue;
-      final String? help = parameter.help ??
-          (parameter.defaultText == null || parameter.type == .flag || parameter.type == .strings
-              ? null
-              : '(defaults to ${parameter.defaultText})');
+      final Object? defaultValue = parameter.defaultValue;
       switch (parameter.type) {
         case .flag:
           argParser.addFlag(
             parameter.optionName,
-            help: help,
-            defaultsTo: parameter.negatable ? null : false,
+            abbr: parameter.abbr,
+            aliases: parameter.aliases,
+            help: parameter.help,
+            defaultsTo: defaultValue is bool ? defaultValue : null,
             negatable: parameter.negatable,
             hide: parameter.hidden,
           );
         case .strings:
           argParser.addMultiOption(
             parameter.optionName,
-            help: help,
+            abbr: parameter.abbr,
+            aliases: parameter.aliases,
+            help: parameter.help,
+            valueHelp: parameter.valueHelp,
             allowed: parameter.allowedValues,
+            allowedHelp: parameter.allowedHelp,
+            defaultsTo: defaultValue is List ? <String>[for (final Object? value in defaultValue) '$value'] : null,
+            splitCommas: parameter.splitCommas,
             hide: parameter.hidden,
           );
         case .host:
@@ -50,8 +55,13 @@ class DVCommandAdapter extends Command<void> {
         case .string || .integer || .decimal:
           argParser.addOption(
             parameter.optionName,
-            help: help,
+            abbr: parameter.abbr,
+            aliases: parameter.aliases,
+            help: parameter.help,
+            valueHelp: parameter.valueHelp,
             allowed: parameter.allowedValues,
+            allowedHelp: parameter.allowedHelp,
+            defaultsTo: defaultValue?.toString(),
             mandatory: parameter.required,
             hide: parameter.hidden,
           );
@@ -71,6 +81,12 @@ class DVCommandAdapter extends Command<void> {
 
   @override
   String get description => spec.description;
+
+  @override
+  List<String> get aliases => spec.aliases;
+
+  @override
+  bool get hidden => spec.hidden;
 
   @override
   String get invocation {
@@ -97,10 +113,15 @@ class DVCommandAdapter extends Command<void> {
       for (final String option in results.options)
         if (option != 'help' && results.wasParsed(option)) option: results[option] as Object,
     };
+    // An args command with no arguments of its own ignored any it was given;
+    // a moved one does the same, so `dartvel doctor stray` still runs.
+    final bool takesPositionals = spec.parameters.any((DVCommandParameter parameter) => parameter.positional);
     try {
-      final int status = await dvInvokeCommand(spec, positional: results.rest, named: named);
+      final int status =
+          await dvInvokeCommand(spec, positional: takesPositionals ? results.rest : const <String>[], named: named);
       if (status != 0) exitCode = status;
     } on DVCommandUsageError catch (error) {
+      if (error.usage case final String usage) throw UsageException(error.message, usage);
       usageException(error.message);
     }
   }

@@ -1182,13 +1182,23 @@ class DVBackendFunction {
 /// }) { ... }
 /// ```
 class DVCommand {
-  const DVCommand({required this.description, this.name, this.invocation})
-      : help = null,
+  /// [aliases] are other names the command answers to (`dartvel run` for
+  /// `dartvel dev`); a [hidden] command runs but is not listed.
+  const DVCommand({
+    required this.description,
+    this.name,
+    this.invocation,
+    this.aliases = const <String>[],
+    this.hidden = false,
+  })  : help = null,
         allowed = null,
         allowedFrom = null,
+        allowedHelp = null,
         negatable = true,
-        hidden = false,
-        fromHost = false;
+        fromHost = false,
+        abbr = null,
+        valueHelp = null,
+        splitCommas = true;
 
   /// On a named parameter of a `@DVCommand` function: its help line, the
   /// values it accepts ([allowed], or [allowedFrom] when they are known only
@@ -1199,13 +1209,24 @@ class DVCommand {
   /// test's process runner or project directory) rather than the command
   /// line: it is not an option at all, may have any type, and takes its
   /// default when the host gives nothing.
+  ///
+  /// [abbr] is a one-letter form (`-p 8080`), [aliases] other long names
+  /// (`--expect-color` for `--expect-colour`), [valueHelp] the placeholder
+  /// help shows for the value (`--port=<port>`), [allowedHelp] a line for each
+  /// allowed value, and `splitCommas: false` keeps a list option's value with
+  /// commas in it whole.
   const DVCommand.option({
     this.help,
     this.allowed,
     this.allowedFrom,
+    this.allowedHelp,
     this.negatable = true,
     this.hidden = false,
     this.fromHost = false,
+    this.abbr,
+    this.aliases = const <String>[],
+    this.valueHelp,
+    this.splitCommas = true,
   })  : description = '',
         name = null,
         invocation = null;
@@ -1225,9 +1246,14 @@ class DVCommand {
         help = null,
         allowed = null,
         allowedFrom = null,
+        allowedHelp = null,
         negatable = true,
         hidden = false,
-        fromHost = false;
+        fromHost = false,
+        abbr = null,
+        aliases = const <String>[],
+        valueHelp = null,
+        splitCommas = true;
 
   /// What the command does, the line `--help` and the command list show.
   final String description;
@@ -1252,8 +1278,24 @@ class DVCommand {
   /// Whether a flag can be turned off with `--no-<name>`.
   final bool negatable;
 
-  /// Whether the option is accepted but not listed in `--help`.
+  /// Whether the option, or the command, is accepted but not listed.
   final bool hidden;
+
+  /// Other names: of the command on `@DVCommand`, of the option on
+  /// `@DVCommand.option`.
+  final List<String> aliases;
+
+  /// An option's one-letter form.
+  final String? abbr;
+
+  /// The placeholder help shows for an option's value.
+  final String? valueHelp;
+
+  /// A help line for each allowed value.
+  final Map<String, String>? allowedHelp;
+
+  /// Whether a list option splits a value at commas.
+  final bool splitCommas;
 
   /// Whether the parameter is supplied by the host rather than the command
   /// line.

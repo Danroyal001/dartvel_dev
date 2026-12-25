@@ -23,7 +23,10 @@ enum DVCommandValueType { string, integer, decimal, flag, strings, host }
 /// [name] is the Dart parameter name; the option a named parameter becomes is
 /// its kebab-case form (`dryRun` is `--dry-run`). [defaultText] is the default
 /// as written, shown in help only: the function's own default is what applies,
-/// because an omitted value is never passed.
+/// because an omitted value is never passed. [defaultValue] is that default
+/// as a value, when it is a literal the generator can read (a string, a
+/// number, a bool, a list of strings), so a host parser can show it as
+/// `package:args` does.
 class const DVCommandParameter({
   required final String name,
   required final DVCommandValueType type,
@@ -35,6 +38,12 @@ class const DVCommandParameter({
   final List<String> Function()? allowedFrom,
   final bool negatable = true,
   final bool hidden = false,
+  final Object? defaultValue,
+  final String? abbr,
+  final List<String> aliases = const <String>[],
+  final String? valueHelp,
+  final Map<String, String>? allowedHelp,
+  final bool splitCommas = true,
 }) {
   /// The option a named parameter is given as, without the dashes.
   String get optionName => dvCommandKebabCase(name);
@@ -56,6 +65,8 @@ class const DVCommandSpec({
   required final Function function,
   final List<DVCommandParameter> parameters = const <DVCommandParameter>[],
   final String? invocation,
+  final List<String> aliases = const <String>[],
+  final bool hidden = false,
 });
 
 /// A group of subcommands, from `@DVCommand.group(...)` on a library: the
@@ -64,9 +75,14 @@ class const DVCommandSpec({
 class const DVCommandGroupSpec({required final String name, required final String description});
 
 /// A command line the command cannot run with. Exit status 64 (EX_USAGE).
+///
+/// A command may raise one itself, for a value only its body can judge;
+/// [usage] is the text printed under the message when it is not the
+/// command's own help (`dartvel analyze performance [--json]`).
 class DVCommandUsageError implements Exception {
-  DVCommandUsageError(this.message);
+  DVCommandUsageError(this.message, {this.usage});
   final String message;
+  final String? usage;
   @override
   String toString() => message;
 }
@@ -106,15 +122,19 @@ Future<int> dvRunCommands(
   DVCommandSpec? spec;
   var used = 0;
   for (final DVCommandSpec candidate in commands) {
-    final List<String> parts = candidate.name.split(' ');
-    if (parts.length <= used || words.length < parts.length) continue;
-    var matches = true;
-    for (var index = 0; index < parts.length; index++) {
-      if (words[index] != parts[index]) matches = false;
-    }
-    if (matches) {
-      spec = candidate;
-      used = parts.length;
+    for (final String name in <String>[candidate.name, ...candidate.aliases.map(
+      (String alias) => <String>[...candidate.name.split(' ')..removeLast(), alias].join(' '),
+    )]) {
+      final List<String> parts = name.split(' ');
+      if (parts.length <= used || words.length < parts.length) continue;
+      var matches = true;
+      for (var index = 0; index < parts.length; index++) {
+        if (words[index] != parts[index]) matches = false;
+      }
+      if (matches) {
+        spec = candidate;
+        used = parts.length;
+      }
     }
   }
   if (spec == null) {
@@ -182,7 +202,15 @@ Future<int> dvRunCommand(
         return 0;
       }
       if (!arg.startsWith('--')) {
-        throw DVCommandUsageError('Could not find an option named "$arg".');
+        final DVCommandParameter? short = arg.length == 2 ? _abbreviated(spec, arg.substring(1)) : null;
+        if (short == null) throw DVCommandUsageError('Could not find an option named "$arg".');
+        if (short.type == .flag) {
+          named[short.optionName] = true;
+          continue;
+        }
+        if (index + 1 >= args.length) throw DVCommandUsageError('Option $arg needs a value.');
+        _put(named, short, args[++index]);
+        continue;
       }
       final int equals = arg.indexOf('=');
       final String key = equals < 0 ? arg.substring(2) : arg.substring(2, equals);
@@ -190,7 +218,7 @@ Future<int> dvRunCommand(
       final DVCommandParameter? option = _option(spec, key);
       if (option != null && option.type == .flag) {
         if (inlineValue != null) throw DVCommandUsageError('Flag --$key does not take a value.');
-        named[key] = true;
+        named[option.optionName] = true;
         continue;
       }
       if (option == null) {
@@ -209,13 +237,7 @@ Future<int> dvRunCommand(
       } else {
         throw DVCommandUsageError('Option --$key needs a value.');
       }
-      if (option.type == .strings) {
-        final List<String> values = (named[key] as List<String>?) ?? <String>[];
-        values.addAll(value.split(','));
-        named[key] = values;
-      } else {
-        named[key] = value;
-      }
+      _put(named, option, value);
     }
     call = _prepare(spec, positional: positional, named: named);
   } on DVCommandUsageError catch (error) {
@@ -231,9 +253,30 @@ Future<int> dvRunCommand(
 
 DVCommandParameter? _option(DVCommandSpec spec, String optionName) {
   for (final DVCommandParameter parameter in spec.parameters) {
-    if (!parameter.positional && parameter.type != .host && parameter.optionName == optionName) return parameter;
+    if (parameter.positional || parameter.type == .host) continue;
+    if (parameter.optionName == optionName || parameter.aliases.contains(optionName)) return parameter;
   }
   return null;
+}
+
+DVCommandParameter? _abbreviated(DVCommandSpec spec, String letter) {
+  for (final DVCommandParameter parameter in spec.parameters) {
+    if (!parameter.positional && parameter.type != .host && parameter.abbr == letter) return parameter;
+  }
+  return null;
+}
+
+/// Records [value] for [option] under its own name, whichever spelling the
+/// line used; a list option collects repeats (and commas, unless it keeps
+/// them).
+void _put(Map<String, Object> named, DVCommandParameter option, String value) {
+  if (option.type == .strings) {
+    final List<String> values = (named[option.optionName] as List<String>?) ?? <String>[];
+    values.addAll(option.splitCommas ? value.split(',') : <String>[value]);
+    named[option.optionName] = values;
+  } else {
+    named[option.optionName] = value;
+  }
 }
 
 /// Runs [spec] with values a host has already split off the command line:
@@ -430,9 +473,9 @@ String dvCommandUsage(DVCommandSpec spec, {required String executable}) {
   final List<(String, String)> optionRows = <(String, String)>[
     for (final DVCommandParameter parameter in options)
       (
-        parameter.type == .flag
+        '${parameter.abbr == null ? '' : '-${parameter.abbr}, '}${parameter.type == .flag
             ? (parameter.negatable ? '--[no-]${parameter.optionName}' : '--${parameter.optionName}')
-            : '--${parameter.optionName} <${_typeName(parameter.type)}>',
+            : '--${parameter.optionName} <${parameter.valueHelp ?? _typeName(parameter.type)}>'}',
         <String>[
           if (parameter.help != null) parameter.help!,
           if (parameter.allowedValues case final List<String> allowed) '[${allowed.join(', ')}]',
@@ -480,6 +523,7 @@ String dvCommandsUsage(
 }) {
   final Map<String, String> rows = <String, String>{};
   for (final DVCommandSpec spec in commands) {
+    if (spec.hidden) continue;
     final String word = spec.name.split(' ').first;
     if (word == spec.name) {
       rows[word] = spec.description;
