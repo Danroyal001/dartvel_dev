@@ -7,3 +7,4 @@ publish = false
 
 [dependencies]
 impeller_geometry = { path = "../../impeller/geometry/rust" }
+skia_path = { path = "../../third_party/skia/rust" }
