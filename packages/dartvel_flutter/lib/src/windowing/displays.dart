@@ -56,6 +56,16 @@ final class DVDisplay {
   /// the difference between "at the origin" and "position unknown".
   final bool hasLayout;
 
+  /// The display's rectangle on the desktop in physical pixels, as the
+  /// operating system places windows: the origin as reported, the size at the
+  /// display's own scale. What a window that fills the display covers.
+  Rect get physicalBounds => Rect.fromLTWH(
+        bounds.left,
+        bounds.top,
+        (bounds.width * devicePixelRatio).roundToDouble(),
+        (bounds.height * devicePixelRatio).roundToDouble(),
+      );
+
   @override
   String toString() => 'DVDisplay($id, $name, ${bounds.width}x${bounds.height}'
       '@${devicePixelRatio}x${isPrimary ? ', primary' : ''})';
