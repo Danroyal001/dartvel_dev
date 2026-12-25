@@ -1966,9 +1966,9 @@ class BuildCommand extends Command<void> {
         : dvChangedRoutes(_previousRoutes, now, serverChanged: _stageReports['server-compile']?.reused == false);
     if (routes != null) {
       Logger.log(routes.all
-          ? '   Routes: every route''s server document is to be checked (${routes.changed.length}).'
+          ? "   Routes: every route's server document is to be checked (${routes.changed.length})."
           : routes.changed.isEmpty
-              ? '   Routes: no route''s server document changed (${routes.unchanged} the same).'
+              ? "   Routes: no route's server document changed (${routes.unchanged} the same)."
               : '   Routes: ${routes.changed.length} server document(s) changed (${routes.changed.take(8).join(', ')}'
                   '${routes.changed.length > 8 ? ', ...' : ''}); ${routes.unchanged} the same.');
     }

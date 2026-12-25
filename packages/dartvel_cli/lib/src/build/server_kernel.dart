@@ -70,6 +70,7 @@ Future<DVPlainKernel?> dvPlainServerKernel({
   required Directory state,
   Map<String, String> defines = const <String, String>{},
   DVKernelProcessStart start = _start,
+  void Function(String reason)? onFallback,
 }) async {
   final File kept = File(p.join(state.path, 'plain.dill'));
   final File keptInputs = File(p.join(state.path, 'inputs.json'));
@@ -178,9 +179,18 @@ Future<DVPlainKernel?> dvPlainServerKernel({
     process.kill();
     return -1;
   });
-  await err;
+  // Cancelled, or the paused subscription keeps the pipe, and with it the
+  // whole build process, alive after it is done.
+  await lines.cancel();
+  final String errors = await err;
   // Any error, or a missing kernel, and the incremental compile is not used.
-  if (code != 0 || !ok || !outputFile.existsSync()) return null;
+  if (code != 0 || !ok || !outputFile.existsSync()) {
+    final List<String> told = <String>[...said, ...const LineSplitter().convert(errors)]
+        .where((String line) => line.trim().isNotEmpty)
+        .toList();
+    onFallback?.call('frontend_server exited $code: ${told.skip(told.length > 6 ? told.length - 6 : 0).join(' | ')}');
+    return null;
+  }
 
   outputFile.renameSync(kept.path);
   keptInputs.writeAsStringSync(jsonEncode(<String, Object?>{'base': baseDigest, 'files': now}));

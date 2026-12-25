@@ -145,6 +145,7 @@ Future<DVCompiledServer> dvCompileServer({
   // from that kernel. Without a closure, or when the incremental compile
   // fails, gen_kernel compiles from source exactly as before.
   DVPlainKernel? plain;
+  String? fallback;
   if (incremental) {
     final List<DVLocalPackage>? packages = dvLocalPackages(root, dvPathDependencies(root));
     final DVSourceClosure? closure =
@@ -172,7 +173,10 @@ Future<DVCompiledServer> dvCompileServer({
         base: base,
         state: Directory(p.join(root, '.dart_tool', 'dartvel', 'server_kernel', variant)),
         defines: defines,
+        onFallback: (String reason) => fallback = reason,
       );
+    } else {
+      fallback = 'a file''s directives could not be read';
     }
   }
   Future<ProcessResult> aotKernel({String? fromDill}) => run(
@@ -194,9 +198,26 @@ Future<DVCompiledServer> dvCompileServer({
         ],
         workingDirectory: root,
       );
-  ProcessResult kernel = await aotKernel(fromDill: plain?.dill);
+  // frontend_server's incremental kernel leaves the platform out (it
+  // links it only in batch mode); gen_kernel reads concatenated kernel
+  // components, so the platform goes in front, as a linked kernel has it.
+  String? linked;
+  if (plain != null) {
+    linked = p.join(work.path, 'linked.dill');
+    final RandomAccessFile out = File(linked).openSync(mode: FileMode.write);
+    try {
+      out
+        ..writeFromSync(File(toolchain.platform).readAsBytesSync())
+        ..writeFromSync(File(plain.dill).readAsBytesSync());
+    } finally {
+      out.closeSync();
+    }
+  }
+  ProcessResult kernel = await aotKernel(fromDill: linked);
   if (kernel.exitCode != 0 && plain != null) {
     plain = null;
+    fallback = 'gen_kernel --from-dill exited ${kernel.exitCode}: '
+        '${'${kernel.stderr}${kernel.stdout}'.trim().split('\n').take(3).join(' | ')}';
     kernel = await aotKernel();
   }
   if (kernel.exitCode != 0) return _failed('gen_kernel', kernel);
@@ -254,6 +275,7 @@ Future<DVCompiledServer> dvCompileServer({
   return DVCompiledServer(
     ok: true,
     lines: <String>[
+      if (plain == null && fallback != null) 'Front end: compiled from source ($fallback).',
       if (plain != null)
         switch (plain.reuse) {
           DVKernelReuse.unchanged => 'Front end: every file as last build, kernel kept.',
