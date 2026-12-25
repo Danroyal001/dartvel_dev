@@ -57,14 +57,16 @@ import 'package:dartvel_cli/src/commands/store_command.dart' as command_source19
 import 'package:dartvel_cli/src/commands/symbols_command.dart' as command_source20;
 import 'package:dartvel_cli/src/commands/targets_command.dart' as command_source21;
 import 'package:dartvel_cli/src/commands/update_command.dart' as command_source22;
-import 'package:dartvel_cli/src/commands/version_command.dart' as command_source23;
+import 'package:dartvel_cli/src/commands/update_command.dart';
+import 'package:dartvel_cli/src/commands/upgrade_command.dart' as command_source23;
+import 'package:dartvel_cli/src/commands/version_command.dart' as command_source24;
 import 'package:dartvel_cli/src/commands/version_command.dart' show dartvelCliVersion;
 import 'package:dartvel_cli/src/commands/version_command.dart';
-import 'package:dartvel_cli/src/commands/webos_command.dart' as command_source24;
+import 'package:dartvel_cli/src/commands/webos_command.dart' as command_source25;
 import 'package:dartvel_cli/src/config/dartvel_config.dart';
 import 'package:dartvel_cli/src/docs/docs_server.dart';
 import 'package:dartvel_cli/src/docs/docs_site.dart';
-import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source25;
+import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source26;
 import 'package:dartvel_cli/src/doctor/kiosk_check.dart';
 import 'package:dartvel_cli/src/doctor/memory_check.dart';
 import 'package:dartvel_cli/src/doctor/module_check.dart';
@@ -74,16 +76,21 @@ import 'package:dartvel_cli/src/generators/flag_generator.dart';
 import 'package:dartvel_cli/src/generators/routes_generator.dart';
 import 'package:dartvel_cli/src/graph/kiosk_inspection.dart';
 import 'package:dartvel_cli/src/graph/live_windows.dart';
+import 'package:dartvel_cli/src/graph/module_mounts.dart';
 import 'package:dartvel_cli/src/graph/project_graph.dart';
 import 'package:dartvel_cli/src/graph/windowing_config.dart';
 import 'package:dartvel_cli/src/i18n/extract.dart';
 import 'package:dartvel_cli/src/import/openapi_import.dart';
 import 'package:dartvel_cli/src/import/postman_import.dart';
 import 'package:dartvel_cli/src/mcp/framework_mcp_server.dart';
+import 'package:dartvel_cli/src/module_trust/module_lock.dart';
 import 'package:dartvel_cli/src/store/data_safety.dart';
 import 'package:dartvel_cli/src/templates/project_templates.dart';
 import 'package:dartvel_cli/src/update/self_update.dart';
 import 'package:dartvel_cli/src/upgrade/code_migrations.dart';
+import 'package:dartvel_cli/src/upgrade/design_imports.dart';
+import 'package:dartvel_cli/src/upgrade/project_upgrade.dart';
+import 'package:dartvel_cli/src/upgrade/upgrade_plan.dart';
 import 'package:dartvel_cli/src/utils/build_runner.dart' show hasPubDependency;
 import 'package:dartvel_cli/src/utils/build_runner.dart' show readPubspecYaml;
 import 'package:dartvel_cli/src/utils/chunked_artifact.dart';
@@ -111,6 +118,7 @@ import 'package:dartvel_shelf/symbols.dart' show DVNativeStackSymbolizer;
 import 'package:file/local.dart';
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
 import 'package:yaml/yaml.dart';
 
 Future<int> _initCommand(
@@ -506,8 +514,27 @@ Future<void> _updateCommand({
 }) =>
     command_source22.DartvelUpdate().run(checkOnly: check, force: force);
 
+Future<int> _upgradeCommand({
+  @DVCommand.option(
+    negatable: false,
+    help: 'Report what the upgrade changes across the toolchain, '
+        'dependencies, source, generated code, protocol, database, modules, '
+        'plugins and deployment. Writes nothing.',
+  )
+  bool plan = false,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Move the Dartvel packages in this project\'s pubspec.yaml (and '
+        'its local modules) to this CLI\'s release, then resolve them. '
+        'This is how a project on 0.13.x moves to 3.47 and later, which '
+        '`pub upgrade` alone cannot do.',
+  )
+  bool project = false,
+}) =>
+    command_source23.dvRunUpgrade(Directory.current.path, plan: plan, project: project, out: stdout.writeln);
+
 Future<void> _versionCommand() async {
-  const version = command_source23.dartvelCliVersion;
+  const version = command_source24.dartvelCliVersion;
 
   Logger.log('Dartvel CLI: $version');
   Logger.log('Dart SDK:    ${Platform.version.split(' ').first}');
@@ -539,7 +566,7 @@ Future<void> _versionCommand() async {
   }
 }
 
-void _webosVerifyPackageCommand(List<String> rest) => command_source24.dvVerifyWebosPackage(rest);
+void _webosVerifyPackageCommand(List<String> rest) => command_source25.dvVerifyWebosPackage(rest);
 
 Future<void> _doctorCommand({
   @DVCommand.option(
@@ -560,7 +587,7 @@ Future<void> _doctorCommand({
         'it), or, for android and ios, the deep-link verification '
         'documents the declared domains serve. Comma-separate several: '
         '--target android,ios.',
-    allowedFrom: command_source25.dvDoctorTargets,
+    allowedFrom: command_source26.dvDoctorTargets,
   )
   List<String> target = const <String>[],
   // The project checked by --modules, --target and --conventions; the
@@ -568,7 +595,7 @@ Future<void> _doctorCommand({
   @DVCommand.option(fromHost: true)
   String? root,
 }) =>
-    command_source25.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
+    command_source26.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
 
 /// The groups of subcommands this project declares with @DVCommand.group.
 const List<dv_framework.DVCommandGroupSpec> dartvelCommandGroups = <dv_framework.DVCommandGroupSpec>[
@@ -882,6 +909,16 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     ],
   ),
   dv_framework.DVCommandSpec(
+    name: 'upgrade',
+    description: 'Upgrade the CLI, plan a project upgrade with --plan, or move a project to this CLI\'s release with --project.',
+    function: _upgradeCommand,
+    invocation: 'dartvel upgrade [--plan | --project]',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'plan', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Report what the upgrade changes across the toolchain, dependencies, source, generated code, protocol, database, modules, plugins and deployment. Writes nothing.'),
+      dv_framework.DVCommandParameter(name: 'project', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Move the Dartvel packages in this project\'s pubspec.yaml (and its local modules) to this CLI\'s release, then resolve them. This is how a project on 0.13.x moves to 3.47 and later, which `pub upgrade` alone cannot do.'),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
     name: 'version',
     description: 'Print the current version of Dartvel CLI.',
     function: _versionCommand,
@@ -902,7 +939,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'modules', type: .flag, defaultText: 'false', defaultValue: false, help: 'Verify every module pin (digest, signing key, publisher, version) and compare what each module uses against what this application grants.', negatable: false),
       dv_framework.DVCommandParameter(name: 'conventions', type: .flag, defaultText: 'false', defaultValue: false, help: 'Check application source against Dartvel conventions (DV-CONV-0xx rules).', negatable: false),
-      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source25.dvDoctorTargets),
+      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source26.dvDoctorTargets),
       dv_framework.DVCommandParameter(name: 'root', type: .host),
     ],
   ),
