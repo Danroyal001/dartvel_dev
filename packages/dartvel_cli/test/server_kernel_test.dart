@@ -67,6 +67,41 @@ void main() {
     expect('${ran.stdout}'.trim(), 'two kept');
   }, timeout: const Timeout(Duration(minutes: 5)));
 
+  test('a process that compiled incrementally exits when it is done', () async {
+    // The stdout iterator was once left paused, and its pipe kept the whole
+    // build alive after "Build complete" (dartvel.dev, 25 Dec 2026).
+    final File script = File(p.join(root.path, 'run.dart'))
+      ..writeAsStringSync('''
+import 'dart:io';
+import 'package:dartvel_cli/src/build/server_kernel.dart';
+Future<void> main() async {
+  for (final String answer in <String>['one', 'two']) {
+    File(${jsonEncode(p.join(root.path, 'lib', 'fn.dart'))}).writeAsStringSync("String answer() => '\$answer';\\n");
+    final DVPlainKernel? kernel = await dvPlainServerKernel(
+      sdk: ${jsonEncode(sdk)},
+      root: ${jsonEncode(root.path)},
+      entry: ${jsonEncode(entry)},
+      files: ${jsonEncode(files)},
+      base: 'b1',
+      state: Directory(${jsonEncode(p.join(root.path, 'state'))}),
+    );
+    print(kernel?.reuse);
+  }
+}
+''');
+    final String packages = p.join(Directory.current.path, '.dart_tool', 'package_config.json');
+    final Process process =
+        await Process.start(Platform.resolvedExecutable, <String>['--packages=$packages', script.path]);
+    final Future<String> out = process.stdout.transform(utf8.decoder).join();
+    process.stderr.drain<void>();
+    final int code = await process.exitCode.timeout(const Duration(minutes: 3), onTimeout: () {
+      process.kill();
+      return -1;
+    });
+    expect(code, 0, reason: 'the process must end on its own');
+    expect(await out, 'DVKernelReuse.full\nDVKernelReuse.incremental\n');
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
   test('a different base (SDK, defines, packages) compiles from nothing', () async {
     await compile();
     write('lib/fn.dart', "String answer() => 'two';\n");
