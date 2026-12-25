@@ -243,7 +243,7 @@ Widget _docsWebHostingPage(BuildContext context) => const DocsArticle(
           'Every icon comes from one image, `dartvel.pwa.icon` (or assets/icon.png): '
               'the tab icon (favicon.png), the home-screen icon '
               '(apple-touch-icon.png) and the four install icons. With no '
-              'image the build draws a monogram of your app\'s name and says so. '
+              'image the build uses the Dartvel logo and says so. '
               'Flutter\'s template logo, package name, "A new Flutter project." '
               'and blue are never shipped: the name, description and colours '
               'come from dartvel.pwa, then dartvel.seo.',
