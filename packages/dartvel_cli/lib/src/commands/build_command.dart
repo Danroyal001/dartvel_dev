@@ -4930,6 +4930,11 @@ class BuildCommand extends Command<void> {
     final int templates = declared.length - concrete.length;
 
     if (templates == 0) return concrete;
+    if (!_profile.resolvesStaticPaths) {
+      Logger.log('   Development build: $templates parameterised route(s) not resolved to pages '
+          '(the server renders them on request).');
+      return concrete;
+    }
 
     final List<String> resolved = await dvResolveStaticPaths(root);
     if (resolved.isEmpty) {
