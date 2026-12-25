@@ -196,7 +196,11 @@ dependency_overrides:
       expect(edited.units[id], fresh.units[id], reason: 'unit $id');
     }
 
-    // And the same as compiling from source the way it was done before.
+    // Compiling from source the way it was done before (gen_kernel --aot on
+    // the sources) gives the same program, not the same bytes: the kernel
+    // reaches the global transformations by another road (measured on a
+    // `dartvel create` app: same size, different bytes). Same program means
+    // the same units, each running the same.
     final DVCompiledServer before = await dvCompileServer(
       root: project.path,
       entry: p.join(project.path, 'bin', 'main.dart'),
@@ -206,11 +210,29 @@ dependency_overrides:
       run: (String executable, List<String> arguments, {String? workingDirectory}) =>
           Process.run(executable, arguments, workingDirectory: workingDirectory),
     );
-    expect(edited.executable, before.executable, reason: 'identical to the from-source compile');
+    expect(before.ok, isTrue, reason: before.lines.join('\n'));
     expect(edited.units.keys, before.units.keys);
-    for (final int id in before.units.keys) {
-      expect(edited.units[id], before.units[id], reason: 'unit $id, from source');
+    Future<List<String>> run(DVCompiledServer compiled) async {
+      final Uint8List binary = DVBinaryPayload.splice(
+        compiled.executable!,
+        <String, List<int>>{
+          'native': library.readAsBytesSync(),
+          for (final MapEntry<int, Uint8List> unit in compiled.units.entries) 'unit.${unit.key}': unit.value,
+        },
+        aligned: <String>{for (final int id in compiled.units.keys) 'unit.$id'},
+      );
+      final Directory alone = Directory.systemTemp.createTempSync('dv_units_inc_');
+      addTearDown(() => alone.deleteSync(recursive: true));
+      final File file = File(p.join(alone.path, 'server'))..writeAsBytesSync(binary);
+      await Process.run('chmod', <String>['+x', file.path]);
+      final ProcessResult ran = await Process.run(file.path, const <String>[], workingDirectory: alone.path);
+      expect(ran.exitCode, 0, reason: '${ran.stdout}\n${ran.stderr}');
+      return const LineSplitter().convert('${ran.stdout}');
     }
+
+    final List<String> incrementalRun = await run(edited);
+    expect(incrementalRun, contains('MAIN $_marker-$_marker'), reason: 'the edit is in the program');
+    expect(incrementalRun, await run(before));
   }, skip: skip);
 
   test('an SDK without gen_snapshot is no toolchain', () {
