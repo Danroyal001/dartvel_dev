@@ -172,6 +172,47 @@ dependency_overrides:
     expect('${ran.stdout}', contains('HELPER $_marker+$_marker+$_marker'));
   }, skip: skip);
 
+  test('an edit recompiles only its file in the front end, and the program is byte for byte a fresh compile\'s',
+      () async {
+    final Directory state = Directory(p.join(project.path, '.dart_tool', 'dartvel', 'server_kernel'));
+    if (state.existsSync()) state.deleteSync(recursive: true);
+    final DVCompiledServer first = await compile(units: true);
+    expect(first.ok, isTrue, reason: first.lines.join('\n'));
+    expect(first.lines, contains('Front end: compiled in full, kept for the next build.'));
+
+    final File rare = File(p.join(project.path, 'bin', 'rare.dart'));
+    addTearDown(() => rare.writeAsStringSync(_rare));
+    rare.writeAsStringSync(_rare.replaceFirst("join('+')", "join('-')"));
+    final DVCompiledServer edited = await compile(units: true);
+    expect(edited.ok, isTrue, reason: edited.lines.join('\n'));
+    expect(edited.lines, contains('Front end: incremental, 1 file(s) recompiled (rare.dart).'));
+
+    state.deleteSync(recursive: true);
+    final DVCompiledServer fresh = await compile(units: true);
+    expect(fresh.lines, contains('Front end: compiled in full, kept for the next build.'));
+    expect(edited.executable, fresh.executable, reason: 'the same executable, byte for byte');
+    expect(edited.units.keys, fresh.units.keys);
+    for (final int id in fresh.units.keys) {
+      expect(edited.units[id], fresh.units[id], reason: 'unit $id');
+    }
+
+    // And the same as compiling from source the way it was done before.
+    final DVCompiledServer before = await dvCompileServer(
+      root: project.path,
+      entry: p.join(project.path, 'bin', 'main.dart'),
+      dart: Platform.resolvedExecutable,
+      units: true,
+      incremental: false,
+      run: (String executable, List<String> arguments, {String? workingDirectory}) =>
+          Process.run(executable, arguments, workingDirectory: workingDirectory),
+    );
+    expect(edited.executable, before.executable, reason: 'identical to the from-source compile');
+    expect(edited.units.keys, before.units.keys);
+    for (final int id in before.units.keys) {
+      expect(edited.units[id], before.units[id], reason: 'unit $id, from source');
+    }
+  }, skip: skip);
+
   test('an SDK without gen_snapshot is no toolchain', () {
     final Directory fake = Directory.systemTemp.createTempSync('dv_fake_sdk_');
     addTearDown(() => fake.deleteSync(recursive: true));

@@ -32,7 +32,11 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import 'server_binary.dart' show DVServerBinaryRun, dvServerBinaryEntrypoint;
+import 'package:crypto/crypto.dart';
+
 import 'build_cache.dart' show DVContentHash, dvAddCompiledSources, dvPathDependencies;
+import 'server_kernel.dart';
+import 'source_closure.dart';
 
 /// The magic number `dart compile exe` ends an executable with.
 const int _snapshotMagic = 0xf6f6dcdc;
@@ -105,6 +109,7 @@ Future<DVCompiledServer> dvCompileServer({
   String dart = 'dart',
   bool units = true,
   Map<String, String> defines = const <String, String>{},
+  bool incremental = true,
 }) async {
   final DVAotToolchain? toolchain = units && Platform.isLinux ? DVAotToolchain.find(dart) : null;
   final Directory work = Directory(p.join(root, '.dart_tool', 'dartvel', 'server_compile'))
@@ -135,24 +140,65 @@ Future<DVCompiledServer> dvCompileServer({
   }
   // What `dart compile exe` runs, in the same order, with the same flags:
   // an AOT kernel of the product platform, then the snapshot.
-  final ProcessResult kernel = await run(
-    toolchain.runtime,
-    <String>[
-      toolchain.genKernel,
-      '--platform',
-      toolchain.platform,
-      '--aot',
-      '--target-os=linux',
-      '--packages',
-      p.join(root, '.dart_tool', 'package_config.json'),
-      '-Ddart.vm.product=true',
-      ...declared,
-      '-o',
-      dill,
-      entry,
-    ],
-    workingDirectory: root,
-  );
+  // The front end, incrementally from the last build's kernel where it can
+  // be (server_kernel.dart); then only the global AOT transformations run
+  // from that kernel. Without a closure, or when the incremental compile
+  // fails, gen_kernel compiles from source exactly as before.
+  DVPlainKernel? plain;
+  if (incremental) {
+    final List<DVLocalPackage>? packages = dvLocalPackages(root, dvPathDependencies(root));
+    final DVSourceClosure? closure =
+        packages == null ? null : dvSourceClosure(entries: <String>[entry], packages: packages);
+    if (closure != null) {
+      String read(String path) {
+        final File file = File(path);
+        return file.existsSync() ? sha256.convert(file.readAsBytesSync()).toString() : '<missing>';
+      }
+
+      final String base = <String>[
+        toolchain.sdk,
+        read(p.join(toolchain.sdk, 'version')),
+        read(toolchain.platform),
+        read(p.join(root, '.dart_tool', 'package_config.json')),
+        read(p.join(root, 'pubspec.lock')),
+        ...declared,
+      ].join('\n');
+      final String variant = sha256.convert(utf8.encode(declared.join('\n'))).toString().substring(0, 16);
+      plain = await dvPlainServerKernel(
+        sdk: toolchain.sdk,
+        root: root,
+        entry: entry,
+        files: closure.files,
+        base: base,
+        state: Directory(p.join(root, '.dart_tool', 'dartvel', 'server_kernel', variant)),
+        defines: defines,
+      );
+    }
+  }
+  Future<ProcessResult> aotKernel({String? fromDill}) => run(
+        toolchain.runtime,
+        <String>[
+          toolchain.genKernel,
+          '--platform',
+          toolchain.platform,
+          '--aot',
+          '--target-os=linux',
+          '--packages',
+          p.join(root, '.dart_tool', 'package_config.json'),
+          '-Ddart.vm.product=true',
+          ...declared,
+          if (fromDill != null) ...<String>['--from-dill', fromDill],
+          '-o',
+          dill,
+          entry,
+        ],
+        workingDirectory: root,
+      );
+  ProcessResult kernel = await aotKernel(fromDill: plain?.dill);
+  if (kernel.exitCode != 0 && plain != null) {
+    plain = null;
+    kernel = await aotKernel();
+  }
   if (kernel.exitCode != 0) return _failed('gen_kernel', kernel);
   final ProcessResult snapshot = await run(
     toolchain.genSnapshot,
@@ -208,6 +254,13 @@ Future<DVCompiledServer> dvCompileServer({
   return DVCompiledServer(
     ok: true,
     lines: <String>[
+      if (plain != null)
+        switch (plain.reuse) {
+          DVKernelReuse.unchanged => 'Front end: every file as last build, kernel kept.',
+          DVKernelReuse.incremental =>
+            'Front end: incremental, ${plain.recompiled.length} file(s) recompiled (${plain.recompiled.map(p.basename).take(5).join(', ')}).',
+          DVKernelReuse.full => 'Front end: compiled in full, kept for the next build.',
+        },
       if (parts.isNotEmpty)
         'Compiled in ${parts.length + 1} loading units; ${parts.length} load when first used.',
     ],
