@@ -1,32 +1,16 @@
+@DVCommand.group(name: 'updates', description: 'Manage Over-The-Air (OTA) updates.')
+library;
+
 import 'dart:io';
 
-import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand, DVCommandLine;
+import 'package:dartvel_core/framework.dart' show DVCommandUsageError;
 
 import '../build/android_release_hardening.dart' show dvAndroidSigningEnvironmentFor;
 import '../updates/self_hosted_updates.dart';
 import '../utils/logger.dart';
-
-const String _patchSourceHelp =
-    'Publish into a patch source this project hosts instead of Shorebird\'s '
-    'service: the URL shorebird.yaml\'s base_url names on the web-server '
-    'binary (with DARTVEL_UPDATES_TOKEN set to the token it was started '
-    'with), or a directory a patch source is served from. Builds with '
-    'Shorebird\'s Flutter at this project\'s Flutter version; needs no '
-    'Shorebird account. Android, and iOS on macOS.';
-
-void _addSelfHostedOptions(ArgParser parser) {
-  parser
-    ..addOption('patch-source', help: _patchSourceHelp, valueHelp: 'url|dir')
-    ..addFlag(
-      'auto-install',
-      defaultsTo: null,
-      help:
-          'With --patch-source: install Shorebird\'s Flutter and patch tool '
-          'without prompting. Defaults to prompting when interactive, and to '
-          'installing in CI.',
-    );
-}
+import 'dv_command_adapter.dart';
 
 class UpdatesCommand extends Command<void> {
   @override
@@ -44,329 +28,382 @@ class UpdatesCommand extends Command<void> {
   }
 }
 
-class UpdatesReleaseCommand extends _ShorebirdPlatformsCommand {
-  @override
-  final String name = 'release';
+Map<String, Object> _contextPreset(DVUpdatesContext? context) =>
+    <String, Object>{if (context != null) 'context': context};
 
-  @override
-  final String description =
-      'Create Shorebird releases for target platforms. Arguments after -- go '
-      'to the build.';
-
-  UpdatesReleaseCommand({super.context}) : super(action: 'release') {
-    argParser.addOption(
-      'public-key',
-      valueHelp: 'public.pem',
-      help:
-          'With --patch-source: build this RSA public key (PEM) into the '
-          'release. Its devices then boot only patches signed by the '
-          'matching private key.',
-    );
-  }
-
-  @override
-  Future<void> runSelfHosted(
-    DVSelfHostedUpdates updates,
-    String platform,
-    DVPatchSourceLocation source,
-  ) => updates.release(
-    platform: platform,
-    source: source,
-    buildArguments: argResults?.rest ?? const <String>[],
-    publicKeyPath: argResults?['public-key'] as String?,
-  );
+/// `dartvel updates release`, registered from the generated table.
+class UpdatesReleaseCommand extends DVCommandAdapter {
+  UpdatesReleaseCommand({DVUpdatesContext? context})
+      : super(dvGeneratedCommand('updates release'), presets: _contextPreset(context));
 }
 
-class UpdatesPatchCommand extends _ShorebirdPlatformsCommand {
-  @override
-  String get name => 'patch';
+/// `dartvel updates patch`, registered from the generated table.
+class UpdatesPatchCommand extends DVCommandAdapter {
+  UpdatesPatchCommand({DVUpdatesContext? context})
+      : super(dvGeneratedCommand('updates patch'), presets: _contextPreset(context));
+}
 
-  @override
-  String get description =>
-      'Create Shorebird patches for target platforms. Arguments after -- go '
-      'to the build.';
+/// `dartvel updates push`, an alias for patch, registered from the generated table.
+class UpdatesPushCommand extends DVCommandAdapter {
+  UpdatesPushCommand({DVUpdatesContext? context})
+      : super(dvGeneratedCommand('updates push'), presets: _contextPreset(context));
+}
 
-  UpdatesPatchCommand({super.context}) : super(action: 'patch') {
-    argParser
-      ..addOption(
-        'release-version',
-        help:
-            'Existing release version to patch. With --patch-source, defaults '
-            'to the pubspec version.',
-      )
-      ..addOption(
-        'channel',
-        defaultsTo: 'stable',
-        help: 'With --patch-source: the channel the patch is published to.',
-      )
-      ..addOption(
-        'private-key',
-        valueHelp: 'private.pem',
-        help:
-            'With --patch-source: sign the patch with this RSA private key '
-            '(PEM), the pair of the --public-key its release was built with.',
-      )
-      ..addOption(
-        'rollout',
-        defaultsTo: '100',
-        valueHelp: 'percent',
-        help:
-            'With --patch-source: the share of the release\'s devices the '
-            'patch reaches at first. Raise it with `dartvel updates rollout`.',
-      );
-  }
+/// `dartvel updates rollback`, registered from the generated table.
+class UpdatesRollbackCommand extends DVCommandAdapter {
+  UpdatesRollbackCommand({DVUpdatesContext? context})
+      : super(dvGeneratedCommand('updates rollback'), presets: _contextPreset(context));
+}
 
-  @override
-  List<String> argsForPlatform(String platform) {
-    final args = super.argsForPlatform(platform);
-    final releaseVersion = argResults?['release-version'] as String?;
-    if (releaseVersion != null && releaseVersion.trim().isNotEmpty) {
-      args.addAll(<String>['--release-version', releaseVersion.trim()]);
+/// `dartvel updates rollout`, registered from the generated table.
+class UpdatesRolloutCommand extends DVCommandAdapter {
+  UpdatesRolloutCommand({DVUpdatesContext? context})
+      : super(dvGeneratedCommand('updates rollout'), presets: _contextPreset(context));
+}
+
+@DVCommand(
+  name: 'updates release',
+  description: 'Create Shorebird releases for target platforms. Arguments after -- go '
+      'to the build.',
+  invocation: 'dartvel updates release [arguments]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _updatesRelease(
+  List<String> build, {
+  @DVCommand.option(
+    abbr: 'p',
+    allowed: <String>['android', 'ios'],
+    help: 'Target platform. Repeat to run multiple platforms. With '
+        '--patch-source, defaults to android.',
+  )
+  List<String> platform = const <String>['android', 'ios'],
+  @DVCommand.option(help: 'Print Shorebird commands without executing them.') bool dryRun = false,
+  @DVCommand.option(
+    help: 'Publish into a patch source this project hosts instead of Shorebird\'s '
+        'service: the URL shorebird.yaml\'s base_url names on the web-server '
+        'binary (with DARTVEL_UPDATES_TOKEN set to the token it was started '
+        'with), or a directory a patch source is served from. Builds with '
+        'Shorebird\'s Flutter at this project\'s Flutter version; needs no '
+        'Shorebird account. Android, and iOS on macOS.',
+    valueHelp: 'url|dir',
+  )
+  String? patchSource,
+  @DVCommand.option(
+    help: 'With --patch-source: install Shorebird\'s Flutter and patch tool '
+        'without prompting. Defaults to prompting when interactive, and to '
+        'installing in CI.',
+  )
+  bool? autoInstall,
+  @DVCommand.option(
+    valueHelp: 'public.pem',
+    help: 'With --patch-source: build this RSA public key (PEM) into the '
+        'release. Its devices then boot only patches signed by the '
+        'matching private key.',
+  )
+  String? publicKey,
+  @DVCommand.option(fromHost: true) DVUpdatesContext? context,
+  DVCommandLine? line,
+}) =>
+    DartvelUpdatesPlatforms(
+      action: 'release',
+      context: context,
+      buildArguments: build,
+      platforms: platform,
+      platformGiven: line?.wasGiven('platform') ?? false,
+      dryRun: dryRun,
+      patchSource: patchSource,
+      autoInstall: autoInstall,
+      publicKey: publicKey,
+    ).run();
+
+@DVCommand(
+  name: 'updates patch',
+  description: 'Create Shorebird patches for target platforms. Arguments after -- go '
+      'to the build.',
+  invocation: 'dartvel updates patch [arguments]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _updatesPatch(
+  List<String> build, {
+  @DVCommand.option(
+    abbr: 'p',
+    allowed: <String>['android', 'ios'],
+    help: 'Target platform. Repeat to run multiple platforms. With '
+        '--patch-source, defaults to android.',
+  )
+  List<String> platform = const <String>['android', 'ios'],
+  @DVCommand.option(help: 'Print Shorebird commands without executing them.') bool dryRun = false,
+  @DVCommand.option(
+    help: 'Publish into a patch source this project hosts instead of Shorebird\'s '
+        'service: the URL shorebird.yaml\'s base_url names on the web-server '
+        'binary (with DARTVEL_UPDATES_TOKEN set to the token it was started '
+        'with), or a directory a patch source is served from. Builds with '
+        'Shorebird\'s Flutter at this project\'s Flutter version; needs no '
+        'Shorebird account. Android, and iOS on macOS.',
+    valueHelp: 'url|dir',
+  )
+  String? patchSource,
+  @DVCommand.option(
+    help: 'With --patch-source: install Shorebird\'s Flutter and patch tool '
+        'without prompting. Defaults to prompting when interactive, and to '
+        'installing in CI.',
+  )
+  bool? autoInstall,
+  @DVCommand.option(
+    help: 'Existing release version to patch. With --patch-source, defaults '
+        'to the pubspec version.',
+  )
+  String? releaseVersion,
+  @DVCommand.option(help: 'With --patch-source: the channel the patch is published to.') String channel = 'stable',
+  @DVCommand.option(
+    valueHelp: 'private.pem',
+    help: 'With --patch-source: sign the patch with this RSA private key '
+        '(PEM), the pair of the --public-key its release was built with.',
+  )
+  String? privateKey,
+  @DVCommand.option(
+    valueHelp: 'percent',
+    help: 'With --patch-source: the share of the release\'s devices the '
+        'patch reaches at first. Raise it with `dartvel updates rollout`.',
+  )
+  String rollout = '100',
+  @DVCommand.option(fromHost: true) DVUpdatesContext? context,
+  DVCommandLine? line,
+}) =>
+    DartvelUpdatesPlatforms(
+      action: 'patch',
+      context: context,
+      buildArguments: build,
+      platforms: platform,
+      platformGiven: line?.wasGiven('platform') ?? false,
+      dryRun: dryRun,
+      patchSource: patchSource,
+      autoInstall: autoInstall,
+      releaseVersion: releaseVersion,
+      channel: channel,
+      privateKey: privateKey,
+      rollout: rollout,
+    ).run();
+
+@DVCommand(
+  name: 'updates push',
+  description: 'Alias for updates patch. Use updates patch in new scripts.',
+  invocation: 'dartvel updates push [arguments]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _updatesPush(
+  List<String> build, {
+  @DVCommand.option(
+    abbr: 'p',
+    allowed: <String>['android', 'ios'],
+    help: 'Target platform. Repeat to run multiple platforms. With '
+        '--patch-source, defaults to android.',
+  )
+  List<String> platform = const <String>['android', 'ios'],
+  @DVCommand.option(help: 'Print Shorebird commands without executing them.') bool dryRun = false,
+  @DVCommand.option(
+    help: 'Publish into a patch source this project hosts instead of Shorebird\'s '
+        'service: the URL shorebird.yaml\'s base_url names on the web-server '
+        'binary (with DARTVEL_UPDATES_TOKEN set to the token it was started '
+        'with), or a directory a patch source is served from. Builds with '
+        'Shorebird\'s Flutter at this project\'s Flutter version; needs no '
+        'Shorebird account. Android, and iOS on macOS.',
+    valueHelp: 'url|dir',
+  )
+  String? patchSource,
+  @DVCommand.option(
+    help: 'With --patch-source: install Shorebird\'s Flutter and patch tool '
+        'without prompting. Defaults to prompting when interactive, and to '
+        'installing in CI.',
+  )
+  bool? autoInstall,
+  @DVCommand.option(
+    help: 'Existing release version to patch. With --patch-source, defaults '
+        'to the pubspec version.',
+  )
+  String? releaseVersion,
+  @DVCommand.option(help: 'With --patch-source: the channel the patch is published to.') String channel = 'stable',
+  @DVCommand.option(
+    valueHelp: 'private.pem',
+    help: 'With --patch-source: sign the patch with this RSA private key '
+        '(PEM), the pair of the --public-key its release was built with.',
+  )
+  String? privateKey,
+  @DVCommand.option(
+    valueHelp: 'percent',
+    help: 'With --patch-source: the share of the release\'s devices the '
+        'patch reaches at first. Raise it with `dartvel updates rollout`.',
+  )
+  String rollout = '100',
+  @DVCommand.option(fromHost: true) DVUpdatesContext? context,
+  DVCommandLine? line,
+}) =>
+    DartvelUpdatesPlatforms(
+      action: 'patch',
+      context: context,
+      buildArguments: build,
+      platforms: platform,
+      platformGiven: line?.wasGiven('platform') ?? false,
+      dryRun: dryRun,
+      patchSource: patchSource,
+      autoInstall: autoInstall,
+      releaseVersion: releaseVersion,
+      channel: channel,
+      privateKey: privateKey,
+      rollout: rollout,
+    ).run();
+
+@DVCommand(name: 'updates rollback', description: 'Roll back a Shorebird patch track.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _updatesRollback({
+  @DVCommand.option(help: 'Release version containing the patch.') required String releaseVersion,
+  @DVCommand.option(help: 'Patch number to move to the selected track.') required String patchNumber,
+  @DVCommand.option(help: 'Target Shorebird track.') String track = 'stable',
+  @DVCommand.option(
+    allowed: <String>['android', 'ios'],
+    help: 'With --patch-source: the platform whose patch is rolled back.',
+  )
+  String platform = 'android',
+  @DVCommand.option(help: 'Print the Shorebird command without executing it.') bool dryRun = false,
+  @DVCommand.option(
+    help: 'Publish into a patch source this project hosts instead of Shorebird\'s '
+        'service: the URL shorebird.yaml\'s base_url names on the web-server '
+        'binary (with DARTVEL_UPDATES_TOKEN set to the token it was started '
+        'with), or a directory a patch source is served from. Builds with '
+        'Shorebird\'s Flutter at this project\'s Flutter version; needs no '
+        'Shorebird account. Android, and iOS on macOS.',
+    valueHelp: 'url|dir',
+  )
+  String? patchSource,
+  @DVCommand.option(
+    help: 'With --patch-source: install Shorebird\'s Flutter and patch tool '
+        'without prompting. Defaults to prompting when interactive, and to '
+        'installing in CI.',
+  )
+  bool? autoInstall,
+  @DVCommand.option(fromHost: true) DVUpdatesContext? context,
+}) =>
+    dvUpdatesRollback(
+      context: context,
+      releaseVersion: releaseVersion,
+      patchNumber: patchNumber,
+      track: track,
+      platform: platform,
+      dryRun: dryRun,
+      patchSource: patchSource,
+      autoInstall: autoInstall,
+    );
+
+@DVCommand(name: 'updates rollout', description: 'Set the share of a release\'s devices a self-hosted patch reaches.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _updatesRollout({
+  @DVCommand.option(help: 'Release version containing the patch.') required String releaseVersion,
+  @DVCommand.option(help: 'The patch whose rollout changes.') required String patchNumber,
+  @DVCommand.option(
+    help: 'The share of devices, 0 to 100. A device reached stays reached '
+        'as the share grows.',
+  )
+  required String percent,
+  @DVCommand.option(allowed: <String>['android', 'ios']) String platform = 'android',
+  @DVCommand.option(
+    help: 'The patch source the patch was published to: its URL (with '
+        'DARTVEL_UPDATES_TOKEN set) or directory.',
+    valueHelp: 'url|dir',
+  )
+  required String patchSource,
+  @DVCommand.option(fromHost: true) DVUpdatesContext? context,
+}) =>
+    dvUpdatesRollout(
+      context: context,
+      releaseVersion: releaseVersion,
+      patchNumber: patchNumber,
+      percent: percent,
+      platform: platform,
+      patchSource: patchSource,
+    );
+
+/// `dartvel updates release | patch | push`: Shorebird (or a self-hosted
+/// patch source) for each platform.
+class DartvelUpdatesPlatforms {
+  DartvelUpdatesPlatforms({
+    required this.action,
+    this.context,
+    this.buildArguments = const <String>[],
+    required this.platforms,
+    this.platformGiven = false,
+    this.dryRun = false,
+    this.patchSource,
+    this.autoInstall,
+    this.publicKey,
+    this.releaseVersion,
+    this.channel = 'stable',
+    this.privateKey,
+    this.rollout = '100',
+  });
+
+  /// `release` or `patch`.
+  final String action;
+  final DVUpdatesContext? context;
+  final List<String> buildArguments;
+  final List<String> platforms;
+
+  /// Whether `--platform` was on the line: with --patch-source the default
+  /// is android alone.
+  final bool platformGiven;
+  final bool dryRun;
+  final String? patchSource;
+  final bool? autoInstall;
+  final String? publicKey;
+  final String? releaseVersion;
+  final String channel;
+  final String? privateKey;
+  final String rollout;
+
+  List<String> _argsForPlatform(String platform) {
+    final List<String> args = <String>[action, platform];
+    final String? version = releaseVersion;
+    if (action == 'patch' && version != null && version.trim().isNotEmpty) {
+      args.addAll(<String>['--release-version', version.trim()]);
     }
     return args;
   }
 
-  @override
-  Future<void> runSelfHosted(
-    DVSelfHostedUpdates updates,
-    String platform,
-    DVPatchSourceLocation source,
-  ) {
-    final String? version = (argResults?['release-version'] as String?)?.trim();
+  Future<void> _runSelfHosted(DVSelfHostedUpdates updates, String platform, DVPatchSourceLocation source) {
+    if (action == 'release') {
+      return updates.release(
+        platform: platform,
+        source: source,
+        buildArguments: buildArguments,
+        publicKeyPath: publicKey,
+      );
+    }
+    final String? version = releaseVersion?.trim();
     return updates.patch(
       platform: platform,
       source: source,
       releaseVersion: version == null || version.isEmpty ? null : version,
-      channel: (argResults?['channel'] as String? ?? 'stable').trim(),
-      buildArguments: argResults?.rest ?? const <String>[],
-      privateKeyPath: argResults?['private-key'] as String?,
-      rolloutPercent:
-          int.tryParse(argResults?['rollout'] as String? ?? '') ?? -1,
+      channel: channel.trim(),
+      buildArguments: buildArguments,
+      privateKeyPath: privateKey,
+      rolloutPercent: int.tryParse(rollout) ?? -1,
     );
   }
-}
 
-class UpdatesPushCommand extends UpdatesPatchCommand {
-  UpdatesPushCommand({super.context});
-
-  @override
-  String get name => 'push';
-
-  @override
-  String get description =>
-      'Alias for updates patch. Use updates patch in new scripts.';
-}
-
-class UpdatesRollbackCommand extends Command<void> {
-  @override
-  final String name = 'rollback';
-
-  @override
-  final String description = 'Roll back a Shorebird patch track.';
-
-  final DVUpdatesContext? context;
-
-  UpdatesRollbackCommand({this.context}) {
-    argParser
-      ..addOption(
-        'release-version',
-        help: 'Release version containing the patch.',
-        mandatory: true,
-      )
-      ..addOption(
-        'patch-number',
-        help: 'Patch number to move to the selected track.',
-        mandatory: true,
-      )
-      ..addOption(
-        'track',
-        defaultsTo: 'stable',
-        help: 'Target Shorebird track.',
-      )
-      ..addOption(
-        'platform',
-        defaultsTo: 'android',
-        allowed: const <String>['android', 'ios'],
-        help: 'With --patch-source: the platform whose patch is rolled back.',
-      )
-      ..addFlag(
-        'dry-run',
-        defaultsTo: false,
-        help: 'Print the Shorebird command without executing it.',
-      );
-    _addSelfHostedOptions(argParser);
-  }
-
-  @override
   Future<void> run() async {
-    final releaseVersion = (argResults?['release-version'] as String).trim();
-    final patchNumber = (argResults?['patch-number'] as String).trim();
-    final track = (argResults?['track'] as String? ?? 'stable').trim();
-    if (releaseVersion.isEmpty || patchNumber.isEmpty || track.isEmpty) {
-      throw UsageException(
-        'release-version, patch-number, and track must be non-empty.',
-        usage,
-      );
-    }
-    final String? patchSource = argResults?['patch-source'] as String?;
-    if (patchSource != null) {
-      final int? number = int.tryParse(patchNumber);
-      if (number == null || number < 1) {
-        throw UsageException('patch-number must be a positive integer.', usage);
-      }
-      await _selfHosted(
-        () =>
-            DVSelfHostedUpdates(
-              context ?? DVUpdatesContext(),
-              autoInstall: argResults?['auto-install'] as bool?,
-            ).rollback(
-              platform: argResults?['platform'] as String? ?? 'android',
-              source: DVPatchSourceLocation.parse(patchSource),
-              releaseVersion: releaseVersion,
-              number: number,
-            ),
-      );
-      return;
-    }
-    final args = <String>[
-      'patches',
-      'set-track',
-      '--release-version',
-      releaseVersion,
-      '--patch-number',
-      patchNumber,
-      '--track',
-      track,
-    ];
-    await _runShorebird(args, dryRun: argResults?['dry-run'] == true);
-  }
-}
-
-class UpdatesRolloutCommand extends Command<void> {
-  @override
-  final String name = 'rollout';
-
-  @override
-  final String description =
-      'Set the share of a release\'s devices a self-hosted patch reaches.';
-
-  final DVUpdatesContext? context;
-
-  UpdatesRolloutCommand({this.context}) {
-    argParser
-      ..addOption(
-        'release-version',
-        help: 'Release version containing the patch.',
-        mandatory: true,
-      )
-      ..addOption(
-        'patch-number',
-        help: 'The patch whose rollout changes.',
-        mandatory: true,
-      )
-      ..addOption(
-        'percent',
-        help:
-            'The share of devices, 0 to 100. A device reached stays reached '
-            'as the share grows.',
-        mandatory: true,
-      )
-      ..addOption(
-        'platform',
-        defaultsTo: 'android',
-        allowed: const <String>['android', 'ios'],
-      )
-      ..addOption(
-        'patch-source',
-        help:
-            'The patch source the patch was published to: its URL (with '
-            'DARTVEL_UPDATES_TOKEN set) or directory.',
-        valueHelp: 'url|dir',
-        mandatory: true,
-      );
-  }
-
-  @override
-  Future<void> run() async {
-    final int? number = int.tryParse(
-      (argResults?['patch-number'] as String).trim(),
-    );
-    final int? percent = int.tryParse(
-      (argResults?['percent'] as String).trim(),
-    );
-    if (number == null || number < 1) {
-      throw UsageException('patch-number must be a positive integer.', usage);
-    }
-    if (percent == null || percent < 0 || percent > 100) {
-      throw UsageException('percent must be 0 to 100.', usage);
-    }
-    await _selfHosted(
-      () => DVSelfHostedUpdates(context ?? DVUpdatesContext()).rollout(
-        platform: argResults?['platform'] as String? ?? 'android',
-        source: DVPatchSourceLocation.parse(
-          argResults?['patch-source'] as String,
-        ),
-        releaseVersion: (argResults?['release-version'] as String).trim(),
-        number: number,
-        percent: percent,
-      ),
-    );
-  }
-}
-
-abstract class _ShorebirdPlatformsCommand extends Command<void> {
-  final String action;
-  final DVUpdatesContext? context;
-
-  _ShorebirdPlatformsCommand({required this.action, this.context}) {
-    argParser
-      ..addMultiOption(
-        'platform',
-        abbr: 'p',
-        defaultsTo: const <String>['android', 'ios'],
-        allowed: const <String>['android', 'ios'],
-        help:
-            'Target platform. Repeat to run multiple platforms. With '
-            '--patch-source, defaults to android.',
-      )
-      ..addFlag(
-        'dry-run',
-        defaultsTo: false,
-        help: 'Print Shorebird commands without executing them.',
-      );
-    _addSelfHostedOptions(argParser);
-  }
-
-  List<String> argsForPlatform(String platform) => <String>[action, platform];
-
-  Future<void> runSelfHosted(
-    DVSelfHostedUpdates updates,
-    String platform,
-    DVPatchSourceLocation source,
-  );
-
-  @override
-  Future<void> run() async {
-    final String? patchSource = argResults?['patch-source'] as String?;
+    final String? patchSource = this.patchSource;
     final List<String> platforms =
-        patchSource != null && !(argResults?.wasParsed('platform') ?? false)
-        ? const <String>['android']
-        : argResults?['platform'] as List<String>? ?? const <String>[];
+        patchSource != null && !platformGiven ? const <String>['android'] : this.platforms;
     if (platforms.isEmpty) {
-      throw UsageException('At least one --platform is required.', usage);
+      throw DVCommandUsageError('At least one --platform is required.');
     }
     if (patchSource != null) {
       final DVSelfHostedUpdates updates = DVSelfHostedUpdates(
         context ?? DVUpdatesContext(),
-        autoInstall: argResults?['auto-install'] as bool?,
+        autoInstall: autoInstall,
       );
       for (final String platform in platforms) {
         if (!await _selfHosted(
-          () => runSelfHosted(
-            updates,
-            platform,
-            DVPatchSourceLocation.parse(patchSource),
-          ),
+          () => _runSelfHosted(updates, platform, DVPatchSourceLocation.parse(patchSource)),
         )) {
           return;
         }
@@ -374,12 +411,82 @@ abstract class _ShorebirdPlatformsCommand extends Command<void> {
       return;
     }
     for (final platform in platforms) {
-      await _runShorebird(
-        argsForPlatform(platform),
-        dryRun: argResults?['dry-run'] == true,
-      );
+      await _runShorebird(_argsForPlatform(platform), dryRun: dryRun);
     }
   }
+}
+
+/// `dartvel updates rollback`.
+Future<void> dvUpdatesRollback({
+  DVUpdatesContext? context,
+  required String releaseVersion,
+  required String patchNumber,
+  required String track,
+  required String platform,
+  bool dryRun = false,
+  String? patchSource,
+  bool? autoInstall,
+}) async {
+  final String version = releaseVersion.trim();
+  final String patch = patchNumber.trim();
+  final String trackName = track.trim();
+  if (version.isEmpty || patch.isEmpty || trackName.isEmpty) {
+    throw DVCommandUsageError('release-version, patch-number, and track must be non-empty.');
+  }
+  if (patchSource != null) {
+    final int? number = int.tryParse(patch);
+    if (number == null || number < 1) {
+      throw DVCommandUsageError('patch-number must be a positive integer.');
+    }
+    await _selfHosted(
+      () => DVSelfHostedUpdates(context ?? DVUpdatesContext(), autoInstall: autoInstall).rollback(
+        platform: platform,
+        source: DVPatchSourceLocation.parse(patchSource),
+        releaseVersion: version,
+        number: number,
+      ),
+    );
+    return;
+  }
+  final args = <String>[
+    'patches',
+    'set-track',
+    '--release-version',
+    version,
+    '--patch-number',
+    patch,
+    '--track',
+    trackName,
+  ];
+  await _runShorebird(args, dryRun: dryRun);
+}
+
+/// `dartvel updates rollout`.
+Future<void> dvUpdatesRollout({
+  DVUpdatesContext? context,
+  required String releaseVersion,
+  required String patchNumber,
+  required String percent,
+  required String platform,
+  required String patchSource,
+}) async {
+  final int? number = int.tryParse(patchNumber.trim());
+  final int? share = int.tryParse(percent.trim());
+  if (number == null || number < 1) {
+    throw DVCommandUsageError('patch-number must be a positive integer.');
+  }
+  if (share == null || share < 0 || share > 100) {
+    throw DVCommandUsageError('percent must be 0 to 100.');
+  }
+  await _selfHosted(
+    () => DVSelfHostedUpdates(context ?? DVUpdatesContext()).rollout(
+      platform: platform,
+      source: DVPatchSourceLocation.parse(patchSource),
+      releaseVersion: releaseVersion.trim(),
+      number: number,
+      percent: share,
+    ),
+  );
 }
 
 /// Runs a self-hosted step, reporting a refusal and setting the exit code.

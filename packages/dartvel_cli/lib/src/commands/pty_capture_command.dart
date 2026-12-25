@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
 
 import '../build/conpty_windows.dart';
 import '../build/pty_capture.dart';
 import '../utils/logger.dart';
+import 'dv_command_adapter.dart';
 
 /// `dartvel capture pty` — run a command under a pseudo-terminal and keep
 /// everything it writes.
@@ -19,51 +20,60 @@ import '../utils/logger.dart';
 /// and macOS the pseudo-terminal is `script(1)`'s, and the Dart side is an
 /// ordinary process launch. Windows has no `script`; there it is a ConPTY
 /// pseudo console, opened through `dart:ffi`. See `build/pty_capture.dart`.
-class PtyCaptureCommand extends Command<void> {
-  @override
-  final String name = 'pty';
+@DVCommand(
+  name: 'capture pty',
+  description: 'Run a command under a pseudo-terminal and save its raw output.',
+  invocation: 'dartvel capture pty <output> --seconds <n> [--interrupt] -- <command...>',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _capturePty(
+  List<String> arguments, {
+  @DVCommand.option(help: 'How long to let the command run before ending the capture.') String seconds = '25',
+  @DVCommand.option(help: 'Terminal height. The application lays out against this.') String rows = '40',
+  @DVCommand.option(help: 'Terminal width.') String columns = '120',
+  @DVCommand.option(
+    negatable: false,
+    help: 'End the capture by typing Ctrl+C, and fail unless the command '
+        'then exits 0. Without it the command is killed.',
+  )
+  bool interrupt = false,
+  @DVCommand.option(help: 'With --interrupt, seconds the command has to exit.') String exitWithin = '15',
+}) =>
+    DartvelPtyCapture(
+      arguments,
+      secondsOption: seconds,
+      rowsOption: rows,
+      columnsOption: columns,
+      interruptOption: interrupt,
+      exitWithinOption: exitWithin,
+    ).run();
 
-  @override
-  final String description =
-      'Run a command under a pseudo-terminal and save its raw output.';
+/// `dartvel capture pty`, registered from the generated table.
+class PtyCaptureCommand extends DVCommandAdapter {
+  PtyCaptureCommand() : super(dvGeneratedCommand('capture pty'));
+}
 
-  @override
-  String get invocation =>
-      'dartvel capture pty <output> --seconds <n> [--interrupt] -- <command...>';
+/// The work behind `dartvel capture pty`.
+class DartvelPtyCapture {
+  DartvelPtyCapture(
+    this.rest, {
+    required this.secondsOption,
+    required this.rowsOption,
+    required this.columnsOption,
+    required this.interruptOption,
+    required this.exitWithinOption,
+  });
 
-  PtyCaptureCommand() {
-    argParser
-      ..addOption(
-        'seconds',
-        defaultsTo: '25',
-        help: 'How long to let the command run before ending the capture.',
-      )
-      ..addOption(
-        'rows',
-        defaultsTo: '40',
-        help: 'Terminal height. The application lays out against this.',
-      )
-      ..addOption(
-        'columns',
-        defaultsTo: '120',
-        help: 'Terminal width.',
-      )
-      ..addFlag(
-        'interrupt',
-        negatable: false,
-        help: 'End the capture by typing Ctrl+C, and fail unless the command '
-            'then exits 0. Without it the command is killed.',
-      )
-      ..addOption(
-        'exit-within',
-        defaultsTo: '15',
-        help: 'With --interrupt, seconds the command has to exit.',
-      );
-  }
+  static const String invocation = 'dartvel capture pty <output> --seconds <n> [--interrupt] -- <command...>';
 
-  @override
+  final List<String> rest;
+  final String secondsOption;
+  final String rowsOption;
+  final String columnsOption;
+  final bool interruptOption;
+  final String exitWithinOption;
+
   Future<void> run() async {
-    final List<String> rest = argResults!.rest;
     if (rest.length < 2) {
       Logger.log('❌ Give an output path and a command to run.');
       Logger.log('   $invocation');
@@ -72,12 +82,12 @@ class PtyCaptureCommand extends Command<void> {
 
     final String output = rest.first;
     final String command = rest.skip(1).join(' ');
-    final int seconds = int.tryParse(argResults!['seconds'] as String) ?? 25;
-    final int rows = int.tryParse(argResults!['rows'] as String) ?? 40;
-    final int columns = int.tryParse(argResults!['columns'] as String) ?? 120;
-    final bool interrupt = argResults!['interrupt'] as bool;
+    final int seconds = int.tryParse(secondsOption) ?? 25;
+    final int rows = int.tryParse(rowsOption) ?? 40;
+    final int columns = int.tryParse(columnsOption) ?? 120;
+    final bool interrupt = interruptOption;
     final int exitWithin =
-        int.tryParse(argResults!['exit-within'] as String) ?? 15;
+        int.tryParse(exitWithinOption) ?? 15;
 
     final File file = File(output);
     file.parent.createSync(recursive: true);
