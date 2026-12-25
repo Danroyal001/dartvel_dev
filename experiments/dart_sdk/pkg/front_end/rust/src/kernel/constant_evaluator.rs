@@ -2343,9 +2343,11 @@ impl CapturedLibraries {
 /// environment defines (as capture.dart compiles) and writes the result,
 /// or says why the port declined.
 pub fn transformComponentBytes(bytes: &[u8], libraries: &CapturedLibraries) -> Result<Vec<u8>, Declined> {
-    use kernel::binary::ast_from_binary::loadComponentFromBytes;
+    // capture.dart writes .pre.dill in the oracle's pre-lowering encoding
+    // (format 141 wherever there is no pattern).
+    use kernel::binary::ast_from_binary::loadPreLoweringComponentFromBytes;
     use kernel::binary::ast_to_binary::writeComponentToBytes;
-    let mut component = loadComponentFromBytes(bytes).map_err(|e| Declined(format!("the kernel reader refused the input: {e:?}")))?;
+    let mut component = loadPreLoweringComponentFromBytes(bytes).map_err(|e| Declined(format!("the kernel reader refused the input: {e:?}")))?;
     let references = {
         let index = NodeIndex::new(&component);
         let mut references = Vec::with_capacity(libraries.importUris.len());

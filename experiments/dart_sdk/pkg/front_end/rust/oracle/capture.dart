@@ -35,6 +35,8 @@ import 'package:kernel/target/changed_structure_notifier.dart';
 import 'package:kernel/target/targets.dart';
 import 'package:vm/modular/target/vm.dart';
 
+import 'pre_lowering_binary.dart';
+
 class CaptureTarget extends VmTarget {
   final String out;
   bool seenError = false;
@@ -96,7 +98,13 @@ class CaptureTarget extends VmTarget {
 
 void writeComponent(Component component, String path) {
   BytesSink sink = new BytesSink();
-  new BinaryPrinter(sink).writeComponentFile(component);
+  // .pre.dill holds patterns before lowering, which upstream's format cannot
+  // round-trip: it is written in the oracle's pre-lowering encoding
+  // (pre_lowering_binary.dart). Every other file is plain format 141.
+  (path.endsWith('.pre.dill')
+          ? new PreLoweringBinaryPrinter(sink)
+          : new BinaryPrinter(sink))
+      .writeComponentFile(component);
   new File(path).writeAsBytesSync(sink.builder.takeBytes());
 }
 

@@ -131,6 +131,9 @@ pub struct BinaryBuilder<'a> {
     /// `_disableLazyReading`: upstream turns lazy reading off for a
     /// concatenated file, which changes how it reads source text.
     disableLazyReading: bool,
+    /// Reading the oracle's pre-lowering pattern encoding
+    /// ([loadPreLoweringComponentFromBytes]) rather than format 141.
+    preLowering: bool,
     variableStack: Vec<VarId>,
     typeParameterStack: Vec<TypeParamId>,
     labelStack: Vec<LabelId>,
@@ -213,6 +216,7 @@ impl<'a> BinaryBuilder<'a> {
             constantTableLength: 0,
             laterComponent: false,
             disableLazyReading: false,
+            preLowering: false,
             variableStack: Vec::new(),
             typeParameterStack: Vec::new(),
             labelStack: Vec::new(),
@@ -4070,16 +4074,29 @@ impl<'a> BinaryBuilder<'a> {
                 let length = self.readUInt30()?;
                 self.dartList(length as u64)?;
                 let mut orPatternJointVariables = Vec::with_capacity(self.cap(length as usize));
+                let mut jointVariableDeclarations = Vec::new();
                 for _ in 0..length {
-                    let variable = self.readVariableReference()?;
-                    self.castVariable(variable, isDeclaredVariable, "DeclaredVariable")?;
-                    orPatternJointVariables.push(variable);
+                    if self.preLowering {
+                        // Declared here (the pre-lowering encoding).
+                        let variable = self.readVariable()?;
+                        if !isDeclaredVariable(variable.kind) {
+                            return self.castFailure(variableRuntimeType(variable.kind), "DeclaredVariable");
+                        }
+                        self.variableStack.push(variable.id);
+                        orPatternJointVariables.push(variable.id);
+                        jointVariableDeclarations.push(*variable);
+                    } else {
+                        let variable = self.readVariableReference()?;
+                        self.castVariable(variable, isDeclaredVariable, "DeclaredVariable")?;
+                        orPatternJointVariables.push(variable);
+                    }
                 }
                 Pattern::Or {
                     fileOffset,
                     left,
                     right,
                     orPatternJointVariables,
+                    jointVariableDeclarations,
                 }
             }
             Tag::RecordPattern => {
@@ -4153,6 +4170,10 @@ impl<'a> BinaryBuilder<'a> {
                 let variable = self.readVariable()?;
                 if !isDeclaredVariable(variable.kind) {
                     return self.castFailure(variableRuntimeType(variable.kind), "DeclaredVariable");
+                }
+                if self.preLowering {
+                    // The printer declares it; format 141's reader does not.
+                    self.variableStack.push(variable.id);
                 }
                 Pattern::Variable {
                     fileOffset,
@@ -4515,6 +4536,8 @@ impl<'a> BinaryBuilder<'a> {
                 self.switchCaseStack.extend(&ids);
                 let mut cases = Vec::with_capacity(self.cap(count as usize));
                 for id in ids {
+                    // The pre-lowering encoding writes the case's own offset first.
+                    let caseFileOffset = if self.preLowering { self.readOffset()? } else { noOffset };
                     let variableCount = self.readUInt30()?;
                     let mut jointVariableDeclarations = Vec::with_capacity(self.cap(variableCount as usize));
                     for _ in 0..variableCount {
@@ -4531,6 +4554,7 @@ impl<'a> BinaryBuilder<'a> {
                     let body = self.readStatement()?;
                     cases.push(PatternSwitchCase {
                         id,
+                        fileOffset: caseFileOffset,
                         jointVariableDeclarations,
                         caseOffsets,
                         patternGuards,
@@ -4591,6 +4615,29 @@ fn parseDartInt(text: &[u8]) -> Option<i64> {
 /// Reads the component in [bytes].
 pub fn loadComponentFromBytes(bytes: &[u8]) -> Result<Component> {
     loadComponentFromBytesInOrder(bytes, &[])
+}
+
+/// Reads a component in the constant-evaluator oracle's pre-lowering
+/// pattern encoding (`pkg/front_end/rust/oracle/pre_lowering_binary.dart`):
+/// format 141 byte for byte, except that patterns not yet lowered are
+/// encoded so they round-trip, which format 141 cannot do. Upstream's
+/// format has no such variant; this is the oracle's alone, and
+/// [loadComponentFromBytes] stays upstream's reader. The two differences
+/// in reading: a `VariablePattern`'s variable is pushed on the variable
+/// stack (the printer declares it), and an `OrPattern`'s joint variables
+/// are declarations, kept in `Pattern::Or::jointVariableDeclarations`.
+pub fn loadPreLoweringComponentFromBytes(bytes: &[u8]) -> Result<Component> {
+    let mut builder = BinaryBuilder::new(bytes);
+    builder.preLowering = true;
+    match builder.readComponent() {
+        Err(e) if e.message == needsDeepStack => withDeepStack(|| {
+            let mut builder = BinaryBuilder::new(bytes);
+            builder.preLowering = true;
+            builder.stackBudget = None;
+            builder.readComponent()
+        }),
+        result => result,
+    }
 }
 
 /// [loadComponentFromBytes], loading the classes in [writerOrder] first,

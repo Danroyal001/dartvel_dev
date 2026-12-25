@@ -13,13 +13,14 @@ import 'dart:io';
 import 'package:front_end/src/base/messages.dart' show LocatedMessage;
 import 'package:front_end/src/kernel/constant_evaluator.dart' as constants;
 import 'package:kernel/ast.dart';
-import 'package:kernel/binary/ast_from_binary.dart';
 import 'package:kernel/binary/ast_to_binary.dart';
 import 'package:kernel/class_hierarchy.dart';
 import 'package:kernel/core_types.dart';
 import 'package:kernel/target/targets.dart';
 import 'package:kernel/type_environment.dart';
 import 'package:vm/modular/target/vm.dart';
+
+import 'pre_lowering_binary.dart';
 
 class RecordingReporter extends constants.ErrorReporter {
   final StringBuffer out = new StringBuffer();
@@ -75,9 +76,10 @@ void run(String input, String output) {
   }
 
   Component component = new Component();
-  new BinaryBuilder(
+  // capture.dart writes .pre.dill in the oracle's pre-lowering encoding.
+  new PreLoweringBinaryBuilder(
     new File('$input.pre.dill').readAsBytesSync(),
-  ).readComponent(component);
+  ).readPreLoweringComponent(component);
   List<Library> libraries = [
     for (String uri in uris)
       component.libraries.firstWhere((l) => '${l.importUri}' == uri),

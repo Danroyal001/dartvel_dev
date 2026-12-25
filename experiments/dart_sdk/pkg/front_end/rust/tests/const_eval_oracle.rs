@@ -19,7 +19,11 @@
 //     pkg/front_end/testcases whose path names `const`;
 //   - the programs of the kernel oracle's corpus
 //     (pkg/kernel/rust/tests/kernel_corpus);
-//   - CONST_EVAL_EXTRA: more `<entry.dart>` paths, one per line.
+//   - CONST_EVAL_EXTRA: more `<entry.dart>` paths, one per line, or
+//     `captured:<prefix>` for a component captured beforehand (the VM
+//     platform with oracle/capture_platform.dart, the Dartvel CLI with
+//     capture.dart and its package config): its <prefix>.pre.dill,
+//     .inproc.dill and .libs are copied in instead of compiled.
 //
 // Environment: DART (the VM), ORACLE_PACKAGES (a package config naming
 // this checkout's kernel, front_end, vm and _fe_analyzer_shared),
@@ -59,6 +63,11 @@ fn dartFiles(dir: &Path, out: &mut Vec<PathBuf>, filter: &dyn Fn(&Path) -> bool)
             out.push(p);
         }
     }
+}
+
+/// A `captured:<prefix>` entry of CONST_EVAL_EXTRA.
+fn preCaptured(program: &Path) -> Option<&str> {
+    program.to_str()?.strip_prefix("captured:")
 }
 
 fn corpus() -> Vec<PathBuf> {
@@ -114,8 +123,15 @@ fn constant_evaluation_matches_upstream() {
         let names: Vec<String> = (0..chunk.len()).map(|i| work.join(format!("c{chunkIndex}_{i}")).to_string_lossy().into_owned()).collect();
         let captureList = work.join("capture.list");
         let evaluateList = work.join("evaluate.list");
-        fs::write(&captureList, chunk.iter().zip(&names).map(|(p, n)| format!("{} {n}\n", p.display())).collect::<String>()).unwrap();
+        fs::write(&captureList, chunk.iter().zip(&names).filter(|(p, _)| preCaptured(p).is_none()).map(|(p, n)| format!("{} {n}\n", p.display())).collect::<String>()).unwrap();
         fs::write(&evaluateList, names.iter().map(|n| format!("{n} {n}.post\n")).collect::<String>()).unwrap();
+        for (program, name) in chunk.iter().zip(&names) {
+            if let Some(prefix) = preCaptured(program) {
+                for suffix in [".pre.dill", ".inproc.dill", ".libs"] {
+                    fs::copy(format!("{prefix}{suffix}"), format!("{name}{suffix}")).unwrap_or_else(|e| panic!("{prefix}{suffix}: {e}"));
+                }
+            }
+        }
         let status = Command::new(&dart)
             .arg(format!("--packages={packages}"))
             .arg(oracle.join("capture.dart"))

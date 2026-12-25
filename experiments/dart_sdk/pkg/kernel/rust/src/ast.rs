@@ -1198,6 +1198,10 @@ pub struct SwitchCase {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PatternSwitchCase {
     pub id: SwitchCaseId,
+    /// Only the oracle's pre-lowering encoding carries it
+    /// ([crate::binary::ast_from_binary::loadPreLoweringComponentFromBytes]);
+    /// format 141 does not, and its reader leaves upstream's `noOffset`.
+    pub fileOffset: Offset,
     pub jointVariableDeclarations: Vec<VariableDeclaration>,
     pub caseOffsets: Vec<Offset>,
     pub patternGuards: Vec<PatternGuard>,
@@ -1455,6 +1459,11 @@ pub enum Pattern {
         left: Box<Pattern>,
         right: Box<Pattern>,
         orPatternJointVariables: Vec<VarId>,
+        /// The joint variables themselves, which the OrPattern owns. Only the
+        /// oracle's pre-lowering encoding holds them
+        /// ([crate::binary::ast_from_binary::loadPreLoweringComponentFromBytes]);
+        /// format 141 has no place for them, and its reader leaves this empty.
+        jointVariableDeclarations: Vec<Variable>,
     },
     Record {
         fileOffset: Offset,

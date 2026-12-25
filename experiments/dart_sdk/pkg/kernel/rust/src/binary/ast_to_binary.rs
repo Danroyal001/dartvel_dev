@@ -3537,7 +3537,11 @@ impl<'c> BinaryPrinter<'c> {
                 left,
                 right,
                 orPatternJointVariables,
+                jointVariableDeclarations,
             } => {
+                if !jointVariableDeclarations.is_empty() {
+                    return error("an OrPattern declaring its joint variables (the oracle's pre-lowering encoding) cannot be written in format 141");
+                }
                 self.writeByte(Tag::OrPattern);
                 self.writeOffset(*fileOffset);
                 self.writePattern(left)?;
