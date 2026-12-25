@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:dv_dialect/corpus.dart';
+import 'package:dartvel_cli/src/dv/corpus.dart';
 import 'package:test/test.dart';
 
 void main() {

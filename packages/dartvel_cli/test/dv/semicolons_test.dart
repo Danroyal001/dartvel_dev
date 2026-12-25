@@ -1,4 +1,4 @@
-import 'package:dv_dialect/dv_dialect.dart';
+import 'package:dartvel_cli/src/dv/semicolons.dart';
 import 'package:test/test.dart';
 
 /// Converting to the dialect and back must give back the exact text.

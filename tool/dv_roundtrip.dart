@@ -1,13 +1,13 @@
 /// Converts every `.dart` file under the given directories to the `.dv`
 /// dialect and back, and reports what did not come back byte for byte.
 ///
-///   dart run bin/roundtrip.dart ../../packages ~/src/flutter/packages/flutter
-///   dart run bin/roundtrip.dart --failures failures.tsv ../../packages
+///   dart run tool/dv_roundtrip.dart ../../packages ~/src/flutter/packages/flutter
+///   dart run tool/dv_roundtrip.dart --failures failures.tsv ../../packages
 library;
 
 import 'dart:io';
 
-import 'package:dv_dialect/corpus.dart';
+import 'package:dartvel_cli/src/dv/corpus.dart';
 
 void main(List<String> args) {
   String? failuresOut;
