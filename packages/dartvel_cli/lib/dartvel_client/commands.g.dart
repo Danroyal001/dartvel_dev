@@ -18,11 +18,18 @@ import 'package:dartvel_cli/src/analysis/syntax_check.dart';
 import 'package:dartvel_cli/src/analysis/tooltip_lint.dart';
 import 'package:dartvel_cli/src/build/app_id.dart' show dvAppIdDoctorLines;
 import 'package:dartvel_cli/src/build/build_target.dart';
+import 'package:dartvel_cli/src/build/capture_verification.dart';
+import 'package:dartvel_cli/src/build/conpty_windows.dart';
 import 'package:dartvel_cli/src/build/deep_link_files.dart';
 import 'package:dartvel_cli/src/build/engine_build.dart';
+import 'package:dartvel_cli/src/build/page_shots.dart' show DVShotSize, dvParseShotSizes;
+import 'package:dartvel_cli/src/build/page_shots.dart';
+import 'package:dartvel_cli/src/build/pty_capture.dart';
+import 'package:dartvel_cli/src/build/pwa_sync_verification.dart';
 import 'package:dartvel_cli/src/build/render_backends.dart';
 import 'package:dartvel_cli/src/build/spec_status.dart';
 import 'package:dartvel_cli/src/build/static_seo.dart' show dvGuardedRoutes;
+import 'package:dartvel_cli/src/build/studio_shots.dart';
 import 'package:dartvel_cli/src/build/target_packages.dart';
 import 'package:dartvel_cli/src/cloud/cloud_build.dart';
 import 'package:dartvel_cli/src/cloud/cloud_client.dart';
@@ -32,26 +39,37 @@ import 'package:dartvel_cli/src/commands/analyze_command.dart' as command_source
 import 'package:dartvel_cli/src/commands/build_command.dart'
     show embeddedBuildPlatforms, dvTargetContextFor;
 import 'package:dartvel_cli/src/commands/cache_command.dart' as command_source3;
-import 'package:dartvel_cli/src/commands/db_command.dart' as command_source4;
+import 'package:dartvel_cli/src/commands/capture_command.dart' as command_source4;
+import 'package:dartvel_cli/src/commands/db_command.dart' as command_source5;
 import 'package:dartvel_cli/src/commands/db_command.dart' show dvDatabaseSettings;
 import 'package:dartvel_cli/src/commands/dv_command_adapter.dart';
-import 'package:dartvel_cli/src/commands/engine_command.dart' as command_source5;
-import 'package:dartvel_cli/src/commands/explain_command.dart' as command_source6;
-import 'package:dartvel_cli/src/commands/flags_command.dart' as command_source7;
-import 'package:dartvel_cli/src/commands/generate_command.dart' as command_source8;
-import 'package:dartvel_cli/src/commands/infra_command.dart' as command_source9;
-import 'package:dartvel_cli/src/commands/key_command.dart' as command_source10;
-import 'package:dartvel_cli/src/commands/modules_command.dart' as command_source11;
-import 'package:dartvel_cli/src/commands/observability_commands.dart' as command_source12;
-import 'package:dartvel_cli/src/commands/privacy_command.dart' as command_source13;
-import 'package:dartvel_cli/src/commands/queue_command.dart' as command_source14;
-import 'package:dartvel_cli/src/commands/routes_command.dart' as command_source15;
-import 'package:dartvel_cli/src/commands/spec_command.dart' as command_source16;
-import 'package:dartvel_cli/src/commands/update_command.dart' as command_source17;
-import 'package:dartvel_cli/src/commands/version_command.dart' as command_source18;
+import 'package:dartvel_cli/src/commands/engine_command.dart' as command_source6;
+import 'package:dartvel_cli/src/commands/explain_command.dart' as command_source7;
+import 'package:dartvel_cli/src/commands/firefox_capture_command.dart' as command_source8;
+import 'package:dartvel_cli/src/commands/firefox_capture_command.dart';
+import 'package:dartvel_cli/src/commands/flags_command.dart' as command_source9;
+import 'package:dartvel_cli/src/commands/generate_command.dart' as command_source10;
+import 'package:dartvel_cli/src/commands/infra_command.dart' as command_source11;
+import 'package:dartvel_cli/src/commands/key_command.dart' as command_source12;
+import 'package:dartvel_cli/src/commands/modules_command.dart' as command_source13;
+import 'package:dartvel_cli/src/commands/observability_commands.dart' as command_source14;
+import 'package:dartvel_cli/src/commands/page_shots_capture_command.dart' as command_source15;
+import 'package:dartvel_cli/src/commands/page_shots_capture_command.dart';
+import 'package:dartvel_cli/src/commands/privacy_command.dart' as command_source16;
+import 'package:dartvel_cli/src/commands/pty_capture_command.dart' as command_source17;
+import 'package:dartvel_cli/src/commands/pty_capture_command.dart';
+import 'package:dartvel_cli/src/commands/pwa_sync_capture_command.dart' as command_source18;
+import 'package:dartvel_cli/src/commands/pwa_sync_capture_command.dart';
+import 'package:dartvel_cli/src/commands/queue_command.dart' as command_source19;
+import 'package:dartvel_cli/src/commands/routes_command.dart' as command_source20;
+import 'package:dartvel_cli/src/commands/spec_command.dart' as command_source21;
+import 'package:dartvel_cli/src/commands/studio_shots_capture_command.dart' as command_source22;
+import 'package:dartvel_cli/src/commands/studio_shots_capture_command.dart';
+import 'package:dartvel_cli/src/commands/update_command.dart' as command_source23;
+import 'package:dartvel_cli/src/commands/version_command.dart' as command_source24;
 import 'package:dartvel_cli/src/commands/version_command.dart';
 import 'package:dartvel_cli/src/config/dartvel_config.dart';
-import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source19;
+import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source25;
 import 'package:dartvel_cli/src/doctor/kiosk_check.dart';
 import 'package:dartvel_cli/src/doctor/memory_check.dart';
 import 'package:dartvel_cli/src/doctor/module_check.dart';
@@ -230,6 +248,23 @@ Future<void> _cachePurgeCommand({
 }) =>
     command_source3.dvCachePurge(database, table);
 
+void _captureVerifyCommand(
+  List<String> capture, {
+  @DVCommand.option(help: 'Reject a capture narrower than this.') String minWidth = '1',
+  @DVCommand.option(help: 'Reject a capture shorter than this.') String minHeight = '1',
+  @DVCommand.option(help: 'Share of one colour above which the capture is called blank.') String maxDominant = '0.99',
+  @DVCommand.option(aliases: <String>['expect-color'], help: 'An "r,g,b" the capture must contain.')
+  String? expectColour,
+  @DVCommand.option(help: 'What is being verified, for the failure message.') String label = 'the capture',
+}) => command_source4.dvCaptureVerify(
+  capture,
+  minWidth: minWidth,
+  minHeight: minHeight,
+  maxDominant: maxDominant,
+  expectColour: expectColour,
+  label: label,
+);
+
 Future<void> _dbMigrateCommand({
   @DVCommand.option(
     help: 'Which tenant the rows written before the tenant column '
@@ -291,7 +326,7 @@ Future<void> _dbMigrateCommand({
   String? allowBlocking,
   @DVCommand.option(fromHost: true) String? root,
 }) =>
-    command_source4.DartvelDbMigrate(
+    command_source5.DartvelDbMigrate(
       root: root ?? Directory.current.path,
       tenant: tenant,
       upgradeColumnTypes: upgradeColumnTypes,
@@ -304,7 +339,7 @@ Future<void> _dbMigrateCommand({
       allowBlocking: allowBlocking,
     ).run();
 
-Future<void> _dbPushCommand({@DVCommand.option(fromHost: true) String? root}) => command_source4.dvDbPush(root ?? Directory.current.path);
+Future<void> _dbPushCommand({@DVCommand.option(fromHost: true) String? root}) => command_source5.dvDbPush(root ?? Directory.current.path);
 
 Future<void> _dbPullCommand({
   @DVCommand.option(
@@ -316,19 +351,19 @@ Future<void> _dbPullCommand({
   bool local = false,
   @DVCommand.option(fromHost: true) String? root,
 }) =>
-    command_source4.dvDbPull(root ?? Directory.current.path, local: local);
+    command_source5.dvDbPull(root ?? Directory.current.path, local: local);
 
-Future<void> _dbSeedCommand({@DVCommand.option(fromHost: true) String? root}) => command_source4.dvDbSeed(root ?? Directory.current.path);
+Future<void> _dbSeedCommand({@DVCommand.option(fromHost: true) String? root}) => command_source5.dvDbSeed(root ?? Directory.current.path);
 
 void _enginePlanCommand({
-  @DVCommand.option(help: 'Architecture to build for.', allowedFrom: command_source5.dvEngineArchNames) String arch = 'x64',
+  @DVCommand.option(help: 'Architecture to build for.', allowedFrom: command_source6.dvEngineArchNames) String arch = 'x64',
   @DVCommand.option(help: 'Target operating system.', allowed: <String>['linux']) String os = 'linux',
-  @DVCommand.option(help: 'Engine runtime mode.', allowedFrom: command_source5.dvEngineModeNames) String mode = 'release',
+  @DVCommand.option(help: 'Engine runtime mode.', allowedFrom: command_source6.dvEngineModeNames) String mode = 'release',
   @DVCommand.option(help: 'Absolute path to engine/src, so paths handed to gn resolve.') String? srcRoot,
   @DVCommand.option(help: 'Directory to assemble the custom toolchain in, when one is needed.') String? toolchainRoot,
   @DVCommand.option(negatable: false, help: r'Emit key=value lines for $GITHUB_OUTPUT instead of prose.')
   bool githubOutput = false,
-}) => command_source5.dvEnginePlan(
+}) => command_source6.dvEnginePlan(
   arch: arch,
   os: os,
   mode: mode,
@@ -339,45 +374,55 @@ void _enginePlanCommand({
 
 Future<void> _engineVerifyCommand(
   List<String> directory, {
-  @DVCommand.option(help: 'Architecture to build for.', allowedFrom: command_source5.dvEngineArchNames) String arch = 'x64',
+  @DVCommand.option(help: 'Architecture to build for.', allowedFrom: command_source6.dvEngineArchNames) String arch = 'x64',
   @DVCommand.option(help: 'Target operating system.', allowed: <String>['linux']) String os = 'linux',
-  @DVCommand.option(help: 'Engine runtime mode.', allowedFrom: command_source5.dvEngineModeNames) String mode = 'release',
-}) => command_source5.dvEngineVerify(directory, arch: arch, os: os, mode: mode);
+  @DVCommand.option(help: 'Engine runtime mode.', allowedFrom: command_source6.dvEngineModeNames) String mode = 'release',
+}) => command_source6.dvEngineVerify(directory, arch: arch, os: os, mode: mode);
 
-void _explainCommand(List<String> code) => Logger.log(command_source6.dvExplain(code));
+void _explainCommand(List<String> code) => Logger.log(command_source7.dvExplain(code));
+
+Future<void> _captureFirefoxCommand(
+  List<String> arguments, {
+  @DVCommand.option(help: 'The Firefox binary to drive.') String firefox = 'firefox',
+  @DVCommand.option(help: 'A prepared profile directory.') String? profile,
+  @DVCommand.option(help: 'Seconds to wait for the page to lay out before giving up.') String settle = '40',
+  String width = '1280',
+  String height = '900',
+}) =>
+    command_source8.dvCaptureFirefox(arguments, firefox: firefox, profile: profile, settleOption: settle, width: width, height: height);
 
 Future<void> _flagsListCommand() async {
   final String root = Directory.current.path;
-  stdout.writeln(await command_source7.dvFlagsList(root: root, pkgName: command_source7.dvFlagsPackageName(root)));
+  stdout.writeln(await command_source9.dvFlagsList(root: root, pkgName: command_source9.dvFlagsPackageName(root)));
 }
 
 Future<void> _flagsPruneCommand() async {
   final String root = Directory.current.path;
-  stdout.writeln(await command_source7.dvFlagsPrune(
+  stdout.writeln(await command_source9.dvFlagsPrune(
     root: root,
-    pkgName: command_source7.dvFlagsPackageName(root),
+    pkgName: command_source9.dvFlagsPackageName(root),
     now: DateTime.now().toUtc(),
   ));
 }
 
 Future<void> _generatePageCommand(List<String> name, {@DVCommand.option(fromHost: true) String? root}) =>
-    command_source8.dvGeneratePage(name, root ?? Directory.current.path);
+    command_source10.dvGeneratePage(name, root ?? Directory.current.path);
 
 Future<void> _generateModelCommand(List<String> name, {@DVCommand.option(fromHost: true) String? root}) =>
-    command_source8.dvGenerateModel(name, root ?? Directory.current.path);
+    command_source10.dvGenerateModel(name, root ?? Directory.current.path);
 
 Future<void> _generateBackendFunctionCommand(List<String> name, {@DVCommand.option(fromHost: true) String? root}) =>
-    command_source8.dvGenerateBackendFunction(name, root ?? Directory.current.path);
+    command_source10.dvGenerateBackendFunction(name, root ?? Directory.current.path);
 
 Future<void> _generateFormCommand(List<String> name, {@DVCommand.option(fromHost: true) String? root}) =>
-    command_source8.dvGenerateForm(name, root ?? Directory.current.path);
+    command_source10.dvGenerateForm(name, root ?? Directory.current.path);
 
 Future<void> _infraPlanCommand(
   List<String> environment, {
   @DVCommand.option(help: 'Write the plan to this file for `provision --plan`.') String? out,
 }) async {
-  final String name = command_source9.dvInfraEnvironment(environment);
-  exitCode = await command_source9.DVInfraCli(root: Directory.current.path).plan(name, outFile: out);
+  final String name = command_source11.dvInfraEnvironment(environment);
+  exitCode = await command_source11.DVInfraCli(root: Directory.current.path).plan(name, outFile: out);
 }
 
 Future<void> _infraProvisionCommand(
@@ -390,8 +435,8 @@ Future<void> _infraProvisionCommand(
   )
   bool confirmDestructive = false,
 }) async {
-  final String name = command_source9.dvInfraEnvironment(environment);
-  exitCode = await command_source9.DVInfraCli(root: Directory.current.path)
+  final String name = command_source11.dvInfraEnvironment(environment);
+  exitCode = await command_source11.DVInfraCli(root: Directory.current.path)
       .provision(name, planFile: plan, confirmDestructive: confirmDestructive);
 }
 
@@ -399,8 +444,8 @@ Future<void> _infraCheckCommand(
   List<String> environment, {
   @DVCommand.option(negatable: false, help: 'Print findings as JSON.') bool json = false,
 }) async {
-  final String name = command_source9.dvInfraEnvironment(environment);
-  exitCode = await command_source9.DVInfraCli(root: Directory.current.path).check(name, json: json);
+  final String name = command_source11.dvInfraEnvironment(environment);
+  exitCode = await command_source11.DVInfraCli(root: Directory.current.path).check(name, json: json);
 }
 
 Future<void> _keyGenerateCommand({
@@ -412,7 +457,7 @@ Future<void> _keyGenerateCommand({
   @DVCommand.option(help: 'The home directory for the file store. Defaults to yours.') String? home,
   @DVCommand.option(help: 'The application the key belongs to. Defaults to the pubspec name here.') String? app,
 }) =>
-    command_source10.dvRunKeyTool((command_source10.DVKeyTool tool) => tool.generate(), store: store, home: home, app: app);
+    command_source12.dvRunKeyTool((command_source12.DVKeyTool tool) => tool.generate(), store: store, home: home, app: app);
 
 Future<void> _keyRotateCommand({
   @DVCommand.option(
@@ -423,7 +468,7 @@ Future<void> _keyRotateCommand({
   @DVCommand.option(help: 'The home directory for the file store. Defaults to yours.') String? home,
   @DVCommand.option(help: 'The application the key belongs to. Defaults to the pubspec name here.') String? app,
 }) =>
-    command_source10.dvRunKeyTool((command_source10.DVKeyTool tool) => tool.rotate(), store: store, home: home, app: app);
+    command_source12.dvRunKeyTool((command_source12.DVKeyTool tool) => tool.rotate(), store: store, home: home, app: app);
 
 Future<void> _keyStatusCommand({
   @DVCommand.option(
@@ -434,7 +479,7 @@ Future<void> _keyStatusCommand({
   @DVCommand.option(help: 'The home directory for the file store. Defaults to yours.') String? home,
   @DVCommand.option(help: 'The application the key belongs to. Defaults to the pubspec name here.') String? app,
 }) =>
-    command_source10.dvRunKeyTool((command_source10.DVKeyTool tool) => tool.status(), store: store, home: home, app: app);
+    command_source12.dvRunKeyTool((command_source12.DVKeyTool tool) => tool.status(), store: store, home: home, app: app);
 
 Future<void> _keyCloudCommand(
   List<String> arguments, {
@@ -449,11 +494,11 @@ Future<void> _keyCloudCommand(
   @DVCommand.option(fromHost: true) void Function(String message)? log,
   @DVCommand.option(fromHost: true) Future<List<int>> Function()? readStdin,
 }) async {
-  exitCode = await command_source10.DartvelKeyCloud(root: root, environment: environment, log: log, readStdin: readStdin)
+  exitCode = await command_source12.DartvelKeyCloud(root: root, environment: environment, log: log, readStdin: readStdin)
       .run(arguments, delete: delete, cloudToken: cloudToken);
 }
 
-void _modulesListCommand({@DVCommand.option(fromHost: true) String? root}) => command_source11.dvModulesList(root ?? Directory.current.path);
+void _modulesListCommand({@DVCommand.option(fromHost: true) String? root}) => command_source13.dvModulesList(root ?? Directory.current.path);
 
 void _modulesManifestCommand({
   @DVCommand.option(help: 'Where to write the manifest.') String out = 'build/module-manifest.json',
@@ -465,7 +510,7 @@ void _modulesManifestCommand({
   String? key,
   @DVCommand.option(help: 'The name a parent knows the signing key by.') String? keyId,
   @DVCommand.option(fromHost: true) String? root,
-}) => command_source11.dvModulesManifest(root ?? Directory.current.path, out: out, keyPath: key, keyId: keyId);
+}) => command_source13.dvModulesManifest(root ?? Directory.current.path, out: out, keyPath: key, keyId: keyId);
 
 Future<void> _modulesPublishCommand({
   @DVCommand.option(help: 'A file holding the 32-byte P-256 signing key, base64url.') String? key,
@@ -479,10 +524,10 @@ Future<void> _modulesPublishCommand({
   @DVCommand.option(negatable: false, help: 'Sign, then run dart pub publish --dry-run.') bool dryRun = false,
   @DVCommand.option(negatable: false, help: 'Sign, and leave publishing to you.') bool signOnly = false,
   @DVCommand.option(fromHost: true) String? root,
-  @DVCommand.option(fromHost: true) command_source11.ModulesProcessRun? processRun,
-}) => command_source11.dvModulesPublish(
+  @DVCommand.option(fromHost: true) command_source13.ModulesProcessRun? processRun,
+}) => command_source13.dvModulesPublish(
   root ?? Directory.current.path,
-  processRun: processRun ?? command_source11.dvDefaultModulesProcessRun,
+  processRun: processRun ?? command_source13.dvDefaultModulesProcessRun,
   keyPath: key,
   keyId: keyId,
   publisher: publisher,
@@ -500,41 +545,52 @@ void _modulesPinCommand(
   )
   bool allowDowngrade = false,
   @DVCommand.option(fromHost: true) String? root,
-}) => command_source11.dvModulesPin(root ?? Directory.current.path, ids, allowDowngrade: allowDowngrade);
+}) => command_source13.dvModulesPin(root ?? Directory.current.path, ids, allowDowngrade: allowDowngrade);
 
 Future<void> _logsCommand({
   @DVCommand.option(help: 'Base URL of the running Dartvel server to read from.') String url = 'http://localhost:8080',
   @DVCommand.option(help: 'Show only the most recent N entries.') String? limit,
   @DVCommand.option(negatable: false, help: 'Print each entry as the JSON the server sent, for piping.') bool json = false,
 }) =>
-    command_source12.dvReadDiagnostics(command_source12.DVDiagnosticsKind.logs, url: url, limit: limit, rawJson: json);
+    command_source14.dvReadDiagnostics(command_source14.DVDiagnosticsKind.logs, url: url, limit: limit, rawJson: json);
 
 Future<void> _tracesCommand({
   @DVCommand.option(help: 'Base URL of the running Dartvel server to read from.') String url = 'http://localhost:8080',
   @DVCommand.option(help: 'Show only the most recent N entries.') String? limit,
   @DVCommand.option(negatable: false, help: 'Print each entry as the JSON the server sent, for piping.') bool json = false,
 }) =>
-    command_source12.dvReadDiagnostics(command_source12.DVDiagnosticsKind.traces, url: url, limit: limit, rawJson: json);
+    command_source14.dvReadDiagnostics(command_source14.DVDiagnosticsKind.traces, url: url, limit: limit, rawJson: json);
 
-Future<void> _privacyCheckCommand({@DVCommand.option(fromHost: true) command_source13.DVPrivacyCommandIo? io}) =>
-    command_source13.DartvelPrivacyCheck(io ?? command_source13.DVPrivacyCommandIo()).run();
+Future<void> _capturePagesCommand({
+  @DVCommand.option(help: 'The built web output, with its sitemap.xml.') String web = 'build/web',
+  @DVCommand.option(help: 'Where the screenshots are written.') String out = 'build/shots',
+  @DVCommand.option(help: 'Viewports as WIDTHxHEIGHT, comma separated.') String sizes = '1440x900,390x844',
+  @DVCommand.option(help: 'Paths to photograph, comma separated. Defaults to every page in sitemap.xml.')
+  String? routes,
+  @DVCommand.option(help: 'The browser to run. Defaults to DARTVEL_CHROME or a system Chrome.') String? chrome,
+  @DVCommand.option(help: 'Exit 0 when no browser can be launched, instead of failing.') bool allowSkip = false,
+}) =>
+    command_source15.dvRunCapturePages(web: web, out: out, sizesOption: sizes, routesOption: routes, chrome: chrome, allowSkip: allowSkip);
+
+Future<void> _privacyCheckCommand({@DVCommand.option(fromHost: true) command_source16.DVPrivacyCommandIo? io}) =>
+    command_source16.DartvelPrivacyCheck(io ?? command_source16.DVPrivacyCommandIo()).run();
 
 Future<void> _privacyExportCommand({
   @DVCommand.option(help: 'The subject, as model:id -- user:1042.') String? subject,
   @DVCommand.option(help: 'Where to write the archive. Required.') String? out,
   @DVCommand.option(negatable: false, help: 'Replace a file already at --out.') bool force = false,
-  @DVCommand.option(fromHost: true) command_source13.DVPrivacyCommandIo? io,
+  @DVCommand.option(fromHost: true) command_source16.DVPrivacyCommandIo? io,
 }) =>
-    command_source13.DartvelPrivacyExport(io ?? command_source13.DVPrivacyCommandIo()).run(rawSubject: subject, outPath: out, force: force);
+    command_source16.DartvelPrivacyExport(io ?? command_source16.DVPrivacyCommandIo()).run(rawSubject: subject, outPath: out, force: force);
 
 Future<void> _privacyEraseCommand({
   @DVCommand.option(help: 'The subject, as model:id -- user:1042.') String? subject,
   @DVCommand.option(help: 'Why, as the audit record will say.') String? reason,
   @DVCommand.option(negatable: false, help: 'Erase without asking. Required where nobody can be asked.')
   bool yes = false,
-  @DVCommand.option(fromHost: true) command_source13.DVPrivacyCommandIo? io,
+  @DVCommand.option(fromHost: true) command_source16.DVPrivacyCommandIo? io,
 }) =>
-    command_source13.DartvelPrivacyErase(io ?? command_source13.DVPrivacyCommandIo()).run(rawSubject: subject, reason: reason, yes: yes);
+    command_source16.DartvelPrivacyErase(io ?? command_source16.DVPrivacyCommandIo()).run(rawSubject: subject, reason: reason, yes: yes);
 
 Future<void> _privacyRetentionCommand({
   @DVCommand.option(
@@ -543,9 +599,40 @@ Future<void> _privacyRetentionCommand({
         'nothing.',
   )
   bool plan = false,
-  @DVCommand.option(fromHost: true) command_source13.DVPrivacyCommandIo? io,
+  @DVCommand.option(fromHost: true) command_source16.DVPrivacyCommandIo? io,
 }) =>
-    command_source13.DartvelPrivacyRetention(io ?? command_source13.DVPrivacyCommandIo()).run(plan: plan);
+    command_source16.DartvelPrivacyRetention(io ?? command_source16.DVPrivacyCommandIo()).run(plan: plan);
+
+Future<void> _capturePtyCommand(
+  List<String> arguments, {
+  @DVCommand.option(help: 'How long to let the command run before ending the capture.') String seconds = '25',
+  @DVCommand.option(help: 'Terminal height. The application lays out against this.') String rows = '40',
+  @DVCommand.option(help: 'Terminal width.') String columns = '120',
+  @DVCommand.option(
+    negatable: false,
+    help: 'End the capture by typing Ctrl+C, and fail unless the command '
+        'then exits 0. Without it the command is killed.',
+  )
+  bool interrupt = false,
+  @DVCommand.option(help: 'With --interrupt, seconds the command has to exit.') String exitWithin = '15',
+}) =>
+    command_source17.DartvelPtyCapture(
+      arguments,
+      secondsOption: seconds,
+      rowsOption: rows,
+      columnsOption: columns,
+      interruptOption: interrupt,
+      exitWithinOption: exitWithin,
+    ).run();
+
+Future<void> _capturePwaSyncCommand({
+  @DVCommand.option(help: 'The built web output, with its sw.js.') String web = 'build/web',
+  @DVCommand.option(help: 'The browser to run. Defaults to DARTVEL_CHROME or a system Chrome.') String? chrome,
+  @DVCommand.option(
+    help: 'Exit 0 when no browser can be launched, instead of failing. For machines that never had one.',
+  )
+  bool allowSkip = false,
+}) => command_source18.dvCapturePwaSync(web: web, chrome: chrome, allowSkip: allowSkip);
 
 Future<void> _queueWorkCommand({
   @DVCommand.option(help: 'Queue name to work.') String queue = 'default',
@@ -553,11 +640,11 @@ Future<void> _queueWorkCommand({
   // The project whose worker runs; the working directory when absent.
   @DVCommand.option(fromHost: true) String? root,
 }) =>
-    command_source14.dvQueueWork(queue: queue, maxJobs: maxJobs, root: root);
+    command_source19.dvQueueWork(queue: queue, maxJobs: maxJobs, root: root);
 
-Future<void> _queueFailedCommand({@DVCommand.option(help: 'Queue name.') String queue = 'default'}) => command_source14.dvQueueFailed(queue);
+Future<void> _queueFailedCommand({@DVCommand.option(help: 'Queue name.') String queue = 'default'}) => command_source19.dvQueueFailed(queue);
 
-Future<void> _queueRetryCommand(List<String> id) => command_source14.dvQueueRetry(id);
+Future<void> _queueRetryCommand(List<String> id) => command_source19.dvQueueRetry(id);
 
 Future<void> _queueFlushCommand({@DVCommand.option(help: 'Queue name.') String queue = 'default'}) async {
   final removed = await const DVQueues().flush(queue: queue);
@@ -582,7 +669,57 @@ void _specStatusCommand({
     negatable: false,
   )
   bool contracts = false,
-}) => command_source16.dvSpecStatus(contracts: contracts);
+}) => command_source21.dvSpecStatus(contracts: contracts);
+
+Future<void> _captureStudioCommand({
+  @DVCommand.option(help: 'Where the running Studio is.') String url = 'http://127.0.0.1:8080/__studio/',
+  @DVCommand.option(help: 'Where the screenshots are written.') String out = 'build/studio-shots',
+  @DVCommand.option(
+    help:
+        'The rail labels to photograph, comma separated. One that is '
+        'not on this rail is skipped.',
+  )
+  String sections =
+      'Pages,Data,Site map,Frontend,Backend,Modules,Tasks,'
+      'Queue,Cache,Team,Flags,Operations',
+  @DVCommand.option(help: 'The viewport, as WIDTHxHEIGHT.') String size = '1440x900',
+  @DVCommand.option(
+    help:
+        'The sign-in endpoint, e.g. http://127.0.0.1:8080/api/auth/'
+        'sign-in. Studio answers somebody who may not open it exactly '
+        'as it answers a route that does not exist, so without this a '
+        'capture photographs a 404.',
+  )
+  String? signIn,
+  @DVCommand.option(help: 'The account to sign in as.') String? email,
+  @DVCommand.option(help: 'Its password.') String? password,
+  @DVCommand.option(
+    help:
+        'One thing to click inside a section once it is up, as '
+        'SECTION=ITEM pairs. A builder photographed with nothing open '
+        'is a true picture of an empty panel and says nothing about '
+        'what the builder does.',
+  )
+  String open = 'Frontend=orderAhead,Backend=placeOrder',
+  @DVCommand.option(
+    help:
+        'The browser to run. Defaults to DARTVEL_CHROME or a system '
+        'Chrome.',
+  )
+  String? chrome,
+  @DVCommand.option(help: 'Exit 0 when no browser can be launched, instead of failing.') bool allowSkip = false,
+}) => command_source22.dvRunCaptureStudio(
+  url: url,
+  out: out,
+  sectionsOption: sections,
+  sizeOption: size,
+  signIn: signIn,
+  email: email,
+  password: password,
+  openOption: open,
+  chrome: chrome,
+  allowSkip: allowSkip,
+);
 
 Future<void> _updateCommand({
   @DVCommand.option(negatable: false, help: 'Report whether an update exists without installing it.')
@@ -590,10 +727,10 @@ Future<void> _updateCommand({
   @DVCommand.option(negatable: false, help: 'Reinstall even when the running version is already the latest.')
   bool force = false,
 }) =>
-    command_source17.DartvelUpdate().run(checkOnly: check, force: force);
+    command_source23.DartvelUpdate().run(checkOnly: check, force: force);
 
 Future<void> _versionCommand() async {
-  const version = command_source18.dartvelCliVersion;
+  const version = command_source24.dartvelCliVersion;
 
   Logger.log('Dartvel CLI: $version');
   Logger.log('Dart SDK:    ${Platform.version.split(' ').first}');
@@ -644,7 +781,7 @@ Future<void> _doctorCommand({
         'it), or, for android and ios, the deep-link verification '
         'documents the declared domains serve. Comma-separate several: '
         '--target android,ios.',
-    allowedFrom: command_source19.dvDoctorTargets,
+    allowedFrom: command_source25.dvDoctorTargets,
   )
   List<String> target = const <String>[],
   // The project checked by --modules, --target and --conventions; the
@@ -652,7 +789,7 @@ Future<void> _doctorCommand({
   @DVCommand.option(fromHost: true)
   String? root,
 }) =>
-    command_source19.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
+    command_source25.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
 
 /// The groups of subcommands this project declares with @DVCommand.group.
 const List<dv_framework.DVCommandGroupSpec> dartvelCommandGroups = <dv_framework.DVCommandGroupSpec>[
@@ -797,6 +934,20 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     ],
   ),
   dv_framework.DVCommandSpec(
+    name: 'capture verify',
+    description: 'Fail unless the capture is a PNG showing something rendered.',
+    function: _captureVerifyCommand,
+    invocation: 'dartvel capture verify <file.png> [--min-width N]',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'capture', type: .strings, positional: true, required: true),
+      dv_framework.DVCommandParameter(name: 'minWidth', type: .string, defaultText: '\'1\'', defaultValue: '1', help: 'Reject a capture narrower than this.'),
+      dv_framework.DVCommandParameter(name: 'minHeight', type: .string, defaultText: '\'1\'', defaultValue: '1', help: 'Reject a capture shorter than this.'),
+      dv_framework.DVCommandParameter(name: 'maxDominant', type: .string, defaultText: '\'0.99\'', defaultValue: '0.99', help: 'Share of one colour above which the capture is called blank.'),
+      dv_framework.DVCommandParameter(name: 'expectColour', type: .string, aliases: <String>['expect-color'], help: 'An "r,g,b" the capture must contain.'),
+      dv_framework.DVCommandParameter(name: 'label', type: .string, defaultText: '\'the capture\'', defaultValue: 'the capture', help: 'What is being verified, for the failure message.'),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
     name: 'db migrate',
     description: 'Run pending database schema migrations.',
     function: _dbMigrateCommand,
@@ -844,9 +995,9 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     function: _enginePlanCommand,
     invocation: 'dartvel engine plan --arch arm --mode release',
     parameters: <dv_framework.DVCommandParameter>[
-      dv_framework.DVCommandParameter(name: 'arch', type: .string, defaultText: '\'x64\'', defaultValue: 'x64', help: 'Architecture to build for.', allowedFrom: command_source5.dvEngineArchNames),
+      dv_framework.DVCommandParameter(name: 'arch', type: .string, defaultText: '\'x64\'', defaultValue: 'x64', help: 'Architecture to build for.', allowedFrom: command_source6.dvEngineArchNames),
       dv_framework.DVCommandParameter(name: 'os', type: .string, defaultText: '\'linux\'', defaultValue: 'linux', help: 'Target operating system.', allowed: <String>['linux']),
-      dv_framework.DVCommandParameter(name: 'mode', type: .string, defaultText: '\'release\'', defaultValue: 'release', help: 'Engine runtime mode.', allowedFrom: command_source5.dvEngineModeNames),
+      dv_framework.DVCommandParameter(name: 'mode', type: .string, defaultText: '\'release\'', defaultValue: 'release', help: 'Engine runtime mode.', allowedFrom: command_source6.dvEngineModeNames),
       dv_framework.DVCommandParameter(name: 'srcRoot', type: .string, help: 'Absolute path to engine/src, so paths handed to gn resolve.'),
       dv_framework.DVCommandParameter(name: 'toolchainRoot', type: .string, help: 'Directory to assemble the custom toolchain in, when one is needed.'),
       dv_framework.DVCommandParameter(name: 'githubOutput', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Emit key=value lines for \$GITHUB_OUTPUT instead of prose.'),
@@ -859,9 +1010,9 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     invocation: 'dartvel engine verify <dir> --arch arm --mode release',
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'directory', type: .strings, positional: true, required: true),
-      dv_framework.DVCommandParameter(name: 'arch', type: .string, defaultText: '\'x64\'', defaultValue: 'x64', help: 'Architecture to build for.', allowedFrom: command_source5.dvEngineArchNames),
+      dv_framework.DVCommandParameter(name: 'arch', type: .string, defaultText: '\'x64\'', defaultValue: 'x64', help: 'Architecture to build for.', allowedFrom: command_source6.dvEngineArchNames),
       dv_framework.DVCommandParameter(name: 'os', type: .string, defaultText: '\'linux\'', defaultValue: 'linux', help: 'Target operating system.', allowed: <String>['linux']),
-      dv_framework.DVCommandParameter(name: 'mode', type: .string, defaultText: '\'release\'', defaultValue: 'release', help: 'Engine runtime mode.', allowedFrom: command_source5.dvEngineModeNames),
+      dv_framework.DVCommandParameter(name: 'mode', type: .string, defaultText: '\'release\'', defaultValue: 'release', help: 'Engine runtime mode.', allowedFrom: command_source6.dvEngineModeNames),
     ],
   ),
   dv_framework.DVCommandSpec(
@@ -871,6 +1022,20 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     invocation: 'dartvel explain [DV-WINDOW-004 | DV-WINDOW]',
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'code', type: .strings, positional: true, required: true),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'capture firefox',
+    description: 'Photograph a page in Firefox after it has drawn.',
+    function: _captureFirefoxCommand,
+    invocation: 'dartvel capture firefox <url> <output.png> --profile <dir>',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'arguments', type: .strings, positional: true, required: true),
+      dv_framework.DVCommandParameter(name: 'firefox', type: .string, defaultText: '\'firefox\'', defaultValue: 'firefox', help: 'The Firefox binary to drive.'),
+      dv_framework.DVCommandParameter(name: 'profile', type: .string, help: 'A prepared profile directory.'),
+      dv_framework.DVCommandParameter(name: 'settle', type: .string, defaultText: '\'40\'', defaultValue: '40', help: 'Seconds to wait for the page to lay out before giving up.'),
+      dv_framework.DVCommandParameter(name: 'width', type: .string, defaultText: '\'1280\'', defaultValue: '1280'),
+      dv_framework.DVCommandParameter(name: 'height', type: .string, defaultText: '\'900\'', defaultValue: '900'),
     ],
   ),
   dv_framework.DVCommandSpec(
@@ -1066,6 +1231,20 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     ],
   ),
   dv_framework.DVCommandSpec(
+    name: 'capture pages',
+    description: 'Photograph every page in a web build\'s sitemap at each size, in a real browser, and fail on a page that shows no text.',
+    function: _capturePagesCommand,
+    invocation: 'dartvel capture pages --web build/web --out build/shots',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'web', type: .string, defaultText: '\'build/web\'', defaultValue: 'build/web', help: 'The built web output, with its sitemap.xml.'),
+      dv_framework.DVCommandParameter(name: 'out', type: .string, defaultText: '\'build/shots\'', defaultValue: 'build/shots', help: 'Where the screenshots are written.'),
+      dv_framework.DVCommandParameter(name: 'sizes', type: .string, defaultText: '\'1440x900,390x844\'', defaultValue: '1440x900,390x844', help: 'Viewports as WIDTHxHEIGHT, comma separated.'),
+      dv_framework.DVCommandParameter(name: 'routes', type: .string, help: 'Paths to photograph, comma separated. Defaults to every page in sitemap.xml.'),
+      dv_framework.DVCommandParameter(name: 'chrome', type: .string, help: 'The browser to run. Defaults to DARTVEL_CHROME or a system Chrome.'),
+      dv_framework.DVCommandParameter(name: 'allowSkip', type: .flag, defaultText: 'false', defaultValue: false, help: 'Exit 0 when no browser can be launched, instead of failing.'),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
     name: 'privacy check',
     description: 'List every model with its subject path and retention.',
     function: _privacyCheckCommand,
@@ -1102,6 +1281,31 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'plan', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Say what the next sweep would delete or anonymize, changing nothing.'),
       dv_framework.DVCommandParameter(name: 'io', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'capture pty',
+    description: 'Run a command under a pseudo-terminal and save its raw output.',
+    function: _capturePtyCommand,
+    invocation: 'dartvel capture pty <output> --seconds <n> [--interrupt] -- <command...>',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'arguments', type: .strings, positional: true, required: true),
+      dv_framework.DVCommandParameter(name: 'seconds', type: .string, defaultText: '\'25\'', defaultValue: '25', help: 'How long to let the command run before ending the capture.'),
+      dv_framework.DVCommandParameter(name: 'rows', type: .string, defaultText: '\'40\'', defaultValue: '40', help: 'Terminal height. The application lays out against this.'),
+      dv_framework.DVCommandParameter(name: 'columns', type: .string, defaultText: '\'120\'', defaultValue: '120', help: 'Terminal width.'),
+      dv_framework.DVCommandParameter(name: 'interrupt', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'End the capture by typing Ctrl+C, and fail unless the command then exits 0. Without it the command is killed.'),
+      dv_framework.DVCommandParameter(name: 'exitWithin', type: .string, defaultText: '\'15\'', defaultValue: '15', help: 'With --interrupt, seconds the command has to exit.'),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'capture pwa-sync',
+    description: 'Fail unless a POST made offline is queued by the worker and replayed once online, in a real browser.',
+    function: _capturePwaSyncCommand,
+    invocation: 'dartvel capture pwa-sync --web build/web',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'web', type: .string, defaultText: '\'build/web\'', defaultValue: 'build/web', help: 'The built web output, with its sw.js.'),
+      dv_framework.DVCommandParameter(name: 'chrome', type: .string, help: 'The browser to run. Defaults to DARTVEL_CHROME or a system Chrome.'),
+      dv_framework.DVCommandParameter(name: 'allowSkip', type: .flag, defaultText: 'false', defaultValue: false, help: 'Exit 0 when no browser can be launched, instead of failing. For machines that never had one.'),
     ],
   ),
   dv_framework.DVCommandSpec(
@@ -1157,6 +1361,24 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     ],
   ),
   dv_framework.DVCommandSpec(
+    name: 'capture studio',
+    description: 'Photograph every section of a running Studio, and fail on one that renders nothing.',
+    function: _captureStudioCommand,
+    invocation: 'dartvel capture studio --url http://127.0.0.1:8080/__studio/',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'url', type: .string, defaultText: '\'http://127.0.0.1:8080/__studio/\'', defaultValue: 'http://127.0.0.1:8080/__studio/', help: 'Where the running Studio is.'),
+      dv_framework.DVCommandParameter(name: 'out', type: .string, defaultText: '\'build/studio-shots\'', defaultValue: 'build/studio-shots', help: 'Where the screenshots are written.'),
+      dv_framework.DVCommandParameter(name: 'sections', type: .string, defaultText: '\'Pages,Data,Site map,Frontend,Backend,Modules,Tasks,\' \'Queue,Cache,Team,Flags,Operations\'', defaultValue: 'Pages,Data,Site map,Frontend,Backend,Modules,Tasks,Queue,Cache,Team,Flags,Operations', help: 'The rail labels to photograph, comma separated. One that is not on this rail is skipped.'),
+      dv_framework.DVCommandParameter(name: 'size', type: .string, defaultText: '\'1440x900\'', defaultValue: '1440x900', help: 'The viewport, as WIDTHxHEIGHT.'),
+      dv_framework.DVCommandParameter(name: 'signIn', type: .string, help: 'The sign-in endpoint, e.g. http://127.0.0.1:8080/api/auth/sign-in. Studio answers somebody who may not open it exactly as it answers a route that does not exist, so without this a capture photographs a 404.'),
+      dv_framework.DVCommandParameter(name: 'email', type: .string, help: 'The account to sign in as.'),
+      dv_framework.DVCommandParameter(name: 'password', type: .string, help: 'Its password.'),
+      dv_framework.DVCommandParameter(name: 'open', type: .string, defaultText: '\'Frontend=orderAhead,Backend=placeOrder\'', defaultValue: 'Frontend=orderAhead,Backend=placeOrder', help: 'One thing to click inside a section once it is up, as SECTION=ITEM pairs. A builder photographed with nothing open is a true picture of an empty panel and says nothing about what the builder does.'),
+      dv_framework.DVCommandParameter(name: 'chrome', type: .string, help: 'The browser to run. Defaults to DARTVEL_CHROME or a system Chrome.'),
+      dv_framework.DVCommandParameter(name: 'allowSkip', type: .flag, defaultText: 'false', defaultValue: false, help: 'Exit 0 when no browser can be launched, instead of failing.'),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
     name: 'update',
     description: 'Update the Dartvel CLI to the latest published release.',
     function: _updateCommand,
@@ -1177,7 +1399,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'modules', type: .flag, defaultText: 'false', defaultValue: false, help: 'Verify every module pin (digest, signing key, publisher, version) and compare what each module uses against what this application grants.', negatable: false),
       dv_framework.DVCommandParameter(name: 'conventions', type: .flag, defaultText: 'false', defaultValue: false, help: 'Check application source against Dartvel conventions (DV-CONV-0xx rules).', negatable: false),
-      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source19.dvDoctorTargets),
+      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source25.dvDoctorTargets),
       dv_framework.DVCommandParameter(name: 'root', type: .host),
     ],
   ),
