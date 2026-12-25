@@ -3,7 +3,8 @@
 //
 // test/fixtures/cli_baseline/ holds the output of the CLI binary built from
 // the commit before each move (204bacab5 for doctor, explain, spec and
-// flags), captured with that binary rather than written by hand. Each case
+// flags; explain.txt recaptured from main at 49c17609a, whose diagnostic
+// list has grown since), captured with that binary rather than written by hand. Each case
 // here runs the same command line against today's CLI and compares bytes.
 // Output that depends on the machine (doctor's tool versions and the whole
 // of `flutter doctor -v`) is not captured; the lines that come from Dartvel
