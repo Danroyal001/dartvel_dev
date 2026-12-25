@@ -5,10 +5,15 @@ use kernel::reference_index::NodeIndex;
 use kernel::type_environment::TypeEnvironment;
 
 pub mod analysis;
+pub mod analysis_dump;
+pub mod analysis_results;
 pub mod calls;
+pub mod keys;
 pub mod summary;
 pub mod summary_collector;
+pub mod transformer;
 pub mod types;
+pub mod utils;
 
 /// What upstream reaches through its nodes and its `TypeEnvironment`: the
 /// component's index, core types, class hierarchy and type environment.

@@ -5,6 +5,7 @@ import 'package:args/command_runner.dart';
 import 'src/update/self_update.dart';
 import 'src/commands/update_command.dart';
 import 'src/commands/mcp_command.dart';
+import 'src/commands/dv_command.dart';
 import 'src/commands/migrate_code_command.dart';
 import 'src/commands/modules_command.dart';
 import 'src/commands/analyze_command.dart';
@@ -93,6 +94,7 @@ DartvelCommandRunner dartvelCommandRunner() =>
       ..addCommand(AnalyzeCommand())
       ..addCommand(McpCommand())
       ..addCommand(BuildCommand())
+      ..addCommand(DvCommand())
       ..addCommand(TargetsCommand())
       ..addCommand(ArtifactCommand())
       ..addCommand(CaptureCommand())

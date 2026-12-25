@@ -726,6 +726,7 @@ export 'dartvel_config.g.dart';
 export 'dartvel_runtime.dart';
 export 'env.g.dart';
 export 'ai_tools.g.dart';
+export 'ads.g.dart';
 export 'analytics.g.dart';
 export 'asyncapi.g.dart';
 export 'functions.g.dart';
@@ -827,12 +828,13 @@ import 'package:flutter/foundation.dart' show kReleaseMode, kIsWeb, defaultTarge
 import 'dart:io' show exit${dualMode ? ', stdin, stdout, stderr, File, Platform, Process, ProcessStartMode' : ''};
 import 'package:flutter/widgets.dart' show WidgetsFlutterBinding;
 import 'package:dartvel_core/dartvel.dart' show DVCredentialedOrigins, DVCrashConfig, DVLogConfig, DVFileStorageConfig, DVDevServerHost, dvDevBackendUrl, DVCrashSink, DVCrashStore, DVModuleRpc, DVStartupProfile, dvLiveWindowsPathFor, dvLocalAnalyticsDatabase;
-import 'package:dartvel_core/framework.dart' show DVOfflineReplay, DVLocalModels, DVOfflineSync, dvLocalModelDatabase, dvLocalOfflineDatabase, dvOfflineSendOverHttp;
-${_scene3dImportSource(dv)}${_configImportSource(dv)}import 'package:dartvel_flutter/dartvel_flutter.dart' show DV, DVAuth, DVNetworkStatus, DVSessionAuthProvider, DVSessionClient, dvSessionDeviceLabel, dvSessionTokenStoreFor,${dvPushRuntimeImports(_pushConfig(dv))} DVAppLifecycle, DVCrashInstallation, DVDeviceRuntime, DVDeviceStorage, DVPageStore, dvStartAppLifecycleBridge,${_hasMemoryConfig(dv) ? ' DVMemory, DVMemoryConfig,' : ''}${_hasDeviceKiosk(dv) ? ' DVPlatform,' : ''}${_hasDeviceProfileDisplays(dv) || _hasSharedStoreTuning(dv) || _hasWindowingDeclaration(dv) ? ' DVWindowManager,' : ''} DVWindowSharedStore, dvAppKeyStoreFor,${_hasWindowingDeclaration(dv) ? ' DVWindowingDeclaration,' : ''} DVLinuxBindings, DVWindowsBindings, DVMacosBindings, DVIosBindings, DVAndroidBindings, DVWebBindings, DVShorebirdUpdates, DVAppLaunch, DVHomeWidgets, DVNativeBridge, DVRouteTarget, DVWindowOptions, dvInstallApplicationLogging, DVRenderSurface${dualMode ? ', DVLaunchOutcome, resolveLaunchSurface, dvDisplayAvailable, dvTerminalFallbackPrompt, dvTerminalRunnerPathFor' : ''};
+import 'package:dartvel_core/framework.dart' show DVOfflineCalls, DVOfflineReplay, DVLocalModels, DVOfflineSync, dvLocalModelDatabase, dvLocalOfflineDatabase, dvOfflineSendOverHttp;
+${_scene3dImportSource(dv)}${_configImportSource(dv)}import 'package:dartvel_flutter/dartvel_flutter.dart' show DV, DVAds, DVAuth, DVNetworkStatus, DVRememberedSession, DVSessionAuthProvider, DVSessionClient, dvSessionDeviceLabel, dvSessionTokenStoreFor,${dvPushRuntimeImports(_pushConfig(dv))} DVAppLifecycle, DVCrashInstallation, DVDeviceRuntime, DVDeviceStorage, DVPageStore, dvStartAppLifecycleBridge,${_hasMemoryConfig(dv) ? ' DVMemory, DVMemoryConfig,' : ''}${_hasDeviceKiosk(dv) ? ' DVPlatform,' : ''}${_hasDeviceProfileDisplays(dv) || _hasSharedStoreTuning(dv) || _hasWindowingDeclaration(dv) ? ' DVWindowManager,' : ''} DVWindowSharedStore, dvAppKeyStoreFor,${_hasWindowingDeclaration(dv) ? ' DVWindowingDeclaration,' : ''} DVLinuxBindings, DVWindowsBindings, DVMacosBindings, DVIosBindings, DVAndroidBindings, DVWebBindings, DVShorebirdUpdates, DVAppLaunch, DVHomeWidgets, DVNativeBridge, DVRouteTarget, DVWindowOptions, dvInstallApplicationLogging, DVRenderSurface${dualMode ? ', DVLaunchOutcome, resolveLaunchSurface, dvDisplayAvailable, dvTerminalFallbackPrompt, dvTerminalRunnerPathFor' : ''};
 import 'dartvel_config.g.dart' as cfg;
 ${_runtimeImportSource(runtimePackages)}import 'home_widgets.g.dart' show dartvelHomeWidgets;
 import 'flags.g.dart' show registerDartvelFlags;
 import 'http.g.dart' show configureDartvelHttp;
+import 'ads.g.dart' show dartvelAdsSettings;
 import 'analytics.g.dart' show configureDartvelAnalytics, startDartvelInteractions;
 import 'client_jobs.g.dart' show registerDartvelClientJobs;
 import 'models.g.dart' show registerDartvelModels;
@@ -840,7 +842,7 @@ import 'device_models.g.dart' show registerDartvelDeviceModels;
 import 'modules.g.dart' show registerDartvelModules, startDartvelModuleUi;
 import 'client_schedules.g.dart' show dartvelStartClientSchedules;
 import 'policies.g.dart' show dartvelRegisterPolicies;
-import 'functions.g.dart' show DartvelClient, dvModuleRpcSend, dvModuleStateRefresh;
+import 'functions.g.dart' show DartvelClient, dvModuleRpcSend, dvModuleStateRefresh, dvQueuedCallSend;
 import 'package:dartvel_core/dartvel.dart' show dvModuleRegistry;
 import 'web_mcp.g.dart' show registerDartvelWebMcpTools;
 
@@ -961,6 +963,9 @@ ${_runtimeInstallSource(runtimePackages, telegramConfigured: dv['telegram'] != n
     // devices apart -- never a host name or anything else that names the
     // machine or the person.
     device: dvSessionDeviceLabel(),
+    // The last session the server confirmed, kept on the device, so a launch
+    // with no network starts signed in as it and is checked once it can be.
+    remembered: const DVRememberedSession(),
   );
   DVSessionClient.install(dartvelSessions);
   DVAuth.installDefaultProvider(DVSessionAuthProvider(dartvelSessions));
@@ -986,6 +991,17 @@ ${_runtimeInstallSource(runtimePackages, telegramConfigured: dv['telegram'] != n
   DVLocalModels.install(
     database: () => dvLocalModelDatabase('$pkgName', androidStateDirectory: DVDeviceRuntime.stateDirectory),
   );
+  // Backend functions declared offline: true: a call made while the server
+  // cannot be reached is kept on this device -- in the local models' file,
+  // which signing out does not clear -- and sent from here, oldest first,
+  // now for whatever the last session left and again whenever
+  // DV.Platform.network says the server can be reached.
+  DVOfflineCalls.install(
+    database: DVLocalModels.open,
+    send: dvQueuedCallSend,
+    reachability: DV.Platform.network.changes.map((DVNetworkStatus status) => status != DVNetworkStatus.offline),
+    canReachTheServer: () => DV.Platform.network.canReachTheServer,
+  );
   // A generated call refused for a missing second factor presents the
   // challenge over the current screen and is sent again once it is presented.
   DVAuth.installStepUp();
@@ -1004,6 +1020,10 @@ ${restoresSession ? '  unawaited(const DVAuth().restore().then<void>((_) {}, onE
   // page views, clicks and named events, sent to this application's own
   // backend once the visitor consents. Nothing where the section is absent.
   startDartvelInteractions(api: DV.api);
+  // DV.Ads from dartvel.ads: the IDs every DVAdSlot reads and the consent
+  // category whose answer decides personalised or not. Null and inert in a
+  // project that declares no ads.
+  DVAds.configure(dartvelAdsSettings);
   // The arguments this process was started with -- a file association, a
   // dartvel:// link, a second launch -- and the launches that come after it.
   startDartvelLaunch(arguments);
@@ -2352,6 +2372,11 @@ List<auto_route.AutoRoute> dartvelAutoRoutes({
   ];
 }'''
         : '';
+    // DVRoutes again, in a file with no Flutter in it, for the server
+    // barrel (dartvel_server.dart): a page's data function redirecting to a
+    // typed route names routes as the app does. The two barrels are never
+    // imported together (their data models already share names).
+    String routesClassSource = '';
     final router = '''
 // GENERATED – do not edit.
 // ignore_for_file: unnecessary_import, unused_import, prefer_const_constructors${hideModels.isEmpty ? '' : ', $dvUndefinedHiddenName'}
@@ -2681,6 +2706,7 @@ ${(() {
         }
       }
       sbRoutes.writeln('}');
+      routesClassSource = sbRoutes.toString();
       // A manifest as well as the typed targets: DVRoutes is static consts,
       // which nothing can enumerate, so the admin's route explorer would have
       // no way to ask what routes exist.
@@ -2786,6 +2812,12 @@ ${(() {
     File(
       p.join(libClientDir.path, 'router.g.dart'),
     ).writeAsStringSync(router);
+    File(p.join(libClientDir.path, 'routes.g.dart')).writeAsStringSync(
+      '// GENERATED – do not edit.\n'
+      '// ignore_for_file: prefer_const_constructors\n'
+      "import 'package:dartvel_core/dartvel.dart' show DVRouteTarget;\n\n"
+      '$routesClassSource',
+    );
     _writeTestConfig(root, pkgName);
 
     // Every bundled file, as DVAsset: a page names one rather than typing a
@@ -4685,9 +4717,11 @@ void startDartvelKiosk() {
   static DVSessionSignal get Session => runtime.DV.Session;
   static core.DVAnalyticsRuntime get Analytics => runtime.DV.Analytics;
   static core.DVPrivacy get Privacy => runtime.DV.Privacy;
+  static DVAds get Ads => runtime.DV.Ads;
   static DVTheme get Theme => runtime.DV.Theme;
   static DVAI get AI => runtime.DV.AI;
   static DVBilling get Billing => runtime.DV.Billing;
+  static DVCalls get Calls => runtime.DV.Calls;
   static DVPurchases get Purchases => runtime.DV.Purchases;
   static DVDatabase get DB => runtime.DV.DB;
   static DVDatabase get Database => runtime.DV.Database;

@@ -12,6 +12,7 @@ library;
 import 'dart:convert';
 
 import '../validation/error_bag.dart';
+import '../data/offline_calls.dart' show DVCallQueued;
 import 'transport.dart';
 
 /// Thrown by a backend function to refuse the request with a reason.
@@ -76,18 +77,31 @@ class DVBackendFunctionException implements Exception {
   /// Throws unless [response] is a success. Called by every generated typed
   /// client function before it decodes the answer.
   static void throwUnlessSuccess(DVHttpResponse response) {
+    // The installed web app's service-worker outbox took the call because
+    // the network was gone, and answered 202 {"queued": true} for it. That
+    // body is not the function's result, and decoding it as one handed the
+    // caller a value built from nothing.
+    if (response.headers['x-dartvel-queued'] == '1') {
+      throw DVCallQueued(
+        function: response.headers['x-dartvel-function'] ?? '',
+        idempotencyKey: '',
+        queuedAt: DateTime.now().toUtc(),
+        byBrowser: true,
+      );
+    }
     if (response.isSuccess) return;
     final Object? data = response.data;
     if (response.statusCode == 422 && data is Map && data['errors'] is Map) {
       final DVErrorBag errors = DVErrorBag.fromJson(data['errors']);
       if (errors.isNotEmpty) {
-        throw DVValidationException(_messageOf(response), errors);
+        throw DVValidationException(messageOf(response), errors);
       }
     }
-    throw DVBackendFunctionException(response.statusCode, _messageOf(response));
+    throw DVBackendFunctionException(response.statusCode, messageOf(response));
   }
 
-  static String _messageOf(DVHttpResponse response) {
+  /// The reason to show for a refused or failed [response].
+  static String messageOf(DVHttpResponse response) {
     final Object? data = response.data;
     if (data is Map && data['error'] is String && (data['error'] as String).isNotEmpty) {
       return data['error'] as String;

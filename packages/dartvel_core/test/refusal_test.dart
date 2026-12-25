@@ -79,6 +79,20 @@ void main() {
       );
     });
 
+    test('a call the browser outbox queued is reported as queued, not decoded', () {
+      // The service worker answers 202 {"queued": true} for a call it keeps.
+      // 202 is a success, so this used to fall through to the decoder and the
+      // caller got a value built from {"queued": true}.
+      expect(
+        () => DVBackendFunctionException.throwUnlessSuccess(const DVHttpResponse(
+          statusCode: 202,
+          body: '{"queued":true}',
+          headers: <String, String>{'x-dartvel-queued': '1'},
+        )),
+        throwsA(isA<DVCallQueued>().having((e) => e.byBrowser, 'byBrowser', isTrue)),
+      );
+    });
+
     test('toString carries the status and the message', () {
       expect(const DVBackendFunctionException(404, 'No such creator').toString(),
           allOf(contains('404'), contains('No such creator')));

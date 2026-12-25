@@ -32,16 +32,19 @@ fn can_gather_backtrace() {
 // upstream's compiled code does), so the name looked for is the caller's
 // caller, and both are kept out of line so that the frames exist in every
 // build.
+#[cfg(not(feature = "no_backtrace"))]
 #[inline(never)]
 fn calls_backtrace_here() -> String {
     std::hint::black_box(backtrace_here(0))
 }
 
+#[cfg(not(feature = "no_backtrace"))]
 #[inline(never)]
 fn named_frame_for_the_backtrace() -> String {
     std::hint::black_box(calls_backtrace_here())
 }
 
+#[cfg(not(feature = "no_backtrace"))]
 #[test]
 fn frames_are_symbolized() {
     let trace = named_frame_for_the_backtrace();

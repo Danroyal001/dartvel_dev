@@ -253,6 +253,13 @@ Widget _docsRoutingPage(BuildContext context) => const DocsArticle(
                   'the query string, so /search?q=vpn reaches the function as '
                   "request.query['q']. Each query is kept separately.",
               'The file runs in the server, so it cannot import Flutter.',
+              'To send the browser elsewhere, return DVPageData.redirect('
+                  'DVRoutes.start): the server answers 302 with that Location '
+                  '(status: .movedPermanently, .seeOther, .temporaryKeepMethod '
+                  'or .permanent for 301, 303, 307 and 308). DVRoutes is in '
+                  'dartvel_server.dart for this file. A function for the 404 '
+                  'route is asked about every path no route serves, so a dead '
+                  'link can redirect instead of being the not-found page.',
               'It is not authentication. Keep a guard, a policy or a '
                   'boundary in front of a private page.',
             ]),

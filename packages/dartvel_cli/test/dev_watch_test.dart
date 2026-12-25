@@ -26,59 +26,73 @@ void main() {
     String pagesDir = 'lib/pages',
     String backendDir = 'lib/backend',
     List<String> envFiles = const <String>['.env', '.env.local'],
-  }) =>
-      dartvelWatchTargets(
-        root: '/app',
-        pagesDir: pagesDir,
-        backendDir: backendDir,
-        envFiles: envFiles,
-      );
+  }) => dartvelWatchTargets(
+    root: '/app',
+    pagesDir: pagesDir,
+    backendDir: backendDir,
+    envFiles: envFiles,
+  );
 
   group('a change sets off only what it affects', () {
-    test('a page regenerates and hot reloads Flutter, and leaves the backend',
-        () {
-      // Flutter's own hot reload, by sending r to the running `flutter run` —
-      // not a rebuild. Rebuilding to show a changed widget would throw away
-      // the thing that makes the loop fast.
-      expect(
-        actionsFor(targets(), '/app/lib/pages'),
-        <DevChangeAction>{
+    test('a .dv file anywhere under lib regenerates its Dart and hot reloads, '
+        'and nothing else under lib is watched by that target', () {
+      final dv = targets().where((t) => t.path == '/app/lib').single;
+      expect(dv.actions, {
+        DevChangeAction.regenerate,
+        DevChangeAction.hotReloadFlutter,
+      });
+      expect(dv.accepts('/app/lib/models/user.dv'), isTrue);
+      expect(dv.accepts('/app/lib/models/user.dart'), isFalse);
+      final pages = targets().where((t) => t.path == '/app/lib/pages').single;
+      expect(pages.accepts('/app/lib/pages/home.dart'), isTrue);
+    });
+
+    test(
+      'a page regenerates and hot reloads Flutter, and leaves the backend',
+      () {
+        // Flutter's own hot reload, by sending r to the running `flutter run` —
+        // not a rebuild. Rebuilding to show a changed widget would throw away
+        // the thing that makes the loop fast.
+        expect(actionsFor(targets(), '/app/lib/pages'), <DevChangeAction>{
           DevChangeAction.regenerate,
           DevChangeAction.hotReloadFlutter,
-        },
-      );
-      expect(actionsFor(targets(), '/app/lib/pages'),
-          isNot(contains(DevChangeAction.restartBackend)));
-    });
+        });
+        expect(
+          actionsFor(targets(), '/app/lib/pages'),
+          isNot(contains(DevChangeAction.restartBackend)),
+        );
+      },
+    );
 
     test('a backend function also restarts the backend', () {
       // And still reloads Flutter: the generated client changed with it, so
       // the app would otherwise be calling the old signatures.
-      expect(
-        actionsFor(targets(), '/app/lib/backend'),
-        <DevChangeAction>{
-          DevChangeAction.regenerate,
-          DevChangeAction.restartBackend,
-          DevChangeAction.hotReloadFlutter,
-        },
-      );
+      expect(actionsFor(targets(), '/app/lib/backend'), <DevChangeAction>{
+        DevChangeAction.regenerate,
+        DevChangeAction.restartBackend,
+        DevChangeAction.hotReloadFlutter,
+      });
     });
 
-    test('Rust rebuilds and restarts the backend, and leaves Flutter alone',
-        () {
-      // The backend loads the compiled library at startup, so rebuilding
-      // without restarting leaves the old one mapped and the edit invisible.
-      // No Dart changed, so there is nothing for Flutter to reload.
-      expect(
-        actionsFor(targets(), '/app/packages/dartvel_shelf/rust'),
-        <DevChangeAction>{
-          DevChangeAction.rebuildNative,
-          DevChangeAction.restartBackend,
-        },
-      );
-      expect(actionsFor(targets(), '/app/packages/dartvel_shelf/rust'),
-          isNot(contains(DevChangeAction.hotReloadFlutter)));
-    });
+    test(
+      'Rust rebuilds and restarts the backend, and leaves Flutter alone',
+      () {
+        // The backend loads the compiled library at startup, so rebuilding
+        // without restarting leaves the old one mapped and the edit invisible.
+        // No Dart changed, so there is nothing for Flutter to reload.
+        expect(
+          actionsFor(targets(), '/app/packages/dartvel_shelf/rust'),
+          <DevChangeAction>{
+            DevChangeAction.rebuildNative,
+            DevChangeAction.restartBackend,
+          },
+        );
+        expect(
+          actionsFor(targets(), '/app/packages/dartvel_shelf/rust'),
+          isNot(contains(DevChangeAction.hotReloadFlutter)),
+        );
+      },
+    );
 
     test('an env file reaches everything, because both sides read it', () {
       final actions = actionsFor(targets(), '/app/.env');
@@ -93,14 +107,20 @@ void main() {
       // there, and build tools stamp mtimes. Acting on the event rather than
       // the content means a stray save restarts a backend for nothing.
       expect(
-        dartvelChangeIsMeaningful(previousDigest: 'abc123', currentDigest: 'abc123'),
+        dartvelChangeIsMeaningful(
+          previousDigest: 'abc123',
+          currentDigest: 'abc123',
+        ),
         isFalse,
       );
     });
 
     test('a genuine edit does', () {
       expect(
-        dartvelChangeIsMeaningful(previousDigest: 'abc123', currentDigest: 'def456'),
+        dartvelChangeIsMeaningful(
+          previousDigest: 'abc123',
+          currentDigest: 'def456',
+        ),
         isTrue,
       );
     });
@@ -109,7 +129,10 @@ void main() {
       // Nothing has been recorded yet, so there is nothing to compare against
       // and skipping would mean never acting at all.
       expect(
-        dartvelChangeIsMeaningful(previousDigest: null, currentDigest: 'abc123'),
+        dartvelChangeIsMeaningful(
+          previousDigest: null,
+          currentDigest: 'abc123',
+        ),
         isTrue,
       );
     });
@@ -140,8 +163,9 @@ void main() {
       // A DirectoryWatcher on a file and a FileWatcher on a directory both
       // fail at runtime rather than at construction.
       final all = targets();
-      final pages =
-          all.firstWhere((DevWatchTarget t) => t.path == '/app/lib/pages');
+      final pages = all.firstWhere(
+        (DevWatchTarget t) => t.path == '/app/lib/pages',
+      );
       final env = all.firstWhere((DevWatchTarget t) => t.path == '/app/.env');
       expect(pages.isDirectory, isTrue);
       expect(env.isDirectory, isFalse);

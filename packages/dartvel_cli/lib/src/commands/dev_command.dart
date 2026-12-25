@@ -18,6 +18,7 @@ import '../build/app_entry.dart';
 import '../build/release_server.dart';
 import '../devclient/android_dev_client.dart';
 import '../devclient/dev_client_attach.dart';
+import '../devclient/backend_hot_reload.dart';
 import '../devclient/dev_client_server.dart';
 import '../devclient/dev_preview_link.dart';
 import '../generators/routes_generator.dart';
@@ -193,6 +194,14 @@ class DevCommand extends Command<void> {
     // Start processes: build_runner + backend + flutter
     Process? buildRunnerP;
     Process? backP;
+    // The backend's VM service, for hot reloading a backend function edit
+    // in place (backend_hot_reload.dart), and the generated backend it runs.
+    Uri? backendService;
+    Map<String, String> backendGenerated = const <String, String>{};
+    void watchBackend(String line) {
+      backendService ??= dvVmServiceWebSocket(line);
+    }
+
     // Kept so a restart starts the backend the same way the first start did.
     Map<String, String>? backendEnv;
     Process? flutterP;
@@ -435,9 +444,10 @@ class DevCommand extends Command<void> {
             studioDevGrant: studioMount.enabled ? studioGrant : null),
       };
       backendEnv = extraEnv;
+      backendGenerated = dvGeneratedBackendDigests(root);
       backP = await _spawn(
-          'dart', ['run', '.dart_tool/dartvel_dev_server.dart'], 'backend',
-          extraEnv: extraEnv);
+          'dart', ['run', ...dvBackendVmServiceFlags, '.dart_tool/dartvel_dev_server.dart'], 'backend',
+          extraEnv: extraEnv, onLine: watchBackend);
     } catch (_) {
       Logger.log('WARN: failed to start backend');
     }
@@ -515,12 +525,29 @@ class DevCommand extends Command<void> {
         }
       },
       restartBackend: () async {
+        // A function body (or a helper it imports) reloads into the running
+        // backend; a change to the route table, the boot or the set of
+        // functions, or a reload the VM refuses, restarts it.
+        final Map<String, String> generated = dvGeneratedBackendDigests(root);
+        final Uri? service = backendService;
+        if (backP != null && service != null && dvBackendChangeReloads(backendGenerated, generated)) {
+          final Stopwatch clock = Stopwatch()..start();
+          final DVBackendReload reload = await dvHotReloadBackend(service);
+          if (reload.ok) {
+            backendGenerated = generated;
+            Logger.log('[dev] backend hot reloaded in ${(clock.elapsedMilliseconds / 1000).toStringAsFixed(1)} s');
+            return;
+          }
+          Logger.log('[dev] backend hot reload failed (${reload.message}); restarting it');
+        }
         Logger.log('[dev] restarting backend...');
         backP?.kill();
+        backendService = null;
+        backendGenerated = generated;
         try {
           backP = await _spawn(
-              'dart', ['run', '.dart_tool/dartvel_dev_server.dart'], 'backend',
-              extraEnv: backendEnv);
+              'dart', ['run', ...dvBackendVmServiceFlags, '.dart_tool/dartvel_dev_server.dart'], 'backend',
+              extraEnv: backendEnv, onLine: watchBackend);
         } catch (_) {
           Logger.log('[dev] backend failed to restart');
         }
@@ -705,6 +732,7 @@ class DevCommand extends Command<void> {
           : FileWatcher(target.path);
 
       subscriptions.add(watcher.events.listen((WatchEvent event) {
+        if (!target.accepts(event.path)) return;
         final digest = _digestOf(event.path);
         if (digest != null &&
             !dartvelChangeIsMeaningful(
@@ -741,7 +769,7 @@ class DevCommand extends Command<void> {
   }
 
   Future<Process> _spawn(String exe, List<String> args, String tag,
-      {Map<String, String>? extraEnv}) async {
+      {Map<String, String>? extraEnv, void Function(String line)? onLine}) async {
     final env = <String, String>{...Platform.environment, ...?extraEnv};
     final p = await Process.start(
       exe,
@@ -756,7 +784,10 @@ class DevCommand extends Command<void> {
           .transform(const SystemEncoding().decoder)
           .transform(const LineSplitter())
           .listen(
-            (line) => out.writeln('[$tag] $line'),
+            (line) {
+              onLine?.call(line);
+              out.writeln('[$tag] $line');
+            },
             onError: (e) => out.writeln('[$tag][err] $e'),
           );
     }
@@ -882,10 +913,10 @@ enum DevChangeAction {
   /// widget would throw away the thing that makes this fast.
   hotReloadFlutter,
 
-  /// Stop and start the backend process.
-  ///
-  /// There is no hot reload for it: it is a separate Dart process, and the
-  /// generated route table it serves is built at startup.
+  /// Bring the backend up to date: hot reloaded in place when only backend
+  /// function bodies changed (backend_hot_reload.dart), stopped and started
+  /// otherwise, since the generated route table it serves is built at
+  /// startup.
   restartBackend,
 
   /// Rebuild the Rust runtime the backend loads.
@@ -902,11 +933,23 @@ class DevWatchTarget {
 
   final Set<DevChangeAction> actions;
 
+  /// When set, only files with one of these extensions count.
+  final Set<String>? extensions;
+
   const DevWatchTarget({
     required this.path,
     required this.isDirectory,
     required this.actions,
+    this.extensions,
   });
+
+  /// Whether a change at [changed] is one this target acts on.
+  bool accepts(String changed) {
+    final only = extensions;
+    if (only == null) return true;
+    final dot = changed.lastIndexOf('.');
+    return dot >= 0 && only.contains(changed.substring(dot));
+  }
 }
 
 /// Everything `dartvel dev` watches, and what each change triggers.
@@ -952,6 +995,17 @@ List<DevWatchTarget> dartvelWatchTargets({
         DevChangeAction.rebuildNative,
         DevChangeAction.restartBackend,
       },
+    ),
+    // A .dv file anywhere in lib: generation writes its .dart file, which
+    // Flutter then reloads like any other Dart change.
+    DevWatchTarget(
+      path: '$root/lib',
+      isDirectory: true,
+      actions: const <DevChangeAction>{
+        DevChangeAction.regenerate,
+        DevChangeAction.hotReloadFlutter,
+      },
+      extensions: const {'.dv'},
     ),
     for (final envFile in envFiles)
       DevWatchTarget(

@@ -163,7 +163,7 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
               'For payments, DV.Billing.handleWebhook checks the provider\'s '
                   'own signature (x-paystack-signature for Paystack, '
                   'verif-hash for Flutterwave) with its own secret, then '
-                  'applies the event. Mark the order paid through the data '
+                  'applies the event. Mark the purchase paid through the data '
                   'model, after asking the provider whether it is.',
             ]),
             DocsCode('backend-verify-hmac'),
@@ -319,6 +319,42 @@ Widget _docsBackendFunctionsPage(BuildContext context) => const DocsArticle(
               '`durable: true` on its own, for a function that hands its result '
                   'back and resumes across restarts, is refused at build time.',
             ]),
+          ],
+        ),
+        DocsSection(
+          id: 'offline',
+          title: 'Keep a call working with no network',
+          children: <Widget>[
+            DocsText('Some writes are function calls, not rows: an order is '
+                'priced, checked and numbered on the server in one go. Mark '
+                'the function `offline: true` and the call keeps working when '
+                'the server cannot be reached.'),
+            DocsCode('offline-function'),
+            DocsText('The call is made as usual. When the server cannot be '
+                'reached it is kept on the device, and the caller is told so '
+                'with `DVCallQueued` instead of being handed a result.'),
+            DocsCode('offline-function-call'),
+            Bullets(<String>[
+              'A call is kept when there is no network, when the server does '
+                  'not answer within 15 seconds, and when a gateway answers '
+                  '502, 503 or 504. It is kept in the device\'s own database, '
+                  'so it survives a reload and signing out.',
+              'Kept calls are sent oldest first as soon as the device can '
+                  'reach the server, and again later if that fails. A call '
+                  'made while others wait goes behind them.',
+              'Every send carries the same idempotency key, and the server '
+                  'answers a key it has answered with the first answer. A call '
+                  'whose answer was lost on the way back is not run twice.',
+              'A call the server refuses (a 4xx such as a `DVRefusal`) is set '
+                  'aside with the server\'s reason, and the rest are still '
+                  'sent.',
+              'Not on a GET, and not with a file or a stream: a kept call is '
+                  'JSON.',
+            ]),
+            DocsText('`DV.Platform.network.queue` is how many calls wait, '
+                'since when, and which the server refused, as a signal. '
+                '`retry` and `drop` decide about a refused one.'),
+            DocsCode('offline-queue-banner'),
           ],
         ),
         DocsSection(

@@ -13,6 +13,7 @@ import '../config/dartvel_config.dart';
 import '../graph/module_mounts.dart';
 import '../utils/logger.dart';
 import 'account_generator.dart';
+import 'ads_generator.dart';
 import 'analytics_generator.dart';
 import 'backend_generator.dart';
 import 'client_generator.dart';
@@ -26,6 +27,7 @@ import 'platform_api_generator.dart';
 import '../build/runtime_packages.dart' show dvRuntimeRefusalFor;
 import 'privacy_declarations.dart';
 import 'static_paths_generator.dart';
+import '../dv/project.dart' show buildDvProject;
 
 /// Generates a Dartvel project, and every module it mounts.
 ///
@@ -58,6 +60,19 @@ Future<void> generate({
     stderr.writeln(error);
     exit(2);
   }
+  // .dv files first: each gets its .dart file, so every step below only
+  // ever reads Dart. A project with no .dv file writes nothing here.
+  final dvResult = await buildDvProject(root);
+  for (final diagnostic in dvResult.diagnostics) {
+    stderr.writeln(diagnostic);
+  }
+  if (dvResult.errors.isNotEmpty) {
+    stderr.writeln(
+      '${dvResult.errors.length} .dv error(s); fix them and build again.',
+    );
+    exit(65); // EX_DATAERR
+  }
+
   final pkgName = config.packageName;
   final dv = config.raw;
 
@@ -83,6 +98,9 @@ Future<void> generate({
   // way to ask about a declared category, such as iOS without the usage
   // description App Tracking Transparency needs.
   AnalyticsGenerator.checkTargets(root: root, settings: analyticsSettings);
+  // dartvel.ads, checked against the consent categories just read
+  // (DV-ADS-001) before anything is written.
+  final adsSettings = AdsGenerator.read(dv, analytics: analyticsSettings);
 
   // dartvel.auth.pages, checked before anything is written: a misspelt page
   // or a path that is not one would otherwise be skipped into a route the
@@ -323,6 +341,8 @@ Future<void> generate({
     settings: analyticsSettings,
     privacy: privacyDeclarations,
   );
+  // DV.Ads, which the client runtime configures from this file.
+  AdsGenerator.generate(root: root, settings: adsSettings);
 
   // What the generated server gives the account endpoints: the mail an
   // address change sends, under the name a person knows the application by,
