@@ -67,14 +67,26 @@ today's SDK once the stage writes that SDK's hash.
 
 | Part | Upstream (non-test) | Ported and proven | Shipped | Next step |
 |---|---|---|---|---|
-| `fml` | 13,400 | portable and POSIX/Linux parts, every upstream test of them ported and passing. About **75%** (the Darwin, Android, Windows and Fuchsia files, 3,500 lines, are not) | no | wire into the `-dv` engine build |
+| `fml` (Linux build) | 10,500 | **100%** (since 25 Dec): every file the Linux engine build compiles (`icu_util` and `backtrace_stub.cc` were the last) and `TaskRunner` subclassing, as the shell's embedder runners need it; every upstream fml unittest that build runs is ported and passes except `RefCountedTest.DebugChecks` (raw `delete` of a ref-counted object, which Rust cannot express) and `TimePoint.DartClockIsMonotonic` (it tests `flutter/runtime`'s clock); 237 unit tests pass in a release build. The Darwin, Android, Windows, Fuchsia and QNX files (2,830 lines, earlier counted in this row) are other platforms, outside the scope above | no | wire into the `-dv` engine build |
 | Impeller `geometry` | 9,100 | **100%**: every file; 340 upstream tests ported, 350 of 351 pass, 1 skipped as upstream skips it off Apple | no | same |
 | Impeller `tessellator` | 2,500 | `path_tessellator` and `tessellator` (since 24 Dec): path pruning and curve flattening, convex fill as strip or fan with or without primitive restart (Impeller fills concave paths with the same triangles through the stencil), circle, ellipse, round rect, round-cap line and arc vertices; 28 upstream tests ported, 27 pass, 1 ignored (it tests the libtess front end); vertex and index buffers byte-identical to upstream on the oracle. About **84%** (the libtess2 front end and its C API, 400 lines, drive third-party libtess2, which is not ported) | no | wire into the `-dv` engine build |
 | Rest of Impeller (entity, renderer, display list dispatch, …) | 104,600 | stroke generation and filled path geometry (since 24 Dec: `entity/geometry` `stroke_path_geometry`, `fill_path_geometry` and the parts of `geometry` they use, about 1,400 lines; 20 upstream tests ported and passing; stroke and fill vertex buffers byte-identical on the oracle). About **1%** | no | the other `entity/geometry` classes need the entity layer; the rest needs the engine build |
 | `display_list` | 23,500 | enums and `DlAccumulationRect`; since 24 Dec `DlRegion`, `DlRTree`, `DlColor`, `DisplayListStorage`, `DlVertices` and the geometry type names: 71 of upstream's 75 tests of them ported and passing (the other 4: a comparison with SkRegion, run instead against upstream's own `DlRegion` in a byte-for-byte oracle, and 3 debug-only null-pointer death tests a slice cannot express), and the oracle identical on region, R-tree, color and storage. About **11%** (2,667 upstream lines). `DisplayList`, its builder, the op records and dispatch are **not** ported: they reach `DlPath`, which wraps Skia's `SkPath`, and `SkTextBlob` | no | a port of what the display list uses from `SkPath` (or upstream moving `DlPath` off Skia), then paint and effects, then the builder and the ops |
 | `flow`, `lib/ui`, `runtime`, `txt` | 41,100 | 0% | no | |
-| `shell/common`, embedder API, Linux shell | 61,800 | 0% | no | |
-| **Phase B total** | **about 255,800** | **about 10%** (24,850 lines; 8% before the tessellator and stroker) | **0%** | |
+| `shell/common`, embedder API, Linux shell | 61,800 | since 25 Dec the `shell/common` parts that need only `fml`: `base64`, the generic frame `Pipeline`, `ThreadHost`, `Display`/`DisplayManager`, the variable refresh rate display and the resource cache limit calculator (1,060 lines); all 16 upstream tests of them ported and passing, and upstream's own C++ and the port identical on a random oracle. About **2%** | no | the vsync waiters and the animator need `lib/ui` and `flow` first |
+| **Phase B total** | **about 252,900** | **about 10%** (26,360 lines; 8% before the tessellator and stroker, 24,850 lines before 25 Dec's fml and shell/common) | **0%** | |
+
+Why `shell/common`'s fml-only parts came after `fml` (25 Dec): with `fml`
+done, the candidates named were Impeller's tessellator and path pieces
+(taken by the tessellator helper, and its paths wait on the `SkPath` port),
+the display list (owned by the display list and `SkPath` helpers) and the
+text shaping bridge (it needs `txt` and Skia's paragraph library, neither
+started). Of what was left, these files were the only ones whose every
+dependency is already ported: about 1,060 upstream lines with 16 upstream
+tests and a C++ oracle that builds from this checkout. They are the shell's
+own plumbing the Linux embedder starts from: the frame `Pipeline` between
+the animator and the rasterizer, the engine's `ThreadHost`, the display
+refresh rate the vsync waiter reads, and `base64` for the persistent cache.
 
 No part of Phase B can ship before the `-dv` engine is built and tested on
 this machine with the Rust linked in; until then every engine number is a
@@ -84,7 +96,7 @@ unit-test and oracle result, not a running app.
 
 | | Upstream lines in scope | Ported and proven | Shipped |
 |---|---|---|---|
-| A + B | about 1,014,000 | **about 13%** (136,500 lines; 130,500 before 24 Dec's type algebra) | **about 3%** |
+| A + B | about 1,011,000 | **about 14%** (138,000 lines; 136,500 before 25 Dec's fml and shell/common, 130,500 before 24 Dec's type algebra) | **about 3%** |
 
 These are estimates by lines and they lean generous where a file is only
 partly ported. The port is early: the one shipped piece is the parser, and
