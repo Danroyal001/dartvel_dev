@@ -139,11 +139,15 @@ class DVCommandGroupAdapter extends Command<void> {
 
   /// The group [name] from the table `dartvel routes` generated over this
   /// package: its description and every `<name> <subcommand>`.
-  factory DVCommandGroupAdapter.generated(String name) => DVCommandGroupAdapter(
-        name,
-        dartvelCommandGroups.firstWhere((DVCommandGroupSpec group) => group.name == name).description,
-        dartvelCommands.where((DVCommandSpec command) => command.name.startsWith('$name ')),
-      );
+  ///
+  /// Generative, so a group the CLI names as a class (`PushCommand`) can
+  /// extend it.
+  DVCommandGroupAdapter.generated(String name)
+      : this(
+          name,
+          dartvelCommandGroups.firstWhere((DVCommandGroupSpec group) => group.name == name).description,
+          dartvelCommands.where((DVCommandSpec command) => command.name.startsWith('$name ')),
+        );
 
   @override
   final String name;

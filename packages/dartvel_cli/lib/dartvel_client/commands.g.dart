@@ -16,19 +16,23 @@ import 'package:dartvel_cli/src/build/render_backends.dart';
 import 'package:dartvel_cli/src/build/spec_status.dart';
 import 'package:dartvel_cli/src/build/static_seo.dart' show dvGuardedRoutes;
 import 'package:dartvel_cli/src/build/target_packages.dart';
+import 'package:dartvel_cli/src/build/webos_package.dart';
 import 'package:dartvel_cli/src/commands/analyze_command.dart' as command_source0;
 import 'package:dartvel_cli/src/commands/build_command.dart'
     show embeddedBuildPlatforms, dvTargetContextFor;
 import 'package:dartvel_cli/src/commands/dv_command_adapter.dart';
 import 'package:dartvel_cli/src/commands/explain_command.dart' as command_source1;
 import 'package:dartvel_cli/src/commands/flags_command.dart' as command_source2;
-import 'package:dartvel_cli/src/commands/routes_command.dart' as command_source3;
-import 'package:dartvel_cli/src/commands/spec_command.dart' as command_source4;
-import 'package:dartvel_cli/src/commands/update_command.dart' as command_source5;
-import 'package:dartvel_cli/src/commands/version_command.dart' as command_source6;
+import 'package:dartvel_cli/src/commands/mcp_command.dart' as command_source3;
+import 'package:dartvel_cli/src/commands/push_command.dart' as command_source4;
+import 'package:dartvel_cli/src/commands/routes_command.dart' as command_source5;
+import 'package:dartvel_cli/src/commands/spec_command.dart' as command_source6;
+import 'package:dartvel_cli/src/commands/update_command.dart' as command_source7;
+import 'package:dartvel_cli/src/commands/version_command.dart' as command_source8;
 import 'package:dartvel_cli/src/commands/version_command.dart';
+import 'package:dartvel_cli/src/commands/webos_command.dart' as command_source9;
 import 'package:dartvel_cli/src/config/dartvel_config.dart';
-import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source7;
+import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source10;
 import 'package:dartvel_cli/src/doctor/kiosk_check.dart';
 import 'package:dartvel_cli/src/doctor/memory_check.dart';
 import 'package:dartvel_cli/src/doctor/module_check.dart';
@@ -37,8 +41,11 @@ import 'package:dartvel_cli/src/doctor/pubspec_overrides_check.dart';
 import 'package:dartvel_cli/src/generators/flag_generator.dart';
 import 'package:dartvel_cli/src/generators/routes_generator.dart';
 import 'package:dartvel_cli/src/graph/live_windows.dart';
+import 'package:dartvel_cli/src/mcp/framework_mcp_server.dart';
 import 'package:dartvel_cli/src/update/self_update.dart';
 import 'package:dartvel_cli/src/utils/logger.dart';
+import 'package:dartvel_core/dartvel.dart'
+    show DVCommand, DVWebPushKeyPair, dvWebPushBase64Encode;
 import 'package:dartvel_core/dartvel.dart' show DVCommand, DVDiagnostic, DVDiagnostics;
 import 'package:dartvel_core/dartvel.dart' show DVCommand, DVKioskTarget, dvPlatformTargets;
 import 'package:dartvel_core/dartvel.dart' show DVCommand;
@@ -73,6 +80,28 @@ Future<void> _flagsPruneCommand() async {
   ));
 }
 
+Future<void> _mcpCommand() async {
+  // Diagnostics go to stderr. stdout belongs to the protocol.
+  stderr.writeln('dartvel mcp: serving the project graph for ${Directory.current.path}');
+  await DartvelFrameworkMcpServer(root: Directory.current.path).serve();
+}
+
+void _pushVapidKeysCommand() {
+  final ({String publicKey, String privateKey}) keys = command_source4.dvGenerateVapidKeys();
+  Logger.log('Public key (not secret; goes in pubspec.yaml):');
+  Logger.log('  dartvel:');
+  Logger.log('    push:');
+  Logger.log('      web:');
+  Logger.log('        vapidPublicKey: ${keys.publicKey}');
+  Logger.log('');
+  Logger.log('Private key (secret; shown once, keep it out of git):');
+  Logger.log('  VAPID_PRIVATE_KEY=${keys.privateKey}');
+  Logger.log('  VAPID_SUBJECT=mailto:you@example.com');
+  Logger.log('');
+  Logger.log('Keep this pair: browsers pin the public key when they '
+      'subscribe, so replacing it ends every existing subscription.');
+}
+
 Future<void> _routesCommand({
   @DVCommand.option(
     help: 'The rendering backends this build links (gui, terminal, or '
@@ -91,7 +120,7 @@ void _specStatusCommand({
     negatable: false,
   )
   bool contracts = false,
-}) => command_source4.dvSpecStatus(contracts: contracts);
+}) => command_source6.dvSpecStatus(contracts: contracts);
 
 Future<void> _updateCommand({
   @DVCommand.option(negatable: false, help: 'Report whether an update exists without installing it.')
@@ -99,10 +128,10 @@ Future<void> _updateCommand({
   @DVCommand.option(negatable: false, help: 'Reinstall even when the running version is already the latest.')
   bool force = false,
 }) =>
-    command_source5.DartvelUpdate().run(checkOnly: check, force: force);
+    command_source7.DartvelUpdate().run(checkOnly: check, force: force);
 
 Future<void> _versionCommand() async {
-  const version = command_source6.dartvelCliVersion;
+  const version = command_source8.dartvelCliVersion;
 
   Logger.log('Dartvel CLI: $version');
   Logger.log('Dart SDK:    ${Platform.version.split(' ').first}');
@@ -134,6 +163,8 @@ Future<void> _versionCommand() async {
   }
 }
 
+void _webosVerifyPackageCommand(List<String> rest) => command_source9.dvVerifyWebosPackage(rest);
+
 Future<void> _doctorCommand({
   @DVCommand.option(
     help: 'Verify every module pin (digest, signing key, publisher, '
@@ -153,7 +184,7 @@ Future<void> _doctorCommand({
         'it), or, for android and ios, the deep-link verification '
         'documents the declared domains serve. Comma-separate several: '
         '--target android,ios.',
-    allowedFrom: command_source7.dvDoctorTargets,
+    allowedFrom: command_source10.dvDoctorTargets,
   )
   List<String> target = const <String>[],
   // The project checked by --modules, --target and --conventions; the
@@ -161,12 +192,14 @@ Future<void> _doctorCommand({
   @DVCommand.option(fromHost: true)
   String? root,
 }) =>
-    command_source7.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
+    command_source10.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
 
 /// The groups of subcommands this project declares with @DVCommand.group.
 const List<dv_framework.DVCommandGroupSpec> dartvelCommandGroups = <dv_framework.DVCommandGroupSpec>[
   dv_framework.DVCommandGroupSpec(name: 'flags', description: 'List the declared feature flags, and the ones past their expiry.'),
+  dv_framework.DVCommandGroupSpec(name: 'push', description: 'Push notification setup: Web Push VAPID keys.'),
   dv_framework.DVCommandGroupSpec(name: 'spec', description: 'Inspect the specification status index.'),
+  dv_framework.DVCommandGroupSpec(name: 'webos', description: 'Inspect and verify assembled webOS packages.'),
 ];
 
 /// Every command this project declares, in path then declaration order.
@@ -202,6 +235,17 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     function: _flagsPruneCommand,
   ),
   dv_framework.DVCommandSpec(
+    name: 'mcp',
+    description: 'Serve Dartvel\'s project-graph inspectors to a coding agent over MCP.',
+    function: _mcpCommand,
+    invocation: 'dartvel mcp',
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'push vapid-keys',
+    description: 'Generate a VAPID key pair for Web Push. Prints the private key once.',
+    function: _pushVapidKeysCommand,
+  ),
+  dv_framework.DVCommandSpec(
     name: 'routes',
     description: 'Generate routes and client artifacts.',
     function: _routesCommand,
@@ -233,13 +277,22 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     function: _versionCommand,
   ),
   dv_framework.DVCommandSpec(
+    name: 'webos verify-package',
+    description: 'Fail unless the package holds everything appinfo.json names.',
+    function: _webosVerifyPackageCommand,
+    invocation: 'dartvel webos verify-package <package-directory>',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'rest', type: .strings, positional: true, required: true),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
     name: 'doctor',
     description: 'Check your environment and project for common issues.',
     function: _doctorCommand,
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'modules', type: .flag, defaultText: 'false', defaultValue: false, help: 'Verify every module pin (digest, signing key, publisher, version) and compare what each module uses against what this application grants.', negatable: false),
       dv_framework.DVCommandParameter(name: 'conventions', type: .flag, defaultText: 'false', defaultValue: false, help: 'Check application source against Dartvel conventions (DV-CONV-0xx rules).', negatable: false),
-      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source7.dvDoctorTargets),
+      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source10.dvDoctorTargets),
       dv_framework.DVCommandParameter(name: 'root', type: .host),
     ],
   ),
