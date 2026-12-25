@@ -94,11 +94,14 @@ class const DVCommandGroupSpec({required final String name, required final Strin
 ///
 /// A command may raise one itself, for a value only its body can judge;
 /// [usage] is the text printed under the message when it is not the
-/// command's own help (`dartvel analyze performance [--json]`).
+/// command's own help (`dartvel analyze performance [--json]`), and
+/// [withDescription] asks for the command's description above its usage
+/// (a host whose usage text leaves it out by default prints it then).
 class DVCommandUsageError implements Exception {
-  DVCommandUsageError(this.message, {this.usage});
+  DVCommandUsageError(this.message, {this.usage, this.withDescription = false});
   final String message;
   final String? usage;
+  final bool withDescription;
   @override
   String toString() => message;
 }

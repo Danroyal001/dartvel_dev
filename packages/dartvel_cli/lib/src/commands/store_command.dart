@@ -110,7 +110,7 @@ void dvStoreDataSafety({
   if (templatePath != null) {
     final File file = File(templatePath);
     if (!file.existsSync()) {
-      throw DVCommandUsageError('No template at $templatePath.');
+      throw DVCommandUsageError('No template at $templatePath.', withDescription: true);
     }
     template = file.readAsStringSync();
   }

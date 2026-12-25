@@ -250,7 +250,7 @@ class AddCommand extends DVCommandAdapter {
     bool dryRun = false,
   }) async {
     if (rest.length != 1) {
-      throw DVCommandUsageError('dartvel add takes one source.');
+      throw DVCommandUsageError('dartvel add takes one source.', withDescription: true);
     }
     final String target = root ?? Directory.current.path;
     final String source = withScheme(target, rest.single);

@@ -394,7 +394,7 @@ class DartvelUpdatesPlatforms {
     final List<String> platforms =
         patchSource != null && !platformGiven ? const <String>['android'] : this.platforms;
     if (platforms.isEmpty) {
-      throw DVCommandUsageError('At least one --platform is required.');
+      throw DVCommandUsageError('At least one --platform is required.', withDescription: true);
     }
     if (patchSource != null) {
       final DVSelfHostedUpdates updates = DVSelfHostedUpdates(
@@ -431,12 +431,12 @@ Future<void> dvUpdatesRollback({
   final String patch = patchNumber.trim();
   final String trackName = track.trim();
   if (version.isEmpty || patch.isEmpty || trackName.isEmpty) {
-    throw DVCommandUsageError('release-version, patch-number, and track must be non-empty.');
+    throw DVCommandUsageError('release-version, patch-number, and track must be non-empty.', withDescription: true);
   }
   if (patchSource != null) {
     final int? number = int.tryParse(patch);
     if (number == null || number < 1) {
-      throw DVCommandUsageError('patch-number must be a positive integer.');
+      throw DVCommandUsageError('patch-number must be a positive integer.', withDescription: true);
     }
     await _selfHosted(
       () => DVSelfHostedUpdates(context ?? DVUpdatesContext(), autoInstall: autoInstall).rollback(
@@ -473,10 +473,10 @@ Future<void> dvUpdatesRollout({
   final int? number = int.tryParse(patchNumber.trim());
   final int? share = int.tryParse(percent.trim());
   if (number == null || number < 1) {
-    throw DVCommandUsageError('patch-number must be a positive integer.');
+    throw DVCommandUsageError('patch-number must be a positive integer.', withDescription: true);
   }
   if (share == null || share < 0 || share > 100) {
-    throw DVCommandUsageError('percent must be 0 to 100.');
+    throw DVCommandUsageError('percent must be 0 to 100.', withDescription: true);
   }
   await _selfHosted(
     () => DVSelfHostedUpdates(context ?? DVUpdatesContext()).rollout(

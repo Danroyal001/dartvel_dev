@@ -142,7 +142,46 @@ const DVCommandSpec forwardSpec = DVCommandSpec(
   ],
 );
 
+void purge(List<String> keys) {
+  if (keys.isEmpty) throw DVCommandUsageError('Name a key.', withDescription: true);
+}
+
+void roll({required String release}) => calls.add('roll $release');
+
+const DVCommandSpec purgeSpec = DVCommandSpec(
+  name: 'purge',
+  description: 'Purge keys.',
+  function: purge,
+  parameters: <DVCommandParameter>[DVCommandParameter(name: 'keys', type: .strings, positional: true)],
+);
+
+const DVCommandSpec rollSpec = DVCommandSpec(
+  name: 'roll',
+  description: 'Roll.',
+  function: roll,
+  parameters: <DVCommandParameter>[DVCommandParameter(name: 'release', type: .string, required: true)],
+);
+
 void argsSemanticsMain() {
+  test('a usage error raised withDescription prints the description above the usage, as UsageException(msg, usage) did', () async {
+    final CommandRunner<void> runner = CommandRunner<void>('dartvel', 'x')..addCommand(DVCommandAdapter(purgeSpec));
+    final String full = runner.commands['purge']!.usage;
+    expect(full, startsWith('Purge keys.'));
+    expect(
+      () => runner.run(<String>['purge']),
+      throwsA(isA<UsageException>().having((UsageException e) => e.usage, 'usage', full)),
+    );
+  });
+
+  test('a mandatory option left out fails as args did: an ArgumentError, not a usage error', () async {
+    final CommandRunner<void> runner = CommandRunner<void>('dartvel', 'x')..addCommand(DVCommandAdapter(rollSpec));
+    expect(
+      () => runner.run(<String>['roll']),
+      throwsA(isA<ArgumentError>().having((ArgumentError e) => e.toString(), 'text', 'Invalid argument(s): Option release is mandatory.')),
+    );
+    expect(calls, isEmpty);
+  });
+
   test('a DVCommandLine parameter gets the words as typed and which options were given', () async {
     final CommandRunner<void> runner = CommandRunner<void>('dartvel', 'x')..addCommand(DVCommandAdapter(forwardSpec));
     await runner.run(<String>['forward', '-p', '8080', 'extra']);

@@ -91,6 +91,7 @@ class DartvelTest {
     }.contains(mode)) {
       throw DVCommandUsageError(
         'Unknown test mode "$mode". Use unit, e2e, golden, native, accessibility, or release.',
+        withDescription: true,
       );
     }
     final forwarded = rest.skip(rest.isEmpty ? 0 : 1).toList(growable: false);
@@ -187,7 +188,7 @@ class DartvelTest {
     if (raw == null || raw.trim().isEmpty) return null;
     final value = int.tryParse(raw);
     if (value == null || value < 1) {
-      throw DVCommandUsageError('$name must be a positive integer.');
+      throw DVCommandUsageError('$name must be a positive integer.', withDescription: true);
     }
     return value;
   }
@@ -196,7 +197,7 @@ class DartvelTest {
     if (raw == null || raw.trim().isEmpty) return null;
     final value = int.tryParse(raw);
     if (value == null || value < 0) {
-      throw DVCommandUsageError('$name must be zero or greater.');
+      throw DVCommandUsageError('$name must be zero or greater.', withDescription: true);
     }
     return value;
   }

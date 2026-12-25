@@ -32,7 +32,7 @@ class ShCommand extends DVCommandAdapter {
 Future<void> dvSh(List<String> rest, {List<String> env = const <String>[], bool printCommand = false, bool quiet = false}) async {
   final command = rest.join(' ').trim();
   if (command.isEmpty) {
-    throw DVCommandUsageError('Provide a command to run.');
+    throw DVCommandUsageError('Provide a command to run.', withDescription: true);
   }
   final result = await DartvelShell.run(
     command,
@@ -84,11 +84,11 @@ Future<void> dvTask(
   }
   final taskName = rest.isEmpty ? '' : rest.first.trim();
   if (taskName.isEmpty) {
-    throw DVCommandUsageError('Provide a task name, or pass --list.');
+    throw DVCommandUsageError('Provide a task name, or pass --list.', withDescription: true);
   }
   final command = tasks.commandFor(taskName);
   if (command == null) {
-    throw DVCommandUsageError('Unknown task "$taskName". Available tasks: ${tasks.names.join(', ')}');
+    throw DVCommandUsageError('Unknown task "$taskName". Available tasks: ${tasks.names.join(', ')}', withDescription: true);
   }
   final forwardedArgs = rest.skip(1).toList(growable: false);
   final result = await DartvelShell.run(

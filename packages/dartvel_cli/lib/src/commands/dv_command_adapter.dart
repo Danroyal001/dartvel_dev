@@ -114,6 +114,15 @@ class DVCommandAdapter extends Command<void> {
       for (final String option in results.options)
         if (option != 'help' && results.wasParsed(option)) option: results[option] as Object,
     };
+    // args checks a mandatory option when its value is read, and the hand-
+    // written commands read theirs first: a missing one failed with this
+    // ArgumentError (exit 1), not a usage error.
+    for (final DVCommandParameter parameter in spec.parameters) {
+      if (!parameter.positional && parameter.required && parameter.type != .host && parameter.type != .line &&
+          !results.wasParsed(parameter.optionName) && !presets.containsKey(parameter.optionName)) {
+        throw ArgumentError('Option ${parameter.optionName} is mandatory.');
+      }
+    }
     // An args command with no arguments of its own ignored any it was given;
     // a moved one does the same, so `dartvel doctor stray` still runs.
     final bool takesPositionals = spec.parameters.any((DVCommandParameter parameter) => parameter.positional);
@@ -133,6 +142,9 @@ class DVCommandAdapter extends Command<void> {
       if (status != 0) exitCode = status;
     } on DVCommandUsageError catch (error) {
       if (error.usage case final String usage) throw UsageException(error.message, usage);
+      // `Command.usage` starts with the description; usageException() leaves
+      // it out. The hand-written commands used both.
+      if (error.withDescription) throw UsageException(error.message, usage);
       usageException(error.message);
     }
   }

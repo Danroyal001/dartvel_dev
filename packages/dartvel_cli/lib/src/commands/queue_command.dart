@@ -47,7 +47,7 @@ Future<void> _queueWork({
 Future<void> dvQueueWork({required String queue, required String maxJobs, String? root}) async {
   final int? jobs = int.tryParse(maxJobs);
   if (jobs == null || jobs < 1) {
-    throw DVCommandUsageError('--max-jobs must be a positive integer.');
+    throw DVCommandUsageError('--max-jobs must be a positive integer.', withDescription: true);
   }
 
   // In a Dartvel project the jobs, their handlers and the queue are the
@@ -124,7 +124,7 @@ Future<void> _queueRetry(List<String> id) => dvQueueRetry(id);
 /// `dartvel queue retry <id>`.
 Future<void> dvQueueRetry(List<String> args) async {
   if (args.length != 1 || args.single.trim().isEmpty) {
-    throw DVCommandUsageError('Provide a failed job id to retry.');
+    throw DVCommandUsageError('Provide a failed job id to retry.', withDescription: true);
   }
   final id = args.single.trim();
   final retried = await const DVQueues().retry(id);

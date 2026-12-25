@@ -89,6 +89,7 @@ Future<void> dvRunCapturePages({
     throw DVCommandUsageError(
       '${result.failures.length} page(s) showed no text: '
       '${result.failures.map((DVPageShot s) => '${s.route} at ${s.size}').join(', ')}',
+      withDescription: true,
     );
   }
 }

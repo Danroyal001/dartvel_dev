@@ -81,7 +81,7 @@ void _cacheRevalidate(List<String> tag) => dvCacheRevalidate(tag);
 /// `dartvel cache revalidate <tag>`.
 void dvCacheRevalidate(List<String> args) {
   if (args.length != 1 || args.single.trim().isEmpty) {
-    throw DVCommandUsageError('Provide a cache tag to revalidate.');
+    throw DVCommandUsageError('Provide a cache tag to revalidate.', withDescription: true);
   }
   final tag = args.single.trim();
   final keys = const DVCacheTags().revalidateTag(tag).toList()..sort();
@@ -104,7 +104,7 @@ void _cacheInspect(List<String> tag) => dvCacheInspect(tag);
 /// `dartvel cache inspect <tag>`.
 void dvCacheInspect(List<String> args) {
   if (args.length != 1 || args.single.trim().isEmpty) {
-    throw DVCommandUsageError('Provide a cache tag to inspect.');
+    throw DVCommandUsageError('Provide a cache tag to inspect.', withDescription: true);
   }
   final tag = args.single.trim();
   final keys = const DVCacheTags().keysForTag(tag).toList()..sort();
@@ -130,7 +130,7 @@ Future<void> _cachePurge({
 /// `dartvel cache purge`.
 Future<void> dvCachePurge(String? path, String table) async {
   if (path == null) {
-    throw DVCommandUsageError('Provide --database with the path to the persistent cache.');
+    throw DVCommandUsageError('Provide --database with the path to the persistent cache.', withDescription: true);
   }
 
   final database = await _openDatabase(path);
