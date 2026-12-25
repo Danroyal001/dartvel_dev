@@ -560,9 +560,63 @@ Swift is checked as generated text; neither has been run on a device.
 ```sh
 dartvel deploy --target web --provider vercel      # also firebase-hosting, netlify, cloudflare
 dartvel deploy --target server                     # builds web-server; ship build/server yourself
+dartvel deploy --provider server                   # builds web-server and installs it under dartvel.deploy.server
+dartvel deploy --dev                               # a fast development build on the development server
+dartvel deploy --dev --watch                       # ...and again after every edit
 dartvel deploy --functions --function-target cloud-run   # one artifact per backend function in build/deploy
 dartvel deploy --store play --dry-run              # also appstore, testflight, firebase-app-distribution
 ```
+
+### To a server: `--provider server` and `--dev`
+
+Both install `build/server` the same way, on this machine or on a host over
+ssh: a new directory under `<root>/releases/`, the binary and its SHA-256 in
+it, `<root>/current` switched to it by a rename, the service restarted, then
+the health path and every route the build reported changed
+(`build/dartvel_build_changes.json`) requested. A binary identical to the live
+one is not installed or restarted. Over ssh the new release starts as a copy
+of the live binary and rsync (when installed) sends only the blocks that
+differ. The newest `keep` releases stay; a release that fails its checks
+stays live and the deploy fails (fix forward; nothing rolls back by itself).
+
+```yaml
+dartvel:
+  deploy:
+    server:                        # dartvel deploy --provider server
+      root: /srv/shop              # releases/, current, data/ (DARTVEL_DATA_DIR)
+      host: deploy@shop.example    # optional: over ssh; leave out for this machine
+      sshPort: 22                  # optional
+      url: https://shop.example    # where it answers (required with host)
+      health: /api/health          # default /
+      restart: sudo systemctl restart shop   # optional, see below
+      keep: 5                      # default 5
+    dev:                           # dartvel deploy --dev; every key optional
+      port: 8088                   # default 8088
+      root: .dartvel/dev-deploy    # default, inside the project
+```
+
+With no `restart`, Dartvel runs the binary itself: it stops the one it
+started last by the pid in `<root>/server.pid` (only if that process is still
+this root's server), and starts `current/server` with `DARTVEL_PORT`,
+`DARTVEL_DATA_DIR=<root>/data` and `DARTVEL_ENVIRONMENT`, its output in
+`<root>/server.log`. Production refuses a binary whose build report says it is
+a development build.
+
+`--dev` builds `dartvel build web-server --profile development`: the
+JavaScript app alone (no WebAssembly), compiled for development, no page
+capture (pages are drawn by the app, so there is no server-rendered text for
+crawlers; `dartvel build --profile development --prerender` reads them), the
+web files kept with gzip rather than brotli. The backend is compiled as for
+release, incrementally. It needs no configuration: `dartvel deploy --dev`
+serves the app at http://127.0.0.1:8088.
+
+`--watch` (with `--dev` or `--provider server`) builds and deploys again
+after every edit, one at a time: edits made during a deploy go in the next
+one. What the build writes, generated code, the native folders and what the
+project's `.gitignore` leaves out are not edits, nor is a save that leaves
+the bytes as they were. Each build reruns only the steps whose inputs
+changed, so a backend edit recompiles the backend alone and an asset edit
+compiles nothing.
 
 `--target` defaults to `all`, which builds every platform the host can. Name
 the target you mean. With no `--provider` the command builds and stops, and
