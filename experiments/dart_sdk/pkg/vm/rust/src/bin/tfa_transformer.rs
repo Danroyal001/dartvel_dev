@@ -65,7 +65,9 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("c0") if args.len() == 3 => {
             let bytes = std::fs::read(&args[1]).map_err(|e| format!("{}: {e}", args[1]))?;
             let mut component =
-                loadComponentWithMetadataInOrder(&bytes, &[], &vm::metadata::vmRepositories).map_err(|e| format!("{}: {e}", args[1]))?;
+                loadComponentWithMetadataInOrder(&bytes, &[], &|| -> Vec<Box<dyn kernel::ast::MetadataRepository>> { vec![] }).map_err(|e| format!("{}: {e}", args[1]))?;
+            // Upstream reads TFA's input with no repositories added, so any
+            // metadata it carries is dropped (the oracle tool does the same).
             beforeAnalysis(&mut component);
             let out = writeComponentToBytes(&component).map_err(|e| e.to_string())?;
             std::fs::write(&args[2], out).map_err(|e| format!("{}: {e}", args[2]))
