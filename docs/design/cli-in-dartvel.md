@@ -252,7 +252,10 @@ choice is visible, not because they are recommended.
    `doctor` moved. **Built**: `doctor` and the other moved commands are
    compared byte for byte with fixtures captured from the CLI built at
    204bacab5 (`test/fixtures/cli_baseline/`), and the project directory its
-   tests inject is a hidden option the adapter presets.
+   tests inject is `@DVCommand.option(fromHost: true)`: a value the host
+   supplies, not an option, so `doctor` takes exactly the options it took
+   before. `test/cli_help_golden_test.dart` pins the help, options (hidden
+   ones too) and aliases of every command, captured before any move.
 3. Subcommand grouping; the flag-only commands moved; `dartvel <name>` running
    an application's own commands in its runtime. **Partly built**: groups
    (`@DVCommand(name: 'flags list')`, `@DVCommand.group(...)` on the library),

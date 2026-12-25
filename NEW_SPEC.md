@@ -14463,7 +14463,8 @@ runs the command the arguments name after the `@DVBoot` steps for
 `DVEntry.command(name)`. Parameters are `String`, `int`, `double`, named `bool`
 flags, named `List<String>` options and a trailing positional `List<String>`;
 `@DVCommand.option(help:, allowed:, allowedFrom:, negatable:, hidden:)`
-describes an option, `@DVCommand(name: 'flags list')` is a subcommand,
+describes an option (`fromHost: true` marks a value the hosting program
+supplies, of any type, which is never an option), `@DVCommand(name: 'flags list')` is a subcommand,
 `@DVCommand.group(...)` on a library describes its group, and `invocation:`
 states a usage line. A command whose file reaches Flutter through any import
 is refused. The CLI's own `version`, `doctor`, `explain`, `spec status`,
