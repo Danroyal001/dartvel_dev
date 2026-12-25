@@ -84,6 +84,7 @@ final class DVDeployWatch {
     required this.cycle,
     DVDeployWatchFilter? filter,
     this.debounce = const Duration(milliseconds: 300),
+    this.deployFirst = false,
   }) : filter = filter ?? DVDeployWatchFilter(root);
 
   final String root;
@@ -92,6 +93,11 @@ final class DVDeployWatch {
   final Future<void> Function(List<String> changed) cycle;
   final DVDeployWatchFilter filter;
   final Duration debounce;
+
+  /// Runs [cycle] with no paths once the watcher listens: the first deploy,
+  /// started only after the sources are read, so an edit saved while it runs
+  /// is the next cycle's and never lost.
+  final bool deployFirst;
 
   final Completer<void> _ready = Completer<void>();
 
@@ -111,11 +117,11 @@ final class DVDeployWatch {
     bool running = false;
     Future<void>? current;
 
-    Future<void> flush() async {
-      if (running || pending.isEmpty) return;
+    Future<void> flush({bool first = false}) async {
+      if (running || (pending.isEmpty && !first)) return;
       running = true;
-      final List<String> changed = pending.toList()..sort();
-      pending.clear();
+      final List<String> changed = first ? <String>[] : (pending.toList()..sort());
+      if (!first) pending.clear();
       try {
         await cycle(changed);
       } finally {
@@ -139,6 +145,7 @@ final class DVDeployWatch {
     });
     await watcher.ready;
     if (!_ready.isCompleted) _ready.complete();
+    if (deployFirst) current = flush(first: true);
     await until;
     timer?.cancel();
     await subscription.cancel();

@@ -87,6 +87,39 @@ void main() {
 
     Future<void> settle([int ms = 1200]) => Future<void>.delayed(Duration(milliseconds: ms));
 
+    test('the first deploy runs once the watcher listens, so an edit during it is deployed after it', () async {
+      cycles = <List<String>>[];
+      stop = Completer<void>();
+      final Completer<void> firstStarted = Completer<void>();
+      final Completer<void> releaseFirst = Completer<void>();
+      final DVDeployWatch watch = DVDeployWatch(
+        root: root.path,
+        filter: DVDeployWatchFilter(root.path, useGit: false),
+        debounce: const Duration(milliseconds: 150),
+        deployFirst: true,
+        cycle: (List<String> changed) async {
+          cycles.add(changed);
+          if (!firstStarted.isCompleted) {
+            firstStarted.complete();
+            await releaseFirst.future;
+          }
+        },
+      );
+      running = watch.run(until: stop.future);
+      await firstStarted.future;
+      // Saved while the first build runs: the 25 December bench edited the
+      // backend in that window and the watcher, started after the first
+      // deploy, never saw it.
+      File(p.join(root.path, 'lib', 'pages', 'index.dart')).writeAsStringSync('// page, edited during the first deploy');
+      await settle();
+      releaseFirst.complete();
+      await settle();
+      expect(cycles, <List<String>>[
+        <String>[],
+        <String>['lib/pages/index.dart'],
+      ]);
+    });
+
     test('an edit sets off one cycle naming the file', () async {
       await start();
       File(p.join(root.path, 'lib', 'pages', 'index.dart')).writeAsStringSync('// page, edited');

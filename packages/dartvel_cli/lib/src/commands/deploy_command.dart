@@ -427,16 +427,23 @@ class DeployCommand extends Command<void> {
       return true;
     }
 
-    final bool first = await once('Deploying');
-    if (args['watch'] != true) return;
-    if (!first && !build) return;
-    _out('👀 Watching ${p.basename(root)} for edits; Ctrl+C stops.');
-    await DVDeployWatch(
+    if (args['watch'] != true) {
+      await once('Deploying');
+      return;
+    }
+    // The first deploy is the watcher's first cycle: the sources are read
+    // before it builds, so an edit saved during it is deployed next.
+    final DVDeployWatch watch = DVDeployWatch(
       root: root,
+      deployFirst: true,
       cycle: (List<String> changed) async {
-        await once('${changed.length == 1 ? changed.single : '${changed.length} files'} changed');
+        await once(changed.isEmpty
+            ? 'Deploying'
+            : '${changed.length == 1 ? changed.single : '${changed.length} files'} changed');
+        if (changed.isEmpty) _out('👀 Watching ${p.basename(root)} for edits; Ctrl+C stops.');
       },
-    ).run(until: ProcessSignal.sigint.watch().first);
+    );
+    await watch.run(until: ProcessSignal.sigint.watch().first);
   }
 
   DVDeployBuildRun _defaultBuildRun(String root) => (List<String> arguments) async {
