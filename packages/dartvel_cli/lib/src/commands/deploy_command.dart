@@ -109,7 +109,7 @@ class DeployCommand extends Command<void> {
       ..addFlag('dev',
           negatable: false,
           help: 'A development deploy: a fast web-server build (the JavaScript '
-              'app compiled for development, no page capture) installed on '
+              'app alone, no WebAssembly, no page capture) installed on '
               'the development server, dartvel.deploy.dev (by default this '
               'machine, .dartvel/dev-deploy, port 8088).')
       ..addFlag('watch',

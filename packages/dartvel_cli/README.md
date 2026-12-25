@@ -603,7 +603,8 @@ this root's server), and starts `current/server` with `DARTVEL_PORT`,
 a development build.
 
 `--dev` builds `dartvel build web-server --profile development`: the
-JavaScript app alone (no WebAssembly), compiled for development, no page
+JavaScript app alone (dart2js at its release setting, which measured faster
+than its debug mode; no WebAssembly), no page
 capture (pages are drawn by the app, so there is no server-rendered text for
 crawlers; `dartvel build --profile development --prerender` reads them), the
 web files kept with gzip rather than brotli. The backend is compiled as for

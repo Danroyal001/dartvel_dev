@@ -353,8 +353,8 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
               'A development build is refused for production.',
             ]),
             DocsText('`dartvel deploy --dev` is the same deploy with a '
-                'development build: the JavaScript app compiled for '
-                'development, no WebAssembly, no page capture. With nothing '
+                'development build: the JavaScript app alone, no '
+                'WebAssembly, no page capture. With nothing '
                 'configured it serves the app at http://127.0.0.1:8088 from '
                 '.dartvel/dev-deploy; dartvel.deploy.dev takes the same keys '
                 'as server.'),

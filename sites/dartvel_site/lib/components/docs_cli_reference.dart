@@ -382,7 +382,7 @@ const List<DocsCliCommand> kCliCommands = <DocsCliCommand>[
       '    --functions                          Function mode: write a deployment artifact per backend function instead of deploying the whole build.',
       '    --function-target                    Where the functions go: lambda, cloud-run, container, edge, fly, railway, bare-metal.',
       '                                         (defaults to "container")',
-      '    --dev                                A development deploy: a fast web-server build (the JavaScript app compiled for development, no page capture) installed on the development server, dartvel.deploy.dev (by default this machine, .dartvel/dev-deploy, port 8088).',
+      '    --dev                                A development deploy: a fast web-server build (the JavaScript app alone, no WebAssembly, no page capture) installed on the development server, dartvel.deploy.dev (by default this machine, .dartvel/dev-deploy, port 8088).',
       '    --watch                              With --dev or --provider server: build and deploy again after every edit. Each build reruns only the steps whose inputs changed, and an unchanged binary is not redeployed.',
       '    --[no-]build                         Build before deploying',
       '                                         (defaults to on)',

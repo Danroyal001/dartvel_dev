@@ -1497,7 +1497,11 @@ class BuildCommand extends Command<void> {
     final args = <String>[
       ...resolveFlutterBuildArguments(
         platform: platform,
-        buildMode: buildMode,
+        // A development web-server build (dartvel deploy --dev) compiles the
+        // JavaScript app at dart2js's release setting: Flutter's debug mode
+        // (-O1, asserts, unminified) measured slower, 186 and 229 s against
+        // 133 s on a dartvel create app (docs/build-performance.md).
+        buildMode: platform == 'web-server' && _profile.isDevelopment ? '--release' : buildMode,
         // A target that leaves the dev client out keeps its own entrypoint.
         target: (variant?.leaveOut.containsKey(DVPlatformStep.devClient) ??
                 false)
@@ -2972,7 +2976,7 @@ class BuildCommand extends Command<void> {
   /// Whether a build of [platform] compiles to WebAssembly: `dartvel.web.wasm`,
   /// on by default, for the two web targets only.
   /// How the binary keeps its web files: dartvel.web.server.compression,
-  /// else brotli, else for a development build gzip (dvDevelopmentWebBuild).
+  /// else brotli, else for a development build gzip (dartvel deploy --dev).
   DVAssetCompression _packCompression(String root) {
     final Object? declared = _webServerSection(root)['compression'];
     if (declared == null && _profile.isDevelopment) return DVAssetCompression.gzip;
@@ -2981,7 +2985,7 @@ class BuildCommand extends Command<void> {
 
   bool _webWasm(String root, String platform) {
     if (platform != 'web' && platform != 'web-server') return false;
-    // A development build is the JavaScript app alone (dvDevelopmentWebBuild).
+    // A development build is the JavaScript app alone (dartvel deploy --dev).
     if (_profile.isDevelopment) return false;
     final Object? web = _dartvelSection(root)['web'];
     return dvWebWasm(web is Map ? web['wasm'] : null);
@@ -5165,7 +5169,7 @@ class BuildCommand extends Command<void> {
       return null;
     }
     // A development build is for the person editing it, not for crawlers:
-    // no capture unless --prerender asks (dvDevelopmentWebBuild).
+    // no capture unless --prerender asks (dartvel deploy --dev).
     if (_profile.isDevelopment && !(argResults?.wasParsed('prerender') ?? false)) {
       Logger.log('   Development build: no semantics capture (pages are drawn by the app; '
           '--prerender to read them as a release build does).');

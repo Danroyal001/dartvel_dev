@@ -142,15 +142,17 @@ void main() {
   });
 
   // dartvel deploy --dev: a development web-server build is the JavaScript
-  // app in Flutter's debug mode, never the WebAssembly one, whatever the
-  // project says about WebAssembly for its release.
-  test('a development web-server build compiles JavaScript in debug mode, no WebAssembly', () async {
+  // app alone, never the WebAssembly one, whatever the project says about
+  // WebAssembly for its release. dart2js at its release setting: Flutter's
+  // debug mode (-O1, asserts, unminified) measured slower on a dartvel
+  // create app, 186 and 229 s against 133 s (docs/build-performance.md).
+  test('a development web-server build compiles JavaScript alone, at dart2js\'s release setting', () async {
     final Directory root = _project(null);
     addTearDown(() => root.deleteSync(recursive: true));
     final List<String> build = (await _build(root, platform: 'web-server', extra: <String>['--profile', 'development']))
         .singleWhere((List<String> args) => args.take(2).join(' ') == 'build web');
-    expect(build, contains('--debug'));
-    expect(build, isNot(contains('--release')));
+    expect(build, contains('--release'));
+    expect(build, isNot(contains('--debug')));
     expect(build, isNot(contains('--wasm')));
     expect(build, isNot(contains('--enable-wasm-deferred-loading')));
     expect(build, contains('--no-wasm-dry-run'));
