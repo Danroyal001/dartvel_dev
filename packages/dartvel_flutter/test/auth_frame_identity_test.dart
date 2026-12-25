@@ -87,6 +87,24 @@ void main() {
     },
   );
 
+  // Seen in a browser at 1366: the brand art's big circle was painted across
+  // the form side, because a CustomPaint draws past its own box unless
+  // something clips it.
+  testWidgets('the brand art stays inside the brand panel and band', (
+    tester,
+  ) async {
+    for (final Size size in const <Size>[Size(1366, 900), Size(390, 844)]) {
+      await _pump(tester, size, _kitchen);
+      final Finder art = find.byKey(const ValueKey('dv-auth-brand-art'));
+      expect(art, findsOneWidget);
+      expect(
+        find.descendant(of: art, matching: find.byType(ClipRect)),
+        findsOneWidget,
+        reason: 'at ${size.width}: nothing clips the art to the brand box',
+      );
+    }
+  });
+
   testWidgets(
     'with no icon the logo is a monogram of the name, never an empty space',
     (tester) async {

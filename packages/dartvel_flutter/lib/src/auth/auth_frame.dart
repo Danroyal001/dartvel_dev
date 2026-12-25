@@ -475,10 +475,17 @@ String dvAuthMonogram(String name) {
 class const _DVAuthBrandArt({required final Color color})
     extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: ExcludeSemantics(
-      child: RepaintBoundary(
-        child: CustomPaint(painter: _DVAuthBrandArtPainter(color)),
+  Widget build(BuildContext context) => KeyedSubtree(
+    key: const ValueKey('dv-auth-brand-art'),
+    // A CustomPaint draws past its own box: unclipped, the panel's big
+    // circle was painted across the form side.
+    child: ClipRect(
+      child: IgnorePointer(
+        child: ExcludeSemantics(
+          child: RepaintBoundary(
+            child: CustomPaint(painter: _DVAuthBrandArtPainter(color)),
+          ),
+        ),
       ),
     ),
   );
