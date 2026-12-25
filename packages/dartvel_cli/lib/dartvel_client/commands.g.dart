@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import 'package:args/command_runner.dart' show UsageException;
 import 'package:args/command_runner.dart';
 import 'package:crypto/crypto.dart';
+import 'package:dartvel_cli/src/adoption/local_schema.dart';
 import 'package:dartvel_cli/src/analysis/conventions_check.dart';
 import 'package:dartvel_cli/src/analysis/syntax_check.dart';
 import 'package:dartvel_cli/src/analysis/tooltip_lint.dart';
@@ -30,24 +31,25 @@ import 'package:dartvel_cli/src/commands/analyze_command.dart' as command_source
 import 'package:dartvel_cli/src/commands/build_command.dart'
     show embeddedBuildPlatforms, dvTargetContextFor;
 import 'package:dartvel_cli/src/commands/cache_command.dart' as command_source3;
+import 'package:dartvel_cli/src/commands/db_command.dart' as command_source4;
 import 'package:dartvel_cli/src/commands/db_command.dart' show dvDatabaseSettings;
 import 'package:dartvel_cli/src/commands/dv_command_adapter.dart';
-import 'package:dartvel_cli/src/commands/engine_command.dart' as command_source4;
-import 'package:dartvel_cli/src/commands/explain_command.dart' as command_source5;
-import 'package:dartvel_cli/src/commands/flags_command.dart' as command_source6;
-import 'package:dartvel_cli/src/commands/infra_command.dart' as command_source7;
-import 'package:dartvel_cli/src/commands/key_command.dart' as command_source8;
-import 'package:dartvel_cli/src/commands/modules_command.dart' as command_source9;
-import 'package:dartvel_cli/src/commands/observability_commands.dart' as command_source10;
-import 'package:dartvel_cli/src/commands/privacy_command.dart' as command_source11;
-import 'package:dartvel_cli/src/commands/queue_command.dart' as command_source12;
-import 'package:dartvel_cli/src/commands/routes_command.dart' as command_source13;
-import 'package:dartvel_cli/src/commands/spec_command.dart' as command_source14;
-import 'package:dartvel_cli/src/commands/update_command.dart' as command_source15;
-import 'package:dartvel_cli/src/commands/version_command.dart' as command_source16;
+import 'package:dartvel_cli/src/commands/engine_command.dart' as command_source5;
+import 'package:dartvel_cli/src/commands/explain_command.dart' as command_source6;
+import 'package:dartvel_cli/src/commands/flags_command.dart' as command_source7;
+import 'package:dartvel_cli/src/commands/infra_command.dart' as command_source8;
+import 'package:dartvel_cli/src/commands/key_command.dart' as command_source9;
+import 'package:dartvel_cli/src/commands/modules_command.dart' as command_source10;
+import 'package:dartvel_cli/src/commands/observability_commands.dart' as command_source11;
+import 'package:dartvel_cli/src/commands/privacy_command.dart' as command_source12;
+import 'package:dartvel_cli/src/commands/queue_command.dart' as command_source13;
+import 'package:dartvel_cli/src/commands/routes_command.dart' as command_source14;
+import 'package:dartvel_cli/src/commands/spec_command.dart' as command_source15;
+import 'package:dartvel_cli/src/commands/update_command.dart' as command_source16;
+import 'package:dartvel_cli/src/commands/version_command.dart' as command_source17;
 import 'package:dartvel_cli/src/commands/version_command.dart';
 import 'package:dartvel_cli/src/config/dartvel_config.dart';
-import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source17;
+import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source18;
 import 'package:dartvel_cli/src/doctor/kiosk_check.dart';
 import 'package:dartvel_cli/src/doctor/memory_check.dart';
 import 'package:dartvel_cli/src/doctor/module_check.dart';
@@ -94,6 +96,32 @@ import 'package:dartvel_core/dartvel.dart'
         DVSubject,
         SqliteDVDatabaseAdapter,
         dvPrivacyKeyFrom;
+import 'package:dartvel_core/dartvel.dart'
+    show
+        DVCommand,
+        DVDatabaseAdapter,
+        DVDatabaseConnection,
+        DVMySqlDatabaseAdapter,
+        DVPostgresDatabaseAdapter,
+        dvGeneratedSqlFor,
+        dvIndexSql,
+        DVDatabaseEngine,
+        DVGeneratedSchemaReport,
+        dvAddColumnFor,
+        dvAddColumnSql,
+        dvApplyGeneratedSchema,
+        DVCreateTable,
+        DVSchemaChange,
+        DVSchemaClassifier,
+        DVSchemaDeployGate,
+        DVSchemaFinding,
+        DVSchemaGateResult,
+        DVSchemaOverride,
+        DVSchemaPlan,
+        DVSchemaPlanner,
+        DVSchemaSnapshot,
+        DVSchemaSnapshotTable,
+        SqliteDVDatabaseAdapter;
 import 'package:dartvel_core/dartvel.dart'
     show
         DVCommand,
@@ -199,15 +227,105 @@ Future<void> _cachePurgeCommand({
 }) =>
     command_source3.dvCachePurge(database, table);
 
+Future<void> _dbMigrateCommand({
+  @DVCommand.option(
+    help: 'Which tenant the rows written before the tenant column '
+        'existed belong to. Required to add that column to a table that '
+        'already has rows, because without it they belong to nobody and '
+        'every tenant sees an empty table.',
+  )
+  String? tenant,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Convert the columns an earlier release made TEXT to the type '
+        'their model declares (BIGINT, DOUBLE PRECISION), so numbers order '
+        'and compare as numbers. A change of column type is blocking: '
+        'PostgreSQL rewrites the table, MySQL rebuilds it, SQLite copies '
+        'it into a new one. Run it when that is acceptable.',
+  )
+  bool upgradeColumnTypes = false,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Add the tenant column and leave existing rows belonging to no '
+        'tenant, which hides them. For a staging database or a table '
+        'being emptied. Never the default.',
+  )
+  bool orphanExistingRows = false,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Print the class of every change -- instant, online or '
+        'blocking -- and apply none of them.',
+  )
+  bool plan = false,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Plan and gate the migration as if running it, and apply '
+        'nothing.',
+  )
+  bool dryRun = false,
+  @DVCommand.option(
+    allowed: <String>['snapshot'],
+    help: 'Rehearse against a snapshot of production: its server, version, '
+        'columns and row counts. Needs --dry-run or --plan.',
+  )
+  String? against,
+  @DVCommand.option(
+    help: 'The snapshot file for --against snapshot. Defaults to '
+        '.dartvel/db/production.snapshot.json.',
+  )
+  String? snapshot,
+  @DVCommand.option(
+    negatable: false,
+    help: 'This migration runs against production: a blocking change is '
+        'refused without --allow-blocking (DV-SCHEMA-002).',
+  )
+  bool production = false,
+  @DVCommand.option(
+    valueHelp: 'reason',
+    help: 'Run a blocking change against production anyway. The reason is '
+        'required and is logged to .dartvel/db/schema_overrides.jsonl.',
+  )
+  String? allowBlocking,
+  @DVCommand.option(fromHost: true) String? root,
+}) =>
+    command_source4.DartvelDbMigrate(
+      root: root ?? Directory.current.path,
+      tenant: tenant,
+      upgradeColumnTypes: upgradeColumnTypes,
+      orphanExistingRows: orphanExistingRows,
+      planOnly: plan,
+      dryRun: dryRun,
+      against: against,
+      snapshot: snapshot,
+      production: production,
+      allowBlocking: allowBlocking,
+    ).run();
+
+Future<void> _dbPushCommand({@DVCommand.option(fromHost: true) String? root}) => command_source4.dvDbPush(root ?? Directory.current.path);
+
+Future<void> _dbPullCommand({
+  @DVCommand.option(
+    negatable: false,
+    help: 'Print @DVModel suggestions from the drift tables, isar '
+        'collections and sqflite CREATE TABLE statements under lib/. '
+        'Suggestions are printed, never applied.',
+  )
+  bool local = false,
+  @DVCommand.option(fromHost: true) String? root,
+}) =>
+    command_source4.dvDbPull(root ?? Directory.current.path, local: local);
+
+Future<void> _dbSeedCommand({@DVCommand.option(fromHost: true) String? root}) => command_source4.dvDbSeed(root ?? Directory.current.path);
+
 void _enginePlanCommand({
-  @DVCommand.option(help: 'Architecture to build for.', allowedFrom: command_source4.dvEngineArchNames) String arch = 'x64',
+  @DVCommand.option(help: 'Architecture to build for.', allowedFrom: command_source5.dvEngineArchNames) String arch = 'x64',
   @DVCommand.option(help: 'Target operating system.', allowed: <String>['linux']) String os = 'linux',
-  @DVCommand.option(help: 'Engine runtime mode.', allowedFrom: command_source4.dvEngineModeNames) String mode = 'release',
+  @DVCommand.option(help: 'Engine runtime mode.', allowedFrom: command_source5.dvEngineModeNames) String mode = 'release',
   @DVCommand.option(help: 'Absolute path to engine/src, so paths handed to gn resolve.') String? srcRoot,
   @DVCommand.option(help: 'Directory to assemble the custom toolchain in, when one is needed.') String? toolchainRoot,
   @DVCommand.option(negatable: false, help: r'Emit key=value lines for $GITHUB_OUTPUT instead of prose.')
   bool githubOutput = false,
-}) => command_source4.dvEnginePlan(
+}) => command_source5.dvEnginePlan(
   arch: arch,
   os: os,
   mode: mode,
@@ -218,23 +336,23 @@ void _enginePlanCommand({
 
 Future<void> _engineVerifyCommand(
   List<String> directory, {
-  @DVCommand.option(help: 'Architecture to build for.', allowedFrom: command_source4.dvEngineArchNames) String arch = 'x64',
+  @DVCommand.option(help: 'Architecture to build for.', allowedFrom: command_source5.dvEngineArchNames) String arch = 'x64',
   @DVCommand.option(help: 'Target operating system.', allowed: <String>['linux']) String os = 'linux',
-  @DVCommand.option(help: 'Engine runtime mode.', allowedFrom: command_source4.dvEngineModeNames) String mode = 'release',
-}) => command_source4.dvEngineVerify(directory, arch: arch, os: os, mode: mode);
+  @DVCommand.option(help: 'Engine runtime mode.', allowedFrom: command_source5.dvEngineModeNames) String mode = 'release',
+}) => command_source5.dvEngineVerify(directory, arch: arch, os: os, mode: mode);
 
-void _explainCommand(List<String> code) => Logger.log(command_source5.dvExplain(code));
+void _explainCommand(List<String> code) => Logger.log(command_source6.dvExplain(code));
 
 Future<void> _flagsListCommand() async {
   final String root = Directory.current.path;
-  stdout.writeln(await command_source6.dvFlagsList(root: root, pkgName: command_source6.dvFlagsPackageName(root)));
+  stdout.writeln(await command_source7.dvFlagsList(root: root, pkgName: command_source7.dvFlagsPackageName(root)));
 }
 
 Future<void> _flagsPruneCommand() async {
   final String root = Directory.current.path;
-  stdout.writeln(await command_source6.dvFlagsPrune(
+  stdout.writeln(await command_source7.dvFlagsPrune(
     root: root,
-    pkgName: command_source6.dvFlagsPackageName(root),
+    pkgName: command_source7.dvFlagsPackageName(root),
     now: DateTime.now().toUtc(),
   ));
 }
@@ -243,8 +361,8 @@ Future<void> _infraPlanCommand(
   List<String> environment, {
   @DVCommand.option(help: 'Write the plan to this file for `provision --plan`.') String? out,
 }) async {
-  final String name = command_source7.dvInfraEnvironment(environment);
-  exitCode = await command_source7.DVInfraCli(root: Directory.current.path).plan(name, outFile: out);
+  final String name = command_source8.dvInfraEnvironment(environment);
+  exitCode = await command_source8.DVInfraCli(root: Directory.current.path).plan(name, outFile: out);
 }
 
 Future<void> _infraProvisionCommand(
@@ -257,8 +375,8 @@ Future<void> _infraProvisionCommand(
   )
   bool confirmDestructive = false,
 }) async {
-  final String name = command_source7.dvInfraEnvironment(environment);
-  exitCode = await command_source7.DVInfraCli(root: Directory.current.path)
+  final String name = command_source8.dvInfraEnvironment(environment);
+  exitCode = await command_source8.DVInfraCli(root: Directory.current.path)
       .provision(name, planFile: plan, confirmDestructive: confirmDestructive);
 }
 
@@ -266,8 +384,8 @@ Future<void> _infraCheckCommand(
   List<String> environment, {
   @DVCommand.option(negatable: false, help: 'Print findings as JSON.') bool json = false,
 }) async {
-  final String name = command_source7.dvInfraEnvironment(environment);
-  exitCode = await command_source7.DVInfraCli(root: Directory.current.path).check(name, json: json);
+  final String name = command_source8.dvInfraEnvironment(environment);
+  exitCode = await command_source8.DVInfraCli(root: Directory.current.path).check(name, json: json);
 }
 
 Future<void> _keyGenerateCommand({
@@ -279,7 +397,7 @@ Future<void> _keyGenerateCommand({
   @DVCommand.option(help: 'The home directory for the file store. Defaults to yours.') String? home,
   @DVCommand.option(help: 'The application the key belongs to. Defaults to the pubspec name here.') String? app,
 }) =>
-    command_source8.dvRunKeyTool((command_source8.DVKeyTool tool) => tool.generate(), store: store, home: home, app: app);
+    command_source9.dvRunKeyTool((command_source9.DVKeyTool tool) => tool.generate(), store: store, home: home, app: app);
 
 Future<void> _keyRotateCommand({
   @DVCommand.option(
@@ -290,7 +408,7 @@ Future<void> _keyRotateCommand({
   @DVCommand.option(help: 'The home directory for the file store. Defaults to yours.') String? home,
   @DVCommand.option(help: 'The application the key belongs to. Defaults to the pubspec name here.') String? app,
 }) =>
-    command_source8.dvRunKeyTool((command_source8.DVKeyTool tool) => tool.rotate(), store: store, home: home, app: app);
+    command_source9.dvRunKeyTool((command_source9.DVKeyTool tool) => tool.rotate(), store: store, home: home, app: app);
 
 Future<void> _keyStatusCommand({
   @DVCommand.option(
@@ -301,7 +419,7 @@ Future<void> _keyStatusCommand({
   @DVCommand.option(help: 'The home directory for the file store. Defaults to yours.') String? home,
   @DVCommand.option(help: 'The application the key belongs to. Defaults to the pubspec name here.') String? app,
 }) =>
-    command_source8.dvRunKeyTool((command_source8.DVKeyTool tool) => tool.status(), store: store, home: home, app: app);
+    command_source9.dvRunKeyTool((command_source9.DVKeyTool tool) => tool.status(), store: store, home: home, app: app);
 
 Future<void> _keyCloudCommand(
   List<String> arguments, {
@@ -316,11 +434,11 @@ Future<void> _keyCloudCommand(
   @DVCommand.option(fromHost: true) void Function(String message)? log,
   @DVCommand.option(fromHost: true) Future<List<int>> Function()? readStdin,
 }) async {
-  exitCode = await command_source8.DartvelKeyCloud(root: root, environment: environment, log: log, readStdin: readStdin)
+  exitCode = await command_source9.DartvelKeyCloud(root: root, environment: environment, log: log, readStdin: readStdin)
       .run(arguments, delete: delete, cloudToken: cloudToken);
 }
 
-void _modulesListCommand({@DVCommand.option(fromHost: true) String? root}) => command_source9.dvModulesList(root ?? Directory.current.path);
+void _modulesListCommand({@DVCommand.option(fromHost: true) String? root}) => command_source10.dvModulesList(root ?? Directory.current.path);
 
 void _modulesManifestCommand({
   @DVCommand.option(help: 'Where to write the manifest.') String out = 'build/module-manifest.json',
@@ -332,7 +450,7 @@ void _modulesManifestCommand({
   String? key,
   @DVCommand.option(help: 'The name a parent knows the signing key by.') String? keyId,
   @DVCommand.option(fromHost: true) String? root,
-}) => command_source9.dvModulesManifest(root ?? Directory.current.path, out: out, keyPath: key, keyId: keyId);
+}) => command_source10.dvModulesManifest(root ?? Directory.current.path, out: out, keyPath: key, keyId: keyId);
 
 Future<void> _modulesPublishCommand({
   @DVCommand.option(help: 'A file holding the 32-byte P-256 signing key, base64url.') String? key,
@@ -346,10 +464,10 @@ Future<void> _modulesPublishCommand({
   @DVCommand.option(negatable: false, help: 'Sign, then run dart pub publish --dry-run.') bool dryRun = false,
   @DVCommand.option(negatable: false, help: 'Sign, and leave publishing to you.') bool signOnly = false,
   @DVCommand.option(fromHost: true) String? root,
-  @DVCommand.option(fromHost: true) command_source9.ModulesProcessRun? processRun,
-}) => command_source9.dvModulesPublish(
+  @DVCommand.option(fromHost: true) command_source10.ModulesProcessRun? processRun,
+}) => command_source10.dvModulesPublish(
   root ?? Directory.current.path,
-  processRun: processRun ?? command_source9.dvDefaultModulesProcessRun,
+  processRun: processRun ?? command_source10.dvDefaultModulesProcessRun,
   keyPath: key,
   keyId: keyId,
   publisher: publisher,
@@ -367,41 +485,41 @@ void _modulesPinCommand(
   )
   bool allowDowngrade = false,
   @DVCommand.option(fromHost: true) String? root,
-}) => command_source9.dvModulesPin(root ?? Directory.current.path, ids, allowDowngrade: allowDowngrade);
+}) => command_source10.dvModulesPin(root ?? Directory.current.path, ids, allowDowngrade: allowDowngrade);
 
 Future<void> _logsCommand({
   @DVCommand.option(help: 'Base URL of the running Dartvel server to read from.') String url = 'http://localhost:8080',
   @DVCommand.option(help: 'Show only the most recent N entries.') String? limit,
   @DVCommand.option(negatable: false, help: 'Print each entry as the JSON the server sent, for piping.') bool json = false,
 }) =>
-    command_source10.dvReadDiagnostics(command_source10.DVDiagnosticsKind.logs, url: url, limit: limit, rawJson: json);
+    command_source11.dvReadDiagnostics(command_source11.DVDiagnosticsKind.logs, url: url, limit: limit, rawJson: json);
 
 Future<void> _tracesCommand({
   @DVCommand.option(help: 'Base URL of the running Dartvel server to read from.') String url = 'http://localhost:8080',
   @DVCommand.option(help: 'Show only the most recent N entries.') String? limit,
   @DVCommand.option(negatable: false, help: 'Print each entry as the JSON the server sent, for piping.') bool json = false,
 }) =>
-    command_source10.dvReadDiagnostics(command_source10.DVDiagnosticsKind.traces, url: url, limit: limit, rawJson: json);
+    command_source11.dvReadDiagnostics(command_source11.DVDiagnosticsKind.traces, url: url, limit: limit, rawJson: json);
 
-Future<void> _privacyCheckCommand({@DVCommand.option(fromHost: true) command_source11.DVPrivacyCommandIo? io}) =>
-    command_source11.DartvelPrivacyCheck(io ?? command_source11.DVPrivacyCommandIo()).run();
+Future<void> _privacyCheckCommand({@DVCommand.option(fromHost: true) command_source12.DVPrivacyCommandIo? io}) =>
+    command_source12.DartvelPrivacyCheck(io ?? command_source12.DVPrivacyCommandIo()).run();
 
 Future<void> _privacyExportCommand({
   @DVCommand.option(help: 'The subject, as model:id -- user:1042.') String? subject,
   @DVCommand.option(help: 'Where to write the archive. Required.') String? out,
   @DVCommand.option(negatable: false, help: 'Replace a file already at --out.') bool force = false,
-  @DVCommand.option(fromHost: true) command_source11.DVPrivacyCommandIo? io,
+  @DVCommand.option(fromHost: true) command_source12.DVPrivacyCommandIo? io,
 }) =>
-    command_source11.DartvelPrivacyExport(io ?? command_source11.DVPrivacyCommandIo()).run(rawSubject: subject, outPath: out, force: force);
+    command_source12.DartvelPrivacyExport(io ?? command_source12.DVPrivacyCommandIo()).run(rawSubject: subject, outPath: out, force: force);
 
 Future<void> _privacyEraseCommand({
   @DVCommand.option(help: 'The subject, as model:id -- user:1042.') String? subject,
   @DVCommand.option(help: 'Why, as the audit record will say.') String? reason,
   @DVCommand.option(negatable: false, help: 'Erase without asking. Required where nobody can be asked.')
   bool yes = false,
-  @DVCommand.option(fromHost: true) command_source11.DVPrivacyCommandIo? io,
+  @DVCommand.option(fromHost: true) command_source12.DVPrivacyCommandIo? io,
 }) =>
-    command_source11.DartvelPrivacyErase(io ?? command_source11.DVPrivacyCommandIo()).run(rawSubject: subject, reason: reason, yes: yes);
+    command_source12.DartvelPrivacyErase(io ?? command_source12.DVPrivacyCommandIo()).run(rawSubject: subject, reason: reason, yes: yes);
 
 Future<void> _privacyRetentionCommand({
   @DVCommand.option(
@@ -410,9 +528,9 @@ Future<void> _privacyRetentionCommand({
         'nothing.',
   )
   bool plan = false,
-  @DVCommand.option(fromHost: true) command_source11.DVPrivacyCommandIo? io,
+  @DVCommand.option(fromHost: true) command_source12.DVPrivacyCommandIo? io,
 }) =>
-    command_source11.DartvelPrivacyRetention(io ?? command_source11.DVPrivacyCommandIo()).run(plan: plan);
+    command_source12.DartvelPrivacyRetention(io ?? command_source12.DVPrivacyCommandIo()).run(plan: plan);
 
 Future<void> _queueWorkCommand({
   @DVCommand.option(help: 'Queue name to work.') String queue = 'default',
@@ -420,11 +538,11 @@ Future<void> _queueWorkCommand({
   // The project whose worker runs; the working directory when absent.
   @DVCommand.option(fromHost: true) String? root,
 }) =>
-    command_source12.dvQueueWork(queue: queue, maxJobs: maxJobs, root: root);
+    command_source13.dvQueueWork(queue: queue, maxJobs: maxJobs, root: root);
 
-Future<void> _queueFailedCommand({@DVCommand.option(help: 'Queue name.') String queue = 'default'}) => command_source12.dvQueueFailed(queue);
+Future<void> _queueFailedCommand({@DVCommand.option(help: 'Queue name.') String queue = 'default'}) => command_source13.dvQueueFailed(queue);
 
-Future<void> _queueRetryCommand(List<String> id) => command_source12.dvQueueRetry(id);
+Future<void> _queueRetryCommand(List<String> id) => command_source13.dvQueueRetry(id);
 
 Future<void> _queueFlushCommand({@DVCommand.option(help: 'Queue name.') String queue = 'default'}) async {
   final removed = await const DVQueues().flush(queue: queue);
@@ -449,7 +567,7 @@ void _specStatusCommand({
     negatable: false,
   )
   bool contracts = false,
-}) => command_source14.dvSpecStatus(contracts: contracts);
+}) => command_source15.dvSpecStatus(contracts: contracts);
 
 Future<void> _updateCommand({
   @DVCommand.option(negatable: false, help: 'Report whether an update exists without installing it.')
@@ -457,10 +575,10 @@ Future<void> _updateCommand({
   @DVCommand.option(negatable: false, help: 'Reinstall even when the running version is already the latest.')
   bool force = false,
 }) =>
-    command_source15.DartvelUpdate().run(checkOnly: check, force: force);
+    command_source16.DartvelUpdate().run(checkOnly: check, force: force);
 
 Future<void> _versionCommand() async {
-  const version = command_source16.dartvelCliVersion;
+  const version = command_source17.dartvelCliVersion;
 
   Logger.log('Dartvel CLI: $version');
   Logger.log('Dart SDK:    ${Platform.version.split(' ').first}');
@@ -511,7 +629,7 @@ Future<void> _doctorCommand({
         'it), or, for android and ios, the deep-link verification '
         'documents the declared domains serve. Comma-separate several: '
         '--target android,ios.',
-    allowedFrom: command_source17.dvDoctorTargets,
+    allowedFrom: command_source18.dvDoctorTargets,
   )
   List<String> target = const <String>[],
   // The project checked by --modules, --target and --conventions; the
@@ -519,13 +637,14 @@ Future<void> _doctorCommand({
   @DVCommand.option(fromHost: true)
   String? root,
 }) =>
-    command_source17.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
+    command_source18.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
 
 /// The groups of subcommands this project declares with @DVCommand.group.
 const List<dv_framework.DVCommandGroupSpec> dartvelCommandGroups = <dv_framework.DVCommandGroupSpec>[
   dv_framework.DVCommandGroupSpec(name: 'admin', description: 'Generate Dartvel admin surfaces, and say who may open Studio.'),
   dv_framework.DVCommandGroupSpec(name: 'ai', description: 'Leverage Dartvel AI integration helper commands.'),
   dv_framework.DVCommandGroupSpec(name: 'cache', description: 'Inspect and revalidate the Dartvel cache.'),
+  dv_framework.DVCommandGroupSpec(name: 'db', description: 'Manage the Dartvel database schemas, migrations, and seeding.'),
   dv_framework.DVCommandGroupSpec(name: 'engine', description: 'Resolve and verify a from-source Flutter engine build.'),
   dv_framework.DVCommandGroupSpec(name: 'flags', description: 'List the declared feature flags, and the ones past their expiry.'),
   dv_framework.DVCommandGroupSpec(name: 'infra', description: 'Provision and check the hosts declared under dartvel.infra.'),
@@ -663,14 +782,56 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     ],
   ),
   dv_framework.DVCommandSpec(
+    name: 'db migrate',
+    description: 'Run pending database schema migrations.',
+    function: _dbMigrateCommand,
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'tenant', type: .string, help: 'Which tenant the rows written before the tenant column existed belong to. Required to add that column to a table that already has rows, because without it they belong to nobody and every tenant sees an empty table.'),
+      dv_framework.DVCommandParameter(name: 'upgradeColumnTypes', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Convert the columns an earlier release made TEXT to the type their model declares (BIGINT, DOUBLE PRECISION), so numbers order and compare as numbers. A change of column type is blocking: PostgreSQL rewrites the table, MySQL rebuilds it, SQLite copies it into a new one. Run it when that is acceptable.'),
+      dv_framework.DVCommandParameter(name: 'orphanExistingRows', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Add the tenant column and leave existing rows belonging to no tenant, which hides them. For a staging database or a table being emptied. Never the default.'),
+      dv_framework.DVCommandParameter(name: 'plan', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Print the class of every change -- instant, online or blocking -- and apply none of them.'),
+      dv_framework.DVCommandParameter(name: 'dryRun', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Plan and gate the migration as if running it, and apply nothing.'),
+      dv_framework.DVCommandParameter(name: 'against', type: .string, allowed: <String>['snapshot'], help: 'Rehearse against a snapshot of production: its server, version, columns and row counts. Needs --dry-run or --plan.'),
+      dv_framework.DVCommandParameter(name: 'snapshot', type: .string, help: 'The snapshot file for --against snapshot. Defaults to .dartvel/db/production.snapshot.json.'),
+      dv_framework.DVCommandParameter(name: 'production', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'This migration runs against production: a blocking change is refused without --allow-blocking (DV-SCHEMA-002).'),
+      dv_framework.DVCommandParameter(name: 'allowBlocking', type: .string, valueHelp: 'reason', help: 'Run a blocking change against production anyway. The reason is required and is logged to .dartvel/db/schema_overrides.jsonl.'),
+      dv_framework.DVCommandParameter(name: 'root', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'db push',
+    description: 'Push local schema changes directly to the database.',
+    function: _dbPushCommand,
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'root', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'db pull',
+    description: 'Pull the remote database schema snapshot, or with --local print model suggestions from drift, isar and sqflite schemas.',
+    function: _dbPullCommand,
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'local', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Print @DVModel suggestions from the drift tables, isar collections and sqflite CREATE TABLE statements under lib/. Suggestions are printed, never applied.'),
+      dv_framework.DVCommandParameter(name: 'root', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'db seed',
+    description: 'Seed the database with test data.',
+    function: _dbSeedCommand,
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'root', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
     name: 'engine plan',
     description: 'Print the build a given architecture and mode resolves to.',
     function: _enginePlanCommand,
     invocation: 'dartvel engine plan --arch arm --mode release',
     parameters: <dv_framework.DVCommandParameter>[
-      dv_framework.DVCommandParameter(name: 'arch', type: .string, defaultText: '\'x64\'', defaultValue: 'x64', help: 'Architecture to build for.', allowedFrom: command_source4.dvEngineArchNames),
+      dv_framework.DVCommandParameter(name: 'arch', type: .string, defaultText: '\'x64\'', defaultValue: 'x64', help: 'Architecture to build for.', allowedFrom: command_source5.dvEngineArchNames),
       dv_framework.DVCommandParameter(name: 'os', type: .string, defaultText: '\'linux\'', defaultValue: 'linux', help: 'Target operating system.', allowed: <String>['linux']),
-      dv_framework.DVCommandParameter(name: 'mode', type: .string, defaultText: '\'release\'', defaultValue: 'release', help: 'Engine runtime mode.', allowedFrom: command_source4.dvEngineModeNames),
+      dv_framework.DVCommandParameter(name: 'mode', type: .string, defaultText: '\'release\'', defaultValue: 'release', help: 'Engine runtime mode.', allowedFrom: command_source5.dvEngineModeNames),
       dv_framework.DVCommandParameter(name: 'srcRoot', type: .string, help: 'Absolute path to engine/src, so paths handed to gn resolve.'),
       dv_framework.DVCommandParameter(name: 'toolchainRoot', type: .string, help: 'Directory to assemble the custom toolchain in, when one is needed.'),
       dv_framework.DVCommandParameter(name: 'githubOutput', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Emit key=value lines for \$GITHUB_OUTPUT instead of prose.'),
@@ -683,9 +844,9 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     invocation: 'dartvel engine verify <dir> --arch arm --mode release',
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'directory', type: .strings, positional: true, required: true),
-      dv_framework.DVCommandParameter(name: 'arch', type: .string, defaultText: '\'x64\'', defaultValue: 'x64', help: 'Architecture to build for.', allowedFrom: command_source4.dvEngineArchNames),
+      dv_framework.DVCommandParameter(name: 'arch', type: .string, defaultText: '\'x64\'', defaultValue: 'x64', help: 'Architecture to build for.', allowedFrom: command_source5.dvEngineArchNames),
       dv_framework.DVCommandParameter(name: 'os', type: .string, defaultText: '\'linux\'', defaultValue: 'linux', help: 'Target operating system.', allowed: <String>['linux']),
-      dv_framework.DVCommandParameter(name: 'mode', type: .string, defaultText: '\'release\'', defaultValue: 'release', help: 'Engine runtime mode.', allowedFrom: command_source4.dvEngineModeNames),
+      dv_framework.DVCommandParameter(name: 'mode', type: .string, defaultText: '\'release\'', defaultValue: 'release', help: 'Engine runtime mode.', allowedFrom: command_source5.dvEngineModeNames),
     ],
   ),
   dv_framework.DVCommandSpec(
@@ -961,7 +1122,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'modules', type: .flag, defaultText: 'false', defaultValue: false, help: 'Verify every module pin (digest, signing key, publisher, version) and compare what each module uses against what this application grants.', negatable: false),
       dv_framework.DVCommandParameter(name: 'conventions', type: .flag, defaultText: 'false', defaultValue: false, help: 'Check application source against Dartvel conventions (DV-CONV-0xx rules).', negatable: false),
-      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source17.dvDoctorTargets),
+      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source18.dvDoctorTargets),
       dv_framework.DVCommandParameter(name: 'root', type: .host),
     ],
   ),
