@@ -293,7 +293,9 @@ choice is visible, not because they are recommended.
    by computed name and forward the raw line to Dartvel Cloud and target
    packages in ways that need their own pass; `preview` takes any arguments
    (`ArgParser.allowAnything`), which a typed signature cannot state;
-   `metrics` shows a default read from the environment in its help. The
+   `metrics` shows a default read from the environment in its help. Group
+   containers (`db`, `queue`, `generate` with its `--check`, ...) are still
+   small `Command` classes that register the generated subcommands. The
    top-level runner is still `package:args`, so `dartvel --help` is
    unchanged; replacing it with the generated dispatcher is the step after.
 
