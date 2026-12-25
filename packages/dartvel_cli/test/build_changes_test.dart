@@ -123,6 +123,7 @@ void main() {
     );
     final Object? decoded = jsonDecode(out.readAsStringSync());
     expect(decoded, <String, Object?>{
+      'profile': 'release',
       'stages': <String, Object?>{
         'flutter-web': <String, Object?>{'reused': true, 'changed': <Object?>[]},
         'server-compile': <String, Object?>{

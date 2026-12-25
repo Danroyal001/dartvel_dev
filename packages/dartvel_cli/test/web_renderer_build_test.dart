@@ -34,7 +34,7 @@ ${wasm == null && extraWeb.isEmpty ? '' : '  web:\n${wasm == null ? '' : '    wa
 final List<String> _ran = <String>[];
 int _exit = 0;
 
-Future<List<List<String>>> _build(Directory root) async {
+Future<List<List<String>>> _build(Directory root, {List<String> extra = const <String>[], String platform = 'web'}) async {
   final List<List<String>> started = <List<String>>[];
   _ran.clear();
   final BuildCommand command = BuildCommand(
@@ -59,7 +59,7 @@ Future<List<List<String>>> _build(Directory root) async {
   final int previous = exitCode;
   try {
     await (CommandRunner<void>('dartvel', 'test')..addCommand(command))
-        .run(<String>['build', 'web', '--no-cache']);
+        .run(<String>['build', platform, '--no-cache', ...extra]);
     _exit = exitCode;
   } finally {
     exitCode = previous;
@@ -139,6 +139,21 @@ void main() {
     expect(started, isEmpty);
     expect(_exit, 1);
     expect(_ran.where((String run) => run.contains('routes')), isEmpty);
+  });
+
+  // dartvel deploy --dev: a development web-server build is the JavaScript
+  // app in Flutter's debug mode, never the WebAssembly one, whatever the
+  // project says about WebAssembly for its release.
+  test('a development web-server build compiles JavaScript in debug mode, no WebAssembly', () async {
+    final Directory root = _project(null);
+    addTearDown(() => root.deleteSync(recursive: true));
+    final List<String> build = (await _build(root, platform: 'web-server', extra: <String>['--profile', 'development']))
+        .singleWhere((List<String> args) => args.take(2).join(' ') == 'build web');
+    expect(build, contains('--debug'));
+    expect(build, isNot(contains('--release')));
+    expect(build, isNot(contains('--wasm')));
+    expect(build, isNot(contains('--enable-wasm-deferred-loading')));
+    expect(build, contains('--no-wasm-dry-run'));
   });
 
   test('a value it cannot read is refused before anything is generated', () async {

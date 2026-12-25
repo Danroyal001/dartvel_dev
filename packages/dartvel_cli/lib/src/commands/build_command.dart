@@ -2057,7 +2057,7 @@ class BuildCommand extends Command<void> {
     final Directory? shared = _buildCache.enabled ? dvSharedAssetEncodings() : null;
     final String? flutterRoot = dvFlutterRootSync();
     final DVAssetCompression compression =
-        dvAssetCompression(_webServerSection(root)['compression']);
+        _packCompression(root);
     if (shared != null && flutterRoot != null && compression != DVAssetCompression.none) {
       _assetEncodings = shared;
       _webEncoding = (compression: compression, codecLibrary: lookup.file!.path);
@@ -2168,7 +2168,7 @@ class BuildCommand extends Command<void> {
       docs: docs,
       docsRoot: p.join(root, 'build', 'web', dvDocsPagesDirectory),
       // dartvel.web.server.compression: how the web files are kept inside.
-      compression: dvAssetCompression(_webServerSection(root)['compression']),
+      compression: _packCompression(root),
       // Deferred imports compile to code units carried inside the binary and
       // mapped when first used, where the host can build them.
       units: true,
@@ -2971,8 +2971,18 @@ class BuildCommand extends Command<void> {
 
   /// Whether a build of [platform] compiles to WebAssembly: `dartvel.web.wasm`,
   /// on by default, for the two web targets only.
+  /// How the binary keeps its web files: dartvel.web.server.compression,
+  /// else brotli, else for a development build gzip (dvDevelopmentWebBuild).
+  DVAssetCompression _packCompression(String root) {
+    final Object? declared = _webServerSection(root)['compression'];
+    if (declared == null && _profile.isDevelopment) return DVAssetCompression.gzip;
+    return dvAssetCompression(declared);
+  }
+
   bool _webWasm(String root, String platform) {
     if (platform != 'web' && platform != 'web-server') return false;
+    // A development build is the JavaScript app alone (dvDevelopmentWebBuild).
+    if (_profile.isDevelopment) return false;
     final Object? web = _dartvelSection(root)['web'];
     return dvWebWasm(web is Map ? web['wasm'] : null);
   }
@@ -5152,6 +5162,13 @@ class BuildCommand extends Command<void> {
         '   Skipping the semantics capture: --no-prerender. Every '
         'page in this build has an empty body to a crawler.',
       );
+      return null;
+    }
+    // A development build is for the person editing it, not for crawlers:
+    // no capture unless --prerender asks (dvDevelopmentWebBuild).
+    if (_profile.isDevelopment && !(argResults?.wasParsed('prerender') ?? false)) {
+      Logger.log('   Development build: no semantics capture (pages are drawn by the app; '
+          '--prerender to read them as a release build does).');
       return null;
     }
     final web = Directory(p.join(root, 'build', 'web'));
