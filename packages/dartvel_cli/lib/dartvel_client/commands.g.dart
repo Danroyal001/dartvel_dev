@@ -66,11 +66,12 @@ import 'package:dartvel_cli/src/commands/shell_command.dart' as command_source21
 import 'package:dartvel_cli/src/commands/spec_command.dart' as command_source22;
 import 'package:dartvel_cli/src/commands/studio_shots_capture_command.dart' as command_source23;
 import 'package:dartvel_cli/src/commands/studio_shots_capture_command.dart';
-import 'package:dartvel_cli/src/commands/update_command.dart' as command_source24;
-import 'package:dartvel_cli/src/commands/version_command.dart' as command_source25;
+import 'package:dartvel_cli/src/commands/test_command.dart' as command_source24;
+import 'package:dartvel_cli/src/commands/update_command.dart' as command_source25;
+import 'package:dartvel_cli/src/commands/version_command.dart' as command_source26;
 import 'package:dartvel_cli/src/commands/version_command.dart';
 import 'package:dartvel_cli/src/config/dartvel_config.dart';
-import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source26;
+import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source27;
 import 'package:dartvel_cli/src/doctor/kiosk_check.dart';
 import 'package:dartvel_cli/src/doctor/memory_check.dart';
 import 'package:dartvel_cli/src/doctor/module_check.dart';
@@ -167,6 +168,7 @@ import 'package:file/local.dart';
 import 'package:glob/glob.dart';
 import 'package:glob/list_local_fs.dart';
 import 'package:path/path.dart' as p;
+import 'package:watcher/watcher.dart';
 import 'package:yaml/yaml.dart';
 
 Future<void> _adminGrantCommand(
@@ -742,16 +744,48 @@ Future<void> _captureStudioCommand({
   allowSkip: allowSkip,
 );
 
+Future<void> _testCommand(
+  List<String> arguments, {
+  @DVCommand.option(help: 'Force flutter test instead of dart test.') bool flutter = false,
+  @DVCommand.option(help: 'Force dart test instead of flutter test.') bool dart = false,
+  @DVCommand.option(
+    help: 'Run the tests, then rerun them whenever a Dart file in the '
+        'project changes: a changed test file reruns that file, any other '
+        'change reruns the suite.',
+  )
+  bool watch = false,
+  @DVCommand.option(help: 'Print the resolved test command without executing it.') bool dryRun = false,
+  @DVCommand.option(help: 'Total number of CI shards running this test suite.') String? totalShards,
+  @DVCommand.option(help: 'Zero-based index of this CI shard.') String? shardIndex,
+  @DVCommand.option(help: 'Run tests with per-file isolation by forcing single concurrency.') bool isolate = false,
+  @DVCommand.option(help: 'Update golden snapshot files for golden UI tests.') bool updateGoldens = false,
+  @DVCommand.option(help: 'Pass a reporter to the selected test runner.') String? reporter,
+  @DVCommand.option(fromHost: true) String? root,
+}) =>
+    command_source24.DartvelTest(
+      root: root,
+      rest: arguments,
+      flutter: flutter,
+      dart: dart,
+      watch: watch,
+      dryRun: dryRun,
+      totalShards: totalShards,
+      shardIndex: shardIndex,
+      isolate: isolate,
+      updateGoldens: updateGoldens,
+      reporter: reporter,
+    ).run();
+
 Future<void> _updateCommand({
   @DVCommand.option(negatable: false, help: 'Report whether an update exists without installing it.')
   bool check = false,
   @DVCommand.option(negatable: false, help: 'Reinstall even when the running version is already the latest.')
   bool force = false,
 }) =>
-    command_source24.DartvelUpdate().run(checkOnly: check, force: force);
+    command_source25.DartvelUpdate().run(checkOnly: check, force: force);
 
 Future<void> _versionCommand() async {
-  const version = command_source25.dartvelCliVersion;
+  const version = command_source26.dartvelCliVersion;
 
   Logger.log('Dartvel CLI: $version');
   Logger.log('Dart SDK:    ${Platform.version.split(' ').first}');
@@ -802,7 +836,7 @@ Future<void> _doctorCommand({
         'it), or, for android and ios, the deep-link verification '
         'documents the declared domains serve. Comma-separate several: '
         '--target android,ios.',
-    allowedFrom: command_source26.dvDoctorTargets,
+    allowedFrom: command_source27.dvDoctorTargets,
   )
   List<String> target = const <String>[],
   // The project checked by --modules, --target and --conventions; the
@@ -810,7 +844,7 @@ Future<void> _doctorCommand({
   @DVCommand.option(fromHost: true)
   String? root,
 }) =>
-    command_source26.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
+    command_source27.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
 
 /// The groups of subcommands this project declares with @DVCommand.group.
 const List<dv_framework.DVCommandGroupSpec> dartvelCommandGroups = <dv_framework.DVCommandGroupSpec>[
@@ -1425,6 +1459,25 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     ],
   ),
   dv_framework.DVCommandSpec(
+    name: 'test',
+    description: 'Run Dartvel tests.',
+    function: _testCommand,
+    invocation: 'dartvel test [arguments]',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'arguments', type: .strings, positional: true, required: true),
+      dv_framework.DVCommandParameter(name: 'flutter', type: .flag, defaultText: 'false', defaultValue: false, help: 'Force flutter test instead of dart test.'),
+      dv_framework.DVCommandParameter(name: 'dart', type: .flag, defaultText: 'false', defaultValue: false, help: 'Force dart test instead of flutter test.'),
+      dv_framework.DVCommandParameter(name: 'watch', type: .flag, defaultText: 'false', defaultValue: false, help: 'Run the tests, then rerun them whenever a Dart file in the project changes: a changed test file reruns that file, any other change reruns the suite.'),
+      dv_framework.DVCommandParameter(name: 'dryRun', type: .flag, defaultText: 'false', defaultValue: false, help: 'Print the resolved test command without executing it.'),
+      dv_framework.DVCommandParameter(name: 'totalShards', type: .string, help: 'Total number of CI shards running this test suite.'),
+      dv_framework.DVCommandParameter(name: 'shardIndex', type: .string, help: 'Zero-based index of this CI shard.'),
+      dv_framework.DVCommandParameter(name: 'isolate', type: .flag, defaultText: 'false', defaultValue: false, help: 'Run tests with per-file isolation by forcing single concurrency.'),
+      dv_framework.DVCommandParameter(name: 'updateGoldens', type: .flag, defaultText: 'false', defaultValue: false, help: 'Update golden snapshot files for golden UI tests.'),
+      dv_framework.DVCommandParameter(name: 'reporter', type: .string, help: 'Pass a reporter to the selected test runner.'),
+      dv_framework.DVCommandParameter(name: 'root', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
     name: 'update',
     description: 'Update the Dartvel CLI to the latest published release.',
     function: _updateCommand,
@@ -1445,7 +1498,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'modules', type: .flag, defaultText: 'false', defaultValue: false, help: 'Verify every module pin (digest, signing key, publisher, version) and compare what each module uses against what this application grants.', negatable: false),
       dv_framework.DVCommandParameter(name: 'conventions', type: .flag, defaultText: 'false', defaultValue: false, help: 'Check application source against Dartvel conventions (DV-CONV-0xx rules).', negatable: false),
-      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source26.dvDoctorTargets),
+      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source27.dvDoctorTargets),
       dv_framework.DVCommandParameter(name: 'root', type: .host),
     ],
   ),
