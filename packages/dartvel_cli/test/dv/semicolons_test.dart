@@ -1,4 +1,4 @@
-import 'package:dv_dialect/dv_dialect.dart';
+import 'package:dartvel_cli/src/dv/semicolons.dart';
 import 'package:test/test.dart';
 
 /// Converting to the dialect and back must give back the exact text.
@@ -14,6 +14,17 @@ void main() {
         toDialect('void main() {\n  final a = 1;\n  print(a);\n}\n'),
         'void main() {\n  final a = 1\n  print(a)\n}\n',
       );
+    });
+
+    test('a line ending in the type arguments of an is or as check', () {
+      const dart =
+          'class R<T> {\n'
+          '  bool get isList => this is List<T>;\n'
+          '  Object get map => this as Map<String, List<int>>;\n'
+          '  bool get notSet => this is! Set<T>;\n'
+          '}\n';
+      expect(toDialect(dart), dart.replaceAll('>;\n', '>\n'));
+      roundTrips(dart);
     });
 
     test('a semicolon before the closing brace of a block', () {

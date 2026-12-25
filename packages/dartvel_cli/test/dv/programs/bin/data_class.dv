@@ -1,0 +1,23 @@
+data class User(String name, int age, {String? email})
+
+data class Pair<A, B>(A first, B second) {
+  Pair<B, A> get swapped => Pair(second, first)
+}
+
+void main() {
+  final ada = User('Ada', 36, email: 'ada@example.com')
+  final older = ada.copyWith(age: 37)
+  final noEmail = ada.copyWith(email: null)
+
+  print(ada)
+  print(older)
+  print(noEmail)
+  print(ada == User('Ada', 36, email: 'ada@example.com'))
+  print(ada == older)
+  print(ada.hashCode == User('Ada', 36, email: 'ada@example.com').hashCode)
+  print({ada, User('Ada', 36, email: 'ada@example.com')}.length)
+
+  final pair = Pair(1, 'one')
+  print(pair.swapped)
+  print(pair.copyWith(second: 'uno'))
+}

@@ -11,7 +11,7 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/token.dart';
 
-import 'dv_dialect.dart';
+import 'semicolons.dart';
 
 final class RoundTrip {
   RoundTrip({

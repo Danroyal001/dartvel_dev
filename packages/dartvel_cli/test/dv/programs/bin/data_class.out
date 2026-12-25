@@ -1,0 +1,9 @@
+User(name: Ada, age: 36, email: ada@example.com)
+User(name: Ada, age: 37, email: ada@example.com)
+User(name: Ada, age: 36, email: null)
+true
+false
+true
+1
+Pair(first: one, second: 1)
+Pair(first: 1, second: uno)
