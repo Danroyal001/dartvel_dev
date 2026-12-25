@@ -69,11 +69,12 @@ today's SDK once the stage writes that SDK's hash.
 |---|---|---|---|---|
 | `fml` | 13,400 | portable and POSIX/Linux parts, every upstream test of them ported and passing. About **75%** (the Darwin, Android, Windows and Fuchsia files, 3,500 lines, are not) | no | wire into the `-dv` engine build |
 | Impeller `geometry` | 9,100 | **100%**: every file; 340 upstream tests ported, 350 of 351 pass, 1 skipped as upstream skips it off Apple | no | same |
-| Rest of Impeller (entity, renderer, display list dispatch, …) | 107,100 | 0% | no | needs the engine build |
+| Impeller `tessellator` | 2,500 | `path_tessellator` and `tessellator` (since 24 Dec): path pruning and curve flattening, convex fill as strip or fan with or without primitive restart (Impeller fills concave paths with the same triangles through the stencil), circle, ellipse, round rect, round-cap line and arc vertices; 28 upstream tests ported, 27 pass, 1 ignored (it tests the libtess front end); vertex and index buffers byte-identical to upstream on the oracle. About **84%** (the libtess2 front end and its C API, 400 lines, drive third-party libtess2, which is not ported) | no | wire into the `-dv` engine build |
+| Rest of Impeller (entity, renderer, display list dispatch, …) | 104,600 | stroke generation and filled path geometry (since 24 Dec: `entity/geometry` `stroke_path_geometry`, `fill_path_geometry` and the parts of `geometry` they use, about 1,400 lines; 20 upstream tests ported and passing; stroke and fill vertex buffers byte-identical on the oracle). About **1%** | no | the other `entity/geometry` classes need the entity layer; the rest needs the engine build |
 | `display_list` | 23,500 | enums and `DlAccumulationRect`; since 24 Dec `DlRegion`, `DlRTree`, `DlColor`, `DisplayListStorage`, `DlVertices` and the geometry type names: 71 of upstream's 75 tests of them ported and passing (the other 4: a comparison with SkRegion, run instead against upstream's own `DlRegion` in a byte-for-byte oracle, and 3 debug-only null-pointer death tests a slice cannot express), and the oracle identical on region, R-tree, color and storage. About **11%** (2,667 upstream lines). `DisplayList`, its builder, the op records and dispatch are **not** ported: they reach `DlPath`, which wraps Skia's `SkPath`, and `SkTextBlob` | no | a port of what the display list uses from `SkPath` (or upstream moving `DlPath` off Skia), then paint and effects, then the builder and the ops |
 | `flow`, `lib/ui`, `runtime`, `txt` | 41,100 | 0% | no | |
 | `shell/common`, embedder API, Linux shell | 61,800 | 0% | no | |
-| **Phase B total** | **about 255,800** | **about 8%** (21,400 lines) | **0%** | |
+| **Phase B total** | **about 255,800** | **about 10%** (24,850 lines; 8% before the tessellator and stroker) | **0%** | |
 
 No part of Phase B can ship before the `-dv` engine is built and tested on
 this machine with the Rust linked in; until then every engine number is a

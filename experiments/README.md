@@ -35,6 +35,8 @@ Flutter engine (Cargo workspace `flutter/Cargo.toml`):
 |---|---|---|---|
 | `flutter/engine/src/flutter/fml/rust` | `fml`, the engine's foundation library | 113 | about 19,500 |
 | `flutter/engine/src/flutter/impeller/geometry/rust` | Impeller's geometry library | 52 | about 23,000 |
+| `flutter/engine/src/flutter/impeller/tessellator/rust` | Impeller's tessellator (path pruning and flattening, convex fill, circle, ellipse, round rect and arc vertices) | 8 | about 3,300 |
+| `flutter/engine/src/flutter/impeller/entity/geometry/rust` | Impeller's stroke generation and filled path geometry (partial: the path geometry of `entity/geometry`) | 7 | about 2,700 |
 | `flutter/engine/src/flutter/display_list/rust` | the display list's region, R-tree, color, storage and vertices (partial; no builder yet) | 22 | about 4,500 |
 
 Each crate's own `README.md` says what is ported, what is not, and what has
