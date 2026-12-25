@@ -278,14 +278,17 @@ A pure-Dart project gets its own command-line program the same way: private
 (importing `package:dartvel_core/dv.dart`), and `dartvel routes`. Parsing,
 `--help` and argument types come from each function's signature; named
 parameters are options, a named `List<String>` an option given any number of
-times, and `@DVCommand.option(help:, allowed:, negatable:, hidden:)` says
-more about one. `@DVCommand(name: 'db seed')` is a subcommand, and
+times, and `@DVCommand.option(help:, allowed:, negatable:, hidden:, abbr:,
+aliases:, valueHelp:, allowedHelp:, splitCommas:, name:)` says more about
+one. A `DVCommandLine? line` parameter tells a command which options were
+given and the words as typed. `@DVCommand(name: 'db seed')` is a subcommand,
+`@DVCommand(aliases:, hidden:)` names and hides one, and
 `@DVCommand.group(name: 'db', description: ...)` on a library describes its
 group. Compile `lib/dartvel_client/main.g.dart`, which `dartvel routes`
 writes (`bin/<name>.dart` can be
 `export 'package:<name>/dartvel_client/main.g.dart';`). The Dartvel CLI's
-own `version`, `doctor`, `explain`, `spec` and `flags` commands are written
-this way.
+own commands are written this way, all but `build`, `deploy`, `preview` and
+`metrics`.
 
 ## Building
 

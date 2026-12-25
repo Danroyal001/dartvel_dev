@@ -276,6 +276,26 @@ choice is visible, not because they are recommended.
    `dartvel_cli_flt` embedder built and a desktop build for the native-asset
    settings (several GB of disk the release server does not have spare).
 5. The remaining commands; the runner replaced by the generated dispatcher.
+   **Mostly built (3.50.12)**: every command but `build`, `deploy`,
+   `preview` and `metrics` is a `@DVCommand` function, registered from the
+   table the CLI generates over itself. What the hand-written commands used
+   from `package:args` is on the annotation now: abbreviations, option
+   aliases, value help, per-value help, `splitCommas`, an option's own name
+   (`@DVCommand.option(name: 'class')`), command aliases and hidden commands,
+   with literal defaults carried as values so help prints them as before. A
+   command that has to know whether an option was given, or hands the line
+   to another program, takes `DVCommandLine? line`; a value the host injects
+   (a test's process runner) is `@DVCommand.option(fromHost: true)`. Proof:
+   `test/cli_help_golden_test.dart` pins the help, every option (hidden ones
+   included) and the aliases of all 122 command paths, captured from main
+   before the move and unchanged after it, and the commands' own tests pass
+   unchanged. Still hand-written, and why: `build` and `deploy` read options
+   by computed name and forward the raw line to Dartvel Cloud and target
+   packages in ways that need their own pass; `preview` takes any arguments
+   (`ArgParser.allowAnything`), which a typed signature cannot state;
+   `metrics` shows a default read from the environment in its help. The
+   top-level runner is still `package:args`, so `dartvel --help` is
+   unchanged; replacing it with the generated dispatcher is the step after.
 
 ## Definition of done (per phase)
 

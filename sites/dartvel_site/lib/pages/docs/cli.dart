@@ -22,7 +22,12 @@ Widget _docsCliPage(BuildContext context) => DocsArticle(
         '`dartvel-tui` is installed: the project\'s routes, data models and '
         'build targets, with doctor, generate, build and dev a keypress away. '
         'Without a terminal or without it, `dartvel` prints the help as before; '
-        '`dartvel --tui` asks for it and says where to get it.',
+        '`dartvel --tui` asks for it and says where to get it. The `dartvel-tui` '
+        'binary is not published yet: its terminal build is still blocked.',
+    'The CLI is itself a Dartvel program: its commands are typed @DVCommand '
+        'functions, generated into its command table by the same `dartvel routes` '
+        'that generates an application (all but build, deploy, preview and metrics, '
+        'which are still hand-written).',
     '`dartvel upgrade` installs the latest packaged CLI after SHA-256 verification. '
         'Framework transaction compensations restore the previous binary and PATH '
         'if installation, PATH configuration or stale-copy cleanup fails. '

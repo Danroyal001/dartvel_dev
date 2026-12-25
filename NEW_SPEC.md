@@ -14467,9 +14467,11 @@ describes an option (`fromHost: true` marks a value the hosting program
 supplies, of any type, which is never an option), `@DVCommand(name: 'flags list')` is a subcommand,
 `@DVCommand.group(...)` on a library describes its group, and `invocation:`
 states a usage line. A command whose file reaches Flutter through any import
-is refused. The CLI's own `version`, `doctor`, `explain`, `spec status`,
-`flags list` and `flags prune` are declared this way, with output pinned
-against the binary before the move. Plain `dartvel` on an interactive terminal opens `dartvel-tui` when it is
+is refused. Every CLI command but `build`, `deploy`, `preview` and `metrics`
+is declared this way, with the help, options and aliases of every command
+pinned against main before the move (`aliases:`, `hidden:`, and on options
+`abbr:`, `aliases:`, `valueHelp:`, `allowedHelp:`, `splitCommas:` and
+`name:`; a `DVCommandLine? line` parameter says which options were given). Plain `dartvel` on an interactive terminal opens `dartvel-tui` when it is
 installed (`dartvel --tui` asks for it), and the TUI app is
 `apps/dartvel_tui`. Not yet built: `dartvel <name>` running an application's
 commands inside its runtime, the CLI's remaining commands, and a published
