@@ -60,18 +60,28 @@ class RecordingReporter extends constants.ErrorReporter {
 void run(String input, String output) {
   List<String> libs = new File('$input.libs').readAsLinesSync();
   bool hasSeenError = libs.first == 'hasSeenError=true';
-  Set<String> uris = libs.skip(1).where((l) => l.isNotEmpty).toSet();
+  Map<String, String>? defines = {};
+  List<String> uris = [];
+  for (String line in libs.skip(1)) {
+    if (line.isEmpty) continue;
+    if (line == 'nodefines') {
+      defines = null;
+    } else if (line.startsWith('define ')) {
+      int equals = line.indexOf('=');
+      defines![line.substring(7, equals)] = line.substring(equals + 1);
+    } else {
+      uris.add(line);
+    }
+  }
 
   Component component = new Component();
   new BinaryBuilder(
     new File('$input.pre.dill').readAsBytesSync(),
   ).readComponent(component);
   List<Library> libraries = [
-    for (String uri in libs.skip(1))
-      if (uri.isNotEmpty)
-        component.libraries.firstWhere((l) => '${l.importUri}' == uri),
+    for (String uri in uris)
+      component.libraries.firstWhere((l) => '${l.importUri}' == uri),
   ];
-  assert(libraries.length == uris.length);
 
   Target target = new VmTarget(new TargetFlags());
   CoreTypes coreTypes = new CoreTypes(component);
@@ -82,7 +92,7 @@ void run(String input, String output) {
     component,
     libraries,
     target,
-    const {},
+    defines,
     environment,
     reporter,
     evaluateAnnotations: true,
