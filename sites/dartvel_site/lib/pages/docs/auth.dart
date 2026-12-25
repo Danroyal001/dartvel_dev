@@ -23,20 +23,34 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
           id: 'appearance',
           title: 'Make account pages yours',
           children: <Widget>[
-            DocsText('Prebuilt pages use your Material theme. Wide screens '
-                'show a brand panel; small screens use a scrolling form. '
-                'dartvel.pwa.name and icon supply the identity. '
-                'dartvel.auth accepts tagline, heroImage and brandPanelColor '
-                '(a six-digit RGB hex color). Include images in flutter.assets.'),
-            DocsText('DV.Auth.appearance accepts DVAuthAppearance with a '
-                'brandPanelBuilder for your own wide-screen panel, or a '
-                'frameBuilder that draws the whole sign-in screen around '
-                'the form Dartvel hands it, plus signInTitle and '
-                'signUpTitle. dartvel.auth.forgotPassword links the '
-                'sign-in form to your reset page. '
+            DocsText('Account pages carry your app\'s identity with nothing '
+                'to write: the name from dartvel.pwa.shortName (or name, or '
+                'the package name made readable), the icon from '
+                'dartvel.pwa.icon (a monogram of the name when there is none), '
+                'the colour from dartvel.auth.brandPanelColor or '
+                'dartvel.pwa.themeColor, and the words from dartvel.auth.tagline '
+                'and dartvel.pwa.description or the pubspec description. '
+                'dartvel.auth.heroImage adds a picture. The headings use the '
+                'name too: Sign in to EatingToday, Create your EatingToday '
+                'account.'),
+            DocsText('On a wide screen the page is split: your brand fills '
+                'one side in your colour, the form sits on the other. On a '
+                'phone the brand is a band across the top, above the form. '
+                'Dartvel never adds copy you did not write.'),
+            DocsText('To draw part of the page yourself, set DV.Auth.appearance '
+                'to a DVAuthAppearance before the app runs: brandPanelBuilder '
+                'replaces the brand side, frameBuilder draws the whole screen '
+                'around the form Dartvel hands it (fields, errors, second '
+                'factor and password saving stay Dartvel\'s), and signInTitle '
+                'and signUpTitle rename the pages. dartvel.auth.forgotPassword '
+                'links the sign-in form to your reset page. '
                 'Sign-in and sign-up links follow configured account routes '
                 'and carry the internal from destination. Pending requests '
                 'disable submission and errors are announced.'),
+            DocsText('dartvel.auth.landing names your landing page. Somebody '
+                'signed out who opens the app\'s address is shown it instead '
+                'of the sign-in form; a link to a page deeper in still goes '
+                'to sign in and back to that page.'),
             DocsText('There is no public password-reset endpoint yet: '
                 'dartvel.auth.forgotPassword links to a reset page you write. '
                 'The sign-in and sign-up pages are in the server-rendered page '
