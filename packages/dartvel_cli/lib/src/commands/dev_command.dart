@@ -1,12 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:args/command_runner.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:dartvel_core/config.dart' show dvWithPlatforms;
 import 'package:dartvel_core/dartvel.dart'
-    show DVAdminMount, DVPreviewAppLink, DVStudioDevGrant;
+    show DVAdminMount, DVCommand, DVCommandLine, DVCommandUsageError, DVPreviewAppLink, DVStudioDevGrant;
 import 'package:watcher/watcher.dart';
 import 'package:yaml/yaml.dart';
 
@@ -33,58 +32,115 @@ import 'build_command.dart' show dvTargetContextFor;
 import '../build/platform_scaffold.dart';
 import '../build/seo_head.dart';
 import '../utils/logger.dart';
+import 'dv_command_adapter.dart';
 
-class DevCommand extends Command<void> {
-  @override
-  final String name = 'dev';
+/// `dartvel dev`. A generation input: `dartvel routes`, run over this
+/// package, lowers it into lib/dartvel_client/commands.g.dart.
+@DVCommand(
+  description: 'Run the Dartvel development server and Flutter app. (Aliases: run, start)',
+  invocation: 'dartvel dev [arguments]',
+  aliases: <String>['run', 'start'],
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _dev(
+  List<String> target, {
+  @DVCommand.option(abbr: 'd', help: 'Target device id or name (prefixes allowed)') String? device,
+  @DVCommand.option(help: 'Serve the existing production build locally (build/web), without hot reload')
+  bool release = false,
+  @DVCommand.option(abbr: 'p', help: 'With --release: port to serve on') String port = '8080',
+  @DVCommand.option(help: 'With --release: host to bind to') String host = '127.0.0.1',
+  @DVCommand.option(help: 'Build in profile mode') bool profile = false,
+  @DVCommand.option(help: 'Build in debug mode') bool debug = false,
+  @DVCommand.option(help: 'Pass additional dart-defines to Flutter') List<String> dartDefine = const <String>[],
+  @DVCommand.option(help: 'Pass dart-define-from-file to Flutter') List<String> dartDefineFromFile = const <String>[],
+  @DVCommand.option(help: 'Select web renderer (auto, html, canvaskit)') String? webRenderer,
+  @DVCommand.option(help: 'Hostname for the Flutter web-server device') String? webHostname,
+  @DVCommand.option(help: 'Port for the Flutter web-server device') String? webPort,
+  @DVCommand.option(abbr: 'v', help: 'Verbose output') bool verbose = false,
+  @DVCommand.option(
+    help: 'Port development builds pair on. debug development serves '
+        'pairing: it prints a QR code to scan with a development build '
+        '(dartvel build <target> --profile development) and hot reloads '
+        'every paired device on save.',
+  )
+  String pairingPort = '8787',
+  // The project; the working directory when absent. Set by the host (a test,
+  // dartvel preview), never the line.
+  @DVCommand.option(fromHost: true) String? root,
+  DVCommandLine? line,
+}) =>
+    DartvelDev(
+      root: root,
+      targets: target,
+      line: line!,
+      device: device,
+      release: release,
+      port: port,
+      host: host,
+      profile: profile,
+      debug: debug,
+      dartDefine: dartDefine,
+      dartDefineFromFile: dartDefineFromFile,
+      webRenderer: webRenderer,
+      webHostname: webHostname,
+      webPort: webPort,
+      verbose: verbose,
+      pairingPort: pairingPort,
+    ).run();
 
-  @override
-  String get description =>
-      'Run the Dartvel development server and Flutter app.${aliases.isEmpty ? '' : ' (Aliases: ${aliases.join(', ')})'}';
+/// `dartvel dev` (and `run`, `start`), registered from the generated table.
+/// [root] is the project; the working directory when null.
+class DevCommand extends DVCommandAdapter {
+  DevCommand({String? root})
+      : super(dvGeneratedCommand('dev'), presets: <String, Object>{if (root != null) 'root': root});
+}
 
-  @override
-  final List<String> aliases = ['run', 'start'];
+/// The work behind `dartvel dev`, with the options it was given.
+class DartvelDev {
+  DartvelDev({
+    this.root,
+    required this.targets,
+    required this.line,
+    this.device,
+    this.release = false,
+    this.port = '8080',
+    this.host = '127.0.0.1',
+    this.profile = false,
+    this.debug = false,
+    this.dartDefine = const <String>[],
+    this.dartDefineFromFile = const <String>[],
+    this.webRenderer,
+    this.webHostname,
+    this.webPort,
+    this.verbose = false,
+    this.pairingPort = '8787',
+  });
 
   final String? root;
+  final List<String> targets;
+  final DVCommandLine line;
+  final String? device;
+  final bool release;
+  final String port;
+  final String host;
+  final bool profile;
+  final bool debug;
+  final List<String> dartDefine;
+  final List<String> dartDefineFromFile;
+  final String? webRenderer;
+  final String? webHostname;
+  final String? webPort;
+  final bool verbose;
+  final String pairingPort;
 
-  DevCommand({this.root}) {
-    argParser
-      ..addOption('device',
-          abbr: 'd', help: 'Target device id or name (prefixes allowed)')
-      ..addFlag('release', defaultsTo: false, help: 'Serve the existing production build locally (build/web), without hot reload')
-      ..addOption('port', abbr: 'p', defaultsTo: '8080', help: 'With --release: port to serve on')
-      ..addOption('host', defaultsTo: '127.0.0.1', help: 'With --release: host to bind to')
-      ..addFlag('profile', defaultsTo: false, help: 'Build in profile mode')
-      ..addFlag('debug', defaultsTo: false, help: 'Build in debug mode')
-      ..addMultiOption('dart-define',
-          help: 'Pass additional dart-defines to Flutter')
-      ..addMultiOption('dart-define-from-file',
-          help: 'Pass dart-define-from-file to Flutter')
-      ..addOption('web-renderer',
-          help: 'Select web renderer (auto, html, canvaskit)')
-      ..addOption('web-hostname',
-          help: 'Hostname for the Flutter web-server device')
-      ..addOption('web-port', help: 'Port for the Flutter web-server device')
-      ..addFlag('verbose',
-          abbr: 'v', defaultsTo: false, help: 'Verbose output')
-      ..addOption('pairing-port',
-          defaultsTo: '8787',
-          help: 'Port development builds pair on. debug development serves '
-              'pairing: it prints a QR code to scan with a development build '
-              '(dartvel build <target> --profile development) and hot reloads '
-              'every paired device on save.');
-  }
-
-  @override
   Future<void> run() async {
-    final args = argResults!;
     final root = this.root ?? Directory.current.path;
     // `dartvel dev <target>`: a target a package provides that has a
     // development loop of its own. Without the package it is refused, saying
     // how to get it, as `dartvel build <target>` is.
-    final String? targetName = args.rest.length == 1 ? args.rest.single : null;
-    if (args.rest.length > 1 || (targetName != null && !dvIsPackageTarget(targetName))) {
-      usageException('Unexpected arguments: ${args.rest.join(' ')}');
+    final String? targetName = targets.length == 1 ? targets.single : null;
+    if (targets.length > 1 || (targetName != null && !dvIsPackageTarget(targetName))) {
+      throw DVCommandUsageError('Unexpected arguments: ${targets.join(' ')}');
     }
     final DVBuildTarget? devTarget =
         targetName == null ? null : DVBuildTargets.lookup(targetName);
@@ -92,7 +148,7 @@ class DevCommand extends Command<void> {
       final DVTargetPackage? provider = dvTargetPackageFor(root, targetName);
       if (provider != null && !dvIsDelegatedRun()) {
         exitCode = await dvDelegateToTargetPackage(
-            provider, <String>['dev', ...args.arguments],
+            provider, <String>['dev', ...line.arguments],
             projectRoot: root);
         return;
       }
@@ -101,28 +157,27 @@ class DevCommand extends Command<void> {
       return;
     }
     if (devTarget != null && devTarget.devDevice == null) {
-      usageException('${devTarget.name} has no development loop; build it with dartvel build ${devTarget.name}.');
+      throw DVCommandUsageError('${devTarget.name} has no development loop; build it with dartvel build ${devTarget.name}.');
     }
 
     // Every check that can reject the invocation, before anything is written.
     // A command that fixed a project's documentation and then complained about
     // its arguments has half-run, and the half it ran is the half that cannot
     // be undone from the command line.
-    final release = args['release'] == true;
     var releaseHost = '127.0.0.1';
     int? releasePort;
     if (release) {
       final incompatible = [
         for (final option in ['device', 'profile', 'debug', 'dart-define',
           'dart-define-from-file', 'web-renderer', 'web-hostname', 'web-port', 'pairing-port'])
-          if (args.wasParsed(option)) '--$option',
+          if (line.wasGiven(option)) '--$option',
       ];
-      if (incompatible.isNotEmpty) usageException('--release serves the existing build; it cannot use ${incompatible.join(', ')}.');
-      releasePort = int.tryParse(args['port'] as String);
-      if (releasePort == null || releasePort < 0 || releasePort > 65535) usageException('--port must be between 0 and 65535.');
-      releaseHost = args['host'] as String;
-    } else if (args.wasParsed('host') || args.wasParsed('port')) {
-      usageException('--host and --port require --release; use --web-hostname and --web-port for development.');
+      if (incompatible.isNotEmpty) throw DVCommandUsageError('--release serves the existing build; it cannot use ${incompatible.join(', ')}.');
+      releasePort = int.tryParse(port);
+      if (releasePort == null || releasePort < 0 || releasePort > 65535) throw DVCommandUsageError('--port must be between 0 and 65535.');
+      releaseHost = host;
+    } else if (line.wasGiven('host') || line.wasGiven('port')) {
+      throw DVCommandUsageError('--host and --port require --release; use --web-hostname and --web-port for development.');
     }
 
     // Keep the project's agent rules matched to the Dartvel it is running.
@@ -167,7 +222,7 @@ class DevCommand extends Command<void> {
       return;
     }
 
-    await generate();
+    await generate(root_: root);
 
     // Ensure a dev server entry under .dart_tool
     final toolDir = Directory(p.join(root, '.dart_tool'))
@@ -219,7 +274,7 @@ class DevCommand extends Command<void> {
     // The generated entry, which keeps the process's arguments for DV.run().
     final String? appEntry = dvAppEntryTarget(root);
     if (appEntry != null) flutterArgs.addAll(<String>['--target', appEntry]);
-    final explicitDevice = (argResults?['device'] as String?) ?? devTarget?.devDevice ??
+    final explicitDevice = this.device ?? devTarget?.devDevice ??
         Platform.environment['DARTVEL_DEVICE'];
     // Pairing is always served, so a development build can pair whether or
     // not anything is connected here. The local app runs as it always did
@@ -293,17 +348,16 @@ class DevCommand extends Command<void> {
         Logger.log('Added a viewport meta to web/index.html.');
       }
     }
-    if (argResults?['profile'] == true) flutterArgs.add('--profile');
-    if (argResults?['debug'] == true) flutterArgs.add('--debug');
+    if (profile) flutterArgs.add('--profile');
+    if (debug) flutterArgs.add('--debug');
     for (final dd
-        in (argResults?['dart-define'] as List<String>? ?? const [])) {
+        in dartDefine) {
       flutterArgs.addAll(['--dart-define', dd]);
     }
-    for (final ddf in (argResults?['dart-define-from-file'] as List<String>? ??
-        const [])) {
+    for (final ddf in dartDefineFromFile) {
       flutterArgs.addAll(['--dart-define-from-file', ddf]);
     }
-    final webRenderer = argResults?['web-renderer'] as String?;
+    final webRenderer = this.webRenderer;
     if (webRenderer != null && webRenderer.isNotEmpty) {
       flutterArgs.addAll(['--web-renderer', webRenderer]);
     }
@@ -335,10 +389,10 @@ class DevCommand extends Command<void> {
             '"http://localhost:${config.backendPort}/".');
       }
     }
-    final webHostname = (argResults?['web-hostname'] as String?) ??
+    final webHostname = this.webHostname ??
         Platform.environment['DARTVEL_WEB_HOST'] ??
         (webTarget ? '0.0.0.0' : null);
-    final webPortInput = (argResults?['web-port'] as String?) ??
+    final webPortInput = this.webPort ??
         Platform.environment['DARTVEL_WEB_PORT'];
     int? webPort;
     // The web build's address on the network, for the Dartvel Preview link.
@@ -375,7 +429,7 @@ class DevCommand extends Command<void> {
         );
       }
     }
-    if (argResults?['verbose'] == true) flutterArgs.add('-v');
+    if (verbose) flutterArgs.add('-v');
 
     // Dartvel Preview: one code that runs this project in the Preview app,
     // by its pairing on a device that can run code and by its web build
@@ -498,7 +552,7 @@ class DevCommand extends Command<void> {
       regenerate: () async {
         Logger.log('[dev] regenerating...');
         try {
-          await generate();
+          await generate(root_: root);
           await dvWriteDevStudioGraph(root: root, adminRoot: studioRoot);
         } catch (e) {
           Logger.log('[dev] generation failed: $e');
@@ -573,7 +627,7 @@ class DevCommand extends Command<void> {
         ..writeAsStringSync(dvDevelopmentEntrypointSource(package: name));
     }
     final port =
-        int.tryParse(argResults?['pairing-port'] as String? ?? '') ?? 8787;
+        int.tryParse(pairingPort) ?? 8787;
     String branch = 'HEAD';
     try {
       final result = await Process.run(
