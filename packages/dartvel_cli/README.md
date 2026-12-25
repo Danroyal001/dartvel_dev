@@ -606,8 +606,8 @@ a development build.
 JavaScript app alone (dart2js at its release setting, which measured faster
 than its debug mode; no WebAssembly), no page
 capture (pages are drawn by the app, so there is no server-rendered text for
-crawlers; `dartvel build --profile development --prerender` reads them), the
-web files kept with gzip rather than brotli. The backend is compiled as for
+crawlers; `dartvel build --profile development --prerender` reads them), no static-path resolvers (model pages render on request instead
+of being listed), the web files kept with gzip rather than brotli. The backend is compiled as for
 release, incrementally. It needs no configuration: `dartvel deploy --dev`
 serves the app at http://127.0.0.1:8088.
 
