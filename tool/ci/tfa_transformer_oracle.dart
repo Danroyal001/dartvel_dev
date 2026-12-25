@@ -168,6 +168,11 @@ Future<void> _compile(String source, String platform, String out) async {
     ..target = _target()
     ..sdkSummary = Uri.file(File(platform).absolute.path)
     ..environmentDefines = <String, String>{}
+    // Testcases import package:expect; resolve it as this tool's packages
+    // do (upstream's test runs with the SDK's package config).
+    ..packagesFileUri = Platform.packageConfig == null
+        ? null
+        : Uri.parse(Platform.packageConfig!)
     ..onDiagnostic = (CfeDiagnosticMessage message) {
       stderr.writeln(message.plainTextFormatted.join('\n'));
       exit(1);
