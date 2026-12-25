@@ -19,3 +19,7 @@ path = "tests/const_eval_oracle.rs"
 
 [dependencies]
 kernel = { path = "../../kernel/rust" }
+
+[[test]]
+name = "type_schema_oracle"
+path = "tests/type_schema_oracle.rs"

@@ -52,6 +52,23 @@ impl<'a> Types<'a> {
         }
     }
 
+    /// `greatestClosureForLowerBound` (the identity here; front_end's
+    /// `TypeSchemaStandardBounds` overrides it through [TypesHooks]).
+    pub fn greatestClosureForLowerBound(&self, typeSchema: &DartType) -> DartType {
+        match &self.hooks {
+            Some(hooks) => hooks.greatestClosureForLowerBound(self, typeSchema),
+            None => typeSchema.clone(),
+        }
+    }
+
+    /// `leastClosureForUpperBound` (likewise).
+    pub fn leastClosureForUpperBound(&self, typeSchema: &DartType) -> DartType {
+        match &self.hooks {
+            Some(hooks) => hooks.leastClosureForUpperBound(self, typeSchema),
+            None => typeSchema.clone(),
+        }
+    }
+
     /// `moretop`.
     pub fn moretop(&self, s: &DartType, t: &DartType) -> bool {
         use DartType as D;
@@ -148,6 +165,11 @@ impl<'a> Types<'a> {
 
     /// `getStandardLowerBoundInternal`.
     pub fn getStandardLowerBoundInternal(&self, type1: &DartType, type2: &DartType) -> DartType {
+        if let Some(hooks) = &self.hooks {
+            if let Some(result) = hooks.getStandardLowerBoundInternal(self, type1, type2) {
+                return result;
+            }
+        }
         use DartType as D;
         let scope = &self.scope;
         let type1WithoutNullabilityMarker = computeTypeWithoutNullabilityMarker(scope, type1);
@@ -246,10 +268,10 @@ impl<'a> Types<'a> {
             _ => {}
         }
 
-        if self.isSubtypeOf(&type1WithoutNullabilityMarker, &type2WithoutNullabilityMarker) {
+        if self.isSubtypeOf(&self.greatestClosureForLowerBound(&type1WithoutNullabilityMarker), &self.greatestClosureForLowerBound(&type2WithoutNullabilityMarker)) {
             return self.withNullability(type1, intersectNullabilities(self.nullabilityOf(type1), self.nullabilityOf(type2)));
         }
-        if self.isSubtypeOf(&type2WithoutNullabilityMarker, &type1WithoutNullabilityMarker) {
+        if self.isSubtypeOf(&self.greatestClosureForLowerBound(&type2WithoutNullabilityMarker), &self.greatestClosureForLowerBound(&type1WithoutNullabilityMarker)) {
             return self.withNullability(type2, intersectNullabilities(self.nullabilityOf(type2), self.nullabilityOf(type1)));
         }
 
@@ -311,6 +333,11 @@ impl<'a> Types<'a> {
 
     /// `getStandardUpperBoundInternal`.
     pub fn getStandardUpperBoundInternal(&self, type1: &DartType, type2: &DartType) -> DartType {
+        if let Some(hooks) = &self.hooks {
+            if let Some(result) = hooks.getStandardUpperBoundInternal(self, type1, type2) {
+                return result;
+            }
+        }
         use DartType as D;
         let scope = &self.scope;
         let typeWithoutNullabilityMarker1 = computeTypeWithoutNullabilityMarker(scope, type1);
@@ -436,10 +463,10 @@ impl<'a> Types<'a> {
             };
         }
 
-        if self.isSubtypeOf(&typeWithoutNullabilityMarker1, &typeWithoutNullabilityMarker2) {
+        if self.isSubtypeOf(&self.leastClosureForUpperBound(&typeWithoutNullabilityMarker1), &self.leastClosureForUpperBound(&typeWithoutNullabilityMarker2)) {
             return self.withNullability(type2, uniteNullabilities(self.nullabilityOf(type1), self.nullabilityOf(type2)));
         }
-        if self.isSubtypeOf(&typeWithoutNullabilityMarker2, &typeWithoutNullabilityMarker1) {
+        if self.isSubtypeOf(&self.leastClosureForUpperBound(&typeWithoutNullabilityMarker2), &self.leastClosureForUpperBound(&typeWithoutNullabilityMarker1)) {
             return self.withNullability(type1, uniteNullabilities(self.declared(type1), self.declared(type2)));
         }
 
@@ -736,11 +763,11 @@ impl<'a> Types<'a> {
     /// `_getTypeVariableStandardUpperBound`.
     fn getTypeVariableStandardUpperBound(&self, type1: &DartType, type2: &DartType, bound1: &DartType, target: TypeParamId) -> DartType {
         let scope = &self.scope;
-        if self.isSubtypeOf(type1, type2) {
+        if self.isSubtypeOf(&self.leastClosureForUpperBound(type1), &self.leastClosureForUpperBound(type2)) {
             let n = combineNullabilitiesForSubstitution(self.nullabilityOf(type2), uniteNullabilities(self.declared(type1), self.nullabilityOf(type2)));
             return self.withNullability(type2, n);
         }
-        if self.isSubtypeOf(type2, type1) {
+        if self.isSubtypeOf(&self.leastClosureForUpperBound(type2), &self.leastClosureForUpperBound(type1)) {
             let n = combineNullabilitiesForSubstitution(self.declared(type1), uniteNullabilities(self.declared(type1), self.nullabilityOf(type2)));
             return self.withNullability(type1, n);
         }
@@ -755,10 +782,10 @@ impl<'a> Types<'a> {
     fn getIntersectionStandardUpperBound(&self, type1: &DartType, type2: &DartType) -> DartType {
         let scope = &self.scope;
         let DartType::Intersection { left: demoted, right } = type1 else { unreachable!() };
-        if self.isSubtypeOf(demoted, type2) {
+        if self.isSubtypeOf(&self.leastClosureForUpperBound(demoted), &self.leastClosureForUpperBound(type2)) {
             return self.withNullability(type2, uniteNullabilities(self.declared(type1), self.declared(type2)));
         }
-        if self.isSubtypeOf(type2, demoted) {
+        if self.isSubtypeOf(&self.leastClosureForUpperBound(type2), &self.leastClosureForUpperBound(demoted)) {
             return self.withNullability(demoted, uniteNullabilities(self.declared(demoted), self.declared(type2)));
         }
         let DartType::TypeParameter { parameter, .. } = **demoted else { unreachable!() };

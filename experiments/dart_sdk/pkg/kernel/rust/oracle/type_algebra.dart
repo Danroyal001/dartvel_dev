@@ -215,6 +215,12 @@ class TypeWriter {
         _write(type.right, buffer);
         buffer.write(')');
       default:
+        // front_end's `UnknownType` (the `_` of type schemas), by name: this
+        // tool does not import the front end.
+        if ('${type.runtimeType}' == 'UnknownType') {
+          buffer.write('unk');
+          return;
+        }
         throw 'unsupported type ${type.runtimeType}';
     }
   }

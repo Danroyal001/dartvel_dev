@@ -263,6 +263,9 @@ impl<'a> Scope<'a> {
     /// `DartType.withDeclaredNullability`.
     pub fn withDeclaredNullability(&self, ty: &DartType, n: u8) -> DartType {
         match ty {
+            // `AuxiliaryType`s (front_end's `UnknownType`) keep their
+            // nullability.
+            _ if isAuxiliaryType(ty) => ty.clone(),
             DartType::Invalid | DartType::Dynamic | DartType::Void | DartType::Null => ty.clone(),
             DartType::Never { .. } => neverFromNullability(n),
             DartType::Interface { classReference, typeArguments, .. } => {
@@ -353,7 +356,7 @@ impl<'a> Scope<'a> {
     /// `DartType.unalias`.
     pub fn unalias(&self, ty: &DartType) -> DartType {
         let mut result = ty.clone();
-        while matches!(result, DartType::Typedef { .. }) {
+        while matches!(result, DartType::Typedef { .. }) && !isAuxiliaryType(&result) {
             result = self.unaliasOnce(&result);
         }
         result
@@ -469,6 +472,20 @@ impl<'a> Scope<'a> {
         let b = String::from_utf8_lossy(self.string(b));
         a.encode_utf16().cmp(b.encode_utf16())
     }
+}
+
+/// The port's stand-in for an `AuxiliaryType`, a type the front end adds to
+/// kernel's (only `UnknownType`, the `_` of type schemas, is supported): the
+/// shared AST has no variant for one, so it is a typedef type that names no
+/// typedef, which no component can contain. Its nullability is
+/// `undetermined`, as `UnknownType`'s is; it equals only itself.
+pub fn auxiliaryType() -> DartType {
+    DartType::Typedef { nullability: Nullability::undetermined, typedefReference: None, typeArguments: vec![] }
+}
+
+/// Whether [ty] is [auxiliaryType].
+pub fn isAuxiliaryType(ty: &DartType) -> bool {
+    matches!(ty, DartType::Typedef { typedefReference: None, .. })
 }
 
 /// `uniteNullabilities` (lib/type_algebra.dart).

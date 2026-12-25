@@ -12,6 +12,28 @@ use crate::reference_index::NodeIndex;
 use crate::src::ast::types::{Scope, Variance, parameterVariance};
 use crate::type_algebra::{FunctionTypeInstantiator, TypeSubstitution, combineNullabilitiesForSubstitution, unwrapNullabilityConstructor};
 
+/// The methods of `Types` (with its `StandardBounds`) that a subclass
+/// overrides upstream, as front_end's `TypeSchemaEnvironment` does for the
+/// unknown type. Each `None` (or the identity) is upstream's base method.
+pub trait TypesHooks {
+    /// An answer that replaces `performSubtypeCheck`'s.
+    fn performSubtypeCheck(&self, _types: &Types, _subtype: &DartType, _supertype: &DartType) -> Option<bool> {
+        None
+    }
+    fn getStandardLowerBoundInternal(&self, _types: &Types, _type1: &DartType, _type2: &DartType) -> Option<DartType> {
+        None
+    }
+    fn getStandardUpperBoundInternal(&self, _types: &Types, _type1: &DartType, _type2: &DartType) -> Option<DartType> {
+        None
+    }
+    fn greatestClosureForLowerBound(&self, _types: &Types, typeSchema: &DartType) -> DartType {
+        typeSchema.clone()
+    }
+    fn leastClosureForUpperBound(&self, _types: &Types, typeSchema: &DartType) -> DartType {
+        typeSchema.clone()
+    }
+}
+
 pub struct Types<'a> {
     pub scope: Scope<'a>,
     pub coreTypes: &'a CoreTypes<'a>,
@@ -20,11 +42,13 @@ pub struct Types<'a> {
     pub(crate) depths: std::cell::RefCell<std::collections::HashMap<CnId, i64>>,
     /// The classes whose `_rankedSuperclassInfos` upstream has cached.
     pub(crate) rankedComputed: std::cell::RefCell<std::collections::HashSet<CnId>>,
+    /// A subclass's overrides (see [TypesHooks]).
+    pub hooks: Option<Box<dyn TypesHooks + 'a>>,
 }
 
 impl<'a> Types<'a> {
     pub fn new(coreTypes: &'a CoreTypes<'a>, hierarchy: &'a ClassHierarchy<'a>) -> Self {
-        Types { scope: Scope::new(coreTypes.index), coreTypes, hierarchy, depths: Default::default(), rankedComputed: Default::default() }
+        Types { scope: Scope::new(coreTypes.index), coreTypes, hierarchy, depths: Default::default(), rankedComputed: Default::default(), hooks: None }
     }
 
     pub fn index(&self) -> &'a NodeIndex<'a> {
@@ -91,6 +115,11 @@ impl<'a> Types<'a> {
     pub fn performSubtypeCheck(&self, s: &DartType, t: &DartType) -> bool {
         use DartType as D;
         let scope = &self.scope;
+        if let Some(hooks) = &self.hooks {
+            if let Some(result) = hooks.performSubtypeCheck(self, s, t) {
+                return result;
+            }
+        }
         if scope.equal(s, t) {
             return true;
         }

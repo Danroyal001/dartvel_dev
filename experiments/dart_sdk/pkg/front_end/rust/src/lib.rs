@@ -10,3 +10,4 @@
 #![allow(clippy::too_many_arguments, clippy::new_without_default)]
 
 pub mod kernel;
+pub mod type_inference;

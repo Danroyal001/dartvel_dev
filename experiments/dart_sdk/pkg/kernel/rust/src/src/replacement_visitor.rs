@@ -32,12 +32,19 @@ pub trait ReplacementVisitor {
                 }
             }
             DartType::Intersection { .. } => self.visitIntersectionType(scope, node, variance),
+            _ if crate::src::ast::types::isAuxiliaryType(node) => self.visitAuxiliaryType(scope, node, variance),
             DartType::Typedef { .. } => self.visitTypedefType(scope, node, variance),
             DartType::Extension { .. } => self.visitExtensionType(scope, node, variance),
         }
     }
 
     fn visitNullability(&mut self, _scope: &Scope, _node: &DartType) -> Option<u8> {
+        None
+    }
+
+    /// `visitAuxiliaryType` (front_end's `UnknownType`; see
+    /// `src::ast::types::auxiliaryType`).
+    fn visitAuxiliaryType(&mut self, _scope: &Scope, _node: &DartType, _variance: u8) -> Option<DartType> {
         None
     }
 
