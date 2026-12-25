@@ -40,7 +40,9 @@ class CaptureTarget extends VmTarget {
   bool seenError = false;
   bool captured = false;
 
-  new(this.out) : super(new TargetFlags());
+  List<Library> converted = const [];
+
+  new(this.out, [TargetFlags? flags]) : super(flags ?? new TargetFlags());
 
   @override
   void performPreConstantEvaluationTransformations(
@@ -60,12 +62,7 @@ class CaptureTarget extends VmTarget {
       changedStructureNotifier: changedStructureNotifier,
     );
     writeComponent(component, '$out.pre.dill');
-    StringBuffer libs = new StringBuffer();
-    libs.writeln('hasSeenError=$seenError');
-    for (Library library in libraries) {
-      libs.writeln(library.importUri);
-    }
-    new File('$out.libs').writeAsStringSync(libs.toString());
+    converted = libraries.toList();
     captured = true;
   }
 
@@ -82,6 +79,18 @@ class CaptureTarget extends VmTarget {
     ChangedStructureNotifier? changedStructureNotifier,
   }) {
     writeComponent(component, '$out.inproc.dill');
+    // The libraries converted, and the defines constant evaluation ran with
+    // (`KernelTarget.environmentDefines`, which this hook is given too).
+    StringBuffer libs = new StringBuffer();
+    libs.writeln('hasSeenError=$seenError');
+    if (environmentDefines == null) libs.writeln('nodefines');
+    environmentDefines?.forEach((String key, String value) {
+      libs.writeln('define $key=$value');
+    });
+    for (Library library in converted) {
+      libs.writeln(library.importUri);
+    }
+    new File('$out.libs').writeAsStringSync(libs.toString());
   }
 }
 
@@ -105,8 +114,8 @@ Future<bool> capture(Uri platform, Uri entry, String out, Uri? packages) async {
   if (packages != null) options.packagesFileUri = packages;
   try {
     await kernelForProgram(entry, options, requireMain: false);
-  } catch (e) {
-    stderr.writeln('$entry: $e');
+  } catch (e, s) {
+    stderr.writeln('$entry: $e\n$s');
   }
   return target.captured;
 }
