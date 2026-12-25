@@ -667,10 +667,7 @@ impl<'a> ConstantEvaluator<'a> {
                 let v = self.convertType(&v)?;
                 self.buildMapConcatenation(k, v, maps)
             }
-            RecordLiteral { isConst, positional, named, .. } => {
-                if !isConst {
-                    return Err(Abort::unported("a non-const record literal in a constant context"));
-                }
+            RecordLiteral { positional, named, .. } => {
                 let positional = self.evaluatePositionalArguments(positional)?;
                 let named = self.evaluateNamedArguments(named)?;
                 self.recordConstant(positional, named)
@@ -1398,25 +1395,87 @@ impl<'a> ConstantEvaluator<'a> {
                 DartType::Interface { nullability: Nullability::nonNullable, classReference: *classReference, typeArguments: typeArguments.clone() }
             }
             Constant::TypeLiteral { .. } => core.nonNullableRawType(core.typeClass),
-            Constant::StaticTearOff { targetReference } => {
-                let member = self.index.member(*targetReference).ok_or_else(|| Abort::unported("a tear-off of a member not in the component"))?;
-                computeFunctionType(member.function().unwrap(), Nullability::nonNullable, self.index)
-            }
-            Constant::ConstructorTearOff { targetReference } | Constant::RedirectingFactoryTearOff { targetReference } => {
-                let member = self.index.member(*targetReference).ok_or_else(|| Abort::unported("a tear-off of a member not in the component"))?;
-                computeFunctionType(member.function().unwrap(), Nullability::nonNullable, self.index)
+            Constant::StaticTearOff { targetReference } | Constant::ConstructorTearOff { targetReference } | Constant::RedirectingFactoryTearOff { targetReference } => {
+                self.memberFunctionType(*targetReference)?
             }
             Constant::Instantiation { tearOffConstant, types } => match self.constantType(*tearOffConstant)? {
-                // `FunctionTypeInstantiator.instantiate`.
-                DartType::Function(f) => {
-                    let instantiator = kernel::type_algebra::FunctionTypeInstantiator::fromInstantiation(&f, types.clone());
-                    let bare = DartType::Function(Box::new(FunctionType { typeParameters: vec![], ..(*f).clone() }));
-                    instantiator.substitute(&self.types.scope, &bare)
-                }
+                t @ DartType::Function(_) => self.instantiate(t, types),
                 _ => return Err(Abort::unported("instantiating a constant that is not a function")),
             },
             _ => return Err(Abort::unported("the type of an unevaluated constant or typedef tear-off")),
         })
+    }
+
+    /// `FunctionNode.computeFunctionType(nonNullable)`: a generic function's
+    /// type parameters become fresh structural parameters
+    /// (`getFreshStructuralParametersFromTypeParameters`).
+    fn computeFunctionType(&self, function: &FunctionNode) -> DartType {
+        self.computeFunctionTypeWith(function, &function.typeParameters)
+    }
+
+    /// `computeThisFunctionType` of a member: a constructor's function type
+    /// takes its class's type parameters.
+    fn memberFunctionType(&self, member: CnId) -> R<DartType> {
+        match self.index.member(member) {
+            Some(MemberNode::Constructor(c)) => {
+                let class = self.index.class(self.index.enclosingClass(member).unwrap()).unwrap();
+                Ok(self.computeFunctionTypeWith(&c.function, &class.typeParameters))
+            }
+            Some(m) => Ok(self.computeFunctionType(m.function().unwrap())),
+            None => Err(Abort::unported("a tear-off of a member not in the component")),
+        }
+    }
+
+    /// `FunctionTypeInstantiator.instantiate`.
+    fn instantiate(&self, t: DartType, typeArguments: &[DartType]) -> DartType {
+        match t {
+            DartType::Function(f) => {
+                let instantiator = kernel::type_algebra::FunctionTypeInstantiator::fromInstantiation(&f, typeArguments.to_vec());
+                let bare = DartType::Function(Box::new(FunctionType { typeParameters: vec![], ..(*f).clone() }));
+                instantiator.substitute(&self.types.scope, &bare)
+            }
+            other => other,
+        }
+    }
+
+    /// `Expression.getStaticType` for the tear-offs and instantiations,
+    /// where the kernel crate's version does not give constructors their
+    /// class's type parameters; the kernel crate's for the rest.
+    pub fn staticType(&self, node: &Expression) -> R<DartType> {
+        match node {
+            Expression::StaticTearOff { targetReference, .. }
+            | Expression::ConstructorTearOff { targetReference, .. }
+            | Expression::RedirectingFactoryTearOff { targetReference, .. } => self.memberFunctionType(*targetReference),
+            Expression::Instantiation { expression, typeArguments, .. } => Ok(self.instantiate(self.staticType(expression)?, typeArguments)),
+            Expression::FileUriExpression { expression, .. } => self.staticType(expression),
+            _ => {
+                let stc = self.ctx.stc.clone();
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| stc.getStaticType(node)))
+                    .map_err(|_| Abort::unported("a static type kernel's getStaticType does not compute"))
+            }
+        }
+    }
+
+    fn computeFunctionTypeWith(&self, function: &FunctionNode, typeParameters: &[TypeParameter]) -> DartType {
+        let plain = computeFunctionType(function, Nullability::nonNullable, self.index);
+        if typeParameters.is_empty() {
+            return plain;
+        }
+        let scope = &self.types.scope;
+        let fresh: Vec<TypeParamId> =
+            typeParameters.iter().map(|p| scope.newParameter(p, DartType::Dynamic, DartType::Dynamic, true)).collect();
+        let mut map = HashMap::new();
+        for (old, new) in typeParameters.iter().zip(&fresh) {
+            map.insert(old.id, DartType::TypeParameter { declaredNullability: scope.computeNullabilityFromBound(old.id), parameter: *new });
+        }
+        for (old, new) in typeParameters.iter().zip(&fresh) {
+            scope.setBound(*new, types::substitute(self.types, &old.bound, &map));
+            scope.setDefaultType(*new, types::substitute(self.types, &old.defaultType, &map));
+        }
+        let DartType::Function(f) = plain else { unreachable!() };
+        let bare = DartType::Function(Box::new(FunctionType { typeParameters: vec![], ..(*f).clone() }));
+        let DartType::Function(g) = types::substitute(self.types, &bare, &map) else { unreachable!() };
+        DartType::Function(Box::new(FunctionType { typeParameters: scope.parameters(&fresh), ..*g }))
     }
 
     /// `isSubtype`.
@@ -1631,9 +1690,7 @@ fn isNullExpression(c: &Constants, e: &Expression) -> bool {
 impl<'a> ConstantsTransformer<'a> {
     /// `makeConstantExpression`.
     fn makeConstantExpression(&self, constant: ConstId, node: &Expression) -> R<Expression> {
-        let stc = self.ev.ctx.stc.clone();
-        let r#type = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| stc.getStaticType(node)))
-            .map_err(|_| Abort::unported("a static type kernel's getStaticType does not compute"))?;
+        let r#type = self.ev.staticType(node)?;
         let fileOffset = expressionFileOffset(node);
         Ok(match node {
             Expression::FileUriExpression { fileUri, .. } | Expression::FileUriConstantExpression { fileUri, .. } => {
