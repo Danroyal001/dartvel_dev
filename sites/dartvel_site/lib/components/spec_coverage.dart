@@ -298,6 +298,8 @@ const List<SpecCoverage> kSpecCoverage = <SpecCoverage>[
   // Reference
   SpecCoverage('CLI', 'Reference', DVRoutes.docscli, 'Status',
       anchor: 'status'),
+  SpecCoverage('The `.dv` Language', 'Reference', DVRoutes.docsdvlanguage,
+      'Union types', anchor: 'union-types'),
   SpecCoverage('Testing', 'Reference', DVRoutes.docstesting,
       'A test with fakes', anchor: 'example'),
   SpecCoverage('Coding Agent Documentation', 'Reference', DVRoutes.docsagents,

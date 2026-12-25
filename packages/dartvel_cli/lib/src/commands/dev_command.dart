@@ -705,6 +705,7 @@ class DevCommand extends Command<void> {
           : FileWatcher(target.path);
 
       subscriptions.add(watcher.events.listen((WatchEvent event) {
+        if (!target.accepts(event.path)) return;
         final digest = _digestOf(event.path);
         if (digest != null &&
             !dartvelChangeIsMeaningful(
@@ -902,11 +903,23 @@ class DevWatchTarget {
 
   final Set<DevChangeAction> actions;
 
+  /// When set, only files with one of these extensions count.
+  final Set<String>? extensions;
+
   const DevWatchTarget({
     required this.path,
     required this.isDirectory,
     required this.actions,
+    this.extensions,
   });
+
+  /// Whether a change at [changed] is one this target acts on.
+  bool accepts(String changed) {
+    final only = extensions;
+    if (only == null) return true;
+    final dot = changed.lastIndexOf('.');
+    return dot >= 0 && only.contains(changed.substring(dot));
+  }
 }
 
 /// Everything `dartvel dev` watches, and what each change triggers.
@@ -952,6 +965,17 @@ List<DevWatchTarget> dartvelWatchTargets({
         DevChangeAction.rebuildNative,
         DevChangeAction.restartBackend,
       },
+    ),
+    // A .dv file anywhere in lib: generation writes its .dart file, which
+    // Flutter then reloads like any other Dart change.
+    DevWatchTarget(
+      path: '$root/lib',
+      isDirectory: true,
+      actions: const <DevChangeAction>{
+        DevChangeAction.regenerate,
+        DevChangeAction.hotReloadFlutter,
+      },
+      extensions: const {'.dv'},
     ),
     for (final envFile in envFiles)
       DevWatchTarget(
