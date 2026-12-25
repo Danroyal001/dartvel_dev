@@ -52,4 +52,24 @@ void main() {
     final at = DVWindowsFullscreen.centred(const Rect.fromLTWH(1920, 0, 800, 600), 1600, 900);
     expect((at.left, at.top), (1920, 0));
   });
+
+  // Moving a window onto a monitor with another scale (a laptop at 150%, the
+  // projector at 100%) makes Windows send WM_DPICHANGED in the middle of the
+  // move, and Flutter answers it by resizing the window to the rectangle
+  // Windows suggests: a projector window a third smaller, or back across the
+  // edge. Flutter's own full screen puts the window again when that happens;
+  // so does Dartvel's.
+  test('a window a scale change resized or moved is put again; one that covers its monitor is not', () {
+    final cover = DVWindowsFullscreen.coverage(const Rect.fromLTWH(2880, 0, 1920, 1080));
+    expect(DVWindowsFullscreen.needsReissue(const Rect.fromLTWH(2880, 0, 1920, 1080), cover), isFalse);
+    expect(DVWindowsFullscreen.needsReissue(const Rect.fromLTWH(2880, 0, 1280, 720), cover), isTrue, reason: 'shrunk by 96/144');
+    expect(DVWindowsFullscreen.needsReissue(const Rect.fromLTWH(0, 0, 1920, 1080), cover), isTrue, reason: 'back on the primary');
+    expect(DVWindowsFullscreen.needsReissue(const Rect.fromLTWH(2881, 0, 1919, 1080), cover), isFalse, reason: 'a pixel of rounding is not a miss');
+    expect(DVWindowsFullscreen.needsReissue(null, cover), isTrue, reason: 'no rectangle read back: put it again');
+  });
+
+  test('a monitor at a negative origin is covered exactly and is not put again', () {
+    final cover = DVWindowsFullscreen.coverage(const Rect.fromLTWH(-1024, 0, 1024, 768));
+    expect(DVWindowsFullscreen.needsReissue(const Rect.fromLTWH(-1024, 0, 1024, 768), cover), isFalse);
+  });
 }
