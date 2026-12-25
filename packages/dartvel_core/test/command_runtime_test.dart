@@ -120,6 +120,7 @@ Future<Run> run(List<String> args) async {
 void main() {
   groupedMain();
   argsParityMain();
+  commandLineMain();
   setUp(calls.clear);
 
   test('the annotation carries a description and an optional name', () {
@@ -593,6 +594,57 @@ void argsParityMain() {
       const DVCommand command = DVCommand(description: 'x', aliases: <String>['run'], hidden: true);
       expect(command.aliases, <String>['run']);
       expect(command.hidden, isTrue);
+    });
+  });
+}
+
+// A command that has to know what the line said, beyond the values: whether
+// an option was given at all (a default and an explicit value differ), and
+// the words as typed, to hand on to another program.
+void forward({String port = '8080', bool release = false, DVCommandLine? line}) =>
+    calls.add('forward port=$port release=$release given=${line!.wasGiven('port')} words=${line.arguments}');
+
+const DVCommandSpec forwardSpec = DVCommandSpec(
+  name: 'forward',
+  description: 'Forward the words',
+  function: forward,
+  parameters: <DVCommandParameter>[
+    DVCommandParameter(name: 'port', type: .string, defaultText: "'8080'", defaultValue: '8080'),
+    DVCommandParameter(name: 'release', type: .flag, defaultText: 'false', defaultValue: false),
+    DVCommandParameter(name: 'line', type: .line),
+  ],
+);
+
+Future<Run> runForward(List<String> args) async {
+  final StringBuffer out = StringBuffer();
+  final StringBuffer err = StringBuffer();
+  final int code = await dvRunCommands(args, const <DVCommandSpec>[forwardSpec], executable: 'tool', out: out, err: err);
+  return Run(code, out.toString(), err.toString());
+}
+
+void commandLineMain() {
+  group('the command line itself', () {
+    test('a DVCommandLine parameter says which options were given and the words as typed', () async {
+      expect((await runForward(<String>['forward', '--port=8080', '--release'])).code, 0);
+      expect((await runForward(<String>['forward'])).code, 0);
+      expect(calls, <String>[
+        'forward port=8080 release=true given=true words=[--port=8080, --release]',
+        'forward port=8080 release=false given=false words=[]',
+      ]);
+    });
+
+    test('it is not an option and help does not list it', () async {
+      expect((await runForward(<String>['forward', '--line', 'x'])).code, 64);
+      expect((await runForward(<String>['forward', '--help'])).out, isNot(contains('line')));
+    });
+
+    test('a host that parsed the line passes it through dvInvokeCommand', () async {
+      await dvInvokeCommand(
+        forwardSpec,
+        named: <String, Object>{'port': '9000'},
+        line: const DVCommandLine(arguments: <String>['-p', '9000'], given: <String>{'port'}),
+      );
+      expect(calls, <String>['forward port=9000 release=false given=true words=[-p, 9000]']);
     });
   });
 }

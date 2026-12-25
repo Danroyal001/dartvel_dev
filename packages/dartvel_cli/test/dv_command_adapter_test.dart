@@ -129,7 +129,28 @@ const DVCommandSpec pickSpec = DVCommandSpec(
   parameters: <DVCommandParameter>[DVCommandParameter(name: 'what', type: .strings, positional: true)],
 );
 
+void forward({String port = '8080', DVCommandLine? line}) =>
+    calls.add('forward port=$port given=${line!.wasGiven('port')} words=${line.arguments}');
+
+const DVCommandSpec forwardSpec = DVCommandSpec(
+  name: 'forward',
+  description: 'Forward.',
+  function: forward,
+  parameters: <DVCommandParameter>[
+    DVCommandParameter(name: 'port', type: .string, defaultValue: '8080', abbr: 'p'),
+    DVCommandParameter(name: 'line', type: .line),
+  ],
+);
+
 void argsSemanticsMain() {
+  test('a DVCommandLine parameter gets the words as typed and which options were given', () async {
+    final CommandRunner<void> runner = CommandRunner<void>('dartvel', 'x')..addCommand(DVCommandAdapter(forwardSpec));
+    await runner.run(<String>['forward', '-p', '8080', 'extra']);
+    await runner.run(<String>['forward']);
+    expect(calls, <String>['forward port=8080 given=true words=[-p, 8080, extra]', 'forward port=8080 given=false words=[]']);
+    expect(runner.commands['forward']!.argParser.options.keys, isNot(contains('line')));
+  });
+
   test('a command with no positional parameters ignores extra arguments, as an args command did', () async {
     final CommandRunner<void> runner = CommandRunner<void>('dartvel', 'x')..addCommand(DVCommandAdapter(tidySpec));
     await runner.run(<String>['tidy', 'stray', '--dry-run']);
