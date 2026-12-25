@@ -375,6 +375,18 @@ final class DVServerDeployer {
       return fail('$release is live but $health did not answer within ${healthTimeout.inSeconds} s'
           '${target.restart == null ? ' (its output: ${p.join(_root, 'server.log')})' : ''}.', release: release);
     }
+    // What answered must be the process just started, not one an earlier
+    // deploy left holding the port: a release that exits at once (the port
+    // in use, a missing library) would otherwise pass on the old one's
+    // answers. Given a moment to fail as it starts.
+    if (target.restart == null) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      final DVHostResult alive = await _host.run('kill -0 "\$(cat ${_q(p.join(_root, 'server.pid'))})"');
+      if (alive.exitCode != 0) {
+        return fail('$release exited after it started; whatever answers ${target.url} is an older process. '
+            'Its output: ${p.join(_root, 'server.log')}.', release: release);
+      }
+    }
 
     // The routes whose server documents changed, as the build reported:
     // each must still render. A route with a parameter has no one address.

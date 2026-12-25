@@ -300,6 +300,17 @@ void main() {
       expect(live(), '20261225090000000');
     });
 
+    test('a binary that exits at once fails the deploy even when something else answers on its port', () async {
+      // The health check alone would pass: an old process (here the test's
+      // own server) still answers, while the release just started is gone.
+      final File crashing = File(p.join(dir.path, 'build', 'server'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('#!/bin/sh\necho "address in use" >&2\nexit 1\n');
+      final DVServerDeployResult result = await deployer(target()).deploy(crashing);
+      expect(result.ok, isFalse);
+      expect(result.problem, contains('server.log'));
+    });
+
     test('checks the routes the build report says changed, and only those', () async {
       final DVServerDeployResult result = await deployer(target()).deploy(
         binary('v1'),
