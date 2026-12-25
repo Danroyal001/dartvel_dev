@@ -53,7 +53,10 @@ const SKIA_FILES: &[&str] = &[
     "core/SkUTF",
 ];
 
-const CXX_FLAGS: &[&str] = &["-std=c++20", "-O2", "-DNDEBUG", "-fno-exceptions", "-fno-rtti"];
+// libc++ as the engine and Skia build with it: which <cmath> overloads are in
+// scope changes results (unqualified pow(float, float) is float under libc++,
+// double under libstdc++).
+const CXX_FLAGS: &[&str] = &["-std=c++20", "-O2", "-DNDEBUG", "-fno-exceptions", "-fno-rtti", "-stdlib=libc++"];
 
 fn build_oracle() -> PathBuf {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -94,7 +97,7 @@ fn build_oracle() -> PathBuf {
         }
     }
     let binary = work.join("skia_path_dump");
-    let output = Command::new(&cxx).args(&objects).arg("-o").arg(&binary).output().unwrap();
+    let output = Command::new(&cxx).arg("-stdlib=libc++").args(&objects).arg("-o").arg(&binary).output().unwrap();
     assert!(output.status.success(), "C++ link failed: {}", String::from_utf8_lossy(&output.stderr));
     binary
 }
@@ -123,6 +126,12 @@ pub fn compare(cpp: &Path, rust: &Path, input: &str) -> usize {
         let index = e.lines().zip(a.lines()).position(|(x, y)| x != y).unwrap_or(0);
         let all_lines: Vec<&str> = e.lines().collect();
         let context: Vec<&str> = all_lines[index.saturating_sub(5)..=index.min(all_lines.len().saturating_sub(1))].iter().rev().copied().collect();
+        let (cpp_line, rust_line) = (e.lines().nth(index).unwrap_or(""), a.lines().nth(index).unwrap_or(""));
+        let cpp_tokens: Vec<&str> = cpp_line.split(' ').collect();
+        let rust_tokens: Vec<&str> = rust_line.split(' ').collect();
+        let token = cpp_tokens.iter().zip(rust_tokens.iter()).position(|(x, y)| x != y).unwrap_or(0);
+        let window = |tokens: &[&str]| tokens[token.saturating_sub(12)..(token + 4).min(tokens.len())].join(" ");
+        eprintln!("first differing token {token}:\n C++  ...{}\n Rust ...{}", window(&cpp_tokens), window(&rust_tokens));
         panic!(
             "oracle difference at line {index}:\n C++  {:?}\n Rust {:?}\n before (reversed): {:?}",
             e.lines().nth(index),

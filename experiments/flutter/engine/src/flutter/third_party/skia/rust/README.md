@@ -76,6 +76,12 @@ SKIA_SRC=<skia checkout at ab9b7985> cargo test -p skia_path
   need `ComputeFirstDirection` or `SkParsePath` are left out where they occur.
 
 `SKIA_SRC` defaults to the directory above this crate (where `DEPS` puts
-Skia); `SKIA_ORACLE_CXX` defaults to `clang++`. A missing Skia or compiler
-fails the test. The oracle is built for baseline x86-64 (no FMA), as Rust
-never contracts multiplies and adds. The crate forbids unsafe code.
+Skia); `SKIA_ORACLE_CXX` defaults to `clang++`, always with `-stdlib=libc++`,
+the standard library the engine and Skia build with (which `<cmath>`
+overloads are in scope changes results: unqualified `pow(float, float)` is
+float under libc++ and double under libstdc++). On this server libc++ is a
+user-space copy, used through `~/.local/libcxx21/clang++`. A missing Skia or
+compiler fails the test. The oracle is built for baseline x86-64 (no FMA), as
+Rust never contracts multiplies and adds. The first comparison failed on the
+sign of a zero bound (Rust's `f32::max` leaves a tie of -0 and +0
+unspecified, `fmaxf` returns its first argument), fixed in `sk_rect.rs`. The crate forbids unsafe code.
