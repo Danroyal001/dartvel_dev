@@ -11,6 +11,7 @@ members = [
   "engine/src/flutter/fml/rust",
   "engine/src/flutter/impeller/geometry/rust",
   "engine/src/flutter/display_list/rust",
+  "engine/src/flutter/third_party/skia/rust",
 ]
 
 [profile.release]
