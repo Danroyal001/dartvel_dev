@@ -325,6 +325,26 @@ void _go() {}
       );
     }
 
+    test('a fromHost parameter may have any type, and becomes a host value, not an option', () {
+      final Directory root = project('hosted', <String, String>{
+        'lib/commands/probe.dart': '''
+import 'package:dartvel_core/dartvel.dart';
+@DVCommand(description: 'Probe')
+void _probe({bool verbose = false, @DVCommand.option(fromHost: true) void Function(String line)? runner}) {}
+''',
+      });
+      final String table = CommandGenerator.render(root: root.path, pkgName: 'hosted')!;
+      expect(table, contains("DVCommandParameter(name: 'runner', type: .host)"));
+    });
+
+    test('refuses a fromHost parameter that is positional or required', () {
+      refuses('''
+import 'package:dartvel_core/dartvel.dart';
+@DVCommand(description: 'x')
+void _probe({@DVCommand.option(fromHost: true) required Object runner}) {}
+''', allOf(contains('lib/bad.dart'), contains('runner'), contains('fromHost')));
+    });
+
     test('refuses a public input', () {
       refuses('''
 import 'package:dartvel_core/dartvel.dart';

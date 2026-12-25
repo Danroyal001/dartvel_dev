@@ -9,6 +9,7 @@ import 'package:args/command_runner.dart' show UsageException;
 import 'package:dartvel_cli/src/analysis/conventions_check.dart';
 import 'package:dartvel_cli/src/analysis/syntax_check.dart';
 import 'package:dartvel_cli/src/analysis/tooltip_lint.dart';
+import 'package:dartvel_cli/src/build/app_id.dart' show dvAppIdDoctorLines;
 import 'package:dartvel_cli/src/build/build_target.dart';
 import 'package:dartvel_cli/src/build/deep_link_files.dart';
 import 'package:dartvel_cli/src/build/spec_status.dart';
@@ -26,6 +27,7 @@ import 'package:dartvel_cli/src/doctor/kiosk_check.dart';
 import 'package:dartvel_cli/src/doctor/memory_check.dart';
 import 'package:dartvel_cli/src/doctor/module_check.dart';
 import 'package:dartvel_cli/src/doctor/project_layout_check.dart';
+import 'package:dartvel_cli/src/doctor/pubspec_overrides_check.dart';
 import 'package:dartvel_cli/src/generators/flag_generator.dart';
 import 'package:dartvel_cli/src/utils/logger.dart';
 import 'package:dartvel_core/dartvel.dart' show DVCommand, DVDiagnostic, DVDiagnostics;
@@ -116,8 +118,8 @@ Future<void> _doctorCommand({
   )
   List<String> target = const <String>[],
   // The project checked by --modules, --target and --conventions; the
-  // current directory when absent. Hidden: tests and hosts set it.
-  @DVCommand.option(hidden: true)
+  // current directory when absent. Set by the host (a test), never the line.
+  @DVCommand.option(fromHost: true)
   String? root,
 }) =>
     command_source4.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
@@ -171,7 +173,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
       dv_framework.DVCommandParameter(name: 'modules', type: .flag, defaultText: 'false', help: 'Verify every module pin (digest, signing key, publisher, version) and compare what each module uses against what this application grants.', negatable: false),
       dv_framework.DVCommandParameter(name: 'conventions', type: .flag, defaultText: 'false', help: 'Check application source against Dartvel conventions (DV-CONV-0xx rules).', negatable: false),
       dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source4.dvDoctorTargets),
-      dv_framework.DVCommandParameter(name: 'root', type: .string, hidden: true),
+      dv_framework.DVCommandParameter(name: 'root', type: .host),
     ],
   ),
 ];

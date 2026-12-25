@@ -79,6 +79,21 @@ const DVCommandSpec checkSpec = DVCommandSpec(
   ],
 );
 
+void probe({bool verbose = false, void Function(String line)? runner}) {
+  calls.add('probe verbose=$verbose runner=${runner == null ? 'no' : 'yes'}');
+  runner?.call('probed');
+}
+
+const DVCommandSpec probeSpec = DVCommandSpec(
+  name: 'probe',
+  description: 'Probe with a host value',
+  function: probe,
+  parameters: <DVCommandParameter>[
+    DVCommandParameter(name: 'verbose', type: .flag, defaultText: 'false'),
+    DVCommandParameter(name: 'runner', type: .host),
+  ],
+);
+
 const List<DVCommandSpec> table = <DVCommandSpec>[reindexSpec, statusSpec, ratioSpec, checkSpec];
 
 class Run {
@@ -335,6 +350,35 @@ Options:
     });
   });
 
+  group('values a host supplies', () {
+    test('a fromHost parameter is not an option: the line cannot set it and help does not list it', () async {
+      final Run given = await runProbe(<String>['probe', '--runner', 'x']);
+      expect(given.code, 64);
+      expect(given.err, contains('Could not find an option named "--runner".'));
+      expect(calls, isEmpty);
+      expect((await runProbe(<String>['probe', '--help'])).out, isNot(contains('runner')));
+    });
+
+    test('a host passes any value through dvInvokeCommand, unconverted', () async {
+      final List<String> seen = <String>[];
+      void runner(String line) => seen.add(line);
+      expect(await dvInvokeCommand(probeSpec, named: <String, Object>{'runner': runner, 'verbose': true}), 0);
+      expect(calls, <String>['probe verbose=true runner=yes']);
+      expect(seen, <String>['probed']);
+    });
+
+    test('left out, the signature default applies', () async {
+      expect((await runProbe(<String>['probe'])).code, 0);
+      expect(calls, <String>['probe verbose=false runner=no']);
+    });
+
+    test('the annotation says so', () {
+      const DVCommand option = DVCommand.option(fromHost: true);
+      expect(option.fromHost, isTrue);
+      expect(const DVCommand.option().fromHost, isFalse);
+    });
+  });
+
   group('dvInvokeCommand, for a host that parsed the line itself', () {
     test('converts raw values by declared type and keeps signature defaults', () async {
       final int code = await dvInvokeCommand(
@@ -466,4 +510,11 @@ Run "tool help flags <subcommand>" for more information about a subcommand.
       expect(flags.description, 'Manage feature flags.');
     });
   });
+}
+
+Future<Run> runProbe(List<String> args) async {
+  final StringBuffer out = StringBuffer();
+  final StringBuffer err = StringBuffer();
+  final int code = await dvRunCommands(args, const <DVCommandSpec>[probeSpec], executable: 'tool', out: out, err: err);
+  return Run(code, out.toString(), err.toString());
 }

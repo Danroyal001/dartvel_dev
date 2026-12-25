@@ -12,10 +12,11 @@ import 'dart:async';
 import 'boot.dart';
 import 'entry.dart';
 
-/// What a command parameter holds.
 /// What a command parameter holds; [strings] is a `List<String>` option,
-/// given any number of times or comma-separated.
-enum DVCommandValueType { string, integer, decimal, flag, strings }
+/// given any number of times or comma-separated, and [host] a value of any
+/// type the hosting program supplies (`@DVCommand.option(fromHost: true)`),
+/// never read from the command line.
+enum DVCommandValueType { string, integer, decimal, flag, strings, host }
 
 /// One parameter of a command, as the generator read it off the signature.
 ///
@@ -230,7 +231,7 @@ Future<int> dvRunCommand(
 
 DVCommandParameter? _option(DVCommandSpec spec, String optionName) {
   for (final DVCommandParameter parameter in spec.parameters) {
-    if (!parameter.positional && parameter.optionName == optionName) return parameter;
+    if (!parameter.positional && parameter.type != .host && parameter.optionName == optionName) return parameter;
   }
   return null;
 }
@@ -296,6 +297,10 @@ _DVPreparedCall _prepare(
       continue;
     }
     final String label = '--${parameter.optionName}';
+    if (parameter.type == .host) {
+      namedValues[Symbol(parameter.name)] = raw;
+      continue;
+    }
     namedValues[Symbol(parameter.name)] = switch (raw) {
       bool() => raw,
       List<Object?>() => <String>[for (final Object? value in raw) _convert(parameter, '$value', label) as String],
@@ -303,7 +308,9 @@ _DVPreparedCall _prepare(
     };
   }
   for (final String key in named.keys) {
-    if (_option(spec, key) == null) throw DVCommandUsageError('Could not find an option named "--$key".');
+    final bool fromHost = spec.parameters
+        .any((DVCommandParameter parameter) => parameter.type == .host && parameter.optionName == key);
+    if (!fromHost && _option(spec, key) == null) throw DVCommandUsageError('Could not find an option named "--$key".');
   }
   return _DVPreparedCall(spec, positionalValues, namedValues);
 }
@@ -316,6 +323,7 @@ Object _convert(DVCommandParameter parameter, String raw, String label) {
   switch (parameter.type) {
     case .string:
     case .strings:
+    case .host:
       return raw;
     case .integer:
       final int? value = int.tryParse(raw);
@@ -393,7 +401,7 @@ String dvCommandUsage(DVCommandSpec spec, {required String executable}) {
   ];
   final List<DVCommandParameter> options = <DVCommandParameter>[
     for (final DVCommandParameter parameter in spec.parameters)
-      if (!parameter.positional && !parameter.hidden) parameter,
+      if (!parameter.positional && !parameter.hidden && parameter.type != .host) parameter,
   ];
   final String invocation = spec.invocation ??
       <String>[
@@ -544,4 +552,5 @@ String _typeName(DVCommandValueType type) => switch (type) {
       .decimal => 'number',
       .flag => 'flag',
       .strings => 'string,...',
+      .host => 'value',
     };

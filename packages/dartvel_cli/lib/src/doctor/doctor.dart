@@ -76,8 +76,8 @@ Future<void> _doctor({
   )
   List<String> target = const <String>[],
   // The project checked by --modules, --target and --conventions; the
-  // current directory when absent. Hidden: tests and hosts set it.
-  @DVCommand.option(hidden: true)
+  // current directory when absent. Set by the host (a test), never the line.
+  @DVCommand.option(fromHost: true)
   String? root,
 }) =>
     DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);

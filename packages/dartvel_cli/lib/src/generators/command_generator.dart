@@ -336,7 +336,12 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
         if (parameterName == null) continue;
         parameterNames.add(parameterName);
         final String? type = parameter.type?.toSource();
-        final String? valueType = switch (type) {
+        final bool fromHost = _fromHost(parameter);
+        if (fromHost && (parameter.isPositional || parameter.isRequired)) {
+          throw StateError('$rel: @DVCommand $declared parameter $parameterName is @DVCommand.option(fromHost: true), '
+              'a value the host may leave out, so it must be named and optional.');
+        }
+        final String? valueType = fromHost ? 'host' : switch (type) {
           'String' || 'String?' => 'string',
           'int' || 'int?' => 'integer',
           'double' || 'double?' => 'decimal',
@@ -408,6 +413,23 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
     }
   }
 
+  /// Whether [parameter] is `@DVCommand.option(fromHost: true)`: a value the
+  /// hosting program supplies, of any type, never an option on the line.
+  static bool _fromHost(FormalParameter parameter) {
+    for (final Annotation annotation in parameter.metadata) {
+      if (!_isCommandAnnotation(annotation, 'option')) continue;
+      for (final Argument argument in annotation.arguments?.arguments ?? const <Argument>[]) {
+        if (argument is NamedArgument &&
+            argument.name.lexeme == 'fromHost' &&
+            argument.argumentExpression is BooleanLiteral &&
+            (argument.argumentExpression as BooleanLiteral).value) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /// What a parameter's `@DVCommand.option(...)` says, as the named
   /// arguments of its generated `DVCommandParameter`.
   static List<String> _optionFields(
@@ -432,6 +454,10 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
       final String key = argument.name.lexeme;
       final Expression value = argument.argumentExpression;
       switch (key) {
+        case 'fromHost':
+          if (value is! BooleanLiteral) {
+            throw StateError('$rel: @DVCommand.option(fromHost:) on $declared parameter $name needs true or false.');
+          }
         case 'help':
           if (value is! StringLiteral || value.stringValue == null) {
             throw StateError('$rel: @DVCommand.option(help:) on $declared parameter $name needs a string literal.');

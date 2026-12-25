@@ -44,6 +44,9 @@ class DVCommandAdapter extends Command<void> {
             allowed: parameter.allowedValues,
             hide: parameter.hidden,
           );
+        case .host:
+          // Supplied by the host through [presets], never the command line.
+          break;
         case .string || .integer || .decimal:
           argParser.addOption(
             parameter.optionName,

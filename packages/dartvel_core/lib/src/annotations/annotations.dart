@@ -1187,18 +1187,25 @@ class DVCommand {
         allowed = null,
         allowedFrom = null,
         negatable = true,
-        hidden = false;
+        hidden = false,
+        fromHost = false;
 
   /// On a named parameter of a `@DVCommand` function: its help line, the
   /// values it accepts ([allowed], or [allowedFrom] when they are known only
   /// at run time, such as targets a package registers), whether a flag has a
   /// `--no-` form, and whether the option is left out of `--help`.
+  ///
+  /// [fromHost] marks a value the program hosting the command supplies (a
+  /// test's process runner or project directory) rather than the command
+  /// line: it is not an option at all, may have any type, and takes its
+  /// default when the host gives nothing.
   const DVCommand.option({
     this.help,
     this.allowed,
     this.allowedFrom,
     this.negatable = true,
     this.hidden = false,
+    this.fromHost = false,
   })  : description = '',
         name = null,
         invocation = null;
@@ -1219,7 +1226,8 @@ class DVCommand {
         allowed = null,
         allowedFrom = null,
         negatable = true,
-        hidden = false;
+        hidden = false,
+        fromHost = false;
 
   /// What the command does, the line `--help` and the command list show.
   final String description;
@@ -1246,6 +1254,10 @@ class DVCommand {
 
   /// Whether the option is accepted but not listed in `--help`.
   final bool hidden;
+
+  /// Whether the parameter is supplied by the host rather than the command
+  /// line.
+  final bool fromHost;
 }
 
 /// Annotation for a Backend Cron Job
