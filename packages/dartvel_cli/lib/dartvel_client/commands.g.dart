@@ -3,8 +3,10 @@
 import 'dart:io' as dv_io;
 
 import 'package:dartvel_core/framework.dart' as dv_framework;
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 import 'package:args/command_runner.dart' show UsageException;
 import 'package:args/command_runner.dart';
@@ -27,6 +29,7 @@ import 'package:dartvel_cli/src/commands/analyze_command.dart' as command_source
 import 'package:dartvel_cli/src/commands/build_command.dart'
     show embeddedBuildPlatforms, dvTargetContextFor;
 import 'package:dartvel_cli/src/commands/cache_command.dart' as command_source2;
+import 'package:dartvel_cli/src/commands/db_command.dart' show dvDatabaseSettings;
 import 'package:dartvel_cli/src/commands/dv_command_adapter.dart';
 import 'package:dartvel_cli/src/commands/engine_command.dart' as command_source3;
 import 'package:dartvel_cli/src/commands/explain_command.dart' as command_source4;
@@ -35,20 +38,23 @@ import 'package:dartvel_cli/src/commands/infra_command.dart' as command_source6;
 import 'package:dartvel_cli/src/commands/key_command.dart' as command_source7;
 import 'package:dartvel_cli/src/commands/modules_command.dart' as command_source8;
 import 'package:dartvel_cli/src/commands/observability_commands.dart' as command_source9;
-import 'package:dartvel_cli/src/commands/queue_command.dart' as command_source10;
-import 'package:dartvel_cli/src/commands/routes_command.dart' as command_source11;
-import 'package:dartvel_cli/src/commands/spec_command.dart' as command_source12;
-import 'package:dartvel_cli/src/commands/update_command.dart' as command_source13;
-import 'package:dartvel_cli/src/commands/version_command.dart' as command_source14;
+import 'package:dartvel_cli/src/commands/privacy_command.dart' as command_source10;
+import 'package:dartvel_cli/src/commands/queue_command.dart' as command_source11;
+import 'package:dartvel_cli/src/commands/routes_command.dart' as command_source12;
+import 'package:dartvel_cli/src/commands/spec_command.dart' as command_source13;
+import 'package:dartvel_cli/src/commands/update_command.dart' as command_source14;
+import 'package:dartvel_cli/src/commands/version_command.dart' as command_source15;
 import 'package:dartvel_cli/src/commands/version_command.dart';
 import 'package:dartvel_cli/src/config/dartvel_config.dart';
-import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source15;
+import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source16;
 import 'package:dartvel_cli/src/doctor/kiosk_check.dart';
 import 'package:dartvel_cli/src/doctor/memory_check.dart';
 import 'package:dartvel_cli/src/doctor/module_check.dart';
 import 'package:dartvel_cli/src/doctor/project_layout_check.dart';
 import 'package:dartvel_cli/src/doctor/pubspec_overrides_check.dart';
+import 'package:dartvel_cli/src/generators/analytics_generator.dart';
 import 'package:dartvel_cli/src/generators/flag_generator.dart';
+import 'package:dartvel_cli/src/generators/privacy_declarations.dart';
 import 'package:dartvel_cli/src/generators/routes_generator.dart' as routes;
 import 'package:dartvel_cli/src/generators/routes_generator.dart';
 import 'package:dartvel_cli/src/graph/live_windows.dart';
@@ -63,7 +69,28 @@ import 'package:dartvel_cli/src/secrets/secrets_analysis.dart';
 import 'package:dartvel_cli/src/update/self_update.dart';
 import 'package:dartvel_cli/src/utils/logger.dart';
 import 'package:dartvel_cli/src/utils/toolchain.dart' show isCiEnvironment, isExecutableOnPath;
+import 'package:dartvel_cli/src/utils/toolchain.dart' show isCiEnvironment;
 import 'package:dartvel_core/cloud.dart';
+import 'package:dartvel_core/dartvel.dart'
+    show
+        DVAnalyticsRuntime,
+        DVAnalyticsSettings,
+        DVCommand,
+        DVDatabaseAdapter,
+        DVDatabaseConnection,
+        DVDatabaseEngine,
+        DVErasureResult,
+        DVExportArchive,
+        DVKeptRecord,
+        DVPrivacy,
+        DVPrivacyAdapter,
+        DVPrivacyFinding,
+        DVPrivacyDeclarationError,
+        DVPrivacyRuntime,
+        DVRetentionPlan,
+        DVSubject,
+        SqliteDVDatabaseAdapter,
+        dvPrivacyKeyFrom;
 import 'package:dartvel_core/dartvel.dart'
     show DVCacheTags, DVCommand, DVDatabaseCacheAdapter, DVTestHarness, SqliteDVDatabaseAdapter;
 import 'package:dartvel_core/dartvel.dart' hide Platform;
@@ -293,17 +320,48 @@ Future<void> _tracesCommand({
 }) =>
     command_source9.dvReadDiagnostics(command_source9.DVDiagnosticsKind.traces, url: url, limit: limit, rawJson: json);
 
+Future<void> _privacyCheckCommand({@DVCommand.option(fromHost: true) command_source10.DVPrivacyCommandIo? io}) =>
+    command_source10.DartvelPrivacyCheck(io ?? command_source10.DVPrivacyCommandIo()).run();
+
+Future<void> _privacyExportCommand({
+  @DVCommand.option(help: 'The subject, as model:id -- user:1042.') String? subject,
+  @DVCommand.option(help: 'Where to write the archive. Required.') String? out,
+  @DVCommand.option(negatable: false, help: 'Replace a file already at --out.') bool force = false,
+  @DVCommand.option(fromHost: true) command_source10.DVPrivacyCommandIo? io,
+}) =>
+    command_source10.DartvelPrivacyExport(io ?? command_source10.DVPrivacyCommandIo()).run(rawSubject: subject, outPath: out, force: force);
+
+Future<void> _privacyEraseCommand({
+  @DVCommand.option(help: 'The subject, as model:id -- user:1042.') String? subject,
+  @DVCommand.option(help: 'Why, as the audit record will say.') String? reason,
+  @DVCommand.option(negatable: false, help: 'Erase without asking. Required where nobody can be asked.')
+  bool yes = false,
+  @DVCommand.option(fromHost: true) command_source10.DVPrivacyCommandIo? io,
+}) =>
+    command_source10.DartvelPrivacyErase(io ?? command_source10.DVPrivacyCommandIo()).run(rawSubject: subject, reason: reason, yes: yes);
+
+Future<void> _privacyRetentionCommand({
+  @DVCommand.option(
+    negatable: false,
+    help: 'Say what the next sweep would delete or anonymize, changing '
+        'nothing.',
+  )
+  bool plan = false,
+  @DVCommand.option(fromHost: true) command_source10.DVPrivacyCommandIo? io,
+}) =>
+    command_source10.DartvelPrivacyRetention(io ?? command_source10.DVPrivacyCommandIo()).run(plan: plan);
+
 Future<void> _queueWorkCommand({
   @DVCommand.option(help: 'Queue name to work.') String queue = 'default',
   @DVCommand.option(help: 'Maximum jobs to reserve and process.') String maxJobs = '1',
   // The project whose worker runs; the working directory when absent.
   @DVCommand.option(fromHost: true) String? root,
 }) =>
-    command_source10.dvQueueWork(queue: queue, maxJobs: maxJobs, root: root);
+    command_source11.dvQueueWork(queue: queue, maxJobs: maxJobs, root: root);
 
-Future<void> _queueFailedCommand({@DVCommand.option(help: 'Queue name.') String queue = 'default'}) => command_source10.dvQueueFailed(queue);
+Future<void> _queueFailedCommand({@DVCommand.option(help: 'Queue name.') String queue = 'default'}) => command_source11.dvQueueFailed(queue);
 
-Future<void> _queueRetryCommand(List<String> id) => command_source10.dvQueueRetry(id);
+Future<void> _queueRetryCommand(List<String> id) => command_source11.dvQueueRetry(id);
 
 Future<void> _queueFlushCommand({@DVCommand.option(help: 'Queue name.') String queue = 'default'}) async {
   final removed = await const DVQueues().flush(queue: queue);
@@ -328,7 +386,7 @@ void _specStatusCommand({
     negatable: false,
   )
   bool contracts = false,
-}) => command_source12.dvSpecStatus(contracts: contracts);
+}) => command_source13.dvSpecStatus(contracts: contracts);
 
 Future<void> _updateCommand({
   @DVCommand.option(negatable: false, help: 'Report whether an update exists without installing it.')
@@ -336,10 +394,10 @@ Future<void> _updateCommand({
   @DVCommand.option(negatable: false, help: 'Reinstall even when the running version is already the latest.')
   bool force = false,
 }) =>
-    command_source13.DartvelUpdate().run(checkOnly: check, force: force);
+    command_source14.DartvelUpdate().run(checkOnly: check, force: force);
 
 Future<void> _versionCommand() async {
-  const version = command_source14.dartvelCliVersion;
+  const version = command_source15.dartvelCliVersion;
 
   Logger.log('Dartvel CLI: $version');
   Logger.log('Dart SDK:    ${Platform.version.split(' ').first}');
@@ -390,7 +448,7 @@ Future<void> _doctorCommand({
         'it), or, for android and ios, the deep-link verification '
         'documents the declared domains serve. Comma-separate several: '
         '--target android,ios.',
-    allowedFrom: command_source15.dvDoctorTargets,
+    allowedFrom: command_source16.dvDoctorTargets,
   )
   List<String> target = const <String>[],
   // The project checked by --modules, --target and --conventions; the
@@ -398,7 +456,7 @@ Future<void> _doctorCommand({
   @DVCommand.option(fromHost: true)
   String? root,
 }) =>
-    command_source15.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
+    command_source16.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
 
 /// The groups of subcommands this project declares with @DVCommand.group.
 const List<dv_framework.DVCommandGroupSpec> dartvelCommandGroups = <dv_framework.DVCommandGroupSpec>[
@@ -409,6 +467,7 @@ const List<dv_framework.DVCommandGroupSpec> dartvelCommandGroups = <dv_framework
   dv_framework.DVCommandGroupSpec(name: 'infra', description: 'Provision and check the hosts declared under dartvel.infra.'),
   dv_framework.DVCommandGroupSpec(name: 'key', description: 'The application key in the platform key store, and signing credentials in Dartvel Cloud.'),
   dv_framework.DVCommandGroupSpec(name: 'modules', description: 'Inspect mounted modules, publish a signed module, and pin what is mounted.'),
+  dv_framework.DVCommandGroupSpec(name: 'privacy', description: 'Check subject paths and retention, and export, erase or plan a retention sweep over the application database.'),
   dv_framework.DVCommandGroupSpec(name: 'queue', description: 'Work and inspect Dartvel queues.'),
   dv_framework.DVCommandGroupSpec(name: 'spec', description: 'Inspect the specification status index.'),
 ];
@@ -676,6 +735,45 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     ],
   ),
   dv_framework.DVCommandSpec(
+    name: 'privacy check',
+    description: 'List every model with its subject path and retention.',
+    function: _privacyCheckCommand,
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'io', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'privacy export',
+    description: 'Write a subject\'s records, as JSON, to the path --out names.',
+    function: _privacyExportCommand,
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'subject', type: .string, help: 'The subject, as model:id -- user:1042.'),
+      dv_framework.DVCommandParameter(name: 'out', type: .string, help: 'Where to write the archive. Required.'),
+      dv_framework.DVCommandParameter(name: 'force', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Replace a file already at --out.'),
+      dv_framework.DVCommandParameter(name: 'io', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'privacy erase',
+    description: 'Erase a subject\'s records: delete them, or keep and anonymize the ones a declared retention holds.',
+    function: _privacyEraseCommand,
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'subject', type: .string, help: 'The subject, as model:id -- user:1042.'),
+      dv_framework.DVCommandParameter(name: 'reason', type: .string, help: 'Why, as the audit record will say.'),
+      dv_framework.DVCommandParameter(name: 'yes', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Erase without asking. Required where nobody can be asked.'),
+      dv_framework.DVCommandParameter(name: 'io', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'privacy retention',
+    description: 'Preview the next retention sweep (--plan). Sweeps run as a job.',
+    function: _privacyRetentionCommand,
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'plan', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Say what the next sweep would delete or anonymize, changing nothing.'),
+      dv_framework.DVCommandParameter(name: 'io', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
     name: 'queue work',
     description: 'Run queued jobs for a queue.',
     function: _queueWorkCommand,
@@ -748,7 +846,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'modules', type: .flag, defaultText: 'false', defaultValue: false, help: 'Verify every module pin (digest, signing key, publisher, version) and compare what each module uses against what this application grants.', negatable: false),
       dv_framework.DVCommandParameter(name: 'conventions', type: .flag, defaultText: 'false', defaultValue: false, help: 'Check application source against Dartvel conventions (DV-CONV-0xx rules).', negatable: false),
-      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source15.dvDoctorTargets),
+      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source16.dvDoctorTargets),
       dv_framework.DVCommandParameter(name: 'root', type: .host),
     ],
   ),
