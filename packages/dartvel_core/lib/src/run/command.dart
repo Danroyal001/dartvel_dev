@@ -15,8 +15,21 @@ import 'entry.dart';
 /// What a command parameter holds; [strings] is a `List<String>` option,
 /// given any number of times or comma-separated, and [host] a value of any
 /// type the hosting program supplies (`@DVCommand.option(fromHost: true)`),
-/// never read from the command line.
-enum DVCommandValueType { string, integer, decimal, flag, strings, host }
+/// never read from the command line, and [line] the [DVCommandLine] itself.
+enum DVCommandValueType { string, integer, decimal, flag, strings, host, line }
+
+/// What the command line said, beyond the values: the words after the
+/// command's name as they were typed, and which options were given.
+///
+/// A command takes it as a named parameter, `DVCommandLine? line`, when a
+/// default and the same value written out mean different things (`--port`
+/// only with `--release`), or when it hands the line on to another program.
+/// It is supplied by whoever read the line; it is never an option.
+class const DVCommandLine({required final List<String> arguments, final Set<String> given = const <String>{}}) {
+  /// Whether the option named [option] (`dry-run`, without dashes) was on the
+  /// line, under any spelling.
+  bool wasGiven(String option) => given.contains(option);
+}
 
 /// One parameter of a command, as the generator read it off the signature.
 ///
@@ -239,7 +252,12 @@ Future<int> dvRunCommand(
       }
       _put(named, option, value);
     }
-    call = _prepare(spec, positional: positional, named: named);
+    call = _prepare(
+      spec,
+      positional: positional,
+      named: named,
+      line: DVCommandLine(arguments: List<String>.unmodifiable(args), given: named.keys.toSet()),
+    );
   } on DVCommandUsageError catch (error) {
     err
       ..writeln(error.message)
@@ -253,7 +271,7 @@ Future<int> dvRunCommand(
 
 DVCommandParameter? _option(DVCommandSpec spec, String optionName) {
   for (final DVCommandParameter parameter in spec.parameters) {
-    if (parameter.positional || parameter.type == .host) continue;
+    if (parameter.positional || parameter.type == .host || parameter.type == .line) continue;
     if (parameter.optionName == optionName || parameter.aliases.contains(optionName)) return parameter;
   }
   return null;
@@ -261,7 +279,7 @@ DVCommandParameter? _option(DVCommandSpec spec, String optionName) {
 
 DVCommandParameter? _abbreviated(DVCommandSpec spec, String letter) {
   for (final DVCommandParameter parameter in spec.parameters) {
-    if (!parameter.positional && parameter.type != .host && parameter.abbr == letter) return parameter;
+    if (!parameter.positional && parameter.type != .host && parameter.type != .line && parameter.abbr == letter) return parameter;
   }
   return null;
 }
@@ -290,8 +308,9 @@ Future<int> dvInvokeCommand(
   DVCommandSpec spec, {
   List<String> positional = const <String>[],
   Map<String, Object> named = const <String, Object>{},
+  DVCommandLine? line,
 }) =>
-    _prepare(spec, positional: positional, named: named).run();
+    _prepare(spec, positional: positional, named: named, line: line).run();
 
 /// A command with its values converted, ready to call.
 class const _DVPreparedCall(final DVCommandSpec spec, final List<Object?> positional, final Map<Symbol, Object?> named) {
@@ -306,6 +325,7 @@ _DVPreparedCall _prepare(
   DVCommandSpec spec, {
   required List<String> positional,
   required Map<String, Object> named,
+  DVCommandLine? line,
 }) {
   final List<DVCommandParameter> positionals = <DVCommandParameter>[
     for (final DVCommandParameter parameter in spec.parameters)
@@ -334,6 +354,11 @@ _DVPreparedCall _prepare(
   final Map<Symbol, Object?> namedValues = <Symbol, Object?>{};
   for (final DVCommandParameter parameter in spec.parameters) {
     if (parameter.positional) continue;
+    if (parameter.type == .line) {
+      namedValues[Symbol(parameter.name)] =
+          line ?? DVCommandLine(arguments: const <String>[], given: named.keys.toSet());
+      continue;
+    }
     final Object? raw = named[parameter.optionName];
     if (raw == null) {
       if (parameter.required) throw DVCommandUsageError('Missing option --${parameter.optionName}.');
@@ -367,6 +392,7 @@ Object _convert(DVCommandParameter parameter, String raw, String label) {
     case .string:
     case .strings:
     case .host:
+    case .line:
       return raw;
     case .integer:
       final int? value = int.tryParse(raw);
@@ -444,7 +470,7 @@ String dvCommandUsage(DVCommandSpec spec, {required String executable}) {
   ];
   final List<DVCommandParameter> options = <DVCommandParameter>[
     for (final DVCommandParameter parameter in spec.parameters)
-      if (!parameter.positional && !parameter.hidden && parameter.type != .host) parameter,
+      if (!parameter.positional && !parameter.hidden && parameter.type != .host && parameter.type != .line) parameter,
   ];
   final String invocation = spec.invocation ??
       <String>[
@@ -596,5 +622,5 @@ String _typeName(DVCommandValueType type) => switch (type) {
       .decimal => 'number',
       .flag => 'flag',
       .strings => 'string,...',
-      .host => 'value',
+      .host || .line => 'value',
     };

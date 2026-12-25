@@ -49,8 +49,9 @@ class DVCommandAdapter extends Command<void> {
             splitCommas: parameter.splitCommas,
             hide: parameter.hidden,
           );
-        case .host:
-          // Supplied by the host through [presets], never the command line.
+        case .host || .line:
+          // Supplied by the host through [presets], or the line itself in
+          // [run]; never an option.
           break;
         case .string || .integer || .decimal:
           argParser.addOption(
@@ -117,8 +118,18 @@ class DVCommandAdapter extends Command<void> {
     // a moved one does the same, so `dartvel doctor stray` still runs.
     final bool takesPositionals = spec.parameters.any((DVCommandParameter parameter) => parameter.positional);
     try {
-      final int status =
-          await dvInvokeCommand(spec, positional: takesPositionals ? results.rest : const <String>[], named: named);
+      final int status = await dvInvokeCommand(
+        spec,
+        positional: takesPositionals ? results.rest : const <String>[],
+        named: named,
+        line: DVCommandLine(
+          arguments: results.arguments,
+          given: <String>{
+            for (final String option in results.options)
+              if (option != 'help' && results.wasParsed(option)) option,
+          },
+        ),
+      );
       if (status != 0) exitCode = status;
     } on DVCommandUsageError catch (error) {
       if (error.usage case final String usage) throw UsageException(error.message, usage);

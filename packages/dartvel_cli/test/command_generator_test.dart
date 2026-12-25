@@ -373,6 +373,26 @@ void _serve({
       expect(table, contains("defaultValue: 0.5"));
     });
 
+    test('a DVCommandLine parameter is the line itself, never an option', () {
+      final Directory root = project('lined', <String, String>{
+        'lib/commands/forward.dart': '''
+import 'package:dartvel_core/dartvel.dart';
+@DVCommand(description: 'Forward')
+void _forward({String port = '8080', DVCommandLine? line}) {}
+''',
+      });
+      final String table = CommandGenerator.render(root: root.path, pkgName: 'lined')!;
+      expect(table, contains("DVCommandParameter(name: 'line', type: .line)"));
+    });
+
+    test('refuses a positional DVCommandLine', () {
+      refuses('''
+import 'package:dartvel_core/dartvel.dart';
+@DVCommand(description: 'x')
+void _forward(DVCommandLine line) {}
+''', allOf(contains('lib/bad.dart'), contains('line'), contains('DVCommandLine')));
+    });
+
     test('refuses a public input', () {
       refuses('''
 import 'package:dartvel_core/dartvel.dart';

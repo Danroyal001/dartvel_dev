@@ -353,7 +353,12 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
           throw StateError('$rel: @DVCommand $declared parameter $parameterName is @DVCommand.option(fromHost: true), '
               'a value the host may leave out, so it must be named and optional.');
         }
+        if ((type == 'DVCommandLine' || type == 'DVCommandLine?') && !parameter.isNamed) {
+          throw StateError('$rel: @DVCommand $declared parameter $parameterName is a positional DVCommandLine; '
+              'the line is supplied, never typed, so take it named: {DVCommandLine? $parameterName}.');
+        }
         final String? valueType = fromHost ? 'host' : switch (type) {
+          'DVCommandLine' || 'DVCommandLine?' => 'line',
           'String' || 'String?' => 'string',
           'int' || 'int?' => 'integer',
           'double' || 'double?' => 'decimal',
