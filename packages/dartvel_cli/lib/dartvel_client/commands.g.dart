@@ -62,14 +62,15 @@ import 'package:dartvel_cli/src/commands/pwa_sync_capture_command.dart' as comma
 import 'package:dartvel_cli/src/commands/pwa_sync_capture_command.dart';
 import 'package:dartvel_cli/src/commands/queue_command.dart' as command_source19;
 import 'package:dartvel_cli/src/commands/routes_command.dart' as command_source20;
-import 'package:dartvel_cli/src/commands/spec_command.dart' as command_source21;
-import 'package:dartvel_cli/src/commands/studio_shots_capture_command.dart' as command_source22;
+import 'package:dartvel_cli/src/commands/shell_command.dart' as command_source21;
+import 'package:dartvel_cli/src/commands/spec_command.dart' as command_source22;
+import 'package:dartvel_cli/src/commands/studio_shots_capture_command.dart' as command_source23;
 import 'package:dartvel_cli/src/commands/studio_shots_capture_command.dart';
-import 'package:dartvel_cli/src/commands/update_command.dart' as command_source23;
-import 'package:dartvel_cli/src/commands/version_command.dart' as command_source24;
+import 'package:dartvel_cli/src/commands/update_command.dart' as command_source24;
+import 'package:dartvel_cli/src/commands/version_command.dart' as command_source25;
 import 'package:dartvel_cli/src/commands/version_command.dart';
 import 'package:dartvel_cli/src/config/dartvel_config.dart';
-import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source25;
+import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source26;
 import 'package:dartvel_cli/src/doctor/kiosk_check.dart';
 import 'package:dartvel_cli/src/doctor/memory_check.dart';
 import 'package:dartvel_cli/src/doctor/module_check.dart';
@@ -164,6 +165,7 @@ import 'package:dartvel_core/dartvel.dart' show DVCommand;
 import 'package:dartvel_core/framework.dart' show DVCommandUsageError;
 import 'package:file/local.dart';
 import 'package:glob/glob.dart';
+import 'package:glob/list_local_fs.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
@@ -663,13 +665,32 @@ Future<void> _routesCommand({
   Logger.log('Generated routes and client artifacts.');
 }
 
+Future<void> _shCommand(
+  List<String> command, {
+  @DVCommand.option(abbr: 'p', help: 'Print the resolved executable and arguments before running.') bool print = false,
+  @DVCommand.option(abbr: 'q', help: 'Do not stream child process stdout/stderr.') bool quiet = false,
+  @DVCommand.option(help: 'Environment override in KEY=value form. Can be repeated.') List<String> env = const <String>[],
+}) =>
+    command_source21.dvSh(command, env: env, printCommand: print, quiet: quiet);
+
+Future<void> _taskCommand(
+  List<String> task, {
+  @DVCommand.option(abbr: 'l', help: 'List available Dartvel tasks.') bool list = false,
+  @DVCommand.option(abbr: 'p', help: 'Print the resolved executable and arguments before running.') bool print = false,
+  @DVCommand.option(abbr: 'q', help: 'Do not stream child process stdout/stderr.') bool quiet = false,
+  // The project the tasks are read from and run in; the working directory
+  // when absent. A test passes its own.
+  @DVCommand.option(fromHost: true) String? root,
+}) =>
+    command_source21.dvTask(task, root: root ?? Directory.current.path, list: list, printCommand: print, quiet: quiet);
+
 void _specStatusCommand({
   @DVCommand.option(
     help: 'List the frozen surfaces that are not finished.',
     negatable: false,
   )
   bool contracts = false,
-}) => command_source21.dvSpecStatus(contracts: contracts);
+}) => command_source22.dvSpecStatus(contracts: contracts);
 
 Future<void> _captureStudioCommand({
   @DVCommand.option(help: 'Where the running Studio is.') String url = 'http://127.0.0.1:8080/__studio/',
@@ -708,7 +729,7 @@ Future<void> _captureStudioCommand({
   )
   String? chrome,
   @DVCommand.option(help: 'Exit 0 when no browser can be launched, instead of failing.') bool allowSkip = false,
-}) => command_source22.dvRunCaptureStudio(
+}) => command_source23.dvRunCaptureStudio(
   url: url,
   out: out,
   sectionsOption: sections,
@@ -727,10 +748,10 @@ Future<void> _updateCommand({
   @DVCommand.option(negatable: false, help: 'Reinstall even when the running version is already the latest.')
   bool force = false,
 }) =>
-    command_source23.DartvelUpdate().run(checkOnly: check, force: force);
+    command_source24.DartvelUpdate().run(checkOnly: check, force: force);
 
 Future<void> _versionCommand() async {
-  const version = command_source24.dartvelCliVersion;
+  const version = command_source25.dartvelCliVersion;
 
   Logger.log('Dartvel CLI: $version');
   Logger.log('Dart SDK:    ${Platform.version.split(' ').first}');
@@ -781,7 +802,7 @@ Future<void> _doctorCommand({
         'it), or, for android and ios, the deep-link verification '
         'documents the declared domains serve. Comma-separate several: '
         '--target android,ios.',
-    allowedFrom: command_source25.dvDoctorTargets,
+    allowedFrom: command_source26.dvDoctorTargets,
   )
   List<String> target = const <String>[],
   // The project checked by --modules, --target and --conventions; the
@@ -789,7 +810,7 @@ Future<void> _doctorCommand({
   @DVCommand.option(fromHost: true)
   String? root,
 }) =>
-    command_source25.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
+    command_source26.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
 
 /// The groups of subcommands this project declares with @DVCommand.group.
 const List<dv_framework.DVCommandGroupSpec> dartvelCommandGroups = <dv_framework.DVCommandGroupSpec>[
@@ -1352,6 +1373,31 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     ],
   ),
   dv_framework.DVCommandSpec(
+    name: 'sh',
+    description: 'Run a cross-platform command with Dartvel escaping, env, and glob handling.',
+    function: _shCommand,
+    invocation: 'dartvel sh [arguments]',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'command', type: .strings, positional: true, required: true),
+      dv_framework.DVCommandParameter(name: 'print', type: .flag, defaultText: 'false', defaultValue: false, abbr: 'p', help: 'Print the resolved executable and arguments before running.'),
+      dv_framework.DVCommandParameter(name: 'quiet', type: .flag, defaultText: 'false', defaultValue: false, abbr: 'q', help: 'Do not stream child process stdout/stderr.'),
+      dv_framework.DVCommandParameter(name: 'env', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Environment override in KEY=value form. Can be repeated.'),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'task',
+    description: 'Run a task from pubspec.yaml dartvel.tasks.',
+    function: _taskCommand,
+    invocation: 'dartvel task [arguments]',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'task', type: .strings, positional: true, required: true),
+      dv_framework.DVCommandParameter(name: 'list', type: .flag, defaultText: 'false', defaultValue: false, abbr: 'l', help: 'List available Dartvel tasks.'),
+      dv_framework.DVCommandParameter(name: 'print', type: .flag, defaultText: 'false', defaultValue: false, abbr: 'p', help: 'Print the resolved executable and arguments before running.'),
+      dv_framework.DVCommandParameter(name: 'quiet', type: .flag, defaultText: 'false', defaultValue: false, abbr: 'q', help: 'Do not stream child process stdout/stderr.'),
+      dv_framework.DVCommandParameter(name: 'root', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
     name: 'spec status',
     description: 'Summarise docs/spec-status.json: what is built and what is not.',
     function: _specStatusCommand,
@@ -1399,7 +1445,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'modules', type: .flag, defaultText: 'false', defaultValue: false, help: 'Verify every module pin (digest, signing key, publisher, version) and compare what each module uses against what this application grants.', negatable: false),
       dv_framework.DVCommandParameter(name: 'conventions', type: .flag, defaultText: 'false', defaultValue: false, help: 'Check application source against Dartvel conventions (DV-CONV-0xx rules).', negatable: false),
-      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source25.dvDoctorTargets),
+      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source26.dvDoctorTargets),
       dv_framework.DVCommandParameter(name: 'root', type: .host),
     ],
   ),
