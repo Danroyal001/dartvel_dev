@@ -53,6 +53,9 @@ final class DVDeployWatchFilter {
     // which every build runs.
     if (parts.length > 1 && parts[0] == 'lib' && parts[1] == 'dartvel_client') return true;
     if (relative.endsWith('.g.dart')) return true;
+    // The static-path resolver's entry (static_paths_runner.dart), which a
+    // build writes and deletes.
+    if (parts.length > 1 && parts[0] == 'test' && parts[1] == 'dartvel_generated') return true;
     if (parts.last.startsWith('.#') || parts.last.endsWith('~') || parts.last.endsWith('.swp')) return true;
     if (!_useGit) return false;
     return _gitAnswers.putIfAbsent(relative, () {

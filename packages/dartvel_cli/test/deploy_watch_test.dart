@@ -37,6 +37,9 @@ void main() {
         'lib/dartvel_client/routes.g.dart',
         'lib/models/note.g.dart',
         'android/app/build.gradle',
+        // The static-path resolver's entry, written and deleted by every build
+        // of an app with model pages.
+        'test/dartvel_generated/resolve_static_paths_test.dart',
       ]) {
         expect(filter.ignores(written), isTrue, reason: written);
       }
