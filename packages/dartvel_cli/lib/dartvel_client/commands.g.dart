@@ -16,6 +16,7 @@ import 'package:dartvel_cli/src/adoption/local_schema.dart';
 import 'package:dartvel_cli/src/analysis/conventions_check.dart';
 import 'package:dartvel_cli/src/analysis/syntax_check.dart';
 import 'package:dartvel_cli/src/analysis/tooltip_lint.dart';
+import 'package:dartvel_cli/src/build/android_release_hardening.dart' show dvAndroidSigningEnvironmentFor;
 import 'package:dartvel_cli/src/build/app_id.dart' show dvAppIdDoctorLines;
 import 'package:dartvel_cli/src/build/build_target.dart';
 import 'package:dartvel_cli/src/build/capture_verification.dart';
@@ -68,10 +69,11 @@ import 'package:dartvel_cli/src/commands/studio_shots_capture_command.dart' as c
 import 'package:dartvel_cli/src/commands/studio_shots_capture_command.dart';
 import 'package:dartvel_cli/src/commands/test_command.dart' as command_source24;
 import 'package:dartvel_cli/src/commands/update_command.dart' as command_source25;
-import 'package:dartvel_cli/src/commands/version_command.dart' as command_source26;
+import 'package:dartvel_cli/src/commands/updates_command.dart' as command_source26;
+import 'package:dartvel_cli/src/commands/version_command.dart' as command_source27;
 import 'package:dartvel_cli/src/commands/version_command.dart';
 import 'package:dartvel_cli/src/config/dartvel_config.dart';
-import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source27;
+import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source28;
 import 'package:dartvel_cli/src/doctor/kiosk_check.dart';
 import 'package:dartvel_cli/src/doctor/memory_check.dart';
 import 'package:dartvel_cli/src/doctor/module_check.dart';
@@ -95,6 +97,7 @@ import 'package:dartvel_cli/src/module_trust/module_trust.dart';
 import 'package:dartvel_cli/src/module_trust/package_digest.dart';
 import 'package:dartvel_cli/src/secrets/secrets_analysis.dart';
 import 'package:dartvel_cli/src/update/self_update.dart';
+import 'package:dartvel_cli/src/updates/self_hosted_updates.dart';
 import 'package:dartvel_cli/src/utils/logger.dart';
 import 'package:dartvel_cli/src/utils/toolchain.dart' show isCiEnvironment, isExecutableOnPath;
 import 'package:dartvel_cli/src/utils/toolchain.dart' show isCiEnvironment;
@@ -159,6 +162,7 @@ import 'package:dartvel_core/dartvel.dart'
 import 'package:dartvel_core/dartvel.dart'
     show DVCacheTags, DVCommand, DVDatabaseCacheAdapter, DVTestHarness, SqliteDVDatabaseAdapter;
 import 'package:dartvel_core/dartvel.dart' hide Platform;
+import 'package:dartvel_core/dartvel.dart' show DVCommand, DVCommandLine;
 import 'package:dartvel_core/dartvel.dart' show DVCommand, DVDiagnostic, DVDiagnostics;
 import 'package:dartvel_core/dartvel.dart' show DVCommand, DVKioskTarget, dvPlatformTargets;
 import 'package:dartvel_core/dartvel.dart' show DVCommand, DVQueues;
@@ -784,8 +788,245 @@ Future<void> _updateCommand({
 }) =>
     command_source25.DartvelUpdate().run(checkOnly: check, force: force);
 
+Future<void> _updatesReleaseCommand(
+  List<String> build, {
+  @DVCommand.option(
+    abbr: 'p',
+    allowed: <String>['android', 'ios'],
+    help: 'Target platform. Repeat to run multiple platforms. With '
+        '--patch-source, defaults to android.',
+  )
+  List<String> platform = const <String>['android', 'ios'],
+  @DVCommand.option(help: 'Print Shorebird commands without executing them.') bool dryRun = false,
+  @DVCommand.option(
+    help: 'Publish into a patch source this project hosts instead of Shorebird\'s '
+        'service: the URL shorebird.yaml\'s base_url names on the web-server '
+        'binary (with DARTVEL_UPDATES_TOKEN set to the token it was started '
+        'with), or a directory a patch source is served from. Builds with '
+        'Shorebird\'s Flutter at this project\'s Flutter version; needs no '
+        'Shorebird account. Android, and iOS on macOS.',
+    valueHelp: 'url|dir',
+  )
+  String? patchSource,
+  @DVCommand.option(
+    help: 'With --patch-source: install Shorebird\'s Flutter and patch tool '
+        'without prompting. Defaults to prompting when interactive, and to '
+        'installing in CI.',
+  )
+  bool? autoInstall,
+  @DVCommand.option(
+    valueHelp: 'public.pem',
+    help: 'With --patch-source: build this RSA public key (PEM) into the '
+        'release. Its devices then boot only patches signed by the '
+        'matching private key.',
+  )
+  String? publicKey,
+  @DVCommand.option(fromHost: true) DVUpdatesContext? context,
+  DVCommandLine? line,
+}) =>
+    command_source26.DartvelUpdatesPlatforms(
+      action: 'release',
+      context: context,
+      buildArguments: build,
+      platforms: platform,
+      platformGiven: line?.wasGiven('platform') ?? false,
+      dryRun: dryRun,
+      patchSource: patchSource,
+      autoInstall: autoInstall,
+      publicKey: publicKey,
+    ).run();
+
+Future<void> _updatesPatchCommand(
+  List<String> build, {
+  @DVCommand.option(
+    abbr: 'p',
+    allowed: <String>['android', 'ios'],
+    help: 'Target platform. Repeat to run multiple platforms. With '
+        '--patch-source, defaults to android.',
+  )
+  List<String> platform = const <String>['android', 'ios'],
+  @DVCommand.option(help: 'Print Shorebird commands without executing them.') bool dryRun = false,
+  @DVCommand.option(
+    help: 'Publish into a patch source this project hosts instead of Shorebird\'s '
+        'service: the URL shorebird.yaml\'s base_url names on the web-server '
+        'binary (with DARTVEL_UPDATES_TOKEN set to the token it was started '
+        'with), or a directory a patch source is served from. Builds with '
+        'Shorebird\'s Flutter at this project\'s Flutter version; needs no '
+        'Shorebird account. Android, and iOS on macOS.',
+    valueHelp: 'url|dir',
+  )
+  String? patchSource,
+  @DVCommand.option(
+    help: 'With --patch-source: install Shorebird\'s Flutter and patch tool '
+        'without prompting. Defaults to prompting when interactive, and to '
+        'installing in CI.',
+  )
+  bool? autoInstall,
+  @DVCommand.option(
+    help: 'Existing release version to patch. With --patch-source, defaults '
+        'to the pubspec version.',
+  )
+  String? releaseVersion,
+  @DVCommand.option(help: 'With --patch-source: the channel the patch is published to.') String channel = 'stable',
+  @DVCommand.option(
+    valueHelp: 'private.pem',
+    help: 'With --patch-source: sign the patch with this RSA private key '
+        '(PEM), the pair of the --public-key its release was built with.',
+  )
+  String? privateKey,
+  @DVCommand.option(
+    valueHelp: 'percent',
+    help: 'With --patch-source: the share of the release\'s devices the '
+        'patch reaches at first. Raise it with `dartvel updates rollout`.',
+  )
+  String rollout = '100',
+  @DVCommand.option(fromHost: true) DVUpdatesContext? context,
+  DVCommandLine? line,
+}) =>
+    command_source26.DartvelUpdatesPlatforms(
+      action: 'patch',
+      context: context,
+      buildArguments: build,
+      platforms: platform,
+      platformGiven: line?.wasGiven('platform') ?? false,
+      dryRun: dryRun,
+      patchSource: patchSource,
+      autoInstall: autoInstall,
+      releaseVersion: releaseVersion,
+      channel: channel,
+      privateKey: privateKey,
+      rollout: rollout,
+    ).run();
+
+Future<void> _updatesPushCommand(
+  List<String> build, {
+  @DVCommand.option(
+    abbr: 'p',
+    allowed: <String>['android', 'ios'],
+    help: 'Target platform. Repeat to run multiple platforms. With '
+        '--patch-source, defaults to android.',
+  )
+  List<String> platform = const <String>['android', 'ios'],
+  @DVCommand.option(help: 'Print Shorebird commands without executing them.') bool dryRun = false,
+  @DVCommand.option(
+    help: 'Publish into a patch source this project hosts instead of Shorebird\'s '
+        'service: the URL shorebird.yaml\'s base_url names on the web-server '
+        'binary (with DARTVEL_UPDATES_TOKEN set to the token it was started '
+        'with), or a directory a patch source is served from. Builds with '
+        'Shorebird\'s Flutter at this project\'s Flutter version; needs no '
+        'Shorebird account. Android, and iOS on macOS.',
+    valueHelp: 'url|dir',
+  )
+  String? patchSource,
+  @DVCommand.option(
+    help: 'With --patch-source: install Shorebird\'s Flutter and patch tool '
+        'without prompting. Defaults to prompting when interactive, and to '
+        'installing in CI.',
+  )
+  bool? autoInstall,
+  @DVCommand.option(
+    help: 'Existing release version to patch. With --patch-source, defaults '
+        'to the pubspec version.',
+  )
+  String? releaseVersion,
+  @DVCommand.option(help: 'With --patch-source: the channel the patch is published to.') String channel = 'stable',
+  @DVCommand.option(
+    valueHelp: 'private.pem',
+    help: 'With --patch-source: sign the patch with this RSA private key '
+        '(PEM), the pair of the --public-key its release was built with.',
+  )
+  String? privateKey,
+  @DVCommand.option(
+    valueHelp: 'percent',
+    help: 'With --patch-source: the share of the release\'s devices the '
+        'patch reaches at first. Raise it with `dartvel updates rollout`.',
+  )
+  String rollout = '100',
+  @DVCommand.option(fromHost: true) DVUpdatesContext? context,
+  DVCommandLine? line,
+}) =>
+    command_source26.DartvelUpdatesPlatforms(
+      action: 'patch',
+      context: context,
+      buildArguments: build,
+      platforms: platform,
+      platformGiven: line?.wasGiven('platform') ?? false,
+      dryRun: dryRun,
+      patchSource: patchSource,
+      autoInstall: autoInstall,
+      releaseVersion: releaseVersion,
+      channel: channel,
+      privateKey: privateKey,
+      rollout: rollout,
+    ).run();
+
+Future<void> _updatesRollbackCommand({
+  @DVCommand.option(help: 'Release version containing the patch.') required String releaseVersion,
+  @DVCommand.option(help: 'Patch number to move to the selected track.') required String patchNumber,
+  @DVCommand.option(help: 'Target Shorebird track.') String track = 'stable',
+  @DVCommand.option(
+    allowed: <String>['android', 'ios'],
+    help: 'With --patch-source: the platform whose patch is rolled back.',
+  )
+  String platform = 'android',
+  @DVCommand.option(help: 'Print the Shorebird command without executing it.') bool dryRun = false,
+  @DVCommand.option(
+    help: 'Publish into a patch source this project hosts instead of Shorebird\'s '
+        'service: the URL shorebird.yaml\'s base_url names on the web-server '
+        'binary (with DARTVEL_UPDATES_TOKEN set to the token it was started '
+        'with), or a directory a patch source is served from. Builds with '
+        'Shorebird\'s Flutter at this project\'s Flutter version; needs no '
+        'Shorebird account. Android, and iOS on macOS.',
+    valueHelp: 'url|dir',
+  )
+  String? patchSource,
+  @DVCommand.option(
+    help: 'With --patch-source: install Shorebird\'s Flutter and patch tool '
+        'without prompting. Defaults to prompting when interactive, and to '
+        'installing in CI.',
+  )
+  bool? autoInstall,
+  @DVCommand.option(fromHost: true) DVUpdatesContext? context,
+}) =>
+    command_source26.dvUpdatesRollback(
+      context: context,
+      releaseVersion: releaseVersion,
+      patchNumber: patchNumber,
+      track: track,
+      platform: platform,
+      dryRun: dryRun,
+      patchSource: patchSource,
+      autoInstall: autoInstall,
+    );
+
+Future<void> _updatesRolloutCommand({
+  @DVCommand.option(help: 'Release version containing the patch.') required String releaseVersion,
+  @DVCommand.option(help: 'The patch whose rollout changes.') required String patchNumber,
+  @DVCommand.option(
+    help: 'The share of devices, 0 to 100. A device reached stays reached '
+        'as the share grows.',
+  )
+  required String percent,
+  @DVCommand.option(allowed: <String>['android', 'ios']) String platform = 'android',
+  @DVCommand.option(
+    help: 'The patch source the patch was published to: its URL (with '
+        'DARTVEL_UPDATES_TOKEN set) or directory.',
+    valueHelp: 'url|dir',
+  )
+  required String patchSource,
+  @DVCommand.option(fromHost: true) DVUpdatesContext? context,
+}) =>
+    command_source26.dvUpdatesRollout(
+      context: context,
+      releaseVersion: releaseVersion,
+      patchNumber: patchNumber,
+      percent: percent,
+      platform: platform,
+      patchSource: patchSource,
+    );
+
 Future<void> _versionCommand() async {
-  const version = command_source26.dartvelCliVersion;
+  const version = command_source27.dartvelCliVersion;
 
   Logger.log('Dartvel CLI: $version');
   Logger.log('Dart SDK:    ${Platform.version.split(' ').first}');
@@ -836,7 +1077,7 @@ Future<void> _doctorCommand({
         'it), or, for android and ios, the deep-link verification '
         'documents the declared domains serve. Comma-separate several: '
         '--target android,ios.',
-    allowedFrom: command_source27.dvDoctorTargets,
+    allowedFrom: command_source28.dvDoctorTargets,
   )
   List<String> target = const <String>[],
   // The project checked by --modules, --target and --conventions; the
@@ -844,7 +1085,7 @@ Future<void> _doctorCommand({
   @DVCommand.option(fromHost: true)
   String? root,
 }) =>
-    command_source27.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
+    command_source28.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
 
 /// The groups of subcommands this project declares with @DVCommand.group.
 const List<dv_framework.DVCommandGroupSpec> dartvelCommandGroups = <dv_framework.DVCommandGroupSpec>[
@@ -860,6 +1101,7 @@ const List<dv_framework.DVCommandGroupSpec> dartvelCommandGroups = <dv_framework
   dv_framework.DVCommandGroupSpec(name: 'privacy', description: 'Check subject paths and retention, and export, erase or plan a retention sweep over the application database.'),
   dv_framework.DVCommandGroupSpec(name: 'queue', description: 'Work and inspect Dartvel queues.'),
   dv_framework.DVCommandGroupSpec(name: 'spec', description: 'Inspect the specification status index.'),
+  dv_framework.DVCommandGroupSpec(name: 'updates', description: 'Manage Over-The-Air (OTA) updates.'),
 ];
 
 /// Every command this project declares, in path then declaration order.
@@ -1487,6 +1729,88 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     ],
   ),
   dv_framework.DVCommandSpec(
+    name: 'updates release',
+    description: 'Create Shorebird releases for target platforms. Arguments after -- go to the build.',
+    function: _updatesReleaseCommand,
+    invocation: 'dartvel updates release [arguments]',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'build', type: .strings, positional: true, required: true),
+      dv_framework.DVCommandParameter(name: 'platform', type: .strings, defaultText: 'const <String>[\'android\', \'ios\']', defaultValue: <String>['android', 'ios'], abbr: 'p', allowed: <String>['android', 'ios'], help: 'Target platform. Repeat to run multiple platforms. With --patch-source, defaults to android.'),
+      dv_framework.DVCommandParameter(name: 'dryRun', type: .flag, defaultText: 'false', defaultValue: false, help: 'Print Shorebird commands without executing them.'),
+      dv_framework.DVCommandParameter(name: 'patchSource', type: .string, help: 'Publish into a patch source this project hosts instead of Shorebird\'s service: the URL shorebird.yaml\'s base_url names on the web-server binary (with DARTVEL_UPDATES_TOKEN set to the token it was started with), or a directory a patch source is served from. Builds with Shorebird\'s Flutter at this project\'s Flutter version; needs no Shorebird account. Android, and iOS on macOS.', valueHelp: 'url|dir'),
+      dv_framework.DVCommandParameter(name: 'autoInstall', type: .flag, help: 'With --patch-source: install Shorebird\'s Flutter and patch tool without prompting. Defaults to prompting when interactive, and to installing in CI.'),
+      dv_framework.DVCommandParameter(name: 'publicKey', type: .string, valueHelp: 'public.pem', help: 'With --patch-source: build this RSA public key (PEM) into the release. Its devices then boot only patches signed by the matching private key.'),
+      dv_framework.DVCommandParameter(name: 'context', type: .host),
+      dv_framework.DVCommandParameter(name: 'line', type: .line),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'updates patch',
+    description: 'Create Shorebird patches for target platforms. Arguments after -- go to the build.',
+    function: _updatesPatchCommand,
+    invocation: 'dartvel updates patch [arguments]',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'build', type: .strings, positional: true, required: true),
+      dv_framework.DVCommandParameter(name: 'platform', type: .strings, defaultText: 'const <String>[\'android\', \'ios\']', defaultValue: <String>['android', 'ios'], abbr: 'p', allowed: <String>['android', 'ios'], help: 'Target platform. Repeat to run multiple platforms. With --patch-source, defaults to android.'),
+      dv_framework.DVCommandParameter(name: 'dryRun', type: .flag, defaultText: 'false', defaultValue: false, help: 'Print Shorebird commands without executing them.'),
+      dv_framework.DVCommandParameter(name: 'patchSource', type: .string, help: 'Publish into a patch source this project hosts instead of Shorebird\'s service: the URL shorebird.yaml\'s base_url names on the web-server binary (with DARTVEL_UPDATES_TOKEN set to the token it was started with), or a directory a patch source is served from. Builds with Shorebird\'s Flutter at this project\'s Flutter version; needs no Shorebird account. Android, and iOS on macOS.', valueHelp: 'url|dir'),
+      dv_framework.DVCommandParameter(name: 'autoInstall', type: .flag, help: 'With --patch-source: install Shorebird\'s Flutter and patch tool without prompting. Defaults to prompting when interactive, and to installing in CI.'),
+      dv_framework.DVCommandParameter(name: 'releaseVersion', type: .string, help: 'Existing release version to patch. With --patch-source, defaults to the pubspec version.'),
+      dv_framework.DVCommandParameter(name: 'channel', type: .string, defaultText: '\'stable\'', defaultValue: 'stable', help: 'With --patch-source: the channel the patch is published to.'),
+      dv_framework.DVCommandParameter(name: 'privateKey', type: .string, valueHelp: 'private.pem', help: 'With --patch-source: sign the patch with this RSA private key (PEM), the pair of the --public-key its release was built with.'),
+      dv_framework.DVCommandParameter(name: 'rollout', type: .string, defaultText: '\'100\'', defaultValue: '100', valueHelp: 'percent', help: 'With --patch-source: the share of the release\'s devices the patch reaches at first. Raise it with `dartvel updates rollout`.'),
+      dv_framework.DVCommandParameter(name: 'context', type: .host),
+      dv_framework.DVCommandParameter(name: 'line', type: .line),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'updates push',
+    description: 'Alias for updates patch. Use updates patch in new scripts.',
+    function: _updatesPushCommand,
+    invocation: 'dartvel updates push [arguments]',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'build', type: .strings, positional: true, required: true),
+      dv_framework.DVCommandParameter(name: 'platform', type: .strings, defaultText: 'const <String>[\'android\', \'ios\']', defaultValue: <String>['android', 'ios'], abbr: 'p', allowed: <String>['android', 'ios'], help: 'Target platform. Repeat to run multiple platforms. With --patch-source, defaults to android.'),
+      dv_framework.DVCommandParameter(name: 'dryRun', type: .flag, defaultText: 'false', defaultValue: false, help: 'Print Shorebird commands without executing them.'),
+      dv_framework.DVCommandParameter(name: 'patchSource', type: .string, help: 'Publish into a patch source this project hosts instead of Shorebird\'s service: the URL shorebird.yaml\'s base_url names on the web-server binary (with DARTVEL_UPDATES_TOKEN set to the token it was started with), or a directory a patch source is served from. Builds with Shorebird\'s Flutter at this project\'s Flutter version; needs no Shorebird account. Android, and iOS on macOS.', valueHelp: 'url|dir'),
+      dv_framework.DVCommandParameter(name: 'autoInstall', type: .flag, help: 'With --patch-source: install Shorebird\'s Flutter and patch tool without prompting. Defaults to prompting when interactive, and to installing in CI.'),
+      dv_framework.DVCommandParameter(name: 'releaseVersion', type: .string, help: 'Existing release version to patch. With --patch-source, defaults to the pubspec version.'),
+      dv_framework.DVCommandParameter(name: 'channel', type: .string, defaultText: '\'stable\'', defaultValue: 'stable', help: 'With --patch-source: the channel the patch is published to.'),
+      dv_framework.DVCommandParameter(name: 'privateKey', type: .string, valueHelp: 'private.pem', help: 'With --patch-source: sign the patch with this RSA private key (PEM), the pair of the --public-key its release was built with.'),
+      dv_framework.DVCommandParameter(name: 'rollout', type: .string, defaultText: '\'100\'', defaultValue: '100', valueHelp: 'percent', help: 'With --patch-source: the share of the release\'s devices the patch reaches at first. Raise it with `dartvel updates rollout`.'),
+      dv_framework.DVCommandParameter(name: 'context', type: .host),
+      dv_framework.DVCommandParameter(name: 'line', type: .line),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'updates rollback',
+    description: 'Roll back a Shorebird patch track.',
+    function: _updatesRollbackCommand,
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'releaseVersion', type: .string, required: true, help: 'Release version containing the patch.'),
+      dv_framework.DVCommandParameter(name: 'patchNumber', type: .string, required: true, help: 'Patch number to move to the selected track.'),
+      dv_framework.DVCommandParameter(name: 'track', type: .string, defaultText: '\'stable\'', defaultValue: 'stable', help: 'Target Shorebird track.'),
+      dv_framework.DVCommandParameter(name: 'platform', type: .string, defaultText: '\'android\'', defaultValue: 'android', allowed: <String>['android', 'ios'], help: 'With --patch-source: the platform whose patch is rolled back.'),
+      dv_framework.DVCommandParameter(name: 'dryRun', type: .flag, defaultText: 'false', defaultValue: false, help: 'Print the Shorebird command without executing it.'),
+      dv_framework.DVCommandParameter(name: 'patchSource', type: .string, help: 'Publish into a patch source this project hosts instead of Shorebird\'s service: the URL shorebird.yaml\'s base_url names on the web-server binary (with DARTVEL_UPDATES_TOKEN set to the token it was started with), or a directory a patch source is served from. Builds with Shorebird\'s Flutter at this project\'s Flutter version; needs no Shorebird account. Android, and iOS on macOS.', valueHelp: 'url|dir'),
+      dv_framework.DVCommandParameter(name: 'autoInstall', type: .flag, help: 'With --patch-source: install Shorebird\'s Flutter and patch tool without prompting. Defaults to prompting when interactive, and to installing in CI.'),
+      dv_framework.DVCommandParameter(name: 'context', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'updates rollout',
+    description: 'Set the share of a release\'s devices a self-hosted patch reaches.',
+    function: _updatesRolloutCommand,
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'releaseVersion', type: .string, required: true, help: 'Release version containing the patch.'),
+      dv_framework.DVCommandParameter(name: 'patchNumber', type: .string, required: true, help: 'The patch whose rollout changes.'),
+      dv_framework.DVCommandParameter(name: 'percent', type: .string, required: true, help: 'The share of devices, 0 to 100. A device reached stays reached as the share grows.'),
+      dv_framework.DVCommandParameter(name: 'platform', type: .string, defaultText: '\'android\'', defaultValue: 'android', allowed: <String>['android', 'ios']),
+      dv_framework.DVCommandParameter(name: 'patchSource', type: .string, required: true, help: 'The patch source the patch was published to: its URL (with DARTVEL_UPDATES_TOKEN set) or directory.', valueHelp: 'url|dir'),
+      dv_framework.DVCommandParameter(name: 'context', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
     name: 'version',
     description: 'Print the current version of Dartvel CLI.',
     function: _versionCommand,
@@ -1498,7 +1822,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'modules', type: .flag, defaultText: 'false', defaultValue: false, help: 'Verify every module pin (digest, signing key, publisher, version) and compare what each module uses against what this application grants.', negatable: false),
       dv_framework.DVCommandParameter(name: 'conventions', type: .flag, defaultText: 'false', defaultValue: false, help: 'Check application source against Dartvel conventions (DV-CONV-0xx rules).', negatable: false),
-      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source27.dvDoctorTargets),
+      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source28.dvDoctorTargets),
       dv_framework.DVCommandParameter(name: 'root', type: .host),
     ],
   ),
