@@ -1961,7 +1961,9 @@ class BuildCommand extends Command<void> {
   void _reportBuildChanges(String root) {
     final Map<String, String>? now =
         dvRouteDocumentHashes(File(p.join(root, 'build', 'web', dvRoutesManifestFile)));
-    final DVRouteChanges? routes = now == null ? null : dvChangedRoutes(_previousRoutes, now);
+    final DVRouteChanges? routes = now == null
+        ? null
+        : dvChangedRoutes(_previousRoutes, now, serverChanged: _stageReports['server-compile']?.reused == false);
     if (routes != null) {
       Logger.log(routes.all
           ? '   Routes: every route''s server document is to be checked (${routes.changed.length}).'

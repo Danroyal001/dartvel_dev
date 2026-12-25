@@ -143,9 +143,14 @@ final class DVRouteChanges {
 }
 
 /// The routes of [after] whose entry differs from [before]'s.
-DVRouteChanges dvChangedRoutes(Map<String, String>? before, Map<String, String> after) {
+///
+/// [serverChanged]: the backend program was compiled again, and a
+/// web-server binary renders pages on request, so a route whose stored
+/// document is the same can still be served differently: every route is to
+/// be checked.
+DVRouteChanges dvChangedRoutes(Map<String, String>? before, Map<String, String> after, {bool serverChanged = false}) {
   final List<String> routes = <String>[...after.keys.where((String key) => key != '*')]..sort();
-  if (before == null) return DVRouteChanges(changed: routes, unchanged: 0, all: true);
+  if (before == null || serverChanged) return DVRouteChanges(changed: routes, unchanged: 0, all: true);
   final bool shared = before['*'] != after['*'];
   final List<String> changed = <String>[
     for (final String route in routes)

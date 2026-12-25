@@ -87,6 +87,17 @@ void main() {
       expect(changes.changed, <String>['/']);
     });
 
+    test('a new backend program renders on request, so every route is checked', () {
+      final Map<String, Object?> routes = <String, Object?>{
+        '/': <String, Object?>{'html': 'x'},
+        '/b': <String, Object?>{'html': 'y'},
+      };
+      final DVRouteChanges changes = dvChangedRoutes(dvRouteDocumentHashes(manifest('a.json', routes)),
+          dvRouteDocumentHashes(manifest('b.json', routes))!, serverChanged: true);
+      expect(changes.all, isTrue);
+      expect(changes.changed, <String>['/', '/b']);
+    });
+
     test('no earlier manifest: every route is new', () {
       final DVRouteChanges changes =
           dvChangedRoutes(null, dvRouteDocumentHashes(manifest('b.json', <String, Object?>{'/': <String, Object?>{}}))!);
