@@ -68,10 +68,20 @@ Dart 3.14; the port is at 3.15.0-dev).
 | `fml` | 13,400 | portable and POSIX/Linux parts, every upstream test of them ported and passing. About **75%** (the Darwin, Android, Windows and Fuchsia files, 3,500 lines, are not) | no | wire into the `-dv` engine build |
 | Impeller `geometry` | 9,100 | **100%**: every file; 340 upstream tests ported, 350 of 351 pass, 1 skipped as upstream skips it off Apple | no | same |
 | Rest of Impeller (entity, renderer, display list dispatch, …) | 107,100 | 0% | no | needs the engine build |
-| `display_list` | 23,500 | enums and `DlAccumulationRect`; since 24 Dec `DlRegion`, `DlRTree`, `DlColor`, `DisplayListStorage`, `DlVertices` and the geometry type names: 71 of upstream's 75 tests of them ported and passing (the other 4: a comparison with SkRegion, run instead against upstream's own `DlRegion` in a byte-for-byte oracle, and 3 debug-only null-pointer death tests a slice cannot express), and the oracle identical on region, R-tree, color and storage. About **11%** (2,667 upstream lines). `DisplayList`, its builder, the op records and dispatch are **not** ported: they reach `DlPath`, which wraps Skia's `SkPath`, and `SkTextBlob` | no | a port of what the display list uses from `SkPath` (or upstream moving `DlPath` off Skia), then paint and effects, then the builder and the ops |
+| `display_list` | 23,500 | enums and `DlAccumulationRect`; since 24 Dec `DlRegion`, `DlRTree`, `DlColor`, `DisplayListStorage`, `DlVertices` and the geometry type names: 71 of upstream's 75 tests of them ported and passing (the other 4: a comparison with SkRegion, run instead against upstream's own `DlRegion` in a byte-for-byte oracle, and 3 debug-only null-pointer death tests a slice cannot express), and the oracle identical on region, R-tree, color and storage. Since 25 Dec `DlPath` and `DlPathBuilder` (736 lines) over `skia_path`, a port of the part of Skia's `SkPath` they wrap (see the note below the table): 37 of 37 and 21 of 21 upstream tests passing, and unchanged upstream `dl_path.cc`/`dl_path_builder.cc` built over unchanged Skia identical on 48 oracle scripts. About **14%** (3,403 upstream lines). `DisplayList`, its builder, the op records and dispatch are **not** ported yet; the `DlPath` blocker is gone, and text needs no Skia (the builder only holds the abstract `DlText`) | no | paint and effects, the matrix/clip tracker, then the builder, the op records and dispatch with `display_list_unittests.cc` |
 | `flow`, `lib/ui`, `runtime`, `txt` | 41,100 | 0% | no | |
 | `shell/common`, embedder API, Linux shell | 61,800 | 0% | no | |
-| **Phase B total** | **about 255,800** | **about 8%** (21,400 lines) | **0%** | |
+| **Phase B total** | **about 255,800** | **about 9%** (22,100 lines) | **0%** | |
+
+Skia is not in scope and is not counted above, but `DlPath` wraps `SkPath`,
+so the display list could not be ported as a drop-in without the part of
+Skia it reaches. Since 25 Dec `skia_path`
+(`engine/src/flutter/third_party/skia/rust`) ports exactly that part, at
+the revision flutter's `DEPS` pins: `SkPath`, `SkPathData`, `SkPathBuilder`,
+`SkPath::Iter`, rect/oval/round-rect detection, convexity, containment,
+`SkRRect` and the geometry and matrix pieces those reach. 37 unchanged Skia
+files built with clang++ and libc++ are identical with it on 65 oracle
+scripts, and 11 tests from Skia's `PathTest.cpp` pass.
 
 No part of Phase B can ship before the `-dv` engine is built and tested on
 this machine with the Rust linked in; until then every engine number is a
