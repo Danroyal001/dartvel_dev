@@ -70,6 +70,11 @@ final class DvSourceMap {
     return span.sourceStart;
   }
 
+  /// Whether [outOffset] is in text copied from the source (rather than in
+  /// code the compiler generated).
+  bool isCopied(int outOffset) =>
+      spans.isNotEmpty && _spanAtOutput(outOffset).copied;
+
   /// Where [sourceOffset] went in the output: its copy when it was copied, the
   /// start of the code generated for it otherwise, null when it was dropped.
   int? toOutput(int sourceOffset) {
