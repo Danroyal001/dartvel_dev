@@ -203,7 +203,7 @@ had.
 
 | Command | What it does |
 |---|---|
-| `dev` | Run the app, the backend and Studio with hot reload. Aliases `run`, `start`. Prints QR and pairing links for development builds and Dartvel Preview (`dartvel-preview://open`). Refreshes each coding-agent file's Dartvel block first, so the rules an agent reads match the version installed. `--release` refreshes it too. |
+| `dev` | Run the app, the backend and Studio with hot reload: a page edit reloads the Flutter app, a backend function body edit reloads into the running backend (same process and port), and a change to the routes or the set of functions restarts the backend. Aliases `run`, `start`. Prints QR and pairing links for development builds and Dartvel Preview (`dartvel-preview://open`). Refreshes each coding-agent file's Dartvel block first, so the rules an agent reads match the version installed. `--release` refreshes it too. |
 | `routes` | Run the generator: routes, the typed client, models, backend glue. |
 | `dv build\|analyze\|to-dart\|lsp` | The `.dv` language: write the `.dart` file for each `.dv` file, run `dart analyze` with errors at `.dv` lines, leave `.dv`, or serve editors. See [The .dv language](#the-dv-language). |
 | `generate page\|model\|form\|backend-function <name>` | Write a starter file. `generate --check` fails when generated output is stale. |
@@ -470,6 +470,17 @@ on, from the project's package graph; an installed executable by its bytes;
 nothing is kept when the CLI runs from its sources with neither). A warm
 rebuild of dartvel.dev uses about half the CPU and half the memory it did;
 `docs/build-performance.md` has the measurements.
+Flutter's web compile and the backend compile are each keyed on the Dart
+their entry reaches (`import`, `export`, `part`, every conditional URI),
+not on all of `lib/`: a backend function edit keeps the web compile, a page
+edit keeps the backend compile, and an edit to the contents of declared
+assets only (no font, nothing added or removed) restores the last web output
+and writes the new files over it. The backend's front end runs
+incrementally from the last build's kernel (`frontend_server`, told which
+files changed), and only the global AOT transformations and `gen_snapshot`
+run in full; the program is byte for byte the from-source compile's. Each
+step prints which inputs sent it running, and `build/dartvel_build_changes.json`
+lists the steps kept or run and the routes whose server documents changed.
 `--no-cache` neither reads nor writes any of these; use it when a prerendered
 page reads changing external data or the clock. Native targets are always
 built. Set `SOURCE_DATE_EPOCH` to make two builds of the same sources

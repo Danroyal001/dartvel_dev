@@ -95,7 +95,9 @@ import '../build/app_icon.dart';
 import '../build/embedded_icons.dart';
 import '../build/launcher_identity.dart';
 import '../build/platform_scaffold.dart';
+import '../build/asset_patch.dart';
 import '../build/build_cache.dart';
+import '../build/build_changes.dart';
 import '../build/file_associations.dart';
 import '../config/dartvel_section.dart';
 import 'version_command.dart' show dartvelCliVersion;
@@ -148,9 +150,9 @@ import '../build/server_binary.dart';
 import '../build/linux_package_build.dart';
 import '../packaging/formats.dart' show dvPackageFormats;
 import '../packaging/package_model.dart' show DVLinuxArch;
-import '../build/server_assets.dart' show dvPreEncodeAssets, dvPreEncodeWebOutput, dvPreEncodeWorkers, dvSharedAssetEncodings, dvSharedBuildCache, dvTrimSharedBuildCache;
+import '../build/server_assets.dart' show dvPreEncodeAssets, dvRoutesManifestFile, dvPreEncodeWebOutput, dvPreEncodeWorkers, dvSharedAssetEncodings, dvSharedBuildCache, dvTrimSharedBuildCache;
 import '../build/server_compile.dart'
-    show DVCompiledServer, dvReadCompiledServer, dvServerCompileKey, dvWriteCompiledServer;
+    show DVCompiledServer, dvReadCompiledServer, dvServerCompileInputs, dvWriteCompiledServer;
 import '../build/web_server.dart';
 import '../build/web_server_prefetch.dart';
 import '../graph/module_mounts.dart';
@@ -1588,12 +1590,17 @@ class BuildCommand extends Command<void> {
     // for 41 minutes; the log could not even show the command.
     // The backend compile needs none of the web output: it runs beside
     // Flutter's build instead of after everything else.
+    // The last build's routes manifest, before anything replaces build/web:
+    // which routes this build changes is reported against it.
+    if (platform == 'web-server') {
+      _previousRoutes = dvRouteDocumentHashes(File(p.join(_projectRoot, 'build', 'web', dvRoutesManifestFile)));
+    }
     if (platform == 'web-server') _startServerCompile(_projectRoot);
     final cache = _buildCache;
     final webOutput = Directory(p.join(_projectRoot, 'build', 'web'));
-    final webKey =
+    final DVContentHash? webInputs =
         (platform == 'web' || platform == 'web-server') && cache.enabled
-        ? dvWebBuildKey(
+        ? dvWebBuildInputs(
             projectRoot: _projectRoot,
             flutterArguments: args,
             platform: platform,
@@ -1602,15 +1609,37 @@ class BuildCommand extends Command<void> {
             flutterVersion: await _flutterVersion(),
           )
         : null;
+    final String? webKey = webInputs?.digest;
+    // What changed since the last build's web compile, by input: said on
+    // the console, kept in build/dartvel_build_changes.json, and what an
+    // asset-only edit is recognised by.
+    final DVStageInputs stageInputs = DVStageInputs.of(_projectRoot);
+    final List<String>? webChanged =
+        webInputs == null ? null : stageInputs.changedSince('flutter-web', webInputs.inputs);
     int? exitCode;
     final Stopwatch compileClock = Stopwatch()..start();
     if (webKey != null && cache.restore('flutter-web', webKey, webOutput)) {
-      Logger.log(
-        '   Flutter web build: inputs unchanged, reused cached output.',
-      );
+      Logger.log('   ${dvStageSummary('Flutter web build', reused: true, changed: webChanged)} Reused its output.');
       exitCode = 0;
       _timings.add('flutter build $platform', compileClock.elapsed, detail: 'inputs unchanged, reused');
+      _stageReports['flutter-web'] = DVStageReport(reused: true, changed: webChanged);
+    } else if (webKey != null &&
+        webChanged != null &&
+        stageInputs.lastKey('flutter-web') != null &&
+        _patchAssetsOnly(cache, stageInputs, webOutput, webChanged)) {
+      // Only the contents of declared assets changed: the last output with
+      // those files written over is what Flutter would write.
+      Logger.log('   Flutter web build: only assets changed (${webChanged.join(', ')}); '
+          'kept the compiled app and wrote the new files over.');
+      exitCode = 0;
+      _timings.add('flutter build $platform', compileClock.elapsed, detail: 'assets only, compile kept');
+      _stageReports['flutter-web'] = DVStageReport(reused: true, changed: webChanged);
+      cache.store('flutter-web', webKey, webOutput);
     } else {
+      if (webInputs != null) {
+        Logger.log('   ${dvStageSummary('Flutter web build', reused: false, changed: webChanged)}');
+        _stageReports['flutter-web'] = DVStageReport(reused: false, changed: webChanged);
+      }
       // From an empty directory: Flutter writes into build/web without
       // clearing it, so what an earlier build's later steps left there
       // (routes, prefetch manifest, pages) would otherwise be stored as
@@ -1744,6 +1773,7 @@ class BuildCommand extends Command<void> {
       if (exitCode == 0 && webKey != null)
         cache.store('flutter-web', webKey, webOutput);
     }
+    if (exitCode == 0 && webInputs != null) stageInputs.save('flutter-web', webInputs.inputs, key: webKey);
 
     if (exitCode == 0) {
       if (androidFamily && buildMode == '--release') {
@@ -1844,6 +1874,7 @@ class BuildCommand extends Command<void> {
             Logger.log('❌ $platform build failed');
             return DVBuildTargetResult.failed;
           }
+          _reportBuildChanges(root);
         } else {
           // dartvel.hosts needs a server to read the Host header; a static
           // host serves one set of files on every name.
@@ -1916,6 +1947,47 @@ class BuildCommand extends Command<void> {
   /// The backend compile started beside Flutter's build, and whether it was
   /// compiled with Studio.
   ({bool studio, Future<DVCompiledServer> compiled})? _earlyServer;
+
+  /// Each slow stage's line in build/dartvel_build_changes.json: kept or
+  /// run, and which of its inputs changed since the last build.
+  final Map<String, DVStageReport> _stageReports = <String, DVStageReport>{};
+
+  /// The routes manifest's hashes from the build before this one, read
+  /// before anything replaces build/web.
+  Map<String, String>? _previousRoutes;
+
+  /// Writes build/dartvel_build_changes.json and says which routes' server
+  /// documents differ from the last build's: the routes a deploy's
+  /// before-and-after check needs to look at.
+  void _reportBuildChanges(String root) {
+    final Map<String, String>? now =
+        dvRouteDocumentHashes(File(p.join(root, 'build', 'web', dvRoutesManifestFile)));
+    final DVRouteChanges? routes = now == null
+        ? null
+        : dvChangedRoutes(_previousRoutes, now, serverChanged: _stageReports['server-compile']?.reused == false);
+    if (routes != null) {
+      Logger.log(routes.all
+          ? "   Routes: every route's server document is to be checked (${routes.changed.length})."
+          : routes.changed.isEmpty
+              ? "   Routes: no route's server document changed (${routes.unchanged} the same)."
+              : '   Routes: ${routes.changed.length} server document(s) changed (${routes.changed.take(8).join(', ')}'
+                  '${routes.changed.length > 8 ? ', ...' : ''}); ${routes.unchanged} the same.');
+    }
+    dvWriteBuildChanges(File(p.join(root, 'build', dvBuildChangesFile)), stages: _stageReports, routes: routes);
+  }
+
+  /// Restores the last web compile and writes the changed assets over it,
+  /// when the inputs that changed are only the contents of declared assets
+  /// (asset_patch.dart). False, with build/web to be rebuilt, otherwise.
+  bool _patchAssetsOnly(DVBuildCache cache, DVStageInputs stageInputs, Directory webOutput, List<String> changed) {
+    final String? lastKey = stageInputs.lastKey('flutter-web');
+    final Map<String, String>? previous = stageInputs.lastInputs('flutter-web');
+    if (lastKey == null || previous == null || changed.isEmpty) return false;
+    // Decided before restoring anything: only asset files may have changed.
+    if (!dvChangedAssetsOnly(projectRoot: _projectRoot, changed: changed)) return false;
+    if (!cache.restore('flutter-web', lastKey, webOutput)) return false;
+    return dvPatchChangedAssets(projectRoot: _projectRoot, output: webOutput, changed: changed, previous: previous);
+  }
 
   /// The encoding cache the binary's pack reads, and the encoding of
   /// Flutter's engine files into it begun beside Flutter's build.
@@ -2010,24 +2082,33 @@ class BuildCommand extends Command<void> {
     String? key;
     final Directory kept =
         Directory(p.join(root, '.dart_tool', 'dartvel', 'server_compile_cache'));
+    DVContentHash? inputs;
+    final DVStageInputs stageInputs = DVStageInputs.of(root);
+    // The Studio and plain compiles are two stages: each compares with its own last run.
+    final String stage = studio ? 'server-compile-studio' : 'server-compile';
     if (cache.enabled) {
       final ProcessResult version =
           await Process.run('dart', <String>['--version'], runInShell: true);
-      key = dvServerCompileKey(
+      inputs = dvServerCompileInputs(
         root: root,
         defines: defines,
         units: dvServerLibraryLoadsUnits(library.path),
         dartVersion: '${version.stdout}${version.stderr}',
       );
+      key = inputs.digest;
+      final List<String>? changed = stageInputs.changedSince(stage, inputs.inputs);
       if (cache.restore('server-compile', key, kept)) {
         final DVCompiledServer? reused = dvReadCompiledServer(kept);
         kept.deleteSync(recursive: true);
         if (reused != null) {
-          Logger.log('   Backend compile: inputs unchanged, reused cached '
-              'output.');
+          Logger.log('   ${dvStageSummary('Backend compile', reused: true, changed: changed)} Reused its output.');
+          _stageReports['server-compile'] = DVStageReport(reused: true, changed: changed);
+          stageInputs.save(stage, inputs.inputs, key: key);
           return reused;
         }
       }
+      Logger.log('   ${dvStageSummary('Backend compile', reused: false, changed: changed)}');
+      _stageReports['server-compile'] = DVStageReport(reused: false, changed: changed);
     }
     final DVCompiledServer compiled = await dvStartServerCompile(
       root: root,
@@ -2040,6 +2121,7 @@ class BuildCommand extends Command<void> {
       dvWriteCompiledServer(compiled, kept);
       cache.store('server-compile', key, kept);
       kept.deleteSync(recursive: true);
+      stageInputs.save(stage, inputs!.inputs, key: key);
     }
     return compiled;
   }
