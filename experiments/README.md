@@ -44,7 +44,7 @@ been measured. Dart tooling for the effort:
 |---|---|
 | `rust_stack/` | Phase 0: measuring what has to be ported (line counts, speed and memory baselines) |
 | `oracles/` | deterministic dumps of the formatter's output and the analyzer's diagnostics, and the byte-for-byte compare a port is checked with |
-| `dv_dialect/` | the optional-semicolon `.dv` dialect, converted losslessly to and from Dart |
+| (moved) | the optional-semicolon `.dv` dialect graduated into the CLI on 25 December 2026: `packages/dartvel_cli/lib/src/dv/`, documented in `docs/dv/` |
 
 Dartvel's platform forks (`dartvel_tizen`, `dartvel_webos`, `dartvel_tvos`,
 `dartvel_elinux`, `dartvel_fuchsia`, `dartvel_mix`, `dartvel_cli_flt`,

@@ -1,12 +1,15 @@
-# dv_dialect: the optional-semicolon dialect
+# Optional semicolons in `.dv`
 
-Track I of [the Dart and Flutter stack in Rust](../../docs/proposals/2026-10-29-dart-flutter-rust-stack.md):
-`.dv` files are standard Dart with semicolons optional at line ends,
-converted losslessly to and from standard Dart. Every tool other than the
-converter only ever sees standard Dart.
+The first `.dv` addition, from Track I of [the Dart and Flutter stack in
+Rust](../proposals/2026-10-29-dart-flutter-rust-stack.md): semicolons are
+optional at line ends, converted losslessly to and from standard Dart. It
+started under `experiments/dv_dialect` and now ships in the CLI
+(`packages/dartvel_cli/lib/src/dv/semicolons.dart`), as the first step of
+the `.dv` compiler ([README.md](README.md)). The corpus tool is
+`tool/dv_roundtrip.dart`.
 
 ```dart
-import 'package:dv_dialect/dv_dialect.dart';
+import 'package:dartvel_cli/src/dv/semicolons.dart';
 
 final dialect = toDialect(dartSource);   // removes the optional semicolons
 final dart = toDart(dialect).source;     // puts them back
@@ -18,7 +21,7 @@ Both directions run one decision at every line break: would a semicolon be
 inserted here? `toDialect` removes a semicolon only where that decision says
 it would come back, so a round trip changes nothing unless insertion wants a
 semicolon where standard Dart has none. That is the only failure there can be,
-and `bin/roundtrip.dart` counts it over a corpus.
+and `tool/dv_roundtrip.dart` counts it over a corpus.
 
 Tokens come from the Dart analyzer's own scanner, so strings, comments and
 operators are standard Dart's decision. The parser is used only to check
@@ -28,7 +31,7 @@ rewrites the token stream.
 ## The rules
 
 A semicolon is inserted at a line break when all of these hold (Go's rule,
-adapted to Dart). Each is held by a test in `test/dialect_test.dart`.
+adapted to Dart). Each is held by a test in `packages/dartvel_cli/test/dv/semicolons_test.dart`.
 
 - **Where.** At the top level, or directly inside a block, a class body or a
   closure body; never inside parentheses, brackets, collection literals,
@@ -38,8 +41,9 @@ adapted to Dart). Each is held by a test in `test/dialect_test.dart`.
   block, not a literal or a closure.
 - **The line can end a statement.** It ends in an identifier, a literal,
   `this`/`super`/`null`/`true`/`false`, `break`/`continue`/`rethrow`, `)` of
-  a call or grouping, `]`, `++`, `--` or `!`, or the `}` of a closure or
-  collection. Not a control-flow header's `)` (`if (x)`), not an annotation,
+  a call or grouping, `]`, `++`, `--` or `!`, the `}` of a closure or
+  collection, or the `>` of the type arguments of an `is`, `is!` or `as`
+  check (`this is List<T>`, added 25 December 2026). Not a control-flow header's `)` (`if (x)`), not an annotation,
   not a function type's parameter list, not `extends`/`with`/`implements`/`on`
   or a directive's `show`/`hide`, and not a type alone on its line with a name
   on the next (`late int` then `_next`), which the formatter produces.
@@ -60,7 +64,7 @@ place.
 
 ## Corpus results
 
-`dart run bin/roundtrip.dart DIR...` on 29 October 2026, at the pins in
+`dart run tool/dv_roundtrip.dart DIR...` on 29 October 2026, at the pins in
 `../upstream/`:
 
 | Corpus | Files | Round-trip byte for byte | Semicolons optional |
@@ -69,6 +73,10 @@ place.
 | `flutter/flutter` `packages/flutter`, `packages/flutter_tools` | 3,910 | 99.97% (3,909) | 99.19% (505,832 of 509,966) |
 | `dartvel_dev` `packages/` | 2,682 | 99.96% (2,681) | 97.08% (198,397 of 204,363) |
 | **All** | **9,941** | **99.98% (9,939)** | **98.17% (1,107,369 of 1,128,003)** |
+
+Re-run over `packages/` on 25 December 2026, after the `is`/`as` rule: 3,408
+files, 3,407 (99.97%) byte for byte, the one failure the refusal below;
+259,869 of 267,062 semicolons optional (97.31%).
 
 The first run over `packages/` round-tripped 91.42%; each failure since was
 either a rule now in the tests or is listed below.
@@ -89,7 +97,7 @@ rule or a named refusal before the rules are frozen:
     line).
 
 The 36 other failures of the previous run were rule gaps, each now a test in
-`test/dialect_test.dart`: a postfix `!` read as a negation (9 files), a
+`packages/dartvel_cli/test/dv/semicolons_test.dart`: a postfix `!` read as a negation (9 files), a
 member named `library` read as a directive (9), labeled blocks (7), a `;`
 alone on its line (6), constructor bodies after an initializer list (3) and
 generic function types (2).
