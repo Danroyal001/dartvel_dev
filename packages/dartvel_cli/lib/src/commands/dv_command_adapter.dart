@@ -141,20 +141,39 @@ class DVCommandAdapter extends Command<void> {
 /// A `@DVCommand.group` and its generated subcommands, as an `args` command
 /// with subcommands: `dartvel flags` lists them, `dartvel flags list` runs
 /// one, and `dartvel help flags` reads as it did when they were hand-written.
+///
+/// [presets] are handed to every subcommand: values the host supplies, such
+/// as a test's project directory, for each `fromHost` parameter that names
+/// them.
 class DVCommandGroupAdapter extends Command<void> {
-  DVCommandGroupAdapter(this.name, this.description, Iterable<DVCommandSpec> commands) {
+  DVCommandGroupAdapter(
+    this.name,
+    this.description,
+    Iterable<DVCommandSpec> commands, {
+    Map<String, Object> presets = const <String, Object>{},
+  }) {
     for (final DVCommandSpec command in commands) {
-      addSubcommand(DVCommandAdapter(command));
+      addSubcommand(DVCommandAdapter(command, presets: <String, Object>{
+        for (final MapEntry<String, Object> preset in presets.entries)
+          if (command.parameters.any((DVCommandParameter parameter) =>
+              parameter.type == .host && parameter.optionName == preset.key))
+            preset.key: preset.value,
+      }));
     }
   }
 
   /// The group [name] from the table `dartvel routes` generated over this
   /// package: its description and every `<name> <subcommand>`.
-  factory DVCommandGroupAdapter.generated(String name) => DVCommandGroupAdapter(
-        name,
-        dartvelCommandGroups.firstWhere((DVCommandGroupSpec group) => group.name == name).description,
-        dartvelCommands.where((DVCommandSpec command) => command.name.startsWith('$name ')),
-      );
+  ///
+  /// Generative, so a group the CLI names as a class (`PushCommand`) can
+  /// extend it.
+  DVCommandGroupAdapter.generated(String name, {Map<String, Object> presets = const <String, Object>{}})
+      : this(
+          name,
+          dartvelCommandGroups.firstWhere((DVCommandGroupSpec group) => group.name == name).description,
+          dartvelCommands.where((DVCommandSpec command) => command.name.startsWith('$name ')),
+          presets: presets,
+        );
 
   @override
   final String name;

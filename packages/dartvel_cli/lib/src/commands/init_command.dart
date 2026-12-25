@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:isolate';
 import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
 import 'package:path/path.dart' as p;
 import '../commands/version_command.dart' show dartvelCliVersion;
 import '../agents/agent_docs.dart';
@@ -9,6 +10,7 @@ import '../agents/architecture_docs.dart';
 import '../templates/project_templates.dart';
 import '../utils/logger.dart';
 import 'adopt_command.dart' show dvAdoptFromTerminal;
+import 'dv_command_adapter.dart';
 
 /// Why `create` must not scaffold in [root], or null when it may.
 ///
@@ -136,75 +138,108 @@ DVCreateTarget dvResolveCreateTarget({
   return DVCreateTarget(root, name, createsFolder: !here);
 }
 
-class InitCommand extends Command<void> {
-  @override
-  final String name = 'create';
-
-  @override
-  String get description =>
-      'Create a Dartvel project, or add Dartvel to the project already in the folder (the same as dartvel init).${aliases.isEmpty ? '' : ' (Aliases: ${aliases.join(', ')})'}';
-
+@DVCommand(
+  name: 'create',
+  description: 'Create a Dartvel project, or add Dartvel to the project already in the folder '
+      '(the same as dartvel init). (Aliases: new)',
   // Not `init`: that initializes Dartvel inside a project that already
   // exists, and is AdoptCommand. As an alias of this command it replaced
   // the adopting project's pubspec with the scaffold template.
-  @override
-  final List<String> aliases = ['new'];
+  aliases: <String>['new'],
+  invocation: 'dartvel create [<folder>] [--project-name <name>]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _create(
+  List<String> folder, {
+  @DVCommand.option(help: 'Include web platform') bool web = true,
+  @DVCommand.option(help: 'Include mobile platforms') bool mobile = true,
+  @DVCommand.option(help: 'Include desktop platforms') bool desktop = true,
+  // Reserved: accepted and not used yet.
+  // ignore: unused_element_parameter
+  @DVCommand.option(help: 'Enable SSR/SSG features') bool ssr = false,
+  @DVCommand.option(
+    help: 'The package name, when it should differ from the folder\'s. '
+        'Lowercase with underscores, as `flutter create` requires.',
+  )
+  String? projectName,
+  @DVCommand.option(
+    abbr: 'o',
+    help: 'Your organisation, reverse-domain (digital.sigmadev). The '
+        'application id becomes <org>.<project name>. Never com.example.',
+  )
+  String? org,
+  @DVCommand.option(
+    help: 'Your organisation\'s web domain (sigmadev.digital); reversed '
+        'into the organisation when --org is not given.',
+  )
+  String? domain,
+  // The same two as `dartvel init`: in a project Dartvel did not make,
+  // create adopts it exactly as init does.
+  @DVCommand.option(negatable: false, help: 'In an existing project: print the adoption plan; write nothing.')
+  bool dryRun = false,
+  @DVCommand.option(abbr: 'y', negatable: false, help: 'In an existing project: apply the adoption plan without asking.')
+  bool yes = false,
+  // Where the developer's `.dartvel/config.yaml` is looked for; the user's
+  // home directory when absent.
+  @DVCommand.option(fromHost: true) String? home,
+}) =>
+    DartvelCreate(home: home).run(
+      folder,
+      web: web,
+      mobile: mobile,
+      desktop: desktop,
+      requestedName: projectName,
+      orgOption: org,
+      domain: domain,
+      dryRun: dryRun,
+      yes: yes,
+    );
 
-  @override
-  String get invocation => 'dartvel create [<folder>] [--project-name <name>]';
-  /// [home] is where the developer's `.dartvel/config.yaml` is looked for;
-  /// the user's home directory when null.
-  InitCommand({this.home}) {
-    argParser
-      ..addFlag('web', defaultsTo: true, help: 'Include web platform')
-      ..addFlag('mobile', defaultsTo: true, help: 'Include mobile platforms')
-      ..addFlag('desktop', defaultsTo: true, help: 'Include desktop platforms')
-      ..addFlag('ssr', defaultsTo: false, help: 'Enable SSR/SSG features')
-      ..addOption('project-name',
-          help: 'The package name, when it should differ from the folder\'s. '
-              'Lowercase with underscores, as `flutter create` requires.')
-      ..addOption('org',
-          abbr: 'o',
-          help: 'Your organisation, reverse-domain (digital.sigmadev). The '
-              'application id becomes <org>.<project name>. Never com.example.')
-      ..addOption('domain',
-          help: 'Your organisation\'s web domain (sigmadev.digital); reversed '
-              'into the organisation when --org is not given.')
-      // The same two as `dartvel init`: in a project Dartvel did not make,
-      // create adopts it exactly as init does.
-      ..addFlag('dry-run',
-          negatable: false,
-          help: 'In an existing project: print the adoption plan; write nothing.')
-      ..addFlag('yes',
-          abbr: 'y',
-          negatable: false,
-          help: 'In an existing project: apply the adoption plan without asking.');
-  }
+/// `dartvel create`, registered from the generated table. [home] is where
+/// the developer's `.dartvel/config.yaml` is looked for; the user's home
+/// directory when null.
+class InitCommand extends DVCommandAdapter {
+  InitCommand({String? home})
+      : super(dvGeneratedCommand('create'), presets: <String, Object>{if (home != null) 'home': home});
+}
+
+/// The work behind `dartvel create`.
+class DartvelCreate {
+  DartvelCreate({this.home});
 
   final String? home;
 
-  @override
-  Future<void> run() async {
+  Future<void> run(
+    List<String> rest, {
+    required bool web,
+    required bool mobile,
+    required bool desktop,
+    String? requestedName,
+    String? orgOption,
+    String? domain,
+    required bool dryRun,
+    required bool yes,
+  }) async {
     // `create` and `init` are one command: a project that is already there
     // -- here, or in the folder named -- is adopted, the plan first and
     // nothing of its own overwritten, never scaffolded over. Before naming
     // anything: an existing project already has its name.
-    final String existingRoot = argResults!.rest.isEmpty
+    final String existingRoot = rest.isEmpty
         ? Directory.current.path
-        : p.absolute(argResults!.rest.first);
+        : p.absolute(rest.first);
     if (dvForeignProjectRefusal(existingRoot) != null) {
       final int code = await dvAdoptFromTerminal(
         existingRoot,
-        dryRun: argResults!['dry-run'] as bool,
-        assumeYes: argResults!['yes'] as bool,
+        dryRun: dryRun,
+        assumeYes: yes,
       );
       if (code != 0) exitCode = code;
       return;
     }
     final DVCreateTarget target = dvResolveCreateTarget(
       cwd: Directory.current.path,
-      folder: argResults!.rest.isEmpty ? null : argResults!.rest.first,
-      projectName: argResults!['project-name'] as String?,
+      folder: rest.isEmpty ? null : rest.first,
+      projectName: requestedName,
       interactive: stdin.hasTerminal,
       ask: (String question) {
         stdout.write(question);
@@ -221,8 +256,8 @@ class InitCommand extends Command<void> {
     try {
       appId = dvCreateAppId(
         projectName: projectName,
-        org: argResults!['org'] as String?,
-        domain: argResults!['domain'] as String?,
+        org: orgOption,
+        domain: domain,
         home: home,
         ask: stdin.hasTerminal
             ? (String question) {
@@ -239,7 +274,7 @@ class InitCommand extends Command<void> {
     if (appId == null) {
       Logger.log('❌ No application id. Stores tie an app to its id for good, '
           'and Dartvel never writes com.example. Pass your domain: '
-          'dartvel create ${argResults!.rest.isEmpty ? '' : '${argResults!.rest.first} '}'
+          'dartvel create ${rest.isEmpty ? '' : '${rest.first} '}'
           '--domain yourcompany.com (or --org com.yourcompany), or set '
           '`domain: yourcompany.com` in ~/.dartvel/config.yaml once for every '
           'project.');
@@ -258,11 +293,7 @@ class InitCommand extends Command<void> {
       Logger.log('Initializing in current directory: $root');
     }
 
-    final web = argResults?['web'] as bool;
-    final mobile = argResults?['mobile'] as bool;
-    final desktop = argResults?['desktop'] as bool;
-    // SSR flag is currently unused but reserved for future use
-    // final ssr = argResults?['ssr'] as bool? ?? false;
+    // --ssr is currently unused but reserved for future use.
 
     // Before anything writes. `flutter create` runs next and produces a
     // pubspec of its own, so after that point there is no way to tell whose

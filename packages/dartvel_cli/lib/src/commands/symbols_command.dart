@@ -1,12 +1,16 @@
 /// `dartvel symbols collect | upload`: the mapping and debug symbols of a
 /// release build, kept per release and sent to the crash backend so a crash
 /// from that release can be read.
+@DVCommand.group(
+  name: 'symbols',
+  description: 'Collect a release build\'s mapping and debug symbols, and upload them '
+      'to the crash backend.',
+)
 library;
 
 import 'dart:io';
 
-import 'package:args/command_runner.dart';
-import 'package:dartvel_core/dartvel.dart' show DVCrashConfig;
+import 'package:dartvel_core/dartvel.dart' show DVCommand, DVCrashConfig;
 import 'package:dartvel_shelf/symbols.dart' show DVNativeStackSymbolizer;
 import 'package:path/path.dart' as p;
 
@@ -14,6 +18,7 @@ import '../build/symbols_bundle.dart';
 import '../build/symbols_upload.dart';
 import '../utils/build_runner.dart' show readPubspecYaml;
 import '../utils/logger.dart';
+import 'dv_command_adapter.dart';
 
 /// The project's release string, the crash config and the API base path, read
 /// from `pubspec.yaml` in [root].
@@ -80,81 +85,47 @@ Future<bool> dvUploadProjectSymbols(
   return result.ok;
 }
 
-class SymbolsCommand extends Command<void> {
-  @override
-  final String name = 'symbols';
-
-  @override
-  final String description =
-      'Collect a release build\'s mapping and debug symbols, and upload them '
-      'to the crash backend.';
-
-  SymbolsCommand() {
-    addSubcommand(_CollectCommand());
-    addSubcommand(_UploadCommand());
-  }
+class SymbolsCommand extends DVCommandGroupAdapter {
+  SymbolsCommand() : super.generated('symbols');
 }
 
-class _CollectCommand extends Command<void> {
-  @override
-  final String name = 'collect';
-
-  @override
-  final String description =
-      'Gather the R8 mapping, Flutter split-debug-info and native symbols of '
-      'the last Android release build into build/symbols/<release>.';
-
-  _CollectCommand() {
-    argParser.addOption('release',
-        help: 'The release the bundle is for. Defaults to the pubspec version.');
+@DVCommand(
+  name: 'symbols collect',
+  description: 'Gather the R8 mapping, Flutter split-debug-info and native symbols of '
+      'the last Android release build into build/symbols/<release>.',
+)
+// ignore: unused_element -- read by the generator, never called here.
+void _symbolsCollect({
+  @DVCommand.option(help: 'The release the bundle is for. Defaults to the pubspec version.') String? release,
+}) {
+  final DVSymbolsCollection result = dvCollectProjectSymbols(Directory.current.path, release: release);
+  for (final String warning in result.warnings) {
+    Logger.log('⚠️  $warning');
   }
-
-  @override
-  void run() {
-    final DVSymbolsCollection result = dvCollectProjectSymbols(
-      Directory.current.path,
-      release: argResults?['release'] as String?,
-    );
-    for (final String warning in result.warnings) {
-      Logger.log('⚠️  $warning');
-    }
-    if (result.isEmpty) {
-      exitCode = 1;
-      return;
-    }
-    Logger.log('✅ ${result.manifest.files.length} file(s) for '
-        '${result.manifest.release} in ${p.relative(result.directory)}');
+  if (result.isEmpty) {
+    exitCode = 1;
+    return;
   }
+  Logger.log('✅ ${result.manifest.files.length} file(s) for '
+      '${result.manifest.release} in ${p.relative(result.directory)}');
 }
 
-class _UploadCommand extends Command<void> {
-  @override
-  final String name = 'upload';
-
-  @override
-  final String description =
-      'Send build/symbols/<release> to the crash backend. The token is read '
-      'from DARTVEL_SYMBOLS_TOKEN.';
-
-  _UploadCommand() {
-    argParser
-      ..addOption('url',
-          help: 'The backend\'s origin. Defaults to dartvel.crashes.symbols.url.')
-      ..addOption('release',
-          help: 'The release to upload. Defaults to the pubspec version.')
-      ..addOption('dir', help: 'A bundle directory to upload instead.');
-  }
-
-  @override
-  Future<void> run() async {
-    final String? url = argResults?['url'] as String?;
-    final bool ok = await dvUploadProjectSymbols(
-      Directory.current.path,
-      origin: url == null ? null : Uri.parse(url),
-      release: argResults?['release'] as String?,
-      directory: argResults?['dir'] as String?,
-    );
-    if (!ok) exitCode = 1;
-  }
+@DVCommand(
+  name: 'symbols upload',
+  description: 'Send build/symbols/<release> to the crash backend. The token is read '
+      'from DARTVEL_SYMBOLS_TOKEN.',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _symbolsUpload({
+  @DVCommand.option(help: 'The backend\'s origin. Defaults to dartvel.crashes.symbols.url.') String? url,
+  @DVCommand.option(help: 'The release to upload. Defaults to the pubspec version.') String? release,
+  @DVCommand.option(help: 'A bundle directory to upload instead.') String? dir,
+}) async {
+  final bool ok = await dvUploadProjectSymbols(
+    Directory.current.path,
+    origin: url == null ? null : Uri.parse(url),
+    release: release,
+    directory: dir,
+  );
+  if (!ok) exitCode = 1;
 }
-
