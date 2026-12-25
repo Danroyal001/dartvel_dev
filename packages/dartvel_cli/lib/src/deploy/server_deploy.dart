@@ -352,7 +352,9 @@ final class DVServerDeployer {
       'echo $digest > ${_q(p.join(release, 'server.sha256'))}',
       // A symlink replaced by rename is never missing, even for an instant.
       'ln -sfn ${_q(release)} ${_q('$current.next')}',
-      'mv -Tf ${_q('$current.next')} ${_q(current)}',
+      // GNU mv -T, else BSD mv -h (macOS): replace the link, never move into
+      // the directory it points at.
+      "{ mv -Tf ${_q('$current.next')} ${_q(current)} 2>/dev/null || mv -hf ${_q('$current.next')} ${_q(current)}; }",
     ].join(' && '));
     if (switched.exitCode != 0) return fail('Could not switch to $release: ${switched.stderr.trim()}', release: release);
 
