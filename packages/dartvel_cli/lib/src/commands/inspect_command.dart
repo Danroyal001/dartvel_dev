@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
+import 'package:dartvel_core/framework.dart' show DVCommandUsageError;
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
@@ -10,6 +11,7 @@ import '../graph/kiosk_inspection.dart';
 import '../graph/live_windows.dart';
 import '../graph/project_graph.dart';
 import '../graph/windowing_config.dart';
+import 'dv_command_adapter.dart';
 
 /// `dartvel inspect` — what this application is made of.
 ///
@@ -20,40 +22,47 @@ import '../graph/windowing_config.dart';
 ///
 /// Output goes to stdout unprefixed: `--json` has to be parseable by whatever
 /// reads it.
-class InspectCommand extends Command<void> {
-  @override
-  final String name = 'inspect';
+@DVCommand(
+  description: 'Inspect the project graph: routes, models, functions and jobs.',
+  invocation: 'dartvel inspect [routes|models|model <Name>|modules|functions|function <name>|jobs|windows|kiosk|adoption] '
+      '[--json] [--device-profile <id>]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _inspect(
+  List<String> inspector, {
+  @DVCommand.option(negatable: false, help: 'Emit the graph as JSON. The shape is versioned by graphVersion.')
+  bool json = false,
+  @DVCommand.option(
+    help: 'For kiosk: the device profile a build would select, whose kiosk '
+        'entry goes over the section.',
+  )
+  String? deviceProfile,
+  // The project; the working directory when absent. A test passes its own.
+  @DVCommand.option(fromHost: true) String? root,
+}) =>
+    DartvelInspect(root: root).run(inspector, asJson: json, deviceProfile: deviceProfile);
 
-  @override
-  final String description =
-      'Inspect the project graph: routes, models, functions and jobs.';
+/// `dartvel inspect`, registered from the generated table. [root] is the
+/// project; null reads the working directory when the command runs.
+class InspectCommand extends DVCommandAdapter {
+  InspectCommand({String? root})
+      : super(dvGeneratedCommand('inspect'), presets: <String, Object>{if (root != null) 'root': root});
+}
 
-  @override
-  String get invocation =>
+/// The work behind `dartvel inspect`.
+class DartvelInspect {
+  DartvelInspect({this._root});
+
+  /// The usage line help shows.
+  static const String invocation =
       'dartvel inspect [routes|models|model <Name>|modules|functions|function <name>|jobs|windows|kiosk|adoption] [--json] [--device-profile <id>]';
 
-  /// [root] is the project; null reads the working directory when the command
-  /// runs. A test passes its own, because that directory is one value shared
-  /// by every suite in the process.
-  InspectCommand({this._root}) {
-    argParser.addFlag(
-      'json',
-      negatable: false,
-      help: 'Emit the graph as JSON. The shape is versioned by graphVersion.',
-    );
-    argParser.addOption(
-      'device-profile',
-      help: 'For kiosk: the device profile a build would select, whose kiosk '
-          'entry goes over the section.',
-    );
-  }
+  String? _deviceProfile;
 
   final String? _root;
 
-  @override
-  Future<void> run() async {
-    final bool asJson = argResults!['json'] as bool;
-    final List<String> rest = argResults!.rest;
+  Future<void> run(List<String> rest, {required bool asJson, String? deviceProfile}) async {
+    _deviceProfile = deviceProfile;
     final String root = _root ?? Directory.current.path;
 
     final DartvelProjectGraph graph = await DartvelProjectGraph.build(
@@ -126,10 +135,8 @@ class InspectCommand extends Command<void> {
       case 'function':
         _emitFunction(graph, rest.length > 1 ? rest[1] : null, asJson);
       default:
-        throw UsageException(
-          'Unknown inspector "${rest.first}".',
-          invocation,
-        );
+        throw DVCommandUsageError(
+          'Unknown inspector "${rest.first}".', usage: invocation);
     }
   }
 
@@ -145,7 +152,7 @@ class InspectCommand extends Command<void> {
   void _emitKiosk(String root, bool asJson) {
     final DVKioskInspection inspection = DVKioskInspection.of(
       _dartvelSection(root),
-      profile: argResults!['device-profile'] as String?,
+      profile: _deviceProfile,
     );
     if (asJson) {
       _emit(const JsonEncoder.withIndent('  ').convert(inspection.toJson()));
@@ -245,7 +252,7 @@ class InspectCommand extends Command<void> {
 
   void _emitModel(DartvelProjectGraph graph, String? name, bool asJson) {
     if (name == null) {
-      throw UsageException('Name the model to inspect.', invocation);
+      throw DVCommandUsageError('Name the model to inspect.', usage: invocation);
     }
     final Iterable<DVGraphModel> matches =
         graph.models.where((DVGraphModel m) => m.name == name);
@@ -270,7 +277,7 @@ class InspectCommand extends Command<void> {
 
   void _emitFunction(DartvelProjectGraph graph, String? name, bool asJson) {
     if (name == null) {
-      throw UsageException('Name the function to inspect.', invocation);
+      throw DVCommandUsageError('Name the function to inspect.', usage: invocation);
     }
     final Iterable<DVGraphFunction> matches =
         graph.functions.where((DVGraphFunction f) => f.name == name);

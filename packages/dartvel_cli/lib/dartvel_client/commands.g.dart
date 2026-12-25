@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'package:args/command_runner.dart' show UsageException;
 import 'package:args/command_runner.dart';
+import 'package:dartvel_cli/src/adoption/adoption_inventory.dart';
 import 'package:dartvel_cli/src/adoption/adoption_plan.dart';
 import 'package:dartvel_cli/src/agents/agent_docs.dart';
 import 'package:dartvel_cli/src/agents/architecture_docs.dart';
@@ -44,25 +45,26 @@ import 'package:dartvel_cli/src/commands/i18n_command.dart' as command_source8;
 import 'package:dartvel_cli/src/commands/import_command.dart' as command_source9;
 import 'package:dartvel_cli/src/commands/init_command.dart' as command_source10;
 import 'package:dartvel_cli/src/commands/init_command.dart' show dvLocalPackagesDir;
-import 'package:dartvel_cli/src/commands/mcp_command.dart' as command_source11;
-import 'package:dartvel_cli/src/commands/migrate_code_command.dart' as command_source12;
-import 'package:dartvel_cli/src/commands/plugin_command.dart' as command_source13;
-import 'package:dartvel_cli/src/commands/prerender_command.dart' as command_source14;
-import 'package:dartvel_cli/src/commands/push_command.dart' as command_source15;
-import 'package:dartvel_cli/src/commands/routes_command.dart' as command_source16;
-import 'package:dartvel_cli/src/commands/spec_command.dart' as command_source17;
-import 'package:dartvel_cli/src/commands/store_command.dart' as command_source18;
-import 'package:dartvel_cli/src/commands/symbols_command.dart' as command_source19;
-import 'package:dartvel_cli/src/commands/targets_command.dart' as command_source20;
-import 'package:dartvel_cli/src/commands/update_command.dart' as command_source21;
-import 'package:dartvel_cli/src/commands/version_command.dart' as command_source22;
+import 'package:dartvel_cli/src/commands/inspect_command.dart' as command_source11;
+import 'package:dartvel_cli/src/commands/mcp_command.dart' as command_source12;
+import 'package:dartvel_cli/src/commands/migrate_code_command.dart' as command_source13;
+import 'package:dartvel_cli/src/commands/plugin_command.dart' as command_source14;
+import 'package:dartvel_cli/src/commands/prerender_command.dart' as command_source15;
+import 'package:dartvel_cli/src/commands/push_command.dart' as command_source16;
+import 'package:dartvel_cli/src/commands/routes_command.dart' as command_source17;
+import 'package:dartvel_cli/src/commands/spec_command.dart' as command_source18;
+import 'package:dartvel_cli/src/commands/store_command.dart' as command_source19;
+import 'package:dartvel_cli/src/commands/symbols_command.dart' as command_source20;
+import 'package:dartvel_cli/src/commands/targets_command.dart' as command_source21;
+import 'package:dartvel_cli/src/commands/update_command.dart' as command_source22;
+import 'package:dartvel_cli/src/commands/version_command.dart' as command_source23;
 import 'package:dartvel_cli/src/commands/version_command.dart' show dartvelCliVersion;
 import 'package:dartvel_cli/src/commands/version_command.dart';
-import 'package:dartvel_cli/src/commands/webos_command.dart' as command_source23;
+import 'package:dartvel_cli/src/commands/webos_command.dart' as command_source24;
 import 'package:dartvel_cli/src/config/dartvel_config.dart';
 import 'package:dartvel_cli/src/docs/docs_server.dart';
 import 'package:dartvel_cli/src/docs/docs_site.dart';
-import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source24;
+import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source25;
 import 'package:dartvel_cli/src/doctor/kiosk_check.dart';
 import 'package:dartvel_cli/src/doctor/memory_check.dart';
 import 'package:dartvel_cli/src/doctor/module_check.dart';
@@ -70,7 +72,10 @@ import 'package:dartvel_cli/src/doctor/project_layout_check.dart';
 import 'package:dartvel_cli/src/doctor/pubspec_overrides_check.dart';
 import 'package:dartvel_cli/src/generators/flag_generator.dart';
 import 'package:dartvel_cli/src/generators/routes_generator.dart';
+import 'package:dartvel_cli/src/graph/kiosk_inspection.dart';
 import 'package:dartvel_cli/src/graph/live_windows.dart';
+import 'package:dartvel_cli/src/graph/project_graph.dart';
+import 'package:dartvel_cli/src/graph/windowing_config.dart';
 import 'package:dartvel_cli/src/i18n/extract.dart';
 import 'package:dartvel_cli/src/import/openapi_import.dart';
 import 'package:dartvel_cli/src/import/postman_import.dart';
@@ -315,6 +320,20 @@ Future<void> _createCommand(
       yes: yes,
     );
 
+Future<void> _inspectCommand(
+  List<String> inspector, {
+  @DVCommand.option(negatable: false, help: 'Emit the graph as JSON. The shape is versioned by graphVersion.')
+  bool json = false,
+  @DVCommand.option(
+    help: 'For kiosk: the device profile a build would select, whose kiosk '
+        'entry goes over the section.',
+  )
+  String? deviceProfile,
+  // The project; the working directory when absent. A test passes its own.
+  @DVCommand.option(fromHost: true) String? root,
+}) =>
+    command_source11.DartvelInspect(root: root).run(inspector, asJson: json, deviceProfile: deviceProfile);
+
 Future<void> _mcpCommand() async {
   // Diagnostics go to stderr. stdout belongs to the protocol.
   stderr.writeln('dartvel mcp: serving the project graph for ${Directory.current.path}');
@@ -324,14 +343,14 @@ Future<void> _mcpCommand() async {
 Future<int> _migrateCodeCommand({
   @DVCommand.option(negatable: false, help: 'Write the rewrites. Without it nothing is written.') bool apply = false,
 }) =>
-    command_source12.dvRunMigrateCode(Directory.current.path, apply: apply, out: stdout.writeln);
+    command_source13.dvRunMigrateCode(Directory.current.path, apply: apply, out: stdout.writeln);
 
 Future<void> _pluginAddCommand(
   List<String> rest, {
   @DVCommand.option(abbr: 'n', help: 'Plugin name (e.g., auth, analytics)') String? name,
   @DVCommand.option(fromHost: true) String? root,
 }) =>
-    command_source13.DartvelPluginAdd(root: root).run(rest, pluginName: name);
+    command_source14.DartvelPluginAdd(root: root).run(rest, pluginName: name);
 
 void _pluginListCommand() {
   Logger.log('Available plugins:');
@@ -341,7 +360,7 @@ void _pluginListCommand() {
   Logger.log('Add a plugin: dartvel plugin add <name>');
 }
 
-void _pluginRemoveCommand({@DVCommand.option(fromHost: true) String? root}) => command_source13.dvRemovePlugins(root ?? Directory.current.path);
+void _pluginRemoveCommand({@DVCommand.option(fromHost: true) String? root}) => command_source14.dvRemovePlugins(root ?? Directory.current.path);
 
 Future<void> _prerenderCommand({
   // Kept so a script that passes them still runs; none is used.
@@ -366,7 +385,7 @@ Future<void> _prerenderCommand({
 }
 
 void _pushVapidKeysCommand() {
-  final ({String publicKey, String privateKey}) keys = command_source15.dvGenerateVapidKeys();
+  final ({String publicKey, String privateKey}) keys = command_source16.dvGenerateVapidKeys();
   Logger.log('Public key (not secret; goes in pubspec.yaml):');
   Logger.log('  dartvel:');
   Logger.log('    push:');
@@ -399,7 +418,7 @@ void _specStatusCommand({
     negatable: false,
   )
   bool contracts = false,
-}) => command_source17.dvSpecStatus(contracts: contracts);
+}) => command_source18.dvSpecStatus(contracts: contracts);
 
 void _storeDataSafetyCommand({
   @DVCommand.option(allowed: <String>['csv', 'json', 'worksheet'], help: 'What to print when --out is not given.')
@@ -421,7 +440,7 @@ void _storeDataSafetyCommand({
   bool unverifiedIds = false,
   @DVCommand.option(fromHost: true) String? root,
   @DVCommand.option(fromHost: true) void Function(String line)? printLine,
-}) => command_source18.dvStoreDataSafety(
+}) => command_source19.dvStoreDataSafety(
   root: root ?? Directory.current.path,
   out: printLine ?? stdout.writeln,
   format: format,
@@ -433,7 +452,7 @@ void _storeDataSafetyCommand({
 void _symbolsCollectCommand({
   @DVCommand.option(help: 'The release the bundle is for. Defaults to the pubspec version.') String? release,
 }) {
-  final DVSymbolsCollection result = command_source19.dvCollectProjectSymbols(Directory.current.path, release: release);
+  final DVSymbolsCollection result = command_source20.dvCollectProjectSymbols(Directory.current.path, release: release);
   for (final String warning in result.warnings) {
     Logger.log('⚠️  $warning');
   }
@@ -450,7 +469,7 @@ Future<void> _symbolsUploadCommand({
   @DVCommand.option(help: 'The release to upload. Defaults to the pubspec version.') String? release,
   @DVCommand.option(help: 'A bundle directory to upload instead.') String? dir,
 }) async {
-  final bool ok = await command_source19.dvUploadProjectSymbols(
+  final bool ok = await command_source20.dvUploadProjectSymbols(
     Directory.current.path,
     origin: url == null ? null : Uri.parse(url),
     release: release,
@@ -475,9 +494,9 @@ Future<void> _targetsCommand(
   String gitUrl = 'https://github.com/Danroyal001/dartvel_enterprise.git',
   @DVCommand.option(help: 'With add: a branch, tag or commit to pin.') String? gitRef,
   @DVCommand.option(fromHost: true) String? root,
-  @DVCommand.option(fromHost: true) command_source20.TargetsProcessRun? processRun,
+  @DVCommand.option(fromHost: true) command_source21.TargetsProcessRun? processRun,
 }) =>
-    command_source20.DartvelTargets(root: root, processRun: processRun).run(rest, path: path, gitUrl: gitUrl, gitRef: gitRef);
+    command_source21.DartvelTargets(root: root, processRun: processRun).run(rest, path: path, gitUrl: gitUrl, gitRef: gitRef);
 
 Future<void> _updateCommand({
   @DVCommand.option(negatable: false, help: 'Report whether an update exists without installing it.')
@@ -485,10 +504,10 @@ Future<void> _updateCommand({
   @DVCommand.option(negatable: false, help: 'Reinstall even when the running version is already the latest.')
   bool force = false,
 }) =>
-    command_source21.DartvelUpdate().run(checkOnly: check, force: force);
+    command_source22.DartvelUpdate().run(checkOnly: check, force: force);
 
 Future<void> _versionCommand() async {
-  const version = command_source22.dartvelCliVersion;
+  const version = command_source23.dartvelCliVersion;
 
   Logger.log('Dartvel CLI: $version');
   Logger.log('Dart SDK:    ${Platform.version.split(' ').first}');
@@ -520,7 +539,7 @@ Future<void> _versionCommand() async {
   }
 }
 
-void _webosVerifyPackageCommand(List<String> rest) => command_source23.dvVerifyWebosPackage(rest);
+void _webosVerifyPackageCommand(List<String> rest) => command_source24.dvVerifyWebosPackage(rest);
 
 Future<void> _doctorCommand({
   @DVCommand.option(
@@ -541,7 +560,7 @@ Future<void> _doctorCommand({
         'it), or, for android and ios, the deep-link verification '
         'documents the declared domains serve. Comma-separate several: '
         '--target android,ios.',
-    allowedFrom: command_source24.dvDoctorTargets,
+    allowedFrom: command_source25.dvDoctorTargets,
   )
   List<String> target = const <String>[],
   // The project checked by --modules, --target and --conventions; the
@@ -549,7 +568,7 @@ Future<void> _doctorCommand({
   @DVCommand.option(fromHost: true)
   String? root,
 }) =>
-    command_source24.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
+    command_source25.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
 
 /// The groups of subcommands this project declares with @DVCommand.group.
 const List<dv_framework.DVCommandGroupSpec> dartvelCommandGroups = <dv_framework.DVCommandGroupSpec>[
@@ -725,6 +744,18 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     ],
   ),
   dv_framework.DVCommandSpec(
+    name: 'inspect',
+    description: 'Inspect the project graph: routes, models, functions and jobs.',
+    function: _inspectCommand,
+    invocation: 'dartvel inspect [routes|models|model <Name>|modules|functions|function <name>|jobs|windows|kiosk|adoption] [--json] [--device-profile <id>]',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'inspector', type: .strings, positional: true, required: true),
+      dv_framework.DVCommandParameter(name: 'json', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Emit the graph as JSON. The shape is versioned by graphVersion.'),
+      dv_framework.DVCommandParameter(name: 'deviceProfile', type: .string, help: 'For kiosk: the device profile a build would select, whose kiosk entry goes over the section.'),
+      dv_framework.DVCommandParameter(name: 'root', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
     name: 'mcp',
     description: 'Serve Dartvel\'s project-graph inspectors to a coding agent over MCP.',
     function: _mcpCommand,
@@ -871,7 +902,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'modules', type: .flag, defaultText: 'false', defaultValue: false, help: 'Verify every module pin (digest, signing key, publisher, version) and compare what each module uses against what this application grants.', negatable: false),
       dv_framework.DVCommandParameter(name: 'conventions', type: .flag, defaultText: 'false', defaultValue: false, help: 'Check application source against Dartvel conventions (DV-CONV-0xx rules).', negatable: false),
-      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source24.dvDoctorTargets),
+      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source25.dvDoctorTargets),
       dv_framework.DVCommandParameter(name: 'root', type: .host),
     ],
   ),
