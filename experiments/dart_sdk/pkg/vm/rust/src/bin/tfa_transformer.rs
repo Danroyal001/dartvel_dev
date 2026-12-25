@@ -10,6 +10,9 @@
 //       results and loses nothing of the tree).
 //   tfa_transformer c0 <input.dill> <out.dill>
 //       CleanupAnnotations and MoveFieldInitializers: must equal c0.dill.
+//   tfa_transformer c1 <analysis.dill> <out.dill>
+//       the tree shaker, fed upstream's analysis results from the dump,
+//       keyed offsets put back: must equal c1.dill.
 #![forbid(unsafe_code)]
 
 use std::process::ExitCode;
@@ -21,6 +24,7 @@ use vm::metadata::Repository;
 use vm::transformations::type_flow::analysis_dump::{AnalysisDump, AnalysisDumpRepository, DumpedAnalysisResults, analysisDumpTag};
 use vm::transformations::type_flow::keys::restoreOffsets;
 use vm::transformations::type_flow::transformer::beforeAnalysis;
+use vm::transformations::type_flow::tree_shaker::treeShakeComponent;
 
 fn readWithDump(path: &str) -> Result<(Component, DumpedAnalysisResults), String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
@@ -59,6 +63,14 @@ fn run(args: &[String]) -> Result<(), String> {
                 results.callSiteCount(),
                 results.varByKey.len()
             );
+            let out = writeComponentToBytes(&component).map_err(|e| e.to_string())?;
+            std::fs::write(&args[2], out).map_err(|e| format!("{}: {e}", args[2]))
+        }
+        Some("c1") if args.len() == 3 => {
+            let (mut component, results) = readWithDump(&args[1])?;
+            let original: Vec<_> = results.keyed.iter().map(|(_, o)| *o).collect();
+            treeShakeComponent(&mut component, &results);
+            restoreOffsets(&mut component, &original);
             let out = writeComponentToBytes(&component).map_err(|e| e.to_string())?;
             std::fs::write(&args[2], out).map_err(|e| format!("{}: {e}", args[2]))
         }
