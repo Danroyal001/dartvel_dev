@@ -25,14 +25,15 @@ import 'package:dartvel_cli/src/commands/cache_command.dart' as command_source2;
 import 'package:dartvel_cli/src/commands/dv_command_adapter.dart';
 import 'package:dartvel_cli/src/commands/explain_command.dart' as command_source3;
 import 'package:dartvel_cli/src/commands/flags_command.dart' as command_source4;
-import 'package:dartvel_cli/src/commands/queue_command.dart' as command_source5;
-import 'package:dartvel_cli/src/commands/routes_command.dart' as command_source6;
-import 'package:dartvel_cli/src/commands/spec_command.dart' as command_source7;
-import 'package:dartvel_cli/src/commands/update_command.dart' as command_source8;
-import 'package:dartvel_cli/src/commands/version_command.dart' as command_source9;
+import 'package:dartvel_cli/src/commands/observability_commands.dart' as command_source5;
+import 'package:dartvel_cli/src/commands/queue_command.dart' as command_source6;
+import 'package:dartvel_cli/src/commands/routes_command.dart' as command_source7;
+import 'package:dartvel_cli/src/commands/spec_command.dart' as command_source8;
+import 'package:dartvel_cli/src/commands/update_command.dart' as command_source9;
+import 'package:dartvel_cli/src/commands/version_command.dart' as command_source10;
 import 'package:dartvel_cli/src/commands/version_command.dart';
 import 'package:dartvel_cli/src/config/dartvel_config.dart';
-import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source10;
+import 'package:dartvel_cli/src/doctor/doctor.dart' as command_source11;
 import 'package:dartvel_cli/src/doctor/kiosk_check.dart';
 import 'package:dartvel_cli/src/doctor/memory_check.dart';
 import 'package:dartvel_cli/src/doctor/module_check.dart';
@@ -104,17 +105,31 @@ Future<void> _flagsPruneCommand() async {
   ));
 }
 
+Future<void> _logsCommand({
+  @DVCommand.option(help: 'Base URL of the running Dartvel server to read from.') String url = 'http://localhost:8080',
+  @DVCommand.option(help: 'Show only the most recent N entries.') String? limit,
+  @DVCommand.option(negatable: false, help: 'Print each entry as the JSON the server sent, for piping.') bool json = false,
+}) =>
+    command_source5.dvReadDiagnostics(command_source5.DVDiagnosticsKind.logs, url: url, limit: limit, rawJson: json);
+
+Future<void> _tracesCommand({
+  @DVCommand.option(help: 'Base URL of the running Dartvel server to read from.') String url = 'http://localhost:8080',
+  @DVCommand.option(help: 'Show only the most recent N entries.') String? limit,
+  @DVCommand.option(negatable: false, help: 'Print each entry as the JSON the server sent, for piping.') bool json = false,
+}) =>
+    command_source5.dvReadDiagnostics(command_source5.DVDiagnosticsKind.traces, url: url, limit: limit, rawJson: json);
+
 Future<void> _queueWorkCommand({
   @DVCommand.option(help: 'Queue name to work.') String queue = 'default',
   @DVCommand.option(help: 'Maximum jobs to reserve and process.') String maxJobs = '1',
   // The project whose worker runs; the working directory when absent.
   @DVCommand.option(fromHost: true) String? root,
 }) =>
-    command_source5.dvQueueWork(queue: queue, maxJobs: maxJobs, root: root);
+    command_source6.dvQueueWork(queue: queue, maxJobs: maxJobs, root: root);
 
-Future<void> _queueFailedCommand({@DVCommand.option(help: 'Queue name.') String queue = 'default'}) => command_source5.dvQueueFailed(queue);
+Future<void> _queueFailedCommand({@DVCommand.option(help: 'Queue name.') String queue = 'default'}) => command_source6.dvQueueFailed(queue);
 
-Future<void> _queueRetryCommand(List<String> id) => command_source5.dvQueueRetry(id);
+Future<void> _queueRetryCommand(List<String> id) => command_source6.dvQueueRetry(id);
 
 Future<void> _queueFlushCommand({@DVCommand.option(help: 'Queue name.') String queue = 'default'}) async {
   final removed = await const DVQueues().flush(queue: queue);
@@ -139,7 +154,7 @@ void _specStatusCommand({
     negatable: false,
   )
   bool contracts = false,
-}) => command_source7.dvSpecStatus(contracts: contracts);
+}) => command_source8.dvSpecStatus(contracts: contracts);
 
 Future<void> _updateCommand({
   @DVCommand.option(negatable: false, help: 'Report whether an update exists without installing it.')
@@ -147,10 +162,10 @@ Future<void> _updateCommand({
   @DVCommand.option(negatable: false, help: 'Reinstall even when the running version is already the latest.')
   bool force = false,
 }) =>
-    command_source8.DartvelUpdate().run(checkOnly: check, force: force);
+    command_source9.DartvelUpdate().run(checkOnly: check, force: force);
 
 Future<void> _versionCommand() async {
-  const version = command_source9.dartvelCliVersion;
+  const version = command_source10.dartvelCliVersion;
 
   Logger.log('Dartvel CLI: $version');
   Logger.log('Dart SDK:    ${Platform.version.split(' ').first}');
@@ -201,7 +216,7 @@ Future<void> _doctorCommand({
         'it), or, for android and ios, the deep-link verification '
         'documents the declared domains serve. Comma-separate several: '
         '--target android,ios.',
-    allowedFrom: command_source10.dvDoctorTargets,
+    allowedFrom: command_source11.dvDoctorTargets,
   )
   List<String> target = const <String>[],
   // The project checked by --modules, --target and --conventions; the
@@ -209,7 +224,7 @@ Future<void> _doctorCommand({
   @DVCommand.option(fromHost: true)
   String? root,
 }) =>
-    command_source10.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
+    command_source11.DartvelDoctor(root: root).run(modules: modules, conventions: conventions, targets: target);
 
 /// The groups of subcommands this project declares with @DVCommand.group.
 const List<dv_framework.DVCommandGroupSpec> dartvelCommandGroups = <dv_framework.DVCommandGroupSpec>[
@@ -315,6 +330,26 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     function: _flagsPruneCommand,
   ),
   dv_framework.DVCommandSpec(
+    name: 'logs',
+    description: 'Read the recent log records of a running Dartvel server.',
+    function: _logsCommand,
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'url', type: .string, defaultText: '\'http://localhost:8080\'', defaultValue: 'http://localhost:8080', help: 'Base URL of the running Dartvel server to read from.'),
+      dv_framework.DVCommandParameter(name: 'limit', type: .string, help: 'Show only the most recent N entries.'),
+      dv_framework.DVCommandParameter(name: 'json', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Print each entry as the JSON the server sent, for piping.'),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'traces',
+    description: 'Read the recent trace spans of a running Dartvel server.',
+    function: _tracesCommand,
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'url', type: .string, defaultText: '\'http://localhost:8080\'', defaultValue: 'http://localhost:8080', help: 'Base URL of the running Dartvel server to read from.'),
+      dv_framework.DVCommandParameter(name: 'limit', type: .string, help: 'Show only the most recent N entries.'),
+      dv_framework.DVCommandParameter(name: 'json', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Print each entry as the JSON the server sent, for piping.'),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
     name: 'queue work',
     description: 'Run queued jobs for a queue.',
     function: _queueWorkCommand,
@@ -387,7 +422,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'modules', type: .flag, defaultText: 'false', defaultValue: false, help: 'Verify every module pin (digest, signing key, publisher, version) and compare what each module uses against what this application grants.', negatable: false),
       dv_framework.DVCommandParameter(name: 'conventions', type: .flag, defaultText: 'false', defaultValue: false, help: 'Check application source against Dartvel conventions (DV-CONV-0xx rules).', negatable: false),
-      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source10.dvDoctorTargets),
+      dv_framework.DVCommandParameter(name: 'target', type: .strings, defaultText: 'const <String>[]', defaultValue: <String>[], help: 'Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.', allowedFrom: command_source11.dvDoctorTargets),
       dv_framework.DVCommandParameter(name: 'root', type: .host),
     ],
   ),
