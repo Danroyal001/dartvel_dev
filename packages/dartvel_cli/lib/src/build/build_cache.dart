@@ -70,10 +70,17 @@ String dvSharedBuildCacheRoot(String projectRoot, {Map<String, String>? environm
 class DVContentHash {
   final List<int> _parts = <int>[];
 
+  /// Each input by its label, with a hash of its value or contents: what
+  /// the build compares with the last build's to say what changed
+  /// (build_changes.dart). The key is [digest], not this.
+  final Map<String, String> inputs = <String, String>{};
+
   void addText(String label, String value) {
+    final List<int> bytes = utf8.encode(value);
+    inputs[label] = sha256.convert(bytes).toString();
     _parts
       ..addAll(utf8.encode('$label\u0000'))
-      ..addAll(utf8.encode(value))
+      ..addAll(bytes)
       ..add(0);
   }
 
@@ -82,8 +89,11 @@ class DVContentHash {
   void addFile(String label, File file) {
     _parts.addAll(utf8.encode('file\u0000$label\u0000'));
     if (file.existsSync()) {
-      _parts.addAll(sha256.convert(file.readAsBytesSync()).bytes);
+      final Digest digest = sha256.convert(file.readAsBytesSync());
+      inputs[label] = digest.toString();
+      _parts.addAll(digest.bytes);
     } else {
+      inputs[label] = '<missing>';
       _parts.addAll(utf8.encode('<missing>'));
     }
     _parts.add(0);
@@ -124,6 +134,24 @@ class DVContentHash {
 /// configuration, every package it depends on by path, the Flutter and
 /// Dartvel versions, and the arguments the build is run with.
 String dvWebBuildKey({
+  required String projectRoot,
+  required List<String> flutterArguments,
+  required String platform,
+  required String profile,
+  required String dartvelVersion,
+  required String flutterVersion,
+}) =>
+    dvWebBuildInputs(
+      projectRoot: projectRoot,
+      flutterArguments: flutterArguments,
+      platform: platform,
+      profile: profile,
+      dartvelVersion: dartvelVersion,
+      flutterVersion: flutterVersion,
+    ).digest;
+
+/// The inputs [dvWebBuildKey] is the digest of, each by name.
+DVContentHash dvWebBuildInputs({
   required String projectRoot,
   required List<String> flutterArguments,
   required String platform,
@@ -194,7 +222,7 @@ String dvWebBuildKey({
       }
     }
   }
-  return hash.digest;
+  return hash;
 }
 
 /// Adds to [hash] the Dart a compile from [entries] reads, and the files of

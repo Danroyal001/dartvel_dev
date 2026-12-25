@@ -240,6 +240,14 @@ String dvServerCompileKey({
   required Map<String, String> defines,
   required bool units,
   required String dartVersion,
+}) => dvServerCompileInputs(root: root, defines: defines, units: units, dartVersion: dartVersion).digest;
+
+/// The inputs [dvServerCompileKey] is the digest of, each by name.
+DVContentHash dvServerCompileInputs({
+  required String root,
+  required Map<String, String> defines,
+  required bool units,
+  required String dartVersion,
 }) {
   final DVContentHash hash = DVContentHash()
     ..addText('stage', 'server-compile')
@@ -273,7 +281,7 @@ String dvServerCompileKey({
   for (final ({String name, String root}) package in dvPathDependencies(root)) {
     hash.addFile('package:${package.name}/pubspec.yaml', File(p.join(package.root, 'pubspec.yaml')));
   }
-  return hash.digest;
+  return hash;
 }
 
 /// Keeps [compiled] in [directory]: the executable and each loading unit, one
