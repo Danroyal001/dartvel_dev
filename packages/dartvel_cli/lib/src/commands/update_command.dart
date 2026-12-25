@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
 
 import '../update/self_update.dart';
 import '../utils/logger.dart';
+import 'dv_command_adapter.dart';
 import 'version_command.dart';
 
 /// `dartvel update` — fetch the latest published CLI and replace this one.
@@ -13,33 +14,24 @@ import 'version_command.dart';
 /// at any time. It refuses rather than guesses: an asset that does not match
 /// the host, a manifest without a checksum, or a download whose hash does not
 /// match all stop before anything touches the executable.
-class UpdateCommand extends Command<void> {
-  UpdateCommand() {
-    argParser
-      ..addFlag(
-        'check',
-        negatable: false,
-        help: 'Report whether an update exists without installing it.',
-      )
-      ..addFlag(
-        'force',
-        negatable: false,
-        help: 'Reinstall even when the running version is already the latest.',
-      );
-  }
+@DVCommand(description: 'Update the Dartvel CLI to the latest published release.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _update({
+  @DVCommand.option(negatable: false, help: 'Report whether an update exists without installing it.')
+  bool check = false,
+  @DVCommand.option(negatable: false, help: 'Reinstall even when the running version is already the latest.')
+  bool force = false,
+}) =>
+    DartvelUpdate().run(checkOnly: check, force: force);
 
-  @override
-  final String name = 'update';
+/// `dartvel update`, registered from the generated table.
+class UpdateCommand extends DVCommandAdapter {
+  UpdateCommand() : super(dvGeneratedCommand('update'));
+}
 
-  @override
-  final String description =
-      'Update the Dartvel CLI to the latest published release.';
-
-  @override
-  Future<void> run() async {
-    final bool checkOnly = argResults!['check'] as bool;
-    final bool force = argResults!['force'] as bool;
-
+/// The work behind `dartvel update`.
+class DartvelUpdate {
+  Future<void> run({required bool checkOnly, required bool force}) async {
     final changed = await dvUpgradeExecutable(
       current: File(Platform.resolvedExecutable),
       runningVersion: dartvelCliVersion,
