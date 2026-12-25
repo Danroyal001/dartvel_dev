@@ -486,14 +486,18 @@ pub fn getFreshStructuralParametersReusingBounds(scope: &Scope, typeParameters: 
 /// friends), applied by `_TopSubstitutor` and `_InnerTypeSubstitutor`.
 #[derive(Debug, Clone, Default)]
 pub struct TypeSubstitution {
+    /// The upper bounds (`_MapSubstitution.upper`; all of `fromMap`).
     pub map: HashMap<TypeParamId, DartType>,
+    /// `_MapSubstitution.lower`, used in contravariant positions; `None`
+    /// when it is the same map as [map].
+    pub lower: Option<HashMap<TypeParamId, DartType>>,
 }
 
 impl TypeSubstitution {
     /// `Substitution.fromPairs` / `fromMap`.
     pub fn fromPairs(parameters: &[TypeParamId], types: &[DartType]) -> Self {
         assert_eq!(parameters.len(), types.len(), "Substitution.fromPairs");
-        TypeSubstitution { map: parameters.iter().copied().zip(types.iter().cloned()).collect() }
+        TypeSubstitution { map: parameters.iter().copied().zip(types.iter().cloned()).collect(), lower: None }
     }
 
     /// `Substitution.fromInterfaceType` and the other `from<Kind>Type`s.
@@ -502,12 +506,22 @@ impl TypeSubstitution {
         Self::fromPairs(&ids, typeArguments)
     }
 
+    /// `Substitution.fromUpperAndLowerBounds`.
+    pub fn fromUpperAndLowerBounds(upper: HashMap<TypeParamId, DartType>, lower: HashMap<TypeParamId, DartType>) -> Self {
+        TypeSubstitution { map: upper, lower: Some(lower) }
+    }
+
     /// `substituteType`.
     pub fn substituteType(&self, scope: &Scope, node: &DartType) -> DartType {
-        if self.map.is_empty() {
+        self.substituteTypeWith(scope, node, false)
+    }
+
+    /// `substituteType(node, contravariant: contravariant)`.
+    pub fn substituteTypeWith(&self, scope: &Scope, node: &DartType, contravariant: bool) -> DartType {
+        if self.map.is_empty() && self.lower.as_ref().is_none_or(|l| l.is_empty()) {
             return node.clone();
         }
-        let mut substitutor = Substitutor { scope, top: self, inner: vec![], counters: vec![0] };
+        let mut substitutor = Substitutor { scope, top: self, inner: vec![], counters: vec![0], covariant: vec![!contravariant] };
         substitutor.visit(0, node)
     }
 
@@ -516,7 +530,7 @@ impl TypeSubstitution {
         if self.map.is_empty() || node.typeArguments.is_empty() {
             return node.clone();
         }
-        let mut substitutor = Substitutor { scope, top: self, inner: vec![], counters: vec![0] };
+        let mut substitutor = Substitutor { scope, top: self, inner: vec![], counters: vec![0], covariant: vec![true] };
         Supertype {
             nullability: node.nullability,
             className: node.className,
@@ -533,6 +547,8 @@ struct Substitutor<'s, 'a> {
     top: &'s TypeSubstitution,
     inner: Vec<HashMap<TypeParamId, DartType>>,
     counters: Vec<u64>,
+    /// Each environment's `covariantContext`.
+    covariant: Vec<bool>,
 }
 
 impl Substitutor<'_, '_> {
@@ -615,16 +631,23 @@ impl Substitutor<'_, '_> {
                 } else {
                     self.inner.push(HashMap::new());
                     self.counters.push(0);
+                    // `newInnerEnvironment` copies the context.
+                    self.covariant.push(self.covariant[level]);
                     level + 1
                 };
+                // `inner.invertVariance()` before the parameters (and the
+                // fresh parameters' bounds), back before the return type.
+                self.covariant[sub] = !self.covariant[sub];
                 let before = self.counters[level];
                 let typeParameters: Vec<TypeParamId> = f.typeParameters.iter().map(|p| self.freshStructuralParameter(sub, p.id)).collect();
                 let positional: Vec<DartType> = f.positionalParameters.iter().map(|t| self.visit(sub, t)).collect();
                 let named: Vec<NamedType> = f.namedParameters.iter().map(|n| self.visitNamedType(sub, n)).collect();
+                self.covariant[sub] = !self.covariant[sub];
                 let returnType = self.visit(sub, &f.returnType);
                 if sub != level {
                     self.inner.pop();
                     self.counters.pop();
+                    self.covariant.pop();
                 }
                 if self.counters[level] == before {
                     return node.clone();
@@ -658,7 +681,8 @@ impl Substitutor<'_, '_> {
                 } else {
                     // `getSubstitute`: only the top environment maps
                     // nominal parameters.
-                    let Some(replacement) = self.top.map.get(parameter).cloned() else { return node.clone() };
+                    let map = if self.covariant[level] { &self.top.map } else { self.top.lower.as_ref().unwrap_or(&self.top.map) };
+                    let Some(replacement) = map.get(parameter).cloned() else { return node.clone() };
                     self.bump(level, 0);
                     if matches!(replacement, DartType::Invalid) {
                         return replacement;

@@ -20,4 +20,5 @@ pub mod src;
 pub mod text;
 pub mod type_algebra;
 pub mod type_environment;
+pub mod util;
 pub mod visitor;

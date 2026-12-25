@@ -19,11 +19,11 @@ pub trait ReplacementVisitor {
             DartType::Record(_) => self.visitRecordType(scope, node, variance),
             DartType::Interface { .. } => self.visitInterfaceType(scope, node, variance),
             DartType::FutureOr { .. } => self.visitFutureOrType(scope, node, variance),
-            DartType::Dynamic => None,
+            DartType::Dynamic => self.visitDynamicType(scope, node, variance),
             DartType::Never { .. } => self.visitNeverType(scope, node, variance),
-            DartType::Null => None,
+            DartType::Null => self.visitNullType(scope, node, variance),
             DartType::Invalid => None,
-            DartType::Void => None,
+            DartType::Void => self.visitVoidType(scope, node, variance),
             DartType::TypeParameter { parameter, .. } => {
                 if scope.isStructural(*parameter) {
                     self.visitStructuralParameterType(scope, node, variance)
@@ -38,6 +38,18 @@ pub trait ReplacementVisitor {
     }
 
     fn visitNullability(&mut self, _scope: &Scope, _node: &DartType) -> Option<u8> {
+        None
+    }
+
+    fn visitDynamicType(&mut self, _scope: &Scope, _node: &DartType, _variance: u8) -> Option<DartType> {
+        None
+    }
+
+    fn visitVoidType(&mut self, _scope: &Scope, _node: &DartType, _variance: u8) -> Option<DartType> {
+        None
+    }
+
+    fn visitNullType(&mut self, _scope: &Scope, _node: &DartType, _variance: u8) -> Option<DartType> {
         None
     }
 
@@ -76,24 +88,7 @@ pub trait ReplacementVisitor {
     }
 
     fn visitFutureOrType(&mut self, scope: &Scope, node: &DartType, variance: u8) -> Option<DartType> {
-        let DartType::FutureOr { declaredNullability, typeArgument } = node else { unreachable!() };
-        let newNullability = self.visitNullability(scope, node);
-        let newTypeArgument = self.visit(scope, typeArgument, variance);
-        if newNullability.is_none() && newTypeArgument.is_none() {
-            return None;
-        }
-        let newTypeArgument = newTypeArgument.unwrap_or_else(|| (**typeArgument).clone());
-        let newNullability = newNullability.unwrap_or(*declaredNullability);
-        let adjustedNullability = if newNullability == Nullability::undetermined {
-            if scope.nullability(&newTypeArgument) == Nullability::undetermined {
-                Nullability::undetermined
-            } else {
-                Nullability::nonNullable
-            }
-        } else {
-            newNullability
-        };
-        Some(DartType::FutureOr { declaredNullability: adjustedNullability, typeArgument: Box::new(newTypeArgument) })
+        defaultVisitFutureOrType(self, scope, node, variance)
     }
 
     fn visitNeverType(&mut self, scope: &Scope, node: &DartType, _variance: u8) -> Option<DartType> {
@@ -285,4 +280,31 @@ pub fn defaultVisitFunctionType<V: ReplacementVisitor + ?Sized>(
 /// A new `StructuralParameter`'s variance (`null`: legacy covariant).
 fn legacyMarker() -> u8 {
     crate::src::ast::types::legacyCovariantSerializationMarker
+}
+
+/// `ReplacementVisitor.visitFutureOrType` (for overrides that call `super`).
+pub fn defaultVisitFutureOrType<V: ReplacementVisitor + ?Sized>(
+    visitor: &mut V,
+    scope: &Scope,
+    node: &DartType,
+    variance: u8,
+) -> Option<DartType> {
+    let DartType::FutureOr { declaredNullability, typeArgument } = node else { unreachable!() };
+    let newNullability = visitor.visitNullability(scope, node);
+    let newTypeArgument = visitor.visit(scope, typeArgument, variance);
+    if newNullability.is_none() && newTypeArgument.is_none() {
+        return None;
+    }
+    let newTypeArgument = newTypeArgument.unwrap_or_else(|| (**typeArgument).clone());
+    let newNullability = newNullability.unwrap_or(*declaredNullability);
+    let adjustedNullability = if newNullability == Nullability::undetermined {
+        if scope.nullability(&newTypeArgument) == Nullability::undetermined {
+            Nullability::undetermined
+        } else {
+            Nullability::nonNullable
+        }
+    } else {
+        newNullability
+    };
+    Some(DartType::FutureOr { declaredNullability: adjustedNullability, typeArgument: Box::new(newTypeArgument) })
 }

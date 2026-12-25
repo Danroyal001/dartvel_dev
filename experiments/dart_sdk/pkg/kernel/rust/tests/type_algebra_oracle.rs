@@ -38,6 +38,10 @@ use kernel::src::non_null::computeNonNull;
 use kernel::src::norm::norm;
 use kernel::src::types::Types;
 use kernel::type_algebra::TypeParameterEliminator;
+use kernel::src::bounds_checks::{
+    TypeArgumentIssue, calculateBounds, computeVariance, convertSuperBoundedToRegularBounded, findTypeArgumentIssues,
+    findTypeArgumentIssuesForInvocation, hasGenericFunctionTypeAsTypeArgument, instantiateToBounds,
+};
 
 fn sdk_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().unwrap()
@@ -679,6 +683,32 @@ fn check(dill: &Path, types_file: &Path) -> Outcome {
                     types.isNull(&s) as u8,
                     types.isObject(&s) as u8
                 ),
+                "superbounded" => match convertSuperBoundedToRegularBounded(&types, &s, kernel::src::ast::types::Variance::covariant) {
+                    Some(t) => write(&t),
+                    None => "null".to_string(),
+                },
+                "issues" => {
+                    let a = issuesText(&write, &findTypeArgumentIssues(&types, &s, true, false));
+                    let b = issuesText(&write, &findTypeArgumentIssues(&types, &s, false, true));
+                    format!("{a}~{b}")
+                }
+                "variance" => {
+                    let mut nominal = Vec::new();
+                    collectNominal(scope, &s, &mut nominal);
+                    nominal.iter().map(|p| varianceName(computeVariance(&types, *p, &s))).collect::<Vec<_>>().join(",")
+                }
+                "hasgen" => b(hasGenericFunctionTypeAsTypeArgument(scope, &s)),
+                "invissues" => {
+                    let DartType::Interface { classReference, typeArguments, .. } = &s else { panic!("invissues") };
+                    let parameters = &index.class(*classReference).unwrap().typeParameters;
+                    issuesText(&write, &findTypeArgumentIssuesForInvocation(&types, parameters, typeArguments, false))
+                }
+                "bounds" => write(&instantiateToBounds(&types, &s)),
+                "calcbounds" => {
+                    let DartType::Extension { extensionTypeDeclarationReference, .. } = &s else { panic!("calcbounds") };
+                    let parameters = &index.extensionType(*extensionTypeDeclarationReference).unwrap().typeParameters;
+                    calculateBounds(&types, parameters).iter().map(|t| write(t)).collect::<Vec<_>>().join(",")
+                }
                 _ => panic!("unknown op {op}"),
             }
         }))
@@ -795,4 +825,32 @@ fn corpus_type_pairs() {
         outcomes.push((name, withDeepStack(move || check(&file, &types))));
     }
     report("corpus type pairs", outcomes);
+}
+
+/// `Questions.issues` of oracle/type_algebra.dart.
+fn issuesText(write: &dyn Fn(&DartType) -> String, issues: &[TypeArgumentIssue]) -> String {
+    let items: Vec<String> = issues
+        .iter()
+        .map(|i| {
+            format!(
+                "{}:{}|{}|{}|{}",
+                i.index,
+                write(&i.argument),
+                i.enclosingType.as_ref().map(|t| write(t)).unwrap_or_else(|| "-".into()),
+                i.invertedType.as_ref().map(|t| write(t)).unwrap_or_else(|| "-".into()),
+                i.isGenericTypeAsArgumentIssue as u8
+            )
+        })
+        .collect();
+    format!("[{}]", items.join(","))
+}
+
+/// `Variance.name`.
+fn varianceName(v: u8) -> &'static str {
+    match v {
+        0 => "unrelated",
+        1 => "covariant",
+        2 => "contravariant",
+        _ => "invariant",
+    }
 }

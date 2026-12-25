@@ -52,6 +52,8 @@ import 'package:kernel/class_hierarchy.dart';
 import 'package:kernel/core_types.dart';
 import 'package:kernel/src/non_null.dart';
 import 'package:kernel/src/norm.dart';
+import 'package:kernel/src/bounds_checks.dart';
+import 'package:kernel/src/hierarchy_based_type_environment.dart';
 import 'package:kernel/src/types.dart';
 import 'package:kernel/testing/type_parser_environment.dart';
 import 'package:kernel/type_algebra.dart';
@@ -240,6 +242,11 @@ class Questions {
   final StringBuffer out;
   int count = 0;
 
+  /// Whether to ask about lib/src/bounds_checks.dart too.
+  bool boundsChecks = false;
+  late final HierarchyBasedTypeEnvironment environment =
+      HierarchyBasedTypeEnvironment(coreTypes, types.hierarchy as ClassHierarchy);
+
   Questions(this.types, this.coreTypes, this.out);
 
   /// The case's declared parameters, `-` for none.
@@ -278,6 +285,65 @@ class Questions {
     ask('nonnull', writer, parameters, s, t, _answer(() => writer.write(computeNonNull(s))));
     ask('elim', writer, parameters, s, t, _answer(() => elim(s)));
     ask('pred', writer, parameters, s, t, _answer(() => pred(s)));
+    if (!boundsChecks) return;
+    ask('superbounded', writer, parameters, s, t, _answer(() {
+      final DartType? inverted = convertSuperBoundedToRegularBounded(environment, s);
+      return inverted == null ? 'null' : writer.write(inverted);
+    }));
+    ask('issues', writer, parameters, s, t, _answer(() {
+      final String a = issues(writer, findTypeArgumentIssues(s, environment, allowSuperBounded: true, areGenericArgumentsAllowed: false));
+      final String b = issues(writer, findTypeArgumentIssues(s, environment, allowSuperBounded: false, areGenericArgumentsAllowed: true));
+      return '$a~$b';
+    }));
+    ask('variance', writer, parameters, s, t, _answer(() {
+      final Set<TypeParameter> nominal = {};
+      _collectNominal(s, nominal);
+      return nominal.map((TypeParameter p) => computeVariance(p, s).name).join(',');
+    }));
+    ask('hasgen', writer, parameters, s, t, _answer(() => _bool(hasGenericFunctionTypeAsTypeArgument(s))));
+    if (s is InterfaceType && s.typeArguments.isNotEmpty) {
+      ask('invissues', writer, parameters, s, t, _answer(() => issues(writer,
+          findTypeArgumentIssuesForInvocation(s.classNode.typeParameters, s.typeArguments, environment,
+              const NeverType.nonNullable(), areGenericArgumentsAllowed: false))));
+    }
+  }
+
+  /// Questions about declarations rather than pairs: the bounds that
+  /// instantiate to bounds gives each generic class and typedef, and
+  /// `calculateBounds` of each extension type declaration.
+  void declarations(Component component) {
+    final TypeWriter writer = TypeWriter();
+    for (final Library library in component.libraries) {
+      for (final Class c in library.classes) {
+        if (c.typeParameters.isEmpty) continue;
+        final DartType raw = InterfaceType(c, Nullability.nonNullable, DartTypeList.filledWithDynamic(c.typeParameters.length));
+        ask('bounds', writer, const [], raw, raw, _answer(() => writer.write(instantiateToBounds(raw, coreTypes.objectClass))));
+      }
+      for (final Typedef t in library.typedefs) {
+        if (t.typeParameters.isEmpty || t.type == null) continue;
+        final DartType raw = TypedefType(t, Nullability.nonNullable, DartTypeList.filledWithDynamic(t.typeParameters.length));
+        ask('bounds', writer, const [], raw, raw, _answer(() => writer.write(instantiateToBounds(raw, coreTypes.objectClass))));
+      }
+      for (final ExtensionTypeDeclaration e in library.extensionTypeDeclarations) {
+        if (e.typeParameters.isEmpty) continue;
+        final DartType raw = ExtensionType(e, Nullability.nonNullable, DartTypeList.filledWithDynamic(e.typeParameters.length));
+        ask('calcbounds', writer, const [], raw, raw,
+            _answer(() => calculateBounds(e.typeParameters, coreTypes.objectClass).map(writer.write).join(',')));
+      }
+    }
+  }
+
+  /// `TypeArgumentIssue`s as text.
+  static String issues(TypeWriter writer, List<TypeArgumentIssue> issues) {
+    return '[' +
+        issues.map((TypeArgumentIssue i) {
+          final DartType? enclosing = i.enclosingType;
+          final DartType? inverted = i.invertedType;
+          return '${i.index}:${writer.write(i.argument)}|'
+              '${enclosing == null ? '-' : writer.write(enclosing)}|'
+              '${inverted == null ? '-' : writer.write(inverted)}|${i.isGenericTypeAsArgumentIssue ? 1 : 0}';
+        }).join(',') +
+        ']';
   }
 
   String elim(DartType s) {
@@ -580,6 +646,8 @@ class CorpusCases {
 
   void run(int pairs) {
     final Questions questions = Questions(types, coreTypes, out);
+    questions.boundsChecks = true;
+    questions.declarations(component);
     final List<Class> generic = classes.where((Class c) => c.typeParameters.isNotEmpty).toList();
     for (int i = 0; i < pairs; i++) {
       context = random.nextBool() && generic.isNotEmpty ? pick(generic) : null;
