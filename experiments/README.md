@@ -23,7 +23,8 @@ Dart SDK (Cargo workspace `dart_sdk/Cargo.toml`):
 |---|---|---|---|
 | `dart_sdk/pkg/_fe_analyzer_shared/rust` | the scanner and the parser | 71 | about 45,000 |
 | `dart_sdk/pkg/analyzer/rust` | the AST, `AstBuilder`, diagnostics, visitors, `toSource`, `NodeLocator2`, the element model and parts of resolution and type analysis | 105 | about 133,000 |
-| `dart_sdk/pkg/kernel/rust` | the kernel AST, the `.dill` binary reader and writer, and the text printer | 28 | about 19,000 |
+| `dart_sdk/pkg/front_end/rust` | the first slice of the CFE's constant evaluator (declines, so Dart decides, where it is not complete) | 8 | about 2,900 |
+| `dart_sdk/pkg/kernel/rust` | the kernel AST, the `.dill` binary reader and writer, the text printer, and the type algebra (subtyping, standard bounds, equality, `norm`, `NonNull`) | 34 | about 22,600 |
 | `dart_sdk/pkg/vm/rust` | the AOT global type-flow analysis (TFA) | 13 | about 6,000 |
 | `dart_sdk/sdk/lib/core/rust` | parts of `dart:core`, starting with `Uri` | 5 | about 2,700 |
 | `dart_sdk/third_party/pkg/dart_style/rust` | the first pieces of the formatter's back end (no formatter yet) | 12 | about 800 |
@@ -32,9 +33,12 @@ Flutter engine (Cargo workspace `flutter/Cargo.toml`):
 
 | Crate | Ports | Rust files | Lines |
 |---|---|---|---|
-| `flutter/engine/src/flutter/fml/rust` | `fml`, the engine's foundation library | 113 | about 19,500 |
+| `flutter/engine/src/flutter/fml/rust` | `fml`, the engine's foundation library (every file of the Linux build) | 114 | about 19,600 |
 | `flutter/engine/src/flutter/impeller/geometry/rust` | Impeller's geometry library | 52 | about 23,000 |
+| `flutter/engine/src/flutter/impeller/tessellator/rust` | Impeller's tessellator (path pruning and flattening, convex fill, circle, ellipse, round rect and arc vertices) | 8 | about 3,300 |
+| `flutter/engine/src/flutter/impeller/entity/geometry/rust` | Impeller's stroke generation and filled path geometry (partial: the path geometry of `entity/geometry`) | 7 | about 2,700 |
 | `flutter/engine/src/flutter/display_list/rust` | the display list's region, R-tree, color, storage, vertices, `DlPath` and `DlPathBuilder` (partial; no builder yet) | 28 | about 7,300 |
+| `flutter/engine/src/flutter/shell/common/rust` | the parts of `shell/common` that need only `fml`: base64, the frame pipeline, the thread host, displays, the resource cache limit calculator (partial) | 16 | about 1,600 |
 | `flutter/engine/src/flutter/third_party/skia/rust` | the part of Skia's `SkPath` that `DlPath` wraps (`skia_path`) | 16 | about 6,100 |
 
 Each crate's own `README.md` says what is ported, what is not, and what has
@@ -44,7 +48,7 @@ been measured. Dart tooling for the effort:
 |---|---|
 | `rust_stack/` | Phase 0: measuring what has to be ported (line counts, speed and memory baselines) |
 | `oracles/` | deterministic dumps of the formatter's output and the analyzer's diagnostics, and the byte-for-byte compare a port is checked with |
-| `dv_dialect/` | the optional-semicolon `.dv` dialect, converted losslessly to and from Dart |
+| (moved) | the optional-semicolon `.dv` dialect graduated into the CLI on 25 December 2026: `packages/dartvel_cli/lib/src/dv/`, documented in `docs/dv/` |
 
 Dartvel's platform forks (`dartvel_tizen`, `dartvel_webos`, `dartvel_tvos`,
 `dartvel_elinux`, `dartvel_fuchsia`, `dartvel_mix`, `dartvel_cli_flt`,

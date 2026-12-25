@@ -1,0 +1,8 @@
+void main() {
+  final Map<String, Object?> settings = {'port': 8080, 'host': 'localhost'}
+  final port = settings['port'] as? int
+  final host = settings['host'] as? int
+  print(port)
+  print(host)
+  print((settings['host'] as? String)?.toUpperCase())
+}

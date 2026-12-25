@@ -1,0 +1,76 @@
+{
+  "name": "dartvel-dv",
+  "displayName": "Dartvel .dv",
+  "description": "Colours, errors, hover, go to definition and completion for Dartvel .dv files.",
+  "publisher": "dartvel",
+  "version": "0.1.0",
+  "license": "FSL-1.1-MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Danroyal001/dartvel_dev",
+    "directory": "tool/dv_vscode"
+  },
+  "homepage": "https://dartvel.dev",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "dartvel",
+    "dv",
+    "dart",
+    "flutter"
+  ],
+  "activationEvents": [
+    "onLanguage:dv"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "dv",
+        "extensions": [
+          ".dv"
+        ],
+        "aliases": [
+          "Dartvel .dv",
+          "dv"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "dv",
+        "scopeName": "source.dv",
+        "path": "./syntaxes/dv.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "Dartvel .dv",
+      "properties": {
+        "dartvel.dv.command": {
+          "type": "string",
+          "default": "dartvel",
+          "description": "The Dartvel CLI to run. Use a full path if dartvel is not on your PATH."
+        },
+        "dartvel.dv.args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "dv",
+            "lsp"
+          ],
+          "description": "Arguments that start the .dv language server."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  }
+}

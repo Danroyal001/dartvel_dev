@@ -1995,10 +1995,51 @@ ${page.requiresSession ? '      redirect: (context, state) => DVAccountPages.req
       }
       return value;
     }
-    final authName = authText(pwaConfig is Map ? pwaConfig['name'] : null,
-        'dartvel.pwa.name') ?? pkgName;
+    // The identity the app already declares, so its account pages are its
+    // own with nothing new to write (owner, 24 Dec 2026: "the same generic
+    // login screen ... in all the apps"). The short name is the brand: the
+    // long one is an install prompt or a store listing.
+    String? declared(Object? section, String key) {
+      final Object? value = section is Map ? section[key] : null;
+      return value is String && value.trim().isNotEmpty ? value.trim() : null;
+    }
+    final Object? seoConfig = dv['seo'];
+    final String readableName = pkgName
+        .split(RegExp(r'[_\-\s]+'))
+        .where((String word) => word.isNotEmpty)
+        .map((String word) => word[0].toUpperCase() + word.substring(1))
+        .join(' ');
+    // `dartvel create` writes the package name with spaces as seo.siteName:
+    // that is a placeholder, not a brand.
+    final String? declaredSiteName = declared(seoConfig, 'siteName');
+    final String? brandSiteName =
+        declaredSiteName == null || declaredSiteName == pkgName.replaceAll('_', ' ') ? null : declaredSiteName;
+    final authName = declared(pwaConfig, 'shortName') ??
+        authText(pwaConfig is Map ? pwaConfig['name'] : null, 'dartvel.pwa.name') ??
+        brandSiteName ??
+        readableName;
     final authTagline = authText(authConfig is Map ? authConfig['tagline'] : null,
-        'dartvel.auth.tagline') ?? 'A place for what matters to you.';
+        'dartvel.auth.tagline');
+    String? pubspecDescription() {
+      final File pubspec = File(p.join(root, 'pubspec.yaml'));
+      if (!pubspec.existsSync()) return null;
+      try {
+        final Object? doc = loadYaml(pubspec.readAsStringSync());
+        return declared(doc, 'description');
+      } on YamlException {
+        return null;
+      }
+    }
+    // Template text from `dartvel create` and `flutter create` is nobody's
+    // description of their app.
+    bool placeholder(String text) => RegExp(
+            r'^(A new (Dartvel|Flutter) (project|application)|A Dartvel application)\.?$',
+            caseSensitive: false)
+        .hasMatch(text);
+    final String? authDescription = <String?>[declared(pwaConfig, 'description'), pubspecDescription()]
+        .whereType<String>()
+        .where((String text) => !placeholder(text) && text != authTagline)
+        .firstOrNull;
     final authIcon = authText(pwaConfig is Map ? pwaConfig['icon'] : null,
         'dartvel.pwa.icon');
     final authHero = authText(authConfig is Map ? authConfig['heroImage'] : null,
@@ -2008,10 +2049,23 @@ ${page.requiresSession ? '      redirect: (context, state) => DVAccountPages.req
     if (authColor != null && !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(authColor)) {
       throw StateError('dartvel.auth.brandPanelColor must be a #RRGGBB color.');
     }
+    // The theme colour the install prompt and the browser bar already use,
+    // when it is a plain #RRGGBB and not Flutter's template blue.
+    final String? themeColor = declared(pwaConfig, 'themeColor');
+    final String? panelColor = authColor ??
+        (themeColor != null &&
+                RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(themeColor) &&
+                themeColor.toUpperCase() != '#0175C2'
+            ? themeColor
+            : null);
+    final Object? landing = authConfig is Map ? authConfig['landing'] : null;
+    if (landing != null && (landing is! String || !landing.startsWith('/'))) {
+      throw StateError('dartvel.auth.landing must be a path starting with "/", not "$landing".');
+    }
+    final String landingAssignment = landing is String ? "\n  dvLandingRoute = '${esc(landing)}';" : '';
     final authAppearance = '''  DV.Auth.installDefaultAppearance(const DVAuthAppearance(
     name: '${esc(authName)}',
-    tagline: '${esc(authTagline)}',
-${authIcon == null ? '' : "    icon: '${esc(authIcon)}',\n"}${authHero == null ? '' : "    heroImage: '${esc(authHero)}',\n"}${authColor == null ? '' : '    brandPanelColor: Color(0xFF${authColor.substring(1).toUpperCase()}),\n'}  ));''';
+${authTagline == null ? '' : "    tagline: '${esc(authTagline)}',\n"}${authDescription == null ? '' : "    description: '${esc(authDescription)}',\n"}${authIcon == null ? '' : "    icon: '${esc(authIcon)}',\n"}${authHero == null ? '' : "    heroImage: '${esc(authHero)}',\n"}${panelColor == null ? '' : '    brandPanelColor: Color(0xFF${panelColor.substring(1).toUpperCase()}),\n'}  ));$landingAssignment''';
     final String motionInstall = dvMotionInstallSource(dv['motion']);
     final accountEntriesSrc = accountPages.isEmpty
         ? '<DVAccountPageEntry>[]'
