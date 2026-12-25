@@ -57,9 +57,12 @@ class const DVCommandParameter({
   final String? valueHelp,
   final Map<String, String>? allowedHelp,
   final bool splitCommas = true,
+  final String? option,
 }) {
-  /// The option a named parameter is given as, without the dashes.
-  String get optionName => dvCommandKebabCase(name);
+  /// The option a named parameter is given as, without the dashes: [option]
+  /// when the annotation names it (`--class`, which no Dart parameter can be
+  /// called), else the parameter's name in kebab-case.
+  String get optionName => option ?? dvCommandKebabCase(name);
 
   /// The values the option accepts, or null for any: [allowed], else what
   /// [allowedFrom] answers now.

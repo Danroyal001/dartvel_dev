@@ -1216,6 +1216,7 @@ class DVCommand {
   /// allowed value, and `splitCommas: false` keeps a list option's value with
   /// commas in it whole.
   const DVCommand.option({
+    this.name,
     this.help,
     this.allowed,
     this.allowedFrom,
@@ -1228,7 +1229,6 @@ class DVCommand {
     this.valueHelp,
     this.splitCommas = true,
   })  : description = '',
-        name = null,
         invocation = null;
 
   /// On a library: the group its subcommands belong to, and the line the
@@ -1259,7 +1259,9 @@ class DVCommand {
   final String description;
 
   /// The command's name, when not the function's in kebab-case. A name with
-  /// spaces is a subcommand: `flags list` is `list` under `flags`.
+  /// spaces is a subcommand: `flags list` is `list` under `flags`. On
+  /// `@DVCommand.option`, the option's name when not the parameter's in
+  /// kebab-case (`--class`, which no Dart parameter can be called).
   final String? name;
 
   /// The usage line `--help` shows, when the one derived from the signature

@@ -478,6 +478,11 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
           if (value is! BooleanLiteral) {
             throw StateError('$rel: @DVCommand.option(fromHost:) on $declared parameter $name needs true or false.');
           }
+        case 'name':
+          if (value is! StringLiteral || value.stringValue == null || value.stringValue!.isEmpty) {
+            throw StateError('$rel: @DVCommand.option(name:) on $declared parameter $name needs a string literal.');
+          }
+          fields.add("option: '${_escape(value.stringValue!)}'");
         case 'help' || 'abbr' || 'valueHelp':
           if (value is! StringLiteral || value.stringValue == null) {
             throw StateError('$rel: @DVCommand.option($key:) on $declared parameter $name needs a string literal.');

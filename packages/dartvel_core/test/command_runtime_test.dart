@@ -121,6 +121,7 @@ void main() {
   groupedMain();
   argsParityMain();
   commandLineMain();
+  optionNameMain();
   setUp(calls.clear);
 
   test('the annotation carries a description and an optional name', () {
@@ -646,5 +647,25 @@ void commandLineMain() {
       );
       expect(calls, <String>['forward port=9000 release=false given=true words=[-p, 9000]']);
     });
+  });
+}
+
+// An option whose name is a Dart keyword (`--class`) is named on the option.
+void addSource({String? klass}) => calls.add('add class=$klass');
+
+const DVCommandSpec addSpec = DVCommandSpec(
+  name: 'add',
+  description: 'Add',
+  function: addSource,
+  parameters: <DVCommandParameter>[DVCommandParameter(name: 'klass', type: .string, option: 'class')],
+);
+
+void optionNameMain() {
+  test('an option named on @DVCommand.option(name:) is spelled that way on the line', () async {
+    final StringBuffer out = StringBuffer();
+    final StringBuffer err = StringBuffer();
+    expect(await dvRunCommands(<String>['add', '--class', 'Foo'], const <DVCommandSpec>[addSpec], executable: 'tool', out: out, err: err), 0);
+    expect(calls, <String>['add class=Foo']);
+    expect(const DVCommand.option(name: 'class').name, 'class');
   });
 }

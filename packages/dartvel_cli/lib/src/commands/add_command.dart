@@ -22,9 +22,8 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
-import 'package:args/command_runner.dart';
 import 'package:dartvel_core/dartvel.dart'
-    show DVModuleEnvironment, DVModuleOutcome;
+    show DVCommand, DVCommandUsageError, DVModuleEnvironment, DVModuleOutcome;
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
@@ -49,6 +48,7 @@ import '../modules/graphql_module.dart';
 import '../modules/openapi_module.dart';
 import '../modules/source_detection.dart';
 import '../utils/logger.dart';
+import 'dv_command_adapter.dart';
 import 'version_command.dart' show dartvelCliVersion;
 
 /// Thrown when `dartvel add` will not do what was asked.
@@ -183,75 +183,99 @@ class DVAddPlan {
   }
 }
 
-class AddCommand extends Command<void> {
+/// `dartvel add`. A generation input: `dartvel routes`, run over this
+/// package, lowers it into lib/dartvel_client/commands.g.dart.
+@DVCommand(
+  description: 'Resolve a capability source into a module the parent mounts.',
+  invocation: 'dartvel add <source> [--as <id>] [--dry-run]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _add(
+  List<String> source, {
+  @DVCommand.option(
+    allowed: <String>['unavailable', 'noop'],
+    help: 'What an operation does in an environment the source cannot '
+        'run in, instead of crossing to the backend where it can. '
+        'Written into the module per operation.',
+  )
+  String? elsewhere,
+  @DVCommand.option(
+    name: 'class',
+    help: 'For a JVM library: a class whose static methods the module '
+        'exposes, dotted. Repeat it for more than one.',
+  )
+  List<String> classes = const <String>[],
+  @DVCommand.option(name: 'as', help: 'The id the parent knows the module by.') String? id,
+  @DVCommand.option(help: 'Where the parent serves it.') String? mount,
+  @DVCommand.option(
+    help: 'The endpoint a described API is called at. Required for a '
+        'GraphQL schema, which names no server of its own.',
+  )
+  String? url,
+  @DVCommand.option(negatable: false, help: 'Print the installation plan and change nothing.') bool dryRun = false,
+  // The project to add to; the working directory when absent.
+  @DVCommand.option(fromHost: true) String? root,
+  // The network, for a source that is fetched.
+  @DVCommand.option(fromHost: true) DVSourceFetcher fetcher = const DVSourceFetcher(),
+}) =>
+    AddCommand.add(
+      source,
+      root: root,
+      fetcher: fetcher,
+      elsewhere: elsewhere,
+      classes: classes,
+      id: id,
+      mount: mount,
+      url: url,
+      dryRun: dryRun,
+    );
+
+/// `dartvel add`, registered from the generated table.
+class AddCommand extends DVCommandAdapter {
   /// [root] is the project to add to; the working directory when null, which
   /// is what the CLI passes.
-  AddCommand({this.root, this.fetcher = const DVSourceFetcher()}) {
-    argParser
-      ..addOption('elsewhere',
-          allowed: <String>['unavailable', 'noop'],
-          help: 'What an operation does in an environment the source cannot '
-              'run in, instead of crossing to the backend where it can. '
-              'Written into the module per operation.')
-      ..addMultiOption('class',
-          help: 'For a JVM library: a class whose static methods the module '
-              'exposes, dotted. Repeat it for more than one.')
-      ..addOption('as', help: 'The id the parent knows the module by.')
-      ..addOption('mount', help: 'Where the parent serves it.')
-      ..addOption('url',
-          help: 'The endpoint a described API is called at. Required for a '
-              'GraphQL schema, which names no server of its own.')
-      ..addFlag('dry-run',
-          negatable: false,
-          help: 'Print the installation plan and change nothing.');
-  }
+  AddCommand({String? root, DVSourceFetcher fetcher = const DVSourceFetcher()})
+      : super(dvGeneratedCommand('add'), presets: <String, Object>{if (root != null) 'root': root, 'fetcher': fetcher});
 
-  final String? root;
-
-  /// The network, for a source that is fetched.
-  final DVSourceFetcher fetcher;
-
-  @override
-  final String name = 'add';
-
-  @override
-  String get description =>
-      'Resolve a capability source into a module the parent mounts.';
-
-  @override
-  String get invocation => 'dartvel add <source> [--as <id>] [--dry-run]';
-
-  @override
-  Future<void> run() async {
-    final List<String> rest = argResults?.rest ?? const <String>[];
+  /// The work behind `dartvel add`, with the options it was given.
+  static Future<void> add(
+    List<String> rest, {
+    String? root,
+    DVSourceFetcher fetcher = const DVSourceFetcher(),
+    String? elsewhere,
+    List<String> classes = const <String>[],
+    String? id,
+    String? mount,
+    String? url,
+    bool dryRun = false,
+  }) async {
     if (rest.length != 1) {
-      throw UsageException('dartvel add takes one source.', usage);
+      throw DVCommandUsageError('dartvel add takes one source.');
     }
     final String target = root ?? Directory.current.path;
     final String source = withScheme(target, rest.single);
-    final DVAddPlan? official = planFirstParty(target, rest.single,
-        id: argResults?['as'] as String?);
+    final DVAddPlan? official = planFirstParty(target, rest.single, id: id);
     final DVAddPlan plan = official ??
         (isForeign(source)
         ? await planForeign(target, source,
-            id: argResults?['as'] as String?,
-            mount: argResults?['mount'] as String?,
-            elsewhere: switch (argResults?['elsewhere']) {
+            id: id,
+            mount: mount,
+            elsewhere: switch (elsewhere) {
               'noop' => DVModuleOutcome.noop,
               'unavailable' => DVModuleOutcome.unavailable,
               _ => null,
             },
             fetcher: fetcher,
-            classes: (argResults?['class'] as List<String>?) ?? const <String>[])
+            classes: classes)
         : planFor(target, source,
-            id: argResults?['as'] as String?,
-            mount: argResults?['mount'] as String?,
-            url: argResults?['url'] as String?));
+            id: id,
+            mount: mount,
+            url: url));
 
     for (final String line in plan.lines) {
       Logger.log('  $line');
     }
-    if (argResults?['dry-run'] == true) {
+    if (dryRun) {
       Logger.log('Nothing was written. Run it without --dry-run to mount it.');
       return;
     }
