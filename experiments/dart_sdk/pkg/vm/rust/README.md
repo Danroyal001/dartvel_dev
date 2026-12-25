@@ -121,9 +121,9 @@ On a stub (first commit) the oracle passed 0 of 12.
 |---|---|---|
 | `transformations/type_flow/types.dart` | same path `.rs` | the lattice: types, equality (attribute identity as upstream), hash codes, text, `union`, `intersection`, `specialize`, `hasEmptySpecialization`, `isSubtypeOf`, `fromStaticType`, constant/closure/record types; not `isSubtypeOfRuntimeType`, `RuntimeType.representedType`, `Closure.createCallMethod` |
 | `transformations/type_flow/calls.dart` | same | selectors, `Args` |
-| `transformations/type_flow/summary.dart` | same | statements (in an arena, by index), text, `Summary`; `simplify` is beside the normalizer; not `apply` |
-| `transformations/type_flow/summary_collector.dart` | same | `SummaryCollector`, `_SummaryNormalizer`, `_VariablesInfoCollector`, `RuntimeTypeTranslatorImpl`, `ConstantAllocationCollector`; not native procedures, protobuf handler, field guards, `UsedFieldsCollector`, the side tables the transformer reads |
-| `transformations/type_flow/analysis.dart` | same | `GenericInterfacesInfoImpl`, the `EntryPointsListener` interface |
+| `transformations/type_flow/summary.dart` | same | statements (in an arena, by index; nodes and shared variables by identity; what the analysis records in cells on them), text, `Summary`; `simplify` is beside the normalizer, `apply` in analysis.rs; not `adjustFunctionParameters` |
+| `transformations/type_flow/summary_collector.dart` | same | `SummaryCollector`, `_SummaryNormalizer`, `_VariablesInfoCollector`, `RuntimeTypeTranslatorImpl`, `ConstantAllocationCollector`; native procedures (`handleNativeProcedure`), field guards, the side tables the transformer reads; not the protobuf handler, `UsedFieldsCollector` |
+| `transformations/type_flow/analysis.dart` | same | the whole file: invocations, the invocations cache and selector approximations, field values, shared variables, dynamic target sets, the class hierarchy cache, the work list, `TypeFlowAnalysis` and its queries; with `Summary.apply` and types.dart's `isSubtypeOfRuntimeType`. Proven by the analysis oracle (below) |
 | `modular/target/vm.dart` | same | `VmTarget`'s concrete classes |
 | `metadata/*.dart` (the nine VM repositories), `modular/metadata/call_site_attributes.dart` | same paths | each payload's `writeToBinary` and `readFromBinary`; `src/metadata/mod.rs` holds the shared `Repository` |
 

@@ -50,9 +50,9 @@ Component _read(String path) {
 }
 
 void _write(Component component, String path) {
-  final sink = File(path).openWrite();
+  final sink = BytesSink();
   BinaryPrinter(sink).writeComponentFile(component);
-  sink.close();
+  File(path).writeAsBytesSync(sink.builder.takeBytes());
 }
 
 String _name(Reference r) => r.canonicalName!.toStringInternal();
