@@ -27,6 +27,8 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
+import 'source_closure.dart';
+
 /// Bumped when the semantics capture changes what it writes, so captures
 /// from an older capture are never reused.
 const int dvSemanticsCaptureVersion = 8; // 2: walks into landmark wrappers (header, nav, main). 3: first-frame pictures are lossless. 4: no first-frame pictures. 5: SSR-first layout read at its own width and scheme. 6: each entry keeps the code files its tab fetched (capture_deps.dart). 7: how the page was drawn (unanswered backend calls, empty headings) beside each tree. 8: the paint snapshot reports the region the page scrolls in (pg) and pins what the layout keeps outside it.
@@ -146,12 +148,16 @@ String dvWebBuildKey({
   ]) {
     hash.addFile(name, File(p.join(projectRoot, name)));
   }
-  // lib/ holds the generated client too, so generation is covered by it.
-  hash.addDirectory(
-    'lib',
-    Directory(p.join(projectRoot, 'lib')),
-    relativeTo: projectRoot,
-  );
+  // The Dart the compile reads: what its entry reaches (lib/ holds the
+  // generated client too, so generation is covered by it).
+  final String entry = _flutterTarget(flutterArguments) ?? 'lib/main.dart';
+  dvAddCompiledSources(hash, projectRoot, <String>[p.join(projectRoot, entry)]);
+  for (final String definesFile in _definesFiles(flutterArguments)) {
+    hash.addFile(
+      'defines:$definesFile',
+      File(p.isAbsolute(definesFile) ? definesFile : p.join(projectRoot, definesFile)),
+    );
+  }
   hash.addDirectory(
     'web',
     Directory(p.join(projectRoot, 'web')),
@@ -175,11 +181,6 @@ String dvWebBuildKey({
   for (final ({String name, String root}) package in dvPathDependencies(
     projectRoot,
   )) {
-    hash.addDirectory(
-      'package:${package.name}',
-      Directory(p.join(package.root, 'lib')),
-      relativeTo: package.root,
-    );
     hash.addFile(
       'package:${package.name}/pubspec.yaml',
       File(p.join(package.root, 'pubspec.yaml')),
@@ -195,6 +196,91 @@ String dvWebBuildKey({
   }
   return hash.digest;
 }
+
+/// Adds to [hash] the Dart a compile from [entries] reads, and the files of
+/// `lib/` that are not Dart, in the project at [projectRoot] and every
+/// package it depends on by path.
+///
+/// The Dart is the import closure of [entries] (source_closure.dart): a file
+/// no entry reaches cannot change what the compiler writes, so editing one
+/// keeps the compile. When the closure cannot be known with certainty -- no
+/// package configuration, or a directive the scanner cannot read -- every
+/// file of each `lib/` counts, as it did before closures. [virtual] is the
+/// text of entries not yet on disk.
+void dvAddCompiledSources(
+  DVContentHash hash,
+  String projectRoot,
+  List<String> entries, {
+  Map<String, String> virtual = const <String, String>{},
+}) {
+  final List<({String name, String root})> dependencies = dvPathDependencies(projectRoot);
+  final List<DVLocalPackage>? packages = dvLocalPackages(projectRoot, dependencies);
+  final DVSourceClosure? closure = packages == null
+      ? null
+      : dvSourceClosure(entries: entries, packages: packages, virtual: virtual);
+  final List<({String label, String root})> libs = <({String label, String root})>[
+    (label: 'lib', root: projectRoot),
+    for (final ({String name, String root}) dependency in dependencies)
+      (label: 'package:${dependency.name}', root: dependency.root),
+  ];
+  String label(String file) {
+    for (final ({String label, String root}) lib in libs.skip(1)) {
+      if (p.isWithin(lib.root, file)) return '${lib.label}/${p.relative(file, from: lib.root).replaceAll(r'\', '/')}';
+    }
+    return p.isWithin(projectRoot, file) ? p.relative(file, from: projectRoot).replaceAll(r'\', '/') : file;
+  }
+
+  void addEntry(String file) {
+    if (virtual.containsKey(file)) {
+      hash.addText('virtual:${label(file)}', virtual[file]!);
+    } else {
+      hash.addFile(label(file), File(file));
+    }
+  }
+
+  if (closure == null) {
+    hash.addText('sources', 'every file');
+    for (final ({String label, String root}) lib in libs) {
+      hash.addDirectory(lib.label, Directory(p.join(lib.root, 'lib')), relativeTo: lib.root);
+    }
+    // The entries themselves, which need not be under lib/ (the generated
+    // backend is in .dart_tool).
+    entries.map((String entry) => p.normalize(p.absolute(entry))).forEach(addEntry);
+    return;
+  }
+  hash
+    ..addText('sources', 'closure')
+    ..addFile('package_config', File(p.join(projectRoot, '.dart_tool', 'package_config.json')));
+
+  closure.files.forEach(addEntry);
+  for (final ({String label, String root}) lib in libs) {
+    hash.addDirectory(
+      '${lib.label}:not-dart',
+      Directory(p.join(lib.root, 'lib')),
+      relativeTo: lib.root,
+      skip: (String relative) => relative.endsWith('.dart'),
+    );
+  }
+}
+
+/// The entry `--target`/`-t` names in Flutter's [arguments], or null.
+String? _flutterTarget(List<String> arguments) {
+  for (int i = 0; i < arguments.length; i++) {
+    final String argument = arguments[i];
+    if ((argument == '--target' || argument == '-t') && i + 1 < arguments.length) return arguments[i + 1];
+    if (argument.startsWith('--target=')) return argument.substring('--target='.length);
+  }
+  return null;
+}
+
+/// The files `--dart-define-from-file` names in Flutter's [arguments].
+List<String> _definesFiles(List<String> arguments) => <String>[
+  for (int i = 0; i < arguments.length; i++)
+    if (arguments[i].startsWith('--dart-define-from-file='))
+      arguments[i].substring('--dart-define-from-file='.length)
+    else if (arguments[i] == '--dart-define-from-file' && i + 1 < arguments.length)
+      arguments[i + 1],
+];
 
 /// The asset paths `flutter: assets:` declares in [projectRoot]'s pubspec, as
 /// including fonts and both the string and map forms of assets.

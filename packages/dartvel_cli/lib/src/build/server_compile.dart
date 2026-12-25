@@ -32,7 +32,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import 'server_binary.dart' show DVServerBinaryRun, dvServerBinaryEntrypoint;
-import 'build_cache.dart' show DVContentHash, dvPathDependencies;
+import 'build_cache.dart' show DVContentHash, dvAddCompiledSources, dvPathDependencies;
 
 /// The magic number `dart compile exe` ends an executable with.
 const int _snapshotMagic = 0xf6f6dcdc;
@@ -228,8 +228,9 @@ DVCompiledServer _failed(String step, ProcessResult result) => DVCompiledServer(
 /// compiled program can depend on, and nothing it cannot.
 ///
 /// The program is the generated server entry and the generated backend
-/// (every `.dart` file at the top of `.dart_tool`), the application's `lib/`,
-/// every package it depends on by path (whose lock entry does not change
+/// (every `.dart` file at the top of `.dart_tool`), the Dart of the
+/// application and its path dependencies they reach (see
+/// [dvAddCompiledSources]; a path dependency's lock entry does not change
 /// when its code does), the lock and package configuration for the rest, the
 /// defines, whether it is split into loading units, and the Dart SDK that
 /// compiles it. The web output is not among them: the web files are packed
@@ -250,6 +251,7 @@ String dvServerCompileKey({
     ..addFile('pubspec.lock', File(p.join(root, 'pubspec.lock')))
     ..addFile('package_config', File(p.join(root, '.dart_tool', 'package_config.json')));
   final Directory tool = Directory(p.join(root, '.dart_tool'));
+  final List<String> entries = <String>[];
   if (tool.existsSync()) {
     final List<File> generated = <File>[
       for (final FileSystemEntity entity in tool.listSync())
@@ -259,15 +261,17 @@ String dvServerCompileKey({
             p.basename(entity.path) != 'dartvel_server_binary.dart')
           entity,
     ]..sort((File a, File b) => a.path.compareTo(b.path));
-    for (final File file in generated) {
-      hash.addFile('.dart_tool/${p.basename(file.path)}', file);
-    }
+    entries.addAll(generated.map((File file) => p.normalize(p.absolute(file.path))));
   }
-  hash.addDirectory('lib', Directory(p.join(root, 'lib')), relativeTo: root);
+  // The program is the entry and what it reaches: the generated backend and
+  // the application's Dart it imports (data models, the server barrel),
+  // never the pages, which the web build compiles. Every generated file in
+  // .dart_tool is an entry too, read or not, as before.
+  final String entry = p.normalize(p.absolute(p.join(root, '.dart_tool', 'dartvel_server_binary.dart')));
+  dvAddCompiledSources(hash, root, <String>[entry, ...entries],
+      virtual: <String, String>{entry: dvServerBinaryEntrypoint});
   for (final ({String name, String root}) package in dvPathDependencies(root)) {
-    hash
-      ..addDirectory('package:${package.name}', Directory(p.join(package.root, 'lib')), relativeTo: package.root)
-      ..addFile('package:${package.name}/pubspec.yaml', File(p.join(package.root, 'pubspec.yaml')));
+    hash.addFile('package:${package.name}/pubspec.yaml', File(p.join(package.root, 'pubspec.yaml')));
   }
   return hash.digest;
 }
