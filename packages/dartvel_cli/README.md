@@ -189,7 +189,7 @@ had.
 
 | Command | What it does |
 |---|---|
-| `create [dir]` | Scaffold a new project. Alias `new`. Refuses to write over a project it did not create. Also writes the coding-agent files: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `CONVENTIONS.md`, the Cursor, Windsurf, Cline, Kiro and Copilot files, and `.aider.conf.yml`. |
+| `create [dir]` | Scaffold a new project. Alias `new`. `--dv` writes the pages, backend functions and `main` as `.dv` files. Refuses to write over a project it did not create. Also writes the coding-agent files: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `CONVENTIONS.md`, the Cursor, Windsurf, Cline, Kiro and Copilot files, and `.aider.conf.yml`. |
 | `init` | Add Dartvel to an existing project: the dependency and the `dartvel:` key, then the same coding-agent files. `--dry-run`, `--yes`. |
 | `doctor` | Check the environment and the project. `--target <t>` checks one build target's toolchain. |
 | `upgrade --plan` | Report what upgrading this project to this CLI's release changes. Writes nothing. |
@@ -205,6 +205,7 @@ had.
 |---|---|
 | `dev` | Run the app, the backend and Studio with hot reload: a page edit reloads the Flutter app, a backend function body edit reloads into the running backend (same process and port), and a change to the routes or the set of functions restarts the backend. Aliases `run`, `start`. Prints QR and pairing links for development builds and Dartvel Preview (`dartvel-preview://open`). Refreshes each coding-agent file's Dartvel block first, so the rules an agent reads match the version installed. `--release` refreshes it too. |
 | `routes` | Run the generator: routes, the typed client, models, backend glue. |
+| `dv build\|analyze\|to-dart\|lsp` | The `.dv` language: write the `.dart` file for each `.dv` file, run `dart analyze` with errors at `.dv` lines, leave `.dv`, or serve editors. See [The .dv language](#the-dv-language). |
 | `generate page\|model\|form\|backend-function <name>` | Write a starter file. `generate --check` fails when generated output is stale. |
 | `test` | Run `dart test` or `flutter test`, with `--watch`, sharding and golden updates. |
 | `dev --release` | Serve the existing production build locally on port 8080. Build first with `dartvel build web` or `dartvel build web-server`; use `--host` and `--port` to change the bind address. |
@@ -653,6 +654,29 @@ path strings:
 ```dart
 context.navigateToPage(DVRoutes.about);
 ```
+
+## The .dv language
+
+`.dv` is Dart with optional semicolons, `data class`, tagged unions, union
+types (`typedef Id = int | String`) and `as?`. Each `.dv` file becomes a
+plain `.dart` file beside it, written by the same generator before anything
+else runs, so pages, data models and backend functions can be `.dv` files and
+every Dart tool only sees Dart. Errors point at `.dv` lines. A Dart file
+renamed to `.dv` is unchanged, and `dartvel dv to-dart` leaves `.dv` for good.
+
+```dart
+data class User(String name, {String? email})
+
+typedef Id = int | String
+
+String describe(Id id) => switch (id) {
+  int n => 'number $n',
+  String s => 'name $s',
+}
+```
+
+The language guide is `docs/dv/README.md` in the repository; the VS Code
+extension is `tool/dv_vscode/`.
 
 ## doctor
 
