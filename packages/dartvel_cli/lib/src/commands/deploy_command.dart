@@ -11,12 +11,25 @@ import '../deploy/store_deploy.dart';
 import '../deploy/store_plan.dart';
 import '../utils/logger.dart';
 import '../preview/preview_cli.dart';
+import '../build/build_changes.dart';
+import '../deploy/deploy_watch.dart';
+import '../deploy/server_deploy.dart';
+import '../build/server_binary.dart' show dvServerBinaryPath;
+import '../utils/build_runner.dart' show readPubspecYaml;
 
 typedef DeployProcessRun = Future<ProcessResult> Function(
   String executable,
   List<String> arguments, {
   bool runInShell,
 });
+
+/// Runs `dartvel build` with [arguments] in the project, its output on the
+/// console; the exit code.
+typedef DVDeployBuildRun = Future<int> Function(List<String> arguments);
+
+/// Deploys a built binary to a server target.
+typedef DVServerDeploy = Future<DVServerDeployResult> Function(
+    DVServerDeployTarget target, File binary, DVBuildChangesReport? changes);
 
 class DeployCommand extends Command<void> {
   /// [root] and [cloud] are for the store form; null reads the working
@@ -31,7 +44,11 @@ class DeployCommand extends Command<void> {
     void Function(String line)? out,
     Map<String, String>? environment,
     DVHttpSend? storeHttp,
+    DVDeployBuildRun? buildRun,
+    DVServerDeploy? serverDeploy,
   })  : _root = root,
+        _buildRun = buildRun,
+        _serverDeploy = serverDeploy,
         _previewHost = previewHost ?? dvNoPreviewHost,
         _git = git ?? dvRunGit,
         _clock = clock ?? DateTime.now,
@@ -71,6 +88,8 @@ class DeployCommand extends Command<void> {
           // answered with the two things it could mean instead of the
           // parser's "not an allowed value".
           help: 'Where the web build or the server is hosted: '
+              'server (the web-server binary installed under '
+              'dartvel.deploy.server, on this machine or over ssh), '
               'firebase-hosting (Firebase Hosting, with the firebase CLI), '
               'vercel, netlify, cloudflare (Cloudflare Pages, with wrangler), '
               'or custom to build only and deploy from build/ yourself.')
@@ -87,6 +106,17 @@ class DeployCommand extends Command<void> {
           help: 'Where the functions go: '
               '${dvFunctionDeployTargets.join(', ')}.',
           defaultsTo: 'container')
+      ..addFlag('dev',
+          negatable: false,
+          help: 'A development deploy: a fast web-server build (the JavaScript '
+              'app alone, no WebAssembly, no page capture) installed on '
+              'the development server, dartvel.deploy.dev (by default this '
+              'machine, .dartvel/dev-deploy, port 8088).')
+      ..addFlag('watch',
+          negatable: false,
+          help: 'With --dev or --provider server: build and deploy again '
+              'after every edit. Each build reruns only the steps whose '
+              'inputs changed, and an unchanged binary is not redeployed.')
       ..addFlag('build', defaultsTo: true, help: 'Build before deploying')
       ..addFlag('verify', defaultsTo: true, help: 'Verify deployment')
       ..addOption('store',
@@ -137,10 +167,13 @@ class DeployCommand extends Command<void> {
 
   final DeployProcessRun _processRun;
   final DVStoreDeploy _store;
+  final DVDeployBuildRun? _buildRun;
+  final DVServerDeploy? _serverDeploy;
 
   /// The options that only mean something with --store, and the ones that
   /// mean something only without it.
   static const List<String> _providers = <String>[
+    'server',
     'firebase-hosting',
     'vercel',
     'netlify',
@@ -174,7 +207,7 @@ class DeployCommand extends Command<void> {
     final ArgResults args = argResults!;
     if (args['preview'] == true) {
       final incompatible = [
-        for (final option in [..._storeOnly, ..._hostOnly, 'store', 'environment', 'build', 'verify'])
+        for (final option in [..._storeOnly, ..._hostOnly, 'store', 'environment', 'build', 'verify', 'dev', 'watch'])
           if (args.wasParsed(option)) '--$option',
       ];
       if (incompatible.isNotEmpty) usageException('--preview cannot be combined with ${incompatible.join(', ')}.');
@@ -206,6 +239,14 @@ class DeployCommand extends Command<void> {
     }
     for (final option in _branchOptions) {
       if (args.wasParsed(option)) usageException('--$option requires --preview.');
+    }
+    final bool dev = args['dev'] == true;
+    if (dev || args['provider'] == 'server') {
+      await _deployToServer(args, dev: dev);
+      return;
+    }
+    if (args['watch'] == true) {
+      usageException('--watch redeploys a server: use it with --dev or --provider server.');
     }
     final String? store = args['store'] as String?;
     // Refused rather than ignored: a --dry-run that a web deploy did not
@@ -315,6 +356,110 @@ class DeployCommand extends Command<void> {
       Logger.log('✅ Deployment complete!');
     }
   }
+
+  /// `--dev` and `--provider server`: a web-server binary built and
+  /// installed on a server target, once or after every edit (`--watch`).
+  Future<void> _deployToServer(ArgResults args, {required bool dev}) async {
+    final List<String> misplaced = <String>[
+      for (final String option in <String>[..._storeOnly, 'store', 'functions', 'function-target'])
+        if (args.wasParsed(option)) '--$option',
+      if (dev && args.wasParsed('provider')) '--provider',
+      if (args.wasParsed('target') && args['target'] != 'server') '--target ${args['target']}',
+    ];
+    if (misplaced.isNotEmpty) {
+      usageException('${dev ? '--dev' : '--provider server'} deploys a web-server binary to a server, '
+          'so ${misplaced.join(', ')} does not apply to it.');
+    }
+    final String root = _root ?? Directory.current.path;
+    final DVServerDeployTarget target;
+    try {
+      final Object? section = readPubspecYaml(root)?['dartvel'];
+      target = dvServerDeployTarget(
+        section is Map ? section.cast<Object?, Object?>() : const <Object?, Object?>{},
+        dev: dev,
+        projectRoot: root,
+      );
+    } on FormatException catch (error) {
+      Logger.log('❌ ${error.message}');
+      exitCode = 64; // EX_USAGE
+      return;
+    }
+    final bool build = args['build'] == true;
+    final List<String> buildArguments = <String>[
+      'build',
+      'web-server',
+      if (dev) ...<String>['--profile', 'development'],
+    ];
+    final String environment = dev ? 'development' : (args['environment'] as String? ?? 'production');
+    if (!dev && !_secretsResolve(environment)) {
+      exitCode = 1;
+      return;
+    }
+
+    Future<bool> once(String why) async {
+      final Stopwatch clock = Stopwatch()..start();
+      _out('🚀 $why: ${dev ? 'development' : 'release'} build for ${target.url}');
+      if (build) {
+        final int built = await (_buildRun ?? _defaultBuildRun(root))(buildArguments);
+        if (built != 0) {
+          Logger.log('❌ Build failed; nothing deployed.');
+          exitCode = built;
+          return false;
+        }
+      }
+      final File binary = File(p.join(root, dvServerBinaryPath(windows: Platform.isWindows)));
+      final DVBuildChangesReport? changes =
+          DVBuildChangesReport.read(File(p.join(root, 'build', dvBuildChangesFile)));
+      final double built = clock.elapsedMilliseconds / 1000;
+      final DVServerDeployResult result = await (_serverDeploy ?? _defaultServerDeploy)(target, binary, changes);
+      final double total = clock.elapsedMilliseconds / 1000;
+      if (!result.ok) {
+        Logger.log('❌ ${result.problem}');
+        exitCode = 1;
+        return false;
+      }
+      exitCode = 0;
+      _out(result.unchanged
+          ? '✅ ${target.url}: already live (build ${built.toStringAsFixed(1)} s, nothing to install).'
+          : '✅ Live at ${target.url} in ${total.toStringAsFixed(1)} s '
+              '(build ${built.toStringAsFixed(1)} s, install and restart ${(total - built).toStringAsFixed(1)} s'
+              '${result.checkedRoutes.isEmpty ? '' : ', ${result.checkedRoutes.length} changed route(s) checked'}).');
+      return true;
+    }
+
+    if (args['watch'] != true) {
+      await once('Deploying');
+      return;
+    }
+    // The first deploy is the watcher's first cycle: the sources are read
+    // before it builds, so an edit saved during it is deployed next.
+    final DVDeployWatch watch = DVDeployWatch(
+      root: root,
+      deployFirst: true,
+      cycle: (List<String> changed) async {
+        await once(changed.isEmpty
+            ? 'Deploying'
+            : '${changed.length == 1 ? changed.single : '${changed.length} files'} changed');
+        if (changed.isEmpty) _out('👀 Watching ${p.basename(root)} for edits; Ctrl+C stops.');
+      },
+    );
+    await watch.run(until: ProcessSignal.sigint.watch().first);
+  }
+
+  DVDeployBuildRun _defaultBuildRun(String root) => (List<String> arguments) async {
+        final Process process = await Process.start(
+          'dart',
+          <String>['run', 'dartvel_cli:dartvel', ...arguments],
+          workingDirectory: root,
+          mode: ProcessStartMode.inheritStdio,
+          runInShell: Platform.isWindows,
+        );
+        return process.exitCode;
+      };
+
+  Future<DVServerDeployResult> _defaultServerDeploy(
+          DVServerDeployTarget target, File binary, DVBuildChangesReport? changes) =>
+      DVServerDeployer(target, out: _out).deploy(binary, changes: changes);
 
   /// Writes one deployment artifact per backend function.
   ///

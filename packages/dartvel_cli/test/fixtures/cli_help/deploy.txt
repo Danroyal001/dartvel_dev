@@ -17,6 +17,8 @@ provider type=single
 environment type=single abbr=e defaultsTo=production
 functions type=flag defaultsTo=false
 function-target type=single defaultsTo=container
+dev type=flag defaultsTo=false
+watch type=flag defaultsTo=false
 build type=flag defaultsTo=true negatable
 verify type=flag defaultsTo=true negatable
 store type=single allowed=play,appstore,testflight,firebase-app-distribution
@@ -41,12 +43,14 @@ Usage: dartvel deploy [arguments]
     --closed-pr                          With --preview --sweep: closed pull request numbers
 -t, --target                             Deployment target
                                          [web, server, all (default)]
-    --provider                           Where the web build or the server is hosted: firebase-hosting (Firebase Hosting, with the firebase CLI), vercel, netlify, cloudflare (Cloudflare Pages, with wrangler), or custom to build only and deploy from build/ yourself.
+    --provider                           Where the web build or the server is hosted: server (the web-server binary installed under dartvel.deploy.server, on this machine or over ssh), firebase-hosting (Firebase Hosting, with the firebase CLI), vercel, netlify, cloudflare (Cloudflare Pages, with wrangler), or custom to build only and deploy from build/ yourself.
 -e, --environment                        Environment to deploy to. Declared secrets required for it must resolve before anything ships.
                                          (defaults to "production")
     --functions                          Function mode: write a deployment artifact per backend function instead of deploying the whole build.
     --function-target                    Where the functions go: lambda, cloud-run, container, edge, fly, railway, bare-metal.
                                          (defaults to "container")
+    --dev                                A development deploy: a fast web-server build (the JavaScript app alone, no WebAssembly, no page capture) installed on the development server, dartvel.deploy.dev (by default this machine, .dartvel/dev-deploy, port 8088).
+    --watch                              With --dev or --provider server: build and deploy again after every edit. Each build reruns only the steps whose inputs changed, and an unchanged binary is not redeployed.
     --[no-]build                         Build before deploying
                                          (defaults to on)
     --[no-]verify                        Verify deployment

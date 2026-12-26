@@ -1497,7 +1497,11 @@ class BuildCommand extends Command<void> {
     final args = <String>[
       ...resolveFlutterBuildArguments(
         platform: platform,
-        buildMode: buildMode,
+        // A development web-server build (dartvel deploy --dev) compiles the
+        // JavaScript app at dart2js's release setting: Flutter's debug mode
+        // (-O1, asserts, unminified) measured slower, 186 and 229 s against
+        // 133 s on a dartvel create app (docs/build-performance.md).
+        buildMode: platform == 'web-server' && _profile.isDevelopment ? '--release' : buildMode,
         // A target that leaves the dev client out keeps its own entrypoint.
         target: (variant?.leaveOut.containsKey(DVPlatformStep.devClient) ??
                 false)
@@ -1973,7 +1977,7 @@ class BuildCommand extends Command<void> {
               : '   Routes: ${routes.changed.length} server document(s) changed (${routes.changed.take(8).join(', ')}'
                   '${routes.changed.length > 8 ? ', ...' : ''}); ${routes.unchanged} the same.');
     }
-    dvWriteBuildChanges(File(p.join(root, 'build', dvBuildChangesFile)), stages: _stageReports, routes: routes);
+    dvWriteBuildChanges(File(p.join(root, 'build', dvBuildChangesFile)), stages: _stageReports, routes: routes, profile: _profile.name);
   }
 
   /// Restores the last web compile and writes the changed assets over it,
@@ -2057,7 +2061,7 @@ class BuildCommand extends Command<void> {
     final Directory? shared = _buildCache.enabled ? dvSharedAssetEncodings() : null;
     final String? flutterRoot = dvFlutterRootSync();
     final DVAssetCompression compression =
-        dvAssetCompression(_webServerSection(root)['compression']);
+        _packCompression(root);
     if (shared != null && flutterRoot != null && compression != DVAssetCompression.none) {
       _assetEncodings = shared;
       _webEncoding = (compression: compression, codecLibrary: lookup.file!.path);
@@ -2168,7 +2172,7 @@ class BuildCommand extends Command<void> {
       docs: docs,
       docsRoot: p.join(root, 'build', 'web', dvDocsPagesDirectory),
       // dartvel.web.server.compression: how the web files are kept inside.
-      compression: dvAssetCompression(_webServerSection(root)['compression']),
+      compression: _packCompression(root),
       // Deferred imports compile to code units carried inside the binary and
       // mapped when first used, where the host can build them.
       units: true,
@@ -2971,8 +2975,18 @@ class BuildCommand extends Command<void> {
 
   /// Whether a build of [platform] compiles to WebAssembly: `dartvel.web.wasm`,
   /// on by default, for the two web targets only.
+  /// How the binary keeps its web files: dartvel.web.server.compression,
+  /// else brotli, else for a development build gzip (dartvel deploy --dev).
+  DVAssetCompression _packCompression(String root) {
+    final Object? declared = _webServerSection(root)['compression'];
+    if (declared == null && _profile.isDevelopment) return DVAssetCompression.gzip;
+    return dvAssetCompression(declared);
+  }
+
   bool _webWasm(String root, String platform) {
     if (platform != 'web' && platform != 'web-server') return false;
+    // A development build is the JavaScript app alone (dartvel deploy --dev).
+    if (_profile.isDevelopment) return false;
     final Object? web = _dartvelSection(root)['web'];
     return dvWebWasm(web is Map ? web['wasm'] : null);
   }
@@ -4921,6 +4935,11 @@ class BuildCommand extends Command<void> {
     final int templates = declared.length - concrete.length;
 
     if (templates == 0) return concrete;
+    if (!_profile.resolvesStaticPaths) {
+      Logger.log('   Development build: $templates parameterised route(s) not resolved to pages '
+          '(the server renders them on request).');
+      return concrete;
+    }
 
     final List<String> resolved = await dvResolveStaticPaths(root);
     if (resolved.isEmpty) {
@@ -5157,6 +5176,13 @@ class BuildCommand extends Command<void> {
         '   Skipping the semantics capture: --no-prerender. Every '
         'page in this build has an empty body to a crawler.',
       );
+      return null;
+    }
+    // A development build is for the person editing it, not for crawlers:
+    // no capture unless --prerender asks (dartvel deploy --dev).
+    if (_profile.isDevelopment && !(argResults?.wasParsed('prerender') ?? false)) {
+      Logger.log('   Development build: no semantics capture (pages are drawn by the app; '
+          '--prerender to read them as a release build does).');
       return null;
     }
     final web = Directory(p.join(root, 'build', 'web'));

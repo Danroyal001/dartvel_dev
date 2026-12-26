@@ -174,14 +174,57 @@ final class DVStageReport {
 }
 
 /// Writes the build's report to [file] (`build/dartvel_build_changes.json`).
-void dvWriteBuildChanges(File file, {required Map<String, DVStageReport> stages, DVRouteChanges? routes}) {
+///
+/// [profile] is the build's (`release`, `profile` or `development`), so a
+/// deploy can refuse to ship a development binary as production.
+void dvWriteBuildChanges(File file,
+    {required Map<String, DVStageReport> stages, DVRouteChanges? routes, String profile = 'release'}) {
   file.parent.createSync(recursive: true);
   file.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(<String, Object?>{
+    'profile': profile,
     'stages': <String, Object?>{
       for (final MapEntry<String, DVStageReport> stage in stages.entries) stage.key: stage.value.toJson(),
     },
     if (routes != null) 'routes': routes.toJson(),
   }));
+}
+
+/// A build's report read back: which profile made the binary, and which
+/// routes' server documents changed.
+final class DVBuildChangesReport {
+  const DVBuildChangesReport({required this.profile, this.routes});
+
+  /// `release` for a report written before profiles were recorded.
+  final String profile;
+
+  final DVRouteChanges? routes;
+
+  /// The report at [file], or null when it is missing or unreadable.
+  static DVBuildChangesReport? read(File file) {
+    if (!file.existsSync()) return null;
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(file.readAsStringSync());
+    } on FormatException {
+      return null;
+    }
+    if (decoded is! Map) return null;
+    final Object? routes = decoded['routes'];
+    final Object? profile = decoded['profile'];
+    return DVBuildChangesReport(
+      profile: profile is String ? profile : 'release',
+      routes: routes is Map
+          ? DVRouteChanges(
+              changed: <String>[
+                for (final Object? route in routes['changed'] is List ? routes['changed'] as List<Object?> : const <Object?>[])
+                  '$route',
+              ],
+              unchanged: routes['unchanged'] is int ? routes['unchanged'] as int : 0,
+              all: routes['all'] == true,
+            )
+          : null,
+    );
+  }
 }
 
 /// The report's name in `build/`.
