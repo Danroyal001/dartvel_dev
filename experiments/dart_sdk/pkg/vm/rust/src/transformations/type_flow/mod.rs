@@ -12,6 +12,7 @@ pub mod keys;
 pub mod summary;
 pub mod summary_collector;
 pub mod transformer;
+pub mod tree_shaker;
 pub mod types;
 pub mod utils;
 

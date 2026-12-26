@@ -616,7 +616,7 @@ const List<DocsCliCommand> kCliCommands = <DocsCliCommand>[
   ),
   DocsCliCommand(
     name: 'inspect',
-    description: 'Inspect the project graph: routes, models, functions and jobs.',
+    description: 'Inspect the project graph: routes, models, functions, jobs and schedules.',
     options: <String>[
       '    --json              Emit the graph as JSON. The shape is versioned by graphVersion.',
       '    --device-profile    For kiosk: the device profile a build would select, whose kiosk entry goes over the section.',

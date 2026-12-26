@@ -1,7 +1,8 @@
 // Port of lib/transformations/type_flow/transformer.dart, in progress: so far
 // the two passes `transformComponent` runs before the analysis,
-// `CleanupAnnotations` and `MoveFieldInitializers`. The tree shaker,
-// `TFADevirtualization` and `AnnotateKernel` are not ported yet (see
+// `CleanupAnnotations` and `MoveFieldInitializers`; the tree shaker is in
+// tree_shaker.rs. `TFADevirtualization`, `SignatureShaker`,
+// `UnboxingInfoManager` and `AnnotateKernel` are not ported yet (see
 // ../README.md and rust/ROADMAP.md).
 use std::collections::HashSet;
 

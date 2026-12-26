@@ -3272,6 +3272,15 @@ Client
 @DVClientCron(...)
 ```
 
+`dartvel inspect schedules` lists every `@DVBackendCron` and
+`@DVClientCron` as the generated server and client register them (the same
+reading, `BackendGenerator.cronSchedules`, not a second scan that could
+disagree): the name, the expression, whether it runs on the server or in the
+app, its catch-up setting, its file, and the next run on the clock the
+scheduler ticks on. An expression that can never occur (`0 0 31 2 *`) says
+`never` rather than a date. `--json` gives the same as a list with the next
+run in ISO 8601.
+
 ## Whose midnight
 
 A schedule written as `0 0 * * *` runs at midnight somewhere. For a
@@ -4194,6 +4203,21 @@ generated server serves, whenever the application has accounts:
 | `GET /auth/external/<id>/start?return=<path>` | 303 to the provider with state and PKCE; sets the state cookie. |
 | `GET /auth/external/<id>/callback` | Exchanges the code, reads the person, signs in, 303 to the return path. |
 
+The common providers are one line each, ready-made:
+`DVExternalProvider.google(site: ...)`, and `.github`, `.gitlab` (with `host:`
+for a self-managed one), `.bitbucket`, `.microsoft` (with `tenant:`),
+`.linkedin`, `.slack` and `.x`. Each takes the application's public address,
+registers `<site>/auth/external/<id>/callback` as its redirect, reads
+`<ID>_CLIENT_ID` and `<ID>_CLIENT_SECRET` from `DVSecrets` unless they are
+passed (a missing id is `DVSecretNotFoundException` at registration, not a
+failed sign-in later), carries the endpoints its provider documents, and reads
+that provider's own user answer: GitHub's numeric `id` and `login`,
+Bitbucket's `uuid` and `display_name`, X's `data.id`. X wants a confidential
+client's secret in a Basic header (`DVOAuth2ClientAuthentication.basic`), and
+neither X nor Bitbucket gives an address, so a person new to the application
+connects them from an account they already have. Facebook is not a preset: it
+documents its token exchange as a GET, which this flow does not send.
+
 They sit outside `apiBasePath` because the callback is a URL registered with
 the provider and must not move with the API. The generated server keeps links
 and pending starts in the application's database
@@ -4704,6 +4728,18 @@ Provides:
     each target actually enforces — is specified in
     [Kiosk Mode](#kiosk-mode); a runtime call never changes policy, only
     state.
+
+- Screen, battery and the phone's own apps. State is a signal a page reads; an action is one call that answers true when it happened and false where the platform cannot, never an exception in a tap handler. None needs an Android permission.
+  - `DV.Platform.screen.keepAwake([on = true])`, `.keptAwake`: the screen stays on while the app is in front (`FLAG_KEEP_SCREEN_ON`, `isIdleTimerDisabled`, the Screen Wake Lock API, the freedesktop screensaver's `Inhibit`, `SetThreadExecutionState`, an IOKit assertion).
+  - `DV.Platform.screen.orientation`: `value`, `changes`, `watch(context)` (portrait or landscape, from the app's own view), `lock(DVOrientationLock.portrait | .landscape | .any)`, `unlock()`, `locked`. Portrait and landscape follow the sensor either way up. A browser locks only in full screen or as an installed app.
+  - `DV.Platform.screen.brightness()` (0 to 1, null where unknown) and `setBrightness(level)`, null giving it back to the system. On Android it is this app's window, never the phone's setting.
+  - `DV.Platform.battery`: `level` (0 to 1, null where nothing reports, which is not empty), `state` (`DVBatteryState.unknown`, `charging`, `discharging`, `notCharging`, `full`), `isLow`, `changes`, `watch(context)`, `read()`. Read every 30 seconds while something watches it and never otherwise.
+  - `DV.Platform.review.request()`: the App Store's rating sheet on iOS; on Android the app's Play listing (Google's in-app sheet needs the Play Core library and is designed, not built).
+  - `DV.Platform.calendar.add(DVCalendarEvent(title:, start:, end:, allDay:, location:, notes:))`: the calendar's own new-event screen, filled in; the person saves it. Android `ACTION_INSERT`, iOS `EKEventEditViewController` (NSCalendarsUsageDescription added for code that calls it, needed before iOS 17), an `.ics` file on the web and desktops.
+  - `DV.Platform.compose.mail(to:, cc:, bcc:, subject:, body:)` and `.sms(to:, body:)`: the person's own mail or messaging app with the message filled in (`mailto:`/`sms:`). Mail the application sends itself is `DV.Notifications.mail`.
+  - `DV.Platform.secureStorage.set(name, value)`, `.get(name)`, `.delete(name)`: small secrets sealed (AES-GCM) under the app key the platform keyring holds, the name kept as a keyed hash. Where no keyring answers, `set` throws `DVAppKeyStoreUnavailable` rather than keep the value in plain text.
+  - Bindings `screen.keepAwake`, `screen.lockOrientation`, `screen.brightness`, `screen.setBrightness`, `battery.read`, `review.request`, `calendar.add`; compose goes through `links.open`.
+  - Background work is `@DVClientCron` (*Scheduling*). Running it while the app is closed (WorkManager, `BGTaskScheduler`) is designed and not built.
 
 Native APIs, including:
 - Android (DV.Platform.isAndroid)
@@ -5818,8 +5854,15 @@ await DV.Notifications.send(
 ```
 
 Mail:
-- typed `DVMailMessage`, `DVMailAddress`, attachments, headers, tags, and
-  priority
+- typed `DVMailMessage`, `DVMailAddress`, copies (`cc`), blind copies
+  (`bcc`), a `replyTo` address, attachments (`DVMailAttachment`: a file name,
+  its bytes and a media type taken from the name unless given), headers, tags,
+  and priority. A blind copy is a recipient of the envelope only and is named
+  in no header; an attachment's name with a control character, a quote or a
+  path separator is refused when the attachment is made. Every provider
+  carries all of them: Resend, SendGrid, Postmark and SES in their JSON,
+  Mailgun as multipart form data when there is a file, and SMTP as a
+  `multipart/mixed` message with each file in base64
 - templates for text, HTML, and Markdown
 - localized templates
 - queued sending by default

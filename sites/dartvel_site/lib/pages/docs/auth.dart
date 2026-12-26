@@ -185,6 +185,17 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
                 'partner\'s site, Google, GitHub -- can sign in with it. '
                 'Register the provider in a server boot step with its OAuth 2.0 '
                 'endpoints and the client id and secret it gave you:'),
+            DocsText('Google, GitHub, GitLab, Bitbucket, Microsoft, LinkedIn, '
+                'Slack and X are ready-made. Give the address your app is '
+                'served at; the client id and secret are read from the '
+                'secrets GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (GITHUB_..., '
+                'X_... for the others) unless you pass them:'),
+            DocsCode('auth-external-presets'),
+            DocsText('Register https://app.example/auth/external/google/callback '
+                'with Google, and the same with each provider\'s own name. X '
+                'and Bitbucket give no e-mail address, so a new person '
+                'connects them from an account they already have. Any other '
+                'OAuth 2.0 provider is registered with its endpoints:'),
             DocsCode('auth-external-register'),
             DocsText('Your server then serves /auth/external/360/start and '
                 '/auth/external/360/callback. Register the callback address '

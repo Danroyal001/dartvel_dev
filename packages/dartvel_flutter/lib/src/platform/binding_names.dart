@@ -213,6 +213,19 @@ const Set<String> dvNativeBindingNames = <String>{
   'window.setSize',
   'window.setTitle',
 
+  // The screen beyond its size: kept on, held one way up, made brighter for
+  // a code to scan. Each only while this app is in front.
+  'screen.keepAwake',
+  'screen.lockOrientation',
+  'screen.brightness',
+  'screen.setBrightness',
+  // The battery's level and state, read every half minute while watched.
+  'battery.read',
+  // The store's rating prompt: the App Store sheet, the Play listing.
+  'review.request',
+  // The calendar's own "new event" screen, filled in.
+  'calendar.add',
+
   // The installed fonts (DV.Platform.fonts): every face the system lists,
   // and one face's bytes for FontLoader.
   'fonts.faces',

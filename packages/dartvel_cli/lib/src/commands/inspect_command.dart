@@ -3,9 +3,11 @@ import 'dart:io';
 
 import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
+import 'package:dartvel_core/dartvel.dart' show DVCronSchedule;
 import 'package:yaml/yaml.dart';
 
 import '../adoption/adoption_inventory.dart';
+import '../generators/backend_generator.dart';
 import '../graph/kiosk_inspection.dart';
 import '../graph/live_windows.dart';
 import '../graph/project_graph.dart';
@@ -26,16 +28,16 @@ class InspectCommand extends Command<void> {
 
   @override
   final String description =
-      'Inspect the project graph: routes, models, functions and jobs.';
+      'Inspect the project graph: routes, models, functions, jobs and schedules.';
 
   @override
   String get invocation =>
-      'dartvel inspect [routes|models|model <Name>|modules|functions|function <name>|jobs|windows|kiosk|adoption] [--json] [--device-profile <id>]';
+      'dartvel inspect [routes|models|model <Name>|modules|functions|function <name>|jobs|schedules|windows|kiosk|adoption] [--json] [--device-profile <id>]';
 
   /// [root] is the project; null reads the working directory when the command
   /// runs. A test passes its own, because that directory is one value shared
   /// by every suite in the process.
-  InspectCommand({this._root}) {
+  InspectCommand({this._root, DateTime Function()? clock}) : _clock = clock ?? DateTime.now {
     argParser.addFlag(
       'json',
       negatable: false,
@@ -49,6 +51,9 @@ class InspectCommand extends Command<void> {
   }
 
   final String? _root;
+
+  /// What "now" is for a schedule's next run. A test pins it.
+  final DateTime Function() _clock;
 
   @override
   Future<void> run() async {
@@ -105,6 +110,8 @@ class InspectCommand extends Command<void> {
               .map((DVGraphJob j) => '${j.name}  queue=${j.queue}  ${j.source}'),
           'No @DVJob inputs found.',
         );
+      case 'schedules':
+        await _emitSchedules(root, asJson);
       case 'modules':
         _emitList(
           asJson,
@@ -303,6 +310,51 @@ class InspectCommand extends Command<void> {
       return;
     }
     lines.forEach(_emit);
+  }
+
+  /// Every `@DVBackendCron` and `@DVClientCron`, read the way the generated
+  /// server and client register them, with the next time each runs on this
+  /// machine's clock (the clock the scheduler ticks on).
+  Future<void> _emitSchedules(String root, bool asJson) async {
+    final schedules = await BackendGenerator.cronSchedules(
+      root: root,
+      pkgName: _packageName(root),
+    );
+    final DateTime now = _clock();
+    final List<Map<String, Object?>> json = <Map<String, Object?>>[];
+    final List<String> lines = <String>[];
+    for (final schedule in schedules) {
+      DateTime? next;
+      String? problem;
+      try {
+        next = DVCronSchedule.parse(schedule.cron).nextAfter(now);
+      } on FormatException catch (error) {
+        problem = 'invalid: ${error.message}';
+      }
+      final String runsOn = schedule.client ? 'app' : 'server';
+      json.add(<String, Object?>{
+        'name': schedule.name,
+        'cron': schedule.cron,
+        'runsOn': runsOn,
+        'catchUp': schedule.catchUp,
+        'nextRun': next?.toIso8601String(),
+        'file': schedule.file,
+      });
+      final String when = problem ?? (next == null ? 'never' : 'next ${_minute(next)}');
+      final String catchUp = switch (schedule.catchUp) {
+        true => 'catch-up on',
+        false => 'catch-up off',
+        null => 'catch-up default',
+      };
+      lines.add('${schedule.name}  ${schedule.cron}  $runsOn  $when  $catchUp  ${schedule.file}');
+    }
+    _emitList(asJson, json, lines, 'No @DVBackendCron or @DVClientCron schedules found.');
+  }
+
+  static String _minute(DateTime at) {
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${at.year}-${two(at.month)}-${two(at.day)} ${two(at.hour)}:${two(at.minute)} '
+        '${at.isUtc ? 'UTC' : at.timeZoneName}';
   }
 
   void _emitSummary(DartvelProjectGraph graph) {

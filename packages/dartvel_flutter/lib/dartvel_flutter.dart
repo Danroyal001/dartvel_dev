@@ -97,6 +97,7 @@ import 'src/platform/file_associations.dart';
 import 'src/platform/fonts.dart';
 import 'src/platform/launch_at_login.dart';
 import 'src/platform/network.dart';
+import 'src/platform/device_apis.dart';
 import 'src/platform/platform_host.dart';
 import 'src/platform/printing.dart';
 import 'src/platform/storage/device_storage.dart';
@@ -650,6 +651,7 @@ export 'package:dartvel_core/dartvel.dart'
         DVJobPayload,
         DVJobState,
         DVMailAddress,
+        DVMailAttachment,
         DVMailMessage,
         DVMailPriority,
         DVMailProvider,
@@ -1023,6 +1025,11 @@ export 'src/platform/macos/macos_bindings.dart';
 // binding's job and lives in src/platform/network_source.dart, which is not
 // exported: an application reads the signal rather than feeding it.
 export 'src/platform/network.dart';
+// Keep awake, orientation, brightness, the battery, review, calendar,
+// compose and secure storage. DVScreenState and DVBatterySource are the
+// platform's to feed, not the application's.
+export 'src/platform/device_apis.dart'
+    hide DVScreenState, DVBatterySource, dvKeepAwake, dvBrightness, dvSetBrightness, dvCalendarIcs, dvMailtoUri, dvSmsUri;
 export 'src/platform/opened_files.dart' show DVOpenedFile;
 export 'src/platform/platform_host.dart';
 export 'src/platform/printing.dart';
@@ -8384,6 +8391,25 @@ class DVScreen {
   /// scaling:` in pubspec (auto when unset); assigning redraws the app.
   DVDisplayScaling get scaling => dvDisplayScaling;
   set scaling(DVDisplayScaling value) => dvDisplayScaling = value;
+
+  /// Keeps the screen from dimming and locking while [on] (a recipe, a
+  /// boarding pass, a video call); `keepAwake(false)` lets it sleep again.
+  /// Only while this app is in front. False where the platform cannot.
+  Future<bool> keepAwake([bool on = true]) => dvKeepAwake(on);
+
+  /// Whether the last [keepAwake] that worked turned it on.
+  bool get keptAwake => DVScreenState.keptAwake;
+
+  /// Which way the screen is, as a signal (`watch(context)`), and the lock
+  /// (`lock(.portrait)`, `unlock()`).
+  DVScreenOrientation get orientation => const DVScreenOrientation();
+
+  /// The screen's brightness, 0 to 1, or null where nothing reports it.
+  Future<double?> brightness() => dvBrightness();
+
+  /// Sets the brightness while this app is in front, 0 to 1; null gives it
+  /// back to the system. Never changes the phone's own setting.
+  Future<bool> setBrightness(double? level) => dvSetBrightness(level);
 }
 
 
@@ -9445,6 +9471,21 @@ class DVPlatform {
 
   DVInstall get install => const DVInstall();
   DVDisplayControls get display => const DVDisplayControls();
+
+  /// The battery's level and whether it is charging, as a signal.
+  DVBattery get battery => const DVBattery();
+
+  /// The store's rating prompt.
+  DVReview get review => const DVReview();
+
+  /// Adding an event to the person's calendar.
+  DVCalendar get calendar => const DVCalendar();
+
+  /// A mail or a text message, written and sent by the person.
+  DVCompose get compose => const DVCompose();
+
+  /// Small secrets kept on this device, sealed under the platform keyring.
+  DVSecureStorage get secureStorage => const DVSecureStorage();
 
   // The spec names these device namespaces in capitals, matching `Window`,
   // `Tray` and `Menus` above, and `DV` proxies each one at the top level. The

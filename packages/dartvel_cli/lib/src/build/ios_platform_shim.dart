@@ -86,6 +86,23 @@ Map<String, String> dvIosRequestedPermissions(Object? dartvelSection) {
   return out;
 }
 
+final RegExp _iosCodeComment = RegExp(r'//[^\n]*|/\*[\s\S]*?\*/');
+
+/// A use of DV.Platform.calendar, or of the binding by name.
+final RegExp _iosCalendarUse = RegExp(r"""\.calendar\s*\.\s*add\s*\(|\bDVCalendar\s*\(|['"]calendar\.add['"]""");
+
+/// The `dartvel.ios.permissions` names the code under lib/ implies without
+/// the project declaring them: `calendar` for code that adds calendar events,
+/// which before iOS 17 needs NSCalendarsUsageDescription. Comments do not
+/// count. The same idea as dvAndroidCodePermissions: a key in Info.plist is
+/// a question App Review asks, so it is there only when the code needs it.
+List<String> dvIosCodePermissions(Iterable<String> sources) {
+  for (final String source in sources) {
+    if (_iosCalendarUse.hasMatch(source.replaceAll(_iosCodeComment, ''))) return const <String>['calendar'];
+  }
+  return const <String>[];
+}
+
 /// The names in [requested] Dartvel has no iOS permission for.
 List<String> dvIosUnknownPermissions(Iterable<String> requested) =>
     <String>[for (final String name in requested) if (!dvIosPermissions.containsKey(name)) name];
@@ -103,6 +120,7 @@ String dvIosDefaultUsageSentence(String name) => switch (name) {
       'bluetooth' => 'This app connects to Bluetooth devices.',
       'nfc' => 'This app reads NFC tags.',
       'biometrics' => 'This app uses Face ID to confirm it is you.',
+      'calendar' => 'This app adds events to your calendar.',
       _ => 'This app uses $name.',
     };
 
@@ -188,6 +206,8 @@ import Contacts
 import CoreBluetooth
 import CoreLocation
 import CoreMotion
+import EventKit
+import EventKitUI
 #if canImport(CoreNFC)
 import CoreNFC
 #endif
@@ -197,6 +217,7 @@ import MobileCoreServices
 import Network
 import Photos
 import PhotosUI
+import StoreKit
 import UIKit
 import UserNotifications
 
@@ -274,6 +295,14 @@ final class DartvelPlatform: NSObject, CLLocationManagerDelegate, CBCentralManag
         case "notifications.send": sendNotification(id, args)
         case "kiosk.guidedAccess": guidedAccess(id, args)
         case "network.watch": watchNetwork(id)
+        case "screen.keepAwake": keepAwake(id, args)
+        case "screen.orientation": lockOrientation(id, args)
+        case "screen.brightness": dartvelAnswer(id, ["level": Double(UIScreen.main.brightness)])
+        case "screen.setBrightness": setBrightness(id, args)
+        case "battery.read": readBattery(id)
+        case "review.request": requestReview(id)
+        case "calendar.add": addEvent(id, args)
+        case "links.open": openLink(id, args)
         default: dartvelFail(id, "this shim has no operation \(op); rebuild with dartvel build ios")
         }
     }
@@ -926,6 +955,129 @@ extension DartvelPlatform: PHPickerViewControllerDelegate {
             }
         }
         group.notify(queue: .main) { dartvelAnswer(id, ["items": items]) }
+    }
+}
+// MARK: - Device APIs: keep awake, orientation, brightness, battery, review,
+// calendar, links. Version 2 of the protocol.
+
+/// What the orientation lock allows. Read by the root view controller's
+/// supportedInterfaceOrientations once the first lock installs the hook.
+var dartvelOrientationMask: UIInterfaceOrientationMask = .all
+private var dartvelOrientationHooked = Set<ObjectIdentifier>()
+/// The brightness before the app first changed it, put back on null.
+private var dartvelSystemBrightness: CGFloat?
+
+extension DartvelPlatform: EKEventEditViewDelegate {
+    func keepAwake(_ id: Int64, _ args: [String: Any]) {
+        UIApplication.shared.isIdleTimerDisabled = (args["on"] as? Bool) ?? true
+        dartvelAnswer(id, ["done": true])
+    }
+
+    /// Replaces supportedInterfaceOrientations on the root view controller's
+    /// class (FlutterViewController) so iOS holds the lock when the phone
+    /// turns, not only at the moment it was asked.
+    func hookOrientations(_ controller: UIViewController) {
+        let cls: AnyClass = type(of: controller)
+        if dartvelOrientationHooked.contains(ObjectIdentifier(cls)) { return }
+        let block: @convention(block) (AnyObject) -> UInt = { _ in dartvelOrientationMask.rawValue }
+        class_replaceMethod(cls, #selector(getter: UIViewController.supportedInterfaceOrientations),
+                            imp_implementationWithBlock(block), "Q@:")
+        dartvelOrientationHooked.insert(ObjectIdentifier(cls))
+    }
+
+    func lockOrientation(_ id: Int64, _ args: [String: Any]) {
+        let name = args["orientation"] as? String ?? "any"
+        let mask: UIInterfaceOrientationMask
+        switch name {
+        case "portrait": mask = UIDevice.current.userInterfaceIdiom == .pad ? [.portrait, .portraitUpsideDown] : .portrait
+        case "landscape": mask = .landscape
+        case "any": mask = .all
+        default: return dartvelFail(id, "no orientation is called \(name)")
+        }
+        dartvelOrientationMask = mask
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        for scene in scenes {
+            for window in scene.windows {
+                if let root = window.rootViewController { hookOrientations(root) }
+            }
+        }
+        if #available(iOS 16.0, *) {
+            for scene in scenes {
+                for window in scene.windows { window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations() }
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+            }
+        } else {
+            UIViewController.attemptRotationToDeviceOrientation()
+        }
+        dartvelAnswer(id, ["done": true])
+    }
+
+    func setBrightness(_ id: Int64, _ args: [String: Any]) {
+        if let level = args["level"] as? Double {
+            if dartvelSystemBrightness == nil { dartvelSystemBrightness = UIScreen.main.brightness }
+            UIScreen.main.brightness = CGFloat(max(0, min(1, level)))
+        } else if let original = dartvelSystemBrightness {
+            UIScreen.main.brightness = original
+            dartvelSystemBrightness = nil
+        }
+        dartvelAnswer(id, ["done": true])
+    }
+
+    func readBattery(_ id: Int64) {
+        let device = UIDevice.current
+        device.isBatteryMonitoringEnabled = true
+        let state: String
+        switch device.batteryState {
+        case .charging: state = "charging"
+        case .full: state = "full"
+        case .unplugged: state = "discharging"
+        default: state = "unknown"
+        }
+        var answer: [String: Any] = ["state": state]
+        if device.batteryLevel >= 0 { answer["level"] = Double(device.batteryLevel) }
+        dartvelAnswer(id, answer)
+    }
+
+    func requestReview(_ id: Int64) {
+        if #available(iOS 14.0, *),
+           let scene = UIApplication.shared.connectedScenes
+               .first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene {
+            SKStoreReviewController.requestReview(in: scene)
+        } else {
+            SKStoreReviewController.requestReview()
+        }
+        // StoreKit never says whether the sheet appeared; it decides.
+        dartvelAnswer(id, ["presented": true])
+    }
+
+    func addEvent(_ id: Int64, _ args: [String: Any]) {
+        guard let top = topViewController() else {
+            return dartvelFail(id, "there is no window to present the calendar from")
+        }
+        let store = EKEventStore()
+        let event = EKEvent(eventStore: store)
+        event.title = args["title"] as? String ?? ""
+        if let start = args["start"] as? Double { event.startDate = Date(timeIntervalSince1970: start / 1000) }
+        if let end = args["end"] as? Double { event.endDate = Date(timeIntervalSince1970: end / 1000) }
+        event.isAllDay = args["allDay"] as? Bool ?? false
+        event.location = args["location"] as? String
+        event.notes = args["notes"] as? String
+        let editor = EKEventEditViewController()
+        editor.eventStore = store
+        editor.event = event
+        editor.editViewDelegate = self
+        top.present(editor, animated: true) { dartvelAnswer(id, ["presented": true]) }
+    }
+
+    func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) {
+        controller.dismiss(animated: true)
+    }
+
+    func openLink(_ id: Int64, _ args: [String: Any]) {
+        guard let text = args["url"] as? String, let url = URL(string: text) else {
+            return dartvelFail(id, "that is not an address")
+        }
+        UIApplication.shared.open(url, options: [:]) { opened in dartvelAnswer(id, ["opened": opened]) }
     }
 }
 ''';

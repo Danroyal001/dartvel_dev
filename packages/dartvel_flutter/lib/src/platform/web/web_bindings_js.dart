@@ -41,6 +41,7 @@ import 'web_camera_js.dart';
 import 'web_capabilities.dart';
 import 'web_contacts_js.dart';
 import 'web_device_js.dart';
+import 'web_device_apis_js.dart';
 import 'web_drag_drop_js.dart';
 import 'web_files_js.dart';
 import 'web_fonts_js.dart';
@@ -358,6 +359,9 @@ class DVWebBindings {
     });
 
     _registerFullscreen(register);
+
+    // Keep awake (Screen Wake Lock), the orientation lock, the battery.
+    DVWebDeviceApis.register(register);
 
     // navigator.bluetooth.getAvailability(), where it exists. Answering
     // false is the honest result on a browser without Web Bluetooth; it is

@@ -18,6 +18,7 @@ import '../device_runtime.dart';
 import 'windows_associations_ffi.dart';
 import 'windows_capabilities.dart';
 import 'windows_device_ffi.dart';
+import 'windows_device_apis_ffi.dart';
 import 'windows_dialogs_ffi.dart';
 import 'windows_dnd_ffi.dart';
 import 'windows_fonts_ffi.dart';
@@ -161,6 +162,8 @@ class DVWindowsBindings {
     DVWindowsTray.register(DVNativeBridge.register, user32: _user32);
     DVWindowsWindow.register(DVNativeBridge.register, user32: _user32);
     DVWindowsLaunchAtLogin.register(DVNativeBridge.register);
+    // GetSystemPowerStatus and SetThreadExecutionState.
+    DVWindowsDeviceApis.register(DVNativeBridge.register, kernel32: _kernel32);
     DVWindowsFonts.register(DVNativeBridge.register);
     DVWindowsPrinting.register(DVNativeBridge.register);
     // The serial port, which was the last desktop this was missing from.
