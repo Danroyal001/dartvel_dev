@@ -168,6 +168,11 @@ Future<void> _compile(String source, String platform, String out) async {
     ..target = _target()
     ..sdkSummary = Uri.file(File(platform).absolute.path)
     ..environmentDefines = <String, String>{}
+    // Testcases import package:expect; resolve it as this tool's packages
+    // do (upstream's test runs with the SDK's package config).
+    ..packagesFileUri = Platform.packageConfig == null
+        ? null
+        : Uri.parse(Platform.packageConfig!)
     ..onDiagnostic = (CfeDiagnosticMessage message) {
       stderr.writeln(message.plainTextFormatted.join('\n'));
       exit(1);
@@ -542,11 +547,7 @@ class _AnalysisDump extends MetadataRepository<int> {
     for (final (key, member) in localFunctions) {
       sink.writeUInt30(key);
       writeMember(sink, member);
-      sink.writeByte(
-        analysis.isLocalFunctionUsed(member, keyed[key] as LocalFunction)
-            ? 1
-            : 0,
-      );
+      sink.writeByte(_isLocalFunctionUsed(member, keyed[key]) ? 1 : 0);
     }
 
     final oracle = analysis.nativeCodeOracle;
@@ -735,23 +736,47 @@ class _AnalysisDump extends MetadataRepository<int> {
     sink.writeUInt30(cls.id);
   }
 
-  void writeConcrete(BinarySink sink, ConcreteType type) {
-    switch (type) {
-      case ClassConcreteType():
+  /// `isLocalFunctionUsed` (3.15): Dart 3.14's analysis has none, and its
+  /// tree shaker keeps every local function, which `true` gives the port.
+  bool _isLocalFunctionUsed(Member member, TreeNode function) {
+    try {
+      return (analysis as dynamic).isLocalFunctionUsed(member, function)
+          as bool;
+    } on NoSuchMethodError {
+      return true;
+    }
+  }
+
+  /// Dart 3.15 splits `ConcreteType` into `ClassConcreteType` and
+  /// `RecordConcreteType`; Dart 3.14 has one class whose fields are the
+  /// former's. Read through `dynamic` so the tool runs on both.
+  void writeConcrete(BinarySink sink, ConcreteType concrete) {
+    final dynamic type = concrete;
+    switch (concrete.runtimeType.toString()) {
+      case 'RecordConcreteType':
+        sink.writeByte(1);
+        writeTFClass(sink, type.cls as TFClass);
+        sink.writeUInt30(type.depth as int);
+        final fieldTypes = type.fieldTypes as List<Type>;
+        sink.writeUInt30(fieldTypes.length);
+        for (final t in fieldTypes) {
+          writeType(sink, t);
+        }
+      default:
         sink.writeByte(0);
-        writeTFClass(sink, type.cls);
-        final typeArgs = type.typeArgs;
+        writeTFClass(sink, type.cls as TFClass);
+        final typeArgs = type.typeArgs as List<Type>?;
         if (typeArgs == null) {
           sink.writeByte(0);
         } else {
           sink.writeByte(1);
-          sink.writeUInt30(type.numImmediateTypeArgs);
+          sink.writeUInt30(type.numImmediateTypeArgs as int);
           sink.writeUInt30(typeArgs.length);
           for (final t in typeArgs) {
             writeType(sink, t);
           }
         }
-        final attributes = type.attributes;
+        final attributes = type.attributes as TypeAttributes?;
         if (attributes == null) {
           sink.writeByte(0);
         } else {
@@ -762,14 +787,6 @@ class _AnalysisDump extends MetadataRepository<int> {
           );
           if (constant != null) sink.writeConstantReference(constant);
           if (closure != null) writeClosure(sink, closure);
-        }
-      case RecordConcreteType():
-        sink.writeByte(1);
-        writeTFClass(sink, type.cls);
-        sink.writeUInt30(type.depth);
-        sink.writeUInt30(type.fieldTypes.length);
-        for (final t in type.fieldTypes) {
-          writeType(sink, t);
         }
     }
   }

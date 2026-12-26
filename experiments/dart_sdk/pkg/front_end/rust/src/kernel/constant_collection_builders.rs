@@ -33,16 +33,11 @@ impl<'a> ConstantEvaluator<'a> {
     }
 
     fn ensureElementType(&mut self, constant: ConstId, t: &DartType) -> R<ConstId> {
-        // `ensureIsSubtype`, through the evaluator's subtype test.
-        let constantType = self.constantType(constant)?;
-        let isRecord = matches!(self.constants.get(constant), Constant::Record { .. });
-        if isRecord {
-            return Err(Abort::unported("a record element of a constant collection"));
-        }
-        match self.types.isSubtypeOf(&constantType, t) {
-            Some(true) => Ok(constant),
-            Some(false) => Err(Abort::error("ConstEvalInvalidType", "The element does not have the collection's element type.")),
-            None => Err(Abort::unported("a subtype test the type-system port has not reached")),
+        // `ensureIsSubtype`.
+        if self.isSubtype(constant, t)? {
+            Ok(constant)
+        } else {
+            Err(Abort::error("ConstEvalInvalidType", "The element does not have the collection's element type."))
         }
     }
 

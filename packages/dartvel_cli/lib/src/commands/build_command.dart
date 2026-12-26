@@ -3767,6 +3767,11 @@ class BuildCommand extends Command<void> {
     }
 
     final Map<String, String> requested = dvIosRequestedPermissions(section);
+    // What the code implies (the calendar, for DV.Platform.calendar.add),
+    // unless the project already names it with its own sentence.
+    for (final String name in dvIosCodePermissions(_libSources(root))) {
+      requested.putIfAbsent(name, () => dvIosDefaultUsageSentence(name));
+    }
     final List<String> unknown = dvIosUnknownPermissions(requested.keys);
     if (unknown.isNotEmpty) {
       Logger.log('⚠️  dartvel.ios.permissions names ${unknown.join(', ')}, '

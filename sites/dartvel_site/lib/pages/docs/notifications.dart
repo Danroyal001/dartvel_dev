@@ -50,6 +50,17 @@ Widget _docsNotificationsPage(BuildContext context) => const DocsArticle(
               'Add html: for an HTML body next to the text one.',
               'send throws when no mail provider is set.',
             ]),
+            DocsText('Copies, blind copies, a reply-to address and files go '
+                'on the same message, on every provider:'),
+            DocsCode('mail-send-files'),
+            Bullets(<String>[
+              'A blind copy is delivered and named in no header, so nobody '
+                  'who gets the mail sees who else did.',
+              'The file type comes from the name (.pdf, .png, .csv and the '
+                  'other common ones); pass contentType: for anything else.',
+              'A file name with a line break, a quote, / or \\ is refused when '
+                  'the attachment is made.',
+            ]),
           ],
         ),
         DocsSection(
@@ -199,7 +210,8 @@ Widget _docsNotificationsPage(BuildContext context) => const DocsArticle(
                   'been tried in a browser. Nor have Firefox and Safari.',
               'A tap on a notification while the Android app is already '
                   'running in the background is not reported as opened.',
-              'No attachments, bounce webhooks or List-Unsubscribe header.',
+              'No bounce webhooks or List-Unsubscribe header, and no inline '
+                  '(cid:) images.',
               'Mail is sent directly, and not through the job queue.',
               'Desktop and TV push kinds have no implementation, and iOS has '
                   'no device registration yet.',

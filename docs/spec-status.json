@@ -439,6 +439,11 @@
       "stability": "Contract",
       "status": "Partial",
       "evidence": [
+        "packages/dartvel_flutter/lib/src/platform/device_apis.dart",
+        "packages/dartvel_flutter/test/device_apis_test.dart",
+        "packages/dartvel_flutter/test/android_device_apis_test.dart",
+        "packages/dartvel_flutter/test/desktop_device_apis_test.dart",
+        "packages/dartvel_cli/test/ios_device_apis_test.dart",
         "packages/dartvel_flutter/lib/src/platform/file_bindings.dart",
         "packages/dartvel_flutter/test/android_bindings_test.dart",
         "packages/dartvel_flutter/test/android_sensor_bindings_test.dart",

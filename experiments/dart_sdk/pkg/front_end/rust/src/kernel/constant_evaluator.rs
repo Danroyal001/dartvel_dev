@@ -16,9 +16,7 @@
 // - the libraries hold patterns or switch expressions (upstream lowers them
 //   in this transformer, with `matching_cache.dart` and the exhaustiveness
 //   checker, neither ported);
-// - a constant is left unevaluated, an extension type or a type parameter
-//   has to be erased or normalized, or a subtype test falls outside what
-//   `types.rs` decides (the type-system port, branch agent/rust-cfe-types);
+// - a constant is left unevaluated (no environment defines);
 // - an annotation is a `RecordUse` or a weak-reference / external-effect
 //   pragma, or an environment key names a `dart.library.` (their checks are
 //   not ported);
@@ -39,7 +37,6 @@ use kernel::binary::tag::Tag;
 use kernel::class_hierarchy::ClassHierarchy;
 use kernel::core_types::{CoreTypes, Nullability, getClass, getMember};
 use kernel::reference_index::{MemberNode, MemberParent, NodeIndex};
-use kernel::type_algebra::Substitution;
 use kernel::type_environment::{StaticTypeContext, TypeEnvironment, computeFunctionType};
 
 use crate::kernel::constant_int_folder::{self as folder, Folded};
@@ -52,6 +49,11 @@ pub enum Abort {
     Error { code: &'static str, message: String },
     /// A path this port does not cover yet.
     Unported(String),
+    /// `_AbortDueToInvalidExpressionConstant` and
+    /// `_AbortDueToInvalidInitializerConstant`: an invalid node an earlier
+    /// phase left (and reported), by its message and offset. Nothing is
+    /// reported; the constant expression becomes a new invalid expression.
+    Invalid { fileOffset: Offset, message: StrId },
 }
 
 impl Abort {
@@ -75,6 +77,7 @@ impl From<Abort> for Declined {
         match abort {
             Abort::Error { code, message } => Declined(format!("upstream reports {code}: {message}")),
             Abort::Unported(what) => Declined(format!("not ported: {what}")),
+            Abort::Invalid { .. } => Declined("an invalid expression outside a constant expression".into()),
         }
     }
 }
@@ -259,6 +262,7 @@ fn utf16Length(bytes: &[u8]) -> i64 {
 /// The component's constants with the new ones, canonicalized by upstream's
 /// `Constant.==` (`canonicalize`), and the new strings they hold.
 pub struct Constants<'a> {
+    scope: &'a kernel::src::ast::types::Scope<'a>,
     base: &'a [Constant],
     baseStrings: &'a StringPool,
     pub extra: Vec<Constant>,
@@ -268,8 +272,9 @@ pub struct Constants<'a> {
 }
 
 impl<'a> Constants<'a> {
-    pub fn new(component: &'a Component) -> Self {
+    pub fn new(component: &'a Component, scope: &'a kernel::src::ast::types::Scope<'a>) -> Self {
         Constants {
+            scope,
             base: &component.constants,
             baseStrings: &component.strings,
             extra: Vec::new(),
@@ -311,12 +316,8 @@ impl<'a> Constants<'a> {
     /// (children are canonical, so they compare by id); `None` where this
     /// port cannot say (function types with type parameters).
     fn key(&self, c: &Constant) -> Option<String> {
-        fn ty(t: &DartType) -> Option<String> {
-            if types::mentionsFunctionTypeParameters(t) {
-                return None;
-            }
-            Some(format!("{t:?}"))
-        }
+        let scope = self.scope;
+        let ty = |t: &DartType| -> Option<String> { Some(types::typeKey(scope, t)) };
         Some(match c {
             Constant::Null => "N".into(),
             Constant::Bool(b) => format!("B{b}"),
@@ -337,11 +338,11 @@ impl<'a> Constants<'a> {
             Constant::Instance { classReference, typeArguments, fieldValues } => {
                 let mut fields = fieldValues.clone();
                 fields.sort();
-                let types: Option<Vec<String>> = typeArguments.iter().map(ty).collect();
+                let types: Option<Vec<String>> = typeArguments.iter().map(|t| ty(t)).collect();
                 format!("O{classReference}|{:?}|{fields:?}", types?)
             }
             Constant::Instantiation { tearOffConstant, types } => {
-                let types: Option<Vec<String>> = types.iter().map(ty).collect();
+                let types: Option<Vec<String>> = types.iter().map(|t| ty(t)).collect();
                 format!("A{tearOffConstant}|{:?}", types?)
             }
             Constant::StaticTearOff { targetReference } => format!("T{targetReference}"),
@@ -417,7 +418,7 @@ pub struct ConstantEvaluator<'a> {
     pub core: &'a CoreTypes<'a>,
     pub hierarchy: &'a ClassHierarchy<'a>,
     pub tenv: &'a TypeEnvironment<'a>,
-    pub types: Types<'a>,
+    pub types: &'a Types<'a>,
     pub constants: Constants<'a>,
     environmentDefines: HashMap<String, String>,
     env: EvaluationEnvironment,
@@ -442,6 +443,7 @@ impl<'a> ConstantEvaluator<'a> {
         core: &'a CoreTypes<'a>,
         hierarchy: &'a ClassHierarchy<'a>,
         tenv: &'a TypeEnvironment<'a>,
+        types: &'a Types<'a>,
         environmentDefines: HashMap<String, String>,
     ) -> Self {
         let component = index.component;
@@ -471,8 +473,8 @@ impl<'a> ConstantEvaluator<'a> {
             core,
             hierarchy,
             tenv,
-            types: Types { core, hierarchy },
-            constants: Constants::new(component),
+            types,
+            constants: Constants::new(component, &types.scope),
             environmentDefines,
             env: EvaluationEnvironment::default(),
             instanceBuilder: None,
@@ -665,10 +667,7 @@ impl<'a> ConstantEvaluator<'a> {
                 let v = self.convertType(&v)?;
                 self.buildMapConcatenation(k, v, maps)
             }
-            RecordLiteral { isConst, positional, named, .. } => {
-                if !isConst {
-                    return Err(Abort::unported("a non-const record literal in a constant context"));
-                }
+            RecordLiteral { positional, named, .. } => {
                 let positional = self.evaluatePositionalArguments(positional)?;
                 let named = self.evaluateNamedArguments(named)?;
                 self.recordConstant(positional, named)
@@ -807,7 +806,7 @@ impl<'a> ConstantEvaluator<'a> {
             NullCheck { .. } | Throw { .. } => Err(self.notAConstantExpression()),
             CheckLibraryIsLoaded { .. } => Err(Abort::error("ConstEvalDeferredLibrary", "A deferred library can't be used in a constant expression.")),
             FunctionExpression { .. } => Err(Self::notConstantExpression("Function expression")),
-            Invalid { .. } => Err(Abort::unported("an invalid expression (an earlier error)")),
+            Invalid { fileOffset, message, .. } => Err(Abort::Invalid { fileOffset: *fileOffset, message: *message }),
             TypedefTearOff { .. } => Err(Abort::unported("a typedef tear-off")),
             InstanceCreation { .. } => Err(Abort::unported("re-evaluating an unevaluated instance")),
             SwitchExpression { .. } | PatternAssignment { .. } => Err(Abort::unported("patterns")),
@@ -1064,7 +1063,7 @@ impl<'a> ConstantEvaluator<'a> {
                         this.handleConstructorInvocation(*targetReference, typeArguments, &positional, &named, caller)?;
                     }
                     Initializer::Assert { statement, .. } => this.withFile(ctor.fileUri, |this| this.checkAssert(statement))?,
-                    Initializer::Invalid { .. } => return Err(Abort::unported("an invalid initializer (an earlier error)")),
+                    Initializer::Invalid { fileOffset, message, .. } => return Err(Abort::Invalid { fileOffset: *fileOffset, message: *message }),
                 }
             }
             Ok(())
@@ -1094,7 +1093,15 @@ impl<'a> ConstantEvaluator<'a> {
 
     fn handleEquals(&mut self, left: ConstId, right: ConstId) -> R<ConstId> {
         if !self.enablePrimitiveEquality() {
-            return Err(Abort::unported("== in a library before Dart 3"));
+            let primitive = matches!(self.constants.get(left), Constant::Null | Constant::Bool(_) | Constant::Int(_) | Constant::Double(_) | Constant::String(_))
+                || matches!(self.constants.get(right), Constant::Null);
+            if primitive {
+                if let Some(result) = self.doubleSpecialCases(left, right) {
+                    return self.bool_(result);
+                }
+                return self.bool_(left == right);
+            }
+            return Err(Abort::error("ConstEvalInvalidEqualsOperandType", "The receiver of '==' is not a primitive constant."));
         }
         let leftIsDouble = matches!(self.constants.get(left), Constant::Double(_));
         let rightIsNull = matches!(self.constants.get(right), Constant::Null);
@@ -1388,16 +1395,91 @@ impl<'a> ConstantEvaluator<'a> {
                 DartType::Interface { nullability: Nullability::nonNullable, classReference: *classReference, typeArguments: typeArguments.clone() }
             }
             Constant::TypeLiteral { .. } => core.nonNullableRawType(core.typeClass),
-            Constant::StaticTearOff { targetReference } => {
-                let member = self.index.member(*targetReference).ok_or_else(|| Abort::unported("a tear-off of a member not in the component"))?;
-                computeFunctionType(member.function().unwrap(), Nullability::nonNullable, self.index)
+            Constant::StaticTearOff { targetReference } | Constant::ConstructorTearOff { targetReference } | Constant::RedirectingFactoryTearOff { targetReference } => {
+                self.memberFunctionType(*targetReference)?
             }
-            _ => return Err(Abort::unported("the type of a constructor tear-off, instantiation or unevaluated constant")),
+            Constant::Instantiation { tearOffConstant, types } => match self.constantType(*tearOffConstant)? {
+                t @ DartType::Function(_) => self.instantiate(t, types),
+                _ => return Err(Abort::unported("instantiating a constant that is not a function")),
+            },
+            _ => return Err(Abort::unported("the type of an unevaluated constant or typedef tear-off")),
         })
     }
 
+    /// `FunctionNode.computeFunctionType(nonNullable)`: a generic function's
+    /// type parameters become fresh structural parameters
+    /// (`getFreshStructuralParametersFromTypeParameters`).
+    fn computeFunctionType(&self, function: &FunctionNode) -> DartType {
+        self.computeFunctionTypeWith(function, &function.typeParameters)
+    }
+
+    /// `computeThisFunctionType` of a member: a constructor's function type
+    /// takes its class's type parameters.
+    fn memberFunctionType(&self, member: CnId) -> R<DartType> {
+        match self.index.member(member) {
+            Some(MemberNode::Constructor(c)) => {
+                let class = self.index.class(self.index.enclosingClass(member).unwrap()).unwrap();
+                Ok(self.computeFunctionTypeWith(&c.function, &class.typeParameters))
+            }
+            Some(m) => Ok(self.computeFunctionType(m.function().unwrap())),
+            None => Err(Abort::unported("a tear-off of a member not in the component")),
+        }
+    }
+
+    /// `FunctionTypeInstantiator.instantiate`.
+    fn instantiate(&self, t: DartType, typeArguments: &[DartType]) -> DartType {
+        match t {
+            DartType::Function(f) => {
+                let instantiator = kernel::type_algebra::FunctionTypeInstantiator::fromInstantiation(&f, typeArguments.to_vec());
+                let bare = DartType::Function(Box::new(FunctionType { typeParameters: vec![], ..(*f).clone() }));
+                instantiator.substitute(&self.types.scope, &bare)
+            }
+            other => other,
+        }
+    }
+
+    /// `Expression.getStaticType` for the tear-offs and instantiations,
+    /// where the kernel crate's version does not give constructors their
+    /// class's type parameters; the kernel crate's for the rest.
+    pub fn staticType(&self, node: &Expression) -> R<DartType> {
+        match node {
+            Expression::StaticTearOff { targetReference, .. }
+            | Expression::ConstructorTearOff { targetReference, .. }
+            | Expression::RedirectingFactoryTearOff { targetReference, .. } => self.memberFunctionType(*targetReference),
+            Expression::Instantiation { expression, typeArguments, .. } => Ok(self.instantiate(self.staticType(expression)?, typeArguments)),
+            Expression::FileUriExpression { expression, .. } => self.staticType(expression),
+            _ => {
+                let stc = self.ctx.stc.clone();
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| stc.getStaticType(node)))
+                    .map_err(|_| Abort::unported("a static type kernel's getStaticType does not compute"))
+            }
+        }
+    }
+
+    fn computeFunctionTypeWith(&self, function: &FunctionNode, typeParameters: &[TypeParameter]) -> DartType {
+        let plain = computeFunctionType(function, Nullability::nonNullable, self.index);
+        if typeParameters.is_empty() {
+            return plain;
+        }
+        let scope = &self.types.scope;
+        let fresh: Vec<TypeParamId> =
+            typeParameters.iter().map(|p| scope.newParameter(p, DartType::Dynamic, DartType::Dynamic, true)).collect();
+        let mut map = HashMap::new();
+        for (old, new) in typeParameters.iter().zip(&fresh) {
+            map.insert(old.id, DartType::TypeParameter { declaredNullability: scope.computeNullabilityFromBound(old.id), parameter: *new });
+        }
+        for (old, new) in typeParameters.iter().zip(&fresh) {
+            scope.setBound(*new, types::substitute(self.types, &old.bound, &map));
+            scope.setDefaultType(*new, types::substitute(self.types, &old.defaultType, &map));
+        }
+        let DartType::Function(f) = plain else { unreachable!() };
+        let bare = DartType::Function(Box::new(FunctionType { typeParameters: vec![], ..(*f).clone() }));
+        let DartType::Function(g) = types::substitute(self.types, &bare, &map) else { unreachable!() };
+        DartType::Function(Box::new(FunctionType { typeParameters: scope.parameters(&fresh), ..*g }))
+    }
+
     /// `isSubtype`.
-    fn isSubtype(&self, c: ConstId, t: &DartType) -> R<bool> {
+    pub(crate) fn isSubtype(&self, c: ConstId, t: &DartType) -> R<bool> {
         if let (DartType::Record(rt), Constant::Record { positional, named, .. }) = (t, self.constants.get(c)) {
             if rt.positional.len() != positional.len()
                 || rt.named.len() != named.len()
@@ -1418,8 +1500,8 @@ impl<'a> ConstantEvaluator<'a> {
             }
             return Ok(true);
         }
-        let constantType = self.constantType(c)?;
-        self.types.isSubtypeOf(&constantType, t).ok_or_else(|| Abort::unported("a subtype test the type-system port has not reached"))
+        let constantType = types::extensionTypeErasure(self.types, &self.constantType(c)?);
+        Ok(types::isSubtypeOf(self.types, &constantType, t))
     }
 
     /// `ensureIsSubtype`.
@@ -1433,15 +1515,9 @@ impl<'a> ConstantEvaluator<'a> {
 
     /// `_evaluateDartType`: substitutes the environment's type parameters.
     fn evaluateDartType(&self, t: &DartType) -> R<DartType> {
-        if types::mentionsExtensionType(t) {
-            return Err(Abort::unported("the erasure of an extension type"));
-        }
-        let result = if self.env.typeParameters.is_empty() {
-            t.clone()
-        } else {
-            Substitution { map: self.env.typeParameters.clone() }.substituteType(t, self.index)
-        };
-        if types::hasFreeTypeParameter(&result) {
+        let erased = types::extensionTypeErasure(self.types, t);
+        let result = types::substitute(self.types, &erased, &self.env.typeParameters);
+        if types::hasFreeTypeParameter(&self.types.scope, &result) {
             return Err(Abort::error("TypeVariableInConstantContext", "Type variables can't be used as constants."));
         }
         Ok(result)
@@ -1449,7 +1525,7 @@ impl<'a> ConstantEvaluator<'a> {
 
     /// `convertType`: `norm`.
     fn convertType(&self, t: &DartType) -> R<DartType> {
-        types::norm(t).ok_or_else(|| Abort::unported("normalizing a type (norm.dart)"))
+        Ok(types::norm(self.types, t))
     }
 
     /// `hasPrimitiveEqual`.
@@ -1614,9 +1690,7 @@ fn isNullExpression(c: &Constants, e: &Expression) -> bool {
 impl<'a> ConstantsTransformer<'a> {
     /// `makeConstantExpression`.
     fn makeConstantExpression(&self, constant: ConstId, node: &Expression) -> R<Expression> {
-        let stc = self.ev.ctx.stc.clone();
-        let r#type = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| stc.getStaticType(node)))
-            .map_err(|_| Abort::unported("a static type kernel's getStaticType does not compute"))?;
+        let r#type = self.ev.staticType(node)?;
         let fileOffset = expressionFileOffset(node);
         Ok(match node {
             Expression::FileUriExpression { fileUri, .. } | Expression::FileUriConstantExpression { fileUri, .. } => {
@@ -1628,7 +1702,16 @@ impl<'a> ConstantsTransformer<'a> {
 
     /// `evaluateAndTransformWithContext`, in place.
     fn evaluateAndReplace(&mut self, e: &mut Expression) -> R<()> {
-        let constant = self.ev.evaluate(e)?;
+        let constant = match self.ev.evaluate(e) {
+            Ok(c) => c,
+            // `makeConstantExpression` of an `UnevaluatedConstant` holding
+            // an `InvalidExpression`: that expression replaces the node.
+            Err(Abort::Invalid { fileOffset, message }) => {
+                *e = Expression::Invalid { fileOffset, message, expression: None };
+                return Ok(());
+            }
+            Err(other) => return Err(other),
+        };
         *e = self.makeConstantExpression(constant, e)?;
         Ok(())
     }
@@ -1991,7 +2074,7 @@ impl<'a> ConstantsTransformer<'a> {
             Instantiation { expression, typeArguments, .. } => {
                 self.transformExpression(expression)?;
                 if matches!(**expression, ConstantExpression { .. } | FileUriConstantExpression { .. })
-                    && typeArguments.iter().all(|t| !types::hasFreeTypeParameter(t))
+                    && typeArguments.iter().all(|t| !types::hasFreeTypeParameter(&self.ev.types.scope, t))
                 {
                     return self.evaluateAndReplace(e);
                 }
@@ -2023,7 +2106,14 @@ impl<'a> ConstantsTransformer<'a> {
                 }
                 let allConstant = positional.iter().chain(named.iter().map(|n| &n.value)).all(|e| matches!(e, ConstantExpression { .. }));
                 if allConstant {
-                    return Err(Abort::unported("a non-const record literal of constants"));
+                    let constantOf = |x: &Expression| match x {
+                        ConstantExpression { constant, .. } => *constant,
+                        _ => unreachable!(),
+                    };
+                    let positionalValues: Vec<ConstId> = positional.iter().map(constantOf).collect();
+                    let namedValues: Vec<(StrId, ConstId)> = named.iter().map(|n| (n.name, constantOf(&n.value))).collect();
+                    let constant = self.ev.recordConstant(positionalValues, namedValues)?;
+                    *e = self.makeConstantExpression(constant, e)?;
                 }
                 Ok(())
             }
@@ -2053,7 +2143,7 @@ impl<'a> ConstantsTransformer<'a> {
             }
             ListConcatenation { .. } | SetConcatenation { .. } | MapConcatenation { .. } => self.evaluateAndReplace(e),
             TypeLiteral { r#type, .. } => {
-                if !types::hasFreeTypeParameter(r#type) {
+                if !types::hasFreeTypeParameter(&self.ev.types.scope, r#type) {
                     return self.evaluateAndReplace(e);
                 }
                 Ok(())
@@ -2173,7 +2263,8 @@ pub fn transformLibraries(
             let core = CoreTypes::new(&index);
             let hierarchy = ClassHierarchy::new(&index, &core);
             let tenv = TypeEnvironment::new(&core, &hierarchy);
-            let ev = ConstantEvaluator::new(&index, &core, &hierarchy, &tenv, environmentDefines);
+            let types = Types::new(&core, &hierarchy);
+            let ev = ConstantEvaluator::new(&index, &core, &hierarchy, &tenv, &types, environmentDefines);
             if let Some(recordUse) = ev.recordUseClass {
                 if comp.constants.iter().any(|c| matches!(c, Constant::Instance { classReference, .. } if *classReference == recordUse)) {
                     return Err(Declined("not ported: RecordUse annotations".into()));
@@ -2223,6 +2314,8 @@ pub fn transformLibraries(
 /// was reported before constant evaluation, and the libraries it converts.
 pub struct CapturedLibraries {
     pub hasSeenError: bool,
+    /// `environmentDefines`; `None` when constant evaluation ran without.
+    pub environmentDefines: Option<HashMap<String, String>>,
     pub importUris: Vec<String>,
 }
 
@@ -2230,7 +2323,19 @@ impl CapturedLibraries {
     pub fn parse(text: &str) -> Self {
         let mut lines = text.lines();
         let hasSeenError = lines.next() == Some("hasSeenError=true");
-        CapturedLibraries { hasSeenError, importUris: lines.filter(|l| !l.is_empty()).map(String::from).collect() }
+        let mut environmentDefines = Some(HashMap::new());
+        let mut importUris = Vec::new();
+        for line in lines.filter(|l| !l.is_empty()) {
+            if line == "nodefines" {
+                environmentDefines = None;
+            } else if let Some(define) = line.strip_prefix("define ") {
+                let (key, value) = define.split_once('=').unwrap();
+                environmentDefines.as_mut().unwrap().insert(key.to_string(), value.to_string());
+            } else {
+                importUris.push(line.to_string());
+            }
+        }
+        CapturedLibraries { hasSeenError, environmentDefines, importUris }
     }
 }
 
@@ -2254,6 +2359,7 @@ pub fn transformComponentBytes(bytes: &[u8], libraries: &CapturedLibraries) -> R
     };
     // `hasSeenError` only changes what upstream does after an error, and
     // the port declines on every error.
-    transformLibraries(&mut component, &references, HashMap::new())?;
+    let defines = libraries.environmentDefines.clone().ok_or_else(|| Declined("not ported: constant evaluation without environment defines".into()))?;
+    transformLibraries(&mut component, &references, defines)?;
     writeComponentToBytes(&component).map_err(|e| Declined(format!("the kernel writer refused the result: {}", e.0)))
 }

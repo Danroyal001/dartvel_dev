@@ -25,6 +25,14 @@ void main() {
   group('capability list', () {
     test('it claims clipboard, haptics, sharing and the kiosk', () {
       expect(DVAndroidBindings.implemented, <String>{
+        // Keep awake, orientation, brightness, battery, review, calendar.
+        'screen.keepAwake',
+        'screen.lockOrientation',
+        'screen.brightness',
+        'screen.setBrightness',
+        'battery.read',
+        'review.request',
+        'calendar.add',
         'clipboard.copy',
         'clipboard.paste',
         'haptics.vibrate',
