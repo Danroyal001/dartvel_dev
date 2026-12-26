@@ -726,6 +726,7 @@ export 'dartvel_config.g.dart';
 export 'dartvel_runtime.dart';
 export 'env.g.dart';
 export 'ai_tools.g.dart';
+export 'ads.g.dart';
 export 'analytics.g.dart';
 export 'asyncapi.g.dart';
 export 'functions.g.dart';
@@ -827,12 +828,13 @@ import 'package:flutter/foundation.dart' show kReleaseMode, kIsWeb, defaultTarge
 import 'dart:io' show exit${dualMode ? ', stdin, stdout, stderr, File, Platform, Process, ProcessStartMode' : ''};
 import 'package:flutter/widgets.dart' show WidgetsFlutterBinding;
 import 'package:dartvel_core/dartvel.dart' show DVCredentialedOrigins, DVCrashConfig, DVLogConfig, DVFileStorageConfig, DVDevServerHost, dvDevBackendUrl, DVCrashSink, DVCrashStore, DVModuleRpc, DVStartupProfile, dvLiveWindowsPathFor, dvLocalAnalyticsDatabase;
-import 'package:dartvel_core/framework.dart' show DVOfflineReplay, DVLocalModels, DVOfflineSync, dvLocalModelDatabase, dvLocalOfflineDatabase, dvOfflineSendOverHttp;
-${_scene3dImportSource(dv)}${_configImportSource(dv)}import 'package:dartvel_flutter/dartvel_flutter.dart' show DV, DVAuth, DVNetworkStatus, DVSessionAuthProvider, DVSessionClient, dvSessionDeviceLabel, dvSessionTokenStoreFor,${dvPushRuntimeImports(_pushConfig(dv))} DVAppLifecycle, DVCrashInstallation, DVDeviceRuntime, DVDeviceStorage, DVPageStore, dvStartAppLifecycleBridge,${_hasMemoryConfig(dv) ? ' DVMemory, DVMemoryConfig,' : ''}${_hasDeviceKiosk(dv) ? ' DVPlatform,' : ''}${_hasDeviceProfileDisplays(dv) || _hasSharedStoreTuning(dv) || _hasWindowingDeclaration(dv) ? ' DVWindowManager,' : ''} DVWindowSharedStore, dvAppKeyStoreFor,${_hasWindowingDeclaration(dv) ? ' DVWindowingDeclaration,' : ''} DVLinuxBindings, DVWindowsBindings, DVMacosBindings, DVIosBindings, DVAndroidBindings, DVWebBindings, DVShorebirdUpdates, DVAppLaunch, DVHomeWidgets, DVNativeBridge, DVRouteTarget, DVWindowOptions, dvInstallApplicationLogging, DVRenderSurface${dualMode ? ', DVLaunchOutcome, resolveLaunchSurface, dvDisplayAvailable, dvTerminalFallbackPrompt, dvTerminalRunnerPathFor' : ''};
+import 'package:dartvel_core/framework.dart' show DVOfflineCalls, DVOfflineReplay, DVLocalModels, DVOfflineSync, dvLocalModelDatabase, dvLocalOfflineDatabase, dvOfflineSendOverHttp;
+${_scene3dImportSource(dv)}${_configImportSource(dv)}import 'package:dartvel_flutter/dartvel_flutter.dart' show DV, DVAds, DVAuth, DVNetworkStatus, DVRememberedSession, DVSessionAuthProvider, DVSessionClient, dvSessionDeviceLabel, dvSessionTokenStoreFor,${dvPushRuntimeImports(_pushConfig(dv))} DVAppLifecycle, DVCrashInstallation, DVDeviceRuntime, DVDeviceStorage, DVPageStore, dvStartAppLifecycleBridge,${_hasMemoryConfig(dv) ? ' DVMemory, DVMemoryConfig,' : ''}${_hasDeviceKiosk(dv) ? ' DVPlatform,' : ''}${_hasDeviceProfileDisplays(dv) || _hasSharedStoreTuning(dv) || _hasWindowingDeclaration(dv) ? ' DVWindowManager,' : ''} DVWindowSharedStore, dvAppKeyStoreFor,${_hasWindowingDeclaration(dv) ? ' DVWindowingDeclaration,' : ''} DVLinuxBindings, DVWindowsBindings, DVMacosBindings, DVIosBindings, DVAndroidBindings, DVWebBindings, DVShorebirdUpdates, DVAppLaunch, DVHomeWidgets, DVNativeBridge, DVRouteTarget, DVWindowOptions, dvInstallApplicationLogging, DVRenderSurface${dualMode ? ', DVLaunchOutcome, resolveLaunchSurface, dvDisplayAvailable, dvTerminalFallbackPrompt, dvTerminalRunnerPathFor' : ''};
 import 'dartvel_config.g.dart' as cfg;
 ${_runtimeImportSource(runtimePackages)}import 'home_widgets.g.dart' show dartvelHomeWidgets;
 import 'flags.g.dart' show registerDartvelFlags;
 import 'http.g.dart' show configureDartvelHttp;
+import 'ads.g.dart' show dartvelAdsSettings;
 import 'analytics.g.dart' show configureDartvelAnalytics, startDartvelInteractions;
 import 'client_jobs.g.dart' show registerDartvelClientJobs;
 import 'models.g.dart' show registerDartvelModels;
@@ -840,7 +842,7 @@ import 'device_models.g.dart' show registerDartvelDeviceModels;
 import 'modules.g.dart' show registerDartvelModules, startDartvelModuleUi;
 import 'client_schedules.g.dart' show dartvelStartClientSchedules;
 import 'policies.g.dart' show dartvelRegisterPolicies;
-import 'functions.g.dart' show DartvelClient, dvModuleRpcSend, dvModuleStateRefresh;
+import 'functions.g.dart' show DartvelClient, dvModuleRpcSend, dvModuleStateRefresh, dvQueuedCallSend;
 import 'package:dartvel_core/dartvel.dart' show dvModuleRegistry;
 import 'web_mcp.g.dart' show registerDartvelWebMcpTools;
 
@@ -961,6 +963,9 @@ ${_runtimeInstallSource(runtimePackages, telegramConfigured: dv['telegram'] != n
     // devices apart -- never a host name or anything else that names the
     // machine or the person.
     device: dvSessionDeviceLabel(),
+    // The last session the server confirmed, kept on the device, so a launch
+    // with no network starts signed in as it and is checked once it can be.
+    remembered: const DVRememberedSession(),
   );
   DVSessionClient.install(dartvelSessions);
   DVAuth.installDefaultProvider(DVSessionAuthProvider(dartvelSessions));
@@ -986,6 +991,17 @@ ${_runtimeInstallSource(runtimePackages, telegramConfigured: dv['telegram'] != n
   DVLocalModels.install(
     database: () => dvLocalModelDatabase('$pkgName', androidStateDirectory: DVDeviceRuntime.stateDirectory),
   );
+  // Backend functions declared offline: true: a call made while the server
+  // cannot be reached is kept on this device -- in the local models' file,
+  // which signing out does not clear -- and sent from here, oldest first,
+  // now for whatever the last session left and again whenever
+  // DV.Platform.network says the server can be reached.
+  DVOfflineCalls.install(
+    database: DVLocalModels.open,
+    send: dvQueuedCallSend,
+    reachability: DV.Platform.network.changes.map((DVNetworkStatus status) => status != DVNetworkStatus.offline),
+    canReachTheServer: () => DV.Platform.network.canReachTheServer,
+  );
   // A generated call refused for a missing second factor presents the
   // challenge over the current screen and is sent again once it is presented.
   DVAuth.installStepUp();
@@ -1004,6 +1020,10 @@ ${restoresSession ? '  unawaited(const DVAuth().restore().then<void>((_) {}, onE
   // page views, clicks and named events, sent to this application's own
   // backend once the visitor consents. Nothing where the section is absent.
   startDartvelInteractions(api: DV.api);
+  // DV.Ads from dartvel.ads: the IDs every DVAdSlot reads and the consent
+  // category whose answer decides personalised or not. Null and inert in a
+  // project that declares no ads.
+  DVAds.configure(dartvelAdsSettings);
   // The arguments this process was started with -- a file association, a
   // dartvel:// link, a second launch -- and the launches that come after it.
   startDartvelLaunch(arguments);
@@ -1975,10 +1995,51 @@ ${page.requiresSession ? '      redirect: (context, state) => DVAccountPages.req
       }
       return value;
     }
-    final authName = authText(pwaConfig is Map ? pwaConfig['name'] : null,
-        'dartvel.pwa.name') ?? pkgName;
+    // The identity the app already declares, so its account pages are its
+    // own with nothing new to write (owner, 24 Dec 2026: "the same generic
+    // login screen ... in all the apps"). The short name is the brand: the
+    // long one is an install prompt or a store listing.
+    String? declared(Object? section, String key) {
+      final Object? value = section is Map ? section[key] : null;
+      return value is String && value.trim().isNotEmpty ? value.trim() : null;
+    }
+    final Object? seoConfig = dv['seo'];
+    final String readableName = pkgName
+        .split(RegExp(r'[_\-\s]+'))
+        .where((String word) => word.isNotEmpty)
+        .map((String word) => word[0].toUpperCase() + word.substring(1))
+        .join(' ');
+    // `dartvel create` writes the package name with spaces as seo.siteName:
+    // that is a placeholder, not a brand.
+    final String? declaredSiteName = declared(seoConfig, 'siteName');
+    final String? brandSiteName =
+        declaredSiteName == null || declaredSiteName == pkgName.replaceAll('_', ' ') ? null : declaredSiteName;
+    final authName = declared(pwaConfig, 'shortName') ??
+        authText(pwaConfig is Map ? pwaConfig['name'] : null, 'dartvel.pwa.name') ??
+        brandSiteName ??
+        readableName;
     final authTagline = authText(authConfig is Map ? authConfig['tagline'] : null,
-        'dartvel.auth.tagline') ?? 'A place for what matters to you.';
+        'dartvel.auth.tagline');
+    String? pubspecDescription() {
+      final File pubspec = File(p.join(root, 'pubspec.yaml'));
+      if (!pubspec.existsSync()) return null;
+      try {
+        final Object? doc = loadYaml(pubspec.readAsStringSync());
+        return declared(doc, 'description');
+      } on YamlException {
+        return null;
+      }
+    }
+    // Template text from `dartvel create` and `flutter create` is nobody's
+    // description of their app.
+    bool placeholder(String text) => RegExp(
+            r'^(A new (Dartvel|Flutter) (project|application)|A Dartvel application)\.?$',
+            caseSensitive: false)
+        .hasMatch(text);
+    final String? authDescription = <String?>[declared(pwaConfig, 'description'), pubspecDescription()]
+        .whereType<String>()
+        .where((String text) => !placeholder(text) && text != authTagline)
+        .firstOrNull;
     final authIcon = authText(pwaConfig is Map ? pwaConfig['icon'] : null,
         'dartvel.pwa.icon');
     final authHero = authText(authConfig is Map ? authConfig['heroImage'] : null,
@@ -1988,10 +2049,23 @@ ${page.requiresSession ? '      redirect: (context, state) => DVAccountPages.req
     if (authColor != null && !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(authColor)) {
       throw StateError('dartvel.auth.brandPanelColor must be a #RRGGBB color.');
     }
+    // The theme colour the install prompt and the browser bar already use,
+    // when it is a plain #RRGGBB and not Flutter's template blue.
+    final String? themeColor = declared(pwaConfig, 'themeColor');
+    final String? panelColor = authColor ??
+        (themeColor != null &&
+                RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(themeColor) &&
+                themeColor.toUpperCase() != '#0175C2'
+            ? themeColor
+            : null);
+    final Object? landing = authConfig is Map ? authConfig['landing'] : null;
+    if (landing != null && (landing is! String || !landing.startsWith('/'))) {
+      throw StateError('dartvel.auth.landing must be a path starting with "/", not "$landing".');
+    }
+    final String landingAssignment = landing is String ? "\n  dvLandingRoute = '${esc(landing)}';" : '';
     final authAppearance = '''  DV.Auth.installDefaultAppearance(const DVAuthAppearance(
     name: '${esc(authName)}',
-    tagline: '${esc(authTagline)}',
-${authIcon == null ? '' : "    icon: '${esc(authIcon)}',\n"}${authHero == null ? '' : "    heroImage: '${esc(authHero)}',\n"}${authColor == null ? '' : '    brandPanelColor: Color(0xFF${authColor.substring(1).toUpperCase()}),\n'}  ));''';
+${authTagline == null ? '' : "    tagline: '${esc(authTagline)}',\n"}${authDescription == null ? '' : "    description: '${esc(authDescription)}',\n"}${authIcon == null ? '' : "    icon: '${esc(authIcon)}',\n"}${authHero == null ? '' : "    heroImage: '${esc(authHero)}',\n"}${panelColor == null ? '' : '    brandPanelColor: Color(0xFF${panelColor.substring(1).toUpperCase()}),\n'}  ));$landingAssignment''';
     final String motionInstall = dvMotionInstallSource(dv['motion']);
     final accountEntriesSrc = accountPages.isEmpty
         ? '<DVAccountPageEntry>[]'
@@ -4643,9 +4717,11 @@ void startDartvelKiosk() {
   static DVSessionSignal get Session => runtime.DV.Session;
   static core.DVAnalyticsRuntime get Analytics => runtime.DV.Analytics;
   static core.DVPrivacy get Privacy => runtime.DV.Privacy;
+  static DVAds get Ads => runtime.DV.Ads;
   static DVTheme get Theme => runtime.DV.Theme;
   static DVAI get AI => runtime.DV.AI;
   static DVBilling get Billing => runtime.DV.Billing;
+  static DVCalls get Calls => runtime.DV.Calls;
   static DVPurchases get Purchases => runtime.DV.Purchases;
   static DVDatabase get DB => runtime.DV.DB;
   static DVDatabase get Database => runtime.DV.Database;

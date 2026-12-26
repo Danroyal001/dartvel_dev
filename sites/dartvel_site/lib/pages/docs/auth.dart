@@ -23,20 +23,34 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
           id: 'appearance',
           title: 'Make account pages yours',
           children: <Widget>[
-            DocsText('Prebuilt pages use your Material theme. Wide screens '
-                'show a brand panel; small screens use a scrolling form. '
-                'dartvel.pwa.name and icon supply the identity. '
-                'dartvel.auth accepts tagline, heroImage and brandPanelColor '
-                '(a six-digit RGB hex color). Include images in flutter.assets.'),
-            DocsText('DV.Auth.appearance accepts DVAuthAppearance with a '
-                'brandPanelBuilder for your own wide-screen panel, or a '
-                'frameBuilder that draws the whole sign-in screen around '
-                'the form Dartvel hands it, plus signInTitle and '
-                'signUpTitle. dartvel.auth.forgotPassword links the '
-                'sign-in form to your reset page. '
+            DocsText('Account pages carry your app\'s identity with nothing '
+                'to write: the name from dartvel.pwa.shortName (or name, or '
+                'the package name made readable), the icon from '
+                'dartvel.pwa.icon (a monogram of the name when there is none), '
+                'the colour from dartvel.auth.brandPanelColor or '
+                'dartvel.pwa.themeColor, and the words from dartvel.auth.tagline '
+                'and dartvel.pwa.description or the pubspec description. '
+                'dartvel.auth.heroImage adds a picture. The headings use the '
+                'name too: Sign in to EatingToday, Create your EatingToday '
+                'account.'),
+            DocsText('On a wide screen the page is split: your brand fills '
+                'one side in your colour, the form sits on the other. On a '
+                'phone the brand is a band across the top, above the form. '
+                'Dartvel never adds copy you did not write.'),
+            DocsText('To draw part of the page yourself, set DV.Auth.appearance '
+                'to a DVAuthAppearance before the app runs: brandPanelBuilder '
+                'replaces the brand side, frameBuilder draws the whole screen '
+                'around the form Dartvel hands it (fields, errors, second '
+                'factor and password saving stay Dartvel\'s), and signInTitle '
+                'and signUpTitle rename the pages. dartvel.auth.forgotPassword '
+                'links the sign-in form to your reset page. '
                 'Sign-in and sign-up links follow configured account routes '
                 'and carry the internal from destination. Pending requests '
                 'disable submission and errors are announced.'),
+            DocsText('dartvel.auth.landing names your landing page. Somebody '
+                'signed out who opens the app\'s address is shown it instead '
+                'of the sign-in form; a link to a page deeper in still goes '
+                'to sign in and back to that page.'),
             DocsText('There is no public password-reset endpoint yet: '
                 'dartvel.auth.forgotPassword links to a reset page you write. '
                 'The sign-in and sign-up pages are in the server-rendered page '
@@ -171,6 +185,17 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
                 'partner\'s site, Google, GitHub -- can sign in with it. '
                 'Register the provider in a server boot step with its OAuth 2.0 '
                 'endpoints and the client id and secret it gave you:'),
+            DocsText('Google, GitHub, GitLab, Bitbucket, Microsoft, LinkedIn, '
+                'Slack and X are ready-made. Give the address your app is '
+                'served at; the client id and secret are read from the '
+                'secrets GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (GITHUB_..., '
+                'X_... for the others) unless you pass them:'),
+            DocsCode('auth-external-presets'),
+            DocsText('Register https://app.example/auth/external/google/callback '
+                'with Google, and the same with each provider\'s own name. X '
+                'and Bitbucket give no e-mail address, so a new person '
+                'connects them from an account they already have. Any other '
+                'OAuth 2.0 provider is registered with its endpoints:'),
             DocsCode('auth-external-register'),
             DocsText('Your server then serves /auth/external/360/start and '
                 '/auth/external/360/callback. Register the callback address '
@@ -195,6 +220,10 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
                   'sends people back with external_error=provider_unavailable '
                   'instead of to a missing page. DVExternalSignIn.available(id) '
                   'and the list\'s available field let your page show a note.',
+              'On a tenant\'s subdomain (grand.example.com) the button works '
+                  'with the one callback on example.com: the provider\'s answer '
+                  'is sent on to the tenant\'s host, and the person is signed in '
+                  'there, with onSignedIn running as that tenant.',
             ]),
           ],
         ),
@@ -279,6 +308,13 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
                   'an account has the address.',
               'DVLockedOut is announced at the attempt that is refused, '
                   'before its password is tried, with when to come back.',
+              'The refused sign-in answers 429 with retryAfter in seconds and '
+                  'a Retry-After header, and DV.Auth throws a '
+                  'DVVelocityRefusal whose message says how long to wait: '
+                  '"Too many tries. Wait 15 minutes." An address with no '
+                  'account gets the same answer.',
+              'The server logs one auth.locked warning when a lock begins, '
+                  'never the address, the client address or the password.',
               'A listener that throws is logged by type and never reaches '
                   'the person signing in.',
             ]),

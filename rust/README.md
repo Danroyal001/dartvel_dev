@@ -4,6 +4,14 @@ Ports of the Dart SDK to Rust that a released Dartvel build uses. Today that
 is one thing: the syntax check `dartvel build` and `dartvel doctor` run
 before anything is generated.
 
+Checked again for 3.50.12 (24 Dec 2026): of the other proven ports, none
+has a job in shipped Dartvel to drop into yet. The kernel reader and writer
+read Dartvel's own Dart 3.14.2 kernel back byte for byte (apart from the SDK
+hash) but no Dartvel step reads kernel until the type-flow stage exists;
+`Uri.parse` matches Dart but is no faster natively and 3.7-4.9 times slower
+across FFI; the engine ports need an engine Dartvel does not build.
+`ROADMAP.md`, "Shipping check for 3.50.12", has the evidence and the numbers.
+
 | Crate | What it is | Lines |
 |---|---|---|
 | `fe_analyzer_shared/` | Port of `pkg/_fe_analyzer_shared`: the scanner and the parser | about 36,000 |

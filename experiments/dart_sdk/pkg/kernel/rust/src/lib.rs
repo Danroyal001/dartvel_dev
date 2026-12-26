@@ -21,3 +21,4 @@ pub mod text;
 pub mod type_algebra;
 pub mod type_environment;
 pub mod visitor;
+pub mod visitor_mut;

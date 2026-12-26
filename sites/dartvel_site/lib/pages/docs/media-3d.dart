@@ -48,7 +48,8 @@ Widget _docsMedia3dPage(BuildContext context) => const DocsArticle(
           'The built-in controls are labelled buttons in Tab order; a '
               'focused player answers k or space, j, l, m and c.',
           'A session puts the player on the lock screen, and its buttons '
-              'drive the same player.',
+              'drive the same player. On Linux that is MPRIS, so GNOME and '
+              'KDE media controls, playerctl and headset buttons drive it.',
           'Remote files are read through a disk cache, and precache fetches '
               'the start of a video before anyone presses play.',
           'loop: true starts a video or song again from the beginning when it '

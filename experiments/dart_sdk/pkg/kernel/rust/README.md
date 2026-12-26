@@ -14,8 +14,11 @@ and names that library in its first line; files that are not ports
 (`lib.rs`, `mod.rs`, the round-trip binary, the test) say so in theirs.
 
 Format version: 141, this checkout's (`ceea75dd2b82`, Dart 3.15.0-dev). The
-installed SDK (Dart 3.13.4) writes version 138, which this crate refuses, as
-upstream at this checkout does.
+server's stray `/snap/bin/dart` (3.13.4) writes version 138, which this crate
+refuses, as upstream at this checkout does. The Dart Dartvel ships (3.14.2,
+Flutter 3.50.2) writes 141: its kernel, the Dartvel CLI's own 46 MB `--aot`
+component included, reads and writes back identical apart from the SDK hash
+(`rust/ROADMAP.md`, "Shipping check for 3.50.12").
 
 ## The oracle
 
@@ -28,8 +31,10 @@ upstream at this checkout does.
 Upstream runs from source (this checkout's `pkg/kernel` on the installed Dart
 VM), so its SDK hash is `0000000000`, which the port writes too. Upstream's
 plain `BinaryBuilder` ignores metadata and its `BinaryPrinter` writes none
-when the component has no repositories; the port does the same until the
-VM's metadata repositories are ported (they belong to `pkg/vm`).
+when the component has no repositories; the port does the same. Reading and
+writing metadata (`BinaryBuilderWithMetadata`, the writer's metadata
+section) is checked by pkg/vm's metadata oracle with the VM's repositories
+(`../../vm/rust/README.md`).
 
 ### The corpus
 
@@ -84,6 +89,55 @@ and procedures, the precedence of `is`/`as`) give 26 and 19 of 28.
 DART=/path/to/dart cargo test -p kernel --test ast_to_text_oracle -- --nocapture
 ```
 
+### The type algebra
+
+`tests/type_algebra_oracle.rs` checks the subtype test, the standard upper
+and lower bounds, type equality, `norm`, `computeNonNull`, the
+type-parameter eliminators and the `CoreTypes` top/bottom/null/object
+predicates against upstream (`oracle/type_algebra.dart`, which runs
+`Types`, `StandardBounds`, `norm`, `computeNonNull` and
+`TypeParameterEliminator` from this checkout and writes each question with
+upstream's answer). Two sources of questions:
+
+- **corpus pairs**: for each component, random pairs over its own class
+  hierarchy (its classes, typedefs, extension types and class type
+  parameters, with function types generic or not, records, `FutureOr`,
+  `Never`, `Null`, top types and intersections), types taken from its
+  members' signatures, and related pairs (a supertype instance, a sibling
+  class, the same class with other arguments, a nullability variant). Nine
+  questions a pair: `s <: t`, `t <: s`, `s == t`, upper and lower bound,
+  `norm(s)`, `NonNull(s)`, both eliminations of `s`'s parameters, and the
+  predicates.
+- **upstream's own tests**: the vectors of `test/norm_test.dart`,
+  `test/non_null_test.dart` and the 600 literal `isSubtype`/`isNotSubtype`
+  calls of `pkg/front_end/test/types/shared_type_tests.dart`, each parsed in
+  its test's environment (`lib/testing/type_parser_environment.dart`), whose
+  component is written beside the questions; the expected answer is the
+  test's, and the tool checks upstream gives it too.
+
+Results (24 Dec 2026): 72,000 of 72,000 answers identical on 2,000 pairs
+from each of `hello.dill`, `http_handler-aot.dill`, `language.dill` and the
+Dartvel CLI's `--aot` kernel (seed 1); 315,000 of 315,000 on 5,000 pairs
+from each of seven more components (seed 2); 719 of 719 upstream test
+vectors. The first run gave 71,933 and 666 (a numbering slip in the
+checker and `dart:core`'s `Future` in the mock SDK, below).
+
+```sh
+DART=/path/to/dart KERNEL_CORPUS=... cargo test -p kernel --test type_algebra_oracle -- --nocapture
+```
+
+The port keeps upstream's identity-dependent behaviour where it shows:
+fresh structural parameters wherever upstream makes them (so a
+substituted generic function type has new parameters), the one shared
+`StructuralParameterType` whose nullability `_InnerTypeSubstitutor`
+updates after the bounds that already hold it, the duplicates in
+`_getCombinedRankedSuperclassInfosFromList` and its dependence on which
+ranked lists the hierarchy has cached (so questions run in file order
+against one hierarchy on both sides). Where upstream mutates its input
+(`ReplacementVisitor.visitFunctionType` assigns the bound of a parameter
+it keeps), the port copies the parameter instead; the result is the same
+type.
+
 ## Running it
 
 ```sh
@@ -100,12 +154,17 @@ differ are kept, and the test names the first differing byte of each.
 | Dart (`../lib/...`) | Rust (`src/...`) |
 |---|---|
 | `binary/tag.dart` | `binary/tag.rs` |
-| `binary/ast_from_binary.dart` (`BinaryBuilder`, without metadata; lazily read parts are read in file order, their errors thrown where upstream reads them) | `binary/ast_from_binary.rs` |
-| `binary/ast_to_binary.dart` (`BinaryPrinter` and its indexers, without metadata) | `binary/ast_to_binary.rs` |
+| `binary/ast_from_binary.dart` (`BinaryBuilder`, and `BinaryBuilderWithMetadata` for a single component; lazily read parts are read in file order, their errors thrown where upstream reads them) | `binary/ast_from_binary.rs` |
+| `binary/ast_to_binary.dart` (`BinaryPrinter` and its indexers, with the metadata section) | `binary/ast_to_binary.rs` |
 | `canonical_name.dart` (the tree and `getChild`) | `canonical_name.rs` |
 | `ast.dart` and `src/ast/*.dart` (the fields the format carries) | `ast.rs` |
 | `text/ast_to_text.dart` (`Printer`: `writeComponentFile`, `writeLibraryFile`, `writeConstantTable`, with `NameSystem`, `Precedence`; metadata through a `MetadataSource` the caller supplies) | `text/ast_to_text.rs` |
 | `import_table.dart` (`LibraryImportTable`, its builder's reference walk, `relativeUriPath`) | `import_table.rs` |
+| `src/types.dart` (`Types`: `performSubtypeCheck`, `isSubtypeOf`, `areMutualSubtypes`), with `IsSubtypeOf` and the `CoreTypes` predicates and class-hierarchy "as instance of" queries it uses | `src/types.rs` |
+| `src/standard_bounds.dart` (`getStandardUpperBound`, `getStandardLowerBound`, `moretop`, `morebottom`), with `ClosedWorldClassHierarchy.getLegacyLeastUpperBound` and its ranked superclass lists | `src/standard_bounds.rs` |
+| `src/norm.dart`, `src/non_null.dart`, `src/replacement_visitor.dart`, `src/extension_type_erasure.dart` | `src/norm.rs`, `src/non_null.rs`, `src/replacement_visitor.rs`, `src/ast/types.rs` |
+| `src/ast/types.dart` (nullability, `withDeclaredNullability`, `equals` with `Assumptions`, `unalias`, extension type erasure, `computeNullabilityFromBound`) | `src/ast/types.rs` (with a `Scope` for parameters by id) |
+| `type_algebra.dart`: the substitutors with fresh structural parameters, `FunctionTypeInstantiator`, occurrence checks, `TypeParameterEliminator`, the nullability-marker helpers, `isBottom` | `type_algebra.rs` (after the summary collector's `Substitution`, which is unchanged) |
 
 ### Conventions
 
@@ -122,8 +181,16 @@ differ are kept, and the test names the first differing byte of each.
 
 ## Limits
 
-- Metadata is dropped on read and not written, as upstream's plain reader
-  and writer do; the VM's repositories come with the type-flow port.
+- Metadata is read only with repositories (`loadComponentWithMetadataInOrder`)
+  and only on the nodes the VM annotates: components, libraries, classes,
+  members, typedefs, extensions, expressions, statements, variables and
+  function nodes. Upstream keys a repository by node identity; the port
+  names a node by its owner (the named node around it), its kind and its
+  position (`MetadataNode` in `ast.rs`). Metadata on any other node (a
+  type, `Arguments`, an initializer, a switch case), or in a concatenated
+  file that reads a library twice, makes the reader refuse the input rather
+  than drop it. Damaged
+  metadata is not covered by the damage oracle.
 - **Damaged input** (`tests/damage_oracle.rs`, numbers below) is matched on
   the four base files the oracle damages (no difference left): the header, the component index,
   the string, link, source and constant tables, string decoding

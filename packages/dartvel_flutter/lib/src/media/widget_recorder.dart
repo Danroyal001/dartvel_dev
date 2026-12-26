@@ -90,7 +90,10 @@ final class DVRecordingUnavailable implements Exception {
 }
 
 /// Where a [DVWidgetRecorder] is.
-enum DVWidgetRecorderState { idle, recording, streaming, failed }
+///
+/// [reconnecting] is a stream whose connection dropped: it is being brought
+/// back by itself, and [DVWidgetRecorder.error] says why it is not back yet.
+enum DVWidgetRecorderState { idle, recording, streaming, reconnecting, failed }
 
 /// Records or streams a `DVBox.recorded` subtree.
 final class DVWidgetRecorder {
@@ -98,8 +101,25 @@ final class DVWidgetRecorder {
     this.fps = 30,
     this.quality = DVVideoQuality.hd720,
     this.audio = true,
-  }) : assert(fps > 0 && fps <= 60);
+    this.reconnectDelays = defaultReconnectDelays,
+  })  : assert(fps > 0 && fps <= 60),
+        assert(reconnectDelays.length > 0);
 
+  /// How long a dropped stream waits before each new attempt; the last wait
+  /// repeats for as long as the server stays away.
+  static const List<Duration> defaultReconnectDelays = <Duration>[
+    Duration(seconds: 1),
+    Duration(seconds: 2),
+    Duration(seconds: 4),
+    Duration(seconds: 8),
+    Duration(seconds: 15),
+  ];
+
+  /// A stream that stayed up this long before it dropped starts its waits
+  /// over; one that drops at once keeps backing off.
+  static const Duration _stableAfter = Duration(seconds: 10);
+
+  final List<Duration> reconnectDelays;
   final int fps;
   final DVVideoQuality quality;
 
@@ -111,18 +131,37 @@ final class DVWidgetRecorder {
       DVMutableMediaSignal<DVWidgetRecorderState>(DVWidgetRecorderState.idle);
   final DVMutableMediaSignal<String?> _error = DVMutableMediaSignal<String?>(null);
 
+  final DVMutableMediaSignal<int> _reconnectAttempts = DVMutableMediaSignal<int>(0);
+
   DVFrameEncoder? _encoder;
   StreamSubscription<String>? _failures;
   Timer? _timer;
+  Timer? _retry;
   bool _capturing = false;
   String? _path;
   int _width = 0;
   int _height = 0;
 
+  /// The picture the next tick pushes: the newest capture, or the last one
+  /// again when none finished since.
+  DVVideoFrame? _held;
+
+  /// What a reconnect starts the encoder with.
+  Uri? _streamTo;
+  bool _withAudio = false;
+  DateTime? _streamingSince;
+
+  /// Waits taken since the stream last ran steadily, for the backoff.
+  int _backoffStep = 0;
+
   DVMediaSignal<DVWidgetRecorderState> get state => _state;
 
   /// Why the last recording failed; null otherwise.
   DVMediaSignal<String?> get error => _error;
+
+  /// How many times in a row the stream has been tried again since it
+  /// dropped; 0 while it is up.
+  DVMediaSignal<int> get reconnectAttempts => _reconnectAttempts;
 
   /// The key `DVBox.recorded` puts on its repaint boundary.
   @internal
@@ -147,7 +186,8 @@ final class DVWidgetRecorder {
   Future<void> start({Uri? streamTo, DVFrameEncoder? encoder}) async {
     final DVFrameEncoder? brought = encoder;
     if (_state.value == DVWidgetRecorderState.recording ||
-        _state.value == DVWidgetRecorderState.streaming) {
+        _state.value == DVWidgetRecorderState.streaming ||
+        _state.value == DVWidgetRecorderState.reconnecting) {
       return;
     }
     if (streamTo != null && streamTo.scheme != 'rtmp' && streamTo.scheme != 'rtmps') {
@@ -177,6 +217,12 @@ final class DVWidgetRecorder {
       path = await DVMediaBackends.captureFiles.reserve('mp4');
     }
     _path = path;
+    // A stream the application encodes itself is its own to bring back.
+    _streamTo = brought == null ? streamTo : null;
+    _withAudio = audio && (brought != null || can.audio);
+    _held = null;
+    _backoffStep = 0;
+    _reconnectAttempts.set(0);
     _encoder = chosen;
     _error.set(null);
     _failures = chosen.failures.listen(_fail);
@@ -190,20 +236,42 @@ final class DVWidgetRecorder {
           width: _width,
           height: _height,
           fps: fps,
-          audio: audio && (brought != null || can.audio));
+          audio: _withAudio);
     } on Object catch (error) {
       await _release();
       if (path != null) await DVMediaBackends.captureFiles.discard(path);
       _path = null;
-      _fail('$error');
+      _streamTo = null;
+      _fail('$error', reconnect: false);
       rethrow;
     }
     _state.set(path == null
         ? DVWidgetRecorderState.streaming
         : DVWidgetRecorderState.recording);
+    _streamingSince = DateTime.now();
+    _startTicking();
+  }
+
+  void _startTicking() {
+    _timer?.cancel();
     _timer = Timer.periodic(
         Duration(microseconds: Duration.microsecondsPerSecond ~/ fps),
-        (_) => _capture());
+        (_) => _tick());
+  }
+
+  /// One frame goes to the encoder per tick, whatever the capture managed.
+  ///
+  /// A stream is a steady video stream: a still programme, a capture slower
+  /// than a tick, a box that is off screen for a moment must not leave the
+  /// encoder without frames, because it counts its key frames in frames and a
+  /// live service that is not sent them drops the picture (measured: 6, 0 and
+  /// 0 frames in three 5 second windows with a still notice on air). The
+  /// capture only refreshes the picture held; the tick sends the one it has.
+  void _tick() {
+    final DVFrameEncoder? encoder = _encoder;
+    final DVVideoFrame? frame = _held;
+    if (encoder != null && frame != null) encoder.push(frame);
+    unawaited(_capture());
   }
 
   Future<void> _capture() async {
@@ -239,8 +307,8 @@ final class DVWidgetRecorder {
           await sized.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
       sized.dispose();
       if (bytes == null || !identical(encoder, _encoder)) return;
-      encoder.push(DVVideoFrame(
-          width: _width, height: _height, rgba: bytes.buffer.asUint8List()));
+      _held = DVVideoFrame(
+          width: _width, height: _height, rgba: bytes.buffer.asUint8List());
     } finally {
       _capturing = false;
     }
@@ -255,23 +323,96 @@ final class DVWidgetRecorder {
     return waiting;
   }
 
-  void _fail(String message) {
+  /// The encoder stopped on its own. A stream is brought back; a recording
+  /// ends, because what stopped it (a full disk) does not heal.
+  void _fail(String message, {bool reconnect = true}) {
     _error.set(message);
-    _state.set(DVWidgetRecorderState.failed);
     _timer?.cancel();
     _timer = null;
     final DVFrameEncoder? encoder = _encoder;
+    final bool wasStable = _streamingSince != null &&
+        DateTime.now().difference(_streamingSince!) >= _stableAfter;
+    _streamingSince = null;
+    if (reconnect && _streamTo != null) {
+      if (wasStable) _backoffStep = 0;
+      _state.set(DVWidgetRecorderState.reconnecting);
+      // The broken encoder is let go at once: its pipeline is dead.
+      _encoder = null;
+      unawaited(_failures?.cancel());
+      _failures = null;
+      if (encoder != null) unawaited(encoder.dispose());
+      _scheduleReconnect();
+      return;
+    }
+    _state.set(DVWidgetRecorderState.failed);
     if (encoder != null) unawaited(encoder.stop().then((_) => _release(), onError: (_) => _release()));
+  }
+
+  void _scheduleReconnect() {
+    final int step = _backoffStep++;
+    final Duration wait = reconnectDelays[step < reconnectDelays.length ? step : reconnectDelays.length - 1];
+    _retry?.cancel();
+    _retry = Timer(wait, () => unawaited(_reconnect()));
+  }
+
+  Future<void> _reconnect() async {
+    final Uri? url = _streamTo;
+    if (url == null || _state.value != DVWidgetRecorderState.reconnecting) return;
+    _reconnectAttempts.set(_reconnectAttempts.value + 1);
+    final DVFrameEncoder? encoder = DVMediaBackends.createFrameEncoder();
+    if (encoder == null) {
+      _fail('no video encoder is bound', reconnect: false);
+      return;
+    }
+    try {
+      await encoder.start(DVFrameEncoderTarget.stream(url),
+          width: _width, height: _height, fps: fps, audio: _withAudio);
+    } on Object catch (error) {
+      await encoder.dispose();
+      if (_state.value != DVWidgetRecorderState.reconnecting || _streamTo != url) return;
+      _error.set('$error');
+      _scheduleReconnect();
+      return;
+    }
+    if (_state.value != DVWidgetRecorderState.reconnecting || _streamTo != url) {
+      // Stopped while the encoder was starting.
+      await encoder.dispose();
+      return;
+    }
+    _encoder = encoder;
+    _failures = encoder.failures.listen(_fail);
+    _error.set(null);
+    _reconnectAttempts.set(0);
+    _streamingSince = DateTime.now();
+    _state.set(DVWidgetRecorderState.streaming);
+    _startTicking();
   }
 
   /// Stops. A recording's file, or null for a stream.
   Future<DVFile?> stop() async {
+    _retry?.cancel();
+    _retry = null;
     final DVFrameEncoder? encoder = _encoder;
-    if (encoder == null) return null;
+    if (encoder == null) {
+      // A stream that was reconnecting has no encoder; stopping is still an end.
+      if (_state.value == DVWidgetRecorderState.reconnecting) {
+        _timer?.cancel();
+        _timer = null;
+        _streamTo = null;
+        _held = null;
+        _reconnectAttempts.set(0);
+        _error.set(null);
+        _state.set(DVWidgetRecorderState.idle);
+      }
+      return null;
+    }
     _timer?.cancel();
     _timer = null;
     final Duration length = await encoder.stop();
     await _release();
+    _streamTo = null;
+    _held = null;
+    _reconnectAttempts.set(0);
     final String? path = _path;
     _path = null;
     if (_state.value != DVWidgetRecorderState.failed) {
@@ -294,6 +435,10 @@ final class DVWidgetRecorder {
   Future<void> dispose() async {
     _timer?.cancel();
     _timer = null;
+    _retry?.cancel();
+    _retry = null;
+    _streamTo = null;
+    _held = null;
     final DVFrameEncoder? encoder = _encoder;
     if (encoder != null) {
       await encoder.stop();
