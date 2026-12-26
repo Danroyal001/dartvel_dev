@@ -40,6 +40,8 @@ dartvel:
       // The tenants' address, for the links the framework makes on a
       // tenant's behalf (a password-reset mail, a canonical link).
       expect(prelude, contains("siteUrl: 'https://{tenant}.example.com'"));
+      // A project that declares tenancy reads tenants from its requests.
+      expect(prelude, isNot(contains('resolvesRequests: false')));
 
       // And the file it is emitted into still parses. Configuration written
       // as a broken literal is a generated file that does not compile, with
@@ -77,14 +79,24 @@ dartvel:
     }
   });
 
-  test('a project that declares no tenancy is left alone', () async {
-    // A single-tenant application should not have configuration emitted at
-    // it, and the shared-database default is what it already runs.
+  test('a project that declares no tenancy serves one tenant on any host',
+      () async {
+    // A single-tenant application keeps the shared-database default it
+    // already runs, and no request names a tenant: since the host is the
+    // Host header (#531), `shop.example.com` would otherwise be a tenant
+    // called "shop", where none of the default tenant's sessions and rows
+    // answer (multi_host_session_backend_test caught it signing everybody
+    // out on a sibling host).
     final Directory root = await _project('name: plain_app\n');
     try {
       await _generate(root);
 
-      expect(_prelude(root), isNot(contains('DVTenants().configure')));
+      expect(
+        _prelude(root),
+        contains('const core.DVTenants().configure(resolvesRequests: false);'),
+      );
+      expect(_prelude(root), isNot(contains('DVTenantIsolation')));
+      expect(_prelude(root), isNot(contains('DVTenantSource')));
       expect(
         _prelude(root),
         isNot(contains('DVMiddlewareSettings.requireTenant')),
