@@ -24,6 +24,7 @@ dartvel:
     source: header
     header: X-Account
     ignoredHostLabels: [www, app]
+    siteUrl: https://{tenant}.example.com/
 ''');
     try {
       await _generate(root);
@@ -36,6 +37,9 @@ dartvel:
       // written through would never match a request.
       expect(prelude, contains("headerName: 'x-account'"));
       expect(prelude, contains("'www', 'app'"));
+      // The tenants' address, for the links the framework makes on a
+      // tenant's behalf (a password-reset mail, a canonical link).
+      expect(prelude, contains("siteUrl: 'https://{tenant}.example.com'"));
 
       // And the file it is emitted into still parses. Configuration written
       // as a broken literal is a generated file that does not compile, with

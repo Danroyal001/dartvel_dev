@@ -6,6 +6,10 @@ are not added to the total. This page records what was measured before and
 after each change that made builds faster or lighter, so a claim here can be
 checked against the run that produced it.
 
+For a comparison with a plain Flutter build of a fresh app (cold, warm and
+one-line web builds, the Android APK), see
+[benchmarks/build-speed-vs-flutter.md](benchmarks/build-speed-vs-flutter.md).
+
 ## How it is measured
 
 On the shared 8-core production server, through `~/heavy.sh` (nice 19, its own
@@ -207,6 +211,136 @@ read and are not compared):
 The pack after a page edit is **about 95 s shorter**, for 360 KB more inside
 the binary. The manifest decodes to the same bytes (tested), so every page
 is the same. Only the server reads the file; since #520 it is never sent.
+
+## Incremental builds: each step reruns only for what it reads, 25 December 2026
+
+Owner, 25 December: builds are a bottleneck; we need incremental builds,
+change detection and deploys. What a one-file edit cost before, where the
+seconds went, and what changed.
+
+### Where the seconds of a one-file edit went (before)
+
+A `dartvel create` app (9 routes; a model and an asset added), each edit
+built after the last, `main` at 67f8b469c, load 11 to 18:
+
+| Edit | Wall s | Flutter's web compile | Semantics read | Rest |
+|---|---:|---:|---:|---:|
+| page | 283 | 198 | 32 (1 route read) | 50 |
+| backend function | 261 | 202 | 9 (all reused) | 46 |
+| data model | 378 | 281 | 53 | 41 |
+| asset (`assets/hello.txt`) | 332 | 201 | 59 | 61 |
+
+dartvel.dev, backend function edit (`contact.dart`): 262 s, of which 190 s
+is Flutter's compile. Every edit recompiled the whole Flutter app, because
+the web compile was keyed on every file of `lib/` and every package
+depended on by path. The backend compile (beside Flutter's, so hidden) was
+keyed the same way: on dartvel.dev it is `gen_kernel --aot` 28.2 s and
+`gen_snapshot` 17.7 s, and it was the whole critical path for a backend-only
+build once the web compile is kept.
+
+### What changed
+
+1. **Change detection.** Each compile is keyed on the Dart its entry
+   reaches (`import`, `export`, `part`, every conditional URI), read by a
+   scanner that stops at the first declaration and keys on every file, as
+   before, when it is not certain (`source_closure.dart`; it agrees with the
+   analyzer on 88,197 files of this repository and the pub cache). The web
+   app never imports a backend function's source, so a backend edit keeps
+   Flutter's compile; a page edit keeps the backend compile.
+2. **Asset-only edits** restore the last web output and write the changed
+   assets over their byte-for-byte copies (`asset_patch.dart`).
+3. **Every step says why it ran** ("Backend compile: runs, 1 input changed:
+   .dart_tool/dartvel_backend_fn0.g.dart"), and
+   `build/dartvel_build_changes.json` lists the steps kept or run and the
+   routes whose server documents changed (all of them when the backend was
+   recompiled, since the binary renders on request).
+4. **The backend's front end is incremental.** `frontend_server`,
+   initialised from the last build's kernel and told exactly which files
+   changed, recompiles those libraries only; `gen_kernel --aot --from-dill`
+   runs the global transformations; `gen_snapshot` as before. On
+   dartvel.dev:
+
+   | Step | Before | Clean (new road) | One backend file edited |
+   |---|---:|---:|---:|
+   | front end | 28.2 s (with the transformations) | 12.4 s | 2.6 s (0.2 s if nothing changed) |
+   | global AOT transformations | (in the above) | 13.5 s | 13.5 s |
+   | `gen_snapshot` | 17.7 s | 17.7 s | 17.7 s |
+   | **backend compile** | **45.9 s** | **43.6 s** | **33.8 s** |
+
+5. **`dartvel dev` hot reloads a backend function body** into the running
+   backend through the VM service (`reloadSources`), in about a second,
+   instead of restarting it.
+
+### After
+
+The same app and edits on the branch (load 4 to 12; the before runs had
+load 11 to 18, so compare the phases as well as the wall time):
+
+| Edit | Before wall s | After wall s | What ran |
+|---|---:|---:|---|
+| nothing (warm) | 81 | 47 | nothing |
+| page | 283 | 227 | web compile (153 s), 2 routes read; backend kept |
+| backend function | 261 | **53** | backend front end incremental (1 file); web kept, every capture reused |
+| data model | 378 | 252 | both compiles (the model is in both programs), front end incremental (4 files) |
+| asset | 332 | **82** | no compile (1.3 s); the 9 routes read again |
+
+dartvel.dev (81 routes, shared build cache, load 6 to 13):
+
+| Edit | Before | After |
+|---|---:|---:|
+| backend function | 262 s (Flutter 190 s) | **115 s** (Flutter kept, 2.8 s; this run also laid out every SSR document again, 34 s, because the CLI itself had changed between the two builds) |
+| asset (one screenshot) | (recompiled, as the backend edit) | **231 s**: compile kept (1.8 s), but every route read again (177 s) |
+| page (one sentence) | 392 s (24 Dec) | 309 s: Flutter 158 s, 3 routes read, backend kept |
+
+### Same output
+
+The `dartvel create` app was built through the five edits incrementally,
+then from the same sources with nothing kept (no build cache, no kept
+kernel, no `build/`):
+
+- Every web file is byte-identical except those carrying the build's time
+  (`flutter_service_worker.js`'s `BUILD`, the `?v=` stamps in
+  `flutter_bootstrap.js` and `index.html`, Flutter's random
+  `serviceWorkerVersion`) and the link-preview card's file name; with those
+  normalised, they are identical.
+- Every route's entry in the routes manifest is identical (14 of 14).
+- The compiled backend, executable and loading unit, is byte for byte the
+  clean build's.
+
+The incremental backend is not byte for byte what `gen_kernel --aot` from
+source wrote before this change (the kernel reaches the global
+transformations by another road; same size, different bytes), so a clean
+build now takes the new road too, and the test runs both programs and
+compares what they print.
+
+### What is still slow, and why
+
+- **Flutter's web compile**, 150 to 240 s on every edit that changes the
+  app's code (page, model). dart2js and dart2wasm have no incremental mode,
+  and per-deferred-library caching is not possible from outside: both
+  compile the whole program in one global pass (type inference and tree
+  shaking across libraries), so a library's output depends on every other
+  library, and the split into deferred parts is decided by that same pass.
+  Development builds already use the incremental compiler: `dartvel dev`
+  runs `flutter run` (DDC, hot reload).
+- **An asset edit still reads every route again** (177 s of 231 on
+  dartvel.dev): the capture key holds every file of the web output except
+  the app's code. Tracking assets per route the way code files are tracked
+  would read only the routes that fetched the asset; it needs proof that
+  every asset a page draws is fetched by the page itself (not a worker)
+  before it can be trusted not to keep a stale capture.
+- **The backend's global transformations and `gen_snapshot`** (13.5 s and
+  17.7 s on dartvel.dev) read the whole program. The Rust type-flow port
+  (rust/ROADMAP.md) is the one that would cut the 13.5 s; the kernel reader
+  and writer alone do not help, since no step reads and writes kernel
+  without the analysis in between.
+- **Deploys** copy one binary and restart: on this server the copy is under
+  a second, so shipping a delta would save nothing here. The binary stays
+  one file (assets, Studio, units inside): a delta of embedded assets would
+  need the server to assemble files at start, which is the rule this
+  avoids. `tool/deploy_site_server.sh` now skips a build identical to the
+  live release, and the build report says which routes a deploy's
+  before-and-after check needs.
 
 ## Tried and dropped: layout pictures at half the device scale
 

@@ -172,3 +172,68 @@ DVBackgroundOptions dvBackgroundOptionsFromSource(
     timeout: duration('timeout', timeoutSource),
   );
 }
+
+/// Whether [source]'s `@DVBackendFunction` declares `offline: true`, refused
+/// here when the call could not be kept: a GET has nothing to keep, a raw
+/// handler takes the request itself, a stream answers over time, and a file
+/// is not JSON. [method] is the function's HTTP method.
+bool dvOfflineFunctionFromSource(
+  String source, {
+  required String rel,
+  required String method,
+  required String returnType,
+  required bool raw,
+  required List<String> parameterTypes,
+}) {
+  final String? args = dvAnnotationArgs(source, 'DVBackendFunction');
+  if (args == null) return false;
+  String? value;
+  for (final String part in dvSplitArgs(args)) {
+    final int colon = part.indexOf(':');
+    if (colon < 0) continue;
+    if (part.substring(0, colon).trim() == 'offline') {
+      value = part.substring(colon + 1).trim();
+    }
+  }
+  if (value == null || value == 'false') return false;
+  if (value != 'true') {
+    throw StateError(
+      '$rel declares @DVBackendFunction(offline: $value). Write true or false: '
+      'the build reads it from the source.',
+    );
+  }
+  final String verb = method.toUpperCase();
+  if (verb == 'GET' || verb == 'HEAD') {
+    throw StateError(
+      '$rel is a $verb function declared offline: true. A read has nothing to '
+      'keep on the device; an offline data model is how reads work offline. '
+      'Remove offline: true, or make the function a POST.',
+    );
+  }
+  if (raw) {
+    throw StateError(
+      '$rel takes the request itself and is declared offline: true. A request '
+      'cannot be kept on a device: take its parts as parameters.',
+    );
+  }
+  if (returnType.replaceAll(' ', '').contains('Stream<')) {
+    throw StateError(
+      '$rel returns a stream and is declared offline: true. A queued call is '
+      'answered once, later; a stream cannot be.',
+    );
+  }
+  for (final String parameterType in parameterTypes) {
+    final String bare = parameterType.replaceAll('?', '').trim();
+    if (bare == 'DVFile' ||
+        bare == 'Uint8List' ||
+        bare.startsWith('Stream<') ||
+        bare == 'DVUpload') {
+      throw StateError(
+        '$rel is declared offline: true and takes a $bare. A queued call is '
+        'kept on the device as JSON, which a file is not: store the file '
+        'first and pass its key.',
+      );
+    }
+  }
+  return true;
+}

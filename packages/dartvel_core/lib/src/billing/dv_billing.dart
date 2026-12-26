@@ -7,6 +7,14 @@
 /// server whose keys are not set yet still starts, and checkout says "not set
 /// up" rather than the process refusing to boot.
 ///
+/// An application may take several providers (`dartvel.billing.providers`):
+/// [DVBilling.providers] lists them for a checkout page to offer, and
+/// `checkout`, `checkoutOrder`, `orderStatus`, `refundOrder`, `invoices`
+/// and `recordUsage` take `provider:` for the one the customer chose. A
+/// webhook is verified with the secret of the provider named in
+/// `handleWebhook(..., provider:)`, and an entitlement bought through any of
+/// them counts.
+///
 /// Two framework variables change what was declared without a rebuild:
 ///
 /// * `DARTVEL_BILLING_PROVIDER` names another official provider (`paystack`,
@@ -34,7 +42,8 @@ import '../../dartvel.dart'
 import '../http/outbound.dart' show DVHttp;
 import '../secrets/secrets.dart';
 import '../secrets/secrets_unsupported.dart'
-    if (dart.library.io) '../secrets/secrets_io.dart' as env;
+    if (dart.library.io) '../secrets/secrets_io.dart'
+    as env;
 import 'config.dart';
 import 'invoice.dart';
 import 'money.dart';
@@ -92,8 +101,9 @@ class DVBilling {
 
   String? _variable(String name) {
     final Map<String, String>? given = _environment;
-    final String? value =
-        given != null ? given[name] : env.readEnvironment(name);
+    final String? value = given != null
+        ? given[name]
+        : env.readEnvironment(name);
     final String trimmed = (value ?? '').trim();
     return trimmed.isEmpty ? null : trimmed;
   }
@@ -118,25 +128,85 @@ class DVBilling {
       if (name.name == named.toLowerCase()) return name;
     }
     throw DVBillingConfigException(
-        '$providerVariable is one of '
-        '${DVBillingProviderName.values.map((DVBillingProviderName n) => n.name).join(', ')}; '
-        '"$named" is not.');
+      '$providerVariable is one of '
+      '${DVBillingProviderName.values.map((DVBillingProviderName n) => n.name).join(', ')}; '
+      '"$named" is not.',
+    );
   }
 
   DVBillingConfig _effective(
-      DVBillingConfig declared, DVBillingProviderName provider) {
-    final bool same = provider == declared.provider;
+    DVBillingConfig declared,
+    DVBillingProviderName provider,
+  ) {
+    // A declared provider with its own plan ids and secret names; any other
+    // with its default secret names, because a secret named for one provider
+    // is never another's.
+    final DVBillingConfig own = declared.forProvider(provider);
     return DVBillingConfig(
       provider: provider,
-      prices: declared.prices,
-      entitlements: declared.entitlements,
-      // A secret named for one provider is never another's.
-      apiKey: same ? declared.apiKeySecret : null,
-      webhookSecret: same ? declared.webhookSecretName : null,
-      successUrl: _moved(declared.successUrl),
-      cancelUrl: _moved(declared.cancelUrl),
-      referencePrefix: declared.referencePrefix,
+      prices: own.prices,
+      entitlements: own.entitlements,
+      apiKey: own.apiKeySecret,
+      webhookSecret: own.webhookSecretName,
+      successUrl: _moved(own.successUrl),
+      cancelUrl: _moved(own.cancelUrl),
+      referencePrefix: own.referencePrefix,
     );
+  }
+
+  /// Every provider this application takes payment through, the one a
+  /// checkout goes to by default first: the provider installed with
+  /// [useProvider], or the default `dartvel.billing` declares (as
+  /// DARTVEL_BILLING_PROVIDER may have switched it) followed by the others
+  /// under `dartvel.billing.providers`. Empty when nothing is configured.
+  ///
+  /// This is what a checkout page offers the customer, and the only
+  /// providers a `provider:` argument may name.
+  List<DVBillingProviderName> get providers {
+    final DVBillingProvider? installed = _provider;
+    if (installed != null) {
+      final DVBillingProviderName? name = DVBillingProviderName.of(installed);
+      return name == null
+          ? const <DVBillingProviderName>[]
+          : <DVBillingProviderName>[name];
+    }
+    final DVBillingConfig? declared = _declared;
+    if (declared == null) return const <DVBillingProviderName>[];
+    final DVBillingProviderName first = _switchedProvider(declared.provider);
+    return List<DVBillingProviderName>.unmodifiable(<DVBillingProviderName>[
+      first,
+      for (final DVBillingProviderName name in declared.declaredProviders)
+        if (name != first) name,
+    ]);
+  }
+
+  /// The [providers] whose keys are set, so a payment can be taken through
+  /// them now.
+  List<DVBillingProviderName> get availableProviders =>
+      List<DVBillingProviderName>.unmodifiable(<DVBillingProviderName>[
+        for (final DVBillingProviderName name in providers)
+          if (providerNamed(name) != null) name,
+      ]);
+
+  /// The provider [name] when the application takes it, built now; the
+  /// default when [name] is null.
+  ///
+  /// A provider the application does not take is refused before anything is
+  /// sent, even when its keys happen to be in the environment: the choice can
+  /// come from a customer's form, and only what the application offers may
+  /// be chosen.
+  DVBillingProvider _chosen(DVBillingProviderName? name) {
+    if (name == null) return _configuredProvider;
+    final List<DVBillingProviderName> offered = providers;
+    if (!offered.contains(name)) {
+      throw DVBillingError(
+        offered.isEmpty
+            ? _notSetUp(null)
+            : '${name.name} is not a provider this application takes payment '
+                  'through; it takes ${offered.map((DVBillingProviderName n) => n.name).join(', ')}.',
+      );
+    }
+    return providerNamed(name) ?? (throw DVBillingError(_notSetUp(name)));
   }
 
   String? _moved(String? address) {
@@ -147,8 +217,9 @@ class DVBilling {
         (site.scheme != 'https' && site.scheme != 'http') ||
         site.host.isEmpty) {
       throw DVBillingConfigException(
-          '$siteUrlVariable is the origin this deployment is reached at, such '
-          'as https://staging.example.com; "$origin" is not.');
+        '$siteUrlVariable is the origin this deployment is reached at, such '
+        'as https://staging.example.com; "$origin" is not.',
+      );
     }
     return Uri.parse(address)
         .replace(scheme: site.scheme, host: site.host, port: site.port)
@@ -202,8 +273,10 @@ class DVBilling {
     final DVBillingConfig? declared = _declared;
     if (declared == null) return null;
     try {
-      return _built[name] = _effective(declared, name)
-          .createProvider(fetch: _fetch ?? transportFor(name));
+      return _built[name] = _effective(
+        declared,
+        name,
+      ).createProvider(fetch: _fetch ?? transportFor(name));
     } on DVSecretNotFoundException {
       return null;
     }
@@ -255,27 +328,37 @@ class DVBilling {
         '${missing.join(' and ')} ${missing.length == 1 ? 'is' : 'are'} not set.';
   }
 
+  /// Starts a subscription to [plan] on the default provider's page, or on
+  /// [provider]'s when the customer chose another the application takes
+  /// ([providers]).
   Future<DVBillingCheckoutSession> checkout({
     required BillingPlan plan,
     required Object customer,
+    DVBillingProviderName? provider,
   }) {
-    return _configuredProvider.checkout(plan: plan, customer: customer);
+    return _chosen(provider).checkout(plan: plan, customer: customer);
   }
 
-  /// Starts paying for [order] on the configured provider's page.
+  /// Starts paying for [order] on the default provider's page, or on
+  /// [provider]'s when the customer chose another the application takes.
   ///
-  /// Throws [DVBillingError] when billing is not set up, or the configured
-  /// provider does not take one-time orders.
-  Future<DVBillingOrderCheckout> checkoutOrder(DVBillingOrder order) async =>
-      _oneTime.checkoutOrder(order);
+  /// Throws [DVBillingError] when billing is not set up, [provider] is not
+  /// one the application takes, or the provider does not take one-time
+  /// orders.
+  Future<DVBillingOrderCheckout> checkoutOrder(
+    DVBillingOrder order, {
+    DVBillingProviderName? provider,
+  }) async => _oneTime(provider).checkoutOrder(order);
 
-  /// Asks the configured provider what happened to the payment for
-  /// [reference].
+  /// Asks the provider that took the payment for [reference] -- the default,
+  /// or [provider] -- what happened to it.
   Future<DVBillingOrderStatus> orderStatus({
     required String reference,
     String checkoutId = '',
+    DVBillingProviderName? provider,
   }) async =>
-      _oneTime.orderStatus(reference: reference, checkoutId: checkoutId);
+      _oneTime(provider)
+          .orderStatus(reference: reference, checkoutId: checkoutId);
 
   /// What this application's order references start with
   /// (`dartvel.billing.referencePrefix`), for a merchant account several
@@ -289,42 +372,80 @@ class DVBilling {
       dvBillingReturnReference(query, prefix: referencePrefix);
 
   /// Sends the money of charge [transactionId] back, in full or only
-  /// [amount], through the configured provider.
+  /// [amount], through the provider that took it: the default, or
+  /// [provider].
   ///
   /// Throws [DVBillingError] when billing is not set up, the provider
   /// refuses, or the provider cannot refund through its API.
   Future<DVBillingRefund> refundOrder({
     required String transactionId,
     DVMoney? amount,
+    DVBillingProviderName? provider,
   }) async {
-    final DVBillingProvider configured = _configuredProvider;
+    final DVBillingProvider configured = _chosen(provider);
     if (configured is! DVBillingRefunds) {
       throw DVBillingError(
-          '${configured.runtimeType} cannot refund through its API; refund '
-          'from the provider\'s dashboard.');
+        '${configured.runtimeType} cannot refund through its API; refund '
+        'from the provider\'s dashboard.',
+      );
     }
-    return (configured as DVBillingRefunds)
-        .refundOrder(transactionId: transactionId, amount: amount);
+    return (configured as DVBillingRefunds).refundOrder(
+      transactionId: transactionId,
+      amount: amount,
+    );
   }
 
-  DVOneTimeCheckout get _oneTime {
-    final DVBillingProvider configured = _configuredProvider;
+  DVOneTimeCheckout _oneTime(DVBillingProviderName? provider) {
+    final DVBillingProvider configured = _chosen(provider);
     if (configured is DVOneTimeCheckout) return configured as DVOneTimeCheckout;
     throw DVBillingError(
-        '${configured.runtimeType} does not take one-time orders.');
+      '${configured.runtimeType} does not take one-time orders.',
+    );
   }
 
+  /// The providers to ask about something a customer may have bought through
+  /// any of them: every one the application takes whose keys are set, or the
+  /// configured provider (which says what is missing) when none is.
+  List<DVBillingProvider> get _everyAvailable {
+    final List<DVBillingProvider> built = <DVBillingProvider>[
+      for (final DVBillingProviderName name in availableProviders)
+        providerNamed(name)!,
+    ];
+    return built.isEmpty ? <DVBillingProvider>[_configuredProvider] : built;
+  }
+
+  /// Whether [customer] holds [entitlement] through any provider the
+  /// application takes: a plan paid for through Flutterwave counts while
+  /// Paystack is the default.
   Future<bool> hasEntitlement(Object customer, Entitlement entitlement) {
-    return _configuredProvider.hasEntitlement(customer, entitlement);
+    final List<DVBillingProvider> asked = _everyAvailable;
+    return () async {
+      for (final DVBillingProvider provider in asked) {
+        if (await provider.hasEntitlement(customer, entitlement)) return true;
+      }
+      return false;
+    }();
   }
 
-  /// [customer]'s billing history, newest first.
+  /// [customer]'s billing history, newest first, from every provider the
+  /// application takes, or only from [provider].
   ///
   /// Only theirs: the provider filters, and the implementations drop any row
   /// that comes back for somebody else rather than render one customer
   /// another customer's invoices on a page that looks entirely normal.
-  Future<List<DVInvoice>> invoices(Object customer, {int limit = 20}) {
-    return _configuredProvider.invoices(customer, limit: limit);
+  Future<List<DVInvoice>> invoices(
+    Object customer, {
+    int limit = 20,
+    DVBillingProviderName? provider,
+  }) async {
+    if (provider != null) {
+      return _chosen(provider).invoices(customer, limit: limit);
+    }
+    final List<DVInvoice> all = <DVInvoice>[
+      for (final DVBillingProvider each in _everyAvailable)
+        ...await each.invoices(customer, limit: limit),
+    ]..sort((DVInvoice a, DVInvoice b) => b.createdAt.compareTo(a.createdAt));
+    return all.length > limit ? all.sublist(0, limit) : all;
   }
 
   /// Verifies a webhook and applies it, against the configured provider or,
@@ -351,7 +472,8 @@ class DVBilling {
       configured = _configuredProvider;
     } else {
       configured =
-          providerNamed(provider) ?? (throw DVBillingError(_notSetUp(provider)));
+          providerNamed(provider) ??
+          (throw DVBillingError(_notSetUp(provider)));
     }
     if (configured is! DVBillingWebhookReceiver) {
       throw StateError(
@@ -393,8 +515,9 @@ class DVBilling {
     required int quantity,
     required String idempotencyKey,
     DateTime? at,
+    DVBillingProviderName? provider,
   }) {
-    return _configuredProvider.recordUsage(
+    return _chosen(provider).recordUsage(
       customer: customer,
       meter: meter,
       quantity: quantity,
@@ -406,9 +529,7 @@ class DVBilling {
   void grantLocalEntitlement(Object customer, Entitlement entitlement) {
     final provider = _configuredProvider;
     if (provider is! DVLocalBillingProvider) {
-      throw StateError(
-        'Local entitlements require DVLocalBillingProvider.',
-      );
+      throw StateError('Local entitlements require DVLocalBillingProvider.');
     }
     provider.grant(customer, entitlement);
   }
@@ -416,9 +537,7 @@ class DVBilling {
   void revokeLocalEntitlement(Object customer, Entitlement entitlement) {
     final provider = _configuredProvider;
     if (provider is! DVLocalBillingProvider) {
-      throw StateError(
-        'Local entitlements require DVLocalBillingProvider.',
-      );
+      throw StateError('Local entitlements require DVLocalBillingProvider.');
     }
     provider.revoke(customer, entitlement);
   }
@@ -426,18 +545,18 @@ class DVBilling {
   /// The hosts each official provider's API answers on.
   static const Map<DVBillingProviderName, Set<String>> _apiHosts =
       <DVBillingProviderName, Set<String>>{
-    DVBillingProviderName.stripe: <String>{'api.stripe.com'},
-    DVBillingProviderName.paddle: <String>{
-      'api.paddle.com',
-      'sandbox-api.paddle.com',
-    },
-    DVBillingProviderName.bachs: <String>{
-      'api.bachs.io',
-      'sandbox-api.bachs.io',
-    },
-    DVBillingProviderName.paystack: <String>{'api.paystack.co'},
-    DVBillingProviderName.flutterwave: <String>{'api.flutterwave.com'},
-  };
+        DVBillingProviderName.stripe: <String>{'api.stripe.com'},
+        DVBillingProviderName.paddle: <String>{
+          'api.paddle.com',
+          'sandbox-api.paddle.com',
+        },
+        DVBillingProviderName.bachs: <String>{
+          'api.bachs.io',
+          'sandbox-api.bachs.io',
+        },
+        DVBillingProviderName.paystack: <String>{'api.paystack.co'},
+        DVBillingProviderName.flutterwave: <String>{'api.flutterwave.com'},
+      };
 
   /// The hosts [transportFor] sends [name]'s requests to, and no others.
   ///
@@ -453,22 +572,34 @@ class DVBilling {
   /// The provider puts its secret key on every request, so the destination
   /// is fixed here rather than trusted to whatever URL reaches the call.
   static DVBillingFetch transportFor(DVBillingProviderName name) =>
-      (String method, Uri url, Map<String, String> headers, String? body) async {
+      (
+        String method,
+        Uri url,
+        Map<String, String> headers,
+        String? body,
+      ) async {
         if (url.scheme != 'https' || !_apiHosts[name]!.contains(url.host)) {
           throw DVBillingError(
-              '${name.name} is reached only over HTTPS at '
-              '${_apiHosts[name]!.join(' or ')}; ${url.scheme}://${url.host} '
-              'was refused.');
+            '${name.name} is reached only over HTTPS at '
+            '${_apiHosts[name]!.join(' or ')}; ${url.scheme}://${url.host} '
+            'was refused.',
+          );
         }
         try {
-          final response = await const DVHttp().send(method, url,
-              headers: headers, body: body, allowUndeclaredHost: true);
+          final response = await const DVHttp().send(
+            method,
+            url,
+            headers: headers,
+            body: body,
+            allowUndeclaredHost: true,
+          );
           return (response.status, await response.body?.text() ?? '');
         } on DVBillingError {
           rethrow;
         } on Object catch (error) {
           throw DVBillingError(
-              '${name.name} could not be reached (${error.runtimeType}).');
+            '${name.name} could not be reached (${error.runtimeType}).',
+          );
         }
       };
 }

@@ -1,0 +1,21 @@
+[package]
+name = "front_end"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Rust port of pkg/front_end, file by file (first: the constant evaluator)."
+license = "BSD-3-Clause"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "const_eval"
+path = "src/bin/const_eval.rs"
+
+[[test]]
+name = "const_eval_oracle"
+path = "tests/const_eval_oracle.rs"
+
+[dependencies]
+kernel = { path = "../../kernel/rust" }

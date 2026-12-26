@@ -63,29 +63,58 @@ Widget _vsLaravelPage(BuildContext context) => const SiteScroll(<Widget>[
           <String>[
             'Migrations',
             'php artisan make:migration, written by hand, then migrate',
-            'Generated from the model. SQLite is migrated on start; PostgreSQL and MySQL with `dartvel db migrate`',
+            'Generated from the model. SQLite is migrated on start; PostgreSQL and MySQL with `dartvel db migrate`. No migration files with up and down, and no rollback',
+          ],
+          <String>[
+            'Relationships',
+            'One-to-one, one-to-many, many-to-many, polymorphic, through',
+            'Belongs-to and has-many, with include. Many-to-many and the rest are not built yet',
           ],
           <String>['CLI', 'artisan', 'dartvel'],
           <String>[
             'Queues and jobs',
             'Queues with delays, retries, backoff, unique jobs and batches; Horizon',
-            'DV.Jobs, DV.Queues, @DVJob: priorities, retries and dead letters on seven adapters. No delayed jobs, growing backoff or unique jobs yet',
+            'DV.Jobs, DV.Queues, @DVJob: priorities, retries, growing backoff, delayed and unique jobs, dead letters and pausing; seven brokers. Delay and unique jobs on the database and memory queues only; no chains or batches yet',
           ],
           <String>[
             'Scheduling',
             'Task scheduling',
             '@DVBackendCron on the server, @DVClientCron in the app',
           ],
-          <String>['Mail', 'Mail, Mailable', 'DV.Notifications.mail'],
+          <String>[
+            'Mail',
+            'Mail, Mailable, Markdown mail',
+            'DV.Notifications.mail on SMTP, Resend, SendGrid, Postmark, SES and Mailgun, with copies, blind copies, attachments and localized templates. No Markdown mail or queued mail yet',
+          ],
           <String>[
             'Realtime',
             'Event broadcasting over Reverb, its WebSocket server',
-            'Model change streams inside one process. Delivery to devices is not built yet',
+            'Data model sync and presence, across servers over Redis. Broadcasting your own events to private channels is not built yet',
           ],
           <String>[
             'Auth',
             'Starter kits, Fortify with two-factor and passkeys, Sanctum, Passport; WorkOS AuthKit for SSO',
             'Sessions, passkeys, OAuth sign-in, SAML, LDAP, second factors, API keys, and an OAuth 2.1 provider for your own API',
+          ],
+          <String>[
+            'Social sign-in',
+            'Socialite',
+            'DVExternalProvider.google(site: ...) and GitHub, GitLab, Bitbucket, Microsoft, LinkedIn, Slack and X, one line each',
+          ],
+          <String>[
+            'Feature flags',
+            'Pennant',
+            '@DVFlags: typed flags with percentage rollout and targeting, read as a signal. Rules are not stored or published yet',
+          ],
+          <String>[
+            'Payments',
+            'Cashier (Stripe, Paddle)',
+            'DV.Billing: Stripe, Paddle, Paystack, Flutterwave and Bachs',
+          ],
+          <String>[
+            'Debugging',
+            'Telescope, Pulse',
+            '`dartvel logs`, `traces` and `metrics`, and an operations screen in Studio. No request inspector like Telescope yet',
           ],
           <String>[
             'Policies',
@@ -137,10 +166,9 @@ Widget _vsLaravelPage(BuildContext context) => const SiteScroll(<Widget>[
             'at compile time.',
         'The same page renders on the web, Android, iOS, desktop and a '
             'TV.',
-        'A backend function cannot use the generated data models yet: '
-            'they import Flutter, and the server is pure Dart. The app '
-            'reads and writes them, and Studio and the data API serve '
-            'them.',
+        'A backend function reads and writes the same data models as '
+            'the app, through a server copy of them that has no Flutter '
+            'in it.',
         'Data models run on SQLite, Postgres and MySQL today. A '
             'storage-neutral records layer is under way, and MongoDB is '
             'planned. Laravel reaches MongoDB today through the '
@@ -161,11 +189,11 @@ Widget _vsLaravelPage(BuildContext context) => const SiteScroll(<Widget>[
             'package.',
         'Forge and Laravel Cloud are running services you can pay for '
             'this afternoon. $kCloudToday',
-        "Laravel's queues delay jobs, grow the wait between retries "
-            'and deduplicate jobs, and Reverb broadcasts events to '
-            "browsers and apps today. Dartvel's queues do none of those "
-            'three yet, and its model changes do not leave the process '
-            'they happen in.',
+        "Laravel's queues chain and batch jobs, Reverb broadcasts any "
+            'event to private channels, Eloquent has many-to-many and '
+            'polymorphic relations, migrations are files you can roll '
+            'back, and Telescope shows every request. Dartvel has none '
+            'of those five yet.',
         'Forms are not the difference: every data model here has one, '
             'with a typed builder when you want your own layout. What '
             'the browser downloads is. A Blade page is HTML from the '
@@ -188,7 +216,7 @@ Widget _vsLaravelPage(BuildContext context) => const SiteScroll(<Widget>[
         GhostLink('Data models', '/docs/models'),
         GhostLink('Backend functions', '/docs/backend-functions'),
       ], spacing: 12),
-      VersusChecked('Laravel', 'https://laravel.com/docs/13.x', '2026-12-10'),
+      VersusChecked('Laravel', 'https://laravel.com/docs/13.x', '2026-12-24'),
     ],
   ),
   Section(children: <Widget>[VersusMore(current: '/vs/laravel')]),

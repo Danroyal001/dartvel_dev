@@ -47,6 +47,7 @@ import '../http/client_address.dart';
 import '../http/transport.dart';
 import '../http/wintercg.dart';
 import '../observability/observability.dart';
+import '../secrets/secrets.dart' show DVSecrets;
 import '../tenancy/tenants.dart';
 import 'auth.dart';
 import 'auth_endpoints.dart';
@@ -126,6 +127,169 @@ class DVExternalProvider {
     }
   }
 
+  /// Sign in with Google. [site] is this application's public address; the
+  /// callback to register with Google is `<site>/auth/external/google/callback`.
+  /// The client id and secret are `GOOGLE_CLIENT_ID` and
+  /// `GOOGLE_CLIENT_SECRET` from [DVSecrets] unless passed.
+  factory DVExternalProvider.google({
+    required Uri site,
+    String? clientId,
+    String? clientSecret,
+    Uri? availabilityUrl,
+    DVHttpSend transport = dvSendHttpRequest,
+  }) =>
+      _preset('google', 'Google', site, clientId, clientSecret, availabilityUrl, transport,
+          (String id, String? secret, Uri callback) =>
+              DVOAuth2Config.google(clientId: id, clientSecret: secret, redirectUri: callback));
+
+  /// Sign in with GitHub (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`). GitHub
+  /// gives the account's public address only; a person who keeps theirs
+  /// private signs in to an account they already have.
+  factory DVExternalProvider.github({
+    required Uri site,
+    String? clientId,
+    String? clientSecret,
+    Uri? availabilityUrl,
+    DVHttpSend transport = dvSendHttpRequest,
+  }) =>
+      _preset('github', 'GitHub', site, clientId, clientSecret, availabilityUrl, transport,
+          (String id, String? secret, Uri callback) =>
+              DVOAuth2Config.github(clientId: id, clientSecret: secret, redirectUri: callback),
+          profile: (Map<String, Object?> claims) => DVExternalProfile.fromStandardClaims(
+              <String, Object?>{...claims, 'name': claims['name'] ?? claims['login']}));
+
+  /// Sign in with GitLab (`GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET`);
+  /// [host] for a self-managed GitLab.
+  factory DVExternalProvider.gitlab({
+    required Uri site,
+    String? clientId,
+    String? clientSecret,
+    Uri? host,
+    Uri? availabilityUrl,
+    DVHttpSend transport = dvSendHttpRequest,
+  }) =>
+      _preset('gitlab', 'GitLab', site, clientId, clientSecret, availabilityUrl, transport,
+          (String id, String? secret, Uri callback) => DVOAuth2Config.gitlab(
+              clientId: id, clientSecret: secret, redirectUri: callback, host: host),
+          profile: (Map<String, Object?> claims) => DVExternalProfile.fromStandardClaims(
+              <String, Object?>{...claims, 'name': claims['name'] ?? claims['username']}));
+
+  /// Sign in with Bitbucket (`BITBUCKET_CLIENT_ID`, `BITBUCKET_CLIENT_SECRET`).
+  /// The account is known by its `uuid`; Bitbucket's user answer carries no
+  /// address.
+  factory DVExternalProvider.bitbucket({
+    required Uri site,
+    String? clientId,
+    String? clientSecret,
+    Uri? availabilityUrl,
+    DVHttpSend transport = dvSendHttpRequest,
+  }) =>
+      _preset('bitbucket', 'Bitbucket', site, clientId, clientSecret, availabilityUrl, transport,
+          (String id, String? secret, Uri callback) =>
+              DVOAuth2Config.bitbucket(clientId: id, clientSecret: secret, redirectUri: callback),
+          profile: (Map<String, Object?> claims) =>
+              DVExternalProfile.fromStandardClaims(<String, Object?>{
+                ...claims,
+                'sub': claims['uuid'],
+                'name': claims['display_name'] ?? claims['username'],
+              }));
+
+  /// Sign in with Microsoft (`MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`);
+  /// [tenant] is `common` for any account, or a directory id.
+  factory DVExternalProvider.microsoft({
+    required Uri site,
+    String? clientId,
+    String? clientSecret,
+    String tenant = 'common',
+    Uri? availabilityUrl,
+    DVHttpSend transport = dvSendHttpRequest,
+  }) =>
+      _preset('microsoft', 'Microsoft', site, clientId, clientSecret, availabilityUrl, transport,
+          (String id, String? secret, Uri callback) => DVOAuth2Config.microsoft(
+              clientId: id, clientSecret: secret, redirectUri: callback, tenant: tenant));
+
+  /// Sign in with LinkedIn (`LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`).
+  factory DVExternalProvider.linkedin({
+    required Uri site,
+    String? clientId,
+    String? clientSecret,
+    Uri? availabilityUrl,
+    DVHttpSend transport = dvSendHttpRequest,
+  }) =>
+      _preset('linkedin', 'LinkedIn', site, clientId, clientSecret, availabilityUrl, transport,
+          (String id, String? secret, Uri callback) =>
+              DVOAuth2Config.linkedin(clientId: id, clientSecret: secret, redirectUri: callback));
+
+  /// Sign in with Slack (`SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`).
+  factory DVExternalProvider.slack({
+    required Uri site,
+    String? clientId,
+    String? clientSecret,
+    Uri? availabilityUrl,
+    DVHttpSend transport = dvSendHttpRequest,
+  }) =>
+      _preset('slack', 'Slack', site, clientId, clientSecret, availabilityUrl, transport,
+          (String id, String? secret, Uri callback) =>
+              DVOAuth2Config.slack(clientId: id, clientSecret: secret, redirectUri: callback));
+
+  /// Sign in with X (`X_CLIENT_ID`, `X_CLIENT_SECRET`). X gives no address,
+  /// so a person new to the application connects X from an account they
+  /// already have.
+  factory DVExternalProvider.x({
+    required Uri site,
+    String? clientId,
+    String? clientSecret,
+    Uri? availabilityUrl,
+    DVHttpSend transport = dvSendHttpRequest,
+  }) =>
+      _preset('x', 'X', site, clientId, clientSecret, availabilityUrl, transport,
+          (String id, String? secret, Uri callback) =>
+              DVOAuth2Config.x(clientId: id, clientSecret: secret, redirectUri: callback),
+          profile: (Map<String, Object?> claims) {
+        final Object? data = claims['data'];
+        if (data is! Map) throw const FormatException('The X user answer has no data.');
+        return DVExternalProfile.fromStandardClaims(<String, Object?>{
+          'id': data['id'],
+          'name': data['name'] ?? data['username'],
+        });
+      });
+
+  static DVExternalProvider _preset(
+    String id,
+    String name,
+    Uri site,
+    String? clientId,
+    String? clientSecret,
+    Uri? availabilityUrl,
+    DVHttpSend transport,
+    DVOAuth2Config Function(String clientId, String? clientSecret, Uri callback) config, {
+    DVExternalProfile Function(Map<String, Object?> claims)? profile,
+  }) {
+    if (!site.hasScheme || !(site.isScheme('https') || site.isScheme('http')) || site.host.isEmpty) {
+      throw ArgumentError.value(site, 'site',
+          'must be the application\'s absolute http(s) address, e.g. https://app.example');
+    }
+    final String prefix = id.toUpperCase();
+    final String base = site.path.endsWith('/') ? site.path.substring(0, site.path.length - 1) : site.path;
+    final Uri callback = Uri(
+        scheme: site.scheme,
+        host: site.host,
+        port: site.hasPort ? site.port : null,
+        path: '$base${DVExternalSignIn.callbackPath(id)}');
+    return DVExternalProvider(
+      id: id,
+      label: 'Sign in with $name',
+      config: config(
+        clientId ?? const DVSecrets().get('${prefix}_CLIENT_ID'),
+        clientSecret ?? const DVSecrets().maybeGet('${prefix}_CLIENT_SECRET'),
+        callback,
+      ),
+      profile: profile,
+      transport: transport,
+      availabilityUrl: availabilityUrl,
+    );
+  }
+
   static final RegExp _idPattern = RegExp(r'^[a-z0-9_-]{1,40}$');
 
   /// The path segment, e.g. `360` or `google`.
@@ -197,12 +361,20 @@ class DVExternalPending {
     required this.codeVerifier,
     required this.returnTo,
     required this.expiresAt,
+    this.origin,
   });
 
   final String providerId;
   final String codeVerifier;
   final String returnTo;
   final DateTime expiresAt;
+
+  /// Where the sign-in started, when that is not the host of the callback
+  /// registered with the provider: a tenant's subdomain
+  /// (`https://grand.example.com` for a callback on `example.com`). The
+  /// provider's answer is forwarded there, where the state cookie is, so the
+  /// person is signed in on the tenant they started on. Null otherwise.
+  final String? origin;
 }
 
 /// Where links and pending sign-ins are kept.
@@ -334,7 +506,9 @@ class DVDatabaseExternalIdentityStore implements DVExternalIdentityStore {
         stateHash,
         pending.providerId,
         pending.codeVerifier,
-        pending.returnTo,
+        // The origin rides in front of the path (a return path starts with
+        // one slash), so the table keeps the shape it has.
+        '${pending.origin ?? ''}${pending.returnTo}',
         pending.expiresAt.toUtc().millisecondsSinceEpoch,
       ],
     );
@@ -357,10 +531,14 @@ class DVDatabaseExternalIdentityStore implements DVExternalIdentityStore {
     );
     if (deleted < 1) return null;
     final Map<String, Object?> row = rows.first;
+    final String stored = '${row['return_to']}';
+    final Uri? from = stored.startsWith('http') ? Uri.tryParse(stored) : null;
+    final String? origin = from == null || !from.hasAuthority ? null : from.origin;
     return DVExternalPending(
       providerId: '${row['provider_id']}',
       codeVerifier: '${row['verifier']}',
-      returnTo: '${row['return_to']}',
+      returnTo: origin == null ? stored : stored.substring(origin.length),
+      origin: origin,
       expiresAt: DateTime.fromMillisecondsSinceEpoch((row['expires_at'] as num).toInt(),
           isUtc: true),
     );
@@ -616,6 +794,7 @@ class DVExternalSignIn {
           codeVerifier: authorization.codeVerifier,
           returnTo: returnTo,
           expiresAt: now.add(pendingLifetime),
+          origin: _tenantOrigin(request, provider),
         ),
       );
       return Response(
@@ -634,6 +813,49 @@ class DVExternalSignIn {
     }
   }
 
+  /// The origin of a start made on a subdomain of [provider]'s callback
+  /// host (a tenant's `grand.example.com` for `example.com`), or null when
+  /// it was made on the callback's own host or anywhere else. Only a
+  /// subdomain: the start's host is the request's, and a host that is not
+  /// the application's must never be where the provider's code is sent.
+  static String? _tenantOrigin(Request request, DVExternalProvider provider) {
+    final String? host = DVSessionScope.requestHost(request);
+    final String callbackHost = provider.config.redirectUri.host.toLowerCase();
+    if (host == null || host == callbackHost || !host.endsWith('.$callbackHost')) {
+      return null;
+    }
+    final String scheme = DVSessionScope.requestSecure(request)
+        ? 'https'
+        : provider.config.redirectUri.scheme;
+    return '$scheme://$host';
+  }
+
+  /// Where the provider's answer to a start made on a tenant's subdomain
+  /// goes: that host's own callback, with the query as the provider sent it.
+  /// The pending sign-in is put back for that host to take; one that is not
+  /// a tenant's, or is for another provider or has expired, is spent here
+  /// and the caller refuses it.
+  static Future<String?> _forwardToTenant(Request request, DVExternalProvider provider,
+      DVExternalIdentityStore store, String state) async {
+    final String key = _hash(state);
+    final DVExternalPending? pending = await store.takePending(key);
+    final String? origin = pending?.origin;
+    if (pending == null ||
+        origin == null ||
+        pending.providerId != provider.id ||
+        !clock().toUtc().isBefore(pending.expiresAt)) {
+      return null;
+    }
+    final Uri target = Uri.parse(origin);
+    final String callbackHost = provider.config.redirectUri.host.toLowerCase();
+    if (target.host == DVSessionScope.requestHost(request) ||
+        !target.host.endsWith('.$callbackHost')) {
+      return null;
+    }
+    await store.savePending(key, pending);
+    return '$origin${callbackPath(provider.id)}?${request.url.query}';
+  }
+
   /// `GET /auth/external/<provider>/callback`.
   static Future<Response> callback(Request request, String providerId) async {
     // Whatever happens next, the state cookie has done its job.
@@ -646,13 +868,22 @@ class DVExternalSignIn {
       final Map<String, String> query = request.url.queryParameters;
       final String returnedState = query['state'] ?? '';
       final String? carried = _readStateCookie(request);
+      if (returnedState.isNotEmpty && carried == null) {
+        // Back on the callback the provider knows, from a sign-in that
+        // started on a tenant's subdomain: the state cookie is on that host.
+        // The answer goes there untouched, to be checked against it.
+        final String? onward = await _forwardToTenant(request, provider, store, returnedState);
+        if (onward != null) return _redirect(onward);
+      }
       if (returnedState.isEmpty || carried == null || !_sameText(carried, returnedState)) {
         return _fail('state_mismatch', clear: clearState);
       }
       final DVExternalPending? pending = await store.takePending(_hash(returnedState));
       if (pending == null ||
           pending.providerId != provider.id ||
-          !clock().toUtc().isBefore(pending.expiresAt)) {
+          !clock().toUtc().isBefore(pending.expiresAt) ||
+          (pending.origin != null &&
+              Uri.parse(pending.origin!).host != DVSessionScope.requestHost(request))) {
         return _fail('state_mismatch', clear: clearState);
       }
       if (query['error'] != null) {

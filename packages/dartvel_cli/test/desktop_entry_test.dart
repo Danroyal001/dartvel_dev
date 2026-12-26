@@ -158,7 +158,9 @@ dartvel:
       final Directory bundle = Directory(p.join(root.path, 'build', 'linux', 'x64', 'release', 'bundle'))..createSync(recursive: true);
       final DVDesktopWrite result = dvWriteLinuxDesktopFiles(root.path, bundle.path);
 
-      expect(result.written, <String>['shop_app.desktop', 'share/mime/packages/shop_app.xml']);
+      // No icon set: the Dartvel logo's hicolor icons come first.
+      expect(result.written.where((String f) => !f.startsWith('share/icons/')), <String>['shop_app.desktop', 'share/mime/packages/shop_app.xml']);
+      expect(result.written, contains('share/icons/hicolor/256x256/apps/shop_app.png'));
       expect(result.problems, isEmpty);
       expect(File(p.join(bundle.path, 'shop_app.desktop')).readAsStringSync(), contains('MimeType=application/x-shop-order;'));
       expect(File(p.join(bundle.path, 'share', 'mime', 'packages', 'shop_app.xml')).existsSync(), isTrue);
@@ -168,8 +170,9 @@ dartvel:
       File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync('name: shop_app\n');
       final Directory bundle = Directory(p.join(root.path, 'bundle'))..createSync(recursive: true);
       final DVDesktopWrite result = dvWriteLinuxDesktopFiles(root.path, bundle.path);
-      expect(result.written, <String>['shop_app.desktop']);
+      expect(result.written.where((String f) => !f.startsWith('share/icons/')), <String>['shop_app.desktop']);
       expect(File(p.join(bundle.path, 'shop_app.desktop')).readAsStringSync(), contains('Name=shop_app\n'));
+      expect(File(p.join(bundle.path, 'shop_app.desktop')).readAsStringSync(), contains('Icon=shop_app'));
     });
 
     test('problems are reported, and the entry is still written without the bad parts', () {

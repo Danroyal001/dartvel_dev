@@ -52,23 +52,32 @@ Future<void> main(List<String> arguments) async {
 }
 ''';
 
+/// What the probe's backend function answers by default: the provider
+/// DV.Billing bills through and whether it is set up.
+const String _providerState = r"""DV.Billing.providerName == null
+    ? 'none'
+    : '${DV.Billing.providerName!.name} ${DV.Billing.isSetUp} '
+        '${DV.Billing.confirmsOnReturn} ${DV.Billing.successUrl}'""";
+
+/// What it answers in a project taking several providers: every provider
+/// offered, then those whose keys are set.
+const String _providersState =
+    r"""'${DV.Billing.providers.map((provider) => provider.name).join(',')} '
+    '${DV.Billing.availableProviders.map((provider) => provider.name).join(',')}'""";
+
 void main() {
   late Directory project;
   late String packages;
 
   Future<ProcessResult> generate(Directory root) {
     final String cliPackage = p.join(packages, 'dartvel_cli');
-    return Process.run(
-      Platform.resolvedExecutable,
-      <String>[
-        '--packages=${p.join(cliPackage, '.dart_tool', 'package_config.json')}',
-        p.join(cliPackage, 'bin', 'routes.dart'),
-      ],
-      workingDirectory: root.path,
-    );
+    return Process.run(Platform.resolvedExecutable, <String>[
+      '--packages=${p.join(cliPackage, '.dart_tool', 'package_config.json')}',
+      p.join(cliPackage, 'bin', 'routes.dart'),
+    ], workingDirectory: root.path);
   }
 
-  Directory scaffold(String billing) {
+  Directory scaffold(String billing, {String? state}) {
     final Directory root = Directory.systemTemp.createTempSync('dv_billing_');
     void write(String relative, String content) {
       final File file = File(p.join(root.path, relative));
@@ -103,10 +112,7 @@ import 'package:dartvel_core/dartvel.dart';
 import 'package:dartvel_core/dv.dart';
 
 @DVBackendFunction()
-Future<String> _billingState() async => DV.Billing.providerName == null
-    ? 'none'
-    : '\${DV.Billing.providerName!.name} \${DV.Billing.isSetUp} '
-        '\${DV.Billing.confirmsOnReturn} \${DV.Billing.successUrl}';
+Future<String> _billingState() async => ${state ?? _providerState};
 ''');
     write('bin/probe.dart', _probe);
     return root;
@@ -145,14 +151,22 @@ Future<String> _billingState() async => DV.Billing.providerName == null
     if (project.existsSync()) project.deleteSync(recursive: true);
   });
 
-  Future<String> ask(Map<String, String> environment) async {
+  Future<String> ask(
+    Map<String, String> environment, {
+    Directory? inProject,
+  }) async {
     final ProcessResult result = await Process.run(
       Platform.resolvedExecutable,
       <String>['run', 'bin/probe.dart'],
-      workingDirectory: project.path,
+      workingDirectory: (inProject ?? project).path,
       includeParentEnvironment: false,
       environment: <String, String>{
-        for (final String key in <String>['PATH', 'HOME', 'PUB_CACHE', 'TMPDIR'])
+        for (final String key in <String>[
+          'PATH',
+          'HOME',
+          'PUB_CACHE',
+          'TMPDIR',
+        ])
           if (Platform.environment[key] != null)
             key: Platform.environment[key]!,
         ...environment,
@@ -163,8 +177,10 @@ Future<String> _billingState() async => DV.Billing.providerName == null
         .where((String l) => l.startsWith('PROBE '))
         .firstOrNull;
     if (result.exitCode != 0 || line == null) {
-      fail('the probe did not run (exit ${result.exitCode}):\n'
-          '${result.stdout}\n${result.stderr}');
+      fail(
+        'the probe did not run (exit ${result.exitCode}):\n'
+        '${result.stdout}\n${result.stderr}',
+      );
     }
     final Map<String, Object?> r =
         jsonDecode(line.substring('PROBE '.length)) as Map<String, Object?>;
@@ -173,30 +189,36 @@ Future<String> _billingState() async => DV.Billing.providerName == null
     return '${r['answered']}';
   }
 
-  test('with no keys the server starts, and billing is declared but not set up',
-      () async {
-    expect(await ask(const <String, String>{}),
-        'flutterwave false true https://shop.example/payments/return');
-  });
+  test(
+    'with no keys the server starts, and billing is declared but not set up',
+    () async {
+      expect(
+        await ask(const <String, String>{}),
+        'flutterwave false true https://shop.example/payments/return',
+      );
+    },
+  );
 
   test('with the keys in the environment it is set up', () async {
     expect(
-        await ask(const <String, String>{
-          'FLUTTERWAVE_SECRET_KEY': 'FLWSECK_TEST-probe-X',
-          'FLUTTERWAVE_WEBHOOK_HASH': 'probe-hash',
-        }),
-        'flutterwave true true https://shop.example/payments/return');
+      await ask(const <String, String>{
+        'FLUTTERWAVE_SECRET_KEY': 'FLWSECK_TEST-probe-X',
+        'FLUTTERWAVE_WEBHOOK_HASH': 'probe-hash',
+      }),
+      'flutterwave true true https://shop.example/payments/return',
+    );
   });
 
   test('DARTVEL_BILLING_PROVIDER and DARTVEL_BILLING_SITE_URL switch without a '
       'rebuild', () async {
     expect(
-        await ask(const <String, String>{
-          'DARTVEL_BILLING_PROVIDER': 'paystack',
-          'PAYSTACK_SECRET_KEY': 'sk_test_probe_value',
-          'DARTVEL_BILLING_SITE_URL': 'https://localhost:18443',
-        }),
-        'paystack true true https://localhost:18443/payments/return');
+      await ask(const <String, String>{
+        'DARTVEL_BILLING_PROVIDER': 'paystack',
+        'PAYSTACK_SECRET_KEY': 'sk_test_probe_value',
+        'DARTVEL_BILLING_SITE_URL': 'https://localhost:18443',
+      }),
+      'paystack true true https://localhost:18443/payments/return',
+    );
   });
 
   test('a block the reader refuses fails the build, naming the key', () async {
@@ -210,10 +232,106 @@ Future<String> _billingState() async => DV.Billing.providerName == null
     try {
       final ProcessResult generated = await generate(broken);
       expect(generated.exitCode, isNot(0));
-      expect('${generated.stdout}${generated.stderr}',
-          allOf(contains('DV-BILLING-001'), contains('dartvel.billing.apiKey')));
+      expect(
+        '${generated.stdout}${generated.stderr}',
+        allOf(contains('DV-BILLING-001'), contains('dartvel.billing.apiKey')),
+      );
     } finally {
       broken.deleteSync(recursive: true);
     }
+  });
+
+  group('several providers', () {
+    late Directory several;
+
+    setUpAll(() async {
+      several = scaffold('''
+  billing:
+    provider: paystack
+    prices:
+      pro: PLN_paystack_pro
+    entitlements:
+      pro: [courses]
+    successUrl: https://lms.example/payments/return
+    cancelUrl: https://lms.example/pricing
+    providers:
+      flutterwave:
+        prices:
+          pro: "41234"
+        apiKey: LMS_FLW_SECRET_KEY
+        webhookSecret: LMS_FLW_WEBHOOK_HASH
+''', state: _providersState);
+      final ProcessResult generated = await generate(several);
+      if (generated.exitCode != 0) {
+        throw StateError(
+          'dartvel routes failed:\n${generated.stdout}\n${generated.stderr}',
+        );
+      }
+      final ProcessResult resolved = await Process.run(
+        Platform.resolvedExecutable,
+        <String>['pub', 'get'],
+        workingDirectory: several.path,
+      );
+      if (resolved.exitCode != 0) {
+        throw StateError('dart pub get failed:\n${resolved.stderr}');
+      }
+    });
+
+    tearDownAll(() {
+      if (several.existsSync()) several.deleteSync(recursive: true);
+    });
+
+    test('reach the server, each set up by the secrets it names', () async {
+      expect(
+        await ask(const <String, String>{}, inProject: several),
+        'paystack,flutterwave ',
+      );
+      // Flutterwave's keys under the names the block gives them, and only
+      // those: its default variable names are not read for it.
+      expect(
+        await ask(const <String, String>{
+          'LMS_FLW_SECRET_KEY': 'FLWSECK_TEST-probe-X',
+          'LMS_FLW_WEBHOOK_HASH': 'probe-hash',
+          'FLUTTERWAVE_SECRET_KEY': 'FLWSECK_TEST-ignored-X',
+        }, inProject: several),
+        'paystack,flutterwave flutterwave',
+      );
+      expect(
+        await ask(const <String, String>{
+          'PAYSTACK_SECRET_KEY': 'sk_test_probe_value',
+          'FLUTTERWAVE_SECRET_KEY': 'FLWSECK_TEST-ignored-X',
+          'FLUTTERWAVE_WEBHOOK_HASH': 'ignored-hash',
+        }, inProject: several),
+        'paystack,flutterwave paystack',
+      );
+    });
+
+    test(
+      'a key pasted into a provider entry fails the build, naming where',
+      () async {
+        final Directory broken = scaffold('''
+  billing:
+    provider: paystack
+    successUrl: https://lms.example/payments/return
+    cancelUrl: https://lms.example/pricing
+    providers:
+      flutterwave:
+        apiKey: FLWSECK_TEST-pasted-key-X
+''');
+        try {
+          final ProcessResult generated = await generate(broken);
+          expect(generated.exitCode, isNot(0));
+          expect(
+            '${generated.stdout}${generated.stderr}',
+            allOf(
+              contains('DV-BILLING-001'),
+              contains('dartvel.billing.providers.flutterwave.apiKey'),
+            ),
+          );
+        } finally {
+          broken.deleteSync(recursive: true);
+        }
+      },
+    );
   });
 }

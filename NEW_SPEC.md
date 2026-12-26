@@ -3940,6 +3940,15 @@ Credential stuffing is defended in Authentication, where the credentials are:
   punishes an office behind one address.
 - Refusals are **the same shape and the same duration** whether the account
   exists or not. A faster "no such user" is an account-enumeration oracle.
+- A locked sign-in **says it is a lock and how long it lasts**: the 429
+  `too_many_attempts` carries `retryAfter` (seconds) and a `Retry-After`
+  header, and `DVVelocityRefusal.message` reads "Too many tries. Wait 15
+  minutes." The wait comes from the failures counted against the identifier
+  that was submitted, so an address with no account is locked in the same
+  words for the same time. The operator gets one `auth.locked` warning
+  (`DV-EDGE-005`) when a lock begins, with the scope, the budget and the wait
+  and never the address or the client address; `DVLockedOut` is still
+  announced to listeners at every refused attempt.
 
 ## Scanning belongs in the gate, not in a report nobody reads
 
@@ -4044,9 +4053,23 @@ dartvel:
   an account on it (it used to be the only switch, and it left every
   endpoint open).
 
-`DVAuthAppearance` supplies the prebuilt pages' identity and an optional
-`brandPanelBuilder` widget slot. Generated defaults read `dartvel.pwa.name`
-and `icon`, plus `dartvel.auth.tagline`, `heroImage` and `brandPanelColor`.
+`DVAuthAppearance` supplies the prebuilt pages' identity, generated from what
+the application already declares, so the zero-config pages are the app's and
+not Dartvel's: the name from `dartvel.pwa.shortName`, then `pwa.name`, then
+`seo.siteName`, then the package name made readable; the icon from
+`dartvel.pwa.icon` (a monogram of the name when there is none); the colour from
+`dartvel.auth.brandPanelColor`, then `pwa.themeColor`, then the theme's
+primary; the tagline from `dartvel.auth.tagline`; the description from
+`dartvel.pwa.description`, then the pubspec `description` (scaffold
+placeholders are ignored); a picture from `dartvel.auth.heroImage`. Dartvel
+adds no copy of its own. The headings carry the name ("Sign in to Harvest",
+"Create your Harvest account"). From 720 logical pixels the default frame is a
+split hero (the brand fills one side, full height, in its colour); narrower,
+the brand is a band above the form. Two hooks replace parts of it:
+`brandPanelBuilder` (the brand side) and `frameBuilder` (the whole screen
+around the framework's form). `dartvel.auth.landing` names a landing page:
+a signed-out visitor at `/` behind a guard is sent there rather than to the
+sign-in page; deeper links still go to sign in with `from`.
 The Flutter forms use the app theme, next/done input actions, autofill,
 pending indicators and announced errors; generated data-model forms await
 their saves. Sign-up preserves the internal `from` destination. Interactive
@@ -4179,6 +4202,21 @@ generated server serves, whenever the application has accounts:
 | `GET /auth/external` | The providers, `[{id, label, start}]`, for a sign-in page. |
 | `GET /auth/external/<id>/start?return=<path>` | 303 to the provider with state and PKCE; sets the state cookie. |
 | `GET /auth/external/<id>/callback` | Exchanges the code, reads the person, signs in, 303 to the return path. |
+
+The common providers are one line each, ready-made:
+`DVExternalProvider.google(site: ...)`, and `.github`, `.gitlab` (with `host:`
+for a self-managed one), `.bitbucket`, `.microsoft` (with `tenant:`),
+`.linkedin`, `.slack` and `.x`. Each takes the application's public address,
+registers `<site>/auth/external/<id>/callback` as its redirect, reads
+`<ID>_CLIENT_ID` and `<ID>_CLIENT_SECRET` from `DVSecrets` unless they are
+passed (a missing id is `DVSecretNotFoundException` at registration, not a
+failed sign-in later), carries the endpoints its provider documents, and reads
+that provider's own user answer: GitHub's numeric `id` and `login`,
+Bitbucket's `uuid` and `display_name`, X's `data.id`. X wants a confidential
+client's secret in a Basic header (`DVOAuth2ClientAuthentication.basic`), and
+neither X nor Bitbucket gives an address, so a person new to the application
+connects them from an account they already have. Facebook is not a preset: it
+documents its token exchange as a GET, which this flow does not send.
 
 They sit outside `apiBasePath` because the callback is a URL registered with
 the provider and must not move with the API. The generated server keeps links
@@ -4725,6 +4763,11 @@ Native APIs, including:
   - The same MainActivity tells the app what the system tells a home app, as it happens, over the `dev.dartvel/system_keys` channel: `homePresses`, `recentsPresses` and `homeAppSignals` (Home, Back, pause, stop, user-leave hint, focus, and each close-system-dialogs broadcast with its reason). Nothing waits for a resume or is polled.
   - What every standard launcher (Pixel, Lawnchair, Nova) needs from its own process, written into the same MainActivity and asked over `dev.dartvel/home_app`: `shortcuts(package)` and `openShortcut` (LauncherApps; static and dynamic shortcuts, at most five, in the app's order; a `StateError` until the app is the home app), `packageChanges` (one `DVPackageChange` per PACKAGE_ADDED, REMOVED, REPLACED and CHANGED broadcast; an update is one `replaced`), `expandNotifications()` (StatusBarManager, with EXPAND_STATUS_BAR declared), `lockScreen()` (GLOBAL_ACTION_LOCK_SCREEN through the Recents service while it is on; false otherwise), and through JNI `closeApp(package)` (ActivityManager.killBackgroundProcesses with KILL_BACKGROUND_PROCESSES declared by `dartvel.android.launcher`; Android 14 and later restrict it to the caller's own processes, so it answers false there; it never stops a foreground app or one a foreground service keeps alive; `canClose` says whether the call exists), `closeAppReport(package)` (the same request, returning the phone's make, build id, SDK level, permission state, stopped flag and any error), `appState(package)`, `foregroundServiceApps` (from the badge service's foreground-service notifications) and `forceStop(package)` (the opt-in Recents service opens the App info page, presses Force stop and the dialog's button by resource id then English label, checks FLAG_STOPPED, and goes back; the service declares canRetrieveWindowContent and its description says so; untested on a device), `pickWallpaper()` (a chooser of everything that answers ACTION_SET_WALLPAPER) and `openSystemSettings(DVSystemSettingsPage)` (each page with fallbacks and the words a search matches). `dartvel.android.notificationBadges: true` adds `DartvelBadgeService`, a NotificationListenerService the person allows once (`openNotificationAccessSettings()`, `isNotificationAccessOn`); `notificationCounts` starts with what is showing and follows each change, leaving out ongoing notifications, group summaries and channels with badges off. Only counts leave it.
   - `dartvel.android.recentsService: true` adds an opt-in accessibility service (`DartvelRecentsService`, written by the build with its config, its Settings wording and its manifest entry). A home app cannot be the system's Recents provider; with the service turned on by the person in Accessibility settings (`openRecentsServiceSettings()`, `isRecentsServiceOn`), the Recents key, the Recents button or the system's Recents window opening brings the home app forward and `recentsPresses` fires. It requests window-state changes, clicks and key events only, never window content, and does nothing while the app is not the home app.
+  - `dartvel.android.tv: true` lists the app on the Android TV and Google TV home row without making it a home app: the build adds a MAIN/LEANBACK_LAUNCHER filter beside the phone's LAUNCHER one, a 320x180 `android:banner` drawn from the app icon on the `dartvel.pwa` background (the launcher icon when the project has none; a banner the application names is kept), and declares `android.software.leanback` and `android.hardware.touchscreen` not required. With `dartvel.android.launcher` also on nothing is declared twice, and turning the setting off gives the manifest back as it was.
+- Audio calls (`DV.Calls`): `DV.Calls.audio(iceServers:)` gives a `DVCall` for one one-to-one audio call over WebRTC. There is no signalling server in the framework: the caller's `offer()` opens the microphone and answers a complete SDP (every route gathered first, at most three seconds, so no trickle), the application carries it to the other side through its own backend functions or data models, that side's `answer(offer)` answers its SDP, and the caller's `accept(answer)` connects them. `state` is `idle`, `preparing`, `waiting`, `connecting`, `live`, `ended`, `failed` or `unavailable`; `changes` streams each move, `problem` says in plain words why a call is unavailable or failed, `connectedAt` is set once live, and `call.watch(context)` rebuilds a widget on every change. A data channel both sides open with the same id tells one side at once that the other hung up. `DV.Calls.available()` answers whether this device can call.
+  - Web: `RTCPeerConnection` and `getUserMedia` (echo cancellation, noise suppression, auto gain), on a secure page only; the other side plays through a hidden audio element the backend makes and removes.
+  - Android: `dartvel.calls: true` makes the build write a Java bridge (`dev.dartvel.jni.DartvelCalls`, reached over JNI with start, poll and drain, no callbacks into Dart), the WebRTC library (`io.getstream:stream-webrtc-android`) in a marked Gradle block, and RECORD_AUDIO, MODIFY_AUDIO_SETTINGS, INTERNET and an optional microphone feature in the manifest; all of it comes back out when the setting goes. The microphone is asked for through the permission activity every Android build has, the call runs in communication mode on the speaker with the hardware echo canceller and noise suppressor where the device has them, and a device without a microphone, or a refused permission, makes the call `unavailable` with the reason.
+  - iOS, macOS, Windows and Linux are not built yet: `available()` is false and a call is `unavailable` with "Calls are not built for this device yet." That is a gap to close, not a limit of those platforms.
 - Notifications (`DV.Platform.notifications` / `DV.Notifications` proxy) - device-local notifications; mail is `DV.Notifications.mail`
 - Sensors (`DV.Platform.sensors`, deprecated alias `DV.Platform.sensors`, and `DV.Sensors` proxy)
 - Biometrics (`DV.Platform.biometrics`, deprecated alias `DV.Platform.biometrics`, and `DV.Biometrics` proxy)
@@ -5799,8 +5842,15 @@ await DV.Notifications.send(
 ```
 
 Mail:
-- typed `DVMailMessage`, `DVMailAddress`, attachments, headers, tags, and
-  priority
+- typed `DVMailMessage`, `DVMailAddress`, copies (`cc`), blind copies
+  (`bcc`), a `replyTo` address, attachments (`DVMailAttachment`: a file name,
+  its bytes and a media type taken from the name unless given), headers, tags,
+  and priority. A blind copy is a recipient of the envelope only and is named
+  in no header; an attachment's name with a control character, a quote or a
+  path separator is refused when the attachment is made. Every provider
+  carries all of them: Resend, SendGrid, Postmark and SES in their JSON,
+  Mailgun as multipart form data when there is a file, and SMTP as a
+  `multipart/mixed` message with each file in base64
 - templates for text, HTML, and Markdown
 - localized templates
 - queued sending by default
@@ -6300,6 +6350,9 @@ The unglamorous half, which is the half applications are judged on:
 - **Background audio and lock-screen controls.** Declared, not improvised:
   `DVMediaSession` publishes title, artwork and position to the OS's now-playing
   surface, and the transport controls it shows are wired to the same controller.
+  On Linux that surface is MPRIS (`org.mpris.MediaPlayer2` on the session bus,
+  claimed while something plays), which GNOME's and KDE's media controls, the
+  lock screen, `playerctl` and a headset's buttons read.
 - **Picture-in-picture** where the platform has it, reported where it does not.
 - **Casting** — AirPlay and Chromecast — as adapters, so a route can hand off
   to a device without the application knowing which protocol answered.
@@ -8554,6 +8607,61 @@ one is a framework nobody bumps the version in.
 | `DV-ANALYTICS-005` | an analytics provider is configured with no consent category declared | `error` |
 | `DV-ANALYTICS-006` | a consent choice could not be recorded; it is not treated as consent | `error` |
 
+## Ads
+
+Advertising is one more purpose a person consents to, so it lives under the
+consent policy rather than beside it. `dartvel.ads` names the consent
+category that decides it and the IDs Google gives:
+
+```yaml
+dartvel:
+  analytics:
+    consent:
+      version: "2026-12-01"
+      categories:
+        ads: { default: denied, tracking: true }
+  ads:
+    consent: ads
+    adsense: { publisherId: ca-pub-1234567890123456, testMode: false, autoAds: false }
+    admob:
+      androidAppId: ca-app-pub-1234567890123456~1111111111
+      iosAppId: ca-app-pub-1234567890123456~2222222222
+```
+
+- `dartvel routes` reads it before writing anything. An ID in the wrong
+  shape stops the build naming the key (a unit ID with `/` pasted where the
+  app ID with `~` goes is the common one, and the Mobile Ads SDK ends the app
+  on launch over it). A consent category `dartvel.analytics.consent` does not
+  declare stops it with `DV-ADS-001`: nothing would ever ask, so no ad would
+  ever load.
+- `DVAdSlot(adsenseSlot:, androidUnitId:, iosUnitId:, height:)` is one
+  place on a page, the same widget on every target. It always takes its
+  height plus a caption line, so nothing moves when an ad arrives. Before the
+  visitor has chosen it is that labelled, empty box (or what `beforeChoice`
+  draws in it), and that is all the server-rendered document ever holds: the
+  ad is loaded in the browser or on the device after the choice, never on
+  the server.
+- Nothing loads before a choice. A yes is personalised ads; a no is
+  non-personalised ads (`requestNonPersonalizedAds = 1` is set before the
+  script runs). A category granted by default is not a choice.
+- On the web the AdSense script loads once, `async`, after the choice; each
+  slot is an `<ins class="adsbygoogle">` unit in a platform view. `autoAds`
+  loads the script on every page once the visitor has chosen.
+- On Android and iOS the build writes the AdMob app ID into the manifest and
+  Info.plist in a marked block, and takes it out when the declaration goes.
+  The banner is drawn by the builder `DV.Ads.useAdMobBanner` installs.
+- `DV.Ads.choose(personalised:)` records the choice into the consent
+  category, or, where the application asks with a banner of its own and
+  declares no category, keeps it on the device for twelve months.
+  `DV.Ads.openChoices(context)` lets the visitor change it ("Ad choices" on
+  every slot). `DV.Ads.useConsent(listenable)` takes the choice from a
+  Google-certified consent tool instead, which Google requires for
+  personalised ads in the EEA, the UK and Switzerland.
+
+| Code | Meaning | Severity |
+|---|---|---|
+| `DV-ADS-001` | `dartvel.ads.consent` names a category the consent policy does not declare | `error` |
+
 ## Deliberately absent
 
 - **Sampling product events.** See above; a sampled funnel is a wrong answer
@@ -9047,6 +9155,38 @@ signed webhook for another application's order is acknowledged as `foreign` and 
 Because Flutterwave keeps a single webhook address per account, the other applications confirm from the
 buyer's return (`DV.Billing.returnReference(query)`, then `orderStatus`) and by asking the API about
 orders still pending.
+
+An application can take several providers, the customer choosing at checkout (Paystack and Flutterwave
+side by side is common in Nigeria). `dartvel.billing.provider` is the default; `dartvel.billing.providers`
+lists the others, by name (their default secret variables and the top-level `prices`) or as a map of each
+to what is its own: `prices` (its plan ids), and `apiKey` and `webhookSecret` (the names of the variables
+holding its keys, never the keys). Entitlements, `successUrl`, `cancelUrl` and `referencePrefix` belong to
+the application and are declared once. A block without `providers` reads and writes exactly as before.
+
+```yaml
+dartvel:
+  billing:
+    provider: paystack
+    prices: {pro: PLN_xxxx}
+    entitlements: {pro: [courses]}
+    successUrl: https://lms.example/payments/return
+    cancelUrl: https://lms.example/pricing
+    providers:
+      flutterwave:
+        prices: {pro: "41234"}
+        apiKey: LMS_FLW_SECRET_KEY
+        webhookSecret: LMS_FLW_WEBHOOK_HASH
+```
+
+`DV.Billing.providers` lists the providers taken (the default first) and `availableProviders` those whose
+keys are set. `checkout`, `checkoutOrder`, `orderStatus`, `refundOrder`, `invoices` and `recordUsage` take
+`provider:`; without it they use the default. A `provider:` the application does not take is refused
+before anything is sent, even when that provider's keys are in the environment, because the choice can
+come from a customer's form. `handleWebhook(payload, headers, provider:)` verifies with the named
+provider's declared secret and never with its default variable; the payload is the request body decoded as
+UTF-8, which is what each provider signs. `hasEntitlement` asks every provider whose keys are set, so a plan
+paid through the second provider counts, and `invoices` without `provider:` merges them newest first.
+`DARTVEL_BILLING_PROVIDER` naming a declared provider makes it the default with its own declaration.
 
 # Purchases and Entitlements
 
@@ -15676,9 +15816,9 @@ Future<String> _paystackWebhook(DVContext context) async {
   if (event.foreign || reference == null) return 'ok';
   final DVBillingOrderStatus status =
       await DV.Billing.orderStatus(reference: reference);
-  final Order? order = await Order.find(reference);
-  if (order != null && status.paid && !order.paid) {
-    await order.copyWith(paid: true).save();
+  final Purchase? purchase = await Purchase.find(reference);
+  if (purchase != null && status.paid && !purchase.paid) {
+    await purchase.copyWith(paid: true).save();
   }
   return 'ok';
 }
@@ -17196,7 +17336,11 @@ fields in this order:
 - **App icons, one config** — `dartvel.icon` (`image`, `background`, `foreground`,
   `monochrome`, `svg`) is read by every platform, with `dartvel.<platform>.icon`
   laid over it key by key; `image` is the app icon when `dartvel.pwa.icon` is not
-  set. iOS: every size the app icon set lists, opaque; with layers, the background
+  set. With no icon art anywhere (no `dartvel.icon.image`, `dartvel.pwa.icon`,
+  `foreground` or `assets/icon.png`) every target gets the Dartvel logo: the
+  brand badge as the app icon, the brand gradient and white D as the adaptive
+  layers and monochrome, the badge SVG for Linux, and the badge on the splash;
+  never Flutter's scaffold icon. Any key the project sets is laid over it. iOS: every size the app icon set lists, opaque; with layers, the background
   full bleed with the foreground on it. macOS: a full-bleed icon or the layers cut
   to Apple's 824/1024 rounded square with its margin and shadow; an icon drawn with
   its own shape is kept. Linux: hicolor PNGs at 16 to 512 and `svg` as scalable.
@@ -19349,10 +19493,11 @@ file Rust ports of `_fe_analyzer_shared` (scanner, parser), `analyzer` (AST,
 `kernel` (AST and `.dill` reader and writer), the VM's AOT type-flow analysis,
 parts of `dart:core` (`Uri`), the first pieces of `dart_style`, and the
 Flutter engine's `fml`, Impeller geometry and the start of the display list;
-the Phase 0 size measurement (`experiments/rust_stack`); the oracle harnesses
-(`experiments/oracles`); and a first cut of the `.dv` dialect converter
-(`experiments/dv_dialect`), which round-trips 99.98% of 9,941 files from the
-Dart SDK, Flutter and Dartvel byte for byte. Third-party ports such as
+the Phase 0 size measurement (`experiments/rust_stack`); and the oracle harnesses
+(`experiments/oracles`). The `.dv` optional-semicolon converter, which
+round-trips 99.98% of 9,941 files from the Dart SDK, Flutter and Dartvel byte
+for byte, started here and graduated into the CLI on 25 December 2026 (see
+*The `.dv` Language*). Third-party ports such as
 `dartr` are prior art only.
 
 A side effort, run beside the Roadmap and never ahead of it: a 1:1 port of the
@@ -19376,7 +19521,7 @@ what binds the rest of the specification.
   `experiments/flutter/<path>/rust`, the path of the upstream file it ports
   (Dart SDK `ceea75dd2b82`, Flutter `c3f5b027df2b`), in two Cargo workspaces
   of their own that the CLI build never builds, tests or publishes; and the
-  Dart tooling (measurement, oracle harnesses, the `.dv` dialect converter).
+  Dart tooling (measurement, oracle harnesses).
   The full upstream checkouts the oracle tests run against stay on branch
   `feat/rust-stack-experiments`. No component gets a repository of its own.
   `experiments/` sits outside the pub workspace and every published package,
@@ -19399,16 +19544,77 @@ see *The `.dv` Language*).
 
 # The `.dv` Language
 
-Stability: `Draft` · Status: `Designed`
+Stability: `Draft` · Status: `Partial`
 
-Accepted 30 October 2026. Nothing is built yet, and nothing starts before the
-Rust stack side effort reaches full compatibility with Dart and Flutter.
+Accepted 30 October 2026. `.dv` has two layers, decided per library by what
+it uses:
 
-`.dv` is Dartvel's native language, a strict superset of Dart in the way C++ is
-of C: any Dart library renamed to `.dv` compiles and behaves as it did, and on
-top of it come features plain Dart cannot compile, and cannot safely ignore
-either, whether run by the stock toolchain or by Dartvel's Rust one. A
-`.dv` file is never a `.dart` file and is never handed to a Dart compiler.
+| Layer | What it holds | What happens to it | Status |
+|---|---|---|---|
+| **Lowered** | Optional semicolons, `data class`, tagged unions, union types, `as?` | Turned into plain Dart beside the `.dv` file, then the stock toolchain | Shipped 25 December 2026 (*The lowered layer* below) |
+| **Native** | `struct`, fixed-width numbers, ownership, `nogc`, effects, contracts, `unsafe`, Rust and C source | Compiled natively by `dartvel compile` | Designed; nothing built, and nothing starts before the Rust stack side effort reaches full compatibility with Dart and Flutter |
+
+A library that uses any native feature is compiled natively. Every other
+`.dv` library is lowered, so for it the native layer's rules below do not
+apply: it becomes Dart and is handed to the Dart tools like any other file.
+
+## The lowered layer
+
+The owner's description, 17 November 2026: `.dv` is "Dart++", the syntax the
+Dart team has not shipped, starting with the union types everyone asks for.
+The design is `docs/proposals/2026-11-17-dv-language.md`; what ships is
+`docs/dv/README.md`, and the compiler is `packages/dartvel_cli/lib/src/dv/`.
+
+- **Strict superset.** Every Dart file is a `.dv` file with the same
+  meaning, and lowers back to itself byte for byte. Each addition is invalid
+  Dart today, so it cannot change the meaning of Dart code. If Dart ships a
+  feature, `.dv` follows Dart.
+- **Lowered before anything else sees it.** `lib/src/user.dv` becomes
+  `lib/src/user.dart`, beside it, with a header naming the `.dv` file, and a
+  Source Map v3 in `.dart_tool/dartvel/dv/` from every position of the Dart
+  back to the `.dv` position that produced it. The analyzer, the compilers,
+  Flutter and pub only ever see the Dart. A hand-written `.dart` file of the
+  same name is an error and is never overwritten.
+- **One generator.** `dartvel build`, `dartvel dev` and `dartvel routes` lower
+  `.dv` files before any other generation, with no `build_runner`, so a page,
+  a data model or a backend function can be a `.dv` file; `dartvel dev`
+  reloads on a `.dv` change anywhere under `lib/`. A project with no `.dv`
+  file writes nothing.
+- **Interop both ways.** A `.dv` file imports Dart (and other `.dv` files by
+  their `.dv` name); Dart imports a `.dv` library through its `.dart` file.
+- **Leave any time.** `dartvel dv to-dart` replaces every `.dv` file with its
+  Dart, and the project builds with the stock tools and no Dartvel.
+
+| Feature | `.dv` | Lowers to |
+|---|---|---|
+| Optional semicolons | a line end | the semicolon, under Go's rule adapted to Dart (`docs/dv/semicolons.md`) |
+| Data classes | `data class User(String name, {String? email})` | a `final class` with a primary constructor, `==`, `hashCode`, `toString`, `copyWith` |
+| Tagged unions | `typedef Shape = Circle(double r) \| Square(double s)`, or `case` members in a `sealed class` | a `sealed class` and one final data class per case, matched exhaustively by Dart's `switch` |
+| Union types | `typedef Id = int \| String` | an alias of the members' common supertype; `is Id` checks each member; a checker on the resolved Dart holds arguments, typed variables, assignments, returns and list elements to the members, requires a `switch` to handle every member and adds the `_` arm Dart needs |
+| Safe cast | `value as? int` | a `switch` that gives `null` instead of throwing |
+
+Errors point at `.dv` lines: the `.dv` compiler's own (`dv_...` codes), the
+union checker's, `dartvel dv analyze` for the analyzer's, and the language
+server (`dartvel dv lsp`, used by the VS Code extension in
+`tool/dv_vscode/`), which wraps Dart's analysis server and maps
+diagnostics, hover, go to definition, references, completion, signature help
+and highlights through the source maps. `dartvel create --dv` scaffolds a
+project whose pages, backend functions and `main` are `.dv`.
+
+Not built yet: parameter destructuring, the pipe `|>`, `when`/`if`
+expressions, `derives`, function clauses, inline and generic union types, a
+`.dv` formatter, publishing without the `.dv` files, and rename, code actions
+and formatting in the language server. Dart callers of a `.dv` library see a
+union as its supertype, with no check: the price of plain Dart.
+
+## The native layer
+
+`.dv`'s native layer is Dartvel's native language, a strict superset of Dart
+in the way C++ is of C: any Dart library renamed to `.dv` compiles and
+behaves as it did, and on top of it come features plain Dart cannot compile,
+and cannot safely ignore either, whether run by the stock toolchain or by
+Dartvel's Rust one. A `.dv` library that uses them is never handed to a Dart
+compiler.
 Dartvel's toolchain compiles it ahead of time to native code: a shared
 library with a generated C header on native targets, a WebAssembly module
 (see *WebAssembly* below), or static linking into a Dartvel build.
@@ -19439,11 +19645,10 @@ language.
   - `DV.Rust`, which keeps working from plain Dart and Flutter (`.dv` only goes
     deeper with it);
   - anything expressible as an annotation, a generated API or a library.
-- **The grey area.** Optional semicolons need Dartvel's own tooling, but they
-  change nothing a Dart compiler could not run. A `.dv` file that uses only
-  them converts losslessly to and from `.dart` (`experiments/dv_dialect`). A
-  file that uses any feature below cannot be converted, and is compiled
-  natively instead.
+- **The two layers.** Every lowered-layer feature (*The lowered layer*
+  above) turns into Dart a Dart compiler runs. Only a library that uses a
+  native feature below cannot be converted, and is compiled natively
+  instead.
 
 ## Features
 

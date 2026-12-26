@@ -1,0 +1,20 @@
+# Not an upstream file: the Rust port of the vertex-generating parts of
+# flutter/impeller/entity/geometry (stroke and fill path geometry).
+[package]
+name = "impeller_entity_geometry"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "A Rust port of the stroke and fill path geometry of Impeller's entity layer (flutter/impeller/entity/geometry)."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "tessellation_dump"
+path = "src/bin/tessellation_dump.rs"
+
+[dependencies]
+fml = { path = "../../../../fml/rust" }
+impeller_geometry = { path = "../../../geometry/rust" }
+impeller_tessellator = { path = "../../../tessellator/rust" }
