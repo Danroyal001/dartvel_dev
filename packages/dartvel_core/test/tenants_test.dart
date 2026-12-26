@@ -17,6 +17,38 @@ void main() {
       );
     });
 
+    test('a single-tenant application names no tenant from any request', () {
+      // An application with no `dartvel.tenancy` is configured this way by
+      // its generated entrypoint. Once the host came from the Host header
+      // (#531), every request to `shop.example.com` ran on a tenant called
+      // "shop": the sessions and rows written on the default tenant stopped
+      // answering, and everybody was signed out.
+      tenants.configure(resolvesRequests: false);
+      expect(tenants.resolvesRequests, isFalse);
+      expect(tenants.resolve(Uri.parse('https://shop.example.com/orders')),
+          isNull);
+      expect(
+          tenants.resolve(Uri.parse('https://example.com/'),
+              headers: <String, String>{'X-Tenant': 'acme'}),
+          isNull);
+      expect(tenants.adopt(Uri.parse('https://shop.example.com/')),
+          DVTenants.defaultTenant);
+    });
+
+    test('choosing a source or a resolver later resolves requests again', () {
+      tenants.configure(resolvesRequests: false);
+      tenants.configure(source: DVTenantSource.header);
+      expect(
+          tenants.resolve(Uri.parse('https://example.com/'),
+              headers: <String, String>{'X-Tenant': 'acme'}),
+          'acme');
+      tenants.configure(resolvesRequests: false);
+      tenants.configure(resolver: (Uri uri, Map<String, String> headers) => 'fixed');
+      expect(tenants.resolve(Uri.parse('https://example.com/')), 'fixed');
+      DVTenants.reset();
+      expect(tenants.resolvesRequests, isTrue);
+    });
+
     test('an apex domain and localhost name no tenant', () {
       // `example.com` is the site itself, not a tenant called "example".
       expect(tenants.resolve(Uri.parse('https://example.com/orders')), isNull);

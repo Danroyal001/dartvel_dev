@@ -35,6 +35,9 @@ Widget _docsTenancyPage(BuildContext context) => const DocsArticle(
               'subdomain reads the Host header the visitor sent (acme.example.com '
                   'is acme), behind a proxy too. X-Forwarded-Host counts only from '
                   'a proxy in dartvel.server.trustedProxies.',
+              'Without a dartvel.tenancy section the app has one tenant: no request '
+                  'names one, whatever host it reached (shop.example.com is not a '
+                  'tenant called shop).',
             ]),
           ],
         ),
