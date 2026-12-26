@@ -1204,6 +1204,11 @@ final class DVDiagnostics {
       level: 'error',
     ),
     DVDiagnostic(
+      code: 'DV-ADS-001',
+      reason: 'dartvel.ads.consent names a category the consent policy does not declare',
+      level: 'error',
+    ),
+    DVDiagnostic(
       code: 'DV-ANALYTICS-001',
       reason: 'event dropped on the device: its category has no consent',
       level: 'debug',
