@@ -189,6 +189,28 @@ loses its metadata, as upstream's does. So the reader and writer are proven
 on real Dartvel kernel at the Dart it ships; what is missing for a speed-up
 is the TFA stage that does work between the two.
 
+### Second pass, 26 Dec, before the 3.50.12 release
+
+Five more pieces were proven after the first pass. Each was looked for a
+job in shipped Dartvel the same way, and for each one the answer is the
+same as for the engine rows above: no Dartvel code does that job in Dart,
+so there is nothing for it to drop into. No call site was added, because a
+call site with nothing to replace would run Rust for nothing.
+
+| Piece | Proof | Where shipped Dartvel does that job | Verdict |
+|---|---|---|---|
+| TFA tree shaker, step c1 (#565, #575) | 101/101 components byte-identical to Dart 3.14.2, the Dartvel CLI included | inside the SDK's `gen_kernel --aot`, which `dvCompileServer` runs as one program. The shaker needs the type-flow analysis results, and only that same `gen_kernel` run produces them (the analysis port, #568, has not passed its oracle yet) | not shippable alone: it ships with the analysis port, as the TFA stage that replaces the type-flow part of `gen_kernel --aot` |
+| CFE constant evaluator (#564, #573) | 350 identical, 40 declined, 0 differ on 407 programs (Dart 3.14.2) | inside the SDK's front end (`gen_kernel`, `frontend_server`); Dartvel runs the front end as the SDK ships it and evaluates no constants of its own | front end only: it needs a front end that calls it, the same position as the engine pieces |
+| Impeller tessellator and stroker (#570) | vertex and index buffers byte-identical, 155,510,302 bytes | the engine (C++) | engine only; steps 1-6 below |
+| `fml` (#571) | every upstream Linux unittest but two | the engine (C++) | engine only; steps 1-6 below |
+| `skia_path`, `DlPath`, `DlPathBuilder` (#576) | 65 + 48 oracle scripts identical; 37/37 and 21/21 upstream tests | the engine (C++); no Dart path geometry exists in `packages/` (the icon code only encodes PNG) | engine only; steps 1-6 below |
+
+So 3.50.12 ships the same Rust as 3.50.11: the syntax check. What would
+change that is either the TFA analysis port passing its oracle (then the
+TFA stage goes into `dvCompileServer` with `gen_kernel` kept as the
+fallback and a byte comparison in tests), or a Dartvel engine build
+(below).
+
 ### What an engine fork would take (answer to "wire them into the engine")
 
 Dartvel does **not** build or fork the Flutter engine for any app it ships.
