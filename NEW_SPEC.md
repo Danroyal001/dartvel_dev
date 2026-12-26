@@ -4729,6 +4729,18 @@ Provides:
     [Kiosk Mode](#kiosk-mode); a runtime call never changes policy, only
     state.
 
+- Screen, battery and the phone's own apps. State is a signal a page reads; an action is one call that answers true when it happened and false where the platform cannot, never an exception in a tap handler. None needs an Android permission.
+  - `DV.Platform.screen.keepAwake([on = true])`, `.keptAwake`: the screen stays on while the app is in front (`FLAG_KEEP_SCREEN_ON`, `isIdleTimerDisabled`, the Screen Wake Lock API, the freedesktop screensaver's `Inhibit`, `SetThreadExecutionState`, an IOKit assertion).
+  - `DV.Platform.screen.orientation`: `value`, `changes`, `watch(context)` (portrait or landscape, from the app's own view), `lock(DVOrientationLock.portrait | .landscape | .any)`, `unlock()`, `locked`. Portrait and landscape follow the sensor either way up. A browser locks only in full screen or as an installed app.
+  - `DV.Platform.screen.brightness()` (0 to 1, null where unknown) and `setBrightness(level)`, null giving it back to the system. On Android it is this app's window, never the phone's setting.
+  - `DV.Platform.battery`: `level` (0 to 1, null where nothing reports, which is not empty), `state` (`DVBatteryState.unknown`, `charging`, `discharging`, `notCharging`, `full`), `isLow`, `changes`, `watch(context)`, `read()`. Read every 30 seconds while something watches it and never otherwise.
+  - `DV.Platform.review.request()`: the App Store's rating sheet on iOS; on Android the app's Play listing (Google's in-app sheet needs the Play Core library and is designed, not built).
+  - `DV.Platform.calendar.add(DVCalendarEvent(title:, start:, end:, allDay:, location:, notes:))`: the calendar's own new-event screen, filled in; the person saves it. Android `ACTION_INSERT`, iOS `EKEventEditViewController` (NSCalendarsUsageDescription added for code that calls it, needed before iOS 17), an `.ics` file on the web and desktops.
+  - `DV.Platform.compose.mail(to:, cc:, bcc:, subject:, body:)` and `.sms(to:, body:)`: the person's own mail or messaging app with the message filled in (`mailto:`/`sms:`). Mail the application sends itself is `DV.Notifications.mail`.
+  - `DV.Platform.secureStorage.set(name, value)`, `.get(name)`, `.delete(name)`: small secrets sealed (AES-GCM) under the app key the platform keyring holds, the name kept as a keyed hash. Where no keyring answers, `set` throws `DVAppKeyStoreUnavailable` rather than keep the value in plain text.
+  - Bindings `screen.keepAwake`, `screen.lockOrientation`, `screen.brightness`, `screen.setBrightness`, `battery.read`, `review.request`, `calendar.add`; compose goes through `links.open`.
+  - Background work is `@DVClientCron` (*Scheduling*). Running it while the app is closed (WorkManager, `BGTaskScheduler`) is designed and not built.
+
 Native APIs, including:
 - Android (DV.Platform.isAndroid)
 - iOS (DV.Platform.isIOS)

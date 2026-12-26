@@ -36,13 +36,2248 @@ import 'dart:core' show Object, String;
 import 'package:jni/_internal.dart' as jni$_;
 import 'package:jni/jni.dart' as jni$_;
 
+import '../../java/util/function/Predicate.dart' as predicate$_;
+
+import '../../org/xmlpull/v1/XmlPullParser.dart' as xmlpullparser$_;
+
+import '../../org/xmlpull/v1/XmlSerializer.dart' as xmlserializer$_;
+
+import '../net/Uri.dart' as uri$_;
+
+import '../os/Parcel.dart' as parcel$_;
+
+import '../os/Parcelable.dart' as parcelable$_;
+
+import '../os/PatternMatcher.dart' as patternmatcher$_;
+
+import '../util/AndroidException.dart' as androidexception$_;
+
+import '../util/Printer.dart' as printer$_;
+
+import 'ContentResolver.dart' as contentresolver$_;
+
+import 'Intent.dart' as intent$_;
+
+/// from: `android.content.IntentFilter$AuthorityEntry`
+extension type IntentFilter$AuthorityEntry._(jni$_.JObject _$this)
+    implements jni$_.JObject {
+  static final _class = jni$_.JClass.forName(
+    r'android/content/IntentFilter$AuthorityEntry',
+  );
+
+  /// The type which includes information such as the signature of this class.
+  static const jni$_.JType<IntentFilter$AuthorityEntry> type =
+      $IntentFilter$AuthorityEntry$Type$();
+  static final _id_new$ = _class.constructorId(
+    r'(Ljava/lang/String;Ljava/lang/String;)V',
+  );
+
+  static final _new$ =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (jni$_.Pointer<jni$_.Void>, jni$_.Pointer<jni$_.Void>)
+                >,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void <init>(java.lang.String string, java.lang.String string1)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory IntentFilter$AuthorityEntry(
+    jni$_.JString? string,
+    jni$_.JString? string1,
+  ) {
+    final _$$classRef = _class.reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    final _$string1 = string1?.reference ?? jni$_.jNullReference;
+    return _new$(
+      _$$classRef.pointer,
+      _id_new$.pointer,
+      _$string.pointer,
+      _$string1.pointer,
+    ).object<IntentFilter$AuthorityEntry>();
+  }
+}
+
+extension IntentFilter$AuthorityEntry$$Methods on IntentFilter$AuthorityEntry {
+  static final _id_get$host = IntentFilter$AuthorityEntry._class
+      .instanceMethodId(r'getHost', r'()Ljava/lang/String;');
+
+  static final _get$host =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public java.lang.String getHost()`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get host {
+    final _$$selfRef = reference;
+    return _get$host(
+      _$$selfRef.pointer,
+      _id_get$host.pointer,
+    ).object<jni$_.JString?>();
+  }
+
+  static final _id_get$port = IntentFilter$AuthorityEntry._class
+      .instanceMethodId(r'getPort', r'()I');
+
+  static final _get$port =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int getPort()`
+  core$_.int get port {
+    final _$$selfRef = reference;
+    return _get$port(_$$selfRef.pointer, _id_get$port.pointer).integer;
+  }
+
+  static final _id_equals = IntentFilter$AuthorityEntry._class.instanceMethodId(
+    r'equals',
+    r'(Ljava/lang/Object;)Z',
+  );
+
+  static final _equals =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public boolean equals(java.lang.Object object)`
+  core$_.bool equals(jni$_.JObject? object) {
+    final _$$selfRef = reference;
+    final _$object = object?.reference ?? jni$_.jNullReference;
+    return _equals(
+      _$$selfRef.pointer,
+      _id_equals.pointer,
+      _$object.pointer,
+    ).boolean;
+  }
+
+  static final _id_match = IntentFilter$AuthorityEntry._class.instanceMethodId(
+    r'match',
+    r'(Landroid/net/Uri;)I',
+  );
+
+  static final _match =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public int match(android.net.Uri uri)`
+  core$_.int match(uri$_.Uri? uri) {
+    final _$$selfRef = reference;
+    final _$uri = uri?.reference ?? jni$_.jNullReference;
+    return _match(_$$selfRef.pointer, _id_match.pointer, _$uri.pointer).integer;
+  }
+}
+
+final class $IntentFilter$AuthorityEntry$Type$
+    extends jni$_.JType<IntentFilter$AuthorityEntry> {
+  @jni$_.internal
+  const $IntentFilter$AuthorityEntry$Type$();
+
+  @jni$_.internal
+  @core$_.override
+  String get signature => r'Landroid/content/IntentFilter$AuthorityEntry;';
+}
+
+/// from: `android.content.IntentFilter$MalformedMimeTypeException`
+extension type IntentFilter$MalformedMimeTypeException._(jni$_.JObject _$this)
+    implements androidexception$_.AndroidException {
+  static final _class = jni$_.JClass.forName(
+    r'android/content/IntentFilter$MalformedMimeTypeException',
+  );
+
+  /// The type which includes information such as the signature of this class.
+  static const jni$_.JType<IntentFilter$MalformedMimeTypeException> type =
+      $IntentFilter$MalformedMimeTypeException$Type$();
+  static final _id_new$ = _class.constructorId(r'()V');
+
+  static final _new$ =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public void <init>()`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory IntentFilter$MalformedMimeTypeException() {
+    final _$$classRef = _class.reference;
+    return _new$(
+      _$$classRef.pointer,
+      _id_new$.pointer,
+    ).object<IntentFilter$MalformedMimeTypeException>();
+  }
+
+  static final _id_new$1 = _class.constructorId(r'(Ljava/lang/String;)V');
+
+  static final _new$1 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void <init>(java.lang.String string)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory IntentFilter$MalformedMimeTypeException.new$1(jni$_.JString? string) {
+    final _$$classRef = _class.reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    return _new$1(
+      _$$classRef.pointer,
+      _id_new$1.pointer,
+      _$string.pointer,
+    ).object<IntentFilter$MalformedMimeTypeException>();
+  }
+}
+
+final class $IntentFilter$MalformedMimeTypeException$Type$
+    extends jni$_.JType<IntentFilter$MalformedMimeTypeException> {
+  @jni$_.internal
+  const $IntentFilter$MalformedMimeTypeException$Type$();
+
+  @jni$_.internal
+  @core$_.override
+  String get signature =>
+      r'Landroid/content/IntentFilter$MalformedMimeTypeException;';
+}
+
 /// from: `android.content.IntentFilter`
-///
-/// WARNING: IntentFilter is a stub. To generate bindings for this class, include
-/// android.content.IntentFilter in your config's classes list.
-///
-extension type IntentFilter._(jni$_.JObject _$this) implements jni$_.JObject {
+extension type IntentFilter._(jni$_.JObject _$this)
+    implements jni$_.JObject, parcelable$_.Parcelable {
+  static final _class = jni$_.JClass.forName(r'android/content/IntentFilter');
+
+  /// The type which includes information such as the signature of this class.
   static const jni$_.JType<IntentFilter> type = $IntentFilter$Type$();
+  static final _id_CREATOR = _class.staticFieldId(
+    r'CREATOR',
+    r'Landroid/os/Parcelable$Creator;',
+  );
+
+  /// from: `static public final android.os.Parcelable$Creator<android.content.IntentFilter> CREATOR`
+  /// The returned object must be released after use, by calling the [release] method.
+  static parcelable$_.Parcelable$$Creator? get CREATOR =>
+      _id_CREATOR.getNullable(_class, parcelable$_.Parcelable$$Creator.type)
+          as parcelable$_.Parcelable$$Creator?;
+
+  /// from: `static public final int MATCH_ADJUSTMENT_MASK`
+  static const MATCH_ADJUSTMENT_MASK = 65535;
+
+  /// from: `static public final int MATCH_ADJUSTMENT_NORMAL`
+  static const MATCH_ADJUSTMENT_NORMAL = 32768;
+
+  /// from: `static public final int MATCH_CATEGORY_EMPTY`
+  static const MATCH_CATEGORY_EMPTY = 1048576;
+
+  /// from: `static public final int MATCH_CATEGORY_HOST`
+  static const MATCH_CATEGORY_HOST = 3145728;
+
+  /// from: `static public final int MATCH_CATEGORY_MASK`
+  static const MATCH_CATEGORY_MASK = 268369920;
+
+  /// from: `static public final int MATCH_CATEGORY_PATH`
+  static const MATCH_CATEGORY_PATH = 5242880;
+
+  /// from: `static public final int MATCH_CATEGORY_PORT`
+  static const MATCH_CATEGORY_PORT = 4194304;
+
+  /// from: `static public final int MATCH_CATEGORY_SCHEME`
+  static const MATCH_CATEGORY_SCHEME = 2097152;
+
+  /// from: `static public final int MATCH_CATEGORY_SCHEME_SPECIFIC_PART`
+  static const MATCH_CATEGORY_SCHEME_SPECIFIC_PART = 5767168;
+
+  /// from: `static public final int MATCH_CATEGORY_TYPE`
+  static const MATCH_CATEGORY_TYPE = 6291456;
+
+  /// from: `static public final int NO_MATCH_ACTION`
+  static const NO_MATCH_ACTION = -3;
+
+  /// from: `static public final int NO_MATCH_CATEGORY`
+  static const NO_MATCH_CATEGORY = -4;
+
+  /// from: `static public final int NO_MATCH_DATA`
+  static const NO_MATCH_DATA = -2;
+
+  /// from: `static public final int NO_MATCH_TYPE`
+  static const NO_MATCH_TYPE = -1;
+
+  /// from: `static public final int SYSTEM_HIGH_PRIORITY`
+  static const SYSTEM_HIGH_PRIORITY = 1000;
+
+  /// from: `static public final int SYSTEM_LOW_PRIORITY`
+  static const SYSTEM_LOW_PRIORITY = -1000;
+  static final _id_new$ = _class.constructorId(r'()V');
+
+  static final _new$ =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public void <init>()`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory IntentFilter() {
+    final _$$classRef = _class.reference;
+    return _new$(_$$classRef.pointer, _id_new$.pointer).object<IntentFilter>();
+  }
+
+  static final _id_new$1 = _class.constructorId(r'(Ljava/lang/String;)V');
+
+  static final _new$1 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void <init>(java.lang.String string)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory IntentFilter.new$1(jni$_.JString? string) {
+    final _$$classRef = _class.reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    return _new$1(
+      _$$classRef.pointer,
+      _id_new$1.pointer,
+      _$string.pointer,
+    ).object<IntentFilter>();
+  }
+
+  static final _id_new$2 = _class.constructorId(
+    r'(Ljava/lang/String;Ljava/lang/String;)V',
+  );
+
+  static final _new$2 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (jni$_.Pointer<jni$_.Void>, jni$_.Pointer<jni$_.Void>)
+                >,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void <init>(java.lang.String string, java.lang.String string1)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory IntentFilter.new$2(jni$_.JString? string, jni$_.JString? string1) {
+    final _$$classRef = _class.reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    final _$string1 = string1?.reference ?? jni$_.jNullReference;
+    return _new$2(
+      _$$classRef.pointer,
+      _id_new$2.pointer,
+      _$string.pointer,
+      _$string1.pointer,
+    ).object<IntentFilter>();
+  }
+
+  static final _id_new$3 = _class.constructorId(
+    r'(Landroid/content/IntentFilter;)V',
+  );
+
+  static final _new$3 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void <init>(android.content.IntentFilter intentFilter)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory IntentFilter.new$3(IntentFilter? intentFilter) {
+    final _$$classRef = _class.reference;
+    final _$intentFilter = intentFilter?.reference ?? jni$_.jNullReference;
+    return _new$3(
+      _$$classRef.pointer,
+      _id_new$3.pointer,
+      _$intentFilter.pointer,
+    ).object<IntentFilter>();
+  }
+
+  static final _id_create = _class.staticMethodId(
+    r'create',
+    r'(Ljava/lang/String;Ljava/lang/String;)Landroid/content/IntentFilter;',
+  );
+
+  static final _create =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (jni$_.Pointer<jni$_.Void>, jni$_.Pointer<jni$_.Void>)
+                >,
+              )
+            >
+          >('globalEnv_CallStaticObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `static public android.content.IntentFilter create(java.lang.String string, java.lang.String string1)`
+  /// The returned object must be released after use, by calling the [release] method.
+  static IntentFilter? create(jni$_.JString? string, jni$_.JString? string1) {
+    final _$$classRef = _class.reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    final _$string1 = string1?.reference ?? jni$_.jNullReference;
+    return _create(
+      _$$classRef.pointer,
+      _id_create.pointer,
+      _$string.pointer,
+      _$string1.pointer,
+    ).object<IntentFilter?>();
+  }
+}
+
+extension IntentFilter$$Methods on IntentFilter {
+  static final _id_set$priority = IntentFilter._class.instanceMethodId(
+    r'setPriority',
+    r'(I)V',
+  );
+
+  static final _set$priority =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public final void setPriority(int i)`
+  set priority(core$_.int i) {
+    final _$$selfRef = reference;
+    _set$priority(_$$selfRef.pointer, _id_set$priority.pointer, i).check();
+  }
+
+  static final _id_get$priority = IntentFilter._class.instanceMethodId(
+    r'getPriority',
+    r'()I',
+  );
+
+  static final _get$priority =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public final int getPriority()`
+  core$_.int get priority {
+    final _$$selfRef = reference;
+    return _get$priority(_$$selfRef.pointer, _id_get$priority.pointer).integer;
+  }
+
+  static final _id_addAction = IntentFilter._class.instanceMethodId(
+    r'addAction',
+    r'(Ljava/lang/String;)V',
+  );
+
+  static final _addAction =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final void addAction(java.lang.String string)`
+  void addAction(jni$_.JString? string) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    _addAction(
+      _$$selfRef.pointer,
+      _id_addAction.pointer,
+      _$string.pointer,
+    ).check();
+  }
+
+  static final _id_countActions = IntentFilter._class.instanceMethodId(
+    r'countActions',
+    r'()I',
+  );
+
+  static final _countActions =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public final int countActions()`
+  core$_.int countActions() {
+    final _$$selfRef = reference;
+    return _countActions(_$$selfRef.pointer, _id_countActions.pointer).integer;
+  }
+
+  static final _id_getAction = IntentFilter._class.instanceMethodId(
+    r'getAction',
+    r'(I)Ljava/lang/String;',
+  );
+
+  static final _getAction =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public final java.lang.String getAction(int i)`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? getAction(core$_.int i) {
+    final _$$selfRef = reference;
+    return _getAction(
+      _$$selfRef.pointer,
+      _id_getAction.pointer,
+      i,
+    ).object<jni$_.JString?>();
+  }
+
+  static final _id_hasAction = IntentFilter._class.instanceMethodId(
+    r'hasAction',
+    r'(Ljava/lang/String;)Z',
+  );
+
+  static final _hasAction =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final boolean hasAction(java.lang.String string)`
+  core$_.bool hasAction(jni$_.JString? string) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    return _hasAction(
+      _$$selfRef.pointer,
+      _id_hasAction.pointer,
+      _$string.pointer,
+    ).boolean;
+  }
+
+  static final _id_matchAction = IntentFilter._class.instanceMethodId(
+    r'matchAction',
+    r'(Ljava/lang/String;)Z',
+  );
+
+  static final _matchAction =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final boolean matchAction(java.lang.String string)`
+  core$_.bool matchAction(jni$_.JString? string) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    return _matchAction(
+      _$$selfRef.pointer,
+      _id_matchAction.pointer,
+      _$string.pointer,
+    ).boolean;
+  }
+
+  static final _id_actionsIterator = IntentFilter._class.instanceMethodId(
+    r'actionsIterator',
+    r'()Ljava/util/Iterator;',
+  );
+
+  static final _actionsIterator =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public final java.util.Iterator<java.lang.String> actionsIterator()`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JIterator<jni$_.JString?>? actionsIterator() {
+    final _$$selfRef = reference;
+    return _actionsIterator(
+      _$$selfRef.pointer,
+      _id_actionsIterator.pointer,
+    ).object<jni$_.JIterator<jni$_.JString?>?>();
+  }
+
+  static final _id_addDataType = IntentFilter._class.instanceMethodId(
+    r'addDataType',
+    r'(Ljava/lang/String;)V',
+  );
+
+  static final _addDataType =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final void addDataType(java.lang.String string)`
+  void addDataType(jni$_.JString? string) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    _addDataType(
+      _$$selfRef.pointer,
+      _id_addDataType.pointer,
+      _$string.pointer,
+    ).check();
+  }
+
+  static final _id_hasDataType = IntentFilter._class.instanceMethodId(
+    r'hasDataType',
+    r'(Ljava/lang/String;)Z',
+  );
+
+  static final _hasDataType =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final boolean hasDataType(java.lang.String string)`
+  core$_.bool hasDataType(jni$_.JString? string) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    return _hasDataType(
+      _$$selfRef.pointer,
+      _id_hasDataType.pointer,
+      _$string.pointer,
+    ).boolean;
+  }
+
+  static final _id_countDataTypes = IntentFilter._class.instanceMethodId(
+    r'countDataTypes',
+    r'()I',
+  );
+
+  static final _countDataTypes =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public final int countDataTypes()`
+  core$_.int countDataTypes() {
+    final _$$selfRef = reference;
+    return _countDataTypes(
+      _$$selfRef.pointer,
+      _id_countDataTypes.pointer,
+    ).integer;
+  }
+
+  static final _id_getDataType = IntentFilter._class.instanceMethodId(
+    r'getDataType',
+    r'(I)Ljava/lang/String;',
+  );
+
+  static final _getDataType =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public final java.lang.String getDataType(int i)`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? getDataType(core$_.int i) {
+    final _$$selfRef = reference;
+    return _getDataType(
+      _$$selfRef.pointer,
+      _id_getDataType.pointer,
+      i,
+    ).object<jni$_.JString?>();
+  }
+
+  static final _id_typesIterator = IntentFilter._class.instanceMethodId(
+    r'typesIterator',
+    r'()Ljava/util/Iterator;',
+  );
+
+  static final _typesIterator =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public final java.util.Iterator<java.lang.String> typesIterator()`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JIterator<jni$_.JString?>? typesIterator() {
+    final _$$selfRef = reference;
+    return _typesIterator(
+      _$$selfRef.pointer,
+      _id_typesIterator.pointer,
+    ).object<jni$_.JIterator<jni$_.JString?>?>();
+  }
+
+  static final _id_addDataScheme = IntentFilter._class.instanceMethodId(
+    r'addDataScheme',
+    r'(Ljava/lang/String;)V',
+  );
+
+  static final _addDataScheme =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final void addDataScheme(java.lang.String string)`
+  void addDataScheme(jni$_.JString? string) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    _addDataScheme(
+      _$$selfRef.pointer,
+      _id_addDataScheme.pointer,
+      _$string.pointer,
+    ).check();
+  }
+
+  static final _id_countDataSchemes = IntentFilter._class.instanceMethodId(
+    r'countDataSchemes',
+    r'()I',
+  );
+
+  static final _countDataSchemes =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public final int countDataSchemes()`
+  core$_.int countDataSchemes() {
+    final _$$selfRef = reference;
+    return _countDataSchemes(
+      _$$selfRef.pointer,
+      _id_countDataSchemes.pointer,
+    ).integer;
+  }
+
+  static final _id_getDataScheme = IntentFilter._class.instanceMethodId(
+    r'getDataScheme',
+    r'(I)Ljava/lang/String;',
+  );
+
+  static final _getDataScheme =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public final java.lang.String getDataScheme(int i)`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? getDataScheme(core$_.int i) {
+    final _$$selfRef = reference;
+    return _getDataScheme(
+      _$$selfRef.pointer,
+      _id_getDataScheme.pointer,
+      i,
+    ).object<jni$_.JString?>();
+  }
+
+  static final _id_hasDataScheme = IntentFilter._class.instanceMethodId(
+    r'hasDataScheme',
+    r'(Ljava/lang/String;)Z',
+  );
+
+  static final _hasDataScheme =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final boolean hasDataScheme(java.lang.String string)`
+  core$_.bool hasDataScheme(jni$_.JString? string) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    return _hasDataScheme(
+      _$$selfRef.pointer,
+      _id_hasDataScheme.pointer,
+      _$string.pointer,
+    ).boolean;
+  }
+
+  static final _id_schemesIterator = IntentFilter._class.instanceMethodId(
+    r'schemesIterator',
+    r'()Ljava/util/Iterator;',
+  );
+
+  static final _schemesIterator =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public final java.util.Iterator<java.lang.String> schemesIterator()`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JIterator<jni$_.JString?>? schemesIterator() {
+    final _$$selfRef = reference;
+    return _schemesIterator(
+      _$$selfRef.pointer,
+      _id_schemesIterator.pointer,
+    ).object<jni$_.JIterator<jni$_.JString?>?>();
+  }
+
+  static final _id_addDataSchemeSpecificPart = IntentFilter._class
+      .instanceMethodId(
+        r'addDataSchemeSpecificPart',
+        r'(Ljava/lang/String;I)V',
+      );
+
+  static final _addDataSchemeSpecificPart =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>, jni$_.Int32)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public final void addDataSchemeSpecificPart(java.lang.String string, int i)`
+  void addDataSchemeSpecificPart(jni$_.JString? string, core$_.int i) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    _addDataSchemeSpecificPart(
+      _$$selfRef.pointer,
+      _id_addDataSchemeSpecificPart.pointer,
+      _$string.pointer,
+      i,
+    ).check();
+  }
+
+  static final _id_countDataSchemeSpecificParts = IntentFilter._class
+      .instanceMethodId(r'countDataSchemeSpecificParts', r'()I');
+
+  static final _countDataSchemeSpecificParts =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public final int countDataSchemeSpecificParts()`
+  core$_.int countDataSchemeSpecificParts() {
+    final _$$selfRef = reference;
+    return _countDataSchemeSpecificParts(
+      _$$selfRef.pointer,
+      _id_countDataSchemeSpecificParts.pointer,
+    ).integer;
+  }
+
+  static final _id_getDataSchemeSpecificPart = IntentFilter._class
+      .instanceMethodId(
+        r'getDataSchemeSpecificPart',
+        r'(I)Landroid/os/PatternMatcher;',
+      );
+
+  static final _getDataSchemeSpecificPart =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public final android.os.PatternMatcher getDataSchemeSpecificPart(int i)`
+  /// The returned object must be released after use, by calling the [release] method.
+  patternmatcher$_.PatternMatcher? getDataSchemeSpecificPart(core$_.int i) {
+    final _$$selfRef = reference;
+    return _getDataSchemeSpecificPart(
+      _$$selfRef.pointer,
+      _id_getDataSchemeSpecificPart.pointer,
+      i,
+    ).object<patternmatcher$_.PatternMatcher?>();
+  }
+
+  static final _id_hasDataSchemeSpecificPart = IntentFilter._class
+      .instanceMethodId(r'hasDataSchemeSpecificPart', r'(Ljava/lang/String;)Z');
+
+  static final _hasDataSchemeSpecificPart =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final boolean hasDataSchemeSpecificPart(java.lang.String string)`
+  core$_.bool hasDataSchemeSpecificPart(jni$_.JString? string) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    return _hasDataSchemeSpecificPart(
+      _$$selfRef.pointer,
+      _id_hasDataSchemeSpecificPart.pointer,
+      _$string.pointer,
+    ).boolean;
+  }
+
+  static final _id_schemeSpecificPartsIterator = IntentFilter._class
+      .instanceMethodId(
+        r'schemeSpecificPartsIterator',
+        r'()Ljava/util/Iterator;',
+      );
+
+  static final _schemeSpecificPartsIterator =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public final java.util.Iterator<android.os.PatternMatcher> schemeSpecificPartsIterator()`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JIterator<patternmatcher$_.PatternMatcher?>?
+  schemeSpecificPartsIterator() {
+    final _$$selfRef = reference;
+    return _schemeSpecificPartsIterator(
+      _$$selfRef.pointer,
+      _id_schemeSpecificPartsIterator.pointer,
+    ).object<jni$_.JIterator<patternmatcher$_.PatternMatcher?>?>();
+  }
+
+  static final _id_addDataAuthority = IntentFilter._class.instanceMethodId(
+    r'addDataAuthority',
+    r'(Ljava/lang/String;Ljava/lang/String;)V',
+  );
+
+  static final _addDataAuthority =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (jni$_.Pointer<jni$_.Void>, jni$_.Pointer<jni$_.Void>)
+                >,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final void addDataAuthority(java.lang.String string, java.lang.String string1)`
+  void addDataAuthority(jni$_.JString? string, jni$_.JString? string1) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    final _$string1 = string1?.reference ?? jni$_.jNullReference;
+    _addDataAuthority(
+      _$$selfRef.pointer,
+      _id_addDataAuthority.pointer,
+      _$string.pointer,
+      _$string1.pointer,
+    ).check();
+  }
+
+  static final _id_countDataAuthorities = IntentFilter._class.instanceMethodId(
+    r'countDataAuthorities',
+    r'()I',
+  );
+
+  static final _countDataAuthorities =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public final int countDataAuthorities()`
+  core$_.int countDataAuthorities() {
+    final _$$selfRef = reference;
+    return _countDataAuthorities(
+      _$$selfRef.pointer,
+      _id_countDataAuthorities.pointer,
+    ).integer;
+  }
+
+  static final _id_getDataAuthority = IntentFilter._class.instanceMethodId(
+    r'getDataAuthority',
+    r'(I)Landroid/content/IntentFilter$AuthorityEntry;',
+  );
+
+  static final _getDataAuthority =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public final android.content.IntentFilter$AuthorityEntry getDataAuthority(int i)`
+  /// The returned object must be released after use, by calling the [release] method.
+  IntentFilter$AuthorityEntry? getDataAuthority(core$_.int i) {
+    final _$$selfRef = reference;
+    return _getDataAuthority(
+      _$$selfRef.pointer,
+      _id_getDataAuthority.pointer,
+      i,
+    ).object<IntentFilter$AuthorityEntry?>();
+  }
+
+  static final _id_hasDataAuthority = IntentFilter._class.instanceMethodId(
+    r'hasDataAuthority',
+    r'(Landroid/net/Uri;)Z',
+  );
+
+  static final _hasDataAuthority =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final boolean hasDataAuthority(android.net.Uri uri)`
+  core$_.bool hasDataAuthority(uri$_.Uri? uri) {
+    final _$$selfRef = reference;
+    final _$uri = uri?.reference ?? jni$_.jNullReference;
+    return _hasDataAuthority(
+      _$$selfRef.pointer,
+      _id_hasDataAuthority.pointer,
+      _$uri.pointer,
+    ).boolean;
+  }
+
+  static final _id_authoritiesIterator = IntentFilter._class.instanceMethodId(
+    r'authoritiesIterator',
+    r'()Ljava/util/Iterator;',
+  );
+
+  static final _authoritiesIterator =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public final java.util.Iterator<android.content.IntentFilter$AuthorityEntry> authoritiesIterator()`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JIterator<IntentFilter$AuthorityEntry?>? authoritiesIterator() {
+    final _$$selfRef = reference;
+    return _authoritiesIterator(
+      _$$selfRef.pointer,
+      _id_authoritiesIterator.pointer,
+    ).object<jni$_.JIterator<IntentFilter$AuthorityEntry?>?>();
+  }
+
+  static final _id_addDataPath = IntentFilter._class.instanceMethodId(
+    r'addDataPath',
+    r'(Ljava/lang/String;I)V',
+  );
+
+  static final _addDataPath =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>, jni$_.Int32)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public final void addDataPath(java.lang.String string, int i)`
+  void addDataPath(jni$_.JString? string, core$_.int i) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    _addDataPath(
+      _$$selfRef.pointer,
+      _id_addDataPath.pointer,
+      _$string.pointer,
+      i,
+    ).check();
+  }
+
+  static final _id_countDataPaths = IntentFilter._class.instanceMethodId(
+    r'countDataPaths',
+    r'()I',
+  );
+
+  static final _countDataPaths =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public final int countDataPaths()`
+  core$_.int countDataPaths() {
+    final _$$selfRef = reference;
+    return _countDataPaths(
+      _$$selfRef.pointer,
+      _id_countDataPaths.pointer,
+    ).integer;
+  }
+
+  static final _id_getDataPath = IntentFilter._class.instanceMethodId(
+    r'getDataPath',
+    r'(I)Landroid/os/PatternMatcher;',
+  );
+
+  static final _getDataPath =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public final android.os.PatternMatcher getDataPath(int i)`
+  /// The returned object must be released after use, by calling the [release] method.
+  patternmatcher$_.PatternMatcher? getDataPath(core$_.int i) {
+    final _$$selfRef = reference;
+    return _getDataPath(
+      _$$selfRef.pointer,
+      _id_getDataPath.pointer,
+      i,
+    ).object<patternmatcher$_.PatternMatcher?>();
+  }
+
+  static final _id_hasDataPath = IntentFilter._class.instanceMethodId(
+    r'hasDataPath',
+    r'(Ljava/lang/String;)Z',
+  );
+
+  static final _hasDataPath =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final boolean hasDataPath(java.lang.String string)`
+  core$_.bool hasDataPath(jni$_.JString? string) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    return _hasDataPath(
+      _$$selfRef.pointer,
+      _id_hasDataPath.pointer,
+      _$string.pointer,
+    ).boolean;
+  }
+
+  static final _id_pathsIterator = IntentFilter._class.instanceMethodId(
+    r'pathsIterator',
+    r'()Ljava/util/Iterator;',
+  );
+
+  static final _pathsIterator =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public final java.util.Iterator<android.os.PatternMatcher> pathsIterator()`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JIterator<patternmatcher$_.PatternMatcher?>? pathsIterator() {
+    final _$$selfRef = reference;
+    return _pathsIterator(
+      _$$selfRef.pointer,
+      _id_pathsIterator.pointer,
+    ).object<jni$_.JIterator<patternmatcher$_.PatternMatcher?>?>();
+  }
+
+  static final _id_matchDataAuthority = IntentFilter._class.instanceMethodId(
+    r'matchDataAuthority',
+    r'(Landroid/net/Uri;)I',
+  );
+
+  static final _matchDataAuthority =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final int matchDataAuthority(android.net.Uri uri)`
+  core$_.int matchDataAuthority(uri$_.Uri? uri) {
+    final _$$selfRef = reference;
+    final _$uri = uri?.reference ?? jni$_.jNullReference;
+    return _matchDataAuthority(
+      _$$selfRef.pointer,
+      _id_matchDataAuthority.pointer,
+      _$uri.pointer,
+    ).integer;
+  }
+
+  static final _id_matchData = IntentFilter._class.instanceMethodId(
+    r'matchData',
+    r'(Ljava/lang/String;Ljava/lang/String;Landroid/net/Uri;)I',
+  );
+
+  static final _matchData =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Pointer<jni$_.Void>,
+                  )
+                >,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final int matchData(java.lang.String string, java.lang.String string1, android.net.Uri uri)`
+  core$_.int matchData(
+    jni$_.JString? string,
+    jni$_.JString? string1,
+    uri$_.Uri? uri,
+  ) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    final _$string1 = string1?.reference ?? jni$_.jNullReference;
+    final _$uri = uri?.reference ?? jni$_.jNullReference;
+    return _matchData(
+      _$$selfRef.pointer,
+      _id_matchData.pointer,
+      _$string.pointer,
+      _$string1.pointer,
+      _$uri.pointer,
+    ).integer;
+  }
+
+  static final _id_addCategory = IntentFilter._class.instanceMethodId(
+    r'addCategory',
+    r'(Ljava/lang/String;)V',
+  );
+
+  static final _addCategory =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final void addCategory(java.lang.String string)`
+  void addCategory(jni$_.JString? string) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    _addCategory(
+      _$$selfRef.pointer,
+      _id_addCategory.pointer,
+      _$string.pointer,
+    ).check();
+  }
+
+  static final _id_countCategories = IntentFilter._class.instanceMethodId(
+    r'countCategories',
+    r'()I',
+  );
+
+  static final _countCategories =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public final int countCategories()`
+  core$_.int countCategories() {
+    final _$$selfRef = reference;
+    return _countCategories(
+      _$$selfRef.pointer,
+      _id_countCategories.pointer,
+    ).integer;
+  }
+
+  static final _id_getCategory = IntentFilter._class.instanceMethodId(
+    r'getCategory',
+    r'(I)Ljava/lang/String;',
+  );
+
+  static final _getCategory =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public final java.lang.String getCategory(int i)`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? getCategory(core$_.int i) {
+    final _$$selfRef = reference;
+    return _getCategory(
+      _$$selfRef.pointer,
+      _id_getCategory.pointer,
+      i,
+    ).object<jni$_.JString?>();
+  }
+
+  static final _id_hasCategory = IntentFilter._class.instanceMethodId(
+    r'hasCategory',
+    r'(Ljava/lang/String;)Z',
+  );
+
+  static final _hasCategory =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final boolean hasCategory(java.lang.String string)`
+  core$_.bool hasCategory(jni$_.JString? string) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    return _hasCategory(
+      _$$selfRef.pointer,
+      _id_hasCategory.pointer,
+      _$string.pointer,
+    ).boolean;
+  }
+
+  static final _id_categoriesIterator = IntentFilter._class.instanceMethodId(
+    r'categoriesIterator',
+    r'()Ljava/util/Iterator;',
+  );
+
+  static final _categoriesIterator =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public final java.util.Iterator<java.lang.String> categoriesIterator()`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JIterator<jni$_.JString?>? categoriesIterator() {
+    final _$$selfRef = reference;
+    return _categoriesIterator(
+      _$$selfRef.pointer,
+      _id_categoriesIterator.pointer,
+    ).object<jni$_.JIterator<jni$_.JString?>?>();
+  }
+
+  static final _id_matchCategories = IntentFilter._class.instanceMethodId(
+    r'matchCategories',
+    r'(Ljava/util/Set;)Ljava/lang/String;',
+  );
+
+  static final _matchCategories =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final java.lang.String matchCategories(java.util.Set<java.lang.String> set)`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? matchCategories(jni$_.JSet<jni$_.JString?>? set) {
+    final _$$selfRef = reference;
+    final _$set = set?.reference ?? jni$_.jNullReference;
+    return _matchCategories(
+      _$$selfRef.pointer,
+      _id_matchCategories.pointer,
+      _$set.pointer,
+    ).object<jni$_.JString?>();
+  }
+
+  static final _id_asPredicate = IntentFilter._class.instanceMethodId(
+    r'asPredicate',
+    r'()Ljava/util/function/Predicate;',
+  );
+
+  static final _asPredicate =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public java.util.function.Predicate<android.content.Intent> asPredicate()`
+  /// The returned object must be released after use, by calling the [release] method.
+  predicate$_.Predicate? asPredicate() {
+    final _$$selfRef = reference;
+    return _asPredicate(
+      _$$selfRef.pointer,
+      _id_asPredicate.pointer,
+    ).object<predicate$_.Predicate?>();
+  }
+
+  static final _id_asPredicateWithTypeResolution = IntentFilter._class
+      .instanceMethodId(
+        r'asPredicateWithTypeResolution',
+        r'(Landroid/content/ContentResolver;)Ljava/util/function/Predicate;',
+      );
+
+  static final _asPredicateWithTypeResolution =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public java.util.function.Predicate<android.content.Intent> asPredicateWithTypeResolution(android.content.ContentResolver contentResolver)`
+  /// The returned object must be released after use, by calling the [release] method.
+  predicate$_.Predicate? asPredicateWithTypeResolution(
+    contentresolver$_.ContentResolver? contentResolver,
+  ) {
+    final _$$selfRef = reference;
+    final _$contentResolver =
+        contentResolver?.reference ?? jni$_.jNullReference;
+    return _asPredicateWithTypeResolution(
+      _$$selfRef.pointer,
+      _id_asPredicateWithTypeResolution.pointer,
+      _$contentResolver.pointer,
+    ).object<predicate$_.Predicate?>();
+  }
+
+  static final _id_match = IntentFilter._class.instanceMethodId(
+    r'match',
+    r'(Landroid/content/ContentResolver;Landroid/content/Intent;ZLjava/lang/String;)I',
+  );
+
+  static final _match =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Int32,
+                    jni$_.Pointer<jni$_.Void>,
+                  )
+                >,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final int match(android.content.ContentResolver contentResolver, android.content.Intent intent, boolean z, java.lang.String string)`
+  core$_.int match(
+    contentresolver$_.ContentResolver? contentResolver,
+    intent$_.Intent? intent,
+    core$_.bool z,
+    jni$_.JString? string,
+  ) {
+    final _$$selfRef = reference;
+    final _$contentResolver =
+        contentResolver?.reference ?? jni$_.jNullReference;
+    final _$intent = intent?.reference ?? jni$_.jNullReference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    return _match(
+      _$$selfRef.pointer,
+      _id_match.pointer,
+      _$contentResolver.pointer,
+      _$intent.pointer,
+      z ? 1 : 0,
+      _$string.pointer,
+    ).integer;
+  }
+
+  static final _id_match$1 = IntentFilter._class.instanceMethodId(
+    r'match',
+    r'(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Landroid/net/Uri;Ljava/util/Set;Ljava/lang/String;)I',
+  );
+
+  static final _match$1 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Pointer<jni$_.Void>,
+                  )
+                >,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final int match(java.lang.String string, java.lang.String string1, java.lang.String string2, android.net.Uri uri, java.util.Set<java.lang.String> set, java.lang.String string3)`
+  core$_.int match$1(
+    jni$_.JString? string,
+    jni$_.JString? string1,
+    jni$_.JString? string2,
+    uri$_.Uri? uri,
+    jni$_.JSet<jni$_.JString?>? set,
+    jni$_.JString? string3,
+  ) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    final _$string1 = string1?.reference ?? jni$_.jNullReference;
+    final _$string2 = string2?.reference ?? jni$_.jNullReference;
+    final _$uri = uri?.reference ?? jni$_.jNullReference;
+    final _$set = set?.reference ?? jni$_.jNullReference;
+    final _$string3 = string3?.reference ?? jni$_.jNullReference;
+    return _match$1(
+      _$$selfRef.pointer,
+      _id_match$1.pointer,
+      _$string.pointer,
+      _$string1.pointer,
+      _$string2.pointer,
+      _$uri.pointer,
+      _$set.pointer,
+      _$string3.pointer,
+    ).integer;
+  }
+
+  static final _id_writeToXml = IntentFilter._class.instanceMethodId(
+    r'writeToXml',
+    r'(Lorg/xmlpull/v1/XmlSerializer;)V',
+  );
+
+  static final _writeToXml =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void writeToXml(org.xmlpull.v1.XmlSerializer xmlSerializer)`
+  void writeToXml(xmlserializer$_.XmlSerializer? xmlSerializer) {
+    final _$$selfRef = reference;
+    final _$xmlSerializer = xmlSerializer?.reference ?? jni$_.jNullReference;
+    _writeToXml(
+      _$$selfRef.pointer,
+      _id_writeToXml.pointer,
+      _$xmlSerializer.pointer,
+    ).check();
+  }
+
+  static final _id_readFromXml = IntentFilter._class.instanceMethodId(
+    r'readFromXml',
+    r'(Lorg/xmlpull/v1/XmlPullParser;)V',
+  );
+
+  static final _readFromXml =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void readFromXml(org.xmlpull.v1.XmlPullParser xmlPullParser)`
+  void readFromXml(xmlpullparser$_.XmlPullParser? xmlPullParser) {
+    final _$$selfRef = reference;
+    final _$xmlPullParser = xmlPullParser?.reference ?? jni$_.jNullReference;
+    _readFromXml(
+      _$$selfRef.pointer,
+      _id_readFromXml.pointer,
+      _$xmlPullParser.pointer,
+    ).check();
+  }
+
+  static final _id_dump = IntentFilter._class.instanceMethodId(
+    r'dump',
+    r'(Landroid/util/Printer;Ljava/lang/String;)V',
+  );
+
+  static final _dump =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (jni$_.Pointer<jni$_.Void>, jni$_.Pointer<jni$_.Void>)
+                >,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void dump(android.util.Printer printer, java.lang.String string)`
+  void dump(printer$_.Printer? printer, jni$_.JString? string) {
+    final _$$selfRef = reference;
+    final _$printer = printer?.reference ?? jni$_.jNullReference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    _dump(
+      _$$selfRef.pointer,
+      _id_dump.pointer,
+      _$printer.pointer,
+      _$string.pointer,
+    ).check();
+  }
+
+  static final _id_describeContents = IntentFilter._class.instanceMethodId(
+    r'describeContents',
+    r'()I',
+  );
+
+  static final _describeContents =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public final int describeContents()`
+  core$_.int describeContents() {
+    final _$$selfRef = reference;
+    return _describeContents(
+      _$$selfRef.pointer,
+      _id_describeContents.pointer,
+    ).integer;
+  }
+
+  static final _id_writeToParcel = IntentFilter._class.instanceMethodId(
+    r'writeToParcel',
+    r'(Landroid/os/Parcel;I)V',
+  );
+
+  static final _writeToParcel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>, jni$_.Int32)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public final void writeToParcel(android.os.Parcel parcel, int i)`
+  void writeToParcel(parcel$_.Parcel? parcel, core$_.int i) {
+    final _$$selfRef = reference;
+    final _$parcel = parcel?.reference ?? jni$_.jNullReference;
+    _writeToParcel(
+      _$$selfRef.pointer,
+      _id_writeToParcel.pointer,
+      _$parcel.pointer,
+      i,
+    ).check();
+  }
 }
 
 final class $IntentFilter$Type$ extends jni$_.JType<IntentFilter> {

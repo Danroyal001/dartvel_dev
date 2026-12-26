@@ -25,7 +25,7 @@ library dartvel.platform.ios_platform_shim;
 /// side refuses a shim whose version differs rather than calling into it,
 /// because a mismatched shim answers in the old shape and that decodes as a
 /// plausible wrong value rather than an error.
-const int dvIosShimVersion = 1;
+const int dvIosShimVersion = 2;
 
 /// `int32_t dartvel_ios_shim_version(void)`.
 const String dvIosShimVersionSymbol = 'dartvel_ios_shim_version';
@@ -69,6 +69,15 @@ const Set<String> dvIosShimOperations = <String>{
   'notifications.send',
   'kiosk.guidedAccess',
   'network.watch',
+  // Version 2: the device APIs.
+  'screen.keepAwake',
+  'screen.orientation',
+  'screen.brightness',
+  'screen.setBrightness',
+  'battery.read',
+  'review.request',
+  'calendar.add',
+  'links.open',
 };
 
 /// One of Dartvel's permission names, as iOS understands it.
@@ -109,6 +118,10 @@ const Map<String, DVIosPermission> dvIosPermissions = <String, DVIosPermission>{
   'biometrics': DVIosPermission(<String>['NSFaceIDUsageDescription']),
   'clipboard': DVIosPermission(<String>[]),
   'files': DVIosPermission(<String>[]),
+  // The calendar's own new-event screen (EKEventEditViewController). From
+  // iOS 17 it writes out of process and asks nothing; before that it needs
+  // this key, which the build adds for code that uses DV.Platform.calendar.
+  'calendar': DVIosPermission(<String>['NSCalendarsUsageDescription']),
 };
 
 /// The Info.plist keys [name] needs, or null when Dartvel has no such name.
