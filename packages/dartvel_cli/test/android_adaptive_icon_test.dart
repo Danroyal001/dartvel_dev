@@ -192,10 +192,12 @@ void main() {
     expect(() => dvWriteAndroidLauncher(root.path), throwsA(isA<DVPngError>()));
   });
 
-  test('with no icon configured no adaptive icon is written', () {
+  test('with no icon configured the adaptive icon is the Dartvel logo', () {
     File('${root.path}/assets/icon.png').deleteSync();
     pubspec('  pwa:\n    name: Vault\n');
     dvWriteAndroidLauncher(root.path);
-    expect(Directory('$res/mipmap-anydpi-v26').existsSync(), isFalse);
+    expect(File('$res/mipmap-anydpi-v26/ic_launcher.xml').existsSync(), isTrue);
+    expect(File('$res/mipmap-xxxhdpi/ic_launcher_background.png').existsSync(), isTrue,
+        reason: 'the brand gradient behind the white D');
   });
 }

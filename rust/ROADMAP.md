@@ -44,34 +44,49 @@ decision first.
 | Scanner and parser (`pkg/_fe_analyzer_shared` `scanner/`, `parser/`) | 34,400 lines | **100%**: tokens, parser events and errors identical on 5,152 files incl. `tests/language` | **yes**, 3.47.2: the CLI's syntax check (`rust/fe_analyzer_shared`) | keep in step with upstream as Dart moves |
 | Rest of `_fe_analyzer_shared` (flow analysis, shared type inference, exhaustiveness) | about 43,700 | 0% | no | comes with the analyzer's resolver |
 | `pkg/analyzer` | 328,700 (incl. generated) | parse path complete (AST, `AstBuilder`, diagnostics, visitors, `toSource`); element model linking and body resolution in slices. Estimate **about 15%** proven; the Rust files name Dart files totalling 161,000 lines, the upper bound | parse path only (`rust/analyzer`) | linking (inference from initializers, overrides, constants), then body resolution and flow analysis |
-| `pkg/front_end` (the CFE, Dart to kernel) | 221,100 | **0%** | no | the largest single part; nothing started |
-| `pkg/kernel` | 88,300 | binary reader and writer (230 components byte-identical; damaged input 0 of 56,567 mutations differ on 31 bases), canonical names, the text printer (28 of 28 texts identical), import table, partial core types / class hierarchy / type environment; since 24 Dec the metadata section in the reader and writer (with the VM's repositories: 13 of 13 components identical, 11 carrying metadata, among them the Dartvel CLI's own `--aot` kernel, 46.8 MB with 437,455 metadata entries). About **20%** (the metadata code is a few hundred upstream lines) | no | the class hierarchy, type environment and cloning TFA's analysis and transformer need |
-| `pkg/vm` type-flow analysis (TFA) | 16,100 | `types.dart` (446/446 + 51,005 lattice cases identical), `summary_collector.dart` (12/12 `.expect` files identical), parts of `summary.dart`, `calls.dart`. About **35%** (unchanged on 24 Dec: none of `analysis.dart` or `transformer.dart` is ported yet) | no | `analysis.dart` (2,436 lines; first the rest of `summary.dart`, `apply`, and summaries that name variables and nodes by identity rather than by their text, as the collector port does now), `transformer.dart` (3,074), `signature_shaking.dart`, `table_selector_assigner.dart`, `unboxing_info.dart`, then the `gen_kernel --aot` stage |
+| `pkg/front_end` (the CFE, Dart to kernel) | 221,100 | since 24 Dec the constant evaluator (`constant_evaluator.dart`, `constant_collection_builders.dart`, `constant_int_folder.dart`, 7,666 lines together) for the VM target, as a drop-in that declines (Dart decides) where it is not complete: the transformer over non-pattern code and every evaluation path that ends in a value, its type checks through the kernel type algebra (pkg/kernel row). Oracle against **Dart 3.14.2** (Dartvel's shipped SDK) fed the captured, unevaluated kernel of 407 programs (upstream's constant-evaluation suite and the kernel corpus): **350 identical, 40 declined, 0 differ** (24 Dec on 3.15.0-dev: 274 / 115 / 0); the first 466 of all 4,012 CFE test cases: 378 / 76 / 0. The 40 are upstream's error messages (35, not ported yet) and const extension type members (5). 17 programs, the VM platform and the Dartvel CLI cannot be fed at all: upstream's binary format cannot hold unlowered patterns (crate README). About **2%** (roughly 3,500 of the evaluator's lines answer; messages, pattern lowering and const functions do not) | no | the evaluator's messages (`TypeLabeler`, 59 templates), extension type members; patterns need an encoding of pre-lowering patterns the kernel crate's reader accepts, then the lowering |
+| `pkg/kernel` | 88,300 | binary reader and writer (230 components byte-identical; damaged input 0 of 56,567 mutations differ on 31 bases), canonical names, the text printer (28 of 28 texts identical), import table, partial core types / class hierarchy / type environment; since 24 Dec the metadata section in the reader and writer (with the VM's repositories: 13 of 13 components identical, 11 carrying metadata, among them the Dartvel CLI's own `--aot` kernel, 46.8 MB with 437,455 metadata entries). Since 24 Dec also the type algebra: the subtype test (`src/types.dart`), standard upper and lower bounds (`src/standard_bounds.dart`, with the hierarchy's legacy upper bound), type equality, `norm`, `computeNonNull`, the replacement visitor, the substitutors with fresh structural parameters, `FunctionTypeInstantiator` and the eliminators of `type_algebra.dart` (about 6,000 upstream lines): 72,000 of 72,000 answers identical on random and signature-derived pairs over four components' class hierarchies, 315,000 of 315,000 on 5,000 pairs from each of seven more, and 719 of 719 vectors of upstream's own tests (`norm_test`, `non_null_test`, `shared_type_tests`). About **27%** (was 20%) | no | the rest of the class hierarchy and type environment and cloning TFA's analysis and transformer need; `bounds_checks.dart` (instantiate to bounds, bound violations) |
+| `pkg/vm` type-flow analysis (TFA) | 16,100 | `types.dart` (446/446 + 51,005 lattice cases identical), `summary_collector.dart` (12/12 `.expect` files identical), parts of `summary.dart`, `calls.dart`. About **35%** before 25 Dec. Since 25 Dec: the first two steps of `transformer.dart` (`CleanupAnnotations`, `MoveFieldInitializers`) and `mayHaveSideEffects`, byte-identical to upstream Dart 3.14.2 (what Dartvel ships) at step c0 on 101 of 101 components (4 corpus programs, the Dartvel CLI, all 96 of pkg/vm's runnable TFA testcases; also 49 of 49 on the 3.15.0-dev checkout); the shared interface `AnalysisResults` (#559), and upstream's analysis results dumped and read back whole (keys step 101 of 101 on 3.14.2). Since 25 Dec also the tree shaker (`TreeShaker`, `FieldMorpher`, both passes, the type and constant visitors, `_ConstantTreeShaker`, `FinalizableTypes`; about 1,650 upstream lines), fed upstream's analysis results: step c1 byte-identical on 101 of 101 components (Dartvel CLI included), two deliberate mutations caught. Devirtualization, signature shaking, unboxing info, table selectors and `AnnotateKernel` (step final, about 1,300 lines of `transformer.dart` plus their own files) are not ported. About **46%** (was 36%) | no | `analysis.dart` (2,436 lines; first the rest of `summary.dart`, `apply`, and summaries that name variables and nodes by identity rather than by their text, as the collector port does now), `transformer.dart` (3,074), `signature_shaking.dart`, `table_selector_assigner.dart`, `unboxing_info.dart`, then the `gen_kernel --aot` stage |
 | `pkg/vm` metadata repositories (`lib/metadata`, `modular/metadata`) | 1,200 | the binary form of all twelve repositories in its ten files (the metadata oracle in the `pkg/kernel` row). **100%** of what the stage reads and writes | no | used by the TFA stage |
 | `dart_style` (formatter) | 26,200 | `GroupCode`, `State`/`Shape` (260 + 442 rows identical). About **3%** | no | piece classes, solver, AST-to-piece visitor |
 | `dart:core` `Uri.parse` | (one function of `uri.dart`) | 1,240,813 inputs identical | no | used by the kernel reader only |
-| **Phase A total** | **about 758,000** | **about 15%** (111,500 lines) | **about 7%** (the parse path) | |
+| **Phase A total** | **about 758,000** | **about 16%** (about 121,000 lines; was 15%, 111,500) | **about 7%** (the parse path) | |
 
 The first part of Phase A that can ship after the parser is the type-flow
 stage of `gen_kernel --aot`, which `dartvel build web-server` and every AOT
 build run: kernel in, kernel out, so the reader, writer and lattice already
 done are most of its edges, and since 24 Dec so is the metadata the stage
 writes its results in. What it still needs is the analysis engine and the
-transformer (about 10,000 Dart lines, not started), and a VM at the port's
-Dart version to run the `gen_snapshot` checks end to end (Dartvel is on
-Dart 3.14; the port is at 3.15.0-dev).
+transformer (about 10,000 Dart lines, not started). The Dart version is not
+in the way: on 24 Dec the reader and writer were run on kernel written by
+the Dart Dartvel ships (3.14.2) and gave it back identical apart from the
+SDK hash (see "Shipping check" below), so `gen_snapshot` checks can run on
+today's SDK once the stage writes that SDK's hash.
 
 ## Phase B: the engine
 
 | Part | Upstream (non-test) | Ported and proven | Shipped | Next step |
 |---|---|---|---|---|
-| `fml` | 13,400 | portable and POSIX/Linux parts, every upstream test of them ported and passing. About **75%** (the Darwin, Android, Windows and Fuchsia files, 3,500 lines, are not) | no | wire into the `-dv` engine build |
+| `fml` (Linux build) | 10,500 | **100%** (since 25 Dec): every file the Linux engine build compiles (`icu_util` and `backtrace_stub.cc` were the last) and `TaskRunner` subclassing, as the shell's embedder runners need it; every upstream fml unittest that build runs is ported and passes except `RefCountedTest.DebugChecks` (raw `delete` of a ref-counted object, which Rust cannot express) and `TimePoint.DartClockIsMonotonic` (it tests `flutter/runtime`'s clock); 237 unit tests pass in a release build. The Darwin, Android, Windows, Fuchsia and QNX files (2,830 lines, earlier counted in this row) are other platforms, outside the scope above | no | wire into the `-dv` engine build |
 | Impeller `geometry` | 9,100 | **100%**: every file; 340 upstream tests ported, 350 of 351 pass, 1 skipped as upstream skips it off Apple | no | same |
-| Rest of Impeller (entity, renderer, display list dispatch, …) | 107,100 | 0% | no | needs the engine build |
+| Impeller `tessellator` | 2,500 | `path_tessellator` and `tessellator` (since 24 Dec): path pruning and curve flattening, convex fill as strip or fan with or without primitive restart (Impeller fills concave paths with the same triangles through the stencil), circle, ellipse, round rect, round-cap line and arc vertices; 28 upstream tests ported, 27 pass, 1 ignored (it tests the libtess front end); vertex and index buffers byte-identical to upstream on the oracle. About **84%** (the libtess2 front end and its C API, 400 lines, drive third-party libtess2, which is not ported) | no | wire into the `-dv` engine build |
+| Rest of Impeller (entity, renderer, display list dispatch, …) | 104,600 | stroke generation and filled path geometry (since 24 Dec: `entity/geometry` `stroke_path_geometry`, `fill_path_geometry` and the parts of `geometry` they use, about 1,400 lines; 20 upstream tests ported and passing; stroke and fill vertex buffers byte-identical on the oracle). About **1%** | no | the other `entity/geometry` classes need the entity layer; the rest needs the engine build |
 | `display_list` | 23,500 | enums and `DlAccumulationRect`; since 24 Dec `DlRegion`, `DlRTree`, `DlColor`, `DisplayListStorage`, `DlVertices` and the geometry type names: 71 of upstream's 75 tests of them ported and passing (the other 4: a comparison with SkRegion, run instead against upstream's own `DlRegion` in a byte-for-byte oracle, and 3 debug-only null-pointer death tests a slice cannot express), and the oracle identical on region, R-tree, color and storage. About **11%** (2,667 upstream lines). `DisplayList`, its builder, the op records and dispatch are **not** ported: they reach `DlPath`, which wraps Skia's `SkPath`, and `SkTextBlob` | no | a port of what the display list uses from `SkPath` (or upstream moving `DlPath` off Skia), then paint and effects, then the builder and the ops |
 | `flow`, `lib/ui`, `runtime`, `txt` | 41,100 | 0% | no | |
-| `shell/common`, embedder API, Linux shell | 61,800 | 0% | no | |
-| **Phase B total** | **about 255,800** | **about 8%** (21,400 lines) | **0%** | |
+| `shell/common`, embedder API, Linux shell | 61,800 | since 25 Dec the `shell/common` parts that need only `fml`: `base64`, the generic frame `Pipeline`, `ThreadHost`, `Display`/`DisplayManager`, the variable refresh rate display and the resource cache limit calculator (1,060 lines); all 16 upstream tests of them ported and passing, and upstream's own C++ and the port identical on a random oracle. About **2%** | no | the vsync waiters and the animator need `lib/ui` and `flow` first |
+| **Phase B total** | **about 252,900** | **about 10%** (26,360 lines; 8% before the tessellator and stroker, 24,850 lines before 25 Dec's fml and shell/common) | **0%** | |
+
+Why `shell/common`'s fml-only parts came after `fml` (25 Dec): with `fml`
+done, the candidates named were Impeller's tessellator and path pieces
+(taken by the tessellator helper, and its paths wait on the `SkPath` port),
+the display list (owned by the display list and `SkPath` helpers) and the
+text shaping bridge (it needs `txt` and Skia's paragraph library, neither
+started). Of what was left, these files were the only ones whose every
+dependency is already ported: about 1,060 upstream lines with 16 upstream
+tests and a C++ oracle that builds from this checkout. They are the shell's
+own plumbing the Linux embedder starts from: the frame `Pipeline` between
+the animator and the rasterizer, the engine's `ThreadHost`, the display
+refresh rate the vsync waiter reads, and `base64` for the persistent cache.
 
 No part of Phase B can ship before the `-dv` engine is built and tested on
 this machine with the Rust linked in; until then every engine number is a
@@ -81,32 +96,142 @@ unit-test and oracle result, not a running app.
 
 | | Upstream lines in scope | Ported and proven | Shipped |
 |---|---|---|---|
-| A + B | about 1,014,000 | **about 13%** | **about 3%** |
+| A + B | about 1,011,000 | **about 14%** (139,000 lines; 138,000 before 25 Dec's constant evaluator work, 136,500 before 25 Dec's fml and shell/common, 130,500 before 24 Dec's type algebra) | **about 3%** |
 
 These are estimates by lines and they lean generous where a file is only
 partly ported. The port is early: the one shipped piece is the parser, and
-the next piece that can ship (the type-flow stage) is about a third done.
+the next piece that can ship (the type-flow stage) is a little under half done.
 
 ## Blockers that are not code
 
 - **No shipped consumer yet** for the kernel reader, `Uri.parse`, TFA or
   the engine ports. The graduation rule (`experiments/README.md`) needs one,
   so they stay in `experiments/` until the TFA stage or the engine build
-  exists.
-- **Dart version.** The port follows Dart 3.15.0-dev; Dartvel ships Dart
-  3.14 (Flutter 3.50). The kernel format differs (141 against 138), so a
-  kernel stage can only ship once Dartvel moves to the Flutter release that
-  carries 3.15. Checked 24 Dec: Flutter's beta is 3.51.0-0.3.pre with Dart
-  3.15.0-118.1.beta, whose kernel format is 141, the port's; stable is still
-  3.50.x. So it is a Dartvel version bump (to the Flutter stable that
-  carries Dart 3.15, expected as 3.52), and the plan is to wait for that
-  stable rather than ship on beta. Until then a kernel stage has nothing to
-  plug into, whatever its progress.
+  exists. Re-checked call site by call site for 3.50.12 (below, "Shipping
+  check").
+- **Dart version: not a blocker after all (corrected 24 Dec).** This row
+  said Dartvel's Dart 3.14 writes kernel format 138 and the port reads 141.
+  The 138 came from the server's stray `/snap/bin/dart` (3.13.4). The Dart
+  Dartvel ships, 3.14.2 in Flutter 3.50.2, writes **141**: the first eight
+  bytes of its `vm_platform_product.dill` are `90 ab cd ef 00 00 00 8d`. So
+  a kernel stage can plug into the current Dart; what it lacks is the TFA
+  analysis and transformer, not a version.
 - **Engine build.** The `-dv` engine fork has not been built on this
   machine (disk and memory); Phase B waits on it.
 - **Oracles need upstream.** The byte-for-byte oracles run against the full
   upstream checkouts, which live on branch `feat/rust-stack-experiments`,
   not on `main`.
+
+## Shipping check for 3.50.12 (24 Dec 2026)
+
+The owner asked for every proven piece to go live in the next release. Each
+proven piece was looked for a place in shipped Dartvel (the CLI, the build
+pipeline, `dartvel_core`/`dartvel_shelf`, `dartvel_flutter`) that does the
+same job in Dart today, because a drop-in needs a job to drop into. A call
+added where no such job exists would run Rust for nothing and only cost
+time, so none was added.
+
+| Piece | Proof | Where shipped Dartvel does that job | Verdict |
+|---|---|---|---|
+| Scanner, parser, AST (`rust/`) | 5,152 files identical | `dartvel build`/`doctor` syntax check | **already live** since 3.47.2; unchanged |
+| Kernel reader/writer, metadata | 230 + 13/13 components identical | nowhere: `dvCompileServer` runs the SDK's `gen_kernel` and `gen_snapshot`; no Dartvel Dart code reads or writes a `.dill` (`grep` of `packages/*/lib`) | not shippable alone: a read-then-write in the pipeline changes nothing and adds time. It ships inside the TFA stage, which replaces the type-flow part of `gen_kernel --aot` |
+| Kernel text printer | 28/28 texts identical | nowhere: no Dartvel command prints kernel | nothing to replace |
+| Damage oracle | 0 of 56,567 mutations differ | a test of the reader, not a feature | nothing to ship |
+| `Uri.parse` | 1,240,813 inputs identical | `Uri.parse`/`tryParse` all over the CLI and server; the hot one is `_requestUrl` in `dartvel_shelf/lib/src/server.dart`, once per request | not a speed-up: the port returns `Uri.parse(s).toString()` text, and every caller needs a Dart `Uri` object, so Dart still parses after Rust. Measured below |
+| `display_list` region, R-tree, color, storage, vertices | 71/75 upstream tests, oracle identical | nowhere in Dart: Dartvel has no region or R-tree of its own (`grep -i rtree\|DlRegion` over `packages/` is empty); SSR layout and hit-testing are Flutter's framework (Dart) and the engine (C++) | engine only; see below |
+| Impeller geometry | 350/351 upstream tests | the engine (C++) | engine only; see below |
+| `fml` (portable + POSIX/Linux) | every upstream test of it | the engine (C++) | engine only; see below |
+
+### Measurements
+
+**`Uri.parse`**, 24 Dec, both AOT-compiled (`dart compile exe`, Dart 3.14.2;
+the port in release with thin LTO), 400,000 calls per URL, request URLs as
+`_requestUrl` builds them, results identical:
+
+| URL | Dart `Uri.tryParse` | Rust port, native loop | Rust over FFI, then the `Uri` the server needs |
+|---|---|---|---|
+| `http://127.0.0.1:8740/` (22 chars) | 300 ns | 397 ns | 1,224 ns |
+| `/docs/getting-started` (42) | 498 ns | 553 ns | 2,051 ns |
+| `/docs/studio/parity?tab=layout&from=home#x` (63) | 619 ns | 605 ns | 2,301 ns |
+| `/api/v1/orders/12345/items?expand=...` (87) | 599 ns | 681 ns | 2,986 ns |
+| `/search?q=caf%C3%A9%20menu&lang=en` (55) | 1,154 ns | 1,286 ns | 4,247 ns |
+
+The port is a faithful copy of `uri.dart`, so natively it runs at Dart's
+speed (within -2% to +32%); across FFI, with the strings copied each way
+and the `Uri` still built in Dart, a request pays 3.7 to 4.9 times more.
+It would make every request slower, so it does not go on that path.
+
+**Kernel reader and writer on Dartvel's own kernel**, 24 Dec. Kernel
+written by the SDK Dartvel ships (Dart 3.14.2, `gen_kernel_aot`, the exact
+step `dvCompileServer` runs), read and written again by the port:
+
+| Kernel | Size | `gen_kernel` (SDK) | Port round trip | Bytes that differ |
+|---|---|---|---|---|
+| `hello`, plain | 8.5 MB | 1.2 s | 0.17-0.20 s in process | 8 (the SDK hash) |
+| `hello`, `--aot` | 5.3 MB | 2.8 s | 0.25 s, metadata included | 8 (the SDK hash) |
+| the Dartvel CLI, `--aot` | 46.0 MB | 76.1 s, 816 MB | 5.5 s, 389 MB, metadata included | 8 (the SDK hash) |
+
+The eight bytes are the SDK hash, which the port writes as `0000000000`,
+as upstream run from source does (`tag.rs`, `expectedSdkHash`); a stage
+inside `dartvel build` would write the SDK's own hash. Without the VM's
+metadata repositories (plain `BinaryBuilder`, as upstream) an AOT kernel
+loses its metadata, as upstream's does. So the reader and writer are proven
+on real Dartvel kernel at the Dart it ships; what is missing for a speed-up
+is the TFA stage that does work between the two.
+
+### What an engine fork would take (answer to "wire them into the engine")
+
+Dartvel does **not** build or fork the Flutter engine for any app it ships.
+Every app runs Google's prebuilt engine: `libflutter.so` on Android, the
+Linux GTK and embedder libraries, the iOS/macOS frameworks, CanvasKit and
+skwasm from `gstatic.com` on the web, and the `dartaotruntime` of the Dart
+SDK on the web-server binary. `dartvel engine build`
+(`packages/dartvel_cli/lib/src/build/engine_build.dart`,
+`.github/workflows/engine-build.yml`) compiles **stock** upstream source,
+unpatched, for what Google does not publish (32-bit ARM for webOS, debug and
+profile embedder engines), on a GitHub runner; it has no step that swaps a
+source file. So Impeller geometry, `display_list` and `fml` cannot be live in
+any app today, and saying otherwise would be false. To make them live:
+
+1. **Port at the right revision.** The engine ports follow `flutter/flutter`
+   `c3f5b027df2b` (main, 29 Oct); Dartvel ships Flutter 3.50.2, whose engine
+   is `243fd893673d`, and `c3f5b027df2b` is not an ancestor of it. Every
+   ported file is diffed against the 3.50.2 source and the oracles re-run
+   there (or Dartvel moves to a Flutter whose engine contains the port's
+   commit).
+2. **A C++ face for each Rust piece.** The engine calls these as C++
+   classes, not functions: `fml::TaskRunner`, `fml::MessageLoop` and the
+   other `fml` types are subclassed and held by `shared_ptr` across `shell/`,
+   `flow/` and `runtime/`. Each needs a header with the same class names and
+   layout over the Rust (with the `cxx` crate or hand-written `extern "C"`),
+   and upstream's C++ unit tests linked against it, unchanged.
+3. **Only where FFI cannot lose.** About two thirds of Impeller geometry
+   (5,900 of 9,100 lines) is inline code in headers (`Matrix`, `Point`,
+   `Rect`, `Size` arithmetic) that the C++ compiler inlines into every
+   caller. A call across a language boundary per vector operation is slower
+   than inlined C++, so those stay C++; only out-of-line work (matrix
+   decomposition, round-rect and superellipse parameters, path sources,
+   `DlRegion` and `DlRTree` building) is a candidate, each measured in
+   `impeller/geometry/geometry_benchmarks.cc` before it is switched.
+4. **Rust in the engine's GN build.** The engine's buildroot has no Rust
+   toolchain wired for these targets; add one (Chromium's `build/rust`
+   templates are the starting point) for every target triple: Linux x64,
+   arm64 and arm; Android arm, arm64 and x64 (NDK); iOS and macOS (on
+   Codemagic, the only Mac we have); Windows x64 and arm64; and
+   `wasm32-unknown-emscripten` for CanvasKit and skwasm on the web.
+5. **Build and host the engines.** One engine build per target and mode
+   (debug, profile, release): the checkout is tens of gigabytes and a build
+   wants 16 GB or more of memory. This server has 20 GB of disk free and runs
+   production, and GitHub Actions is billing-locked, so it needs a build
+   machine. The artifacts are then served the way Google serves its own (an
+   `engine.version` stamp in Dartvel's Flutter fork and an artifact host set
+   through `FLUTTER_STORAGE_BASE_URL`), and `dartvel build` checks their
+   hashes.
+6. **Prove it per app.** Golden-image tests of the engine and every Dartvel
+   app's screenshots identical before and after, plus frame-time numbers, as
+   the bar at the top of this file requires.
+
+Until steps 1 to 5 exist, Phase B stays at "proven, not shipped".
 
 ## Updating this file
 

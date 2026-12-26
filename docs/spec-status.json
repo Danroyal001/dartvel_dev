@@ -2545,18 +2545,32 @@
         "experiments/flutter/engine/src/flutter/fml/rust/README.md",
         "experiments/flutter/engine/src/flutter/impeller/geometry/rust/README.md",
         "experiments/rust_stack/test/line_count_test.dart",
-        "experiments/rust_stack/baselines/sizes-2026-10-29.json",
-        "experiments/dv_dialect/README.md",
-        "experiments/dv_dialect/test/dialect_test.dart"
+        "experiments/rust_stack/baselines/sizes-2026-10-29.json"
       ],
-      "absent": "Not shipped: nothing here is in a Dartvel release except what graduated into rust/ (the syntax helper's scanner, parser and AST builder). Built, under experiments/ on main: partial Rust ports of _fe_analyzer_shared, analyzer, kernel, the VM's type-flow analysis, dart:core Uri, dart_style, and the engine's fml, Impeller geometry and display list; the oracle harnesses; the Phase 0 size measurement; a first cut of the Track I .dv converter (99.98% byte-for-byte round trip over 9,941 files). Absent: the rest of Tracks A-H (the VM, dart:io embedder, dart2js, dart2wasm, DDC, dartdev, DDS, pub, the rest of the engine, flutter_tools), the Track D partition measurement, and frozen .dv rules (which need all of pub.dev). The upstream checkouts the oracle tests run against stay on branch feat/rust-stack-experiments."
+      "absent": "Not shipped: nothing here is in a Dartvel release except what graduated into rust/ (the syntax helper's scanner, parser and AST builder). Built, under experiments/ on main: partial Rust ports of _fe_analyzer_shared, analyzer, kernel, the VM's type-flow analysis, dart:core Uri, dart_style, and the engine's fml, Impeller geometry and display list; the oracle harnesses; the Phase 0 size measurement. The Track I .dv converter (99.98% byte-for-byte round trip over 9,941 files) graduated into the CLI on 25 December 2026 and is evidence for The .dv Language now. Absent: the rest of Tracks A-H (the VM, dart:io embedder, dart2js, dart2wasm, DDC, dartdev, DDS, pub, the rest of the engine, flutter_tools), the Track D partition measurement, and frozen .dv rules (which need all of pub.dev). The upstream checkouts the oracle tests run against stay on branch feat/rust-stack-experiments."
     },
     {
       "section": "The `.dv` Language",
       "stability": "Draft",
-      "status": "Designed",
-      "evidence": [],
-      "absent": "Accepted 30 October 2026; nothing is built, and nothing starts before the Rust stack side effort is fully compatible with Dart and Flutter. Planned: native compilation of .dv files to a shared library and header, a Wasm module or static linking; a generated dart:ffi binding exported from the dartvel_client barrel and usable from plain Dart; NativeCallable callbacks; struct value types, fixed-width numbers and SIMD, ownership with deterministic destructors, nogc as a compiler rule, pure/noalloc/nothrow/const fn effects, requires/ensures/invariant contracts, counted unsafe; import rust of Rust source files and crates compiled in the same process as the .dv code (distinct from FFI to prebuilt Rust libraries); import c of C source and headers, usable only inside unsafe or through safe wrappers, with C lines reported separately and outside every safety claim; import cpp of C++ source with only its extern \"C\" surface visible, under the same rules, and exceptions aborting at the boundary; plain Wasm or WASI output, with WasmGC only for libraries that use GC-managed objects; a versioned boundary ABI. The optional-semicolon converter in experiments/dv_dialect exists as a prototype."
+      "status": "Partial",
+      "evidence": [
+        "docs/dv/README.md",
+        "docs/dv/semicolons.md",
+        "packages/dartvel_cli/lib/src/dv/lowering.dart",
+        "packages/dartvel_cli/lib/src/dv/union_check.dart",
+        "packages/dartvel_cli/lib/src/dv/project.dart",
+        "packages/dartvel_cli/lib/src/dv/lsp_bridge.dart",
+        "packages/dartvel_cli/lib/src/commands/dv_command.dart",
+        "packages/dartvel_cli/test/dv/lowering_test.dart",
+        "packages/dartvel_cli/test/dv/programs_test.dart",
+        "packages/dartvel_cli/test/dv/union_check_test.dart",
+        "packages/dartvel_cli/test/dv/semicolons_test.dart",
+        "packages/dartvel_cli/test/dv/lsp_bridge_test.dart",
+        "packages/dartvel_cli/test/dv/generate_test.dart",
+        "packages/dartvel_cli/test/dv/create_dv_test.dart",
+        "tool/dv_vscode/package.json"
+      ],
+      "absent": "Shipped 25 December 2026, the lowered layer: optional semicolons, data class, tagged unions (typedef A(..) | B(..) and case members in a sealed class), named union types (typedef Id = int | String) with a checker on the resolved Dart (arguments, typed variables, assignments, returns, list elements; exhaustive switches), as?, .dv imports, source maps, lowering in dartvel build/dev/routes, dartvel dv build/analyze/to-dart/lsp, dartvel create --dv, and the VS Code extension. Absent from the lowered layer: parameter destructuring, the pipe, when/if expressions, derives, function clauses, inline and generic union types, a .dv formatter, publishing without the .dv files, and rename, code actions and formatting in the language server. The native layer is not built, and nothing of it starts before the Rust stack side effort is fully compatible with Dart and Flutter. Planned: native compilation of .dv files to a shared library and header, a Wasm module or static linking; a generated dart:ffi binding exported from the dartvel_client barrel and usable from plain Dart; NativeCallable callbacks; struct value types, fixed-width numbers and SIMD, ownership with deterministic destructors, nogc as a compiler rule, pure/noalloc/nothrow/const fn effects, requires/ensures/invariant contracts, counted unsafe; import rust of Rust source files and crates compiled in the same process as the .dv code (distinct from FFI to prebuilt Rust libraries); import c of C source and headers, usable only inside unsafe or through safe wrappers, with C lines reported separately and outside every safety claim; import cpp of C++ source with only its extern \"C\" surface visible, under the same rules, and exceptions aborting at the boundary; plain Wasm or WASI output, with WasmGC only for libraries that use GC-managed objects; a versioned boundary ABI."
     },
     {
       "section": "Mental Model",

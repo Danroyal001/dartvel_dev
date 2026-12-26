@@ -22,6 +22,7 @@ import 'src/http/flat_buffer.dart';
 import 'src/http/transport.dart';
 // import 'dart:io'; // Removed to avoid breaking web builds
 import 'src/http/wintercg.dart' as dv;
+import 'src/mail/mail_attachment.dart';
 import 'src/mail/smtp.dart';
 import 'src/notifications/fcm.dart';
 import 'src/notifications/push_exception.dart';
@@ -267,6 +268,7 @@ export 'src/kiosk/runtime.dart';
 export 'src/kiosk/updates.dart';
 export 'src/lifecycle/lifecycle.dart';
 export 'src/mail/smtp.dart';
+export 'src/mail/mail_attachment.dart';
 export 'src/media/asset.dart';
 export 'src/media/audio_focus.dart';
 export 'src/media/capture.dart';
@@ -3861,20 +3863,36 @@ class DVMailAddress {
 class DVMailMessage {
   final DVMailAddress from;
   final List<DVMailAddress> to;
+
+  /// Copies: delivered, and named in a header every recipient reads.
+  final List<DVMailAddress> cc;
+
+  /// Blind copies: delivered, and named in no header anybody receives.
+  final List<DVMailAddress> bcc;
+
+  /// Where a reply goes, when not to [from].
+  final DVMailAddress? replyTo;
   final String subject;
   final String text;
   final String? html;
   final DVMailPriority priority;
   final Map<String, String> headers;
 
+  /// Files sent with the message.
+  final List<DVMailAttachment> attachments;
+
   const DVMailMessage({
     required this.from,
     required this.to,
     required this.subject,
     required this.text,
+    this.cc = const <DVMailAddress>[],
+    this.bcc = const <DVMailAddress>[],
+    this.replyTo,
     this.html,
     this.priority = DVMailPriority.normal,
     this.headers = const <String, String>{},
+    this.attachments = const <DVMailAttachment>[],
   });
 }
 
@@ -4020,11 +4038,27 @@ class ResendMailProvider extends DVHttpMailProvider {
             for (final address in message.to)
               DVHttpMailProvider.formatAddress(address),
           ],
+          if (message.cc.isNotEmpty)
+            'cc': <String>[for (final address in message.cc) DVHttpMailProvider.formatAddress(address)],
+          if (message.bcc.isNotEmpty)
+            'bcc': <String>[for (final address in message.bcc) DVHttpMailProvider.formatAddress(address)],
+          if (message.replyTo case final replyTo?)
+            'reply_to': <String>[DVHttpMailProvider.formatAddress(replyTo)],
           'subject': message.subject,
           'text': message.text,
           if (message.html != null) 'html': message.html,
           if (dvMailWireHeaders(message) case final wire when wire.isNotEmpty)
             'headers': wire,
+          // Resend takes the type from the file name; it has no field for it
+          // that its API reference documents.
+          if (message.attachments.isNotEmpty)
+            'attachments': <Object?>[
+              for (final attachment in message.attachments)
+                <String, Object?>{
+                  'filename': attachment.filename,
+                  'content': base64Encode(attachment.bytes),
+                },
+            ],
         })),
       );
 }
@@ -4057,8 +4091,12 @@ class SendGridMailProvider extends DVHttpMailProvider {
                     if (address.name != null) 'name': address.name,
                   },
               ],
+              if (message.cc.isNotEmpty) 'cc': _sendGridAddresses(message.cc),
+              if (message.bcc.isNotEmpty) 'bcc': _sendGridAddresses(message.bcc),
             },
           ],
+          if (message.replyTo case final replyTo?)
+            'reply_to': _sendGridAddresses(<DVMailAddress>[replyTo]).single,
           'from': <String, Object?>{
             'email': message.from.email,
             if (message.from.name != null) 'name': message.from.name,
@@ -4071,8 +4109,27 @@ class SendGridMailProvider extends DVHttpMailProvider {
           ],
           if (dvMailWireHeaders(message) case final wire when wire.isNotEmpty)
             'headers': wire,
+          if (message.attachments.isNotEmpty)
+            'attachments': <Object?>[
+              for (final attachment in message.attachments)
+                <String, Object?>{
+                  'content': base64Encode(attachment.bytes),
+                  'filename': attachment.filename,
+                  'type': attachment.contentType,
+                  'disposition': 'attachment',
+                },
+            ],
         })),
       );
+
+  static List<Map<String, Object?>> _sendGridAddresses(List<DVMailAddress> addresses) =>
+      <Map<String, Object?>>[
+        for (final address in addresses)
+          <String, Object?>{
+            'email': address.email,
+            if (address.name != null) 'name': address.name,
+          },
+      ];
 }
 
 /// Postmark single-message send.
@@ -4100,10 +4157,25 @@ class PostmarkMailProvider extends DVHttpMailProvider {
         body: utf8.encode(jsonEncode(<String, Object?>{
           'From': DVHttpMailProvider.formatAddress(message.from),
           'To': message.to.map(DVHttpMailProvider.formatAddress).join(', '),
+          if (message.cc.isNotEmpty)
+            'Cc': message.cc.map(DVHttpMailProvider.formatAddress).join(', '),
+          if (message.bcc.isNotEmpty)
+            'Bcc': message.bcc.map(DVHttpMailProvider.formatAddress).join(', '),
+          if (message.replyTo case final replyTo?)
+            'ReplyTo': DVHttpMailProvider.formatAddress(replyTo),
           'Subject': message.subject,
           'TextBody': message.text,
           if (message.html != null) 'HtmlBody': message.html,
           'MessageStream': messageStream,
+          if (message.attachments.isNotEmpty)
+            'Attachments': <Object?>[
+              for (final attachment in message.attachments)
+                <String, Object?>{
+                  'Name': attachment.filename,
+                  'Content': base64Encode(attachment.bytes),
+                  'ContentType': attachment.contentType,
+                },
+            ],
           if (dvMailWireHeaders(message) case final wire when wire.isNotEmpty)
             'Headers': <Object?>[
               for (final entry in wire.entries)
@@ -4151,16 +4223,28 @@ class SmtpMailProvider implements DVMailProvider {
     }
     await client.send(
       envelopeFrom: message.from.email,
-      recipients: <String>[for (final address in message.to) address.email],
+      // A blind copy is a recipient of the envelope and of nothing else: no
+      // header names it, or every recipient would learn who else got it.
+      recipients: <String>[
+        for (final address in <DVMailAddress>[...message.to, ...message.cc, ...message.bcc])
+          address.email,
+      ],
       fromHeader: DVHttpMailProvider.formatAddress(message.from),
       toHeaders: <String>[
         for (final address in message.to)
           DVHttpMailProvider.formatAddress(address),
       ],
+      ccHeaders: <String>[
+        for (final address in message.cc) DVHttpMailProvider.formatAddress(address),
+      ],
+      replyToHeader: message.replyTo == null
+          ? null
+          : DVHttpMailProvider.formatAddress(message.replyTo!),
       subject: message.subject,
       text: message.text,
       html: message.html,
       headers: dvMailWireHeaders(message),
+      attachments: message.attachments,
     );
   }
 }
@@ -4212,7 +4296,17 @@ class SesMailProvider extends DVHttpMailProvider {
           for (final address in message.to)
             DVHttpMailProvider.formatAddress(address),
         ],
+        if (message.cc.isNotEmpty)
+          'CcAddresses': <String>[
+            for (final address in message.cc) DVHttpMailProvider.formatAddress(address),
+          ],
+        if (message.bcc.isNotEmpty)
+          'BccAddresses': <String>[
+            for (final address in message.bcc) DVHttpMailProvider.formatAddress(address),
+          ],
       },
+      if (message.replyTo case final replyTo?)
+        'ReplyToAddresses': <String>[DVHttpMailProvider.formatAddress(replyTo)],
       'Content': <String, Object?>{
         'Simple': <String, Object?>{
           'Subject': <String, Object?>{'Data': message.subject},
@@ -4225,6 +4319,17 @@ class SesMailProvider extends DVHttpMailProvider {
             'Headers': <Object?>[
               for (final entry in wire.entries)
                 <String, Object?>{'Name': entry.key, 'Value': entry.value},
+            ],
+          if (message.attachments.isNotEmpty)
+            'Attachments': <Object?>[
+              for (final attachment in message.attachments)
+                <String, Object?>{
+                  'FileName': attachment.filename,
+                  'ContentType': attachment.contentType,
+                  'ContentDisposition': 'ATTACHMENT',
+                  // A blob in SES's JSON protocol is base64.
+                  'RawContent': base64Encode(attachment.bytes),
+                },
             ],
         },
       },
@@ -4269,22 +4374,56 @@ class MailgunMailProvider extends DVHttpMailProvider {
   @override
   DVHttpRequest buildRequest(DVMailMessage message) {
     final credentials = base64Encode(utf8.encode('api:$apiKey'));
+    final fields = <(String, String)>[
+      ('from', DVHttpMailProvider.formatAddress(message.from)),
+      for (final address in message.to)
+        ('to', DVHttpMailProvider.formatAddress(address)),
+      for (final address in message.cc)
+        ('cc', DVHttpMailProvider.formatAddress(address)),
+      for (final address in message.bcc)
+        ('bcc', DVHttpMailProvider.formatAddress(address)),
+      ('subject', message.subject),
+      ('text', message.text),
+      if (message.html != null) ('html', message.html!),
+      if (message.replyTo case final replyTo?)
+        ('h:Reply-To', DVHttpMailProvider.formatAddress(replyTo)),
+      for (final entry in dvMailWireHeaders(message).entries)
+        ('h:${entry.key}', entry.value),
+    ];
+    final url = baseUrl.replace(path: '/v3/$domain/messages');
+    if (message.attachments.isEmpty) {
+      return DVHttpRequest(
+        url: url,
+        headers: <String, String>{
+          'content-type': 'application/x-www-form-urlencoded',
+          'authorization': 'Basic $credentials',
+        },
+        body: dvEncodeFormBody(fields),
+      );
+    }
+    // A file cannot travel form-encoded; Mailgun takes attachments as
+    // multipart/form-data parts named `attachment`.
+    final boundary = 'dartvel-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-'
+        '${math.Random.secure().nextInt(1 << 32).toRadixString(36)}';
+    final body = BytesBuilder(copy: false);
+    void add(String text) => body.add(utf8.encode(text));
+    for (final (name, value) in fields) {
+      add('--$boundary\r\nContent-Disposition: form-data; name="$name"\r\n\r\n$value\r\n');
+    }
+    for (final attachment in message.attachments) {
+      add('--$boundary\r\nContent-Disposition: form-data; name="attachment"; '
+          'filename="${attachment.filename}"\r\nContent-Type: ${attachment.contentType}\r\n\r\n');
+      body.add(attachment.bytes);
+      add('\r\n');
+    }
+    add('--$boundary--\r\n');
     return DVHttpRequest(
-      url: baseUrl.replace(path: '/v3/$domain/messages'),
+      url: url,
       headers: <String, String>{
-        'content-type': 'application/x-www-form-urlencoded',
+        'content-type': 'multipart/form-data; boundary=$boundary',
         'authorization': 'Basic $credentials',
       },
-      body: dvEncodeFormBody(<(String, String)>[
-        ('from', DVHttpMailProvider.formatAddress(message.from)),
-        for (final address in message.to)
-          ('to', DVHttpMailProvider.formatAddress(address)),
-        ('subject', message.subject),
-        ('text', message.text),
-        if (message.html != null) ('html', message.html!),
-        for (final entry in dvMailWireHeaders(message).entries)
-          ('h:${entry.key}', entry.value),
-      ]),
+      body: body.takeBytes(),
     );
   }
 }

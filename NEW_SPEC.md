@@ -3272,6 +3272,15 @@ Client
 @DVClientCron(...)
 ```
 
+`dartvel inspect schedules` lists every `@DVBackendCron` and
+`@DVClientCron` as the generated server and client register them (the same
+reading, `BackendGenerator.cronSchedules`, not a second scan that could
+disagree): the name, the expression, whether it runs on the server or in the
+app, its catch-up setting, its file, and the next run on the clock the
+scheduler ticks on. An expression that can never occur (`0 0 31 2 *`) says
+`never` rather than a date. `--json` gives the same as a list with the next
+run in ISO 8601.
+
 ## Whose midnight
 
 A schedule written as `0 0 * * *` runs at midnight somewhere. For a
@@ -4044,9 +4053,23 @@ dartvel:
   an account on it (it used to be the only switch, and it left every
   endpoint open).
 
-`DVAuthAppearance` supplies the prebuilt pages' identity and an optional
-`brandPanelBuilder` widget slot. Generated defaults read `dartvel.pwa.name`
-and `icon`, plus `dartvel.auth.tagline`, `heroImage` and `brandPanelColor`.
+`DVAuthAppearance` supplies the prebuilt pages' identity, generated from what
+the application already declares, so the zero-config pages are the app's and
+not Dartvel's: the name from `dartvel.pwa.shortName`, then `pwa.name`, then
+`seo.siteName`, then the package name made readable; the icon from
+`dartvel.pwa.icon` (a monogram of the name when there is none); the colour from
+`dartvel.auth.brandPanelColor`, then `pwa.themeColor`, then the theme's
+primary; the tagline from `dartvel.auth.tagline`; the description from
+`dartvel.pwa.description`, then the pubspec `description` (scaffold
+placeholders are ignored); a picture from `dartvel.auth.heroImage`. Dartvel
+adds no copy of its own. The headings carry the name ("Sign in to Harvest",
+"Create your Harvest account"). From 720 logical pixels the default frame is a
+split hero (the brand fills one side, full height, in its colour); narrower,
+the brand is a band above the form. Two hooks replace parts of it:
+`brandPanelBuilder` (the brand side) and `frameBuilder` (the whole screen
+around the framework's form). `dartvel.auth.landing` names a landing page:
+a signed-out visitor at `/` behind a guard is sent there rather than to the
+sign-in page; deeper links still go to sign in with `from`.
 The Flutter forms use the app theme, next/done input actions, autofill,
 pending indicators and announced errors; generated data-model forms await
 their saves. Sign-up preserves the internal `from` destination. Interactive
@@ -4179,6 +4202,21 @@ generated server serves, whenever the application has accounts:
 | `GET /auth/external` | The providers, `[{id, label, start}]`, for a sign-in page. |
 | `GET /auth/external/<id>/start?return=<path>` | 303 to the provider with state and PKCE; sets the state cookie. |
 | `GET /auth/external/<id>/callback` | Exchanges the code, reads the person, signs in, 303 to the return path. |
+
+The common providers are one line each, ready-made:
+`DVExternalProvider.google(site: ...)`, and `.github`, `.gitlab` (with `host:`
+for a self-managed one), `.bitbucket`, `.microsoft` (with `tenant:`),
+`.linkedin`, `.slack` and `.x`. Each takes the application's public address,
+registers `<site>/auth/external/<id>/callback` as its redirect, reads
+`<ID>_CLIENT_ID` and `<ID>_CLIENT_SECRET` from `DVSecrets` unless they are
+passed (a missing id is `DVSecretNotFoundException` at registration, not a
+failed sign-in later), carries the endpoints its provider documents, and reads
+that provider's own user answer: GitHub's numeric `id` and `login`,
+Bitbucket's `uuid` and `display_name`, X's `data.id`. X wants a confidential
+client's secret in a Basic header (`DVOAuth2ClientAuthentication.basic`), and
+neither X nor Bitbucket gives an address, so a person new to the application
+connects them from an account they already have. Facebook is not a preset: it
+documents its token exchange as a GET, which this flow does not send.
 
 They sit outside `apiBasePath` because the callback is a URL registered with
 the provider and must not move with the API. The generated server keeps links
@@ -5816,8 +5854,15 @@ await DV.Notifications.send(
 ```
 
 Mail:
-- typed `DVMailMessage`, `DVMailAddress`, attachments, headers, tags, and
-  priority
+- typed `DVMailMessage`, `DVMailAddress`, copies (`cc`), blind copies
+  (`bcc`), a `replyTo` address, attachments (`DVMailAttachment`: a file name,
+  its bytes and a media type taken from the name unless given), headers, tags,
+  and priority. A blind copy is a recipient of the envelope only and is named
+  in no header; an attachment's name with a control character, a quote or a
+  path separator is refused when the attachment is made. Every provider
+  carries all of them: Resend, SendGrid, Postmark and SES in their JSON,
+  Mailgun as multipart form data when there is a file, and SMTP as a
+  `multipart/mixed` message with each file in base64
 - templates for text, HTML, and Markdown
 - localized templates
 - queued sending by default
@@ -17303,7 +17348,11 @@ fields in this order:
 - **App icons, one config** — `dartvel.icon` (`image`, `background`, `foreground`,
   `monochrome`, `svg`) is read by every platform, with `dartvel.<platform>.icon`
   laid over it key by key; `image` is the app icon when `dartvel.pwa.icon` is not
-  set. iOS: every size the app icon set lists, opaque; with layers, the background
+  set. With no icon art anywhere (no `dartvel.icon.image`, `dartvel.pwa.icon`,
+  `foreground` or `assets/icon.png`) every target gets the Dartvel logo: the
+  brand badge as the app icon, the brand gradient and white D as the adaptive
+  layers and monochrome, the badge SVG for Linux, and the badge on the splash;
+  never Flutter's scaffold icon. Any key the project sets is laid over it. iOS: every size the app icon set lists, opaque; with layers, the background
   full bleed with the foreground on it. macOS: a full-bleed icon or the layers cut
   to Apple's 824/1024 rounded square with its margin and shadow; an icon drawn with
   its own shape is kept. Linux: hicolor PNGs at 16 to 512 and `svg` as scalable.
@@ -19456,10 +19505,11 @@ file Rust ports of `_fe_analyzer_shared` (scanner, parser), `analyzer` (AST,
 `kernel` (AST and `.dill` reader and writer), the VM's AOT type-flow analysis,
 parts of `dart:core` (`Uri`), the first pieces of `dart_style`, and the
 Flutter engine's `fml`, Impeller geometry and the start of the display list;
-the Phase 0 size measurement (`experiments/rust_stack`); the oracle harnesses
-(`experiments/oracles`); and a first cut of the `.dv` dialect converter
-(`experiments/dv_dialect`), which round-trips 99.98% of 9,941 files from the
-Dart SDK, Flutter and Dartvel byte for byte. Third-party ports such as
+the Phase 0 size measurement (`experiments/rust_stack`); and the oracle harnesses
+(`experiments/oracles`). The `.dv` optional-semicolon converter, which
+round-trips 99.98% of 9,941 files from the Dart SDK, Flutter and Dartvel byte
+for byte, started here and graduated into the CLI on 25 December 2026 (see
+*The `.dv` Language*). Third-party ports such as
 `dartr` are prior art only.
 
 A side effort, run beside the Roadmap and never ahead of it: a 1:1 port of the
@@ -19483,7 +19533,7 @@ what binds the rest of the specification.
   `experiments/flutter/<path>/rust`, the path of the upstream file it ports
   (Dart SDK `ceea75dd2b82`, Flutter `c3f5b027df2b`), in two Cargo workspaces
   of their own that the CLI build never builds, tests or publishes; and the
-  Dart tooling (measurement, oracle harnesses, the `.dv` dialect converter).
+  Dart tooling (measurement, oracle harnesses).
   The full upstream checkouts the oracle tests run against stay on branch
   `feat/rust-stack-experiments`. No component gets a repository of its own.
   `experiments/` sits outside the pub workspace and every published package,
@@ -19506,16 +19556,77 @@ see *The `.dv` Language*).
 
 # The `.dv` Language
 
-Stability: `Draft` · Status: `Designed`
+Stability: `Draft` · Status: `Partial`
 
-Accepted 30 October 2026. Nothing is built yet, and nothing starts before the
-Rust stack side effort reaches full compatibility with Dart and Flutter.
+Accepted 30 October 2026. `.dv` has two layers, decided per library by what
+it uses:
 
-`.dv` is Dartvel's native language, a strict superset of Dart in the way C++ is
-of C: any Dart library renamed to `.dv` compiles and behaves as it did, and on
-top of it come features plain Dart cannot compile, and cannot safely ignore
-either, whether run by the stock toolchain or by Dartvel's Rust one. A
-`.dv` file is never a `.dart` file and is never handed to a Dart compiler.
+| Layer | What it holds | What happens to it | Status |
+|---|---|---|---|
+| **Lowered** | Optional semicolons, `data class`, tagged unions, union types, `as?` | Turned into plain Dart beside the `.dv` file, then the stock toolchain | Shipped 25 December 2026 (*The lowered layer* below) |
+| **Native** | `struct`, fixed-width numbers, ownership, `nogc`, effects, contracts, `unsafe`, Rust and C source | Compiled natively by `dartvel compile` | Designed; nothing built, and nothing starts before the Rust stack side effort reaches full compatibility with Dart and Flutter |
+
+A library that uses any native feature is compiled natively. Every other
+`.dv` library is lowered, so for it the native layer's rules below do not
+apply: it becomes Dart and is handed to the Dart tools like any other file.
+
+## The lowered layer
+
+The owner's description, 17 November 2026: `.dv` is "Dart++", the syntax the
+Dart team has not shipped, starting with the union types everyone asks for.
+The design is `docs/proposals/2026-11-17-dv-language.md`; what ships is
+`docs/dv/README.md`, and the compiler is `packages/dartvel_cli/lib/src/dv/`.
+
+- **Strict superset.** Every Dart file is a `.dv` file with the same
+  meaning, and lowers back to itself byte for byte. Each addition is invalid
+  Dart today, so it cannot change the meaning of Dart code. If Dart ships a
+  feature, `.dv` follows Dart.
+- **Lowered before anything else sees it.** `lib/src/user.dv` becomes
+  `lib/src/user.dart`, beside it, with a header naming the `.dv` file, and a
+  Source Map v3 in `.dart_tool/dartvel/dv/` from every position of the Dart
+  back to the `.dv` position that produced it. The analyzer, the compilers,
+  Flutter and pub only ever see the Dart. A hand-written `.dart` file of the
+  same name is an error and is never overwritten.
+- **One generator.** `dartvel build`, `dartvel dev` and `dartvel routes` lower
+  `.dv` files before any other generation, with no `build_runner`, so a page,
+  a data model or a backend function can be a `.dv` file; `dartvel dev`
+  reloads on a `.dv` change anywhere under `lib/`. A project with no `.dv`
+  file writes nothing.
+- **Interop both ways.** A `.dv` file imports Dart (and other `.dv` files by
+  their `.dv` name); Dart imports a `.dv` library through its `.dart` file.
+- **Leave any time.** `dartvel dv to-dart` replaces every `.dv` file with its
+  Dart, and the project builds with the stock tools and no Dartvel.
+
+| Feature | `.dv` | Lowers to |
+|---|---|---|
+| Optional semicolons | a line end | the semicolon, under Go's rule adapted to Dart (`docs/dv/semicolons.md`) |
+| Data classes | `data class User(String name, {String? email})` | a `final class` with a primary constructor, `==`, `hashCode`, `toString`, `copyWith` |
+| Tagged unions | `typedef Shape = Circle(double r) \| Square(double s)`, or `case` members in a `sealed class` | a `sealed class` and one final data class per case, matched exhaustively by Dart's `switch` |
+| Union types | `typedef Id = int \| String` | an alias of the members' common supertype; `is Id` checks each member; a checker on the resolved Dart holds arguments, typed variables, assignments, returns and list elements to the members, requires a `switch` to handle every member and adds the `_` arm Dart needs |
+| Safe cast | `value as? int` | a `switch` that gives `null` instead of throwing |
+
+Errors point at `.dv` lines: the `.dv` compiler's own (`dv_...` codes), the
+union checker's, `dartvel dv analyze` for the analyzer's, and the language
+server (`dartvel dv lsp`, used by the VS Code extension in
+`tool/dv_vscode/`), which wraps Dart's analysis server and maps
+diagnostics, hover, go to definition, references, completion, signature help
+and highlights through the source maps. `dartvel create --dv` scaffolds a
+project whose pages, backend functions and `main` are `.dv`.
+
+Not built yet: parameter destructuring, the pipe `|>`, `when`/`if`
+expressions, `derives`, function clauses, inline and generic union types, a
+`.dv` formatter, publishing without the `.dv` files, and rename, code actions
+and formatting in the language server. Dart callers of a `.dv` library see a
+union as its supertype, with no check: the price of plain Dart.
+
+## The native layer
+
+`.dv`'s native layer is Dartvel's native language, a strict superset of Dart
+in the way C++ is of C: any Dart library renamed to `.dv` compiles and
+behaves as it did, and on top of it come features plain Dart cannot compile,
+and cannot safely ignore either, whether run by the stock toolchain or by
+Dartvel's Rust one. A `.dv` library that uses them is never handed to a Dart
+compiler.
 Dartvel's toolchain compiles it ahead of time to native code: a shared
 library with a generated C header on native targets, a WebAssembly module
 (see *WebAssembly* below), or static linking into a Dartvel build.
@@ -19546,11 +19657,10 @@ language.
   - `DV.Rust`, which keeps working from plain Dart and Flutter (`.dv` only goes
     deeper with it);
   - anything expressible as an annotation, a generated API or a library.
-- **The grey area.** Optional semicolons need Dartvel's own tooling, but they
-  change nothing a Dart compiler could not run. A `.dv` file that uses only
-  them converts losslessly to and from `.dart` (`experiments/dv_dialect`). A
-  file that uses any feature below cannot be converted, and is compiled
-  natively instead.
+- **The two layers.** Every lowered-layer feature (*The lowered layer*
+  above) turns into Dart a Dart compiler runs. Only a library that uses a
+  native feature below cannot be converted, and is compiled natively
+  instead.
 
 ## Features
 

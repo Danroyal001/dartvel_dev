@@ -1,0 +1,8 @@
+Not upstream files: stand-ins for the headers of the renderer, the entity
+layer and the display list that upstream's tessellator.cc,
+stroke_path_geometry.cc and fill_path_geometry.cc include, so that those three
+upstream files compile unchanged for the oracle (../../tests/oracle.rs puts
+this directory first on the include path). They declare only what the three
+files use, with upstream's names, and match the Rust port's stand-ins
+(impeller_tessellator::core, impeller_entity_geometry::geometry and
+impeller_tessellator::testing). See ../../README.md, The oracle.

@@ -1,34 +1,55 @@
 # Authentication and form UX
 
-Prebuilt email/password sign-in, sign-up and second-factor pages use the application's Material theme. At 720 logical pixels and above they show a brand panel beside the form. Smaller windows use a scrolling form, including watch-sized windows. Account pages use the same frame.
+Prebuilt email/password sign-in, sign-up, second-factor and account pages carry the application's own identity, taken from what `pubspec.yaml` already declares. Nothing has to be written for them to look like the app:
 
-Configure identity in `pubspec.yaml`:
+| What the page shows | Where it comes from (first one set wins) |
+|---|---|
+| Name, in the brand and the headings ("Sign in to Harvest", "Create your Harvest account") | `dartvel.pwa.shortName`, `dartvel.pwa.name`, `dartvel.seo.siteName`, the package name made readable (`bank_app` is "Bank App") |
+| Logo | `dartvel.pwa.icon`; with none (or a missing file), a monogram of the name |
+| Brand colour | `dartvel.auth.brandPanelColor`, `dartvel.pwa.themeColor`, the theme's primary colour |
+| Tagline (the largest words) | `dartvel.auth.tagline` |
+| Description | `dartvel.pwa.description`, the pubspec `description` (the scaffold's "A new Dartvel project" is ignored) |
+| Picture | `dartvel.auth.heroImage` |
+
+Dartvel adds no copy of its own: an app that declares no tagline or description shows its name large instead of filler words.
+
+At 720 logical pixels and wider the page is a split hero: the brand fills one side, the whole height of the window, in the brand colour (a gradient with soft drawn shapes), with the logo, name, tagline, description and picture; the form sits on the page colour on the other side. Narrower, including watch-sized windows, the brand is a band across the top (logo, name, tagline) and the form follows. Both sides use the app's theme, light and dark.
 
 ```yaml
 dartvel:
   pwa:
-    name: Harvest
+    name: Harvest — the neighbourhood food co-op
+    shortName: Harvest
     icon: assets/harvest.png
+    themeColor: '#21664B'
+    description: Order from local growers and collect on Saturday.
   auth:
     tagline: Good food, together.
     heroImage: assets/garden.png
-    brandPanelColor: '#21664B'
+    landing: /welcome
 ```
 
-Images are Flutter assets: include them in `flutter.assets`. The panel color accepts six-digit RGB hex; omitted colors and typography come from the app theme. `auth.pages` continues to configure or disable account routes. Generated sign-in and sign-up links follow those configured routes and preserve the `from` query. Both pages validate the return destination as an internal path.
+Images are Flutter assets (include them in `flutter.assets`) or files in `web/`. `brandPanelColor` accepts six-digit RGB hex. `auth.pages` continues to configure or disable account routes. Generated sign-in and sign-up links follow those configured routes and preserve the `from` query. Both pages validate the return destination as an internal path.
 
-For a custom panel, import your generated `dartvel_client/dartvel_client.dart` barrel and set `DV.Auth.appearance` before constructing the app:
+## A landing page for signed-out visitors
+
+`dartvel.auth.landing` names the app's landing page. Somebody signed out who opens the app's address (`/`) behind a guard is sent there instead of to the sign-in form, by the client's guard and, on a web-server build, by the server before any page is sent. A link to a page deeper in still goes to sign in and back to that page, because whoever followed it came to use that page. The landing page itself opens signed out even under a `_guard.dart` that covers every page. With no landing page declared, the front door is the branded sign-in page.
+
+## Drawing part of the page yourself
+
+Two hooks on `DVAuthAppearance`, set on `DV.Auth.appearance` before the app runs (import your generated `dartvel_client/dartvel_client.dart` barrel). An application-supplied appearance wins over the generated one, so carry the name and words over as well:
 
 ```dart
 DV.Auth.appearance = DVAuthAppearance(
   name: 'Harvest',
+  tagline: 'Good food, together.',
   brandPanelBuilder: (context) => const HarvestWelcomePanel(),
 );
 ```
 
-An application-supplied appearance wins over generated defaults. The custom panel is used at wide sizes; on compact screens the frame shows the icon, name and tagline above the form.
+`brandPanelBuilder` replaces the brand side of the wide layout; it owns its whole box. On a phone the frame still shows the logo, name and tagline band above the form.
 
-To make the sign-in look like your application rather than like every Dartvel application, draw the whole screen with `frameBuilder`. Dartvel hands it the form (fields, errors, buttons, second factor, password-manager saving) and which screen it is; the layout, art and copy are yours:
+`frameBuilder` draws the whole screen. Dartvel hands it the form (fields, errors, buttons, second factor, password-manager saving) and which screen it is; the layout, art and copy are yours:
 
 ```dart
 DV.Auth.appearance = DVAuthAppearance(
