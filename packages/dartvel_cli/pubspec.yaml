@@ -64,3 +64,7 @@ dev_dependencies:
   test: ^1.25.0
 executables:
   dartvel: dartvel
+# A throwaway RSA key generated with openssl for the Play publishing tests only
+# (test/fixtures/play_test_key.dart). It signs nothing real; no Google project trusts it.
+false_secrets:
+  - /test/fixtures/play_test_key.dart
