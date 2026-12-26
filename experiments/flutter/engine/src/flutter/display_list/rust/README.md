@@ -113,15 +113,44 @@ DL_UPSTREAM_SRC=<engine src at the pinned commit> cargo test -p display_list \
   it and loops forever; the port keeps that), and 8-bit conversion of NaN or
   out-of-range color components.
 
+## DlPath and DlPathBuilder: tests and oracle
+
+`geometry/dl_path.h/.cc` (`DlPath`) and `geometry/dl_path_builder.h/.cc`
+(`DlPathBuilder`) are ported over `skia_path`
+(`engine/src/flutter/third_party/skia/rust`), the port of the part of Skia's
+`SkPath` they wrap, with the conversions they use from
+`dl_geometry_conversions.h`. `DlPath` implements Impeller's `PathSource`, so
+`dispatch` drives any `PathReceiver` (conics reduced to quads when the
+receiver declines them, as upstream). Copies share their path and render
+count, so `will_render_sk_path` turns every copy non-volatile together.
+
+- Upstream unit tests, ported in order: `dl_path_unittests.cc` (37 of 37;
+  the two inverse-fill death tests are debug-only `should_panic`, as upstream
+  runs them only without NDEBUG) and `dl_path_builder_unittests.cc` (21 of
+  21), with a recording receiver standing in for the gmock
+  `DlPathReceiverMock`.
+- `tests/dl_path_oracle.rs` builds unchanged upstream `dl_path.cc` and
+  `dl_path_builder.cc` with clang++ and libc++ over unchanged Skia (the 36
+  files `skia_path` ports and links), Impeller geometry and fml, and compares
+  48 seeded scripts of 500 lines byte for byte with `dl_path_dump`: every
+  builder verb, rects, ovals, circles, round rects, round superellipses,
+  arcs with and without center, appended paths, every `DlPath::Make*`,
+  `WithOffset`, `WithFillType`, `operator+`, `operator==`, `Contains`
+  probes, and for every path its bounds, fill type, convexity, volatility,
+  `IsRect`/`IsOval`/`IsRoundRect`/`IsLine` and the full `Dispatch` with
+  and without conic support. `SKIA_SRC` names the Skia checkout (default
+  `flutter/third_party/skia` under `DL_UPSTREAM_SRC`); `DL_PATH_ORACLE_CXX`
+  the compiler.
+
 ## Remaining work and measurements
 
-`DisplayList`, `DisplayListBuilder`, op recording/dispatch/serialization,
-paint, paths, effects, images, text and culling are not implemented here.
-They all reach `DlPath`, which at the pinned commit wraps Skia's `SkPath`
-(`geometry/dl_path.h`), and `dl_text`, which wraps `SkTextBlob`; Skia is out
-of the port's scope (`rust/ROADMAP.md`), so a drop-in builder needs either a
-port of the parts of `SkPath` the display list uses or upstream moving
-`DlPath` off Skia first. There is no full-list equality/hash or op-stream oracle.
+`DisplayList`, `DisplayListBuilder`, op records, dispatch, serialization,
+paint, effects, images, text and culling are not implemented here yet.
+`DlPath` was what blocked them and is now ported; text only reaches
+`SkTextBlob` through the abstract `DlText` (`dl_text.h`), whose Skia
+implementation belongs to the Skia backend, so the builder needs no more
+of Skia. Next: paint and effects, the matrix/clip tracker, then the
+builder, the op records and dispatch with `display_list_unittests.cc`. There is no full-list equality/hash or op-stream oracle.
 No placeholder modules are exported or counted as tests. The inherited
 unverified scaffold is not part of this crate's supported implementation.
 

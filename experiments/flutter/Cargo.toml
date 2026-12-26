@@ -14,6 +14,7 @@ members = [
   "engine/src/flutter/impeller/entity/geometry/rust",
   "engine/src/flutter/display_list/rust",
   "engine/src/flutter/shell/common/rust",
+  "engine/src/flutter/third_party/skia/rust",
 ]
 
 [profile.release]
