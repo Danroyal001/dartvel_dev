@@ -31,6 +31,8 @@ import '../build/image_variants_build.dart';
 import '../build/minify.dart';
 import 'package:dartvel_core/dartvel.dart'
     show
+        DVAdMobSettings,
+        DVAdsSettings,
         DVDevClientManifest,
         DVWasmEngines,
         dvLegacyPlatformKeys,
@@ -61,8 +63,11 @@ import '../build/symbols_bundle.dart';
 import 'symbols_command.dart';
 // dvPurchasesDeclared is the same rule in both bridges; the Apple one is used.
 import '../build/android_billing_bridge.dart' hide dvPurchasesDeclared;
+import '../build/android_calls_bridge.dart';
 import '../build/android_home_launcher.dart';
+import '../build/android_tv.dart';
 import '../build/android_timers.dart';
+import '../build/ads_platform.dart';
 import '../build/app_shortcuts.dart';
 import '../build/document_slots.dart' show DVDocumentSlotsWrite, dvReadDocumentSlots, dvWriteDocumentSlots;
 import '../build/android_capture_bridge.dart';
@@ -90,7 +95,9 @@ import '../build/app_icon.dart';
 import '../build/embedded_icons.dart';
 import '../build/launcher_identity.dart';
 import '../build/platform_scaffold.dart';
+import '../build/asset_patch.dart';
 import '../build/build_cache.dart';
+import '../build/build_changes.dart';
 import '../build/file_associations.dart';
 import '../config/dartvel_section.dart';
 import 'version_command.dart' show dartvelCliVersion;
@@ -101,6 +108,7 @@ import '../build/declaration_check.dart';
 import '../doctor/pubspec_overrides_check.dart';
 import '../build/module_call_check.dart';
 import '../build/device_profile_check.dart';
+import '../build/default_app_icon.dart' show dvIsDefaultIcon;
 import '../build/pwa_icons.dart';
 import '../build/web_branding.dart';
 import '../build/pwa_manifest.dart';
@@ -142,9 +150,9 @@ import '../build/server_binary.dart';
 import '../build/linux_package_build.dart';
 import '../packaging/formats.dart' show dvPackageFormats;
 import '../packaging/package_model.dart' show DVLinuxArch;
-import '../build/server_assets.dart' show dvPreEncodeAssets, dvPreEncodeWebOutput, dvPreEncodeWorkers, dvSharedAssetEncodings, dvSharedBuildCache, dvTrimSharedBuildCache;
+import '../build/server_assets.dart' show dvPreEncodeAssets, dvRoutesManifestFile, dvPreEncodeWebOutput, dvPreEncodeWorkers, dvSharedAssetEncodings, dvSharedBuildCache, dvTrimSharedBuildCache;
 import '../build/server_compile.dart'
-    show DVCompiledServer, dvReadCompiledServer, dvServerCompileKey, dvWriteCompiledServer;
+    show DVCompiledServer, dvReadCompiledServer, dvServerCompileInputs, dvWriteCompiledServer;
 import '../build/web_server.dart';
 import '../build/web_server_prefetch.dart';
 import '../graph/module_mounts.dart';
@@ -1374,6 +1382,7 @@ class BuildCommand extends Command<void> {
     // After the deep links: the quick-action handler stores its route where
     // that capture does, and both are blocks in the same delegate.
     if (project == 'ios') _writeIosAppShortcuts(_projectRoot);
+    if (project == 'ios') _writeAdMob(_projectRoot, 'ios');
     // Before Xcode reads the project: the Swift the iOS DV.Platform
     // bindings call, and the usage descriptions iOS terminates an app
     // without.
@@ -1409,7 +1418,10 @@ class BuildCommand extends Command<void> {
         _writeAndroidHomeWidgets(_projectRoot);
       }
       _writeAndroidAppShortcuts(_projectRoot);
+      _writeAdMob(_projectRoot, 'android');
       _writeAndroidHomeLauncher(_projectRoot);
+      // After the home launcher: with both on, it decides what is already there.
+      _writeAndroidTv(_projectRoot);
       _writeAndroidTimers(_projectRoot);
       _writeAndroidDeepLinks(_projectRoot, deepLinks);
       // Before Gradle resolves dependencies: the billing library is one.
@@ -1423,6 +1435,9 @@ class BuildCommand extends Command<void> {
       } else {
         _writeAndroidBilling(_projectRoot);
       }
+      // And WebRTC, for dartvel.calls. After the media and capture blocks, so
+      // a permission either of them declares is not declared twice.
+      _writeAndroidCalls(_projectRoot);
       // And so is Firebase Cloud Messaging, for dartvel.push.android. Only a
       // Google Play build: FCM needs Play services, which Fire OS does not have
       // and a target riding on this pipeline may leave out.
@@ -1575,12 +1590,17 @@ class BuildCommand extends Command<void> {
     // for 41 minutes; the log could not even show the command.
     // The backend compile needs none of the web output: it runs beside
     // Flutter's build instead of after everything else.
+    // The last build's routes manifest, before anything replaces build/web:
+    // which routes this build changes is reported against it.
+    if (platform == 'web-server') {
+      _previousRoutes = dvRouteDocumentHashes(File(p.join(_projectRoot, 'build', 'web', dvRoutesManifestFile)));
+    }
     if (platform == 'web-server') _startServerCompile(_projectRoot);
     final cache = _buildCache;
     final webOutput = Directory(p.join(_projectRoot, 'build', 'web'));
-    final webKey =
+    final DVContentHash? webInputs =
         (platform == 'web' || platform == 'web-server') && cache.enabled
-        ? dvWebBuildKey(
+        ? dvWebBuildInputs(
             projectRoot: _projectRoot,
             flutterArguments: args,
             platform: platform,
@@ -1589,15 +1609,37 @@ class BuildCommand extends Command<void> {
             flutterVersion: await _flutterVersion(),
           )
         : null;
+    final String? webKey = webInputs?.digest;
+    // What changed since the last build's web compile, by input: said on
+    // the console, kept in build/dartvel_build_changes.json, and what an
+    // asset-only edit is recognised by.
+    final DVStageInputs stageInputs = DVStageInputs.of(_projectRoot);
+    final List<String>? webChanged =
+        webInputs == null ? null : stageInputs.changedSince('flutter-web', webInputs.inputs);
     int? exitCode;
     final Stopwatch compileClock = Stopwatch()..start();
     if (webKey != null && cache.restore('flutter-web', webKey, webOutput)) {
-      Logger.log(
-        '   Flutter web build: inputs unchanged, reused cached output.',
-      );
+      Logger.log('   ${dvStageSummary('Flutter web build', reused: true, changed: webChanged)} Reused its output.');
       exitCode = 0;
       _timings.add('flutter build $platform', compileClock.elapsed, detail: 'inputs unchanged, reused');
+      _stageReports['flutter-web'] = DVStageReport(reused: true, changed: webChanged);
+    } else if (webKey != null &&
+        webChanged != null &&
+        stageInputs.lastKey('flutter-web') != null &&
+        _patchAssetsOnly(cache, stageInputs, webOutput, webChanged)) {
+      // Only the contents of declared assets changed: the last output with
+      // those files written over is what Flutter would write.
+      Logger.log('   Flutter web build: only assets changed (${webChanged.join(', ')}); '
+          'kept the compiled app and wrote the new files over.');
+      exitCode = 0;
+      _timings.add('flutter build $platform', compileClock.elapsed, detail: 'assets only, compile kept');
+      _stageReports['flutter-web'] = DVStageReport(reused: true, changed: webChanged);
+      cache.store('flutter-web', webKey, webOutput);
     } else {
+      if (webInputs != null) {
+        Logger.log('   ${dvStageSummary('Flutter web build', reused: false, changed: webChanged)}');
+        _stageReports['flutter-web'] = DVStageReport(reused: false, changed: webChanged);
+      }
       // From an empty directory: Flutter writes into build/web without
       // clearing it, so what an earlier build's later steps left there
       // (routes, prefetch manifest, pages) would otherwise be stored as
@@ -1731,6 +1773,7 @@ class BuildCommand extends Command<void> {
       if (exitCode == 0 && webKey != null)
         cache.store('flutter-web', webKey, webOutput);
     }
+    if (exitCode == 0 && webInputs != null) stageInputs.save('flutter-web', webInputs.inputs, key: webKey);
 
     if (exitCode == 0) {
       if (androidFamily && buildMode == '--release') {
@@ -1831,6 +1874,7 @@ class BuildCommand extends Command<void> {
             Logger.log('❌ $platform build failed');
             return DVBuildTargetResult.failed;
           }
+          _reportBuildChanges(root);
         } else {
           // dartvel.hosts needs a server to read the Host header; a static
           // host serves one set of files on every name.
@@ -1903,6 +1947,47 @@ class BuildCommand extends Command<void> {
   /// The backend compile started beside Flutter's build, and whether it was
   /// compiled with Studio.
   ({bool studio, Future<DVCompiledServer> compiled})? _earlyServer;
+
+  /// Each slow stage's line in build/dartvel_build_changes.json: kept or
+  /// run, and which of its inputs changed since the last build.
+  final Map<String, DVStageReport> _stageReports = <String, DVStageReport>{};
+
+  /// The routes manifest's hashes from the build before this one, read
+  /// before anything replaces build/web.
+  Map<String, String>? _previousRoutes;
+
+  /// Writes build/dartvel_build_changes.json and says which routes' server
+  /// documents differ from the last build's: the routes a deploy's
+  /// before-and-after check needs to look at.
+  void _reportBuildChanges(String root) {
+    final Map<String, String>? now =
+        dvRouteDocumentHashes(File(p.join(root, 'build', 'web', dvRoutesManifestFile)));
+    final DVRouteChanges? routes = now == null
+        ? null
+        : dvChangedRoutes(_previousRoutes, now, serverChanged: _stageReports['server-compile']?.reused == false);
+    if (routes != null) {
+      Logger.log(routes.all
+          ? "   Routes: every route's server document is to be checked (${routes.changed.length})."
+          : routes.changed.isEmpty
+              ? "   Routes: no route's server document changed (${routes.unchanged} the same)."
+              : '   Routes: ${routes.changed.length} server document(s) changed (${routes.changed.take(8).join(', ')}'
+                  '${routes.changed.length > 8 ? ', ...' : ''}); ${routes.unchanged} the same.');
+    }
+    dvWriteBuildChanges(File(p.join(root, 'build', dvBuildChangesFile)), stages: _stageReports, routes: routes);
+  }
+
+  /// Restores the last web compile and writes the changed assets over it,
+  /// when the inputs that changed are only the contents of declared assets
+  /// (asset_patch.dart). False, with build/web to be rebuilt, otherwise.
+  bool _patchAssetsOnly(DVBuildCache cache, DVStageInputs stageInputs, Directory webOutput, List<String> changed) {
+    final String? lastKey = stageInputs.lastKey('flutter-web');
+    final Map<String, String>? previous = stageInputs.lastInputs('flutter-web');
+    if (lastKey == null || previous == null || changed.isEmpty) return false;
+    // Decided before restoring anything: only asset files may have changed.
+    if (!dvChangedAssetsOnly(projectRoot: _projectRoot, changed: changed)) return false;
+    if (!cache.restore('flutter-web', lastKey, webOutput)) return false;
+    return dvPatchChangedAssets(projectRoot: _projectRoot, output: webOutput, changed: changed, previous: previous);
+  }
 
   /// The encoding cache the binary's pack reads, and the encoding of
   /// Flutter's engine files into it begun beside Flutter's build.
@@ -1997,24 +2082,33 @@ class BuildCommand extends Command<void> {
     String? key;
     final Directory kept =
         Directory(p.join(root, '.dart_tool', 'dartvel', 'server_compile_cache'));
+    DVContentHash? inputs;
+    final DVStageInputs stageInputs = DVStageInputs.of(root);
+    // The Studio and plain compiles are two stages: each compares with its own last run.
+    final String stage = studio ? 'server-compile-studio' : 'server-compile';
     if (cache.enabled) {
       final ProcessResult version =
           await Process.run('dart', <String>['--version'], runInShell: true);
-      key = dvServerCompileKey(
+      inputs = dvServerCompileInputs(
         root: root,
         defines: defines,
         units: dvServerLibraryLoadsUnits(library.path),
         dartVersion: '${version.stdout}${version.stderr}',
       );
+      key = inputs.digest;
+      final List<String>? changed = stageInputs.changedSince(stage, inputs.inputs);
       if (cache.restore('server-compile', key, kept)) {
         final DVCompiledServer? reused = dvReadCompiledServer(kept);
         kept.deleteSync(recursive: true);
         if (reused != null) {
-          Logger.log('   Backend compile: inputs unchanged, reused cached '
-              'output.');
+          Logger.log('   ${dvStageSummary('Backend compile', reused: true, changed: changed)} Reused its output.');
+          _stageReports['server-compile'] = DVStageReport(reused: true, changed: changed);
+          stageInputs.save(stage, inputs.inputs, key: key);
           return reused;
         }
       }
+      Logger.log('   ${dvStageSummary('Backend compile', reused: false, changed: changed)}');
+      _stageReports['server-compile'] = DVStageReport(reused: false, changed: changed);
     }
     final DVCompiledServer compiled = await dvStartServerCompile(
       root: root,
@@ -2027,6 +2121,7 @@ class BuildCommand extends Command<void> {
       dvWriteCompiledServer(compiled, kept);
       cache.store('server-compile', key, kept);
       kept.deleteSync(recursive: true);
+      stageInputs.save(stage, inputs!.inputs, key: key);
     }
     return compiled;
   }
@@ -2370,6 +2465,41 @@ class BuildCommand extends Command<void> {
       } else if (receiver.existsSync() && receiver.readAsStringSync().contains('Written by dartvel build (dartvel.timers)')) {
         receiver.deleteSync();
       }
+    }
+  }
+
+  /// `dartvel.android.tv`: the TV home row's filter, banner and optional
+  /// features. The banner is drawn from the app's icon when the project has
+  /// one (`dartvel.pwa.icon` or a known place), else the launcher icon.
+  void _writeAndroidTv(String root) {
+    final Map<Object?, Object?> section = _dartvelSection(root);
+    final bool enabled = dvAndroidTvEnabled(section);
+    final File manifest = File(p.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'));
+    final File bannerFile = File(p.join(root, dvAndroidTvBannerPath));
+    String banner = dvAndroidTvIconBanner;
+    if (enabled) {
+      final DVRgbaImage? art = dvLauncherArt(root);
+      if (art != null) {
+        bannerFile.parent.createSync(recursive: true);
+        bannerFile.writeAsBytesSync(dvPngEncode(dvAndroidTvBannerImage(art, background: dvLauncherBackground(root))));
+        banner = dvAndroidTvGeneratedBanner;
+      } else if (bannerFile.existsSync()) {
+        bannerFile.deleteSync();
+      }
+    } else if (bannerFile.existsSync()) {
+      bannerFile.deleteSync();
+    }
+    if (!manifest.existsSync()) {
+      if (enabled) Logger.log('⚠️  android/app/src/main/AndroidManifest.xml is not there, so dartvel.android.tv reaches nothing.');
+      return;
+    }
+    final String before = manifest.readAsStringSync();
+    final String after = dvAndroidTvManifest(before,
+        enabled: enabled, launcher: dvAndroidHomeLauncherEnabled(section), banner: banner);
+    if (after != before) manifest.writeAsStringSync(after);
+    if (enabled) {
+      Logger.log('   Android TV: listed on the TV home row, with '
+          '${banner == dvAndroidTvGeneratedBanner ? 'a banner drawn from the app icon' : 'the launcher icon as its banner'}.');
     }
   }
 
@@ -2804,6 +2934,41 @@ class BuildCommand extends Command<void> {
     }
   }
 
+  /// DV.Calls on Android: the bridge Dart polls over JNI, the WebRTC library
+  /// and the manifest lines a call needs, only for a project that declares
+  /// dartvel.calls. All three come back out when the declaration does.
+  void _writeAndroidCalls(String root) {
+    final bool calls = dvCallsDeclared(_dartvelSection(root));
+    final File bridge = File(p.join(root, dvAndroidCallsBridgePath));
+    if (calls) {
+      bridge.parent.createSync(recursive: true);
+      bridge.writeAsStringSync(dvAndroidCallsBridgeSource());
+    } else if (bridge.existsSync()) {
+      bridge.deleteSync();
+    }
+    final File manifest = File(p.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'));
+    if (manifest.existsSync()) {
+      final String before = manifest.readAsStringSync();
+      final String after = dvAndroidCallsManifest(before, include: calls);
+      if (after != before) manifest.writeAsStringSync(after);
+    }
+    for (final (String name, bool kotlinScript) in const <(String, bool)>[
+      ('android/app/build.gradle.kts', true),
+      ('android/app/build.gradle', false),
+    ]) {
+      final File gradle = File(p.join(root, name));
+      if (!gradle.existsSync()) continue;
+      final String before = gradle.readAsStringSync();
+      final String after = dvAndroidGradleWithCalls(before, include: calls, kotlinScript: kotlinScript);
+      if (after != before) gradle.writeAsStringSync(after);
+      if (calls) Logger.log('   Calls: WebRTC linked, microphone declared (optional).');
+      return;
+    }
+    if (calls) {
+      Logger.log('⚠️  dartvel.calls is declared and there is no android/app/build.gradle to add WebRTC to.');
+    }
+  }
+
   /// Whether a build of [platform] compiles to WebAssembly: `dartvel.web.wasm`,
   /// on by default, for the two web targets only.
   bool _webWasm(String root, String platform) {
@@ -3063,6 +3228,26 @@ class BuildCommand extends Command<void> {
     if (requested.isNotEmpty) {
       Logger.log('   Permissions declared: ${requested.join(', ')}.');
     }
+  }
+
+  /// dartvel.ads.admob: the AdMob app ID the Google Mobile Ads SDK reads
+  /// from the Android manifest or the iOS Info.plist, in a marked block that
+  /// comes back out when the declaration goes.
+  void _writeAdMob(String root, String platform) {
+    final Object? ads = _dartvelSection(root)['ads'];
+    final DVAdMobSettings? admob =
+        ads is Map ? DVAdsSettings.fromConfig(ads).admob : null;
+    final File target = File(platform == 'ios'
+        ? p.join(root, 'ios', 'Runner', 'Info.plist')
+        : p.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'));
+    if (!target.existsSync()) return;
+    final String before = target.readAsStringSync();
+    final String after = platform == 'ios'
+        ? dvInfoPlistWithAdMob(before, admob)
+        : dvAndroidManifestWithAdMob(before, admob);
+    if (after != before) target.writeAsStringSync(after);
+    final String? id = platform == 'ios' ? admob?.iosAppId : admob?.androidAppId;
+    if (id != null) Logger.log('   Ads: AdMob app ID $id written for $platform.');
   }
 
   /// `dartvel.fileStorage` into `<platform>/Runner/Info.plist` and, on macOS,
@@ -4269,7 +4454,9 @@ class BuildCommand extends Command<void> {
           '(or set dartvel.pwa.icon) for its real icon.');
     } else {
       art = dvPngDecode(source.readAsBytesSync());
-      from = p.relative(source.path, from: root);
+      from = dvIsDefaultIcon(source)
+          ? 'the Dartvel logo (no icon set; dartvel.icon.image replaces it)'
+          : p.relative(source.path, from: root);
     }
     try {
       final List<String> written = dvGenerateWebIcons(

@@ -1,0 +1,14 @@
+# Not an upstream file: the Rust port of flutter/impeller/tessellator.
+[package]
+name = "impeller_tessellator"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "A file-by-file Rust port of Impeller's tessellator (flutter/impeller/tessellator)."
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+fml = { path = "../../../fml/rust" }
+impeller_geometry = { path = "../../geometry/rust" }

@@ -112,6 +112,11 @@ const String _queueOnFailure = r'''
   // call made while the network is gone is queued and replayed on sync,
   // instead of failing and leaving the user to retry by hand or not.
   if (request.method !== 'GET') {
+    // A call to an offline: true backend function carries its idempotency
+    // key, and the app's own queue keeps it on the device and says so to the
+    // caller. Taken here as well, it would be answered {"queued": true} and
+    // sent twice, once by each queue.
+    if (request.headers.has('x-dartvel-idempotency-key')) return;
     event.respondWith(fetch(request.clone()).catch((error) => queueForSync(request).then(() =>
       new Response(JSON.stringify({ queued: true }), {
         status: 202,
@@ -131,25 +136,34 @@ const String _noQueue = r'''
 /// The outbox: same-origin requests that are not GETs and could not be sent,
 /// kept in IndexedDB because a worker is killed between events and an
 /// in-memory queue would lose every request the moment the browser reclaimed
-/// it. Replayed in order on `sync`, stopping at the first failure: out of
-/// order, an update replays before the create it depends on, and continuing
-/// past a failure drops that request while sending the ones after it.
+/// it. Replayed in order on `sync`, stopping where the server cannot take
+/// it yet (not reached, 5xx, 401, 408, 425, 429): out of order, an update
+/// replays before the create it depends on. A request the server refuses
+/// for good (any other 4xx) is moved to the `refused` store and each open
+/// window is told (`dartvel-outbox-refused`), and the replay goes on:
+/// kept first, it blocked every request queued after it for ever.
 const String _outbox = r'''
 const OUTBOX = 'dartvel-outbox';
 
 function openOutbox() {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open(OUTBOX, 1);
-    open.onupgradeneeded = () => open.result.createObjectStore('requests', { autoIncrement: true });
+    // Version 2 added the store refused requests are moved to.
+    const open = indexedDB.open(OUTBOX, 2);
+    open.onupgradeneeded = () => {
+      const db = open.result;
+      if (!db.objectStoreNames.contains('requests')) db.createObjectStore('requests', { autoIncrement: true });
+      if (!db.objectStoreNames.contains('refused')) db.createObjectStore('refused', { autoIncrement: true });
+    };
     open.onsuccess = () => resolve(open.result);
     open.onerror = () => reject(open.error);
   });
 }
 
-function withStore(mode, fn) {
+function withStore(mode, fn, name) {
+  const storeName = name || 'requests';
   return openOutbox().then((db) => new Promise((resolve, reject) => {
-    const tx = db.transaction('requests', mode);
-    const result = fn(tx.objectStore('requests'));
+    const tx = db.transaction(storeName, mode);
+    const result = fn(tx.objectStore(storeName));
     tx.oncomplete = () => resolve(result);
     tx.onerror = () => reject(tx.error);
   }));
@@ -210,13 +224,40 @@ function replayOnce() {
         headers: entry.headers,
         body: entry.body.byteLength ? entry.body : undefined,
       }).catch(() => undefined);
-      // Stop at the first failure and leave it, and everything after it, for
-      // the next sync. Sending the later ones would reorder them.
-      if (!response || !response.ok) return;
+      // Not reached, or the server cannot take it yet: stop, and leave it and
+      // everything after it for the next sync. Sending the later ones would
+      // reorder them.
+      if (!response || retryLater(response.status)) return;
       const key = keys[index++];
+      if (!response.ok) {
+        // Refused for good. Kept aside with the server's answer, the windows
+        // told, and the queue goes on.
+        const reason = await response.text().catch(() => '');
+        await withStore('readwrite', (store) => store.add({
+          url: entry.url,
+          method: entry.method,
+          status: response.status,
+          reason: reason.slice(0, 2000),
+          queuedAt: entry.queuedAt,
+          refusedAt: Date.now(),
+        }), 'refused');
+        const windows = self.clients && self.clients.matchAll
+          ? await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+          : [];
+        for (const client of windows) {
+          client.postMessage({ type: 'dartvel-outbox-refused', url: entry.url, method: entry.method, status: response.status, reason });
+        }
+      }
       await withStore('readwrite', (store) => store.delete(key));
     }
   });
+}
+
+// Worth sending again later: the server is down or busy, or the session has
+// to be renewed first. Any other 4xx is the server's answer about this
+// request.
+function retryLater(status) {
+  return status >= 500 || status === 401 || status === 408 || status === 425 || status === 429;
 }
 
 self.addEventListener('sync', (event) => {

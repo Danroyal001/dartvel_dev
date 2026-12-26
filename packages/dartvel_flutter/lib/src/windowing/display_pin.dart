@@ -15,6 +15,8 @@ library dartvel.windowing.display_pin;
 
 import 'dart:async';
 
+import 'dart:ui' show Rect;
+
 import 'package:flutter/foundation.dart';
 
 import 'displays.dart';
@@ -27,6 +29,21 @@ abstract interface class DVPinTarget {
 
   /// Moves the window onto [displayId], leaving it as large as it was.
   Future<bool> moveTo(String displayId);
+}
+
+/// A pin target that can say where its window really is.
+///
+/// "Yes" from the platform is not the window being there. On Windows a window
+/// sent to a monitor with another scale is resized by the scale change, a
+/// window asked for before it exists is placed when it is created, and the
+/// first frame shows it; any of that can leave the output on the operator's
+/// screen while the pin believes it placed it. A target that implements this
+/// is checked against its display at every check and placed again when it is
+/// not there.
+abstract interface class DVPinVerifiable {
+  /// The window's rectangle on the desktop in physical pixels, or null when
+  /// it cannot be read (yet).
+  Future<Rect?> placedRect();
 }
 
 /// Where a pinned window was put, remembered so a display that changes under
@@ -75,14 +92,31 @@ final class DVPinStay extends DVPinPlan {
 }
 
 abstract final class DVPinPlanner {
+  /// Whether a window at [windowRect] fills [display], to the pixel or two
+  /// that rounding a scale leaves.
+  static bool covers(Rect windowRect, DVDisplay display) {
+    final Rect wanted = display.physicalBounds;
+    const double slack = 2;
+    return (windowRect.left - wanted.left).abs() <= slack &&
+        (windowRect.top - wanted.top).abs() <= slack &&
+        (windowRect.right - wanted.right).abs() <= slack &&
+        (windowRect.bottom - wanted.bottom).abs() <= slack;
+  }
+
+  /// [windowRect] is where the window really is (physical pixels) when the
+  /// target can say; a window believed placed that does not cover its display
+  /// is placed again.
   static DVPinPlan plan({
     required DVDisplayHint hint,
     required List<DVDisplay> displays,
     required DVPinPlacement? placedOn,
+    Rect? windowRect,
   }) {
     final DVDisplay? target = DVDisplays.resolve(displays, hint).display;
     if (target != null) {
-      return DVPinPlacement.of(target) == placedOn ? const DVPinStay() : DVPinPlace(target);
+      if (DVPinPlacement.of(target) != placedOn) return DVPinPlace(target);
+      if (windowRect != null && !covers(windowRect, target)) return DVPinPlace(target);
+      return const DVPinStay();
     }
     if (placedOn == null) return const DVPinStay();
     DVDisplay? primary;
@@ -164,12 +198,23 @@ final class DVDisplayPin {
         return;
       }
       if (_disposed) return;
-      final DVPinPlan plan = DVPinPlanner.plan(hint: _hint, displays: displays, placedOn: _placed);
+      final Rect? where = _placed != null ? await _rect(_target) : null;
+      if (_disposed) return;
+      final DVPinPlan plan = DVPinPlanner.plan(hint: _hint, displays: displays, placedOn: _placed, windowRect: where);
       switch (plan) {
         case DVPinPlace(:final DVDisplay display):
           final bool done = await _target.fullscreen(true, displayId: display.id);
           if (_disposed) return;
-          if (done) {
+          // Believed only once the window is seen there, where it can be seen:
+          // no rectangle yet (the window is still being made) is checked again
+          // at the next look.
+          final Rect? landed = done ? await _rect(_target) : null;
+          if (_disposed) return;
+          if (done && landed != null && !DVPinPlanner.covers(landed, display)) {
+            _placed = null;
+            _display.value = null;
+            _status.value = DVPinStatus.waiting;
+          } else if (done) {
             _placed = DVPinPlacement.of(display);
             _display.value = display;
             _status.value = DVPinStatus.placed;
@@ -188,6 +233,16 @@ final class DVDisplayPin {
           break;
       }
     } while (_again && !_disposed);
+  }
+
+  /// Where the window is, when [target] can say; null otherwise.
+  static Future<Rect?> _rect(DVPinTarget target) async {
+    if (target is! DVPinVerifiable) return null;
+    try {
+      return await (target as DVPinVerifiable).placedRect();
+    } on Object {
+      return null;
+    }
   }
 
   /// Pins to another display from now on.
