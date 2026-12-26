@@ -20,6 +20,7 @@ const List<DocsChangelogRelease> kChangelog = <DocsChangelogRelease>[
     '3.50.12',
     '2026-12-26',
     <DocsChangelogItem>[
+      DocsChangelogItem('Fix: an app without `dartvel.tenancy` serves one tenant on every host.'),
       DocsChangelogItem('New: `dartvel deploy --dev` and `dartvel deploy --provider server`, with `--watch`.'),
       DocsChangelogItem('Nearly every `dartvel` command is now a typed `@DVCommand` function.'),
       DocsChangelogItem('The Dartvel CLI is becoming a Dartvel program: `@DVCommand`, and plain `dartvel` opens the TUI.'),
