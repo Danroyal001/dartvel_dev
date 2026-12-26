@@ -30,3 +30,13 @@ void _signInWith360(DVBoot boot) {
   });
 }
 // docs:end
+
+// docs:start auth-external-presets
+@DVBoot(entries: {DVEntryKind.server})
+void _socialSignIn(DVBoot boot) {
+  final Uri site = Uri.parse('https://app.example');
+  DVExternalSignIn.register(DVExternalProvider.google(site: site));
+  DVExternalSignIn.register(DVExternalProvider.github(site: site));
+  DVExternalSignIn.register(DVExternalProvider.microsoft(site: site, tenant: 'common'));
+}
+// docs:end

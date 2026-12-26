@@ -145,6 +145,13 @@ Widget _docsSyncPage(BuildContext context) => const DocsArticle(
                   'has not been run on a device yet. Other targets report '
                   'unknown until theirs does.',
             ]),
+            DocsText('A write that is a backend function call rather than a '
+                'row is kept offline too: mark the function `offline: true` '
+                '(see Backend functions). DV.Platform.network.queue counts '
+                'the calls waiting and lists the ones the server refused.'),
+            DocsText('A browser opened with no network starts signed in as the '
+                'last session the server confirmed, and checks it with the '
+                'server as soon as it can.'),
           ],
         ),
         DocsSection(

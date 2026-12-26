@@ -1,4 +1,4 @@
-# Display list Rust foundation (partial)
+# Display list Rust port (partial)
 
 This is an experimental, incomplete port beside Flutter's
 `engine/src/flutter/display_list`. It is a Cargo workspace member at
@@ -12,6 +12,23 @@ This is an experimental, incomplete port beside Flutter's
 - `utils/dl_accumulation_rect.h/.cc`: finite point accumulation, rectangle and
   accumulator accumulation, bounds, reset and conservative overlap detection.
   Geometry uses the existing `impeller_geometry` crate's `Rect` and `Point`.
+- `geometry/dl_geometry_types.h`: the display list names for Impeller types
+  (`DlRect`, `DlIRect`, `DlPoint`, ...), re-exported from `impeller_geometry`.
+  The Skia conversions (`dl_geometry_conversions.h`) are not ported.
+- `geometry/dl_region.h/.cc` (`DlRegion`): building from rectangles, union,
+  intersection, `getRects` with and without debanding, rectangle and region
+  intersection tests, including both binary-search paths.
+- `geometry/dl_rtree.h/.cc` (`DlRTree`): construction with ids and an id
+  predicate, search, ids and bounds per result, `searchAndConsolidateRects`,
+  `region()`, `region(query)`, `bytes_used()` (upstream's 64-bit sizes).
+- `dl_color.h/.cc` (`DlColor`): every constructor, getter, named color,
+  `with*`, `modulateOpacity`, `argb`, `isClose`, and the color space
+  conversions (sRGB, extended sRGB, Display P3 in linear light).
+- `dl_storage.h/.cc` (`DisplayListStorage`): page-rounded power-of-two
+  growth, trim, reset and move.
+- `dl_vertices.h/.cc` (`DlVertices` and its `Builder`): `Make`, the builder
+  with points or floats, colors as `DlColor` or ARGB, indices, stored or
+  computed bounds, `size()` and equality.
 
 Methods retain upstream semantics, including exclusive upper edges, degenerate
 point bounds, rejecting non-finite points but accepting infinite rectangle
@@ -60,11 +77,51 @@ and exact commands are recorded in `PROGRESS-rust-dlist.md` at the repo root.
 The crate and its driver/tests forbid unsafe code. This does not make the
 transitive geometry/fml dependencies free of unsafe code; see their READMEs.
 
+## Region, R-tree, color, storage and vertices: tests and oracle
+
+From `experiments/flutter` (cargo through `~/heavy.sh` on the shared server):
+
+```sh
+DL_UPSTREAM_SRC=<engine src at the pinned commit> cargo test -p display_list \
+  --lib --bins --test accumulation_rect --test dl_region_unittests \
+  --test dl_rtree_unittests --test dl_storage_unittests \
+  --test dl_color_unittests --test dl_vertices_unittests --test geometry_oracle
+```
+
+- Upstream unit tests, ported in order: `dl_region_unittests.cc` (17 of 18;
+  the 18th, `TestAgainstSkRegion`, compares with Skia), `dl_rtree_unittests.cc`
+  (6 of 9; the other 3 are debug-only death tests for null pointers and a
+  negative count, which a Rust slice cannot express), `dl_color_unittests.cc`
+  (18 of 18), `dl_storage_unittests.cc` (4 of 4), `dl_vertices_unittests.cc`
+  (26 of 26).
+- `tests/geometry_oracle.rs` builds unchanged upstream `dl_region.cc`,
+  `dl_rtree.cc`, `dl_color.cc` and `dl_storage.cc` with `clang++`
+  (`oracle/geometry_dump.cc`) and compares its stdout byte for byte with
+  `display_list_geometry_dump`. It runs `TestAgainstSkRegion`'s loop (max
+  sizes 100/400/800, 1/10/100/1000 rects per side) against upstream's own
+  `DlRegion` instead of SkRegion, plus 200 dense, negative and binary-search
+  cases; R-trees of 0 to 500 rects with ids, a predicate, empty and NaN rects
+  and 24 queries each; 4,000 colors across all three spaces; 100 storage
+  growth sequences. `DL_UPSTREAM_SRC` names an engine `src` holding
+  `flutter/display_list`, `flutter/impeller/geometry` and `flutter/fml` at the
+  pinned commit (default: this tree's `engine/src`, which has them on the
+  `feat/rust-stack-experiments` branch). `dl_rtree.h` includes Skia's
+  `SkRefCnt.h` only for its base class; `oracle/shim` stands in for it with
+  the same layout, so no Skia checkout is needed.
+- Left out of the oracle because upstream's result is undefined there: an
+  empty rectangle given to `DlRegion` (upstream's sweep never advances past
+  it and loops forever; the port keeps that), and 8-bit conversion of NaN or
+  out-of-range color components.
+
 ## Remaining work and measurements
 
 `DisplayList`, `DisplayListBuilder`, op recording/dispatch/serialization,
-paint, paths, effects, images, text, vertices, culling, region and R-tree are
-not implemented here. There is no full-list equality/hash or op-stream oracle.
+paint, paths, effects, images, text and culling are not implemented here.
+They all reach `DlPath`, which at the pinned commit wraps Skia's `SkPath`
+(`geometry/dl_path.h`), and `dl_text`, which wraps `SkTextBlob`; Skia is out
+of the port's scope (`rust/ROADMAP.md`), so a drop-in builder needs either a
+port of the parts of `SkPath` the display list uses or upstream moving
+`DlPath` off Skia first. There is no full-list equality/hash or op-stream oracle.
 No placeholder modules are exported or counted as tests. The inherited
 unverified scaffold is not part of this crate's supported implementation.
 
@@ -72,7 +129,8 @@ unverified scaffold is not part of this crate's supported implementation.
 |---|---|
 | Foundation byte comparison | See progress log; not full-list parity |
 | Full C++ display list build/link | Pending Skia dependency/build setup |
-| Op streams, bounds/culling, R-tree, equality/hash | Not measured |
+| R-tree, region, color, storage | Oracle identical (geometry_oracle.rs) |
+| Op streams, bounds/culling, list equality/hash | Not measured (no builder yet) |
 | Upstream display-list benchmarks, fastest/median | Not measured |
 | Peak RSS, stripped/unstripped size, compile/cold-start | Not measured |
 | Instruction counts | Not measured |

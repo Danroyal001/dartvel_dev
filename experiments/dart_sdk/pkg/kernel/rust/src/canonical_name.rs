@@ -113,6 +113,37 @@ impl CanonicalNames {
         }
     }
 
+    /// A new name with no parent yet: what a `Reference` made for a new
+    /// node holds until `bindCanonicalNames` gives it its place (see
+    /// [attach]). Its parent reads as the root until then.
+    pub fn newUnattached(&mut self, name: StrId) -> CnId {
+        let id = self.entries.len() as CnId;
+        self.entries.push(CanonicalNameEntry {
+            parent: Self::root,
+            name,
+            children: Vec::new(),
+            nonRootTop: None,
+        });
+        id
+    }
+
+    /// Puts the unattached [id] last among [parent]'s children (what
+    /// `getChild` does for a name [parent] does not have yet). Fails when
+    /// [parent] already has a child with its name.
+    pub fn attach(&mut self, parent: CnId, id: CnId) -> Result<(), String> {
+        let name = self.entries[id as usize].name;
+        if self.lookup.contains_key(&(parent, name)) {
+            return Err(format!("canonical name {id}: parent {parent} already has a child with its name"));
+        }
+        let nonRootTop = if parent == Self::root { Some(id) } else { self.entries[parent as usize].nonRootTop };
+        let entry = &mut self.entries[id as usize];
+        entry.parent = parent;
+        entry.nonRootTop = nonRootTop;
+        self.entries[parent as usize].children.push(id);
+        self.lookup.insert((parent, name), id);
+        Ok(())
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }

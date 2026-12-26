@@ -138,6 +138,9 @@ DVRgbaImage? dvLauncherArt(String root) {
   return source == null ? null : dvPngDecode(source.readAsBytesSync());
 }
 
+/// The background `dartvel.pwa` names (0xAARRGGBB), white when it names none.
+int dvLauncherBackground(String root) => _background(root);
+
 int _background(String root) {
   final Object? colour = _pwaSettings(root)['backgroundColor'];
   return colour is String ? dvHexToArgb(colour) : 0xFFFFFFFF;
