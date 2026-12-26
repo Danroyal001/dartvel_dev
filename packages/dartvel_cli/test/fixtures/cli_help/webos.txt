@@ -1,0 +1,14 @@
+name: webos
+subcommands: verify-package
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Inspect and verify assembled webOS packages.
+
+Usage: dartvel webos <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  verify-package   Fail unless the package holds everything appinfo.json names.
+
+Run "dartvel help" to see global options.

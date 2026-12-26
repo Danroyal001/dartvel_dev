@@ -1157,6 +1157,153 @@ class DVBackendFunction {
        assert(!durable || background, 'durable needs background: true');
 }
 
+/// A command-line command, from a private function.
+///
+/// ```dart
+/// @DVCommand(description: 'Backfill search vectors for one tenant')
+/// Future<void> _reindex(String tenant, {bool dryRun = false}) async { ... }
+/// ```
+///
+/// `dartvel routes` generates `reindex <tenant> [--[no-]dry-run]`, with
+/// parsing, `--help` and argument types read from the signature: positional
+/// parameters are arguments, named ones options, a `bool` a flag, a
+/// `List<String>` an option given any number of times, and an omitted option
+/// takes the default the signature declares. The command is named after the
+/// function in kebab-case unless [name] says otherwise. An `int` return is
+/// the exit status.
+///
+/// A named parameter says more about itself with [DVCommand.option]:
+///
+/// ```dart
+/// @DVCommand(description: 'Check the toolchain')
+/// void _doctor({
+///   @DVCommand.option(help: 'Targets to check.', allowed: <String>['android', 'ios'])
+///   List<String> target = const <String>[],
+/// }) { ... }
+/// ```
+class DVCommand {
+  /// [aliases] are other names the command answers to (`dartvel run` for
+  /// `dartvel dev`); a [hidden] command runs but is not listed.
+  const DVCommand({
+    required this.description,
+    this.name,
+    this.invocation,
+    this.aliases = const <String>[],
+    this.hidden = false,
+  })  : help = null,
+        allowed = null,
+        allowedFrom = null,
+        allowedHelp = null,
+        negatable = true,
+        fromHost = false,
+        abbr = null,
+        valueHelp = null,
+        splitCommas = true;
+
+  /// On a named parameter of a `@DVCommand` function: its help line, the
+  /// values it accepts ([allowed], or [allowedFrom] when they are known only
+  /// at run time, such as targets a package registers), whether a flag has a
+  /// `--no-` form, and whether the option is left out of `--help`.
+  ///
+  /// [fromHost] marks a value the program hosting the command supplies (a
+  /// test's process runner or project directory) rather than the command
+  /// line: it is not an option at all, may have any type, and takes its
+  /// default when the host gives nothing.
+  ///
+  /// [abbr] is a one-letter form (`-p 8080`), [aliases] other long names
+  /// (`--expect-color` for `--expect-colour`), [valueHelp] the placeholder
+  /// help shows for the value (`--port=<port>`), [allowedHelp] a line for each
+  /// allowed value, and `splitCommas: false` keeps a list option's value with
+  /// commas in it whole.
+  const DVCommand.option({
+    this.name,
+    this.help,
+    this.allowed,
+    this.allowedFrom,
+    this.allowedHelp,
+    this.negatable = true,
+    this.hidden = false,
+    this.fromHost = false,
+    this.abbr,
+    this.aliases = const <String>[],
+    this.valueHelp,
+    this.splitCommas = true,
+  })  : description = '',
+        invocation = null;
+
+  /// On a library: the group its subcommands belong to, and the line the
+  /// command list shows for it.
+  ///
+  /// ```dart
+  /// @DVCommand.group(name: 'flags', description: 'Manage feature flags.')
+  /// library;
+  ///
+  /// @DVCommand(name: 'flags list', description: 'List the declared flags.')
+  /// void _flagsList() { ... }
+  /// ```
+  const DVCommand.group({required String this.name, required this.description})
+      : invocation = null,
+        help = null,
+        allowed = null,
+        allowedFrom = null,
+        allowedHelp = null,
+        negatable = true,
+        hidden = false,
+        fromHost = false,
+        abbr = null,
+        aliases = const <String>[],
+        valueHelp = null,
+        splitCommas = true;
+
+  /// What the command does, the line `--help` and the command list show.
+  final String description;
+
+  /// The command's name, when not the function's in kebab-case. A name with
+  /// spaces is a subcommand: `flags list` is `list` under `flags`. On
+  /// `@DVCommand.option`, the option's name when not the parameter's in
+  /// kebab-case (`--class`, which no Dart parameter can be called).
+  final String? name;
+
+  /// The usage line `--help` shows, when the one derived from the signature
+  /// says less (`dartvel explain [DV-WINDOW-004 | DV-WINDOW]`).
+  final String? invocation;
+
+  /// An option's help line.
+  final String? help;
+
+  /// The only values an option accepts.
+  final List<String>? allowed;
+
+  /// The values an option accepts, computed when the command line is read.
+  final List<String> Function()? allowedFrom;
+
+  /// Whether a flag can be turned off with `--no-<name>`.
+  final bool negatable;
+
+  /// Whether the option, or the command, is accepted but not listed.
+  final bool hidden;
+
+  /// Other names: of the command on `@DVCommand`, of the option on
+  /// `@DVCommand.option`.
+  final List<String> aliases;
+
+  /// An option's one-letter form.
+  final String? abbr;
+
+  /// The placeholder help shows for an option's value.
+  final String? valueHelp;
+
+  /// A help line for each allowed value.
+  final Map<String, String>? allowedHelp;
+
+  /// Whether a list option splits a value at commas.
+  final bool splitCommas;
+
+  /// Whether the parameter is supplied by the host rather than the command
+  /// line.
+  final bool fromHost;
+}
+
 /// Annotation for a Backend Cron Job
 class DVBackendCron {
   final String cron;

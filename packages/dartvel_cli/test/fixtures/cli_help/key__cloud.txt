@@ -1,0 +1,15 @@
+name: cloud
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+delete type=flag defaultsTo=false
+cloud-token type=single
+--- help
+Keep a signing or store credential in Dartvel Cloud for this project, or list them.
+
+Usage: dartvel key cloud [<name> <file>|-] [--delete]
+-h, --help           Print this usage information.
+    --delete         Remove the named credential from Dartvel Cloud.
+    --cloud-token    The Dartvel Cloud token. Defaults to DARTVEL_CLOUD_TOKEN, which keeps it out of shell history.
+
+Run "dartvel help" to see global options.

@@ -1,0 +1,16 @@
+name: ai
+subcommands: context, doctor, generate
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Leverage Dartvel AI integration helper commands.
+
+Usage: dartvel ai <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  context    Export the codebase context to markdown for AI tools.
+  doctor     Diagnose and automatically resolve configuration issues using AI.
+  generate   Generate features, models, or views from a natural language prompt.
+
+Run "dartvel help" to see global options.

@@ -1,0 +1,13 @@
+name: extract
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+locale type=multiple abbr=l defaultsTo=[]
+--- help
+Collect translatable strings into lib/l10n/app_<locale>.arb.
+
+Usage: dartvel i18n extract [arguments]
+-h, --help      Print this usage information.
+-l, --locale    Locales to write. Defaults to the catalogues already present.
+
+Run "dartvel help" to see global options.

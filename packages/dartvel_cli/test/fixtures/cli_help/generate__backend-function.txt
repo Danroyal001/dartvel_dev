@@ -1,0 +1,11 @@
+name: backend-function
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Generate a new backend function.
+
+Usage: dartvel generate backend-function [arguments]
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.

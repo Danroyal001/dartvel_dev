@@ -1,0 +1,11 @@
+name: lsp
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+The .dv language server for editors (speaks LSP on stdin and stdout).
+
+Usage: dartvel dv lsp [arguments]
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.

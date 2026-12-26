@@ -1,0 +1,11 @@
+name: verify-package
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Fail unless the package holds everything appinfo.json names.
+
+Usage: dartvel webos verify-package <package-directory>
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.

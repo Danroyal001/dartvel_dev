@@ -1,0 +1,11 @@
+name: push
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Push local schema changes directly to the database.
+
+Usage: dartvel db push [arguments]
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.

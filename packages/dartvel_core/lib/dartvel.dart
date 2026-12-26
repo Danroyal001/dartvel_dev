@@ -40,6 +40,7 @@ import 'src/search/search_tuning.dart';
 import 'src/tenancy/tenants.dart';
 
 export 'src/run/entry.dart';
+export 'src/run/command.dart' show DVCommandLine, DVCommandUsageError;
 export 'src/config/file_associations.dart';
 export 'src/ai/ai.dart';
 export 'src/ai/ai_eval.dart';

@@ -185,6 +185,16 @@ had.
 `dartvel --help` lists every command, and `dartvel help <command>` (or
 `dartvel <command> --help`) shows its options.
 
+On an interactive terminal, plain `dartvel` opens the Dartvel TUI when
+`dartvel-tui` is installed: the project's routes, data models and build
+targets, with doctor, generate, build and dev a keypress away. It is a
+separate download (`dartvel-tui-linux-<arch>.tar.gz` on the GitHub release;
+put `bin/dartvel-tui` on PATH, or unpack it to `~/.dartvel/toolchains/dartvel-tui`),
+so the `dartvel` that CI and servers run carries no Flutter engine. Without a
+terminal, or without `dartvel-tui`, `dartvel` prints the help as it always
+has. `dartvel --tui` asks for the TUI explicitly, and says how to get it
+(exit 69) when it is missing.
+
 ### Projects
 
 | Command | What it does |
@@ -263,6 +273,23 @@ had.
 | `task <name>` | Run a task declared under `dartvel.tasks`. `--list` shows them. |
 | `sh <command>` | Run a command with Dartvel's escaping, environment and glob handling, the same on every OS. |
 | `spec status` | Summarise which parts of the specification are built. |
+
+A pure-Dart project gets its own command-line program the same way: private
+`@DVCommand` functions, `void main() => DV.run();` in `lib/main.dart`
+(importing `package:dartvel_core/dv.dart`), and `dartvel routes`. Parsing,
+`--help` and argument types come from each function's signature; named
+parameters are options, a named `List<String>` an option given any number of
+times, and `@DVCommand.option(help:, allowed:, negatable:, hidden:, abbr:,
+aliases:, valueHelp:, allowedHelp:, splitCommas:, name:)` says more about
+one. A `DVCommandLine? line` parameter tells a command which options were
+given and the words as typed. `@DVCommand(name: 'db seed')` is a subcommand,
+`@DVCommand(aliases:, hidden:)` names and hides one, and
+`@DVCommand.group(name: 'db', description: ...)` on a library describes its
+group. Compile `lib/dartvel_client/main.g.dart`, which `dartvel routes`
+writes (`bin/<name>.dart` can be
+`export 'package:<name>/dartvel_client/main.g.dart';`). The Dartvel CLI's
+own commands are written this way, all but `build`, `deploy`, `preview` and
+`metrics`.
 
 ## Building
 

@@ -1,77 +1,85 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
+import 'package:dartvel_core/framework.dart' show DVCommandUsageError;
 import 'package:path/path.dart' as p;
 import 'package:watcher/watcher.dart';
 
 import '../utils/logger.dart';
+import 'dv_command_adapter.dart';
 
-class TestCommand extends Command<void> {
-  @override
-  final String name = 'test';
+@DVCommand(description: 'Run Dartvel tests.', invocation: 'dartvel test [arguments]')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _test(
+  List<String> arguments, {
+  @DVCommand.option(help: 'Force flutter test instead of dart test.') bool flutter = false,
+  @DVCommand.option(help: 'Force dart test instead of flutter test.') bool dart = false,
+  @DVCommand.option(
+    help: 'Run the tests, then rerun them whenever a Dart file in the '
+        'project changes: a changed test file reruns that file, any other '
+        'change reruns the suite.',
+  )
+  bool watch = false,
+  @DVCommand.option(help: 'Print the resolved test command without executing it.') bool dryRun = false,
+  @DVCommand.option(help: 'Total number of CI shards running this test suite.') String? totalShards,
+  @DVCommand.option(help: 'Zero-based index of this CI shard.') String? shardIndex,
+  @DVCommand.option(help: 'Run tests with per-file isolation by forcing single concurrency.') bool isolate = false,
+  @DVCommand.option(help: 'Update golden snapshot files for golden UI tests.') bool updateGoldens = false,
+  @DVCommand.option(help: 'Pass a reporter to the selected test runner.') String? reporter,
+  @DVCommand.option(fromHost: true) String? root,
+}) =>
+    DartvelTest(
+      root: root,
+      rest: arguments,
+      flutter: flutter,
+      dart: dart,
+      watch: watch,
+      dryRun: dryRun,
+      totalShards: totalShards,
+      shardIndex: shardIndex,
+      isolate: isolate,
+      updateGoldens: updateGoldens,
+      reporter: reporter,
+    ).run();
 
-  @override
-  String get description => 'Run Dartvel tests.';
+/// `dartvel test`, registered from the generated table. [root] is the project;
+/// null reads the working directory when the command runs.
+class TestCommand extends DVCommandAdapter {
+  TestCommand({String? root})
+      : super(dvGeneratedCommand('test'), presets: <String, Object>{if (root != null) 'root': root});
+}
 
-  /// [root] is the project; null reads the working directory when the command
-  /// runs. A test passes its own, because that directory is one value shared
-  /// by every suite in the process.
-  TestCommand({this._root}) {
-    argParser
-      ..addFlag(
-        'flutter',
-        defaultsTo: false,
-        help: 'Force flutter test instead of dart test.',
-      )
-      ..addFlag(
-        'dart',
-        defaultsTo: false,
-        help: 'Force dart test instead of flutter test.',
-      )
-      ..addFlag(
-        'watch',
-        defaultsTo: false,
-        help: 'Run the tests, then rerun them whenever a Dart file in the '
-            'project changes: a changed test file reruns that file, any other '
-            'change reruns the suite.',
-      )
-      ..addFlag(
-        'dry-run',
-        defaultsTo: false,
-        help: 'Print the resolved test command without executing it.',
-      )
-      ..addOption(
-        'total-shards',
-        help: 'Total number of CI shards running this test suite.',
-      )
-      ..addOption(
-        'shard-index',
-        help: 'Zero-based index of this CI shard.',
-      )
-      ..addFlag(
-        'isolate',
-        defaultsTo: false,
-        help:
-            'Run tests with per-file isolation by forcing single concurrency.',
-      )
-      ..addFlag(
-        'update-goldens',
-        defaultsTo: false,
-        help: 'Update golden snapshot files for golden UI tests.',
-      )
-      ..addOption(
-        'reporter',
-        help: 'Pass a reporter to the selected test runner.',
-      );
-  }
+/// The work behind `dartvel test`, with the options it was given.
+class DartvelTest {
+  DartvelTest({
+    this._root,
+    required this.rest,
+    this.flutter = false,
+    this.dart = false,
+    this.watch = false,
+    this.dryRun = false,
+    this.totalShards,
+    this.shardIndex,
+    this.isolate = false,
+    this.updateGoldens = false,
+    this.reporter,
+  });
 
   final String? _root;
+  final List<String> rest;
+  final bool flutter;
+  final bool dart;
+  final bool watch;
+  final bool dryRun;
+  final String? totalShards;
+  final String? shardIndex;
+  final bool isolate;
+  final bool updateGoldens;
+  final String? reporter;
 
-  @override
   Future<void> run() async {
     final Directory root = Directory(_root ?? Directory.current.path);
-    final rest = argResults?.rest ?? const <String>[];
     final mode = rest.isEmpty ? 'unit' : rest.first;
     if (!const <String>{
       'unit',
@@ -81,9 +89,9 @@ class TestCommand extends Command<void> {
       'accessibility',
       'release',
     }.contains(mode)) {
-      throw UsageException(
+      throw DVCommandUsageError(
         'Unknown test mode "$mode". Use unit, e2e, golden, native, accessibility, or release.',
-        usage,
+        withDescription: true,
       );
     }
     final forwarded = rest.skip(rest.isEmpty ? 0 : 1).toList(growable: false);
@@ -102,22 +110,22 @@ class TestCommand extends Command<void> {
 
     final invocation = DartvelTestInvocation.resolve(
       mode: mode,
-      forceFlutter: argResults?['flutter'] == true,
-      forceDart: argResults?['dart'] == true,
-      watch: argResults?['watch'] == true,
-      reporter: argResults?['reporter'] as String?,
-      totalShards: _optionalPositiveInt('total-shards'),
-      shardIndex: _optionalNonNegativeInt('shard-index'),
-      isolate: argResults?['isolate'] == true,
-      updateGoldens: argResults?['update-goldens'] == true,
+      forceFlutter: flutter,
+      forceDart: dart,
+      watch: watch,
+      reporter: reporter,
+      totalShards: _optionalPositiveInt('total-shards', totalShards),
+      shardIndex: _optionalNonNegativeInt('shard-index', shardIndex),
+      isolate: isolate,
+      updateGoldens: updateGoldens,
       forwardedArgs: forwarded,
       root: root,
     );
-    if (argResults?['dry-run'] == true) {
+    if (dryRun) {
       stdout.writeln(invocation.printable);
       return;
     }
-    if (argResults?['watch'] == true) {
+    if (watch) {
       await _watch(root, invocation, plan.path ?? 'test');
       return;
     }
@@ -176,22 +184,20 @@ class TestCommand extends Command<void> {
     }
   }
 
-  int? _optionalPositiveInt(String name) {
-    final raw = argResults?[name] as String?;
+  int? _optionalPositiveInt(String name, String? raw) {
     if (raw == null || raw.trim().isEmpty) return null;
     final value = int.tryParse(raw);
     if (value == null || value < 1) {
-      throw UsageException('$name must be a positive integer.', usage);
+      throw DVCommandUsageError('$name must be a positive integer.', withDescription: true);
     }
     return value;
   }
 
-  int? _optionalNonNegativeInt(String name) {
-    final raw = argResults?[name] as String?;
+  int? _optionalNonNegativeInt(String name, String? raw) {
     if (raw == null || raw.trim().isEmpty) return null;
     final value = int.tryParse(raw);
     if (value == null || value < 0) {
-      throw UsageException('$name must be zero or greater.', usage);
+      throw DVCommandUsageError('$name must be zero or greater.', withDescription: true);
     }
     return value;
   }

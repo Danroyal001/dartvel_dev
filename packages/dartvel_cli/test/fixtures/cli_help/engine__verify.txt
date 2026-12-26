@@ -1,0 +1,20 @@
+name: verify
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+arch type=single defaultsTo=x64 allowed=x64,arm64,arm
+os type=single defaultsTo=linux allowed=linux
+mode type=single defaultsTo=release allowed=debug,profile,release
+--- help
+Fail unless the built engine is actually the requested architecture.
+
+Usage: dartvel engine verify <dir> --arch arm --mode release
+-h, --help    Print this usage information.
+    --arch    Architecture to build for.
+              [x64 (default), arm64, arm]
+    --os      Target operating system.
+              [linux (default)]
+    --mode    Engine runtime mode.
+              [debug, profile, release (default)]
+
+Run "dartvel help" to see global options.

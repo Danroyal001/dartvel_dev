@@ -1,3 +1,6 @@
+@DVCommand.group(name: 'db', description: 'Manage the Dartvel database schemas, migrations, and seeding.')
+library;
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,6 +9,7 @@ import 'package:file/local.dart';
 import 'package:glob/glob.dart';
 import 'package:dartvel_core/dartvel.dart'
     show
+        DVCommand,
         DVDatabaseAdapter,
         DVDatabaseConnection,
         DVMySqlDatabaseAdapter,
@@ -40,6 +44,7 @@ import '../generators/annotation_args.dart';
 import '../graph/module_mounts.dart';
 import '../generators/primary_constructors.dart';
 import '../utils/logger.dart';
+import 'dv_command_adapter.dart';
 
 class DbCommand extends Command<void> {
   @override
@@ -59,89 +64,164 @@ class DbCommand extends Command<void> {
   }
 }
 
-class DbMigrateSubcommand extends Command<void> {
-  @override
-  final String name = 'migrate';
-  @override
-  final String description = 'Run pending database schema migrations.';
+Map<String, Object> _rootPreset(String? root) => <String, Object>{if (root != null) 'root': root};
 
-  final String? _root;
+/// `dartvel db migrate`, registered from the generated table.
+class DbMigrateSubcommand extends DVCommandAdapter {
+  DbMigrateSubcommand({String? root}) : super(dvGeneratedCommand('db migrate'), presets: _rootPreset(root));
+}
 
-  DbMigrateSubcommand({this._root}) {
-    argParser
-      ..addOption(
-        'tenant',
-        help: 'Which tenant the rows written before the tenant column '
-            'existed belong to. Required to add that column to a table that '
-            'already has rows, because without it they belong to nobody and '
-            'every tenant sees an empty table.',
-      )
-      ..addFlag(
-        'upgrade-column-types',
-        negatable: false,
-        help: 'Convert the columns an earlier release made TEXT to the type '
-            'their model declares (BIGINT, DOUBLE PRECISION), so numbers order '
-            'and compare as numbers. A change of column type is blocking: '
-            'PostgreSQL rewrites the table, MySQL rebuilds it, SQLite copies '
-            'it into a new one. Run it when that is acceptable.',
-      )
-      ..addFlag(
-        'orphan-existing-rows',
-        negatable: false,
-        help: 'Add the tenant column and leave existing rows belonging to no '
-            'tenant, which hides them. For a staging database or a table '
-            'being emptied. Never the default.',
-      )
-      ..addFlag(
-        'plan',
-        negatable: false,
-        help: 'Print the class of every change -- instant, online or '
-            'blocking -- and apply none of them.',
-      )
-      ..addFlag(
-        'dry-run',
-        negatable: false,
-        help: 'Plan and gate the migration as if running it, and apply '
-            'nothing.',
-      )
-      ..addOption(
-        'against',
-        allowed: <String>['snapshot'],
-        help: 'Rehearse against a snapshot of production: its server, version, '
-            'columns and row counts. Needs --dry-run or --plan.',
-      )
-      ..addOption(
-        'snapshot',
-        help: 'The snapshot file for --against snapshot. Defaults to '
-            '.dartvel/db/production.snapshot.json.',
-      )
-      ..addFlag(
-        'production',
-        negatable: false,
-        help: 'This migration runs against production: a blocking change is '
-            'refused without --allow-blocking (DV-SCHEMA-002).',
-      )
-      ..addOption(
-        'allow-blocking',
-        valueHelp: 'reason',
-        help: 'Run a blocking change against production anyway. The reason is '
-            'required and is logged to .dartvel/db/schema_overrides.jsonl.',
-      );
-  }
+/// `dartvel db push`, registered from the generated table.
+class DbPushSubcommand extends DVCommandAdapter {
+  DbPushSubcommand({String? root}) : super(dvGeneratedCommand('db push'), presets: _rootPreset(root));
+}
+
+/// `dartvel db pull`, registered from the generated table.
+class DbPullSubcommand extends DVCommandAdapter {
+  DbPullSubcommand({String? root}) : super(dvGeneratedCommand('db pull'), presets: _rootPreset(root));
+}
+
+/// `dartvel db seed`, registered from the generated table.
+class DbSeedSubcommand extends DVCommandAdapter {
+  DbSeedSubcommand({String? root}) : super(dvGeneratedCommand('db seed'), presets: _rootPreset(root));
+}
+
+@DVCommand(name: 'db migrate', description: 'Run pending database schema migrations.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _dbMigrate({
+  @DVCommand.option(
+    help: 'Which tenant the rows written before the tenant column '
+        'existed belong to. Required to add that column to a table that '
+        'already has rows, because without it they belong to nobody and '
+        'every tenant sees an empty table.',
+  )
+  String? tenant,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Convert the columns an earlier release made TEXT to the type '
+        'their model declares (BIGINT, DOUBLE PRECISION), so numbers order '
+        'and compare as numbers. A change of column type is blocking: '
+        'PostgreSQL rewrites the table, MySQL rebuilds it, SQLite copies '
+        'it into a new one. Run it when that is acceptable.',
+  )
+  bool upgradeColumnTypes = false,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Add the tenant column and leave existing rows belonging to no '
+        'tenant, which hides them. For a staging database or a table '
+        'being emptied. Never the default.',
+  )
+  bool orphanExistingRows = false,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Print the class of every change -- instant, online or '
+        'blocking -- and apply none of them.',
+  )
+  bool plan = false,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Plan and gate the migration as if running it, and apply '
+        'nothing.',
+  )
+  bool dryRun = false,
+  @DVCommand.option(
+    allowed: <String>['snapshot'],
+    help: 'Rehearse against a snapshot of production: its server, version, '
+        'columns and row counts. Needs --dry-run or --plan.',
+  )
+  String? against,
+  @DVCommand.option(
+    help: 'The snapshot file for --against snapshot. Defaults to '
+        '.dartvel/db/production.snapshot.json.',
+  )
+  String? snapshot,
+  @DVCommand.option(
+    negatable: false,
+    help: 'This migration runs against production: a blocking change is '
+        'refused without --allow-blocking (DV-SCHEMA-002).',
+  )
+  bool production = false,
+  @DVCommand.option(
+    valueHelp: 'reason',
+    help: 'Run a blocking change against production anyway. The reason is '
+        'required and is logged to .dartvel/db/schema_overrides.jsonl.',
+  )
+  String? allowBlocking,
+  @DVCommand.option(fromHost: true) String? root,
+}) =>
+    DartvelDbMigrate(
+      root: root ?? Directory.current.path,
+      tenant: tenant,
+      upgradeColumnTypes: upgradeColumnTypes,
+      orphanExistingRows: orphanExistingRows,
+      planOnly: plan,
+      dryRun: dryRun,
+      against: against,
+      snapshot: snapshot,
+      production: production,
+      allowBlocking: allowBlocking,
+    ).run();
+
+@DVCommand(name: 'db push', description: 'Push local schema changes directly to the database.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _dbPush({@DVCommand.option(fromHost: true) String? root}) => dvDbPush(root ?? Directory.current.path);
+
+@DVCommand(
+  name: 'db pull',
+  description: 'Pull the remote database schema snapshot, or with --local print model '
+      'suggestions from drift, isar and sqflite schemas.',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _dbPull({
+  @DVCommand.option(
+    negatable: false,
+    help: 'Print @DVModel suggestions from the drift tables, isar '
+        'collections and sqflite CREATE TABLE statements under lib/. '
+        'Suggestions are printed, never applied.',
+  )
+  bool local = false,
+  @DVCommand.option(fromHost: true) String? root,
+}) =>
+    dvDbPull(root ?? Directory.current.path, local: local);
+
+@DVCommand(name: 'db seed', description: 'Seed the database with test data.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _dbSeed({@DVCommand.option(fromHost: true) String? root}) => dvDbSeed(root ?? Directory.current.path);
+
+/// The work behind `dartvel db migrate`, with the options it was given.
+class DartvelDbMigrate {
+  DartvelDbMigrate({
+    required this.root,
+    this.tenant,
+    this.upgradeColumnTypes = false,
+    this.orphanExistingRows = false,
+    this.planOnly = false,
+    this.dryRun = false,
+    this.against,
+    this.snapshot,
+    this.production = false,
+    this.allowBlocking,
+  });
+
+  final String root;
+  final String? tenant;
+  final bool upgradeColumnTypes;
+  final bool orphanExistingRows;
+  final bool planOnly;
+  final bool dryRun;
+  final String? against;
+  final String? snapshot;
+  final bool production;
+  final String? allowBlocking;
 
   /// Plans and gates the migration; true when it may go on to apply.
   Future<bool> _gate(String root) async {
-    final bool planOnly = argResults?['plan'] as bool? ?? false;
-    final bool dryRun = argResults?['dry-run'] as bool? ?? false;
-    final bool production = argResults?['production'] as bool? ?? false;
-    final String? against = argResults?['against'] as String?;
-    final String? reason = argResults?['allow-blocking'] as String?;
+    final String? reason = allowBlocking;
     if (!planOnly && !dryRun && !production) return true;
 
     DVSchemaSnapshot? snapshot;
     if (against != null) {
-      final String named = argResults?['snapshot'] as String? ??
-          p.join('.dartvel', 'db', 'production.snapshot.json');
+      final String named = this.snapshot ?? p.join('.dartvel', 'db', 'production.snapshot.json');
       final File file =
           File(p.isAbsolute(named) ? named : p.join(root, named));
       if (!file.existsSync()) {
@@ -216,13 +296,10 @@ class DbMigrateSubcommand extends Command<void> {
     return true;
   }
 
-  @override
   Future<void> run() async {
     Logger.log('Running database migrations...');
-    final root = _root ?? Directory.current.path;
-    final bool rehearsing = (argResults?['plan'] as bool? ?? false) ||
-        (argResults?['dry-run'] as bool? ?? false);
-    if (argResults?['against'] != null && !rehearsing) {
+    final bool rehearsing = planOnly || dryRun;
+    if (against != null && !rehearsing) {
       // Rehearsing and applying are different requests; a flag that names a
       // snapshot should not quietly apply against the local database.
       Logger.log(
@@ -243,9 +320,7 @@ class DbMigrateSubcommand extends Command<void> {
     // database at all: it read a list of names and wrote a snapshot. The
     // statements existed -- one per model, correct, carrying the tenant
     // column -- and nothing anywhere called them.
-    final String? tenant = argResults?['tenant'] as String?;
-    final bool orphan =
-        argResults?['orphan-existing-rows'] as bool? ?? false;
+    final bool orphan = orphanExistingRows;
     if (tenant != null && orphan) {
       Logger.log(
         'Pass --tenant or --orphan-existing-rows, not both: they are two '
@@ -260,7 +335,7 @@ class DbMigrateSubcommand extends Command<void> {
       root,
       tenant: tenant,
       orphanExistingRows: orphan,
-      upgradeColumnTypes: argResults?['upgrade-column-types'] as bool? ?? false,
+      upgradeColumnTypes: upgradeColumnTypes,
     );
 
     if (report.skippedReason != null) {
@@ -338,126 +413,79 @@ class DbMigrateSubcommand extends Command<void> {
   }
 }
 
-class DbPushSubcommand extends Command<void> {
-  DbPushSubcommand({this._root});
-
-  final String? _root;
-
-  @override
-  final String name = 'push';
-  @override
-  final String description =
-      'Push local schema changes directly to the database.';
-
-  @override
-  Future<void> run() async {
-    Logger.log('Pushing local schemas to database...');
-    final root = _root ?? Directory.current.path;
-    final snapshot = localSchemaSnapshotFile(root);
-    if (!snapshot.existsSync()) {
-      Logger.log(
-        '❌ No local schema snapshot found. Run `dartvel db migrate` first.',
-        isError: true,
-      );
-      exitCode = 1;
-      return;
-    }
-    final remote = remoteSchemaSnapshotFile(root);
-    remote.parent.createSync(recursive: true);
-    snapshot.copySync(remote.path);
-    Logger.log('Pushed schema snapshot to ${p.relative(remote.path, from: root)}.');
-  }
-}
-
-class DbPullSubcommand extends Command<void> {
-  @override
-  final String name = 'pull';
-  @override
-  final String description = 
-      'Pull the remote database schema snapshot, or with --local print model '
-      'suggestions from drift, isar and sqflite schemas.';
-
-  final String? _root;
-
-  DbPullSubcommand({this._root}) {
-    argParser.addFlag(
-      'local',
-      negatable: false,
-      help: 'Print @DVModel suggestions from the drift tables, isar '
-          'collections and sqflite CREATE TABLE statements under lib/. '
-          'Suggestions are printed, never applied.',
+/// `dartvel db push`.
+Future<void> dvDbPush(String root) async {
+  Logger.log('Pushing local schemas to database...');
+  final snapshot = localSchemaSnapshotFile(root);
+  if (!snapshot.existsSync()) {
+    Logger.log(
+      '❌ No local schema snapshot found. Run `dartvel db migrate` first.',
+      isError: true,
     );
+    exitCode = 1;
+    return;
   }
-
-  @override
-  Future<void> run() async {
-    if (argResults!['local'] as bool) {
-      // Printed, never applied: see Adoption. A sensitive field is a
-      // judgement about meaning, and a tool that wrote one in would guess.
-      // ignore: avoid_print
-      dvLocalSchemaReport(_root ?? Directory.current.path).forEach(print);
-      return;
-    }
-    Logger.log('Pulling remote schema...');
-    final root = _root ?? Directory.current.path;
-    final remote = remoteSchemaSnapshotFile(root);
-    if (!remote.existsSync()) {
-      Logger.log(
-        '❌ No remote schema snapshot found at ${p.relative(remote.path, from: root)}.',
-        isError: true,
-      );
-      exitCode = 1;
-      return;
-    }
-    final pulled = pulledSchemaSnapshotFile(root);
-    pulled.parent.createSync(recursive: true);
-    remote.copySync(pulled.path);
-    Logger.log('Pulled schema snapshot to ${p.relative(pulled.path, from: root)}.');
-  }
+  final remote = remoteSchemaSnapshotFile(root);
+  remote.parent.createSync(recursive: true);
+  snapshot.copySync(remote.path);
+  Logger.log('Pushed schema snapshot to ${p.relative(remote.path, from: root)}.');
 }
 
-class DbSeedSubcommand extends Command<void> {
-  DbSeedSubcommand({this._root});
+/// `dartvel db pull`.
+Future<void> dvDbPull(String root, {bool local = false}) async {
+  if (local) {
+    // Printed, never applied: see Adoption. A sensitive field is a
+    // judgement about meaning, and a tool that wrote one in would guess.
+    // ignore: avoid_print
+    dvLocalSchemaReport(root).forEach(print);
+    return;
+  }
+  Logger.log('Pulling remote schema...');
+  final remote = remoteSchemaSnapshotFile(root);
+  if (!remote.existsSync()) {
+    Logger.log(
+      '❌ No remote schema snapshot found at ${p.relative(remote.path, from: root)}.',
+      isError: true,
+    );
+    exitCode = 1;
+    return;
+  }
+  final pulled = pulledSchemaSnapshotFile(root);
+  pulled.parent.createSync(recursive: true);
+  remote.copySync(pulled.path);
+  Logger.log('Pulled schema snapshot to ${p.relative(pulled.path, from: root)}.');
+}
 
-  final String? _root;
-
-  @override
-  final String name = 'seed';
-  @override
-  final String description = 'Seed the database with test data.';
-
-  @override
-  Future<void> run() async {
-    Logger.log('Seeding database...');
-    final root = _root ?? Directory.current.path;
-    final seeds = discoverSeedFiles(root);
-    if (seeds.isEmpty) {
-      Logger.log(
-        '❌ No seed files found. Add lib/database/seed.dart, lib/database/seeds.dart, lib/seeds/*.dart, or tool/seed.dart.',
-        isError: true,
-      );
-      exitCode = 1;
+/// `dartvel db seed`.
+Future<void> dvDbSeed(String root) async {
+  Logger.log('Seeding database...');
+  final seeds = discoverSeedFiles(root);
+  if (seeds.isEmpty) {
+    Logger.log(
+      '❌ No seed files found. Add lib/database/seed.dart, lib/database/seeds.dart, lib/seeds/*.dart, or tool/seed.dart.',
+      isError: true,
+    );
+    exitCode = 1;
+    return;
+  }
+  for (final seed in seeds) {
+    final relative = p.relative(seed.path, from: root);
+    Logger.log('  [*] Running seed: $relative');
+    final result = await Process.run(
+      'dart',
+      <String>['run', relative],
+      workingDirectory: root,
+      runInShell: true,
+    );
+    stdout.write(result.stdout);
+    stderr.write(result.stderr);
+    if (result.exitCode != 0) {
+      Logger.log('❌ Seed failed: $relative', isError: true);
+      exitCode = result.exitCode;
       return;
     }
-    for (final seed in seeds) {
-      final relative = p.relative(seed.path, from: root);
-      Logger.log('  [*] Running seed: $relative');
-      final result = await Process.run(
-        'dart',
-        <String>['run', relative],
-        workingDirectory: root,
-        runInShell: true,
-      );
-      stdout.write(result.stdout);
-      stderr.write(result.stderr);
-      if (result.exitCode != 0) {
-        Logger.log('❌ Seed failed: $relative', isError: true);
-        exitCode = result.exitCode;
-        return;
-      }
-    }
-    Logger.log('Database seeded successfully from ${seeds.length} file(s).');
   }
+  Logger.log('Database seeded successfully from ${seeds.length} file(s).');
 }
 
 class DartvelDbSchema {

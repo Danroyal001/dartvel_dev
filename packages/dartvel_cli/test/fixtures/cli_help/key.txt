@@ -1,0 +1,17 @@
+name: key
+subcommands: cloud, generate, rotate, status
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+The application key in the platform key store, and signing credentials in Dartvel Cloud.
+
+Usage: dartvel key <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  cloud      Keep a signing or store credential in Dartvel Cloud for this project, or list them.
+  generate   Generate the application key. Refuses if one exists.
+  rotate     Replace the application key, recording both fingerprints.
+  status     Say whether there is a key, where it is held, and its fingerprint.
+
+Run "dartvel help" to see global options.

@@ -1,0 +1,29 @@
+name: test
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+flutter type=flag defaultsTo=false negatable
+dart type=flag defaultsTo=false negatable
+watch type=flag defaultsTo=false negatable
+dry-run type=flag defaultsTo=false negatable
+total-shards type=single
+shard-index type=single
+isolate type=flag defaultsTo=false negatable
+update-goldens type=flag defaultsTo=false negatable
+reporter type=single
+--- help
+Run Dartvel tests.
+
+Usage: dartvel test [arguments]
+-h, --help                   Print this usage information.
+    --[no-]flutter           Force flutter test instead of dart test.
+    --[no-]dart              Force dart test instead of flutter test.
+    --[no-]watch             Run the tests, then rerun them whenever a Dart file in the project changes: a changed test file reruns that file, any other change reruns the suite.
+    --[no-]dry-run           Print the resolved test command without executing it.
+    --total-shards           Total number of CI shards running this test suite.
+    --shard-index            Zero-based index of this CI shard.
+    --[no-]isolate           Run tests with per-file isolation by forcing single concurrency.
+    --[no-]update-goldens    Update golden snapshot files for golden UI tests.
+    --reporter               Pass a reporter to the selected test runner.
+
+Run "dartvel help" to see global options.

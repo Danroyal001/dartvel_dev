@@ -1,0 +1,14 @@
+name: store
+subcommands: data-safety
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Answers the app stores ask for, from the project.
+
+Usage: dartvel store <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  data-safety   Play Console Data safety answers (import CSV) from the project's declarations. What cannot be derived is listed as TODO, never guessed.
+
+Run "dartvel help" to see global options.

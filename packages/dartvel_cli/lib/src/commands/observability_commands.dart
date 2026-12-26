@@ -25,6 +25,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
+
+import 'dv_command_adapter.dart';
 
 /// What a fetch came back with.
 ///
@@ -109,148 +112,129 @@ String _diagnosticsOff(String command) =>
     'sensitive data. Restart it with that set -- `dartvel dev` does it for '
     'you -- and run this again.';
 
-/// The shared plumbing: `--url`, `--limit`, `--json`.
-abstract class _DiagnosticsCommand extends Command<void> {
-  _DiagnosticsCommand() {
-    argParser
-      ..addOption(
-        'url',
-        defaultsTo: 'http://localhost:8080',
-        help: 'Base URL of the running Dartvel server to read from.',
-      )
-      ..addOption(
-        'limit',
-        help: 'Show only the most recent N entries.',
-      )
-      ..addFlag(
-        'json',
-        negatable: false,
-        help: 'Print each entry as the JSON the server sent, for piping.',
-      );
+@DVCommand(description: 'Read the recent log records of a running Dartvel server.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _logs({
+  @DVCommand.option(help: 'Base URL of the running Dartvel server to read from.') String url = 'http://localhost:8080',
+  @DVCommand.option(help: 'Show only the most recent N entries.') String? limit,
+  @DVCommand.option(negatable: false, help: 'Print each entry as the JSON the server sent, for piping.') bool json = false,
+}) =>
+    dvReadDiagnostics(DVDiagnosticsKind.logs, url: url, limit: limit, rawJson: json);
+
+@DVCommand(description: 'Read the recent trace spans of a running Dartvel server.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _traces({
+  @DVCommand.option(help: 'Base URL of the running Dartvel server to read from.') String url = 'http://localhost:8080',
+  @DVCommand.option(help: 'Show only the most recent N entries.') String? limit,
+  @DVCommand.option(negatable: false, help: 'Print each entry as the JSON the server sent, for piping.') bool json = false,
+}) =>
+    dvReadDiagnostics(DVDiagnosticsKind.traces, url: url, limit: limit, rawJson: json);
+
+/// `dartvel logs`, registered from the generated table.
+class LogsCommand extends DVCommandAdapter {
+  LogsCommand() : super(dvGeneratedCommand('logs'));
+}
+
+/// `dartvel traces`, registered from the generated table.
+class TracesCommand extends DVCommandAdapter {
+  TracesCommand() : super(dvGeneratedCommand('traces'));
+}
+
+/// Which diagnostics endpoint `logs` and `traces` read.
+enum DVDiagnosticsKind { logs, traces }
+
+/// `dartvel logs` and `dartvel traces`: read the endpoint, one line a record.
+Future<void> dvReadDiagnostics(
+  DVDiagnosticsKind kind, {
+  required String url,
+  String? limit,
+  bool rawJson = false,
+}) async {
+  final String path = kind == DVDiagnosticsKind.logs ? '/_dartvel/logs' : '/_dartvel/traces';
+  final String base = url.trim();
+  final Uri target = Uri.parse(base).replace(
+    path: path,
+    queryParameters: limit == null ? null : <String, String>{'limit': limit},
+  );
+
+  final _Fetched result = await _fetch(target);
+  if (result.missing) {
+    _emit(_diagnosticsOff(path));
+    exitCode = 1;
+    return;
+  }
+  if (result.failure != null) {
+    _emit(result.failure!);
+    exitCode = 1;
+    return;
   }
 
-  /// The endpoint path this command reads.
-  String get path;
+  final List<Map<String, Object?>> records = _records(result.body);
+  if (records.isEmpty) {
+    _emit(kind == DVDiagnosticsKind.logs
+        ? 'No log records. The server is running and has not logged anything '
+            'this buffer still holds.'
+        : 'No spans. The server is running and nothing it still holds was '
+            'traced.');
+    return;
+  }
 
-  /// What to say when the server is up and holding nothing.
-  String get emptyMessage;
-
-  /// One line of output for one record.
-  String render(Map<String, Object?> record);
-
-  bool get _rawJson => argResults!['json'] as bool;
-
-  @override
-  Future<void> run() async {
-    final String base = (argResults!['url'] as String).trim();
-    final String? limit = argResults!['limit'] as String?;
-    final Uri target = Uri.parse(base).replace(
-      path: path,
-      queryParameters: limit == null ? null : <String, String>{'limit': limit},
-    );
-
-    final _Fetched result = await _fetch(target);
-    if (result.missing) {
-      _emit(_diagnosticsOff(path));
-      exitCode = 1;
-      return;
-    }
-    if (result.failure != null) {
-      _emit(result.failure!);
-      exitCode = 1;
-      return;
-    }
-
-    final List<Map<String, Object?>> records = _records(result.body);
-    if (records.isEmpty) {
-      _emit(emptyMessage);
-      return;
-    }
-
-    for (final Map<String, Object?> record in records) {
-      _emit(_rawJson ? jsonEncode(record) : render(record));
-    }
+  for (final Map<String, Object?> record in records) {
+    _emit(rawJson
+        ? jsonEncode(record)
+        : kind == DVDiagnosticsKind.logs
+            ? _renderLog(record)
+            : _renderSpan(record));
   }
 }
 
-class LogsCommand extends _DiagnosticsCommand {
-  @override
-  final String name = 'logs';
-  @override
-  final String description =
-      'Read the recent log records of a running Dartvel server.';
+String _renderLog(Map<String, Object?> record) {
+  final StringBuffer line = StringBuffer()
+    ..write(record['time'] ?? '')
+    ..write('  ')
+    // Padded so the messages line up: a level column that moves left and
+    // right is the thing that makes a log wall unreadable at a glance.
+    ..write('${record['level'] ?? 'info'}'.toUpperCase().padRight(5))
+    ..write('  ')
+    ..write(record['message'] ?? '');
 
-  @override
-  String get path => '/_dartvel/logs';
+  final Object? traceId = record['traceId'];
+  if (traceId != null) line.write('  trace=$traceId');
 
-  @override
-  String get emptyMessage =>
-      'No log records. The server is running and has not logged anything '
-      'this buffer still holds.';
+  final Object? context = record['context'];
+  if (context is Map && context.isNotEmpty) line.write('  ${jsonEncode(context)}');
 
-  @override
-  String render(Map<String, Object?> record) {
-    final StringBuffer line = StringBuffer()
-      ..write(record['time'] ?? '')
-      ..write('  ')
-      // Padded so the messages line up: a level column that moves left and
-      // right is the thing that makes a log wall unreadable at a glance.
-      ..write('${record['level'] ?? 'info'}'.toUpperCase().padRight(5))
-      ..write('  ')
-      ..write(record['message'] ?? '');
+  final Object? error = record['error'];
+  if (error != null) line.write('\n        $error');
 
-    final Object? traceId = record['traceId'];
-    if (traceId != null) line.write('  trace=$traceId');
-
-    final Object? context = record['context'];
-    if (context is Map && context.isNotEmpty) line.write('  ${jsonEncode(context)}');
-
-    final Object? error = record['error'];
-    if (error != null) line.write('\n        $error');
-
-    return line.toString();
-  }
+  return line.toString();
 }
 
-class TracesCommand extends _DiagnosticsCommand {
-  @override
-  final String name = 'traces';
-  @override
-  final String description =
-      'Read the recent trace spans of a running Dartvel server.';
+String _renderSpan(Map<String, Object?> record) {
+  final Object? duration = record['durationMs'];
+  final StringBuffer line = StringBuffer()
+    ..write('${record['status'] ?? 'unset'}'.padRight(5))
+    ..write('  ')
+    ..write(duration == null ? '' : '${duration}ms'.padLeft(9))
+    ..write('  ')
+    ..write(record['name'] ?? '')
+    ..write('  trace=${record['traceId']} span=${record['spanId']}');
 
-  @override
-  String get path => '/_dartvel/traces';
-
-  @override
-  String get emptyMessage =>
-      'No spans. The server is running and nothing it still holds was '
-      'traced.';
-
-  @override
-  String render(Map<String, Object?> record) {
-    final Object? duration = record['durationMs'];
-    final StringBuffer line = StringBuffer()
-      ..write('${record['status'] ?? 'unset'}'.padRight(5))
-      ..write('  ')
-      ..write(duration == null ? '' : '${duration}ms'.padLeft(9))
-      ..write('  ')
-      ..write(record['name'] ?? '')
-      ..write('  trace=${record['traceId']} span=${record['spanId']}');
-
-    if (record['parentSpanId'] != null) {
-      line.write(' parent=${record['parentSpanId']}');
-    }
-
-    final Object? attributes = record['attributes'];
-    if (attributes is Map && attributes.isNotEmpty) {
-      line.write('\n      ${jsonEncode(attributes)}');
-    }
-
-    return line.toString();
+  if (record['parentSpanId'] != null) {
+    line.write(' parent=${record['parentSpanId']}');
   }
+
+  final Object? attributes = record['attributes'];
+  if (attributes is Map && attributes.isNotEmpty) {
+    line.write('\n      ${jsonEncode(attributes)}');
+  }
+
+  return line.toString();
 }
 
+/// `dartvel metrics` stays hand-written: its `--token` defaults to the
+/// DARTVEL_METRICS_TOKEN the environment holds when the command is built,
+/// which is not a literal a signature can carry, and help prints it.
 class MetricsCommand extends Command<void> {
   @override
   final String name = 'metrics';

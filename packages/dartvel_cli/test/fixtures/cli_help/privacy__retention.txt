@@ -1,0 +1,13 @@
+name: retention
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+plan type=flag defaultsTo=false
+--- help
+Preview the next retention sweep (--plan). Sweeps run as a job.
+
+Usage: dartvel privacy retention [arguments]
+-h, --help    Print this usage information.
+    --plan    Say what the next sweep would delete or anonymize, changing nothing.
+
+Run "dartvel help" to see global options.

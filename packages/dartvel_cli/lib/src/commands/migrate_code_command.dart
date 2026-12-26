@@ -1,9 +1,10 @@
 import 'dart:io';
 
-import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
 import 'package:path/path.dart' as p;
 
 import '../upgrade/code_migrations.dart';
+import 'dv_command_adapter.dart';
 
 /// `dartvel migrate-code` -- rewrite deprecated Dartvel names to the names
 /// that replace them.
@@ -11,35 +12,20 @@ import '../upgrade/code_migrations.dart';
 /// A dry run unless `--apply` is given, the way `dart fix` is: the rewrites
 /// are printed line by line first, because a codemod that edits a project the
 /// first time it is run is one a team runs once.
-class MigrateCodeCommand extends Command<void> {
-  MigrateCodeCommand() {
-    argParser.addFlag(
-      'apply',
-      negatable: false,
-      help: 'Write the rewrites. Without it nothing is written.',
-    );
-  }
+@DVCommand(
+  description: 'Rewrite deprecated Dartvel names in this project to their replacements '
+      '(a dry run unless --apply).',
+  invocation: 'dartvel migrate-code [--apply]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<int> _migrateCode({
+  @DVCommand.option(negatable: false, help: 'Write the rewrites. Without it nothing is written.') bool apply = false,
+}) =>
+    dvRunMigrateCode(Directory.current.path, apply: apply, out: stdout.writeln);
 
-  @override
-  final String name = 'migrate-code';
-
-  @override
-  final String description =
-      'Rewrite deprecated Dartvel names in this project to their replacements '
-      '(a dry run unless --apply).';
-
-  @override
-  String get invocation => 'dartvel migrate-code [--apply]';
-
-  @override
-  Future<void> run() async {
-    final int code = await dvRunMigrateCode(
-      Directory.current.path,
-      apply: argResults!['apply'] as bool,
-      out: stdout.writeln,
-    );
-    if (code != 0) exitCode = code;
-  }
+/// `dartvel migrate-code`, registered from the generated table.
+class MigrateCodeCommand extends DVCommandAdapter {
+  MigrateCodeCommand() : super(dvGeneratedCommand('migrate-code'));
 }
 
 /// The body of `dartvel migrate-code`, returning the exit code: 0 for a dry
