@@ -71,10 +71,20 @@ today's SDK once the stage writes that SDK's hash.
 | Impeller `geometry` | 9,100 | **100%**: every file; 340 upstream tests ported, 350 of 351 pass, 1 skipped as upstream skips it off Apple | no | same |
 | Impeller `tessellator` | 2,500 | `path_tessellator` and `tessellator` (since 24 Dec): path pruning and curve flattening, convex fill as strip or fan with or without primitive restart (Impeller fills concave paths with the same triangles through the stencil), circle, ellipse, round rect, round-cap line and arc vertices; 28 upstream tests ported, 27 pass, 1 ignored (it tests the libtess front end); vertex and index buffers byte-identical to upstream on the oracle. About **84%** (the libtess2 front end and its C API, 400 lines, drive third-party libtess2, which is not ported) | no | wire into the `-dv` engine build |
 | Rest of Impeller (entity, renderer, display list dispatch, …) | 104,600 | stroke generation and filled path geometry (since 24 Dec: `entity/geometry` `stroke_path_geometry`, `fill_path_geometry` and the parts of `geometry` they use, about 1,400 lines; 20 upstream tests ported and passing; stroke and fill vertex buffers byte-identical on the oracle). About **1%** | no | the other `entity/geometry` classes need the entity layer; the rest needs the engine build |
-| `display_list` | 23,500 | enums and `DlAccumulationRect`; since 24 Dec `DlRegion`, `DlRTree`, `DlColor`, `DisplayListStorage`, `DlVertices` and the geometry type names: 71 of upstream's 75 tests of them ported and passing (the other 4: a comparison with SkRegion, run instead against upstream's own `DlRegion` in a byte-for-byte oracle, and 3 debug-only null-pointer death tests a slice cannot express), and the oracle identical on region, R-tree, color and storage. About **11%** (2,667 upstream lines). `DisplayList`, its builder, the op records and dispatch are **not** ported: they reach `DlPath`, which wraps Skia's `SkPath`, and `SkTextBlob` | no | a port of what the display list uses from `SkPath` (or upstream moving `DlPath` off Skia), then paint and effects, then the builder and the ops |
+| `display_list` | 23,500 | enums and `DlAccumulationRect`; since 24 Dec `DlRegion`, `DlRTree`, `DlColor`, `DisplayListStorage`, `DlVertices` and the geometry type names: 71 of upstream's 75 tests of them ported and passing (the other 4: a comparison with SkRegion, run instead against upstream's own `DlRegion` in a byte-for-byte oracle, and 3 debug-only null-pointer death tests a slice cannot express), and the oracle identical on region, R-tree, color and storage. Since 25 Dec `DlPath` and `DlPathBuilder` (736 lines) over `skia_path`, a port of the part of Skia's `SkPath` they wrap (see the note below the table): 37 of 37 and 21 of 21 upstream tests passing, and unchanged upstream `dl_path.cc`/`dl_path_builder.cc` built over unchanged Skia identical on 48 oracle scripts. About **14%** (3,403 upstream lines). `DisplayList`, its builder, the op records and dispatch are **not** ported yet; the `DlPath` blocker is gone, and text needs no Skia (the builder only holds the abstract `DlText`) | no | paint and effects, the matrix/clip tracker, then the builder, the op records and dispatch with `display_list_unittests.cc` |
 | `flow`, `lib/ui`, `runtime`, `txt` | 41,100 | 0% | no | |
 | `shell/common`, embedder API, Linux shell | 61,800 | since 25 Dec the `shell/common` parts that need only `fml`: `base64`, the generic frame `Pipeline`, `ThreadHost`, `Display`/`DisplayManager`, the variable refresh rate display and the resource cache limit calculator (1,060 lines); all 16 upstream tests of them ported and passing, and upstream's own C++ and the port identical on a random oracle. About **2%** | no | the vsync waiters and the animator need `lib/ui` and `flow` first |
-| **Phase B total** | **about 252,900** | **about 10%** (26,360 lines; 8% before the tessellator and stroker, 24,850 lines before 25 Dec's fml and shell/common) | **0%** | |
+| **Phase B total** | **about 252,900** | **about 11%** (27,100 lines; 10% before 25 Dec's `DlPath`, 8% before the tessellator and stroker, 24,850 lines before 25 Dec's fml and shell/common) | **0%** | |
+
+Skia is not in scope and is not counted above, but `DlPath` wraps `SkPath`,
+so the display list could not be ported as a drop-in without the part of
+Skia it reaches. Since 25 Dec `skia_path`
+(`engine/src/flutter/third_party/skia/rust`) ports exactly that part, at
+the revision flutter's `DEPS` pins: `SkPath`, `SkPathData`, `SkPathBuilder`,
+`SkPath::Iter`, rect/oval/round-rect detection, convexity, containment,
+`SkRRect` and the geometry and matrix pieces those reach. 37 unchanged Skia
+files built with clang++ and libc++ are identical with it on 65 oracle
+scripts, and 11 tests from Skia's `PathTest.cpp` pass.
 
 Why `shell/common`'s fml-only parts came after `fml` (25 Dec): with `fml`
 done, the candidates named were Impeller's tessellator and path pieces
@@ -96,7 +106,7 @@ unit-test and oracle result, not a running app.
 
 | | Upstream lines in scope | Ported and proven | Shipped |
 |---|---|---|---|
-| A + B | about 1,011,000 | **about 14%** (139,000 lines; 138,000 before 25 Dec's constant evaluator work, 136,500 before 25 Dec's fml and shell/common, 130,500 before 24 Dec's type algebra) | **about 3%** |
+| A + B | about 1,011,000 | **about 14%** (139,700 lines; 139,000 before 25 Dec's `DlPath`, 138,000 before 25 Dec's constant evaluator work, 136,500 before 25 Dec's fml and shell/common, 130,500 before 24 Dec's type algebra) | **about 3%** |
 
 These are estimates by lines and they lean generous where a file is only
 partly ported. The port is early: the one shipped piece is the parser, and
