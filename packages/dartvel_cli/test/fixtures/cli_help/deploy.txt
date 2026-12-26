@@ -1,0 +1,66 @@
+name: deploy
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+preview type=flag defaultsTo=false
+list type=flag defaultsTo=false
+open type=flag defaultsTo=false
+logs type=flag defaultsTo=false
+follow type=flag defaultsTo=false
+destroy type=flag defaultsTo=false
+sweep type=flag defaultsTo=false
+branch type=single
+from-pr type=single
+closed-pr type=multiple defaultsTo=[]
+target type=single abbr=t defaultsTo=all allowed=web,server,all
+provider type=single
+environment type=single abbr=e defaultsTo=production
+functions type=flag defaultsTo=false
+function-target type=single defaultsTo=container
+build type=flag defaultsTo=true negatable
+verify type=flag defaultsTo=true negatable
+store type=single allowed=play,appstore,testflight,firebase-app-distribution
+dry-run type=flag defaultsTo=false
+artifact type=single
+cloud type=flag defaultsTo=false
+cloud-token type=single
+--- help
+Deploy to production: a web build or a server (--provider), or an application to a store (--store), or an isolated branch (--preview).
+
+Usage: dartvel deploy [arguments]
+-h, --help                               Print this usage information.
+    --preview                            Create or redeploy an isolated branch deployment
+    --list                               With --preview: list branch deployments
+    --open                               With --preview: print the branch deployment URL
+    --logs                               With --preview: request logs (not yet supported by adapters)
+    --follow                             With --preview --logs: follow logs (not yet supported)
+    --destroy                            With --preview: destroy the branch deployment and its resources
+    --sweep                              With --preview: destroy expired deployments and suspend idle ones
+    --branch                             With --preview: branch name (defaults to CI head, then checkout)
+    --from-pr                            With --preview: pull request number for creation
+    --closed-pr                          With --preview --sweep: closed pull request numbers
+-t, --target                             Deployment target
+                                         [web, server, all (default)]
+    --provider                           Where the web build or the server is hosted: firebase-hosting (Firebase Hosting, with the firebase CLI), vercel, netlify, cloudflare (Cloudflare Pages, with wrangler), or custom to build only and deploy from build/ yourself.
+-e, --environment                        Environment to deploy to. Declared secrets required for it must resolve before anything ships.
+                                         (defaults to "production")
+    --functions                          Function mode: write a deployment artifact per backend function instead of deploying the whole build.
+    --function-target                    Where the functions go: lambda, cloud-run, container, edge, fly, railway, bare-metal.
+                                         (defaults to "container")
+    --[no-]build                         Build before deploying
+                                         (defaults to on)
+    --[no-]verify                        Verify deployment
+                                         (defaults to on)
+    --store                              Deploy a built application to a store or a tester group instead of a web build or a server. Declared under dartvel.deploy.stores in pubspec.yaml; build it first with dartvel build. Takes none of --target, --provider, --functions or --function-target.
+
+          [play]                         Google Play, through its API, to the track dartvel.deploy.stores.play names, with the text in store/.
+          [appstore]                     App Store Connect.
+          [testflight]                   TestFlight.
+          [firebase-app-distribution]    Firebase App Distribution, to its tester groups.
+
+    --dry-run                            With --store: print the upload that would run, and run nothing.
+    --artifact                           With --store: the file to upload, when it is not where the build puts it.
+    --cloud                              With --store: build and deploy on Dartvel Cloud, with the credentials kept there by dartvel key cloud. With --dry-run the worker prints the upload instead of making it. Play gets an App Bundle and App Store Connect a signed IPA, both built in release. Needs a paid Dartvel Cloud plan.
+    --cloud-token                        The Dartvel Cloud token for --cloud. Defaults to DARTVEL_CLOUD_TOKEN, which keeps it out of shell history.
+
+Run "dartvel help" to see global options.

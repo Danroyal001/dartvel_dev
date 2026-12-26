@@ -1,0 +1,13 @@
+name: join
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+out type=single abbr=o
+--- help
+Rebuild a file from its chunks and manifest.
+
+Usage: dartvel artifact join <manifest.json> --out <file>
+-h, --help    Print this usage information.
+-o, --out     Where to write the rebuilt file. Defaults to the manifest's own name, beside it.
+
+Run "dartvel help" to see global options.

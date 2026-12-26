@@ -1,0 +1,16 @@
+name: infra
+subcommands: plan, provision, check
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Provision and check the hosts declared under dartvel.infra.
+
+Usage: dartvel infra <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  check       Report drift, stopped services, failing certificate renewal and stale restores as DV-INFRA findings.
+  plan        Show the steps that would converge each host on dartvel.infra.<env>.
+  provision   Apply the plan to each host and verify the host matches afterwards.
+
+Run "dartvel help" to see global options.

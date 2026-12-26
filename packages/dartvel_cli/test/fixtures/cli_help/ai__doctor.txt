@@ -1,0 +1,11 @@
+name: doctor
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Diagnose and automatically resolve configuration issues using AI.
+
+Usage: dartvel ai doctor [arguments]
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.

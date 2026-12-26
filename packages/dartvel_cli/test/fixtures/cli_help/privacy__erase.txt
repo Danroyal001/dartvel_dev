@@ -1,0 +1,17 @@
+name: erase
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+subject type=single
+reason type=single
+yes type=flag defaultsTo=false
+--- help
+Erase a subject's records: delete them, or keep and anonymize the ones a declared retention holds.
+
+Usage: dartvel privacy erase [arguments]
+-h, --help       Print this usage information.
+    --subject    The subject, as model:id -- user:1042.
+    --reason     Why, as the audit record will say.
+    --yes        Erase without asking. Required where nobody can be asked.
+
+Run "dartvel help" to see global options.

@@ -1,6 +1,8 @@
 import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
 
 import '../utils/logger.dart';
+import 'dv_command_adapter.dart';
 
 /// `dartvel prerender` -- the build's own capture, by its old name.
 ///
@@ -11,32 +13,38 @@ import '../utils/logger.dart';
 /// routes, written over the build's capture files, and its own sitemap and
 /// robots naming `http://localhost:8080` unless told otherwise. It now runs
 /// the build and writes nothing of its own.
-class PrerenderCommand extends Command<void> {
-  PrerenderCommand() {
-    // Kept so a script that passes them still runs; none is used.
-    argParser
-      ..addOption('port', abbr: 'p', hide: true)
-      ..addOption('output', abbr: 'o', hide: true)
-      ..addOption('base-url', hide: true);
-  }
-
-  @override
-  final String name = 'prerender';
-
-  @override
-  final String description =
-      'Capture every route for crawlers and no-script readers '
-      '(the same capture `dartvel build web` runs).';
-
-  @override
-  Future<void> run() async {
-    for (final String old in <String>['port', 'output', 'base-url']) {
-      if (argResults?.wasParsed(old) ?? false) {
-        Logger.log('   --$old is not used: the capture is the build\'s, and the '
-            'sitemap and robots.txt take the site URL from dartvel.seo.siteUrl.');
-      }
+@DVCommand(
+  description: 'Capture every route for crawlers and no-script readers '
+      '(the same capture `dartvel build web` runs).',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _prerender({
+  // Kept so a script that passes them still runs; none is used.
+  @DVCommand.option(abbr: 'p', hidden: true) String? port,
+  @DVCommand.option(abbr: 'o', hidden: true) String? output,
+  @DVCommand.option(hidden: true) String? baseUrl,
+  // The runner the command is registered in, which runs the build.
+  @DVCommand.option(fromHost: true) CommandRunner<void>? runner,
+}) async {
+  for (final (String old, String? given) in <(String, String?)>[
+    ('port', port),
+    ('output', output),
+    ('base-url', baseUrl),
+  ]) {
+    if (given != null) {
+      Logger.log('   --$old is not used: the capture is the build\'s, and the '
+          'sitemap and robots.txt take the site URL from dartvel.seo.siteUrl.');
     }
-    Logger.log('🕷️  Prerendering is part of `dartvel build web`; running it.');
-    await runner!.run(<String>['build', 'web']);
   }
+  Logger.log('🕷️  Prerendering is part of `dartvel build web`; running it.');
+  await runner!.run(<String>['build', 'web']);
+}
+
+/// `dartvel prerender`, registered from the generated table. The runner it
+/// is registered in is handed to the command, which runs `build web` there.
+class PrerenderCommand extends DVCommandAdapter {
+  PrerenderCommand() : super(dvGeneratedCommand('prerender'));
+
+  @override
+  Map<String, Object> get presets => <String, Object>{if (runner != null) 'runner': runner!};
 }

@@ -1,0 +1,13 @@
+name: devtools
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+force type=flag abbr=f defaultsTo=false negatable
+--- help
+Generate and open Dartvel devtools metadata pages.
+
+Usage: dartvel devtools [arguments]
+-h, --help          Print this usage information.
+-f, --[no-]force    Overwrite generated devtools files.
+
+Run "dartvel help" to see global options.

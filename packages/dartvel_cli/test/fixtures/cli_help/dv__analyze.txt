@@ -1,0 +1,11 @@
+name: analyze
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Run dart analyze on the project, with errors in generated files shown at their .dv lines.
+
+Usage: dartvel dv analyze [arguments]
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
 
 import '../build/build_target.dart';
 import '../build/runtime_packages.dart';
@@ -9,6 +9,7 @@ import '../build/target_packages.dart';
 import '../utils/build_runner.dart' show hasPubDependency;
 import '../utils/logger.dart';
 import 'build_command.dart' show buildPlatformArguments;
+import 'dv_command_adapter.dart';
 
 /// Where the paid targets package lives until it has a hosted repository.
 const String dvTargetsProGitUrl =
@@ -28,25 +29,46 @@ typedef TargetsProcessRun = Future<ProcessResult> Function(
 
 /// `dartvel targets`: what this install can build, and adding the paid
 /// targets package to a project.
-class TargetsCommand extends Command<void> {
-  TargetsCommand({this.root, TargetsProcessRun? processRun})
-      : _processRun = processRun ?? _run {
-    // `add` is read from the arguments rather than registered as a
-    // subcommand: a command with subcommands cannot run on its own, and
-    // `dartvel targets` alone is the listing.
-    argParser
-      ..addOption('path',
-          help: 'With add: a local checkout of the package, instead of the '
-              'git repository (for development). For `add pro`, the runtimes '
-              'package is taken from beside it.')
-      ..addOption('git-url',
-          defaultsTo: dvTargetsProGitUrl,
-          help: 'With add: the repository the package is fetched from.')
-      ..addOption('git-ref', help: 'With add: a branch, tag or commit to pin.');
-  }
+@DVCommand(
+  description: 'List the build targets this install can build, and add the paid '
+      'packages: dartvel targets add pro (targets and runtimes) or '
+      'dartvel targets add runtimes (runtimes only).',
+  invocation: 'dartvel targets [add pro|runtimes]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _targets(
+  // `add` is read from the arguments rather than declared as a subcommand: a
+  // command with subcommands cannot run on its own, and `dartvel targets`
+  // alone is the listing.
+  List<String> rest, {
+  @DVCommand.option(
+    help: 'With add: a local checkout of the package, instead of the '
+        'git repository (for development). For `add pro`, the runtimes '
+        'package is taken from beside it.',
+  )
+  String? path,
+  // The literal is dvTargetsProGitUrl, which help shows as the default.
+  @DVCommand.option(help: 'With add: the repository the package is fetched from.')
+  String gitUrl = 'https://github.com/Danroyal001/dartvel_enterprise.git',
+  @DVCommand.option(help: 'With add: a branch, tag or commit to pin.') String? gitRef,
+  @DVCommand.option(fromHost: true) String? root,
+  @DVCommand.option(fromHost: true) TargetsProcessRun? processRun,
+}) =>
+    DartvelTargets(root: root, processRun: processRun).run(rest, path: path, gitUrl: gitUrl, gitRef: gitRef);
 
-  @override
-  String get invocation => 'dartvel targets [add pro|runtimes]';
+/// `dartvel targets`, registered from the generated table. [root] is the
+/// project and [processRun] runs `pub add`; tests pass their own.
+class TargetsCommand extends DVCommandAdapter {
+  TargetsCommand({String? root, TargetsProcessRun? processRun})
+      : super(dvGeneratedCommand('targets'), presets: <String, Object>{
+          if (root != null) 'root': root,
+          if (processRun != null) 'process-run': processRun,
+        });
+}
+
+/// The work behind `dartvel targets`.
+class DartvelTargets {
+  DartvelTargets({this.root, TargetsProcessRun? processRun}) : _processRun = processRun ?? _run;
 
   /// The project; the working directory when null.
   final String? root;
@@ -62,18 +84,7 @@ class TargetsCommand extends Command<void> {
 
   String get _root => root ?? Directory.current.path;
 
-  @override
-  final String name = 'targets';
-
-  @override
-  final String description =
-      'List the build targets this install can build, and add the paid '
-      'packages: dartvel targets add pro (targets and runtimes) or '
-      'dartvel targets add runtimes (runtimes only).';
-
-  @override
-  Future<void> run() async {
-    final List<String> rest = argResults?.rest ?? const <String>[];
+  Future<void> run(List<String> rest, {String? path, required String gitUrl, String? gitRef}) async {
     if (rest.isNotEmpty) {
       if (rest.first != 'add') {
         Logger.log('❌ Unknown: dartvel targets ${rest.join(' ')}. '
@@ -81,7 +92,7 @@ class TargetsCommand extends Command<void> {
         exitCode = 64; // EX_USAGE
         return;
       }
-      await _add(rest.skip(1).toList());
+      await _add(rest.skip(1).toList(), path: path, gitUrl: gitUrl, ref: gitRef);
       return;
     }
     final String project = _root;
@@ -114,7 +125,7 @@ class TargetsCommand extends Command<void> {
     }
   }
 
-  Future<void> _add(List<String> rest) async {
+  Future<void> _add(List<String> rest, {String? path, required String gitUrl, String? ref}) async {
     if (rest.length != 1 || (rest.single != 'pro' && rest.single != 'runtimes')) {
       Logger.log('❌ Name the package to add: dartvel targets add pro, or '
           'dartvel targets add runtimes');
@@ -127,8 +138,6 @@ class TargetsCommand extends Command<void> {
       exitCode = 66; // EX_NOINPUT
       return;
     }
-    final String? path = argResults?['path'] as String?;
-    final String? ref = argResults?['git-ref'] as String?;
     final bool targets = rest.single == 'pro';
     // With --path: the checkout of the package being added, and for `pro` the
     // runtimes package is its sibling.
@@ -140,7 +149,7 @@ class TargetsCommand extends Command<void> {
           }
         : <String, Object?>{
             'git': <String, Object?>{
-              'url': argResults?['git-url'] as String,
+              'url': gitUrl,
               'path': gitPath,
               if (ref != null) 'ref': ref,
             },

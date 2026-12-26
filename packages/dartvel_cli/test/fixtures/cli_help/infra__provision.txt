@@ -1,0 +1,15 @@
+name: provision
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+plan type=single
+confirm-destructive type=flag defaultsTo=false
+--- help
+Apply the plan to each host and verify the host matches afterwards.
+
+Usage: dartvel infra provision <environment>
+-h, --help                   Print this usage information.
+    --plan                   Apply this plan file, and only while it is still the plan.
+    --confirm-destructive    Apply steps that remove units, files or credentials without asking.
+
+Run "dartvel help" to see global options.

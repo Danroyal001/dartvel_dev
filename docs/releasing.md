@@ -128,3 +128,28 @@ Neither can be finished without an account of his, and neither account exists in
   `AUR_SSH_KEY_FILE`, and the script pushes `dartvel-bin`.
 - **Container image.** `gh auth refresh -s write:packages` (a browser step),
   `docker login ghcr.io`, and make the `dartvel` package public once.
+
+## The Dartvel TUI (`dartvel-tui`)
+
+Plain `dartvel` on an interactive terminal opens `dartvel-tui` when it is
+installed. The TUI is `apps/dartvel_tui`, an ordinary Dartvel application,
+built for the terminal by `dartvel build linux-cli`. That target is paid and
+lives in the private `dartvel_enterprise`, so the TUI is built by our release
+on our own server, which has that checkout (owner decision, 3 Dec 2026,
+`docs/design/cli-in-dartvel.md`): no deploy key or CI access to the private
+repository is added, and no workflow here builds it.
+
+On the release server, after the CLI binaries are in `dist/`:
+
+```sh
+dart tool/release_tui.dart --dry-run      # prints the plan; exit 69 without ~/dartvel_enterprise
+dart tool/release_tui.dart                # writes dist/dartvel-tui-linux-<arch>.tar.gz, adds it to SHA256SUMS
+dart tool/ci/release_manifest.dart <version> > dist/latest.json
+```
+
+It copies the app to a temporary directory, adds `dartvel_targets_pro` from
+the local checkout to the copy only (the public source never names the
+private package), runs `dartvel build linux-cli`, and packs `build/terminal`
+with a `bin/dartvel-tui` launcher. Attach the archive to the `v<version>`
+GitHub release with the CLI binaries. The terminal embedder builds for Linux
+only, and it has no AOT mode yet, so the bundle is a JIT one.

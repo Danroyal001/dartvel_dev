@@ -4,14 +4,14 @@
 /// client, the manifest, the secrets the environment requires, and the file
 /// that pins each host's key. A provision that connects and then finds a
 /// secret missing has already half-changed a host for nothing.
+@DVCommand.group(name: 'infra', description: 'Provision and check the hosts declared under dartvel.infra.')
 library;
 
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:args/args.dart';
-import 'package:args/command_runner.dart';
 import 'package:dartvel_core/dartvel.dart' hide Platform;
+import 'package:dartvel_core/framework.dart' show DVCommandUsageError;
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
@@ -20,6 +20,7 @@ import '../infra/ssh_host.dart';
 import '../secrets/secrets_analysis.dart';
 import '../utils/logger.dart';
 import '../utils/toolchain.dart' show isCiEnvironment, isExecutableOnPath;
+import 'dv_command_adapter.dart';
 
 /// Builds the adapter for one host.
 typedef DVInfraHostFactory = DVInfraHost Function(
@@ -454,71 +455,69 @@ class DVInfraCli {
   }
 }
 
-class InfraCommand extends Command<void> {
-  InfraCommand() {
-    addSubcommand(_InfraSubcommand(
-      'plan',
-      'Show the steps that would converge each host on dartvel.infra.<env>.',
-      (DVInfraCli cli, String env, ArgResults args) =>
-          cli.plan(env, outFile: args['out'] as String?),
-      (ArgParser parser) => parser.addOption('out',
-          help: 'Write the plan to this file for `provision --plan`.'),
-    ));
-    addSubcommand(_InfraSubcommand(
-      'provision',
-      'Apply the plan to each host and verify the host matches afterwards.',
-      (DVInfraCli cli, String env, ArgResults args) => cli.provision(
-        env,
-        planFile: args['plan'] as String?,
-        confirmDestructive: args['confirm-destructive'] as bool,
-      ),
-      (ArgParser parser) => parser
-        ..addOption('plan',
-            help: 'Apply this plan file, and only while it is still the plan.')
-        ..addFlag('confirm-destructive',
-            negatable: false,
-            help: 'Apply steps that remove units, files or credentials '
-                'without asking.'),
-    ));
-    addSubcommand(_InfraSubcommand(
-      'check',
-      'Report drift, stopped services, failing certificate renewal and stale '
-          'restores as DV-INFRA findings.',
-      (DVInfraCli cli, String env, ArgResults args) =>
-          cli.check(env, json: args['json'] as bool),
-      (ArgParser parser) =>
-          parser.addFlag('json', negatable: false, help: 'Print findings as JSON.'),
-    ));
-  }
-
-  @override
-  final String name = 'infra';
-
-  @override
-  final String description =
-      'Provision and check the hosts declared under dartvel.infra.';
+/// `dartvel infra`: its subcommands are @DVCommand functions, registered from
+/// the generated table.
+class InfraCommand extends DVCommandGroupAdapter {
+  InfraCommand()
+      : super(
+          'infra',
+          'Provision and check the hosts declared under dartvel.infra.',
+          <String>['infra plan', 'infra provision', 'infra check'].map(dvGeneratedCommand),
+        );
 }
 
-class _InfraSubcommand extends Command<void> {
-  _InfraSubcommand(this.name, this.description, this._run, void Function(ArgParser) options) {
-    options(argParser);
-  }
+/// The one environment an `infra` subcommand names.
+String dvInfraEnvironment(List<String> rest) {
+  if (rest.length != 1) throw DVCommandUsageError('Name one environment.');
+  return rest.single;
+}
 
-  @override
-  final String name;
+@DVCommand(
+  name: 'infra plan',
+  description: 'Show the steps that would converge each host on dartvel.infra.<env>.',
+  invocation: 'dartvel infra plan <environment>',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _infraPlan(
+  List<String> environment, {
+  @DVCommand.option(help: 'Write the plan to this file for `provision --plan`.') String? out,
+}) async {
+  final String name = dvInfraEnvironment(environment);
+  exitCode = await DVInfraCli(root: Directory.current.path).plan(name, outFile: out);
+}
 
-  @override
-  final String description;
+@DVCommand(
+  name: 'infra provision',
+  description: 'Apply the plan to each host and verify the host matches afterwards.',
+  invocation: 'dartvel infra provision <environment>',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _infraProvision(
+  List<String> environment, {
+  @DVCommand.option(help: 'Apply this plan file, and only while it is still the plan.') String? plan,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Apply steps that remove units, files or credentials '
+        'without asking.',
+  )
+  bool confirmDestructive = false,
+}) async {
+  final String name = dvInfraEnvironment(environment);
+  exitCode = await DVInfraCli(root: Directory.current.path)
+      .provision(name, planFile: plan, confirmDestructive: confirmDestructive);
+}
 
-  @override
-  String get invocation => 'dartvel infra $name <environment>';
-
-  final Future<int> Function(DVInfraCli cli, String environment, ArgResults args) _run;
-
-  @override
-  Future<void> run() async {
-    final List<String> rest = argResults!.rest;
-    if (rest.length != 1) usageException('Name one environment.');
-    exitCode = await _run(DVInfraCli(root: Directory.current.path), rest.single, argResults!);
-  }
+@DVCommand(
+  name: 'infra check',
+  description: 'Report drift, stopped services, failing certificate renewal and stale '
+      'restores as DV-INFRA findings.',
+  invocation: 'dartvel infra check <environment>',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _infraCheck(
+  List<String> environment, {
+  @DVCommand.option(negatable: false, help: 'Print findings as JSON.') bool json = false,
+}) async {
+  final String name = dvInfraEnvironment(environment);
+  exitCode = await DVInfraCli(root: Directory.current.path).check(name, json: json);
 }

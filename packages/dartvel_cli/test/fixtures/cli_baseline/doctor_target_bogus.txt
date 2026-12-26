@@ -1,0 +1,12 @@
+exit 64
+--- stdout
+--- stderr
+"bogus" is not an allowed value for option "--target".
+Usage: dartvel doctor [arguments]
+-h, --help           Print this usage information.
+    --modules        Verify every module pin (digest, signing key, publisher, version) and compare what each module uses against what this application grants.
+    --conventions    Check application source against Dartvel conventions (DV-CONV-0xx rules).
+    --target         Validate the toolchain for an embedded or TV build target, answer for a paid target through its package (or say how to get it), or, for android and ios, the deep-link verification documents the declared domains serve. Comma-separate several: --target android,ios.
+                     [tizen, sony-elinux, webos, tvos, visionos, horizon, chrome-extension, firefox-extension, vscode, linux-cli, linux-tui, macos-cli, macos-tui, windows-cli, windows-tui, fuchsia, fuchsia-cli, fuchsia-tui, telegram, mcu, android, ios]
+
+Run "dartvel help" to see global options.

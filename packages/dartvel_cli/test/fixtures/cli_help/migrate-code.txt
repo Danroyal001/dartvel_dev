@@ -1,0 +1,13 @@
+name: migrate-code
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+apply type=flag defaultsTo=false
+--- help
+Rewrite deprecated Dartvel names in this project to their replacements (a dry run unless --apply).
+
+Usage: dartvel migrate-code [--apply]
+-h, --help     Print this usage information.
+    --apply    Write the rewrites. Without it nothing is written.
+
+Run "dartvel help" to see global options.

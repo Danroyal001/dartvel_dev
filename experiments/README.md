@@ -37,8 +37,9 @@ Flutter engine (Cargo workspace `flutter/Cargo.toml`):
 | `flutter/engine/src/flutter/impeller/geometry/rust` | Impeller's geometry library | 52 | about 23,000 |
 | `flutter/engine/src/flutter/impeller/tessellator/rust` | Impeller's tessellator (path pruning and flattening, convex fill, circle, ellipse, round rect and arc vertices) | 8 | about 3,300 |
 | `flutter/engine/src/flutter/impeller/entity/geometry/rust` | Impeller's stroke generation and filled path geometry (partial: the path geometry of `entity/geometry`) | 7 | about 2,700 |
-| `flutter/engine/src/flutter/display_list/rust` | the display list's region, R-tree, color, storage and vertices (partial; no builder yet) | 22 | about 4,500 |
+| `flutter/engine/src/flutter/display_list/rust` | the display list's region, R-tree, color, storage, vertices, `DlPath` and `DlPathBuilder` (partial; no builder yet) | 28 | about 7,300 |
 | `flutter/engine/src/flutter/shell/common/rust` | the parts of `shell/common` that need only `fml`: base64, the frame pipeline, the thread host, displays, the resource cache limit calculator (partial) | 16 | about 1,600 |
+| `flutter/engine/src/flutter/third_party/skia/rust` | the part of Skia's `SkPath` that `DlPath` wraps (`skia_path`) | 16 | about 6,100 |
 
 Each crate's own `README.md` says what is ported, what is not, and what has
 been measured. Dart tooling for the effort:
@@ -76,7 +77,9 @@ byte, so they need that upstream source next to the crate. To run them,
 either use the branch, or put this folder's `rust/` crates and manifests over
 upstream checkouts at the commits above (`experiments/dart_sdk` = the SDK,
 `experiments/flutter` = Flutter). Without the upstream source those tests
-fail at their first file read; the unit tests do not need it.
+fail at their first file read; the unit tests do not need it. Skia is not on the
+branch: the `skia_path` and `DlPath` oracles take a Skia checkout at the
+revision flutter's `DEPS` pins through `SKIA_SRC`.
 
 ```sh
 cd experiments/dart_sdk && cargo test   # or experiments/flutter

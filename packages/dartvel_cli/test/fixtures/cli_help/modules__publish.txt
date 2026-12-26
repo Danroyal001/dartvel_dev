@@ -1,0 +1,21 @@
+name: publish
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+key type=single
+key-id type=single
+publisher type=single
+dry-run type=flag defaultsTo=false
+sign-only type=flag defaultsTo=false
+--- help
+Check a module's declared capabilities against its code, sign it, and publish it to pub.dev.
+
+Usage: dartvel modules publish --key file --key-id name [--publisher domain] [--dry-run | --sign-only]
+-h, --help         Print this usage information.
+    --key          A file holding the 32-byte P-256 signing key, base64url.
+    --key-id       Your name for the signing key.
+    --publisher    The verified pub.dev publisher, as a claim. Parents never trust it for itself: they pin what the registry verifies.
+    --dry-run      Sign, then run dart pub publish --dry-run.
+    --sign-only    Sign, and leave publishing to you.
+
+Run "dartvel help" to see global options.

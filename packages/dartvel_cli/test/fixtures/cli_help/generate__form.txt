@@ -1,0 +1,11 @@
+name: form
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Generate a form functional widget for a model.
+
+Usage: dartvel generate form [arguments]
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.

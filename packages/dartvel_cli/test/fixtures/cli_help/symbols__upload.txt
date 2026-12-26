@@ -1,0 +1,17 @@
+name: upload
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+url type=single
+release type=single
+dir type=single
+--- help
+Send build/symbols/<release> to the crash backend. The token is read from DARTVEL_SYMBOLS_TOKEN.
+
+Usage: dartvel symbols upload [arguments]
+-h, --help       Print this usage information.
+    --url        The backend's origin. Defaults to dartvel.crashes.symbols.url.
+    --release    The release to upload. Defaults to the pubspec version.
+    --dir        A bundle directory to upload instead.
+
+Run "dartvel help" to see global options.

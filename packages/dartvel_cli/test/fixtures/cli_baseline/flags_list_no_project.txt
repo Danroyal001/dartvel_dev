@@ -1,0 +1,5 @@
+exit 64
+--- stdout
+--- stderr
+No pubspec.yaml in <cwd>.
+Run `dartvel flags` from the root of a Dartvel project.

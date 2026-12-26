@@ -1,0 +1,15 @@
+name: i18n
+subcommands: extract, check
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Extract translatable strings and check locale catalogues.
+
+Usage: dartvel i18n <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  check     Report untranslated and stale keys in each locale catalogue.
+  extract   Collect translatable strings into lib/l10n/app_<locale>.arb.
+
+Run "dartvel help" to see global options.

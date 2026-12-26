@@ -1,0 +1,14 @@
+name: push
+subcommands: vapid-keys
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Push notification setup: Web Push VAPID keys.
+
+Usage: dartvel push <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  vapid-keys   Generate a VAPID key pair for Web Push. Prints the private key once.
+
+Run "dartvel help" to see global options.

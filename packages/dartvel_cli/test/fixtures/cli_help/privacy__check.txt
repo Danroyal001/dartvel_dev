@@ -1,0 +1,11 @@
+name: check
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+List every model with its subject path and retention.
+
+Usage: dartvel privacy check [arguments]
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.

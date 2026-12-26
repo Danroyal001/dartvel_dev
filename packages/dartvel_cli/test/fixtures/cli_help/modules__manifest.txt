@@ -1,0 +1,18 @@
+name: manifest
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+out type=single defaultsTo=build/module-manifest.json
+key type=single
+key-id type=single
+--- help
+Write the manifest this module publishes about itself.
+
+Usage: dartvel modules manifest [--out path] [--key file --key-id name]
+-h, --help      Print this usage information.
+    --out       Where to write the manifest.
+                (defaults to "build/module-manifest.json")
+    --key       A file holding the 32-byte P-256 signing key, base64url. Without it the manifest is written unsigned.
+    --key-id    The name a parent knows the signing key by.
+
+Run "dartvel help" to see global options.

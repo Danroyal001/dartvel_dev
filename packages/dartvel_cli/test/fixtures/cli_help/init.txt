@@ -1,0 +1,15 @@
+name: init
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+dry-run type=flag defaultsTo=false
+yes type=flag abbr=y defaultsTo=false
+--- help
+Add Dartvel to an existing project: the dependency and the dartvel: key, nothing else.
+
+Usage: dartvel init [<folder>] [--dry-run] [--yes]
+-h, --help       Print this usage information.
+    --dry-run    Print the compatibility report and the pubspec changes; write nothing.
+-y, --yes        Apply without asking. Required where there is no terminal to ask at.
+
+Run "dartvel help" to see global options.

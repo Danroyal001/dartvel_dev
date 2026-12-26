@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
 import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:yaml/yaml.dart';
@@ -12,52 +13,38 @@ import '../upgrade/design_imports.dart';
 import '../upgrade/project_upgrade.dart';
 import '../upgrade/upgrade_plan.dart';
 import 'update_command.dart';
+import 'dv_command_adapter.dart';
 
 /// Upgrade the CLI transactionally; --plan keeps project planning read-only;
 /// --project moves the project's Dartvel packages to this CLI's release.
-class UpgradeCommand extends Command<void> {
-  UpgradeCommand() {
-    argParser
-      ..addFlag(
-        'plan',
-        negatable: false,
-        help:
-            'Report what the upgrade changes across the toolchain, '
-            'dependencies, source, generated code, protocol, database, modules, '
-            'plugins and deployment. Writes nothing.',
-      )
-      ..addFlag(
-        'project',
-        negatable: false,
-        help:
-            'Move the Dartvel packages in this project\'s pubspec.yaml (and '
-            'its local modules) to this CLI\'s release, then resolve them. '
-            'This is how a project on 0.13.x moves to 3.47 and later, which '
-            '`pub upgrade` alone cannot do.',
-      );
-  }
+@DVCommand(
+  description: 'Upgrade the CLI, plan a project upgrade with --plan, or move a '
+      'project to this CLI\'s release with --project.',
+  invocation: 'dartvel upgrade [--plan | --project]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<int> _upgrade({
+  @DVCommand.option(
+    negatable: false,
+    help: 'Report what the upgrade changes across the toolchain, '
+        'dependencies, source, generated code, protocol, database, modules, '
+        'plugins and deployment. Writes nothing.',
+  )
+  bool plan = false,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Move the Dartvel packages in this project\'s pubspec.yaml (and '
+        'its local modules) to this CLI\'s release, then resolve them. '
+        'This is how a project on 0.13.x moves to 3.47 and later, which '
+        '`pub upgrade` alone cannot do.',
+  )
+  bool project = false,
+}) =>
+    dvRunUpgrade(Directory.current.path, plan: plan, project: project, out: stdout.writeln);
 
-  @override
-  final String name = 'upgrade';
-
-  @override
-  final String description =
-      'Upgrade the CLI, plan a project upgrade with --plan, or move a '
-      'project to this CLI\'s release with --project.';
-
-  @override
-  String get invocation => 'dartvel upgrade [--plan | --project]';
-
-  @override
-  Future<void> run() async {
-    final int code = await dvRunUpgrade(
-      Directory.current.path,
-      plan: argResults!['plan'] as bool,
-      project: argResults!['project'] as bool,
-      out: stdout.writeln,
-    );
-    if (code != 0) exitCode = code;
-  }
+/// `dartvel upgrade`, registered from the generated table.
+class UpgradeCommand extends DVCommandAdapter {
+  UpgradeCommand() : super(dvGeneratedCommand('upgrade'));
 }
 
 /// Resolves the project in [directory] after its constraints moved: null when

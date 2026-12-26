@@ -1,0 +1,17 @@
+name: cache
+subcommands: clear, revalidate, inspect, purge
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Inspect and revalidate the Dartvel cache.
+
+Usage: dartvel cache <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  clear        Clear a persistent cache, or local cache tag metadata.
+  inspect      Inspect cache keys attached to a tag.
+  purge        Remove expired entries from a persistent cache, reclaiming space.
+  revalidate   Revalidate a cache tag and print affected keys.
+
+Run "dartvel help" to see global options.
