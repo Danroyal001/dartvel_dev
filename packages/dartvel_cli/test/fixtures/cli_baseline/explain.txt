@@ -33,6 +33,7 @@ exit 0
   DV-PURCHASE  (9 codes)
   DV-RELEASE  (6 codes)
   DV-HISTORY  (6 codes)
+  DV-ADS  (1 codes)
   DV-ANALYTICS  (6 codes)
   DV-APIKEY  (6 codes)
   DV-FLAGS  (9 codes)
