@@ -202,6 +202,68 @@ dependency_overrides:
       );
     });
 
+    // Dartvel VPN, Authenticator and Media-Bits (15 Nov 2026) mirror their
+    // Dartvel constraints in dependency_overrides so git dependencies that
+    // declare their own resolve to the same release. Moving the dependencies
+    // and leaving those overrides on ^0.13.51 resolved the project straight
+    // back to 0.13.51 while the command said "Resolved".
+    test('a caret or range override moves with the dependencies', () {
+      const String mirrored = '''
+name: vpn
+dependencies:
+  dartvel_core: ^0.13.51
+  dartvel_flutter: ^0.13.51
+
+dependency_overrides:
+  dartvel_core: ^0.13.51 # git deps declare their own
+  dartvel_flutter: ">=0.13.0 <0.14.0"
+  dartvel_shelf:
+    path: ../dartvel_shelf
+''';
+      final DVProjectUpgrade result = dvUpgradeProjectPubspec(mirrored);
+      expect(result.blocked, isEmpty);
+      expect(result.pubspec, isNot(contains('0.13')));
+      expect(
+        result.pubspec,
+        contains('dependency_overrides:\n'
+            '  dartvel_core: ^$_target # git deps declare their own\n'
+            '  dartvel_flutter: ^$_target\n'),
+      );
+      expect(result.pubspec, contains('path: ../dartvel_shelf'));
+      expect(result.moved.length, 4);
+      expect(result.pinned, isEmpty);
+    });
+
+    test('an exact override pin is left, and named as what holds it back',
+        () {
+      const String pinned = '''
+name: vpn
+dependencies:
+  dartvel_core: ^0.13.51
+dependency_overrides:
+  dartvel_core: 0.13.40
+''';
+      final DVProjectUpgrade result = dvUpgradeProjectPubspec(pinned);
+      expect(result.pubspec, contains('  dartvel_core: 0.13.40'));
+      expect(result.pinned.single.package, 'dartvel_core');
+      expect(result.pinned.single.reason, contains('0.13.40'));
+    });
+
+    test('an override already on this release is left exactly as it is', () {
+      final String current = '''
+name: vpn
+dependencies:
+  dartvel_core: ^$_target
+dependency_overrides:
+  dartvel_core: ^$_target
+''';
+      final DVProjectUpgrade result = dvUpgradeProjectPubspec(current);
+      expect(result.moved, isEmpty);
+      expect(result.left, isEmpty);
+      expect(result.pinned, isEmpty);
+      expect(result.pubspec, current);
+    });
+
     test('a project newer than this CLI is refused, never moved backwards',
         () {
       const String newer = '''
@@ -414,6 +476,60 @@ packages:
       expect(read('pubspec.yaml'), admitting);
       expect(out.join('\n'), contains('dartvel_core 3.0.0'));
       expect(out.join('\n'), isNot(contains('Nothing was changed')));
+    });
+
+    test('mirrored overrides move too, so the project really reaches the '
+        'release', () async {
+      write('pubspec.yaml', '''
+name: vpn
+dependencies:
+  flutter:
+    sdk: flutter
+  dartvel_core: ^0.13.51
+dependency_overrides:
+  dartvel_core: ^0.13.51
+''');
+      final List<String> out = <String>[];
+      final int code = await dvRunUpgrade(
+        root.path,
+        plan: false,
+        project: true,
+        out: out.add,
+        resolve: (String directory, {required bool flutter}) async => null,
+      );
+      expect(code, 0);
+      expect(read('pubspec.yaml'), isNot(contains('0.13.51')));
+      expect(
+        read('pubspec.yaml'),
+        contains('dependency_overrides:\n  dartvel_core: ^$_target'),
+      );
+    });
+
+    test('an exact override pin left behind fails the command and says so',
+        () async {
+      write('pubspec.yaml', '''
+name: vpn
+dependencies:
+  flutter:
+    sdk: flutter
+  dartvel_core: ^0.13.51
+dependency_overrides:
+  dartvel_core: 0.13.40
+''');
+      final List<String> out = <String>[];
+      final int code = await dvRunUpgrade(
+        root.path,
+        plan: false,
+        project: true,
+        out: out.add,
+        resolve: (String directory, {required bool flutter}) async => null,
+      );
+      expect(code, 1);
+      final String said = out.join('\n');
+      expect(said, isNot(contains('Resolved. Run')));
+      expect(said, contains('dartvel_core'));
+      expect(said, contains('0.13.40'));
+      expect(said, contains('dependency_overrides'));
     });
 
     test('already on this release: nothing written, nothing resolved',
