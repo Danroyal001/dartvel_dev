@@ -4404,8 +4404,10 @@ class MailgunMailProvider extends DVHttpMailProvider {
     }
     // A file cannot travel form-encoded; Mailgun takes attachments as
     // multipart/form-data parts named `attachment`.
+    // The random part is two 16-bit draws: `1 << 32` is 0 on the web.
     final boundary = 'dartvel-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-'
-        '${math.Random.secure().nextInt(1 << 32).toRadixString(36)}';
+        '${math.Random.secure().nextInt(0x10000).toRadixString(36)}'
+        '${math.Random.secure().nextInt(0x10000).toRadixString(36)}';
     final body = BytesBuilder(copy: false);
     void add(String text) => body.add(utf8.encode(text));
     for (final (name, value) in fields) {
