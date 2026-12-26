@@ -477,7 +477,7 @@ String _icsTime(DateTime t) {
 String dvCalendarIcs(DVCalendarEvent event, {String? uid, DateTime? stamp}) {
   final String id =
       uid ??
-      '${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 32)}@dartvel';
+      '${DateTime.now().microsecondsSinceEpoch}-${_dvIcsRandomPart()}@dartvel';
   final List<String> lines = <String>[
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -644,4 +644,12 @@ class DVSecureStorage {
     final Uint8List key = await _key();
     DVPreferenceStore.instance.remove(_slot(key, name));
   }
+}
+
+/// 32 random bits as hex, drawn as two 16-bit halves: on the web shifts are
+/// 32-bit, so `1 << 32` is 0 and `Random.nextInt(0)` throws.
+String _dvIcsRandomPart() {
+  final math.Random random = math.Random.secure();
+  String half() => random.nextInt(0x10000).toRadixString(16).padLeft(4, '0');
+  return '${half()}${half()}';
 }
