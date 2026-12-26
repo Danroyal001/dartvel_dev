@@ -104,6 +104,11 @@ Future<void> main(List<String> args) async => exitCode = await dartvelRunCommand
         workingDirectory: root.path,
       );
       if (resolved.exitCode != 0) fail('pub get failed:\n${resolved.stderr}');
+      // The first run builds the native libraries' hooks (cargo, when it is
+      // installed) and prints the toolchain's progress on stderr; the runs
+      // the tests check reuse that build, so what they see is the program's.
+      await Process.run(Platform.resolvedExecutable, <String>['run', 'bin/tiny_tool.dart', '--help'],
+          workingDirectory: root.path);
     });
 
     Future<ProcessResult> tool(List<String> args) => Process.run(
