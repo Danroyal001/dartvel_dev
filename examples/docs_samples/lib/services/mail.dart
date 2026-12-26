@@ -36,3 +36,19 @@ Future<void> notify() async {
   // docs:end
   DV.log('$delivery');
 }
+
+Future<void> sendInvoice(List<int> pdfBytes) async {
+  // docs:start mail-send-files
+  // pdfBytes: the invoice your code made, as bytes.
+  await DV.Notifications.mail.send(DVMailMessage(
+    from: const DVMailAddress('billing@example.com', name: 'Shop'),
+    to: const <DVMailAddress>[DVMailAddress('ada@example.com')],
+    cc: const <DVMailAddress>[DVMailAddress('finance@example.com')],
+    bcc: const <DVMailAddress>[DVMailAddress('archive@example.com')],
+    replyTo: const DVMailAddress('help@example.com'),
+    subject: 'Your invoice',
+    text: 'Your invoice is attached.',
+    attachments: <DVMailAttachment>[DVMailAttachment('invoice-42.pdf', pdfBytes)],
+  ));
+  // docs:end
+}

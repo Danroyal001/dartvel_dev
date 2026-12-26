@@ -45,21 +45,18 @@ It declines on: any message upstream would report (the messages are not
 ported yet, so every error path declines, keeping its upstream code for the
 port of the diagnostics); patterns and switch expressions (upstream lowers
 them in this transformer with `matching_cache.dart` and the exhaustiveness
-checker); unevaluated constants; extension types, `FutureOr`, type
-parameters left in a type, and subtype tests outside interface types (the
-type system, below); `RecordUse` and weak-reference / external-effect
-pragmas; `dart.library.` environment keys; typedef tear-offs; non-const
-records of constants; libraries before Dart 3.
+checker); unevaluated constants; `RecordUse` and weak-reference / external-effect
+pragmas; `dart.library.` environment keys; typedef tear-offs; const
+extension type members (they run the member as a const function).
 
 ## Types
 
-The evaluator asks the type system for `isSubtypeOf`, `norm` and erasure.
-That system is being ported separately (branch `agent/rust-cfe-types`,
-which had nothing to offer when this was written), so `src/kernel/types.rs`
-answers only where the answer is certain (interface types with interface
-type arguments, `Null`, the top types; `norm` where it changes nothing
-but `Never?`) and returns `None` otherwise, which declines. When the
-type-system port lands, `types.rs` delegates to it and those declines go.
+The evaluator asks the type system for `isSubtypeOf`, `norm`, extension type
+erasure, substitution with fresh structural parameters and `DartType ==`.
+`src/kernel/types.rs` (not a mirrored file) gathers those calls and
+delegates every one to the kernel crate's port of the type algebra
+(`kernel::src::types`, `kernel::src::norm`, `kernel::type_algebra`), which
+its own oracle proves identical to upstream's.
 
 ## The oracle
 
@@ -94,30 +91,26 @@ CONST_EVAL_SDK=/path/to/upstream/sdk cargo test -p front_end --test const_eval_o
 `CONST_EVAL_WORK/report.txt` lists every program's outcome and the
 declines by reason.
 
-### Results (24 Dec 2026)
+### Results
 
-405 programs: **274 identical** byte for byte, **115 declined**, **0
-differ**; 16 that upstream cannot read back (below). 34 programs have
-messages; the port declined on every one. The declines, by reason:
+Against **Dart 3.14.2** (Dartvel's shipped SDK, kernel format 141, the
+same as the port's 3.15.0-dev; its front end from source, tag 3.14.2), 25
+Dec 2026: 407 programs, **350 identical** byte for byte, **40 declined**,
+**0 differ**; 17 that upstream cannot read back (below). 34 programs have
+messages; the port declined on every one. The declines:
 
 ```
-declined 2: not ported: a non-const record literal in a constant context
-declined 3: not ported: a record element of a constant collection
-declined 17: not ported: a static type kernel's getStaticType does not compute
-declined 6: not ported: a subtype test the type-system port has not reached
-declined 3: not ported: an extension type member
-declined 46: not ported: an invalid expression (an earlier error)
-declined 5: not ported: an invalid initializer (an earlier error)
-declined 3: not ported: an invocation or property get that needs const functions or records
-declined 5: not ported: normalizing a type (norm.dart)
-declined 3: not ported: the erasure of an extension type
-declined 2: the kernel writer refused the result: Invalid argument(s)
-declined 1: upstream reports ConstConstructorRedirectionToNonConst: The constructor is not const.
-declined 6: upstream reports ConstConstructorWithBody: A const constructor can't have a body.
+declined 5: not ported: an extension type member
+declined 6: not ported: an invocation or property get that needs const functions or records
+declined 2: upstream reports ConstConstructorRedirectionToNonConst: The constructor is not const.
+declined 7: upstream reports ConstConstructorWithBody: A const constructor can't have a body.
 declined 2: upstream reports ConstEvalCircularity: Constant expression depends on itself.
-declined 1: upstream reports ConstEvalExternalConstructor: External constructors can't be evaluated in constant expressions.
-declined 2: upstream reports ConstEvalFailedAssertion: This assertion failed.
+declined 2: upstream reports ConstEvalExternalConstructor: External constructors can't be evaluated in constant expressions.
+declined 1: upstream reports ConstEvalExternalFactory: External factory constructors can't be evaluated in constant expressions.
+declined 3: upstream reports ConstEvalFailedAssertion: This assertion failed.
 declined 2: upstream reports ConstEvalInvalidMethodInvocation: The method '[]' can't be invoked in a constant expression.
+declined 1: upstream reports ConstEvalInvalidPropertyGet: The property 'y' can't be accessed on a constant.
+declined 3: upstream reports ConstEvalInvalidType: The constant does not have the expected type.
 declined 2: upstream reports ConstEvalNegativeShift: Binary operator '<<' on '2' requires non-negative operand, but was '-1'.
 declined 1: upstream reports ConstEvalZeroDivisor: Binary operator '~/' on '0' requires non-zero divisor, but divisor was '0'.
 declined 1: upstream reports NotAConstantExpression: Not a constant expression.
@@ -125,19 +118,33 @@ declined 1: upstream reports NotConstantExpression: Non-constant list literal is
 declined 1: upstream reports NotConstantExpression: Non-redirecting const factory invocation is not a constant expression.
 ```
 
-The 17 "getStaticType does not compute" declines are panics of the kernel
-crate's partial `getStaticType` (a `Substitution.fromPairs` length check),
-caught and turned into a decline. No speed claim yet: the run above is a
-debug build, and the port is not wired into any pipeline.
+Every decline but the five extension type members is a message upstream
+reports (the six "needs const functions or records" are invocations
+upstream rejects with a message too); porting the messages is next.
 
-Upstream's binary format cannot hold some pre-evaluation trees: a
-`ConstantPattern` is written with `writeOptionalNode` for its types and read
-back with `readDartType`, so a component with patterns that have not been
-lowered (lowering happens in this very transformer) cannot be read back.
-Those programs cannot be fed to either evaluator from bytes and are counted
-apart.
+The first 466 programs of the whole CFE test suite (`CONST_EVAL_ALL`, 4,012
+test cases; the run was stopped there to free the shared build slot): 378
+identical, 76 declined, 0 differ, 11 that upstream cannot read back.
 
-The precompiled corpus of the kernel and TFA oracles (`vm_platform.dill`,
-the `-aot` programs, the Dartvel CLI's `--aot` kernel) is already past
-constant evaluation; its programs are fed from source instead (above). The
-platform and the Dartvel CLI themselves are not in this corpus yet.
+Earlier, against 3.15.0-dev (24 Dec, before the type checks went through
+the kernel's type algebra): 405 programs, 274 identical, 115 declined, 0
+differ.
+
+The run is a debug build, and the port is not wired into any pipeline, so
+there is no speed claim yet.
+
+## What cannot be fed yet: patterns, the platform, the Dartvel CLI
+
+Upstream's binary format cannot hold a tree whose patterns are not yet
+lowered (lowering happens in this very transformer): `BinaryPrinter` writes
+a `ConstantPattern`'s types with `writeOptionalNode` and `BinaryBuilder`
+reads them with `readDartType`; a `RelationalPattern`'s `Name` cannot be
+written at all ("serialization of Names"); an `OrPattern`'s joint variables
+are written as references before they are declared. Every program with a
+pattern or a switch expression is therefore out of reach of a byte-based
+oracle, and that includes **the VM platform** (`dart:core` and the rest use
+patterns; `oracle/capture_platform.dart` gets as far as writing the
+captured component and fails there) and **the Dartvel CLI** (same failure).
+Feeding them needs an encoding of pre-lowering patterns that both the
+oracle's writer and the kernel crate's reader accept; the pattern lowering
+itself waits on that.

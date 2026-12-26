@@ -25,6 +25,7 @@
 // this checkout's kernel, front_end, vm and _fe_analyzer_shared),
 // CONST_EVAL_PLATFORM (vm_platform.dill built from this checkout),
 // CONST_EVAL_WORK (scratch; each chunk's files are deleted once compared),
+// CONST_EVAL_ALL (optional: every test case, not only those naming const),
 // CONST_EVAL_LIMIT (optional: only the first N programs), CONST_EVAL_SDK
 // (optional: the upstream checkout the corpus is read from, when this
 // crate sits in a tree without it).
@@ -64,11 +65,16 @@ fn corpus() -> Vec<PathBuf> {
     let root = sdkRoot();
     let mut programs = Vec::new();
     dartFiles(&root.join("pkg/_fe_analyzer_shared/test/constants/data"), &mut programs, &|_| true);
-    dartFiles(&root.join("pkg/front_end/testcases"), &mut programs, &|p| {
-        let text = p.to_string_lossy();
-        text.contains("const") && !text.contains("/incremental/") && !text.contains("/expression/")
+    let testcases = root.join("pkg/front_end/testcases");
+    dartFiles(&testcases, &mut programs, &|p| {
+        let text = p.strip_prefix(&testcases).unwrap().to_string_lossy();
+        let all = std::env::var("CONST_EVAL_ALL").is_ok();
+        (all || text.contains("const")) && !text.starts_with("incremental/") && !text.starts_with("expression/")
     });
-    dartFiles(&root.join("pkg/kernel/rust/tests/kernel_corpus"), &mut programs, &|_| true);
+    let kernelCorpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../kernel/rust/tests/kernel_corpus");
+    if kernelCorpus.read_dir().map(|mut d| d.next().is_some()).unwrap_or(false) {
+        dartFiles(&kernelCorpus, &mut programs, &|_| true);
+    }
     if let Ok(extra) = std::env::var("CONST_EVAL_EXTRA") {
         for line in fs::read_to_string(extra).unwrap().lines().filter(|l| !l.is_empty()) {
             programs.push(PathBuf::from(line));
@@ -130,7 +136,7 @@ fn constant_evaluation_matches_upstream() {
         assert!(status.success(), "evaluate.dart failed");
         for (program, name) in chunk.iter().zip(&names) {
             let pre = format!("{name}.pre.dill");
-            let outcome: String = if !Path::new(&pre).exists() {
+            let outcome: String = if !Path::new(&pre).exists() || !Path::new(&format!("{name}.libs")).exists() {
                 tally.notCaptured += 1;
                 "not captured (upstream ran no constant evaluation)".into()
             } else if Path::new(&format!("{name}.post.refused")).exists() {

@@ -137,6 +137,7 @@ does not exist and the page above does not resolve. Look at what it produced:
 dartvel inspect routes
 dartvel inspect models
 dartvel inspect functions
+dartvel inspect schedules
 ```
 
 ```text

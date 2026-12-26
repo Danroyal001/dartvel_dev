@@ -119,6 +119,7 @@ import 'package:dartvel_cli/src/commands/version_command.dart';
 import 'package:dartvel_cli/src/commands/webos_command.dart' as command_source48;
 import 'package:dartvel_cli/src/config/dartvel_config.dart';
 import 'package:dartvel_cli/src/devclient/android_dev_client.dart';
+import 'package:dartvel_cli/src/devclient/backend_hot_reload.dart';
 import 'package:dartvel_cli/src/devclient/dev_client_attach.dart';
 import 'package:dartvel_cli/src/devclient/dev_client_server.dart';
 import 'package:dartvel_cli/src/devclient/dev_preview_link.dart';
@@ -130,8 +131,11 @@ import 'package:dartvel_cli/src/doctor/memory_check.dart';
 import 'package:dartvel_cli/src/doctor/module_check.dart';
 import 'package:dartvel_cli/src/doctor/project_layout_check.dart';
 import 'package:dartvel_cli/src/doctor/pubspec_overrides_check.dart';
+import 'package:dartvel_cli/src/dv/project.dart' show buildDvProject;
+import 'package:dartvel_cli/src/dv/semicolons.dart' show toDialect;
 import 'package:dartvel_cli/src/generators/analytics_generator.dart';
 import 'package:dartvel_cli/src/generators/annotation_args.dart';
+import 'package:dartvel_cli/src/generators/backend_generator.dart';
 import 'package:dartvel_cli/src/generators/flag_generator.dart';
 import 'package:dartvel_cli/src/generators/generate_check.dart';
 import 'package:dartvel_cli/src/generators/primary_constructors.dart';
@@ -272,6 +276,7 @@ import 'package:dartvel_core/dartvel.dart'
 import 'package:dartvel_core/dartvel.dart' hide Platform;
 import 'package:dartvel_core/dartvel.dart' show DVCommand, DVCommandLine;
 import 'package:dartvel_core/dartvel.dart' show DVCommand, DVCrashConfig;
+import 'package:dartvel_core/dartvel.dart' show DVCommand, DVCronSchedule;
 import 'package:dartvel_core/dartvel.dart' show DVCommand, DVDiagnostic, DVDiagnostics;
 import 'package:dartvel_core/dartvel.dart' show DVCommand, DVKioskTarget, dvPlatformTargets;
 import 'package:dartvel_core/dartvel.dart' show DVCommand, DVQueues;
@@ -798,6 +803,13 @@ Future<void> _createCommand(
   // ignore: unused_element_parameter
   @DVCommand.option(help: 'Enable SSR/SSG features') bool ssr = false,
   @DVCommand.option(
+    negatable: false,
+    help: 'Write the pages, backend functions and main file in .dv: '
+        'Dart with data classes, union types, as? and optional '
+        'semicolons. Each .dv file gets its .dart file beside it.',
+  )
+  bool dv = false,
+  @DVCommand.option(
     help: 'The package name, when it should differ from the folder\'s. '
         'Lowercase with underscores, as `flutter create` requires.',
   )
@@ -833,6 +845,7 @@ Future<void> _createCommand(
       domain: domain,
       dryRun: dryRun,
       yes: yes,
+      dv: dv,
     );
 
 Future<void> _inspectCommand(
@@ -846,8 +859,11 @@ Future<void> _inspectCommand(
   String? deviceProfile,
   // The project; the working directory when absent. A test passes its own.
   @DVCommand.option(fromHost: true) String? root,
+  // What "now" is for a schedule's next run; the machine's clock when absent.
+  // A test pins it.
+  @DVCommand.option(fromHost: true) DateTime Function()? clock,
 }) =>
-    command_source22.DartvelInspect(root: root).run(inspector, asJson: json, deviceProfile: deviceProfile);
+    command_source22.DartvelInspect(root: root, clock: clock).run(inspector, asJson: json, deviceProfile: deviceProfile);
 
 Future<void> _keyGenerateCommand({
   @DVCommand.option(
@@ -2143,6 +2159,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
       dv_framework.DVCommandParameter(name: 'mobile', type: .flag, defaultText: 'true', defaultValue: true, help: 'Include mobile platforms'),
       dv_framework.DVCommandParameter(name: 'desktop', type: .flag, defaultText: 'true', defaultValue: true, help: 'Include desktop platforms'),
       dv_framework.DVCommandParameter(name: 'ssr', type: .flag, defaultText: 'false', defaultValue: false, help: 'Enable SSR/SSG features'),
+      dv_framework.DVCommandParameter(name: 'dv', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Write the pages, backend functions and main file in .dv: Dart with data classes, union types, as? and optional semicolons. Each .dv file gets its .dart file beside it.'),
       dv_framework.DVCommandParameter(name: 'projectName', type: .string, help: 'The package name, when it should differ from the folder\'s. Lowercase with underscores, as `flutter create` requires.'),
       dv_framework.DVCommandParameter(name: 'org', type: .string, abbr: 'o', help: 'Your organisation, reverse-domain (digital.sigmadev). The application id becomes <org>.<project name>. Never com.example.'),
       dv_framework.DVCommandParameter(name: 'domain', type: .string, help: 'Your organisation\'s web domain (sigmadev.digital); reversed into the organisation when --org is not given.'),
@@ -2153,14 +2170,15 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
   ),
   dv_framework.DVCommandSpec(
     name: 'inspect',
-    description: 'Inspect the project graph: routes, models, functions and jobs.',
+    description: 'Inspect the project graph: routes, models, functions, jobs and schedules.',
     function: _inspectCommand,
-    invocation: 'dartvel inspect [routes|models|model <Name>|modules|functions|function <name>|jobs|windows|kiosk|adoption] [--json] [--device-profile <id>]',
+    invocation: 'dartvel inspect [routes|models|model <Name>|modules|functions|function <name>|jobs|schedules|windows|kiosk|adoption] [--json] [--device-profile <id>]',
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'inspector', type: .strings, positional: true, required: true),
       dv_framework.DVCommandParameter(name: 'json', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Emit the graph as JSON. The shape is versioned by graphVersion.'),
       dv_framework.DVCommandParameter(name: 'deviceProfile', type: .string, help: 'For kiosk: the device profile a build would select, whose kiosk entry goes over the section.'),
       dv_framework.DVCommandParameter(name: 'root', type: .host),
+      dv_framework.DVCommandParameter(name: 'clock', type: .host),
     ],
   ),
   dv_framework.DVCommandSpec(

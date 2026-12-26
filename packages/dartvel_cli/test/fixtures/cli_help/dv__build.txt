@@ -1,0 +1,11 @@
+name: build
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Write the .dart file for every .dv file in the project.
+
+Usage: dartvel dv build [arguments]
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.

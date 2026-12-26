@@ -28,6 +28,7 @@ import 'platform_api_generator.dart';
 import '../build/runtime_packages.dart' show dvRuntimeRefusalFor;
 import 'privacy_declarations.dart';
 import 'static_paths_generator.dart';
+import '../dv/project.dart' show buildDvProject;
 
 /// Generates a Dartvel project, and every module it mounts.
 ///
@@ -60,6 +61,19 @@ Future<void> generate({
     stderr.writeln(error);
     exit(2);
   }
+  // .dv files first: each gets its .dart file, so every step below only
+  // ever reads Dart. A project with no .dv file writes nothing here.
+  final dvResult = await buildDvProject(root);
+  for (final diagnostic in dvResult.diagnostics) {
+    stderr.writeln(diagnostic);
+  }
+  if (dvResult.errors.isNotEmpty) {
+    stderr.writeln(
+      '${dvResult.errors.length} .dv error(s); fix them and build again.',
+    );
+    exit(65); // EX_DATAERR
+  }
+
   final pkgName = config.packageName;
   final dv = config.raw;
 

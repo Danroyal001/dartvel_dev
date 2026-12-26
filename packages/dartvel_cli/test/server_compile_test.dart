@@ -172,6 +172,69 @@ dependency_overrides:
     expect('${ran.stdout}', contains('HELPER $_marker+$_marker+$_marker'));
   }, skip: skip);
 
+  test('an edit recompiles only its file in the front end, and the program is byte for byte a fresh compile\'s',
+      () async {
+    final Directory state = Directory(p.join(project.path, '.dart_tool', 'dartvel', 'server_kernel'));
+    if (state.existsSync()) state.deleteSync(recursive: true);
+    final DVCompiledServer first = await compile(units: true);
+    expect(first.ok, isTrue, reason: first.lines.join('\n'));
+    expect(first.lines, contains('Front end: compiled in full, kept for the next build.'));
+
+    final File rare = File(p.join(project.path, 'bin', 'rare.dart'));
+    addTearDown(() => rare.writeAsStringSync(_rare));
+    rare.writeAsStringSync(_rare.replaceFirst("join('+')", "join('-')"));
+    final DVCompiledServer edited = await compile(units: true);
+    expect(edited.ok, isTrue, reason: edited.lines.join('\n'));
+    expect(edited.lines, contains('Front end: incremental, 1 file(s) recompiled (rare.dart).'));
+
+    state.deleteSync(recursive: true);
+    final DVCompiledServer fresh = await compile(units: true);
+    expect(fresh.lines, contains('Front end: compiled in full, kept for the next build.'));
+    expect(edited.executable, fresh.executable, reason: 'the same executable, byte for byte');
+    expect(edited.units.keys, fresh.units.keys);
+    for (final int id in fresh.units.keys) {
+      expect(edited.units[id], fresh.units[id], reason: 'unit $id');
+    }
+
+    // Compiling from source the way it was done before (gen_kernel --aot on
+    // the sources) gives the same program, not the same bytes: the kernel
+    // reaches the global transformations by another road (measured on a
+    // `dartvel create` app: same size, different bytes). Same program means
+    // the same units, each running the same.
+    final DVCompiledServer before = await dvCompileServer(
+      root: project.path,
+      entry: p.join(project.path, 'bin', 'main.dart'),
+      dart: Platform.resolvedExecutable,
+      units: true,
+      incremental: false,
+      run: (String executable, List<String> arguments, {String? workingDirectory}) =>
+          Process.run(executable, arguments, workingDirectory: workingDirectory),
+    );
+    expect(before.ok, isTrue, reason: before.lines.join('\n'));
+    expect(edited.units.keys, before.units.keys);
+    Future<List<String>> run(DVCompiledServer compiled) async {
+      final Uint8List binary = DVBinaryPayload.splice(
+        compiled.executable!,
+        <String, List<int>>{
+          'native': library.readAsBytesSync(),
+          for (final MapEntry<int, Uint8List> unit in compiled.units.entries) 'unit.${unit.key}': unit.value,
+        },
+        aligned: <String>{for (final int id in compiled.units.keys) 'unit.$id'},
+      );
+      final Directory alone = Directory.systemTemp.createTempSync('dv_units_inc_');
+      addTearDown(() => alone.deleteSync(recursive: true));
+      final File file = File(p.join(alone.path, 'server'))..writeAsBytesSync(binary);
+      await Process.run('chmod', <String>['+x', file.path]);
+      final ProcessResult ran = await Process.run(file.path, const <String>[], workingDirectory: alone.path);
+      expect(ran.exitCode, 0, reason: '${ran.stdout}\n${ran.stderr}');
+      return const LineSplitter().convert('${ran.stdout}');
+    }
+
+    final List<String> incrementalRun = await run(edited);
+    expect(incrementalRun, contains('MAIN $_marker-$_marker'), reason: 'the edit is in the program');
+    expect(incrementalRun, await run(before));
+  }, skip: skip);
+
   test('an SDK without gen_snapshot is no toolchain', () {
     final Directory fake = Directory.systemTemp.createTempSync('dv_fake_sdk_');
     addTearDown(() => fake.deleteSync(recursive: true));

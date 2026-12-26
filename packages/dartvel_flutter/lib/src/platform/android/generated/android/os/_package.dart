@@ -11,6 +11,7 @@ export 'MemoryFile.dart';
 export 'OutcomeReceiver.dart';
 export 'Parcel.dart';
 export 'Parcelable.dart';
+export 'PatternMatcher.dart';
 export 'PersistableBundle.dart';
 export 'StatFs.dart';
 export 'UserHandle.dart';

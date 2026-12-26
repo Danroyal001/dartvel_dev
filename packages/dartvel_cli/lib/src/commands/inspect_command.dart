@@ -1,12 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dartvel_core/dartvel.dart' show DVCommand;
+import 'package:dartvel_core/dartvel.dart' show DVCommand, DVCronSchedule;
 import 'package:dartvel_core/framework.dart' show DVCommandUsageError;
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import '../adoption/adoption_inventory.dart';
+import '../generators/backend_generator.dart';
 import '../graph/kiosk_inspection.dart';
 import '../graph/live_windows.dart';
 import '../graph/project_graph.dart';
@@ -23,8 +24,8 @@ import 'dv_command_adapter.dart';
 /// Output goes to stdout unprefixed: `--json` has to be parseable by whatever
 /// reads it.
 @DVCommand(
-  description: 'Inspect the project graph: routes, models, functions and jobs.',
-  invocation: 'dartvel inspect [routes|models|model <Name>|modules|functions|function <name>|jobs|windows|kiosk|adoption] '
+  description: 'Inspect the project graph: routes, models, functions, jobs and schedules.',
+  invocation: 'dartvel inspect [routes|models|model <Name>|modules|functions|function <name>|jobs|schedules|windows|kiosk|adoption] '
       '[--json] [--device-profile <id>]',
 )
 // ignore: unused_element -- read by the generator, never called here.
@@ -39,27 +40,36 @@ Future<void> _inspect(
   String? deviceProfile,
   // The project; the working directory when absent. A test passes its own.
   @DVCommand.option(fromHost: true) String? root,
+  // What "now" is for a schedule's next run; the machine's clock when absent.
+  // A test pins it.
+  @DVCommand.option(fromHost: true) DateTime Function()? clock,
 }) =>
-    DartvelInspect(root: root).run(inspector, asJson: json, deviceProfile: deviceProfile);
+    DartvelInspect(root: root, clock: clock).run(inspector, asJson: json, deviceProfile: deviceProfile);
 
 /// `dartvel inspect`, registered from the generated table. [root] is the
 /// project; null reads the working directory when the command runs.
 class InspectCommand extends DVCommandAdapter {
-  InspectCommand({String? root})
-      : super(dvGeneratedCommand('inspect'), presets: <String, Object>{if (root != null) 'root': root});
+  InspectCommand({String? root, DateTime Function()? clock})
+      : super(dvGeneratedCommand('inspect'), presets: <String, Object>{
+          if (root != null) 'root': root,
+          if (clock != null) 'clock': clock,
+        });
 }
 
 /// The work behind `dartvel inspect`.
 class DartvelInspect {
-  DartvelInspect({this._root});
+  DartvelInspect({this._root, DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
   /// The usage line help shows.
   static const String invocation =
-      'dartvel inspect [routes|models|model <Name>|modules|functions|function <name>|jobs|windows|kiosk|adoption] [--json] [--device-profile <id>]';
+      'dartvel inspect [routes|models|model <Name>|modules|functions|function <name>|jobs|schedules|windows|kiosk|adoption] [--json] [--device-profile <id>]';
 
   String? _deviceProfile;
 
   final String? _root;
+
+  /// What "now" is for a schedule's next run. A test pins it.
+  final DateTime Function() _clock;
 
   Future<void> run(List<String> rest, {required bool asJson, String? deviceProfile}) async {
     _deviceProfile = deviceProfile;
@@ -114,6 +124,8 @@ class DartvelInspect {
               .map((DVGraphJob j) => '${j.name}  queue=${j.queue}  ${j.source}'),
           'No @DVJob inputs found.',
         );
+      case 'schedules':
+        await _emitSchedules(root, asJson);
       case 'modules':
         _emitList(
           asJson,
@@ -310,6 +322,51 @@ class DartvelInspect {
       return;
     }
     lines.forEach(_emit);
+  }
+
+  /// Every `@DVBackendCron` and `@DVClientCron`, read the way the generated
+  /// server and client register them, with the next time each runs on this
+  /// machine's clock (the clock the scheduler ticks on).
+  Future<void> _emitSchedules(String root, bool asJson) async {
+    final schedules = await BackendGenerator.cronSchedules(
+      root: root,
+      pkgName: _packageName(root),
+    );
+    final DateTime now = _clock();
+    final List<Map<String, Object?>> json = <Map<String, Object?>>[];
+    final List<String> lines = <String>[];
+    for (final schedule in schedules) {
+      DateTime? next;
+      String? problem;
+      try {
+        next = DVCronSchedule.parse(schedule.cron).nextAfter(now);
+      } on FormatException catch (error) {
+        problem = 'invalid: ${error.message}';
+      }
+      final String runsOn = schedule.client ? 'app' : 'server';
+      json.add(<String, Object?>{
+        'name': schedule.name,
+        'cron': schedule.cron,
+        'runsOn': runsOn,
+        'catchUp': schedule.catchUp,
+        'nextRun': next?.toIso8601String(),
+        'file': schedule.file,
+      });
+      final String when = problem ?? (next == null ? 'never' : 'next ${_minute(next)}');
+      final String catchUp = switch (schedule.catchUp) {
+        true => 'catch-up on',
+        false => 'catch-up off',
+        null => 'catch-up default',
+      };
+      lines.add('${schedule.name}  ${schedule.cron}  $runsOn  $when  $catchUp  ${schedule.file}');
+    }
+    _emitList(asJson, json, lines, 'No @DVBackendCron or @DVClientCron schedules found.');
+  }
+
+  static String _minute(DateTime at) {
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${at.year}-${two(at.month)}-${two(at.day)} ${two(at.hour)}:${two(at.minute)} '
+        '${at.isUtc ? 'UTC' : at.timeZoneName}';
   }
 
   void _emitSummary(DartvelProjectGraph graph) {

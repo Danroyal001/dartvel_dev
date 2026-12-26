@@ -18,6 +18,9 @@ const Set<String> dvWindowsImplementedBindings = <String>{
 
   // GetSystemMetrics.
   'screen.geometry',
+  // GetSystemPowerStatus and SetThreadExecutionState.
+  'battery.read',
+  'screen.keepAwake',
 
   // SetWindowText and ShowWindow against the process's own top-level window.
   'window.setTitle',

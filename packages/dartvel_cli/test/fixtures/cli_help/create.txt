@@ -7,6 +7,7 @@ web type=flag defaultsTo=true negatable
 mobile type=flag defaultsTo=true negatable
 desktop type=flag defaultsTo=true negatable
 ssr type=flag defaultsTo=false negatable
+dv type=flag defaultsTo=false
 project-name type=single
 org type=single abbr=o
 domain type=single
@@ -24,6 +25,7 @@ Usage: dartvel create [<folder>] [--project-name <name>]
     --[no-]desktop    Include desktop platforms
                       (defaults to on)
     --[no-]ssr        Enable SSR/SSG features
+    --dv              Write the pages, backend functions and main file in .dv: Dart with data classes, union types, as? and optional semicolons. Each .dv file gets its .dart file beside it.
     --project-name    The package name, when it should differ from the folder's. Lowercase with underscores, as `flutter create` requires.
 -o, --org             Your organisation, reverse-domain (digital.sigmadev). The application id becomes <org>.<project name>. Never com.example.
     --domain          Your organisation's web domain (sigmadev.digital); reversed into the organisation when --org is not given.

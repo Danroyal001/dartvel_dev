@@ -24,6 +24,7 @@ Available commands:
   devtools              Generate and open Dartvel devtools metadata pages.
   docs                  Build the documentation site from the project graph.
   doctor                Check your environment and project for common issues.
+  dv                    The .dv language: Dart with data classes, union types, as? and optional semicolons.
   engine                Resolve and verify a from-source Flutter engine build.
   ensure-path           Add the dartvel command to your PATH, if it is not already.
   explain               Explain a Dartvel diagnostic code, e.g. dartvel explain DV-WINDOW-004.
@@ -33,7 +34,7 @@ Available commands:
   import                Bring an external description into the project.
   infra                 Provision and check the hosts declared under dartvel.infra.
   init                  Add Dartvel to an existing project: the dependency and the dartvel: key, nothing else.
-  inspect               Inspect the project graph: routes, models, functions and jobs.
+  inspect               Inspect the project graph: routes, models, functions, jobs and schedules.
   key                   The application key in the platform key store, and signing credentials in Dartvel Cloud.
   logs                  Read the recent log records of a running Dartvel server.
   mcp                   Serve Dartvel's project-graph inspectors to a coding agent over MCP.

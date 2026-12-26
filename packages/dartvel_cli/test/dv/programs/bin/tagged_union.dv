@@ -1,0 +1,37 @@
+import 'dart:math'
+
+typedef Shape = Circle(double radius) | Square(double side) | Dot
+
+sealed class Result<T> {
+  case Ok<T>(T value)
+  case Err(String message)
+
+  bool get isOk => this is Ok<T>
+}
+
+double area(Shape shape) => switch (shape) {
+  Circle(:final radius) => pi * radius * radius,
+  Square(:final side) => side * side,
+  Dot() => 0,
+}
+
+Result<int> parse(String text) {
+  final value = int.tryParse(text)
+  return value == null ? Err('not a number: $text') : Ok(value)
+}
+
+String show(Result<int> result) => switch (result) {
+  Ok(:final value) => 'ok $value',
+  Err(:final message) => 'error: $message',
+}
+
+void main() {
+  for (final shape in [Circle(1), Square(2), Dot()]) {
+    print('$shape ${area(shape).toStringAsFixed(2)}')
+  }
+  print(Square(2) == Square(2))
+  print(Dot() == Dot())
+  print(show(parse('42')))
+  print(show(parse('forty')))
+  print(parse('7').isOk)
+}

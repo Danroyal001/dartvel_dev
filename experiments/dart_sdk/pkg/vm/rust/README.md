@@ -65,6 +65,72 @@ DART=/path/to/dart-3.15.0-dev ORACLE_PACKAGES=/path/to/package_config.json \
 dependencies to this checkout's upstream sources (on branch
 `feat/rust-stack-experiments`).
 
+## The transformer oracle
+
+The transformer port (`src/transformations/type_flow/transformer.rs`) is
+checked against upstream's type-flow stage of `gen_kernel --aot` step by
+step, before the analysis port runs: `tool/ci/tfa_transformer_oracle.dart`
+(Dart, in the repository's `tool/ci`, run with this checkout's packages)
+runs upstream's `transformComponent` body one step at a time and writes,
+per component, `input.dill` (what TFA is given), `c0.dill` (after
+`CleanupAnnotations` and `MoveFieldInitializers`), `analysis.dill` (c0 with
+upstream's analysis results in the metadata repository
+`dartvel.tfa.analysis`, the nodes they are about named by keys carried in
+their file offsets), `c1.dill` (after the tree shaker), `final.dill` and
+`stock.dill` (upstream's untouched `transformComponent`; the tool fails
+unless the two are identical, which proves the steps are upstream's stage).
+Each file comes from its own run: writing a component in the middle of the
+stage disturbs what follows (a class hierarchy error on the next step).
+
+`tests/transformer_oracle.rs` (`TFA_TRANSFORMER_ORACLE`, the directory of
+those per-component directories) runs `src/bin/tfa_transformer.rs` on them:
+
+| Step | Port | Must equal |
+|---|---|---|
+| keys | read `analysis.dill` with `AnalysisDumpRepository`, build `DumpedAnalysisResults` (every result, `VarId`s resolved from the keys), put the offsets back, drop the dump | `c0.dill` |
+| c0 | `CleanupAnnotations`, `MoveFieldInitializers` on `input.dill` | `c0.dill` |
+| c1 | the tree shaker (`tree_shaker.rs`), fed upstream's analysis results from `analysis.dill`, keys put back | `c1.dill` |
+| final | devirtualization, signature shaking, unboxing, `AnnotateKernel` | not ported |
+
+Results (25 Dec 2026), upstream = **Dart 3.14.2**, the Dart Dartvel ships
+(`~/src/dart-sdk-3.14.2`, its `pkg/vm` run from source on the 3.14.2 VM;
+inputs compiled with 3.14.2's own `gen_kernel` and platform):
+
+| Components | steps == stock (upstream) | keys identical | c0 identical | c1 identical |
+|---|---|---|---|---|
+| hello, json_roundtrip, language, http_handler (gen_kernel's passes before TFA applied) | 4/4 | **4/4** | **4/4** | **4/4** |
+| the Dartvel CLI (plain kernel of `packages/dartvel_cli/bin/dartvel.dart`; 484,914 keyed nodes) | 1/1 | **1/1** | **1/1** | **1/1** |
+| pkg/vm's TFA transformer testcases (every one with no `.options`, compiled and run as `transformer_test.dart` does) | 96/96 | **96/96** | **96/96** | **96/96** |
+
+The same port also matched the 3.15.0-dev checkout it was written against
+(4 corpus, the CLI, 44 testcases: 49/49 on both steps). Up to c0 the two
+versions' `transformer.dart` is the same; after it 3.15 adds record gets
+and local-function reachability, which 3.14.2's analysis does not answer
+(the dump then says every local function is used, which is what 3.14.2's
+tree shaker assumes).
+
+First runs: c0 0/4 (a clone of a moved initializer kept its offsets;
+`CloneVisitorNotMembers` gives a clone made outside any file none), then
+43/48 (the port kept metadata the testcase kernels carry, which upstream's
+reader drops when no repository is registered).
+
+Step c1 (25 Dec 2026): the tree shaker matched on its first run, 101 of
+101 (c1 differs from c0 in all of them: the shaker drops about 30% of each
+component). Two deliberate mutations each fail the oracle: dropping the
+`unsafeCast` a folded conditional needs when its type changes (0 of 96
+testcases identical), and keeping the default values of unreachable
+members' parameters (0 of 96 too). On the
+Dartvel CLI (484,914 keyed nodes) the debug build takes 36 s and peaks at
+1.3 GB, about half of it the copy of the component `getStaticType` reads.
+The `c1.dill` files are regenerated with `run <input.dill> <dir> c1`
+(`--testcase` for the testcases); the test reads `.dill` or `.dill.gz` and
+gives each step a time limit (`TFA_ORACLE_TIMEOUT`, default 900 s), and
+`TFA_ORACLE_ONLY=<substring>` runs a subset.
+
+The CLI's input is its plain kernel as it stands: `prepare`'s mixin
+deduplication leaves references to removed nodes that a file cannot hold,
+so its output does not read back; the corpus components read back fine.
+
 ## The types oracle
 
 Upstream's `test/transformations/type_flow/types_test.dart` calls
@@ -124,12 +190,15 @@ On a stub (first commit) the oracle passed 0 of 12.
 | `transformations/type_flow/summary.dart` | same | statements (in an arena, by index), text, `Summary`; `simplify` is beside the normalizer; not `apply` |
 | `transformations/type_flow/summary_collector.dart` | same | `SummaryCollector`, `_SummaryNormalizer`, `_VariablesInfoCollector`, `RuntimeTypeTranslatorImpl`, `ConstantAllocationCollector`; not native procedures, protobuf handler, field guards, `UsedFieldsCollector`, the side tables the transformer reads |
 | `transformations/type_flow/analysis.dart` | same | `GenericInterfacesInfoImpl`, the `EntryPointsListener` interface |
+| `transformations/type_flow/transformer.dart` | same | `CleanupAnnotations`, `MoveFieldInitializers` (with the offsets and fresh variables `CloneVisitorNotMembers` gives a clone); the tree shaker in `tree_shaker.rs` (`TreeShaker`, `FieldMorpher`, both passes, the type and constant visitors, `_ConstantTreeShaker`, with `FinalizableTypes` of finalizable_types.dart); not `TFADevirtualization`, `AnnotateKernel` |
+| `transformations/type_flow/utils.dart` | same | `mayHaveSideEffects` |
+| (not a port) | `analysis_results.rs`, `analysis_dump.rs`, `keys.rs` | the interface the analysis and transformer ports share (`AnalysisResults`, `NodeKey`), upstream's results read from the dump, key carriers and whole-component walks |
 | `modular/target/vm.dart` | same | `VmTarget`'s concrete classes |
 | `metadata/*.dart` (the nine VM repositories), `modular/metadata/call_site_attributes.dart` | same paths | each payload's `writeToBinary` and `readFromBinary`; `src/metadata/mod.rs` holds the shared `Repository` |
 
 In the kernel crate (new modules; the binary reader and writer are not
 touched): `reference_index.rs` (what `Reference.node` and parents give
-upstream), `visitor.rs` (`visitChildren` order), `core_types.rs`,
+upstream), `visitor.rs` (`visitChildren` order), `visitor_mut.rs` (the same children by mutable reference, for transformers), `core_types.rs`,
 `type_algebra.rs` (`Substitution`), `class_hierarchy.rs` (closed-world
 generic supertypes, dispatch targets, interface members, subtypes),
 `type_environment.rs` (subtyping, `getStaticType`, `getterType`),
@@ -141,16 +210,12 @@ print) are approximations or panics, and say so.
 
 ## What is next
 
-1. `transformer_test.dart` is the real gate: the whole analysis
-   (`analysis.dart`, `transformer.dart`, `signature_shaking.dart`,
-   `table_selector_assigner.dart`, `unboxing_info.dart`, `rta.dart`,
-   `native_code.dart`), kernel in and kernel out, compared with upstream's
-   `.expect` files for the programs in
-   `testcases/transformations/type_flow/transformer` (120 files, of which
-   110 are runnable programs). That needs the VM's
-   metadata repositories in the kernel writer (the analysis writes inferred
-   types, call-site attributes, table selectors and unboxing info as
-   metadata) and kernel's text printer (`ast_to_text.dart`), which the
-   transformer test compares.
-2. Then the stage in `gen_kernel --aot` itself, checked by byte-identical
-   `.dill` output over the kernel corpus.
+1. `TFADevirtualization` (with `devirtualization.dart`),
+   `TableSelectorAssigner`, `SignatureShaker`, `UnboxingInfoManager` and
+   `AnnotateKernel`, checked as step final (the dump already carries the
+   types they read; `specializeTypeCone` and `argumentType` still have to
+   be added to it). They take the tree shaker's `FieldMorpher` and its
+   `treeShakeConstant`, which `tree_shaker.rs` returns and keeps.
+2. Then the same steps fed by the analysis port (`AnalysisResults`), and
+   the stage in `gen_kernel --aot`, checked by byte-identical `.dill`
+   output over the corpus, the testcases and the Dartvel CLI.

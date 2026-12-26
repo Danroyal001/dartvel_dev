@@ -5,9 +5,9 @@ help type=flag abbr=h defaultsTo=false
 json type=flag defaultsTo=false
 device-profile type=single
 --- help
-Inspect the project graph: routes, models, functions and jobs.
+Inspect the project graph: routes, models, functions, jobs and schedules.
 
-Usage: dartvel inspect [routes|models|model <Name>|modules|functions|function <name>|jobs|windows|kiosk|adoption] [--json] [--device-profile <id>]
+Usage: dartvel inspect [routes|models|model <Name>|modules|functions|function <name>|jobs|schedules|windows|kiosk|adoption] [--json] [--device-profile <id>]
 -h, --help              Print this usage information.
     --json              Emit the graph as JSON. The shape is versioned by graphVersion.
     --device-profile    For kiosk: the device profile a build would select, whose kiosk entry goes over the section.

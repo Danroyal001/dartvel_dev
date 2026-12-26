@@ -11,6 +11,8 @@ import '../templates/project_templates.dart';
 import '../utils/logger.dart';
 import 'adopt_command.dart' show dvAdoptFromTerminal;
 import 'dv_command_adapter.dart';
+import '../dv/project.dart' show buildDvProject;
+import '../dv/semicolons.dart' show toDialect;
 
 /// Why `create` must not scaffold in [root], or null when it may.
 ///
@@ -158,6 +160,13 @@ Future<void> _create(
   // ignore: unused_element_parameter
   @DVCommand.option(help: 'Enable SSR/SSG features') bool ssr = false,
   @DVCommand.option(
+    negatable: false,
+    help: 'Write the pages, backend functions and main file in .dv: '
+        'Dart with data classes, union types, as? and optional '
+        'semicolons. Each .dv file gets its .dart file beside it.',
+  )
+  bool dv = false,
+  @DVCommand.option(
     help: 'The package name, when it should differ from the folder\'s. '
         'Lowercase with underscores, as `flutter create` requires.',
   )
@@ -193,6 +202,7 @@ Future<void> _create(
       domain: domain,
       dryRun: dryRun,
       yes: yes,
+      dv: dv,
     );
 
 /// `dartvel create`, registered from the generated table. [home] is where
@@ -219,6 +229,7 @@ class DartvelCreate {
     String? domain,
     required bool dryRun,
     required bool yes,
+    bool dv = false,
   }) async {
     // `create` and `init` are one command: a project that is already there
     // -- here, or in the folder named -- is adopted, the plan first and
@@ -416,6 +427,11 @@ class DartvelCreate {
           '⚠️  Could not write architecture docs (${archDocs.failed.join(', ')}).');
     }
 
+    if (dv) {
+      final converted = await dvConvertScaffold(root);
+      Logger.log('✍️  .dv files: ${converted.map((path) => p.relative(path, from: root)).join(', ')}');
+    }
+
     Logger.log('✅ Project structure created');
     Logger.log('📦 Running: flutter pub get');
 
@@ -437,4 +453,35 @@ class DartvelCreate {
     Logger.log('');
     Logger.log('📚 Docs: https://dartvel.dev');
   }
+}
+
+/// The scaffold files a developer edits, which `dartvel create --dv` writes
+/// as `.dv`.
+const dvScaffoldFiles = [
+  'lib/main.dart',
+  'lib/pages/index.dart',
+  'lib/pages/index.loading.dart',
+  'lib/pages/index.error.dart',
+  'lib/backend/functions/health.get.dart',
+  'lib/backend/functions/contact.dart',
+];
+
+/// Turns the scaffold's own files into `.dv` (the optional semicolons
+/// dropped) and generates their `.dart` files, which are the same Dart the
+/// ordinary scaffold writes. Returns the `.dv` paths written.
+Future<List<String>> dvConvertScaffold(String root) async {
+  final written = <String>[];
+  for (final relative in dvScaffoldFiles) {
+    final dart = File(p.join(root, relative));
+    if (!dart.existsSync()) continue;
+    final dvPath = p.setExtension(dart.path, '.dv');
+    File(dvPath).writeAsStringSync(toDialect(dart.readAsStringSync()));
+    dart.deleteSync();
+    written.add(dvPath);
+  }
+  final result = await buildDvProject(root);
+  for (final diagnostic in result.diagnostics) {
+    Logger.log('⚠️  $diagnostic');
+  }
+  return written;
 }
