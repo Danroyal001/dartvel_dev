@@ -100,6 +100,10 @@ void main() {
           containsAll(<String>['/category/Guides%20%26%20tips', '/tag/Dart', '/tag/web', '/author/Grace%20Hopper']));
     });
 
+    test('a post is keyed for other modules as blog/posts/<slug>', () {
+      expect(blogPostRecord(posts[1]), 'blog/posts/new');
+    });
+
     test('the byline names the date, the author and the reading time', () {
       expect(blogByline(shown.first), '10 December 2026 · Grace Hopper · 1 min read');
     });

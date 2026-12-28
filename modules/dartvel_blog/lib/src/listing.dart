@@ -133,6 +133,10 @@ String blogUnder(String mount, String own) {
 }
 
 String blogPostPath(BlogPostView post) => '/posts/${post.slug}';
+/// The post's key for what other modules keep about it, such as its
+/// comments: `blog/posts/<slug>`.
+String blogPostRecord(BlogPostView post) => 'blog/posts/${post.slug}';
+
 String blogCategoryPath(String category) => '/category/${Uri.encodeComponent(category)}';
 String blogTagPath(String tag) => '/tag/${Uri.encodeComponent(tag)}';
 String blogAuthorPath(String author) => '/author/${Uri.encodeComponent(author)}';
