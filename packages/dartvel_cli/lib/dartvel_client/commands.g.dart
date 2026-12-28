@@ -766,9 +766,15 @@ Future<void> _importPostmanCommand(
 Future<void> _infraPlanCommand(
   List<String> environment, {
   @DVCommand.option(help: 'Write the plan to this file for `provision --plan`.') String? out,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Act on this machine instead of the hosts listed, without ssh: '
+        'for a server provisioning itself after the installer.',
+  )
+  bool local = false,
 }) async {
   final String name = command_source20.dvInfraEnvironment(environment);
-  exitCode = await command_source20.DVInfraCli(root: Directory.current.path).plan(name, outFile: out);
+  exitCode = await command_source20.DVInfraCli(root: Directory.current.path).plan(name, outFile: out, local: local);
 }
 
 Future<void> _infraProvisionCommand(
@@ -780,18 +786,30 @@ Future<void> _infraProvisionCommand(
         'without asking.',
   )
   bool confirmDestructive = false,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Act on this machine instead of the hosts listed, without ssh: '
+        'for a server provisioning itself after the installer.',
+  )
+  bool local = false,
 }) async {
   final String name = command_source20.dvInfraEnvironment(environment);
   exitCode = await command_source20.DVInfraCli(root: Directory.current.path)
-      .provision(name, planFile: plan, confirmDestructive: confirmDestructive);
+      .provision(name, planFile: plan, confirmDestructive: confirmDestructive, local: local);
 }
 
 Future<void> _infraCheckCommand(
   List<String> environment, {
   @DVCommand.option(negatable: false, help: 'Print findings as JSON.') bool json = false,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Act on this machine instead of the hosts listed, without ssh: '
+        'for a server provisioning itself after the installer.',
+  )
+  bool local = false,
 }) async {
   final String name = command_source20.dvInfraEnvironment(environment);
-  exitCode = await command_source20.DVInfraCli(root: Directory.current.path).check(name, json: json);
+  exitCode = await command_source20.DVInfraCli(root: Directory.current.path).check(name, json: json, local: local);
 }
 
 Future<void> _createCommand(
@@ -2124,6 +2142,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'environment', type: .strings, positional: true, required: true),
       dv_framework.DVCommandParameter(name: 'out', type: .string, help: 'Write the plan to this file for `provision --plan`.'),
+      dv_framework.DVCommandParameter(name: 'local', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Act on this machine instead of the hosts listed, without ssh: for a server provisioning itself after the installer.'),
     ],
   ),
   dv_framework.DVCommandSpec(
@@ -2135,6 +2154,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
       dv_framework.DVCommandParameter(name: 'environment', type: .strings, positional: true, required: true),
       dv_framework.DVCommandParameter(name: 'plan', type: .string, help: 'Apply this plan file, and only while it is still the plan.'),
       dv_framework.DVCommandParameter(name: 'confirmDestructive', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Apply steps that remove units, files or credentials without asking.'),
+      dv_framework.DVCommandParameter(name: 'local', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Act on this machine instead of the hosts listed, without ssh: for a server provisioning itself after the installer.'),
     ],
   ),
   dv_framework.DVCommandSpec(
@@ -2145,6 +2165,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'environment', type: .strings, positional: true, required: true),
       dv_framework.DVCommandParameter(name: 'json', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Print findings as JSON.'),
+      dv_framework.DVCommandParameter(name: 'local', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Act on this machine instead of the hosts listed, without ssh: for a server provisioning itself after the installer.'),
     ],
   ),
   dv_framework.DVCommandSpec(

@@ -50,6 +50,7 @@ class DVInfraCli {
     DateTime Function()? now,
     void Function(String line)? out,
     this.capabilities = const DVInfraBackendCapabilities(),
+    this.asRoot,
   })  : _environment = environment ?? Platform.environment,
         _onPath = onPath ?? isExecutableOnPath,
         _sshRun = sshRun ?? _processRun,
@@ -63,6 +64,10 @@ class DVInfraCli {
   /// DARTVEL_PORT and DARTVEL_ROLE, so every flag defaults to true; false
   /// describes a backend generated before it did.
   final DVInfraBackendCapabilities capabilities;
+
+  /// For `--local`: whether this process is root, so the scripts run
+  /// directly rather than through `sudo -n`. Read from `id -u` when null.
+  final bool? asRoot;
 
   final Map<String, String> _environment;
   final bool Function(String executable) _onPath;
@@ -94,10 +99,11 @@ class DVInfraCli {
     return DVSshOutput(await process.exitCode, await out, await err);
   }
 
-  Future<_Prepared?> _prepare(String environment) async {
+  Future<_Prepared?> _prepare(String environment, {bool local = false}) async {
     // Tooling first, before any work: a plan that reads the manifest and then
-    // cannot connect has told nobody anything.
-    if (!_onPath('ssh')) {
+    // cannot connect has told nobody anything. A local provision connects
+    // nowhere and needs no ssh client.
+    if (!local && !_onPath('ssh')) {
       _out('dartvel infra needs an OpenSSH client (`ssh`) on PATH. It comes '
           'with the operating system rather than from Dartvel, so it is not '
           'installed for you:\n'
@@ -192,13 +198,38 @@ class DVInfraCli {
           d.name,
     };
 
+    // The host DATABASE_URL names decides whether a database server is
+    // installed when the manifest does not say. Only the host leaves here.
+    String? databaseHost;
+    final String? databaseUrl = secret('DATABASE_URL');
+    if (databaseUrl != null) {
+      try {
+        databaseHost = DVDatabaseConnection.parse(databaseUrl).host;
+      } on FormatException {
+        // Refused, without quoting it, when the plan reads it.
+      }
+    }
     final DVInfraDesiredState desired = dvInfraDesiredState(
       manifest,
       appName: name,
       backendPort: backendPort,
       capabilities: capabilities,
       secretNames: delivered,
+      databaseHost: databaseHost,
     );
+
+    if (local) {
+      final bool root = asRoot ??
+          (Process.runSync('id', <String>['-u']).stdout as String).trim() == '0';
+      return _Prepared(
+        desired,
+        <DVInfraHost>[
+          hostFactory?.call('localhost', desired) ??
+              DVSshInfraHost.local(desired: desired, run: _sshRun, asRoot: root),
+        ],
+        secret,
+      );
+    }
 
     final String knownHostsPath = p.isAbsolute(manifest.ssh.knownHosts)
         ? manifest.ssh.knownHosts
@@ -289,8 +320,8 @@ class DVInfraCli {
   }
 
   /// `dartvel infra plan`. Exits 1 when the plan cannot be applied.
-  Future<int> plan(String environment, {String? outFile}) async {
-    final _Prepared? ready = await _prepare(environment);
+  Future<int> plan(String environment, {String? outFile, bool local = false}) async {
+    final _Prepared? ready = await _prepare(environment, local: local);
     if (ready == null) return 1;
     final List<DVInfraPlan>? plans = await _observeAndPlan(ready);
     if (plans == null) return 1;
@@ -322,8 +353,9 @@ class DVInfraCli {
     String environment, {
     String? planFile,
     bool confirmDestructive = false,
+    bool local = false,
   }) async {
-    final _Prepared? ready = await _prepare(environment);
+    final _Prepared? ready = await _prepare(environment, local: local);
     if (ready == null) return 1;
 
     final List<DVInfraPlan> plans;
@@ -410,8 +442,8 @@ class DVInfraCli {
 
   /// `dartvel infra check`. Exits 1 when a host cannot be observed or a
   /// finding is an error.
-  Future<int> check(String environment, {bool json = false}) async {
-    final _Prepared? ready = await _prepare(environment);
+  Future<int> check(String environment, {bool json = false, bool local = false}) async {
+    final _Prepared? ready = await _prepare(environment, local: local);
     if (ready == null) return 1;
     bool failed = false;
     final List<Map<String, Object?>> report = <Map<String, Object?>>[];
@@ -481,9 +513,15 @@ String dvInfraEnvironment(List<String> rest) {
 Future<void> _infraPlan(
   List<String> environment, {
   @DVCommand.option(help: 'Write the plan to this file for `provision --plan`.') String? out,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Act on this machine instead of the hosts listed, without ssh: '
+        'for a server provisioning itself after the installer.',
+  )
+  bool local = false,
 }) async {
   final String name = dvInfraEnvironment(environment);
-  exitCode = await DVInfraCli(root: Directory.current.path).plan(name, outFile: out);
+  exitCode = await DVInfraCli(root: Directory.current.path).plan(name, outFile: out, local: local);
 }
 
 @DVCommand(
@@ -501,10 +539,16 @@ Future<void> _infraProvision(
         'without asking.',
   )
   bool confirmDestructive = false,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Act on this machine instead of the hosts listed, without ssh: '
+        'for a server provisioning itself after the installer.',
+  )
+  bool local = false,
 }) async {
   final String name = dvInfraEnvironment(environment);
   exitCode = await DVInfraCli(root: Directory.current.path)
-      .provision(name, planFile: plan, confirmDestructive: confirmDestructive);
+      .provision(name, planFile: plan, confirmDestructive: confirmDestructive, local: local);
 }
 
 @DVCommand(
@@ -517,7 +561,13 @@ Future<void> _infraProvision(
 Future<void> _infraCheck(
   List<String> environment, {
   @DVCommand.option(negatable: false, help: 'Print findings as JSON.') bool json = false,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Act on this machine instead of the hosts listed, without ssh: '
+        'for a server provisioning itself after the installer.',
+  )
+  bool local = false,
 }) async {
   final String name = dvInfraEnvironment(environment);
-  exitCode = await DVInfraCli(root: Directory.current.path).check(name, json: json);
+  exitCode = await DVInfraCli(root: Directory.current.path).check(name, json: json, local: local);
 }
