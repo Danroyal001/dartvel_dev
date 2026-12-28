@@ -159,10 +159,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('dvk_0123456789abcdef_'), findsNothing);
 
-    // The take-back control is named by its tooltip.
+    // The take-back control is named, for a reader and on hover alike.
     final Finder revoke = find.byKey(
         const ValueKey<String>('dv-studio-content-key-revoke-0123456789abcdef'));
-    expect(find.byTooltip('Take back Partner site'), findsOneWidget);
+    expect(find.bySemanticsLabel('Take back Partner site'), findsOneWidget);
     await tester.tap(revoke);
     await tester.pumpAndSettle();
     expect(server.calls.last.method, 'GET');

@@ -176,7 +176,9 @@ class _DVStudioContentApiSectionState extends State<_DVStudioContentApiSection> 
   /// The key just made, shown this once.
   String? _secret;
 
-  void _reload() => setState(() => _state = widget.client.contentApi());
+  void _reload() => setState(() {
+        _state = widget.client.contentApi();
+      });
 
   Future<void> _create() async {
     final String name = _name.trim();
