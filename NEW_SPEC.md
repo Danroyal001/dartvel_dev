@@ -14762,7 +14762,9 @@ package:dartvel_dev/dartvel_rust_bindings.dart
 2026-08-06 by an unrelated package, so the published identifier carries the
 suffix while the command stays `dartvel`. Each of these is a facade over the
 implementation packages — `dartvel_core`, `dartvel_flutter`, `dartvel_shelf`,
-`dartvel_cli`, `dartvel_generator` — which may also be depended on directly.
+`dartvel_cli` — which may also be depended on directly. `dartvel_generator`,
+whose `build_runner` builders the CLI's `dartvel routes` replaced, is
+discontinued on pub.dev and frozen at 3.50.12.
 
 All Dartvel code is valid on all platforms. Target-specific and
 runtime-specific implementation lives under `native/`, in a directory named for

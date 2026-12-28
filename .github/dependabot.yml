@@ -28,7 +28,6 @@ updates:
       - /packages/dartvel_flutter
       - /packages/dartvel_shelf
       - /packages/dartvel_dev
-      - /packages/dartvel_generator
       - /packages/dartvel_windowing
     schedule:
       interval: monthly
