@@ -19,6 +19,8 @@ import 'dart:io';
 import 'package:dartvel_core/dartvel.dart' show DVRoutePage, DVCacheAdapter, DVImageVariants, DVPageDataCache, DVPageDataMode, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVSiteSeo, DVWebServerSettings, dvGlobalPrivacyControl, dvMatchRoute, dvRenderRoute, dvWithPrivacyOptOut, dvWithRequestTenant;
 // dartvel.hosts, as the build reads it from pubspec.yaml.
 import 'package:dartvel_core/dartvel.dart' show DVHosts, DVHostsParse;
+// dartvel.redirects: one type and one parser, core's.
+import 'package:dartvel_core/dartvel.dart' show DVConfiguredRedirect;
 import 'package:dartvel_core/dartvel.dart' as core
     show
         DVAdminServer,
@@ -40,6 +42,7 @@ import 'package:shelf_static/shelf_static.dart';
 import 'admin_mount.dart';
 import 'admin_serving.dart';
 
+export 'package:dartvel_core/dartvel.dart' show DVConfiguredRedirect, dvParseRedirects;
 export 'package:dartvel_core/dartvel.dart' show DVPageData, DVPageDataCache, DVPageDataMode, DVPageDataResolver, DVPageRequest, DVPageVisibility, DVSiteSeo, DVWebServerSettings, dvMatchRoute, dvRenderPage, dvRenderRoute, dvRouteParams;
 
 
@@ -109,7 +112,7 @@ String dvWebServerManifest({
       if (redirects.isNotEmpty)
         'redirects': <String, Object?>{
           for (final MapEntry<String, DVConfiguredRedirectDeclaration> r in redirects.entries)
-            r.key: <String, Object?>{'to': r.value.to, 'status': r.value.status},
+            r.key: r.value.toJson(),
         },
       // dartvel.images, for the server's /_dartvel/image: the widths it may
       // resize to and the hosts it may fetch from. Absent when the build has
@@ -431,52 +434,10 @@ Future<Response> _shelfResponse(core.Response response) async {
   );
 }
 
-/// One entry of `dartvel.redirects`.
-final class DVConfiguredRedirectDeclaration {
-  const DVConfiguredRedirectDeclaration(this.to, {this.status = 301});
-
-  final String to;
-  final int status;
-}
-
-/// `dartvel.redirects` from pubspec: `from: to`, or `from: {to: ..., status: 302}`.
-///
-/// A source is a path on this site; a target is a path or an http(s) URL; the
-/// status one of 301, 302, 307 or 308. Anything else is reported in [problems]
-/// and left out, never guessed at.
-Map<String, DVConfiguredRedirectDeclaration> dvParseRedirects(Object? section, List<String> problems) {
-  final Map<String, DVConfiguredRedirectDeclaration> out = <String, DVConfiguredRedirectDeclaration>{};
-  if (section == null) return out;
-  if (section is! Map) {
-    problems.add('dartvel.redirects must be a map of path: target.');
-    return out;
-  }
-  for (final MapEntry<Object?, Object?> e in section.entries) {
-    final String from = '${e.key}';
-    final Object? value = e.value;
-    final String? to = value is String ? value : (value is Map && value['to'] is String ? value['to']! as String : null);
-    final Object? statusRaw = value is Map ? value['status'] : null;
-    final int status = statusRaw is int ? statusRaw : 301;
-    if (!from.startsWith('/')) {
-      problems.add('dartvel.redirects: "$from" must be a path starting with /.');
-      continue;
-    }
-    if (to == null || !(to.startsWith('/') || to.startsWith('https://') || to.startsWith('http://'))) {
-      problems.add('dartvel.redirects: "$from" needs a target that is a path or an http(s) URL.');
-      continue;
-    }
-    if (to == from) {
-      problems.add('dartvel.redirects: "$from" redirects to itself.');
-      continue;
-    }
-    if (!const <int>{301, 302, 307, 308}.contains(status)) {
-      problems.add('dartvel.redirects: "$from" has status $status; use 301, 302, 307 or 308.');
-      continue;
-    }
-    out[from] = DVConfiguredRedirectDeclaration(to, status: status);
-  }
-  return out;
-}
+/// One entry of `dartvel.redirects`: core's [DVConfiguredRedirect], the type
+/// the manifest is written from and the server reads, under the name the
+/// build has always used for it. [dvParseRedirects] is core's too.
+typedef DVConfiguredRedirectDeclaration = DVConfiguredRedirect;
 
 /// `dartvel.hosts` from the `dartvel:` section of pubspec.yaml, the primary
 /// host's siteUrl defaulting to `dartvel.seo.siteUrl`. Every problem is
