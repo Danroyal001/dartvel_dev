@@ -77,6 +77,7 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
           'dartvel add meta-pixel',
           'dartvel add google-analytics',
           'dartvel add woocommerce',
+          'dartvel add comments',
         ]),
         Bullets(<String>[
           'Meta Pixel (DV.Modules.metaPixel): a page view per route and '
@@ -96,6 +97,15 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               'for the backend, and checkout through the store\'s own payment '
               'gateways. The store prices the order and takes the money; the '
               'payment is confirmed by its signed webhook, or by asking it.',
+          'Comments: comments under any record, with '
+              'one level of replies. They show under every blog post by '
+              'themselves, and anywhere else with CommentsSection(thread: '
+              '\'Product:42\'). In Studio, Modules > Comments sets who may '
+              'comment (anyone, or signed-in members only) and which comments '
+              'wait for approval; Data > Comment is the moderation queue, '
+              'where setting a comment to approved shows it. The approved '
+              'comments are in the page the server sends, so they can be '
+              'found and read before the app starts.',
         ]),
         DocsShell(<String>[
           '# pubspec.yaml',
