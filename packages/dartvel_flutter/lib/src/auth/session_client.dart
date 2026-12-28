@@ -28,7 +28,7 @@ import 'dart:convert';
 
 import 'package:dartvel_core/dartvel.dart';
 import 'package:dartvel_core/dv.dart';
-import 'package:dartvel_core/framework.dart' show DVLocalModels;
+import 'package:dartvel_core/framework.dart' show DVLocalModels, dvFormProofHeaders;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/widgets.dart' show BuildContext, Element;
@@ -402,6 +402,20 @@ class DVSessionClient {
     _pendingUser = null;
     _deletionCancelled = json['deletionCancelled'] == true;
     return user;
+  }
+
+  /// A stamp for a form being drawn, and the challenge it should draw
+  /// (`dartvel.forms`), or null when the server gives none -- an older
+  /// server, no network, or a project that opted out.
+  Future<DVFormTicket?> formTicket() async {
+    try {
+      final DVHttpResponse response =
+          await _request('GET', DVFormProtection.stampPath);
+      if (response.statusCode != 200) return null;
+      return DVFormTicket.fromJson(jsonDecode(response.body));
+    } on Object {
+      return null;
+    }
   }
 
   /// Revokes this session on the server, then forgets it here.
@@ -923,6 +937,8 @@ class DVSessionClient {
       if (!web) DVAuthEndpoints.deliveryHeader: 'token',
       if (!web && device != null) DVAuthEndpoints.deviceHeader: device!,
       if (!web && bearer != null) 'authorization': 'Bearer $bearer',
+      // The honeypot, stamp and challenge of a form submitting now.
+      ...dvFormProofHeaders(),
     };
     return _send(DVHttpRequest(
       url: api(path),
@@ -972,6 +988,7 @@ class DVSessionClient {
             _ => .zero,
           }),
       'challenge_failed' => const DVBotRefusal('the server refused the challenge'),
+      'form_refused' => const DVFormRefused(),
       'invalid_code' => const DVSecondFactorRefused(),
       'account_deleted' => const DVAccountDeleted(),
       'email_not_verified' => const DVEmailNotVerified(),
