@@ -26,8 +26,11 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart' show sha256;
 
+import '../../dartvel.dart' show DVAuthAuthorization;
+import '../admin/studio_platforms.dart'
+    show dvStudioSaveSetting, dvStudioSetting;
+import '../content/content_workflow.dart';
 import '../database/adapter.dart';
-import '../database/records.dart';
 import '../http/wintercg.dart';
 import '../web/asset_source.dart' show DVAssetFile, DVAssetSources;
 import '../web/document_slots.dart' show dvBodyEndInsertionPoint;
@@ -42,34 +45,65 @@ const String dvInterfaceTextPath = '/_dartvel/i18n';
 /// so the client applies the same text from its first frame.
 const String dvInterfaceTextElementId = 'dartvel-interface-text';
 
-/// The collection Studio keeps changed interface text in.
-const String dvInterfaceTextTable = 'dartvel_interface_text';
+/// The content workflow kind one language's changed text is versioned under:
+/// the workflow's "translation catalog" document, one per language, its id
+/// the language tag.
+const String dvInterfaceTextKind = 'catalog';
 
-/// One changed string: `<locale>/<key>` is its id.
-const DVRecordShape dvInterfaceTextShape = DVRecordShape(
-  collection: dvInterfaceTextTable,
-  key: 'id',
-  fields: <String, DVFieldType>{
-    'id': DVFieldType.text,
-    'locale': DVFieldType.text,
-    'key': DVFieldType.text,
-    'text': DVFieldType.text,
-    'updated_at': DVFieldType.text,
-  },
-);
+/// The Studio setting (a row of `dartvel_studio_settings`) listing the
+/// languages added in Studio beyond the compiled ones.
+const String dvInterfaceLocalesSetting = 'i18n.locales';
 
-/// The collection of languages added in Studio, beyond the compiled ones.
-const String dvInterfaceLocalesTable = 'dartvel_interface_locales';
+/// One language's changed interface text: the document a
+/// [DVContentWorkflow] of kind [dvInterfaceTextKind] versions. Every save is
+/// a published version, so a change has its author, its history and a
+/// rollback, as a page or a scene does.
+class DVInterfaceTextChanges {
+  const DVInterfaceTextChanges({required this.locale, required this.texts});
 
-/// A language added in Studio.
-const DVRecordShape dvInterfaceLocalesShape = DVRecordShape(
-  collection: dvInterfaceLocalesTable,
-  key: 'locale',
-  fields: <String, DVFieldType>{
-    'locale': DVFieldType.text,
-    'added_at': DVFieldType.text,
-  },
-);
+  factory DVInterfaceTextChanges.fromJson(Map<String, Object?> json) {
+    final Object? texts = json['texts'];
+    return DVInterfaceTextChanges(
+      locale: '${json['locale'] ?? ''}',
+      texts: <String, String>{
+        if (texts is Map)
+          for (final MapEntry<Object?, Object?> e in texts.entries)
+            '${e.key}': '${e.value ?? ''}',
+      },
+    );
+  }
+
+  final String locale;
+
+  /// The changed text, by key.
+  final Map<String, String> texts;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'locale': locale,
+    'texts': <String, Object?>{
+      for (final String key in texts.keys.toList()..sort()) key: texts[key],
+    },
+  };
+}
+
+/// Who may change interface text: whoever Studio let in, unless the
+/// application registered its own `edit`/`publish` policy for
+/// [DVInterfaceTextChanges], which is then asked as everywhere else.
+final class _DVStudioTextWrites extends DVAuthAuthorization {
+  const _DVStudioTextWrites();
+
+  @override
+  Future<bool> can<TUser, TResource>(
+    TUser user,
+    String action,
+    TResource resource,
+  ) async {
+    if (registeredPolicies.contains('$action:DVInterfaceTextChanges')) {
+      return super.can<TUser, TResource>(user, action, resource);
+    }
+    return true;
+  }
+}
 
 /// The catalogues a build compiled: the default language and every
 /// language's messages by key.
@@ -256,7 +290,13 @@ String dvFormatMessage(
   try {
     dvMessageArguments(message);
   } on FormatException {
-    return message;
+    // Not a message ICU can read (an unmatched brace): its plain {name}s are
+    // still filled, as they always were.
+    String plain = message;
+    for (final MapEntry<String, String> arg in args.entries) {
+      plain = plain.replaceAll('{${arg.key}}', arg.value);
+    }
+    return plain;
   }
   return _format(message, args, count, locale, null);
 }
@@ -555,47 +595,91 @@ class DVInterfaceText {
     dvPurgeRenderedPages();
   }
 
-  DVRecordAdapter? get _records {
+  DVContentWorkflow<DVInterfaceTextChanges>? _workflow;
+  DVDatabaseAdapter? _workflowDatabase;
+  Future<void>? _schema;
+
+  /// The workflow over the current database, or null without one.
+  DVContentWorkflow<DVInterfaceTextChanges>? get _versions {
     final DVDatabaseAdapter? database = _database();
-    return database == null ? null : DVRecordAdapter.over(database);
+    if (database == null) return null;
+    if (!identical(database, _workflowDatabase)) {
+      _workflowDatabase = database;
+      _schema = null;
+      _workflow = DVContentWorkflow<DVInterfaceTextChanges>(
+        kind: dvInterfaceTextKind,
+        encode: (DVInterfaceTextChanges changes) => changes.toJson(),
+        decode: DVInterfaceTextChanges.fromJson,
+        documentId: (DVInterfaceTextChanges changes) => changes.locale,
+        actorId: (Object? user) => user == null ? 'studio' : '$user',
+        database: database,
+        authorization: const _DVStudioTextWrites(),
+        // Studio's own edits go live on save; review belongs to the
+        // application that registers policies for it.
+        requireApproval: false,
+        clock: () => _clock().toUtc(),
+      );
+    }
+    return _workflow;
   }
 
-  DVRecordAdapter _writable() {
-    final DVRecordAdapter? records = _records;
-    if (records == null) {
+  Future<DVContentWorkflow<DVInterfaceTextChanges>?> _ready() async {
+    final DVContentWorkflow<DVInterfaceTextChanges>? workflow = _versions;
+    if (workflow == null) return null;
+    await (_schema ??= workflow.ensureSchema());
+    return workflow;
+  }
+
+  Future<DVContentWorkflow<DVInterfaceTextChanges>> _writable() async {
+    final DVContentWorkflow<DVInterfaceTextChanges>? workflow = await _ready();
+    if (workflow == null) {
       throw const DVInterfaceTextRefusal(
         503,
         'no_database',
         'This server has no database to keep changed text in.',
       );
     }
-    return records;
+    return workflow;
   }
 
-  /// The changes stored for [locale], by key.
+  /// The changes published for [locale], by key.
   Future<Map<String, String>> overrides(String locale) async {
     final (DateTime, Map<String, String>)? kept = _overrides[locale];
     if (kept != null && !_stale(kept.$1)) return kept.$2;
-    final DVRecordAdapter? records = _records;
     Map<String, String> found = const <String, String>{};
-    if (records != null) {
-      try {
-        await records.ensure(dvInterfaceTextShape);
-        final List<Map<String, Object?>> rows = await records.find(
-          dvInterfaceTextTable,
-          where: DVFilter.equals('locale', locale),
-          fields: const <String>['key', 'text'],
-        );
-        found = <String, String>{
-          for (final Map<String, Object?> row in rows)
-            '${row['key']}': '${row['text'] ?? ''}',
-        };
-      } on Object {
-        // No table yet, or a database that refuses: nothing changed.
-      }
+    try {
+      final DVContentVersion<DVInterfaceTextChanges>? live =
+          await (await _ready())?.current(locale);
+      if (live != null) found = Map<String, String>.unmodifiable(live.document.texts);
+    } on Object {
+      // A database that refuses: nothing changed.
     }
     _overrides[locale] = (_clock(), found);
     return found;
+  }
+
+  /// Publishes [texts] as [locale]'s changes: a new version of its catalog.
+  Future<void> _publish(String locale, Map<String, String> texts) async {
+    final DVContentWorkflow<DVInterfaceTextChanges> workflow = await _writable();
+    final DVInterfaceTextChanges document =
+        DVInterfaceTextChanges(locale: locale, texts: texts);
+    DVContentVersion<DVInterfaceTextChanges>? open;
+    for (final DVContentVersion<DVInterfaceTextChanges> v
+        in await workflow.versions(locale)) {
+      if (v.state == DVContentState.review) {
+        // Under review elsewhere: Studio's save replaces it.
+        await workflow.withdraw(v, as: null);
+      } else if (v.state == DVContentState.draft ||
+          v.state == DVContentState.approved ||
+          v.state == DVContentState.scheduled) {
+        open = v;
+      }
+    }
+    final DVContentVersion<DVInterfaceTextChanges> version = open == null
+        ? await workflow.draft(document, as: null)
+        : await workflow.edit(open, document, as: null);
+    await workflow.publish(version, as: null);
+    _forget();
   }
 
   /// The languages added in Studio.
@@ -608,16 +692,13 @@ class DVInterfaceText {
   }
 
   Future<List<String>> _readAddedLocales() async {
-    final DVRecordAdapter? records = _records;
-    if (records == null) return const <String>[];
+    final DVDatabaseAdapter? database = _database();
+    if (database == null) return const <String>[];
     try {
-      await records.ensure(dvInterfaceLocalesShape);
-      final List<Map<String, Object?>> rows = await records.find(
-        dvInterfaceLocalesTable,
-        fields: const <String>['locale'],
-      );
+      final Object? value = await dvStudioSetting(database, dvInterfaceLocalesSetting);
       return <String>[
-        for (final Map<String, Object?> r in rows) '${r['locale']}',
+        if (value is List)
+          for (final Object? l in value) '$l',
       ]..sort();
     } on Object {
       return const <String>[];
@@ -645,12 +726,18 @@ class DVInterfaceText {
       );
     }
     if ((await locales()).contains(tag)) return;
-    final DVRecordAdapter records = _writable();
-    await records.ensure(dvInterfaceLocalesShape);
-    await records.insert(dvInterfaceLocalesTable, <String, Object?>{
-      'locale': tag,
-      'added_at': _clock().toUtc().toIso8601String(),
-    });
+    final DVDatabaseAdapter? database = _database();
+    if (database == null) {
+      throw const DVInterfaceTextRefusal(
+        503,
+        'no_database',
+        'This server has no database to keep an added language in.',
+      );
+    }
+    await dvStudioSaveSetting(database, dvInterfaceLocalesSetting, <String>[
+      ...await _readAddedLocales(),
+      tag,
+    ]..sort());
     _forget();
   }
 
@@ -678,7 +765,22 @@ class DVInterfaceText {
 
   /// Stores [text] for [key] in [locale], or refuses it.
   Future<void> save(String locale, String key, String text) async {
+    _check(locale, key, text);
     await _requireLocale(locale);
+    final Map<String, String> current = await _fresh(locale);
+    if (current[key] == text) return;
+    await _publish(locale, <String, String>{...current, key: text});
+  }
+
+  /// The changes as stored now, not as last read.
+  Future<Map<String, String>> _fresh(String locale) {
+    _overrides.remove(locale);
+    return overrides(locale);
+  }
+
+  /// Refuses [text] for [key] in [locale] when it is not something the page
+  /// can fill in.
+  void _check(String locale, String key, String text) {
     final String? reference = _reference(locale, key);
     if (reference == null) {
       throw DVInterfaceTextRefusal(
@@ -691,33 +793,15 @@ class DVInterfaceText {
     if (problem != null) {
       throw DVInterfaceTextRefusal(422, 'placeholders', problem);
     }
-    final DVRecordAdapter records = _writable();
-    await records.ensure(dvInterfaceTextShape);
-    final String id = '$locale/$key';
-    await records.delete(
-      dvInterfaceTextTable,
-      where: DVFilter.equals('id', id),
-    );
-    await records.insert(dvInterfaceTextTable, <String, Object?>{
-      'id': id,
-      'locale': locale,
-      'key': key,
-      'text': text,
-      'updated_at': _clock().toUtc().toIso8601String(),
-    });
-    _forget();
   }
 
   /// Removes the change for [key] in [locale]; false when there was none.
   Future<bool> remove(String locale, String key) async {
-    final DVRecordAdapter records = _writable();
-    await records.ensure(dvInterfaceTextShape);
-    final int removed = await records.delete(
-      dvInterfaceTextTable,
-      where: DVFilter.equals('id', '$locale/$key'),
-    );
-    _forget();
-    return removed > 0;
+    await _writable();
+    final Map<String, String> current = await _fresh(locale);
+    if (!current.containsKey(key)) return false;
+    await _publish(locale, <String, String>{...current}..remove(key));
+    return true;
   }
 
   /// What a reader of [locale] sees for [key], or null when no language has it.
@@ -795,7 +879,8 @@ class DVInterfaceText {
         'That is not an ARB file (it is not a JSON object).',
       );
     }
-    final Map<String, String> current = await overrides(locale);
+    final Map<String, String> current = await _fresh(locale);
+    final Map<String, String> next = <String, String>{...current};
     int saved = 0;
     final Map<String, String> refused = <String, String>{};
     for (final MapEntry<Object?, Object?> entry in decoded.entries) {
@@ -808,12 +893,15 @@ class DVInterfaceText {
         continue;
       }
       try {
-        await save(locale, key, value);
+        _check(locale, key, value);
+        next[key] = value;
         saved++;
       } on DVInterfaceTextRefusal catch (refusal) {
         refused[key] = refusal.message;
       }
     }
+    // One version for the whole file, so it rolls back as one.
+    if (saved > 0) await _publish(locale, next);
     return DVInterfaceTextImport(saved: saved, refused: refused);
   }
 

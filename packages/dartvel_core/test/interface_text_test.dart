@@ -1,11 +1,11 @@
 // Interface text changed in Studio, served without a rebuild.
 //
 // The build compiles each language's catalogue (lib/l10n/app_<locale>.arb)
-// into the project graph. Studio stores a change to one string in the
-// application's database, and everything that shows the string -- the server
-// render, the client after takeover -- resolves it as: the change for that
-// language, the compiled text for that language, then the default language's
-// change, then its compiled text. A change that drops or renames a
+// into the project graph. Studio publishes a change to one string as a version
+// of that language's catalog in the content workflow, and everything that
+// shows the string -- the server render, the client after takeover --
+// resolves it as: the change for that language, the compiled text for that
+// language, then the default language's change, then its compiled text. A change that drops or renames a
 // placeholder the compiled string has is refused, because the page that
 // fills it in would print the raw braces or lose the value.
 import 'dart:convert';
@@ -161,6 +161,58 @@ void main() {
       // Every key is missing in a new language until somebody writes it.
       final List<DVInterfaceTextEntry> entries = await text.entries('pt-BR');
       expect(entries.every((DVInterfaceTextEntry e) => e.missing), isTrue);
+    });
+  });
+
+  group('where it is kept', () {
+    test(
+      'each save is a published version of the language\'s catalog in the '
+      'content workflow, with its history',
+      () async {
+        await text.save('fr', 'home.title', 'Salut');
+        await text.save('fr', 'home.title', 'Bonjour à tous');
+        await text.remove('fr', 'home.title');
+        final DVContentWorkflow<DVInterfaceTextChanges> versions =
+            DVContentWorkflow<DVInterfaceTextChanges>(
+          kind: dvInterfaceTextKind,
+          encode: (DVInterfaceTextChanges c) => c.toJson(),
+          decode: DVInterfaceTextChanges.fromJson,
+          documentId: (DVInterfaceTextChanges c) => c.locale,
+          actorId: (Object? user) => 'test',
+          database: database,
+        );
+        final List<DVContentVersion<DVInterfaceTextChanges>> all =
+            await versions.versions('fr');
+        expect(all, hasLength(3));
+        expect(all[1].document.texts, <String, String>{
+          'home.title': 'Bonjour à tous',
+        });
+        final DVContentVersion<DVInterfaceTextChanges>? live =
+            await versions.current('fr');
+        expect(live!.document.texts, isEmpty);
+        expect(live.author, 'studio');
+      },
+    );
+
+    test('an import is one version, so it rolls back as one', () async {
+      await text.importArb(
+        'fr',
+        jsonEncode(<String, Object?>{'home.title': 'A', 'nav.about': 'B'}),
+      );
+      final List<Map<String, Object?>> rows = await database.query(
+        'SELECT id FROM dartvel_content_versions WHERE kind = ?',
+        <Object?>[dvInterfaceTextKind],
+      );
+      expect(rows, hasLength(1));
+    });
+
+    test('an added language is a Studio setting, not a table', () async {
+      await text.addLocale('de');
+      expect(await dvStudioSetting(database, dvInterfaceLocalesSetting),
+          <Object?>['de']);
+      final DVInterfaceText again =
+          DVInterfaceText(database: () => database, compiled: () => _compiled);
+      expect(await again.locales(), <String>['en', 'fr', 'de']);
     });
   });
 
