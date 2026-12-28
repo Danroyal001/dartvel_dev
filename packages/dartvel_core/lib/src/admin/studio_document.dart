@@ -33,6 +33,8 @@ import 'studio_api.dart' show DVStudioFieldSpec, DVStudioModelSpec;
 import 'studio_site.dart' show DVStudioPageKind, DVStudioSitePage;
 import 'studio_platforms.dart' show dvStudioSlotHelp, dvStudioSlotLabel;
 import 'studio_modules.dart' show dvStudioModuleStateLabel;
+import 'studio_backups.dart'
+    show dvBackupContents, dvBackupScheduleText, dvBackupSize;
 import '../web/document_slots.dart' show DVDocumentSlot;
 import '../web/asset_source.dart';
 import '../web/document_fields.dart';
@@ -160,6 +162,13 @@ const List<DVStudioScreenSpec> dvStudioScreens = <DVStudioScreenSpec>[
     id: 'cache',
     label: 'Cache',
     summary: 'What this application keeps in its cache, and for how long.',
+  ),
+  DVStudioScreenSpec(
+    id: 'backups',
+    label: 'Backups',
+    summary:
+        "Copies of this application's data and files: when they are "
+        'taken, how many are kept, and putting one back.',
   ),
   DVStudioScreenSpec(
     id: 'platforms',
@@ -318,7 +327,12 @@ class DVStudioProjectData {
     this.moduleStates = const <Map<String, Object?>>[],
     this.platforms = const <String, Object?>{},
     this.analytics,
+    this.backups,
   });
+
+  /// The Backups screen's data (see `dvStudioBackupsReport`), or null where
+  /// the server has none to show.
+  final Map<String, Object?>? backups;
 
   /// The interaction counts for the Analytics screen (see
   /// `DVInteractionStore.report`), or null where the server has none to show.
@@ -662,6 +676,54 @@ DVStudioDocument _screenDocument(
             ),
         ],
       );
+    case 'backups':
+      final Map<String, Object?>? report = data.backups;
+      if (report == null || report['available'] != true) {
+        final String why = '${report?['reason'] ?? _noBackups}';
+        html.writeln('<p>${_escape.convert(why)}</p>');
+        text.add(why);
+        break;
+      }
+      final Map<Object?, Object?> settings =
+          (report['settings'] as Map?) ?? const <Object?, Object?>{};
+      final String schedule = settings['enabled'] == false
+          ? 'Scheduled backups are off. A backup can still be taken here.'
+          : '${dvBackupScheduleText('${settings['schedule']}')}, keeping the '
+              'newest ${settings['keep']}'
+              '${settings['maxAgeDays'] == null ? '' : ' for up to ${settings['maxAgeDays']} days'}.';
+      final Object? verified = report['lastVerifiedRestore'];
+      final String check = verified == null
+          ? 'No backup has been checked by restoring it yet.'
+          : 'A backup last restored cleanly on $verified.';
+      html
+        ..writeln('<p>${_escape.convert(schedule)}</p>')
+        ..writeln('<p>${_escape.convert(check)}</p>');
+      text
+        ..add(schedule)
+        ..add(check);
+      final Object? pending = report['pendingRestore'];
+      if (pending != null) {
+        final String waiting =
+            'Backup $pending is ready to be put back. It switches in when '
+            'the server next starts.';
+        html.writeln('<p role="status">${_escape.convert(waiting)}</p>');
+        text.add(waiting);
+      }
+      table('Backups', <DVStudioColumn>[
+        const DVStudioColumn('Taken'),
+        const DVStudioColumn('Holds'),
+        const DVStudioColumn('Size'),
+      ], <DVStudioRow>[
+        for (final Object? entry in (report['backups'] as List?) ?? const <Object?>[])
+          if (entry is Map)
+            DVStudioRow(
+              label: '${entry['createdAt']}',
+              href: '$mount/backups/${Uri.encodeComponent('${entry['id']}')}',
+              head: true,
+              detail: dvBackupContents(entry),
+              extra: dvBackupSize((entry['size'] as num?)?.toInt() ?? 0),
+            ),
+      ]);
     case 'analytics':
       final Map<String, Object?>? report = data.analytics;
       if (report == null) {
@@ -1112,6 +1174,9 @@ const String _decidedAtRuntime =
     'runtime. This document carries what the build wrote.';
 
 /// What the Analytics screen says where there is nothing to count from.
+const String _noBackups =
+    'This server keeps no backups yet.';
+
 const String _noAnalytics =
     'Nothing has been counted yet. Turn on dartvel.analytics.interactions '
     'in pubspec.yaml; visits are counted once a visitor accepts measurement '

@@ -1,0 +1,199 @@
+// Studio's Backups screen: its own URL, a document with the backups in it,
+// and the API it drives -- back up now, check, stage a restore, change the
+// schedule -- with a staged restore switched in at the next start.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dartvel_core/dartvel.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+const DVAdminMount _mount = DVAdminMount(
+  path: '/__studio',
+  enabled: true,
+  requiresAuth: true,
+);
+
+Request _request(String method, String path, {Object? json}) => Request(
+  method: method,
+  url: Uri.parse('http://localhost:8080$path'),
+  headers: Headers(<String, String>{
+    if (json != null) 'content-type': 'application/json',
+    'x-dartvel-csrf-token': 'abcdefghijklmnopqrstuvwxyz012345',
+  }),
+  bodyStream: json == null
+      ? const Stream<List<int>>.empty()
+      : Stream<List<int>>.value(utf8.encode(jsonEncode(json))),
+);
+
+Future<Map<String, Object?>> _json(Response? response) async =>
+    (jsonDecode(utf8.decode(await response!.body!.bytes())) as Map)
+        .cast<String, Object?>();
+
+Future<int> _count(String file) async {
+  final SqliteDVDatabaseAdapter db = SqliteDVDatabaseAdapter.file(file);
+  try {
+    final List<Map<String, Object?>> rows =
+        await db.query('SELECT COUNT(*) AS n FROM notes');
+    return (rows.single['n']! as num).toInt();
+  } finally {
+    db.close();
+  }
+}
+
+void main() {
+  late Directory temp;
+  late String databaseFile;
+  late String filesRoot;
+  late DVAdminServer server;
+  late SqliteDVDatabaseAdapter database;
+  late DVDatabaseConnection connection;
+  bool granted = true;
+
+  setUp(() async {
+    DVBackupRuntime.resetForTest();
+    granted = true;
+    temp = Directory.systemTemp.createTempSync('dartvel_studio_backups_');
+    databaseFile = p.join(temp.path, 'data', 'data.db');
+    filesRoot = p.join(temp.path, 'data', 'files');
+    Directory(p.dirname(databaseFile)).createSync(recursive: true);
+    connection = DVDatabaseConnection(
+      engine: DVDatabaseEngine.sqlite,
+      database: databaseFile,
+    );
+    database = SqliteDVDatabaseAdapter.file(databaseFile);
+    await database.execute('CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)');
+    await database.execute("INSERT INTO notes (body) VALUES ('a'), ('b')");
+    await DVLocalFileStorageAdapter(root: filesRoot).put('a.txt', <int>[1, 2]);
+    DVBackupRuntime.install(
+      connection: connection,
+      database: database,
+      environment: const <String, String>{},
+      files: () => DVLocalFileStorageAdapter(root: filesRoot),
+    );
+    File(p.join(temp.path, 'index.html')).writeAsStringSync('<title>App</title>');
+    server = DVAdminServer(
+      mount: _mount,
+      root: temp.path,
+      webRoot: temp.path,
+      authenticated: (Request _) async => granted,
+      database: database,
+    );
+  });
+
+  tearDown(() {
+    database.close();
+    DVBackupRuntime.resetForTest();
+    temp.deleteSync(recursive: true);
+  });
+
+  test('the screen is listed, with its own URL and one per backup', () {
+    expect(dvStudioScreens.map((DVStudioScreenSpec s) => s.id), contains('backups'));
+    final DVStudioTarget? one = dvStudioTargetFor(
+        '/__studio/backups/20261228T030000000Z', mount: '/__studio');
+    expect(one?.screen.id, 'backups');
+    expect(one?.objectName, '20261228T030000000Z');
+  });
+
+  test('back up now, list, check, stage a restore, switch it in at start',
+      () async {
+    final Response? created =
+        await server.respond(_request('POST', '/__studio/api/backups'));
+    expect(created?.status, 201);
+    final String id = '${(await _json(created))['id']}';
+
+    final Map<String, Object?> listed =
+        await _json(await server.respond(_request('GET', '/__studio/api/backups')));
+    expect(listed['available'], isTrue);
+    expect((listed['backups']! as List).single, containsPair('id', id));
+    // Taking a backup checks it restores.
+    expect(listed['lastVerifiedRestore'], isNotNull);
+
+    final Map<String, Object?> check = await _json(await server
+        .respond(_request('POST', '/__studio/api/backups/$id/verify')));
+    expect(check['ok'], isTrue);
+
+    await database.execute('DELETE FROM notes');
+    final Response? staged = await server
+        .respond(_request('POST', '/__studio/api/backups/$id/restore'));
+    expect(staged?.status, 200);
+    expect((await _json(staged))['pendingRestore'], id);
+    // Nothing live moved while the server has the database open.
+    expect(await _count(databaseFile), 0);
+
+    // The next start: the server's database is closed, the restore switches
+    // in before anything opens it.
+    database.close();
+    expect(
+      await DVBackupRuntime.finishPendingRestore(
+        connection: connection,
+        environment: const <String, String>{},
+      ),
+      id,
+    );
+    expect(await _count(databaseFile), 2);
+    database = SqliteDVDatabaseAdapter.file(databaseFile);
+  });
+
+  test('the schedule and count are saved, and a bad schedule is refused',
+      () async {
+    final Response? saved = await server.respond(_request(
+      'PUT',
+      '/__studio/api/backups/settings',
+      json: <String, Object?>{'schedule': '30 1 * * *', 'keep': 14, 'enabled': true},
+    ));
+    expect(saved?.status, 200);
+    expect((await DVBackupRuntime.settings()).keep, 14);
+    expect((await DVBackupRuntime.settings()).schedule, '30 1 * * *');
+
+    final Response? bad = await server.respond(_request(
+      'PUT',
+      '/__studio/api/backups/settings',
+      json: <String, Object?>{'schedule': 'whenever', 'keep': 14},
+    ));
+    expect(bad?.status, 400);
+    expect((await DVBackupRuntime.settings()).schedule, '30 1 * * *');
+  });
+
+  test('a restart is refused without a supervisor to start the server again',
+      () async {
+    final Response? response =
+        await server.respond(_request('POST', '/__studio/api/backups/restart'));
+    expect(response?.status, 409);
+  });
+
+  test('a caller who may not open Studio gets nothing', () async {
+    granted = false;
+    final Response? response =
+        await server.respond(_request('POST', '/__studio/api/backups'));
+    expect(response?.status, isNot(201));
+    expect(Directory(p.join(temp.path, 'data', 'backups')).existsSync(), isFalse);
+  });
+
+  test('the document lists the backups and the schedule as text', () async {
+    await DVBackupRuntime.backUpNow();
+    final DVStudioDocument document = dvStudioDocumentFor(
+      DVStudioTarget(screen: dvStudioScreenFor('backups')!),
+      mount: '/__studio',
+      data: DVStudioProjectData(backups: await dvStudioBackupsReport()),
+    );
+    expect(document.html, contains('<caption>Backups</caption>'));
+    expect(document.html, contains('Every day at 03:00'));
+    expect(document.html, contains('Database and 1 file'));
+    expect(document.html, contains('href="/__studio/backups/'));
+  });
+
+  test('the scheduled backup runs once per occurrence', () async {
+    final DateTime before = DateTime(2026, 12, 28, 2, 59, 50);
+    expect(
+      await DVBackupRuntime.tick(from: before, to: before.add(const Duration(seconds: 5))),
+      isNull,
+    );
+    expect(
+      await DVBackupRuntime.tick(from: before, to: before.add(const Duration(seconds: 20))),
+      isNotNull,
+    );
+    final DVBackups backups = await DVBackupRuntime.backups();
+    expect((await backups.list()).length, 1);
+  });
+}
