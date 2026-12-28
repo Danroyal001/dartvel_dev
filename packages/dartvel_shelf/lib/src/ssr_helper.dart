@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'package:dartvel_core/dartvel.dart'
-    show DVTenants, DVPageRedirect, DVOffSwitches, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVStoredRedirect, DVStoredRedirects, DVSiteRedirectAnswer, dvSiteRedirectAnswer, dvRedirectsWithStored, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry;
+    show DVTenants, DVPageRedirect, DVOffSwitches, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVStoredRedirects, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry;
 import 'package:dartvel_core/dv.dart' show DV;
 import 'package:dartvel_core/http.dart';
 import 'package:dartvel_core/framework.dart' show dvAssetPath;
@@ -182,10 +182,9 @@ Future<Response> _fromManifest(
   final DVSiteSeo site = DVSiteSeo.parse(manifest['site']);
   final DVWebServerSettings settings = DVWebServerSettings.parse(manifest['server']);
   final String raw = _rawPath(req);
-  // The redirects saved in Studio, kept in memory and read again only after
-  // a Studio write or once they are older than DVStoredRedirects.refreshEvery:
-  // no database read per request.
-  final Map<String, DVStoredRedirect> stored = await DVStoredRedirects.current.all();
+  // dartvel.redirects with the ones saved in Studio laid over them (a stored
+  // one wins), from a kept copy: no database read per request.
+  final Object? redirects = await DVStoredRedirects.current.over(manifest['redirects']);
 
   // dartvel.hosts redirecting hosts: a domain kept for its links that now
   // lives elsewhere. First of all, since nothing on that host is served.
@@ -196,26 +195,23 @@ Future<Response> _fromManifest(
     host: _requestHost(req),
     rawPath: raw,
     query: req.url.query,
-    siteRedirects: stored.isEmpty ? manifest['redirects'] : dvRedirectsWithStored(manifest['redirects'], stored),
+    siteRedirects: redirects,
   );
   if (hostMoved != null) {
     return Response(hostMoved.status, headers: Headers()..set('location', hostMoved.location), body: const Stream<List<int>>.empty());
   }
 
-  // The redirects saved in Studio, then dartvel.redirects: answered before
-  // routing, the guard or any rendering, so a declared address never reaches
-  // the application's not-found page. On the path as requested, before any
-  // host maps it. A stored one wins for the same address. An address saved
-  // as gone is not redirected: it is answered 410 with the app's not-found
-  // page, below, whatever route it used to be.
-  final DVSiteRedirectAnswer? redirect =
-      dvSiteRedirectAnswer(raw, req.url.query, stored: stored, compiled: manifest['redirects']);
-  if (redirect != null && redirect.stored) DVStoredRedirects.current.countHit(redirect.from);
-  final String? redirectTo = redirect?.location;
-  if (redirect != null && redirectTo != null) {
-    return Response(redirect.status, headers: Headers()..set('location', redirectTo), body: const Stream<List<int>>.empty());
+  // dartvel.redirects: answered before routing, the guard or any rendering, so
+  // a declared address never reaches the application's not-found page. On
+  // the path as requested, before any host maps it.
+  // An address saved as gone is answered 410 with the not-found page, below.
+  final DVConfiguredRedirect? redirect = dvConfiguredRedirect(redirects, raw);
+  if (redirect != null && redirect.stored) DVStoredRedirects.current.countHit(raw);
+  final bool gone = redirect?.gone ?? false;
+  if (redirect != null && !gone) {
+    final String target = dvRedirectLocation(redirect.to, req.url.query);
+    return Response(redirect.status, headers: Headers()..set('location', target), body: const Stream<List<int>>.empty());
   }
-  final bool gone = redirect != null;
 
   // dartvel.hosts: the host asked shows a part of the route tree, so `path`
   // is the route the request means and the page is rendered at its own path
@@ -553,11 +549,8 @@ Future<Response> _cachedSsrFallback(
   );
   }
   // An address a redirect saved in Studio answers is never served a page
-  // kept from before it was saved: the render answers the redirect. Read
-  // from the kept copy, not the database.
-  if ((await DVStoredRedirects.current.all()).containsKey(_rawPath(req))) {
-    return render();
-  }
+  // kept from before it was saved (read from the kept copy).
+  if ((await DVStoredRedirects.current.all()).containsKey(_rawPath(req))) return render();
   Object? manifest;
   try {
     manifest = dvSiteJson(spaRoot, 'dartvel_routes.json');

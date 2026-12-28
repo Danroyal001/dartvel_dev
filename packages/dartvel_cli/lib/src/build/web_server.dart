@@ -50,11 +50,9 @@ import 'package:dartvel_core/dartvel.dart' as core
         DVSessionAuthentication,
         DVSessionAuthenticationResult,
         dvHostedSignInLocation,
-        DVStoredRedirect,
+        DVConfiguredRedirect,
+        dvConfiguredRedirect,
         DVStoredRedirects,
-        DVSiteRedirectAnswer,
-        dvSiteRedirectAnswer,
-        dvRedirectsWithStored,
         DVAdminServer,
         DVModelDataApi,
         DVPublishedPages,
@@ -478,9 +476,8 @@ Handler dvWebServerHandler({
       return files(request);
     }
 
-    // The redirects saved in Studio, from the kept copy (no database read
-    // per request).
-    final Map<String, core.DVStoredRedirect> stored = await core.DVStoredRedirects.current.all();
+    // dartvel.redirects with the ones saved in Studio laid over them.
+    final Object? redirects = await core.DVStoredRedirects.current.over(manifest['redirects']);
 
     // dartvel.hosts redirecting hosts, as the deployed server answers them.
     final core.DVHostRedirectAnswer? hostMoved = core.dvHostRedirectAnswer(
@@ -488,23 +485,21 @@ Handler dvWebServerHandler({
       host: _shelfRequestHost(request),
       rawPath: '/${request.url.path}',
       query: request.url.query,
-      siteRedirects: stored.isEmpty ? manifest['redirects'] : core.dvRedirectsWithStored(manifest['redirects'], stored),
+      siteRedirects: redirects,
     );
     if (hostMoved != null) {
       return Response(hostMoved.status, headers: <String, String>{'location': hostMoved.location});
     }
 
-    // The redirects saved in Studio, then dartvel.redirects, as the deployed
-    // server answers them (dartvel_shelf): a stored one wins, and a gone
-    // address is answered 410 with the not-found page below.
-    final core.DVSiteRedirectAnswer? redirect = core.dvSiteRedirectAnswer('/${request.url.path}', request.url.query,
-        stored: stored, compiled: manifest['redirects']);
-    if (redirect != null && redirect.stored) core.DVStoredRedirects.current.countHit(redirect.from);
-    final String? redirectTo = redirect?.location;
-    if (redirect != null && redirectTo != null) {
-      return Response(redirect.status, headers: <String, String>{'location': redirectTo});
+    // dartvel.redirects, as the deployed server answers them (dartvel_shelf).
+    final core.DVConfiguredRedirect? configured =
+        core.dvConfiguredRedirect(redirects, '/${request.url.path}');
+    if (configured != null && configured.stored) core.DVStoredRedirects.current.countHit('/${request.url.path}');
+    final bool gone = configured?.gone ?? false;
+    if (configured != null && !gone) {
+      return Response(configured.status,
+          headers: <String, String>{'location': core.dvRedirectLocation(configured.to, request.url.query)});
     }
-    final bool gone = redirect != null;
 
     if (!shellFile.existsSync()) {
       return Response.notFound('No index.html in $webRoot.');
@@ -569,9 +564,8 @@ Handler dvWebServerHandler({
     final String? name =
         siteName ?? hosted?.siteName ?? site.name ?? shellTitle;
 
-    final DVPageRequest? matched = gone
-        ? null
-        : dvMatchRoute(cleanPath, routeMap.keys, headers: request.headers, query: request.url.queryParameters);
+    final DVPageRequest? matched =
+        gone ? null : dvMatchRoute(cleanPath, routeMap.keys, headers: request.headers, query: request.url.queryParameters);
     // The route's own parts and images: they depend on the route, never on
     // the data, so they go in whatever part of the head goes first.
     final String routePreloads = matched == null

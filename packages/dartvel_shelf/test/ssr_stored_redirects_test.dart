@@ -50,7 +50,7 @@ void main() {
     await records.ensure(dvStudioRedirectsShape);
     await records.delete(dvStudioRedirectsTable, where: DVFilter.equals('from', from));
     await records.insert(dvStudioRedirectsTable,
-        DVStoredRedirect(from: from, to: to, status: status).toRecord());
+        dvRedirectRecord(DVConfiguredRedirect.stored(from: from, to: to, status: status)));
     // What a Studio write does.
     DVStoredRedirects.current.invalidate();
     dvPurgeRenderedPages();
