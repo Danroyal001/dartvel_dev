@@ -8,13 +8,14 @@
 library;
 
 import 'dart:io';
+import 'dart:io' as io show Platform;
 
 import 'package:dartvel_core/dartvel.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-final String? _container = Platform.environment['DARTVEL_TEST_MYSQL_CONTAINER'];
-final String? _shared = Platform.environment['DARTVEL_TEST_MYSQL_DIR'];
+final String? _container = io.Platform.environment['DARTVEL_TEST_MYSQL_CONTAINER'];
+final String? _shared = io.Platform.environment['DARTVEL_TEST_MYSQL_DIR'];
 
 /// MariaDB 11 names its tools mariadb and mariadb-dump; the MySQL names are
 /// the ones the backups call.

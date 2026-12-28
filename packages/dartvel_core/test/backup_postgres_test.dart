@@ -9,13 +9,14 @@
 library;
 
 import 'dart:io';
+import 'dart:io' as io show Platform;
 
 import 'package:dartvel_core/dartvel.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-final String? _container = Platform.environment['DARTVEL_TEST_PG_CONTAINER'];
-final String? _shared = Platform.environment['DARTVEL_TEST_PG_DIR'];
+final String? _container = io.Platform.environment['DARTVEL_TEST_PG_CONTAINER'];
+final String? _shared = io.Platform.environment['DARTVEL_TEST_PG_DIR'];
 
 Future<ProcessResult> _inContainer(
   String executable,

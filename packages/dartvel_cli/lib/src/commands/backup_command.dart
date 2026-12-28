@@ -126,7 +126,7 @@ class DVBackupCli {
       connection = null;
     }
 
-    final String? folder = files ?? (config['files'] as Object?)?.toString();
+    final String? folder = files ?? config['files']?.toString();
     final String? filesRoot = folder == null || folder.isEmpty
         ? null
         : (p.isAbsolute(folder) ? folder : p.join(root, folder));

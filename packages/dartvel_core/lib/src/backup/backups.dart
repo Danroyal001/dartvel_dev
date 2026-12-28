@@ -21,9 +21,9 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
+import '../database/adapters.dart' show SqliteDVDatabaseAdapter;
 import '../database/connection.dart';
 import '../database/postgres_tls.dart' show DVSslMode;
-import '../database/adapters.dart' show SqliteDVDatabaseAdapter;
 import '../scheduling/cron.dart' show DVCronSchedule;
 import '../storage/adapters.dart';
 import '../storage/local_io.dart' show DVLocalFileStorageAdapter;
@@ -909,7 +909,7 @@ class DVBackups {
     // MySQL cannot rename a database; it can move every table between two in
     // one statement, which is atomic.
     final String tables = await _sql(live,
-        "SELECT table_name FROM information_schema.tables WHERE table_schema = "
+        'SELECT table_name FROM information_schema.tables WHERE table_schema = '
         "'${staged.replaceAll("'", "''")}'");
     final List<String> restored = tables
         .split('\n')
@@ -917,7 +917,7 @@ class DVBackups {
         .where((String t) => t.isNotEmpty)
         .toList();
     final String current = await _sql(live,
-        "SELECT table_name FROM information_schema.tables WHERE table_schema = "
+        'SELECT table_name FROM information_schema.tables WHERE table_schema = '
         "'${name.replaceAll("'", "''")}'");
     final List<String> existing = current
         .split('\n')
