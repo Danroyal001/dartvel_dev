@@ -132,11 +132,8 @@ class _Product {
 const String _article = '''
 import 'package:dartvel_core/dartvel.dart';
 
-enum ArticleKind { news, opinion }
-
 @DVModel(subject: DVSubject.field('authorId'), retain: DVRetention.indefinite)
 class const _Article({
-  required final ArticleKind kind,
   required final String slug,
   @DVModel.pageTitle() required final String title,
   @DVModel.mainContent() required final String body,
@@ -777,28 +774,6 @@ dependency_overrides:
         'telemetry.page.dart',
       ]),
     );
-  });
-
-  test('the admin table of a model, with its columns, is in the analyzed '
-      'client', () {
-    final String client = Directory(p.join(project.path, 'lib', 'dartvel_client'))
-        .listSync(recursive: true)
-        .whereType<File>()
-        .where((File f) => f.path.endsWith('.dart'))
-        .map((File f) => f.readAsStringSync())
-        .firstWhere((String text) => text.contains('DVModelAdmin<Article>'));
-    final String admin = client.substring(client.indexOf('DVModelAdmin<Article>'));
-    expect(admin, contains('query: query'));
-    expect(admin, contains('DVAdminColumn<Article>('));
-    // An enum column filters and sets by its own values.
-    expect(admin, contains('ArticleKind.values.byName(value)'));
-    // A yes-or-no column can be set on several records: Publish.
-    expect(admin, contains("model.copyWith(published: value == 'true')"));
-    // A text column is searched in the database.
-    expect(admin, contains('row.title.contains(text)'));
-    // The sensitive field is no column at all.
-    expect(admin.substring(0, admin.indexOf('save: save')),
-        isNot(contains("name: 'editorNotes'")));
   });
 
   test('a page reaches DV.Cache through the barrel, and not its machinery',

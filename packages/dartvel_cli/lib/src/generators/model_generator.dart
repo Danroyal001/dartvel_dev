@@ -1857,47 +1857,6 @@ class ModelGenerator {
             sb.writeln('      loadPage: (int page, int perPage) => query');
             sb.writeln('          .orderBy((row) => <DVOrder<$className>>[row.$keyField.asc])');
             sb.writeln('          .paginate(page: page, perPage: perPage),');
-            // The same query read as a person works through the table:
-            // searched, filtered and sorted by the database, a numbered
-            // page at a time. A column per field a person may see.
-            sb.writeln('      query: query,');
-            sb.writeln('      columns: <DVAdminColumn<$className>>[');
-            for (final Map<String, String> field in fields) {
-              final String name = field['name']!;
-              if (sensitiveFieldNames.contains(name)) continue;
-              final String type = field['type']!.trim();
-              final bool nullable = type.endsWith('?');
-              final String base = nullable ? type.substring(0, type.length - 1) : type;
-              final bool isEnum = studioEnums.containsKey(base);
-              final bool queryable = !encryptedFieldNames.contains(name) &&
-                  (isEnum || const <String>{'String', 'int', 'double', 'num', 'bool', 'DateTime'}.contains(base));
-              final String label = _adminLabel(name);
-              final String read = nullable
-                  ? "model.$name == null ? '' : ${isEnum ? 'model.$name!.name' : "'\${model.$name}'"}"
-                  : (isEnum ? 'model.$name.name' : "'\${model.$name}'");
-              sb.writeln('        DVAdminColumn<$className>(');
-              sb.writeln("          name: '$name',");
-              sb.writeln("          label: '$label',");
-              sb.writeln('          cell: ($className model) => $read,');
-              if (queryable) {
-                sb.writeln('          order: (DVRow<$className> row, bool descending) =>');
-                sb.writeln('              descending ? row.$name.desc : row.$name.asc,');
-              }
-              if (queryable && base == 'String') {
-                sb.writeln('          match: (DVRow<$className> row, String text) => row.$name.contains(text),');
-                sb.writeln('          where: (DVRow<$className> row, String value) => row.$name.equals(value),');
-              } else if (queryable && base == 'bool') {
-                sb.writeln("          values: const <String>['true', 'false'],");
-                sb.writeln("          where: (DVRow<$className> row, String value) => row.$name.equals(value == 'true'),");
-                sb.writeln("          set: ($className model, String value) => model.copyWith($name: value == 'true'),");
-              } else if (queryable && isEnum) {
-                sb.writeln('          values: <String>[for (final $base value in $base.values) value.name],');
-                sb.writeln('          where: (DVRow<$className> row, String value) => row.$name.equals($base.values.byName(value)),');
-                sb.writeln('          set: ($className model, String value) => model.copyWith($name: $base.values.byName(value)),');
-              }
-              sb.writeln('        ),');
-            }
-            sb.writeln('      ],');
           } else {
             sb.writeln('      load: all,');
           }
@@ -4100,14 +4059,6 @@ class ModelGenerator {
   }
 
   /// Whether the model has a key field, which is what gives it a query.
-  /// A field's name as a column heading: `publishedAt` is `Published at`.
-  static String _adminLabel(String name) {
-    final String spaced = name
-        .replaceAllMapped(RegExp(r'(?<=[a-z0-9])([A-Z])'), (Match m) => ' ${m[1]!.toLowerCase()}')
-        .replaceAll('_', ' ');
-    return spaced.isEmpty ? name : spaced[0].toUpperCase() + spaced.substring(1);
-  }
-
   static bool _hasKeyField(List<Map<String, String>> fields) {
     if (fields.isEmpty) return false;
     try {
