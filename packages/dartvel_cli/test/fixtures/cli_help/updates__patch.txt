@@ -1,0 +1,30 @@
+name: patch
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+platform type=multiple abbr=p defaultsTo=[android, ios] allowed=android,ios
+dry-run type=flag defaultsTo=false negatable
+patch-source type=single valueHelp=url|dir
+auto-install type=flag negatable
+release-version type=single
+channel type=single defaultsTo=stable
+private-key type=single valueHelp=private.pem
+rollout type=single defaultsTo=100 valueHelp=percent
+--- help
+Create Shorebird patches for target platforms. Arguments after -- go to the build.
+
+Usage: dartvel updates patch [arguments]
+-h, --help                         Print this usage information.
+-p, --platform                     Target platform. Repeat to run multiple platforms. With --patch-source, defaults to android.
+                                   [android (default), ios (default)]
+    --[no-]dry-run                 Print Shorebird commands without executing them.
+    --patch-source=<url|dir>       Publish into a patch source this project hosts instead of Shorebird's service: the URL shorebird.yaml's base_url names on the web-server binary (with DARTVEL_UPDATES_TOKEN set to the token it was started with), or a directory a patch source is served from. Builds with Shorebird's Flutter at this project's Flutter version; needs no Shorebird account. Android, and iOS on macOS.
+    --[no-]auto-install            With --patch-source: install Shorebird's Flutter and patch tool without prompting. Defaults to prompting when interactive, and to installing in CI.
+    --release-version              Existing release version to patch. With --patch-source, defaults to the pubspec version.
+    --channel                      With --patch-source: the channel the patch is published to.
+                                   (defaults to "stable")
+    --private-key=<private.pem>    With --patch-source: sign the patch with this RSA private key (PEM), the pair of the --public-key its release was built with.
+    --rollout=<percent>            With --patch-source: the share of the release's devices the patch reaches at first. Raise it with `dartvel updates rollout`.
+                                   (defaults to "100")
+
+Run "dartvel help" to see global options.

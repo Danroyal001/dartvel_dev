@@ -80,7 +80,8 @@ Widget _docsDevicesPage(BuildContext context) => const DocsArticle(
               'foreground (the art inside the middle 66dp of a 108dp layer), '
               'a monochrome layer and an SVG. Every build draws what its '
               'platform expects from it, and dartvel.<platform>.icon '
-              'overrides any key for one platform.',
+              'overrides any key for one platform. Until you set an icon, '
+              'every platform gets the Dartvel logo, never Flutter\'s.',
             ),
             Bullets(<String>[
               'Android: an adaptive icon that fills the launcher\'s circle '

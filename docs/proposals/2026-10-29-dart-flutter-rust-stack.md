@@ -309,6 +309,12 @@ packages and their dependency graphs.
 
 ### Track I — Optional semicolons
 
+**Shipped, 25 December 2026:** the dialect graduated from `experiments/` into
+the CLI as the first step of the `.dv` compiler (`packages/dartvel_cli/lib/src/dv/`,
+`docs/dv/`), together with the lowered features of
+[the `.dv` language proposal](2026-11-17-dv-language.md). The rules below are
+the original design; `docs/dv/semicolons.md` has the rules as built.
+
 - Files use the `.dv` extension, so no standard tool misreads one and no
   package published to pub.dev contains one.
 - **Insertion rule (Go-style):** at a newline, a semicolon is inserted when

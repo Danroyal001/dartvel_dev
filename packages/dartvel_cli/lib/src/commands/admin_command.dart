@@ -1,11 +1,16 @@
+@DVCommand.group(name: 'admin', description: 'Generate Dartvel admin surfaces, and say who may open Studio.')
+library;
+
 import 'dart:io';
 
 import '../generators/annotation_args.dart';
 import '../generators/primary_constructors.dart';
 import '../utils/logger.dart';
 import 'db_command.dart' show dvDatabaseSettings;
+import 'dv_command_adapter.dart';
 import 'package:dartvel_core/dartvel.dart'
     show
+        DVCommand,
         DVDatabaseAdapter,
         DVDatabaseConnection,
         DVRecordAdapter,
@@ -35,26 +40,35 @@ class AdminCommand extends Command<void> {
     void Function(String line)? out,
     void Function(int code)? setExitCode,
   }) {
-    final _AdminIo io = _AdminIo(
+    final DVAdminCommandIo io = DVAdminCommandIo(
       root: root,
       environment: environment ?? Platform.environment,
       out: out ?? Logger.log,
       setExitCode: setExitCode ?? ((int code) => exitCode = code),
     );
     addSubcommand(AdminGenerateCommand(root: root));
-    addSubcommand(_AdminGrantCommand(io));
-    addSubcommand(_AdminRevokeCommand(io));
-    addSubcommand(_AdminListCommand(io));
+    for (final String command in <String>['admin grant', 'admin revoke', 'admin list']) {
+      addSubcommand(DVCommandAdapter(dvGeneratedCommand(command), presets: <String, Object>{'io': io}));
+    }
   }
 }
 
-class _AdminIo {
-  _AdminIo({
+/// What `admin grant`, `revoke` and `list` read and write besides the
+/// database. A test gives its own.
+class DVAdminCommandIo {
+  DVAdminCommandIo({
     required this._root,
     required this.environment,
     required this.out,
     required this.setExitCode,
   });
+
+  /// The process's own: the working directory, environment, log and exit code.
+  DVAdminCommandIo.standard()
+      : _root = null,
+        environment = Platform.environment,
+        out = Logger.log,
+        setExitCode = ((int code) => exitCode = code);
 
   final String? _root;
   final Map<String, String> environment;
@@ -79,24 +93,23 @@ class _AdminIo {
 /// SQLite file `dartvel.database` names. A file that does not exist is
 /// refused rather than created, because a grant written into a new empty
 /// database is one no server reads, reported as done.
-abstract class _AdminGrantsCommand extends Command<void> {
-  _AdminGrantsCommand(this.io, {bool takesTenant = true}) {
-    argParser.addOption('database',
-        help: 'The SQLite file the application uses, such as '
-            'dartvel_data/data.db beside a web-server binary. Defaults to '
-            'DATABASE_URL, then dartvel.database.');
-    // list shows every tenant's grants, so it takes none.
-    if (takesTenant) {
-      argParser.addOption('tenant',
-          defaultsTo: DVTenants.defaultTenant,
-          help: 'The tenant the account signs in on.');
-    }
-  }
+abstract class _AdminGrantsCommand {
+  _AdminGrantsCommand(this.io, {required this.name, this.database, String? tenant})
+      : tenant = tenant ?? DVTenants.defaultTenant;
 
-  final _AdminIo io;
+  final DVAdminCommandIo io;
+
+  /// The subcommand, as its messages name it.
+  final String name;
+
+  /// `--database`, when given.
+  final String? database;
+
+  /// `--tenant`; list shows every tenant's grants, so it takes none.
+  final String tenant;
 
   DVDatabaseAdapter? openDatabase() {
-    final String? declared = argResults?['database'] as String?;
+    final String? declared = database;
     if (declared != null && declared.trim().isNotEmpty) {
       final String file =
           p.isAbsolute(declared) ? declared : p.join(io.root, declared);
@@ -133,11 +146,8 @@ abstract class _AdminGrantsCommand extends Command<void> {
     return SqliteDVDatabaseAdapter.file(file);
   }
 
-  String get tenant => '${argResults?['tenant'] ?? DVTenants.defaultTenant}';
-
   /// The one account the command names, or null having said why.
-  Future<String?> account() async {
-    final List<String> rest = argResults?.rest ?? const <String>[];
+  Future<String?> account(List<String> rest) async {
     if (rest.length != 1 || rest.single.trim().isEmpty) {
       io.fail('Name one account: dartvel admin $name <user-id>. The id is the '
           'one the application signs the person in as.');
@@ -165,19 +175,65 @@ abstract class _AdminGrantsCommand extends Command<void> {
   }
 }
 
-class _AdminGrantCommand extends _AdminGrantsCommand {
-  _AdminGrantCommand(super.io);
+// The tenant default is DVTenants.defaultTenant, written as the literal so
+// help shows it as it did.
+@DVCommand(
+  name: 'admin grant',
+  description: 'Let an account open Studio (Studio.access) on a deployed application.',
+  invocation: 'dartvel admin grant [arguments]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _adminGrant(
+  List<String> account, {
+  @DVCommand.option(
+    help: 'The SQLite file the application uses, such as '
+        'dartvel_data/data.db beside a web-server binary. Defaults to '
+        'DATABASE_URL, then dartvel.database.',
+  )
+  String? database,
+  @DVCommand.option(help: 'The tenant the account signs in on.') String tenant = 'default',
+  @DVCommand.option(fromHost: true) DVAdminCommandIo? io,
+}) =>
+    DartvelAdminGrant(io ?? DVAdminCommandIo.standard(), database: database, tenant: tenant).run(account);
 
-  @override
-  final String name = 'grant';
+@DVCommand(
+  name: 'admin revoke',
+  description: 'Take an account\'s Studio access away.',
+  invocation: 'dartvel admin revoke [arguments]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _adminRevoke(
+  List<String> account, {
+  @DVCommand.option(
+    help: 'The SQLite file the application uses, such as '
+        'dartvel_data/data.db beside a web-server binary. Defaults to '
+        'DATABASE_URL, then dartvel.database.',
+  )
+  String? database,
+  @DVCommand.option(help: 'The tenant the account signs in on.') String tenant = 'default',
+  @DVCommand.option(fromHost: true) DVAdminCommandIo? io,
+}) =>
+    DartvelAdminRevoke(io ?? DVAdminCommandIo.standard(), database: database, tenant: tenant).run(account);
 
-  @override
-  String get description =>
-      'Let an account open Studio (Studio.access) on a deployed application.';
+@DVCommand(name: 'admin list', description: 'List the accounts that may open Studio.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _adminList({
+  @DVCommand.option(
+    help: 'The SQLite file the application uses, such as '
+        'dartvel_data/data.db beside a web-server binary. Defaults to '
+        'DATABASE_URL, then dartvel.database.',
+  )
+  String? database,
+  @DVCommand.option(fromHost: true) DVAdminCommandIo? io,
+}) =>
+    DartvelAdminList(io ?? DVAdminCommandIo.standard(), database: database).run();
 
-  @override
-  Future<void> run() async {
-    final String? user = await account();
+/// `dartvel admin grant <user-id>`.
+class DartvelAdminGrant extends _AdminGrantsCommand {
+  DartvelAdminGrant(super.io, {super.database, super.tenant}) : super(name: 'grant');
+
+  Future<void> run(List<String> rest) async {
+    final String? user = await account(rest);
     if (user == null) return;
     final DVDatabaseAdapter? database = openDatabase();
     if (database == null) return;
@@ -186,18 +242,12 @@ class _AdminGrantCommand extends _AdminGrantsCommand {
   }
 }
 
-class _AdminRevokeCommand extends _AdminGrantsCommand {
-  _AdminRevokeCommand(super.io);
+/// `dartvel admin revoke <user-id>`.
+class DartvelAdminRevoke extends _AdminGrantsCommand {
+  DartvelAdminRevoke(super.io, {super.database, super.tenant}) : super(name: 'revoke');
 
-  @override
-  final String name = 'revoke';
-
-  @override
-  String get description => 'Take an account\'s Studio access away.';
-
-  @override
-  Future<void> run() async {
-    final String? user = await account();
+  Future<void> run(List<String> rest) async {
+    final String? user = await account(rest);
     if (user == null) return;
     final DVDatabaseAdapter? database = openDatabase();
     if (database == null) return;
@@ -210,16 +260,10 @@ class _AdminRevokeCommand extends _AdminGrantsCommand {
   }
 }
 
-class _AdminListCommand extends _AdminGrantsCommand {
-  _AdminListCommand(super.io) : super(takesTenant: false);
+/// `dartvel admin list`.
+class DartvelAdminList extends _AdminGrantsCommand {
+  DartvelAdminList(super.io, {super.database}) : super(name: 'list');
 
-  @override
-  final String name = 'list';
-
-  @override
-  String get description => 'List the accounts that may open Studio.';
-
-  @override
   Future<void> run() async {
     final DVDatabaseAdapter? database = openDatabase();
     if (database == null) return;
@@ -236,72 +280,53 @@ class _AdminListCommand extends _AdminGrantsCommand {
   }
 }
 
-class AdminGenerateCommand extends Command<void> {
-  @override
-  final String name = 'generate';
+@DVCommand(name: 'admin generate', description: 'Generate Dartvel admin and devtools pages.')
+// ignore: unused_element -- read by the generator, never called here.
+void _adminGenerate({
+  @DVCommand.option(abbr: 'f', help: 'Overwrite generated admin files.') bool force = false,
+  @DVCommand.option(fromHost: true) String? root,
+}) =>
+    dvAdminGenerate(root ?? Directory.current.path, force: force);
 
-  @override
-  String get description => 'Generate Dartvel admin and devtools pages.';
-
-  AdminGenerateCommand({this._root}) {
-    argParser.addFlag(
-      'force',
-      abbr: 'f',
-      defaultsTo: false,
-      help: 'Overwrite generated admin files.',
-    );
+/// `dartvel admin generate`.
+void dvAdminGenerate(String root, {bool force = false}) {
+  final result = DartvelAdminGenerator.generate(root: Directory(root), force: force);
+  for (final file in result.writtenFiles) {
+    stdout.writeln('generated ${p.relative(file.path, from: root)}');
   }
-
-  final String? _root;
-
-  @override
-  void run() {
-    final String root = _root ?? Directory.current.path;
-    final result = DartvelAdminGenerator.generate(
-      root: Directory(root),
-      force: argResults?['force'] == true,
-    );
-    for (final file in result.writtenFiles) {
-      stdout.writeln('generated ${p.relative(file.path, from: root)}');
-    }
-    if (result.skippedFiles.isNotEmpty) {
-      for (final file in result.skippedFiles) {
-        stdout.writeln('exists ${p.relative(file.path, from: root)}');
-      }
+  if (result.skippedFiles.isNotEmpty) {
+    for (final file in result.skippedFiles) {
+      stdout.writeln('exists ${p.relative(file.path, from: root)}');
     }
   }
 }
 
-class DevtoolsCommand extends Command<void> {
-  @override
-  final String name = 'devtools';
+/// `dartvel admin generate`, registered from the generated table.
+class AdminGenerateCommand extends DVCommandAdapter {
+  AdminGenerateCommand({String? root})
+      : super(dvGeneratedCommand('admin generate'), presets: <String, Object>{if (root != null) 'root': root});
+}
 
-  @override
-  String get description =>
-      'Generate and open Dartvel devtools metadata pages.';
+@DVCommand(description: 'Generate and open Dartvel devtools metadata pages.')
+// ignore: unused_element -- read by the generator, never called here.
+void _devtools({
+  @DVCommand.option(abbr: 'f', help: 'Overwrite generated devtools files.') bool force = false,
+  @DVCommand.option(fromHost: true) String? root,
+}) =>
+    dvDevtools(root ?? Directory.current.path, force: force);
 
-  DevtoolsCommand({this._root}) {
-    argParser.addFlag(
-      'force',
-      abbr: 'f',
-      defaultsTo: false,
-      help: 'Overwrite generated devtools files.',
-    );
-  }
+/// `dartvel devtools`.
+void dvDevtools(String root, {bool force = false}) {
+  final result = DartvelAdminGenerator.generate(root: Directory(root), force: force);
+  stdout.writeln('Dartvel devtools generated at /_dartvel_admin');
+  stdout.writeln('Run dartvel dev and open /_dartvel_admin in the app.');
+  stdout.writeln('files=${result.writtenFiles.length}, skipped=${result.skippedFiles.length}');
+}
 
-  final String? _root;
-
-  @override
-  void run() {
-    final result = DartvelAdminGenerator.generate(
-      root: Directory(_root ?? Directory.current.path),
-      force: argResults?['force'] == true,
-    );
-    stdout.writeln('Dartvel devtools generated at /_dartvel_admin');
-    stdout.writeln('Run dartvel dev and open /_dartvel_admin in the app.');
-    stdout.writeln(
-        'files=${result.writtenFiles.length}, skipped=${result.skippedFiles.length}');
-  }
+/// `dartvel devtools`, registered from the generated table.
+class DevtoolsCommand extends DVCommandAdapter {
+  DevtoolsCommand({String? root})
+      : super(dvGeneratedCommand('devtools'), presets: <String, Object>{if (root != null) 'root': root});
 }
 
 class DartvelAdminGenerationResult {

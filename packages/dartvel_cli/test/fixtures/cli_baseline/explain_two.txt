@@ -1,0 +1,21 @@
+exit 0
+--- stdout
+[dartvel] DV-WINDOW — 16 codes
+
+  DV-WINDOW-001  [debug]  target has no multi-window capability
+  DV-WINDOW-002  [info]  kiosk mode active; the surface stays locked
+  DV-WINDOW-003  [warning]  web popup blocked — called outside a user gesture
+  DV-WINDOW-004  [warning]  platform refused (OS window limit, task creation denied)
+  DV-WINDOW-005  [info]  `windowing.enabled: false` in configuration
+  DV-WINDOW-006  [error]  native binding missing or refused the request
+  DV-WINDOW-007  [warning]  owned window requested with a closed owner
+  DV-WINDOW-008  [debug]  application modality reduced to window modality
+  DV-WINDOW-009  [info]  restored route missing, unauthorized, or unresolvable
+  DV-WINDOW-010  [warning]  kiosk window's display unavailable; presented in place, fullscreen
+  DV-WINDOW-011  [info]  window requested on a kiosk-owned display; placed elsewhere
+  DV-WINDOW-012  [debug]  move/resize/minimize/close refused on a pinned kiosk window
+  DV-WINDOW-013  [warning]  `display:` hint matched no connected display; the OS placed the window
+  DV-WINDOW-014  [debug]  volume requested where none can be presented; shown as a viewport
+  DV-WINDOW-015  [debug]  immersive space requested where none can be presented; shown as a fullscreen page
+  DV-WINDOW-016  [warning]  `takesFocus: false` not honoured on this target; the window may take keyboard focus
+--- stderr

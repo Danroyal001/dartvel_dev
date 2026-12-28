@@ -1,0 +1,17 @@
+name: privacy
+subcommands: check, export, erase, retention
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Check subject paths and retention, and export, erase or plan a retention sweep over the application database.
+
+Usage: dartvel privacy <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  check       List every model with its subject path and retention.
+  erase       Erase a subject's records: delete them, or keep and anonymize the ones a declared retention holds.
+  export      Write a subject's records, as JSON, to the path --out names.
+  retention   Preview the next retention sweep (--plan). Sweeps run as a job.
+
+Run "dartvel help" to see global options.

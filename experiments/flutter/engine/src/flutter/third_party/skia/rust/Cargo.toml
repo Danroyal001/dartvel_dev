@@ -1,0 +1,15 @@
+# Not an upstream file: the Rust port of the parts of Skia's SkPath that
+# flutter/display_list uses (see README.md). Skia is BSD-3-Clause (LICENSE).
+[package]
+name = "skia_path"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "A file-by-file Rust port of the SkPath subset flutter/display_list's DlPath uses (Skia ab9b7985)."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "skia_path_dump"
+path = "src/bin/skia_path_dump.rs"

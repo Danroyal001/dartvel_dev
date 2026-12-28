@@ -17,7 +17,7 @@ import 'package:dartvel_core/dartvel.dart' show DVSession;
 
 import '../../dartvel_flutter.dart' show DVAuth, DVRouteTarget;
 import '../auth/session_client.dart' show DVSessionClient;
-import 'page_middleware.dart' show dvSignInRoute;
+import 'page_middleware.dart' show dvLandingFor, dvLandingRoute, dvSignInRoute;
 
 /// One of the prebuilt account pages.
 enum DVAccountPage {
@@ -78,6 +78,11 @@ class DVAccountPages {
   /// yet asked the server which session it is on -- a browser that has just
   /// loaded, whose cookie is the session -- it asks before refusing.
   static Future<String?> requireSession(Object? context, Object? state) async {
+    // The landing page (dartvel.auth.landing) is where signed-out visitors
+    // are sent: under a root _guard.dart that covers it, refusing it would
+    // mean nobody signed out ever saw it.
+    final String? landing = dvLandingRoute;
+    if (landing != null && Uri.tryParse(_locationOf(state))?.path == landing) return null;
     final DVSessionClient? client = DVSessionClient.installed;
     // The start-up check, when it is on its way, answers this too: waiting
     // for it is one request where asking again would be two.
@@ -92,6 +97,9 @@ class DVAccountPages {
     }
     if (session != null) return null;
     final String location = _locationOf(state);
+    // The front door goes to the landing page when there is one; a page
+    // deeper in goes to sign in and back.
+    if (dvLandingFor(location) case final landingPage?) return landingPage;
     if (location.isEmpty || Uri.tryParse(location)?.path == dvSignInRoute) {
       return dvSignInRoute;
     }

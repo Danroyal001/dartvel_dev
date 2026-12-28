@@ -1,0 +1,17 @@
+name: admin
+subcommands: generate, grant, revoke, list
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Generate Dartvel admin surfaces, and say who may open Studio.
+
+Usage: dartvel admin <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  generate   Generate Dartvel admin and devtools pages.
+  grant      Let an account open Studio (Studio.access) on a deployed application.
+  list       List the accounts that may open Studio.
+  revoke     Take an account's Studio access away.
+
+Run "dartvel help" to see global options.

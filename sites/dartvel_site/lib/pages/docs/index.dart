@@ -152,8 +152,10 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
         Bullets(<String>[
           'It generates the client, starts the backend and runs the '
               'Flutter app.',
-          'Edit a page and Flutter hot-reloads. Edit a backend function '
-              'and only the backend restarts.',
+          'Edit a page and Flutter hot-reloads. Edit a backend function\'s '
+              'body and the running backend reloads it in place, in about a '
+              'second; add, remove or re-sign a function and only the backend '
+              'restarts.',
           'Pick a device with -d, for example `dartvel dev -d chrome`.',
         ]),
         DocsNote(

@@ -1,0 +1,16 @@
+// Plain Dart with the semicolons left out.
+import 'dart:math'
+
+int square(int x) => x * x
+
+void main() {
+  final numbers = [3, 1, 2]
+    ..sort()
+  var total = 0
+  for (final n in numbers) {
+    total += square(n)
+  }
+  print('numbers: $numbers')
+  print('sum of squares: $total')
+  print('max: ${max(4, total)}')
+}

@@ -1,7 +1,7 @@
 
 name: dartvel_cli
 description: CLI for dartvel v0.1 (routes + web client + backend configs)
-version: 3.50.11
+version: 3.50.12
 repository: https://github.com/Danroyal001/dartvel_dev
 homepage: https://dartvel.dev
 environment:
@@ -29,9 +29,9 @@ dependencies:
   watcher: ^1.1.0
   puppeteer: ^3.0.0
   dartvel_core:
-    version: ^3.50.11
+    version: ^3.50.12
   dartvel_shelf:
-    version: ^3.50.11
+    version: ^3.50.12
   crypto: ^3.0.7
   shelf: ^1.4.2
   shelf_static: ^1.1.3
@@ -49,6 +49,12 @@ dependencies:
   # is absent (`dart pub global activate`). 14.7 is the release the Rust
   # port in rust/ was made from.
   analyzer: ^14.7.0
+  # The .dv compiler reads tokens from the raw scanner: on .dv input (no
+  # semicolons, new syntax) the parser's error recovery rewrites the stream.
+  _fe_analyzer_shared: ">=111.0.0 <200.0.0"
+  # Source maps (v3) from each generated .dart file back to its .dv source.
+  source_maps: ^0.10.13
+  source_span: ^1.10.0
 dev_dependencies:
   lints: ^4.0.0
   # Used by semantics_capture_server_test to make real requests against the
@@ -58,3 +64,7 @@ dev_dependencies:
   test: ^1.25.0
 executables:
   dartvel: dartvel
+# A throwaway RSA key generated with openssl for the Play publishing tests only
+# (test/fixtures/play_test_key.dart). It signs nothing real; no Google project trusts it.
+false_secrets:
+  - /test/fixtures/play_test_key.dart

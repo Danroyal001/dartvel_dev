@@ -1,0 +1,11 @@
+name: to-dart
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Leave .dv: replace every .dv file with the Dart it stands for.
+
+Usage: dartvel dv to-dart [arguments]
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.

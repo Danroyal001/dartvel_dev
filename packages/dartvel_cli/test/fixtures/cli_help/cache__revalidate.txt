@@ -1,0 +1,11 @@
+name: revalidate
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Revalidate a cache tag and print affected keys.
+
+Usage: dartvel cache revalidate [arguments]
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.

@@ -188,7 +188,8 @@ Widget _docsWebHostingPage(BuildContext context) => const DocsArticle(
         DocsText(
           'A Content-Security-Policy tells the browser which scripts '
           'a page may run. Your pages carry small scripts of their own '
-          '(the splash and the hand-over to the app), and they change '
+          '(the splash, the hand-over to the app and the password eye), '
+          'and they change '
           'from build to build, so a policy that lists them by hand is '
           'only right for one build. Write the policy once in your '
           "pubspec with 'inline-scripts' where those scripts belong, and "
@@ -243,7 +244,7 @@ Widget _docsWebHostingPage(BuildContext context) => const DocsArticle(
           'Every icon comes from one image, `dartvel.pwa.icon` (or assets/icon.png): '
               'the tab icon (favicon.png), the home-screen icon '
               '(apple-touch-icon.png) and the four install icons. With no '
-              'image the build draws a monogram of your app\'s name and says so. '
+              'image the build uses the Dartvel logo and says so. '
               'Flutter\'s template logo, package name, "A new Flutter project." '
               'and blue are never shipped: the name, description and colours '
               'come from dartvel.pwa, then dartvel.seo.',

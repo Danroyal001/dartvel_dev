@@ -85,6 +85,8 @@ const Map<String, Map<String, String>> dvDartvelDependencyConstraints =
     'dbus': '^0.7.15',
     'hooks': '^2.0.0',
     'code_assets': '^2.0.0',
+    // DV.Platform.secureStorage names what it keeps by an HMAC-SHA256.
+    'crypto': '^3.0.7',
     'http': '^1.6.0',
   },
 };

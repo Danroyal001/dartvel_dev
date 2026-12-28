@@ -142,6 +142,9 @@ bool get dvHoldWebFirstFrame {
 
 bool _firstFrameShown = false;
 
+/// Whether the app's first frame is already on screen (see [dvFirstFrameShown]).
+bool get dvFirstFrameWasShown => _firstFrameShown || !dvHoldWebFirstFrame;
+
 /// Made by the first caller, in its zone, so the wait resumes where it began.
 Completer<void>? _shown;
 

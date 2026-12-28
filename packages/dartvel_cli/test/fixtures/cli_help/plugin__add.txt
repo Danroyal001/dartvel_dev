@@ -1,0 +1,13 @@
+name: add
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+name type=single abbr=n
+--- help
+Add a plugin to your project.
+
+Usage: dartvel plugin add [arguments]
+-h, --help    Print this usage information.
+-n, --name    Plugin name (e.g., auth, analytics)
+
+Run "dartvel help" to see global options.

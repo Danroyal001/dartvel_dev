@@ -1,0 +1,14 @@
+name: failed
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+queue type=single defaultsTo=default
+--- help
+List dead-lettered jobs for a queue.
+
+Usage: dartvel queue failed [arguments]
+-h, --help     Print this usage information.
+    --queue    Queue name.
+               (defaults to "default")
+
+Run "dartvel help" to see global options.

@@ -5,6 +5,7 @@ import 'package:args/command_runner.dart';
 import 'src/update/self_update.dart';
 import 'src/commands/update_command.dart';
 import 'src/commands/mcp_command.dart';
+import 'src/commands/dv_command.dart';
 import 'src/commands/migrate_code_command.dart';
 import 'src/commands/modules_command.dart';
 import 'src/commands/analyze_command.dart';
@@ -15,10 +16,7 @@ import 'src/commands/ai_command.dart';
 import 'src/commands/artifact_command.dart';
 import 'src/commands/capture_command.dart';
 import 'src/commands/webos_command.dart';
-import 'src/commands/explain_command.dart';
 import 'src/commands/docs_command.dart';
-import 'src/commands/flags_command.dart';
-import 'src/commands/spec_command.dart';
 import 'src/commands/engine_command.dart';
 import 'src/commands/ensure_path_command.dart';
 import 'src/commands/build_command.dart';
@@ -50,15 +48,23 @@ import 'src/commands/symbols_command.dart';
 import 'src/commands/test_command.dart';
 import 'src/commands/updates_command.dart';
 import 'src/commands/upgrade_command.dart';
-import 'src/commands/version_command.dart';
+import 'package:dartvel_core/framework.dart' show dvInvokeCommand;
+
+import 'src/commands/dv_command_adapter.dart';
+import 'src/tui/tui_launcher.dart';
 
 Future<void> main(List<String> args) async {
   dvCleanupDeferredExecutables(File(Platform.resolvedExecutable));
   // Handle --version flag
   if (args.contains('--version')) {
-    await VersionCommand().run();
+    await dvInvokeCommand(dvGeneratedCommand('version'));
     return;
   }
+  // Plain `dartvel` on an interactive terminal, and `dartvel --tui`: the
+  // Dartvel TUI, a separate binary. Without a terminal or without it, plain
+  // `dartvel` falls through to the help it always printed.
+  final int? tuiStatus = await dvMaybeRunTui(args);
+  if (tuiStatus != null) exit(tuiStatus);
 
   final runner = dartvelCommandRunner();
 
@@ -93,13 +99,14 @@ DartvelCommandRunner dartvelCommandRunner() =>
       ..addCommand(AnalyzeCommand())
       ..addCommand(McpCommand())
       ..addCommand(BuildCommand())
+      ..addCommand(DvCommand())
       ..addCommand(TargetsCommand())
       ..addCommand(ArtifactCommand())
       ..addCommand(CaptureCommand())
       ..addCommand(WebosCommand())
-      ..addCommand(SpecCommand())
-      ..addCommand(FlagsCommand())
-      ..addCommand(ExplainCommand())
+      ..addCommand(DVCommandGroupAdapter.generated('spec'))
+      ..addCommand(DVCommandGroupAdapter.generated('flags'))
+      ..addCommand(DVCommandAdapter(dvGeneratedCommand('explain')))
       ..addCommand(DocsCommand())
       ..addCommand(EngineCommand())
       ..addCommand(EnsurePathCommand())
@@ -135,4 +142,5 @@ DartvelCommandRunner dartvelCommandRunner() =>
       ..addCommand(MigrateCodeCommand())
       ..addCommand(UpdateCommand())
       ..addCommand(UpgradeCommand())
-      ..addCommand(VersionCommand());
+      ..addCommand(DVCommandAdapter(dvGeneratedCommand('version')));
+

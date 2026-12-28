@@ -1,0 +1,21 @@
+name: generate
+subcommands: page, model, backend-function, form
+--- options
+help type=flag abbr=h defaultsTo=false
+check type=flag defaultsTo=false
+render type=single
+--- help
+Generate Dartvel template files for pages, models, forms, and backend functions. With --check, fail when generated output is stale.
+
+Usage: dartvel generate <subcommand> [arguments]
+-h, --help      Print this usage information.
+    --check     Regenerate into a scratch location and compare, twice. Exits non-zero and prints the paths when the project's generated output is stale (DV-GEN-001) or generation is not deterministic (DV-GEN-002). Writes nothing into the project.
+    --render    The rendering backends the checked output was generated for (gui, terminal, or both), as `dartvel routes --render`.
+
+Available subcommands:
+  backend-function   Generate a new backend function.
+  form               Generate a form functional widget for a model.
+  model              Generate a new data model class.
+  page               Generate a new page functional widget.
+
+Run "dartvel help" to see global options.

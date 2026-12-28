@@ -41,6 +41,7 @@ import 'android_background.dart';
 import 'android_capabilities.dart';
 import 'android_capture_jni.dart';
 import 'android_device.dart';
+import 'android_device_apis_jni.dart';
 import 'android_drag_drop_jni.dart';
 import 'android_fonts.dart';
 import 'android_kiosk_jni.dart';
@@ -302,6 +303,9 @@ class DVAndroidBindings {
         '${map['body'] ?? ''}',
       );
     });
+
+    // Keep awake, orientation, brightness, battery, review, calendar.
+    DVAndroidDeviceApis.register(context, DVNativeBridge.register);
 
     _registerDeviceAndFiles(context);
 

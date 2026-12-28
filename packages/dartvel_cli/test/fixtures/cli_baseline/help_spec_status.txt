@@ -1,0 +1,10 @@
+exit 0
+--- stdout
+Summarise docs/spec-status.json: what is built and what is not.
+
+Usage: dartvel spec status [--contracts]
+-h, --help         Print this usage information.
+    --contracts    List the frozen surfaces that are not finished.
+
+Run "dartvel help" to see global options.
+--- stderr

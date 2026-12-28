@@ -8,33 +8,55 @@
 ///
 /// What it writes is ordinary source, so the import is a starting point
 /// rather than a dependency. Nothing reads the document again afterwards.
+@DVCommand.group(name: 'import', description: 'Bring an external description into the project.')
 library;
 
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
 import 'package:path/path.dart' as p;
 
 import '../import/openapi_import.dart';
 import '../import/postman_import.dart';
 import '../utils/logger.dart';
+import 'dv_command_adapter.dart';
 
-class ImportCommand extends Command<void> {
-  /// [root] is the project; null reads the working directory when the command
-  /// runs. A test passes its own, because that directory is one value shared
-  /// by every suite in the process.
-  ImportCommand({String? root}) {
-    addSubcommand(ImportOpenApiSubcommand(root: root));
-    addSubcommand(ImportPostmanSubcommand(root: root));
-  }
-
-  @override
-  final String name = 'import';
-
-  @override
-  final String description = 'Bring an external description into the project.';
+/// `dartvel import`, registered from the generated table. [root] is the
+/// project; null reads the working directory when the command runs. A test
+/// passes its own, because that directory is one value shared by every suite
+/// in the process.
+class ImportCommand extends DVCommandGroupAdapter {
+  ImportCommand({String? root}) : super.generated('import', presets: <String, Object>{if (root != null) 'root': root});
 }
+
+@DVCommand(
+  name: 'import openapi',
+  description: 'Generate models and a typed client from an OpenAPI document.',
+  invocation: 'dartvel import openapi <file|url>',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _importOpenapi(
+  List<String> rest, {
+  @DVCommand.option(negatable: false, help: 'List what would be written, and write nothing.') bool dryRun = false,
+  @DVCommand.option(negatable: false, help: 'Replace files that are already there.') bool overwrite = false,
+  @DVCommand.option(fromHost: true) String? root,
+}) =>
+    DVOpenApiImporter(root: root).run(rest, dryRun: dryRun, overwrite: overwrite);
+
+@DVCommand(
+  name: 'import postman',
+  description: 'Generate a typed client from a Postman collection export.',
+  invocation: 'dartvel import postman <file|url>',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _importPostman(
+  List<String> rest, {
+  @DVCommand.option(negatable: false, help: 'List what would be written, and write nothing.') bool dryRun = false,
+  @DVCommand.option(negatable: false, help: 'Replace files that are already there.') bool overwrite = false,
+  @DVCommand.option(fromHost: true) String? root,
+}) =>
+    DVPostmanImporter(root: root).run(rest, dryRun: dryRun, overwrite: overwrite);
 
 /// What a document turned into: files to write, and what could not be read.
 typedef DVImportResult = ({Map<String, String> sources, List<String> problems});
@@ -45,18 +67,8 @@ typedef DVImportResult = ({Map<String, String> sources, List<String> problems});
 /// already there. Only the parsing differs between kinds, so only the parsing
 /// is overridden — two copies of the overwrite rule would be two chances to
 /// get it wrong, and the one that got it wrong would destroy somebody's work.
-abstract class DVImportSubcommand extends Command<void> {
-  DVImportSubcommand({this._root}) {
-    argParser
-      ..addFlag('dry-run',
-          defaultsTo: false,
-          negatable: false,
-          help: 'List what would be written, and write nothing.')
-      ..addFlag('overwrite',
-          defaultsTo: false,
-          negatable: false,
-          help: 'Replace files that are already there.');
-  }
+abstract class DVImporter {
+  DVImporter({this._root});
 
   final String? _root;
 
@@ -67,12 +79,8 @@ abstract class DVImportSubcommand extends Command<void> {
   /// Reads [document]. Throws [FormatException] when it cannot.
   DVImportResult parse(String document);
 
-  @override
-  String get invocation => 'dartvel import $name <file|url>';
-
-  @override
-  Future<void> run() async {
-    final List<String> rest = argResults?.rest ?? const <String>[];
+  /// `dartvel import <kind>` with [rest] its arguments.
+  Future<void> run(List<String> rest, {required bool dryRun, required bool overwrite}) async {
     if (rest.isEmpty) {
       Logger.log('❌ Name $documentKind: a file, or a URL.');
       exitCode = 64; // EX_USAGE
@@ -112,8 +120,6 @@ abstract class DVImportSubcommand extends Command<void> {
     }
 
     final String root = _root ?? Directory.current.path;
-    final bool dryRun = argResults?['dry-run'] == true;
-    final bool overwrite = argResults?['overwrite'] == true;
     final List<String> skipped = <String>[];
 
     for (final MapEntry<String, String> entry in result.sources.entries) {
@@ -164,15 +170,8 @@ abstract class DVImportSubcommand extends Command<void> {
   }
 }
 
-class ImportOpenApiSubcommand extends DVImportSubcommand {
-  ImportOpenApiSubcommand({super.root});
-
-  @override
-  final String name = 'openapi';
-
-  @override
-  String get description =>
-      'Generate models and a typed client from an OpenAPI document.';
+class DVOpenApiImporter extends DVImporter {
+  DVOpenApiImporter({super.root});
 
   @override
   String get documentKind => 'an OpenAPI document';
@@ -184,15 +183,8 @@ class ImportOpenApiSubcommand extends DVImportSubcommand {
   }
 }
 
-class ImportPostmanSubcommand extends DVImportSubcommand {
-  ImportPostmanSubcommand({super.root});
-
-  @override
-  final String name = 'postman';
-
-  @override
-  String get description =>
-      'Generate a typed client from a Postman collection export.';
+class DVPostmanImporter extends DVImporter {
+  DVPostmanImporter({super.root});
 
   @override
   String get documentKind => 'a Postman collection';

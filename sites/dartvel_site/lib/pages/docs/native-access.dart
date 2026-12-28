@@ -86,6 +86,33 @@ Widget _docsNativeAccessPage(BuildContext context) => const DocsArticle(
               'DV.Platform.install, display, fileStorage, device, fonts, dragDrop',
             ]),
             DocsShell(<String>['DV.Platform.associations // opened files and picker fallback']),
+            DocsSubheading('Screen, battery, review, calendar, compose, secrets'),
+            DocsText('State is a signal a page reads; an action is one call '
+                'that answers true when it happened and false where the '
+                'platform cannot do it, so none of them needs a check first. '
+                'None needs a permission on Android.'),
+            DocsShell(<String>[
+              'await DV.Platform.screen.keepAwake();          // keepAwake(false) lets it sleep',
+              'DV.Platform.screen.orientation.watch(context)  // portrait or landscape, rebuilds on a turn',
+              'await DV.Platform.screen.orientation.lock(.portrait);  // .unlock() lets it turn',
+              'await DV.Platform.screen.setBrightness(1);     // null gives it back to the phone',
+              'DV.Platform.battery.watch(context)             // .level 0..1 or null, .state, .isLow',
+              'await DV.Platform.review.request();            // the store\'s rating prompt',
+              'await DV.Platform.calendar.add(DVCalendarEvent(title: \'Stand-up\', start: start));',
+              'await DV.Platform.compose.mail(to: [\'ada@example.com\'], subject: \'Hi\');',
+              'await DV.Platform.compose.sms(to: [\'0800 000 0000\'], body: \'On my way\');',
+              'await DV.Platform.secureStorage.set(\'token\', token);  // .get, .delete',
+            ]),
+            DocsText('Secure storage seals each value (and the name it is kept '
+                'under) with the app key the platform keyring holds: the '
+                'Android Keystore, the Keychain, DPAPI, the Secret Service, a '
+                'non-extractable WebCrypto key. Where no keyring answers, '
+                '`set` throws rather than keep a secret in plain text. Mail '
+                'and texts are written and sent by the person in their own '
+                'app; for mail the app sends itself use '
+                '`DV.Notifications.mail`. Background work is `@DVClientCron`, '
+                'which runs while the app is open; running it with the app '
+                'closed is not built yet.'),
             DocsSubheading('Desktop-only'),
             DocsShell(<String>[
               'DV.Platform.tray, menus, shortcuts, printing, dialogs, dragDrop, launchAtLogin',
@@ -146,6 +173,14 @@ Widget _docsNativeAccessPage(BuildContext context) => const DocsArticle(
                 <String>['permissions', 'Shipped', 'all (policy framework)'],
                 <String>['browserExtension', 'Shipped', 'Chromium / Firefox extensions'],
                 <String>['network', 'Shipped', 'all (signal: online / metered / offline / unknown)'],
+                <String>['screen.keepAwake', 'Partial', 'Android, web (Wake Lock), Linux, Windows; iOS and macOS built but not yet run on the device'],
+                <String>['screen.orientation', 'Partial', 'signal: all; lock: Android, web in full screen or installed; iOS built but not yet run on an iPhone'],
+                <String>['screen.brightness / setBrightness', 'Partial', 'Android (this app\'s window only); iOS built but not yet run on an iPhone'],
+                <String>['battery', 'Partial', 'Android, Chromium browsers, Linux, Windows; iOS built but not yet run on an iPhone'],
+                <String>['review', 'Partial', 'Android opens the Play listing (the in-app sheet needs the Play library); iOS App Store sheet built but not yet run on an iPhone'],
+                <String>['calendar', 'Partial', 'Android insert screen, web and desktop as an .ics file; iOS built but not yet run on an iPhone'],
+                <String>['compose', 'Partial', 'Android, web, desktop (mailto:/sms:); iOS built but not yet run on an iPhone'],
+                <String>['secureStorage', 'Partial', 'Android Keystore, web (WebCrypto), Windows DPAPI, Linux Secret Service, macOS Keychain; iOS Keychain not yet run on an iPhone'],
                 <String>['install', 'Partial', 'web (PWA)'],
                 <String>['display', 'Shipped (stub)', 'all'],
               ],

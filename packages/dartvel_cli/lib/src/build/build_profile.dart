@@ -25,6 +25,12 @@ enum DVBuildProfile {
 
   bool get isDevelopment => this == DVBuildProfile.development;
 
+  /// Whether the build runs the application's static-path resolvers to name
+  /// its model pages. A development build does not: it has no page capture
+  /// and no crawler reads its sitemap, and the resolvers are a flutter test
+  /// compile on every build (dartvel deploy --dev).
+  bool get resolvesStaticPaths => !isDevelopment;
+
   /// The values `--profile` accepts, in the order help lists them.
   static List<String> get names =>
       <String>[for (final DVBuildProfile p in values) p.name];

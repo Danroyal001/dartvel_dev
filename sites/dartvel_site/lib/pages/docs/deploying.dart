@@ -287,12 +287,15 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
               'dartvel deploy --target web --provider vercel',
               'dartvel deploy --target web --provider firebase-hosting',
               'dartvel deploy --target server --environment staging',
+              'dartvel deploy --provider server',
+              'dartvel deploy --dev --watch',
               'dartvel deploy --functions --function-target cloud-run',
             ]),
             DocsTable(columns: <String>[
               '--provider',
               'Runs',
             ], rows: <List<String>>[
+              <String>['server', 'Installs build/server under dartvel.deploy.server, on this machine or over ssh (below)'],
               <String>['firebase-hosting', '`firebase deploy`, from the firebase CLI'],
               <String>['vercel', '`vercel --prod`'],
               <String>['netlify', 'netlify deploy --prod --dir=build/web'],
@@ -316,6 +319,54 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
                   'credentials itself.',
               'There is no plan or rollback step for `dartvel deploy` yet.',
             ]),
+          ],
+        ),
+        DocsSection(
+          id: 'server-deploy',
+          title: 'Deploy to your own server, and a development server that follows your edits',
+          children: <Widget>[
+            DocsText('`dartvel deploy --provider server` builds the web-server '
+                'binary and installs it as a release: a new directory under '
+                'releases/, `current` switched to it in one rename, the '
+                'service restarted, then its health path and every route the '
+                'build says changed are requested. The same binary again is '
+                'not installed or restarted. Over ssh, the new release starts '
+                'as a copy of the live one and rsync sends only what differs.'),
+            DocsShell(<String>[
+              'dartvel:',
+              '  deploy:',
+              '    server:',
+              '      root: /srv/shop',
+              '      host: deploy@shop.example   # leave out for this machine',
+              '      url: https://shop.example',
+              '      health: /api/health',
+              '      restart: sudo systemctl restart shop',
+            ]),
+            Bullets(<String>[
+              'With no restart, Dartvel runs the binary itself and stops the '
+                  'one it started by its pid. It passes DARTVEL_PORT, '
+                  'DARTVEL_DATA_DIR (root/data, kept across releases) and '
+                  'DARTVEL_ENVIRONMENT.',
+              'The newest keep releases stay (5 by default).',
+              'A release that fails its checks stays live and the command '
+                  'fails. Fix it and deploy again.',
+              'A development build is refused for production.',
+            ]),
+            DocsText('`dartvel deploy --dev` is the same deploy with a '
+                'development build: the JavaScript app alone, no '
+                'WebAssembly, no page capture, no static-path resolvers. With nothing '
+                'configured it serves the app at http://127.0.0.1:8088 from '
+                '.dartvel/dev-deploy; dartvel.deploy.dev takes the same keys '
+                'as server.'),
+            DocsText('Add `--watch` to deploy again after every edit, one at '
+                'a time. Each build reruns only what the edit touched: a '
+                'backend edit recompiles the backend, an asset edit compiles '
+                'nothing. Build output, generated code and files your '
+                '.gitignore leaves out do not count as edits.'),
+            DocsNote('Development builds are for you',
+                'Pages of a development build have no server-rendered text '
+                'for crawlers or link previews. Deploy a release build '
+                'anywhere other people look.'),
           ],
         ),
         DocsSection(

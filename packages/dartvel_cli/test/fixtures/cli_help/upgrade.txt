@@ -1,0 +1,15 @@
+name: upgrade
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+plan type=flag defaultsTo=false
+project type=flag defaultsTo=false
+--- help
+Upgrade the CLI, plan a project upgrade with --plan, or move a project to this CLI's release with --project.
+
+Usage: dartvel upgrade [--plan | --project]
+-h, --help       Print this usage information.
+    --plan       Report what the upgrade changes across the toolchain, dependencies, source, generated code, protocol, database, modules, plugins and deployment. Writes nothing.
+    --project    Move the Dartvel packages in this project's pubspec.yaml (and its local modules) to this CLI's release, then resolve them. This is how a project on 0.13.x moves to 3.47 and later, which `pub upgrade` alone cannot do.
+
+Run "dartvel help" to see global options.

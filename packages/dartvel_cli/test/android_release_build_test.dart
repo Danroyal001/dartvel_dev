@@ -180,7 +180,8 @@ void main() {
     // Nothing secret is written into the project.
     for (final FileSystemEntity file in Directory(p.join(root.path, 'android')).listSync(recursive: true)) {
       if (file is File) {
-        expect(file.readAsStringSync(), isNot(contains('store-secret')), reason: file.path);
+        // Bytes, not text: the build writes icons (PNGs) here too.
+        expect(String.fromCharCodes(file.readAsBytesSync()), isNot(contains('store-secret')), reason: file.path);
       }
     }
   });

@@ -7,6 +7,10 @@
 /// lost -- and points at `rotate`, which is the deliberate version and says
 /// both fingerprints. `status` says whether there is a key, where it is
 /// held and its fingerprint, never the key.
+@DVCommand.group(
+  name: 'key',
+  description: 'The application key in the platform key store, and signing credentials in Dartvel Cloud.',
+)
 library;
 
 import 'dart:io';
@@ -16,11 +20,13 @@ import 'package:args/command_runner.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dartvel_core/cloud.dart';
 import 'package:dartvel_core/dartvel.dart' hide Platform;
+import 'package:dartvel_core/framework.dart' show DVCommandUsageError;
 import 'package:path/path.dart' as p;
 
 import '../cloud/cloud_build.dart';
 import '../cloud/cloud_client.dart';
 import '../utils/logger.dart';
+import 'dv_command_adapter.dart';
 
 class DVKeyResult {
   final bool ok;
@@ -115,9 +121,9 @@ class KeyCommand extends Command<void> {
 
   KeyCommand({KeyCloudCommand? cloud}) {
     addSubcommand(cloud ?? KeyCloudCommand());
-    addSubcommand(_KeySubcommand('generate', 'Generate the application key. Refuses if one exists.', (DVKeyTool t) => t.generate()));
-    addSubcommand(_KeySubcommand('rotate', 'Replace the application key, recording both fingerprints.', (DVKeyTool t) => t.rotate()));
-    addSubcommand(_KeySubcommand('status', 'Say whether there is a key, where it is held, and its fingerprint.', (DVKeyTool t) => t.status()));
+    addSubcommand(DVCommandAdapter(dvGeneratedCommand('key generate')));
+    addSubcommand(DVCommandAdapter(dvGeneratedCommand('key rotate')));
+    addSubcommand(DVCommandAdapter(dvGeneratedCommand('key status')));
   }
 
   /// The app name from a pubspec's text, or `dartvel` when it has none.
@@ -127,59 +133,83 @@ class KeyCommand extends Command<void> {
   }
 }
 
-class _KeySubcommand extends Command<void> {
-  @override
-  final String name;
+@DVCommand(name: 'key generate', description: 'Generate the application key. Refuses if one exists.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _keyGenerate({
+  @DVCommand.option(
+    allowed: <String>['auto', 'secret-service', 'file'],
+    help: 'Where the key is held. auto uses the Secret Service when one answers, else a file only you can read.',
+  )
+  String store = 'auto',
+  @DVCommand.option(help: 'The home directory for the file store. Defaults to yours.') String? home,
+  @DVCommand.option(help: 'The application the key belongs to. Defaults to the pubspec name here.') String? app,
+}) =>
+    dvRunKeyTool((DVKeyTool tool) => tool.generate(), store: store, home: home, app: app);
 
-  @override
-  final String description;
+@DVCommand(name: 'key rotate', description: 'Replace the application key, recording both fingerprints.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _keyRotate({
+  @DVCommand.option(
+    allowed: <String>['auto', 'secret-service', 'file'],
+    help: 'Where the key is held. auto uses the Secret Service when one answers, else a file only you can read.',
+  )
+  String store = 'auto',
+  @DVCommand.option(help: 'The home directory for the file store. Defaults to yours.') String? home,
+  @DVCommand.option(help: 'The application the key belongs to. Defaults to the pubspec name here.') String? app,
+}) =>
+    dvRunKeyTool((DVKeyTool tool) => tool.rotate(), store: store, home: home, app: app);
 
-  final Future<DVKeyResult> Function(DVKeyTool tool) _run;
+@DVCommand(name: 'key status', description: 'Say whether there is a key, where it is held, and its fingerprint.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _keyStatus({
+  @DVCommand.option(
+    allowed: <String>['auto', 'secret-service', 'file'],
+    help: 'Where the key is held. auto uses the Secret Service when one answers, else a file only you can read.',
+  )
+  String store = 'auto',
+  @DVCommand.option(help: 'The home directory for the file store. Defaults to yours.') String? home,
+  @DVCommand.option(help: 'The application the key belongs to. Defaults to the pubspec name here.') String? app,
+}) =>
+    dvRunKeyTool((DVKeyTool tool) => tool.status(), store: store, home: home, app: app);
 
-  _KeySubcommand(this.name, this.description, this._run) {
-    argParser
-      ..addOption('store',
-          allowed: <String>['auto', 'secret-service', 'file'],
-          defaultsTo: 'auto',
-          help: 'Where the key is held. auto uses the Secret Service when one answers, else a file only you can read.')
-      ..addOption('home', help: 'The home directory for the file store. Defaults to yours.')
-      ..addOption('app', help: 'The application the key belongs to. Defaults to the pubspec name here.');
+/// `dartvel key generate | rotate | status`: [operation] on the store the
+/// options choose.
+Future<void> dvRunKeyTool(
+  Future<DVKeyResult> Function(DVKeyTool tool) operation, {
+  required String store,
+  String? home,
+  String? app,
+}) async {
+  final DVKeyResult result = await operation(DVKeyTool(await _keyStore(store: store, home: home, app: app)));
+  if (!result.ok) throw DVCommandUsageError(result.message);
+  Logger.log(result.message);
+}
+
+Future<DVAppKeyStore> _keyStore({required String store, String? home, String? app}) async {
+  final String resolvedHome = home ??
+      Platform.environment['HOME'] ??
+      Platform.environment['USERPROFILE'] ??
+      Directory.current.path;
+  final String resolvedApp = app ?? _appName();
+  final bool secretService = switch (store) {
+    'file' => false,
+    'secret-service' => true,
+    _ => await DVSecretServiceAppKeyStore.isAvailable(),
+  };
+  if (store == 'secret-service' && !await DVSecretServiceAppKeyStore.isAvailable()) {
+    throw DVCommandUsageError('No Secret Service answers on this session bus; use --store file or start a keyring.');
   }
+  return DVAppKeyStores.choose(
+    app: resolvedApp,
+    home: resolvedHome,
+    platform: Platform.operatingSystem,
+    secretService: secretService,
+  );
+}
 
-  Future<DVAppKeyStore> _store() async {
-    final String home = (argResults!['home'] as String?) ??
-        Platform.environment['HOME'] ??
-        Platform.environment['USERPROFILE'] ??
-        Directory.current.path;
-    final String app = (argResults!['app'] as String?) ?? _appName();
-    final String choice = argResults!['store'] as String;
-    final bool secretService = switch (choice) {
-      'file' => false,
-      'secret-service' => true,
-      _ => await DVSecretServiceAppKeyStore.isAvailable(),
-    };
-    if (choice == 'secret-service' && !await DVSecretServiceAppKeyStore.isAvailable()) {
-      usageException('No Secret Service answers on this session bus; use --store file or start a keyring.');
-    }
-    return DVAppKeyStores.choose(
-      app: app,
-      home: home,
-      platform: Platform.operatingSystem,
-      secretService: secretService,
-    );
-  }
-
-  static String _appName() {
-    final File pubspec = File('pubspec.yaml');
-    return pubspec.existsSync() ? KeyCommand.appNameFrom(pubspec.readAsStringSync()) : 'dartvel';
-  }
-
-  @override
-  Future<void> run() async {
-    final DVKeyResult result = await _run(DVKeyTool(await _store()));
-    if (!result.ok) usageException(result.message);
-    Logger.log(result.message);
-  }
+String _appName() {
+  final File pubspec = File('pubspec.yaml');
+  return pubspec.existsSync() ? KeyCommand.appNameFrom(pubspec.readAsStringSync()) : 'dartvel';
 }
 
 /// `dartvel key cloud [<name> <file>|-] [--delete]`: the credentials Dartvel
@@ -191,37 +221,61 @@ class _KeySubcommand extends Command<void> {
 /// name the command lists the credentials the project has set, by name, and
 /// the names it can set. The names are the protocol's own list, so the CLI
 /// and the service agree on what a keystore is called.
-class KeyCloudCommand extends Command<void> {
+@DVCommand(
+  name: 'key cloud',
+  description: 'Keep a signing or store credential in Dartvel Cloud for this project, or list them.',
+  invocation: 'dartvel key cloud [<name> <file>|-] [--delete]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _keyCloud(
+  List<String> arguments, {
+  @DVCommand.option(negatable: false, help: 'Remove the named credential from Dartvel Cloud.') bool delete = false,
+  @DVCommand.option(
+    help: 'The Dartvel Cloud token. Defaults to DARTVEL_CLOUD_TOKEN, '
+        'which keeps it out of shell history.',
+  )
+  String? cloudToken,
+  @DVCommand.option(fromHost: true) String? root,
+  @DVCommand.option(fromHost: true) Map<String, String>? environment,
+  @DVCommand.option(fromHost: true) void Function(String message)? log,
+  @DVCommand.option(fromHost: true) Future<List<int>> Function()? readStdin,
+}) async {
+  exitCode = await DartvelKeyCloud(root: root, environment: environment, log: log, readStdin: readStdin)
+      .run(arguments, delete: delete, cloudToken: cloudToken);
+}
+
+/// `dartvel key cloud`, registered from the generated table. The values a
+/// test hands it stand in for the project directory, the environment, the
+/// log and standard input.
+class KeyCloudCommand extends DVCommandAdapter {
   KeyCloudCommand({
+    String? root,
+    Map<String, String>? environment,
+    void Function(String message)? log,
+    Future<List<int>> Function()? readStdin,
+  }) : super(dvGeneratedCommand('key cloud'), presets: <String, Object>{
+          if (root != null) 'root': root,
+          if (environment != null) 'environment': environment,
+          if (log != null) 'log': log,
+          if (readStdin != null) 'read-stdin': readStdin,
+        });
+}
+
+/// The work behind `dartvel key cloud`, returning its exit status.
+class DartvelKeyCloud {
+  DartvelKeyCloud({
     this._root,
     Map<String, String>? environment,
     void Function(String message)? log,
     Future<List<int>> Function()? readStdin,
   })  : _environment = environment ?? Platform.environment,
         _log = log ?? Logger.log,
-        _readStdin = readStdin ?? _stdinBytes {
-    argParser
-      ..addFlag('delete',
-          negatable: false, help: 'Remove the named credential from Dartvel Cloud.')
-      ..addOption('cloud-token',
-          help: 'The Dartvel Cloud token. Defaults to DARTVEL_CLOUD_TOKEN, '
-              'which keeps it out of shell history.');
-  }
+        _readStdin = readStdin ?? _stdinBytes;
 
   final String? _root;
   final Map<String, String> _environment;
   final void Function(String) _log;
   final Future<List<int>> Function() _readStdin;
-
-  @override
-  final String name = 'cloud';
-
-  @override
-  final String description =
-      'Keep a signing or store credential in Dartvel Cloud for this project, or list them.';
-
-  @override
-  String get invocation => 'dartvel key cloud [<name> <file>|-] [--delete]';
 
   static Future<List<int>> _stdinBytes() async {
     final List<int> bytes = <int>[];
@@ -231,20 +285,13 @@ class KeyCloudCommand extends Command<void> {
     return bytes;
   }
 
-  @override
-  Future<void> run() async {
-    exitCode = await _run();
-  }
-
   String _known() => <String>[
         for (final MapEntry<String, String> c in dvCloudCredentials.entries)
           '   ${c.key.padRight(40)}${c.value}',
       ].join('\n');
 
-  Future<int> _run() async {
+  Future<int> run(List<String> rest, {required bool delete, String? cloudToken}) async {
     final String root = _root ?? Directory.current.path;
-    final List<String> rest = argResults!.rest;
-    final bool delete = argResults!['delete'] == true;
     final String? credential = rest.isEmpty ? null : rest.first;
 
     if (credential != null && !dvCloudIsCredentialName(credential)) {
@@ -281,7 +328,7 @@ class KeyCloudCommand extends Command<void> {
       return 78;
     }
     final DVCloudAccess? access =
-        DVCloudAccess.resolve(_environment, argResults!['cloud-token'] as String?, _log);
+        DVCloudAccess.resolve(_environment, cloudToken, _log);
     if (access == null) return 77;
 
     final DVCloudClient client = DVCloudClient(access.url, access.token);

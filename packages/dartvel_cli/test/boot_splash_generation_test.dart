@@ -73,7 +73,8 @@ void main() {
     expect(splash!.group(1), contains('color: Color(0xFF112233)'));
     expect(splash.group(1), contains('darkColor: Color(0xFF000000)'));
     expect(splash.group(1), contains('progressColor: Color(0xFFFF0000)'));
-    expect(splash.group(1), isNot(contains('imageBytes')));
+    // No image named and no icon: the splash shows the Dartvel logo.
+    expect(splash.group(1), contains('imageBytes'));
   });
 
   test('the picture is carried in the code at the size the launch screen draws it', () async {

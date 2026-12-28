@@ -136,6 +136,11 @@ Widget _vsExpoPage(BuildContext context) => const SiteScroll(<Widget>[
             'Apple TV and Samsung Tizen builds. An Android build lists itself on Android TV, and no run on a TV is recorded',
           ],
           <String>[
+            'Phone device APIs',
+            'About 80 SDK modules, proven on devices, background tasks included',
+            'Keep awake, orientation, battery, brightness, review, calendar, mail and text, secure storage. Built and not yet run on a phone; no background tasks with the app closed',
+          ],
+          <String>[
             'Desktop and embedded',
             'macOS only, as an out-of-tree platform for module authors. No Windows, Linux or embedded targets in the docs',
             'macOS, Windows, Linux, Sony embedded Linux',

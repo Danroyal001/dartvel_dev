@@ -1,0 +1,17 @@
+name: export
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+subject type=single
+out type=single
+force type=flag defaultsTo=false
+--- help
+Write a subject's records, as JSON, to the path --out names.
+
+Usage: dartvel privacy export [arguments]
+-h, --help       Print this usage information.
+    --subject    The subject, as model:id -- user:1042.
+    --out        Where to write the archive. Required.
+    --force      Replace a file already at --out.
+
+Run "dartvel help" to see global options.

@@ -45,7 +45,7 @@ The crate is a member of the Cargo workspace at `experiments/flutter`.
 | `make_copyable.h`, `eintr_wrapper.h`, `unique_object.h`, `unique_fd.h`, `.cc` (POSIX) | `src/…` | — | — |
 | `message_loop.h`, `.cc`, `message_loop_impl.h`, `.cc` | `src/message_loop.rs`, `message_loop_impl.rs` | 10 | 10 + 3 |
 | `platform/linux/message_loop_linux.h`, `.cc`, `timerfd.h`, `.cc` | `src/platform/linux/…` | — | — |
-| `task_runner.h`, `.cc` | `src/task_runner.rs` | — | — |
+| `task_runner.h`, `.cc` (with subclassing: `TaskRunnerOverrides`) | `src/task_runner.rs` | — | 4 (upstream has none) |
 | `task_runner_util.h`, `.cc` | `src/task_runner_util.rs` | 2 | 2 + 1 |
 | `thread.h`, `.cc` | `src/thread.rs` | 7 | 7 |
 | `concurrent_message_loop.h`, `.cc`, `concurrent_message_loop_factory.cc` | `src/concurrent_message_loop.rs` | (in message_loop's) | |
@@ -63,6 +63,38 @@ The crate is a member of the Cargo workspace at `experiments/flutter`.
 | `cpu_affinity.h`, `.cc` (not Android) | `src/cpu_affinity.rs` | 8 | 8 |
 | `backtrace.h`, `.cc` (POSIX) | `src/backtrace.rs` | 1 | 1 + 1 |
 | `trace_event.h`, `.cc` | `src/trace_event.rs` | — | — |
+| `icu_util.h`, `.cc` | `src/icu_util.rs` | — | 10 (upstream has none) |
+| `backtrace_stub.cc` (builds without backtraces, feature `no_backtrace`) | `src/backtrace_stub.rs` | (BacktraceTest skips) | 1 |
+| `build_config.h`, `macros.h` | none: Rust's `cfg` and ownership rules do their work | — | — |
+
+That is every file the Linux engine build compiles (`fml/BUILD.gn` with
+`is_linux`), so the Linux part of `fml` is complete. Not ported, and outside
+the port's scope (`rust/ROADMAP.md`: the other engine platforms are not in
+it): `platform/android`, `platform/darwin`, `platform/fuchsia`,
+`platform/win` and `platform/qnx` (2,830 lines), with the Darwin and Windows
+tests `cf_utils_unittests.mm`, `string_range_sanitization_unittests.mm`,
+`file_win_unittests.cc` and `wstring_conversion_unittests.cc`, which only
+run on those systems.
+
+`TaskRunner`'s methods are virtual upstream so that an embedder can supply
+its own runner (the shell's `EmbedderTaskRunner`, over a null loop). A
+subclass here is a `TaskRunnerOverrides` passed to
+`TaskRunner::with_overrides`; each override defaults to the base class's
+method (`base_post_task` and so on). Its four tests (not upstream's; none
+exist) were seen to fail while the overrides were ignored: every virtual
+call reaches the override, `RunNowOrPostTask` and `RunNowAndFlushMessages`
+dispatch through it, and methods not overridden are the base class's.
+
+`icu_util` has no upstream test; its ten tests are this port's, written
+first and seen to fail against a stub: the data file found directly and
+relative to the executable, refused when missing, empty or not ICU data, a
+context from a mapping, and `InitializeICU`'s once flag and its two
+`FML_CHECK`s (in child processes, since the flag is per process). Upstream
+links ICU; the port finds `udata_setCommonData` at run time, in the process
+first (a statically linked ICU, renamed or not) and then in the system's
+`libicuuc.so`, and fails the setup as an unloadable data file would when
+there is none. The tests use a minimal common-data file they build, so they
+do not need an `icudtl.dat`.
 
 "+ n" are tests that are not upstream's, each marked as such: the
 counting of `RefCountedThreadSafeBase`, a factory stored inside its object,
@@ -623,16 +655,11 @@ sanitizers and coverage:
 
 ## Not ported yet
 
-The rest of `fml` is platform code or needs a library this checkout lacks:
+The rest of `fml` is code for the other platforms, outside the port's
+scope (see *What is ported*):
 
-- `icu_util.h`, `.cc`: its mapping half (open the data file directly or
-  beside the executable, map it, refuse an empty one) is `file`, `paths` and
-  `FileMapping`, all ported; the other half hands the bytes to ICU's
-  `udata_setCommonData`, which needs ICU, so there is nothing to compare it
-  against here.
-- `backtrace.cc` on Windows (`CaptureStackBackTrace`, the CRT report mode)
-  and `backtrace_stub.cc` (the build without backtraces); absl's C++
-  demangler.
+- `backtrace.cc` on Windows (`CaptureStackBackTrace`, the CRT report mode);
+  absl's C++ demangler.
 - `cpu_affinity` on Android (`platform/android/cpu_affinity.cc`: the
   cpufreq files under `/sys` and `sched_setaffinity`).
 - `trace_event.h`'s Fuchsia branch (`lib/trace/event.h`).
@@ -647,5 +674,3 @@ The rest of `fml` is platform code or needs a library this checkout lacks:
 - The Darwin paths and helpers (`platform/darwin`: `paths_darwin.mm`,
   CF/NS utilities, `scoped_nsobject`, string ranges), Android's JNI
   helpers and `paths_android.cc`, and Fuchsia's `paths_fuchsia.cc`.
-- `build_config.h` and `macros.h` (nothing to port) and the `TaskRunner`
-  subclassing the embedder uses.

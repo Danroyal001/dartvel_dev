@@ -17,3 +17,6 @@ path = "src/bin/fml_dump.rs"
 # Upstream's FLUTTER_RELEASE (off Android and Fuchsia): trace_event's
 # functions do nothing (FLUTTER_TIMELINE_ENABLED is 0).
 flutter_release = []
+# Upstream's `enable_backtrace = false`: backtrace_stub.cc in place of
+# backtrace.cc.
+no_backtrace = []

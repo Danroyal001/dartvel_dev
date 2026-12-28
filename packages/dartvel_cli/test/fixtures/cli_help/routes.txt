@@ -1,0 +1,13 @@
+name: routes
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+render type=single
+--- help
+Generate routes and client artifacts.
+
+Usage: dartvel routes [arguments]
+-h, --help      Print this usage information.
+    --render    The rendering backends this build links (gui, terminal, or both). `dartvel build` passes what it resolved from the -cli/-tui suffix and dartvel.terminal; run by hand it defaults to gui.
+
+Run "dartvel help" to see global options.

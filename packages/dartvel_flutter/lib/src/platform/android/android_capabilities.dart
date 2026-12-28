@@ -64,6 +64,16 @@ library dartvel_flutter.platform.android.capabilities;
 /// Flutter answers for the window — different numbers in split screen, and
 /// the name says screen.
 const Set<String> dvAndroidImplementedBindings = <String>{
+  // The window and the Activity (keep awake, orientation, brightness), the
+  // sticky battery intent, the Play listing and the calendar's insert form.
+  // android_device_apis_jni.dart; the same names as dvAndroidDeviceApiBindings.
+  'screen.keepAwake',
+  'screen.lockOrientation',
+  'screen.brightness',
+  'screen.setBrightness',
+  'battery.read',
+  'review.request',
+  'calendar.add',
   // Files opened with or shared to the app, from the Activity the build
   // writes for dartvel.fileAssociations.
   'associations.opened',

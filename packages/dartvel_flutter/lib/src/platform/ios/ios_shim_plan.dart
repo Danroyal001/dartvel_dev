@@ -208,6 +208,23 @@ Map<String, Future<Object?> Function(Object?)> dvIosShimHandlers(DVIosShimCall c
       await ask('kiosk.guidedAccess', <String, Object?>{'enabled': false});
       return true;
     },
+    'screen.keepAwake': (Object? a) async =>
+        (await ask('screen.keepAwake', <String, Object?>{'on': argsOf(a)['on'] != false}))['done'] == true,
+    'screen.lockOrientation': (Object? a) async =>
+        (await ask('screen.orientation', <String, Object?>{'orientation': '${argsOf(a)['orientation'] ?? 'any'}'}))['done'] == true,
+    'screen.brightness': (Object? _) async {
+      final Object? level = (await ask('screen.brightness'))['level'];
+      return level is num ? level.toDouble() : null;
+    },
+    'screen.setBrightness': (Object? a) async =>
+        (await ask('screen.setBrightness', <String, Object?>{'level': argsOf(a)['level']}))['done'] == true,
+    // {level, state} already, in the names DVBatteryReading reads; a level
+    // of -1 (monitoring unavailable) is left for fromMap to drop.
+    'battery.read': (Object? _) async => ask('battery.read'),
+    'review.request': (Object? _) async => (await ask('review.request'))['presented'] == true,
+    'calendar.add': (Object? a) async => (await ask('calendar.add', argsOf(a)))['presented'] == true,
+    'links.open': (Object? a) async =>
+        (await ask('links.open', <String, Object?>{'url': '${argsOf(a)['url'] ?? ''}'}))['opened'] == true,
   };
   assert(handlers.keys.toSet().containsAll(dvIosShimBindings) &&
       dvIosShimBindings.containsAll(handlers.keys));

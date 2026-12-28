@@ -3,31 +3,37 @@
 /// Dartvel had typed keys and a catalogue to put them in, and nothing that
 /// found them. Every key had to be written twice with no check that the two
 /// agreed, which is how a locale silently ends up missing half its strings.
+@DVCommand.group(name: 'i18n', description: 'Extract translatable strings and check locale catalogues.')
 library dartvel_cli.commands.i18n;
 
 import 'dart:io';
 
-import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
 import 'package:path/path.dart' as p;
 
 import '../i18n/extract.dart';
 import '../utils/logger.dart';
+import 'dv_command_adapter.dart';
 
-class I18nCommand extends Command<void> {
-  I18nCommand() {
-    addSubcommand(_I18nExtractCommand());
-    addSubcommand(_I18nCheckCommand());
-  }
-
-  @override
-  final String name = 'i18n';
-
-  @override
-  final String description =
-      'Extract translatable strings and check locale catalogues.';
+class I18nCommand extends DVCommandGroupAdapter {
+  I18nCommand() : super.generated('i18n');
 }
 
-/// Where catalogues live, and which locales exist.
+@DVCommand(name: 'i18n extract', description: 'Collect translatable strings into lib/l10n/app_<locale>.arb.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _i18nExtract({
+  @DVCommand.option(abbr: 'l', help: 'Locales to write. Defaults to the catalogues already present.')
+  List<String> locale = const <String>[],
+}) =>
+    DartvelI18nExtract().run(locale: locale);
+
+@DVCommand(name: 'i18n check', description: 'Report untranslated and stale keys in each locale catalogue.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _i18nCheck({
+  @DVCommand.option(negatable: false, help: 'Exit non-zero when a locale is missing a translation.') bool strict = false,
+}) =>
+    DartvelI18nCheck().run(strict: strict);
+
 class _Catalogues {
   const _Catalogues(this.dir, this.locales);
 
@@ -73,24 +79,8 @@ Set<String> _projectKeys(String root) {
   return keys;
 }
 
-class _I18nExtractCommand extends Command<void> {
-  _I18nExtractCommand() {
-    argParser.addMultiOption(
-      'locale',
-      abbr: 'l',
-      help: 'Locales to write. Defaults to the catalogues already present.',
-    );
-  }
-
-  @override
-  final String name = 'extract';
-
-  @override
-  final String description =
-      'Collect translatable strings into lib/l10n/app_<locale>.arb.';
-
-  @override
-  Future<void> run() async {
+class DartvelI18nExtract {
+  Future<void> run({required List<String> locale}) async {
     final String root = Directory.current.path;
     final Set<String> keys = _projectKeys(root);
 
@@ -100,7 +90,7 @@ class _I18nExtractCommand extends Command<void> {
     }
 
     final List<String> requested =
-        (argResults?['locale'] as List<String>? ?? const <String>[])
+        locale
             .map((String l) => l.trim())
             .where((String l) => l.isNotEmpty)
             .toList();
@@ -138,24 +128,8 @@ class _I18nExtractCommand extends Command<void> {
   }
 }
 
-class _I18nCheckCommand extends Command<void> {
-  _I18nCheckCommand() {
-    argParser.addFlag(
-      'strict',
-      negatable: false,
-      help: 'Exit non-zero when a locale is missing a translation.',
-    );
-  }
-
-  @override
-  final String name = 'check';
-
-  @override
-  final String description =
-      'Report untranslated and stale keys in each locale catalogue.';
-
-  @override
-  Future<void> run() async {
+class DartvelI18nCheck {
+  Future<void> run({required bool strict}) async {
     final String root = Directory.current.path;
     final Set<String> keys = _projectKeys(root);
     final _Catalogues catalogues = _Catalogues.find(root, const <String>[]);
@@ -199,7 +173,7 @@ class _I18nCheckCommand extends Command<void> {
       }
     }
 
-    if (incomplete > 0 && argResults?['strict'] == true) {
+    if (incomplete > 0 && strict) {
       // Only under --strict. A missing translation is a normal state during
       // development, and failing every build on one would mean the check gets
       // turned off rather than fixed.

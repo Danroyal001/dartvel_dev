@@ -1,0 +1,24 @@
+name: add
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+elsewhere type=single allowed=unavailable,noop
+class type=multiple defaultsTo=[]
+as type=single
+mount type=single
+url type=single
+dry-run type=flag defaultsTo=false
+--- help
+Resolve a capability source into a module the parent mounts.
+
+Usage: dartvel add <source> [--as <id>] [--dry-run]
+-h, --help         Print this usage information.
+    --elsewhere    What an operation does in an environment the source cannot run in, instead of crossing to the backend where it can. Written into the module per operation.
+                   [unavailable, noop]
+    --class        For a JVM library: a class whose static methods the module exposes, dotted. Repeat it for more than one.
+    --as           The id the parent knows the module by.
+    --mount        Where the parent serves it.
+    --url          The endpoint a described API is called at. Required for a GraphQL schema, which names no server of its own.
+    --dry-run      Print the installation plan and change nothing.
+
+Run "dartvel help" to see global options.

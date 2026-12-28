@@ -1813,7 +1813,7 @@ class DVWindowKioskHandle {
 }
 
 /// A window as a pin sees it.
-final class _WindowPinTarget implements DVPinTarget {
+final class _WindowPinTarget implements DVPinTarget, DVPinVerifiable {
   const _WindowPinTarget(this._window);
 
   final DVWindow _window;
@@ -1824,4 +1824,7 @@ final class _WindowPinTarget implements DVPinTarget {
 
   @override
   Future<bool> moveTo(String displayId) => _window.moveTo(DVDisplayHint.byId(displayId));
+
+  @override
+  Future<Rect?> placedRect() async => (await _window.nativeBounds())?.rect;
 }

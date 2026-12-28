@@ -1,0 +1,16 @@
+name: metrics
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+url type=single defaultsTo=http://localhost:8080
+token type=single
+--- help
+Fetch the /metrics endpoint of a running Dartvel server.
+
+Usage: dartvel metrics [arguments]
+-h, --help     Print this usage information.
+    --url      Base URL of the running Dartvel server to read /metrics from.
+               (defaults to "http://localhost:8080")
+    --token    The server's DARTVEL_METRICS_TOKEN, sent as a bearer token. A server answers /metrics without it only to its own host and private networks.
+
+Run "dartvel help" to see global options.

@@ -1,6 +1,10 @@
+@DVCommand.group(name: 'flags', description: 'List the declared feature flags, and the ones past their expiry.')
+library;
+
 import 'dart:io';
 
-import 'package:args/command_runner.dart';
+import 'package:args/command_runner.dart' show UsageException;
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
 import 'package:file/local.dart';
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
@@ -134,7 +138,7 @@ String _table(List<List<String>> rows) {
 }
 
 /// The project's package name, from its pubspec.
-String _packageName(String root) {
+String dvFlagsPackageName(String root) {
   final File pubspec = File(p.join(root, 'pubspec.yaml'));
   if (!pubspec.existsSync()) {
     throw UsageException(
@@ -150,56 +154,26 @@ String _packageName(String root) {
   return name.group(1)!;
 }
 
-/// `dartvel flags`: the declared flags, and the ones that are due.
-///
-/// `set`, `rollout`, `off` and `override` change rules a deployment serves,
-/// which needs the rule publisher and is not here yet; `list` and `prune`
-/// read only the project.
-class FlagsCommand extends Command<void> {
-  FlagsCommand() {
-    addSubcommand(_FlagsListCommand());
-    addSubcommand(_FlagsPruneCommand());
-  }
+// `dartvel flags list` and `dartvel flags prune`. Generation inputs:
+// `dartvel routes`, run over this package, lowers them into
+// lib/dartvel_client/commands.g.dart. `set`, `rollout`, `off` and `override`
+// change rules a deployment serves, which needs the rule publisher and is not
+// here yet; `list` and `prune` read only the project.
 
-  @override
-  final String name = 'flags';
-
-  @override
-  String get description =>
-      'List the declared feature flags, and the ones past their expiry.';
+@DVCommand(name: 'flags list', description: 'Every declared flag, with its type, default, owner and expiry.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _flagsList() async {
+  final String root = Directory.current.path;
+  stdout.writeln(await dvFlagsList(root: root, pkgName: dvFlagsPackageName(root)));
 }
 
-class _FlagsListCommand extends Command<void> {
-  @override
-  final String name = 'list';
-
-  @override
-  String get description =>
-      'Every declared flag, with its type, default, owner and expiry.';
-
-  @override
-  Future<void> run() async {
-    final String root = Directory.current.path;
-    stdout.writeln(
-        await dvFlagsList(root: root, pkgName: _packageName(root)));
-  }
-}
-
-class _FlagsPruneCommand extends Command<void> {
-  @override
-  final String name = 'prune';
-
-  @override
-  String get description =>
-      'Flags past their expiry, with the code that still reads each one.';
-
-  @override
-  Future<void> run() async {
-    final String root = Directory.current.path;
-    stdout.writeln(await dvFlagsPrune(
-      root: root,
-      pkgName: _packageName(root),
-      now: DateTime.now().toUtc(),
-    ));
-  }
+@DVCommand(name: 'flags prune', description: 'Flags past their expiry, with the code that still reads each one.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _flagsPrune() async {
+  final String root = Directory.current.path;
+  stdout.writeln(await dvFlagsPrune(
+    root: root,
+    pkgName: dvFlagsPackageName(root),
+    now: DateTime.now().toUtc(),
+  ));
 }

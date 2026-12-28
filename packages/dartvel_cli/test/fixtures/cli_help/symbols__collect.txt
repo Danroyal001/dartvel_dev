@@ -1,0 +1,13 @@
+name: collect
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+release type=single
+--- help
+Gather the R8 mapping, Flutter split-debug-info and native symbols of the last Android release build into build/symbols/<release>.
+
+Usage: dartvel symbols collect [arguments]
+-h, --help       Print this usage information.
+    --release    The release the bundle is for. Defaults to the pubspec version.
+
+Run "dartvel help" to see global options.

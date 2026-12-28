@@ -43,8 +43,8 @@ void main() {
           endsWith('web/icon.png'));
     });
 
-    test('nothing anywhere is null, not an exception', () {
-      expect(dvPwaIconSource(root.path, const <Object?, Object?>{}), isNull);
+    test('nothing anywhere is the Dartvel logo, not an exception and not Flutter\'s', () {
+      expect(dvPwaIconSource(root.path, const <Object?, Object?>{})?.path, contains('.dart_tool/dartvel/default_icon/'));
     });
 
     test('a configured path that does not exist is an error, not a fallback',

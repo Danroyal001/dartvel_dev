@@ -1,0 +1,64 @@
+help type=flag abbr=h defaultsTo=false
+--- help
+The Dartvel CLI tool.
+
+Usage: dartvel <command> [arguments]
+
+Global options:
+-h, --help    Print this usage information.
+
+Available commands:
+  add                   Resolve a capability source into a module the parent mounts.
+  admin                 Generate Dartvel admin surfaces, and say who may open Studio.
+  ai                    Leverage Dartvel AI integration helper commands.
+  analyze               Analyze a running application: performance measurements and findings.
+  artifact              Split a large build artifact into committable chunks, or rejoin them.
+  build                 Build for production. Pass a platform (dartvel build web) or omit it to build every available platform.
+  cache                 Inspect and revalidate the Dartvel cache.
+  capture               Capture what a target rendered, and check that it rendered anything.
+  compatibility-check   Check the build's protocol against the clients an environment serves.
+  create                Create a Dartvel project, or add Dartvel to the project already in the folder (the same as dartvel init). (Aliases: new)
+  db                    Manage the Dartvel database schemas, migrations, and seeding.
+  deploy                Deploy to production: a web build or a server (--provider), or an application to a store (--store), or an isolated branch (--preview).
+  dev                   Run the Dartvel development server and Flutter app. (Aliases: run, start)
+  devtools              Generate and open Dartvel devtools metadata pages.
+  docs                  Build the documentation site from the project graph.
+  doctor                Check your environment and project for common issues.
+  dv                    The .dv language: Dart with data classes, union types, as? and optional semicolons.
+  engine                Resolve and verify a from-source Flutter engine build.
+  ensure-path           Add the dartvel command to your PATH, if it is not already.
+  explain               Explain a Dartvel diagnostic code, e.g. dartvel explain DV-WINDOW-004.
+  flags                 List the declared feature flags, and the ones past their expiry.
+  generate              Generate Dartvel template files for pages, models, forms, and backend functions. With --check, fail when generated output is stale.
+  i18n                  Extract translatable strings and check locale catalogues.
+  import                Bring an external description into the project.
+  infra                 Provision and check the hosts declared under dartvel.infra.
+  init                  Add Dartvel to an existing project: the dependency and the dartvel: key, nothing else.
+  inspect               Inspect the project graph: routes, models, functions, jobs and schedules.
+  key                   The application key in the platform key store, and signing credentials in Dartvel Cloud.
+  logs                  Read the recent log records of a running Dartvel server.
+  mcp                   Serve Dartvel's project-graph inspectors to a coding agent over MCP.
+  metrics               Fetch the /metrics endpoint of a running Dartvel server.
+  migrate-code          Rewrite deprecated Dartvel names in this project to their replacements (a dry run unless --apply).
+  modules               Inspect mounted modules, publish a signed module, and pin what is mounted.
+  plugin                Manage Dartvel plugins.
+  prerender             Capture every route for crawlers and no-script readers (the same capture `dartvel build web` runs).
+  privacy               Check subject paths and retention, and export, erase or plan a retention sweep over the application database.
+  push                  Push notification setup: Web Push VAPID keys.
+  queue                 Work and inspect Dartvel queues.
+  routes                Generate routes and client artifacts.
+  sh                    Run a cross-platform command with Dartvel escaping, env, and glob handling.
+  spec                  Inspect the specification status index.
+  store                 Answers the app stores ask for, from the project.
+  symbols               Collect a release build's mapping and debug symbols, and upload them to the crash backend.
+  targets               List the build targets this install can build, and add the paid packages: dartvel targets add pro (targets and runtimes) or dartvel targets add runtimes (runtimes only).
+  task                  Run a task from pubspec.yaml dartvel.tasks.
+  test                  Run Dartvel tests.
+  traces                Read the recent trace spans of a running Dartvel server.
+  update                Update the Dartvel CLI to the latest published release.
+  updates               Manage Over-The-Air (OTA) updates.
+  upgrade               Upgrade the CLI, plan a project upgrade with --plan, or move a project to this CLI's release with --project.
+  version               Print the current version of Dartvel CLI.
+  webos                 Inspect and verify assembled webOS packages.
+
+Run "dartvel help <command>" for more information about a command.

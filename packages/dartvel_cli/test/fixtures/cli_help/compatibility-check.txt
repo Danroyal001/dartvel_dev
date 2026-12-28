@@ -1,0 +1,17 @@
+name: compatibility-check
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+against type=single valueHelp=environment
+histogram type=single valueHelp=file
+override type=single valueHelp=reason
+--- help
+Check the build's protocol against the clients an environment serves.
+
+Usage: dartvel compatibility-check [--against <environment> --histogram <file>] [--override <reason>]
+-h, --help                     Print this usage information.
+    --against=<environment>    The environment whose clients the build is checked against, e.g. production. Needs --histogram.
+    --histogram=<file>         JSON sessions per protocol version per day, exported from monitoring for that environment: {"samples": [{"protocol": 6, "day": "2026-09-10", "sessions": 1200}]}.
+    --override=<reason>        Let a refused deploy through. The reason is logged with the histogram it overrode, in .dartvel/compatibility-overrides.jsonl.
+
+Run "dartvel help" to see global options.

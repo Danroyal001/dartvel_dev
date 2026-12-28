@@ -81,13 +81,13 @@ void main() {
     });
   });
 
-  test('with nothing configured the project is left exactly as it was', () {
+  test('with nothing configured the manifest is left as it was and the icon is the Dartvel logo', () {
     pubspec('  backendPort: 3000\n');
     dvWriteAndroidLauncher(root.path);
     expect(
         File('${root.path}/android/app/src/main/AndroidManifest.xml').readAsStringSync(),
         _templateManifest);
-    expect(Directory('${root.path}/android/app/src/main/res').existsSync(), isFalse);
+    expect(File('${root.path}/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml').existsSync(), isTrue);
   });
 
   test('a project with no android folder is not an error', () {

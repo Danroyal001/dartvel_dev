@@ -6684,11 +6684,18 @@ String? _dvSecurityString(String root, String key) {
   return value.trim();
 }
 
+/// What a project with no `dartvel.tenancy` runs at startup: one tenant,
+/// whatever host a request reached.
+const String _dvSingleTenant =
+    '\n  const core.DVTenants().configure(resolvesRequests: false);';
+
 /// The Dart that configures tenancy at startup, from `dartvel.tenancy`.
 ///
-/// Empty when a project declares none, so a single-tenant application gets
-/// no configuration emitted at it and keeps the shared-database default it
-/// already ran.
+/// A project that declares none is a single-tenant application: it keeps the
+/// shared-database default it already ran, and its requests name no tenant
+/// ([_dvSingleTenant]). Since the host is the Host header (#531), a request
+/// to `shop.example.com` would otherwise run on a tenant called "shop", where
+/// none of the sessions and rows written on the default tenant answer.
 ///
 /// This is the only place a project can say any of it. Choosing an isolation
 /// strategy meant calling DVTenants.configure from Dart that no generated
@@ -6704,13 +6711,13 @@ String? _dvSecurityString(String root, String key) {
 /// query still returns rows, and nothing about running it looks wrong.
 String _dvTenancyConfiguration(String root) {
   final File pubspec = File(p.join(root, 'pubspec.yaml'));
-  if (!pubspec.existsSync()) return '';
+  if (!pubspec.existsSync()) return _dvSingleTenant;
   final Object? parsed = loadYaml(pubspec.readAsStringSync());
-  if (parsed is! YamlMap) return '';
+  if (parsed is! YamlMap) return _dvSingleTenant;
   final Object? dartvel = parsed['dartvel'];
-  if (dartvel is! YamlMap) return '';
+  if (dartvel is! YamlMap) return _dvSingleTenant;
   final Object? tenancy = dartvel['tenancy'];
-  if (tenancy is! YamlMap) return '';
+  if (tenancy is! YamlMap) return _dvSingleTenant;
 
   const Map<String, String> isolations = <String, String>{
     'shared-database': 'sharedDatabase',

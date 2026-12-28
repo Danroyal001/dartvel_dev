@@ -1,0 +1,25 @@
+name: verify
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+min-width type=single defaultsTo=1
+min-height type=single defaultsTo=1
+max-dominant type=single defaultsTo=0.99
+expect-colour type=single aliases=expect-color
+label type=single defaultsTo=the capture
+--- help
+Fail unless the capture is a PNG showing something rendered.
+
+Usage: dartvel capture verify <file.png> [--min-width N]
+-h, --help             Print this usage information.
+    --min-width        Reject a capture narrower than this.
+                       (defaults to "1")
+    --min-height       Reject a capture shorter than this.
+                       (defaults to "1")
+    --max-dominant     Share of one colour above which the capture is called blank.
+                       (defaults to "0.99")
+    --expect-colour    An "r,g,b" the capture must contain.
+    --label            What is being verified, for the failure message.
+                       (defaults to "the capture")
+
+Run "dartvel help" to see global options.

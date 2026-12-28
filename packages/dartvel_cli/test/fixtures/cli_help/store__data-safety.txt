@@ -1,0 +1,20 @@
+name: data-safety
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+format type=single defaultsTo=csv allowed=csv,json,worksheet
+out type=single
+template type=single
+unverified-ids type=flag defaultsTo=false
+--- help
+Play Console Data safety answers (import CSV) from the project's declarations. What cannot be derived is listed as TODO, never guessed.
+
+Usage: dartvel store data-safety [arguments]
+-h, --help              Print this usage information.
+    --format            What to print when --out is not given.
+                        [csv (default), json, worksheet]
+    --out               Write data-safety.csv and data-safety-worksheet.md here.
+    --template          The CSV exported from Play Console's Data safety page. Its identifiers are used for every data type it lists.
+    --unverified-ids    Also write rows under identifiers Google does not publish (recalled from the Console template). The Console shows an error for any it does not know; check the import preview.
+
+Run "dartvel help" to see global options.

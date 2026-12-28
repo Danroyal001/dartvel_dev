@@ -1,112 +1,115 @@
+@DVCommand.group(name: 'ai', description: 'Leverage Dartvel AI integration helper commands.')
+library;
+
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
 import 'package:path/path.dart' as p;
 
 import '../utils/logger.dart';
+import 'dv_command_adapter.dart';
 
+/// `dartvel ai`: its subcommands are @DVCommand functions, registered from the
+/// generated table.
+///
+/// [root] is the project; null reads the working directory when the command
+/// runs. A test passes its own, because that directory is one value shared
+/// by every suite in the process.
 class AiCommand extends Command<void> {
-  @override
-  final String name = 'ai';
-  @override
-  final String description = 'Leverage Dartvel AI integration helper commands.';
-
-  /// [root] is the project; null reads the working directory when the command
-  /// runs. A test passes its own, because that directory is one value shared
-  /// by every suite in the process.
   AiCommand({String? root}) {
     addSubcommand(AiContextSubcommand(root: root));
     addSubcommand(AiDoctorSubcommand(root: root));
     addSubcommand(AiGenerateSubcommand(root: root));
   }
+
+  @override
+  final String name = 'ai';
+  @override
+  final String description = 'Leverage Dartvel AI integration helper commands.';
 }
 
-class AiContextSubcommand extends Command<void> {
-  AiContextSubcommand({this._root});
+Map<String, Object> _root(String? root) => <String, Object>{if (root != null) 'root': root};
 
-  final String? _root;
+/// `dartvel ai context`, registered from the generated table.
+class AiContextSubcommand extends DVCommandAdapter {
+  AiContextSubcommand({String? root}) : super(dvGeneratedCommand('ai context'), presets: _root(root));
+}
 
-  @override
-  final String name = 'context';
-  @override
-  final String description =
-      'Export the codebase context to markdown for AI tools.';
+/// `dartvel ai doctor`, registered from the generated table.
+class AiDoctorSubcommand extends DVCommandAdapter {
+  AiDoctorSubcommand({String? root}) : super(dvGeneratedCommand('ai doctor'), presets: _root(root));
+}
 
-  @override
-  Future<void> run() async {
-    final root = _root ?? Directory.current.path;
-    final context = buildAiProjectContext(root);
-    final output = aiContextFile(root);
-    output.parent.createSync(recursive: true);
-    output.writeAsStringSync(context);
-    Logger.log(
-        'Context export saved to: ${p.relative(output.path, from: root)}');
+/// `dartvel ai generate`, registered from the generated table.
+class AiGenerateSubcommand extends DVCommandAdapter {
+  AiGenerateSubcommand({String? root}) : super(dvGeneratedCommand('ai generate'), presets: _root(root));
+}
+
+@DVCommand(name: 'ai context', description: 'Export the codebase context to markdown for AI tools.')
+// ignore: unused_element -- read by the generator, never called here.
+void _aiContext({@DVCommand.option(fromHost: true) String? root}) => dvAiContext(root ?? Directory.current.path);
+
+/// `dartvel ai context`.
+void dvAiContext(String root) {
+  final context = buildAiProjectContext(root);
+  final output = aiContextFile(root);
+  output.parent.createSync(recursive: true);
+  output.writeAsStringSync(context);
+  Logger.log('Context export saved to: ${p.relative(output.path, from: root)}');
+}
+
+@DVCommand(name: 'ai doctor', description: 'Diagnose and automatically resolve configuration issues using AI.')
+// ignore: unused_element -- read by the generator, never called here.
+void _aiDoctor({@DVCommand.option(fromHost: true) String? root}) => dvAiDoctor(root ?? Directory.current.path);
+
+/// `dartvel ai doctor`.
+void dvAiDoctor(String root) {
+  Logger.log('Running AI Diagnostic Doctor...');
+  final diagnostics = inspectAiProject(root);
+  for (final message in diagnostics.messages) {
+    Logger.log(message, isError: message.startsWith('[error]'));
   }
-}
-
-class AiDoctorSubcommand extends Command<void> {
-  AiDoctorSubcommand({this._root});
-
-  final String? _root;
-
-  @override
-  final String name = 'doctor';
-  @override
-  final String description =
-      'Diagnose and automatically resolve configuration issues using AI.';
-
-  @override
-  Future<void> run() async {
-    Logger.log('Running AI Diagnostic Doctor...');
-    final diagnostics = inspectAiProject(_root ?? Directory.current.path);
-    for (final message in diagnostics.messages) {
-      Logger.log(message, isError: message.startsWith('[error]'));
-    }
-    if (diagnostics.hasErrors) {
-      exitCode = 1;
-      return;
-    }
-    Logger.log('AI Doctor scan completed successfully.');
+  if (diagnostics.hasErrors) {
+    exitCode = 1;
+    return;
   }
+  Logger.log('AI Doctor scan completed successfully.');
 }
 
-class AiGenerateSubcommand extends Command<void> {
-  AiGenerateSubcommand({this._root});
+@DVCommand(
+  name: 'ai generate',
+  description: 'Generate features, models, or views from a natural language prompt.',
+  invocation: 'dartvel ai generate [arguments]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+void _aiGenerate(List<String> prompt, {@DVCommand.option(fromHost: true) String? root}) =>
+    dvAiGenerate(prompt, root ?? Directory.current.path);
 
-  final String? _root;
-
-  @override
-  final String name = 'generate';
-  @override
-  final String description =
-      'Generate features, models, or views from a natural language prompt.';
-
-  @override
-  Future<void> run() async {
-    if (argResults?.rest.isEmpty ?? true) {
-      Logger.log('Usage: dartvel ai generate "<prompt>"');
-      exitCode = 64;
-      return;
-    }
-    final prompt = argResults!.rest.join(' ');
-    if (!hasConfiguredAiProvider()) {
-      Logger.log(
-        'AI code generation requires an AI provider configuration. Set '
-        'OPENAI_API_KEY or DARTVEL_AI_ENDPOINT before running this command.',
-        isError: true,
-      );
-      exitCode = 78;
-      return;
-    }
-    final String root = _root ?? Directory.current.path;
-    final request = aiGenerateRequestFile(root);
-    request.parent.createSync(recursive: true);
-    request.writeAsStringSync('${prompt.trim()}\n');
+/// `dartvel ai generate "<prompt>"`.
+void dvAiGenerate(List<String> words, String root) {
+  if (words.isEmpty) {
+    Logger.log('Usage: dartvel ai generate "<prompt>"');
+    exitCode = 64;
+    return;
+  }
+  final prompt = words.join(' ');
+  if (!hasConfiguredAiProvider()) {
     Logger.log(
-      'AI generation request recorded at '
-      '${p.relative(request.path, from: root)}.',
+      'AI code generation requires an AI provider configuration. Set '
+      'OPENAI_API_KEY or DARTVEL_AI_ENDPOINT before running this command.',
+      isError: true,
     );
+    exitCode = 78;
+    return;
   }
+  final request = aiGenerateRequestFile(root);
+  request.parent.createSync(recursive: true);
+  request.writeAsStringSync('${prompt.trim()}\n');
+  Logger.log(
+    'AI generation request recorded at '
+    '${p.relative(request.path, from: root)}.',
+  );
 }
 
 class AiDiagnostics {

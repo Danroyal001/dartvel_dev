@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:args/command_runner.dart';
 import 'package:dartvel_core/dartvel.dart'
     show
+        DVCommand,
         DVCompatibilityCheck,
         DVCompatibilityVerdict,
         DVProtocolLock,
@@ -16,6 +16,8 @@ import 'package:dartvel_core/dartvel.dart'
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
+import 'dv_command_adapter.dart';
+
 /// `dartvel compatibility-check` -- the build's protocol against the clients
 /// an environment serves.
 ///
@@ -24,58 +26,46 @@ import 'package:yaml/yaml.dart';
 /// window can be served (`DV-PROTO-004`, `DV-PROTO-006`). With `--against` it
 /// is the deploy gate as well (`DV-PROTO-005`), which needs the client
 /// histogram for that environment.
-class CompatibilityCheckCommand extends Command<void> {
-  CompatibilityCheckCommand() {
-    argParser
-      ..addOption(
-        'against',
-        valueHelp: 'environment',
-        help:
-            'The environment whose clients the build is checked against, '
-            'e.g. production. Needs --histogram.',
-      )
-      ..addOption(
-        'histogram',
-        valueHelp: 'file',
-        help:
-            'JSON sessions per protocol version per day, exported from '
-            'monitoring for that environment: '
-            '{"samples": [{"protocol": 6, "day": "2026-09-10", '
-            '"sessions": 1200}]}.',
-      )
-      ..addOption(
-        'override',
-        valueHelp: 'reason',
-        help:
-            'Let a refused deploy through. The reason is logged with the '
-            'histogram it overrode, in .dartvel/compatibility-overrides.jsonl.',
-      );
-  }
-
-  @override
-  final String name = 'compatibility-check';
-
-  @override
-  final String description =
-      'Check the build\'s protocol against the clients an environment serves.';
-
-  @override
-  String get invocation =>
-      'dartvel compatibility-check [--against <environment> --histogram '
-      '<file>] [--override <reason>]';
-
-  @override
-  Future<void> run() async {
-    final int code = await dvRunCompatibilityCheck(
+@DVCommand(
+  description: 'Check the build\'s protocol against the clients an environment serves.',
+  invocation: 'dartvel compatibility-check [--against <environment> --histogram '
+      '<file>] [--override <reason>]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<int> _compatibilityCheck({
+  @DVCommand.option(
+    valueHelp: 'environment',
+    help: 'The environment whose clients the build is checked against, '
+        'e.g. production. Needs --histogram.',
+  )
+  String? against,
+  @DVCommand.option(
+    valueHelp: 'file',
+    help: 'JSON sessions per protocol version per day, exported from '
+        'monitoring for that environment: '
+        '{"samples": [{"protocol": 6, "day": "2026-09-10", '
+        '"sessions": 1200}]}.',
+  )
+  String? histogram,
+  @DVCommand.option(
+    valueHelp: 'reason',
+    help: 'Let a refused deploy through. The reason is logged with the '
+        'histogram it overrode, in .dartvel/compatibility-overrides.jsonl.',
+  )
+  String? override,
+}) =>
+    dvRunCompatibilityCheck(
       Directory.current.path,
-      against: argResults!['against'] as String?,
-      histogramPath: argResults!['histogram'] as String?,
-      overrideReason: argResults!['override'] as String?,
+      against: against,
+      histogramPath: histogram,
+      overrideReason: override,
       now: DateTime.now().toUtc(),
       out: stdout.writeln,
     );
-    if (code != 0) exitCode = code;
-  }
+
+/// `dartvel compatibility-check`, registered from the generated table.
+class CompatibilityCheckCommand extends DVCommandAdapter {
+  CompatibilityCheckCommand() : super(dvGeneratedCommand('compatibility-check'));
 }
 
 /// Where overrides are appended, one JSON record per line.

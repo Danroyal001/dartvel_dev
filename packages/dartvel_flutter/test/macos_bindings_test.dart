@@ -16,6 +16,8 @@ void main() {
       expect(
         DVMacosBindings.implemented,
         <String>{
+          // An IOKit power assertion.
+          'screen.keepAwake',
           'clipboard.copy',
           'clipboard.paste',
           'screen.geometry',

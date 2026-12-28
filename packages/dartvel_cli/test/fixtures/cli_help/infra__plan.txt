@@ -1,0 +1,13 @@
+name: plan
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+out type=single
+--- help
+Show the steps that would converge each host on dartvel.infra.<env>.
+
+Usage: dartvel infra plan <environment>
+-h, --help    Print this usage information.
+    --out     Write the plan to this file for `provision --plan`.
+
+Run "dartvel help" to see global options.

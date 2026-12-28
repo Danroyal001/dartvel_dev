@@ -17,6 +17,7 @@ import 'ads_generator.dart';
 import 'analytics_generator.dart';
 import 'backend_generator.dart';
 import 'client_generator.dart';
+import 'command_generator.dart';
 import 'config_routes.dart';
 import 'flag_generator.dart';
 import 'http_hosts_generator.dart';
@@ -27,6 +28,7 @@ import 'platform_api_generator.dart';
 import '../build/runtime_packages.dart' show dvRuntimeRefusalFor;
 import 'privacy_declarations.dart';
 import 'static_paths_generator.dart';
+import '../dv/project.dart' show buildDvProject;
 
 /// Generates a Dartvel project, and every module it mounts.
 ///
@@ -59,6 +61,19 @@ Future<void> generate({
     stderr.writeln(error);
     exit(2);
   }
+  // .dv files first: each gets its .dart file, so every step below only
+  // ever reads Dart. A project with no .dv file writes nothing here.
+  final dvResult = await buildDvProject(root);
+  for (final diagnostic in dvResult.diagnostics) {
+    stderr.writeln(diagnostic);
+  }
+  if (dvResult.errors.isNotEmpty) {
+    stderr.writeln(
+      '${dvResult.errors.length} .dv error(s); fix them and build again.',
+    );
+    exit(65); // EX_DATAERR
+  }
+
   final pkgName = config.packageName;
   final dv = config.raw;
 
@@ -68,6 +83,14 @@ Future<void> generate({
   if (runtimeRefusal != null) {
     stderr.writeln(runtimeRefusal);
     exit(69); // EX_UNAVAILABLE
+  }
+
+  // A pure-Dart project with @DVCommand functions is a command-line program:
+  // its commands are all there is to generate. Every Flutter client file
+  // would import Flutter it does not have.
+  if (!dvProjectDependsOnFlutter(root) && CommandGenerator.hasCommands(root)) {
+    await CommandGenerator.generate(root: root, pkgName: pkgName, entry: true);
+    return;
   }
 
   // Deprecated config keys: the same list and wording `dartvel doctor` uses.
@@ -425,4 +448,8 @@ Future<void> generate({
     backendPort: backendPort,
     apiBasePath: apiBasePath,
   );
+
+  // @DVCommand functions in an application: the same table a pure-Dart
+  // project gets, and nothing written when there are none.
+  await CommandGenerator.generate(root: root, pkgName: pkgName);
 }

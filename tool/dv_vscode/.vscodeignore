@@ -1,0 +1,6 @@
+.gitignore
+*.vsix
+**/*.map
+node_modules/**/test/**
+node_modules/**/*.d.ts
+node_modules/**/*.ts.map

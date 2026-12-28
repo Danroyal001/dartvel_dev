@@ -1,0 +1,21 @@
+name: rollout
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+release-version type=single mandatory
+patch-number type=single mandatory
+percent type=single mandatory
+platform type=single defaultsTo=android allowed=android,ios
+patch-source type=single valueHelp=url|dir mandatory
+--- help
+Set the share of a release's devices a self-hosted patch reaches.
+
+Usage: dartvel updates rollout [arguments]
+-h, --help                                  Print this usage information.
+    --release-version (mandatory)           Release version containing the patch.
+    --patch-number (mandatory)              The patch whose rollout changes.
+    --percent (mandatory)                   The share of devices, 0 to 100. A device reached stays reached as the share grows.
+    --platform                              [android (default), ios]
+    --patch-source=<url|dir> (mandatory)    The patch source the patch was published to: its URL (with DARTVEL_UPDATES_TOKEN set) or directory.
+
+Run "dartvel help" to see global options.

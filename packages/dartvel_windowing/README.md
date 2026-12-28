@@ -192,7 +192,7 @@ leaves full screen and moves to the primary display, so the output is never
 stranded on a screen that is not there and never fills the operator's screen by
 mistake; when it is plugged back in, the window goes back. The displays are
 looked at every two seconds (there is no portable display-change event to
-subscribe to). The decisions are `DVPinPlanner`, tested without a window; the
+subscribe to). The pin does not take the platform's word for it: at every check it reads where the window really is (`DVWindow.nativeBounds`, in physical pixels) and places it again when it does not cover its display (`DVDisplay.physicalBounds`), so a window Windows resized or moved (a move onto a monitor with another scale, or a window asked for before it was made) goes back. The decisions are `DVPinPlanner`, tested without a window; the
 placing is `window.moveTo` and `window.setFullscreen`, which this package
 registers, and `DVWindow.nativeBounds()` reads back where the operating system
 really put the window (`window.bounds`).

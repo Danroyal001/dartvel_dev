@@ -36,13 +36,2660 @@ import 'dart:core' show Object, String;
 import 'package:jni/_internal.dart' as jni$_;
 import 'package:jni/jni.dart' as jni$_;
 
+import '../../java/lang/CharSequence.dart' as charsequence$_;
+
+import '../../java/lang/RuntimeException.dart' as runtimeexception$_;
+
+import '../../java/util/concurrent/Executor.dart' as executor$_;
+
+import '../../java/util/function/Consumer.dart' as consumer$_;
+
+import '../../java/util/function/IntConsumer.dart' as intconsumer$_;
+
+import '../os/IBinder.dart' as ibinder$_;
+
+import '../os/Parcel.dart' as parcel$_;
+
+import '../os/Parcelable.dart' as parcelable$_;
+
+import 'Display.dart' as display$_;
+
+import 'View.dart' as view$_;
+
+import 'ViewGroup.dart' as viewgroup$_;
+
+import 'ViewManager.dart' as viewmanager$_;
+
+import 'WindowMetrics.dart' as windowmetrics$_;
+
+/// from: `android.view.WindowManager$BadTokenException`
+extension type WindowManager$BadTokenException._(jni$_.JObject _$this)
+    implements runtimeexception$_.RuntimeException {
+  static final _class = jni$_.JClass.forName(
+    r'android/view/WindowManager$BadTokenException',
+  );
+
+  /// The type which includes information such as the signature of this class.
+  static const jni$_.JType<WindowManager$BadTokenException> type =
+      $WindowManager$BadTokenException$Type$();
+  static final _id_new$ = _class.constructorId(r'()V');
+
+  static final _new$ =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public void <init>()`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory WindowManager$BadTokenException() {
+    final _$$classRef = _class.reference;
+    return _new$(
+      _$$classRef.pointer,
+      _id_new$.pointer,
+    ).object<WindowManager$BadTokenException>();
+  }
+
+  static final _id_new$1 = _class.constructorId(r'(Ljava/lang/String;)V');
+
+  static final _new$1 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void <init>(java.lang.String string)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory WindowManager$BadTokenException.new$1(jni$_.JString? string) {
+    final _$$classRef = _class.reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    return _new$1(
+      _$$classRef.pointer,
+      _id_new$1.pointer,
+      _$string.pointer,
+    ).object<WindowManager$BadTokenException>();
+  }
+}
+
+final class $WindowManager$BadTokenException$Type$
+    extends jni$_.JType<WindowManager$BadTokenException> {
+  @jni$_.internal
+  const $WindowManager$BadTokenException$Type$();
+
+  @jni$_.internal
+  @core$_.override
+  String get signature => r'Landroid/view/WindowManager$BadTokenException;';
+}
+
+/// from: `android.view.WindowManager$InvalidDisplayException`
+extension type WindowManager$InvalidDisplayException._(jni$_.JObject _$this)
+    implements runtimeexception$_.RuntimeException {
+  static final _class = jni$_.JClass.forName(
+    r'android/view/WindowManager$InvalidDisplayException',
+  );
+
+  /// The type which includes information such as the signature of this class.
+  static const jni$_.JType<WindowManager$InvalidDisplayException> type =
+      $WindowManager$InvalidDisplayException$Type$();
+  static final _id_new$ = _class.constructorId(r'()V');
+
+  static final _new$ =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public void <init>()`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory WindowManager$InvalidDisplayException() {
+    final _$$classRef = _class.reference;
+    return _new$(
+      _$$classRef.pointer,
+      _id_new$.pointer,
+    ).object<WindowManager$InvalidDisplayException>();
+  }
+
+  static final _id_new$1 = _class.constructorId(r'(Ljava/lang/String;)V');
+
+  static final _new$1 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void <init>(java.lang.String string)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory WindowManager$InvalidDisplayException.new$1(jni$_.JString? string) {
+    final _$$classRef = _class.reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    return _new$1(
+      _$$classRef.pointer,
+      _id_new$1.pointer,
+      _$string.pointer,
+    ).object<WindowManager$InvalidDisplayException>();
+  }
+}
+
+final class $WindowManager$InvalidDisplayException$Type$
+    extends jni$_.JType<WindowManager$InvalidDisplayException> {
+  @jni$_.internal
+  const $WindowManager$InvalidDisplayException$Type$();
+
+  @jni$_.internal
+  @core$_.override
+  String get signature =>
+      r'Landroid/view/WindowManager$InvalidDisplayException;';
+}
+
+/// from: `android.view.WindowManager$LayoutParams`
+extension type WindowManager$LayoutParams._(jni$_.JObject _$this)
+    implements viewgroup$_.ViewGroup$$LayoutParams, parcelable$_.Parcelable {
+  static final _class = jni$_.JClass.forName(
+    r'android/view/WindowManager$LayoutParams',
+  );
+
+  /// The type which includes information such as the signature of this class.
+  static const jni$_.JType<WindowManager$LayoutParams> type =
+      $WindowManager$LayoutParams$Type$();
+
+  /// from: `static public final int ALPHA_CHANGED`
+  static const ALPHA_CHANGED = 128;
+
+  /// from: `static public final int ANIMATION_CHANGED`
+  static const ANIMATION_CHANGED = 16;
+
+  /// from: `static public final float BRIGHTNESS_OVERRIDE_FULL`
+  static const BRIGHTNESS_OVERRIDE_FULL = 1.0;
+
+  /// from: `static public final float BRIGHTNESS_OVERRIDE_NONE`
+  static const BRIGHTNESS_OVERRIDE_NONE = -1.0;
+
+  /// from: `static public final float BRIGHTNESS_OVERRIDE_OFF`
+  static const BRIGHTNESS_OVERRIDE_OFF = 0.0;
+  static final _id_CREATOR = _class.staticFieldId(
+    r'CREATOR',
+    r'Landroid/os/Parcelable$Creator;',
+  );
+
+  /// from: `static public final android.os.Parcelable$Creator<android.view.WindowManager$LayoutParams> CREATOR`
+  /// The returned object must be released after use, by calling the [release] method.
+  static parcelable$_.Parcelable$$Creator? get CREATOR =>
+      _id_CREATOR.getNullable(_class, parcelable$_.Parcelable$$Creator.type)
+          as parcelable$_.Parcelable$$Creator?;
+
+  /// from: `static public final int DIM_AMOUNT_CHANGED`
+  static const DIM_AMOUNT_CHANGED = 32;
+
+  /// from: `static public final int DISPLAY_FLAG_DISABLE_HDR_CONVERSION`
+  static const DISPLAY_FLAG_DISABLE_HDR_CONVERSION = 1;
+
+  /// from: `static public final int FIRST_APPLICATION_WINDOW`
+  static const FIRST_APPLICATION_WINDOW = 1;
+
+  /// from: `static public final int FIRST_SUB_WINDOW`
+  static const FIRST_SUB_WINDOW = 1000;
+
+  /// from: `static public final int FIRST_SYSTEM_WINDOW`
+  static const FIRST_SYSTEM_WINDOW = 2000;
+
+  /// from: `static public final int FLAGS_CHANGED`
+  static const FLAGS_CHANGED = 4;
+
+  /// from: `static public final int FLAG_ALLOW_LOCK_WHILE_SCREEN_ON`
+  static const FLAG_ALLOW_LOCK_WHILE_SCREEN_ON = 1;
+
+  /// from: `static public final int FLAG_ALT_FOCUSABLE_IM`
+  static const FLAG_ALT_FOCUSABLE_IM = 131072;
+
+  /// from: `static public final int FLAG_BLUR_BEHIND`
+  static const FLAG_BLUR_BEHIND = 4;
+
+  /// from: `static public final int FLAG_DIM_BEHIND`
+  static const FLAG_DIM_BEHIND = 2;
+
+  /// from: `static public final int FLAG_DISMISS_KEYGUARD`
+  static const FLAG_DISMISS_KEYGUARD = 4194304;
+
+  /// from: `static public final int FLAG_DITHER`
+  static const FLAG_DITHER = 4096;
+
+  /// from: `static public final int FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS`
+  static const FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS = -2147483648;
+
+  /// from: `static public final int FLAG_FORCE_NOT_FULLSCREEN`
+  static const FLAG_FORCE_NOT_FULLSCREEN = 2048;
+
+  /// from: `static public final int FLAG_FULLSCREEN`
+  static const FLAG_FULLSCREEN = 1024;
+
+  /// from: `static public final int FLAG_HARDWARE_ACCELERATED`
+  static const FLAG_HARDWARE_ACCELERATED = 16777216;
+
+  /// from: `static public final int FLAG_IGNORE_CHEEK_PRESSES`
+  static const FLAG_IGNORE_CHEEK_PRESSES = 32768;
+
+  /// from: `static public final int FLAG_KEEP_SCREEN_ON`
+  static const FLAG_KEEP_SCREEN_ON = 128;
+
+  /// from: `static public final int FLAG_LAYOUT_ATTACHED_IN_DECOR`
+  static const FLAG_LAYOUT_ATTACHED_IN_DECOR = 1073741824;
+
+  /// from: `static public final int FLAG_LAYOUT_INSET_DECOR`
+  static const FLAG_LAYOUT_INSET_DECOR = 65536;
+
+  /// from: `static public final int FLAG_LAYOUT_IN_OVERSCAN`
+  static const FLAG_LAYOUT_IN_OVERSCAN = 33554432;
+
+  /// from: `static public final int FLAG_LAYOUT_IN_SCREEN`
+  static const FLAG_LAYOUT_IN_SCREEN = 256;
+
+  /// from: `static public final int FLAG_LAYOUT_NO_LIMITS`
+  static const FLAG_LAYOUT_NO_LIMITS = 512;
+
+  /// from: `static public final int FLAG_LOCAL_FOCUS_MODE`
+  static const FLAG_LOCAL_FOCUS_MODE = 268435456;
+
+  /// from: `static public final int FLAG_NOT_FOCUSABLE`
+  static const FLAG_NOT_FOCUSABLE = 8;
+
+  /// from: `static public final int FLAG_NOT_TOUCHABLE`
+  static const FLAG_NOT_TOUCHABLE = 16;
+
+  /// from: `static public final int FLAG_NOT_TOUCH_MODAL`
+  static const FLAG_NOT_TOUCH_MODAL = 32;
+
+  /// from: `static public final int FLAG_SCALED`
+  static const FLAG_SCALED = 16384;
+
+  /// from: `static public final int FLAG_SECURE`
+  static const FLAG_SECURE = 8192;
+
+  /// from: `static public final int FLAG_SHOW_WALLPAPER`
+  static const FLAG_SHOW_WALLPAPER = 1048576;
+
+  /// from: `static public final int FLAG_SHOW_WHEN_LOCKED`
+  static const FLAG_SHOW_WHEN_LOCKED = 524288;
+
+  /// from: `static public final int FLAG_SPLIT_TOUCH`
+  static const FLAG_SPLIT_TOUCH = 8388608;
+
+  /// from: `static public final int FLAG_TOUCHABLE_WHEN_WAKING`
+  static const FLAG_TOUCHABLE_WHEN_WAKING = 64;
+
+  /// from: `static public final int FLAG_TRANSLUCENT_NAVIGATION`
+  static const FLAG_TRANSLUCENT_NAVIGATION = 134217728;
+
+  /// from: `static public final int FLAG_TRANSLUCENT_STATUS`
+  static const FLAG_TRANSLUCENT_STATUS = 67108864;
+
+  /// from: `static public final int FLAG_TURN_SCREEN_ON`
+  static const FLAG_TURN_SCREEN_ON = 2097152;
+
+  /// from: `static public final int FLAG_WATCH_OUTSIDE_TOUCH`
+  static const FLAG_WATCH_OUTSIDE_TOUCH = 262144;
+
+  /// from: `static public final int FORMAT_CHANGED`
+  static const FORMAT_CHANGED = 8;
+
+  /// from: `static public final int LAST_APPLICATION_WINDOW`
+  static const LAST_APPLICATION_WINDOW = 99;
+
+  /// from: `static public final int LAST_SUB_WINDOW`
+  static const LAST_SUB_WINDOW = 1999;
+
+  /// from: `static public final int LAST_SYSTEM_WINDOW`
+  static const LAST_SYSTEM_WINDOW = 2999;
+
+  /// from: `static public final int LAYOUT_CHANGED`
+  static const LAYOUT_CHANGED = 1;
+
+  /// from: `static public final int LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS`
+  static const LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS = 3;
+
+  /// from: `static public final int LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT`
+  static const LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT = 0;
+
+  /// from: `static public final int LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER`
+  static const LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER = 2;
+
+  /// from: `static public final int LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES`
+  static const LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES = 1;
+
+  /// from: `static public final int MEMORY_TYPE_CHANGED`
+  static const MEMORY_TYPE_CHANGED = 256;
+
+  /// from: `static public final int MEMORY_TYPE_GPU`
+  static const MEMORY_TYPE_GPU = 2;
+
+  /// from: `static public final int MEMORY_TYPE_HARDWARE`
+  static const MEMORY_TYPE_HARDWARE = 1;
+
+  /// from: `static public final int MEMORY_TYPE_NORMAL`
+  static const MEMORY_TYPE_NORMAL = 0;
+
+  /// from: `static public final int MEMORY_TYPE_PUSH_BUFFERS`
+  static const MEMORY_TYPE_PUSH_BUFFERS = 3;
+
+  /// from: `static public final int ROTATION_ANIMATION_CHANGED`
+  static const ROTATION_ANIMATION_CHANGED = 4096;
+
+  /// from: `static public final int ROTATION_ANIMATION_CROSSFADE`
+  static const ROTATION_ANIMATION_CROSSFADE = 1;
+
+  /// from: `static public final int ROTATION_ANIMATION_JUMPCUT`
+  static const ROTATION_ANIMATION_JUMPCUT = 2;
+
+  /// from: `static public final int ROTATION_ANIMATION_ROTATE`
+  static const ROTATION_ANIMATION_ROTATE = 0;
+
+  /// from: `static public final int ROTATION_ANIMATION_SEAMLESS`
+  static const ROTATION_ANIMATION_SEAMLESS = 3;
+
+  /// from: `static public final int SCREEN_BRIGHTNESS_CHANGED`
+  static const SCREEN_BRIGHTNESS_CHANGED = 2048;
+
+  /// from: `static public final int SCREEN_ORIENTATION_CHANGED`
+  static const SCREEN_ORIENTATION_CHANGED = 1024;
+
+  /// from: `static public final int SOFT_INPUT_ADJUST_NOTHING`
+  static const SOFT_INPUT_ADJUST_NOTHING = 48;
+
+  /// from: `static public final int SOFT_INPUT_ADJUST_PAN`
+  static const SOFT_INPUT_ADJUST_PAN = 32;
+
+  /// from: `static public final int SOFT_INPUT_ADJUST_RESIZE`
+  static const SOFT_INPUT_ADJUST_RESIZE = 16;
+
+  /// from: `static public final int SOFT_INPUT_ADJUST_UNSPECIFIED`
+  static const SOFT_INPUT_ADJUST_UNSPECIFIED = 0;
+
+  /// from: `static public final int SOFT_INPUT_IS_FORWARD_NAVIGATION`
+  static const SOFT_INPUT_IS_FORWARD_NAVIGATION = 256;
+
+  /// from: `static public final int SOFT_INPUT_MASK_ADJUST`
+  static const SOFT_INPUT_MASK_ADJUST = 240;
+
+  /// from: `static public final int SOFT_INPUT_MASK_STATE`
+  static const SOFT_INPUT_MASK_STATE = 15;
+
+  /// from: `static public final int SOFT_INPUT_MODE_CHANGED`
+  static const SOFT_INPUT_MODE_CHANGED = 512;
+
+  /// from: `static public final int SOFT_INPUT_STATE_ALWAYS_HIDDEN`
+  static const SOFT_INPUT_STATE_ALWAYS_HIDDEN = 3;
+
+  /// from: `static public final int SOFT_INPUT_STATE_ALWAYS_VISIBLE`
+  static const SOFT_INPUT_STATE_ALWAYS_VISIBLE = 5;
+
+  /// from: `static public final int SOFT_INPUT_STATE_HIDDEN`
+  static const SOFT_INPUT_STATE_HIDDEN = 2;
+
+  /// from: `static public final int SOFT_INPUT_STATE_UNCHANGED`
+  static const SOFT_INPUT_STATE_UNCHANGED = 1;
+
+  /// from: `static public final int SOFT_INPUT_STATE_UNSPECIFIED`
+  static const SOFT_INPUT_STATE_UNSPECIFIED = 0;
+
+  /// from: `static public final int SOFT_INPUT_STATE_VISIBLE`
+  static const SOFT_INPUT_STATE_VISIBLE = 4;
+
+  /// from: `static public final int TITLE_CHANGED`
+  static const TITLE_CHANGED = 64;
+
+  /// from: `static public final int TYPE_ACCESSIBILITY_OVERLAY`
+  static const TYPE_ACCESSIBILITY_OVERLAY = 2032;
+
+  /// from: `static public final int TYPE_APPLICATION`
+  static const TYPE_APPLICATION = 2;
+
+  /// from: `static public final int TYPE_APPLICATION_ATTACHED_DIALOG`
+  static const TYPE_APPLICATION_ATTACHED_DIALOG = 1003;
+
+  /// from: `static public final int TYPE_APPLICATION_MEDIA`
+  static const TYPE_APPLICATION_MEDIA = 1001;
+
+  /// from: `static public final int TYPE_APPLICATION_OVERLAY`
+  static const TYPE_APPLICATION_OVERLAY = 2038;
+
+  /// from: `static public final int TYPE_APPLICATION_PANEL`
+  static const TYPE_APPLICATION_PANEL = 1000;
+
+  /// from: `static public final int TYPE_APPLICATION_STARTING`
+  static const TYPE_APPLICATION_STARTING = 3;
+
+  /// from: `static public final int TYPE_APPLICATION_SUB_PANEL`
+  static const TYPE_APPLICATION_SUB_PANEL = 1002;
+
+  /// from: `static public final int TYPE_BASE_APPLICATION`
+  static const TYPE_BASE_APPLICATION = 1;
+
+  /// from: `static public final int TYPE_CHANGED`
+  static const TYPE_CHANGED = 2;
+
+  /// from: `static public final int TYPE_DRAWN_APPLICATION`
+  static const TYPE_DRAWN_APPLICATION = 4;
+
+  /// from: `static public final int TYPE_INPUT_METHOD`
+  static const TYPE_INPUT_METHOD = 2011;
+
+  /// from: `static public final int TYPE_INPUT_METHOD_DIALOG`
+  static const TYPE_INPUT_METHOD_DIALOG = 2012;
+
+  /// from: `static public final int TYPE_KEYGUARD_DIALOG`
+  static const TYPE_KEYGUARD_DIALOG = 2009;
+
+  /// from: `static public final int TYPE_PHONE`
+  static const TYPE_PHONE = 2002;
+
+  /// from: `static public final int TYPE_PRIORITY_PHONE`
+  static const TYPE_PRIORITY_PHONE = 2007;
+
+  /// from: `static public final int TYPE_PRIVATE_PRESENTATION`
+  static const TYPE_PRIVATE_PRESENTATION = 2030;
+
+  /// from: `static public final int TYPE_SEARCH_BAR`
+  static const TYPE_SEARCH_BAR = 2001;
+
+  /// from: `static public final int TYPE_STATUS_BAR`
+  static const TYPE_STATUS_BAR = 2000;
+
+  /// from: `static public final int TYPE_SYSTEM_ALERT`
+  static const TYPE_SYSTEM_ALERT = 2003;
+
+  /// from: `static public final int TYPE_SYSTEM_DIALOG`
+  static const TYPE_SYSTEM_DIALOG = 2008;
+
+  /// from: `static public final int TYPE_SYSTEM_ERROR`
+  static const TYPE_SYSTEM_ERROR = 2010;
+
+  /// from: `static public final int TYPE_SYSTEM_OVERLAY`
+  static const TYPE_SYSTEM_OVERLAY = 2006;
+
+  /// from: `static public final int TYPE_TOAST`
+  static const TYPE_TOAST = 2005;
+
+  /// from: `static public final int TYPE_WALLPAPER`
+  static const TYPE_WALLPAPER = 2013;
+  static final _id_new$ = _class.constructorId(r'()V');
+
+  static final _new$ =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public void <init>()`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory WindowManager$LayoutParams() {
+    final _$$classRef = _class.reference;
+    return _new$(
+      _$$classRef.pointer,
+      _id_new$.pointer,
+    ).object<WindowManager$LayoutParams>();
+  }
+
+  static final _id_new$1 = _class.constructorId(r'(I)V');
+
+  static final _new$1 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void <init>(int i)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory WindowManager$LayoutParams.new$1(core$_.int i) {
+    final _$$classRef = _class.reference;
+    return _new$1(
+      _$$classRef.pointer,
+      _id_new$1.pointer,
+      i,
+    ).object<WindowManager$LayoutParams>();
+  }
+
+  static final _id_new$2 = _class.constructorId(r'(II)V');
+
+  static final _new$2 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32, jni$_.Int32)>,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void <init>(int i, int i1)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory WindowManager$LayoutParams.new$2(core$_.int i, core$_.int i1) {
+    final _$$classRef = _class.reference;
+    return _new$2(
+      _$$classRef.pointer,
+      _id_new$2.pointer,
+      i,
+      i1,
+    ).object<WindowManager$LayoutParams>();
+  }
+
+  static final _id_new$3 = _class.constructorId(r'(III)V');
+
+  static final _new$3 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32, jni$_.Int32, jni$_.Int32)>,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+              core$_.int,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void <init>(int i, int i1, int i2)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory WindowManager$LayoutParams.new$3(
+    core$_.int i,
+    core$_.int i1,
+    core$_.int i2,
+  ) {
+    final _$$classRef = _class.reference;
+    return _new$3(
+      _$$classRef.pointer,
+      _id_new$3.pointer,
+      i,
+      i1,
+      i2,
+    ).object<WindowManager$LayoutParams>();
+  }
+
+  static final _id_new$4 = _class.constructorId(r'(IIIII)V');
+
+  static final _new$4 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (
+                    jni$_.Int32,
+                    jni$_.Int32,
+                    jni$_.Int32,
+                    jni$_.Int32,
+                    jni$_.Int32,
+                  )
+                >,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+              core$_.int,
+              core$_.int,
+              core$_.int,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void <init>(int i, int i1, int i2, int i3, int i4)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory WindowManager$LayoutParams.new$4(
+    core$_.int i,
+    core$_.int i1,
+    core$_.int i2,
+    core$_.int i3,
+    core$_.int i4,
+  ) {
+    final _$$classRef = _class.reference;
+    return _new$4(
+      _$$classRef.pointer,
+      _id_new$4.pointer,
+      i,
+      i1,
+      i2,
+      i3,
+      i4,
+    ).object<WindowManager$LayoutParams>();
+  }
+
+  static final _id_new$5 = _class.constructorId(r'(IIIIIII)V');
+
+  static final _new$5 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (
+                    jni$_.Int32,
+                    jni$_.Int32,
+                    jni$_.Int32,
+                    jni$_.Int32,
+                    jni$_.Int32,
+                    jni$_.Int32,
+                    jni$_.Int32,
+                  )
+                >,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+              core$_.int,
+              core$_.int,
+              core$_.int,
+              core$_.int,
+              core$_.int,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void <init>(int i, int i1, int i2, int i3, int i4, int i5, int i6)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory WindowManager$LayoutParams.new$5(
+    core$_.int i,
+    core$_.int i1,
+    core$_.int i2,
+    core$_.int i3,
+    core$_.int i4,
+    core$_.int i5,
+    core$_.int i6,
+  ) {
+    final _$$classRef = _class.reference;
+    return _new$5(
+      _$$classRef.pointer,
+      _id_new$5.pointer,
+      i,
+      i1,
+      i2,
+      i3,
+      i4,
+      i5,
+      i6,
+    ).object<WindowManager$LayoutParams>();
+  }
+
+  static final _id_new$6 = _class.constructorId(r'(Landroid/os/Parcel;)V');
+
+  static final _new$6 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_NewObject')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void <init>(android.os.Parcel parcel)`
+  /// The returned object must be released after use, by calling the [release] method.
+  factory WindowManager$LayoutParams.new$6(parcel$_.Parcel? parcel) {
+    final _$$classRef = _class.reference;
+    final _$parcel = parcel?.reference ?? jni$_.jNullReference;
+    return _new$6(
+      _$$classRef.pointer,
+      _id_new$6.pointer,
+      _$parcel.pointer,
+    ).object<WindowManager$LayoutParams>();
+  }
+
+  static final _id_mayUseInputMethod = _class.staticMethodId(
+    r'mayUseInputMethod',
+    r'(I)Z',
+  );
+
+  static final _mayUseInputMethod =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallStaticBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `static public boolean mayUseInputMethod(int i)`
+  static core$_.bool mayUseInputMethod(core$_.int i) {
+    final _$$classRef = _class.reference;
+    return _mayUseInputMethod(
+      _$$classRef.pointer,
+      _id_mayUseInputMethod.pointer,
+      i,
+    ).boolean;
+  }
+}
+
+extension WindowManager$LayoutParams$$Methods on WindowManager$LayoutParams {
+  static final _id_alpha = WindowManager$LayoutParams._class.instanceFieldId(
+    r'alpha',
+    r'F',
+  );
+
+  /// from: `public float alpha`
+  core$_.double get alpha =>
+      _id_alpha.getNullable(this, jni$_.jfloat.type) as core$_.double;
+
+  /// from: `public float alpha`
+  set alpha(core$_.double value) =>
+      _id_alpha.set(this, jni$_.jfloat.type, value);
+
+  static final _id_buttonBrightness = WindowManager$LayoutParams._class
+      .instanceFieldId(r'buttonBrightness', r'F');
+
+  /// from: `public float buttonBrightness`
+  core$_.double get buttonBrightness =>
+      _id_buttonBrightness.getNullable(this, jni$_.jfloat.type)
+          as core$_.double;
+
+  /// from: `public float buttonBrightness`
+  set buttonBrightness(core$_.double value) =>
+      _id_buttonBrightness.set(this, jni$_.jfloat.type, value);
+
+  static final _id_dimAmount = WindowManager$LayoutParams._class
+      .instanceFieldId(r'dimAmount', r'F');
+
+  /// from: `public float dimAmount`
+  core$_.double get dimAmount =>
+      _id_dimAmount.getNullable(this, jni$_.jfloat.type) as core$_.double;
+
+  /// from: `public float dimAmount`
+  set dimAmount(core$_.double value) =>
+      _id_dimAmount.set(this, jni$_.jfloat.type, value);
+
+  static final _id_flags = WindowManager$LayoutParams._class.instanceFieldId(
+    r'flags',
+    r'I',
+  );
+
+  /// from: `public int flags`
+  core$_.int get flags =>
+      _id_flags.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int flags`
+  set flags(core$_.int value) => _id_flags.set(this, jni$_.jint.type, value);
+
+  static final _id_format = WindowManager$LayoutParams._class.instanceFieldId(
+    r'format',
+    r'I',
+  );
+
+  /// from: `public int format`
+  core$_.int get format =>
+      _id_format.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int format`
+  set format(core$_.int value) => _id_format.set(this, jni$_.jint.type, value);
+
+  static final _id_gravity = WindowManager$LayoutParams._class.instanceFieldId(
+    r'gravity',
+    r'I',
+  );
+
+  /// from: `public int gravity`
+  core$_.int get gravity =>
+      _id_gravity.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int gravity`
+  set gravity(core$_.int value) =>
+      _id_gravity.set(this, jni$_.jint.type, value);
+
+  static final _id_horizontalMargin = WindowManager$LayoutParams._class
+      .instanceFieldId(r'horizontalMargin', r'F');
+
+  /// from: `public float horizontalMargin`
+  core$_.double get horizontalMargin =>
+      _id_horizontalMargin.getNullable(this, jni$_.jfloat.type)
+          as core$_.double;
+
+  /// from: `public float horizontalMargin`
+  set horizontalMargin(core$_.double value) =>
+      _id_horizontalMargin.set(this, jni$_.jfloat.type, value);
+
+  static final _id_horizontalWeight = WindowManager$LayoutParams._class
+      .instanceFieldId(r'horizontalWeight', r'F');
+
+  /// from: `public float horizontalWeight`
+  core$_.double get horizontalWeight =>
+      _id_horizontalWeight.getNullable(this, jni$_.jfloat.type)
+          as core$_.double;
+
+  /// from: `public float horizontalWeight`
+  set horizontalWeight(core$_.double value) =>
+      _id_horizontalWeight.set(this, jni$_.jfloat.type, value);
+
+  static final _id_layoutInDisplayCutoutMode = WindowManager$LayoutParams._class
+      .instanceFieldId(r'layoutInDisplayCutoutMode', r'I');
+
+  /// from: `public int layoutInDisplayCutoutMode`
+  core$_.int get layoutInDisplayCutoutMode =>
+      _id_layoutInDisplayCutoutMode.getNullable(this, jni$_.jint.type)
+          as core$_.int;
+
+  /// from: `public int layoutInDisplayCutoutMode`
+  set layoutInDisplayCutoutMode(core$_.int value) =>
+      _id_layoutInDisplayCutoutMode.set(this, jni$_.jint.type, value);
+
+  static final _id_memoryType = WindowManager$LayoutParams._class
+      .instanceFieldId(r'memoryType', r'I');
+
+  /// from: `public int memoryType`
+  core$_.int get memoryType =>
+      _id_memoryType.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int memoryType`
+  set memoryType(core$_.int value) =>
+      _id_memoryType.set(this, jni$_.jint.type, value);
+
+  static final _id_packageName = WindowManager$LayoutParams._class
+      .instanceFieldId(r'packageName', r'Ljava/lang/String;');
+
+  /// from: `public java.lang.String packageName`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? get packageName =>
+      _id_packageName.getNullable(this, jni$_.JString.type) as jni$_.JString?;
+
+  /// from: `public java.lang.String packageName`
+  /// The returned object must be released after use, by calling the [release] method.
+  set packageName(jni$_.JString? value) =>
+      _id_packageName.set(this, jni$_.JString.type, value);
+
+  static final _id_preferMinimalPostProcessing = WindowManager$LayoutParams
+      ._class
+      .instanceFieldId(r'preferMinimalPostProcessing', r'Z');
+
+  /// from: `public boolean preferMinimalPostProcessing`
+  core$_.bool get preferMinimalPostProcessing =>
+      _id_preferMinimalPostProcessing.getNullable(this, jni$_.jboolean.type)
+          as core$_.bool;
+
+  /// from: `public boolean preferMinimalPostProcessing`
+  set preferMinimalPostProcessing(core$_.bool value) =>
+      _id_preferMinimalPostProcessing.set(this, jni$_.jboolean.type, value);
+
+  static final _id_preferredDisplayModeId = WindowManager$LayoutParams._class
+      .instanceFieldId(r'preferredDisplayModeId', r'I');
+
+  /// from: `public int preferredDisplayModeId`
+  core$_.int get preferredDisplayModeId =>
+      _id_preferredDisplayModeId.getNullable(this, jni$_.jint.type)
+          as core$_.int;
+
+  /// from: `public int preferredDisplayModeId`
+  set preferredDisplayModeId(core$_.int value) =>
+      _id_preferredDisplayModeId.set(this, jni$_.jint.type, value);
+
+  static final _id_preferredRefreshRate = WindowManager$LayoutParams._class
+      .instanceFieldId(r'preferredRefreshRate', r'F');
+
+  /// from: `public float preferredRefreshRate`
+  core$_.double get preferredRefreshRate =>
+      _id_preferredRefreshRate.getNullable(this, jni$_.jfloat.type)
+          as core$_.double;
+
+  /// from: `public float preferredRefreshRate`
+  set preferredRefreshRate(core$_.double value) =>
+      _id_preferredRefreshRate.set(this, jni$_.jfloat.type, value);
+
+  static final _id_rotationAnimation = WindowManager$LayoutParams._class
+      .instanceFieldId(r'rotationAnimation', r'I');
+
+  /// from: `public int rotationAnimation`
+  core$_.int get rotationAnimation =>
+      _id_rotationAnimation.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int rotationAnimation`
+  set rotationAnimation(core$_.int value) =>
+      _id_rotationAnimation.set(this, jni$_.jint.type, value);
+
+  static final _id_screenBrightness = WindowManager$LayoutParams._class
+      .instanceFieldId(r'screenBrightness', r'F');
+
+  /// from: `public float screenBrightness`
+  core$_.double get screenBrightness =>
+      _id_screenBrightness.getNullable(this, jni$_.jfloat.type)
+          as core$_.double;
+
+  /// from: `public float screenBrightness`
+  set screenBrightness(core$_.double value) =>
+      _id_screenBrightness.set(this, jni$_.jfloat.type, value);
+
+  static final _id_screenOrientation = WindowManager$LayoutParams._class
+      .instanceFieldId(r'screenOrientation', r'I');
+
+  /// from: `public int screenOrientation`
+  core$_.int get screenOrientation =>
+      _id_screenOrientation.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int screenOrientation`
+  set screenOrientation(core$_.int value) =>
+      _id_screenOrientation.set(this, jni$_.jint.type, value);
+
+  static final _id_softInputMode = WindowManager$LayoutParams._class
+      .instanceFieldId(r'softInputMode', r'I');
+
+  /// from: `public int softInputMode`
+  core$_.int get softInputMode =>
+      _id_softInputMode.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int softInputMode`
+  set softInputMode(core$_.int value) =>
+      _id_softInputMode.set(this, jni$_.jint.type, value);
+
+  static final _id_systemUiVisibility = WindowManager$LayoutParams._class
+      .instanceFieldId(r'systemUiVisibility', r'I');
+
+  /// from: `public int systemUiVisibility`
+  core$_.int get systemUiVisibility =>
+      _id_systemUiVisibility.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int systemUiVisibility`
+  set systemUiVisibility(core$_.int value) =>
+      _id_systemUiVisibility.set(this, jni$_.jint.type, value);
+
+  static final _id_token = WindowManager$LayoutParams._class.instanceFieldId(
+    r'token',
+    r'Landroid/os/IBinder;',
+  );
+
+  /// from: `public android.os.IBinder token`
+  /// The returned object must be released after use, by calling the [release] method.
+  ibinder$_.IBinder? get token =>
+      _id_token.getNullable(this, ibinder$_.IBinder.type) as ibinder$_.IBinder?;
+
+  /// from: `public android.os.IBinder token`
+  /// The returned object must be released after use, by calling the [release] method.
+  set token(ibinder$_.IBinder? value) =>
+      _id_token.set(this, ibinder$_.IBinder.type, value);
+
+  static final _id_type$1 = WindowManager$LayoutParams._class.instanceFieldId(
+    r'type',
+    r'I',
+  );
+
+  /// from: `public int type`
+  core$_.int get type$1 =>
+      _id_type$1.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int type`
+  set type$1(core$_.int value) => _id_type$1.set(this, jni$_.jint.type, value);
+
+  static final _id_verticalMargin = WindowManager$LayoutParams._class
+      .instanceFieldId(r'verticalMargin', r'F');
+
+  /// from: `public float verticalMargin`
+  core$_.double get verticalMargin =>
+      _id_verticalMargin.getNullable(this, jni$_.jfloat.type) as core$_.double;
+
+  /// from: `public float verticalMargin`
+  set verticalMargin(core$_.double value) =>
+      _id_verticalMargin.set(this, jni$_.jfloat.type, value);
+
+  static final _id_verticalWeight = WindowManager$LayoutParams._class
+      .instanceFieldId(r'verticalWeight', r'F');
+
+  /// from: `public float verticalWeight`
+  core$_.double get verticalWeight =>
+      _id_verticalWeight.getNullable(this, jni$_.jfloat.type) as core$_.double;
+
+  /// from: `public float verticalWeight`
+  set verticalWeight(core$_.double value) =>
+      _id_verticalWeight.set(this, jni$_.jfloat.type, value);
+
+  static final _id_windowAnimations = WindowManager$LayoutParams._class
+      .instanceFieldId(r'windowAnimations', r'I');
+
+  /// from: `public int windowAnimations`
+  core$_.int get windowAnimations =>
+      _id_windowAnimations.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int windowAnimations`
+  set windowAnimations(core$_.int value) =>
+      _id_windowAnimations.set(this, jni$_.jint.type, value);
+
+  static final _id_x = WindowManager$LayoutParams._class.instanceFieldId(
+    r'x',
+    r'I',
+  );
+
+  /// from: `public int x`
+  core$_.int get x => _id_x.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int x`
+  set x(core$_.int value) => _id_x.set(this, jni$_.jint.type, value);
+
+  static final _id_y = WindowManager$LayoutParams._class.instanceFieldId(
+    r'y',
+    r'I',
+  );
+
+  /// from: `public int y`
+  core$_.int get y => _id_y.getNullable(this, jni$_.jint.type) as core$_.int;
+
+  /// from: `public int y`
+  set y(core$_.int value) => _id_y.set(this, jni$_.jint.type, value);
+
+  static final _id_set$fitInsetsTypes = WindowManager$LayoutParams._class
+      .instanceMethodId(r'setFitInsetsTypes', r'(I)V');
+
+  static final _set$fitInsetsTypes =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void setFitInsetsTypes(int i)`
+  set fitInsetsTypes(core$_.int i) {
+    final _$$selfRef = reference;
+    _set$fitInsetsTypes(
+      _$$selfRef.pointer,
+      _id_set$fitInsetsTypes.pointer,
+      i,
+    ).check();
+  }
+
+  static final _id_set$fitInsetsSides = WindowManager$LayoutParams._class
+      .instanceMethodId(r'setFitInsetsSides', r'(I)V');
+
+  static final _set$fitInsetsSides =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void setFitInsetsSides(int i)`
+  set fitInsetsSides(core$_.int i) {
+    final _$$selfRef = reference;
+    _set$fitInsetsSides(
+      _$$selfRef.pointer,
+      _id_set$fitInsetsSides.pointer,
+      i,
+    ).check();
+  }
+
+  static final _id_set$fitInsetsIgnoringVisibility = WindowManager$LayoutParams
+      ._class
+      .instanceMethodId(r'setFitInsetsIgnoringVisibility', r'(Z)V');
+
+  static final _set$fitInsetsIgnoringVisibility =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void setFitInsetsIgnoringVisibility(boolean z)`
+  set fitInsetsIgnoringVisibility(core$_.bool z) {
+    final _$$selfRef = reference;
+    _set$fitInsetsIgnoringVisibility(
+      _$$selfRef.pointer,
+      _id_set$fitInsetsIgnoringVisibility.pointer,
+      z ? 1 : 0,
+    ).check();
+  }
+
+  static final _id_set$wallpaperTouchEventsEnabled = WindowManager$LayoutParams
+      ._class
+      .instanceMethodId(r'setWallpaperTouchEventsEnabled', r'(Z)V');
+
+  static final _set$wallpaperTouchEventsEnabled =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void setWallpaperTouchEventsEnabled(boolean z)`
+  set wallpaperTouchEventsEnabled(core$_.bool z) {
+    final _$$selfRef = reference;
+    _set$wallpaperTouchEventsEnabled(
+      _$$selfRef.pointer,
+      _id_set$wallpaperTouchEventsEnabled.pointer,
+      z ? 1 : 0,
+    ).check();
+  }
+
+  static final _id_areWallpaperTouchEventsEnabled = WindowManager$LayoutParams
+      ._class
+      .instanceMethodId(r'areWallpaperTouchEventsEnabled', r'()Z');
+
+  static final _areWallpaperTouchEventsEnabled =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public boolean areWallpaperTouchEventsEnabled()`
+  core$_.bool areWallpaperTouchEventsEnabled() {
+    final _$$selfRef = reference;
+    return _areWallpaperTouchEventsEnabled(
+      _$$selfRef.pointer,
+      _id_areWallpaperTouchEventsEnabled.pointer,
+    ).boolean;
+  }
+
+  static final _id_set$canPlayMoveAnimation = WindowManager$LayoutParams._class
+      .instanceMethodId(r'setCanPlayMoveAnimation', r'(Z)V');
+
+  static final _set$canPlayMoveAnimation =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void setCanPlayMoveAnimation(boolean z)`
+  set canPlayMoveAnimation(core$_.bool z) {
+    final _$$selfRef = reference;
+    _set$canPlayMoveAnimation(
+      _$$selfRef.pointer,
+      _id_set$canPlayMoveAnimation.pointer,
+      z ? 1 : 0,
+    ).check();
+  }
+
+  static final _id_canPlayMoveAnimation$1 = WindowManager$LayoutParams._class
+      .instanceMethodId(r'canPlayMoveAnimation', r'()Z');
+
+  static final _canPlayMoveAnimation$1 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public boolean canPlayMoveAnimation()`
+  core$_.bool canPlayMoveAnimation$1() {
+    final _$$selfRef = reference;
+    return _canPlayMoveAnimation$1(
+      _$$selfRef.pointer,
+      _id_canPlayMoveAnimation$1.pointer,
+    ).boolean;
+  }
+
+  static final _id_get$fitInsetsTypes = WindowManager$LayoutParams._class
+      .instanceMethodId(r'getFitInsetsTypes', r'()I');
+
+  static final _get$fitInsetsTypes =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int getFitInsetsTypes()`
+  core$_.int get fitInsetsTypes {
+    final _$$selfRef = reference;
+    return _get$fitInsetsTypes(
+      _$$selfRef.pointer,
+      _id_get$fitInsetsTypes.pointer,
+    ).integer;
+  }
+
+  static final _id_get$fitInsetsSides = WindowManager$LayoutParams._class
+      .instanceMethodId(r'getFitInsetsSides', r'()I');
+
+  static final _get$fitInsetsSides =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int getFitInsetsSides()`
+  core$_.int get fitInsetsSides {
+    final _$$selfRef = reference;
+    return _get$fitInsetsSides(
+      _$$selfRef.pointer,
+      _id_get$fitInsetsSides.pointer,
+    ).integer;
+  }
+
+  static final _id_get$isFitInsetsIgnoringVisibility =
+      WindowManager$LayoutParams._class.instanceMethodId(
+        r'isFitInsetsIgnoringVisibility',
+        r'()Z',
+      );
+
+  static final _get$isFitInsetsIgnoringVisibility =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public boolean isFitInsetsIgnoringVisibility()`
+  core$_.bool get isFitInsetsIgnoringVisibility {
+    final _$$selfRef = reference;
+    return _get$isFitInsetsIgnoringVisibility(
+      _$$selfRef.pointer,
+      _id_get$isFitInsetsIgnoringVisibility.pointer,
+    ).boolean;
+  }
+
+  static final _id_set$title = WindowManager$LayoutParams._class
+      .instanceMethodId(r'setTitle', r'(Ljava/lang/CharSequence;)V');
+
+  static final _set$title =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final void setTitle(java.lang.CharSequence charSequence)`
+  set title(charsequence$_.CharSequence? charSequence) {
+    final _$$selfRef = reference;
+    final _$charSequence = charSequence?.reference ?? jni$_.jNullReference;
+    _set$title(
+      _$$selfRef.pointer,
+      _id_set$title.pointer,
+      _$charSequence.pointer,
+    ).check();
+  }
+
+  static final _id_get$title = WindowManager$LayoutParams._class
+      .instanceMethodId(r'getTitle', r'()Ljava/lang/CharSequence;');
+
+  static final _get$title =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public final java.lang.CharSequence getTitle()`
+  /// The returned object must be released after use, by calling the [release] method.
+  charsequence$_.CharSequence? get title {
+    final _$$selfRef = reference;
+    return _get$title(
+      _$$selfRef.pointer,
+      _id_get$title.pointer,
+    ).object<charsequence$_.CharSequence?>();
+  }
+
+  static final _id_get$isHdrConversionEnabled = WindowManager$LayoutParams
+      ._class
+      .instanceMethodId(r'isHdrConversionEnabled', r'()Z');
+
+  static final _get$isHdrConversionEnabled =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public boolean isHdrConversionEnabled()`
+  core$_.bool get isHdrConversionEnabled {
+    final _$$selfRef = reference;
+    return _get$isHdrConversionEnabled(
+      _$$selfRef.pointer,
+      _id_get$isHdrConversionEnabled.pointer,
+    ).boolean;
+  }
+
+  static final _id_set$hdrConversionEnabled = WindowManager$LayoutParams._class
+      .instanceMethodId(r'setHdrConversionEnabled', r'(Z)V');
+
+  static final _set$hdrConversionEnabled =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void setHdrConversionEnabled(boolean z)`
+  set hdrConversionEnabled(core$_.bool z) {
+    final _$$selfRef = reference;
+    _set$hdrConversionEnabled(
+      _$$selfRef.pointer,
+      _id_set$hdrConversionEnabled.pointer,
+      z ? 1 : 0,
+    ).check();
+  }
+
+  static final _id_set$colorMode = WindowManager$LayoutParams._class
+      .instanceMethodId(r'setColorMode', r'(I)V');
+
+  static final _set$colorMode =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void setColorMode(int i)`
+  set colorMode(core$_.int i) {
+    final _$$selfRef = reference;
+    _set$colorMode(_$$selfRef.pointer, _id_set$colorMode.pointer, i).check();
+  }
+
+  static final _id_get$colorMode = WindowManager$LayoutParams._class
+      .instanceMethodId(r'getColorMode', r'()I');
+
+  static final _get$colorMode =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int getColorMode()`
+  core$_.int get colorMode {
+    final _$$selfRef = reference;
+    return _get$colorMode(
+      _$$selfRef.pointer,
+      _id_get$colorMode.pointer,
+    ).integer;
+  }
+
+  static final _id_set$blurBehindRadius = WindowManager$LayoutParams._class
+      .instanceMethodId(r'setBlurBehindRadius', r'(I)V');
+
+  static final _set$blurBehindRadius =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Int32,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void setBlurBehindRadius(int i)`
+  set blurBehindRadius(core$_.int i) {
+    final _$$selfRef = reference;
+    _set$blurBehindRadius(
+      _$$selfRef.pointer,
+      _id_set$blurBehindRadius.pointer,
+      i,
+    ).check();
+  }
+
+  static final _id_get$blurBehindRadius = WindowManager$LayoutParams._class
+      .instanceMethodId(r'getBlurBehindRadius', r'()I');
+
+  static final _get$blurBehindRadius =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int getBlurBehindRadius()`
+  core$_.int get blurBehindRadius {
+    final _$$selfRef = reference;
+    return _get$blurBehindRadius(
+      _$$selfRef.pointer,
+      _id_get$blurBehindRadius.pointer,
+    ).integer;
+  }
+
+  static final _id_describeContents = WindowManager$LayoutParams._class
+      .instanceMethodId(r'describeContents', r'()I');
+
+  static final _describeContents =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public int describeContents()`
+  core$_.int describeContents() {
+    final _$$selfRef = reference;
+    return _describeContents(
+      _$$selfRef.pointer,
+      _id_describeContents.pointer,
+    ).integer;
+  }
+
+  static final _id_writeToParcel = WindowManager$LayoutParams._class
+      .instanceMethodId(r'writeToParcel', r'(Landroid/os/Parcel;I)V');
+
+  static final _writeToParcel =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>, jni$_.Int32)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              core$_.int,
+            )
+          >();
+
+  /// from: `public void writeToParcel(android.os.Parcel parcel, int i)`
+  void writeToParcel(parcel$_.Parcel? parcel, core$_.int i) {
+    final _$$selfRef = reference;
+    final _$parcel = parcel?.reference ?? jni$_.jNullReference;
+    _writeToParcel(
+      _$$selfRef.pointer,
+      _id_writeToParcel.pointer,
+      _$parcel.pointer,
+      i,
+    ).check();
+  }
+
+  static final _id_copyFrom = WindowManager$LayoutParams._class
+      .instanceMethodId(
+        r'copyFrom',
+        r'(Landroid/view/WindowManager$LayoutParams;)I',
+      );
+
+  static final _copyFrom =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallIntMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public final int copyFrom(android.view.WindowManager$LayoutParams layoutParams)`
+  core$_.int copyFrom(WindowManager$LayoutParams? layoutParams) {
+    final _$$selfRef = reference;
+    final _$layoutParams = layoutParams?.reference ?? jni$_.jNullReference;
+    return _copyFrom(
+      _$$selfRef.pointer,
+      _id_copyFrom.pointer,
+      _$layoutParams.pointer,
+    ).integer;
+  }
+
+  static final _id_debug = WindowManager$LayoutParams._class.instanceMethodId(
+    r'debug',
+    r'(Ljava/lang/String;)Ljava/lang/String;',
+  );
+
+  static final _debug =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public java.lang.String debug(java.lang.String string)`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? debug(jni$_.JString? string) {
+    final _$$selfRef = reference;
+    final _$string = string?.reference ?? jni$_.jNullReference;
+    return _debug(
+      _$$selfRef.pointer,
+      _id_debug.pointer,
+      _$string.pointer,
+    ).object<jni$_.JString?>();
+  }
+
+  static final _id_toString$1 = WindowManager$LayoutParams._class
+      .instanceMethodId(r'toString', r'()Ljava/lang/String;');
+
+  static final _toString$1 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public java.lang.String toString()`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? toString$1() {
+    final _$$selfRef = reference;
+    return _toString$1(
+      _$$selfRef.pointer,
+      _id_toString$1.pointer,
+    ).object<jni$_.JString?>();
+  }
+}
+
+final class $WindowManager$LayoutParams$Type$
+    extends jni$_.JType<WindowManager$LayoutParams> {
+  @jni$_.internal
+  const $WindowManager$LayoutParams$Type$();
+
+  @jni$_.internal
+  @core$_.override
+  String get signature => r'Landroid/view/WindowManager$LayoutParams;';
+}
+
 /// from: `android.view.WindowManager`
-///
-/// WARNING: WindowManager is a stub. To generate bindings for this class, include
-/// android.view.WindowManager in your config's classes list.
-///
-extension type WindowManager._(jni$_.JObject _$this) implements jni$_.JObject {
+extension type WindowManager._(jni$_.JObject _$this)
+    implements jni$_.JObject, viewmanager$_.ViewManager {
+  static final _class = jni$_.JClass.forName(r'android/view/WindowManager');
+
+  /// The type which includes information such as the signature of this class.
   static const jni$_.JType<WindowManager> type = $WindowManager$Type$();
+  static final _id_PROPERTY_ACTIVITY_EMBEDDING_ALLOW_SYSTEM_OVERRIDE = _class
+      .staticFieldId(
+        r'PROPERTY_ACTIVITY_EMBEDDING_ALLOW_SYSTEM_OVERRIDE',
+        r'Ljava/lang/String;',
+      );
+
+  /// from: `static public final java.lang.String PROPERTY_ACTIVITY_EMBEDDING_ALLOW_SYSTEM_OVERRIDE`
+  /// The returned object must be released after use, by calling the [release] method.
+  static jni$_.JString? get PROPERTY_ACTIVITY_EMBEDDING_ALLOW_SYSTEM_OVERRIDE =>
+      _id_PROPERTY_ACTIVITY_EMBEDDING_ALLOW_SYSTEM_OVERRIDE.getNullable(
+        _class,
+        jni$_.JString.type,
+      ) as jni$_.JString?;
+
+  static final _id_PROPERTY_ACTIVITY_EMBEDDING_SPLITS_ENABLED = _class
+      .staticFieldId(
+        r'PROPERTY_ACTIVITY_EMBEDDING_SPLITS_ENABLED',
+        r'Ljava/lang/String;',
+      );
+
+  /// from: `static public final java.lang.String PROPERTY_ACTIVITY_EMBEDDING_SPLITS_ENABLED`
+  /// The returned object must be released after use, by calling the [release] method.
+  static jni$_.JString? get PROPERTY_ACTIVITY_EMBEDDING_SPLITS_ENABLED =>
+      _id_PROPERTY_ACTIVITY_EMBEDDING_SPLITS_ENABLED.getNullable(
+        _class,
+        jni$_.JString.type,
+      ) as jni$_.JString?;
+
+  static final _id_PROPERTY_CAMERA_COMPAT_ALLOW_FORCE_ROTATION = _class
+      .staticFieldId(
+        r'PROPERTY_CAMERA_COMPAT_ALLOW_FORCE_ROTATION',
+        r'Ljava/lang/String;',
+      );
+
+  /// from: `static public final java.lang.String PROPERTY_CAMERA_COMPAT_ALLOW_FORCE_ROTATION`
+  /// The returned object must be released after use, by calling the [release] method.
+  static jni$_.JString? get PROPERTY_CAMERA_COMPAT_ALLOW_FORCE_ROTATION =>
+      _id_PROPERTY_CAMERA_COMPAT_ALLOW_FORCE_ROTATION.getNullable(
+        _class,
+        jni$_.JString.type,
+      ) as jni$_.JString?;
+
+  static final _id_PROPERTY_CAMERA_COMPAT_ALLOW_REFRESH = _class.staticFieldId(
+    r'PROPERTY_CAMERA_COMPAT_ALLOW_REFRESH',
+    r'Ljava/lang/String;',
+  );
+
+  /// from: `static public final java.lang.String PROPERTY_CAMERA_COMPAT_ALLOW_REFRESH`
+  /// The returned object must be released after use, by calling the [release] method.
+  static jni$_.JString? get PROPERTY_CAMERA_COMPAT_ALLOW_REFRESH =>
+      _id_PROPERTY_CAMERA_COMPAT_ALLOW_REFRESH.getNullable(
+        _class,
+        jni$_.JString.type,
+      ) as jni$_.JString?;
+
+  static final _id_PROPERTY_CAMERA_COMPAT_ENABLE_REFRESH_VIA_PAUSE = _class
+      .staticFieldId(
+        r'PROPERTY_CAMERA_COMPAT_ENABLE_REFRESH_VIA_PAUSE',
+        r'Ljava/lang/String;',
+      );
+
+  /// from: `static public final java.lang.String PROPERTY_CAMERA_COMPAT_ENABLE_REFRESH_VIA_PAUSE`
+  /// The returned object must be released after use, by calling the [release] method.
+  static jni$_.JString? get PROPERTY_CAMERA_COMPAT_ENABLE_REFRESH_VIA_PAUSE =>
+      _id_PROPERTY_CAMERA_COMPAT_ENABLE_REFRESH_VIA_PAUSE.getNullable(
+        _class,
+        jni$_.JString.type,
+      ) as jni$_.JString?;
+
+  static final _id_PROPERTY_COMPAT_ALLOW_DISPLAY_ORIENTATION_OVERRIDE = _class
+      .staticFieldId(
+        r'PROPERTY_COMPAT_ALLOW_DISPLAY_ORIENTATION_OVERRIDE',
+        r'Ljava/lang/String;',
+      );
+
+  /// from: `static public final java.lang.String PROPERTY_COMPAT_ALLOW_DISPLAY_ORIENTATION_OVERRIDE`
+  /// The returned object must be released after use, by calling the [release] method.
+  static jni$_.JString?
+  get PROPERTY_COMPAT_ALLOW_DISPLAY_ORIENTATION_OVERRIDE =>
+      _id_PROPERTY_COMPAT_ALLOW_DISPLAY_ORIENTATION_OVERRIDE.getNullable(
+        _class,
+        jni$_.JString.type,
+      ) as jni$_.JString?;
+
+  static final _id_PROPERTY_COMPAT_ALLOW_ORIENTATION_OVERRIDE = _class
+      .staticFieldId(
+        r'PROPERTY_COMPAT_ALLOW_ORIENTATION_OVERRIDE',
+        r'Ljava/lang/String;',
+      );
+
+  /// from: `static public final java.lang.String PROPERTY_COMPAT_ALLOW_ORIENTATION_OVERRIDE`
+  /// The returned object must be released after use, by calling the [release] method.
+  static jni$_.JString? get PROPERTY_COMPAT_ALLOW_ORIENTATION_OVERRIDE =>
+      _id_PROPERTY_COMPAT_ALLOW_ORIENTATION_OVERRIDE.getNullable(
+        _class,
+        jni$_.JString.type,
+      ) as jni$_.JString?;
+
+  static final _id_PROPERTY_COMPAT_ALLOW_SANDBOXING_VIEW_BOUNDS_APIS = _class
+      .staticFieldId(
+        r'PROPERTY_COMPAT_ALLOW_SANDBOXING_VIEW_BOUNDS_APIS',
+        r'Ljava/lang/String;',
+      );
+
+  /// from: `static public final java.lang.String PROPERTY_COMPAT_ALLOW_SANDBOXING_VIEW_BOUNDS_APIS`
+  /// The returned object must be released after use, by calling the [release] method.
+  static jni$_.JString? get PROPERTY_COMPAT_ALLOW_SANDBOXING_VIEW_BOUNDS_APIS =>
+      _id_PROPERTY_COMPAT_ALLOW_SANDBOXING_VIEW_BOUNDS_APIS.getNullable(
+        _class,
+        jni$_.JString.type,
+      ) as jni$_.JString?;
+
+  static final _id_PROPERTY_COMPAT_ENABLE_FAKE_FOCUS = _class.staticFieldId(
+    r'PROPERTY_COMPAT_ENABLE_FAKE_FOCUS',
+    r'Ljava/lang/String;',
+  );
+
+  /// from: `static public final java.lang.String PROPERTY_COMPAT_ENABLE_FAKE_FOCUS`
+  /// The returned object must be released after use, by calling the [release] method.
+  static jni$_.JString? get PROPERTY_COMPAT_ENABLE_FAKE_FOCUS =>
+      _id_PROPERTY_COMPAT_ENABLE_FAKE_FOCUS.getNullable(
+        _class,
+        jni$_.JString.type,
+      ) as jni$_.JString?;
+
+  static final _id_PROPERTY_COMPAT_IGNORE_REQUESTED_ORIENTATION = _class
+      .staticFieldId(
+        r'PROPERTY_COMPAT_IGNORE_REQUESTED_ORIENTATION',
+        r'Ljava/lang/String;',
+      );
+
+  /// from: `static public final java.lang.String PROPERTY_COMPAT_IGNORE_REQUESTED_ORIENTATION`
+  /// The returned object must be released after use, by calling the [release] method.
+  static jni$_.JString? get PROPERTY_COMPAT_IGNORE_REQUESTED_ORIENTATION =>
+      _id_PROPERTY_COMPAT_IGNORE_REQUESTED_ORIENTATION.getNullable(
+        _class,
+        jni$_.JString.type,
+      ) as jni$_.JString?;
+
+  /// Maps a specific port to the implemented interface.
+  static final core$_.Map<core$_.int, $WindowManager> _$impls = {};
+  static jni$_.JObjectPtr _$invoke(
+    core$_.int port,
+    jni$_.JObjectPtr descriptor,
+    jni$_.JObjectPtr args,
+  ) {
+    return _$invokeMethod(
+      port,
+      jni$_.MethodInvocation.fromAddresses(0, descriptor.address, args.address),
+    );
+  }
+
+  static final jni$_.Pointer<
+    jni$_.NativeFunction<
+      jni$_.JObjectPtr Function(jni$_.Int64, jni$_.JObjectPtr, jni$_.JObjectPtr)
+    >
+  >
+  _$invokePointer = jni$_.Pointer.fromFunction(_$invoke);
+
+  static jni$_.Pointer<jni$_.Void> _$invokeMethod(
+    core$_.int $p,
+    jni$_.MethodInvocation $i,
+  ) {
+    try {
+      final $d = $i.methodDescriptor.toDartString(releaseOriginal: true);
+      final $a = $i.args;
+      if ($d == r'getDefaultDisplay()Landroid/view/Display;') {
+        final $r = _$impls[$p]!.getDefaultDisplay();
+        return ($r as jni$_.JObject?)
+                ?.as(const jni$_.$JObject$Type$())
+                .reference
+                .toPointer() ??
+            jni$_.nullptr;
+      }
+      if ($d == r'removeViewImmediate(Landroid/view/View;)V') {
+        _$impls[$p]!.removeViewImmediate(($a![0] as view$_.View?));
+        return jni$_.nullptr;
+      }
+      if ($d == r'getCurrentWindowMetrics()Landroid/view/WindowMetrics;') {
+        final $r = _$impls[$p]!.getCurrentWindowMetrics();
+        return ($r as jni$_.JObject?)
+                ?.as(const jni$_.$JObject$Type$())
+                .reference
+                .toPointer() ??
+            jni$_.nullptr;
+      }
+      if ($d == r'getMaximumWindowMetrics()Landroid/view/WindowMetrics;') {
+        final $r = _$impls[$p]!.getMaximumWindowMetrics();
+        return ($r as jni$_.JObject?)
+                ?.as(const jni$_.$JObject$Type$())
+                .reference
+                .toPointer() ??
+            jni$_.nullptr;
+      }
+      if ($d == r'isCrossWindowBlurEnabled()Z') {
+        final $r = _$impls[$p]!.isCrossWindowBlurEnabled();
+        return $r.toJBoolean().reference.toPointer();
+      }
+      if ($d ==
+          r'addCrossWindowBlurEnabledListener(Ljava/util/function/Consumer;)V') {
+        _$impls[$p]!.addCrossWindowBlurEnabledListener(
+          ($a![0] as consumer$_.Consumer?),
+        );
+        return jni$_.nullptr;
+      }
+      if ($d ==
+          r'addCrossWindowBlurEnabledListener(Ljava/util/concurrent/Executor;Ljava/util/function/Consumer;)V') {
+        _$impls[$p]!.addCrossWindowBlurEnabledListener$1(
+          ($a![0] as executor$_.Executor?),
+          ($a![1] as consumer$_.Consumer?),
+        );
+        return jni$_.nullptr;
+      }
+      if ($d ==
+          r'removeCrossWindowBlurEnabledListener(Ljava/util/function/Consumer;)V') {
+        _$impls[$p]!.removeCrossWindowBlurEnabledListener(
+          ($a![0] as consumer$_.Consumer?),
+        );
+        return jni$_.nullptr;
+      }
+      if ($d ==
+          r'addProposedRotationListener(Ljava/util/concurrent/Executor;Ljava/util/function/IntConsumer;)V') {
+        _$impls[$p]!.addProposedRotationListener(
+          ($a![0] as executor$_.Executor?),
+          ($a![1] as intconsumer$_.IntConsumer?),
+        );
+        return jni$_.nullptr;
+      }
+      if ($d ==
+          r'removeProposedRotationListener(Ljava/util/function/IntConsumer;)V') {
+        _$impls[$p]!.removeProposedRotationListener(
+          ($a![0] as intconsumer$_.IntConsumer?),
+        );
+        return jni$_.nullptr;
+      }
+    } catch (e) {
+      return jni$_.ProtectedJniExtensions.newDartException(e);
+    }
+    return jni$_.nullptr;
+  }
+
+  static void implementIn(
+    jni$_.JImplementer implementer,
+    $WindowManager $impl,
+  ) {
+    late final jni$_.RawReceivePort $p;
+    $p = jni$_.RawReceivePort(($m) {
+      if ($m == null) {
+        _$impls.remove($p.sendPort.nativePort);
+        $p.close();
+        return;
+      }
+      final $i = jni$_.MethodInvocation.fromMessage($m);
+      final $r = _$invokeMethod($p.sendPort.nativePort, $i);
+      $i.args?.release();
+      jni$_.ProtectedJniExtensions.returnResult($i.result, $r);
+    });
+    implementer.add(r'android.view.WindowManager', $p, _$invokePointer, [
+      if ($impl.removeViewImmediate$async)
+        r'removeViewImmediate(Landroid/view/View;)V',
+      if ($impl.addCrossWindowBlurEnabledListener$async)
+        r'addCrossWindowBlurEnabledListener(Ljava/util/function/Consumer;)V',
+      if ($impl.addCrossWindowBlurEnabledListener$1$async) r'addCrossWindowBlurEnabledListener(Ljava/util/concurrent/Executor;Ljava/util/function/Consumer;)V',
+      if ($impl.removeCrossWindowBlurEnabledListener$async)
+        r'removeCrossWindowBlurEnabledListener(Ljava/util/function/Consumer;)V',
+      if ($impl.addProposedRotationListener$async) r'addProposedRotationListener(Ljava/util/concurrent/Executor;Ljava/util/function/IntConsumer;)V',
+      if ($impl.removeProposedRotationListener$async)
+        r'removeProposedRotationListener(Ljava/util/function/IntConsumer;)V',
+    ]);
+    final $a = $p.sendPort.nativePort;
+    _$impls[$a] = $impl;
+  }
+
+  factory WindowManager.implement($WindowManager $impl) {
+    final $i = jni$_.JImplementer();
+    implementIn($i, $impl);
+    return $i.implement<WindowManager>();
+  }
+}
+
+extension WindowManager$$Methods on WindowManager {
+  static final _id_getDefaultDisplay = WindowManager._class.instanceMethodId(
+    r'getDefaultDisplay',
+    r'()Landroid/view/Display;',
+  );
+
+  static final _getDefaultDisplay =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public abstract android.view.Display getDefaultDisplay()`
+  /// The returned object must be released after use, by calling the [release] method.
+  @core$_.Deprecated('This Java method is deprecated.')
+  display$_.Display? getDefaultDisplay() {
+    final _$$selfRef = reference;
+    return _getDefaultDisplay(
+      _$$selfRef.pointer,
+      _id_getDefaultDisplay.pointer,
+    ).object<display$_.Display?>();
+  }
+
+  static final _id_removeViewImmediate = WindowManager._class.instanceMethodId(
+    r'removeViewImmediate',
+    r'(Landroid/view/View;)V',
+  );
+
+  static final _removeViewImmediate =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public abstract void removeViewImmediate(android.view.View view)`
+  void removeViewImmediate(view$_.View? view) {
+    final _$$selfRef = reference;
+    final _$view = view?.reference ?? jni$_.jNullReference;
+    _removeViewImmediate(
+      _$$selfRef.pointer,
+      _id_removeViewImmediate.pointer,
+      _$view.pointer,
+    ).check();
+  }
+
+  static final _id_getCurrentWindowMetrics = WindowManager._class
+      .instanceMethodId(
+        r'getCurrentWindowMetrics',
+        r'()Landroid/view/WindowMetrics;',
+      );
+
+  static final _getCurrentWindowMetrics =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public android.view.WindowMetrics getCurrentWindowMetrics()`
+  /// The returned object must be released after use, by calling the [release] method.
+  windowmetrics$_.WindowMetrics? getCurrentWindowMetrics() {
+    final _$$selfRef = reference;
+    return _getCurrentWindowMetrics(
+      _$$selfRef.pointer,
+      _id_getCurrentWindowMetrics.pointer,
+    ).object<windowmetrics$_.WindowMetrics?>();
+  }
+
+  static final _id_getMaximumWindowMetrics = WindowManager._class
+      .instanceMethodId(
+        r'getMaximumWindowMetrics',
+        r'()Landroid/view/WindowMetrics;',
+      );
+
+  static final _getMaximumWindowMetrics =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public android.view.WindowMetrics getMaximumWindowMetrics()`
+  /// The returned object must be released after use, by calling the [release] method.
+  windowmetrics$_.WindowMetrics? getMaximumWindowMetrics() {
+    final _$$selfRef = reference;
+    return _getMaximumWindowMetrics(
+      _$$selfRef.pointer,
+      _id_getMaximumWindowMetrics.pointer,
+    ).object<windowmetrics$_.WindowMetrics?>();
+  }
+
+  static final _id_isCrossWindowBlurEnabled = WindowManager._class
+      .instanceMethodId(r'isCrossWindowBlurEnabled', r'()Z');
+
+  static final _isCrossWindowBlurEnabled =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallBooleanMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public boolean isCrossWindowBlurEnabled()`
+  core$_.bool isCrossWindowBlurEnabled() {
+    final _$$selfRef = reference;
+    return _isCrossWindowBlurEnabled(
+      _$$selfRef.pointer,
+      _id_isCrossWindowBlurEnabled.pointer,
+    ).boolean;
+  }
+
+  static final _id_addCrossWindowBlurEnabledListener = WindowManager._class
+      .instanceMethodId(
+        r'addCrossWindowBlurEnabledListener',
+        r'(Ljava/util/function/Consumer;)V',
+      );
+
+  static final _addCrossWindowBlurEnabledListener =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void addCrossWindowBlurEnabledListener(java.util.function.Consumer<java.lang.Boolean> consumer)`
+  void addCrossWindowBlurEnabledListener(consumer$_.Consumer? consumer) {
+    final _$$selfRef = reference;
+    final _$consumer = consumer?.reference ?? jni$_.jNullReference;
+    _addCrossWindowBlurEnabledListener(
+      _$$selfRef.pointer,
+      _id_addCrossWindowBlurEnabledListener.pointer,
+      _$consumer.pointer,
+    ).check();
+  }
+
+  static final _id_addCrossWindowBlurEnabledListener$1 = WindowManager._class
+      .instanceMethodId(
+        r'addCrossWindowBlurEnabledListener',
+        r'(Ljava/util/concurrent/Executor;Ljava/util/function/Consumer;)V',
+      );
+
+  static final _addCrossWindowBlurEnabledListener$1 =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (jni$_.Pointer<jni$_.Void>, jni$_.Pointer<jni$_.Void>)
+                >,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void addCrossWindowBlurEnabledListener(java.util.concurrent.Executor executor, java.util.function.Consumer<java.lang.Boolean> consumer)`
+  void addCrossWindowBlurEnabledListener$1(
+    executor$_.Executor? executor,
+    consumer$_.Consumer? consumer,
+  ) {
+    final _$$selfRef = reference;
+    final _$executor = executor?.reference ?? jni$_.jNullReference;
+    final _$consumer = consumer?.reference ?? jni$_.jNullReference;
+    _addCrossWindowBlurEnabledListener$1(
+      _$$selfRef.pointer,
+      _id_addCrossWindowBlurEnabledListener$1.pointer,
+      _$executor.pointer,
+      _$consumer.pointer,
+    ).check();
+  }
+
+  static final _id_removeCrossWindowBlurEnabledListener = WindowManager._class
+      .instanceMethodId(
+        r'removeCrossWindowBlurEnabledListener',
+        r'(Ljava/util/function/Consumer;)V',
+      );
+
+  static final _removeCrossWindowBlurEnabledListener =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void removeCrossWindowBlurEnabledListener(java.util.function.Consumer<java.lang.Boolean> consumer)`
+  void removeCrossWindowBlurEnabledListener(consumer$_.Consumer? consumer) {
+    final _$$selfRef = reference;
+    final _$consumer = consumer?.reference ?? jni$_.jNullReference;
+    _removeCrossWindowBlurEnabledListener(
+      _$$selfRef.pointer,
+      _id_removeCrossWindowBlurEnabledListener.pointer,
+      _$consumer.pointer,
+    ).check();
+  }
+
+  static final _id_addProposedRotationListener = WindowManager._class
+      .instanceMethodId(
+        r'addProposedRotationListener',
+        r'(Ljava/util/concurrent/Executor;Ljava/util/function/IntConsumer;)V',
+      );
+
+  static final _addProposedRotationListener =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (jni$_.Pointer<jni$_.Void>, jni$_.Pointer<jni$_.Void>)
+                >,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void addProposedRotationListener(java.util.concurrent.Executor executor, java.util.function.IntConsumer intConsumer)`
+  void addProposedRotationListener(
+    executor$_.Executor? executor,
+    intconsumer$_.IntConsumer? intConsumer,
+  ) {
+    final _$$selfRef = reference;
+    final _$executor = executor?.reference ?? jni$_.jNullReference;
+    final _$intConsumer = intConsumer?.reference ?? jni$_.jNullReference;
+    _addProposedRotationListener(
+      _$$selfRef.pointer,
+      _id_addProposedRotationListener.pointer,
+      _$executor.pointer,
+      _$intConsumer.pointer,
+    ).check();
+  }
+
+  static final _id_removeProposedRotationListener = WindowManager._class
+      .instanceMethodId(
+        r'removeProposedRotationListener',
+        r'(Ljava/util/function/IntConsumer;)V',
+      );
+
+  static final _removeProposedRotationListener =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<(jni$_.Pointer<jni$_.Void>,)>,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public void removeProposedRotationListener(java.util.function.IntConsumer intConsumer)`
+  void removeProposedRotationListener(intconsumer$_.IntConsumer? intConsumer) {
+    final _$$selfRef = reference;
+    final _$intConsumer = intConsumer?.reference ?? jni$_.jNullReference;
+    _removeProposedRotationListener(
+      _$$selfRef.pointer,
+      _id_removeProposedRotationListener.pointer,
+      _$intConsumer.pointer,
+    ).check();
+  }
+}
+
+abstract base mixin class $WindowManager {
+  factory $WindowManager({
+    required display$_.Display? Function() getDefaultDisplay,
+    required void Function(view$_.View? view) removeViewImmediate,
+    core$_.bool removeViewImmediate$async,
+    required windowmetrics$_.WindowMetrics? Function() getCurrentWindowMetrics,
+    required windowmetrics$_.WindowMetrics? Function() getMaximumWindowMetrics,
+    required core$_.bool Function() isCrossWindowBlurEnabled,
+    required void Function(consumer$_.Consumer? consumer)
+    addCrossWindowBlurEnabledListener,
+    core$_.bool addCrossWindowBlurEnabledListener$async,
+    required void Function(
+      executor$_.Executor? executor,
+      consumer$_.Consumer? consumer,
+    )
+    addCrossWindowBlurEnabledListener$1,
+    core$_.bool addCrossWindowBlurEnabledListener$1$async,
+    required void Function(consumer$_.Consumer? consumer)
+    removeCrossWindowBlurEnabledListener,
+    core$_.bool removeCrossWindowBlurEnabledListener$async,
+    required void Function(
+      executor$_.Executor? executor,
+      intconsumer$_.IntConsumer? intConsumer,
+    )
+    addProposedRotationListener,
+    core$_.bool addProposedRotationListener$async,
+    required void Function(intconsumer$_.IntConsumer? intConsumer)
+    removeProposedRotationListener,
+    core$_.bool removeProposedRotationListener$async,
+  }) = _$WindowManager;
+
+  display$_.Display? getDefaultDisplay();
+  void removeViewImmediate(view$_.View? view);
+  core$_.bool get removeViewImmediate$async => false;
+  windowmetrics$_.WindowMetrics? getCurrentWindowMetrics();
+  windowmetrics$_.WindowMetrics? getMaximumWindowMetrics();
+  core$_.bool isCrossWindowBlurEnabled();
+  void addCrossWindowBlurEnabledListener(consumer$_.Consumer? consumer);
+  core$_.bool get addCrossWindowBlurEnabledListener$async => false;
+  void addCrossWindowBlurEnabledListener$1(
+    executor$_.Executor? executor,
+    consumer$_.Consumer? consumer,
+  );
+  core$_.bool get addCrossWindowBlurEnabledListener$1$async => false;
+  void removeCrossWindowBlurEnabledListener(consumer$_.Consumer? consumer);
+  core$_.bool get removeCrossWindowBlurEnabledListener$async => false;
+  void addProposedRotationListener(
+    executor$_.Executor? executor,
+    intconsumer$_.IntConsumer? intConsumer,
+  );
+  core$_.bool get addProposedRotationListener$async => false;
+  void removeProposedRotationListener(intconsumer$_.IntConsumer? intConsumer);
+  core$_.bool get removeProposedRotationListener$async => false;
+}
+
+final class _$WindowManager with $WindowManager {
+  _$WindowManager({
+    required display$_.Display? Function() getDefaultDisplay,
+    required void Function(view$_.View? view) removeViewImmediate,
+    this.removeViewImmediate$async = false,
+    required windowmetrics$_.WindowMetrics? Function() getCurrentWindowMetrics,
+    required windowmetrics$_.WindowMetrics? Function() getMaximumWindowMetrics,
+    required core$_.bool Function() isCrossWindowBlurEnabled,
+    required void Function(consumer$_.Consumer? consumer)
+    addCrossWindowBlurEnabledListener,
+    this.addCrossWindowBlurEnabledListener$async = false,
+    required void Function(
+      executor$_.Executor? executor,
+      consumer$_.Consumer? consumer,
+    )
+    addCrossWindowBlurEnabledListener$1,
+    this.addCrossWindowBlurEnabledListener$1$async = false,
+    required void Function(consumer$_.Consumer? consumer)
+    removeCrossWindowBlurEnabledListener,
+    this.removeCrossWindowBlurEnabledListener$async = false,
+    required void Function(
+      executor$_.Executor? executor,
+      intconsumer$_.IntConsumer? intConsumer,
+    )
+    addProposedRotationListener,
+    this.addProposedRotationListener$async = false,
+    required void Function(intconsumer$_.IntConsumer? intConsumer)
+    removeProposedRotationListener,
+    this.removeProposedRotationListener$async = false,
+  }) : _getDefaultDisplay = getDefaultDisplay,
+       _removeViewImmediate = removeViewImmediate,
+       _getCurrentWindowMetrics = getCurrentWindowMetrics,
+       _getMaximumWindowMetrics = getMaximumWindowMetrics,
+       _isCrossWindowBlurEnabled = isCrossWindowBlurEnabled,
+       _addCrossWindowBlurEnabledListener = addCrossWindowBlurEnabledListener,
+       _addCrossWindowBlurEnabledListener$1 =
+           addCrossWindowBlurEnabledListener$1,
+       _removeCrossWindowBlurEnabledListener =
+           removeCrossWindowBlurEnabledListener,
+       _addProposedRotationListener = addProposedRotationListener,
+       _removeProposedRotationListener = removeProposedRotationListener;
+
+  final display$_.Display? Function() _getDefaultDisplay;
+  final void Function(view$_.View? view) _removeViewImmediate;
+  final core$_.bool removeViewImmediate$async;
+  final windowmetrics$_.WindowMetrics? Function() _getCurrentWindowMetrics;
+  final windowmetrics$_.WindowMetrics? Function() _getMaximumWindowMetrics;
+  final core$_.bool Function() _isCrossWindowBlurEnabled;
+  final void Function(consumer$_.Consumer? consumer)
+  _addCrossWindowBlurEnabledListener;
+  final core$_.bool addCrossWindowBlurEnabledListener$async;
+  final void Function(
+    executor$_.Executor? executor,
+    consumer$_.Consumer? consumer,
+  )
+  _addCrossWindowBlurEnabledListener$1;
+  final core$_.bool addCrossWindowBlurEnabledListener$1$async;
+  final void Function(consumer$_.Consumer? consumer)
+  _removeCrossWindowBlurEnabledListener;
+  final core$_.bool removeCrossWindowBlurEnabledListener$async;
+  final void Function(
+    executor$_.Executor? executor,
+    intconsumer$_.IntConsumer? intConsumer,
+  )
+  _addProposedRotationListener;
+  final core$_.bool addProposedRotationListener$async;
+  final void Function(intconsumer$_.IntConsumer? intConsumer)
+  _removeProposedRotationListener;
+  final core$_.bool removeProposedRotationListener$async;
+
+  display$_.Display? getDefaultDisplay() {
+    return _getDefaultDisplay();
+  }
+
+  void removeViewImmediate(view$_.View? view) {
+    return _removeViewImmediate(view);
+  }
+
+  windowmetrics$_.WindowMetrics? getCurrentWindowMetrics() {
+    return _getCurrentWindowMetrics();
+  }
+
+  windowmetrics$_.WindowMetrics? getMaximumWindowMetrics() {
+    return _getMaximumWindowMetrics();
+  }
+
+  core$_.bool isCrossWindowBlurEnabled() {
+    return _isCrossWindowBlurEnabled();
+  }
+
+  void addCrossWindowBlurEnabledListener(consumer$_.Consumer? consumer) {
+    return _addCrossWindowBlurEnabledListener(consumer);
+  }
+
+  void addCrossWindowBlurEnabledListener$1(
+    executor$_.Executor? executor,
+    consumer$_.Consumer? consumer,
+  ) {
+    return _addCrossWindowBlurEnabledListener$1(executor, consumer);
+  }
+
+  void removeCrossWindowBlurEnabledListener(consumer$_.Consumer? consumer) {
+    return _removeCrossWindowBlurEnabledListener(consumer);
+  }
+
+  void addProposedRotationListener(
+    executor$_.Executor? executor,
+    intconsumer$_.IntConsumer? intConsumer,
+  ) {
+    return _addProposedRotationListener(executor, intConsumer);
+  }
+
+  void removeProposedRotationListener(intconsumer$_.IntConsumer? intConsumer) {
+    return _removeProposedRotationListener(intConsumer);
+  }
 }
 
 final class $WindowManager$Type$ extends jni$_.JType<WindowManager> {
@@ -52,25 +2699,4 @@ final class $WindowManager$Type$ extends jni$_.JType<WindowManager> {
   @jni$_.internal
   @core$_.override
   String get signature => r'Landroid/view/WindowManager;';
-}
-
-/// from: `android.view.WindowManager$LayoutParams`
-///
-/// WARNING: WindowManager$$LayoutParams is a stub. To generate bindings for this class, include
-/// android.view.WindowManager$LayoutParams in your config's classes list.
-///
-extension type WindowManager$$LayoutParams._(jni$_.JObject _$this)
-    implements jni$_.JObject {
-  static const jni$_.JType<WindowManager$$LayoutParams> type =
-      $WindowManager$$LayoutParams$Type$();
-}
-
-final class $WindowManager$$LayoutParams$Type$
-    extends jni$_.JType<WindowManager$$LayoutParams> {
-  @jni$_.internal
-  const $WindowManager$$LayoutParams$Type$();
-
-  @jni$_.internal
-  @core$_.override
-  String get signature => r'Landroid/view/WindowManager$LayoutParams;';
 }

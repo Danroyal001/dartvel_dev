@@ -1,0 +1,13 @@
+name: pin
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+allow-downgrade type=flag defaultsTo=false
+--- help
+Pin the version, digest, signing key and publisher of mounted modules into dartvel.module.lock.
+
+Usage: dartvel modules pin [module id ...] [--allow-downgrade]
+-h, --help               Print this usage information.
+    --allow-downgrade    Pin a version older than the current pin. Without it, a rollback is refused.
+
+Run "dartvel help" to see global options.

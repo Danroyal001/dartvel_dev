@@ -198,6 +198,11 @@ class DVTenants {
   static String? Function(Uri uri, Map<String, String> headers)? _resolver;
   static String? _siteUrl;
 
+  /// Whether requests name tenants at all. False for an application that
+  /// declares no `dartvel.tenancy`: it serves one tenant, whatever host it is
+  /// reached at.
+  static bool _resolvesRequests = true;
+
   /// A tenant id that can be a host label: what `{tenant}` may become.
   static final RegExp _hostLabel = RegExp(r'^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$');
 
@@ -207,6 +212,11 @@ class DVTenants {
 
   DVTenantIsolation get isolation => _isolation;
   DVTenantSource get source => _source;
+
+  /// Whether [resolve] reads a tenant from requests. An application that
+  /// declares no `dartvel.tenancy` turns this off at startup, so a request
+  /// to `shop.example.com` is not a tenant called "shop".
+  bool get resolvesRequests => _resolvesRequests;
 
   /// The header a tenant is read from with [DVTenantSource.header].
   String get headerName => _headerName;
@@ -263,6 +273,8 @@ class DVTenants {
 
   /// Configures resolution. [resolver] overrides [source] entirely, for hosts
   /// that map tenants some other way (a lookup table, a signed token).
+  /// [resolvesRequests] false makes every request name no tenant (a
+  /// single-tenant application); a [source] or [resolver] turns it back on.
   void configure({
     DVTenantIsolation? isolation,
     DVTenantSource? source,
@@ -271,7 +283,11 @@ class DVTenants {
     Set<String>? ignoredHostLabels,
     String? Function(Uri uri, Map<String, String> headers)? resolver,
     String? siteUrl,
+    bool? resolvesRequests,
   }) {
+    // Naming where tenants come from is asking for them to be read.
+    if (source != null || resolver != null) _resolvesRequests = true;
+    if (resolvesRequests != null) _resolvesRequests = resolvesRequests;
     if (siteUrl != null) _siteUrl = _checkedSiteUrl(siteUrl);
     if (isolation != null) _isolation = isolation;
     if (source != null) _source = source;
@@ -348,6 +364,7 @@ class DVTenants {
     _ignoredHostLabels = const <String>{'www'};
     _resolver = null;
     _siteUrl = null;
+    _resolvesRequests = true;
   }
 
   /// The tenant [uri] and [headers] identify, or null when they identify none.
@@ -356,6 +373,7 @@ class DVTenants {
   /// request" distinguishable from "the tenant is literally default", which a
   /// caller may want to reject rather than serve.
   String? resolve(Uri uri, {Map<String, String> headers = const {}}) {
+    if (!_resolvesRequests) return null;
     final normalizedHeaders = <String, String>{
       for (final MapEntry<String, String> entry in headers.entries)
         entry.key.toLowerCase(): entry.value,

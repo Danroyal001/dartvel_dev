@@ -1,0 +1,17 @@
+name: db
+subcommands: migrate, push, pull, seed
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Manage the Dartvel database schemas, migrations, and seeding.
+
+Usage: dartvel db <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  migrate   Run pending database schema migrations.
+  pull      Pull the remote database schema snapshot, or with --local print model suggestions from drift, isar and sqflite schemas.
+  push      Push local schema changes directly to the database.
+  seed      Seed the database with test data.
+
+Run "dartvel help" to see global options.

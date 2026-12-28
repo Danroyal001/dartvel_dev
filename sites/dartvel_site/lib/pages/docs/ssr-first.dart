@@ -246,6 +246,33 @@ Widget _docsSsrFirstPage(BuildContext context) => const DocsArticle(
       ],
     ),
     DocsSection(
+      id: 'time-of-day',
+      title: 'The time of day',
+      children: <Widget>[
+        DocsText(
+          'The document is captured once, when the site is built. A page '
+          'that reads the clock directly serves the hour of the build: a '
+          'phone mock-up captured at 21:40 shows a night screen to a '
+          'visitor at noon, then changes when the app takes over.',
+        ),
+        Bullets(<String>[
+          'Read the time through DVClock. DVClock.now() is one fixed '
+              'instant in the capture and in the frame the app takes over '
+              'in, so the document and the app agree. After the handover '
+              'it is the real time.',
+          'DVClockBuilder(tick: const Duration(minutes: 1), builder: ...) '
+              'rebuilds when the clock goes live and on every tick, on the '
+              'minute.',
+          'Use it for what changes in place, such as digits or a date. '
+              'Take a look that depends on the hour, such as a night '
+              'wallpaper, from the theme or the page\'s data. If it came '
+              'from the clock, it would change in front of the visitor.',
+          'Two builds of the same code capture the same page, so a build '
+              'diffs cleanly against the live site.',
+        ]),
+      ],
+    ),
+    DocsSection(
       id: 'limits',
       title: 'Limits',
       children: <Widget>[

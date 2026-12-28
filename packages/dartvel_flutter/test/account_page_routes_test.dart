@@ -125,6 +125,45 @@ void main() {
           startsWith(dvSignInRoute));
     });
 
+    // Owner, 24 Dec 2026: somebody opening the app's address signed out met a
+    // bare sign-in form. An app with a landing page (dartvel.auth.landing)
+    // shows it at the front door; a link to a page deeper in still goes to
+    // sign in and back, because whoever followed it came to use that page.
+    group('with a landing page', () {
+      setUp(() => dvLandingRoute = '/welcome');
+      tearDown(() => dvLandingRoute = null);
+
+      test('the front door, signed out, is the landing page', () async {
+        await install(signIn: false);
+        expect(await DVAccountPages.requireSession(null, _State('/')), '/welcome');
+        expect(await DVAccountPages.requireSession(null, _State('/?utm_source=x')), '/welcome');
+      });
+
+      test('a deeper page, signed out, still goes to sign in and back', () async {
+        await install(signIn: false);
+        final Uri target = Uri.parse((await DVAccountPages.requireSession(null, _State('/recipes')))!);
+        expect(target.path, dvSignInRoute);
+        expect(target.queryParameters['from'], '/recipes');
+      });
+
+      // A root _guard.dart guards every page, the landing page too: sending
+      // it to sign in would mean nobody signed out ever saw it.
+      test('the landing page itself opens signed out, under a guard that covers it', () async {
+        await install(signIn: false);
+        expect(await DVAccountPages.requireSession(null, _State('/welcome')), isNull);
+      });
+
+      test('signed in, the front door is the app', () async {
+        await install();
+        expect(await DVAccountPages.requireSession(null, _State('/')), isNull);
+      });
+    });
+
+    test('with no landing page the front door is the sign-in page', () async {
+      await install(signIn: false);
+      expect(Uri.parse((await DVAccountPages.requireSession(null, _State('/')))!).path, dvSignInRoute);
+    });
+
     test('a signed-in person opens the page', () async {
       await install();
       expect(await DVAccountPages.requireSession(null, _State('/account/security')),

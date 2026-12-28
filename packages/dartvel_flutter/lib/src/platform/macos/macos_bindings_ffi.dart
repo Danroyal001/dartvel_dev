@@ -29,6 +29,7 @@ import 'package:ffi/ffi.dart';
 import '../../../dartvel_flutter.dart' show DVAppLaunch, DVNativeBridge;
 import '../desktop_permissions.dart';
 import '../device_runtime.dart';
+import 'macos_device_apis_ffi.dart';
 import 'macos_associations_ffi.dart';
 import 'macos_capabilities.dart';
 import 'macos_device_ffi.dart';
@@ -134,6 +135,8 @@ class DVMacosBindings {
 
     DVMacosKiosk.register(DVNativeBridge.register, objc: _objc);
     DVMacosShortcuts.register(DVNativeBridge.register);
+    // An IOKit power assertion while the screen is to stay on.
+    DVMacosKeepAwake.register(DVNativeBridge.register);
     DVMacosMenus.register(DVNativeBridge.register, objc: _objc);
     DVMacosTray.register(DVNativeBridge.register, objc: _objc);
     DVMacosWindow.register(DVNativeBridge.register, objc: _objc);

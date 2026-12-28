@@ -1,0 +1,17 @@
+name: modules
+subcommands: list, manifest, publish, pin
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Inspect mounted modules, publish a signed module, and pin what is mounted.
+
+Usage: dartvel modules <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  list       The modules this application mounts.
+  manifest   Write the manifest this module publishes about itself.
+  pin        Pin the version, digest, signing key and publisher of mounted modules into dartvel.module.lock.
+  publish    Check a module's declared capabilities against its code, sign it, and publish it to pub.dev.
+
+Run "dartvel help" to see global options.

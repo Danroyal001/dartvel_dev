@@ -1,8 +1,11 @@
 // Port of flutter/fml/task_runner.h and flutter/fml/task_runner.cc.
 //
 // `BasicTaskRunner` is a trait. `TaskRunner`'s methods are virtual upstream
-// so that the embedder can supply its own runners; that subclassing waits
-// for the shell's port, and `TaskRunner` is a struct over a message loop.
+// so that the embedder can supply its own runners (the shell's
+// `EmbedderTaskRunner` subclasses it over a null loop). Here a subclass is a
+// `TaskRunnerOverrides` given to `TaskRunner::with_overrides`: each virtual
+// method calls the override, whose default is the base class's method
+// (`TaskRunner::base_*`), as a C++ override may call `TaskRunner::PostTask`.
 
 use crate::closure::closure;
 use crate::fml_dcheck_at;
@@ -29,22 +32,55 @@ pub trait BasicTaskRunner {
 /// Typically there is one TaskRunner associated with each thread. When one
 /// wants to execute an operation on that thread they post a task to the
 /// TaskRunner.
+/// The virtual methods of `TaskRunner` a subclass overrides. Each receives
+/// the runner it overrides; the defaults are the base class's.
+pub trait TaskRunnerOverrides: Send + Sync {
+    fn post_task(&self, base: &TaskRunner, task: closure) {
+        base.base_post_task(task)
+    }
+
+    fn post_task_for_time(&self, base: &TaskRunner, task: closure, target_time: TimePoint) {
+        base.base_post_task_for_time(task, target_time)
+    }
+
+    fn post_delayed_task(&self, base: &TaskRunner, task: closure, delay: TimeDelta) {
+        base.base_post_delayed_task(task, delay)
+    }
+
+    fn runs_tasks_on_current_thread(&self, base: &TaskRunner) -> bool {
+        base.base_runs_tasks_on_current_thread()
+    }
+
+    fn get_task_queue_id(&self, base: &TaskRunner) -> TaskQueueId {
+        base.base_get_task_queue_id()
+    }
+}
+
 pub struct TaskRunner {
     loop_: RefPtr<dyn MessageLoopImpl>,
+    overrides_: Option<Box<dyn TaskRunnerOverrides>>,
 }
 
 impl RefCountedThreadSafe for TaskRunner {}
 
 impl TaskRunner {
     pub(crate) fn new(loop_: RefPtr<dyn MessageLoopImpl>) -> TaskRunner {
-        TaskRunner { loop_ }
+        TaskRunner { loop_, overrides_: None }
     }
 
-    pub fn post_task(&self, task: closure) {
+    /// A subclass of `TaskRunner`: upstream's protected constructor
+    /// `TaskRunner(loop)` (the loop may be null) with `overrides` in place
+    /// of the subclass's virtual methods.
+    pub fn with_overrides(loop_: RefPtr<dyn MessageLoopImpl>, overrides: Box<dyn TaskRunnerOverrides>) -> TaskRunner {
+        TaskRunner { loop_, overrides_: Some(overrides) }
+    }
+
+    /// `TaskRunner::PostTask`, the base class's.
+    pub fn base_post_task(&self, task: closure) {
         self.loop_.post_task(task, TimePoint::now());
     }
 
-    pub fn post_task_for_time(&self, task: closure, target_time: TimePoint) {
+    pub fn base_post_task_for_time(&self, task: closure, target_time: TimePoint) {
         self.loop_.post_task(task, target_time);
     }
 
@@ -54,13 +90,13 @@ impl TaskRunner {
     /// executed so that the actual execution time is: now + delay +
     /// message_loop_latency, where message_loop_latency is undefined and
     /// could be tens of milliseconds.
-    pub fn post_delayed_task(&self, task: closure, delay: TimeDelta) {
+    pub fn base_post_delayed_task(&self, task: closure, delay: TimeDelta) {
         self.loop_.post_task(task, TimePoint::now() + delay);
     }
 
     /// Returns `true` when the current executing thread's TaskRunner matches
     /// this instance.
-    pub fn runs_tasks_on_current_thread(&self) -> bool {
+    pub fn base_runs_tasks_on_current_thread(&self) -> bool {
         if !MessageLoop::is_initialized_for_current_thread() {
             return false;
         }
@@ -72,9 +108,44 @@ impl TaskRunner {
     }
 
     /// Returns the unique identifier associated with the TaskRunner.
-    pub fn get_task_queue_id(&self) -> TaskQueueId {
+    pub fn base_get_task_queue_id(&self) -> TaskQueueId {
         fml_dcheck_at!(FILE, 40, "loop_", self.loop_.as_bool());
         self.loop_.get_task_queue_id()
+    }
+
+    pub fn post_task(&self, task: closure) {
+        match &self.overrides_ {
+            Some(overrides) => overrides.post_task(self, task),
+            None => self.base_post_task(task),
+        }
+    }
+
+    pub fn post_task_for_time(&self, task: closure, target_time: TimePoint) {
+        match &self.overrides_ {
+            Some(overrides) => overrides.post_task_for_time(self, task, target_time),
+            None => self.base_post_task_for_time(task, target_time),
+        }
+    }
+
+    pub fn post_delayed_task(&self, task: closure, delay: TimeDelta) {
+        match &self.overrides_ {
+            Some(overrides) => overrides.post_delayed_task(self, task, delay),
+            None => self.base_post_delayed_task(task, delay),
+        }
+    }
+
+    pub fn runs_tasks_on_current_thread(&self) -> bool {
+        match &self.overrides_ {
+            Some(overrides) => overrides.runs_tasks_on_current_thread(self),
+            None => self.base_runs_tasks_on_current_thread(),
+        }
+    }
+
+    pub fn get_task_queue_id(&self) -> TaskQueueId {
+        match &self.overrides_ {
+            Some(overrides) => overrides.get_task_queue_id(self),
+            None => self.base_get_task_queue_id(),
+        }
     }
 
     /// Executes the `task` directly if the TaskRunner `runner` is the

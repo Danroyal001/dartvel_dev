@@ -1,0 +1,13 @@
+name: check
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+strict type=flag defaultsTo=false
+--- help
+Report untranslated and stale keys in each locale catalogue.
+
+Usage: dartvel i18n check [arguments]
+-h, --help      Print this usage information.
+    --strict    Exit non-zero when a locale is missing a translation.
+
+Run "dartvel help" to see global options.

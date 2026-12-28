@@ -1,0 +1,26 @@
+name: plan
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+arch type=single defaultsTo=x64 allowed=x64,arm64,arm
+os type=single defaultsTo=linux allowed=linux
+mode type=single defaultsTo=release allowed=debug,profile,release
+src-root type=single
+toolchain-root type=single
+github-output type=flag defaultsTo=false
+--- help
+Print the build a given architecture and mode resolves to.
+
+Usage: dartvel engine plan --arch arm --mode release
+-h, --help              Print this usage information.
+    --arch              Architecture to build for.
+                        [x64 (default), arm64, arm]
+    --os                Target operating system.
+                        [linux (default)]
+    --mode              Engine runtime mode.
+                        [debug, profile, release (default)]
+    --src-root          Absolute path to engine/src, so paths handed to gn resolve.
+    --toolchain-root    Directory to assemble the custom toolchain in, when one is needed.
+    --github-output     Emit key=value lines for $GITHUB_OUTPUT instead of prose.
+
+Run "dartvel help" to see global options.

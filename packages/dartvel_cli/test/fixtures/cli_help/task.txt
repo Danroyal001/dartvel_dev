@@ -1,0 +1,17 @@
+name: task
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+list type=flag abbr=l defaultsTo=false negatable
+print type=flag abbr=p defaultsTo=false negatable
+quiet type=flag abbr=q defaultsTo=false negatable
+--- help
+Run a task from pubspec.yaml dartvel.tasks.
+
+Usage: dartvel task [arguments]
+-h, --help          Print this usage information.
+-l, --[no-]list     List available Dartvel tasks.
+-p, --[no-]print    Print the resolved executable and arguments before running.
+-q, --[no-]quiet    Do not stream child process stdout/stderr.
+
+Run "dartvel help" to see global options.

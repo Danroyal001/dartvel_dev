@@ -22,6 +22,22 @@ import 'package:dartvel_core/dartvel.dart'
 /// somewhere else does not acquire a route it has never styled.
 String dvSignInRoute = '/login';
 
+/// The app's landing page (`dartvel.auth.landing`), or null when it has none.
+///
+/// Somebody signed out who opens the front door (`/`) behind a guard is sent
+/// here rather than to [dvSignInRoute]: a visitor who typed the app's address
+/// has not come to sign in yet. A link to a page deeper in still goes to sign
+/// in, since whoever followed it came to use that page.
+String? dvLandingRoute;
+
+/// Where a signed-out visitor at [location] goes when the front door has a
+/// landing page: the landing page for `/`, null for anything else.
+String? dvLandingFor(String location) {
+  final String? landing = dvLandingRoute;
+  if (landing == null || landing == '/') return null;
+  return Uri.tryParse(location)?.path == '/' ? landing : null;
+}
+
 /// Where a visitor is sent while the application is down.
 String dvMaintenanceRoute = '/maintenance';
 
@@ -91,9 +107,13 @@ class DVPageMiddleware {
     switch (key) {
       case 'auth':
         if (location == dvSignInRoute) return null;
+        // The landing page is where signed-out visitors are sent: guarding it
+        // too would be the loop above.
+        if (dvLandingRoute != null && location == dvLandingRoute) return null;
+        final String signedOut = dvLandingFor(location) ?? dvSignInRoute;
         final Future<bool> Function()? answer = isSignedIn;
-        if (answer == null) return dvSignInRoute;
-        return await answer() ? null : dvSignInRoute;
+        if (answer == null) return signedOut;
+        return await answer() ? null : signedOut;
       case 'maintenance':
         if (location == dvMaintenanceRoute) return null;
         if (maintenanceAllows.contains(location)) return null;
@@ -133,5 +153,6 @@ void dvResetPageMiddleware() {
   DVPageMiddleware.isDown = null;
   DVPageMiddleware.maintenanceAllows = const <String>[];
   dvSignInRoute = '/login';
+  dvLandingRoute = null;
   dvMaintenanceRoute = '/maintenance';
 }

@@ -1,0 +1,29 @@
+typedef Id = int | String
+typedef Json = Map<String, Object?> | List<Object?> | String | num | bool | Null
+
+String describe(Id id) => switch (id) {
+  int n => 'number $n',
+  String s => 'name "$s"',
+}
+
+String kind(Json value) => switch (value) {
+  Map<String, Object?> _ => 'object',
+  List<Object?> _ => 'array',
+  String _ => 'string',
+  num _ => 'number',
+  bool _ => 'bool',
+  Null _ => 'null',
+}
+
+void main() {
+  print(describe(7))
+  print(describe('ada'))
+  final Id id = 'x'
+  print(id is Id)
+  final Object other = 1.5
+  print(other is Id)
+  print(other is! Id)
+  for (final value in <Json>[<String, Object?>{}, [], 'a', 1, true, null]) {
+    print(kind(value))
+  }
+}

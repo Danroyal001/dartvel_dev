@@ -1,0 +1,23 @@
+name: firefox
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+firefox type=single defaultsTo=firefox
+profile type=single
+settle type=single defaultsTo=40
+width type=single defaultsTo=1280
+height type=single defaultsTo=900
+--- help
+Photograph a page in Firefox after it has drawn.
+
+Usage: dartvel capture firefox <url> <output.png> --profile <dir>
+-h, --help       Print this usage information.
+    --firefox    The Firefox binary to drive.
+                 (defaults to "firefox")
+    --profile    A prepared profile directory.
+    --settle     Seconds to wait for the page to lay out before giving up.
+                 (defaults to "40")
+    --width      (defaults to "1280")
+    --height     (defaults to "900")
+
+Run "dartvel help" to see global options.

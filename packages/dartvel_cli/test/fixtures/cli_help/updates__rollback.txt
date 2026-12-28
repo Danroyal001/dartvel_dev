@@ -1,0 +1,27 @@
+name: rollback
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+release-version type=single mandatory
+patch-number type=single mandatory
+track type=single defaultsTo=stable
+platform type=single defaultsTo=android allowed=android,ios
+dry-run type=flag defaultsTo=false negatable
+patch-source type=single valueHelp=url|dir
+auto-install type=flag negatable
+--- help
+Roll back a Shorebird patch track.
+
+Usage: dartvel updates rollback [arguments]
+-h, --help                           Print this usage information.
+    --release-version (mandatory)    Release version containing the patch.
+    --patch-number (mandatory)       Patch number to move to the selected track.
+    --track                          Target Shorebird track.
+                                     (defaults to "stable")
+    --platform                       With --patch-source: the platform whose patch is rolled back.
+                                     [android (default), ios]
+    --[no-]dry-run                   Print the Shorebird command without executing it.
+    --patch-source=<url|dir>         Publish into a patch source this project hosts instead of Shorebird's service: the URL shorebird.yaml's base_url names on the web-server binary (with DARTVEL_UPDATES_TOKEN set to the token it was started with), or a directory a patch source is served from. Builds with Shorebird's Flutter at this project's Flutter version; needs no Shorebird account. Android, and iOS on macOS.
+    --[no-]auto-install              With --patch-source: install Shorebird's Flutter and patch tool without prompting. Defaults to prompting when interactive, and to installing in CI.
+
+Run "dartvel help" to see global options.

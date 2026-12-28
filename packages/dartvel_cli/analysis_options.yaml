@@ -9,3 +9,9 @@ linter:
     - avoid_print
     - prefer_final_locals
     - prefer_const_constructors
+
+analyzer:
+  exclude:
+    # .dv programs and the Dart beside them, analysed inside their own
+    # package by test/dv/programs_test.dart.
+    - test/dv/programs/**

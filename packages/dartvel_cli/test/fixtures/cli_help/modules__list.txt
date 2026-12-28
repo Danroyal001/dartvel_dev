@@ -1,0 +1,11 @@
+name: list
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+The modules this application mounts.
+
+Usage: dartvel modules list [arguments]
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.

@@ -1,9 +1,11 @@
 import 'dart:io';
 
-import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
+import 'package:dartvel_core/framework.dart' show DVCommandUsageError;
 
 import '../docs/docs_server.dart';
 import '../docs/docs_site.dart';
+import 'dv_command_adapter.dart';
 
 /// Builds the documentation site for [root] into [output]. Returns the exit
 /// code: 0, 1 when [fatalWarnings] is set and the build found drift, 2 when
@@ -40,73 +42,60 @@ Future<int> runDocs(
 /// `dartvel docs`: the project's own reference, rendered from the project
 /// graph -- models, functions, routes, jobs and cron, policies, modules,
 /// the diagnostics glossary and the decision records that name them.
-class DocsCommand extends Command<void> {
-  DocsCommand() {
-    argParser
-      ..addOption(
-        'output',
-        abbr: 'o',
-        defaultsTo: 'build/docs',
-        help: 'Where to write the site, relative to the project.',
-      )
-      ..addFlag(
-        'serve',
-        negatable: false,
-        help:
-            'Serve the site on loopback and rebuild it when the project '
-            'changes.',
-      )
-      ..addOption('port', defaultsTo: '4180', help: 'The port for --serve.')
-      ..addFlag(
-        'fatal-warnings',
-        negatable: false,
-        help:
-            'Exit non-zero when a decision names a node that is gone '
-            '(DV-DOCS-001) or a node cannot be mapped to its source '
-            '(DV-DOCS-002).',
-      );
-  }
+@DVCommand(
+  description: 'Build the documentation site from the project graph.',
+  invocation: 'dartvel docs [--output build/docs] [--serve [--port 4180]] [--fatal-warnings]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _docs({
+  @DVCommand.option(abbr: 'o', help: 'Where to write the site, relative to the project.') String output = 'build/docs',
+  @DVCommand.option(
+    negatable: false,
+    help: 'Serve the site on loopback and rebuild it when the project '
+        'changes.',
+  )
+  bool serve = false,
+  @DVCommand.option(help: 'The port for --serve.') String port = '4180',
+  @DVCommand.option(
+    negatable: false,
+    help: 'Exit non-zero when a decision names a node that is gone '
+        '(DV-DOCS-001) or a node cannot be mapped to its source '
+        '(DV-DOCS-002).',
+  )
+  bool fatalWarnings = false,
+}) =>
+    dvRunDocsCommand(output: output, serve: serve, port: port, fatalWarnings: fatalWarnings);
 
-  @override
-  final String name = 'docs';
+/// `dartvel docs`, registered from the generated table.
+class DocsCommand extends DVCommandAdapter {
+  DocsCommand() : super(dvGeneratedCommand('docs'));
+}
 
-  @override
-  final String description =
-      'Build the documentation site from the project graph.';
-
-  @override
-  String get invocation =>
-      'dartvel docs [--output build/docs] [--serve [--port 4180]] [--fatal-warnings]';
-
-  @override
-  Future<void> run() async {
-    final String root = Directory.current.path;
-    final String output = argResults!.option('output')!;
-    if (argResults!.flag('serve')) {
-      final int? port = int.tryParse(argResults!.option('port')!);
-      if (port == null || port < 0 || port > 65535) {
-        throw UsageException('--port must be a port number.', invocation);
-      }
-      final DVDocsServer server;
-      try {
-        server = await DVDocsServer.start(
-          root: root,
-          output: output,
-          port: port,
-        );
-      } on StateError catch (error) {
-        stderr.writeln('dartvel docs: ${error.message}');
-        exitCode = 2;
-        return;
-      }
-      await ProcessSignal.sigint.watch().first;
-      await server.close();
+/// The body of `dartvel docs`, run in the working directory.
+Future<void> dvRunDocsCommand({
+  required String output,
+  required bool serve,
+  required String port,
+  required bool fatalWarnings,
+}) async {
+  final String root = Directory.current.path;
+  if (serve) {
+    final int? portNumber = int.tryParse(port);
+    if (portNumber == null || portNumber < 0 || portNumber > 65535) {
+      throw DVCommandUsageError('--port must be a port number.',
+          usage: 'dartvel docs [--output build/docs] [--serve [--port 4180]] [--fatal-warnings]');
+    }
+    final DVDocsServer server;
+    try {
+      server = await DVDocsServer.start(root: root, output: output, port: portNumber);
+    } on StateError catch (error) {
+      stderr.writeln('dartvel docs: ${error.message}');
+      exitCode = 2;
       return;
     }
-    exitCode = await runDocs(
-      root,
-      output: output,
-      fatalWarnings: argResults!.flag('fatal-warnings'),
-    );
+    await ProcessSignal.sigint.watch().first;
+    await server.close();
+    return;
   }
+  exitCode = await runDocs(root, output: output, fatalWarnings: fatalWarnings);
 }

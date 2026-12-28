@@ -1,0 +1,11 @@
+name: version
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Print the current version of Dartvel CLI.
+
+Usage: dartvel version [arguments]
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.

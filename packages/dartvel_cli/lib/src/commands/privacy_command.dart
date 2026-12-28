@@ -1,3 +1,10 @@
+@DVCommand.group(
+  name: 'privacy',
+  description: 'Check subject paths and retention, and export, erase or plan a '
+      'retention sweep over the application database.',
+)
+library;
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
@@ -7,6 +14,7 @@ import 'package:dartvel_core/dartvel.dart'
     show
         DVAnalyticsRuntime,
         DVAnalyticsSettings,
+        DVCommand,
         DVDatabaseAdapter,
         DVDatabaseConnection,
         DVDatabaseEngine,
@@ -22,6 +30,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVSubject,
         SqliteDVDatabaseAdapter,
         dvPrivacyKeyFrom;
+import 'package:dartvel_core/framework.dart' show DVCommandUsageError;
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
@@ -30,6 +39,7 @@ import '../generators/privacy_declarations.dart';
 import '../utils/logger.dart';
 import '../utils/toolchain.dart' show isCiEnvironment;
 import 'db_command.dart' show dvDatabaseSettings;
+import 'dv_command_adapter.dart';
 
 /// `dartvel privacy`: the model graph's subject paths and retention, and the
 /// export, erasure and retention sweep they drive, run against the
@@ -50,7 +60,7 @@ class PrivacyCommand extends Command<void> {
     void Function(String line)? out,
     void Function(int code)? setExitCode,
     DateTime Function()? now,
-  }) : _io = _PrivacyIo(
+  }) : _io = DVPrivacyCommandIo(
           root: root,
           environment: environment,
           interactive: interactive,
@@ -59,13 +69,12 @@ class PrivacyCommand extends Command<void> {
           setExitCode: setExitCode,
           now: now,
         ) {
-    addSubcommand(_PrivacyCheckCommand(_io));
-    addSubcommand(_PrivacyExportCommand(_io));
-    addSubcommand(_PrivacyEraseCommand(_io));
-    addSubcommand(_PrivacyRetentionCommand(_io));
+    for (final String command in <String>['privacy check', 'privacy export', 'privacy erase', 'privacy retention']) {
+      addSubcommand(DVCommandAdapter(dvGeneratedCommand(command), presets: <String, Object>{'io': _io}));
+    }
   }
 
-  final _PrivacyIo _io;
+  final DVPrivacyCommandIo _io;
 
   @override
   final String name = 'privacy';
@@ -76,8 +85,10 @@ class PrivacyCommand extends Command<void> {
       'retention sweep over the application database.';
 }
 
-class _PrivacyIo {
-  _PrivacyIo({
+/// What a privacy subcommand reads and writes besides the database: the
+/// project, the environment, the terminal and the clock. A test gives its own.
+class DVPrivacyCommandIo {
+  DVPrivacyCommandIo({
     this._root,
     Map<String, String>? environment,
     bool? interactive,
@@ -126,10 +137,10 @@ class _OpenDatabase {
   }
 }
 
-abstract class _PrivacySubcommand extends Command<void> {
+abstract class _PrivacySubcommand {
   _PrivacySubcommand(this.io);
 
-  final _PrivacyIo io;
+  final DVPrivacyCommandIo io;
 
   /// The declarations, or null having said why there are none to use.
   DVPrivacyDeclarations? declarations() {
@@ -202,7 +213,7 @@ abstract class _PrivacySubcommand extends Command<void> {
   ) {
     final int colon = raw.indexOf(':');
     if (colon <= 0 || colon == raw.length - 1) {
-      usageException('--subject is model:id, such as user:1042.');
+      throw DVCommandUsageError('--subject is model:id, such as user:1042.');
     }
     final String name = raw.substring(0, colon).trim().toLowerCase();
     final String id = raw.substring(colon + 1).trim();
@@ -275,17 +286,53 @@ abstract class _PrivacySubcommand extends Command<void> {
   }
 }
 
-class _PrivacyCheckCommand extends _PrivacySubcommand {
-  _PrivacyCheckCommand(super.io);
+@DVCommand(name: 'privacy check', description: 'List every model with its subject path and retention.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _privacyCheck({@DVCommand.option(fromHost: true) DVPrivacyCommandIo? io}) =>
+    DartvelPrivacyCheck(io ?? DVPrivacyCommandIo()).run();
 
-  @override
-  final String name = 'check';
+@DVCommand(name: 'privacy export', description: "Write a subject's records, as JSON, to the path --out names.")
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _privacyExport({
+  @DVCommand.option(help: 'The subject, as model:id -- user:1042.') String? subject,
+  @DVCommand.option(help: 'Where to write the archive. Required.') String? out,
+  @DVCommand.option(negatable: false, help: 'Replace a file already at --out.') bool force = false,
+  @DVCommand.option(fromHost: true) DVPrivacyCommandIo? io,
+}) =>
+    DartvelPrivacyExport(io ?? DVPrivacyCommandIo()).run(rawSubject: subject, outPath: out, force: force);
 
-  @override
-  final String description =
-      'List every model with its subject path and retention.';
+@DVCommand(
+  name: 'privacy erase',
+  description: "Erase a subject's records: delete them, or keep and anonymize the ones "
+      'a declared retention holds.',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _privacyErase({
+  @DVCommand.option(help: 'The subject, as model:id -- user:1042.') String? subject,
+  @DVCommand.option(help: 'Why, as the audit record will say.') String? reason,
+  @DVCommand.option(negatable: false, help: 'Erase without asking. Required where nobody can be asked.')
+  bool yes = false,
+  @DVCommand.option(fromHost: true) DVPrivacyCommandIo? io,
+}) =>
+    DartvelPrivacyErase(io ?? DVPrivacyCommandIo()).run(rawSubject: subject, reason: reason, yes: yes);
 
-  @override
+@DVCommand(name: 'privacy retention', description: 'Preview the next retention sweep (--plan). Sweeps run as a job.')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _privacyRetention({
+  @DVCommand.option(
+    negatable: false,
+    help: 'Say what the next sweep would delete or anonymize, changing '
+        'nothing.',
+  )
+  bool plan = false,
+  @DVCommand.option(fromHost: true) DVPrivacyCommandIo? io,
+}) =>
+    DartvelPrivacyRetention(io ?? DVPrivacyCommandIo()).run(plan: plan);
+
+/// `dartvel privacy check`.
+class DartvelPrivacyCheck extends _PrivacySubcommand {
+  DartvelPrivacyCheck(super.io);
+
   Future<void> run() async {
     final DVPrivacyDeclarations? declared = declarations();
     if (declared == null) return;
@@ -305,35 +352,20 @@ class _PrivacyCheckCommand extends _PrivacySubcommand {
   }
 }
 
-class _PrivacyExportCommand extends _PrivacySubcommand {
-  _PrivacyExportCommand(super.io) {
-    argParser
-      ..addOption('subject', help: 'The subject, as model:id -- user:1042.')
-      ..addOption('out', help: 'Where to write the archive. Required.')
-      ..addFlag('force',
-          negatable: false, help: 'Replace a file already at --out.');
-  }
+/// `dartvel privacy export`.
+class DartvelPrivacyExport extends _PrivacySubcommand {
+  DartvelPrivacyExport(super.io);
 
-  @override
-  final String name = 'export';
-
-  @override
-  final String description =
-      "Write a subject's records, as JSON, to the path --out names.";
-
-  @override
-  Future<void> run() async {
-    final String? rawSubject = argResults!['subject'] as String?;
-    final String? outPath = argResults!['out'] as String?;
-    if (rawSubject == null) usageException('--subject is required.');
+  Future<void> run({String? rawSubject, String? outPath, bool force = false}) async {
+    if (rawSubject == null) throw DVCommandUsageError('--subject is required.');
     if (outPath == null) {
-      usageException('--out is required: an export is personal data, and '
+      throw DVCommandUsageError('--out is required: an export is personal data, and '
           'it goes where somebody chose rather than a default.');
     }
     final File target = File(p.isAbsolute(outPath)
         ? outPath
         : p.join(io.root, outPath));
-    if (target.existsSync() && !(argResults!['force'] as bool)) {
+    if (target.existsSync() && !force) {
       io.fail('${target.path} already exists; nothing was written. Pass '
           '--force to replace it.');
       return;
@@ -383,31 +415,14 @@ class _PrivacyExportCommand extends _PrivacySubcommand {
   }
 }
 
-class _PrivacyEraseCommand extends _PrivacySubcommand {
-  _PrivacyEraseCommand(super.io) {
-    argParser
-      ..addOption('subject', help: 'The subject, as model:id -- user:1042.')
-      ..addOption('reason', help: 'Why, as the audit record will say.')
-      ..addFlag('yes',
-          negatable: false,
-          help: 'Erase without asking. Required where nobody can be asked.');
-  }
+/// `dartvel privacy erase`.
+class DartvelPrivacyErase extends _PrivacySubcommand {
+  DartvelPrivacyErase(super.io);
 
-  @override
-  final String name = 'erase';
-
-  @override
-  final String description =
-      "Erase a subject's records: delete them, or keep and anonymize the ones "
-      'a declared retention holds.';
-
-  @override
-  Future<void> run() async {
-    final String? rawSubject = argResults!['subject'] as String?;
-    final String? reason = argResults!['reason'] as String?;
-    if (rawSubject == null) usageException('--subject is required.');
+  Future<void> run({String? rawSubject, String? reason, bool yes = false}) async {
+    if (rawSubject == null) throw DVCommandUsageError('--subject is required.');
     if (reason == null || reason.trim().isEmpty) {
-      usageException('--reason is required; it is what the audit record '
+      throw DVCommandUsageError('--reason is required; it is what the audit record '
           'says this erasure was for.');
     }
     final DVPrivacyDeclarations? declared = declarations();
@@ -430,7 +445,7 @@ class _PrivacyEraseCommand extends _PrivacySubcommand {
       database: _NoDatabase(),
       signingKey: key,
     ).pseudonym(who.id);
-    if (!(argResults!['yes'] as bool)) {
+    if (!yes) {
       final bool canAsk = io.interactive && !isCiEnvironment(io.environment);
       if (!canAsk) {
         io.fail('Nothing was erased: nobody can be asked here. Pass --yes to '
@@ -495,25 +510,13 @@ class _PrivacyEraseCommand extends _PrivacySubcommand {
   }
 }
 
-class _PrivacyRetentionCommand extends _PrivacySubcommand {
-  _PrivacyRetentionCommand(super.io) {
-    argParser.addFlag('plan',
-        negatable: false,
-        help: 'Say what the next sweep would delete or anonymize, changing '
-            'nothing.');
-  }
+/// `dartvel privacy retention --plan`.
+class DartvelPrivacyRetention extends _PrivacySubcommand {
+  DartvelPrivacyRetention(super.io);
 
-  @override
-  final String name = 'retention';
-
-  @override
-  final String description =
-      'Preview the next retention sweep (--plan). Sweeps run as a job.';
-
-  @override
-  Future<void> run() async {
-    if (!(argResults!['plan'] as bool)) {
-      usageException('retention takes --plan. The sweep itself runs as a '
+  Future<void> run({bool plan = false}) async {
+    if (!plan) {
+      throw DVCommandUsageError('retention takes --plan. The sweep itself runs as a '
           'durable job in the application, resumable and rate-limited; a '
           'deletion nobody previewed is one nobody can be talked out of.');
     }
@@ -536,19 +539,19 @@ class _PrivacyRetentionCommand extends _PrivacySubcommand {
         signingKey: key,
         now: io.now,
       );
-      final DVRetentionPlan plan = await privacy.planRetention(now: io.now());
-      if (plan.deletions.isEmpty &&
-          plan.anonymizations.isEmpty &&
-          plan.held.isEmpty) {
+      final DVRetentionPlan sweep = await privacy.planRetention(now: io.now());
+      if (sweep.deletions.isEmpty &&
+          sweep.anonymizations.isEmpty &&
+          sweep.held.isEmpty) {
         io.out('The next sweep would change nothing.');
       }
-      for (final MapEntry<String, int> e in plan.deletions.entries) {
+      for (final MapEntry<String, int> e in sweep.deletions.entries) {
         io.out('${e.key}: would delete ${e.value}');
       }
-      for (final MapEntry<String, int> e in plan.anonymizations.entries) {
+      for (final MapEntry<String, int> e in sweep.anonymizations.entries) {
         io.out('${e.key}: would anonymize ${e.value}');
       }
-      for (final MapEntry<String, int> e in plan.held.entries) {
+      for (final MapEntry<String, int> e in sweep.held.entries) {
         io.out('${e.key}: ${e.value} expired and held by a longer retention '
             '(DV-PRIVACY-008)');
       }

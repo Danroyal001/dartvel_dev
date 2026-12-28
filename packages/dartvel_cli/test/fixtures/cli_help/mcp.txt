@@ -1,0 +1,11 @@
+name: mcp
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Serve Dartvel's project-graph inspectors to a coding agent over MCP.
+
+Usage: dartvel mcp
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.

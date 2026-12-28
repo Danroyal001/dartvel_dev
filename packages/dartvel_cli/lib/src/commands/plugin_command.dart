@@ -1,43 +1,51 @@
+@DVCommand.group(name: 'plugin', description: 'Manage Dartvel plugins.')
+library;
+
 import 'dart:io';
-import 'package:args/command_runner.dart';
+
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
 import 'package:path/path.dart' as p;
 import '../utils/logger.dart';
+import 'dv_command_adapter.dart';
 
-class PluginCommand extends Command<void> {
-  @override
-  final String name = 'plugin';
-
-  @override
-  String get description => 'Manage Dartvel plugins.';
-
-  /// [root] is the project; null reads the working directory when the command
-  /// runs. A test passes its own, because that directory is one value shared
-  /// by every suite in the process.
-  PluginCommand({String? root}) {
-    addSubcommand(_PluginAddCommand(root: root));
-    addSubcommand(_PluginListCommand());
-    addSubcommand(_PluginRemoveCommand(root: root));
-  }
+/// `dartvel plugin`, registered from the generated table. [root] is the
+/// project; null reads the working directory when the command runs. A test
+/// passes its own, because that directory is one value shared by every suite
+/// in the process.
+class PluginCommand extends DVCommandGroupAdapter {
+  PluginCommand({String? root}) : super.generated('plugin', presets: <String, Object>{if (root != null) 'root': root});
 }
 
-class _PluginAddCommand extends Command<void> {
-  @override
-  final String name = 'add';
+@DVCommand(name: 'plugin add', description: 'Add a plugin to your project.', invocation: 'dartvel plugin add [arguments]')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _pluginAdd(
+  List<String> rest, {
+  @DVCommand.option(abbr: 'n', help: 'Plugin name (e.g., auth, analytics)') String? name,
+  @DVCommand.option(fromHost: true) String? root,
+}) =>
+    DartvelPluginAdd(root: root).run(rest, pluginName: name);
 
-  @override
-  String get description => 'Add a plugin to your project.';
+@DVCommand(name: 'plugin list', description: 'List available plugins.')
+// ignore: unused_element -- read by the generator, never called here.
+void _pluginList() {
+  Logger.log('Available plugins:');
+  Logger.log('  • auth       - Authentication scaffolding (login/logout/me)');
+  Logger.log('  • analytics  - Analytics tracking utilities');
+  Logger.log('');
+  Logger.log('Add a plugin: dartvel plugin add <name>');
+}
+
+@DVCommand(name: 'plugin remove', description: 'Remove a plugin from your project.')
+// ignore: unused_element -- read by the generator, never called here.
+void _pluginRemove({@DVCommand.option(fromHost: true) String? root}) => dvRemovePlugins(root ?? Directory.current.path);
+
+/// The work behind `dartvel plugin add`.
+class DartvelPluginAdd {
+  DartvelPluginAdd({this._root});
 
   final String? _root;
 
-  _PluginAddCommand({this._root}) {
-    argParser.addOption('name',
-        abbr: 'n', help: 'Plugin name (e.g., auth, analytics)');
-  }
-
-  @override
-  Future<void> run() async {
-    final pluginName = argResults?['name'] as String?;
-    final restArgs = argResults?.rest ?? const <String>[];
+  Future<void> run(List<String> restArgs, {String? pluginName}) async {
 
     final plugin = pluginName ?? (restArgs.isNotEmpty ? restArgs.first : null);
 
@@ -246,48 +254,18 @@ class Analytics {
 ''';
 }
 
-class _PluginListCommand extends Command<void> {
-  @override
-  final String name = 'list';
-
-  @override
-  String get description => 'List available plugins.';
-
-  @override
-  Future<void> run() async {
-    Logger.log('Available plugins:');
-    Logger.log('  • auth       - Authentication scaffolding (login/logout/me)');
-    Logger.log('  • analytics  - Analytics tracking utilities');
-    Logger.log('');
-    Logger.log('Add a plugin: dartvel plugin add <name>');
-  }
-}
-
-class _PluginRemoveCommand extends Command<void> {
-  _PluginRemoveCommand({this._root});
-
-  final String? _root;
-
-  @override
-  final String name = 'remove';
-
-  @override
-  String get description => 'Remove a plugin from your project.';
-
-  @override
-  Future<void> run() async {
-    final root = _root ?? Directory.current.path;
-    final targets = [
-      File(p.join(root, 'lib/pages/login.page.dart')),
-      Directory(p.join(root, 'lib/backend/functions/auth')),
-      File(p.join(root, 'lib/utils/analytics.dart')),
-    ];
-    for (final target in targets) {
-      if (target.existsSync()) {
-        target.deleteSync(recursive: true);
-        Logger.log('  ✓ Removed ${p.relative(target.path, from: root)}');
-      }
+/// The body of `dartvel plugin remove`: the files `plugin add` writes.
+void dvRemovePlugins(String root) {
+  final targets = [
+    File(p.join(root, 'lib/pages/login.page.dart')),
+    Directory(p.join(root, 'lib/backend/functions/auth')),
+    File(p.join(root, 'lib/utils/analytics.dart')),
+  ];
+  for (final target in targets) {
+    if (target.existsSync()) {
+      target.deleteSync(recursive: true);
+      Logger.log('  ✓ Removed ${p.relative(target.path, from: root)}');
     }
-    Logger.log('✅ Plugin files removed when present.');
   }
+  Logger.log('✅ Plugin files removed when present.');
 }

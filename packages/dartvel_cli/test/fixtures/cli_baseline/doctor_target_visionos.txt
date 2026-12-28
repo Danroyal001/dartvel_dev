@@ -1,0 +1,14 @@
+exit 0
+--- stdout
+[dartvel] Dartvel Doctor — target: visionos
+[dartvel] ==================================================
+
+[dartvel] [!] visionos (Apple Vision Pro, as the iPad build "Designed for iPad") is a paid target: it is included in every Dartvel Cloud plan and is not part of the free install.
+
+  Build it on Dartvel Cloud:   dartvel build visionos --cloud
+  Or build it on this machine: dartvel targets add pro
+    which adds the dartvel_targets_pro package to this project. It is private, so it needs the access that comes with a Cloud plan.
+
+  Free targets: android, fireos, ios, web, web-server, macos, windows, linux, sony-elinux, tizen, webos, tvos.
+  Dartvel 0.11.5 and earlier still build visionos under the MIT licence.
+--- stderr

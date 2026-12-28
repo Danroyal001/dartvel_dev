@@ -104,6 +104,12 @@ List<String> _tvos(String root, DVIconSource source) {
   return written;
 }
 
+/// The icon as one square image: the icon itself, or a foreground layer drawn
+/// over its background (a white mark alone would vanish on a light launcher).
+DVRgbaImage _square(DVIconSource source, int size) => source.layered
+    ? dvIconPicture(source, size, size, iconShare: 1)
+    : dvResizeRgba(source.front, size, size);
+
 String _hex(int argb) => '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
 
 List<String> _webos(String root, DVIconSource source) {
@@ -112,7 +118,7 @@ List<String> _webos(String root, DVIconSource source) {
   final List<String> written = <String>[];
   for (final (String name, int size) in <(String, int)>[('icon.png', 80), ('largeIcon.png', 130)]) {
     final File file = File(p.join(appinfo.parent.path, name));
-    file.writeAsBytesSync(dvPngEncode(dvResizeRgba(source.front, size, size)));
+    file.writeAsBytesSync(dvPngEncode(_square(source, size)));
     written.add(p.relative(file.path, from: root));
   }
   final Map<String, Object?> info = Map<String, Object?>.of(_json(appinfo));
@@ -146,7 +152,7 @@ List<String> _tizen(String root, DVIconSource source, {String? deviceProfile}) {
   }
   final DVRgbaImage picture = deviceProfile == 'tv'
       ? dvIconPicture(source, 512, 423, iconShare: 0.8)
-      : dvResizeRgba(source.front, 512, 512);
+      : _square(source, 512);
   final File file = File(p.join(root, 'tizen', 'shared', 'res', icon));
   file.parent.createSync(recursive: true);
   file.writeAsBytesSync(dvPngEncode(picture));

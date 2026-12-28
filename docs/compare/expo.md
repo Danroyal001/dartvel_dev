@@ -16,7 +16,7 @@ means built and tested in this repository, without that run.
 | 1 | Nothing on iOS is proven on a physical iPhone: over-the-air patches, device push (APNs), the dev client, App Store upload | Every iOS team | **Open.** Each needs a Mac and an Apple Developer account to verify |
 | 2 | No app in a store to run a project without building one (Expo Go) | Newcomers, demos | **Open.** Dartvel Preview builds from source for Android and desktops |
 | 3 | Publishing to Google Play needed fastlane (Ruby) and never sent listing text or release notes | Every Android team | **Closed in this change.** `dartvel deploy --store play` talks to the Play Developer API itself and sends `store/<locale>.arb` |
-| 4 | Device API breadth: about 80 Expo SDK modules against 122 `DV.Platform` binding names, with holes Expo fills (keep awake, screen orientation lock, battery, brightness, in-app review, calendar, SMS and mail composers, background tasks, secure key-value store) | Apps that need one of them | **Open.** Each is a binding per platform and needs a device to prove |
+| 4 | Device API breadth: holes Expo fills (keep awake, screen orientation lock, battery, brightness, in-app review, calendar, SMS and mail composers, background tasks, secure key-value store) | Apps that need one of them | **Mostly built.** All but background tasks are built (see "Device APIs" below); none is proven on a phone yet, and background tasks are not built |
 | 5 | Hosted CI with build/submit/update jobs (Expo Workflows) | Teams without CI | **Open.** Dartvel Cloud builds and deploys a project, but there is no workflow file |
 | 6 | Cloud builds with a free tier | Hobbyists | **By decision.** Dartvel Cloud is paid only; local builds are free |
 
@@ -42,7 +42,7 @@ Google's documented ones and the token exchange is the one FCM already uses.
 | Routing | Expo Router: file-based, typed routes, deep links, universal links and app links ([Router](https://docs.expo.dev/router/introduction/)) | File-based pages with generated typed `DVRoutes`; `assetlinks.json` and `apple-app-site-association` written by the build | Even |
 | Server code | Expo Router API routes (`+api.ts`) and server functions on Expo Hosting ([API routes](https://docs.expo.dev/router/web/api-routes/)) | `@DVBackendFunction` with a generated typed client, data models, auth, queues, mail and Studio in one binary | **Dartvel** |
 | CI | Expo Workflows: YAML in `.eas/workflows/`, build, submit, update, Maestro and fingerprint jobs on Expo's workers ([Workflows](https://docs.expo.dev/eas/workflows/introduction/)) | None hosted; the CLI runs in any CI | **Expo** |
-| Device APIs | About 80 SDK modules ([SDK index](https://docs.expo.dev/versions/latest/sdk/)) | 122 binding names under `DV.Platform`; Linux 69, Android 63, web 50, Windows 47, macOS 42, iOS 41 (`dart tool/binding_coverage.dart`) | **Expo** on phones; **Dartvel** on desktops and embedded |
+| Device APIs | About 80 SDK modules ([SDK index](https://docs.expo.dev/versions/latest/sdk/)) | 129 binding names under `DV.Platform`; Linux 71, Android 70, web 53, Windows 49, iOS 49, macOS 43 (`dart tool/binding_coverage.dart`) | **Expo** on phones (proven on devices, and background tasks); **Dartvel** on desktops and embedded |
 | Targets | Android, iOS, web; tvOS and Android TV through react-native-tvos | Android, iOS, web, macOS, Windows, Linux, tvOS, Tizen, Sony embedded Linux, web-server binary | **Dartvel** |
 
 ## What is still behind, and why
@@ -53,12 +53,48 @@ Google's documented ones and the token exchange is the one FCM already uses.
   Apple Developer account, which the machines this was built on do not have.
 - **An app in the stores.** Expo Go removes the first build. Dartvel Preview
   is not published to either store yet.
-- **Device API breadth on phones.** Every missing module is a binding per
-  platform, through JNI or FFI rather than platform channels, and is only done
-  when it has run on a device. None of the missing ones has been
-  started.
+- **Device API breadth on phones.** The modules listed in gap 4 are built
+  except background tasks (see below), each a binding per platform through JNI
+  or FFI rather than platform channels. None has run on a phone yet: an
+  Android demo build is the next step, and iOS needs a Mac.
+- **Background tasks.** Expo's `expo-background-task` runs JavaScript while
+  the app is closed. Dartvel's background work is `@DVClientCron`, which runs
+  while the app is open; running it closed needs a generated WorkManager
+  worker with a headless engine on Android and `BGTaskScheduler` registration
+  on iOS. Specified (*Scheduling*), not built.
 - **Hosted CI.** A workflow runner is a product decision, not a gap in the
   CLI.
+
+## Device APIs
+
+Checked against Expo's SDK pages on 2026-12-24
+([keep awake](https://docs.expo.dev/versions/latest/sdk/keep-awake/),
+[screen orientation](https://docs.expo.dev/versions/latest/sdk/screen-orientation/),
+[battery](https://docs.expo.dev/versions/latest/sdk/battery/),
+[brightness](https://docs.expo.dev/versions/latest/sdk/brightness/),
+[store review](https://docs.expo.dev/versions/latest/sdk/storereview/),
+[calendar](https://docs.expo.dev/versions/latest/sdk/calendar/),
+[SMS](https://docs.expo.dev/versions/latest/sdk/sms/),
+[mail composer](https://docs.expo.dev/versions/latest/sdk/mail-composer/),
+[background task](https://docs.expo.dev/versions/latest/sdk/background-task/),
+[secure store](https://docs.expo.dev/versions/latest/sdk/securestore/)).
+"Built" means tested in this repository; nothing below has run on a phone yet,
+and iOS has not been compiled (it needs a Mac).
+
+| Expo module | Dartvel | Android | iOS | Web | Desktop | Ahead |
+|---|---|---|---|---|---|---|
+| `expo-keep-awake` | `DV.Platform.screen.keepAwake()` | Built | Built, unverified | Wake Lock API | Linux, Windows; macOS unverified | Dartvel on desktops |
+| `expo-screen-orientation` | `DV.Platform.screen.orientation` (signal), `.lock(.portrait)` | Built | Built, unverified | Full screen or installed only | n/a | Even; Expo's lock offers more orientations |
+| `expo-battery` | `DV.Platform.battery` (signal) | Built | Built, unverified | Chromium only | Linux, Windows | Even; Expo also reports low-power mode |
+| `expo-brightness` | `DV.Platform.screen.brightness()`, `.setBrightness()` | Built (app window) | Built, unverified | none | none | Expo (also sets the system brightness on Android) |
+| `expo-store-review` | `DV.Platform.review.request()` | Opens the Play listing | Built, unverified | none | none | **Expo**: Google's in-app sheet needs the Play library |
+| `expo-calendar` | `DV.Platform.calendar.add(...)` | Built (insert screen, no permission) | Built, unverified | `.ics` download | `.ics` file | Expo for reading and editing calendars; Dartvel only adds |
+| `expo-sms`, `expo-mail-composer` | `DV.Platform.compose.sms(...)`, `.mail(...)` | Built | Built, unverified | Built | Built | Expo (attachments, in-app sheet on iOS) |
+| `expo-background-task` | not built (`@DVClientCron` runs only while open) | none | none | none | none | **Expo** |
+| `expo-secure-store` | `DV.Platform.secureStorage.set/get/delete` | Keystore | Keychain, unverified | WebCrypto-sealed | DPAPI, Secret Service, Keychain | Dartvel on web and desktops |
+
+None of these needs an Android permission, and iOS gets the calendar usage
+key only when the code calls `DV.Platform.calendar.add`.
 
 ## How Play publishing works now
 

@@ -107,6 +107,20 @@ if [ "$mode" = deploy ]; then
 fi
 [ -x "$SERVER" ] || die "no $SERVER"
 
+# Nothing to deploy when the build made the binary that is already live:
+# same bytes, same site. A restart would only cost the gap and the checks.
+live_binary="$(readlink -f "$ROOT/current" 2>/dev/null || true)/server"
+if [ "$mode" != rollback ] && [ -f "$live_binary" ] && cmp -s "$SERVER" "$live_binary"; then
+  say "the build is byte for byte the live release ($(readlink -f "$ROOT/current")); nothing to deploy"
+  exit 0
+fi
+# What the build changed (build/dartvel_build_changes.json): which steps ran
+# and which routes' server documents differ from the last build's.
+changes="$(dirname "$SERVER")/dartvel_build_changes.json"
+if [ -f "$changes" ]; then
+  say "build changes: $(tr -d '\n ' < "$changes" | cut -c1-400)"
+fi
+
 sha="$(git -C "$REPO" rev-parse --short=8 HEAD)"
 release="$ROOT/releases/$(date -u +%Y%m%d%H%M%S)-$sha"
 mkdir -p "$release"

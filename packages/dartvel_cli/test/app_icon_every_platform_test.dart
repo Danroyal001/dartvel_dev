@@ -227,9 +227,9 @@ void main() {
       expect(config['overrides'], <String>['android']);
     });
 
-    test('with no icon there is nothing to preview', () {
+    test('with no icon the previews show the Dartvel logo', () {
       pubspec('  pwa:\n    name: Vault\n');
-      expect(dvIconPreviews(root.path), isEmpty);
+      expect(dvIconPreviews(root.path), isNotEmpty);
     });
   });
 
@@ -246,9 +246,9 @@ void main() {
       expect(banner.get(160, 90), <int>[200, 30, 40, 255]);
     });
 
-    test('with no icon there is no banner, and the launcher icon stays the banner', () {
+    test('with no icon the banner carries the Dartvel logo', () {
       pubspec('  pwa:\n    name: Vault\n');
-      expect(dvWriteAndroidTvBanner(root.path), isNull);
+      expect(dvWriteAndroidTvBanner(root.path), '@drawable/dv_tv_banner');
     });
   });
 }

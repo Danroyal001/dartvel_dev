@@ -1,0 +1,14 @@
+name: flush
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+queue type=single defaultsTo=default
+--- help
+Remove pending and failed jobs for a queue.
+
+Usage: dartvel queue flush [arguments]
+-h, --help     Print this usage information.
+    --queue    Queue name.
+               (defaults to "default")
+
+Run "dartvel help" to see global options.

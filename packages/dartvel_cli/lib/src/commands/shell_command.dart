@@ -1,110 +1,105 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
+import 'package:dartvel_core/framework.dart' show DVCommandUsageError;
 import 'package:glob/glob.dart';
 import 'package:glob/list_local_fs.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
-class ShCommand extends Command<void> {
-  @override
-  final String name = 'sh';
+import 'dv_command_adapter.dart';
 
-  @override
-  String get description =>
-      'Run a cross-platform command with Dartvel escaping, env, and glob handling.';
+@DVCommand(
+  description: 'Run a cross-platform command with Dartvel escaping, env, and glob handling.',
+  invocation: 'dartvel sh [arguments]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _sh(
+  List<String> command, {
+  @DVCommand.option(abbr: 'p', help: 'Print the resolved executable and arguments before running.') bool print = false,
+  @DVCommand.option(abbr: 'q', help: 'Do not stream child process stdout/stderr.') bool quiet = false,
+  @DVCommand.option(help: 'Environment override in KEY=value form. Can be repeated.') List<String> env = const <String>[],
+}) =>
+    dvSh(command, env: env, printCommand: print, quiet: quiet);
 
-  ShCommand() {
-    argParser
-      ..addFlag('print',
-          abbr: 'p',
-          defaultsTo: false,
-          help: 'Print the resolved executable and arguments before running.')
-      ..addFlag('quiet',
-          abbr: 'q',
-          defaultsTo: false,
-          help: 'Do not stream child process stdout/stderr.')
-      ..addMultiOption('env',
-          help: 'Environment override in KEY=value form. Can be repeated.');
+/// `dartvel sh`, registered from the generated table.
+class ShCommand extends DVCommandAdapter {
+  ShCommand() : super(dvGeneratedCommand('sh'));
+}
+
+/// `dartvel sh <command>`.
+Future<void> dvSh(List<String> rest, {List<String> env = const <String>[], bool printCommand = false, bool quiet = false}) async {
+  final command = rest.join(' ').trim();
+  if (command.isEmpty) {
+    throw DVCommandUsageError('Provide a command to run.', withDescription: true);
   }
-
-  @override
-  Future<void> run() async {
-    final command = argResults?.rest.join(' ').trim() ?? '';
-    if (command.isEmpty) {
-      throw UsageException('Provide a command to run.', usage);
-    }
-    final result = await DartvelShell.run(
-      command,
-      environment: _parseEnv(argResults?['env'] as List<String>? ?? const []),
-      printCommand: argResults?['print'] == true,
-      streamOutput: argResults?['quiet'] != true,
-    );
-    if (result.exitCode != 0) {
-      exitCode = result.exitCode;
-    }
+  final result = await DartvelShell.run(
+    command,
+    environment: _parseEnv(env),
+    printCommand: printCommand,
+    streamOutput: !quiet,
+  );
+  if (result.exitCode != 0) {
+    exitCode = result.exitCode;
   }
 }
 
-class TaskCommand extends Command<void> {
-  @override
-  final String name = 'task';
+@DVCommand(description: 'Run a task from pubspec.yaml dartvel.tasks.', invocation: 'dartvel task [arguments]')
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _task(
+  List<String> task, {
+  @DVCommand.option(abbr: 'l', help: 'List available Dartvel tasks.') bool list = false,
+  @DVCommand.option(abbr: 'p', help: 'Print the resolved executable and arguments before running.') bool print = false,
+  @DVCommand.option(abbr: 'q', help: 'Do not stream child process stdout/stderr.') bool quiet = false,
+  // The project the tasks are read from and run in; the working directory
+  // when absent. A test passes its own.
+  @DVCommand.option(fromHost: true) String? root,
+}) =>
+    dvTask(task, root: root ?? Directory.current.path, list: list, printCommand: print, quiet: quiet);
 
-  @override
-  String get description => 'Run a task from pubspec.yaml dartvel.tasks.';
+/// `dartvel task`, registered from the generated table. [root] is the project
+/// the tasks are read from and run in; null reads the working directory when
+/// the command runs.
+class TaskCommand extends DVCommandAdapter {
+  TaskCommand({String? root})
+      : super(dvGeneratedCommand('task'), presets: <String, Object>{if (root != null) 'root': root});
+}
 
-  /// [root] is the project the tasks are read from and run in; null reads the
-  /// working directory when the command runs. A test passes its own, because
-  /// that directory is one value shared by every suite in the process.
-  TaskCommand({this._root}) {
-    argParser
-      ..addFlag('list',
-          abbr: 'l', defaultsTo: false, help: 'List available Dartvel tasks.')
-      ..addFlag('print',
-          abbr: 'p',
-          defaultsTo: false,
-          help: 'Print the resolved executable and arguments before running.')
-      ..addFlag('quiet',
-          abbr: 'q',
-          defaultsTo: false,
-          help: 'Do not stream child process stdout/stderr.');
+/// `dartvel task <name> [arguments]`.
+Future<void> dvTask(
+  List<String> rest, {
+  required String root,
+  bool list = false,
+  bool printCommand = false,
+  bool quiet = false,
+}) async {
+  final Directory project = Directory(root);
+  final tasks = DartvelTaskFile.load(project);
+  if (list) {
+    for (final task in tasks.names) {
+      stdout.writeln(task);
+    }
+    return;
   }
-
-  final String? _root;
-
-  @override
-  Future<void> run() async {
-    final Directory root = Directory(_root ?? Directory.current.path);
-    final tasks = DartvelTaskFile.load(root);
-    if (argResults?['list'] == true) {
-      for (final task in tasks.names) {
-        stdout.writeln(task);
-      }
-      return;
-    }
-    final taskName =
-        argResults?.rest.isEmpty == true ? '' : argResults!.rest.first.trim();
-    if (taskName.isEmpty) {
-      throw UsageException('Provide a task name, or pass --list.', usage);
-    }
-    final command = tasks.commandFor(taskName);
-    if (command == null) {
-      throw UsageException(
-          'Unknown task "$taskName". Available tasks: ${tasks.names.join(', ')}',
-          usage);
-    }
-    final forwardedArgs = argResults!.rest.skip(1).toList(growable: false);
-    final result = await DartvelShell.run(
-      _appendArgs(command, forwardedArgs),
-      // In the project the task came from, not wherever this process is.
-      workingDirectory: root,
-      printCommand: argResults?['print'] == true,
-      streamOutput: argResults?['quiet'] != true,
-    );
-    if (result.exitCode != 0) {
-      exitCode = result.exitCode;
-    }
+  final taskName = rest.isEmpty ? '' : rest.first.trim();
+  if (taskName.isEmpty) {
+    throw DVCommandUsageError('Provide a task name, or pass --list.', withDescription: true);
+  }
+  final command = tasks.commandFor(taskName);
+  if (command == null) {
+    throw DVCommandUsageError('Unknown task "$taskName". Available tasks: ${tasks.names.join(', ')}', withDescription: true);
+  }
+  final forwardedArgs = rest.skip(1).toList(growable: false);
+  final result = await DartvelShell.run(
+    _appendArgs(command, forwardedArgs),
+    // In the project the task came from, not wherever this process is.
+    workingDirectory: project,
+    printCommand: printCommand,
+    streamOutput: !quiet,
+  );
+  if (result.exitCode != 0) {
+    exitCode = result.exitCode;
   }
 }
 

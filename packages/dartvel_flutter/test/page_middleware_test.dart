@@ -77,6 +77,21 @@ void main() {
         isNull,
       );
     });
+
+    test('with a landing page, the front door signed out is the landing page', () async {
+      DVPageMiddleware.isSignedIn = () async => false;
+      dvLandingRoute = '/welcome';
+      expect(await DVPageMiddleware.check(null, const _State('/'), const <String>['auth']), '/welcome');
+      expect(await DVPageMiddleware.check(null, const _State('/checkout'), const <String>['auth']), dvSignInRoute);
+      // The landing page itself is never sent anywhere: that is the loop again.
+      expect(await DVPageMiddleware.check(null, const _State('/welcome'), const <String>['auth']), isNull);
+    });
+
+    test('a reset forgets the landing page', () {
+      dvLandingRoute = '/welcome';
+      dvResetPageMiddleware();
+      expect(dvLandingRoute, isNull);
+    });
   });
 
   group('maintenance', () {

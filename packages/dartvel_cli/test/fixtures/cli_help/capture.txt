@@ -1,0 +1,19 @@
+name: capture
+subcommands: verify, pty, firefox, pwa-sync, pages, studio
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Capture what a target rendered, and check that it rendered anything.
+
+Usage: dartvel capture <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  firefox    Photograph a page in Firefox after it has drawn.
+  pages      Photograph every page in a web build's sitemap at each size, in a real browser, and fail on a page that shows no text.
+  pty        Run a command under a pseudo-terminal and save its raw output.
+  pwa-sync   Fail unless a POST made offline is queued by the worker and replayed once online, in a real browser.
+  studio     Photograph every section of a running Studio, and fail on one that renders nothing.
+  verify     Fail unless the capture is a PNG showing something rendered.
+
+Run "dartvel help" to see global options.

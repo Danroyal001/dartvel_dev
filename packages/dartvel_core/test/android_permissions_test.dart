@@ -80,6 +80,8 @@ void main() {
       const Set<String> mayBeEmpty = <String>{
         'clipboard',
         'files',
+        // The insert screen the calendar app owns needs nothing on Android.
+        'calendar',
         'storage',
         'notifications',
       };

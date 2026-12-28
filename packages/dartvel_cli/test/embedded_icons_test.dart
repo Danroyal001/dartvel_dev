@@ -159,11 +159,10 @@ void main() {
     });
   });
 
-  test('with no icon, the scaffold is left as the vendor wrote it', () {
+  test('with no icon, the vendor\'s placeholder is replaced by the Dartvel logo', () {
     File('${root.path}/assets/icon.png').deleteSync();
     file('tizen/tizen-manifest.xml', '<manifest><ui-application><icon>ic_launcher.png</icon>'
         '</ui-application></manifest>');
-    expect(dvWriteEmbeddedIcons(root.path, 'tizen'), isEmpty);
-    expect(File('${root.path}/tizen/shared/res/ic_launcher.png').existsSync(), isFalse);
+    expect(dvWriteEmbeddedIcons(root.path, 'tizen'), contains('tizen/shared/res/ic_launcher.png'));
   });
 }

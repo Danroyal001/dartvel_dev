@@ -350,6 +350,12 @@ const List<DocsPageInfo> kDocsPages = <DocsPageInfo>[
     'Reference',
   ),
   DocsPageInfo(
+    DVRoutes.docsdvlanguage,
+    'The .dv language',
+    'Dart with data classes, union types and optional semicolons',
+    'Reference',
+  ),
+  DocsPageInfo(
     DVRoutes.docscli,
     'CLI reference',
     'Every dartvel command and flag',

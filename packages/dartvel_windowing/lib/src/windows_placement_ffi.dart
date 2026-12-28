@@ -46,6 +46,19 @@ abstract final class DVWindowsFullscreen {
         height: monitor.height.round(),
       );
 
+  /// Whether a window now at [window] (null: could not be read) has to be put
+  /// again to cover [cover]. Moving onto a monitor with another scale sends
+  /// WM_DPICHANGED during the move, and Flutter resizes the window to the
+  /// rectangle Windows suggests; a pixel of rounding is not a miss.
+  static bool needsReissue(Rect? window, ({int left, int top, int width, int height}) cover) {
+    if (window == null) return true;
+    const double slack = 1;
+    return (window.left - cover.left).abs() > slack ||
+        (window.top - cover.top).abs() > slack ||
+        (window.width - cover.width).abs() > slack ||
+        (window.height - cover.height).abs() > slack;
+  }
+
   /// Where a window of [width] x [height] goes to sit centred on [monitor]
   /// (never off its top-left corner when it is larger than the monitor).
   static ({int left, int top}) centred(Rect monitor, int width, int height) => (
@@ -219,9 +232,17 @@ class _DVWindowsWindows {
     final style = _saved[handle]!.style;
     setLong(handle, _gwlStyle, DVWindowsFullscreen.fullscreenStyle(style));
     final cover = DVWindowsFullscreen.coverage(monitor);
-    return setPos(handle, 0, cover.left, cover.top, cover.width, cover.height,
-            _swpNoOwnerZOrder | _swpFrameChanged | _swpShowWindow) !=
-        0;
+    const flags = _swpNoOwnerZOrder | _swpFrameChanged | _swpShowWindow;
+    if (setPos(handle, 0, cover.left, cover.top, cover.width, cover.height, flags) == 0) return false;
+    // A move onto a monitor with another scale is answered by WM_DPICHANGED,
+    // which resizes the window to what Windows suggests (a projector window a
+    // third smaller, or back over the edge onto the operator screen). The
+    // second call is made at the new scale and lands where it was sent.
+    for (var attempt = 0; attempt < 2; attempt++) {
+      if (!DVWindowsFullscreen.needsReissue(boundsOf(window), cover)) return true;
+      setPos(handle, 0, cover.left, cover.top, cover.width, cover.height, flags);
+    }
+    return !DVWindowsFullscreen.needsReissue(boundsOf(window), cover);
   }
 
   /// Gives the window its frame and its place back.

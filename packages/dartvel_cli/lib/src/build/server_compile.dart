@@ -32,7 +32,11 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import 'server_binary.dart' show DVServerBinaryRun, dvServerBinaryEntrypoint;
-import 'build_cache.dart' show DVContentHash, dvPathDependencies;
+import 'package:crypto/crypto.dart';
+
+import 'build_cache.dart' show DVContentHash, dvAddCompiledSources, dvPathDependencies;
+import 'server_kernel.dart';
+import 'source_closure.dart';
 
 /// The magic number `dart compile exe` ends an executable with.
 const int _snapshotMagic = 0xf6f6dcdc;
@@ -105,6 +109,7 @@ Future<DVCompiledServer> dvCompileServer({
   String dart = 'dart',
   bool units = true,
   Map<String, String> defines = const <String, String>{},
+  bool incremental = true,
 }) async {
   final DVAotToolchain? toolchain = units && Platform.isLinux ? DVAotToolchain.find(dart) : null;
   final Directory work = Directory(p.join(root, '.dart_tool', 'dartvel', 'server_compile'))
@@ -135,24 +140,86 @@ Future<DVCompiledServer> dvCompileServer({
   }
   // What `dart compile exe` runs, in the same order, with the same flags:
   // an AOT kernel of the product platform, then the snapshot.
-  final ProcessResult kernel = await run(
-    toolchain.runtime,
-    <String>[
-      toolchain.genKernel,
-      '--platform',
-      toolchain.platform,
-      '--aot',
-      '--target-os=linux',
-      '--packages',
-      p.join(root, '.dart_tool', 'package_config.json'),
-      '-Ddart.vm.product=true',
-      ...declared,
-      '-o',
-      dill,
-      entry,
-    ],
-    workingDirectory: root,
-  );
+  // The front end, incrementally from the last build's kernel where it can
+  // be (server_kernel.dart); then only the global AOT transformations run
+  // from that kernel. Without a closure, or when the incremental compile
+  // fails, gen_kernel compiles from source exactly as before.
+  DVPlainKernel? plain;
+  String? fallback;
+  if (incremental) {
+    final List<DVLocalPackage>? packages = dvLocalPackages(root, dvPathDependencies(root));
+    final DVSourceClosure? closure =
+        packages == null ? null : dvSourceClosure(entries: <String>[entry], packages: packages);
+    if (closure != null) {
+      String read(String path) {
+        final File file = File(path);
+        return file.existsSync() ? sha256.convert(file.readAsBytesSync()).toString() : '<missing>';
+      }
+
+      final String base = <String>[
+        toolchain.sdk,
+        read(p.join(toolchain.sdk, 'version')),
+        read(toolchain.platform),
+        read(p.join(root, '.dart_tool', 'package_config.json')),
+        read(p.join(root, 'pubspec.lock')),
+        ...declared,
+      ].join('\n');
+      final String variant = sha256.convert(utf8.encode(declared.join('\n'))).toString().substring(0, 16);
+      plain = await dvPlainServerKernel(
+        sdk: toolchain.sdk,
+        root: root,
+        entry: entry,
+        files: closure.files,
+        base: base,
+        state: Directory(p.join(root, '.dart_tool', 'dartvel', 'server_kernel', variant)),
+        defines: defines,
+        onFallback: (String reason) => fallback = reason,
+      );
+    } else {
+      fallback = 'a file''s directives could not be read';
+    }
+  }
+  Future<ProcessResult> aotKernel({String? fromDill}) => run(
+        toolchain.runtime,
+        <String>[
+          toolchain.genKernel,
+          '--platform',
+          toolchain.platform,
+          '--aot',
+          '--target-os=linux',
+          '--packages',
+          p.join(root, '.dart_tool', 'package_config.json'),
+          '-Ddart.vm.product=true',
+          ...declared,
+          if (fromDill != null) ...<String>['--from-dill', fromDill],
+          '-o',
+          dill,
+          entry,
+        ],
+        workingDirectory: root,
+      );
+  // frontend_server's incremental kernel leaves the platform out (it
+  // links it only in batch mode); gen_kernel reads concatenated kernel
+  // components, so the platform goes in front, as a linked kernel has it.
+  String? linked;
+  if (plain != null) {
+    linked = p.join(work.path, 'linked.dill');
+    final RandomAccessFile out = File(linked).openSync(mode: FileMode.write);
+    try {
+      out
+        ..writeFromSync(File(toolchain.platform).readAsBytesSync())
+        ..writeFromSync(File(plain.dill).readAsBytesSync());
+    } finally {
+      out.closeSync();
+    }
+  }
+  ProcessResult kernel = await aotKernel(fromDill: linked);
+  if (kernel.exitCode != 0 && plain != null) {
+    plain = null;
+    fallback = 'gen_kernel --from-dill exited ${kernel.exitCode}: '
+        '${'${kernel.stderr}${kernel.stdout}'.trim().split('\n').take(3).join(' | ')}';
+    kernel = await aotKernel();
+  }
   if (kernel.exitCode != 0) return _failed('gen_kernel', kernel);
   final ProcessResult snapshot = await run(
     toolchain.genSnapshot,
@@ -208,6 +275,14 @@ Future<DVCompiledServer> dvCompileServer({
   return DVCompiledServer(
     ok: true,
     lines: <String>[
+      if (plain == null && fallback != null) 'Front end: compiled from source ($fallback).',
+      if (plain != null)
+        switch (plain.reuse) {
+          DVKernelReuse.unchanged => 'Front end: every file as last build, kernel kept.',
+          DVKernelReuse.incremental =>
+            'Front end: incremental, ${plain.recompiled.length} file(s) recompiled (${plain.recompiled.map(p.basename).take(5).join(', ')}).',
+          DVKernelReuse.full => 'Front end: compiled in full, kept for the next build.',
+        },
       if (parts.isNotEmpty)
         'Compiled in ${parts.length + 1} loading units; ${parts.length} load when first used.',
     ],
@@ -228,13 +303,22 @@ DVCompiledServer _failed(String step, ProcessResult result) => DVCompiledServer(
 /// compiled program can depend on, and nothing it cannot.
 ///
 /// The program is the generated server entry and the generated backend
-/// (every `.dart` file at the top of `.dart_tool`), the application's `lib/`,
-/// every package it depends on by path (whose lock entry does not change
+/// (every `.dart` file at the top of `.dart_tool`), the Dart of the
+/// application and its path dependencies they reach (see
+/// [dvAddCompiledSources]; a path dependency's lock entry does not change
 /// when its code does), the lock and package configuration for the rest, the
 /// defines, whether it is split into loading units, and the Dart SDK that
 /// compiles it. The web output is not among them: the web files are packed
 /// in beside the program afterwards, so a page edit keeps the compile.
 String dvServerCompileKey({
+  required String root,
+  required Map<String, String> defines,
+  required bool units,
+  required String dartVersion,
+}) => dvServerCompileInputs(root: root, defines: defines, units: units, dartVersion: dartVersion).digest;
+
+/// The inputs [dvServerCompileKey] is the digest of, each by name.
+DVContentHash dvServerCompileInputs({
   required String root,
   required Map<String, String> defines,
   required bool units,
@@ -250,6 +334,7 @@ String dvServerCompileKey({
     ..addFile('pubspec.lock', File(p.join(root, 'pubspec.lock')))
     ..addFile('package_config', File(p.join(root, '.dart_tool', 'package_config.json')));
   final Directory tool = Directory(p.join(root, '.dart_tool'));
+  final List<String> entries = <String>[];
   if (tool.existsSync()) {
     final List<File> generated = <File>[
       for (final FileSystemEntity entity in tool.listSync())
@@ -259,17 +344,19 @@ String dvServerCompileKey({
             p.basename(entity.path) != 'dartvel_server_binary.dart')
           entity,
     ]..sort((File a, File b) => a.path.compareTo(b.path));
-    for (final File file in generated) {
-      hash.addFile('.dart_tool/${p.basename(file.path)}', file);
-    }
+    entries.addAll(generated.map((File file) => p.normalize(p.absolute(file.path))));
   }
-  hash.addDirectory('lib', Directory(p.join(root, 'lib')), relativeTo: root);
+  // The program is the entry and what it reaches: the generated backend and
+  // the application's Dart it imports (data models, the server barrel),
+  // never the pages, which the web build compiles. Every generated file in
+  // .dart_tool is an entry too, read or not, as before.
+  final String entry = p.normalize(p.absolute(p.join(root, '.dart_tool', 'dartvel_server_binary.dart')));
+  dvAddCompiledSources(hash, root, <String>[entry, ...entries],
+      virtual: <String, String>{entry: dvServerBinaryEntrypoint});
   for (final ({String name, String root}) package in dvPathDependencies(root)) {
-    hash
-      ..addDirectory('package:${package.name}', Directory(p.join(package.root, 'lib')), relativeTo: package.root)
-      ..addFile('package:${package.name}/pubspec.yaml', File(p.join(package.root, 'pubspec.yaml')));
+    hash.addFile('package:${package.name}/pubspec.yaml', File(p.join(package.root, 'pubspec.yaml')));
   }
-  return hash.digest;
+  return hash;
 }
 
 /// Keeps [compiled] in [directory]: the executable and each loading unit, one

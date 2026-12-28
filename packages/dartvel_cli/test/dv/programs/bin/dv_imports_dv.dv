@@ -1,0 +1,5 @@
+import 'package:dv_programs/people.dv'
+
+void main() {
+  print(welcome(Person('Linus')))
+}

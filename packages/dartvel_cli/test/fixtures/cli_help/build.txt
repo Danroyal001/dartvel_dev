@@ -1,0 +1,96 @@
+name: build
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+platform type=single abbr=p defaultsTo=all allowed=android,ios,web,windows,macos,linux,fireos,tizen,sony-elinux,webos,tvos,web-server,tpk,sony-elinux-iso,sony-elinux-img,all,visionos,horizon,chrome-extension,firefox-extension,vscode,linux-cli,linux-tui,macos-cli,macos-tui,windows-cli,windows-tui,fuchsia,fuchsia-cli,fuchsia-tui,telegram,mcu
+profile type=single defaultsTo=release allowed=development,profile,release
+target type=single abbr=t
+format type=single allowed=bundle,iso,img,aab,ipa,deb,rpm,snap,pacman,apk,appimage,tarball,nix,flatpak,docker-distroless
+codesign type=flag negatable
+export-options-plist type=single
+device-profile type=single
+simulator type=flag defaultsTo=false
+build-timeout type=single
+arch type=single defaultsTo=arm64 allowed=arm,arm64,x64
+split-per-abi type=flag defaultsTo=false negatable
+brownfield type=flag defaultsTo=false
+cache type=flag defaultsTo=true negatable
+build-number type=single
+build-name type=single
+obfuscate type=flag defaultsTo=true negatable
+upload-symbols type=flag defaultsTo=false negatable
+tree-shake-icons type=flag defaultsTo=true negatable
+prerender type=flag defaultsTo=true negatable
+capture-jobs type=single
+capture-in-app type=flag defaultsTo=true negatable
+minify type=flag defaultsTo=true negatable
+auto-install type=flag negatable
+cloud type=flag defaultsTo=false
+strict type=flag defaultsTo=false negatable
+cloud-os type=single allowed=linux,macos,windows
+cloud-token type=single
+--- help
+Build for production. Pass a platform (dartvel build web) or omit it to build every available platform.
+
+Usage: dartvel build [platform]
+-h, --help                       Print this usage information.
+-p, --platform                   Target platform (or pass it positionally)
+                                 [android, ios, web, windows, macos, linux, fireos, tizen, sony-elinux, webos, tvos, web-server, tpk, sony-elinux-iso, sony-elinux-img, all (default), visionos, horizon, chrome-extension, firefox-extension, vscode, linux-cli, linux-tui, macos-cli, macos-tui, windows-cli, windows-tui, fuchsia, fuchsia-cli, fuchsia-tui, telegram, mcu]
+    --profile                    What kind of build to make.
+
+          [development]          Flutter debug (JIT). On Android, iOS, macOS, Linux and Windows it carries the dev-client pairing, so `dartvel dev` can hot reload it over the network.
+          [profile]              Flutter profile mode.
+          [release] (default)    Flutter release mode.
+
+-t, --target                     Target entry point
+    --format                     The package a target is built as.
+
+          [deb]                  Linux (dartvel build linux or web-server): 
+          [rpm]                  Linux (dartvel build linux or web-server): 
+          [snap]                 Linux (dartvel build linux or web-server): 
+          [pacman]               Linux (dartvel build linux or web-server): 
+          [apk]                  Linux (dartvel build linux or web-server): 
+          [appimage]             Linux (dartvel build linux or web-server): 
+          [tarball]              Linux (dartvel build linux or web-server): 
+          [nix]                  Linux (dartvel build linux or web-server): 
+          [flatpak]              Linux (dartvel build linux or web-server): 
+          [docker-distroless]    Linux (dartvel build linux or web-server): 
+          [bundle]               Sony eLinux: a bundle directory.
+          [iso]                  Sony eLinux: a bootable ISO image.
+          [img]                  Sony eLinux: a disk image.
+          [aab]                  Android: an App Bundle, which Google Play takes.
+          [ipa]                  iOS: an IPA, which App Store Connect takes. Signed with the signing Xcode is configured with, or --export-options-plist.
+
+    --[no-]codesign              With --format ipa: sign the IPA. --no-codesign builds the unsigned archive (build/ios/archive) instead.
+    --export-options-plist       With --format ipa: the ExportOptions.plist naming the export method, team and provisioning profile to sign with.
+    --device-profile             Named embedded device profile from pubspec.yaml
+    --simulator                  Build for a simulator rather than a device (iOS, tvOS). On tvOS device builds are AOT and need a configured Xcode signing team, so this is the only unsigned path.
+    --build-timeout              Minutes before a stalled build is killed (0 disables). A build that stops producing output is the failure mode worth guarding: it looks identical to a slow one and costs far more.
+    --arch                       Target architecture: for embedded builds, and on an Android build the one ABI to build (all three without it)
+                                 [arm, arm64 (default), x64]
+    --[no-]split-per-abi         Split APKs per ABI (Android)
+    --brownfield                 Build what an existing native app embeds, through Flutter's add-to-app: an AAR on android, XCFrameworks on ios and macos. Written to build/brownfield/<target> with a HOST.md.
+    --[no-]cache                 Reuse a step whose inputs are byte-for-byte unchanged (the Flutter web build, each route's semantics capture, the web-server backend compile). Kept in ~/.dartvel/cache/builds/<app>, shared by every checkout of the app (DARTVEL_BUILD_CACHE moves it); --no-cache builds everything afresh.
+                                 (defaults to on)
+    --build-number               Build number
+    --build-name                 Build name/version
+    --[no-]obfuscate             Obfuscate code (release only)
+                                 (defaults to on)
+    --[no-]upload-symbols        After an Android release build, send its mapping and debug symbols to the crash backend (dartvel.crashes.symbols.url). The token is read from DARTVEL_SYMBOLS_TOKEN. Also on with dartvel.crashes.symbols.upload: true; `dartvel symbols upload` does it separately.
+    --[no-]tree-shake-icons      Tree shake icons
+                                 (defaults to on)
+    --[no-]prerender             Read the semantics tree of each page into the HTML a crawler sees. --no-prerender skips it, and every page then ships with an empty body to anything that does not run scripts. For a build nobody serves: a screenshot, a smoke test, a local run.
+                                 (defaults to on)
+    --capture-jobs               How many pages the semantics read keeps open at once. Defaults to three quarters of the cores, at most eight, and no more than fit in the memory the build may use.
+    --[no-]capture-in-app        Boot the app once in each page of the semantics read and move it between routes, rather than loading every route afresh. A route that redirects is still loaded afresh.
+                                 (defaults to on)
+    --[no-]minify                Take the whitespace and the comments out of the HTML, CSS and JavaScript the build writes. Nobody downloads the indentation. --no-minify leaves it in, for a build somebody is about to read.
+                                 (defaults to on)
+    --[no-]auto-install          Install missing build tools without prompting. Defaults to prompting when interactive, and to installing in CI. Use --no-auto-install to require a pre-provisioned toolchain.
+    --cloud                      Build on Dartvel Cloud instead of this machine, which needs no SDK for the target: iOS and macOS build on a macOS worker. Prints the build log as it runs and downloads the artifacts into build/cloud/<target>. Needs a paid Dartvel Cloud plan.
+    --[no-]strict                Treat convention warnings (DV-CONV-xxx) as errors.
+    --cloud-os                   With --cloud and web-server: the operating system of the worker, which is the one the server executable runs on. Defaults to linux.
+                                 [linux, macos, windows]
+    --cloud-token                The Dartvel Cloud token for --cloud. Defaults to DARTVEL_CLOUD_TOKEN, which keeps it out of shell history.
+
+Run "dartvel help" to see global options.

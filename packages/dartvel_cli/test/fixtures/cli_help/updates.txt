@@ -1,0 +1,18 @@
+name: updates
+subcommands: release, patch, rollback, rollout, push
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Manage Over-The-Air (OTA) updates.
+
+Usage: dartvel updates <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  patch      Create Shorebird patches for target platforms. Arguments after -- go to the build.
+  push       Alias for updates patch. Use updates patch in new scripts.
+  release    Create Shorebird releases for target platforms. Arguments after -- go to the build.
+  rollback   Roll back a Shorebird patch track.
+  rollout    Set the share of a release's devices a self-hosted patch reaches.
+
+Run "dartvel help" to see global options.

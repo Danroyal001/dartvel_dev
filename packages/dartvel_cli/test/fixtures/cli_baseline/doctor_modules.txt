@@ -1,0 +1,4 @@
+exit 0
+--- stdout
+[dartvel] [+] Every mounted module verifies against its pin and uses only what it is granted.
+--- stderr

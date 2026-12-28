@@ -1,0 +1,13 @@
+name: generate
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+force type=flag abbr=f defaultsTo=false negatable
+--- help
+Generate Dartvel admin and devtools pages.
+
+Usage: dartvel admin generate [arguments]
+-h, --help          Print this usage information.
+-f, --[no-]force    Overwrite generated admin files.
+
+Run "dartvel help" to see global options.

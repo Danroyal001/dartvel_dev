@@ -1,0 +1,16 @@
+name: clear
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+database type=single
+table type=single defaultsTo=dartvel_cache
+--- help
+Clear a persistent cache, or local cache tag metadata.
+
+Usage: dartvel cache clear [arguments]
+-h, --help        Print this usage information.
+    --database    Path to the SQLite database backing DVDatabaseCacheAdapter.
+    --table       Cache table name, when it was customised.
+                  (defaults to "dartvel_cache")
+
+Run "dartvel help" to see global options.

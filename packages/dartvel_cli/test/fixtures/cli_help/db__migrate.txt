@@ -1,0 +1,30 @@
+name: migrate
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+tenant type=single
+upgrade-column-types type=flag defaultsTo=false
+orphan-existing-rows type=flag defaultsTo=false
+plan type=flag defaultsTo=false
+dry-run type=flag defaultsTo=false
+against type=single allowed=snapshot
+snapshot type=single
+production type=flag defaultsTo=false
+allow-blocking type=single valueHelp=reason
+--- help
+Run pending database schema migrations.
+
+Usage: dartvel db migrate [arguments]
+-h, --help                       Print this usage information.
+    --tenant                     Which tenant the rows written before the tenant column existed belong to. Required to add that column to a table that already has rows, because without it they belong to nobody and every tenant sees an empty table.
+    --upgrade-column-types       Convert the columns an earlier release made TEXT to the type their model declares (BIGINT, DOUBLE PRECISION), so numbers order and compare as numbers. A change of column type is blocking: PostgreSQL rewrites the table, MySQL rebuilds it, SQLite copies it into a new one. Run it when that is acceptable.
+    --orphan-existing-rows       Add the tenant column and leave existing rows belonging to no tenant, which hides them. For a staging database or a table being emptied. Never the default.
+    --plan                       Print the class of every change -- instant, online or blocking -- and apply none of them.
+    --dry-run                    Plan and gate the migration as if running it, and apply nothing.
+    --against                    Rehearse against a snapshot of production: its server, version, columns and row counts. Needs --dry-run or --plan.
+                                 [snapshot]
+    --snapshot                   The snapshot file for --against snapshot. Defaults to .dartvel/db/production.snapshot.json.
+    --production                 This migration runs against production: a blocking change is refused without --allow-blocking (DV-SCHEMA-002).
+    --allow-blocking=<reason>    Run a blocking change against production anyway. The reason is required and is logged to .dartvel/db/schema_overrides.jsonl.
+
+Run "dartvel help" to see global options.

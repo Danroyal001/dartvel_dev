@@ -1,0 +1,13 @@
+name: analyze
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+json type=flag defaultsTo=false
+--- help
+Analyze a running application: performance measurements and findings.
+
+Usage: dartvel analyze performance [--json]
+-h, --help    Print this usage information.
+    --json    Emit the published measurements as JSON.
+
+Run "dartvel help" to see global options.

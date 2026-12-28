@@ -28,6 +28,18 @@ class DVOAuth2Exception implements Exception {
   }
 }
 
+/// How the client proves who it is when it exchanges a code (RFC 6749 2.3.1).
+enum DVOAuth2ClientAuthentication {
+  /// `client_id` and `client_secret` in the form body. What most providers
+  /// take, and the default.
+  body,
+
+  /// `client_id:client_secret` in an HTTP Basic `Authorization` header, each
+  /// form-encoded first; the secret is left out of the body. X requires it
+  /// of confidential clients.
+  basic,
+}
+
 /// Endpoints and client identity for one identity provider.
 class DVOAuth2Config {
   final String clientId;
@@ -41,6 +53,9 @@ class DVOAuth2Config {
   final Uri redirectUri;
   final List<String> scopes;
 
+  /// Where the secret goes in the token exchange.
+  final DVOAuth2ClientAuthentication clientAuthentication;
+
   const DVOAuth2Config({
     required this.clientId,
     required this.authorizationEndpoint,
@@ -49,6 +64,7 @@ class DVOAuth2Config {
     this.clientSecret,
     this.userInfoEndpoint,
     this.scopes = const <String>[],
+    this.clientAuthentication = DVOAuth2ClientAuthentication.body,
   });
 
   /// Endpoints for the identity providers the spec names. Each still needs a
@@ -140,6 +156,61 @@ class DVOAuth2Config {
         tokenEndpoint:
             Uri.https('login.microsoftonline.com', '/$tenant/oauth2/v2.0/token'),
         userInfoEndpoint: Uri.https('graph.microsoft.com', '/oidc/userinfo'),
+      );
+
+  /// Sign In with LinkedIn using OpenID Connect; the endpoints are the ones
+  /// in LinkedIn's discovery document.
+  static DVOAuth2Config linkedin({
+    required String clientId,
+    required Uri redirectUri,
+    String? clientSecret,
+    List<String> scopes = const <String>['openid', 'profile', 'email'],
+  }) =>
+      DVOAuth2Config(
+        clientId: clientId,
+        clientSecret: clientSecret,
+        redirectUri: redirectUri,
+        scopes: scopes,
+        authorizationEndpoint: Uri.https('www.linkedin.com', '/oauth/v2/authorization'),
+        tokenEndpoint: Uri.https('www.linkedin.com', '/oauth/v2/accessToken'),
+        userInfoEndpoint: Uri.https('api.linkedin.com', '/v2/userinfo'),
+      );
+
+  /// Sign in with Slack (OpenID Connect).
+  static DVOAuth2Config slack({
+    required String clientId,
+    required Uri redirectUri,
+    String? clientSecret,
+    List<String> scopes = const <String>['openid', 'email', 'profile'],
+  }) =>
+      DVOAuth2Config(
+        clientId: clientId,
+        clientSecret: clientSecret,
+        redirectUri: redirectUri,
+        scopes: scopes,
+        authorizationEndpoint: Uri.https('slack.com', '/openid/connect/authorize'),
+        tokenEndpoint: Uri.https('slack.com', '/api/openid.connect.token'),
+        userInfoEndpoint: Uri.https('slack.com', '/api/openid.connect.userInfo'),
+      );
+
+  /// X's OAuth 2.0 user access token flow. A confidential client sends its
+  /// secret in a Basic header, which X requires. X gives no e-mail address
+  /// with these scopes.
+  static DVOAuth2Config x({
+    required String clientId,
+    required Uri redirectUri,
+    String? clientSecret,
+    List<String> scopes = const <String>['users.read', 'tweet.read'],
+  }) =>
+      DVOAuth2Config(
+        clientId: clientId,
+        clientSecret: clientSecret,
+        redirectUri: redirectUri,
+        scopes: scopes,
+        authorizationEndpoint: Uri.https('x.com', '/i/oauth2/authorize'),
+        tokenEndpoint: Uri.https('api.x.com', '/2/oauth2/token'),
+        userInfoEndpoint: Uri.https('api.x.com', '/2/users/me'),
+        clientAuthentication: DVOAuth2ClientAuthentication.basic,
       );
 }
 
@@ -234,11 +305,17 @@ class DVOAuth2Client {
       throw const DVOAuth2Exception('callback', 'The callback carried no code.');
     }
 
+    final String? secret = config.clientSecret;
+    final bool basic =
+        secret != null && config.clientAuthentication == DVOAuth2ClientAuthentication.basic;
     final response = await transport(DVHttpRequest(
       url: config.tokenEndpoint,
       headers: <String, String>{
         'content-type': 'application/x-www-form-urlencoded',
         'accept': 'application/json',
+        if (basic)
+          'authorization': 'Basic ${base64.encode(utf8.encode(
+              '${Uri.encodeQueryComponent(config.clientId)}:${Uri.encodeQueryComponent(secret)}'))}',
       },
       body: dvEncodeFormBody(<(String, String)>[
         ('grant_type', 'authorization_code'),
@@ -247,7 +324,7 @@ class DVOAuth2Client {
         ('redirect_uri', config.redirectUri.toString()),
         ('code_verifier', pending.codeVerifier),
         // Public clients have no secret; PKCE carries the proof instead.
-        if (config.clientSecret case final secret?) ('client_secret', secret),
+        if (secret != null && !basic) ('client_secret', secret),
       ]),
     ));
 

@@ -30,6 +30,11 @@ Future<Directory> _generate(
       ..parent.createSync(recursive: true)
       ..writeAsStringSync(source);
   });
+  await _regenerate(root, config ?? (auth == null ? '{}' : 'auth:\n  pages: $auth\n'));
+  return root;
+}
+
+Future<void> _regenerate(Directory root, String config) async {
   await ClientGenerator.generate(
     root: root.path,
     pagesDir: 'lib/pages',
@@ -53,9 +58,8 @@ Future<Directory> _generate(
     notFoundRedirect: '',
     plugins: const <String>[],
     ota: false,
-    dv: loadYaml(config ?? (auth == null ? '{}' : 'auth:\n  pages: $auth\n')) as YamlMap,
+    dv: loadYaml(config) as YamlMap,
   );
-  return root;
 }
 
 String _page(String name, String annotation) => '''
@@ -127,6 +131,51 @@ auth:
     expect(router, contains('brandPanelColor: Color(0xFF21664B)'));
     await expectLater(_generate({}, config: "auth:\n  brandPanelColor: green\n"),
       throwsA(isA<StateError>()));
+  });
+
+  // Owner, 24 Dec 2026: every app's sign-in was "generic and bland". The
+  // pages now take what the app already declares for its install prompt and
+  // its pub listing, with nothing new to learn: the short name the home
+  // screen shows, the description, the theme colour.
+  test('auth branding takes the identity the app already declares', () async {
+    final Directory root = await _generate({}, config: '''
+pwa:
+  name: "EatingToday — Nigerian Meal Planner & AI Kitchen"
+  shortName: EatingToday
+  themeColor: "#EA580C"
+  description: "Authentic Nigerian recipes, macro tracking and an AI kitchen."
+''');
+    final String router = _router(root);
+    expect(router, contains("name: 'EatingToday'"), reason: 'the short name is the brand; the long one is a store listing');
+    expect(router, contains("description: 'Authentic Nigerian recipes, macro tracking and an AI kitchen.'"));
+    expect(router, contains('brandPanelColor: Color(0xFFEA580C)'));
+    expect(router, isNot(contains('A place for what matters to you.')));
+  });
+
+  test('auth branding reads the pubspec description and names a bare app after its package', () async {
+    final Directory root = await _generate({}, config: '{}');
+    File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync(
+        'name: bank_app\ndescription: Money in, money out, nothing hidden.\n');
+    await _regenerate(root, '{}');
+    final String router = _router(root);
+    expect(router, contains("name: 'Bank App'"), reason: 'bank_app is a package name, not a brand');
+    expect(router, contains("description: 'Money in, money out, nothing hidden.'"));
+    expect(router, isNot(contains('A place for what matters to you.')));
+  });
+
+  test("the scaffold's placeholder description is not shown as the app's", () async {
+    final Directory root = await _generate({}, config: '{}');
+    File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync(
+        'name: bank_app\ndescription: A new Dartvel project\n');
+    await _regenerate(root, '{}');
+    expect(_router(root), isNot(contains('A new Dartvel project')));
+  });
+
+  test('dartvel.auth.landing is where a signed-out visitor at the front door goes', () async {
+    final String router = _router(await _generate({}, config: 'auth:\n  landing: /welcome\n'));
+    expect(router, contains("dvLandingRoute = '/welcome';"));
+    expect(_router(await _generate({}, config: '{}')), isNot(contains('dvLandingRoute =')));
+    await expectLater(_generate({}, config: 'auth:\n  landing: welcome\n'), throwsA(isA<StateError>()));
   });
   test('sign-up carries the return destination and configured typed links', () async {
     final router = _router(await _generate({'index.dart': _page('home', '@DVPage()')},

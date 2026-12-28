@@ -86,4 +86,14 @@ void main() {
       expect(source, isNot(contains('dvDevClientFlavor')));
     });
   });
+
+  // dartvel deploy --dev: a development build lists the model pages it
+  // cannot name without running the app's resolvers (a flutter test compile,
+  // 12 to 27 s on a dartvel create app with one data model) as nothing: it
+  // has no capture and no crawler reads its sitemap.
+  test('only a release or profile build runs the static-path resolvers', () {
+    expect(DVBuildProfile.release.resolvesStaticPaths, isTrue);
+    expect(DVBuildProfile.profile.resolvesStaticPaths, isTrue);
+    expect(DVBuildProfile.development.resolvesStaticPaths, isFalse);
+  });
 }

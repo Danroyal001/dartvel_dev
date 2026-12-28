@@ -1,0 +1,15 @@
+name: update
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+check type=flag defaultsTo=false
+force type=flag defaultsTo=false
+--- help
+Update the Dartvel CLI to the latest published release.
+
+Usage: dartvel update [arguments]
+-h, --help     Print this usage information.
+    --check    Report whether an update exists without installing it.
+    --force    Reinstall even when the running version is already the latest.
+
+Run "dartvel help" to see global options.

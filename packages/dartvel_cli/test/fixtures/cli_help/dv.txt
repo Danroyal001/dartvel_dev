@@ -1,0 +1,17 @@
+name: dv
+subcommands: build, analyze, to-dart, lsp
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+The .dv language: Dart with data classes, union types, as? and optional semicolons.
+
+Usage: dartvel dv <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  analyze   Run dart analyze on the project, with errors in generated files shown at their .dv lines.
+  build     Write the .dart file for every .dv file in the project.
+  lsp       The .dv language server for editors (speaks LSP on stdin and stdout).
+  to-dart   Leave .dv: replace every .dv file with the Dart it stands for.
+
+Run "dartvel help" to see global options.

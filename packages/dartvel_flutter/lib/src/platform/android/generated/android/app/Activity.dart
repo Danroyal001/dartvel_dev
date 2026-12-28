@@ -3473,7 +3473,7 @@ extension Activity$$Methods on Activity {
 
   /// from: `public void onWindowAttributesChanged(android.view.WindowManager$LayoutParams layoutParams)`
   void onWindowAttributesChanged(
-    windowmanager$_.WindowManager$$LayoutParams? layoutParams,
+    windowmanager$_.WindowManager$LayoutParams? layoutParams,
   ) {
     final _$$selfRef = reference;
     final _$layoutParams = layoutParams?.reference ?? jni$_.jNullReference;

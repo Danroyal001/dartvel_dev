@@ -28,6 +28,7 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import 'android_adaptive_icon.dart';
+import 'default_app_icon.dart';
 import 'pwa_icons.dart';
 
 Map<Object?, Object?> _dartvel(String root) {
@@ -50,6 +51,9 @@ Map<Object?, Object?> dvIconSettings(String root, String platform) {
   final Object? section = dartvel[platform == 'fireos' ? 'android' : platform];
   final Object? own = section is Map ? section['icon'] : null;
   return <Object?, Object?>{
+    // No icon art of its own: the Dartvel logo's layers, under anything the
+    // project did set (a background colour, a monochrome layer).
+    if (!dvHasOwnIconArt(root)) ...dvDefaultIconSettings(root),
     if (shared is Map) ...shared,
     if (own is Map) ...own,
   };
@@ -170,7 +174,8 @@ File? dvLinuxIconSvg(String root) {
 /// What a platform draws a picture that is not a square icon from: the icon
 /// (transparent where it draws nothing) and what goes behind it.
 class DVIconSource {
-  const DVIconSource({required this.front, required this.backgroundColour, this.backgroundImage});
+  const DVIconSource(
+      {required this.front, required this.backgroundColour, this.backgroundImage, this.layered = false});
 
   /// The icon as a square: the foreground layer as a launcher shows it, or
   /// the app icon itself.
@@ -179,6 +184,11 @@ class DVIconSource {
   /// Opaque ARGB, used when there is no [backgroundImage].
   final int backgroundColour;
   final DVRgbaImage? backgroundImage;
+
+  /// Whether [front] is a foreground layer that only reads over its
+  /// background (a white mark, say), so a platform that shows one square
+  /// image has to draw the two together rather than [front] alone.
+  final bool layered;
 }
 
 /// The icon and background [platform] draws from, or null when the project
@@ -199,11 +209,23 @@ DVIconSource? dvIconSource(String root, String platform) {
   } else {
     front = dvPngDecode(source!.readAsBytesSync());
   }
+  final DVRgbaImage? backgroundImage = layers?.backgroundImage;
   return DVIconSource(
     front: front,
-    backgroundColour: layers?.backgroundColour ?? (colour is String ? dvHexToArgb(colour) : 0xFFFFFFFF),
-    backgroundImage: layers?.backgroundImage,
+    // A background image still needs a colour for a platform that takes one
+    // (webOS's iconColor): the image's own, from its middle.
+    backgroundColour: layers?.backgroundColour ??
+        (backgroundImage != null
+            ? _middleColour(backgroundImage)
+            : (colour is String ? dvHexToArgb(colour) : 0xFFFFFFFF)),
+    backgroundImage: backgroundImage,
+    layered: layers != null,
   );
+}
+
+int _middleColour(DVRgbaImage image) {
+  final List<int> px = image.get(image.width ~/ 2, image.height ~/ 2);
+  return 0xFF000000 | (px[0] << 16) | (px[1] << 8) | px[2];
 }
 
 DVRgbaImage _crop(DVRgbaImage image, int offset, int edge) {
@@ -459,7 +481,7 @@ Map<String, Object?> dvIconPreviewConfig(String root) {
     if (shared is Map)
       for (final MapEntry<Object?, Object?> e in shared.entries)
         if (e.value is String) '${e.key}': e.value,
-    if ((shared is! Map || shared['image'] == null) && source != null)
+    if ((shared is! Map || shared['image'] == null) && source != null && !dvIsDefaultIcon(source))
       'image': p.relative(source.path, from: root).replaceAll(r'\', '/'),
     'overrides': <String>[
       for (final MapEntry<Object?, Object?> e in dartvel.entries)

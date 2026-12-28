@@ -29,12 +29,12 @@ void main() {
     });
   });
 
-  /// Runs `dartvel dev` in [root] and stops at the first thing that needs a
-  /// real Flutter toolchain.
+  /// Runs `dartvel dev` in [root], in this process, for a line it refuses
+  /// before doing anything.
   ///
-  /// The agent sync runs before any of that, so the files are on disk whatever
-  /// happens next. Every failure after that point is expected and ignored:
-  /// what is under test is the step in front of them.
+  /// A line it accepts is run by [runDevToTheEnd] instead: in a temp project
+  /// generation now succeeds (the project is a valid pure-Dart one), so an
+  /// accepted `dartvel dev` goes on to serve pairing and never returns.
   Future<void> runDev([List<String> arguments = const <String>[]]) async {
     try {
       await (DartvelCommandRunner('dartvel', 'test')..addCommand(DevCommand(root: root.path)))
@@ -54,18 +54,18 @@ void main() {
       '${dvAgentBlock(version: '0.9.0', rules: '- write data through records')}\n',
     );
 
-    await runDev();
+    await runDevToTheEnd(root);
 
     final String body = File(p.join(root.path, 'AGENTS.md')).readAsStringSync();
     expect(body, isNot(contains('- write data through records')));
     expect(body, contains(dvAgentBlockBegin));
     expect(body, isNot(contains('0.9.0')));
-  });
+  }, timeout: const Timeout(Duration(seconds: 200)));
 
   test('the rest of the agent files appear too, not just AGENTS.md', () async {
     File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync('name: probe\n');
 
-    await runDev();
+    await runDevToTheEnd(root);
 
     for (final String path in <String>[
       'CLAUDE.md',
@@ -77,7 +77,7 @@ void main() {
       expect(File(p.join(root.path, path)).existsSync(), isTrue,
           reason: '$path is missing after dartvel dev');
     }
-  });
+  }, timeout: const Timeout(Duration(seconds: 200)));
 
   // The subprocess below is a cold Dart VM loading the whole CLI, which takes
   // about a minute on a quiet machine; the default test timeout is 30 seconds.
@@ -122,6 +122,24 @@ void main() {
         reason: 'a rejected command still set the project up');
   });
 }
+
+/// Runs `dartvel dev --release` in [root] in a subprocess, to its end.
+///
+/// The agent sync is the first thing `dartvel dev` does in any mode, and with
+/// no build to serve `--release` then exits 1, so the run ends on its own
+/// (in this process that exit would take the test runner with it). Takes
+/// about a minute: a cold VM loading the whole CLI.
+Future<void> runDevToTheEnd(Directory root) => Process.run(
+      Platform.resolvedExecutable,
+      <String>[
+        '--packages=${p.join(_cliRoot(), '.dart_tool', 'package_config.json')}',
+        p.join(_cliRoot(), 'bin', 'dartvel.dart'),
+        'dev',
+        '--release',
+      ],
+      workingDirectory: root.path,
+    ).timeout(const Duration(seconds: 180), onTimeout: () => throw StateError(
+        'dartvel dev --release did not finish in a temp project'));
 
 /// The package root this test runs from, so a subprocess can be launched out of
 /// the same checkout rather than a published release.

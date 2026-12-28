@@ -1,0 +1,14 @@
+name: prerender
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+port type=single abbr=p hidden
+output type=single abbr=o hidden
+base-url type=single hidden
+--- help
+Capture every route for crawlers and no-script readers (the same capture `dartvel build web` runs).
+
+Usage: dartvel prerender [arguments]
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.

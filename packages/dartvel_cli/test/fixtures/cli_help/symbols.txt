@@ -1,0 +1,15 @@
+name: symbols
+subcommands: collect, upload
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Collect a release build's mapping and debug symbols, and upload them to the crash backend.
+
+Usage: dartvel symbols <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  collect   Gather the R8 mapping, Flutter split-debug-info and native symbols of the last Android release build into build/symbols/<release>.
+  upload    Send build/symbols/<release> to the crash backend. The token is read from DARTVEL_SYMBOLS_TOKEN.
+
+Run "dartvel help" to see global options.

@@ -65,8 +65,21 @@ abstract final class DVTypedText {
     _onFocus();
   }
 
-  static TextEditingController? _controllerOf(FocusNode? node) =>
-      node?.context?.findAncestorStateOfType<EditableTextState>()?.widget.controller;
+  /// The controller of the text field [node] belongs to. A node whose widget
+  /// is being taken out of the tree (a page replaced while its field had the
+  /// focus) has no field any more: looking up from a deactivated element is
+  /// refused in a debug build and finds nothing in a release one.
+  static TextEditingController? _controllerOf(FocusNode? node) {
+    final BuildContext? context = node?.context;
+    if (context is! Element || !context.mounted) return null;
+    bool active = true;
+    assert(() {
+      active = context.debugIsActive;
+      return true;
+    }());
+    if (!active) return null;
+    return context.findAncestorStateOfType<EditableTextState>()?.widget.controller;
+  }
 
   static void _onFocus() {
     final TextEditingController? controller = _controllerOf(FocusManager.instance.primaryFocus);

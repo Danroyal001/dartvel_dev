@@ -1,0 +1,11 @@
+name: retry
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Retry a dead-lettered job by id.
+
+Usage: dartvel queue retry [arguments]
+-h, --help    Print this usage information.
+
+Run "dartvel help" to see global options.

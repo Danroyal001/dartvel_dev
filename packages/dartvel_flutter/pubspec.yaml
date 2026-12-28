@@ -1,6 +1,6 @@
 name: dartvel_flutter
 description: The Flutter runtime for Dartvel apps, with pages, DVBox/DVText UI primitives, signals, typed routing, Studio, and SEO and PWA on the web.
-version: 3.50.11
+version: 3.50.12
 repository: https://github.com/Danroyal001/dartvel_dev
 homepage: https://dartvel.dev
 environment:
@@ -60,22 +60,24 @@ dependencies:
   # useless if dropped.
   meta: ^1.15.0
   dartvel_core:
-    version: ^3.50.11
+    version: ^3.50.12
   jni: ^1.0.3
   # The build hook that builds the Windows media library (hook/build.dart).
   hooks: ^2.0.0
   code_assets: ^2.0.0
   dbus: ^0.7.15
+  # HMAC-SHA256 for DV.Platform.secureStorage, which names what it keeps by a
+  # keyed hash so the names are not readable on disk either. dartvel_core
+  # already depends on it, so nothing new enters the graph. (The billing
+  # webhook tests use it too.)
+  crypto: ^3.0.7
   http: ^1.6.0
   # package:dartvel_flutter/testing.dart (find.dvTooltip) is for an
   # application's widget tests; nothing in the app itself imports it.
   flutter_test:
     sdk: flutter
 dev_dependencies:
-  # The billing webhook tests sign payloads to check the signature is verified
-  # rather than trusted. Declared because publishing checks test imports too:
-  # a package that resolves only inside this workspace is not publishable.
-  crypto: ^3.0.7
+  analyzer: ^14.4.0
   build_runner: ^2.4.0
   jnigen: ^0.17.0
 

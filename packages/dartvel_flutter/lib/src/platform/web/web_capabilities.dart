@@ -23,6 +23,12 @@ library dartvel_flutter.platform.web.capabilities;
 /// `DVNativeBridge.isRegistered` keeps telling the truth. Read
 /// [dvWebUnconditionalBindings] for the ones that need no probe.
 const Set<String> dvWebImplementedBindings = <String>{
+  // The Screen Wake Lock API, asked for again each time the tab is shown.
+  'screen.keepAwake',
+  // screen.orientation.lock: phones' browsers, in full screen or installed.
+  'screen.lockOrientation',
+  // navigator.getBattery(), Chromium only.
+  'battery.read',
   'dragDrop.setPending',
   // Fullscreen, Keyboard Lock and Pointer Lock, each needing a user gesture
   // and reported refused, with the browser's reason, when it is absent.
@@ -197,6 +203,10 @@ const Set<String> dvWebUnconditionalBindings = <String>{
 /// name stays out, because a shorter list that is true is worth more than a
 /// longer one that is not.
 const Map<String, String> dvWebUnavailableBindings = <String, String>{
+  'screen.brightness': 'a web page cannot read the screen brightness; no browser exposes it',
+  'screen.setBrightness': 'a web page cannot change the screen brightness; no browser exposes it',
+  'review.request': 'a web page has no store to be rated in; an installed app asks its store',
+  'calendar.add': 'not needed on the web: DV.Platform.calendar.add downloads the event as an .ics file, which the phone or the desktop opens in its calendar',
   'links.open': 'not needed on the web: the browser follows a link itself (an <a href>, a new tab for DVLinkTarget.newTab); the binding hands an address to a platform that has no browser around the app',
   'apps.list': 'a web page cannot see which apps are installed on the device; browsers expose no such list, by design',
   'apps.open': 'a web page cannot start another installed app by its package; only links and intents a page is allowed to follow',

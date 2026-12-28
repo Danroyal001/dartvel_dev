@@ -16,6 +16,9 @@ void main() {
       expect(
         DVWindowsBindings.implemented,
         <String>{
+          // GetSystemPowerStatus and SetThreadExecutionState.
+          'battery.read',
+          'screen.keepAwake',
           'clipboard.copy',
           'clipboard.paste',
           'screen.geometry',
@@ -130,6 +133,9 @@ void main() {
 
     test('it claims nothing the framework does not call', () {
       const callable = <String>{
+        // DV.Platform.battery and DV.Platform.screen.keepAwake.
+        'battery.read',
+        'screen.keepAwake',
         'clipboard.copy',
         'clipboard.paste',
         'screen.geometry',

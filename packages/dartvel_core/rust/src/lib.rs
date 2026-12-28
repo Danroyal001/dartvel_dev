@@ -114,6 +114,11 @@ fn requests() -> &'static Mutex<HashMap<u64, PendingRequest>> {
 pub fn ensure_crypto_provider() {
     static INSTALLED: OnceLock<()> = OnceLock::new();
     INSTALLED.get_or_init(|| {
+        // rustls 0.23.48 deprecated ring's provider for lacking post-quantum key
+        // exchange. Ring stays the provider (no change to what is negotiated);
+        // the allow keeps the deprecation note out of every build's output,
+        // where it read as a fault in the developer's project.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     });
 }

@@ -60,6 +60,7 @@ final Map<String, (Widget Function(), Future<void> Function())> docsWidgets =
   '/docs/devices': (() => const DocsDevicesPageGeneratedPage(), DocsDevicesPageGeneratedPage.loadLibrary),
   '/docs/native-access': (() => const DocsNativeAccessPageGeneratedPage(), DocsNativeAccessPageGeneratedPage.loadLibrary),
   '/docs/media-3d': (() => const DocsMedia3dPageGeneratedPage(), DocsMedia3dPageGeneratedPage.loadLibrary),
+  '/docs/dv-language': (() => const DocsDvLanguagePageGeneratedPage(), DocsDvLanguagePageGeneratedPage.loadLibrary),
   '/docs/cli': (() => const DocsCliPageGeneratedPage(), DocsCliPageGeneratedPage.loadLibrary),
   '/docs/agents': (() => const DocsAgentsPageGeneratedPage(), DocsAgentsPageGeneratedPage.loadLibrary),
   '/docs/updates': (() => const DocsUpdatesPageGeneratedPage(), DocsUpdatesPageGeneratedPage.loadLibrary),

@@ -1,0 +1,18 @@
+name: logs
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+url type=single defaultsTo=http://localhost:8080
+limit type=single
+json type=flag defaultsTo=false
+--- help
+Read the recent log records of a running Dartvel server.
+
+Usage: dartvel logs [arguments]
+-h, --help     Print this usage information.
+    --url      Base URL of the running Dartvel server to read from.
+               (defaults to "http://localhost:8080")
+    --limit    Show only the most recent N entries.
+    --json     Print each entry as the JSON the server sent, for piping.
+
+Run "dartvel help" to see global options.

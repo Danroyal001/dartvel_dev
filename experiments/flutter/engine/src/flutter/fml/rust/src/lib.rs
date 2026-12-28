@@ -5,6 +5,8 @@
 // the same name. See README.md.
 
 pub mod ascii_trie;
+// backtrace_stub.cc stands in for backtrace.cc in a build without backtraces.
+#[cfg_attr(feature = "no_backtrace", path = "backtrace_stub.rs")]
 pub mod backtrace;
 pub mod base32;
 pub mod closure;
@@ -18,6 +20,7 @@ pub mod endianness;
 pub mod file;
 pub mod hash_combine;
 pub mod hex_codec;
+pub mod icu_util;
 pub mod log_level;
 pub mod log_settings;
 pub mod logging;
@@ -64,6 +67,8 @@ mod hash_combine_unittests;
 #[cfg(test)]
 mod hex_codec_unittest;
 #[cfg(test)]
+mod icu_util_unittests;
+#[cfg(test)]
 mod logging_unittests;
 #[cfg(test)]
 mod math_unittests;
@@ -77,6 +82,8 @@ mod message_loop_task_queues_unittests;
 mod raster_thread_merger_unittests;
 #[cfg(test)]
 mod string_conversion_unittests;
+#[cfg(test)]
+mod task_runner_unittests;
 #[cfg(test)]
 mod task_runner_util_unittests;
 #[cfg(test)]

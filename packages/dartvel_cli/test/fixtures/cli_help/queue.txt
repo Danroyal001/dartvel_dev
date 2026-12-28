@@ -1,0 +1,17 @@
+name: queue
+subcommands: work, failed, retry, flush
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Work and inspect Dartvel queues.
+
+Usage: dartvel queue <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  failed   List dead-lettered jobs for a queue.
+  flush    Remove pending and failed jobs for a queue.
+  retry    Retry a dead-lettered job by id.
+  work     Run queued jobs for a queue.
+
+Run "dartvel help" to see global options.

@@ -1,0 +1,15 @@
+name: openapi
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+dry-run type=flag defaultsTo=false
+overwrite type=flag defaultsTo=false
+--- help
+Generate models and a typed client from an OpenAPI document.
+
+Usage: dartvel import openapi <file|url>
+-h, --help         Print this usage information.
+    --dry-run      List what would be written, and write nothing.
+    --overwrite    Replace files that are already there.
+
+Run "dartvel help" to see global options.

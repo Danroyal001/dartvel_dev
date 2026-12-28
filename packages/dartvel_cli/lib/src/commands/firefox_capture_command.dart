@@ -2,9 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
 
 import '../utils/logger.dart';
+import 'dv_command_adapter.dart';
 
 /// `dartvel capture firefox` — photograph a page in Firefox, once it has drawn.
 ///
@@ -17,149 +18,142 @@ import '../utils/logger.dart';
 /// Marionette is Firefox's own automation protocol, built into the browser, so
 /// this needs no driver binary. Messages are `<byte-length>:<json>` and each is
 /// `[0, id, "Command", params]`.
-class FirefoxCaptureCommand extends Command<void> {
-  @override
-  final String name = 'firefox';
+@DVCommand(
+  name: 'capture firefox',
+  description: 'Photograph a page in Firefox after it has drawn.',
+  invocation: 'dartvel capture firefox <url> <output.png> --profile <dir>',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _captureFirefox(
+  List<String> arguments, {
+  @DVCommand.option(help: 'The Firefox binary to drive.') String firefox = 'firefox',
+  @DVCommand.option(help: 'A prepared profile directory.') String? profile,
+  @DVCommand.option(help: 'Seconds to wait for the page to lay out before giving up.') String settle = '40',
+  String width = '1280',
+  String height = '900',
+}) =>
+    dvCaptureFirefox(arguments, firefox: firefox, profile: profile, settleOption: settle, width: width, height: height);
 
-  @override
-  final String description =
-      'Photograph a page in Firefox after it has drawn.';
+/// `dartvel capture firefox`, registered from the generated table.
+class FirefoxCaptureCommand extends DVCommandAdapter {
+  FirefoxCaptureCommand() : super(dvGeneratedCommand('capture firefox'));
+}
 
-  @override
-  String get invocation =>
-      'dartvel capture firefox <url> <output.png> --profile <dir>';
-
-  FirefoxCaptureCommand() {
-    argParser
-      ..addOption('firefox',
-          defaultsTo: 'firefox', help: 'The Firefox binary to drive.')
-      ..addOption('profile', help: 'A prepared profile directory.')
-      ..addOption('settle',
-          defaultsTo: '40',
-          help: 'Seconds to wait for the page to lay out before giving up.')
-      ..addOption('width', defaultsTo: '1280')
-      ..addOption('height', defaultsTo: '900');
+/// `dartvel capture firefox <url> <output.png>`.
+Future<void> dvCaptureFirefox(
+  List<String> rest, {
+  required String firefox,
+  String? profile,
+  required String settleOption,
+  required String width,
+  required String height,
+}) async {
+  const String invocation = 'dartvel capture firefox <url> <output.png> --profile <dir>';
+  if (rest.length < 2) {
+    Logger.log('❌ Give a URL and an output path.');
+    Logger.log('   $invocation');
+    exit(64);
   }
+  final String url = rest[0];
+  final String output = rest[1];
+  final int settle = int.tryParse(settleOption) ?? 40;
 
-  @override
-  Future<void> run() async {
-    final List<String> rest = argResults!.rest;
-    if (rest.length < 2) {
-      Logger.log('❌ Give a URL and an output path.');
-      Logger.log('   $invocation');
-      exit(64);
-    }
-    final String url = rest[0];
-    final String output = rest[1];
-    final String? profile = argResults!['profile'] as String?;
-    final int settle = int.tryParse(argResults!['settle'] as String) ?? 40;
+  final Process browser = await Process.start(firefox, <String>[
+    if (profile != null) ...<String>['--profile', profile],
+    '--headless',
+    '--marionette',
+    // Marionette refuses the chrome context without this, and the chrome
+    // context is the only way to open a moz-extension:// URL. Firefox
+    // says so itself when it is missing.
+    '-remote-allow-system-access',
+    '--window-size=$width,$height',
+    'about:blank',
+  ], mode: ProcessStartMode.detachedWithStdio);
 
-    final Process browser = await Process.start(
-      argResults!['firefox'] as String,
-      <String>[
-        if (profile != null) ...<String>['--profile', profile],
-        '--headless',
-        '--marionette',
-        // Marionette refuses the chrome context without this, and the chrome
-        // context is the only way to open a moz-extension:// URL. Firefox
-        // says so itself when it is missing.
-        '-remote-allow-system-access',
-        '--window-size=${argResults!['width']},${argResults!['height']}',
-        'about:blank',
-      ],
-      mode: ProcessStartMode.detachedWithStdio,
-    );
+  // Kept, not discarded: with devtools.console.stdout.content set on the
+  // profile, the page's own console lands here, and that is the only place
+  // a Flutter start-up error appears. The DOM looks the same either way.
+  final File console = File('$output.console.log');
+  console.parent.createSync(recursive: true);
+  final IOSink consoleSink = console.openWrite();
+  unawaited(browser.stdout.forEach(consoleSink.add));
+  unawaited(browser.stderr.forEach(consoleSink.add));
 
-    // Kept, not discarded: with devtools.console.stdout.content set on the
-    // profile, the page's own console lands here, and that is the only place
-    // a Flutter start-up error appears. The DOM looks the same either way.
-    final File console = File('$output.console.log');
-    console.parent.createSync(recursive: true);
-    final IOSink consoleSink = console.openWrite();
-    unawaited(browser.stdout.forEach(consoleSink.add));
-    unawaited(browser.stderr.forEach(consoleSink.add));
+  _Marionette? session;
+  try {
+    session = await _Marionette.connect();
+    await session.send('WebDriver:NewSession', <String, Object?>{'capabilities': <String, Object?>{}});
 
-    _Marionette? session;
-    try {
-      session = await _Marionette.connect();
-      await session.send('WebDriver:NewSession', <String, Object?>{
-        'capabilities': <String, Object?>{},
-      });
+    final Set<String> before = await session.handles();
 
-      final Set<String> before = await session.handles();
-
-      // moz-extension:// is privileged and Marionette refuses to navigate to
-      // one from content: "Navigation to ... is not allowed in this context".
-      // Opening it from the chrome context with the system principal is what
-      // typing it in the address bar does.
-      await session.send('Marionette:SetContext', <String, Object?>{
-        'value': 'chrome',
-      });
-      await session.send('WebDriver:ExecuteScript', <String, Object?>{
-        'script': 'const [target] = arguments;'
-            'gBrowser.selectedTab = gBrowser.addTab(target, {'
-            '  triggeringPrincipal:'
-            '    Services.scriptSecurityManager.getSystemPrincipal(),'
-            '});',
-        'args': <Object?>[url],
-      });
-      await session.send('Marionette:SetContext', <String, Object?>{
-        'value': 'content',
-      });
-
-      await session.switchToNewWindow(before);
-
-      // Polled rather than slept: a page that is ready early should not cost
-      // the whole budget, and one that never draws has to be reported as that
-      // rather than photographed blank.
-      final bool drawn = await session.waitForBody(settle);
-
-      // A moment more for the first frame after layout settles.
-      await Future<void>.delayed(const Duration(seconds: 2));
-
-      final String? text = await session.evaluate(
-        "return (document.body ? document.body.innerText : '').slice(0, 300);",
-      );
-      Logger.log('   page text: ${text ?? ''}');
-
-      if (!drawn) {
-        // What the page thinks happened. A picture of nothing is the same
-        // picture whether the script was blocked, the bundle 404'd, or the
-        // application threw.
-        final String? state = await session.evaluate(
-          'return JSON.stringify({'
-          '  title: document.title,'
-          '  readyState: document.readyState,'
-          "  scripts: Array.from(document.querySelectorAll('script'))"
-          '    .map(s => s.src || \'(inline)\'),'
-          '  flutterLoader: typeof window._flutter'
+    // moz-extension:// is privileged and Marionette refuses to navigate to
+    // one from content: "Navigation to ... is not allowed in this context".
+    // Opening it from the chrome context with the system principal is what
+    // typing it in the address bar does.
+    await session.send('Marionette:SetContext', <String, Object?>{'value': 'chrome'});
+    await session.send('WebDriver:ExecuteScript', <String, Object?>{
+      'script':
+          'const [target] = arguments;'
+          'gBrowser.selectedTab = gBrowser.addTab(target, {'
+          '  triggeringPrincipal:'
+          '    Services.scriptSecurityManager.getSystemPrincipal(),'
           '});',
-        );
-        Logger.log('   page state: ${state ?? ''}');
-      }
+      'args': <Object?>[url],
+    });
+    await session.send('Marionette:SetContext', <String, Object?>{'value': 'content'});
 
-      final String? shot = await session.evaluate(null,
-          command: 'WebDriver:TakeScreenshot',
-          params: <String, Object?>{'full': true});
-      if (shot == null) {
-        Logger.log('❌ Firefox returned no image.');
-        exit(1);
-      }
-      File(output)
-        ..parent.createSync(recursive: true)
-        ..writeAsBytesSync(base64Decode(shot));
-      Logger.log('   wrote $output (body laid out: $drawn)');
+    await session.switchToNewWindow(before);
 
-      if (!drawn) {
-        Logger.log('❌ The page never laid out a body taller than 100px.');
-        exit(1);
-      }
-    } finally {
-      await session?.close();
-      browser.kill(ProcessSignal.sigterm);
-      await consoleSink.flush();
-      await consoleSink.close();
+    // Polled rather than slept: a page that is ready early should not cost
+    // the whole budget, and one that never draws has to be reported as that
+    // rather than photographed blank.
+    final bool drawn = await session.waitForBody(settle);
+
+    // A moment more for the first frame after layout settles.
+    await Future<void>.delayed(const Duration(seconds: 2));
+
+    final String? text = await session.evaluate("return (document.body ? document.body.innerText : '').slice(0, 300);");
+    Logger.log('   page text: ${text ?? ''}');
+
+    if (!drawn) {
+      // What the page thinks happened. A picture of nothing is the same
+      // picture whether the script was blocked, the bundle 404'd, or the
+      // application threw.
+      final String? state = await session.evaluate(
+        'return JSON.stringify({'
+        '  title: document.title,'
+        '  readyState: document.readyState,'
+        "  scripts: Array.from(document.querySelectorAll('script'))"
+        '    .map(s => s.src || \'(inline)\'),'
+        '  flutterLoader: typeof window._flutter'
+        '});',
+      );
+      Logger.log('   page state: ${state ?? ''}');
     }
+
+    final String? shot = await session.evaluate(
+      null,
+      command: 'WebDriver:TakeScreenshot',
+      params: <String, Object?>{'full': true},
+    );
+    if (shot == null) {
+      Logger.log('❌ Firefox returned no image.');
+      exit(1);
+    }
+    File(output)
+      ..parent.createSync(recursive: true)
+      ..writeAsBytesSync(base64Decode(shot));
+    Logger.log('   wrote $output (body laid out: $drawn)');
+
+    if (!drawn) {
+      Logger.log('❌ The page never laid out a body taller than 100px.');
+      exit(1);
+    }
+  } finally {
+    await session?.close();
+    browser.kill(ProcessSignal.sigterm);
+    await consoleSink.flush();
+    await consoleSink.close();
   }
 }
 
@@ -182,8 +176,7 @@ class _Marionette {
     while (DateTime.now().isBefore(deadline)) {
       try {
         final Socket socket = await Socket.connect(host, port);
-        final _Marionette session =
-            _Marionette._(socket, StreamQueue<List<int>>(socket));
+        final _Marionette session = _Marionette._(socket, StreamQueue<List<int>>(socket));
         await session._read(); // the handshake it sends unprompted
         return session;
       } on SocketException catch (error) {
@@ -201,11 +194,9 @@ class _Marionette {
     while (true) {
       final int colon = _buffer.indexOf(0x3A); // ':'
       if (colon > 0) {
-        final int size =
-            int.parse(utf8.decode(_buffer.sublist(0, colon)));
+        final int size = int.parse(utf8.decode(_buffer.sublist(0, colon)));
         if (_buffer.length >= colon + 1 + size) {
-          final String body =
-              utf8.decode(_buffer.sublist(colon + 1, colon + 1 + size));
+          final String body = utf8.decode(_buffer.sublist(colon + 1, colon + 1 + size));
           _buffer.removeRange(0, colon + 1 + size);
           return jsonDecode(body);
         }
@@ -230,21 +221,17 @@ class _Marionette {
 
   Future<Set<String>> handles() async {
     final Object? result = await send('WebDriver:GetWindowHandles', const {});
-    return <String>{
-      if (result is List) ...result.map((Object? h) => '$h'),
-    };
+    return <String>{if (result is List) ...result.map((Object? h) => '$h')};
   }
 
   /// Move to whichever tab appeared, rather than assuming a handle.
   Future<void> switchToNewWindow(Set<String> before) async {
-    final DateTime deadline =
-        DateTime.now().add(const Duration(seconds: 30));
+    final DateTime deadline = DateTime.now().add(const Duration(seconds: 30));
     while (DateTime.now().isBefore(deadline)) {
       final Set<String> now = await handles();
       final Set<String> fresh = now.difference(before);
       if (fresh.isNotEmpty) {
-        await send('WebDriver:SwitchToWindow',
-            <String, Object?>{'handle': fresh.first});
+        await send('WebDriver:SwitchToWindow', <String, Object?>{'handle': fresh.first});
         return;
       }
       await Future<void>.delayed(const Duration(milliseconds: 500));
@@ -271,10 +258,7 @@ class _Marionette {
     String command = 'WebDriver:ExecuteScript',
     Map<String, Object?>? params,
   }) async {
-    final Object? result = await send(
-      command,
-      params ?? <String, Object?>{'script': script, 'args': <Object?>[]},
-    );
+    final Object? result = await send(command, params ?? <String, Object?>{'script': script, 'args': <Object?>[]});
     if (result is Map && result['value'] != null) return '${result['value']}';
     return null;
   }

@@ -1,0 +1,17 @@
+name: split
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+out type=single abbr=o defaultsTo=.
+chunk-size type=single defaultsTo=94371840
+--- help
+Split a file into chunks plus a manifest, for committing.
+
+Usage: dartvel artifact split <file> --out <dir>
+-h, --help          Print this usage information.
+-o, --out           Directory to write the chunks and manifest into.
+                    (defaults to ".")
+    --chunk-size    Bytes per chunk. The default is under GitHub's 100 MB hard block.
+                    (defaults to "94371840")
+
+Run "dartvel help" to see global options.

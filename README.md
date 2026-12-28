@@ -396,6 +396,14 @@ One icon config, `dartvel.icon`, and every build draws what its platform
 expects from it. Each platform can override any key under its own
 `dartvel.<platform>.icon` (`android`, `ios`, `macos`, `web`, `linux`).
 
+An app that sets no icon carries the **Dartvel logo** on every one of these
+targets (the adaptive icon with its monochrome layer, the legacy mipmaps, the
+Apple icon sets, the web and PWA icons, Windows, Linux, the embedders and the
+splash), never the Flutter logo the generated platform folders start with.
+Naming any icon art (`dartvel.icon.image`, `dartvel.pwa.icon`, a `foreground`,
+or `assets/icon.png`) replaces it everywhere. The logo is drawn by the CLI and
+written to `.dart_tool/dartvel/default_icon/`, never into your sources.
+
 ```yaml
 dartvel:
   icon:

@@ -218,7 +218,7 @@ extension type Window$Callback._(jni$_.JObject _$this)
       if ($d ==
           r'onWindowAttributesChanged(Landroid/view/WindowManager$LayoutParams;)V') {
         _$impls[$p]!.onWindowAttributesChanged(
-          ($a![0] as windowmanager$_.WindowManager$$LayoutParams?),
+          ($a![0] as windowmanager$_.WindowManager$LayoutParams?),
         );
         return jni$_.nullptr;
       }
@@ -327,8 +327,7 @@ extension type Window$Callback._(jni$_.JObject _$this)
       jni$_.ProtectedJniExtensions.returnResult($i.result, $r);
     });
     implementer.add(r'android.view.Window$Callback', $p, _$invokePointer, [
-      if ($impl.onWindowAttributesChanged$async)
-        r'onWindowAttributesChanged(Landroid/view/WindowManager$LayoutParams;)V',
+      if ($impl.onWindowAttributesChanged$async) r'onWindowAttributesChanged(Landroid/view/WindowManager$LayoutParams;)V',
       if ($impl.onContentChanged$async) r'onContentChanged()V',
       if ($impl.onWindowFocusChanged$async) r'onWindowFocusChanged(Z)V',
       if ($impl.onAttachedToWindow$async) r'onAttachedToWindow()V',
@@ -784,7 +783,7 @@ extension Window$Callback$$Methods on Window$Callback {
 
   /// from: `public abstract void onWindowAttributesChanged(android.view.WindowManager$LayoutParams layoutParams)`
   void onWindowAttributesChanged(
-    windowmanager$_.WindowManager$$LayoutParams? layoutParams,
+    windowmanager$_.WindowManager$LayoutParams? layoutParams,
   ) {
     final _$$selfRef = reference;
     final _$layoutParams = layoutParams?.reference ?? jni$_.jNullReference;
@@ -1269,7 +1268,7 @@ abstract base mixin class $Window$Callback {
     required core$_.bool Function(core$_.int i, menuitem$_.MenuItem? menuItem)
     onMenuItemSelected,
     required void Function(
-      windowmanager$_.WindowManager$$LayoutParams? layoutParams,
+      windowmanager$_.WindowManager$LayoutParams? layoutParams,
     )
     onWindowAttributesChanged,
     core$_.bool onWindowAttributesChanged$async,
@@ -1332,7 +1331,7 @@ abstract base mixin class $Window$Callback {
   core$_.bool onMenuOpened(core$_.int i, menu$_.Menu? menu);
   core$_.bool onMenuItemSelected(core$_.int i, menuitem$_.MenuItem? menuItem);
   void onWindowAttributesChanged(
-    windowmanager$_.WindowManager$$LayoutParams? layoutParams,
+    windowmanager$_.WindowManager$LayoutParams? layoutParams,
   );
   core$_.bool get onWindowAttributesChanged$async => false;
   void onContentChanged();
@@ -1397,7 +1396,7 @@ final class _$Window$Callback with $Window$Callback {
     required core$_.bool Function(core$_.int i, menuitem$_.MenuItem? menuItem)
     onMenuItemSelected,
     required void Function(
-      windowmanager$_.WindowManager$$LayoutParams? layoutParams,
+      windowmanager$_.WindowManager$LayoutParams? layoutParams,
     )
     onWindowAttributesChanged,
     this.onWindowAttributesChanged$async = false,
@@ -1485,7 +1484,7 @@ final class _$Window$Callback with $Window$Callback {
   final core$_.bool Function(core$_.int i, menu$_.Menu? menu) _onMenuOpened;
   final core$_.bool Function(core$_.int i, menuitem$_.MenuItem? menuItem)
   _onMenuItemSelected;
-  final void Function(windowmanager$_.WindowManager$$LayoutParams? layoutParams)
+  final void Function(windowmanager$_.WindowManager$LayoutParams? layoutParams)
   _onWindowAttributesChanged;
   final core$_.bool onWindowAttributesChanged$async;
   final void Function() _onContentChanged;
@@ -1578,7 +1577,7 @@ final class _$Window$Callback with $Window$Callback {
   }
 
   void onWindowAttributesChanged(
-    windowmanager$_.WindowManager$$LayoutParams? layoutParams,
+    windowmanager$_.WindowManager$LayoutParams? layoutParams,
   ) {
     return _onWindowAttributesChanged(layoutParams);
   }
@@ -1729,8 +1728,7 @@ extension type Window$OnFrameMetricsAvailableListener._(jni$_.JObject _$this)
       $p,
       _$invokePointer,
       [
-        if ($impl.onFrameMetricsAvailable$async)
-          r'onFrameMetricsAvailable(Landroid/view/Window;Landroid/view/FrameMetrics;I)V',
+        if ($impl.onFrameMetricsAvailable$async) r'onFrameMetricsAvailable(Landroid/view/Window;Landroid/view/FrameMetrics;I)V',
       ],
     );
     final $a = $p.sendPort.nativePort;
@@ -1860,7 +1858,7 @@ final class $Window$OnFrameMetricsAvailableListener$Type$
 
 /// from: `android.view.Window$OnRestrictedCaptionAreaChangedListener`
 extension type Window$OnRestrictedCaptionAreaChangedListener._(
-  jni$_.JObject _$this
+  jni$_.JObject _$this,
 ) implements jni$_.JObject {
   static final _class = jni$_.JClass.forName(
     r'android/view/Window$OnRestrictedCaptionAreaChangedListener',
@@ -2093,10 +2091,9 @@ extension type Window._(jni$_.JObject _$this) implements jni$_.JObject {
   /// The returned object must be released after use, by calling the [release] method.
   static jni$_.JString? get NAVIGATION_BAR_BACKGROUND_TRANSITION_NAME =>
       _id_NAVIGATION_BAR_BACKGROUND_TRANSITION_NAME.getNullable(
-            _class,
-            jni$_.JString.type,
-          )
-          as jni$_.JString?;
+        _class,
+        jni$_.JString.type,
+      ) as jni$_.JString?;
 
   /// from: `static public final int PROGRESS_END`
   static const PROGRESS_END = 10000;
@@ -2130,10 +2127,9 @@ extension type Window._(jni$_.JObject _$this) implements jni$_.JObject {
   /// The returned object must be released after use, by calling the [release] method.
   static jni$_.JString? get STATUS_BAR_BACKGROUND_TRANSITION_NAME =>
       _id_STATUS_BAR_BACKGROUND_TRANSITION_NAME.getNullable(
-            _class,
-            jni$_.JString.type,
-          )
-          as jni$_.JString?;
+        _class,
+        jni$_.JString.type,
+      ) as jni$_.JString?;
 
   static final _id_getDefaultFeatures = _class.staticMethodId(
     r'getDefaultFeatures',
@@ -3255,7 +3251,7 @@ extension Window$$Methods on Window {
           >();
 
   /// from: `public void setAttributes(android.view.WindowManager$LayoutParams layoutParams)`
-  set attributes(windowmanager$_.WindowManager$$LayoutParams? layoutParams) {
+  set attributes(windowmanager$_.WindowManager$LayoutParams? layoutParams) {
     final _$$selfRef = reference;
     final _$layoutParams = layoutParams?.reference ?? jni$_.jNullReference;
     _set$attributes(
@@ -3288,12 +3284,12 @@ extension Window$$Methods on Window {
 
   /// from: `public final android.view.WindowManager$LayoutParams getAttributes()`
   /// The returned object must be released after use, by calling the [release] method.
-  windowmanager$_.WindowManager$$LayoutParams? get attributes {
+  windowmanager$_.WindowManager$LayoutParams? get attributes {
     final _$$selfRef = reference;
     return _get$attributes(
       _$$selfRef.pointer,
       _id_get$attributes.pointer,
-    ).object<windowmanager$_.WindowManager$$LayoutParams?>();
+    ).object<windowmanager$_.WindowManager$LayoutParams?>();
   }
 
   static final _id_set$sustainedPerformanceMode = Window._class

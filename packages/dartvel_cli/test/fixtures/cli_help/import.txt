@@ -1,0 +1,15 @@
+name: import
+subcommands: openapi, postman
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Bring an external description into the project.
+
+Usage: dartvel import <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  openapi   Generate models and a typed client from an OpenAPI document.
+  postman   Generate a typed client from a Postman collection export.
+
+Run "dartvel help" to see global options.

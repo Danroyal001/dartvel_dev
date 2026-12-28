@@ -18,6 +18,8 @@ import 'dart:typed_data';
 
 import 'package:yaml/yaml.dart';
 
+import 'default_app_icon.dart';
+
 /// Something that is not a PNG this code can read, or a file it cannot.
 class DVPngError implements Exception {
   const DVPngError(this.message);
@@ -412,9 +414,9 @@ List<String> dvGeneratePwaIcons({
 /// a project from before native folders were build output kept it). A
 /// configured path that does not exist is an error rather than a fallback,
 /// because falling back would quietly ship a different image from the one the
-/// project named. Nothing anywhere is null: a project with no icon gets no
-/// icons and a plain message, not a build failure and not a placeholder that
-/// ships to a store.
+/// project named. A project with no icon art anywhere gets the Dartvel logo
+/// (`dvDefaultIconFile`), never the Flutter logo its scaffold ships with; null
+/// only when the project gives adaptive layers and no single image.
 File? dvPwaIconSource(String root, Map<Object?, Object?> pwaSettings) {
   final Object? configured = pwaSettings['icon'];
   if (configured is String && configured.trim().isNotEmpty) {
@@ -438,6 +440,8 @@ File? dvPwaIconSource(String root, Map<Object?, Object?> pwaSettings) {
     final File file = File('$root/$candidate');
     if (file.existsSync()) return file;
   }
+  // No art of its own: a Dartvel app carries the Dartvel logo.
+  if (!dvHasOwnIconArt(root)) return dvDefaultIconFile(root);
   return null;
 }
 

@@ -1,0 +1,15 @@
+name: purge
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+database type=single
+table type=single defaultsTo=dartvel_cache
+--- help
+Remove expired entries from a persistent cache, reclaiming space.
+
+Usage: dartvel cache purge [arguments]
+-h, --help        Print this usage information.
+    --database    Path to the SQLite database backing DVDatabaseCacheAdapter.
+    --table       (defaults to "dartvel_cache")
+
+Run "dartvel help" to see global options.

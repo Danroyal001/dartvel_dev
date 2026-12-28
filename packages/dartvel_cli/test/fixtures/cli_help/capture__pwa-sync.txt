@@ -1,0 +1,18 @@
+name: pwa-sync
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+web type=single defaultsTo=build/web
+chrome type=single
+allow-skip type=flag defaultsTo=false negatable
+--- help
+Fail unless a POST made offline is queued by the worker and replayed once online, in a real browser.
+
+Usage: dartvel capture pwa-sync --web build/web
+-h, --help               Print this usage information.
+    --web                The built web output, with its sw.js.
+                         (defaults to "build/web")
+    --chrome             The browser to run. Defaults to DARTVEL_CHROME or a system Chrome.
+    --[no-]allow-skip    Exit 0 when no browser can be launched, instead of failing. For machines that never had one.
+
+Run "dartvel help" to see global options.

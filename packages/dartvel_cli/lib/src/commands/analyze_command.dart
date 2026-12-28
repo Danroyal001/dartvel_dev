@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
+import 'package:dartvel_core/framework.dart' show DVCommandUsageError;
 
 import '../graph/live_windows.dart';
+import 'dv_command_adapter.dart';
 
 /// `dartvel analyze performance` -- what the running application measured.
 ///
@@ -14,34 +16,40 @@ import '../graph/live_windows.dart';
 /// not a thousand log lines -- and prints the findings the runtime drew.
 ///
 /// Output goes to stdout unprefixed: `--json` has to be parseable.
-class AnalyzeCommand extends Command<void> {
-  @override
-  final String name = 'analyze';
+@DVCommand(
+  description: 'Analyze a running application: performance measurements and findings.',
+  invocation: 'dartvel analyze performance [--json]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _analyze(
+  List<String> analysis, {
+  @DVCommand.option(negatable: false, help: 'Emit the published measurements as JSON.') bool json = false,
+  // The project; the working directory when absent. A test passes its own,
+  // because that directory is one value shared by every suite in the process.
+  @DVCommand.option(fromHost: true) String? root,
+}) =>
+    DartvelAnalyze(root: root).run(analysis, asJson: json);
 
-  @override
-  final String description =
-      'Analyze a running application: performance measurements and findings.';
+/// `dartvel analyze`, registered from the generated table. [root] is the
+/// project; null reads the working directory when the command runs.
+class AnalyzeCommand extends DVCommandAdapter {
+  AnalyzeCommand({String? root})
+      : super(dvGeneratedCommand('analyze'), presets: <String, Object>{if (root != null) 'root': root});
+}
 
-  @override
-  String get invocation => 'dartvel analyze performance [--json]';
-
-  /// [root] is the project; null reads the working directory when the command
-  /// runs. A test passes its own, because that directory is one value shared
-  /// by every suite in the process.
-  AnalyzeCommand({this._root}) {
-    argParser.addFlag('json', negatable: false, help: 'Emit the published measurements as JSON.');
-  }
+/// The work behind `dartvel analyze`.
+class DartvelAnalyze {
+  DartvelAnalyze({this._root});
 
   final String? _root;
 
-  @override
-  Future<void> run() async {
-    final bool asJson = argResults!['json'] as bool;
-    final List<String> rest = argResults!.rest;
+  static const String _invocation = 'dartvel analyze performance [--json]';
+
+  Future<void> run(List<String> rest, {required bool asJson}) async {
     if (rest.isEmpty || rest.first != 'performance') {
-      throw UsageException(
+      throw DVCommandUsageError(
         rest.isEmpty ? 'Say what to analyze.' : 'Unknown analysis "${rest.first}".',
-        invocation,
+        usage: _invocation,
       );
     }
     final DVLiveWindowsFile file = DVLiveWindowsFile.read(_root ?? Directory.current.path);

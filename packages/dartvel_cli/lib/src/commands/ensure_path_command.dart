@@ -1,61 +1,61 @@
 import 'dart:io';
 
-import 'package:args/command_runner.dart';
+import 'package:dartvel_core/dartvel.dart' show DVCommand;
 import 'package:path/path.dart' as p;
 
 import '../build/ensure_path.dart';
 import '../utils/logger.dart';
+import 'dv_command_adapter.dart';
 
 /// `dartvel ensure-path` — make the command findable in the next terminal.
 ///
 /// A binary downloaded from a release lands wherever the browser put it. It
 /// runs from there, and then a new shell cannot find it, which reads as a
 /// broken install rather than an unset variable.
-class EnsurePathCommand extends Command<void> {
-  @override
-  final String name = 'ensure-path';
+@DVCommand(
+  description: 'Add the dartvel command to your PATH, if it is not already.',
+  invocation: 'dartvel ensure-path [--dry-run] [--system]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _ensurePath({
+  @DVCommand.option(negatable: false, help: 'Print what would change without changing anything.') bool dryRun = false,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Change the PATH for every user rather than just this one. '
+        'Needs administrator on Windows and root elsewhere.',
+  )
+  bool system = false,
+  @DVCommand.option(help: 'The directory to add. Defaults to the one this binary is in.') String? directory,
+}) =>
+    DartvelEnsurePath().run(dryRun: dryRun, system: system, directory: directory);
 
-  @override
-  final String description =
-      'Add the dartvel command to your PATH, if it is not already.';
+/// `dartvel ensure-path`, registered from the generated table.
+class EnsurePathCommand extends DVCommandAdapter {
+  EnsurePathCommand() : super(dvGeneratedCommand('ensure-path'));
+}
 
-  @override
-  String get invocation => 'dartvel ensure-path [--dry-run] [--system]';
-
-  EnsurePathCommand() {
-    argParser
-      ..addFlag('dry-run',
-          negatable: false,
-          help: 'Print what would change without changing anything.')
-      ..addFlag('system',
-          negatable: false,
-          help: 'Change the PATH for every user rather than just this one. '
-              'Needs administrator on Windows and root elsewhere.')
-      ..addOption('directory',
-          help: 'The directory to add. Defaults to the one this binary is in.');
-  }
-
-  @override
-  Future<void> run() async {
-    final directory = (argResults!['directory'] as String?) ?? _selfDirectory();
-    if (directory == null) {
+/// The work behind `dartvel ensure-path`.
+class DartvelEnsurePath {
+  Future<void> run({required bool dryRun, required bool system, String? directory}) async {
+    final String? chosen = directory ?? _selfDirectory();
+    if (chosen == null) {
       Logger.error('Could not work out where this binary lives. '
           'Pass --directory to say.');
       exit(1);
     }
 
     final plan = ensurePathPlan(
-      directory: directory,
+      directory: chosen,
       currentPath: Platform.environment['PATH'] ?? '',
       platform: _platform(),
-      scope: (argResults!['system'] as bool) ? PathScope.system : PathScope.user,
+      scope: system ? PathScope.system : PathScope.user,
       shell: Platform.environment['SHELL'],
       home: Platform.environment['HOME'] ??
           Platform.environment['USERPROFILE'],
     );
 
     if (plan.alreadyPresent) {
-      Logger.log('$directory is already on your PATH. Nothing to do.');
+      Logger.log('$chosen is already on your PATH. Nothing to do.');
       return;
     }
 
@@ -71,7 +71,7 @@ class EnsurePathCommand extends Command<void> {
               'with sudo.');
     }
 
-    if (argResults!['dry-run'] as bool) {
+    if (dryRun) {
       _describe(plan);
       return;
     }
@@ -85,8 +85,8 @@ class EnsurePathCommand extends Command<void> {
     Logger.log('');
     Logger.log('Open a new terminal, or run this to use it now:');
     Logger.log(plan.platform == PathPlatform.windows
-        ? r'  $env:Path += ";' '$directory"'
-        : '  export PATH="\$PATH:$directory"');
+        ? r'  $env:Path += ";' '$chosen"'
+        : '  export PATH="\$PATH:$chosen"');
   }
 
   void _describe(EnsurePathPlan plan) {

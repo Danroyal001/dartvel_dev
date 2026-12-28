@@ -31,3 +31,11 @@ path = "tests/metadata_roundtrip_oracle.rs"
 [[test]]
 name = "analysis_oracle"
 path = "tests/analysis_oracle.rs"
+
+[[bin]]
+name = "tfa_transformer"
+path = "src/bin/tfa_transformer.rs"
+
+[[test]]
+name = "transformer_oracle"
+path = "tests/transformer_oracle.rs"

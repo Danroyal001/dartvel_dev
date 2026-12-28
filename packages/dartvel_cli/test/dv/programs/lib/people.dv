@@ -1,0 +1,6 @@
+// A .dv library: imports Dart, and Dart imports it.
+import 'greeting.dart'
+
+data class Person(String name)
+
+String welcome(Person person) => greet(person.name)

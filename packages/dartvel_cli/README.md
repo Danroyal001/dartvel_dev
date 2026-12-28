@@ -185,11 +185,21 @@ had.
 `dartvel --help` lists every command, and `dartvel help <command>` (or
 `dartvel <command> --help`) shows its options.
 
+On an interactive terminal, plain `dartvel` opens the Dartvel TUI when
+`dartvel-tui` is installed: the project's routes, data models and build
+targets, with doctor, generate, build and dev a keypress away. It is a
+separate download (`dartvel-tui-linux-<arch>.tar.gz` on the GitHub release;
+put `bin/dartvel-tui` on PATH, or unpack it to `~/.dartvel/toolchains/dartvel-tui`),
+so the `dartvel` that CI and servers run carries no Flutter engine. Without a
+terminal, or without `dartvel-tui`, `dartvel` prints the help as it always
+has. `dartvel --tui` asks for the TUI explicitly, and says how to get it
+(exit 69) when it is missing.
+
 ### Projects
 
 | Command | What it does |
 |---|---|
-| `create [dir]` | Scaffold a new project. Alias `new`. Refuses to write over a project it did not create. Also writes the coding-agent files: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `CONVENTIONS.md`, the Cursor, Windsurf, Cline, Kiro and Copilot files, and `.aider.conf.yml`. |
+| `create [dir]` | Scaffold a new project. Alias `new`. `--dv` writes the pages, backend functions and `main` as `.dv` files. Refuses to write over a project it did not create. Also writes the coding-agent files: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `CONVENTIONS.md`, the Cursor, Windsurf, Cline, Kiro and Copilot files, and `.aider.conf.yml`. |
 | `init` | Add Dartvel to an existing project: the dependency and the `dartvel:` key, then the same coding-agent files. `--dry-run`, `--yes`. |
 | `doctor` | Check the environment and the project. `--target <t>` checks one build target's toolchain. |
 | `upgrade --plan` | Report what upgrading this project to this CLI's release changes. Writes nothing. |
@@ -203,12 +213,13 @@ had.
 
 | Command | What it does |
 |---|---|
-| `dev` | Run the app, the backend and Studio with hot reload. Aliases `run`, `start`. Prints QR and pairing links for development builds and Dartvel Preview (`dartvel-preview://open`). Refreshes each coding-agent file's Dartvel block first, so the rules an agent reads match the version installed. `--release` refreshes it too. |
+| `dev` | Run the app, the backend and Studio with hot reload: a page edit reloads the Flutter app, a backend function body edit reloads into the running backend (same process and port), and a change to the routes or the set of functions restarts the backend. Aliases `run`, `start`. Prints QR and pairing links for development builds and Dartvel Preview (`dartvel-preview://open`). Refreshes each coding-agent file's Dartvel block first, so the rules an agent reads match the version installed. `--release` refreshes it too. |
 | `routes` | Run the generator: routes, the typed client, models, backend glue. |
+| `dv build\|analyze\|to-dart\|lsp` | The `.dv` language: write the `.dart` file for each `.dv` file, run `dart analyze` with errors at `.dv` lines, leave `.dv`, or serve editors. See [The .dv language](#the-dv-language). |
 | `generate page\|model\|form\|backend-function <name>` | Write a starter file. `generate --check` fails when generated output is stale. |
 | `test` | Run `dart test` or `flutter test`, with `--watch`, sharding and golden updates. |
 | `dev --release` | Serve the existing production build locally on port 8080. Build first with `dartvel build web` or `dartvel build web-server`; use `--host` and `--port` to change the bind address. |
-| `inspect` | Print the project graph: `routes`, `models`, `functions`, `jobs` and more. `--json`. |
+| `inspect` | Print the project graph: `routes`, `models`, `functions`, `jobs`, `schedules` and more. `--json`. |
 | `explain <code>` | Explain a diagnostic such as `DV-WINDOW-004`, or every code in a family. |
 | `docs` | Build a documentation site for the application from its project graph. |
 | `mcp` | Serve the project-graph inspectors to a coding agent over MCP. |
@@ -262,6 +273,23 @@ had.
 | `task <name>` | Run a task declared under `dartvel.tasks`. `--list` shows them. |
 | `sh <command>` | Run a command with Dartvel's escaping, environment and glob handling, the same on every OS. |
 | `spec status` | Summarise which parts of the specification are built. |
+
+A pure-Dart project gets its own command-line program the same way: private
+`@DVCommand` functions, `void main() => DV.run();` in `lib/main.dart`
+(importing `package:dartvel_core/dv.dart`), and `dartvel routes`. Parsing,
+`--help` and argument types come from each function's signature; named
+parameters are options, a named `List<String>` an option given any number of
+times, and `@DVCommand.option(help:, allowed:, negatable:, hidden:, abbr:,
+aliases:, valueHelp:, allowedHelp:, splitCommas:, name:)` says more about
+one. A `DVCommandLine? line` parameter tells a command which options were
+given and the words as typed. `@DVCommand(name: 'db seed')` is a subcommand,
+`@DVCommand(aliases:, hidden:)` names and hides one, and
+`@DVCommand.group(name: 'db', description: ...)` on a library describes its
+group. Compile `lib/dartvel_client/main.g.dart`, which `dartvel routes`
+writes (`bin/<name>.dart` can be
+`export 'package:<name>/dartvel_client/main.g.dart';`). The Dartvel CLI's
+own commands are written this way, all but `build`, `deploy`, `preview` and
+`metrics`.
 
 ## Building
 
@@ -469,6 +497,17 @@ on, from the project's package graph; an installed executable by its bytes;
 nothing is kept when the CLI runs from its sources with neither). A warm
 rebuild of dartvel.dev uses about half the CPU and half the memory it did;
 `docs/build-performance.md` has the measurements.
+Flutter's web compile and the backend compile are each keyed on the Dart
+their entry reaches (`import`, `export`, `part`, every conditional URI),
+not on all of `lib/`: a backend function edit keeps the web compile, a page
+edit keeps the backend compile, and an edit to the contents of declared
+assets only (no font, nothing added or removed) restores the last web output
+and writes the new files over it. The backend's front end runs
+incrementally from the last build's kernel (`frontend_server`, told which
+files changed), and only the global AOT transformations and `gen_snapshot`
+run in full; the program is byte for byte the from-source compile's. Each
+step prints which inputs sent it running, and `build/dartvel_build_changes.json`
+lists the steps kept or run and the routes whose server documents changed.
 `--no-cache` neither reads nor writes any of these; use it when a prerendered
 page reads changing external data or the clock. Native targets are always
 built. Set `SOURCE_DATE_EPOCH` to make two builds of the same sources
@@ -548,9 +587,64 @@ Swift is checked as generated text; neither has been run on a device.
 ```sh
 dartvel deploy --target web --provider vercel      # also firebase-hosting, netlify, cloudflare
 dartvel deploy --target server                     # builds web-server; ship build/server yourself
+dartvel deploy --provider server                   # builds web-server and installs it under dartvel.deploy.server
+dartvel deploy --dev                               # a fast development build on the development server
+dartvel deploy --dev --watch                       # ...and again after every edit
 dartvel deploy --functions --function-target cloud-run   # one artifact per backend function in build/deploy
 dartvel deploy --store play --dry-run              # also appstore, testflight, firebase-app-distribution
 ```
+
+### To a server: `--provider server` and `--dev`
+
+Both install `build/server` the same way, on this machine or on a host over
+ssh: a new directory under `<root>/releases/`, the binary and its SHA-256 in
+it, `<root>/current` switched to it by a rename, the service restarted, then
+the health path and every route the build reported changed
+(`build/dartvel_build_changes.json`) requested. A binary identical to the live
+one is not installed or restarted. Over ssh the new release starts as a copy
+of the live binary and rsync (when installed) sends only the blocks that
+differ. The newest `keep` releases stay; a release that fails its checks
+stays live and the deploy fails (fix forward; nothing rolls back by itself).
+
+```yaml
+dartvel:
+  deploy:
+    server:                        # dartvel deploy --provider server
+      root: /srv/shop              # releases/, current, data/ (DARTVEL_DATA_DIR)
+      host: deploy@shop.example    # optional: over ssh; leave out for this machine
+      sshPort: 22                  # optional
+      url: https://shop.example    # where it answers (required with host)
+      health: /api/health          # default /
+      restart: sudo systemctl restart shop   # optional, see below
+      keep: 5                      # default 5
+    dev:                           # dartvel deploy --dev; every key optional
+      port: 8088                   # default 8088
+      root: .dartvel/dev-deploy    # default, inside the project
+```
+
+With no `restart`, Dartvel runs the binary itself: it stops the one it
+started last by the pid in `<root>/server.pid` (only if that process is still
+this root's server), and starts `current/server` with `DARTVEL_PORT`,
+`DARTVEL_DATA_DIR=<root>/data` and `DARTVEL_ENVIRONMENT`, its output in
+`<root>/server.log`. Production refuses a binary whose build report says it is
+a development build.
+
+`--dev` builds `dartvel build web-server --profile development`: the
+JavaScript app alone (dart2js at its release setting, which measured faster
+than its debug mode; no WebAssembly), no page
+capture (pages are drawn by the app, so there is no server-rendered text for
+crawlers; `dartvel build --profile development --prerender` reads them), no static-path resolvers (model pages render on request instead
+of being listed), the web files kept with gzip rather than brotli. The backend is compiled as for
+release, incrementally. It needs no configuration: `dartvel deploy --dev`
+serves the app at http://127.0.0.1:8088.
+
+`--watch` (with `--dev` or `--provider server`) builds and deploys again
+after every edit, one at a time: edits made during a deploy go in the next
+one. What the build writes, generated code, the native folders and what the
+project's `.gitignore` leaves out are not edits, nor is a save that leaves
+the bytes as they were. Each build reruns only the steps whose inputs
+changed, so a backend edit recompiles the backend alone and an asset edit
+compiles nothing.
 
 `--target` defaults to `all`, which builds every platform the host can. Name
 the target you mean. With no `--provider` the command builds and stops, and
@@ -642,6 +736,29 @@ path strings:
 ```dart
 context.navigateToPage(DVRoutes.about);
 ```
+
+## The .dv language
+
+`.dv` is Dart with optional semicolons, `data class`, tagged unions, union
+types (`typedef Id = int | String`) and `as?`. Each `.dv` file becomes a
+plain `.dart` file beside it, written by the same generator before anything
+else runs, so pages, data models and backend functions can be `.dv` files and
+every Dart tool only sees Dart. Errors point at `.dv` lines. A Dart file
+renamed to `.dv` is unchanged, and `dartvel dv to-dart` leaves `.dv` for good.
+
+```dart
+data class User(String name, {String? email})
+
+typedef Id = int | String
+
+String describe(Id id) => switch (id) {
+  int n => 'number $n',
+  String s => 'name $s',
+}
+```
+
+The language guide is `docs/dv/README.md` in the repository; the VS Code
+extension is `tool/dv_vscode/`.
 
 ## doctor
 

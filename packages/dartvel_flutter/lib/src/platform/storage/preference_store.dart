@@ -57,6 +57,9 @@ final class DVMemoryPreferenceStore implements DVPreferenceStore {
 
   @override
   void remove(String key) => _values.remove(key);
+
+  /// Everything kept, for a test to look at what reached the store.
+  Map<String, String> get debugValues => Map<String, String>.unmodifiable(_values);
 }
 
 final RegExp _plainKey = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$');

@@ -421,11 +421,19 @@ class _Apple {
       expect(jsonDecode(jsonEncode(icon)), isA<Map<String, Object?>>());
     });
 
-    test('a project with no icon carries no app icon', () async {
+    test('a project with no icon shows the Dartvel icon it ships, and names no image', () async {
+      // Since #562 an app that sets no icon ships the Dartvel logo on every
+      // platform, so Studio's App icon screen previews that logo (what the
+      // build will draw), while the settings it edits still name no image of
+      // the project's own.
       final DartvelProjectGraph graph = await graphFor(<String, String>{
         'pubspec.yaml': 'name: graph_app\ndartvel:\n  pwa:\n    name: Shop\n',
       });
-      expect((graph.toJson()['platforms']! as Map).containsKey('icon'), isFalse);
+      final Map<String, Object?> platforms = graph.toJson()['platforms']! as Map<String, Object?>;
+      final Map<String, Object?> icon = (platforms['icon']! as Map).cast<String, Object?>();
+      expect((icon['config']! as Map).containsKey('image'), isFalse);
+      final List<Object?> previews = icon['previews']! as List<Object?>;
+      expect(previews.map((Object? e) => (e! as Map)['id']), contains('android-round'));
     });
   });
 }
