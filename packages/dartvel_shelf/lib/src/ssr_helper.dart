@@ -10,6 +10,7 @@ import 'package:dartvel_core/framework.dart' show DVRenderedPageCache, DVRendere
 
 import 'package:meta/meta.dart' show visibleForTesting;
 
+import 'image_endpoint.dart' show dvImageVariantCacheDir, dvImageVariantResponse, dvImageVariantsFor;
 import 'site_files.dart';
 
 /// Serve the single-page app's index, with any prerendered metadata for this
@@ -31,7 +32,13 @@ import 'site_files.dart';
 /// process happened to be set to. A customer on their own subdomain was
 /// served the default tenant's rows in the title, the description, the
 /// structured data and the crawler text, and a crawler indexed them there.
-Future<Response> handleSsrFallback(
+///
+/// This is the one request-to-page pipeline: the deployed web-server binary
+/// falls back to it for every path its router does not answer, and
+/// `dartvel dev --release` (dvWebServerHandler in dartvel_cli) calls it for
+/// every path that is not a file or Studio's. Two copies of it drifted:
+/// each feature added to one was missing from the other.
+Future<Response> dvServePage(
   Request req,
   String spaRoot, {
   DVPageDataResolver? pageData,
@@ -50,6 +57,50 @@ Future<Response> handleSsrFallback(
         publishedRoutes: publishedRoutes,
       ),
     );
+
+/// The page pipeline under its first name; [dvServePage] is the same function.
+Future<Response> handleSsrFallback(
+  Request req,
+  String spaRoot, {
+  DVPageDataResolver? pageData,
+  DVPageDataCache? cache,
+  DVCacheAdapter? pageStore,
+  Future<Set<String>> Function()? publishedRoutes,
+}) =>
+    dvServePage(req, spaRoot, pageData: pageData, cache: cache, pageStore: pageStore, publishedRoutes: publishedRoutes);
+
+/// What a web-server site answers ahead of its own files, or null when
+/// [req] is none of it: a resized image (`/_dartvel/image`), robots.txt and
+/// the sitemap for the host or tenant asked, and an HTML file asked for by
+/// name with the off switches applied. The deployed server and
+/// `dartvel dev --release` both ask this first, so neither has a copy.
+Future<Response?> dvSiteFrontResponse(Request req, String spaRoot) async {
+  // A resized image, before anything else: its address is not a file under
+  // spaRoot, and falling through would answer it with the SPA.
+  final Response? variant = await dvImageVariantResponse(
+    req,
+    webRoot: spaRoot,
+    variants: dvImageVariantsFor(spaRoot),
+    cacheDir: dvImageVariantCacheDir(spaRoot),
+  );
+  if (variant != null) return variant;
+
+  // With dartvel.hosts, robots.txt and the sitemap are per host: each names
+  // and lists its own host's pages. Null without hosts, and the built files
+  // are served as they always were.
+  if (req.method == 'GET' || req.method == 'HEAD') {
+    final Response? hostFile = await dvHostSiteFile(req, spaRoot);
+    if (hostFile != null) {
+      return req.method == 'GET'
+          ? hostFile
+          : Response(hostFile.status, headers: hostFile.headers, body: const Stream<List<int>>.empty());
+    }
+  }
+
+  // An HTML file asked for by name, with the off switches applied as every
+  // rendered page has them. Null with nothing off.
+  return dvOffSwitchedSiteHtml(req, spaRoot);
+}
 
 Future<Response> _handleSsrFallback(
   Request req,
@@ -881,7 +932,7 @@ Future<DVCacheWarmResult> dvWarmRenderedPages(
         return DVCacheWarmResult(pages: pages, paths: paths, elapsed: clock.elapsed);
       }
       try {
-        final Response response = await handleSsrFallback(
+        final Response response = await dvServePage(
           Request(method: 'GET', url: origin.replace(path: path), headers: Headers(headers), bodyStream: const Stream<List<int>>.empty()),
           spaRoot,
           pageData: pageData,
