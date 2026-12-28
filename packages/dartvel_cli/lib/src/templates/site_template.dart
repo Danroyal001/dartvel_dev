@@ -124,8 +124,8 @@ Widget _homePage(BuildContext context) {
   return DVBox(
     DVBox.list(<Widget>[
       DVBox.list(<Widget>[
-        DVText(siteName).modifier(DVModifier().semanticHeading(1).fontSize(44).fontWeight(.w800).lineHeight(1.1).color(scheme.onSurface)),
-        DVText(siteIntro).modifier(DVModifier().fontSize(20).lineHeight(1.5).color(scheme.onSurfaceVariant)),
+        const DVText(siteName).modifier(const DVModifier().semanticHeading(1).fontSize(44).fontWeight(.w800).lineHeight(1.1).color(scheme.onSurface)),
+        const DVText(siteIntro).modifier(const DVModifier().fontSize(20).lineHeight(1.5).color(scheme.onSurfaceVariant)),
       ], spacing: 16),
       DVBox.wrap(<Widget>[
         for (final DVModuleLink section in sections)
@@ -133,10 +133,10 @@ Widget _homePage(BuildContext context) {
             to: section.target,
             padding: .zero,
             child: DVBox.list(<Widget>[
-              DVText(section.label).modifier(DVModifier().semanticHeading(2).fontSize(22).fontWeight(.w700).color(scheme.primary)),
+              DVText(section.label).modifier(const DVModifier().semanticHeading(2).fontSize(22).fontWeight(.w700).color(scheme.primary)),
               if (section.description != null)
-                DVText(section.description!).modifier(DVModifier().fontSize(16).lineHeight(1.4).color(scheme.onSurfaceVariant)),
-            ], spacing: 8).modifier(DVModifier().width(300).padding(24).backgroundColor(scheme.surfaceContainerHighest).rounded(16)),
+                DVText(section.description!).modifier(const DVModifier().fontSize(16).lineHeight(1.4).color(scheme.onSurfaceVariant)),
+            ], spacing: 8).modifier(const DVModifier().width(300).padding(24).backgroundColor(scheme.surfaceContainerHighest).rounded(16)),
           ),
       ], spacing: 16),
     ], spacing: 48).modifier(const DVModifier().maxWidth(1040).fill()),
@@ -166,7 +166,7 @@ class const Layout({super.key, required super.child}) extends DartvelLayout {
         .toList();
     Widget link(String label, DVRouteTarget to, {bool strong = false}) => DVNavLink(
           to: to,
-          child: DVText(label).modifier(DVModifier().fontSize(strong ? 20 : 16).fontWeight(strong ? .w800 : .w500).color(strong ? scheme.onSurface : scheme.primary)),
+          child: DVText(label).modifier(const DVModifier().fontSize(strong ? 20 : 16).fontWeight(strong ? .w800 : .w500).color(strong ? scheme.onSurface : scheme.primary)),
         );
     return DVBox.list(<Widget>[
       DVBox(
@@ -177,10 +177,10 @@ class const Layout({super.key, required super.child}) extends DartvelLayout {
             for (final DVAccountPageEntry entry in account) link(entry.label, entry.target),
           ], spacing: 16),
         ], spacing: 24, align: .spaceBetween, crossAlign: .center).modifier(const DVModifier().maxWidth(1040).fill()),
-      ).modifier(DVModifier().paddingSymmetric(horizontal: 16, vertical: 12).backgroundColor(scheme.surface).centered()),
+      ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 12).backgroundColor(scheme.surface).centered()),
       Expanded(child: child),
       DVBox(
-        DVText('\${DateTime.now().year} \$siteName').modifier(DVModifier().fontSize(14).color(scheme.onSurfaceVariant)),
+        DVText('\${DateTime.now().year} \$siteName').modifier(const DVModifier().fontSize(14).color(scheme.onSurfaceVariant)),
       ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 24).centered()),
     ]);
   }
