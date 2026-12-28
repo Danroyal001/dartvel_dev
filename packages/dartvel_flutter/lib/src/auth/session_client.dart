@@ -28,7 +28,8 @@ import 'dart:convert';
 
 import 'package:dartvel_core/dartvel.dart';
 import 'package:dartvel_core/dv.dart';
-import 'package:dartvel_core/framework.dart' show DVLocalModels, dvFormProofHeaders;
+import 'package:dartvel_core/framework.dart'
+    show DVFormProof, DVLocalModels, dvFormProofHeaders, dvRunWithFormProof;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/widgets.dart' show BuildContext, Element;
@@ -779,8 +780,23 @@ class DVSessionClient {
   // --- the wire --------------------------------------------------------------
 
   Future<DVAuthUser> _credentials(String path, Map<String, Object?> body) async {
-    final DVHttpResponse response =
+    DVHttpResponse response =
         await _request('POST', path, body: body, bearer: _token);
+    // A sign-up from an application's own page, which is no Dartvel form and
+    // so carried no stamp, is refused by a server that protects its forms
+    // (dartvel.forms). Get a stamp, wait the minimum a person would have
+    // taken, and send it once more: the page keeps working, and a script
+    // pays the same wait a form does.
+    if (response.statusCode == 422 &&
+        dvFormProofHeaders().isEmpty &&
+        response.body.contains('"form_refused"')) {
+      final DVFormTicket? ticket = await formTicket();
+      if (ticket != null) {
+        await Future<void>.delayed(ticket.minimumTime + const Duration(milliseconds: 100));
+        response = await dvRunWithFormProof(DVFormProof(stamp: ticket.stamp),
+            () => _request('POST', path, body: body, bearer: _token));
+      }
+    }
     final Map<String, Object?> json = _decode(response, path);
     // Accepted, and held: the account exists and nobody is signed in.
     if (json['verificationRequired'] == true) {

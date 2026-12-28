@@ -53,6 +53,7 @@ class StampServer {
 }
 
 void main() {
+  customSignUpTests();
   late StampServer server;
 
   setUp(() {
@@ -144,5 +145,53 @@ void main() {
     final DVHttpRequest signUp =
         server.requests.firstWhere((DVHttpRequest r) => r.url.path.endsWith('/auth/sign-up'));
     expect(signUp.headers['x-dartvel-form-stamp'], 'stamp-x');
+  });
+}
+
+/// A server that refuses a sign-up without a stamp, as a protected one does.
+class ProtectedServer extends StampServer {
+  @override
+  Future<DVHttpResponse> send(DVHttpRequest request) async {
+    if (request.url.path.endsWith('/auth/sign-up')) {
+      requests.add(request);
+      if (request.headers['x-dartvel-form-stamp'] == null) {
+        return DVHttpResponse(
+          statusCode: 422,
+          body: jsonEncode(<String, Object?>{'error': 'form_refused', 'message': 'x'}),
+        );
+      }
+      return DVHttpResponse(
+        statusCode: 200,
+        body: jsonEncode(<String, Object?>{
+          'user': <String, Object?>{'id': 'u1', 'email': 'a@example.com'},
+          'session': <String, Object?>{
+            'id': 's1',
+            'userId': 'u1',
+            'createdAt': DateTime.utc(2026).toIso8601String(),
+            'lastSeenAt': DateTime.utc(2026).toIso8601String(),
+          },
+        }),
+      );
+    }
+    return super.send(request);
+  }
+}
+
+void customSignUpTests() {
+  test('an application\'s own sign-up page, which sends no stamp, still signs up against a protected server', () async {
+    final ProtectedServer server = ProtectedServer();
+    final DVSessionClient client = DVSessionClient(
+      api: (String path) => Uri.parse('https://app.example/api$path'),
+      web: true,
+      send: server.send,
+    );
+    final DVAuthUser user =
+        await client.signUp(email: 'a@example.com', password: 'correct horse battery');
+    expect(user.id, 'u1');
+    final List<DVHttpRequest> signUps = server.requests
+        .where((DVHttpRequest r) => r.url.path.endsWith('/auth/sign-up'))
+        .toList();
+    expect(signUps, hasLength(2));
+    expect(signUps.last.headers['x-dartvel-form-stamp'], 'stamp-1');
   });
 }
