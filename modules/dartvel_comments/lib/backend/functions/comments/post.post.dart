@@ -12,10 +12,10 @@ import 'package:dartvel_comments/src/thread.dart';
 /// request carries them; this function adds nothing of its own for those.
 @DVBackendFunction()
 Future<CommentPosted> _commentsPost(
-  DVContext context,
-  String thread,
-  String name,
-  String text, {
+  DVContext context, {
+  required String thread,
+  required String name,
+  required String text,
   String parentId = '',
   String website = '',
 }) async {
