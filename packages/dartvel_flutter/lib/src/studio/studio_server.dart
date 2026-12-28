@@ -605,6 +605,38 @@ class DVStudioClient {
         'POST',
         'api/modules/${_segment(id)}/$action',
       ))['module']));
+
+  /// The redirects kept in Studio and the ones from the project's settings
+  /// (`dartvel.redirects`), as `{redirects, fromSettings}`.
+  Future<Map<String, Object?>> redirects() async =>
+      _map(await _send('GET', 'api/redirects'));
+
+  /// Adds a redirect. Answers `{redirect, warnings}`; a refusal (a loop,
+  /// Studio's own address) is a [DVStudioRemoteError] with the reason.
+  Future<Map<String, Object?>> addRedirect(Map<String, Object?> redirect) async =>
+      _map(await _send('POST', 'api/redirects', body: redirect));
+
+  /// Changes the redirect stored for [from].
+  Future<Map<String, Object?>> updateRedirect(
+          String from, Map<String, Object?> redirect) async =>
+      _map(await _send('PUT', 'api/redirects/${_segment(from)}', body: redirect));
+
+  /// Removes the redirect stored for [from].
+  Future<Map<String, Object?>> deleteRedirect(String from) async =>
+      _map(await _send('DELETE', 'api/redirects/${_segment(from)}'));
+
+  /// Where [path] ends up through every redirect, as
+  /// `{start, end, hops, loop, gone, leavesSite, path}`.
+  Future<Map<String, Object?>> traceRedirect(String path) async => _map(
+      await _send('GET', 'api/redirects/test?path=${Uri.encodeQueryComponent(path)}'));
+
+  /// The stored redirects as CSV.
+  Future<String> redirectsCsv() async =>
+      '${_map(await _send('GET', 'api/redirects/csv'))['csv'] ?? ''}';
+
+  /// Saves every line of [csv]; answers `{saved, refused, warnings}`.
+  Future<Map<String, Object?>> importRedirects(String csv) async => _map(
+      await _send('POST', 'api/redirects/import', body: <String, Object?>{'csv': csv}));
 }
 
 /// A page store kept on the server Studio is served by.
@@ -1009,6 +1041,17 @@ List<DVStudioSection> dvStudioServerSections(DVStudioClient client) =>
         icon: Icons.insights_outlined,
         build: (BuildContext context) =>
             _DVStudioAnalyticsSection(client: client),
+      ),
+      DVStudioSection.opening(
+        id: 'redirects',
+        label: 'Redirects',
+        icon: Icons.alt_route_outlined,
+        build: (BuildContext context, DVStudioSelection selection) =>
+            DVStudioRedirectsSection(
+          client: client,
+          redirect: selection.object,
+          onSelect: (String? from) => selection.select?.call(from),
+        ),
       ),
       DVStudioSection.opening(
         id: 'modules',
