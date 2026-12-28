@@ -10,6 +10,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import '../annotations/model_access.dart' show DVModelAccess;
 import '../cache/adapters.dart';
 import '../tenancy/tenants.dart';
 import 'asset_http_policy.dart';
@@ -1390,7 +1391,13 @@ class DVModelPageSpec {
     this.protectedFields = const <String>{},
     this.personal = false,
     this.viewPolicy = false,
+    this.access,
   });
+
+  /// Who may do what to the model's records, as `@DVModel(access: ...)`
+  /// declares it, or null. Its `view` rule decides who has a page where no
+  /// view policy does, as it decides over GraphQL and the data API.
+  final DVModelAccess? access;
 
   /// The fields no page data is ever made from: the model's
   /// `@DVModel.sensitiveField()`s and the fields naming its privacy subject.
@@ -1548,6 +1555,7 @@ DVPageDataResolver dvModelPageResolver(
         row,
         personal: spec.personal,
         declaredViewPolicy: spec.viewPolicy,
+        access: spec.access,
       )) {
         return dvModelPageNotFound(spec);
       }

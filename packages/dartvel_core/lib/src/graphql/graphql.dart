@@ -13,11 +13,10 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
-import '../../dartvel.dart' show DVAuthAuthorization;
-import '../auth/api_scopes.dart';
+import '../annotations/model_access.dart' show DVModelAccess;
 import '../auth/backend_policy.dart';
+import '../auth/model_authorization.dart';
 import '../auth/session_authentication.dart';
-import '../observability/observability.dart';
 import '../tenancy/tenants.dart';
 
 part 'limits.dart';
@@ -289,26 +288,27 @@ class DVGraphQL {
   /// or the session's user -- and [user] otherwise, which the generated client
   /// passes as `DV.Auth.currentUser`.
   ///
-  /// Asked through `canAction`, so it is never a cast: an action nothing
-  /// registered is refused, a caller or resource the policy was not written
-  /// for is refused and says why once, and a policy that throws has not said
-  /// yes.
+  /// The question is [dvModelActionAllowed]'s, the one the data API and the
+  /// model's pages ask too: a registered policy decides; without one the
+  /// model's declared [access] (`@DVModel(access: ...)`, which the generated
+  /// resolvers pass) decides; with neither the field is refused. A caller or
+  /// resource the policy was not written for is refused, and a policy that
+  /// throws has not said yes.
   static Future<void> authorizeModel(
     String action, {
     Object? resource,
     Object? user,
+    DVModelAccess? access,
   }) async {
-    bool allowed;
-    try {
-      final Object? caller = DVBackendPolicy.callerFor(action) ?? user;
-      allowed = await const DVAuthAuthorization()
-          .canAction(caller, action, resource: resource);
-    } catch (error) {
-      DVObservability.logger.warn(
-        'The policy for $action threw, so it refused: $error',
-      );
-      allowed = false;
-    }
+    final int dot = action.indexOf('.');
+    final bool allowed = dot > 0 &&
+        await dvModelActionAllowed(
+          action.substring(0, dot),
+          action.substring(dot + 1),
+          caller: DVBackendPolicy.callerFor(action) ?? user,
+          resource: resource,
+          access: access,
+        );
     if (!allowed) throw DVGraphQLForbidden(action);
   }
 

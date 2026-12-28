@@ -17,9 +17,8 @@ library;
 
 import 'dart:convert';
 
-import '../../dartvel.dart' show DVAuthAuthorization;
 import '../annotations/model_access.dart';
-import '../auth/api_scopes.dart' show DVApiScopes;
+import '../auth/model_authorization.dart';
 import '../auth/session_authentication.dart';
 import '../database/adapter.dart';
 import '../http/wintercg.dart';
@@ -142,31 +141,23 @@ class DVModelDataApi {
     return !result.refused && result.principal != null;
   }
 
-  /// Whether the caller may [action] records of [spec].
-  ///
-  /// A policy the application registered for `<Model>.<action>` answers
-  /// first; the model's own access answers otherwise.
+  /// Whether the caller may [action] records of [spec]: the question
+  /// GraphQL and the model's pages ask, [dvModelActionAllowed], with the
+  /// request's session as the caller and the `team` rule as this API's.
   Future<bool> _allowed(
     Request request,
     DVStudioModelSpec spec,
     String action,
   ) async {
-    const DVAuthAuthorization authorization = DVAuthAuthorization();
-    final String named = '${spec.model}.$action';
-    if (authorization.registeredPolicies
-        .contains(DVApiScopes.policyKeyOf(named))) {
-      final DVSessionAuthenticationResult result = await _session(request);
-      final Object? caller = result.refused
-          ? null
-          : (result.principal?.user ?? result.principal);
-      return authorization.canAction(caller, named);
-    }
-    final DVModelAccess access = spec.access ?? const DVModelAccess();
-    return switch (access.of(action)) {
-      DVAccess.anyone => true,
-      DVAccess.signedIn => _signedIn(request),
-      DVAccess.team => _team(request),
-      DVAccess.nobody => false,
-    };
+    final DVSessionAuthenticationResult result = await _session(request);
+    final Object? caller =
+        result.refused ? null : (result.principal?.user ?? result.principal);
+    return dvModelActionAllowed(
+      spec.model,
+      action,
+      caller: caller,
+      access: spec.access ?? const DVModelAccess(),
+      team: () => _team(request),
+    );
   }
 }
