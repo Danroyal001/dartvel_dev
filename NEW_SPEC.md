@@ -3029,6 +3029,13 @@ numeric string is read as a number once the field also says `integer` or
 does. `unique` and `exists` name a model, never a table: the generated model
 registers how it is asked.
 
+`email` is the one address check in the framework: the sign-up and
+address-change endpoints and `dartvel.infra`'s ACME address ask the same
+question (`dvIsEmailAddress`). It takes letters and digits in any script
+(`élise@bücher.de`), needs a domain of at least two labels without leading,
+trailing or doubled dots or hyphens, and refuses quoted local parts and
+address literals; at most 64 before the `@` and 254 in all.
+
 ## Where the rules live
 
 - **A model field:** `@DVModel.validate(rules:, label:, messages:)` beside the
