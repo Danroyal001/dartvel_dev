@@ -151,6 +151,20 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
                   'description, a social image or unpublishing.',
             ],
             <String>[
+              'Redirects',
+              '/__studio/redirects',
+              'Old addresses and where each now sends a visitor: moved for '
+                  'good (301), moved for now (302) or gone (410), with a '
+                  'note and a visit count. Saved in your database and '
+                  'answered at once, with no rebuild; a redirect that would '
+                  'loop is refused. The ones in dartvel.redirects are shown '
+                  'read-only, and one saved here for the same address wins. '
+                  'Each has an address, such as /__studio/redirects/old-page; '
+                  'CSV import and export.',
+              'Partial against Webflow\'s 301 redirects: exact addresses '
+                  'only, no wildcard or pattern.',
+            ],
+            <String>[
               'Frontend',
               '/__studio/frontend',
               'A step builder for the functions your pages call, with '

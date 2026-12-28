@@ -60,6 +60,28 @@ answers its own target. A query string is carried over. When the target has one 
 path, points at itself or names another status is reported by the build and left out. `dartvel dev
 --release` answers them the same way.
 
+### Redirects kept in Studio
+
+Studio's **Redirects** screen (`<mount>/redirects`) adds redirects without a rebuild. They are stored in
+the application's database (collection `dartvel_redirects`) and layered over `dartvel.redirects`:
+
+- **Which wins.** When a redirect kept in Studio and one in `dartvel.redirects` name the same address,
+  the one kept in Studio wins. Studio lists the compiled ones read-only, as "from the project's
+  settings", and marks the ones it replaces.
+- **Kinds.** Moved for good (301), moved for now (302), the form-keeping 307 and 308, and Gone (410):
+  a gone address is answered 410 with the application's not-found page, even where a route used to be.
+- **No rebuild, no database read per request.** The server reads the stored redirects once and keeps
+  them for 30 seconds (another process's change is answered within that); a save in Studio clears
+  them in the process that took it, along with any page kept for that address. Visits are counted in
+  memory and written once per redirect every 30 seconds, never once per visit.
+- **Checks on save.** An address under Studio's mount, the API (`/api`) or `/_dartvel` is refused; so
+  is a redirect whose new address leads back to its old one through stored and compiled redirects
+  alike. A chain longer than one hop is saved with a warning naming the shorter target.
+- The query string is carried over by the same rule as above. "Where does this address end up?"
+  follows an address through every redirect, and the list imports and exports as CSV
+  (`from,to,status,note`; `<mount>/api/redirects/export`).
+- A build without Studio (`dartvel.admin.enabled: false`) stores and reads none.
+
 ## Hosts
 
 `dartvel.hosts` lets one binary answer several hostnames, each showing a part of the application's one
