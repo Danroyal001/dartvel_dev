@@ -12,7 +12,7 @@ import '../database/adapter.dart';
 import '../database/records.dart';
 
 /// The table the Activity log is kept in.
-const String dvStudioActivityTable = 'dv_studio_activity';
+const String dvStudioActivityTable = 'dartvel_studio_activity';
 
 /// One row per thing that happened: when, on which tenant, who, what kind,
 /// on which screen and object, a sentence, where from, and what changed.

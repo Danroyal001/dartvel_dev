@@ -147,7 +147,7 @@ Map<DVDocumentSlot, String> dvStudioEffectiveEdges(Map<Object?, Object?> documen
   );
 }
 
-/// The collection a change waiting for GitHub is kept in.
+/// The collection Studio keeps its own settings in, one value per key.
 const String dvStudioSettingsTable = 'dartvel_studio_settings';
 
 const DVRecordShape _settingsShape = DVRecordShape(
@@ -159,30 +159,37 @@ const DVRecordShape _settingsShape = DVRecordShape(
   },
 );
 
+/// The text kept under [key] in Studio's settings, or null when none is.
+Future<String?> dvStudioSetting(DVDatabaseAdapter database, String key) async {
+  final DVRecordAdapter records = DVRecordAdapter.over(database);
+  await records.ensure(_settingsShape);
+  final List<Map<String, Object?>> rows =
+      await records.find(dvStudioSettingsTable, where: DVFilter.equals('key', key), limit: 1);
+  return rows.isEmpty ? null : '${rows.first['value']}';
+}
+
+/// Keeps [value] under [key] in Studio's settings, in place of what was there.
+Future<void> dvStudioSaveSetting(DVDatabaseAdapter database, String key, String value) async {
+  final DVRecordAdapter records = DVRecordAdapter.over(database);
+  await records.ensure(_settingsShape);
+  await records.delete(dvStudioSettingsTable, where: DVFilter.equals('key', key));
+  await records.insert(dvStudioSettingsTable, <String, Object?>{'key': key, 'value': value});
+}
+
 const String _platformsKey = 'platforms.web.document';
 
 /// The `platforms.web.document` saved in Studio and not yet in the
 /// repository, or null when nothing waits.
 Future<Map<String, Object?>?> dvStudioPendingPlatforms(DVDatabaseAdapter database) async {
-  final DVRecordAdapter records = DVRecordAdapter.over(database);
-  await records.ensure(_settingsShape);
-  final List<Map<String, Object?>> rows =
-      await records.find(dvStudioSettingsTable, where: DVFilter.equals('key', _platformsKey));
-  if (rows.isEmpty) return null;
-  final Object? value = jsonDecode('${rows.first['value']}');
+  final String? text = await dvStudioSetting(database, _platformsKey);
+  if (text == null) return null;
+  final Object? value = jsonDecode(text);
   return value is Map ? value.cast<String, Object?>() : null;
 }
 
 /// Keeps [document] as the change waiting for GitHub.
-Future<void> dvStudioSavePendingPlatforms(DVDatabaseAdapter database, Map<String, Object?> document) async {
-  final DVRecordAdapter records = DVRecordAdapter.over(database);
-  await records.ensure(_settingsShape);
-  await records.delete(dvStudioSettingsTable, where: DVFilter.equals('key', _platformsKey));
-  await records.insert(dvStudioSettingsTable, <String, Object?>{
-    'key': _platformsKey,
-    'value': jsonEncode(document),
-  });
-}
+Future<void> dvStudioSavePendingPlatforms(DVDatabaseAdapter database, Map<String, Object?> document) =>
+    dvStudioSaveSetting(database, _platformsKey, jsonEncode(document));
 
 /// Problems with [document] as a value of `platforms.web.document`, in the
 /// words the build uses. [readFile] answers a snippet file's text, or null

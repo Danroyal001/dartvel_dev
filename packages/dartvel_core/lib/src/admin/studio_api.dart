@@ -2488,13 +2488,21 @@ class DVStudioApi {
       return text.length <= 200 ? text : '${text.substring(0, 199)}…';
     }
 
+    // The differ a record's history uses, so the two never disagree about
+    // what changed; only the length kept for the log is this screen's own.
     return <String, DVFieldChange>{
-      for (final DVStudioFieldSpec field in spec.fields)
-        if ('${before[field.name]}' != '${after[field.name]}')
-          field.name: field.sensitive || field.encrypted
-              ? const DVFieldChange.redacted()
-              : DVFieldChange(
-                  from: short(before[field.name]), to: short(after[field.name])),
+      for (final MapEntry<String, DVFieldChange> change in dvFieldChanges(
+        before,
+        after,
+        fields: <String>[for (final DVStudioFieldSpec field in spec.fields) field.name],
+        sensitive: <String>{
+          for (final DVStudioFieldSpec field in spec.fields)
+            if (field.sensitive || field.encrypted) field.name,
+        },
+      ).entries)
+        change.key: change.value.redacted
+            ? change.value
+            : DVFieldChange(from: short(change.value.from), to: short(change.value.to)),
     };
   }
 

@@ -252,7 +252,7 @@ export 'src/data/offline_store.dart'
 // What a model hands back is not hidden: history() returns DVHistoryEntry,
 // revert() returns DVRevertResult, and both have to be nameable.
 export 'src/data/record_history.dart'
-    hide DVRecordTable, DVRecord, DVWriteResult, DVRecordScope;
+    hide DVRecordTable, DVRecord, DVWriteResult, DVRecordScope, dvFieldChanges;
 export 'src/devclient/dev_backend_url.dart';
 export 'src/devclient/dev_client.dart';
 export 'src/devclient/dev_client_certificate.dart';

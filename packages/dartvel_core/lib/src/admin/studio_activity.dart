@@ -29,6 +29,7 @@ import '../events/events.dart' show DVEventSubscription, DVEvents;
 import '../observability/observability.dart' show DVObservability;
 import '../tenancy/tenants.dart';
 import 'studio_activity_table.dart';
+import 'studio_platforms.dart' show dvStudioSaveSetting, dvStudioSetting;
 
 export 'studio_activity_table.dart'
     show dvStudioActivityTable, dvStudioActivityShape, dvEraseStudioActivityOf;
@@ -406,15 +407,8 @@ class DVStudioActivity {
   /// servers the process holds: each would otherwise record every sign-in.
   static DVEventSubscription? _signIns;
 
-  static const String _settingsTable = 'dv_studio_activity_settings';
-  static const DVRecordShape _settingsShape = DVRecordShape(
-    collection: _settingsTable,
-    key: 'name',
-    fields: <String, DVFieldType>{
-      'name': DVFieldType.text,
-      'value': DVFieldType.text,
-    },
-  );
+  /// Where the retention is kept among Studio's settings.
+  static const String _retentionKey = 'activity.retentionDays';
 
   DVRecordAdapter get _records => DVRecordAdapter.over(database);
 
@@ -422,7 +416,6 @@ class DVStudioActivity {
 
   Future<void> _ensure() => _ready[database] ??= () async {
         await _records.ensure(dvStudioActivityShape);
-        await _records.ensure(_settingsShape);
       }();
 
   /// Adds [entry]. Never throws and never waits longer than [writeTimeout]:
@@ -538,10 +531,8 @@ class DVStudioActivity {
 
   /// How many days entries are kept.
   Future<int> retentionDays() async {
-    await _ensure();
-    final List<Map<String, Object?>> rows = await _records.find(_settingsTable,
-        where: DVFilter.equals('name', 'retentionDays'), limit: 1);
-    final int? stored = rows.isEmpty ? null : int.tryParse('${rows.single['value']}');
+    final String? text = await dvStudioSetting(database, _retentionKey);
+    final int? stored = text == null ? null : int.tryParse(text);
     return stored == null || stored < 1 ? defaultRetentionDays : stored;
   }
 
@@ -550,11 +541,7 @@ class DVStudioActivity {
     if (days < 1 || days > maxRetentionDays) {
       throw RangeError.range(days, 1, maxRetentionDays, 'days');
     }
-    await _ensure();
-    await _records.delete(_settingsTable,
-        where: DVFilter.equals('name', 'retentionDays'));
-    await _records.insert(_settingsTable,
-        <String, Object?>{'name': 'retentionDays', 'value': '$days'});
+    await dvStudioSaveSetting(database, _retentionKey, '$days');
     await prune();
   }
 
