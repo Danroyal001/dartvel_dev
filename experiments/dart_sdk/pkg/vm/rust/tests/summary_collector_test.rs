@@ -172,7 +172,7 @@ fn print_summaries(component: &Component) -> String {
     let coreTypes = CoreTypes::new(&index);
     let hierarchy = ClassHierarchy::new(&index, &coreTypes);
     let typeEnvironment = TypeEnvironment::new(&coreTypes, &hierarchy);
-    let env = Env { index: &index, coreTypes: &coreTypes, hierarchy: &hierarchy, typeEnvironment: &typeEnvironment };
+    let env = Env { index: &index, coreTypes: &coreTypes, hierarchy: &hierarchy, typeEnvironment: &typeEnvironment, upstream: vm::transformations::type_flow::Upstream::Dart3_15Dev };
     let typesBuilder = FakeTypesBuilder {
         env: &env,
         classes: RefCell::new(HashMap::new()),

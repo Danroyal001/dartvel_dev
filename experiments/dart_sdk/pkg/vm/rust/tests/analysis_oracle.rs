@@ -22,7 +22,7 @@ use kernel::core_types::CoreTypes;
 use kernel::reference_index::{MemberNode, NodeIndex};
 use kernel::type_environment::TypeEnvironment;
 use kernel::visitor::{Node, children};
-use vm::transformations::type_flow::Env;
+use vm::transformations::type_flow::{Env, Upstream};
 use vm::transformations::type_flow::analysis::{EntryPointsListener, GenericInterfacesInfoImpl, TypeFlowAnalysis, defaultTFAConfiguration};
 use vm::transformations::type_flow::calls::{CallKind, Selector};
 use vm::transformations::type_flow::summary::NodeId;
@@ -125,7 +125,13 @@ fn run(dir: &PathBuf) -> String {
     let coreTypes = CoreTypes::new(&index);
     let hierarchy = ClassHierarchy::new(&index, &coreTypes);
     let typeEnvironment = TypeEnvironment::new(&coreTypes, &hierarchy);
-    let env = Env { index: &index, coreTypes: &coreTypes, hierarchy: &hierarchy, typeEnvironment: &typeEnvironment };
+    // The upstream that wrote the dump (`upstream.txt`, its Dart version);
+    // dumps from before that file were all written by 3.15.0-dev.
+    let upstream = fs::read_to_string(dir.join("upstream.txt"))
+        .ok()
+        .and_then(|v| Upstream::fromText(&v))
+        .unwrap_or(Upstream::Dart3_15Dev);
+    let env = Env { index: &index, coreTypes: &coreTypes, hierarchy: &hierarchy, typeEnvironment: &typeEnvironment, upstream };
     let gii = GenericInterfacesInfoImpl::new(&env);
     let analysis = TypeFlowAnalysis::new(&env, &gii, defaultTFAConfiguration);
     analysis.init();
@@ -310,6 +316,9 @@ fn analysis_oracle() {
         .map(|d| d.filter_map(|e| e.ok()).filter(|e| e.path().join("analysis.txt").exists()).map(|e| e.file_name().to_string_lossy().into_owned()).collect())
         .unwrap_or_default();
     names.sort();
+    if let Ok(only) = std::env::var("TFA_ORACLE_ONLY") {
+        names.retain(|n| only.split(',').any(|o| n.contains(o)));
+    }
     assert!(!names.is_empty(), "no oracle inputs in {root:?} (run oracle/analysis_dump.dart)");
     let mut identical = 0;
     let mut failures = Vec::new();
@@ -323,10 +332,10 @@ fn analysis_oracle() {
                 if actual == expected {
                     identical += 1;
                 } else {
-                    let a: Vec<&str> = actual.lines().collect();
-                    let e: Vec<&str> = expected.lines().collect();
-                    let onlyA = a.iter().filter(|l| !e.contains(l)).count();
-                    let onlyE = e.iter().filter(|l| !a.contains(l)).count();
+                    let a: std::collections::HashSet<&str> = actual.lines().collect();
+                    let e: std::collections::HashSet<&str> = expected.lines().collect();
+                    let onlyA = a.iter().filter(|l| !e.contains(*l)).count();
+                    let onlyE = e.iter().filter(|l| !a.contains(*l)).count();
                     failures.push(format!("{name}: {onlyA} lines only in the port, {onlyE} only upstream (of {} upstream)", e.len()));
                 }
             }

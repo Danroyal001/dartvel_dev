@@ -204,6 +204,9 @@ void main(List<String> args) {
   }
   analysis.process();
   File('$out/roots.txt').writeAsStringSync('${roots.join('\n')}\n');
+  // Which upstream this is (its Dart version), so the port answers as it.
+  File('$out/upstream.txt')
+      .writeAsStringSync('${Platform.version.split(' ').first}\n');
 
   final lines = <String>[];
   for (final library in component.libraries) {
