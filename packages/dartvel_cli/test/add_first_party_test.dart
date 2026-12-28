@@ -103,6 +103,17 @@ void main() {
     expect(dvFirstPartyModule('posts')?.package, 'dartvel_blog');
   });
 
+  test('the comments module has no pages, so it is added with no mount', () async {
+    final String root = _project();
+    expect(await _run(root, <String>['comments']), 0);
+    final YamlMap doc = loadYaml(_pubspec(root)) as YamlMap;
+    expect(doc['dependencies']['dartvel_comments'], '^$dartvelCliVersion');
+    final YamlMap mount = doc['dartvel']['modules']['comments'] as YamlMap;
+    expect(mount['package'], 'dartvel_comments');
+    expect(mount.containsKey('mount'), isFalse);
+    expect(dvFirstPartyModule('discussion')?.package, 'dartvel_comments');
+  });
+
   test('the names people call them by all resolve', () {
     expect(dvFirstPartyModule('meta-pixel')?.package, 'dartvel_meta_pixel');
     expect(dvFirstPartyModule('facebook-pixel')?.package, 'dartvel_meta_pixel');
