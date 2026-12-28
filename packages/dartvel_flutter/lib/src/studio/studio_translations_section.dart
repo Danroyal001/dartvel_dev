@@ -347,8 +347,8 @@ class _DVStudioTranslationsSectionState
               DVStudioStyle.caption(
                   'app_$locale.arb: give this to a translator, then import what they send back.'),
               const SizedBox(height: DVStudioStyle.space2),
-              SelectableText(_exported!,
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+              DVText(_exported!).modifier(
+                  const DVModifier().fontFamily('monospace').fontSize(12).color(DVStudioStyle.ink)),
               const SizedBox(height: DVStudioStyle.space2),
               Align(
                 alignment: .centerLeft,
@@ -449,7 +449,7 @@ class _DVStudioTranslationsSectionState
               crossAxisAlignment: .start,
               children: <Widget>[
                 DVStudioStyle.caption(label),
-                SelectableText('$value'),
+                DVStudioStyle.body('$value'),
               ],
             ),
           );
