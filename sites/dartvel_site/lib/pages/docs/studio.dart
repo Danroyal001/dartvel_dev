@@ -246,8 +246,8 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
                   'at its own address, with CSV and JSON downloads. Kept 90 '
                   'days unless the owner changes it.',
               'Partial against Webflow\'s site activity log and Power Apps '
-                  'auditing: the review steps (draft, approve, schedule) are '
-                  'not recorded yet.',
+                  'auditing: the review steps (draft, approve, schedule) and '
+                  'changes your app\'s own code saves are not recorded yet.',
             ],
           ],
         ),

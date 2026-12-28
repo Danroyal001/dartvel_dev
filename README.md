@@ -266,6 +266,9 @@ filters are the address (`/__studio/activity?kind=sign-in-failed`), each entry
 has its own (`/__studio/activity/<id>`), and
 `/__studio/api/activity/export?format=csv` (or `json`) downloads the filtered
 view. Entries are kept 90 days unless the owner changes it on the screen.
+Not recorded yet: the review workflow's draft, approve and schedule steps, and
+changes the application's own code saves through its data models (those are in
+the record's history when the model keeps one).
 
 ### Ads (AdSense and AdMob)
 
