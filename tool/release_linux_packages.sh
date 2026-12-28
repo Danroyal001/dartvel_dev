@@ -83,6 +83,16 @@ if [[ ! -f dist/SHA256SUMS ]] || ! grep -q "$VERSION" <(cat dist/.release 2>/dev
 fi
 (cd dist && sha256sum -c SHA256SUMS) || { red "dist/ does not match SHA256SUMS"; exit 1; }
 
+# The curl installer rides with the release too, so the release page carries
+# the one command that installs the CLI and provisions a server
+# (tool/linux-packages/install.sh --provision). Replaced on every run: the
+# copy on the release is the one in the tree this runs from.
+if gh release upload "$TAG" tool/linux-packages/install.sh -R "$REPO" --clobber >/dev/null; then
+  record installer-asset DONE "install.sh attached to the GitHub release $TAG"
+else
+  record installer-asset FAILED "gh release upload install.sh failed"; FAILED=1
+fi
+
 # --- 2. packages ----------------------------------------------------------------
 rm -rf dist/packages
 if dart tool/ci/package_cli.dart --version "$VERSION" --assets dist --out dist/packages; then
