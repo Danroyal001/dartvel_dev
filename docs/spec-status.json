@@ -1318,6 +1318,7 @@
         "packages/dartvel_cli/test/seo_alternates_test.dart",
         "packages/dartvel_cli/test/seo_locales_wiring_test.dart",
         "packages/dartvel_core/lib/src/i18n/interface_text.dart",
+        "packages/dartvel_core/lib/src/i18n/i18n_locales.dart",
         "packages/dartvel_core/test/interface_text_test.dart",
         "packages/dartvel_core/test/studio_translations_test.dart",
         "packages/dartvel_flutter/lib/src/i18n/interface_text_client.dart",

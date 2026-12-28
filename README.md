@@ -263,13 +263,17 @@ page. With the Google Analytics module mounted, clicks are also sent as
 graph. Studio's Translations screen (`/__studio/translations`) lists every
 language with how many texts it is missing; `/__studio/translations/fr` shows
 each text beside the default language's, and `/__studio/translations/fr/<key>`
-edits one. A change is stored in the app's database and served without a
-rebuild: the server render puts it in the page, and the app applies it before
+edits one. Each save publishes a new version of that language's catalog
+through the content workflow (`dartvel_content_versions`, with its author and
+history, like a page or a scene), and is served without a rebuild: the server
+render puts it in the page, and the app applies it before
 its first frame (and from `/_dartvel/i18n/<locale>.json`, one cached file per
 language, when the reader switches language). A text resolves as: the change
 for that language, its built-in text, the default language's change, the
 default language's text. A change that drops or renames a placeholder the
 original has (`{name}`, `{count, plural, ...}`) is refused with the reason.
+`DV.I18n.t` and `DV.I18n.plural` format every message the same way, changed
+or built in, so ICU plural and select work in a compiled catalogue too.
 Languages can be added there, and each one exported and imported as ARB for a
 translator to work on offline. Changing a field of a data model per language
 is not built yet.

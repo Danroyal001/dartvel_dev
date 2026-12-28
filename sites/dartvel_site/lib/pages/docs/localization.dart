@@ -68,7 +68,9 @@ Widget _docsLocalizationPage(BuildContext context) => const DocsArticle(
             DocsText('The build carries every lib/l10n/app_<locale>.arb into '
                 'the app. Studio\'s Translations screen lists each language '
                 'with what it is missing, shows each text beside the default '
-                'language\'s, and saves a change without a rebuild.'),
+                'language\'s, and saves a change without a rebuild. Each save '
+                'is a new version of that language\'s catalog, with who made '
+                'it, kept by the same content workflow as pages and scenes.'),
             Bullets(<String>[
               'A text resolves as: the change for that language, its built-in '
                   'text, the default language\'s change, then the default '
@@ -78,6 +80,8 @@ Widget _docsLocalizationPage(BuildContext context) => const DocsArticle(
                   '/_dartvel/i18n/<locale>.json, one cached file per language.',
               'A change that drops or renames a placeholder such as {name} or '
                   '{count, plural, ...} is refused, with the reason.',
+              'DV.I18n formats every message the same way, changed or built '
+                  'in, so plural and select work in a compiled catalogue too.',
               'Add a language there, and export or import one as ARB for a '
                   'translator to work on offline.',
               'Translating a field of a data model per language is not built '
