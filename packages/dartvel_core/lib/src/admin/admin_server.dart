@@ -29,6 +29,7 @@ import '../observability/observability.dart'
 import '../web/asset_source.dart';
 import '../web/route_page.dart' show DVRoutePage, dvRenderRoutePage;
 import 'studio_access.dart';
+import 'studio_activity.dart' show DVStudioActivity, dvStudioActivityReport;
 import 'studio_api.dart';
 import 'studio_dev_grant.dart';
 import 'studio_document.dart';
@@ -231,7 +232,12 @@ class DVAdminServer {
          root: root,
          sourceRoot: sourceRoot,
          structureRoot: structureRoot,
-       );
+       ) {
+    // The application's sign-ins and sign-outs go into the Activity log of
+    // the database Studio reads, once per process however many mounts there
+    // are.
+    if (database != null) DVStudioActivity(database).listenToSignIns();
+  }
 
   final DVAdminMount mount;
 
@@ -607,7 +613,7 @@ class DVAdminServer {
     }
     final DVStudioTarget? target = dvStudioTargetFor(path, mount: mount.path);
     if (target == null) return null;
-    return _page(request, path, document: await _documentFor(target));
+    return _page(request, path, document: await _documentFor(target, request));
   }
 
   /// The document for [target]: the project graph the build wrote, and the
@@ -616,11 +622,15 @@ class DVAdminServer {
   /// Read on each request rather than kept: a graph is a build's output, and a
   /// server that started before the build finished would otherwise describe
   /// the project as it was when it started.
-  Future<DVStudioDocument> _documentFor(DVStudioTarget target) async =>
+  Future<DVStudioDocument> _documentFor(DVStudioTarget target, Request request) async =>
       dvStudioDocumentFor(
         target,
         mount: mount.path,
-        data: await _projectData(analytics: target.screen.id == 'analytics'),
+        data: await _projectData(
+          analytics: target.screen.id == 'analytics',
+          activity: target.screen.id == 'activity' ? target : null,
+          query: request.url.queryParameters,
+        ),
         models: models,
       );
 
@@ -629,7 +639,11 @@ class DVAdminServer {
   /// A server that started before a build finished would otherwise describe
   /// the project as it was when it started, so the graph is read on each
   /// request rather than kept.
-  Future<DVStudioProjectData> _projectData({bool analytics = false}) async {
+  Future<DVStudioProjectData> _projectData({
+    bool analytics = false,
+    DVStudioTarget? activity,
+    Map<String, String> query = const <String, String>{},
+  }) async {
     final DVStudioProjectData graph = DVStudioProjectData.fromGraph(root);
     // The platform settings as the Platforms screen shows them: a change
     // saved in Studio and not yet sent, over what the build used.
@@ -661,6 +675,12 @@ class DVAdminServer {
       // 30 days, rolled up, nothing about any one visitor.
       analytics: analytics && database != null
           ? await dvStudioAnalyticsReport(database)
+          : null,
+      // The Activity screen's first page, or the one entry its address
+      // names, read only for that screen and as the address filters it.
+      activity: activity != null && database != null
+          ? await dvStudioActivityReport(database,
+              mount: mount.path, query: query, entryId: activity.objectName)
           : null,
     );
   }
