@@ -260,6 +260,7 @@ export 'src/devclient/preview_app_link.dart';
 export 'src/diagnostics/diagnostics.dart';
 export 'src/i18n/locale_negotiation.dart';
 export 'src/i18n/plural_rules.dart';
+export 'src/i18n/interface_text.dart';
 export 'src/infra/infra.dart';
 export 'src/flags/flags.dart';
 export 'src/kiosk/enforcement.dart';
