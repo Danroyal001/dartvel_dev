@@ -4,7 +4,7 @@
 // login/logout/me endpoints and a login page beside the accounts the
 // generated server already serves at <api>/auth/* with the DV.Auth pages;
 // `analytics` wrote an in-memory Analytics class beside DV.Analytics, which
-// checks consent and has providers (`dartvel add dartvel_google_analytics`).
+// checks consent and has providers (`dartvel add google-analytics`).
 // The command still works for one deprecation window, and says what to use
 // instead every time it runs.
 import 'dart:convert';
@@ -49,7 +49,7 @@ void main() {
     final String said = await run(<String>['plugin', 'add', 'analytics'], root);
     expect(said, contains('deprecated'));
     expect(said, contains('DV.Analytics'));
-    expect(said, contains('dartvel add dartvel_google_analytics'));
+    expect(said, contains('dartvel add google-analytics'));
   });
 
   test('plugin list says the command is deprecated', () async {
