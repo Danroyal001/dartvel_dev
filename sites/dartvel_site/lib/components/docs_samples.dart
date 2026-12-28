@@ -2847,7 +2847,8 @@ const Map<String, List<String>> kDocsSamples = <String, List<String>>{
     '      workers: { queues: [default, mail], instances: 1 }',
     '      cron: { enabled: true }',
     '    database:',
-    '      adapter: postgres',
+    '      adapter: postgres   # or mysql, mariadb, sqlite',
+    '      server: install     # or external; unset: install when DATABASE_URL is localhost',
     '      backup: { schedule: "0 2 * * *", retain: 30d }',
   ],
   'yaml-memory': <String>[

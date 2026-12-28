@@ -43,7 +43,8 @@ folders the first install created.
 
 ## The one-line installer
 
-`tool/linux-packages/install.sh`, served as `https://dl.dartvel.dev/install.sh`:
+`tool/linux-packages/install.sh`, served as `https://dl.dartvel.dev/install.sh` and attached to every
+GitHub release beside the binaries (`tool/release_linux_packages.sh`, `.github/workflows/cli-release.yml`):
 
 ```sh
 curl -fsSL https://dl.dartvel.dev/install.sh | sh
@@ -51,6 +52,19 @@ curl -fsSL https://dl.dartvel.dev/install.sh | sh -s -- --version 3.50.4
 curl -fsSL https://dl.dartvel.dev/install.sh | sh -s -- --system     # /usr/local
 curl -fsSL https://dl.dartvel.dev/install.sh | sh -s -- --uninstall
 ```
+On a fresh Debian or Ubuntu server it also provisions the machine, as root, from a project already on it
+(its `pubspec.yaml` and `.env`):
+
+```sh
+curl -fsSL https://dl.dartvel.dev/install.sh | sh -s -- --provision production --project /srv/shop
+```
+
+`--provision ENV` checks the folder has a `pubspec.yaml` before downloading anything, installs the CLI as
+above, then runs `dartvel infra provision ENV --local` there with the CLI it installed: Caddy, the nftables
+firewall, the database server and the application's role when `DATABASE_URL` names localhost, and the
+service units (see `dartvel.infra` in the deploying docs). Run it again after changing the manifest; a
+machine that already matches is left alone. `uname -m` of `x86_64`/`amd64` installs the x86_64 build and
+`aarch64`/`arm64` the aarch64 build (`packages/dartvel_cli/test/linux_installer_test.dart`).
 
 It detects `x86_64` or `aarch64` from `uname -m`, downloads the tarball, `SHA256SUMS` and
 `SHA256SUMS.asc`, fetches the release key, and refuses to go on unless:

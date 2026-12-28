@@ -13686,10 +13686,35 @@ dartvel:
         workers:  { queues: [default, mail], instances: 2 }
         cron:     { enabled: true }
       database:
-        adapter: postgres
+        adapter: postgres          # postgres | mysql | mariadb | sqlite
+        server: install            # install | external; unset: install when DATABASE_URL is localhost
         backup: { schedule: '0 3 * * *', retain: 30d }
       logs: { ship: monitoring }
 ```
+
+One command takes a fresh Debian or Ubuntu server (x86_64 or aarch64) to a
+running application. When `DATABASE_URL` names the host itself, the
+provisioner installs the database server, PostgreSQL for `postgres` and
+MariaDB for `mysql` and `mariadb` (the server both distributions ship, and the
+one the MySQL client speaks to), starts it, and creates the application's
+role and database with the password `DATABASE_URL` carries, which travels to
+the host on stdin and is never an argument of any process. The server listens
+on the host only and the firewall keeps its port closed. SQLite has nothing to
+install: the database is a file in the application's data folder. A manifest
+whose `DATABASE_URL` names another host installs nothing, and `server:
+external` says so outright; `server: install` with a `DATABASE_URL` elsewhere
+is refused, because the application would never use the server installed for
+it. A role whose password changed in `DATABASE_URL` is set again on the next
+provision; a role or database dropped by hand is created again; a database is
+never dropped.
+
+```bash
+curl -fsSL https://dl.dartvel.dev/install.sh | sh -s -- --provision production --project /srv/shop
+```
+
+The installer puts the CLI on the server and runs `dartvel infra provision
+production --local`: the same plan and the same scripts, run on the machine
+itself instead of over ssh, so there is no host key to pin.
 
 Certificates renew on a timer the provisioner installs, because a certificate
 that renews when somebody remembers is a certificate that expires on a
