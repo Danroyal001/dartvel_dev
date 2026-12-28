@@ -54,14 +54,12 @@ import 'package:dartvel_core/dartvel.dart' as core
         dvConfiguredRedirect,
         DVAdminServer,
         DVInterfaceText,
-        DVContentApi,
         DVModelDataApi,
         DVPublishedPages,
         dvDefaultSecurityHeaders,
         Headers,
         Request,
         Response,
-        dvModelDataPath,
         dvPublishedPagesPath;
 import 'package:path/path.dart' as p;
 import 'package:shelf/shelf.dart';
@@ -261,10 +259,9 @@ Handler dvWebServerHandler({
   // The page documents Studio published, which a web-server build's app
   // reads from /_dartvel/pages.
   core.DVPublishedPages? publishedPages,
-  // The data API of the models designed in Studio, at /_dartvel/data.
+  // The model data API, at /_dartvel/data and, when dartvel.dataApi turns
+  // outside access on, at its alias.
   core.DVModelDataApi? modelData,
-  // The content API (dartvel.contentApi), at its path; null when it is off.
-  core.DVContentApi? contentApi,
   // What every response carries unless it set its own: the binary's set, so
   // the preview answers as production does (cross-origin isolation included).
   Map<String, String> securityHeaders = core.dvDefaultSecurityHeaders,
@@ -421,17 +418,7 @@ Handler dvWebServerHandler({
       if (text != null) return _shelfResponse(text);
     }
 
-    if (contentApi != null &&
-        (path == contentApi.config.path ||
-            path.startsWith('${contentApi.config.path}/'))) {
-      final core.Response? content =
-          await contentApi.respond(await _coreRequest(request));
-      if (content != null) return _shelfResponse(content);
-    }
-
-    if (modelData != null &&
-        (path == core.dvModelDataPath ||
-            path.startsWith('${core.dvModelDataPath}/'))) {
+    if (modelData != null && modelData.owns(path)) {
       final core.Response? data =
           await modelData.respond(await _coreRequest(request));
       if (data != null) return _shelfResponse(data);

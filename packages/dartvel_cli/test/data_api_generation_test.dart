@@ -1,17 +1,17 @@
-// The generated backend serves the content API only when the project turned
-// it on in pubspec.yaml, with the configuration the build read, ahead of the
-// application's routes.
+// The generated backend opens the model data API to other sites and apps
+// only when the project turned it on in pubspec.yaml, with the configuration
+// the build read: the same handler at /_dartvel/data and at the alias.
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:dartvel_cli/src/generators/backend_generator.dart';
 import 'package:dartvel_cli/src/generators/model_generator.dart';
-import 'package:dartvel_core/dartvel.dart' show DVContentApiConfig, DVContentApiModelConfig;
+import 'package:dartvel_core/dartvel.dart' show DVDataApiConfig, DVDataApiModelConfig;
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 Future<Directory> _project(String dartvel) async {
-  final Directory root = await Directory.systemTemp.createTemp('dartvel_content_api_');
+  final Directory root = await Directory.systemTemp.createTemp('dartvel_data_api_');
   Directory(p.join(root.path, '.dart_tool')).createSync();
   Directory(p.join(root.path, 'lib', 'dartvel_client')).createSync(recursive: true);
   Directory(p.join(root.path, 'lib', 'backend', 'functions')).createSync(recursive: true);
@@ -48,19 +48,24 @@ Future<String> _routes(Directory root) async {
 }
 
 void main() {
-  test('a project that did not turn it on gets none of it', () async {
+  test('a project that did not turn it on gets the data API it always had, '
+      'and none of outside access', () async {
     final Directory root = await _project('');
     addTearDown(() => root.deleteSync(recursive: true));
     final String routes = await _routes(root);
-    expect(routes, isNot(contains('core.DVContentApi(')));
-    expect(routes, contains('contentHandler = handler;'));
+    expect(routes, isNot(contains('DVDataApiConfig.fromPubspec')));
+    expect(routes, contains('dataHandler = handler;'));
+    // Studio's models, at /_dartvel/data, behind Studio as before.
+    expect(routes,
+        contains('core.DVModelDataApi(database: () => const core.DVDatabase().configuredAdapter ?? dartvelDatabase);'));
+    expect(routes, contains('await modelData.respond(request) ?? await withAdmin(request)'));
   });
 
   test('a project that turned it on serves it ahead of its routes, with the '
       'configuration the build read', () async {
     final Directory root = await _project('''
 dartvel:
-  contentApi:
+  dataApi:
     enabled: true
     rateLimit: 100/minute
     models:
@@ -68,23 +73,26 @@ dartvel:
 ''');
     addTearDown(() => root.deleteSync(recursive: true));
     final String routes = await _routes(root);
-    expect(routes, contains('core.DVContentApi(database: '));
-    expect(routes, contains('models: dartvelStudioModels'));
+    // One model data API, not a second one beside it: the same handler
+    // answers /_dartvel/data and the alias, asked once per request.
+    expect('core.DVModelDataApi('.allMatches(routes).length, 1);
+    expect('modelData.respond('.allMatches(routes).length, 1);
+    expect(routes, contains('models: dartvelStudioModels, config: core.DVDataApiConfig.fromPubspec('));
     expect(routes,
-        contains('await contentApi.respond(request) ?? await handler(request)'));
-    expect(routes, contains('? contentHandler'));
+        contains('await modelData.respond(request) ?? await handler(request)'));
+    expect(routes, contains('? dataHandler'));
     final RegExpMatch? embedded = RegExp(
-      r'core\.DVContentApiConfig\.fromPubspec\(conv\.jsonDecode\(("(?:[^"\\]|\\.)*")\)\)',
+      r'core\.DVDataApiConfig\.fromPubspec\(conv\.jsonDecode\(("(?:[^"\\]|\\.)*")\)\)',
     ).firstMatch(routes);
     expect(embedded, isNotNull);
     final Object? declared = jsonDecode(jsonDecode(embedded!.group(1)!) as String);
     expect(
-      DVContentApiConfig.fromPubspec(declared),
-      const DVContentApiConfig(
+      DVDataApiConfig.fromPubspec(declared),
+      const DVDataApiConfig(
         enabled: true,
         rateLimit: '100/minute',
-        models: <String, DVContentApiModelConfig>{
-          'Article': DVContentApiModelConfig(public: true),
+        models: <String, DVDataApiModelConfig>{
+          'Article': DVDataApiModelConfig(public: true),
         },
       ),
     );
@@ -93,7 +101,7 @@ dartvel:
   test('a setting the server could not honour stops the build', () async {
     final Directory root = await _project('''
 dartvel:
-  contentApi:
+  dataApi:
     enabled: true
     rateLimit: lots
 ''');

@@ -11,12 +11,12 @@ import 'package:dartvel_core/dartvel.dart'
     show
         DVAdminMount,
         DVAdminServer,
-        DVContentApi,
-        DVContentApiConfig,
+        DVDataApiConfig,
         DVDatabaseAdapter,
         DVModelDataApi,
         DVPublishedPages,
-        DVStudioDevGrant;
+        DVStudioDevGrant,
+        DVStudioModelSpec;
 
 import '../build/dev_studio.dart';
 import '../build/studio_parts.dart'
@@ -111,8 +111,7 @@ Future<void> dvServeRelease({
                 )
               : null,
           publishedPages: DVPublishedPages(database: () => database),
-          modelData: DVModelDataApi(database: () => database),
-          contentApi: _contentApi(root, database),
+          modelData: _modelData(root, database),
         ),
         host,
         port,
@@ -143,17 +142,19 @@ Future<void> dvServeRelease({
   }
 }
 
-/// The content API, as `dartvel.contentApi` declares it, over the
-/// development database; null when the project did not turn it on.
-DVContentApi? _contentApi(String root, DVDatabaseAdapter? database) {
+/// The model data API over the development database, opened to other sites
+/// and apps as `dartvel.dataApi` declares.
+DVModelDataApi _modelData(String root, DVDatabaseAdapter? database) {
   final Object? dartvel = _dartvelSection(root);
-  final Object? section = dartvel is Map ? dartvel[DVContentApiConfig.key] : null;
-  final DVContentApiConfig config = DVContentApiConfig.fromPubspec(section);
-  if (!config.enabled) return null;
-  Logger.log('   Content API at ${config.path} (dartvel.contentApi).');
-  return DVContentApi(
+  final Object? section = dartvel is Map ? dartvel[DVDataApiConfig.key] : null;
+  final DVDataApiConfig config = DVDataApiConfig.fromPubspec(section);
+  if (config.enabled) {
+    Logger.log('   Data models open to other sites and apps, also at '
+        '${config.path} (dartvel.dataApi).');
+  }
+  return DVModelDataApi(
     database: () => database,
-    models: dvDevStudioModels(root),
+    models: config.enabled ? dvDevStudioModels(root) : const <DVStudioModelSpec>[],
     config: config,
   );
 }
