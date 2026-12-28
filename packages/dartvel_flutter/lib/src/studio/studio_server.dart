@@ -530,16 +530,19 @@ class DVStudioClient {
       ));
 
   /// Makes a data API key and answers it with its secret, which is shown
-  /// this once. No [models] covers every opened model.
+  /// this once. No [models] covers every opened model; [ratePlan] is one of
+  /// the platform API's rate plans.
   Future<Map<String, Object?>> createDataApiKey({
     required String name,
     required bool write,
     List<String> models = const <String>[],
+    String? ratePlan,
   }) async =>
       _map(await _send('POST', 'api/data-api/keys', body: <String, Object?>{
         'name': name,
         'access': write ? 'write' : 'read',
         'models': models,
+        'ratePlan': ?ratePlan,
       }));
 
   /// Takes data API key [id] back. Its next request is refused.

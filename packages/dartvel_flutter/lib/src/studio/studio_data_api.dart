@@ -171,6 +171,10 @@ class _DVStudioDataApiSectionState extends State<_DVStudioDataApiSection> {
   int _field = 0;
   String _access = _readOnly;
   String _scope = _everyModel;
+
+  /// The rate plans a key may be made on, and the one picked.
+  List<String> _plans = const <String>[];
+  String? _plan;
   bool _busy = false;
   String? _error;
 
@@ -197,6 +201,7 @@ class _DVStudioDataApiSectionState extends State<_DVStudioDataApiSection> {
         name: name,
         write: _access == _readWrite,
         models: _scope == _everyModel ? const <String>[] : <String>[_scope],
+        ratePlan: _plans.isEmpty ? null : (_plan ?? _plans.first),
       );
       if (!mounted) return;
       setState(() {
@@ -240,6 +245,10 @@ class _DVStudioDataApiSectionState extends State<_DVStudioDataApiSection> {
         ),
         Expanded(
           child: _loading<Map<String, Object?>>(_state, (Map<String, Object?> state) {
+            // Read in build so the select and the key made from it agree.
+            _plans = <String>[
+              for (final Object? plan in (state['ratePlans'] as List?) ?? const <Object?>[]) '$plan',
+            ];
             final List<Map<String, Object?>> models = <Map<String, Object?>>[
               for (final Object? m in (state['models'] as List?) ?? const <Object?>[])
                 if (m is Map) m.cast<String, Object?>(),
@@ -325,6 +334,16 @@ class _DVStudioDataApiSectionState extends State<_DVStudioDataApiSection> {
                           onChanged: (String picked) => setState(() => _scope = picked),
                         ),
                       ),
+                      if (_plans.isNotEmpty)
+                        SizedBox(
+                          width: 180,
+                          child: _DVStudioSelect(
+                            key: const ValueKey<String>('dv-studio-data-key-plan'),
+                            value: _plan ?? _plans.first,
+                            options: _plans,
+                            onChanged: (String picked) => setState(() => _plan = picked),
+                          ),
+                        ),
                       DVStudioControl(
                         key: const ValueKey<String>('dv-studio-data-key-create'),
                         label: 'Make key',
@@ -339,9 +358,13 @@ class _DVStudioDataApiSectionState extends State<_DVStudioDataApiSection> {
                   DVStudioStyle.caption(
                     'A key reads only opened data models, and only the ones it '
                     'was made for. It is kept as a fingerprint, so it can be '
-                    'shown only once: copy it now. Each key may make '
-                    '${state['rateLimit']} requests; a visitor without one '
-                    '${state['publicRateLimit']}.',
+                    'shown only once: copy it now. '
+                    '${_plans.isEmpty ? 'No rate plans are declared, so keys '
+                        'are not limited: declare them under '
+                        'platformApi: ratePlans in pubspec.yaml. ' : 'Each key '
+                        'is limited by the rate plan it is made on. '}'
+                    'A visitor without a key may make '
+                    '${state['publicRateLimit']} requests.',
                   ),
                   if (secret != null) ...<Widget>[
                     const SizedBox(height: DVStudioStyle.space3),

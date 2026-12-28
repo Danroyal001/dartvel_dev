@@ -61,7 +61,7 @@ class _FakeServer {
       return reply(200, <String, Object?>{
         'enabled': enabled,
         'path': '/api/v1',
-        'rateLimit': '600/minute',
+        'ratePlans': <String>['partner', 'wide'],
         'publicRateLimit': '60/minute',
         'models': settings.values.toList(),
         'keys': keys,
@@ -149,6 +149,8 @@ void main() {
       'name': 'Partner site',
       'access': 'read',
       'models': <String>[],
+      // The first declared plan, unless another is picked.
+      'ratePlan': 'partner',
     });
     expect(find.text('dvk_0123456789abcdef_${'s' * 43}'), findsOneWidget);
     expect(find.text('Partner site'), findsOneWidget);
