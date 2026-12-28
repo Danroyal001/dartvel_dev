@@ -212,13 +212,18 @@ class DVStudioActivityEntry {
 
   static final math.Random _random = math.Random.secure();
 
+  /// Counts the ids this process made, so two entries in one millisecond
+  /// still sort in the order they were made.
+  static int _made = 0;
+
   static String _newId(DateTime at) {
     const String alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
     final String time = at.toUtc().millisecondsSinceEpoch
         .toRadixString(36)
         .padLeft(9, '0');
-    return '$time${String.fromCharCodes(<int>[
-      for (int i = 0; i < 8; i++)
+    final String order = (_made++ % 0x7fffffff).toRadixString(36).padLeft(6, '0');
+    return '$time$order${String.fromCharCodes(<int>[
+      for (int i = 0; i < 4; i++)
         alphabet.codeUnitAt(_random.nextInt(alphabet.length)),
     ])}';
   }
@@ -432,9 +437,11 @@ class DVStudioActivity {
     try {
       await () async {
         await _ensure();
+        // Before the insert, so the entry being written is never the one a
+        // prune takes.
+        await _pruneNowAndThen();
         await _records.insert(dvStudioActivityTable,
             entry._toRow(entry.tenant ?? const DVTenants().currentTenant));
-        await _pruneNowAndThen();
       }()
           .timeout(writeTimeout);
     } on Object catch (error) {
