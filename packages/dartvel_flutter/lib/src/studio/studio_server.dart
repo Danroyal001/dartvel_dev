@@ -26,7 +26,6 @@ import 'package:dartvel_core/dartvel.dart'
         DVStudioFieldSpec,
         DVStudioIndexSpec,
         DVStudioModelOrigin;
-import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../../dartvel_flutter.dart';
@@ -304,111 +303,9 @@ class DVStudioRecordData {
   final Map<String, Object?> values;
 }
 
-/// How a person is looking at a data model's records: what they searched
-/// for, the filters, the column the list is sorted by and which way, and the
-/// page they are on.
-///
-/// It is the address as much as the screen's state. [address] is what the
-/// list puts after `?` in `<mount>/models/<Model>`, and [fromAddress] reads
-/// it back, so a filtered, sorted page is a link a person can send, a reload
-/// lands on it, and Back undoes a sort the way it undoes a navigation.
-/// [serverQuery] is the same list as the records API reads it.
-@immutable
-class DVStudioRecordList {
-  const DVStudioRecordList({
-    this.search = '',
-    this.filters = const <String>[],
-    this.sort,
-    this.descending = false,
-    this.page = 1,
-  });
-
-  /// The list as the address names it. Anything it cannot read is left at
-  /// its default rather than refused: a hand-edited link still opens.
-  factory DVStudioRecordList.fromAddress(Map<String, List<String>> query) {
-    final String? sort = query['sort']?.firstOrNull;
-    return DVStudioRecordList(
-      search: query['q']?.firstOrNull ?? '',
-      filters: <String>[
-        for (final String filter in query['filter'] ?? const <String>[])
-          if (filter.indexOf(':') > 0) filter,
-      ],
-      sort: sort == null || sort.isEmpty ? null : sort,
-      descending: query['order']?.firstOrNull == 'desc',
-      page: math.max(1, int.tryParse(query['page']?.firstOrNull ?? '') ?? 1),
-    );
-  }
-
-  /// How many records a page shows.
-  static const int pageSize = 50;
-
-  /// What is searched for in every field that may be seen.
-  final String search;
-
-  /// `field:value`, each of which a record must match.
-  final List<String> filters;
-
-  /// The field the list is sorted by, or null for the order the records are
-  /// kept in.
-  final String? sort;
-  final bool descending;
-
-  /// Which page, from 1.
-  final int page;
-
-  int get offset => (page - 1) * pageSize;
-
-  DVStudioRecordList copyWith({
-    String? search,
-    List<String>? filters,
-    String? sort,
-    bool? descending,
-    int? page,
-  }) =>
-      DVStudioRecordList(
-        search: search ?? this.search,
-        filters: filters ?? this.filters,
-        sort: sort ?? this.sort,
-        descending: descending ?? this.descending,
-        page: page ?? this.page,
-      );
-
-  /// The address's query: only what differs from the plain list, so the
-  /// plain list's address is the model's own.
-  Map<String, List<String>> get address => <String, List<String>>{
-        if (sort != null) 'sort': <String>[sort!],
-        if (sort != null) 'order': <String>[descending ? 'desc' : 'asc'],
-        if (filters.isNotEmpty) 'filter': filters,
-        if (search.trim().isNotEmpty) 'q': <String>[search.trim()],
-        if (page > 1) 'page': <String>['$page'],
-      };
-
-  /// The query the records API reads: the same list, as an offset and a
-  /// limit rather than a page.
-  String get serverQuery => Uri(queryParameters: <String, Object>{
-        if (search.trim().isNotEmpty) 'q': search.trim(),
-        if (filters.isNotEmpty) 'filter': filters,
-        if (sort != null) 'sort': sort!,
-        if (sort != null) 'order': descending ? 'desc' : 'asc',
-        'offset': '$offset',
-        'limit': '$pageSize',
-      }).query;
-
-  @override
-  bool operator ==(Object other) =>
-      other is DVStudioRecordList &&
-      other.search == search &&
-      other.filters.length == filters.length &&
-      <int>[for (int i = 0; i < filters.length; i++) i]
-          .every((int i) => other.filters[i] == filters[i]) &&
-      other.sort == sort &&
-      other.descending == descending &&
-      other.page == page;
-
-  @override
-  int get hashCode =>
-      Object.hash(search, Object.hashAll(filters), sort, descending, page);
-}
+/// How a person is looking at a data model's records: the shared table's
+/// [DVDataView], kept in the address after `<mount>/models/<Model>`.
+typedef DVStudioRecordList = DVDataView;
 
 /// One page of a data model's records, and how many match in all.
 class DVStudioRecordPage {
@@ -611,6 +508,71 @@ class DVStudioClient {
       },
     );
   }
+
+  /// Sets [values] on every record in [chosen], each at the version it was
+  /// read. Answers the keys written and, for each one that was not, why.
+  Future<({List<String> updated, Map<String, String> failed})> updateRecords(
+      String model,
+      List<DVStudioRecordData> chosen,
+      Map<String, Object?> values) async {
+    final Map<String, Object?> body = _map(await _send(
+      'POST',
+      'api/models/${_segment(model)}/records/update',
+      body: <String, Object?>{
+        'records': <Object?>[
+          for (final DVStudioRecordData record in chosen)
+            <String, Object?>{'key': record.key, 'version': record.version},
+        ],
+        'values': values,
+      },
+    ));
+    return (
+      updated: <String>[
+        for (final Object? key in (body['updated'] as List?) ?? const <Object?>[])
+          '$key',
+      ],
+      failed: <String, String>{
+        for (final MapEntry<Object?, Object?> entry
+            in ((body['failed'] as Map?) ?? const <Object?, Object?>{}).entries)
+          '${entry.key}': '${entry.value}',
+      },
+    );
+  }
+
+  /// [model]'s records as a CSV file: the list [view] names across every
+  /// page, or only [keys] when some are given.
+  Future<String> exportRecords(String model, DVDataView view,
+      {List<String> keys = const <String>[]}) async {
+    final String query = Uri(queryParameters: <String, Object>{
+      if (view.search.trim().isNotEmpty) 'q': view.search.trim(),
+      if (view.filters.isNotEmpty) 'filter': view.filters,
+      if (view.sort != null) 'sort': view.sort!,
+      if (view.sort != null) 'order': view.descending ? 'desc' : 'asc',
+      if (keys.isNotEmpty) 'key': keys,
+    }).query;
+    final DVStudioReply reply = await transport(
+      'GET',
+      'api/models/${_segment(model)}/records/export${query.isEmpty ? '' : '?$query'}',
+    );
+    if (reply.status >= 400) {
+      throw DVStudioRemoteError(
+          reply.status, 'export_failed', 'The records could not be downloaded.');
+    }
+    final Object? body = reply.body;
+    return body is String ? body : '${body ?? ''}';
+  }
+
+  /// What the signed-in person kept under [name], or null.
+  Future<Map<String, Object?>?> preference(String name) async {
+    final Object? value = _map(
+        await _send('GET', 'api/preferences/${Uri.encodeComponent(name)}'))['value'];
+    return value is Map ? value.cast<String, Object?>() : null;
+  }
+
+  /// Keeps [value] under [name] for the signed-in person.
+  Future<void> savePreference(String name, Map<String, Object?> value) =>
+      _send('PUT', 'api/preferences/${Uri.encodeComponent(name)}',
+          body: <String, Object?>{'value': value});
 
   /// The record [key] of [model], or null when there is none.
   Future<DVStudioRecordData?> record(String model, String key) async {
@@ -1485,23 +1447,9 @@ class _DVStudioTable extends StatelessWidget {
     this.onTap,
     this.selected,
     this.trailing,
-    this.headerCells,
-    this.leading,
-    this.headerLeading,
   });
 
   final List<String> headers;
-
-  /// Drawn in place of each header's words: a column that sorts is a control
-  /// rather than a label. As many as [headers], which still set the width.
-  final List<Widget>? headerCells;
-
-  /// A widget at the start of each row, such as the box that ticks it, with
-  /// [headerLeading] over them in the header.
-  final List<Widget>? leading;
-  final Widget? headerLeading;
-
-  static const double leadingWidth = 40;
   final List<List<String>> rows;
 
   /// A widget at the end of each row, such as the row's action.
@@ -1561,19 +1509,8 @@ class _DVStudioTable extends StatelessWidget {
               border: Border(bottom: BorderSide(color: DVStudioStyle.line)),
             ),
             child: Row(children: <Widget>[
-              if (leading != null)
-                Padding(
-                  padding: const .only(left: DVStudioStyle.space2),
-                  child: SizedBox(
-                    width: leadingWidth,
-                    child: Center(child: headerLeading),
-                  ),
-                ),
-              for (int column = 0; column < headers.length; column++)
-                Expanded(
-                  child: headerCells?[column] ??
-                      cell(headers[column], header: true),
-                ),
+              for (final String header in headers)
+                Expanded(child: cell(header, header: true)),
               // The trailing column is a fixed width in the header and the
               // rows alike, so the headings sit over their cells.
               if (trailing != null)
@@ -1598,14 +1535,6 @@ class _DVStudioTable extends StatelessWidget {
                             bottom: BorderSide(color: DVStudioStyle.line)),
                   ),
                   child: Row(children: <Widget>[
-                    if (leading != null)
-                      Padding(
-                        padding: const .only(left: DVStudioStyle.space2),
-                        child: SizedBox(
-                          width: leadingWidth,
-                          child: Center(child: leading![i]),
-                        ),
-                      ),
                     for (final String value in rows[i])
                       Expanded(child: cell(value)),
                     if (trailing != null)
@@ -1699,41 +1628,17 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
     // reported is already the one drawn, so it is not read twice.
     final DVStudioModel? model = _model;
     if (widget.list != oldWidget.list && widget.list != _list && model != null) {
-      setState(() {
-        _list = widget.list;
-        _typed = widget.list.search;
-      });
+      setState(() => _list = widget.list);
       unawaited(_readPage(model));
     }
-  }
-
-  @override
-  void dispose() {
-    _searchWait?.cancel();
-    super.dispose();
   }
 
   /// The list as it is drawn: the address's when there is one, and the
   /// person's own when Studio keeps no address.
   late DVStudioRecordList _list = widget.list;
 
-  /// What is typed in the search, which the server is asked for a moment
-  /// after the typing stops. Until it answers, the page already shown is
-  /// narrowed to it, so the list answers each key at once.
-  late String _typed = widget.list.search;
-  Timer? _searchWait;
-
   /// How many records match the list, across every page.
   int _total = 0;
-
-  /// The records ticked on this page, by key.
-  final Set<String> _chosen = <String>{};
-
-  /// What the last bulk delete could not do, said once beside the list.
-  String? _notice;
-
-  /// Which field the filter is being made for, before a value is chosen.
-  String? _filterField;
 
   /// [object] with the list after it, for the address.
   String _withList(String object) {
@@ -1746,11 +1651,7 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
   void _show(DVStudioRecordList next) {
     final DVStudioModel? model = _model;
     if (model == null || next == _list) return;
-    setState(() {
-      _list = next;
-      _chosen.clear();
-      _notice = null;
-    });
+    setState(() => _list = next);
     widget.onSelect?.call(_withList(
         _editing == null || _editing!.key.isEmpty
             ? model.model
@@ -1770,78 +1671,118 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
         _records = page.records;
         _total = page.total;
         _error = null;
-        _chosen.removeWhere(
-            (String key) => !page.records.any((r) => r.key == key));
       });
     } catch (error) {
       if (mounted) setState(() => _error = error);
     }
   }
 
-  void _searchFor(String text) {
-    setState(() => _typed = text);
-    _searchWait?.cancel();
-    _searchWait = Timer(const Duration(milliseconds: 300), () {
-      if (mounted) _show(_list.copyWith(search: text, page: 1));
-    });
+  /// Every record ticked in the table, deleted, each at the version it was
+  /// read.
+  Future<String?> _deleteChosen(
+      DVStudioModel model, List<DVStudioRecordData> chosen) async {
+    final ({List<String> deleted, Map<String, String> failed}) result =
+        await widget.client.deleteRecords(model.model, chosen);
+    if (!mounted) return null;
+    if (result.deleted.contains(_editing?.key)) {
+      setState(() => _editing = null);
+    }
+    return result.failed.isEmpty
+        ? 'Deleted ${_recordCount(result.deleted.length)}.'
+        : '${_recordCount(result.failed.length)} could not be deleted: '
+            '${result.failed.entries.map((e) => '${e.key} (${e.value})').join('; ')}';
   }
 
-  void _sortBy(String field) => _show(DVStudioRecordList(
-        search: _list.search,
-        filters: _list.filters,
-        sort: field,
-        // A column sorts A to Z first, and the same column again turns it.
-        descending: _list.sort == field && !_list.descending,
-      ));
-
-  Future<void> _deleteChosen(DVStudioModel model) async {
-    final List<DVStudioRecordData> chosen = <DVStudioRecordData>[
-      for (final DVStudioRecordData record
-          in _records ?? const <DVStudioRecordData>[])
-        if (_chosen.contains(record.key)) record,
-    ];
-    if (chosen.isEmpty) return;
-    final String count = _recordCount(chosen.length);
-    final bool? sure = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialog) => AlertDialog(
-        title: Text('Delete $count?'),
-        content: Text(
-          'The ${model.model} ${chosen.length == 1 ? 'record' : 'records'} '
-          'ticked on this page ${chosen.length == 1 ? 'goes' : 'go'} for '
-          'good. Nothing else is touched.',
-        ),
-        actions: <Widget>[
-          TextButton(
-            key: const ValueKey<String>('dv-studio-records-bulk-delete-cancel'),
-            onPressed: () => Navigator.of(dialog).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            key: const ValueKey<String>('dv-studio-records-bulk-delete-confirm'),
-            onPressed: () => Navigator.of(dialog).pop(true),
-            child: Text('Delete $count'),
-          ),
-        ],
-      ),
-    );
-    if (sure != true || !mounted) return;
-    try {
-      final ({List<String> deleted, Map<String, String> failed}) result =
-          await widget.client.deleteRecords(model.model, chosen);
-      if (!mounted) return;
-      setState(() {
-        _chosen.clear();
-        if (result.deleted.contains(_editing?.key)) _editing = null;
-        _notice = result.failed.isEmpty
-            ? null
-            : '${_recordCount(result.failed.length)} could not be deleted: '
-                '${result.failed.entries.map((e) => '${e.key} (${e.value})').join('; ')}';
-      });
-      await _readPage(model);
-    } on DVStudioRemoteError catch (error) {
-      if (mounted) setState(() => _notice = error.message);
+  /// [field] set to [value] on every record ticked.
+  Future<String?> _setChosen(DVStudioModel model,
+      List<DVStudioRecordData> chosen, String field, Object? value) async {
+    final ({List<String> updated, Map<String, String> failed}) result =
+        await widget.client
+            .updateRecords(model.model, chosen, <String, Object?>{field: value});
+    if (!mounted) return null;
+    final DVStudioRecordData? editing = _editing;
+    if (editing != null && result.updated.contains(editing.key)) {
+      final DVStudioRecordData? fresh =
+          await widget.client.record(model.model, editing.key);
+      if (mounted) setState(() => _editing = fresh);
     }
+    return result.failed.isEmpty
+        ? 'Changed ${_recordCount(result.updated.length)}.'
+        : '${_recordCount(result.failed.length)} could not be changed: '
+            '${result.failed.entries.map((e) => '${e.key} (${e.value})').join('; ')}';
+  }
+
+  /// The ticked records, or the whole list when none is, saved as a
+  /// spreadsheet file.
+  Future<String?> _download(
+      DVStudioModel model, List<DVStudioRecordData> chosen) async {
+    final String csv = await widget.client.exportRecords(model.model, _list,
+        keys: <String>[for (final DVStudioRecordData r in chosen) r.key]);
+    await dvDataTableSaveCsv('${model.model}.csv', csv);
+    return chosen.isEmpty
+        ? 'Downloaded every ${model.model} record in this list.'
+        : 'Downloaded ${_recordCount(chosen.length)}.';
+  }
+
+  /// The actions the table offers on the ticked records of [model]: delete,
+  /// download, and for each field with a fixed set of values -- a yes or no,
+  /// a choice of words -- setting it. A yes-or-no field named `published`
+  /// is Publish and Unpublish.
+  List<DVDataAction<DVStudioRecordData>> _actions(DVStudioModel model) {
+    final List<DVDataAction<DVStudioRecordData>> actions =
+        <DVDataAction<DVStudioRecordData>>[
+      DVDataAction<DVStudioRecordData>(
+        id: 'delete',
+        label: 'Delete',
+        icon: Icons.delete_outline,
+        destructive: true,
+        confirm: (int count) =>
+            'The ${model.model} ${count == 1 ? 'record' : 'records'} '
+            'ticked on this page ${count == 1 ? 'goes' : 'go'} for good. '
+            'Nothing else is touched.',
+        run: (List<DVStudioRecordData> rows) => _deleteChosen(model, rows),
+      ),
+      DVDataAction<DVStudioRecordData>(
+        id: 'export',
+        label: 'Download',
+        icon: Icons.download_outlined,
+        wholeList: true,
+        run: (List<DVStudioRecordData> rows) => _download(model, rows),
+      ),
+    ];
+    for (final DVStudioField field in model.visibleFields) {
+      if (field.sensitive || field.isCollection || field.name == model.key) {
+        continue;
+      }
+      if (field.baseType == 'bool') {
+        final bool published = field.name == 'published';
+        for (final bool value in <bool>[true, false]) {
+          actions.add(DVDataAction<DVStudioRecordData>(
+            id: 'set-${field.name}-$value',
+            label: published
+                ? (value ? 'Publish' : 'Unpublish')
+                : 'Set ${_fieldLabel(field.name)} to ${value ? 'yes' : 'no'} on',
+            icon: published
+                ? (value ? Icons.public : Icons.public_off)
+                : Icons.edit_outlined,
+            run: (List<DVStudioRecordData> rows) =>
+                _setChosen(model, rows, field.name, value),
+          ));
+        }
+      } else if (field.options case final List<String> options
+          when options.isNotEmpty && options.length <= 6) {
+        for (final String value in options) {
+          actions.add(DVDataAction<DVStudioRecordData>(
+            id: 'set-${field.name}-$value',
+            label: 'Set ${_fieldLabel(field.name)} to $value on',
+            icon: Icons.edit_outlined,
+            run: (List<DVStudioRecordData> rows) =>
+                _setChosen(model, rows, field.name, value),
+          ));
+        }
+      }
+    }
+    return actions;
   }
 
   /// [select] is the model to open once the catalog is read: named by the
@@ -1895,11 +1836,7 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
       _error = null;
       _designing = false;
       _list = list;
-      _typed = list.search;
       _total = 0;
-      _chosen.clear();
-      _notice = null;
-      _filterField = null;
     });
     if (userChose) setState(() => _phoneDetail = true);
     try {
@@ -2047,249 +1984,37 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
     List<DVStudioRecordData> records,
     DVStudioRecordData? editing,
   ) {
-    final List<DVStudioField> fields = model.visibleFields;
-    // Until the server answers what is typed, the page already drawn is
-    // narrowed to it, so the list answers each key at once.
-    final String typed = _typed.trim().toLowerCase();
-    final List<DVStudioRecordData> shown = typed == _list.search.trim().toLowerCase()
-        ? records
-        : <DVStudioRecordData>[
-            for (final DVStudioRecordData record in records)
-              if (typed.isEmpty ||
-                  record.key.toLowerCase().contains(typed) ||
-                  fields.any((DVStudioField f) => _cellText(f, record.values[f.name])
-                      .toLowerCase()
-                      .contains(typed)))
-                record,
-          ];
-    final bool allChosen =
-        shown.isNotEmpty && shown.every((r) => _chosen.contains(r.key));
-    final int first = _total == 0 ? 0 : _list.offset + 1;
-    final int last = _list.offset + records.length;
-    final bool hasPrevious = _list.page > 1;
-    final bool hasNext = last < _total;
-    final List<DVStudioField> sortable = <DVStudioField>[
-      for (final DVStudioField field in fields)
-        if (!field.sensitive && !field.isCollection) field,
-    ];
-    return Column(
-      crossAxisAlignment: .stretch,
-      children: <Widget>[
-        Wrap(
-          spacing: DVStudioStyle.space2,
-          runSpacing: DVStudioStyle.space2,
-          crossAxisAlignment: .center,
-          children: <Widget>[
-            SizedBox(
-              width: 280,
-              child: DVStudioTextInput(
-                key: const ValueKey<String>('dv-studio-records-search'),
-                value: _typed,
-                placeholder: 'Search ${model.model} records',
-                semanticLabel: 'Search ${model.model} records',
-                icon: Icons.search,
-                onChanged: _searchFor,
-              ),
-            ),
-            ..._filterControls(sortable),
-            // A node of its own, as each control in this bar is: merged
-            // into the list's, a reader would hear the bar as one control.
-            if (_chosen.isNotEmpty)
-              Semantics(
-                container: true,
-                child: DVStudioControl(
-                  key: const ValueKey<String>('dv-studio-records-bulk-delete'),
-                  label: 'Delete ${_recordCount(_chosen.length)}',
-                  enabled: true,
-                  icon: Icons.delete_outline,
-                  onTap: () => unawaited(_deleteChosen(model)),
-                ),
-              ),
-          ],
-        ),
-        if (_notice != null) ...<Widget>[
-          const SizedBox(height: DVStudioStyle.space2),
-          DVStudioStyle.body(_notice!, color: DVStudioStyle.danger),
-        ],
-        const SizedBox(height: DVStudioStyle.space3),
-        if (shown.isEmpty)
-          DVStudioStyle.emptyState(
-            icon: Icons.search_off,
-            title: 'No ${model.model} records match',
-            message: 'Clear the search or the filter to see them all.',
-          )
-        else
-          _DVStudioTable(
-            headers: <String>[
-              for (final DVStudioField f in fields) _fieldLabel(f.name),
-            ],
-            headerCells: <Widget>[
-              for (final DVStudioField f in fields)
-                sortable.contains(f)
-                    ? _DVStudioSortHeader(
-                        key: ValueKey<String>('dv-studio-sort-${f.name}'),
-                        title: _fieldLabel(f.name),
-                        sorted: _list.sort == f.name,
-                        descending: _list.descending,
-                        onTap: () => _sortBy(f.name),
-                      )
-                    : _DVStudioSortHeader.plain(_fieldLabel(f.name)),
-            ],
-            headerLeading: _DVStudioCheck(
-              key: const ValueKey<String>('dv-studio-records-check-all'),
-              label: 'Choose every record on this page',
-              checked: allChosen,
-              onTap: () => setState(() {
-                if (allChosen) {
-                  _chosen.removeAll(shown.map((r) => r.key));
-                } else {
-                  _chosen.addAll(shown.map((r) => r.key));
-                }
-              }),
-            ),
-            leading: <Widget>[
-              for (final DVStudioRecordData record in shown)
-                _DVStudioCheck(
-                  key: ValueKey<String>('dv-studio-record-check-${record.key}'),
-                  label: 'Choose ${record.key}',
-                  checked: _chosen.contains(record.key),
-                  onTap: () => setState(() {
-                    if (!_chosen.remove(record.key)) _chosen.add(record.key);
-                  }),
-                ),
-            ],
-            rows: <List<String>>[
-              for (final DVStudioRecordData record in shown)
-                <String>[
-                  for (final DVStudioField f in fields)
-                    _cellText(f, record.values[f.name]),
-                ],
-            ],
-            rowKeys: <Key>[
-              for (final DVStudioRecordData record in shown)
-                ValueKey<String>('dv-studio-record-${record.key}'),
-            ],
-            selected: editing == null
-                ? null
-                : shown.indexWhere(
-                    (DVStudioRecordData r) => r.key == editing.key),
-            onTap: (int index) {
-              setState(() => _editing = shown[index]);
-              widget.onSelect
-                  ?.call(_withList('${model.model}/${shown[index].key}'));
-            },
+    return DVDataTable<DVStudioRecordData>(
+      name: model.model,
+      noun: model.model,
+      keyPrefix: 'dv-studio-records',
+      rowKeyPrefix: 'dv-studio-record',
+      columns: <DVDataColumn<DVStudioRecordData>>[
+        for (final DVStudioField f in model.visibleFields)
+          DVDataColumn<DVStudioRecordData>(
+            name: f.name,
+            label: _fieldLabel(f.name),
+            cell: (DVStudioRecordData r) => _cellText(f, r.values[f.name]),
+            sortable: !f.sensitive && !f.isCollection,
+            filterable: !f.sensitive && !f.isCollection,
+            values: f.options ??
+                (f.baseType == 'bool' ? const <String>['true', 'false'] : null),
           ),
-        const SizedBox(height: DVStudioStyle.space3),
-        Row(
-          mainAxisAlignment: .end,
-          children: <Widget>[
-            Semantics(
-              liveRegion: true,
-              child: DVStudioStyle.caption(
-                  _total == 0 ? '0 of 0' : '$first–$last of $_total'),
-            ),
-            const SizedBox(width: DVStudioStyle.space2),
-            Semantics(
-              container: true,
-              child: DVStudioIconButton(
-                key: const ValueKey<String>('dv-studio-records-previous'),
-                icon: Icons.chevron_left,
-                tooltip: 'Previous page',
-                onTap: hasPrevious
-                    ? () => _show(_list.copyWith(page: _list.page - 1))
-                    : null,
-              ),
-            ),
-            Semantics(
-              container: true,
-              child: DVStudioIconButton(
-                key: const ValueKey<String>('dv-studio-records-next'),
-                icon: Icons.chevron_right,
-                tooltip: 'Next page',
-                onTap: hasNext
-                    ? () => _show(_list.copyWith(page: _list.page + 1))
-                    : null,
-              ),
-            ),
-          ],
-        ),
       ],
+      view: _list,
+      onViewChanged: _show,
+      rows: records,
+      total: _total,
+      keyOf: (DVStudioRecordData r) => r.key,
+      selectedKey: editing?.key,
+      onOpen: (DVStudioRecordData record) {
+        setState(() => _editing = record);
+        widget.onSelect?.call(_withList('${model.model}/${record.key}'));
+      },
+      actions: _actions(model),
+      preferences: _DVStudioTablePreferences(widget.client),
+      onChanged: () => unawaited(_readPage(model)),
     );
-  }
-
-  /// The filter: a field, then one of its values. A field with a fixed set
-  /// of values -- an enum, a yes or no -- offers them; any other takes what
-  /// is typed.
-  List<Widget> _filterControls(List<DVStudioField> fields) {
-    final String? applied = _list.filters.firstOrNull;
-    final int colon = applied?.indexOf(':') ?? -1;
-    final String? fieldName =
-        _filterField ?? (colon > 0 ? applied!.substring(0, colon) : null);
-    final String? value = colon > 0 ? applied!.substring(colon + 1) : null;
-    final DVStudioField? field =
-        fields.where((DVStudioField f) => f.name == fieldName).firstOrNull;
-    final List<String>? values = field == null
-        ? null
-        : field.options ??
-            (field.baseType == 'bool' ? const <String>['true', 'false'] : null);
-    void apply(String chosen) {
-      setState(() => _filterField = null);
-      _show(DVStudioRecordList(
-        search: _list.search,
-        filters: <String>['${field!.name}:$chosen'],
-        sort: _list.sort,
-        descending: _list.descending,
-      ));
-    }
-
-    return <Widget>[
-      _DVStudioMenuControl(
-        key: const ValueKey<String>('dv-studio-records-filter-field'),
-        label: 'Filter by a field',
-        text: field == null ? 'Filter' : _fieldLabel(field.name),
-        icon: Icons.filter_list,
-        options: <(String, String)>[
-          for (final DVStudioField f in fields) (f.name, _fieldLabel(f.name)),
-        ],
-        onChanged: (String name) => setState(() => _filterField = name),
-      ),
-      if (field != null && values != null)
-        _DVStudioMenuControl(
-          key: const ValueKey<String>('dv-studio-records-filter-value'),
-          label: 'Filter ${_fieldLabel(field.name)} by a value',
-          text: value ?? 'Any value',
-          options: <(String, String)>[for (final String v in values) (v, v)],
-          onChanged: apply,
-        )
-      else if (field != null)
-        SizedBox(
-          width: 180,
-          child: DVStudioTextInput(
-            key: const ValueKey<String>('dv-studio-records-filter-value'),
-            value: value ?? '',
-            placeholder: '${_fieldLabel(field.name)} is…',
-            semanticLabel: 'Filter ${_fieldLabel(field.name)} by a value',
-            onSubmitted: apply,
-          ),
-        ),
-      if (field != null)
-        Semantics(
-          container: true,
-          child: DVStudioIconButton(
-            key: const ValueKey<String>('dv-studio-records-filter-clear'),
-            icon: Icons.close,
-            tooltip: 'Clear the filter',
-            onTap: () {
-              setState(() => _filterField = null);
-              _show(DVStudioRecordList(
-                search: _list.search,
-                sort: _list.sort,
-                descending: _list.descending,
-              ));
-            },
-          ),
-        ),
-    ];
   }
 
   /// On a phone, whether the chosen model is on screen rather than the list.
@@ -2401,7 +2126,6 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
                           if (r.key != key) r,
                       ];
                       _editing = null;
-                      _chosen.remove(key);
                       _total = math.max(0, _total - 1);
                       });
                       widget.onSelect?.call(_withList(model.model));
@@ -2420,275 +2144,18 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
 /// `1 record`, `2 records`.
 String _recordCount(int count) => count == 1 ? '1 record' : '$count records';
 
-/// A control in the records list drawn its own way -- a column header, the
-/// box that ticks a row -- with the behaviour every Studio control has: it
-/// takes the focus, Enter and Space press it, a reader is told its [label]
-/// and what it is, and [tooltip] names it on hover, focus and long press.
-///
-/// One semantics node, the [Semantics] container at the top, so what a
-/// reader is told and what the focus and the press do are one thing.
-class _DVStudioPressable extends StatefulWidget {
-  const _DVStudioPressable({
-    required this.label,
-    required this.tooltip,
-    required this.onTap,
-    required this.builder,
-    this.checked,
-  });
+/// A Studio list's choices, kept on the server for the person signed in.
+class _DVStudioTablePreferences implements DVDataTablePreferences {
+  const _DVStudioTablePreferences(this.client);
 
-  /// What a reader is told; begins with [tooltip].
-  final String label;
-  final String tooltip;
-  final VoidCallback onTap;
-
-  /// Whether a box is ticked; null for a control that is not a box.
-  final bool? checked;
-  final Widget Function(bool focused, bool hovered) builder;
+  final DVStudioClient client;
 
   @override
-  State<_DVStudioPressable> createState() => _DVStudioPressableState();
-}
-
-class _DVStudioPressableState extends State<_DVStudioPressable> {
-  bool _focused = false;
-  bool _hovered = false;
+  Future<Map<String, Object?>?> read(String name) => client.preference(name);
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        container: true,
-        child: Actions(
-          actions: dvStudioActivate(widget.onTap),
-          child: Focus(
-            onFocusChange: (bool value) {
-              if (value != _focused && mounted) {
-                setState(() => _focused = value);
-              }
-            },
-            // Space and Enter press the focused control here, before any
-            // shortcut further up -- the page shell's keyboard scrolling
-            // binds Space too -- can take the key for something else.
-            onKeyEvent: (FocusNode node, KeyEvent event) {
-              if (event is! KeyDownEvent) return KeyEventResult.ignored;
-              final LogicalKeyboardKey key = event.logicalKey;
-              if (key == LogicalKeyboardKey.space ||
-                  key == LogicalKeyboardKey.enter ||
-                  key == LogicalKeyboardKey.numpadEnter) {
-                widget.onTap();
-                return KeyEventResult.handled;
-              }
-              return KeyEventResult.ignored;
-            },
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              onEnter: (_) => setState(() => _hovered = true),
-              onExit: (_) => setState(() => _hovered = false),
-              child: GestureDetector(
-                behavior: .opaque,
-                excludeFromSemantics: true,
-                onTap: widget.onTap,
-                child: Semantics(
-                  button: widget.checked == null,
-                  checked: widget.checked,
-                  enabled: true,
-                  label: widget.label,
-                  onTap: widget.onTap,
-                  excludeSemantics: true,
-                  child: DVStudioStyle.tooltip(
-                    widget.tooltip,
-                    widget.builder(_focused, _hovered),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-}
-
-/// The box that ticks a record, or every record on the page.
-class _DVStudioCheck extends StatelessWidget {
-  const _DVStudioCheck({
-    super.key,
-    required this.label,
-    required this.checked,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool checked;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => _DVStudioPressable(
-        label: label,
-        tooltip: label,
-        checked: checked,
-        onTap: onTap,
-        builder: (bool focused, bool hovered) => SizedBox(
-          width: 32,
-          height: 32,
-          child: Center(
-            child: Container(
-              width: 18,
-              height: 18,
-              decoration: BoxDecoration(
-                color: checked ? DVStudioStyle.accent : DVStudioStyle.surface,
-                borderRadius: .circular(4),
-                border: Border.all(
-                  color: focused || hovered
-                      ? DVStudioStyle.accent
-                      : checked
-                          ? DVStudioStyle.accent
-                          : DVStudioStyle.lineStrong,
-                  width: focused ? 2 : 1.5,
-                ),
-              ),
-              child: checked
-                  ? const Icon(Icons.check, size: 14, color: Color(0xFFFFFFFF))
-                  : null,
-            ),
-          ),
-        ),
-      );
-}
-
-/// A column's header: its name, which sorts the list by it, and an arrow
-/// that says which way when it does.
-class _DVStudioSortHeader extends StatelessWidget {
-  const _DVStudioSortHeader({
-    super.key,
-    required this.title,
-    required this.sorted,
-    required this.descending,
-    required VoidCallback this.onTap,
-  });
-
-  /// A column the list cannot be sorted by: its name and nothing to press.
-  const _DVStudioSortHeader.plain(this.title)
-      : sorted = false,
-        descending = false,
-        onTap = null;
-
-  final String title;
-  final bool sorted;
-  final bool descending;
-  final VoidCallback? onTap;
-
-  Widget _words({bool focused = false, bool hovered = false}) => Padding(
-        padding: const .symmetric(horizontal: DVStudioStyle.space3, vertical: 9),
-        child: Row(
-          children: <Widget>[
-            Flexible(
-              child: Text(
-                title.toUpperCase(),
-                maxLines: 1,
-                softWrap: false,
-                overflow: .ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: sorted || focused || hovered
-                      ? DVStudioStyle.ink
-                      : DVStudioStyle.muted,
-                  fontWeight: .w600,
-                  decoration: focused ? TextDecoration.underline : null,
-                ),
-              ),
-            ),
-            if (sorted)
-              Icon(
-                descending ? Icons.arrow_downward : Icons.arrow_upward,
-                size: 12,
-                color: DVStudioStyle.accent,
-              ),
-          ],
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final VoidCallback? tap = onTap;
-    if (tap == null) return _words();
-    final String name = 'Sort by $title';
-    return _DVStudioPressable(
-      tooltip: name,
-      label: sorted
-          ? '$name, sorted ${descending ? 'descending' : 'ascending'}'
-          : name,
-      onTap: tap,
-      builder: (bool focused, bool hovered) =>
-          _words(focused: focused, hovered: hovered),
-    );
-  }
-}
-
-/// A control that opens a menu of [options] -- `(value, words)` -- and
-/// reports the value chosen. [text] is what it shows; [label] names it.
-class _DVStudioMenuControl extends StatelessWidget {
-  const _DVStudioMenuControl({
-    super.key,
-    required this.label,
-    required this.text,
-    required this.options,
-    required this.onChanged,
-    this.icon,
-  });
-
-  final String label;
-  final String text;
-  final List<(String, String)> options;
-  final ValueChanged<String> onChanged;
-  final IconData? icon;
-
-  Future<void> _open(BuildContext context) async {
-    final RenderObject? box = context.findRenderObject();
-    final OverlayState? overlay = Overlay.maybeOf(context);
-    final RenderObject? overlayBox = overlay?.context.findRenderObject();
-    if (box is! RenderBox || overlayBox is! RenderBox) return;
-    final Offset origin = box.localToGlobal(Offset.zero, ancestor: overlayBox);
-    final String? picked = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromRect(
-        origin & box.size,
-        Offset.zero & overlayBox.size,
-      ),
-      items: <PopupMenuItem<String>>[
-        for (final (String value, String words) in options)
-          PopupMenuItem<String>(value: value, child: Text(words)),
-      ],
-    );
-    if (picked != null) onChanged(picked);
-  }
-
-  @override
-  Widget build(BuildContext context) => _DVStudioPressable(
-        label: '$label: $text',
-        tooltip: label,
-        onTap: () => unawaited(_open(context)),
-        builder: (bool focused, bool hovered) => Container(
-          height: 32,
-          padding: const .symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: hovered ? DVStudioStyle.hover : DVStudioStyle.surface,
-            border: Border.all(
-              color: focused ? DVStudioStyle.accent : DVStudioStyle.lineStrong,
-              width: focused ? 2 : 1,
-            ),
-            borderRadius: .circular(DVStudioStyle.radiusSmall),
-          ),
-          child: Row(
-            mainAxisSize: .min,
-            children: <Widget>[
-              if (icon != null) ...<Widget>[
-                Icon(icon, size: 16, color: DVStudioStyle.muted),
-                const SizedBox(width: 6),
-              ],
-              DVStudioStyle.body(text),
-              const SizedBox(width: 4),
-              const Icon(Icons.expand_more, size: 16, color: DVStudioStyle.muted),
-            ],
-          ),
-        ),
-      );
+  Future<void> write(String name, Map<String, Object?> value) =>
+      client.savePreference(name, value);
 }
 
 /// The form for one record: a control per field the backend can store.

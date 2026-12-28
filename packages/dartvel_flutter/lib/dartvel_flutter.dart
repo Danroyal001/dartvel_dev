@@ -945,6 +945,7 @@ export 'src/accessibility/switch_control.dart';
 export 'src/accessibility/tooltips.dart'
     show DVTooltipTarget, dvDeriveLabel;
 export 'src/admin/cache_admin.dart';
+export 'src/admin/data_table.dart';
 export 'src/admin/model_admin.dart';
 export 'src/admin/paged_models.dart';
 export 'src/admin/outbox_admin.dart';

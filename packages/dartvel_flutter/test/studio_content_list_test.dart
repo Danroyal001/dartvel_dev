@@ -34,6 +34,9 @@ class _Server {
       <String, Map<String, Object?>>{};
   final List<String> calls = <String>[];
   final List<Object?> deleteBodies = <Object?>[];
+  final List<Object?> updateBodies = <Object?>[];
+  final List<String> exports = <String>[];
+  final Map<String, Object?> preferences = <String, Object?>{};
 
   Future<DVStudioReply> call(String method, String path, {Object? body}) async {
     calls.add('$method $path');
@@ -110,6 +113,30 @@ class _Server {
           'deleted': deleted,
           'failed': <String, Object?>{},
         });
+      case 'POST /api/models/User/records/update':
+        updateBodies.add(body);
+        final Map<String, Object?> values =
+            ((body! as Map)['values'] as Map).cast<String, Object?>();
+        final List<String> updated = <String>[];
+        for (final Object? entry in (body as Map)['records'] as List) {
+          final String key = '${(entry! as Map)['key']}';
+          final Map<String, Object?>? user = users[key];
+          if (user == null) continue;
+          (user['values']! as Map<String, Object?>).addAll(values);
+          updated.add(key);
+        }
+        return reply(200, <String, Object?>{
+          'updated': updated,
+          'failed': <String, Object?>{},
+        });
+      case 'GET /api/models/User/records/export':
+        exports.add(uri.query);
+        return DVStudioReply(200, 'slug,name\r\nuser-001,Person 1\r\n');
+      case 'GET /api/preferences/table:User':
+        return reply(200, <String, Object?>{'value': preferences['table:User']});
+      case 'PUT /api/preferences/table:User':
+        preferences['table:User'] = (body! as Map)['value'];
+        return reply(200, <String, Object?>{'value': preferences['table:User']});
       case 'GET /api/site':
         return reply(200, <String, Object?>{'pages': <Object?>[]});
       case 'GET /api/pages':
@@ -184,17 +211,17 @@ void main() {
       (WidgetTester tester) async {
     await _at(tester, server, '/__studio/models/User');
     final SemanticsHandle semantics = tester.ensureSemantics();
-    await tester.tap(_key('dv-studio-sort-name'));
+    await tester.tap(_key('dv-studio-records-sort-name'));
     await tester.pumpAndSettle();
     expect(server.lastList['sort'], <String>['name']);
     expect(server.lastList['order'], <String>['asc']);
-    expect(tester.getSemantics(_key('dv-studio-sort-name')).label,
+    expect(tester.getSemantics(_key('dv-studio-records-sort-name')).label,
         contains('sorted ascending'));
 
-    await tester.tap(_key('dv-studio-sort-name'));
+    await tester.tap(_key('dv-studio-records-sort-name'));
     await tester.pumpAndSettle();
     expect(server.lastList['order'], <String>['desc']);
-    expect(tester.getSemantics(_key('dv-studio-sort-name')).label,
+    expect(tester.getSemantics(_key('dv-studio-records-sort-name')).label,
         contains('sorted descending'));
     semantics.dispose();
   });
@@ -276,7 +303,7 @@ void main() {
   testWidgets('the list is in the address, and Back undoes a sort',
       (WidgetTester tester) async {
     final GoRouter router = await _at(tester, server, '/__studio/models/User');
-    await tester.tap(_key('dv-studio-sort-name'));
+    await tester.tap(_key('dv-studio-records-sort-name'));
     await tester.pumpAndSettle();
     expect(router.state.uri.queryParameters['sort'], 'name');
     expect(router.state.uri.queryParameters['order'], 'asc');
@@ -303,7 +330,7 @@ void main() {
     await tester.tap(_key('dv-studio-record-check-user-001'));
     await tester.pumpAndSettle();
     for (final String key in <String>[
-      'dv-studio-sort-name',
+      'dv-studio-records-sort-name',
       'dv-studio-records-next',
       'dv-studio-records-previous',
       'dv-studio-records-check-all',
@@ -354,5 +381,82 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.pumpAndSettle();
     expect(find.text('Delete 1 record'), findsOneWidget);
+  });
+  testWidgets('a numbered page is one press away', (WidgetTester tester) async {
+    await _at(tester, server, '/__studio/models/User');
+    expect(_key('dv-studio-records-page-1'), findsOneWidget);
+    expect(_key('dv-studio-records-page-3'), findsOneWidget,
+        reason: '120 records at 50 a page is three pages');
+    expect(_key('dv-studio-records-page-4'), findsNothing);
+    await tester.tap(_key('dv-studio-records-page-3'));
+    await tester.pumpAndSettle();
+    expect(server.lastList['offset'], <String>['100']);
+    expect(find.text('101–120 of 120'), findsOneWidget);
+  });
+
+  testWidgets('a column is hidden, and stays hidden for this person',
+      (WidgetTester tester) async {
+    await _at(tester, server, '/__studio/models/User');
+    expect(find.text('Person 2'), findsOneWidget);
+    await tester.tap(_key('dv-studio-records-columns'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Name').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Person 2'), findsNothing,
+        reason: 'the Name column is hidden');
+    expect(server.preferences['table:User'], <String, Object?>{
+      'hidden': <Object?>['name'],
+    }, reason: 'kept on the server for the person signed in');
+
+    // Opened again, as on another visit: the choice is read back.
+    final _Server again = _Server()
+      ..preferences['table:User'] = <String, Object?>{
+        'hidden': <Object?>['name'],
+      };
+    await tester.pumpWidget(const SizedBox());
+    await _at(tester, again, '/__studio/models/User');
+    expect(find.text('Person 2'), findsNothing);
+    expect(find.text('user-002'), findsWidgets);
+  });
+
+  testWidgets('the ticked records are published in one go',
+      (WidgetTester tester) async {
+    await _at(tester, server, '/__studio/models/User');
+    await tester.tap(_key('dv-studio-record-check-user-001'));
+    await tester.tap(_key('dv-studio-record-check-user-003'));
+    await tester.pumpAndSettle();
+    expect(find.text('Publish 2 records'), findsOneWidget);
+    await tester.tap(_key('dv-studio-records-bulk-set-published-true'));
+    await tester.pumpAndSettle();
+    expect(server.updateBodies.single, <String, Object?>{
+      'records': <Object?>[
+        <String, Object?>{'key': 'user-001', 'version': 1},
+        <String, Object?>{'key': 'user-003', 'version': 1},
+      ],
+      'values': <String, Object?>{'published': true},
+    });
+    expect(find.text('Changed 2 records.'), findsOneWidget);
+    expect(
+        (server.users['user-001']!['values']! as Map)['published'], isTrue);
+  });
+
+  testWidgets('the list as filtered is downloaded as a spreadsheet',
+      (WidgetTester tester) async {
+    String? savedName;
+    DVImageSaver.install((String url, String name) => savedName = name);
+    addTearDown(DVImageSaver.reset);
+    await _at(tester, server,
+        '/__studio/models/User?filter=tier%3Apaid');
+    await tester.tap(_key('dv-studio-records-bulk-export'));
+    await tester.pumpAndSettle();
+    expect(server.exports.single, 'filter=tier%3Apaid',
+        reason: 'nothing ticked downloads every page of the list as shown');
+    expect(savedName, 'User.csv');
+
+    await tester.tap(_key('dv-studio-record-check-user-003'));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('dv-studio-records-bulk-export'));
+    await tester.pumpAndSettle();
+    expect(server.exports.last, 'filter=tier%3Apaid&key=user-003');
   });
 }
