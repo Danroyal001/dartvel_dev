@@ -67,7 +67,7 @@ void main() {
     'the screen table lists every Studio screen, by its rail name and address',
     () {
       final screens = studioScreens();
-      expect(screens.screens, hasLength(15));
+      expect(screens.screens, hasLength(16));
       final List<(String, String)> rows = <(String, String)>[
         for (final RegExpMatch m in RegExp(
           r"<String>\[\s*'([^']+)',\s*'(/__studio[^']*)',",

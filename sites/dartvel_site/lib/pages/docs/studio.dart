@@ -92,7 +92,7 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
     ),
     DocsSection(
       id: 'screens',
-      title: 'The 15 screens on the rail',
+      title: 'The 16 screens on the rail',
       children: <Widget>[
         DocsText(
           'The names are the ones on Studio\'s own rail. The last '
@@ -237,6 +237,18 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
               'Who may open Studio. Grant and revoke access.',
               'Partial. There is no role editor.',
             ],
+            <String>[
+              'Activity',
+              '/__studio/activity',
+              'What was done to your app and by whom: edits, publishing, '
+                  'data changes, sign-ins, settings and access, filtered in '
+                  'the address (/__studio/activity?kind=sign-in), each entry '
+                  'at its own address, with CSV and JSON downloads. Kept 90 '
+                  'days unless the owner changes it.',
+              'Partial against Webflow\'s site activity log and Power Apps '
+                  'auditing: the review steps (draft, approve, schedule) are '
+                  'not recorded yet.',
+            ],
           ],
         ),
         DocsText(
@@ -314,7 +326,7 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           'Where Studio stands against Figma, Webflow, Bubble and Power Apps',
       children: <Widget>[
         DocsText(
-          'PARITY.md lists 63 features of those four tools. Each '
+          'PARITY.md lists 67 features of those four tools. Each '
           'row names the file that carries it, and a row without a '
           'file is not built. Done means a person can do the thing in '
           'free Studio today. It does not mean the thing works the way '
@@ -324,9 +336,9 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           columns: <String>['Compared with', 'Done', 'Partial', 'Missing'],
           rows: <List<String>>[
             <String>['Figma', '7', '6', '9'],
-            <String>['Webflow', '4', '7', '3'],
-            <String>['Bubble', '4', '9', '1'],
-            <String>['Power Apps', '3', '8', '2'],
+            <String>['Webflow', '4', '9', '3'],
+            <String>['Bubble', '4', '11', '0'],
+            <String>['Power Apps', '3', '9', '2'],
           ],
         ),
         DocsText(
@@ -372,8 +384,8 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           'Dartvel Studio',
           missing: <String>[
             'Built means each screen above works in free Studio. It does '
-                'not mean parity: see the counts above, where 30 rows of 63 '
-                'are Partial and 15 are Missing.',
+                'not mean parity: see the counts above, where 35 rows of 67 '
+                'are Partial and 14 are Missing.',
             'Drag from the palette is Partial: you insert by tapping an '
                 'entry or with the command palette, and there is no '
                 'drag-and-drop gesture.',
