@@ -472,7 +472,7 @@ class _DVStudioModelDesignerState extends State<_DVStudioModelDesigner> {
                 // opened to other sites and apps; the switch saves at once.
                 if (!_isNew)
                   _section('Other sites and apps', <Widget>[
-                    _DVStudioContentApiModelPanel(
+                    _DVStudioDataApiModelPanel(
                       client: widget.client,
                       model: model!.model,
                     ),

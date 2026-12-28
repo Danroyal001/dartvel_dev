@@ -30,28 +30,29 @@ Widget _dvStudioNamedSwitch({
     );
 
 /// What the API is called and where it answers, in one line.
-String _dvStudioContentApiState(Map<String, Object?> state) =>
+String _dvStudioDataApiState(Map<String, Object?> state) =>
     state['enabled'] == true
-        ? 'On for this project, at ${state['path']}.'
-        : 'Off for this project. Turn it on with contentApi: enabled: true '
+        ? 'On for this project: other sites and apps read the opened data '
+            'models at ${state['path']} and at /_dartvel/data, the same API.'
+        : 'Off for this project. Turn it on with dataApi: enabled: true '
             'under dartvel in pubspec.yaml; what is set here waits until then.';
 
 /// The switches on a data model's settings: whether other sites and apps may
 /// read it through the API, whether anybody may without a key, and whether a
 /// key with write access may change it. Each saves at once.
-class _DVStudioContentApiModelPanel extends StatefulWidget {
-  const _DVStudioContentApiModelPanel({required this.client, required this.model});
+class _DVStudioDataApiModelPanel extends StatefulWidget {
+  const _DVStudioDataApiModelPanel({required this.client, required this.model});
 
   final DVStudioClient client;
   final String model;
 
   @override
-  State<_DVStudioContentApiModelPanel> createState() =>
-      _DVStudioContentApiModelPanelState();
+  State<_DVStudioDataApiModelPanel> createState() =>
+      _DVStudioDataApiModelPanelState();
 }
 
-class _DVStudioContentApiModelPanelState
-    extends State<_DVStudioContentApiModelPanel> {
+class _DVStudioDataApiModelPanelState
+    extends State<_DVStudioDataApiModelPanel> {
   Map<String, Object?>? _state;
   Map<String, Object?> _setting = const <String, Object?>{};
   bool _busy = false;
@@ -65,7 +66,7 @@ class _DVStudioContentApiModelPanelState
 
   Future<void> _load() async {
     try {
-      final Map<String, Object?> state = await widget.client.contentApi();
+      final Map<String, Object?> state = await widget.client.dataApi();
       if (!mounted) return;
       setState(() {
         _state = state;
@@ -87,7 +88,7 @@ class _DVStudioContentApiModelPanelState
     });
     try {
       final bool on = enabled ?? _setting['enabled'] == true;
-      final Map<String, Object?> saved = await widget.client.saveContentApiModel(
+      final Map<String, Object?> saved = await widget.client.saveDataApiModel(
         widget.model,
         enabled: on,
         public: on && (public ?? _setting['public'] == true),
@@ -111,22 +112,22 @@ class _DVStudioContentApiModelPanelState
     return Column(
       crossAxisAlignment: .stretch,
       children: <Widget>[
-        DVStudioStyle.caption(_dvStudioContentApiState(state)),
+        DVStudioStyle.caption(_dvStudioDataApiState(state)),
         const SizedBox(height: DVStudioStyle.space2),
         _dvStudioNamedSwitch(
-          id: 'dv-studio-content-api-enabled',
+          id: 'dv-studio-data-api-enabled',
           label: 'Other sites and apps may read these records with a key',
           value: on,
           onChanged: _busy ? null : (bool value) => unawaited(_save(enabled: value)),
         ),
         _dvStudioNamedSwitch(
-          id: 'dv-studio-content-api-public',
+          id: 'dv-studio-data-api-public',
           label: 'Anyone may read them, without a key',
           value: on && _setting['public'] == true,
           onChanged: _busy || !on ? null : (bool value) => unawaited(_save(public: value)),
         ),
         _dvStudioNamedSwitch(
-          id: 'dv-studio-content-api-writes',
+          id: 'dv-studio-data-api-writes',
           label: 'A key with write access may add, change and delete them',
           value: on && _setting['writes'] == true,
           onChanged: _busy || !on ? null : (bool value) => unawaited(_save(writes: value)),
@@ -147,25 +148,25 @@ class _DVStudioContentApiModelPanelState
   }
 }
 
-/// The API screen: whether the project's content API is on, which data
+/// The API screen: whether the project opened its data API to other sites and apps, which data
 /// models it opens, and the keys other sites and apps use, made and taken
 /// back here.
-class _DVStudioContentApiSection extends StatefulWidget {
-  const _DVStudioContentApiSection({required this.client});
+class _DVStudioDataApiSection extends StatefulWidget {
+  const _DVStudioDataApiSection({required this.client});
 
   final DVStudioClient client;
 
   @override
-  State<_DVStudioContentApiSection> createState() =>
-      _DVStudioContentApiSectionState();
+  State<_DVStudioDataApiSection> createState() =>
+      _DVStudioDataApiSectionState();
 }
 
-class _DVStudioContentApiSectionState extends State<_DVStudioContentApiSection> {
+class _DVStudioDataApiSectionState extends State<_DVStudioDataApiSection> {
   static const String _everyModel = 'Every opened data model';
   static const String _readOnly = 'Read only';
   static const String _readWrite = 'Read and write';
 
-  late Future<Map<String, Object?>> _state = widget.client.contentApi();
+  late Future<Map<String, Object?>> _state = widget.client.dataApi();
   String _name = '';
   int _field = 0;
   String _access = _readOnly;
@@ -177,7 +178,7 @@ class _DVStudioContentApiSectionState extends State<_DVStudioContentApiSection> 
   String? _secret;
 
   void _reload() => setState(() {
-        _state = widget.client.contentApi();
+        _state = widget.client.dataApi();
       });
 
   Future<void> _create() async {
@@ -192,7 +193,7 @@ class _DVStudioContentApiSectionState extends State<_DVStudioContentApiSection> 
       _error = null;
     });
     try {
-      final Map<String, Object?> made = await widget.client.createContentApiKey(
+      final Map<String, Object?> made = await widget.client.createDataApiKey(
         name: name,
         write: _access == _readWrite,
         models: _scope == _everyModel ? const <String>[] : <String>[_scope],
@@ -217,7 +218,7 @@ class _DVStudioContentApiSectionState extends State<_DVStudioContentApiSection> 
       _error = null;
     });
     try {
-      await widget.client.revokeContentApiKey(id);
+      await widget.client.revokeDataApiKey(id);
       _reload();
     } on DVStudioRemoteError catch (error) {
       if (mounted) setState(() => _error = error.message);
@@ -257,7 +258,7 @@ class _DVStudioContentApiSectionState extends State<_DVStudioContentApiSection> 
               child: Column(
                 crossAxisAlignment: .stretch,
                 children: <Widget>[
-                  DVStudioStyle.body(_dvStudioContentApiState(state)),
+                  DVStudioStyle.body(_dvStudioDataApiState(state)),
                   if (state['enabled'] == true) ...<Widget>[
                     const SizedBox(height: DVStudioStyle.space2),
                     DVStudioStyle.caption(
@@ -288,7 +289,7 @@ class _DVStudioContentApiSectionState extends State<_DVStudioContentApiSection> 
                   DVStudioStyle.overline('Make a key'),
                   const SizedBox(height: DVStudioStyle.space2),
                   KeyedSubtree(
-                    key: const ValueKey<String>('dv-studio-content-key-name'),
+                    key: const ValueKey<String>('dv-studio-data-key-name'),
                     child: DVStudioTextInput(
                       key: ValueKey<int>(_field),
                       placeholder: 'Who it is for, such as the partner site',
@@ -306,7 +307,7 @@ class _DVStudioContentApiSectionState extends State<_DVStudioContentApiSection> 
                       SizedBox(
                         width: 180,
                         child: _DVStudioSelect(
-                          key: const ValueKey<String>('dv-studio-content-key-access'),
+                          key: const ValueKey<String>('dv-studio-data-key-access'),
                           value: _access,
                           options: const <String>[_readOnly, _readWrite],
                           onChanged: (String picked) => setState(() => _access = picked),
@@ -315,7 +316,7 @@ class _DVStudioContentApiSectionState extends State<_DVStudioContentApiSection> 
                       SizedBox(
                         width: 240,
                         child: _DVStudioSelect(
-                          key: const ValueKey<String>('dv-studio-content-key-models'),
+                          key: const ValueKey<String>('dv-studio-data-key-models'),
                           value: _scope,
                           options: <String>[
                             _everyModel,
@@ -325,7 +326,7 @@ class _DVStudioContentApiSectionState extends State<_DVStudioContentApiSection> 
                         ),
                       ),
                       DVStudioControl(
-                        key: const ValueKey<String>('dv-studio-content-key-create'),
+                        key: const ValueKey<String>('dv-studio-data-key-create'),
                         label: 'Make key',
                         enabled: !_busy,
                         onTap: _busy ? null : () => unawaited(_create()),
@@ -353,7 +354,7 @@ class _DVStudioContentApiSectionState extends State<_DVStudioContentApiSection> 
                           const SizedBox(height: DVStudioStyle.space2),
                           SelectableText(
                             secret,
-                            key: const ValueKey<String>('dv-studio-content-key-secret'),
+                            key: const ValueKey<String>('dv-studio-data-key-secret'),
                             style: const TextStyle(fontFamily: 'monospace'),
                           ),
                           const SizedBox(height: DVStudioStyle.space2),
@@ -361,7 +362,7 @@ class _DVStudioContentApiSectionState extends State<_DVStudioContentApiSection> 
                             spacing: DVStudioStyle.space2,
                             children: <Widget>[
                               DVStudioControl(
-                                key: const ValueKey<String>('dv-studio-content-key-copy'),
+                                key: const ValueKey<String>('dv-studio-data-key-copy'),
                                 label: 'Copy key',
                                 enabled: true,
                                 onTap: () => unawaited(
@@ -369,7 +370,7 @@ class _DVStudioContentApiSectionState extends State<_DVStudioContentApiSection> 
                                 icon: Icons.copy,
                               ),
                               DVStudioControl(
-                                key: const ValueKey<String>('dv-studio-content-key-done'),
+                                key: const ValueKey<String>('dv-studio-data-key-done'),
                                 label: 'I have kept it',
                                 enabled: true,
                                 onTap: () => setState(() => _secret = null),
@@ -409,7 +410,7 @@ class _DVStudioContentApiSectionState extends State<_DVStudioContentApiSection> 
                           key['revokedAt'] != null
                               ? const SizedBox.shrink()
                               : DVStudioIconButton(
-                                  key: ValueKey<String>('dv-studio-content-key-revoke-${key['id']}'),
+                                  key: ValueKey<String>('dv-studio-data-key-revoke-${key['id']}'),
                                   icon: Icons.block,
                                   tooltip: 'Take back ${key['name']}',
                                   onTap: _busy ? null : () => unawaited(_revoke('${key['id']}')),

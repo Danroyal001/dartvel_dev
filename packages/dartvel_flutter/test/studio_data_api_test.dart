@@ -1,4 +1,4 @@
-// Studio's side of the content API: the API screen, where keys are made and
+// Studio's side of the data API opened to other sites and apps: the API screen, where keys are made and
 // taken back, and the switches on a data model's settings that open it.
 import 'dart:convert';
 
@@ -57,7 +57,7 @@ class _FakeServer {
     if (method == 'GET' && path.startsWith('api/models/') && path.endsWith('/records')) {
       return reply(200, <String, Object?>{'records': <Object?>[]});
     }
-    if (method == 'GET' && path == 'api/content-api') {
+    if (method == 'GET' && path == 'api/data-api') {
       return reply(200, <String, Object?>{
         'enabled': enabled,
         'path': '/api/v1',
@@ -67,7 +67,7 @@ class _FakeServer {
         'keys': keys,
       });
     }
-    if (method == 'PUT' && path.startsWith('api/content-api/models/')) {
+    if (method == 'PUT' && path.startsWith('api/data-api/models/')) {
       final String model = Uri.decodeComponent(path.split('/').last);
       final Map<String, Object?> given = (body! as Map).cast<String, Object?>();
       settings[model] = <String, Object?>{
@@ -77,7 +77,7 @@ class _FakeServer {
       };
       return reply(200, settings[model]);
     }
-    if (method == 'POST' && path == 'api/content-api/keys') {
+    if (method == 'POST' && path == 'api/data-api/keys') {
       final Map<String, Object?> given = (body! as Map).cast<String, Object?>();
       final Map<String, Object?> key = <String, Object?>{
         'id': '0123456789abcdef',
@@ -92,7 +92,7 @@ class _FakeServer {
         'secret': 'dvk_0123456789abcdef_${'s' * 43}',
       });
     }
-    if (method == 'DELETE' && path.startsWith('api/content-api/keys/')) {
+    if (method == 'DELETE' && path.startsWith('api/data-api/keys/')) {
       keys.first['revokedAt'] = '2026-12-28T11:00:00.000Z';
       return reply(200, <String, Object?>{'revoked': path.split('/').last});
     }
@@ -128,23 +128,23 @@ void main() {
       'it once, and takes it back', (WidgetTester tester) async {
     await open(tester, 'api-keys');
 
-    expect(find.textContaining('On for this project, at /api/v1.'), findsOneWidget);
+    expect(find.textContaining('On for this project: other sites and apps read the opened data models at /api/v1 and at /_dartvel/data'), findsOneWidget);
     // Article is opened and public; Author is not opened.
     expect(find.text('Anyone may read'), findsOneWidget);
     expect(find.text('No key has been made.'), findsOneWidget);
 
     await tester.enterText(
       find.descendant(
-        of: find.byKey(const ValueKey<String>('dv-studio-content-key-name')),
+        of: find.byKey(const ValueKey<String>('dv-studio-data-key-name')),
         matching: find.byType(EditableText),
       ),
       'Partner site',
     );
-    await tester.tap(find.byKey(const ValueKey<String>('dv-studio-content-key-create')));
+    await tester.tap(find.byKey(const ValueKey<String>('dv-studio-data-key-create')));
     await tester.pumpAndSettle();
 
     final _Call made = server.calls.lastWhere((_Call c) => c.method == 'POST');
-    expect(made.path, 'api/content-api/keys');
+    expect(made.path, 'api/data-api/keys');
     expect(made.body, <String, Object?>{
       'name': 'Partner site',
       'access': 'read',
@@ -155,19 +155,19 @@ void main() {
     expect(find.text('Working'), findsOneWidget);
 
     // Shown once: gone after it is put away.
-    await tester.tap(find.byKey(const ValueKey<String>('dv-studio-content-key-done')));
+    await tester.tap(find.byKey(const ValueKey<String>('dv-studio-data-key-done')));
     await tester.pumpAndSettle();
     expect(find.textContaining('dvk_0123456789abcdef_'), findsNothing);
 
     // The take-back control is named, for a reader and on hover alike.
     final Finder revoke = find.byKey(
-        const ValueKey<String>('dv-studio-content-key-revoke-0123456789abcdef'));
+        const ValueKey<String>('dv-studio-data-key-revoke-0123456789abcdef'));
     expect(find.bySemanticsLabel('Take back Partner site'), findsOneWidget);
     await tester.tap(revoke);
     await tester.pumpAndSettle();
     expect(server.calls.last.method, 'GET');
     expect(server.calls.any((_Call c) =>
-        c.method == 'DELETE' && c.path == 'api/content-api/keys/0123456789abcdef'),
+        c.method == 'DELETE' && c.path == 'api/data-api/keys/0123456789abcdef'),
         isTrue);
     expect(find.text('Taken back'), findsOneWidget);
   });
@@ -175,7 +175,7 @@ void main() {
   testWidgets('an empty name is refused before anything is sent',
       (WidgetTester tester) async {
     await open(tester, 'api-keys');
-    await tester.tap(find.byKey(const ValueKey<String>('dv-studio-content-key-create')));
+    await tester.tap(find.byKey(const ValueKey<String>('dv-studio-data-key-create')));
     await tester.pumpAndSettle();
     expect(server.calls.where((_Call c) => c.method == 'POST'), isEmpty);
     expect(find.textContaining('Give the key a name'), findsOneWidget);
@@ -197,13 +197,13 @@ void main() {
     await tester.pumpAndSettle();
 
     final Finder enabled =
-        find.byKey(const ValueKey<String>('dv-studio-content-api-enabled'));
+        find.byKey(const ValueKey<String>('dv-studio-data-api-enabled'));
     await tester.ensureVisible(enabled);
     await tester.pumpAndSettle();
     expect(tester.widget<Switch>(enabled).value, isFalse);
     // Public and writes wait until the model is opened.
     expect(
-        tester.widget<Switch>(find.byKey(const ValueKey<String>('dv-studio-content-api-public'))).onChanged,
+        tester.widget<Switch>(find.byKey(const ValueKey<String>('dv-studio-data-api-public'))).onChanged,
         isNull);
     expect(find.byTooltip('Other sites and apps may read these records with a key'),
         findsOneWidget);
@@ -211,12 +211,12 @@ void main() {
     await tester.tap(enabled);
     await tester.pumpAndSettle();
     final _Call saved = server.calls.lastWhere((_Call c) => c.method == 'PUT');
-    expect(saved.path, 'api/content-api/models/Author');
+    expect(saved.path, 'api/data-api/models/Author');
     expect(saved.body, <String, Object?>{'enabled': true, 'public': false, 'writes': false});
     expect(tester.widget<Switch>(enabled).value, isTrue);
 
     final Finder writes =
-        find.byKey(const ValueKey<String>('dv-studio-content-api-writes'));
+        find.byKey(const ValueKey<String>('dv-studio-data-api-writes'));
     await tester.ensureVisible(writes);
     await tester.tap(writes);
     await tester.pumpAndSettle();
