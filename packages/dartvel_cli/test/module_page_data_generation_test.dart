@@ -113,4 +113,36 @@ final dartvelRoutePageData = <String, DVPageDataResolver>{};
       root.deleteSync(recursive: true);
     }
   });
+
+  test("a page_data that exports dartvelSitemapEntries puts them in /sitemap.xml, a module's under its mount", () async {
+    const String withSitemap = '''
+import 'package:dartvel_core/dartvel.dart';
+
+final dartvelRoutePageData = <String, DVPageDataResolver>{};
+
+Future<List<DVSitemapUrl>> dartvelSitemapEntries() async => <DVSitemapUrl>[const DVSitemapUrl('/posts/a')];
+''';
+    final Directory root = await _project(moduleHooks: withSitemap, appHooks: withSitemap);
+    try {
+      final String routes = await _routes(root);
+      final String alias = RegExp(r"import 'package:shop_blog/backend/page_data/index\.dart' as (\w+);").firstMatch(routes)!.group(1)!;
+      expect(routes, contains("core.dvMountedSitemap('blog', '/journal', $alias.dartvelSitemapEntries)"));
+      expect(routes, contains('app_page_data.dartvelSitemapEntries'));
+      expect(routes, contains('sitemapEntries: dartvelSitemapEntries'));
+    } finally {
+      root.deleteSync(recursive: true);
+    }
+  });
+
+  test("a page_data without dartvelSitemapEntries adds nothing to the sitemap", () async {
+    final Directory root = await _project(moduleHooks: _hooks);
+    try {
+      final String routes = await _routes(root);
+      expect(routes, isNot(contains('.dartvelSitemapEntries')));
+      expect(routes, contains('sitemapEntries: dartvelSitemapEntries'));
+      expect(routes, contains('final List<core.DVSitemapSource> dartvelSitemapEntries = <core.DVSitemapSource>[];'));
+    } finally {
+      root.deleteSync(recursive: true);
+    }
+  });
 }

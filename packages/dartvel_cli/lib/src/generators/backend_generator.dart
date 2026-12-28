@@ -1652,6 +1652,9 @@ ${serverBoot.map((DVBootHook hook) => '  ${hook.step},').join('\n')}
     // parent serves its pages.
     final List<(String, String, String)> modulePageHooks = <(String, String, String)>[];
     final List<String> modulePageHookImports = <String>[];
+    // The pages written after the build each page_data adds to /sitemap.xml
+    // (`dartvelSitemapEntries`), a module's under its mount.
+    final List<String> sitemapSources = <String>[];
     for (final (int i, DVModuleMount mount) in dvDiscoverModuleMounts(root).indexed) {
       if (!mount.mounted || mount.deployment != DVModuleDeployment.embedded) continue;
       final String projectRoot = p.join(root, mount.sourcePath);
@@ -1666,6 +1669,12 @@ ${serverBoot.map((DVBootHook hook) => '  ${hook.step},').join('\n')}
         "import 'package:${mount.packageName}/${p.relative(hooks.path, from: p.join(projectRoot, 'lib')).replaceAll(r'\\', '/')}' as $alias;",
       );
       modulePageHooks.add((mount.id, mount.mount, alias));
+      if (_dvDeclaresSitemapEntries(hooks.readAsStringSync())) {
+        sitemapSources.add("core.dvMountedSitemap('${mount.id}', '${mount.mount}', $alias.dartvelSitemapEntries)");
+      }
+    }
+    if (pageHooksImport != null && _dvDeclaresSitemapEntries(pageHooks.readAsStringSync())) {
+      sitemapSources.add('app_page_data.dartvelSitemapEntries');
     }
     // The application's and every module's resolvers, as the one map
     // dvRoutePageResolver takes; the application's last, so a page it wrote
@@ -2750,6 +2759,9 @@ dv.Router buildBackend() => buildBackendRouter();
 
 /// A public model page's data on request: the row named by the route's
 /// parameter, read from the application's database.
+/// Pages written after the build, added to /sitemap.xml by the server.
+final List<core.DVSitemapSource> dartvelSitemapEntries = <core.DVSitemapSource>[${sitemapSources.join(', ')}];
+
 final core.DVPageDataResolver dartvelPageData = ${routePageDataMap == null ? '' : 'core.dvRoutePageResolver($routePageDataMap, fallback: '}core.dvModelPageResolver(
   dartvelModelPages,
   (String sql, List<Object?> params) => const core.DVDatabase().query(sql, params),
@@ -3150,7 +3162,7 @@ ${!dataApi.enabled ? '  final Future<dv.Response> Function(dv.Request) dataHandl
   final Future<dv.Response> Function(dv.Request) siteHandler = docsServer == null
       ? dataHandler
       : (dv.Request request) async => await docsServer.respond(request) ?? await dataHandler(request);
-  return dv.serve(siteHandler, host: bindHost, port: bindPort, tls: tls, h2c: h2c, cors: cors ?? dartvelConfiguredCors, spaRoot: spaRoot, pageData: dartvelPageData, pageStore: pageStore, publishedRoutes: publishedPages?.routes, compression: compression ?? dartvelCompression, securityHeaders: dartvelSecurityHeaders, pageContentSecurityPolicy: dartvelPageContentSecurityPolicy, previewMembership: previewMembership, requestTimeout: dartvelRequestTimeoutSeconds == null ? const Duration(seconds: 60) : Duration(seconds: dartvelRequestTimeoutSeconds!), maxBodyBytes: maxBodyBytes ?? dartvelMaxBodyBytes, routeBodyLimits: <dv.DVRouteBodyLimit>[
+  return dv.serve(siteHandler, host: bindHost, port: bindPort, tls: tls, h2c: h2c, cors: cors ?? dartvelConfiguredCors, spaRoot: spaRoot, pageData: dartvelPageData, sitemapEntries: dartvelSitemapEntries, pageStore: pageStore, publishedRoutes: publishedPages?.routes, compression: compression ?? dartvelCompression, securityHeaders: dartvelSecurityHeaders, pageContentSecurityPolicy: dartvelPageContentSecurityPolicy, previewMembership: previewMembership, requestTimeout: dartvelRequestTimeoutSeconds == null ? const Duration(seconds: 60) : Duration(seconds: dartvelRequestTimeoutSeconds!), maxBodyBytes: maxBodyBytes ?? dartvelMaxBodyBytes, routeBodyLimits: <dv.DVRouteBodyLimit>[
     // A patch is larger than a request body usually is.
     if (patchPrefix != null) dv.DVRouteBodyLimit('POST', '\$patchPrefix/_dartvel/publish', $dvPatchPublishMaxBytes),
     ...router.bodyLimits,
@@ -7143,3 +7155,10 @@ Map<String, Object?>? dvLegacyInfraBackup(Object? infra) {
     if (days != null) 'max_age_days': days,
   };
 }
+
+/// Whether a page_data file declares a top-level `dartvelSitemapEntries`.
+/// Read from the text, as the import is decided: a declaration starts a line.
+bool _dvDeclaresSitemapEntries(String source) => RegExp(
+      r'^(?:[A-Za-z_][\w<>?, ]*\s+)?dartvelSitemapEntries\s*[(=]',
+      multiLine: true,
+    ).hasMatch(source);
