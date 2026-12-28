@@ -12,6 +12,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVSessionsConfigException,
         DVBillingConfig,
         DVBillingConfigException,
+        DVBackupSettings,
         DVCrashConfig,
         DVCrashSinkChoice,
         DVHosts,
@@ -783,6 +784,7 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
     // block it refuses (DV-BILLING-001) stops here, before anything is
     // written.
     final DVBillingConfig? billing = _dvBillingConfig(root);
+    final String backupConfiguration = _dvBackupConfiguration(root);
     // Module calls carried to the backend, refused here when one names no
     // policy (DV-MODULE-021), before anything is written.
     final List<DVModuleRpcRoute> moduleRpcRoutes = dvModuleRpcRoutes(root);
@@ -1748,6 +1750,7 @@ $syncInstaller
 $sessionStoreOpener
 $webhooksConfiguration
 $billingConfiguration
+$backupConfiguration
 // Multipart structures and parser (bytes): collects text fields and files
 class DvMultipartFile {
   final String name;
@@ -2809,9 +2812,17 @@ Future<dv.ServerHandle> startBackend({String? host, int? port, dv.TlsConfig? tls
   // them again when it is built; nothing that runs while the database is
   // made ready -- a job, a preview check -- may meet an empty registry.
   dartvelRegisterBackendPolicies();
+  // dartvel.backup, and a restore Studio staged switched in before anything
+  // opens the database: a database file cannot be swapped under a process
+  // that has it open.
+  _dartvelConfigureBackups();
+  if (core.DVPreviewServer.current == null) {
+    await core.DVBackupRuntime.finishPendingRestore(connection: core.DVProcessStores.connectionFor(fallback: defaultDatabase));
+  }
   // [defaultDatabase] when DATABASE_URL is not set: a web-server binary's
   // SQLite file, created here on its first run.
   final core.DVProcessStores stores = core.DVProcessStores.install(fallback: defaultDatabase);
+  core.DVBackupRuntime.install(connection: stores.connection, database: stores.database);
   await _dartvelPrepareDatabase(stores);
   // The store dartvel.cache names, before anything reads or writes DV.Cache.
   await _dartvelInstallCache(stores.database);
@@ -2948,6 +2959,9 @@ ${telegramProvider == null ? '' : '''  if (!core.DVAuthEndpoints.installed) {
     // DV.Privacy is not configured.
     _dartvelPrivacyTimer?.cancel();
     _dartvelPrivacyTimer = core.DVPrivacyRuntime.startSchedules(every: scheduleTick, clock: scheduleClock, lease: scheduleLease ?? stores.scheduleLeaseFor(processConfiguration), onFailure: core.DVServerCrashes.recordScheduled);
+    // dartvel.backup: the scheduled backup, claimed like the schedules.
+    _dartvelBackupTimer?.cancel();
+    _dartvelBackupTimer = core.DVBackupRuntime.startSchedules(every: scheduleTick, clock: scheduleClock, lease: scheduleLease ?? stores.scheduleLeaseFor(processConfiguration));
     // Change capture's pass: backfill a destination never copied to,
     // dispatch what is pending, measure lag, prune the log. A process given
     // no role is the whole deployment and runs those jobs itself; with roles
@@ -3044,6 +3058,9 @@ Timer? _dartvelAccountSweepTimer;
 
 /// The retention sweep and erasure deadline schedules, likewise.
 Timer? _dartvelPrivacyTimer;
+
+/// The scheduled backup, likewise.
+Timer? _dartvelBackupTimer;
 
 /// Configures DV.Analytics and DV.Privacy in a worker or cron process over
 /// the database it shares, as a web process does, and starts the privacy
@@ -3152,6 +3169,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       await stopped;
       _dartvelScheduleTimer?.cancel();
       _dartvelAccountSweepTimer?.cancel();
+      _dartvelBackupTimer?.cancel();
       _dartvelPrivacyTimer?.cancel();
       _dartvelCaptureTimer?.cancel();
       _dartvelBackgroundTimer?.cancel();
@@ -3247,7 +3265,9 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       _dvRegisterBackgroundFunctions();
       // The account deletion sweep ticks where the schedules do.
       configureDartvelBackendAccounts();
+      _dartvelConfigureBackups();
       final core.DVProcessStores stores = core.DVProcessStores.install(fallback: defaultDatabase);
+      core.DVBackupRuntime.install(connection: stores.connection, database: stores.database);
       await _dartvelPrepareDatabase(stores);
       await _dartvelInstallCache(stores.database);
       await _dartvelInstallSync();
@@ -3271,6 +3291,8 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       await framework.DVCaptureRuntime.start();
       await _dartvelStartBackendPrivacy(stores);
       final Timer? privacySchedules = core.DVPrivacyRuntime.startSchedules(every: scheduleTick, clock: scheduleClock, lease: lease, onFailure: core.DVServerCrashes.recordScheduled);
+      // dartvel.backup, claimed through the same lease.
+      final Timer? backupSchedule = core.DVBackupRuntime.startSchedules(every: scheduleTick, clock: scheduleClock, lease: lease);
       // Capture's pass, dispatching to the worker.
       final Timer? captureSchedules = framework.DVCaptureRuntime.startSchedules(every: scheduleTick);
       stdout.writeln(timer == null ? 'dartvel cron: this application declares no backend schedule' : 'dartvel cron ticking \${dartvelBackendCronEntries.length} backend schedule(s)');
@@ -3278,6 +3300,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       timer?.cancel();
       accountSweep?.cancel();
       privacySchedules?.cancel();
+      backupSchedule?.cancel();
       captureSchedules?.cancel();
       await cronHealth?.close();
       await core.DVOpenTelemetry.shutdown();
@@ -6916,4 +6939,40 @@ List<Map<String, Object?>> dvServerSchemaTables(String root) {
     }
   }
   return tables;
+}
+
+/// The generated `_dartvelConfigureBackups`: `dartvel.backup` from
+/// pubspec.yaml, read at build time by the reader the server reads it with,
+/// so a schedule that does not parse fails the build rather than a night.
+String _dvBackupConfiguration(String root) {
+  final File pubspec = File(p.join(root, 'pubspec.yaml'));
+  Object? block;
+  if (pubspec.existsSync()) {
+    final Object? parsed = loadYaml(pubspec.readAsStringSync());
+    final Object? dartvel = parsed is YamlMap ? parsed['dartvel'] : null;
+    block = dartvel is YamlMap ? dartvel['backup'] : null;
+  }
+  final Map<String, Object?> config = block is YamlMap
+      ? <String, Object?>{
+          for (final MapEntry<Object?, Object?> e in block.entries)
+            '${e.key}': e.value is YamlNode ? (e.value! as YamlNode).value : e.value,
+        }
+      : <String, Object?>{};
+  try {
+    DVBackupSettings.fromConfig(block == null ? null : config);
+  } on FormatException catch (error) {
+    throw StateError(error.message);
+  }
+  final Object? directory = config['directory'];
+  return '''
+/// `dartvel.backup` from pubspec.yaml: when backups are taken, how many are
+/// kept, and where. Studio's Backups screen can change the schedule and the
+/// count; this is what it starts from.
+void _dartvelConfigureBackups() {
+  core.DVBackupRuntime.configure(
+    settings: core.DVBackupSettings.fromConfig(${block == null ? 'null' : "conv.jsonDecode('${esc(jsonEncode(config))}')"}),
+    directory: ${directory == null ? 'null' : "'${esc('$directory')}'"},
+  );
+}
+''';
 }
