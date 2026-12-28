@@ -384,9 +384,11 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
                   'marked public and its own access lets anyone read. '
                   'Sensitive fields are never sent. A record somebody may not '
                   'read answers 404.',
-              'Each key may make 600 requests a minute and each visitor 60; '
-                  'rateLimit and publicRateLimit change them. path moves the '
-                  'stable address from /api/v1.',
+              'Each key is made on one of the rate plans declared under '
+                  'platformApi: ratePlans, which limits it as it limits every '
+                  'API key. A visitor without a key may make 60 requests a '
+                  'minute; publicRateLimit changes it. path moves the stable '
+                  'address from /api/v1.',
               'A list that asks for no page answers every record, as it '
                   'always did.',
             ]),

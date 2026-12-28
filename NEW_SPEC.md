@@ -13137,9 +13137,18 @@ Studio, which win over the file. Opening adds, to the one handler:
   writes only to a model opened for writes;
 - a stable alias, `/api/v1` (`dataApi.path` moves it): the same handler, so
   `/api/v1/<Model>` and `/_dartvel/data/<Model>` answer alike;
-- rate limits: each key `dataApi.rateLimit` (600/minute), each visitor with
-  neither key nor session `dataApi.publicRateLimit` (60/minute), then 429
-  with `Retry-After`.
+- rate limits: a key is limited by its rate plan, one of
+  `dartvel.platformApi.ratePlans` chosen when it is made (the first declared
+  unless another is picked), by the platform API keys' own limiter; a key
+  whose plan is not declared is refused. With no plans declared keys are not
+  limited. Each visitor with neither key nor session may make
+  `dataApi.publicRateLimit` requests (60/minute). Over either, 429 with
+  `Retry-After`.
+
+The switches made in Studio are kept in Studio's keyed settings
+(`dartvel_studio_settings`, one key per data model under `dataApi.models.`),
+not a table of their own. `openapi.json` is built by the same OpenAPI builder
+as the backend functions' document (`dvOpenApiDocument`).
 
 Whatever the address, and with outside access on or off:
 
