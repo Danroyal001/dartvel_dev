@@ -2439,6 +2439,17 @@ model designed there is written out to source (Dartvel Studio). The generated
 writes and by the unique index Studio asks the database for, and the
 generated `save()` does not check it itself yet. A field that lists `rules:` (see [Validation](#validation)) gets the wider rule set, including `DVRule.unique(Model)`, checked by `save()` before it writes.
 
+`access:` is the one answer to who may view, create, update and delete the
+model's records, asked the same way by every surface that serves them: the
+data API, the GraphQL fields the model generates and the model's pages. A
+policy registered for `<Model>.<action>` decides first; without one the
+declared access does (`viewAny` and `view` are its `view` rule; `team` is whoever
+the application's `Studio.access` policy admits); with neither, GraphQL
+refuses and a page is public unless its record is personal. A model's
+protected fields are never revealed by its access, only by its
+`viewSensitive` policy. So a model declaring `view: DVAccess.team` has no
+public page.
+
 ---
 
 # Record History and Optimistic Concurrency
