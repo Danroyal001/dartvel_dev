@@ -25,7 +25,16 @@ import 'dart:math' as math;
 import 'package:yaml/yaml.dart' show loadYaml;
 
 import '../../dartvel.dart'
-    show DVAuthAuthorization, DVCacheTags, DVJobEnvelope, DVJobPayload, DVQueues;
+    show
+        DVAuthAuthorization,
+        DVCacheTags,
+        DVJobEnvelope,
+        DVJobPayload,
+        DVMemoryMailProvider,
+        DVMemoryNotificationProvider,
+        DVNotificationProvider,
+        DVNotificationsService,
+        DVQueues;
 import '../annotations/model_access.dart';
 import '../auth/auth.dart'
     show AuthUser, DVAccountDirectory, DVAccountLookup;
@@ -43,6 +52,7 @@ import '../modules/module_state.dart'
 import '../modules/modules.dart'
     show DVModule, DVModuleData, DVModuleDataMode, DVModuleRegistry, dvModuleRegistry;
 import '../schema/generated_schema.dart' show dvTenantColumn;
+import '../sync/model_sync.dart' show DVModelSync;
 import '../tenancy/tenants.dart';
 import 'studio_access.dart';
 import 'studio_model_schema.dart';
@@ -563,6 +573,10 @@ class DVStudioApi {
             return await _queuesAt(method, segments.sublist(1));
           case 'cache':
             return await _cacheAt(method, segments.sublist(1));
+          case 'outbox':
+            if (segments.length == 1) return _outbox(method);
+          case 'policies':
+            if (segments.length == 1) return _policies(method);
           case 'analytics':
             return await _analyticsAt(request, method, segments.sublist(1));
           case 'graph':
@@ -2131,6 +2145,68 @@ class DVStudioApi {
       return _reply(<String, Object?>{'tag': path[1], 'dropped': dropped});
     }
     throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
+  }
+
+  // ---- outbox ------------------------------------------------------------
+
+  /// What the in-memory mail and notification providers kept, newest first.
+  ///
+  /// Subjects, titles and recipients only: a message body can carry a
+  /// sign-in code, and the outbox answers "did it send, and to whom", not
+  /// "what did it say". `kept` is false for a provider that sends from
+  /// someone else's infrastructure, which has no record here to read, so
+  /// an empty list is never mistaken for nothing having been sent.
+  Response _outbox(String method) {
+    if (method != 'GET') _notAllowed();
+    final Object? mail = const DVNotificationsService().mail.provider;
+    final List<DVMemoryNotificationProvider> notifications =
+        <DVMemoryNotificationProvider>[
+      for (final DVNotificationProvider provider
+          in const DVNotificationsService().providers.values)
+        if (provider is DVMemoryNotificationProvider) provider,
+    ];
+    return _reply(<String, Object?>{
+      'mail': <String, Object?>{
+        'kept': mail is DVMemoryMailProvider,
+        'sent': <Object?>[
+          if (mail is DVMemoryMailProvider)
+            for (final message in mail.sent.reversed)
+              <String, Object?>{
+                'subject': message.subject,
+                'to': <String>[for (final to in message.to) to.email],
+              },
+        ],
+      },
+      'notifications': <String, Object?>{
+        'kept': notifications.isNotEmpty,
+        'sent': <Object?>[
+          for (final DVMemoryNotificationProvider provider in notifications)
+            for (final sent in provider.sent.reversed)
+              <String, Object?>{
+                'title': sent.message.title,
+                'to': sent.recipient,
+              },
+        ],
+      },
+    });
+  }
+
+  // ---- policies ----------------------------------------------------------
+
+  /// Every registered policy, and the models with a sync channel and a codec.
+  ///
+  /// A policy that was never registered denies exactly like one that said
+  /// no, and a model with no codec drops what arrives exactly like one whose
+  /// updates have not come: the list is what tells them apart.
+  Response _policies(String method) {
+    if (method != 'GET') _notAllowed();
+    return _reply(<String, Object?>{
+      'policies': const DVAuthAuthorization().registeredPolicies.toList()..sort(),
+      'synced': <String>[
+        for (final Type type in DVModelSync.syncedTypes) '$type',
+      ]..sort(),
+      'decodable': DVModelSync.decodableNames.toList()..sort(),
+    });
   }
 
   // ---- grants ------------------------------------------------------------

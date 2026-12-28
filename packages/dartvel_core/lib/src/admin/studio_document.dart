@@ -162,6 +162,19 @@ const List<DVStudioScreenSpec> dvStudioScreens = <DVStudioScreenSpec>[
     summary: 'What this application keeps in its cache, and for how long.',
   ),
   DVStudioScreenSpec(
+    id: 'outbox',
+    label: 'Outbox',
+    summary:
+        'The mail and notifications this application sent, and to whom.',
+  ),
+  DVStudioScreenSpec(
+    id: 'policies',
+    label: 'Policies',
+    summary:
+        'Who may do what: every permission rule this application '
+        'registered, and the data models that sync.',
+  ),
+  DVStudioScreenSpec(
     id: 'platforms',
     label: 'Platforms',
     summary:
@@ -318,7 +331,12 @@ class DVStudioProjectData {
     this.moduleStates = const <Map<String, Object?>>[],
     this.platforms = const <String, Object?>{},
     this.analytics,
+    this.policies = const <String>[],
   });
+
+  /// Every permission rule the running server registered, for the Policies
+  /// screen (`DVAuthAuthorization.registeredPolicies`).
+  final List<String> policies;
 
   /// The interaction counts for the Analytics screen (see
   /// `DVInteractionStore.report`), or null where the server has none to show.
@@ -660,6 +678,15 @@ DVStudioDocument _screenDocument(
                       ? 'No, required'
                       : 'Yes',
             ),
+        ],
+      );
+    case 'policies':
+      table(
+        'Permission rules',
+        <DVStudioColumn>[name],
+        <DVStudioRow>[
+          for (final String policy in data.policies)
+            DVStudioRow(label: policy, href: '', head: true),
         ],
       );
     case 'analytics':
