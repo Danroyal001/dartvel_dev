@@ -342,16 +342,20 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
-          id: 'content-api',
+          id: 'data-api',
           title: 'Serve data models to other sites and apps',
           children: <Widget>[
-            DocsCode('yaml-content-api'),
+            DocsText('Every data model designed in Studio has a data API at '
+                '/_dartvel/data/<Model>, for your own pages. The same API can '
+                'be opened to other sites and apps: turn it on, open the data '
+                'models you choose, and give each partner a key.'),
+            DocsCode('yaml-data-api'),
             DocsTable(columns: <String>[
               'Request',
               'What it answers',
             ], rows: <List<String>>[
-              <String>['GET /api/v1/Article', 'A page of records, with '
-                  'meta.total and links.next'],
+              <String>['GET /_dartvel/data/Article?limit=20', 'A page of '
+                  'records, with meta.total and links.next'],
               <String>['?limit=20&offset=40', 'Paging: up to 100 a page'],
               <String>['?filter[status]=published', 'Records whose field has '
                   'that value'],
@@ -359,27 +363,32 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
                   'in, and lt, lte, gt, gte on text and dates'],
               <String>['?sort=-publishedAt,title', 'Order, a minus for newest '
                   'first'],
-              <String>['GET /api/v1/Article/<key>', 'One record'],
-              <String>['POST, PATCH, DELETE', 'Only on a model opened for '
-                  'writes, with a key that may write'],
-              <String>['GET /api/v1/openapi.json', 'An OpenAPI 3.1 description '
-                  'of what the caller may read'],
+              <String>['GET /_dartvel/data/Article/<key>', 'One record'],
+              <String>['POST, PATCH, DELETE', 'With a key, only on a model '
+                  'opened for writes, with a key that may write'],
+              <String>['GET /_dartvel/data/openapi.json', 'An OpenAPI 3.1 '
+                  'description of what the caller may read'],
+              <String>['/api/v1/...', 'The same API at a stable address, once '
+                  'outside access is on'],
             ]),
             Bullets(<String>[
-              'It is off until contentApi.enabled is true, and then only the '
-                  'data models you open are served. Open one in pubspec.yaml '
-                  'or with the switches under Other sites and apps on the '
-                  'model\'s settings in Studio, which win over the file.',
+              'Outside access is off until dataApi.enabled is true, and then '
+                  'only the data models you open take keys. Open one in '
+                  'pubspec.yaml or with the switches under Other sites and '
+                  'apps on the model\'s settings in Studio, which win over the '
+                  'file. A model written in code is served only once opened.',
               'Make keys on Studio\'s API screen, read only or read and write, '
                   'for every opened model or one. A key is shown once and kept '
                   'as a fingerprint. Send it as Authorization: Bearer dvk_...',
-              'Without a key, only a model marked public is read, and only '
-                  'when its own access lets anyone read. Sensitive fields are '
-                  'never sent. A record somebody may not read answers 404.',
+              'Without a key, a model written in code is read only when it is '
+                  'marked public and its own access lets anyone read. '
+                  'Sensitive fields are never sent. A record somebody may not '
+                  'read answers 404.',
               'Each key may make 600 requests a minute and each visitor 60; '
-                  'rateLimit and publicRateLimit change them. path moves it '
-                  'from /api/v1.',
-              'The data API at /_dartvel/data works as before.',
+                  'rateLimit and publicRateLimit change them. path moves the '
+                  'stable address from /api/v1.',
+              'A list that asks for no page answers every record, as it '
+                  'always did.',
             ]),
             DocsStatus('Admin, Devtools, and Scaffolding', missing: <String>[
               'Comparing or sorting by a number field: numbers are stored as '
