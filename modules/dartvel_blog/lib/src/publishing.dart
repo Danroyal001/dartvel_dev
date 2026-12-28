@@ -1,15 +1,7 @@
-/// The rules a post is published, tagged and addressed by. Pure, so the
-/// server, the client and the tests share them.
+/// The rules a post is tagged and addressed by. Pure, so the server, the
+/// client and the tests share them. Whether a post is live is the
+/// database's to decide (store.dart), in the same query that lists it.
 library;
-
-/// Whether a post shows to readers at [now]: published, and its scheduled
-/// time (if any) reached. A draft is never live, whatever its date says.
-bool blogPostIsLive({
-  required bool published,
-  required DateTime? publishAt,
-  required DateTime now,
-}) =>
-    published && (publishAt == null || !publishAt.isAfter(now));
 
 /// The tags in [text], a comma-separated list as Studio's field holds it:
 /// trimmed, no empties, each tag once (case ignored, first spelling kept).

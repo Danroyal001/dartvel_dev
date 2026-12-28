@@ -64,8 +64,6 @@ class const BlogPostView({
     return value == null ? null : '$value';
   }
 
-  bool isLiveAt(DateTime now) => blogPostIsLive(published: published, publishAt: publishAt, now: now);
-
   List<String> get tagList => blogTags(tags);
 
   /// The body's paragraphs: blank lines separate them.

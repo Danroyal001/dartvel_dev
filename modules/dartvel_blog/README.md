@@ -56,11 +56,18 @@ structured data and the cover as their link-preview image.
 |---|---|
 | `/_dartvel/blog/rss.xml` | RSS 2.0, the newest 20 posts |
 | `/_dartvel/blog/atom.xml` | Atom (RFC 4287) |
-| `/_dartvel/blog/sitemap.xml` | Every live blog page, written on request |
 
-The site's own `sitemap.xml` is made when the app is built, so it cannot list a
-post written since. Submit `/_dartvel/blog/sitemap.xml` to search engines
-beside it, or add it to `robots.txt`.
+The site's own `/sitemap.xml` lists every live blog page -- the list, each
+post with its date, each category, tag and author page -- at the moment it is
+asked for, beside the pages the build listed. The blog adds them through its
+`lib/backend/page_data/index.dart` (`dartvelSitemapEntries`); nothing needs
+submitting separately. Feeds use the address the request was made for, as the
+framework decides it (`X-Forwarded-Host` only from a trusted proxy).
+
+Which posts are live, their order and their pages are worked out in the
+database: a post is live once **Published** is on and its **Publish at** time has
+passed. Category, tag and author pages are at the name as written
+(`/blog/category/Product%20news`).
 
 ## Settings
 
@@ -80,5 +87,6 @@ stay. Removing it deletes them.
 - No comments here: add the comments module beside it.
 - A cover stored in the app's own file storage shows in the app; link previews
   need a cover at an address (`network`).
-- The site's `sitemap.xml` and `robots.txt` do not name the blog's sitemap by
-  themselves yet.
+- Review and approval before publishing, and a scheduled publish as a job:
+  they come with the content workflow for data models (`@DVModel(workflow:
+  true)`), next. Until then **Published** and **Publish at** decide.

@@ -10,12 +10,12 @@ import 'publishing.dart';
 import 'views.dart';
 
 /// Which posts a list page shows: every live one, or one category's, tag's
-/// or author's, named by its slug.
+/// or author's, named as it is written on the posts.
 class const BlogFilter._(final String kind, final String value) {
   const BlogFilter.all() : this._('all', '');
-  const BlogFilter.category(String slug) : this._('category', slug);
-  const BlogFilter.tag(String slug) : this._('tag', slug);
-  const BlogFilter.author(String slug) : this._('author', slug);
+  const BlogFilter.category(String name) : this._('category', name);
+  const BlogFilter.tag(String name) : this._('tag', name);
+  const BlogFilter.author(String name) : this._('author', name);
 
   factory BlogFilter.named(String kind, String value) => switch (kind) {
         'category' => BlogFilter.category(value),
@@ -23,14 +23,12 @@ class const BlogFilter._(final String kind, final String value) {
         'author' => BlogFilter.author(value),
         _ => const BlogFilter.all(),
       };
-
-  bool admits(BlogPostView post) => switch (kind) {
-        'category' => blogSlug(post.category) == value,
-        'tag' => post.tagList.any((String tag) => blogSlug(tag) == value),
-        'author' => blogSlug(post.author) == value,
-        _ => true,
-      };
 }
+
+/// Whether [tags], a post's comma-separated tags, has [tag] as a whole tag,
+/// whatever its case.
+bool blogHasTag(String tags, String tag) =>
+    blogTags(tags).any((String each) => each.toLowerCase() == tag.trim().toLowerCase());
 
 /// One page of a list.
 class const BlogListing({
@@ -71,69 +69,37 @@ class const BlogListing({
   bool get isEmpty => posts.isEmpty;
 }
 
-/// The live posts in [all], newest first.
-List<BlogPostView> blogLivePosts(Iterable<BlogPostView> all, {required DateTime now}) {
-  final List<BlogPostView> live = all.where((BlogPostView post) => post.isLiveAt(now)).toList()
-    ..sort((BlogPostView a, BlogPostView b) {
-      final DateTime at = a.publishAt ?? DateTime.utc(1970);
-      final DateTime bt = b.publishAt ?? DateTime.utc(1970);
-      final int byDate = bt.compareTo(at);
-      return byDate != 0 ? byDate : a.title.compareTo(b.title);
-    });
-  return live;
-}
-
-/// Page [page] of the live posts [filter] admits, [perPage] to a page.
-BlogListing blogListing(
-  Iterable<BlogPostView> all, {
-  required DateTime now,
+/// A page of a list, made of the [posts] the query answered for it, in its
+/// order: the heading, and the categories and tags of those posts for the
+/// side lists.
+BlogListing blogListingPage(
+  List<BlogPostView> posts, {
   required String blogTitle,
   BlogFilter filter = const BlogFilter.all(),
   int page = 1,
-  int perPage = 10,
+  int pages = 1,
 }) {
-  final List<BlogPostView> live = blogLivePosts(all, now: now);
-  final List<BlogPostView> shown = live.where(filter.admits).toList();
-  final int size = perPage < 1 ? 10 : perPage;
-  final int pages = shown.isEmpty ? 1 : (shown.length / size).ceil();
-  final int current = page < 1 ? 1 : (page > pages ? pages : page);
-  final int start = (current - 1) * size;
-  final List<BlogPostView> slice = shown.skip(start).take(size).toList();
-
-  String? named(String Function(BlogPostView post) read, List<String> Function(BlogPostView post) many) {
-    for (final BlogPostView post in live) {
-      for (final String name in many(post)) {
-        if (blogSlug(name) == filter.value) return name;
-      }
-    }
-    return null;
-  }
-
   final String heading = switch (filter.kind) {
-    'category' => named((BlogPostView p) => p.category, (BlogPostView p) => <String>[p.category]) ?? filter.value,
-    'tag' => 'Tagged ${named((BlogPostView p) => p.tags, (BlogPostView p) => p.tagList) ?? filter.value}',
-    'author' => 'Posts by ${named((BlogPostView p) => p.author, (BlogPostView p) => <String>[p.author]) ?? filter.value}',
+    'category' => filter.value,
+    'tag' => 'Tagged ${filter.value}',
+    'author' => 'Posts by ${filter.value}',
     _ => blogTitle,
   };
-
   final Set<String> seenTags = <String>{};
-  final List<String> tags = <String>[];
-  for (final BlogPostView post in live) {
-    for (final String tag in post.tagList) {
-      if (seenTags.add(tag.toLowerCase())) tags.add(tag);
-    }
-  }
-  tags.sort((String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  final List<String> tags = <String>[
+    for (final BlogPostView post in posts)
+      for (final String tag in post.tagList)
+        if (seenTags.add(tag.toLowerCase())) tag,
+  ]..sort((String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()));
   final List<String> categories = <String>{
-    for (final BlogPostView post in live)
+    for (final BlogPostView post in posts)
       if (post.category.isNotEmpty) post.category,
   }.toList()
     ..sort();
-
   return BlogListing(
     heading: heading,
-    posts: slice,
-    page: current,
+    posts: posts,
+    page: page,
     pages: pages,
     categories: categories,
     tags: tags,
@@ -167,14 +133,27 @@ String blogUnder(String mount, String own) {
 }
 
 String blogPostPath(BlogPostView post) => '/posts/${post.slug}';
-String blogCategoryPath(String category) => '/category/${blogSlug(category)}';
-String blogTagPath(String tag) => '/tag/${blogSlug(tag)}';
-String blogAuthorPath(String author) => '/author/${blogSlug(author)}';
+String blogCategoryPath(String category) => '/category/${Uri.encodeComponent(category)}';
+String blogTagPath(String tag) => '/tag/${Uri.encodeComponent(tag)}';
+String blogAuthorPath(String author) => '/author/${Uri.encodeComponent(author)}';
+
+/// A name as a category, tag or author address carries it: decoded, or as it
+/// came when it is not valid percent-encoding (a router that decoded it
+/// already, or a mistyped address).
+String blogPathValue(String raw) {
+  try {
+    return Uri.decodeComponent(raw);
+  } on ArgumentError {
+    return raw;
+  } on FormatException {
+    return raw;
+  }
+}
 
 /// The server-rendered document of a list page.
 List<DVDocumentBlock> blogListingDocument(BlogListing listing, {required String mount, String description = ''}) =>
     <DVDocumentBlock>[
-      DVDocumentBlock.heading(listing.heading, level: 1),
+      // No heading of its own: the page's title is the document's heading.
       if (description.isNotEmpty && listing.filterKind == 'all') DVDocumentBlock.paragraph(description),
       if (listing.isEmpty) const DVDocumentBlock.paragraph('No posts yet.'),
       for (final BlogPostView post in listing.posts) ...<DVDocumentBlock>[
@@ -191,15 +170,15 @@ List<DVDocumentBlock> blogListingDocument(BlogListing listing, {required String 
     ];
 
 String _listPath(BlogListing listing) => switch (listing.filterKind) {
-      'category' => '/category/${listing.filterValue}',
-      'tag' => '/tag/${listing.filterValue}',
-      'author' => '/author/${listing.filterValue}',
+      'category' => blogCategoryPath(listing.filterValue),
+      'tag' => blogTagPath(listing.filterValue),
+      'author' => blogAuthorPath(listing.filterValue),
       _ => '/',
     };
 
 /// The server-rendered document of a post's page.
 List<DVDocumentBlock> blogPostDocument(BlogPostView post, {required String mount}) => <DVDocumentBlock>[
-      DVDocumentBlock.heading(post.title, level: 1),
+      // No heading of its own: the page's title is the document's heading.
       DVDocumentBlock.paragraph(blogByline(post)),
       if (post.summary.isNotEmpty) DVDocumentBlock.paragraph(post.summary),
       for (final String paragraph in post.paragraphs) DVDocumentBlock.paragraph(paragraph),

@@ -1,9 +1,12 @@
+// What a blog page shows. Which posts are live, their order and their paging
+// are the database's (store.dart queries them); this is what is made of the
+// page of posts it answers, for the Flutter page and the server document.
 import 'package:dartvel_blog/src/listing.dart';
 import 'package:dartvel_blog/src/views.dart';
 import 'package:dartvel_core/dartvel.dart' show DVDocumentBlock;
 import 'package:test/test.dart';
 
-BlogPostView post(String slug, {int day = 1, bool published = true, String category = 'News', String tags = '', String author = 'Ada'}) =>
+BlogPostView post(String slug, {int day = 1, String category = 'News', String tags = '', String author = 'Ada'}) =>
     BlogPostView(
       id: slug,
       slug: slug,
@@ -13,70 +16,52 @@ BlogPostView post(String slug, {int day = 1, bool published = true, String categ
       category: category,
       tags: tags,
       author: author,
-      published: published,
+      published: true,
       publishAt: DateTime.utc(2026, 12, day),
     );
 
 void main() {
-  final DateTime now = DateTime.utc(2026, 12, 20);
-  final List<BlogPostView> posts = <BlogPostView>[
+  final List<BlogPostView> shown = <BlogPostView>[
+    post('new', day: 10, category: 'Guides & tips', tags: 'Dart, web', author: 'Grace Hopper'),
     post('old', day: 1, tags: 'dart'),
-    post('new', day: 10, category: 'Guides', tags: 'Dart, web', author: 'Grace Hopper'),
-    post('draft', day: 2, published: false),
-    post('later', day: 25),
   ];
 
-  group('blogListing', () {
-    test('lists live posts newest first, never drafts or scheduled ones', () {
-      final BlogListing listing = blogListing(posts, now: now, blogTitle: 'Blog');
+  group('blogListingPage', () {
+    test('keeps the posts in the order the query gave, and the page it was asked for', () {
+      final BlogListing listing = blogListingPage(shown, blogTitle: 'Blog', page: 2, pages: 3);
       expect(listing.posts.map((BlogPostView p) => p.slug), <String>['new', 'old']);
       expect(listing.heading, 'Blog');
+      expect(listing.page, 2);
+      expect(listing.pages, 3);
     });
 
-    test('filters by category, tag (any case) and author, by their slugs', () {
-      expect(blogListing(posts, now: now, blogTitle: 'Blog', filter: const BlogFilter.category('guides')).posts.single.slug, 'new');
-      expect(blogListing(posts, now: now, blogTitle: 'Blog', filter: const BlogFilter.tag('dart')).posts.map((BlogPostView p) => p.slug), <String>['new', 'old']);
-      final BlogListing byAuthor = blogListing(posts, now: now, blogTitle: 'Blog', filter: const BlogFilter.author('grace-hopper'));
-      expect(byAuthor.posts.single.slug, 'new');
-      expect(byAuthor.heading, 'Posts by Grace Hopper');
+    test('a filtered page is headed by what it is filtered on, as it is written', () {
+      expect(blogListingPage(shown, blogTitle: 'Blog', filter: const BlogFilter.category('Guides & tips')).heading, 'Guides & tips');
+      expect(blogListingPage(shown, blogTitle: 'Blog', filter: const BlogFilter.tag('Dart')).heading, 'Tagged Dart');
+      expect(blogListingPage(shown, blogTitle: 'Blog', filter: const BlogFilter.author('Grace Hopper')).heading, 'Posts by Grace Hopper');
     });
 
-    test('pages: the page asked for, how many there are, clamped to what exists', () {
-      final List<BlogPostView> many = <BlogPostView>[for (int i = 1; i <= 12; i++) post('p$i', day: i)];
-      final BlogListing second = blogListing(many, now: now, blogTitle: 'Blog', page: 2, perPage: 5);
-      expect(second.page, 2);
-      expect(second.pages, 3);
-      expect(second.posts.map((BlogPostView p) => p.slug), <String>['p7', 'p6', 'p5', 'p4', 'p3']);
-      expect(blogListing(many, now: now, blogTitle: 'Blog', page: 99, perPage: 5).page, 3);
-    });
-
-    test('collects the categories and tags of live posts for the side lists', () {
-      final BlogListing listing = blogListing(posts, now: now, blogTitle: 'Blog');
-      expect(listing.categories, <String>['Guides', 'News']);
+    test('the side lists are the categories and tags of the posts shown, a tag once whatever its case', () {
+      final BlogListing listing = blogListingPage(shown, blogTitle: 'Blog');
+      expect(listing.categories, <String>['Guides & tips', 'News']);
       expect(listing.tags, <String>['Dart', 'web']);
+    });
+
+    test('a tag is listed in a post only as a whole tag', () {
+      expect(blogHasTag('Dart, web', 'dart'), isTrue);
+      expect(blogHasTag('Dartvel, web', 'dart'), isFalse);
+      expect(blogHasTag('web,dart', 'Dart'), isTrue);
     });
   });
 
-  group('documents', () {
-    test("a listing's document links every post under the mount, in the order shown", () {
-      final List<DVDocumentBlock> blocks = blogListingDocument(blogListing(posts, now: now, blogTitle: 'Blog'), mount: '/journal');
-      expect(blocks.first.kind, 'heading');
-      expect(blocks.first.text, 'Blog');
-      final List<DVDocumentBlock> links = blocks.where((DVDocumentBlock b) => b.kind == 'link').toList();
-      expect(links.first.text, 'Title new');
-      expect(links.first.href, '/journal/posts/new');
-      expect(blocks.map((DVDocumentBlock b) => b.text), contains('About new'));
-    });
-
-    test("a post's document is its title, byline, every paragraph and its tags", () {
-      final List<DVDocumentBlock> blocks = blogPostDocument(posts[1], mount: '/');
-      expect(blocks.first.text, 'Title new');
-      expect(blocks.map((DVDocumentBlock b) => b.text), containsAll(<String>[
-        'First paragraph.',
-        'Second paragraph.',
-        blogByline(posts[1]),
-      ]));
-      expect(blocks.where((DVDocumentBlock b) => b.kind == 'link').map((DVDocumentBlock b) => b.href), containsAll(<String>['/category/guides', '/tag/dart', '/tag/web']));
+  group('addresses', () {
+    test('category, tag and author pages carry the name as written, encoded, so the database finds it exactly', () {
+      expect(blogCategoryPath('Guides & tips'), '/category/Guides%20%26%20tips');
+      expect(blogTagPath('web'), '/tag/web');
+      expect(blogAuthorPath('Grace Hopper'), '/author/Grace%20Hopper');
+      expect(blogPathValue('Guides%20%26%20tips'), 'Guides & tips');
+      expect(blogPathValue('Guides & tips'), 'Guides & tips');
+      expect(blogPathValue('%E0%A4%A'), '%E0%A4%A');
     });
 
     test('blogUnder puts a path under the mount, the list page with no trailing slash, a query kept', () {
@@ -85,9 +70,38 @@ void main() {
       expect(blogUnder('/journal', '/?page=2'), '/journal?page=2');
       expect(blogUnder('/', '/?page=2'), '/?page=2');
     });
+  });
+
+  group('documents', () {
+    test("a listing's document links every post under the mount, in the order shown; the page title is the heading", () {
+      final List<DVDocumentBlock> blocks = blogListingDocument(blogListingPage(shown, blogTitle: 'Blog'), mount: '/journal');
+      expect(blocks.where((DVDocumentBlock b) => b.kind == 'heading' && b.text == 'Blog'), isEmpty);
+      final List<DVDocumentBlock> links = blocks.where((DVDocumentBlock b) => b.kind == 'link').toList();
+      expect(links.first.text, 'Title new');
+      expect(links.first.href, '/journal/posts/new');
+      expect(blocks.map((DVDocumentBlock b) => b.text), contains('About new'));
+    });
+
+    test('later pages link back and on', () {
+      final List<DVDocumentBlock> blocks = blogListingDocument(
+          blogListingPage(shown, blogTitle: 'Blog', page: 2, pages: 3, filter: const BlogFilter.tag('web')), mount: '/journal');
+      final Map<String, String?> links = <String, String?>{
+        for (final DVDocumentBlock b in blocks.where((DVDocumentBlock b) => b.kind == 'link')) b.text: b.href,
+      };
+      expect(links['Newer posts'], '/journal/tag/web?page=1');
+      expect(links['Older posts'], '/journal/tag/web?page=3');
+    });
+
+    test("a post's document is its byline, every paragraph and its tags, under the page's own title", () {
+      final List<DVDocumentBlock> blocks = blogPostDocument(shown.first, mount: '/');
+      expect(blocks.where((DVDocumentBlock b) => b.kind == 'heading' && b.text == 'Title new'), isEmpty);
+      expect(blocks.map((DVDocumentBlock b) => b.text), containsAll(<String>['First paragraph.', 'Second paragraph.', blogByline(shown.first)]));
+      expect(blocks.where((DVDocumentBlock b) => b.kind == 'link').map((DVDocumentBlock b) => b.href),
+          containsAll(<String>['/category/Guides%20%26%20tips', '/tag/Dart', '/tag/web', '/author/Grace%20Hopper']));
+    });
 
     test('the byline names the date, the author and the reading time', () {
-      expect(blogByline(posts[1]), '10 December 2026 · Grace Hopper · 1 min read');
+      expect(blogByline(shown.first), '10 December 2026 · Grace Hopper · 1 min read');
     });
   });
 }

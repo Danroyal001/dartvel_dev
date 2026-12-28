@@ -53,3 +53,6 @@ final Map<String, DVPageDataResolver> dartvelRoutePageData = <String, DVPageData
     );
   },
 };
+
+/// The blog's live pages, for the site's /sitemap.xml (under the mount).
+Future<List<DVSitemapUrl>> dartvelSitemapEntries() => blogSitemapEntries();

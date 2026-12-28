@@ -23,50 +23,81 @@ String blogSetting(String key, String fallback) {
 
 int blogPerPage() => _module()?.settings.get<int>('postsPerPage') ?? 10;
 
-/// Every post, drafts and scheduled ones included, as views.
-///
-/// Reads them all and filters in Dart: a blog's posts are hundreds, not
-/// millions, and the rules (live at `publishAt`, tags in a list) are the
-/// same Dart the client and the tests run.
-Future<List<BlogPostView>> blogAllPosts() async => <BlogPostView>[
-      for (final BlogPost post in await BlogPost.all()) BlogPostView.fromJson(post.toJson()),
-    ];
+/// The posts a reader may see at [now]: published, and due. Decided in the
+/// database, as every other filter, order and page here is.
+DVWhere<BlogPost> _live(DVRow<BlogPost> row, DateTime now) => row.published.isTrue & (row.publishAt <= now);
+
+/// [filter]'s condition. A tag is matched as a whole tag in the
+/// comma-separated list, with or without a space after each comma.
+DVWhere<BlogPost>? _filtered(DVRow<BlogPost> row, BlogFilter filter) {
+  final String value = filter.value.trim();
+  return switch (filter.kind) {
+    'category' => row.category.equals(value),
+    'author' => row.author.equals(value),
+    'tag' => row.tags.equals(value) |
+        row.tags.startsWith('$value,') |
+        row.tags.endsWith(',$value') |
+        row.tags.endsWith(', $value') |
+        row.tags.contains(',$value,') |
+        row.tags.contains(', $value,'),
+    _ => null,
+  };
+}
+
+/// Newest first, then by title, so a page boundary never splits a tie
+/// differently between two requests.
+List<DVOrder<BlogPost>> _newestFirst(DVRow<BlogPost> row) => <DVOrder<BlogPost>>[row.publishAt.desc, row.title.asc];
+
+DVQuery<BlogPost> _livePosts({BlogFilter filter = const BlogFilter.all()}) {
+  final DateTime now = DateTime.now().toUtc();
+  return BlogPost.where((DVRow<BlogPost> row) {
+    final DVWhere<BlogPost> live = _live(row, now);
+    final DVWhere<BlogPost>? only = _filtered(row, filter);
+    return only == null ? live : live & only;
+  }).orderBy(_newestFirst);
+}
+
+BlogPostView _view(BlogPost post) => BlogPostView.fromJson(post.toJson());
 
 /// One page of a list, as the list pages and their documents show it.
-Future<BlogListing> blogListingFor({String kind = 'all', String value = '', int page = 1}) async => blogListing(
-      await blogAllPosts(),
-      now: DateTime.now(),
-      blogTitle: blogSetting('title', 'Blog'),
-      filter: BlogFilter.named(kind, value),
-      page: page,
-      perPage: blogPerPage(),
-    );
+Future<BlogListing> blogListingFor({String kind = 'all', String value = '', int page = 1}) async {
+  final BlogFilter filter = BlogFilter.named(kind, blogPathValue(value));
+  final int perPage = blogPerPage() < 1 ? 10 : blogPerPage();
+  final DVQuery<BlogPost> query = _livePosts(filter: filter);
+  final int total = await query.count();
+  final int pages = total == 0 ? 1 : (total + perPage - 1) ~/ perPage;
+  final int current = page < 1 ? 1 : (page > pages ? pages : page);
+  final DVPaginator<BlogPost> shown = await query.paginate(page: current, perPage: perPage);
+  // A tag found as a substring by a wider match is dropped here, not shown.
+  final List<BlogPostView> posts = <BlogPostView>[
+    for (final BlogPost post in shown.items)
+      if (filter.kind != 'tag' || blogHasTag(post.tags, filter.value)) _view(post),
+  ];
+  return blogListingPage(posts, blogTitle: blogSetting('title', 'Blog'), filter: filter, page: current, pages: pages);
+}
 
 /// The live post at [slug], or null: a draft, a scheduled post and a missing
 /// one are all null, so nothing tells them apart.
 Future<BlogPostView?> blogLivePost(String slug) async {
-  final DateTime now = DateTime.now();
-  for (final BlogPostView post in await blogAllPosts()) {
-    if (post.slug == slug && post.isLiveAt(now)) return post;
-  }
-  return null;
+  final DateTime now = DateTime.now().toUtc();
+  final BlogPost? post = await BlogPost.where((DVRow<BlogPost> row) => row.slug.equals(slug) & _live(row, now)).firstOrNull();
+  return post == null ? null : _view(post);
 }
 
-/// This site's address as the request reached it, for the absolute links
-/// feeds and sitemaps need: behind a proxy, its forwarded scheme and host.
+/// This site's address, for the absolute links a feed needs: the host the
+/// request was made for as the framework decides it -- `X-Forwarded-Host`
+/// only from a proxy `dartvel.server.trustedProxies` trusts -- so a request
+/// naming another host cannot put that host in the feed.
 String blogOrigin(Request request) {
-  final String scheme = request.headers.get('x-forwarded-proto')?.split(',').first.trim() ?? request.url.scheme;
-  final String host = request.headers.get('x-forwarded-host')?.split(',').first.trim() ??
-      request.headers.get('host') ??
-      request.url.authority;
-  return '${scheme.isEmpty ? 'https' : scheme}://$host';
+  final String host = DVSessionScope.requestHost(request) ?? 'localhost';
+  return '${DVSessionScope.requestSecure(request) ? 'https' : 'http'}://$host';
 }
 
 /// The feed of the newest live posts, at most [limit].
 Future<BlogFeed> blogFeedFor(Request request, {int limit = 20}) async {
   final String origin = blogOrigin(request);
   final String mount = blogMount();
-  final List<BlogPostView> live = blogLivePosts(await blogAllPosts(), now: DateTime.now());
+  final List<BlogPost> live = await _livePosts().limit(limit).all();
   return BlogFeed(
     title: blogSetting('title', 'Blog'),
     description: blogSetting('description', ''),
@@ -75,7 +106,7 @@ Future<BlogFeed> blogFeedFor(Request request, {int limit = 20}) async {
     rssUrl: '$origin/_dartvel/blog/rss.xml',
     atomUrl: '$origin/_dartvel/blog/atom.xml',
     entries: <BlogFeedEntry>[
-      for (final BlogPostView post in live.take(limit))
+      for (final BlogPostView post in live.map(_view))
         BlogFeedEntry(
           title: post.title,
           url: '$origin${blogUnder(mount, blogPostPath(post))}',
@@ -88,36 +119,25 @@ Future<BlogFeed> blogFeedFor(Request request, {int limit = 20}) async {
   );
 }
 
-/// The blog's live pages as a sitemap (sitemaps.org 0.9): the list, every
-/// post, category, tag and author page, with each post's date as lastmod.
-Future<String> blogSitemap(Request request) async {
-  final String origin = blogOrigin(request);
-  final String mount = blogMount();
-  final List<BlogPostView> live = blogLivePosts(await blogAllPosts(), now: DateTime.now());
-  final StringBuffer out = StringBuffer()
-    ..write('<?xml version="1.0" encoding="UTF-8"?>\n')
-    ..write('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n');
-  void url(String path, [DateTime? modified]) {
-    out.write('<url><loc>${blogXmlEscape('$origin${blogUnder(mount, path)}')}</loc>');
-    if (modified != null) out.write('<lastmod>${blogRfc3339(modified)}</lastmod>');
-    out.write('</url>\n');
-  }
-
-  url('/', live.isEmpty ? null : live.first.publishAt);
+/// The blog's live pages for the site's /sitemap.xml, as the module's own
+/// paths (the server puts them under the mount): the list, every post with
+/// its date, and every category, tag and author page. At most [limit] posts,
+/// newest first: a sitemap file holds 50,000 addresses.
+Future<List<DVSitemapUrl>> blogSitemapEntries({int limit = 10000}) async {
+  final List<BlogPostView> live = (await _livePosts().limit(limit).all()).map(_view).toList();
   final Set<String> lists = <String>{};
   for (final BlogPostView post in live) {
-    url(blogPostPath(post), post.publishAt);
     if (post.category.isNotEmpty) lists.add(blogCategoryPath(post.category));
     for (final String tag in post.tagList) {
       lists.add(blogTagPath(tag));
     }
     if (post.author.isNotEmpty) lists.add(blogAuthorPath(post.author));
   }
-  for (final String path in lists.toList()..sort()) {
-    url(path);
-  }
-  out.write('</urlset>\n');
-  return out.toString();
+  return <DVSitemapUrl>[
+    DVSitemapUrl('/', lastModified: live.isEmpty ? null : live.first.publishAt),
+    for (final BlogPostView post in live) DVSitemapUrl(blogPostPath(post), lastModified: post.publishAt),
+    for (final String path in lists.toList()..sort()) DVSitemapUrl(path),
+  ];
 }
 
 /// [slug] for a new post, made from [title] and unique among [taken].
