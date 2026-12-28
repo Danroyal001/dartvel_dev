@@ -31,6 +31,9 @@ typedef DVDeployBuildRun = Future<int> Function(List<String> arguments);
 typedef DVServerDeploy = Future<DVServerDeployResult> Function(
     DVServerDeployTarget target, File binary, DVBuildChangesReport? changes);
 
+/// Switches a server target back to an earlier release.
+typedef DVServerRollbackRun = Future<DVServerDeployResult> Function(DVServerDeployTarget target, String? to);
+
 class DeployCommand extends Command<void> {
   /// [root] and [cloud] are for the store form; null reads the working
   /// directory and reaches the real Dartvel Cloud.
@@ -46,7 +49,9 @@ class DeployCommand extends Command<void> {
     DVHttpSend? storeHttp,
     DVDeployBuildRun? buildRun,
     DVServerDeploy? serverDeploy,
+    DVServerRollbackRun? serverRollback,
   })  : _root = root,
+        _serverRollback = serverRollback,
         _buildRun = buildRun,
         _serverDeploy = serverDeploy,
         _previewHost = previewHost ?? dvNoPreviewHost,
@@ -117,6 +122,14 @@ class DeployCommand extends Command<void> {
           help: 'With --dev or --provider server: build and deploy again '
               'after every edit. Each build reruns only the steps whose '
               'inputs changed, and an unchanged binary is not redeployed.')
+      ..addFlag('rollback',
+          negatable: false,
+          help: 'With --provider server: switch back to the release that served '
+              'before the current one (or --to), restart it and check it answers. '
+              'Builds nothing.')
+      ..addOption('to',
+          help: 'With --rollback: the release to go back to, by its directory '
+              'name under releases/.')
       ..addFlag('build', defaultsTo: true, help: 'Build before deploying')
       ..addFlag('verify', defaultsTo: true, help: 'Verify deployment')
       ..addOption('store',
@@ -169,6 +182,7 @@ class DeployCommand extends Command<void> {
   final DVStoreDeploy _store;
   final DVDeployBuildRun? _buildRun;
   final DVServerDeploy? _serverDeploy;
+  final DVServerRollbackRun? _serverRollback;
 
   /// The options that only mean something with --store, and the ones that
   /// mean something only without it.
@@ -207,7 +221,7 @@ class DeployCommand extends Command<void> {
     final ArgResults args = argResults!;
     if (args['preview'] == true) {
       final incompatible = [
-        for (final option in [..._storeOnly, ..._hostOnly, 'store', 'environment', 'build', 'verify', 'dev', 'watch'])
+        for (final option in [..._storeOnly, ..._hostOnly, 'store', 'environment', 'build', 'verify', 'dev', 'watch', 'rollback', 'to'])
           if (args.wasParsed(option)) '--$option',
       ];
       if (incompatible.isNotEmpty) usageException('--preview cannot be combined with ${incompatible.join(', ')}.');
@@ -241,6 +255,12 @@ class DeployCommand extends Command<void> {
       if (args.wasParsed(option)) usageException('--$option requires --preview.');
     }
     final bool dev = args['dev'] == true;
+    if (args.wasParsed('to') && args['rollback'] != true) {
+      usageException('--to names the release --rollback goes back to; use them together.');
+    }
+    if (args['rollback'] == true && (dev || args['provider'] != 'server')) {
+      usageException('--rollback switches a server back to an earlier release: use it with --provider server.');
+    }
     if (dev || args['provider'] == 'server') {
       await _deployToServer(args, dev: dev);
       return;
@@ -365,6 +385,9 @@ class DeployCommand extends Command<void> {
         if (args.wasParsed(option)) '--$option',
       if (dev && args.wasParsed('provider')) '--provider',
       if (args.wasParsed('target') && args['target'] != 'server') '--target ${args['target']}',
+      if (args['rollback'] == true)
+        for (final String option in <String>['watch', 'build', 'environment'])
+          if (args.wasParsed(option)) '--$option',
     ];
     if (misplaced.isNotEmpty) {
       usageException('${dev ? '--dev' : '--provider server'} deploys a web-server binary to a server, '
@@ -382,6 +405,19 @@ class DeployCommand extends Command<void> {
     } on FormatException catch (error) {
       Logger.log('❌ ${error.message}');
       exitCode = 64; // EX_USAGE
+      return;
+    }
+    if (args['rollback'] == true) {
+      final String? to = args['to'] as String?;
+      _out('⏪ Rolling ${target.url} back to ${to ?? 'the release that served before the current one'}');
+      final DVServerDeployResult result = await (_serverRollback ?? _defaultServerRollback)(target, to);
+      if (!result.ok) {
+        Logger.log('❌ ${result.problem}');
+        exitCode = 1;
+        return;
+      }
+      exitCode = 0;
+      _out('✅ ${target.url} serves ${p.basename(result.release ?? '')} again.');
       return;
     }
     final bool build = args['build'] == true;
@@ -456,6 +492,9 @@ class DeployCommand extends Command<void> {
         );
         return process.exitCode;
       };
+
+  Future<DVServerDeployResult> _defaultServerRollback(DVServerDeployTarget target, String? to) =>
+      DVServerDeployer(target, out: _out).rollBack(to: to);
 
   Future<DVServerDeployResult> _defaultServerDeploy(
           DVServerDeployTarget target, File binary, DVBuildChangesReport? changes) =>
