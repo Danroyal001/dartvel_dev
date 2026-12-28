@@ -1,9 +1,9 @@
-/// `dartvel.contentApi`: the versioned content API, off unless a project
-/// turns it on.
+/// `dartvel.dataApi`: the model data API (`/_dartvel/data/<Model>`) opened
+/// to other sites and apps. Off unless a project turns it on.
 ///
 /// ```yaml
 /// dartvel:
-///   contentApi:
+///   dataApi:
 ///     enabled: true
 ///     models:
 ///       Article: { public: true }   # anyone may read, no key needed
@@ -11,15 +11,15 @@
 ///       Note: true                  # readable with a key, nothing more
 /// ```
 ///
-/// The same object as a `DartvelConfig` getter, `contentApi`, so a project
+/// The same object as a `DartvelConfig` getter, `dataApi`, so a project
 /// that writes its configuration in Dart says it the same way.
 library;
 
 import '../edge/rate_limiter.dart' show DVRateLimit;
 
-/// What the content API offers for one data model.
-class DVContentApiModelConfig {
-  const DVContentApiModelConfig({this.public = false, this.writes = false});
+/// What the data API offers other sites and apps for one data model.
+class DVDataApiModelConfig {
+  const DVDataApiModelConfig({this.public = false, this.writes = false});
 
   /// Anybody may read its records without a key. Its own access rules still
   /// have to let anybody read.
@@ -35,7 +35,7 @@ class DVContentApiModelConfig {
 
   @override
   bool operator ==(Object other) =>
-      other is DVContentApiModelConfig &&
+      other is DVDataApiModelConfig &&
       other.public == public &&
       other.writes == writes;
 
@@ -43,21 +43,23 @@ class DVContentApiModelConfig {
   int get hashCode => Object.hash(public, writes);
 }
 
-/// `dartvel.contentApi`.
-class DVContentApiConfig {
-  const DVContentApiConfig({
+/// `dartvel.dataApi`.
+class DVDataApiConfig {
+  const DVDataApiConfig({
     this.enabled = false,
     this.path = defaultPath,
-    this.models = const <String, DVContentApiModelConfig>{},
+    this.models = const <String, DVDataApiModelConfig>{},
     this.rateLimit = defaultRateLimit,
     this.publicRateLimit = defaultPublicRateLimit,
   });
 
-  /// Off: no route answers, whatever else is set.
-  static const DVContentApiConfig off = DVContentApiConfig();
+  /// Off: no key is read, no model written in code is served and the alias
+  /// does not answer, whatever else is set. `/_dartvel/data` still serves
+  /// the models designed in Studio to the application, as it always has.
+  static const DVDataApiConfig off = DVDataApiConfig();
 
   /// The key in the `dartvel:` object.
-  static const String key = 'contentApi';
+  static const String key = 'dataApi';
 
   static const String defaultPath = '/api/v1';
   static const String defaultRateLimit = '600/minute';
@@ -71,7 +73,7 @@ class DVContentApiConfig {
 
   /// The data models opened from code, by name (`Article`, or
   /// `shop.Order` for a module's). Studio can open others and change these.
-  final Map<String, DVContentApiModelConfig> models;
+  final Map<String, DVDataApiModelConfig> models;
 
   /// How many requests one key may make, written like `600/minute`.
   final String rateLimit;
@@ -82,30 +84,30 @@ class DVContentApiConfig {
   DVRateLimit get keyLimit => DVRateLimit.parse(rateLimit);
   DVRateLimit get visitorLimit => DVRateLimit.parse(publicRateLimit);
 
-  /// Reads the `contentApi` value of the `dartvel:` object. Null is [off].
+  /// Reads the `dataApi` value of the `dartvel:` object. Null is [off].
   /// Throws [ArgumentError] naming the key that is wrong.
-  factory DVContentApiConfig.fromPubspec(Object? value) {
+  factory DVDataApiConfig.fromPubspec(Object? value) {
     if (value == null) return off;
     if (value == true || value == false) {
-      return DVContentApiConfig(enabled: value == true);
+      return DVDataApiConfig(enabled: value == true);
     }
     if (value is! Map) {
       throw ArgumentError.value(
         value,
-        'dartvel.contentApi',
+        'dartvel.dataApi',
         'is true, false or a map with enabled and models',
       );
     }
     final Object? enabled = value['enabled'];
     if (enabled != null && enabled is! bool) {
-      throw ArgumentError.value(enabled, 'dartvel.contentApi.enabled', 'is true or false');
+      throw ArgumentError.value(enabled, 'dartvel.dataApi.enabled', 'is true or false');
     }
     final Object? path = value['path'];
     final String at = path == null ? defaultPath : '$path';
     if (!RegExp(r'^/[A-Za-z0-9_\-/.]*[A-Za-z0-9_\-]$').hasMatch(at)) {
       throw ArgumentError.value(
         path,
-        'dartvel.contentApi.path',
+        'dartvel.dataApi.path',
         'is a path such as /api/v1',
       );
     }
@@ -117,7 +119,7 @@ class DVContentApiConfig {
       } on FormatException {
         throw ArgumentError.value(
           given,
-          'dartvel.contentApi.$name',
+          'dartvel.dataApi.$name',
           'is written like 600/minute',
         );
       }
@@ -125,14 +127,14 @@ class DVContentApiConfig {
     }
 
     final Object? declared = value['models'];
-    final Map<String, DVContentApiModelConfig> models =
-        <String, DVContentApiModelConfig>{};
+    final Map<String, DVDataApiModelConfig> models =
+        <String, DVDataApiModelConfig>{};
     if (declared is Map) {
       for (final MapEntry<Object?, Object?> entry in declared.entries) {
         final String name = '${entry.key}';
         final Object? model = entry.value;
         if (model == true || model == null) {
-          models[name] = const DVContentApiModelConfig();
+          models[name] = const DVDataApiModelConfig();
         } else if (model == false) {
           continue;
         } else if (model is Map) {
@@ -140,19 +142,19 @@ class DVContentApiConfig {
             if (model[flag] != null && model[flag] is! bool) {
               throw ArgumentError.value(
                 model[flag],
-                'dartvel.contentApi.models.$name.$flag',
+                'dartvel.dataApi.models.$name.$flag',
                 'is true or false',
               );
             }
           }
-          models[name] = DVContentApiModelConfig(
+          models[name] = DVDataApiModelConfig(
             public: model['public'] == true,
             writes: model['writes'] == true,
           );
         } else {
           throw ArgumentError.value(
             model,
-            'dartvel.contentApi.models.$name',
+            'dartvel.dataApi.models.$name',
             'is true or a map with public and writes',
           );
         }
@@ -160,11 +162,11 @@ class DVContentApiConfig {
     } else if (declared != null) {
       throw ArgumentError.value(
         declared,
-        'dartvel.contentApi.models',
+        'dartvel.dataApi.models',
         'is a map of data model names',
       );
     }
-    return DVContentApiConfig(
+    return DVDataApiConfig(
       enabled: enabled == true,
       path: at,
       models: models,
@@ -190,7 +192,7 @@ class DVContentApiConfig {
           'publicRateLimit': publicRateLimit,
         if (models.isNotEmpty)
           'models': <String, Object?>{
-            for (final MapEntry<String, DVContentApiModelConfig> entry
+            for (final MapEntry<String, DVDataApiModelConfig> entry
                 in models.entries)
               entry.key: entry.value.toPubspec(),
           },
@@ -198,14 +200,14 @@ class DVContentApiConfig {
 
   @override
   bool operator ==(Object other) =>
-      other is DVContentApiConfig &&
+      other is DVDataApiConfig &&
       other.enabled == enabled &&
       other.path == path &&
       other.rateLimit == rateLimit &&
       other.publicRateLimit == publicRateLimit &&
       other.models.length == models.length &&
       models.entries.every(
-          (MapEntry<String, DVContentApiModelConfig> e) => other.models[e.key] == e.value);
+          (MapEntry<String, DVDataApiModelConfig> e) => other.models[e.key] == e.value);
 
   @override
   int get hashCode => Object.hash(enabled, path, rateLimit, publicRateLimit, models.length);

@@ -45,7 +45,7 @@ import '../modules/modules.dart'
     show DVModule, DVModuleData, DVModuleDataMode, DVModuleRegistry, dvModuleRegistry;
 import '../schema/generated_schema.dart' show dvTenantColumn;
 import '../tenancy/tenants.dart';
-import 'content_api.dart' show dvContentApiStudio;
+import 'data_api_access.dart' show dvDataApiStudio;
 import 'studio_access.dart';
 import 'studio_model_schema.dart';
 import 'studio_repository.dart';
@@ -589,8 +589,8 @@ class DVStudioApi {
             return await _modulesAt(request, method, segments.sublist(1));
           case 'translations':
             return await _translationsAt(request, method, segments.sublist(1));
-          case 'content-api':
-            return await dvContentApiStudio(this, request, method, segments.sublist(1));
+          case 'data-api':
+            return await dvDataApiStudio(this, request, method, segments.sublist(1));
         }
         throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
       });
@@ -613,7 +613,7 @@ class DVStudioApi {
       );
 
   /// One page of [spec]'s records, as Studio shows a record (sensitive
-  /// fields left out), with how many [where] picks in all: the content API's
+  /// fields left out), with how many [where] picks in all: the data API's paged
   /// list. The filter, order and paging are the database's.
   Future<({List<Map<String, Object?>> records, int total})> recordPage(
     DVStudioModelSpec spec, {

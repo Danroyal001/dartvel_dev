@@ -1,13 +1,15 @@
-// The versioned content API: /api/v1/<model>, off unless a project and the
-// model both open it.
+// The model data API opened to other sites and apps: keys, paging, filters,
+// sort and an OpenAPI document on /_dartvel/data/<Model>, and the same
+// handler at a stable alias, /api/v1, off unless a project and the model
+// both open it.
 //
 // Rustavel and every headless content system give other sites and apps a
 // stable, documented API to read content with, and keys an owner can take
-// back. Dartvel had the data API at /_dartvel/data, which serves only the
-// models designed in Studio, has no paging, filter or sort, and no key a
-// partner could be given. These tests hold the content API to the data
-// API's rules (who may read, sensitive fields, refused reads that look like
-// nothing is there) and to what it adds.
+// back. Dartvel's data API served only the models designed in Studio, had
+// no paging, filter or sort, and no key a partner could be given. These
+// tests hold what it gained to the rules it already had (who may read,
+// sensitive fields, refused reads that look like nothing is there), and
+// hold what it already did unchanged.
 import 'dart:convert';
 import 'dart:io';
 
@@ -97,10 +99,10 @@ void main() {
   late DVAdminServer studio;
   bool team = true;
 
-  DVContentApi api({
-    DVContentApiConfig config = const DVContentApiConfig(enabled: true),
+  DVModelDataApi api({
+    DVDataApiConfig config = const DVDataApiConfig(enabled: true),
     DVRateLimiter? limiter,
-  }) => DVContentApi(
+  }) => DVModelDataApi(
     database: () => database,
     models: const <DVStudioModelSpec>[_author, _invoice],
     config: config,
@@ -156,13 +158,13 @@ void main() {
   }
 
   setUp(() async {
-    root = Directory.systemTemp.createTempSync('dartvel_content_api_');
+    root = Directory.systemTemp.createTempSync('dartvel_data_api_');
     File('${root.path}/index.html').writeAsStringSync('<title>Studio</title>');
     addTearDown(() => root.deleteSync(recursive: true));
     database = SqliteDVDatabaseAdapter.memory();
     addTearDown(database.close);
     team = true;
-    DVContentApi.installed = null;
+    DVModelDataApi.installed = null;
     studio = DVAdminServer(
       mount: _guarded,
       root: root.path,
@@ -176,9 +178,14 @@ void main() {
     test('a project that did not turn it on answers nothing under /api/v1',
         () async {
       await seedAuthors();
-      final DVContentApi off = api(config: DVContentApiConfig.off);
+      final DVModelDataApi off = api(config: DVDataApiConfig.off);
       expect(await off.respond(_request('GET', '/api/v1/Author')), isNull);
       expect(await off.respond(_request('GET', '/api/v1/openapi.json')), isNull);
+      // Nor is a model written in code served at /_dartvel/data, to anyone.
+      expect(await off.respond(_request('GET', '/_dartvel/data/Author')), isNull);
+      await admin('PUT', 'data-api/models/Author',
+          json: <String, Object?>{'enabled': true, 'public': true});
+      expect(await off.respond(_request('GET', '/_dartvel/data/Author')), isNull);
     });
 
     test('a model nobody opened answers as a path nobody serves, even to the '
@@ -186,15 +193,16 @@ void main() {
       await seedAuthors();
       expect(await api().respond(_request('GET', '/api/v1/Author')), isNull);
       expect(await api().respond(_request('GET', '/api/v1/Invoice')), isNull);
+      expect(await api().respond(_request('GET', '/_dartvel/data/Invoice')), isNull);
     });
 
     test('the section reads and writes the same in YAML and in Dart', () {
-      const DVContentApiConfig declared = DVContentApiConfig(
+      const DVDataApiConfig declared = DVDataApiConfig(
         enabled: true,
-        models: <String, DVContentApiModelConfig>{
-          'Article': DVContentApiModelConfig(public: true),
-          'Product': DVContentApiModelConfig(writes: true),
-          'Note': DVContentApiModelConfig(),
+        models: <String, DVDataApiModelConfig>{
+          'Article': DVDataApiModelConfig(public: true),
+          'Product': DVDataApiModelConfig(writes: true),
+          'Note': DVDataApiModelConfig(),
         },
         rateLimit: '100/minute',
       );
@@ -208,21 +216,21 @@ void main() {
           'Note': true,
         },
       });
-      expect(DVContentApiConfig.fromPubspec(yaml), declared);
-      expect(DVContentApiConfig.fromPubspec(null), DVContentApiConfig.off);
+      expect(DVDataApiConfig.fromPubspec(yaml), declared);
+      expect(DVDataApiConfig.fromPubspec(null), DVDataApiConfig.off);
       expect(
-        () => DVContentApiConfig.fromPubspec(<String, Object?>{'rateLimit': 'lots'}),
+        () => DVDataApiConfig.fromPubspec(<String, Object?>{'rateLimit': 'lots'}),
         throwsArgumentError,
       );
       // A DartvelConfig class says the same thing.
       final DartvelPubspecConfig read = DartvelPubspecConfig.fromPubspec(
-        <String, Object?>{'contentApi': yaml},
+        <String, Object?>{'dataApi': yaml},
       );
-      expect(read.contentApi, declared);
-      expect(read.toPubspec()['contentApi'], yaml);
+      expect(read.dataApi, declared);
+      expect(read.toPubspec()['dataApi'], yaml);
       expect(DartvelPubspecConfig.fromPubspec(const <String, Object?>{})
           .toPubspec()
-          .containsKey('contentApi'), isFalse);
+          .containsKey('dataApi'), isFalse);
     });
   });
 
@@ -230,7 +238,7 @@ void main() {
     setUp(() async {
       await seedAuthors();
       expect(
-        (await admin('PUT', 'content-api/models/Author', json: <String, Object?>{
+        (await admin('PUT', 'data-api/models/Author', json: <String, Object?>{
           'enabled': true,
           'public': true,
         })).status,
@@ -246,12 +254,35 @@ void main() {
       );
       expect(page?.status, 200);
       final Map<String, Object?> body = await _json(page!);
-      final List<Object?> data = body['data']! as List<Object?>;
+      final List<Object?> data = body['records']! as List<Object?>;
       expect(<Object?>[for (final Object? r in data) (r! as Map)['key']],
           <Object?>['chi', 'dan']);
       expect((body['meta']! as Map)['total'], 5);
       expect((body['links']! as Map)['next'],
           '/api/v1/Author?limit=2&offset=4&sort=slug');
+    });
+
+    test('is one handler at two addresses: /_dartvel/data answers what the '
+        'alias does', () async {
+      team = false;
+      final Map<String, Object?> alias = await _json((await api().respond(
+          _request('GET', '/api/v1/Author?limit=2&offset=2&sort=slug')))!);
+      final Map<String, Object?> data = await _json((await api().respond(
+          _request('GET', '/_dartvel/data/Author?limit=2&offset=2&sort=slug')))!);
+      expect(data['records'], alias['records']);
+      expect(data['meta'], alias['meta']);
+      // Each address links to itself.
+      expect((data['links']! as Map)['next'],
+          '/_dartvel/data/Author?limit=2&offset=4&sort=slug');
+      // Asking for no page at /_dartvel/data is every record, as it was.
+      final Map<String, Object?> every = await _json((await api()
+          .respond(_request('GET', '/_dartvel/data/Author')))!);
+      expect((every['records']! as List).length, 5);
+      expect(every.containsKey('meta'), isFalse);
+      // The alias always pages.
+      final Map<String, Object?> first = await _json((await api()
+          .respond(_request('GET', '/api/v1/Author')))!);
+      expect((first['meta']! as Map)['limit'], DVModelDataApi.defaultLimit);
     });
 
     test('never sends a sensitive field, and will not filter or sort by one',
@@ -282,7 +313,7 @@ void main() {
               '/api/v1/Author?filter[name][contains]=an&sort=-slug')))!);
       expect(
         <Object?>[
-          for (final Object? r in contains['data']! as List<Object?>)
+          for (final Object? r in contains['records']! as List<Object?>)
             (r! as Map)['key'],
         ],
         <Object?>['dan', 'chi'],
@@ -297,7 +328,7 @@ void main() {
 
     test('a model not marked public is not there for a caller with no key',
         () async {
-      await admin('PUT', 'content-api/models/Author',
+      await admin('PUT', 'data-api/models/Author',
           json: <String, Object?>{'enabled': true, 'public': false});
       team = false;
       expect(await api().respond(_request('GET', '/api/v1/Author')), isNull);
@@ -308,7 +339,7 @@ void main() {
       // A Studio model whose own rule says only the team reads it.
       await admin('PUT', 'models/Article',
           json: <String, Object?>{'definition': _article(view: 'team')});
-      await admin('PUT', 'content-api/models/Article',
+      await admin('PUT', 'data-api/models/Article',
           json: <String, Object?>{'enabled': true, 'public': true});
       team = false;
       expect(await api().respond(_request('GET', '/api/v1/Article')), isNull);
@@ -321,7 +352,7 @@ void main() {
         () async {
       await admin('PUT', 'models/Article',
           json: <String, Object?>{'definition': _article(view: 'team')});
-      await admin('PUT', 'content-api/models/Article',
+      await admin('PUT', 'data-api/models/Article',
           json: <String, Object?>{'enabled': true});
       team = false;
       final Response? doc =
@@ -346,15 +377,15 @@ void main() {
       await seedAuthors();
       await admin('PUT', 'models/Article',
           json: <String, Object?>{'definition': _article(view: 'team')});
-      await admin('PUT', 'content-api/models/Author',
+      await admin('PUT', 'data-api/models/Author',
           json: <String, Object?>{'enabled': true});
-      await admin('PUT', 'content-api/models/Article',
+      await admin('PUT', 'data-api/models/Article',
           json: <String, Object?>{'enabled': true, 'writes': true});
       team = false;
     });
 
     Future<String> issue(String access, {List<String>? models}) async {
-      final Response made = await admin('POST', 'content-api/keys',
+      final Response made = await admin('POST', 'data-api/keys',
           json: <String, Object?>{
             'name': 'Partner site',
             'access': access,
@@ -381,7 +412,7 @@ void main() {
       // Listed by Studio without the secret.
       team = true;
       final Map<String, Object?> listed =
-          await _json(await admin('GET', 'content-api'));
+          await _json(await admin('GET', 'data-api'));
       expect(jsonEncode(listed), isNot(contains(secret)));
       expect((listed['keys']! as List).single, containsPair('name', 'Partner site'));
     });
@@ -429,7 +460,7 @@ void main() {
       final String secret = await issue('read');
       final String id = secret.substring(4, 20);
       team = true;
-      expect((await admin('DELETE', 'content-api/keys/$id')).status, 200);
+      expect((await admin('DELETE', 'data-api/keys/$id')).status, 200);
       team = false;
       final Response? revoked =
           await api().respond(_request('GET', '/api/v1/Author', key: secret));
@@ -444,8 +475,8 @@ void main() {
     test('are rate limited per key', () async {
       final String secret = await issue('read');
       final DVRateLimiter limiter = DVRateLimiter();
-      final DVContentApi limited = api(
-        config: const DVContentApiConfig(enabled: true, rateLimit: '2/minute'),
+      final DVModelDataApi limited = api(
+        config: const DVDataApiConfig(enabled: true, rateLimit: '2/minute'),
         limiter: limiter,
       );
       for (int i = 0; i < 2; i++) {
@@ -494,8 +525,9 @@ void main() {
   test('the data API at /_dartvel/data is unchanged', () async {
     await admin('PUT', 'models/Article',
         json: <String, Object?>{'definition': _article()});
-    // The content API turned on for the same model changes nothing there.
-    await admin('PUT', 'content-api/models/Article',
+    // Opening the same model to other sites changes nothing for a caller
+    // who never asked for a page.
+    await admin('PUT', 'data-api/models/Article',
         json: <String, Object?>{'enabled': true, 'public': true});
     final DVModelDataApi data = DVModelDataApi(
       database: () => database,

@@ -25,13 +25,13 @@
 library;
 
 import 'src/config/accessibility_controls.dart';
-import 'src/config/content_api.dart';
+import 'src/config/data_api.dart';
 import 'src/config/file_associations.dart';
 import 'src/config/platforms.dart';
 import 'src/observability/open_telemetry_config.dart';
 
 export 'src/config/accessibility_controls.dart';
-export 'src/config/content_api.dart';
+export 'src/config/data_api.dart';
 export 'src/config/file_associations.dart';
 export 'src/config/platforms.dart';
 export 'src/observability/logging.dart' show DVLogLevel;
@@ -64,9 +64,10 @@ abstract class DartvelConfig {
   /// the edges of every web page (`platforms.web.document`).
   DVPlatformSettings get platforms => const DVPlatformSettings();
 
-  /// `dartvel.contentApi`: the versioned content API at `/api/v1`, and the
+  /// `dartvel.dataApi`: the model data API opened to other sites and apps,
+  /// with keys and a stable alias at `/api/v1`, and the
   /// data models it opens. Off unless the app asks.
-  DVContentApiConfig get contentApi => DVContentApiConfig.off;
+  DVDataApiConfig get dataApi => DVDataApiConfig.off;
 
   /// The `dartvel:` object this configuration is, as the YAML would have
   /// written it. Fields at their defaults are left out.
@@ -89,7 +90,7 @@ abstract class DartvelConfig {
           },
         if (openTelemetry != null) 'openTelemetry': openTelemetry!.toDeclaration(),
         if (!platforms.isEmpty) 'platforms': platforms.toPubspec(),
-        if (!contentApi.isDefault) DVContentApiConfig.key: contentApi.toPubspec(),
+        if (!dataApi.isDefault) DVDataApiConfig.key: dataApi.toPubspec(),
       };
 }
 
@@ -101,7 +102,7 @@ class DartvelPubspecConfig extends DartvelConfig {
   DartvelPubspecConfig._(this.fileAssociations, this.platforms, this.problems,
       {this.openTelemetry,
       this.accessibilityDefaultControls = DVAccessibilityDefaultControlsConfig.off,
-      this.contentApi = DVContentApiConfig.off});
+      this.dataApi = DVDataApiConfig.off});
 
   /// Reads [section], the `dartvel:` object. Problems are collected, not
   /// thrown, in the same words the build prints.
@@ -124,9 +125,9 @@ class DartvelPubspecConfig extends DartvelConfig {
     } on ArgumentError catch (error) {
       problems.add('${error.name}: ${error.message}');
     }
-    DVContentApiConfig contentApi = DVContentApiConfig.off;
+    DVDataApiConfig dataApi = DVDataApiConfig.off;
     try {
-      contentApi = DVContentApiConfig.fromPubspec(section[DVContentApiConfig.key]);
+      dataApi = DVDataApiConfig.fromPubspec(section[DVDataApiConfig.key]);
     } on ArgumentError catch (error) {
       problems.add('${error.name}: ${error.message}');
     }
@@ -136,7 +137,7 @@ class DartvelPubspecConfig extends DartvelConfig {
       problems,
       openTelemetry: openTelemetry,
       accessibilityDefaultControls: accessibilityDefaultControls,
-      contentApi: contentApi,
+      dataApi: dataApi,
     );
   }
 
@@ -153,7 +154,7 @@ class DartvelPubspecConfig extends DartvelConfig {
   final DVAccessibilityDefaultControlsConfig accessibilityDefaultControls;
 
   @override
-  final DVContentApiConfig contentApi;
+  final DVDataApiConfig dataApi;
 
 
   final List<String> problems;
