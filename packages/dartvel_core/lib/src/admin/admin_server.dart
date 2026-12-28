@@ -34,6 +34,7 @@ import 'studio_dev_grant.dart';
 import 'studio_document.dart';
 import 'studio_modules.dart' show dvStudioModulesState;
 import 'studio_platforms.dart' show dvStudioPendingPlatforms;
+import 'studio_redirects.dart';
 import '../modules/modules.dart' show dvModuleRegistry;
 
 /// One of the application's own auth endpoints, as the mount answers it.
@@ -231,6 +232,9 @@ class DVAdminServer {
          root: root,
          sourceRoot: sourceRoot,
          structureRoot: structureRoot,
+         mount: mount.path,
+         apiBasePath: apiBasePath,
+         compiledRedirects: () => dvCompiledRedirectsIn(webRoot),
        );
 
   final DVAdminMount mount;
@@ -620,7 +624,10 @@ class DVAdminServer {
       dvStudioDocumentFor(
         target,
         mount: mount.path,
-        data: await _projectData(analytics: target.screen.id == 'analytics'),
+        data: await _projectData(
+          analytics: target.screen.id == 'analytics',
+          redirects: target.screen.id == 'redirects',
+        ),
         models: models,
       );
 
@@ -629,7 +636,10 @@ class DVAdminServer {
   /// A server that started before a build finished would otherwise describe
   /// the project as it was when it started, so the graph is read on each
   /// request rather than kept.
-  Future<DVStudioProjectData> _projectData({bool analytics = false}) async {
+  Future<DVStudioProjectData> _projectData({
+    bool analytics = false,
+    bool redirects = false,
+  }) async {
     final DVStudioProjectData graph = DVStudioProjectData.fromGraph(root);
     // The platform settings as the Platforms screen shows them: a change
     // saved in Studio and not yet sent, over what the build used.
@@ -661,6 +671,13 @@ class DVAdminServer {
       // 30 days, rolled up, nothing about any one visitor.
       analytics: analytics && database != null
           ? await dvStudioAnalyticsReport(database)
+          : null,
+      // The Redirects screen's list, read only for that screen.
+      redirects: redirects
+          ? dvStudioRedirectsList(
+              await DVStoredRedirects.readAll(database),
+              dvCompiledRedirects(dvCompiledRedirectsIn(webRoot)),
+            )
           : null,
     );
   }
