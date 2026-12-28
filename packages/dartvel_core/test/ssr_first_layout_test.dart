@@ -619,7 +619,10 @@ void main() {
           (throw TestFailure('no reveal button in $out'));
       expect(button.group(0), contains('aria-label="Show password"'), reason: 'its name is unchanged');
       expect(button.group(0), contains('title="Show password"'));
-      expect(button.group(0), contains('onclick='), reason: 'it still works before the app has loaded');
+      // It works before the app has loaded through the document's one script
+      // (data-dv-reveal), never an inline handler the page's policy refuses.
+      expect(button.group(0), contains('data-dv-reveal'), reason: 'it still works before the app has loaded');
+      expect(button.group(0), isNot(contains('onclick=')), reason: 'an inline handler is refused by the page policy');
       expect(button.group(0), isNot(contains('tabindex="-1"')), reason: 'still a Tab stop');
       expect(RegExp('#${button.group(1)}\\{[^}]*left:322px[^}]*top:105px').hasMatch(out), isTrue,
           reason: 'placed where the app draws its eye, to be pressed there');
