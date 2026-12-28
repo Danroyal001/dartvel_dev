@@ -1,0 +1,220 @@
+/// What each gallery page shows, worked out once for both renderings: the
+/// Flutter page draws these, and the server-rendered document is written from
+/// the same values, so the words a reader finds before the app starts are the
+/// words the app then shows. Pure: no Flutter, no database.
+library;
+
+import 'package:dartvel_core/dartvel.dart' show DVDocumentBlock;
+
+import 'views.dart';
+
+/// Whether [address] may be shown as a picture: a path on this site, or an
+/// http or https address. Anything else (javascript:, data:, a
+/// protocol-relative //host) is left out.
+bool gallerySafeImage(String address) {
+  if (address.isEmpty || address.startsWith('//')) return false;
+  if (address.contains(RegExp(r'[\x00-\x20\\]'))) return false;
+  final Uri? uri = Uri.tryParse(address);
+  if (uri == null) return false;
+  if (!uri.hasScheme) return address.startsWith('/');
+  return uri.scheme == 'http' || uri.scheme == 'https';
+}
+
+/// How many columns the album grid has at [width] logical pixels: one on a
+/// phone, two then three on a tablet, four on a desktop.
+int galleryColumns(double width) => width < 600 ? 1 : (width < 900 ? 2 : (width < 1200 ? 3 : 4));
+
+/// The words a photo is named by: its alt text, else its caption, else its
+/// place in the album. A picture is never announced as nothing.
+String galleryAltOf(GalleryPhotoView photo, {required String albumTitle, required int position}) {
+  if (photo.alt.trim().isNotEmpty) return photo.alt.trim();
+  if (photo.caption.trim().isNotEmpty) return photo.caption.trim();
+  return 'Photo $position of $albumTitle';
+}
+
+int _byPosition(int a, int b) => a.compareTo(b);
+
+/// [all]'s published albums, in their position then title order.
+List<GalleryAlbumView> galleryPublishedAlbums(Iterable<GalleryAlbumView> all) =>
+    all.where((GalleryAlbumView album) => album.published).toList()
+      ..sort((GalleryAlbumView a, GalleryAlbumView b) {
+        final int byPosition = _byPosition(a.position, b.position);
+        return byPosition != 0 ? byPosition : a.title.compareTo(b.title);
+      });
+
+/// [album]'s photos with a showable picture, in order.
+List<GalleryPhotoView> galleryPhotosOf(GalleryAlbumView album, Iterable<GalleryPhotoView> photos) =>
+    photos.where((GalleryPhotoView photo) => photo.galleryAlbumId == album.id && gallerySafeImage(photo.image)).toList()
+      ..sort((GalleryPhotoView a, GalleryPhotoView b) {
+        final int byPosition = _byPosition(a.position, b.position);
+        return byPosition != 0 ? byPosition : a.id.compareTo(b.id);
+      });
+
+/// An album as the list shows it.
+class const GalleryAlbumCard({
+  required final GalleryAlbumView album,
+  required final int photoCount,
+  final String cover = '',
+  final String coverAlt = '',
+  final int? coverWidth,
+  final int? coverHeight,
+}) {
+  factory GalleryAlbumCard.fromJson(Map<String, Object?> json) => GalleryAlbumCard(
+        album: GalleryAlbumView.fromJson((json['album'] as Map? ?? const <String, Object?>{}).cast<String, Object?>()),
+        photoCount: (json['photoCount'] as num?)?.toInt() ?? 0,
+        cover: '${json['cover'] ?? ''}',
+        coverAlt: '${json['coverAlt'] ?? ''}',
+        coverWidth: (json['coverWidth'] as num?)?.toInt(),
+        coverHeight: (json['coverHeight'] as num?)?.toInt(),
+      );
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'album': album.toJson(),
+        'photoCount': photoCount,
+        'cover': cover,
+        'coverAlt': coverAlt,
+        if (coverWidth != null) 'coverWidth': coverWidth,
+        if (coverHeight != null) 'coverHeight': coverHeight,
+      };
+
+  String get countLabel => photoCount == 1 ? '1 photo' : '$photoCount photos';
+}
+
+/// The album list: every published album with its count and cover (its own,
+/// else its first photo).
+List<GalleryAlbumCard> galleryAlbumCards(Iterable<GalleryAlbumView> albums, Iterable<GalleryPhotoView> photos) => <GalleryAlbumCard>[
+      for (final GalleryAlbumView album in galleryPublishedAlbums(albums))
+        () {
+          final List<GalleryPhotoView> own = galleryPhotosOf(album, photos);
+          final bool ownCover = gallerySafeImage(album.cover);
+          final GalleryPhotoView? first = own.isEmpty ? null : own.first;
+          return GalleryAlbumCard(
+            album: album,
+            photoCount: own.length,
+            cover: ownCover ? album.cover : (first?.image ?? ''),
+            coverAlt: ownCover ? album.title : (first == null ? '' : galleryAltOf(first, albumTitle: album.title, position: 1)),
+            coverWidth: ownCover ? null : first?.width,
+            coverHeight: ownCover ? null : first?.height,
+          );
+        }(),
+    ];
+
+/// One album with its photos.
+class const GalleryAlbumPage({required final GalleryAlbumView album, required final List<GalleryPhotoView> photos}) {
+  factory GalleryAlbumPage.fromJson(Map<String, Object?> json) => GalleryAlbumPage(
+        album: GalleryAlbumView.fromJson((json['album'] as Map? ?? const <String, Object?>{}).cast<String, Object?>()),
+        photos: <GalleryPhotoView>[
+          for (final Object? photo in (json['photos'] as List<Object?>? ?? const <Object?>[]))
+            if (photo is Map) GalleryPhotoView.fromJson(photo.cast<String, Object?>()),
+        ],
+      );
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'album': album.toJson(),
+        'photos': <Object?>[for (final GalleryPhotoView photo in photos) photo.toJson()],
+      };
+
+  /// The name of the photo at [index] (from 0).
+  String altAt(int index) => galleryAltOf(photos[index], albumTitle: album.title, position: index + 1);
+}
+
+/// The published album at [slug], or null (a draft album is not found).
+GalleryAlbumPage? galleryAlbumPage(String slug, Iterable<GalleryAlbumView> albums, Iterable<GalleryPhotoView> photos) {
+  for (final GalleryAlbumView album in galleryPublishedAlbums(albums)) {
+    if (album.slug == slug) return GalleryAlbumPage(album: album, photos: galleryPhotosOf(album, photos));
+  }
+  return null;
+}
+
+/// One photo with its neighbours.
+class const GalleryPhotoPage({
+  required final GalleryAlbumView album,
+  required final GalleryPhotoView photo,
+  required final int position,
+  required final int count,
+  final GalleryPhotoView? previous,
+  final GalleryPhotoView? next,
+}) {
+  String get alt => galleryAltOf(photo, albumTitle: album.title, position: position);
+  String get placeLabel => 'Photo $position of $count';
+}
+
+/// Photo [photoId] of the published album at [slug], or null.
+GalleryPhotoPage? galleryPhotoPage(String slug, String photoId, Iterable<GalleryAlbumView> albums, Iterable<GalleryPhotoView> photos) {
+  final GalleryAlbumPage? page = galleryAlbumPage(slug, albums, photos);
+  if (page == null) return null;
+  return galleryPhotoIn(page, photoId);
+}
+
+/// Photo [photoId] of an album already loaded, or null.
+GalleryPhotoPage? galleryPhotoIn(GalleryAlbumPage page, String photoId) {
+  final int index = page.photos.indexWhere((GalleryPhotoView photo) => photo.id == photoId);
+  if (index < 0) return null;
+  return GalleryPhotoPage(
+    album: page.album,
+    photo: page.photos[index],
+    position: index + 1,
+    count: page.photos.length,
+    previous: index > 0 ? page.photos[index - 1] : null,
+    next: index + 1 < page.photos.length ? page.photos[index + 1] : null,
+  );
+}
+
+/// [own], a path of the gallery's (`/albums/x`), under [mount].
+String galleryUnder(String mount, String own) {
+  final String base = mount == '/' ? '' : mount.replaceAll(RegExp(r'/+$'), '');
+  if (base.isEmpty) return own;
+  return own == '/' ? base : '$base$own';
+}
+
+String galleryAlbumPath(String slug) => '/albums/$slug';
+String galleryPhotoPath(String slug, String photoId) => '/albums/$slug/$photoId';
+
+/// The server-rendered document of the album list.
+List<DVDocumentBlock> galleryAlbumsDocument(List<GalleryAlbumCard> cards, {required String mount, String description = ''}) =>
+    <DVDocumentBlock>[
+      if (description.isNotEmpty) DVDocumentBlock.paragraph(description),
+      if (cards.isEmpty) const DVDocumentBlock.paragraph('No albums yet.'),
+      for (final GalleryAlbumCard card in cards) ...<DVDocumentBlock>[
+        if (card.cover.isNotEmpty)
+          DVDocumentBlock.image(card.coverAlt.isEmpty ? card.album.title : card.coverAlt, card.cover,
+              width: card.coverWidth, height: card.coverHeight),
+        DVDocumentBlock.link(card.album.title, galleryUnder(mount, galleryAlbumPath(card.album.slug))),
+        DVDocumentBlock.paragraph(card.countLabel),
+        if (card.album.description.isNotEmpty) DVDocumentBlock.paragraph(card.album.description),
+      ],
+    ];
+
+/// The server-rendered document of one album.
+List<DVDocumentBlock> galleryAlbumDocument(GalleryAlbumPage page, {required String mount}) => <DVDocumentBlock>[
+      if (page.album.description.isNotEmpty) DVDocumentBlock.paragraph(page.album.description),
+      DVDocumentBlock.paragraph(page.photos.length == 1 ? '1 photo' : '${page.photos.length} photos'),
+      for (int i = 0; i < page.photos.length; i++) ...<DVDocumentBlock>[
+        DVDocumentBlock.image(page.altAt(i), page.photos[i].image, width: page.photos[i].width, height: page.photos[i].height),
+        if (page.photos[i].caption.isNotEmpty) DVDocumentBlock.paragraph(page.photos[i].caption),
+        DVDocumentBlock.link('Open ${page.altAt(i)}', galleryUnder(mount, galleryPhotoPath(page.album.slug, page.photos[i].id))),
+      ],
+      DVDocumentBlock.link('All albums', galleryUnder(mount, '/')),
+    ];
+
+/// The server-rendered document of one photo.
+List<DVDocumentBlock> galleryPhotoDocument(GalleryPhotoPage page, {required String mount}) => <DVDocumentBlock>[
+      DVDocumentBlock.image(page.alt, page.photo.image, width: page.photo.width, height: page.photo.height),
+      if (page.photo.caption.isNotEmpty) DVDocumentBlock.paragraph(page.photo.caption),
+      DVDocumentBlock.paragraph(page.placeLabel),
+      if (page.previous != null) DVDocumentBlock.link('Previous photo', galleryUnder(mount, galleryPhotoPath(page.album.slug, page.previous!.id))),
+      if (page.next != null) DVDocumentBlock.link('Next photo', galleryUnder(mount, galleryPhotoPath(page.album.slug, page.next!.id))),
+      DVDocumentBlock.link('Back to ${page.album.title}', galleryUnder(mount, galleryAlbumPath(page.album.slug))),
+    ];
+
+/// The album list as a function returns it.
+class const GalleryAlbumList({required final List<GalleryAlbumCard> albums}) {
+  factory GalleryAlbumList.fromJson(Map<String, Object?> json) => GalleryAlbumList(albums: <GalleryAlbumCard>[
+        for (final Object? card in (json['albums'] as List<Object?>? ?? const <Object?>[]))
+          if (card is Map) GalleryAlbumCard.fromJson(card.cast<String, Object?>()),
+      ]);
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'albums': <Object?>[for (final GalleryAlbumCard card in albums) card.toJson()],
+      };
+}
