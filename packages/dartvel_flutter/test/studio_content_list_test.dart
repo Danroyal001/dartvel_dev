@@ -192,12 +192,12 @@ void main() {
     expect(find.text('1–50 of 120'), findsOneWidget);
     expect(find.text('Person 51'), findsNothing);
 
-    await tester.tap(_key('dv-studio-records-next'));
+    await _press(tester, 'dv-studio-records-next');
     await tester.pumpAndSettle();
     expect(server.lastList['offset'], <String>['50']);
     expect(find.text('51–100 of 120'), findsOneWidget);
 
-    await tester.tap(_key('dv-studio-records-next'));
+    await _press(tester, 'dv-studio-records-next');
     await tester.pumpAndSettle();
     expect(find.text('101–120 of 120'), findsOneWidget);
     expect(
@@ -211,14 +211,14 @@ void main() {
       (WidgetTester tester) async {
     await _at(tester, server, '/__studio/models/User');
     final SemanticsHandle semantics = tester.ensureSemantics();
-    await tester.tap(_key('dv-studio-records-sort-name'));
+    await _press(tester, 'dv-studio-records-sort-name');
     await tester.pumpAndSettle();
     expect(server.lastList['sort'], <String>['name']);
     expect(server.lastList['order'], <String>['asc']);
     expect(tester.getSemantics(_key('dv-studio-records-sort-name')).label,
         contains('sorted ascending'));
 
-    await tester.tap(_key('dv-studio-records-sort-name'));
+    await _press(tester, 'dv-studio-records-sort-name');
     await tester.pumpAndSettle();
     expect(server.lastList['order'], <String>['desc']);
     expect(tester.getSemantics(_key('dv-studio-records-sort-name')).label,
@@ -241,18 +241,18 @@ void main() {
 
   testWidgets('a filter by a field value', (WidgetTester tester) async {
     await _at(tester, server, '/__studio/models/User');
-    await tester.tap(_key('dv-studio-records-filter-field'));
+    await _press(tester, 'dv-studio-records-filter-field');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tier').last);
     await tester.pumpAndSettle();
-    await tester.tap(_key('dv-studio-records-filter-value'));
+    await _press(tester, 'dv-studio-records-filter-value');
     await tester.pumpAndSettle();
     await tester.tap(find.text('paid').last);
     await tester.pumpAndSettle();
     expect(server.lastList['filter'], <String>['tier:paid']);
     expect(find.text('1–40 of 40'), findsOneWidget);
 
-    await tester.tap(_key('dv-studio-records-filter-clear'));
+    await _press(tester, 'dv-studio-records-filter-clear');
     await tester.pumpAndSettle();
     expect(server.lastList['filter'], isNull);
     expect(find.text('1–50 of 120'), findsOneWidget);
@@ -262,21 +262,21 @@ void main() {
       (WidgetTester tester) async {
     await _at(tester, server, '/__studio/models/User');
     expect(_key('dv-studio-records-bulk-delete'), findsNothing);
-    await tester.tap(_key('dv-studio-record-check-user-001'));
-    await tester.tap(_key('dv-studio-record-check-user-002'));
+    await _press(tester, 'dv-studio-record-check-user-001');
+    await _press(tester, 'dv-studio-record-check-user-002');
     await tester.pumpAndSettle();
     expect(find.text('Delete 2 records'), findsOneWidget);
 
-    await tester.tap(_key('dv-studio-records-bulk-delete'));
+    await _press(tester, 'dv-studio-records-bulk-delete');
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(server.deleteBodies, isEmpty, reason: 'Cancel deletes nothing');
 
-    await tester.tap(_key('dv-studio-records-bulk-delete'));
+    await _press(tester, 'dv-studio-records-bulk-delete');
     await tester.pumpAndSettle();
-    await tester.tap(_key('dv-studio-records-bulk-delete-confirm'));
+    await _press(tester, 'dv-studio-records-bulk-delete-confirm');
     await tester.pumpAndSettle();
     expect(server.deleteBodies.single, <String, Object?>{
       'records': <Object?>[
@@ -292,10 +292,10 @@ void main() {
   testWidgets('the header box chooses every record on the page',
       (WidgetTester tester) async {
     await _at(tester, server, '/__studio/models/User');
-    await tester.tap(_key('dv-studio-records-check-all'));
+    await _press(tester, 'dv-studio-records-check-all');
     await tester.pumpAndSettle();
     expect(find.text('Delete 50 records'), findsOneWidget);
-    await tester.tap(_key('dv-studio-records-check-all'));
+    await _press(tester, 'dv-studio-records-check-all');
     await tester.pumpAndSettle();
     expect(_key('dv-studio-records-bulk-delete'), findsNothing);
   });
@@ -303,11 +303,11 @@ void main() {
   testWidgets('the list is in the address, and Back undoes a sort',
       (WidgetTester tester) async {
     final GoRouter router = await _at(tester, server, '/__studio/models/User');
-    await tester.tap(_key('dv-studio-records-sort-name'));
+    await _press(tester, 'dv-studio-records-sort-name');
     await tester.pumpAndSettle();
     expect(router.state.uri.queryParameters['sort'], 'name');
     expect(router.state.uri.queryParameters['order'], 'asc');
-    await tester.tap(_key('dv-studio-records-next'));
+    await _press(tester, 'dv-studio-records-next');
     await tester.pumpAndSettle();
     expect(router.state.uri.queryParameters['page'], '2');
   });
@@ -327,7 +327,7 @@ void main() {
       (WidgetTester tester) async {
     await _at(tester, server, '/__studio/models/User');
     final SemanticsHandle semantics = tester.ensureSemantics();
-    await tester.tap(_key('dv-studio-record-check-user-001'));
+    await _press(tester, 'dv-studio-record-check-user-001');
     await tester.pumpAndSettle();
     for (final String key in <String>[
       'dv-studio-records-sort-name',
@@ -388,7 +388,7 @@ void main() {
     expect(_key('dv-studio-records-page-3'), findsOneWidget,
         reason: '120 records at 50 a page is three pages');
     expect(_key('dv-studio-records-page-4'), findsNothing);
-    await tester.tap(_key('dv-studio-records-page-3'));
+    await _press(tester, 'dv-studio-records-page-3');
     await tester.pumpAndSettle();
     expect(server.lastList['offset'], <String>['100']);
     expect(find.text('101–120 of 120'), findsOneWidget);
@@ -398,7 +398,7 @@ void main() {
       (WidgetTester tester) async {
     await _at(tester, server, '/__studio/models/User');
     expect(find.text('Person 2'), findsOneWidget);
-    await tester.tap(_key('dv-studio-records-columns'));
+    await _press(tester, 'dv-studio-records-columns');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Name').last);
     await tester.pumpAndSettle();
@@ -422,11 +422,11 @@ void main() {
   testWidgets('the ticked records are published in one go',
       (WidgetTester tester) async {
     await _at(tester, server, '/__studio/models/User');
-    await tester.tap(_key('dv-studio-record-check-user-001'));
-    await tester.tap(_key('dv-studio-record-check-user-003'));
+    await _press(tester, 'dv-studio-record-check-user-001');
+    await _press(tester, 'dv-studio-record-check-user-003');
     await tester.pumpAndSettle();
     expect(find.text('Publish 2 records'), findsOneWidget);
-    await tester.tap(_key('dv-studio-records-bulk-set-published-true'));
+    await _press(tester, 'dv-studio-records-bulk-set-published-true');
     await tester.pumpAndSettle();
     expect(server.updateBodies.single, <String, Object?>{
       'records': <Object?>[
@@ -447,16 +447,24 @@ void main() {
     addTearDown(DVImageSaver.reset);
     await _at(tester, server,
         '/__studio/models/User?filter=tier%3Apaid');
-    await tester.tap(_key('dv-studio-records-bulk-export'));
+    await _press(tester, 'dv-studio-records-bulk-export');
     await tester.pumpAndSettle();
     expect(server.exports.single, 'filter=tier%3Apaid',
         reason: 'nothing ticked downloads every page of the list as shown');
     expect(savedName, 'User.csv');
 
-    await tester.tap(_key('dv-studio-record-check-user-003'));
+    await _press(tester, 'dv-studio-record-check-user-003');
     await tester.pumpAndSettle();
-    await tester.tap(_key('dv-studio-records-bulk-export'));
+    await _press(tester, 'dv-studio-records-bulk-export');
     await tester.pumpAndSettle();
     expect(server.exports.last, 'filter=tier%3Apaid&key=user-003');
   });
+}
+
+/// Scrolls the control with [key] into view, as a person would, and presses
+/// it: the pager sits under fifty rows, below the first screenful.
+Future<void> _press(WidgetTester tester, String key) async {
+  await tester.ensureVisible(_key(key));
+  await tester.pumpAndSettle();
+  await tester.tap(_key(key));
 }

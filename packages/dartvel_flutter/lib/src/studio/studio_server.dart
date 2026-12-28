@@ -565,13 +565,13 @@ class DVStudioClient {
   /// What the signed-in person kept under [name], or null.
   Future<Map<String, Object?>?> preference(String name) async {
     final Object? value = _map(
-        await _send('GET', 'api/preferences/${Uri.encodeComponent(name)}'))['value'];
+        await _send('GET', 'api/preferences/${_preferenceSegment(name)}'))['value'];
     return value is Map ? value.cast<String, Object?>() : null;
   }
 
   /// Keeps [value] under [name] for the signed-in person.
   Future<void> savePreference(String name, Map<String, Object?> value) =>
-      _send('PUT', 'api/preferences/${Uri.encodeComponent(name)}',
+      _send('PUT', 'api/preferences/${_preferenceSegment(name)}',
           body: <String, Object?>{'value': value});
 
   /// The record [key] of [model], or null when there is none.
@@ -3755,3 +3755,8 @@ class _DVStudioSidewaysScrollState extends State<_DVStudioSidewaysScroll> {
         ),
       );
 }
+
+/// A preference's name as one segment of the address: `table:Post` stays as
+/// it is, and anything that could end the segment early becomes `_`.
+String _preferenceSegment(String name) =>
+    name.replaceAll(RegExp(r'[^A-Za-z0-9:._-]'), '_');
