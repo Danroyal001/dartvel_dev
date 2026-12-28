@@ -184,16 +184,35 @@ void main() {
   });
 
   test('the scheduled backup runs once per occurrence', () async {
-    final DateTime before = DateTime(2026, 12, 28, 2, 59, 50);
-    expect(
-      await DVBackupRuntime.tick(from: before, to: before.add(const Duration(seconds: 5))),
-      isNull,
-    );
-    expect(
-      await DVBackupRuntime.tick(from: before, to: before.add(const Duration(seconds: 20))),
-      isNotNull,
-    );
+    DateTime now = DateTime(2026, 12, 28, 2, 59, 50);
+    final DVScheduler scheduler = DVBackupRuntime.schedules(clock: () => now)!;
+    await DVBackupRuntime.syncSchedule(scheduler, now: now);
+    now = now.add(const Duration(seconds: 5));
+    await scheduler.tick();
     final DVBackups backups = await DVBackupRuntime.backups();
+    expect(await backups.list(), isEmpty);
+    now = now.add(const Duration(seconds: 15));
+    await DVBackupRuntime.syncSchedule(scheduler, now: now);
+    await scheduler.tick();
+    await scheduler.tick();
     expect((await backups.list()).length, 1);
+    expect(scheduler.failures, isEmpty);
+  });
+
+  test('a schedule saved in Studio is the one the scheduler follows', () async {
+    DateTime now = DateTime(2026, 12, 28, 10, 0);
+    final DVScheduler scheduler = DVBackupRuntime.schedules(clock: () => now)!;
+    await DVBackupRuntime.syncSchedule(scheduler, now: now);
+    await DVBackupRuntime.saveSettings(
+        <String, Object?>{'schedule': '30 10 * * *', 'keep': 3, 'enabled': true});
+    await DVBackupRuntime.syncSchedule(scheduler, now: now);
+    now = DateTime(2026, 12, 28, 10, 30, 5);
+    await scheduler.tick();
+    expect((await (await DVBackupRuntime.backups()).list()).length, 1);
+
+    await DVBackupRuntime.saveSettings(
+        <String, Object?>{'schedule': '30 10 * * *', 'keep': 3, 'enabled': false});
+    await DVBackupRuntime.syncSchedule(scheduler, now: now);
+    expect(scheduler.names, isEmpty);
   });
 }

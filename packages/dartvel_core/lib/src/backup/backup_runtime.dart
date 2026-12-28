@@ -16,28 +16,19 @@ import 'package:path/path.dart' as p;
 
 import '../database/adapter.dart';
 import '../database/connection.dart';
-import '../database/records.dart';
+import '../admin/studio_platforms.dart' show dvStudioSaveSetting, dvStudioSetting;
 import '../dv.dart' show DV;
-import '../scheduling/cron.dart' show DVCronSchedule;
-import '../scheduling/scheduler.dart' show DVScheduleLease;
+import '../scheduling/scheduler.dart' show DVScheduleLease, DVScheduledFailure, DVScheduler;
 import '../storage/adapters.dart' show DVFileStorageAdapter, DVMemoryFileStorageAdapter;
 import '../storage/local_io.dart' show DVLocalFileStorageAdapter;
 import 'backups.dart';
 
-/// The collection Studio's changes to the backup settings are kept in.
-const String dvBackupSettingsTable = 'dartvel_backup_settings';
-
-const DVRecordShape _settingsShape = DVRecordShape(
-  collection: dvBackupSettingsTable,
-  key: 'id',
-  fields: <String, DVFieldType>{
-    'id': DVFieldType.text,
-    'document': DVFieldType.text,
-  },
-);
-
 /// The server's backups.
 abstract final class DVBackupRuntime {
+  /// The key Studio keeps its backup settings under, in its settings
+  /// (`dartvel_studio_settings`).
+  static const String settingsKey = 'backup.settings';
+
   static DVBackupSettings _defaults = const DVBackupSettings();
   static String? _configuredDirectory;
   static DVDatabaseConnection? _connection;
@@ -163,15 +154,9 @@ abstract final class DVBackupRuntime {
     final DVDatabaseAdapter? database = _database;
     if (database == null) return _defaults;
     try {
-      final DVRecordAdapter records = DVRecordAdapter.over(database);
-      await records.ensure(_settingsShape);
-      final List<Map<String, Object?>> rows = await records.find(
-        dvBackupSettingsTable,
-        where: DVFilter.equals('id', 'settings'),
-      );
-      if (rows.isEmpty) return _defaults;
-      return DVBackupSettings.fromConfig(
-          jsonDecode('${rows.first['document']}'));
+      final Object? saved = await dvStudioSetting(database, settingsKey);
+      if (saved == null) return _defaults;
+      return DVBackupSettings.fromConfig(saved);
     } on Object {
       return _defaults;
     }
@@ -191,25 +176,15 @@ abstract final class DVBackupRuntime {
       throw const FormatException(
           'This server has no database to keep the settings in.');
     }
-    final DVRecordAdapter records = DVRecordAdapter.over(database);
-    await records.ensure(_settingsShape);
-    final String document = jsonEncode(<String, Object?>{
+    await dvStudioSaveSetting(database, settingsKey, <String, Object?>{
       'schedule': settings.schedule,
       'keep': settings.keep,
       if (settings.maxAge != null) 'max_age_days': settings.maxAge!.inDays,
       'enabled': settings.enabled,
     });
-    final int changed = await records.update(
-      dvBackupSettingsTable,
-      <String, Object?>{'document': document},
-      where: DVFilter.equals('id', 'settings'),
-    );
-    if (changed == 0) {
-      await records.insert(dvBackupSettingsTable,
-          <String, Object?>{'id': 'settings', 'document': document});
-    }
     return settings;
   }
+
 
   /// Takes a backup, checks that it restores, and removes what the settings
   /// no longer keep. One at a time: a second call waits for the first.
@@ -270,46 +245,60 @@ abstract final class DVBackupRuntime {
       (_environment['INVOCATION_ID'] ?? '').isNotEmpty ||
       _environment['DARTVEL_RESTARTABLE'] == '1';
 
-  /// The scheduled backup, checked every [every]: a backup is taken when an
-  /// occurrence of the schedule in force has passed since the last check.
-  /// [lease] claims each occurrence so two processes take one backup.
+  /// The name the scheduled backup runs under, and claims its lease with.
+  static const String scheduledTask = 'dartvel.backup';
+
+  static final Expando<String> _registered = Expando<String>('backup schedule');
+
+  /// A scheduler for the scheduled backup, or null where backups are not
+  /// installed. [syncSchedule] puts the schedule in force on it; call it
+  /// before each tick ([startSchedules] does).
+  ///
+  /// [lease] is claimed for each occurrence, so a deployment with several
+  /// processes ticking takes one backup.
+  static DVScheduler? schedules({
+    DateTime Function()? clock,
+    DVScheduleLease? lease,
+    void Function(DVScheduledFailure failure)? onFailure,
+  }) {
+    if (!_installed) return null;
+    return DVScheduler(clock: clock, lease: lease, onFailure: onFailure);
+  }
+
+  /// Puts the schedule in force -- what Studio saved, in whichever process,
+  /// else `pubspec.yaml` -- on [scheduler], replacing a different one. A
+  /// schedule that changed counts from now, so a time that has already
+  /// passed today waits for tomorrow.
+  static Future<void> syncSchedule(DVScheduler scheduler, {DateTime? now}) async {
+    final DVBackupSettings current = await settings();
+    final String? wanted = current.enabled ? current.schedule : null;
+    if (_registered[scheduler] == (wanted ?? '')) return;
+    scheduler.unregister(scheduledTask);
+    if (wanted != null) {
+      scheduler.register(scheduledTask, wanted, () async {
+        await backUpNow();
+      }, after: now ?? DateTime.now());
+    }
+    _registered[scheduler] = wanted ?? '';
+  }
+
+  /// The scheduled backup, run every [every] in the process that ticks the
+  /// schedules. Each backup is checked by a restore and followed by pruning.
   static Timer? startSchedules({
     Duration every = const Duration(seconds: 20),
     DateTime Function()? clock,
     DVScheduleLease? lease,
-    void Function(Object error)? onFailure,
+    void Function(DVScheduledFailure failure)? onFailure,
   }) {
-    if (!_installed) return null;
-    final DateTime Function() now = clock ?? DateTime.now;
-    DateTime last = now();
-    return Timer.periodic(every, (Timer _) {
-      unawaited(() async {
-        final DateTime at = now();
-        final DateTime from = last;
-        last = at;
-        try {
-          await tick(from: from, to: at, lease: lease);
-        } on Object catch (error) {
-          onFailure?.call(error);
-          stderr.writeln('dartvel: the scheduled backup failed: $error');
-        }
-      }());
-    });
-  }
-
-  /// Takes the scheduled backup when an occurrence fell after [from] and no
-  /// later than [to]. Returns it, or null when none was due.
-  static Future<DVBackupSnapshot?> tick({
-    required DateTime from,
-    required DateTime to,
-    DVScheduleLease? lease,
-  }) async {
-    final DVBackupSettings current = await settings();
-    if (!current.enabled) return null;
-    final DateTime? due = DVCronSchedule.parse(current.schedule).nextAfter(from);
-    if (due == null || due.isAfter(to)) return null;
-    if (lease != null && !await lease.claim('dartvel.backup', due)) return null;
-    return backUpNow();
+    final DVScheduler? scheduler = schedules(
+      clock: clock,
+      lease: lease,
+      onFailure: onFailure ??
+          (DVScheduledFailure failure) => stderr
+              .writeln('dartvel: the scheduled backup failed: ${failure.error}'),
+    );
+    if (scheduler == null) return null;
+    return scheduler.tickEvery(every, before: () => syncSchedule(scheduler, now: (clock ?? DateTime.now)()));
   }
 
   /// Forgets everything, for tests.

@@ -161,28 +161,39 @@ const DVRecordShape _settingsShape = DVRecordShape(
 
 const String _platformsKey = 'platforms.web.document';
 
-/// The `platforms.web.document` saved in Studio and not yet in the
-/// repository, or null when nothing waits.
-Future<Map<String, Object?>?> dvStudioPendingPlatforms(DVDatabaseAdapter database) async {
+/// The value Studio keeps under [key] in its settings, decoded, or null when
+/// nothing is kept. One keyed record per setting, for every screen that
+/// saves one: the document slots, the backup schedule.
+Future<Object?> dvStudioSetting(DVDatabaseAdapter database, String key) async {
   final DVRecordAdapter records = DVRecordAdapter.over(database);
   await records.ensure(_settingsShape);
   final List<Map<String, Object?>> rows =
-      await records.find(dvStudioSettingsTable, where: DVFilter.equals('key', _platformsKey));
+      await records.find(dvStudioSettingsTable, where: DVFilter.equals('key', key));
   if (rows.isEmpty) return null;
-  final Object? value = jsonDecode('${rows.first['value']}');
+  return jsonDecode('${rows.first['value']}');
+}
+
+/// Keeps [value], encoded as JSON, under [key] in Studio's settings.
+Future<void> dvStudioSaveSetting(DVDatabaseAdapter database, String key, Object? value) async {
+  final DVRecordAdapter records = DVRecordAdapter.over(database);
+  await records.ensure(_settingsShape);
+  await records.delete(dvStudioSettingsTable, where: DVFilter.equals('key', key));
+  await records.insert(dvStudioSettingsTable, <String, Object?>{
+    'key': key,
+    'value': jsonEncode(value),
+  });
+}
+
+/// The `platforms.web.document` saved in Studio and not yet in the
+/// repository, or null when nothing waits.
+Future<Map<String, Object?>?> dvStudioPendingPlatforms(DVDatabaseAdapter database) async {
+  final Object? value = await dvStudioSetting(database, _platformsKey);
   return value is Map ? value.cast<String, Object?>() : null;
 }
 
 /// Keeps [document] as the change waiting for GitHub.
-Future<void> dvStudioSavePendingPlatforms(DVDatabaseAdapter database, Map<String, Object?> document) async {
-  final DVRecordAdapter records = DVRecordAdapter.over(database);
-  await records.ensure(_settingsShape);
-  await records.delete(dvStudioSettingsTable, where: DVFilter.equals('key', _platformsKey));
-  await records.insert(dvStudioSettingsTable, <String, Object?>{
-    'key': _platformsKey,
-    'value': jsonEncode(document),
-  });
-}
+Future<void> dvStudioSavePendingPlatforms(DVDatabaseAdapter database, Map<String, Object?> document) =>
+    dvStudioSaveSetting(database, _platformsKey, document);
 
 /// Problems with [document] as a value of `platforms.web.document`, in the
 /// words the build uses. [readFile] answers a snippet file's text, or null
