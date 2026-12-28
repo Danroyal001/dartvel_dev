@@ -747,6 +747,29 @@ The readable `/data`, `/sitemap` and `/team` aliases under the Studio mount
 preserve existing `/models`, `/routes` and `/access` links. Data record forms
 open at `<mount>/data/<model>/<record>` and report stale links explicitly.
 
+### Media
+
+`<mount>/media` is the application's media library: the pictures and files it
+keeps in `DV.FileStorage`, whichever store that is (the server's disk, S3,
+Google Cloud Storage, Azure). Upload a file, search by name or alt text, give
+a picture its alt text, copy its link, and delete it — Studio names the pages
+that use a file before it goes. Each file has its own address,
+`<mount>/media/<key>`, served as a document with its details and a preview.
+
+The bytes stay in storage; the catalogue (name, type, size, picture size, alt
+text, who uploaded it and when) is the `dartvel_media` collection in the
+application's database. Files code put in storage are listed too. Uploads are
+kept under `uploads/`, refused past 10 MB or when the bytes are not what the
+name says (SVG is not taken: it can carry script), and served to every
+visitor at `/_dartvel/media/<key>`; a file code put anywhere else is never
+served publicly. Set `DV.FileStorage.configure(DVLocalFileStorageAdapter(...))`
+or a bucket adapter on the server, or uploads live only as long as the
+process.
+
+The page builder's image has **Choose from Media** beside its address, and a
+data model's picture or file text field (`photo`, `coverImage`,
+`attachment`...) has the same button in the record form.
+
 ## Agent driver
 
 `DV.Test.driver(pump: tester.pump)` lets a test, or a coding agent, use a page
