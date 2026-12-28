@@ -74,7 +74,8 @@ const DVStudioModelSpec _invoice = DVStudioModelSpec(
 );
 
 /// An article, as Studio's designer sends one.
-Map<String, Object?> _article({String view = 'anyone'}) => <String, Object?>{
+Map<String, Object?> _article({String view = 'anyone', String create = 'team'}) =>
+    <String, Object?>{
   'key': 'id',
   'fields': <Object?>[
     <String, Object?>{'name': 'id', 'type': 'String'},
@@ -87,7 +88,7 @@ Map<String, Object?> _article({String view = 'anyone'}) => <String, Object?>{
   ],
   'access': <String, Object?>{
     'view': view,
-    'create': 'team',
+    'create': create,
     'update': 'team',
     'delete': 'team',
   },
@@ -204,12 +205,12 @@ void main() {
           'Product': DVDataApiModelConfig(writes: true),
           'Note': DVDataApiModelConfig(),
         },
-        rateLimit: '100/minute',
+        publicRateLimit: '100/minute',
       );
       final Map<String, Object?> yaml = declared.toPubspec();
       expect(yaml, <String, Object?>{
         'enabled': true,
-        'rateLimit': '100/minute',
+        'publicRateLimit': '100/minute',
         'models': <String, Object?>{
           'Article': <String, Object?>{'public': true},
           'Product': <String, Object?>{'writes': true},
@@ -219,8 +220,15 @@ void main() {
       expect(DVDataApiConfig.fromPubspec(yaml), declared);
       expect(DVDataApiConfig.fromPubspec(null), DVDataApiConfig.off);
       expect(
-        () => DVDataApiConfig.fromPubspec(<String, Object?>{'rateLimit': 'lots'}),
+        () => DVDataApiConfig.fromPubspec(<String, Object?>{'publicRateLimit': 'lots'}),
         throwsArgumentError,
+      );
+      // A key's allowance is its platform API rate plan, not a second
+      // setting here.
+      expect(
+        () => DVDataApiConfig.fromPubspec(<String, Object?>{'rateLimit': '10/minute'}),
+        throwsA(isA<ArgumentError>().having((ArgumentError e) => '${e.message}',
+            'message', contains('dartvel.platformApi.ratePlans'))),
       );
       // A DartvelConfig class says the same thing.
       final DartvelPubspecConfig read = DartvelPubspecConfig.fromPubspec(
@@ -244,6 +252,17 @@ void main() {
         })).status,
         200,
       );
+    });
+
+    test('keeps the switch in Studio\'s own settings, not a table of its own',
+        () async {
+      final List<Map<String, Object?>> kept = await database.query(
+          "SELECT value FROM dartvel_studio_settings WHERE key = 'dataApi.models.Author'");
+      expect(jsonDecode('${kept.single['value']}'),
+          <String, Object?>{'enabled': true, 'public': true, 'writes': false});
+      final List<Map<String, Object?>> tables = await database.query(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%api_models%'");
+      expect(tables, isEmpty);
     });
 
     test('lists a public model to anybody, a page at a time, with the total',
@@ -384,12 +403,13 @@ void main() {
       team = false;
     });
 
-    Future<String> issue(String access, {List<String>? models}) async {
+    Future<String> issue(String access, {List<String>? models, String? plan}) async {
       final Response made = await admin('POST', 'data-api/keys',
           json: <String, Object?>{
             'name': 'Partner site',
             'access': access,
             'models': ?models,
+            'ratePlan': ?plan,
           });
       expect(made.status, 201);
       final Map<String, Object?> body = await _json(made);
@@ -472,13 +492,34 @@ void main() {
       expect(await _json(revoked!), await _json(madeUp!));
     });
 
-    test('are rate limited per key', () async {
-      final String secret = await issue('read');
-      final DVRateLimiter limiter = DVRateLimiter();
-      final DVModelDataApi limited = api(
-        config: const DVDataApiConfig(enabled: true, rateLimit: '2/minute'),
-        limiter: limiter,
+    test('are limited by their platform API rate plan', () async {
+      // The plans every platform API key is issued on.
+      DVPlatformApi.install(
+        DVPlatformApiConfig.fromConfig(<String, Object?>{
+          'scopes': <String, Object?>{'orders:read': <String>['Order.view']},
+          'ratePlans': <String, Object?>{
+            'partner': <String, Object?>{'maxRequests': 2, 'window': '1m'},
+            'wide': <String, Object?>{'maxRequests': 1000, 'window': '1m'},
+          },
+        }),
+        database: () => database,
       );
+      addTearDown(DVPlatformApi.uninstall);
+      // A plan nobody declared is refused when the key is made.
+      team = true;
+      final Response? undeclared = await studio.respond(_request(
+          'POST', '/__studio/api/data-api/keys',
+          json: <String, Object?>{'name': 'X', 'access': 'read', 'ratePlan': 'gold'},
+          csrf: true));
+      expect(undeclared?.status, 400);
+      team = false;
+      final String secret = await issue('read', plan: 'partner');
+      team = true;
+      final Map<String, Object?> listed = await _json(await admin('GET', 'data-api'));
+      team = false;
+      expect(listed['ratePlans'], <String>['partner', 'wide']);
+      expect((listed['keys']! as List).single, containsPair('ratePlan', 'partner'));
+      final DVModelDataApi limited = api();
       for (int i = 0; i < 2; i++) {
         expect((await limited.respond(
                 _request('GET', '/api/v1/Author', key: secret)))?.status,
@@ -520,6 +561,33 @@ void main() {
     final Response? refused =
         await studio.respond(_request('GET', '/__studio/api-keys'));
     expect(refused?.status, isNot(200));
+  });
+
+  test('a Studio model that takes records from people who may not read them '
+      'still does', () async {
+    // A suggestion box: anybody may post, only the team reads.
+    await admin('PUT', 'models/Article', json: <String, Object?>{
+      'definition': _article(view: 'team', create: 'anyone'),
+    });
+    team = false;
+    for (final DVDataApiConfig config in <DVDataApiConfig>[
+      DVDataApiConfig.off,
+      const DVDataApiConfig(enabled: true),
+    ]) {
+      final Response? posted = await api(config: config).respond(_request(
+          'POST', '/_dartvel/data/Article',
+          json: <String, Object?>{
+            'values': <String, Object?>{
+              'id': 'idea-${config.enabled}',
+              'title': 'An idea',
+              'status': 'draft',
+            },
+          },
+          csrf: true));
+      expect(posted?.status, 201, reason: 'outside access ${config.enabled}');
+      expect(await api(config: config)
+          .respond(_request('GET', '/_dartvel/data/Article')), isNull);
+    }
   });
 
   test('the data API at /_dartvel/data is unchanged', () async {

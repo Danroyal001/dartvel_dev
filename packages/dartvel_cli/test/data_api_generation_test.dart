@@ -67,7 +67,7 @@ void main() {
 dartvel:
   dataApi:
     enabled: true
-    rateLimit: 100/minute
+    publicRateLimit: 100/minute
     models:
       Article: { public: true }
 ''');
@@ -90,7 +90,7 @@ dartvel:
       DVDataApiConfig.fromPubspec(declared),
       const DVDataApiConfig(
         enabled: true,
-        rateLimit: '100/minute',
+        publicRateLimit: '100/minute',
         models: <String, DVDataApiModelConfig>{
           'Article': DVDataApiModelConfig(public: true),
         },
@@ -103,7 +103,7 @@ dartvel:
 dartvel:
   dataApi:
     enabled: true
-    rateLimit: lots
+    publicRateLimit: lots
 ''');
     addTearDown(() => root.deleteSync(recursive: true));
     expect(_routes(root), throwsA(isA<StateError>()));

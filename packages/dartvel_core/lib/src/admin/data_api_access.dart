@@ -16,28 +16,20 @@ import 'dart:convert';
 
 import '../auth/api_keys.dart';
 import '../auth/api_scopes.dart';
+import '../auth/platform_api.dart' show DVPlatformApi;
 import '../config/data_api.dart';
 import '../database/adapter.dart';
 import '../database/records.dart';
 import '../http/wintercg.dart';
+import '../openapi/openapi_document.dart';
 import '../tenancy/tenants.dart';
 import 'model_data_api.dart' show DVModelDataApi;
+import 'studio_platforms.dart' show dvStudioSaveSetting, dvStudioSetting;
 import 'studio_api.dart';
 
-/// Where each model's outside-access switch is stored, beside Studio's own
-/// tables.
-const String dvDataApiModelsTable = 'dv_data_api_models';
-
-const DVRecordShape _settingsShape = DVRecordShape(
-  collection: dvDataApiModelsTable,
-  key: 'model',
-  fields: <String, DVFieldType>{
-    'model': DVFieldType.text,
-    'enabled': DVFieldType.text,
-    'public': DVFieldType.text,
-    'writes': DVFieldType.text,
-  },
-);
+/// Where a model's outside-access switch is kept: Studio's keyed settings
+/// (`dartvel_studio_settings`), one key per data model under this prefix.
+const String dvDataApiSettingPrefix = 'dataApi.models.';
 
 /// What the data API offers outside callers for one model, and where that was said.
 class DVDataApiModelSetting {
@@ -120,56 +112,40 @@ Future<Map<String, DVDataApiModelSetting>> dvDataApiSettings(
   List<DVStudioModelSpec> models,
   DVDataApiConfig config,
 ) async {
-  final DVRecordAdapter records = DVRecordAdapter.over(database);
-  await records.ensure(_settingsShape);
-  final Map<String, Map<String, Object?>> stored = <String, Map<String, Object?>>{
-    for (final Map<String, Object?> row
-        in await records.find(dvDataApiModelsTable))
-      '${row['model']}': row,
-  };
-  bool flag(Object? value) => value == true || value == 1 || value == '1' || value == 'true';
-  return <String, DVDataApiModelSetting>{
-    for (final DVStudioModelSpec spec in models)
-      spec.id: switch ((stored[spec.id], config.models[spec.id])) {
-        (final Map<String, Object?> row, _) => DVDataApiModelSetting(
-            model: spec.id,
-            enabled: flag(row['enabled']),
-            public: flag(row['public']),
-            writes: flag(row['writes']),
-            source: 'studio',
-          ),
-        (null, final DVDataApiModelConfig declared) => DVDataApiModelSetting(
-            model: spec.id,
-            enabled: true,
-            public: declared.public,
-            writes: declared.writes,
-            source: 'pubspec',
-          ),
-        _ => DVDataApiModelSetting(model: spec.id),
-      },
-  };
+  final Map<String, DVDataApiModelSetting> settings = <String, DVDataApiModelSetting>{};
+  for (final DVStudioModelSpec spec in models) {
+    final Object? saved = await dvStudioSetting(database, '$dvDataApiSettingPrefix${spec.id}');
+    settings[spec.id] = switch ((saved, config.models[spec.id])) {
+      (final Map<Object?, Object?> saved, _) => DVDataApiModelSetting(
+          model: spec.id,
+          enabled: saved['enabled'] == true,
+          public: saved['public'] == true,
+          writes: saved['writes'] == true,
+          source: 'studio',
+        ),
+      (_, final DVDataApiModelConfig declared) => DVDataApiModelSetting(
+          model: spec.id,
+          enabled: true,
+          public: declared.public,
+          writes: declared.writes,
+          source: 'pubspec',
+        ),
+      _ => DVDataApiModelSetting(model: spec.id),
+    };
+  }
+  return settings;
 }
 
 /// Stores [setting], made with the switch on a model's settings in Studio.
 Future<void> dvSaveDataApiSetting(
   DVDatabaseAdapter database,
   DVDataApiModelSetting setting,
-) async {
-  final DVRecordAdapter records = DVRecordAdapter.over(database);
-  await records.ensure(_settingsShape);
-  final Map<String, Object?> row = <String, Object?>{
-    'model': setting.model,
-    'enabled': setting.enabled ? '1' : '0',
-    'public': setting.public ? '1' : '0',
-    'writes': setting.writes ? '1' : '0',
-  };
-  final DVFilter mine = DVFilter.equals('model', setting.model);
-  if (await records.count(dvDataApiModelsTable, where: mine) == 0) {
-    await records.insert(dvDataApiModelsTable, row);
-  } else {
-    await records.update(dvDataApiModelsTable, row, where: mine);
-  }
-}
+) =>
+    dvStudioSaveSetting(database, '$dvDataApiSettingPrefix${setting.model}', <String, Object?>{
+      'enabled': setting.enabled,
+      'public': setting.public,
+      'writes': setting.writes,
+    });
 
 /// The filter and order a list request asks for, or the reason it cannot
 /// be answered.
@@ -253,46 +229,35 @@ Future<void> dvSaveDataApiSetting(
   );
 }
 
-/// The OpenAPI 3.1 document for [models], each opened in [settings].
+/// The OpenAPI 3.1 document for [models], each as [settings] opens it, at
+/// [base]: built by the framework's one OpenAPI builder, as the backend
+/// functions' document is.
 Map<String, Object?> dvDataApiOpenApi(
   List<DVStudioModelSpec> models,
   Map<String, DVDataApiModelSetting> settings, {
   required String base,
   Uri? origin,
 }) {
-  Map<String, Object?> typeOf(DVStudioFieldSpec field) {
-    final bool nullable = field.type.trim().endsWith('?');
-    final String t = field.type.replaceAll('?', '').trim();
-    final Map<String, Object?> schema = field.options != null
-        ? <String, Object?>{'type': 'string', 'enum': field.options}
-        : switch (t) {
-            'int' => <String, Object?>{'type': 'integer'},
-            'double' || 'num' => <String, Object?>{'type': 'number'},
-            'bool' => <String, Object?>{'type': 'boolean'},
-            'DateTime' => <String, Object?>{'type': 'string', 'format': 'date-time'},
-            _ when t.startsWith('List') => <String, Object?>{'type': 'array'},
-            _ when t.startsWith('Map') => <String, Object?>{'type': 'object'},
-            _ => <String, Object?>{'type': 'string'},
-          };
-    if (nullable && field.options == null) {
-      schema['type'] = <String>['${schema['type']}', 'null'];
-    }
-    return schema;
-  }
-
+  Map<String, Object?> typeOf(DVStudioFieldSpec field) => field.options != null
+      ? <String, Object?>{'type': 'string', 'enum': field.options}
+      : dvOpenApiSchemaOf(field.type);
   Map<String, Object?> ref(String name) =>
       <String, Object?>{r'$ref': '#/components/schemas/$name'};
-  Map<String, Object?> jsonBody(Map<String, Object?> schema) => <String, Object?>{
+  Map<String, Object?> json(String description, Map<String, Object?> schema) =>
+      <String, Object?>{
+        'description': description,
         'content': <String, Object?>{
           'application/json': <String, Object?>{'schema': schema},
         },
       };
   const Map<String, Object?> notFound = <String, Object?>{'description': 'Not found'};
+  const Map<String, Object?> integer = <String, Object?>{'type': 'integer'};
 
-  final Map<String, Object?> paths = <String, Object?>{};
   final Map<String, Object?> schemas = <String, Object?>{};
+  final List<DVOpenApiOperation> operations = <DVOpenApiOperation>[];
   for (final DVStudioModelSpec spec in models) {
     final String name = spec.id;
+    final String id = name.replaceAll('.', '_');
     final bool writes = settings[name]?.writes == true;
     schemas[name] = <String, Object?>{
       'type': 'object',
@@ -304,132 +269,114 @@ Map<String, Object?> dvDataApiOpenApi(
     final Map<String, Object?> record = <String, Object?>{
       'type': 'object',
       'properties': <String, Object?>{
-        'key': <String, Object?>{'type': 'string'},
-        'version': <String, Object?>{'type': 'integer'},
+        'key': const <String, Object?>{'type': 'string'},
+        'version': integer,
         'values': ref(name),
       },
     };
-    paths['/$name'] = <String, Object?>{
-      'get': <String, Object?>{
-        'summary': 'List $name records',
-        'operationId': 'list${name.replaceAll('.', '_')}',
-        'parameters': <Object?>[
-          <String, Object?>{'name': 'limit', 'in': 'query', 'schema': <String, Object?>{'type': 'integer', 'minimum': 1, 'maximum': DVModelDataApi.maxLimit, 'default': DVModelDataApi.defaultLimit}},
-          <String, Object?>{'name': 'offset', 'in': 'query', 'schema': <String, Object?>{'type': 'integer', 'minimum': 0, 'default': 0}},
-          <String, Object?>{'name': 'sort', 'in': 'query', 'description': 'Fields, comma separated; a minus for descending.', 'schema': <String, Object?>{'type': 'string'}},
-          <String, Object?>{'name': 'filter', 'in': 'query', 'style': 'deepObject', 'explode': true, 'description': 'filter[field]=value, or filter[field][op]=value with ne, contains, startsWith, in, lt, lte, gt, gte.', 'schema': <String, Object?>{'type': 'object'}},
-        ],
-        'responses': <String, Object?>{
-          '200': <String, Object?>{
-            'description': 'A page of records',
-            ...jsonBody(<String, Object?>{
+    final String collection = '/$name';
+    final String one = '/$name/<key>';
+    operations.add(DVOpenApiOperation(
+      method: 'get',
+      path: collection,
+      name: 'list$id',
+      summary: 'List $name records',
+      parameters: <Map<String, Object?>>[
+        <String, Object?>{'name': 'limit', 'in': 'query', 'schema': <String, Object?>{'type': 'integer', 'minimum': 1, 'maximum': DVModelDataApi.maxLimit, 'default': DVModelDataApi.defaultLimit}},
+        <String, Object?>{'name': 'offset', 'in': 'query', 'schema': <String, Object?>{'type': 'integer', 'minimum': 0, 'default': 0}},
+        <String, Object?>{'name': 'sort', 'in': 'query', 'description': 'Fields, comma separated; a minus for descending.', 'schema': <String, Object?>{'type': 'string'}},
+        <String, Object?>{'name': 'filter', 'in': 'query', 'style': 'deepObject', 'explode': true, 'description': 'filter[field]=value, or filter[field][op]=value with ne, contains, startsWith, in, lt, lte, gt, gte.', 'schema': <String, Object?>{'type': 'object'}},
+      ],
+      responses: <String, Object?>{
+        '200': json('A page of records', <String, Object?>{
+          'type': 'object',
+          'properties': <String, Object?>{
+            'records': <String, Object?>{'type': 'array', 'items': record},
+            'meta': <String, Object?>{
               'type': 'object',
               'properties': <String, Object?>{
-                'data': <String, Object?>{'type': 'array', 'items': record},
-                'meta': <String, Object?>{
-                  'type': 'object',
-                  'properties': <String, Object?>{
-                    'total': <String, Object?>{'type': 'integer'},
-                    'limit': <String, Object?>{'type': 'integer'},
-                    'offset': <String, Object?>{'type': 'integer'},
-                  },
-                },
-                'links': <String, Object?>{'type': 'object'},
+                'total': integer,
+                'limit': integer,
+                'offset': integer,
               },
-            }),
+            },
+            'links': <String, Object?>{'type': 'object'},
           },
-          '400': <String, Object?>{'description': 'The query cannot be answered'},
-        },
+        }),
+        '400': <String, Object?>{'description': 'The query cannot be answered'},
       },
-      if (writes)
-        'post': <String, Object?>{
-          'summary': 'Create a $name record',
-          'operationId': 'create${name.replaceAll('.', '_')}',
-          'requestBody': jsonBody(<String, Object?>{
+    ));
+    operations.add(DVOpenApiOperation(
+      method: 'get',
+      path: one,
+      name: 'get$id',
+      summary: 'One $name record',
+      responses: <String, Object?>{'200': json('The record', record), '404': notFound},
+    ));
+    if (writes) {
+      operations
+        ..add(DVOpenApiOperation(
+          method: 'post',
+          path: collection,
+          name: 'create$id',
+          summary: 'Create a $name record',
+          jsonBody: <String, Object?>{
             'type': 'object',
             'properties': <String, Object?>{'values': ref(name)},
-          }),
-          'responses': <String, Object?>{
-            '201': <String, Object?>{'description': 'Created', ...jsonBody(record)},
           },
-        },
-    };
-    final Map<String, Object?> key = <String, Object?>{
-      'name': 'key',
-      'in': 'path',
-      'required': true,
-      'schema': <String, Object?>{'type': 'string'},
-    };
-    paths['/$name/{key}'] = <String, Object?>{
-      'parameters': <Object?>[key],
-      'get': <String, Object?>{
-        'summary': 'One $name record',
-        'operationId': 'get${name.replaceAll('.', '_')}',
-        'responses': <String, Object?>{
-          '200': <String, Object?>{'description': 'The record', ...jsonBody(record)},
-          '404': notFound,
-        },
-      },
-      if (writes) ...<String, Object?>{
-        'patch': <String, Object?>{
-          'summary': 'Change a $name record',
-          'operationId': 'update${name.replaceAll('.', '_')}',
-          'requestBody': jsonBody(<String, Object?>{
+          responses: <String, Object?>{'201': json('Created', record)},
+        ))
+        ..add(DVOpenApiOperation(
+          method: 'patch',
+          path: one,
+          name: 'update$id',
+          summary: 'Change a $name record',
+          jsonBody: <String, Object?>{
             'type': 'object',
-            'properties': <String, Object?>{
-              'values': ref(name),
-              'version': <String, Object?>{'type': 'integer'},
-            },
-          }),
-          'responses': <String, Object?>{
-            '200': <String, Object?>{'description': 'Changed', ...jsonBody(record)},
+            'properties': <String, Object?>{'values': ref(name), 'version': integer},
+          },
+          responses: <String, Object?>{
+            '200': json('Changed', record),
             '404': notFound,
             '409': <String, Object?>{'description': 'Changed since it was read'},
           },
-        },
-        'delete': <String, Object?>{
-          'summary': 'Delete a $name record',
-          'operationId': 'delete${name.replaceAll('.', '_')}',
-          'parameters': <Object?>[
-            <String, Object?>{'name': 'version', 'in': 'query', 'schema': <String, Object?>{'type': 'integer'}},
+        ))
+        ..add(DVOpenApiOperation(
+          method: 'delete',
+          path: one,
+          name: 'delete$id',
+          summary: 'Delete a $name record',
+          parameters: <Map<String, Object?>>[
+            <String, Object?>{'name': 'version', 'in': 'query', 'schema': integer},
           ],
-          'responses': <String, Object?>{
+          responses: <String, Object?>{
             '200': <String, Object?>{'description': 'Deleted'},
             '404': notFound,
           },
-        },
-      },
-    };
+        ));
+    }
   }
-  return <String, Object?>{
-    'openapi': '3.1.0',
-    'info': <String, Object?>{
-      'title': 'Data models',
-      'version': '1',
-    },
-    'servers': <Object?>[
-      <String, Object?>{
-        'url': origin == null || origin.host.isEmpty
-            ? base
-            : origin.replace(path: base, query: '').toString().replaceFirst(RegExp(r'\?$'), ''),
+  return dvOpenApiDocument(
+    title: 'Data models',
+    version: '1',
+    serverUrl: origin == null || origin.host.isEmpty
+        ? base
+        : origin.replace(path: base, query: '').toString().replaceFirst(RegExp(r'\?$'), ''),
+    operations: operations,
+    schemas: schemas,
+    securitySchemes: <String, Object?>{
+      'key': <String, Object?>{
+        'type': 'http',
+        'scheme': 'bearer',
+        'description': 'A key made on Studio\'s API screen (dvk_...).',
       },
-    ],
-    'security': <Object?>[
+    },
+    // A key, or nothing: a public model is read without one.
+    security: <Object?>[
       <String, Object?>{'key': <Object?>[]},
       <String, Object?>{},
     ],
-    'paths': paths,
-    'components': <String, Object?>{
-      'schemas': schemas,
-      'securitySchemes': <String, Object?>{
-        'key': <String, Object?>{
-          'type': 'http',
-          'scheme': 'bearer',
-          'description': 'A key made on Studio\'s API screen (dvk_...).',
-        },
-      },
-    },
-  };
+  );
 }
 
 /// Studio's API screen: `/__studio/api/data-api`, for a caller the admin
@@ -470,6 +417,8 @@ Future<Response> dvDataApiStudio(
   final List<String> ids = <String>[for (final DVStudioModelSpec m in all) m.id];
   final DVApiKeys keys = await dvDataApiKeys(database, ids);
   final String tenant = const DVTenants().currentTenant;
+  final Map<String, DVApiRatePlan> ratePlans =
+      DVPlatformApi.installed?.config.ratePlans ?? const <String, DVApiRatePlan>{};
 
   if (path.isEmpty) {
     if (method != 'GET') return refuse(405, 'method', 'Not answered here.');
@@ -478,7 +427,8 @@ Future<Response> dvDataApiStudio(
     return reply(200, <String, Object?>{
       'enabled': config.enabled,
       'path': config.path,
-      'rateLimit': config.rateLimit,
+      // The plans a key may be made on: dartvel.platformApi.ratePlans.
+      'ratePlans': <String>[...ratePlans.keys]..sort(),
       'publicRateLimit': config.publicRateLimit,
       'models': <Object?>[
         for (final DVStudioModelSpec spec in all)
@@ -521,7 +471,14 @@ Future<Response> dvDataApiStudio(
     for (final String model in chosen) {
       if (!ids.contains(model)) return refuse(400, 'models', 'No data model named $model.');
     }
+    final String? plan = given['ratePlan'] == null ? null : '${given['ratePlan']}';
+    if (plan != null && !ratePlans.containsKey(plan)) {
+      return refuse(400, 'rate_plan', 'No rate plan named $plan is declared under dartvel.platformApi.ratePlans.');
+    }
+    // With plans declared, every key is on one: the first, unless chosen.
+    final String? onPlan = plan ?? ((ratePlans.keys.toList()..sort()).firstOrNull);
     final DVIssuedApiKey issued = await keys.issue(
+      ratePlan: onPlan,
       scopes: chosen.isEmpty
           ? <String>[write ? DVDataApiScopes.write : DVDataApiScopes.read]
           : <String>[
@@ -560,6 +517,7 @@ Map<String, Object?> _keyJson(DVApiKey key) {
     'name': key.name,
     'prefix': key.prefix,
     'access': write ? 'write' : 'read',
+    'ratePlan': key.ratePlan,
     'models': models,
     'createdAt': key.createdAt.toIso8601String(),
     if (key.revokedAt != null) 'revokedAt': key.revokedAt!.toIso8601String(),

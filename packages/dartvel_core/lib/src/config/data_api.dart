@@ -49,7 +49,6 @@ class DVDataApiConfig {
     this.enabled = false,
     this.path = defaultPath,
     this.models = const <String, DVDataApiModelConfig>{},
-    this.rateLimit = defaultRateLimit,
     this.publicRateLimit = defaultPublicRateLimit,
   });
 
@@ -62,7 +61,6 @@ class DVDataApiConfig {
   static const String key = 'dataApi';
 
   static const String defaultPath = '/api/v1';
-  static const String defaultRateLimit = '600/minute';
   static const String defaultPublicRateLimit = '60/minute';
 
   /// Whether the API answers at all.
@@ -75,13 +73,11 @@ class DVDataApiConfig {
   /// `shop.Order` for a module's). Studio can open others and change these.
   final Map<String, DVDataApiModelConfig> models;
 
-  /// How many requests one key may make, written like `600/minute`.
-  final String rateLimit;
-
-  /// How many requests one visitor without a key may make.
+  /// How many requests one visitor with neither key nor session may make,
+  /// written like `60/minute`. A key's allowance is its rate plan, one of
+  /// `dartvel.platformApi.ratePlans`, as every platform API key's is.
   final String publicRateLimit;
 
-  DVRateLimit get keyLimit => DVRateLimit.parse(rateLimit);
   DVRateLimit get visitorLimit => DVRateLimit.parse(publicRateLimit);
 
   /// Reads the `dataApi` value of the `dartvel:` object. Null is [off].
@@ -109,6 +105,14 @@ class DVDataApiConfig {
         path,
         'dartvel.dataApi.path',
         'is a path such as /api/v1',
+      );
+    }
+    if (value.containsKey('rateLimit')) {
+      throw ArgumentError.value(
+        value['rateLimit'],
+        'dartvel.dataApi.rateLimit',
+        'is not a setting: a key is limited by its rate plan, declared under '
+            'dartvel.platformApi.ratePlans and chosen when the key is made',
       );
     }
     String limit(String name, String fallback) {
@@ -170,7 +174,6 @@ class DVDataApiConfig {
       enabled: enabled == true,
       path: at,
       models: models,
-      rateLimit: limit('rateLimit', defaultRateLimit),
       publicRateLimit: limit('publicRateLimit', defaultPublicRateLimit),
     );
   }
@@ -180,14 +183,12 @@ class DVDataApiConfig {
       !enabled &&
       path == defaultPath &&
       models.isEmpty &&
-      rateLimit == defaultRateLimit &&
       publicRateLimit == defaultPublicRateLimit;
 
   /// The YAML spelling. Values at their defaults are left out.
   Map<String, Object?> toPubspec() => <String, Object?>{
         if (enabled) 'enabled': true,
         if (path != defaultPath) 'path': path,
-        if (rateLimit != defaultRateLimit) 'rateLimit': rateLimit,
         if (publicRateLimit != defaultPublicRateLimit)
           'publicRateLimit': publicRateLimit,
         if (models.isNotEmpty)
@@ -203,12 +204,11 @@ class DVDataApiConfig {
       other is DVDataApiConfig &&
       other.enabled == enabled &&
       other.path == path &&
-      other.rateLimit == rateLimit &&
       other.publicRateLimit == publicRateLimit &&
       other.models.length == models.length &&
       models.entries.every(
           (MapEntry<String, DVDataApiModelConfig> e) => other.models[e.key] == e.value);
 
   @override
-  int get hashCode => Object.hash(enabled, path, rateLimit, publicRateLimit, models.length);
+  int get hashCode => Object.hash(enabled, path, publicRateLimit, models.length);
 }

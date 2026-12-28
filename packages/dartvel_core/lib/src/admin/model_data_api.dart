@@ -35,7 +35,7 @@ import 'dart:convert';
 import '../../dartvel.dart' show DVAuthAuthorization;
 import '../annotations/model_access.dart';
 import '../auth/api_keys.dart';
-import '../auth/api_scopes.dart' show DVApiScopes;
+import '../auth/api_scopes.dart' show DVApiPrincipal, DVApiScopes;
 import '../auth/platform_api.dart' show DVPlatformApi;
 import '../auth/session_authentication.dart';
 import '../config/data_api.dart';
@@ -44,7 +44,8 @@ import '../database/records.dart' show DVFilter, DVSort;
 import '../edge/rate_limiter.dart';
 import '../http/client_address.dart' show DVClientAddress;
 import '../http/wintercg.dart';
-import '../middleware/middleware.dart' show dvWithRequestTenant;
+import '../middleware/middleware.dart'
+    show Middleware, MiddlewareContext, dvWithRequestTenant;
 import 'admin_server.dart' show dvAdminAuthorized;
 import 'data_api_access.dart';
 import 'studio_api.dart';
@@ -127,13 +128,18 @@ class DVModelDataApi {
         // on another tenant: a caller cannot probe which keys exist.
         return _reply(401, 'key', 'This key does not open the data API.');
       }
-      final Duration wait = await _wait(request, caller);
-      if (wait > Duration.zero) {
+      final int? wait = await _wait(request, caller);
+      if (wait == -1) {
+        // A plan the key names and the declaration does not: refused rather
+        // than let through unmetered, as the platform API refuses it.
+        return _reply(403, 'rate_plan', 'This key\'s rate plan is not declared.');
+      }
+      if (wait != null) {
         return Response(
           429,
           headers: Headers(<String, String>{
             ..._headers,
-            'retry-after': '${(wait.inMilliseconds / 1000).ceil()}',
+            'retry-after': '$wait',
           }),
           body: Stream<List<int>>.value(utf8.encode(jsonEncode(<String, Object?>{
             'error': 'rate_limited',
@@ -199,9 +205,16 @@ class DVModelDataApi {
       if (action.isEmpty) return _reply(405, 'method', 'Not answered here.');
       // Refused reading is not found: a model's records are not enumerated
       // to somebody who may not see them, and neither is whether there are
-      // any -- whatever was asked of it, since a refused write would say
-      // that it exists.
-      if (!await _may(request, caller, spec, setting, 'view')) return null;
+      // any. To a key, and for a model written in code, that holds whatever
+      // was asked, since a refused write would say that the model exists; a
+      // model designed in Studio keeps the rules it always had, where a
+      // model may take records from people who may not read them.
+      if ((action == 'view' ||
+              caller.key != null ||
+              spec.origin != DVStudioModelOrigin.studio) &&
+          !await _may(request, caller, spec, setting, 'view')) {
+        return null;
+      }
       if (action != 'view') {
         if (!_writesOpen(caller, spec, setting)) {
           return _reply(403, 'read_only', '${spec.id} is open for reading only.');
@@ -317,29 +330,45 @@ class DVModelDataApi {
       if (check.principal == null || key == null || !DVDataApiScopes.owns(key.scopes)) {
         return null;
       }
-      return _Caller(key: key);
+      return _Caller(key: key, principal: check.principal, keys: keys);
     }
     final DVSessionAuthenticationResult session =
         await DVSessionAuthentication.ofRequest(request);
     return _Caller(signedIn: !session.refused && session.principal != null);
   }
 
-  /// How long [caller] has to wait. A key has its own allowance; a visitor
-  /// with neither key nor session has the visitor's, once outside access is
-  /// on. Signed-in callers are the application's own pages.
-  Future<Duration> _wait(Request request, _Caller caller) async {
-    final DVApiKey? key = caller.key;
-    final (String, DVRateLimit)? bucket = key != null
-        ? ('data-api:key:${key.id}', config.keyLimit)
-        : config.enabled && !caller.signedIn
-            ? ('data-api:visitor:${DVClientAddress.sourceOf(request)}', config.visitorLimit)
-            : null;
-    if (bucket == null) return Duration.zero;
-    final Duration wait = await _limiter.availableIn(bucket.$1, bucket.$2);
-    if (wait > Duration.zero) return wait;
-    await _limiter.hit(bucket.$1, bucket.$2);
-    return Duration.zero;
+  /// How many seconds [caller] has to wait, null when it need not, and -1
+  /// when its key names a rate plan nobody declared.
+  ///
+  /// A key is limited by its rate plan, one of `dartvel.platformApi
+  /// .ratePlans`, by the platform API keys' own limiter, as every platform
+  /// key is. A visitor with neither key nor session has the visitor's
+  /// allowance, once outside access is on. Signed-in callers are the
+  /// application's own pages.
+  Future<int?> _wait(Request request, _Caller caller) async {
+    final DVApiPrincipal? principal = caller.principal;
+    final DVApiKeys? keys = caller.keys;
+    if (principal != null && keys != null) {
+      final Middleware limiter = _planLimits[keys] ??= keys.rateLimit(
+          DVPlatformApi.installed?.config.ratePlans ?? const <String, DVApiRatePlan>{});
+      final MiddlewareContext context = MiddlewareContext()
+        ..data[DVApiKeys.principalKey] = principal;
+      await limiter(request, context);
+      if (context.shouldContinue) return null;
+      if (context.data['diagnostic'] != 'DV-APIKEY-006') return -1;
+      final Object? after = context.data['retryAfter'];
+      return after is int && after > 0 ? after : 1;
+    }
+    if (!config.enabled || caller.signedIn) return null;
+    final String id = 'data-api:visitor:${DVClientAddress.sourceOf(request)}';
+    final Duration wait = await _limiter.availableIn(id, config.visitorLimit);
+    if (wait > Duration.zero) return (wait.inMilliseconds / 1000).ceil();
+    await _limiter.hit(id, config.visitorLimit);
+    return null;
   }
+
+  /// One limiter per keys store, so a key's count carries across requests.
+  final Expando<Middleware> _planLimits = Expando<Middleware>();
 
   /// Whether [caller] may [action] records of [spec].
   Future<bool> _may(
@@ -399,9 +428,11 @@ class DVModelDataApi {
 }
 
 class _Caller {
-  const _Caller({this.key, this.signedIn = false});
+  const _Caller({this.key, this.principal, this.keys, this.signedIn = false});
 
   final DVApiKey? key;
+  final DVApiPrincipal? principal;
+  final DVApiKeys? keys;
   final bool signedIn;
 }
 
