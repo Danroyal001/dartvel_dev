@@ -150,23 +150,48 @@ class DVModelDataApi {
     Request request,
     DVStudioModelSpec spec,
     String action,
-  ) async {
-    const DVAuthAuthorization authorization = DVAuthAuthorization();
-    final String named = '${spec.model}.$action';
-    if (authorization.registeredPolicies
-        .contains(DVApiScopes.policyKeyOf(named))) {
-      final DVSessionAuthenticationResult result = await _session(request);
-      final Object? caller = result.refused
-          ? null
-          : (result.principal?.user ?? result.principal);
-      return authorization.canAction(caller, named);
-    }
-    final DVModelAccess access = spec.access ?? const DVModelAccess();
-    return switch (access.of(action)) {
-      DVAccess.anyone => true,
-      DVAccess.signedIn => _signedIn(request),
-      DVAccess.team => _team(request),
-      DVAccess.nobody => false,
-    };
+  ) =>
+      dvModelActionAllowed(request, spec, action, team: _team);
+}
+
+/// Whether the caller of [request] may [action] records of [spec]: the rule
+/// the data API and the content API both read.
+///
+/// A policy the application registered for `<Model>.<action>` answers
+/// first; the model's own access answers otherwise. A model whose policies
+/// are written in code and registered none for [action] has no access of its
+/// own: [undeclared] answers for it, the team's by default.
+Future<bool> dvModelActionAllowed(
+  Request request,
+  DVStudioModelSpec spec,
+  String action, {
+  required Future<bool> Function(Request request) team,
+  DVAccess? undeclared,
+}) async {
+  Future<DVSessionAuthenticationResult> session() =>
+      DVSessionAuthentication.ofRequest(request);
+  Future<bool> signedIn() async {
+    final DVSessionAuthenticationResult result = await session();
+    return !result.refused && result.principal != null;
   }
+
+  const DVAuthAuthorization authorization = DVAuthAuthorization();
+  final String named = '${spec.model}.$action';
+  if (authorization.registeredPolicies
+      .contains(DVApiScopes.policyKeyOf(named))) {
+    final DVSessionAuthenticationResult result = await session();
+    final Object? caller = result.refused
+        ? null
+        : (result.principal?.user ?? result.principal);
+    return authorization.canAction(caller, named);
+  }
+  final DVAccess rule = spec.access == null && undeclared != null
+      ? undeclared
+      : (spec.access ?? const DVModelAccess()).of(action);
+  return switch (rule) {
+    DVAccess.anyone => true,
+    DVAccess.signedIn => signedIn(),
+    DVAccess.team => team(request),
+    DVAccess.nobody => false,
+  };
 }

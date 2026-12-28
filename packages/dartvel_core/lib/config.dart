@@ -25,11 +25,13 @@
 library;
 
 import 'src/config/accessibility_controls.dart';
+import 'src/config/content_api.dart';
 import 'src/config/file_associations.dart';
 import 'src/config/platforms.dart';
 import 'src/observability/open_telemetry_config.dart';
 
 export 'src/config/accessibility_controls.dart';
+export 'src/config/content_api.dart';
 export 'src/config/file_associations.dart';
 export 'src/config/platforms.dart';
 export 'src/observability/logging.dart' show DVLogLevel;
@@ -62,6 +64,10 @@ abstract class DartvelConfig {
   /// the edges of every web page (`platforms.web.document`).
   DVPlatformSettings get platforms => const DVPlatformSettings();
 
+  /// `dartvel.contentApi`: the versioned content API at `/api/v1`, and the
+  /// data models it opens. Off unless the app asks.
+  DVContentApiConfig get contentApi => DVContentApiConfig.off;
+
   /// The `dartvel:` object this configuration is, as the YAML would have
   /// written it. Fields at their defaults are left out.
   Map<String, Object?> toPubspec() => <String, Object?>{
@@ -83,6 +89,7 @@ abstract class DartvelConfig {
           },
         if (openTelemetry != null) 'openTelemetry': openTelemetry!.toDeclaration(),
         if (!platforms.isEmpty) 'platforms': platforms.toPubspec(),
+        if (!contentApi.isDefault) DVContentApiConfig.key: contentApi.toPubspec(),
       };
 }
 
@@ -92,7 +99,9 @@ abstract class DartvelConfig {
 /// the other half of the round trip the parity tests hold.
 class DartvelPubspecConfig extends DartvelConfig {
   DartvelPubspecConfig._(this.fileAssociations, this.platforms, this.problems,
-      {this.openTelemetry, this.accessibilityDefaultControls = DVAccessibilityDefaultControlsConfig.off});
+      {this.openTelemetry,
+      this.accessibilityDefaultControls = DVAccessibilityDefaultControlsConfig.off,
+      this.contentApi = DVContentApiConfig.off});
 
   /// Reads [section], the `dartvel:` object. Problems are collected, not
   /// thrown, in the same words the build prints.
@@ -115,12 +124,19 @@ class DartvelPubspecConfig extends DartvelConfig {
     } on ArgumentError catch (error) {
       problems.add('${error.name}: ${error.message}');
     }
+    DVContentApiConfig contentApi = DVContentApiConfig.off;
+    try {
+      contentApi = DVContentApiConfig.fromPubspec(section[DVContentApiConfig.key]);
+    } on ArgumentError catch (error) {
+      problems.add('${error.name}: ${error.message}');
+    }
     return DartvelPubspecConfig._(
       associations.associations,
       platforms.settings,
       problems,
       openTelemetry: openTelemetry,
       accessibilityDefaultControls: accessibilityDefaultControls,
+      contentApi: contentApi,
     );
   }
 
@@ -135,6 +151,9 @@ class DartvelPubspecConfig extends DartvelConfig {
 
   @override
   final DVAccessibilityDefaultControlsConfig accessibilityDefaultControls;
+
+  @override
+  final DVContentApiConfig contentApi;
 
 
   final List<String> problems;
