@@ -1237,6 +1237,14 @@ dartvel:
       secret: ${TURNSTILE_SECRET}
 ```
 
+A backend function a public form submits to refuses callers without the
+form's proof when it says so, so a script cannot post to it directly:
+
+```dart
+@DVBackendFunction(formProof: DVFormCheck.required)
+Future<void> _sendMessage(DVContext context, String message) async { ... }
+```
+
 `spamProtection: false` turns it off for the project;
 `DVFormSpamProtection(enabled: false, child: ...)` for one form. The captcha
 shows in web builds; a phone build does not draw it yet.

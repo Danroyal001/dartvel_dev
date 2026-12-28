@@ -3953,6 +3953,12 @@ honeypot in the server-rendered document that a person never sees, reaches
 with Tab or hears from a screen reader and a password manager never fills.
 A refusal says the same plain words whatever caught it, so a bot learns
 nothing and a person who was quick is told to wait a moment and try again.
+A used stamp is recorded where single-use links are spent (the database), so
+it is used once across instances and restarts. The generated sign-up requires
+proof of a browser; a backend function a public form submits to declares
+`@DVBackendFunction(formProof: DVFormCheck.required)` and then refuses any
+caller without it, so a script cannot skip the form; `DVFormCheck.off` leaves
+an API call unchecked, and the default checks proof that is present.
 
 Credential stuffing is defended in Authentication, where the credentials are:
 

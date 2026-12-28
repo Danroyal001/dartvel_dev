@@ -61,6 +61,9 @@ Widget _docsEdgeSecurityPage(BuildContext context) => const DocsArticle(
                   'pubspec.yaml stops the build with DV-FORMS-002.',
               'spamProtection: false turns it off for the project. For one form, '
                   'wrap it in DVFormSpamProtection(enabled: false, ...).',
+              'A backend function a public form sends to (contact, comments) adds '
+                  'formProof: DVFormCheck.required to its , so a '
+                  'script that calls it without the form is refused too.',
             ]),
           ],
         ),
