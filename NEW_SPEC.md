@@ -4108,6 +4108,14 @@ Providers
 * LDAP
 * SAML
 
+Magic links and one-time codes are kept hashed in the application's database
+wherever signed links keep their spent records there (`dv_auth_tokens`, beside
+`dv_signed_route_uses`), so a code mailed by one instance is redeemed by
+another, or by the same server after a restart, exactly once across all of
+them, and wrong guesses count across instances. With no database each
+`DVAuthTokens` keeps its own in memory. The generated server sweeps expired
+rows with the spent links.
+
 **E-mail verification at sign-up.** `dartvel.auth.emailVerification` says what
 is asked of an address, and the answer is `optional` unless the project says
 otherwise:
