@@ -177,7 +177,9 @@ fn run(dir: &PathBuf) -> String {
             other => panic!("root {other}"),
         }
     }
+    let started = std::time::Instant::now();
     analysis.process();
+    eprintln!("{dir:?}: analysis {:?}", started.elapsed());
 
     let mut lines: Vec<String> = Vec::new();
     for library in &component.libraries {

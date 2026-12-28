@@ -293,9 +293,12 @@ void _dumpMember(TypeFlowAnalysis analysis, Member m, List<String> lines) {
     }
     if (node is FunctionNode) {
       final parent = node.parent;
-      if (parent is LocalFunction &&
-          analysis.isLocalFunctionUsed(m, parent as LocalFunction)) {
-        lines.add('local $name $key used');
+      // `isLocalFunctionUsed` is new in Dart 3.15; on 3.14.2 there is no
+      // such question (the transformer keeps every local function).
+      if (parent is LocalFunction && _hasLocalFunctionUsed) {
+        if ((analysis as dynamic).isLocalFunctionUsed(m, parent) as bool) {
+          lines.add('local $name $key used');
+        }
       }
     }
   });
@@ -303,3 +306,18 @@ void _dumpMember(TypeFlowAnalysis analysis, Member m, List<String> lines) {
 
 String _target(Member m) =>
     m.reference.canonicalName == null ? 'call' : _member(m);
+
+/// Whether this Dart's TypeFlowAnalysis has `isLocalFunctionUsed` (3.15).
+final bool _hasLocalFunctionUsed = _tfaSourceHas('bool isLocalFunctionUsed(');
+
+bool _tfaSourceHas(String text) {
+  final config = Platform.packageConfig;
+  if (config == null) return true;
+  final json = File.fromUri(Uri.parse(config)).readAsStringSync();
+  final match = RegExp(r'"name":\s*"vm",\s*"rootUri":\s*"([^"]+)"').firstMatch(json);
+  if (match == null) return true;
+  final root = Uri.parse(config).resolve(match.group(1)!);
+  return File.fromUri(root.resolve('lib/transformations/type_flow/analysis.dart'))
+      .readAsStringSync()
+      .contains(text);
+}

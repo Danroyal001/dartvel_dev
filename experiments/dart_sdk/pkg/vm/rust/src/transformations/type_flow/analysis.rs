@@ -478,6 +478,17 @@ pub struct TypeFlowAnalysis<'a> {
     /// recurse).
     creating: Cell<bool>,
     textIdCache: RefCell<HashMap<Box<[u8]>, StrId>>,
+    tables: RefCell<Option<SideTables<'a>>>,
+}
+
+/// The collector's side tables of every summary, merged (a later summary's
+/// entry replaces an earlier one, as in upstream's single maps).
+#[derive(Default)]
+struct SideTables<'a> {
+    callSites: HashMap<super::summary::NodeId, (Rc<Summary<'a>>, StmtId)>,
+    explicitCasts: HashMap<super::summary::NodeId, (Rc<Summary<'a>>, StmtId)>,
+    isTests: HashMap<super::summary::NodeId, (Rc<Summary<'a>>, StmtId)>,
+    nullTests: HashMap<super::summary::NodeId, (Rc<Summary<'a>>, super::summary::NullTest)>,
 }
 
 impl<'a> TypeFlowAnalysis<'a> {
@@ -499,6 +510,7 @@ impl<'a> TypeFlowAnalysis<'a> {
             objectNoSuchMethod,
             creating: Cell::new(false),
             textIdCache: RefCell::new(HashMap::new()),
+            tables: RefCell::new(None),
         }
     }
 
@@ -643,10 +655,15 @@ impl<'a> TypeFlowAnalysis<'a> {
     /// (record field names and `call`; a name the pool lacks cannot be any
     /// member's).
     fn nameOf(&self, text: &str) -> Name {
-        match self.textIds().get(text.as_bytes()) {
-            Some(&id) => Name { text: id, library: None },
-            None => Name { text: u32::MAX, library: None },
+        if let Some(&id) = self.textIds().get(text.as_bytes()) {
+            return Name { text: id, library: None };
         }
+        // A text no member of the component has (a record field name the
+        // program never writes out): an id of its own past the pool's.
+        let mut ids = self.textIdCache.borrow_mut();
+        let next = (self.env.index.component.strings.len() + ids.len()) as StrId;
+        let id = *ids.entry(text.as_bytes().into()).or_insert(next);
+        Name { text: id, library: None }
     }
 
     /// The first id of each text in the string pool: names compare by text
@@ -940,7 +957,8 @@ impl<'a> TypeFlowAnalysis<'a> {
             }
         }
         for r in roots {
-            kernel::visitor::visitDescendants(r, &mut |n| match n {
+            // The root itself too: a field's initializer can be the closure.
+            let mut visit = |n: kernel::visitor::Node<'a>| match n {
                 kernel::visitor::Node::Expression(Expression::FunctionExpression { function, fileOffset, .. })
                     if (&**function) as *const FunctionNode as usize == key =>
                 {
@@ -952,9 +970,13 @@ impl<'a> TypeFlowAnalysis<'a> {
                     found = Some(LocalFunction { function, fileOffset: *fileOffset, variable: Some(variable) });
                 }
                 _ => {}
-            });
+            };
+            visit(r);
+            kernel::visitor::visitDescendants(r, &mut visit);
         }
-        let f = found.expect("local function of a closure");
+        let f = found.unwrap_or_else(|| {
+            panic!("local function of a closure: no function at {key:#x} in {}", MemberId::Node(member).toText(self.env))
+        });
         self.st.borrow_mut().localFunctions.insert(key, f);
         f
     }
@@ -2749,18 +2771,34 @@ pub struct CallSiteInfo {
 impl<'a> TypeFlowAnalysis<'a> {
     /// The summaries' side tables, merged in creation order (upstream's
     /// collector keeps one map; a later entry replaces an earlier one).
-    fn findInSummaries<T: Clone>(&self, node: super::summary::NodeId, pick: impl for<'s> Fn(&'s Summary<'a>) -> &'s Vec<(super::summary::NodeId, T)>) -> Option<(Rc<Summary<'a>>, T)> {
-        let st = self.st.borrow();
-        let mut found = None;
-        for m in &st.summaryOrder {
-            let s = &st.summaries[&MemberKey::of(m)];
-            for (n, v) in pick(s) {
-                if *n == node {
-                    found = Some((s.clone(), v.clone()));
+    /// The merged side tables, built once the analysis has run.
+    fn sideTables(&self) -> std::cell::Ref<'_, SideTables<'a>> {
+        if self.tables.borrow().is_none() {
+            let mut t = SideTables::default();
+            let st = self.st.borrow();
+            for m in &st.summaryOrder {
+                let s = &st.summaries[&MemberKey::of(m)];
+                for (n, v) in &s.callSites {
+                    t.callSites.insert(*n, (s.clone(), *v));
+                }
+                for (n, v) in &s.explicitCasts {
+                    t.explicitCasts.insert(*n, (s.clone(), *v));
+                }
+                for (n, v) in &s.isTests {
+                    t.isTests.insert(*n, (s.clone(), *v));
+                }
+                for (n, v) in &s.nullTests {
+                    t.nullTests.insert(*n, (s.clone(), *v));
                 }
             }
+            drop(st);
+            *self.tables.borrow_mut() = Some(t);
         }
-        found
+        std::cell::Ref::map(self.tables.borrow(), |t| t.as_ref().unwrap())
+    }
+
+    fn findInSummaries<T: Clone>(&self, node: super::summary::NodeId, pick: impl for<'s> Fn(&'s SideTables<'a>) -> &'s HashMap<super::summary::NodeId, (Rc<Summary<'a>>, T)>) -> Option<(Rc<Summary<'a>>, T)> {
+        pick(&self.sideTables()).get(&node).cloned()
     }
 
     /// `callSite(node)`.
@@ -2821,8 +2859,9 @@ impl<'a> TypeFlowAnalysis<'a> {
     /// `isMemberUsed`.
     pub fn isMemberUsed(&self, m: &MemberId) -> bool {
         let key = MemberKey::of(m);
+        let isField = self.isField(m);
         let st = self.st.borrow();
-        if self.isField(m) { st.fieldValues.contains_key(&key) } else { st.summaries.contains_key(&key) }
+        if isField { st.fieldValues.contains_key(&key) } else { st.summaries.contains_key(&key) }
     }
 
     /// `fieldType`, `isFieldInitializerUsed`, `isFieldGetterUsed`,
