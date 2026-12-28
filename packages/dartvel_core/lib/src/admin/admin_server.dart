@@ -34,6 +34,7 @@ import '../i18n/interface_text.dart'
 import 'studio_api.dart';
 import 'studio_dev_grant.dart';
 import 'studio_document.dart';
+import 'studio_media.dart' show dvStudioMediaPublicPath;
 import 'studio_modules.dart' show dvStudioModulesState;
 import 'studio_platforms.dart' show dvStudioPendingPlatforms;
 import '../modules/modules.dart' show dvModuleRegistry;
@@ -476,6 +477,17 @@ class DVAdminServer {
   Future<Response?> respond(Request request) async {
     final String path = request.url.path.isEmpty ? '/' : request.url.path;
     final bool readable = request.method == 'GET' || request.method == 'HEAD';
+    // A file uploaded through Studio's Media library, for every visitor: a
+    // picture on a page is read by everybody who reads the page.
+    if (readable && path.startsWith('$dvStudioMediaPublicPath/')) {
+      final String key = <String>[
+        for (final String segment
+            in path.substring(dvStudioMediaPublicPath.length + 1).split('/'))
+          Uri.decodeComponent(segment),
+      ].join('/');
+      final Response? file = await api.publicMedia(key);
+      if (file != null) return file;
+    }
     if (!mount.owns(path)) {
       // Studio's code, which the application's Studio routes load from the
       // site root like any deferred part. By exact path, from memory, and
@@ -625,6 +637,10 @@ class DVAdminServer {
         data: await _projectData(
           analytics: target.screen.id == 'analytics',
           translations: target.screen.id == 'translations' ? target : null,
+          media: target.screen.id == 'media',
+          mediaKey: target.screen.id == 'media' && target.object.isNotEmpty
+              ? target.objectName
+              : null,
         ),
         models: models,
       );
@@ -637,6 +653,8 @@ class DVAdminServer {
   Future<DVStudioProjectData> _projectData({
     bool analytics = false,
     DVStudioTarget? translations,
+    bool media = false,
+    String? mediaKey,
   }) async {
     final DVStudioProjectData graph = DVStudioProjectData.fromGraph(root);
     // The platform settings as the Platforms screen shows them: a change
@@ -677,6 +695,11 @@ class DVAdminServer {
       translationEntries: translations == null || translations.object.isEmpty
           ? null
           : await _translationEntries(translations.object.first),
+      // The Media screen's files, read only for that screen: the newest
+      // two hundred, or the one file a URL names.
+      media: media && database != null
+          ? await api.mediaForDocument(key: mediaKey)
+          : null,
     );
   }
 
