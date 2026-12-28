@@ -191,16 +191,18 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
           'Blog (mounted at /blog): posts with a category, tags and an '
               'author; drafts, and posts scheduled for a time. Each post, '
               'category, tag and author has its own page. RSS and Atom feeds '
-              'at /_dartvel/blog/rss.xml and /_dartvel/blog/atom.xml, and a '
-              'sitemap of the live posts at /_dartvel/blog/sitemap.xml. Write '
-              'posts in Studio, under Data, BlogPost.',
+              'at /_dartvel/blog/rss.xml and /_dartvel/blog/atom.xml. The '
+              'site\'s own /sitemap.xml lists the live posts as they are '
+              'published. Write posts in Studio, under Data, BlogPost.',
         ]),
         DocsNote(
           'Your own pages, the same way',
           'A module\'s lib/backend/page_data/index.dart writes its pages\' '
               'server-rendered text against its own addresses. Mounted, the '
               'app serves them under the module\'s mount, and not at all while '
-              'the module is switched off.',
+              'the module is switched off. The same file can export '
+              'dartvelSitemapEntries, the pages written since the build, and '
+              'the site\'s /sitemap.xml lists them too.',
         ),
       ],
     ),

@@ -18465,6 +18465,17 @@ one map, so a page it wrote at a module's address wins. The module's file is
 held to `DV-PAGE-010` too. The first-party content modules (`dartvel add
 blog`) are built on it.
 
+The same file, the application's or a module's, may export
+`dartvelSitemapEntries`, a `DVSitemapSource` answering `DVSitemapUrl`s: the
+pages that exist only at request time, such as posts written after the
+deploy. The generated server passes them to `dv.serve(sitemapEntries: ...)`, a
+module's through `dvMountedSitemap(id, mount, source)` (under its mount, none
+while it is off), and `/sitemap.xml` answers the built file with their entries
+added on the manifest's `siteUrl` (`dvSitemapWithLive`) -- never on the Host a
+request names -- before the per-host and per-tenant views are taken. An entry
+the build already listed is not repeated, a source that fails is left out, and
+only site paths are written. There is no second sitemap per module.
+
 Text that changes by request inside an otherwise captured page -- a date, "today's
 menu", an opening-hours line -- is a slot. `DVModifier.pageSlot(name)` puts the
 semantics identifier `dartvel:slot:<name>` on the text (names are
