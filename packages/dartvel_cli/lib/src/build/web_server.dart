@@ -53,6 +53,7 @@ import 'package:dartvel_core/dartvel.dart' as core
         DVConfiguredRedirect,
         dvConfiguredRedirect,
         DVAdminServer,
+        DVInterfaceText,
         DVModelDataApi,
         DVPublishedPages,
         dvDefaultSecurityHeaders,
@@ -265,6 +266,8 @@ Handler dvWebServerHandler({
   // the preview answers as production does (cross-origin isolation included).
   Map<String, String> securityHeaders = core.dvDefaultSecurityHeaders,
 }) {
+  // The pages this serves carry the interface text changed in Studio.
+  core.DVInterfaceText.served = adminServer?.api.interfaceText;
   final manifestFile = File(p.join(webRoot, 'dartvel_routes.json'));
   final shellFile = File(p.join(webRoot, 'index.html'));
 
@@ -406,6 +409,13 @@ Handler dvWebServerHandler({
         'content-type': 'application/json; charset=utf-8',
         'cache-control': 'no-store',
       });
+    }
+
+    // Interface text changed in Studio, one JSON per language for the app.
+    if (adminServer != null) {
+      final core.Response? text = await adminServer.api.interfaceText
+          .respond(await _coreRequest(request));
+      if (text != null) return _shelfResponse(text);
     }
 
     if (modelData != null &&
@@ -709,8 +719,11 @@ Handler dvWebServerHandler({
     // The route's own parts and images at the end of its head, as the
     // deployed server writes them, and its links as that server writes
     // them for the host asked.
+    // Interface text changed in Studio, as the deployed server applies it.
+    final String linked = hosted?.withLinks(page, isRoute: isRoute) ?? page;
     final String served = dvMinifyHtml(dvWithPreloads(
-        hosted?.withLinks(page, isRoute: isRoute) ?? page, routePreloads));
+        await core.DVInterfaceText.served?.translatePage(linked) ?? linked,
+        routePreloads));
 
     // A path nothing serves is a 404, with the shell still the body so the
     // app draws its not-found page. Answering 200 was a soft 404: a crawler

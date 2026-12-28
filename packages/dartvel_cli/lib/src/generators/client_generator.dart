@@ -1049,6 +1049,11 @@ ${dvPushRuntimeCall(_pushConfig(dv))}${_memoryConfigSource(dv)}${_windowingDecla
   // navigation instead of flashing the compiled page first.
   unawaited(DVPageStore.prime());
 
+  // Interface text changed in Studio's Translations screen: read from the
+  // page the server rendered before the first frame, so the app takes over
+  // with the words the page shows, and from the server for the language.
+  unawaited(dvLoadInterfaceText());
+
   // The last phase is the one that matters to whoever is waiting: the frame
   // they can see. Measured after the frame rather than before it, because a
   // router that is built is not a screen that is up.
