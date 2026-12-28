@@ -1316,9 +1316,16 @@
         "packages/dartvel_flutter/test/mail_template_test.dart",
         "packages/dartvel_flutter/test/notification_template_test.dart",
         "packages/dartvel_cli/test/seo_alternates_test.dart",
-        "packages/dartvel_cli/test/seo_locales_wiring_test.dart"
+        "packages/dartvel_cli/test/seo_locales_wiring_test.dart",
+        "packages/dartvel_core/lib/src/i18n/interface_text.dart",
+        "packages/dartvel_core/test/interface_text_test.dart",
+        "packages/dartvel_core/test/studio_translations_test.dart",
+        "packages/dartvel_flutter/lib/src/i18n/interface_text_client.dart",
+        "packages/dartvel_flutter/lib/src/studio/studio_translations_section.dart",
+        "packages/dartvel_flutter/test/interface_text_client_test.dart",
+        "packages/dartvel_flutter/test/studio_translations_section_test.dart"
       ],
-      "absent": "Missing, found by the spec coverage audit (docs/spec-coverage-audit.md, 10 Dec 2026): Relative-time formatting (DV.I18n has formatNumber, formatCurrency and formatDate only); whether dartvel build fails on a missing translation in strict mode was not verified (the flag is on dartvel i18n)."
+      "absent": "Per-record translations of data model fields (Studio's Translations screen changes the app's interface text only). Missing, found by the spec coverage audit (docs/spec-coverage-audit.md, 10 Dec 2026): Relative-time formatting (DV.I18n has formatNumber, formatCurrency and formatDate only); whether dartvel build fails on a missing translation in strict mode was not verified (the flag is on dartvel i18n)."
     },
     {
       "section": "Accessibility",

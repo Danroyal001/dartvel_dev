@@ -62,6 +62,30 @@ Widget _docsLocalizationPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'studio',
+          title: 'Change the words in Studio',
+          children: <Widget>[
+            DocsText('The build carries every lib/l10n/app_<locale>.arb into '
+                'the app. Studio\'s Translations screen lists each language '
+                'with what it is missing, shows each text beside the default '
+                'language\'s, and saves a change without a rebuild.'),
+            Bullets(<String>[
+              'A text resolves as: the change for that language, its built-in '
+                  'text, the default language\'s change, then the default '
+                  'language\'s text.',
+              'The server-rendered page already shows the change, and the app '
+                  'applies it before its first frame. A language switch reads '
+                  '/_dartvel/i18n/<locale>.json, one cached file per language.',
+              'A change that drops or renames a placeholder such as {name} or '
+                  '{count, plural, ...} is refused, with the reason.',
+              'Add a language there, and export or import one as ARB for a '
+                  'translator to work on offline.',
+              'Translating a field of a data model per language is not built '
+                  'yet.',
+            ]),
+          ],
+        ),
+        DocsSection(
           id: 'seo',
           title: 'Tell search engines about each language',
           children: <Widget>[
