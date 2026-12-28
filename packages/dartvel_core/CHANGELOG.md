@@ -1,3 +1,7 @@
+## Unreleased
+
+- The server-rendered "Show password" button works under the page's Content-Security-Policy: a hashed script element with `data-dv-reveal` instead of an inline `onclick`, which no policy hash allows. See the root CHANGELOG.md.
+
 ## 3.50.12 — 2026-12-26
 
 - Nearly every `dartvel` command is a typed `@DVCommand` function, and `dartvel deploy --dev` / `--provider server` / `--watch` install a web-server build with an incremental rebuild per edit; builds rerun only what an edit touches and the backend hot reloads a function edit; sign-in, sign-up and account pages carry the app's own name, icon and colours, and an app with no icon gets the Dartvel logo; social sign-in in one line per provider (`DVExternalProvider.google`, GitHub, GitLab, Bitbucket, Microsoft, LinkedIn, Slack, X); mail with cc, bcc, reply-to and attachments on every provider; phone device APIs (keep awake, orientation, brightness, battery, review, calendar, compose, secure storage); `DV.Calls`, `dartvel.ads`, offline backend function calls, several billing providers, per-tenant modules and addresses; the `.dv` language; `dartvel inspect schedules`; a pinned window on Windows is placed on its display again. Full list: the repository CHANGELOG.md.
@@ -16,6 +20,7 @@
 
 ## Unreleased
 
+- The server-rendered "Show password" button works under the page's Content-Security-Policy: a hashed script element with `data-dv-reveal` instead of an inline `onclick`, which no policy hash allows. See the root CHANGELOG.md.
 ## 3.50.8 — 2026-12-17
 
 - In the SSR-first document a surface pinned over the page's links (a consent banner, bottom sheet or app bar) takes the press, so a link under it can no longer be pressed through it. See the root CHANGELOG.md.
