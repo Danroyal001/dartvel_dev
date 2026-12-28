@@ -118,7 +118,7 @@ const String siteName = ${_dartString(title)};
 const String siteIntro = 'Stories, photos and news from \$siteName, and a way to get in touch.';
 
 @DVPage(title: siteName, description: siteIntro)
-Widget _homePage(BuildContext context) {
+Widget _indexPage(BuildContext context) {
   final ColorScheme scheme = Theme.of(context).colorScheme;
   final List<DVModuleLink> sections = DV.Modules.watch(context, DVModuleSlots.navigation);
   return DVBox(

@@ -74,6 +74,10 @@ void main() {
     final String home = File(p.join(root.path, 'lib', 'pages', 'index.dart')).readAsStringSync();
     expect(home, isNot(ProjectTemplates.indexPageTemplate));
     expect(home, contains('@DVPage('));
+    // The scaffold's index.loading.dart and index.error.dart name
+    // IndexPageLoading and IndexPageError: the page function has to be the
+    // one they belong to, or the router names classes that do not exist.
+    expect(home, contains('Widget _indexPage(BuildContext context)'));
     // Its words are the site's, never a template's filler.
     expect(home, isNot(contains('Lorem')));
     final String layout = File(p.join(root.path, 'lib', 'pages', '_layout.dart')).readAsStringSync();
