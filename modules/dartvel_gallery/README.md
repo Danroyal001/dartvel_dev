@@ -59,7 +59,9 @@ then **Data → GalleryPhoto → New record**:
 Each page's server-rendered document is written from the same values the app
 draws, with the pictures as real `<img>` elements (alt text, width and height,
 lazy loading). Album pages carry `ImageGallery` structured data, photo pages
-`ImageObject`, and the first picture as their link-preview image.
+`ImageObject`, and the first picture as their link-preview image. The site's
+`/sitemap.xml` lists the album list, every published album and every photo
+page, read on each request, so a new album needs no rebuild.
 
 ## Settings
 

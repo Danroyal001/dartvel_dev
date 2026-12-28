@@ -4,7 +4,7 @@
 /// words the app then shows. Pure: no Flutter, no database.
 library;
 
-import 'package:dartvel_core/dartvel.dart' show DVDocumentBlock, dvSafeImageSource;
+import 'package:dartvel_core/dartvel.dart' show DVDocumentBlock, DVSitemapUrl, dvSafeImageSource;
 
 import 'views.dart';
 
@@ -215,3 +215,14 @@ class const GalleryAlbumList({required final List<GalleryAlbumCard> albums}) {
         'albums': <Object?>[for (final GalleryAlbumCard card in albums) card.toJson()],
       };
 }
+
+/// The gallery's paths for the site's sitemap, under the gallery (the server
+/// puts them under the mount): the album list, then each album of [pages]
+/// followed by each of its photo pages. [pages] are published albums only.
+List<DVSitemapUrl> gallerySitemapEntries(Iterable<GalleryAlbumPage> pages) => <DVSitemapUrl>[
+      const DVSitemapUrl('/'),
+      for (final GalleryAlbumPage page in pages) ...<DVSitemapUrl>[
+        DVSitemapUrl(galleryAlbumPath(page.album.slug)),
+        for (final GalleryPhotoView photo in page.photos) DVSitemapUrl(galleryPhotoPath(page.album.slug, photo.id)),
+      ],
+    ];

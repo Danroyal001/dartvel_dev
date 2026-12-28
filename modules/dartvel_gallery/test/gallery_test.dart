@@ -1,4 +1,4 @@
-import 'package:dartvel_core/dartvel.dart' show DVDocumentBlock;
+import 'package:dartvel_core/dartvel.dart' show DVDocumentBlock, DVSitemapUrl;
 import 'package:dartvel_gallery/src/gallery.dart';
 import 'package:dartvel_gallery/src/views.dart';
 import 'package:test/test.dart';
@@ -97,6 +97,15 @@ void main() {
       expect(galleryColumns(1024), 3);
       expect(galleryColumns(1366), 4);
     });
+  });
+
+  test('the sitemap has the list, every published album and every photo page, nothing of a draft', () {
+    final List<GalleryAlbumPage> pages = <GalleryAlbumPage>[
+      for (final String slug in <String>['wedding', 'trip', 'hidden'])
+        if (galleryAlbumPage(slug, albums, photos) case final GalleryAlbumPage page) page,
+    ];
+    final List<String> paths = gallerySitemapEntries(pages).map((DVSitemapUrl url) => url.path).toList();
+    expect(paths, <String>['/', '/albums/wedding', '/albums/wedding/w1', '/albums/trip', '/albums/trip/p1', '/albums/trip/p2', '/albums/trip/p3']);
   });
 
   group('documents', () {

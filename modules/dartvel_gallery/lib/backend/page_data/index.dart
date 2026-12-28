@@ -65,3 +65,8 @@ final Map<String, DVPageDataResolver> dartvelRoutePageData = <String, DVPageData
     );
   },
 };
+
+/// The gallery's pages in the site's own /sitemap.xml, read on each request
+/// so a new album is listed without a rebuild. The server puts them under the
+/// mount, and lists none while the module is off.
+Future<List<DVSitemapUrl>> dartvelSitemapEntries() => gallerySitemap();

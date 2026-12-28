@@ -29,12 +29,14 @@ GalleryPhotoView _photo(GalleryPhoto photo) => GalleryPhotoView.fromJson(photo.t
 DVQuery<GalleryPhoto> _photosOf(String albumId) => GalleryPhoto.where((DVRow<GalleryPhoto> row) => row.galleryAlbumId.equals(albumId))
     .orderBy((DVRow<GalleryPhoto> row) => <DVOrder<GalleryPhoto>>[row.position.asc, row.id.asc]);
 
-/// Every published album in order, each with its photo count and first photo.
-Future<List<GalleryAlbumCard>> galleryCards() async {
-  final List<GalleryAlbum> albums = await GalleryAlbum.where((DVRow<GalleryAlbum> row) => row.published.isTrue)
+Future<List<GalleryAlbum>> _publishedAlbums() => GalleryAlbum.where((DVRow<GalleryAlbum> row) => row.published.isTrue)
       .orderBy((DVRow<GalleryAlbum> row) => <DVOrder<GalleryAlbum>>[row.position.asc, row.title.asc])
       .limit(galleryAlbumLimit)
       .all();
+
+/// Every published album in order, each with its photo count and first photo.
+Future<List<GalleryAlbumCard>> galleryCards() async {
+  final List<GalleryAlbum> albums = await _publishedAlbums();
   return Future.wait(<Future<GalleryAlbumCard>>[
     for (final GalleryAlbum album in albums)
       () async {
@@ -52,7 +54,20 @@ Future<GalleryAlbumPage?> galleryAlbum(String slug) async {
           (DVRow<GalleryAlbum> row) => row.slug.equals(slug) & row.published.isTrue)
       .firstOrNull();
   if (album == null) return null;
+  return _pageOf(album);
+}
+
+Future<GalleryAlbumPage> _pageOf(GalleryAlbum album) async {
   final GalleryAlbumView view = _album(album);
   final List<GalleryPhoto> photos = await _photosOf(album.id).limit(galleryPhotoLimit).all();
   return GalleryAlbumPage(album: view, photos: galleryPhotosOf(view, photos.map(_photo)));
+}
+
+/// The gallery's entries in the site's sitemap: the list, every published
+/// album and every one of its photo pages.
+Future<List<DVSitemapUrl>> gallerySitemap() async {
+  final List<GalleryAlbumPage> pages = await Future.wait(<Future<GalleryAlbumPage>>[
+    for (final GalleryAlbum album in await _publishedAlbums()) _pageOf(album),
+  ]);
+  return gallerySitemapEntries(pages);
 }
