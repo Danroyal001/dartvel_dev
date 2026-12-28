@@ -22,17 +22,30 @@ const HtmlEscape _attribute = HtmlEscape(HtmlEscapeMode.attribute);
 /// The eye's name, tooltip and `aria-label`.
 const String dvRevealName = 'Show password';
 
-/// What pressing the document's eye does: flips the field it controls between
-/// hidden and shown, and says which in `aria-pressed`. Inline, so the button
-/// works before the application's own script has loaded.
+/// What pressing the document's eye does: flips the field it controls (its
+/// `aria-controls`) between hidden and shown, and says which in
+/// `aria-pressed`, so the button works before the application's own script
+/// has loaded.
+///
+/// A script element, never an inline `onclick`: a Dartvel page's
+/// Content-Security-Policy lists its inline scripts by hash
+/// (`'inline-scripts'`, see `dvPageContentSecurityPolicy`) and never writes
+/// `'unsafe-inline'`, and no hash allows an inline event handler -- the eye
+/// was dead under every app's policy until Flutter took over (Dartvel
+/// Authenticator's sign-in, 3.50.12). Every eye carries this same text, so
+/// one hash allows them all; it listens once for the whole document and finds
+/// the eye by its `data-dv-reveal` attribute. It has no `<` or `>`, so a
+/// reader of the document's markup never mistakes it for a tag.
 ///
 /// A browser with scripting off cannot change an input's type at all, so
 /// there the eye is not drawn ([dvRevealNoscriptCss]) rather than drawn and
 /// dead.
-const String dvRevealScript =
-    "var f=document.getElementById(this.getAttribute('aria-controls')),"
-    "s=f.type=='password';f.type=s?'text':'password';"
-    "this.setAttribute('aria-pressed',s)";
+const String dvRevealScript = '(function(d){if(d.__dvReveal)return;d.__dvReveal=1;'
+    'd.addEventListener("click",function(e){'
+    'var b=e.target&&e.target.closest&&e.target.closest("[data-dv-reveal]");'
+    'if(!b)return;var f=d.getElementById(b.getAttribute("aria-controls"));'
+    'if(!f)return;var s=f.type=="password";f.type=s?"text":"password";'
+    'b.setAttribute("aria-pressed",s)})})(document)';
 
 /// Hides the eye from a reader with scripting off.
 const String dvRevealNoscriptCss = '.dv-fallback .dv-reveal{display:none}';
@@ -87,8 +100,8 @@ String dvDocumentField({
   if (safeType == 'password') {
     final String eye = _attribute.convert(dvRevealName);
     out.write('<button type="button" class="dv-reveal" aria-controls="$id" '
-        'aria-pressed="false" title="$eye" aria-label="$eye" '
-        'onclick="$dvRevealScript">${_text.convert(dvRevealName)}</button>');
+        'aria-pressed="false" title="$eye" aria-label="$eye" data-dv-reveal>'
+        '${_text.convert(dvRevealName)}</button><script>$dvRevealScript</script>');
   }
   out.write('</p>');
   return out.toString();
