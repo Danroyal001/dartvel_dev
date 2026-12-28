@@ -73,7 +73,6 @@ the application's database (collection `dartvel_redirects`) and layered over `da
   differently because of where it was declared.
 - **Kinds.** Moved for good (301), moved for now (302), the form-keeping 307 and 308, and Gone (410):
   a gone address is answered 410 with the application's not-found page, even where a route used to be.
-  `dartvel.redirects` itself accepts `status: 410` with no `to`.
 - **No rebuild, no database read per request.** The server reads the stored redirects once and keeps
   them for 30 seconds (another process's change is answered within that); a save in Studio clears
   them in the process that took it, along with any page kept for that address. Visits are counted in
