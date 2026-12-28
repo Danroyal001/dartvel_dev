@@ -1646,6 +1646,35 @@ ${serverBoot.map((DVBootHook hook) => '  ${hook.step},').join('\n')}
     if (pageHooksImport != null && RegExp(r'''import\s+['"]package:flutter/''').hasMatch(pageHooks.readAsStringSync())) {
       throw StateError('DV-PAGE-010: ${p.relative(pageHooks.path, from: root)} imports Flutter, but it is compiled into the server. Read data with package:dartvel_core and the generated server models only.');
     }
+    // Each embedded module's own request-time page data, under its mount:
+    // (module id, mount, import alias). The module writes its resolvers
+    // against its own addresses; dvMountedPageData puts them where the
+    // parent serves its pages.
+    final List<(String, String, String)> modulePageHooks = <(String, String, String)>[];
+    final List<String> modulePageHookImports = <String>[];
+    for (final (int i, DVModuleMount mount) in dvDiscoverModuleMounts(root).indexed) {
+      if (!mount.mounted || mount.deployment != DVModuleDeployment.embedded) continue;
+      final String projectRoot = p.join(root, mount.sourcePath);
+      final String moduleBackend = dvProjectBackendDir(projectRoot);
+      final File hooks = File(p.join(projectRoot, moduleBackend, 'page_data', 'index.dart'));
+      if (!hooks.existsSync()) continue;
+      if (RegExp(r'''import\s+['"]package:flutter/''').hasMatch(hooks.readAsStringSync())) {
+        throw StateError('DV-PAGE-010: module ${mount.id}: ${p.relative(hooks.path, from: projectRoot)} imports Flutter, but it is compiled into the server. Read data with package:dartvel_core and the generated server models only.');
+      }
+      final String alias = 'module_page_data$i';
+      modulePageHookImports.add(
+        "import 'package:${mount.packageName}/${p.relative(hooks.path, from: p.join(projectRoot, 'lib')).replaceAll(r'\\', '/')}' as $alias;",
+      );
+      modulePageHooks.add((mount.id, mount.mount, alias));
+    }
+    // The application's and every module's resolvers, as the one map
+    // dvRoutePageResolver takes; the application's last, so a page it wrote
+    // at a module's address is the one it meant. Null when there are none.
+    final String? routePageDataMap = pageHooksImport == null && modulePageHooks.isEmpty
+        ? null
+        : modulePageHooks.isEmpty
+            ? 'app_page_data.dartvelRoutePageData'
+            : '<String, core.DVPageDataResolver>{${modulePageHooks.map(((String, String, String) m) => "...core.dvMountedPageData('${m.$1}', '${m.$2}', ${m.$3}.dartvelRoutePageData)").join(', ')}${pageHooksImport == null ? '' : ', ...app_page_data.dartvelRoutePageData'}}';
     // The application's own classes the functions take as parameters, with
     // the alias each is imported under, so a route can decode the argument
     // with the class's fromJson.
@@ -1696,6 +1725,7 @@ import 'dartvel_backend.g.dart' as cfg;
 import 'dartvel_backend_boot.g.dart' as boot;
 import 'package:$pkgName/dartvel_client/model_pages.g.dart' show dartvelModelPages, dartvelStudioModels;
 ${pageHooksImport ?? ''}
+${modulePageHookImports.join('\n')}
 ${serverModels ? "import 'package:$pkgName/dartvel_client/models_server.g.dart' as dv_server_models;" : ''}
 ${studioModules.map(((String, String) m) => "import 'package:${m.$1}/dartvel_client/model_pages.g.dart' as ${m.$2} show dartvelStudioModels;\n").join()}import 'package:$pkgName/dartvel_client/modules_data.g.dart' show registerDartvelModules;
 import 'package:$pkgName/dartvel_client/studio_documents.g.dart' show dartvelStudioDocuments;
@@ -2720,14 +2750,14 @@ dv.Router buildBackend() => buildBackendRouter();
 
 /// A public model page's data on request: the row named by the route's
 /// parameter, read from the application's database.
-final core.DVPageDataResolver dartvelPageData = ${pageHooksImport == null ? '' : 'core.dvRoutePageResolver(app_page_data.dartvelRoutePageData, fallback: '}core.dvModelPageResolver(
+final core.DVPageDataResolver dartvelPageData = ${routePageDataMap == null ? '' : 'core.dvRoutePageResolver($routePageDataMap, fallback: '}core.dvModelPageResolver(
   dartvelModelPages,
   (String sql, List<Object?> params) => const core.DVDatabase().query(sql, params),
   // The last of the specification's three fallbacks -- model, module,
   // application. The first two are already in the spec each model carries,
   // because a module's models are generated from the module's own project.
   applicationFavicon: $applicationFavicon,
-)${pageHooksImport == null ? '' : ')'};
+)${routePageDataMap == null ? '' : ')'};
 
 /// The CORS policy `dartvel.server.cors` configures, or null when the
 /// project named none -- which means no CORS headers rather than "allow
