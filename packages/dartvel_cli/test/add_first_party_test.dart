@@ -114,6 +114,19 @@ void main() {
     expect(dvFirstPartyModule('discussion')?.package, 'dartvel_comments');
   });
 
+  test('the contact form is mounted at /contact', () async {
+    final String root = _project();
+
+    expect(await _run(root, <String>['contact']), 0);
+
+    final YamlMap doc = loadYaml(_pubspec(root)) as YamlMap;
+    expect(doc['dependencies']['dartvel_contact'], '^$dartvelCliVersion');
+    final YamlMap mount = doc['dartvel']['modules']['contact'] as YamlMap;
+    expect(mount['package'], 'dartvel_contact');
+    expect(mount['mount'], '/contact');
+    expect(dvFirstPartyModule('contact-form')?.package, 'dartvel_contact');
+  });
+
   test('the names people call them by all resolve', () {
     expect(dvFirstPartyModule('meta-pixel')?.package, 'dartvel_meta_pixel');
     expect(dvFirstPartyModule('facebook-pixel')?.package, 'dartvel_meta_pixel');
