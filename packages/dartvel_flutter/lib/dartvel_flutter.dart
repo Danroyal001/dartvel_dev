@@ -1090,6 +1090,7 @@ export 'src/studio/studio_editor.dart';
 export 'src/studio/studio_first_run.dart' show DVStudioFirstRunScreen;
 export 'src/studio/studio_host.dart';
 export 'src/studio/studio_mark.dart';
+export 'src/studio/studio_activity.dart';
 export 'src/studio/studio_modules.dart';
 export 'src/studio/studio_platforms_section.dart';
 export 'src/studio/studio_repository_section.dart';
