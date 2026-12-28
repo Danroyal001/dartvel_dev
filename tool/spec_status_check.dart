@@ -222,6 +222,7 @@ List<String> _readmeDisagreements(String root, Map<String, Object?> decoded) {
     'Routing': 'Routing',
     'State Management': 'State',
     'Data models & Forms': 'Models',
+    'Content API': 'Admin, Devtools, and Scaffolding',
     'Record History': 'Record History and Optimistic Concurrency',
     'Offline-First Models': 'Offline-First Models',
     'Local data models': 'Offline-First Models',
