@@ -2665,14 +2665,14 @@ at once. The list is in the address -- `<mount>/data/<Model>?sort=name&
 order=desc&filter=tier:paid&q=ada&page=2` -- so a filtered list is a link, a
 reload lands on it, and Back undoes a sort.
 
-The records list is one shared table, `DVDataTable`, which a data model's
-generated `Model.Admin()` draws too, so the two cannot drift apart. Beside
+The records list is one shared table, `DVDataTable`, in `dartvel_flutter`'s
+admin library, so any Studio screen that lists records draws the same one. Beside
 Previous and Next it numbers the pages (the first, the last and two either
 side of the one shown). A Columns menu hides and shows columns, and the choice
 is kept for the person who made it: Studio keeps it on the server for each
 signed-in account (`GET`/`PUT`/`DELETE <mount>/api/preferences/<name>`, at
-most 16 KB, 403 for nobody signed in), so it follows them to another device,
-and `Model.Admin()` keeps it on the device for the signed-in user. Ticked
+most 16 KB, 403 for nobody signed in), so it follows them to another device; it is one keyed record in
+`dartvel_studio_settings`, the store Studio already keeps its settings in. Ticked
 records can be deleted (after asking), downloaded as a spreadsheet, or have a
 field set on all of them: a yes-or-no field named `published` is Publish and
 Unpublish, and any yes-or-no field or one with up to six fixed values offers
@@ -2688,15 +2688,6 @@ records, and answers `text/csv` as an attachment named after the model, with
 every field that may be seen and no sensitive one; a cell a spreadsheet would
 read as a formula (starting `=`, `+`, `-`, `@`, a tab or a carriage return) is
 written with a `'` in front.
-
-`Model.Admin()` on a data model with a key draws the same table over the
-model's own query: the generator writes one `DVAdminColumn` per field that may
-be seen, with the model's typed field for sorting, searching (text fields) and
-filtering (text, yes-or-no and enum fields), so each is asked of the database
-on every engine rather than over rows already read. Delete, Publish and Set
-ask the model's policy about each record at the moment it is written, as one
-edit does, and report how many were not allowed. `DVModelAdmin(actions: ...)`
-adds an application's own actions on the ticked records.
 
 ### Undo over page documents
 

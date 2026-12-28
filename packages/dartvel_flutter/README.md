@@ -762,13 +762,6 @@ or have any yes-or-no field or field with a few fixed values set on all of
 them. With nothing ticked, Download takes the whole list as searched and
 filtered.
 
-A data model's generated `Model.Admin()` draws the same table (`DVDataTable`)
-over the model's own query: search, filters and sorting are asked of the
-database, pages are numbered, hidden columns are remembered on the device for
-the signed-in user, and Delete, Download, Publish and Set work on the ticked
-records, each record asked of the model's policy as a single edit is. An
-application adds its own actions with `DVModelAdmin(actions: [...])`.
-
 ## Agent driver
 
 `DV.Test.driver(pump: tester.pump)` lets a test, or a coding agent, use a page

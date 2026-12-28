@@ -231,10 +231,7 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
           children: <Widget>[
             DocsCode('models-admin-page'),
             Bullets(<String>[
-              'Article.Admin() lists, creates, edits and deletes records, in a '
-                  'table searched, filtered, sorted and paged by the database, '
-                  'with columns to hide and actions on the records ticked: '
-                  'delete, download as a spreadsheet, publish.',
+              'Article.Admin() lists, creates, edits and deletes records.',
               'It checks the Article.create, Article.update and Article.delete '
                   'policies.',
               '`dartvel admin generate` writes admin pages to '
