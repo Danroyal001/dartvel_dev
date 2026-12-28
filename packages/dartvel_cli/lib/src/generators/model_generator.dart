@@ -1847,6 +1847,12 @@ class ModelGenerator {
           sb.writeln('  /// Each action is asked of the model\'s policy about [as],');
           sb.writeln('  /// the application\'s own user, or DV.Auth.currentUser when');
           sb.writeln('  /// it is null, and one the policy refuses is not offered.');
+          sb.writeln('  ///');
+          sb.writeln('  /// Deprecated: Studio\'s Data screen (`/__studio/models`) lists,');
+          sb.writeln('  /// creates, edits and deletes records behind the Studio grant,');
+          sb.writeln('  /// and `$className.query.Table()` draws them in a screen of');
+          sb.writeln('  /// your own. Removed in the release after 3.53.');
+          sb.writeln("  @Deprecated('Use Studio\\'s Data screen, or $className.query.Table() in a screen of your own. Removed after 3.53.')");
           sb.writeln('  static Widget Admin({Object? as}) {');
           sb.writeln('    return DVModelAdmin<$className>(');
           sb.writeln('      as: as,');
