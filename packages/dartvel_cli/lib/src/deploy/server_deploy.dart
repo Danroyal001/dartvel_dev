@@ -535,10 +535,7 @@ final class DVServerDeployer {
   /// --provider server --rollback [--to <release>]`.
   Future<DVServerDeployResult> rollBack({String? to}) => DVServerRollout.back(this, to: to);
 
-  Future<bool> _answers(Uri uri) async {
-    final int? status = await _probe(uri);
-    return status != null && status < 500 && status != 404;
-  }
+  Future<bool> _answers(Uri uri) async => DVRouteStatusGate.answered(await _probe(uri));
 
   /// Stops the binary this deploy started last (by its pid, and only when
   /// that pid is still a process of this root: a pid reused after a reboot
