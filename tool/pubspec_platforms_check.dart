@@ -41,6 +41,7 @@ const Map<String, List<String>> _expected = <String, List<String>>{
   'dartvel_woocommerce': _everywhere,
   'dartvel_blog': _everywhere,
   'dartvel_comments': _everywhere,
+  'dartvel_contact': _everywhere,
 };
 
 void main(List<String> arguments) {
