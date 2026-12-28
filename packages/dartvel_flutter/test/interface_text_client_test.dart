@@ -63,4 +63,36 @@ void main() {
     expect(i18n.applyServerText('not json'), isFalse);
     expect(i18n.applyServerText('{"messages":"no"}'), isFalse);
   });
+  test(
+    'a compiled message is formatted as a changed one is: one formatter, '
+    'ICU select and plural included',
+    () {
+      const DVI18n i18n = DVI18n();
+      const DVTranslationKey replied = DVTranslationKey('thread.replied');
+      i18n.load(const DVTranslationCatalog(
+        locale: LocaleTag('fr'),
+        messages: <DVTranslationKey, String>{
+          replied: '{who, select, her {Elle a} other {Ils ont}} répondu',
+        },
+      ));
+      expect(i18n.t(replied, args: <String, String>{'who': 'her'}),
+          'Elle a répondu');
+      // A plural form with ICU in it is formatted too.
+      i18n.load(const DVTranslationCatalog(
+        locale: LocaleTag('fr'),
+        plurals: <DVTranslationKey, DVPluralForms>{
+          _inbox: DVPluralForms(
+              other: '{count, plural, =0 {aucun message} other {# messages}}'),
+        },
+      ));
+      expect(i18n.plural(_inbox, 0), 'aucun message');
+      // A message ICU cannot read still has its plain placeholders filled.
+      i18n.load(const DVTranslationCatalog(
+        locale: LocaleTag('fr'),
+        messages: <DVTranslationKey, String>{replied: 'Bonjour {name} }'},
+      ));
+      expect(i18n.t(replied, args: <String, String>{'name': 'Ada'}),
+          'Bonjour Ada }');
+    },
+  );
 }

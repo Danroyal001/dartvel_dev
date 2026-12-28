@@ -15016,11 +15016,10 @@ class DVI18n {
     bool strict = false,
   }) {
     final selected = locale ?? _currentLocale;
-    final String? changed = _changed(selected.value, key.value);
-    if (changed != null) {
-      return dvFormatMessage(changed, args: args, locale: selected.value);
-    }
-    final template = _messages[selected.value]?[key.value];
+    // One formatter for every message, changed in Studio or compiled in, so a
+    // key reads the same either way: ICU placeholders, plural and select.
+    final String? template =
+        _changed(selected.value, key.value) ?? _messages[selected.value]?[key.value];
     if (template == null) {
       if (strict) {
         throw StateError(
@@ -15029,7 +15028,7 @@ class DVI18n {
       }
       return key.value;
     }
-    return _interpolate(template, args);
+    return dvFormatMessage(template, args: args, locale: selected.value);
   }
 
   String translate(
@@ -15049,17 +15048,14 @@ class DVI18n {
     bool strict = false,
   }) {
     final selected = locale ?? _currentLocale;
+    final pluralArgs = <String, String>{
+      ...args,
+      'count': formatNumber(count, locale: selected),
+    };
     final String? changed = _changed(selected.value, key.value);
     if (changed != null) {
-      return dvFormatMessage(
-        changed,
-        args: <String, String>{
-          ...args,
-          'count': formatNumber(count, locale: selected),
-        },
-        count: count,
-        locale: selected.value,
-      );
+      return dvFormatMessage(changed,
+          args: pluralArgs, count: count, locale: selected.value);
     }
     final forms = _plurals[selected.value]?[key.value];
     if (forms == null) {
@@ -15070,15 +15066,13 @@ class DVI18n {
       }
       return key.value;
     }
-    final pluralArgs = <String, String>{
-      ...args,
-      'count': formatNumber(count, locale: selected),
-    };
     // The locale goes in, or the CLDR rules cannot be applied and every
     // catalogue falls back to English's one/other.
-    return _interpolate(
+    return dvFormatMessage(
       forms.select(count, locale: selected.value),
-      pluralArgs,
+      args: pluralArgs,
+      count: count,
+      locale: selected.value,
     );
   }
 
@@ -15131,13 +15125,6 @@ class DVI18n {
     _serverVersions.clear();
   }
 
-  String _interpolate(String template, Map<String, String> args) {
-    var result = template;
-    for (final entry in args.entries) {
-      result = result.replaceAll('{${entry.key}}', entry.value);
-    }
-    return result;
-  }
 }
 
 class DVAccessibilityCheck {
