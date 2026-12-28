@@ -36,95 +36,120 @@ void main() {
   });
 
   group('DVFormStamps', () {
-    test('a stamp submitted after the minimum time is accepted', () {
+    test('a stamp submitted after the minimum time is accepted', () async {
       final String stamp = stamps.issue();
       now = now.add(const Duration(seconds: 3));
-      final DVFormVerdict verdict = stamps.verify(stamp);
+      final DVFormVerdict verdict = await stamps.verify(stamp);
       expect(verdict.accepted, isTrue);
     });
 
-    test('a stamp submitted faster than a person could is refused, with a retry message', () {
+    test('a stamp submitted faster than a person could is refused, with a retry message', () async {
       final String stamp = stamps.issue();
       now = now.add(const Duration(milliseconds: 600));
-      final DVFormVerdict verdict = stamps.verify(stamp);
+      final DVFormVerdict verdict = await stamps.verify(stamp);
       expect(verdict.accepted, isFalse);
       expect(verdict.reason, contains('too fast'));
       expect(verdict.message, contains('try again'));
     });
 
-    test('the minimum time is configurable', () {
+    test('the minimum time is configurable', () async {
       final DVFormStamps slow = DVFormStamps(
           keys: keys, clock: () => now, minimumTime: const Duration(seconds: 10));
       final String stamp = slow.issue();
       now = now.add(const Duration(seconds: 5));
-      expect(slow.verify(stamp).accepted, isFalse);
+      expect((await slow.verify(stamp)).accepted, isFalse);
       now = now.add(const Duration(seconds: 6));
-      expect(slow.verify(slow.issue()).accepted, isFalse,
+      expect((await slow.verify(slow.issue())).accepted, isFalse,
           reason: 'a fresh stamp is too fast again');
     });
 
-    test('a tampered stamp is refused', () {
+    test('a tampered stamp is refused', () async {
       final String stamp = stamps.issue();
       now = now.add(const Duration(seconds: 3));
       final List<String> parts = stamp.split('.');
       // Move the issue time back an hour, keeping the signature.
       final int issued = int.parse(parts[2]);
       parts[2] = '${issued - 3600000}';
-      final DVFormVerdict verdict = stamps.verify(parts.join('.'));
+      final DVFormVerdict verdict = await stamps.verify(parts.join('.'));
       expect(verdict.accepted, isFalse);
       expect(verdict.reason, contains('signature'));
     });
 
-    test('garbage, an empty stamp and no stamp are refused', () {
-      expect(stamps.verify('').accepted, isFalse);
-      expect(stamps.verify(null).accepted, isFalse);
-      expect(stamps.verify('not.a.stamp').accepted, isFalse);
+    test('garbage, an empty stamp and no stamp are refused', () async {
+      expect((await stamps.verify('')).accepted, isFalse);
+      expect((await stamps.verify(null)).accepted, isFalse);
+      expect((await stamps.verify('not.a.stamp')).accepted, isFalse);
     });
 
-    test('an expired stamp is refused with a retry message', () {
+    test('an expired stamp is refused with a retry message', () async {
       final String stamp = stamps.issue();
       now = now.add(const Duration(hours: 25));
-      final DVFormVerdict verdict = stamps.verify(stamp);
+      final DVFormVerdict verdict = await stamps.verify(stamp);
       expect(verdict.accepted, isFalse);
       expect(verdict.reason, contains('expired'));
       expect(verdict.message, contains('try again'));
     });
 
-    test('a stamp from the future is refused', () {
+    test('a stamp from the future is refused', () async {
       final DVFormStamps ahead = DVFormStamps(
           keys: keys, clock: () => now.add(const Duration(minutes: 10)));
       final String stamp = ahead.issue();
-      expect(stamps.verify(stamp).accepted, isFalse);
+      expect((await stamps.verify(stamp)).accepted, isFalse);
     });
 
-    test('a stamp signed with another key is refused; a retired key still verifies', () {
+    test('a stamp signed with another key is refused; a retired key still verifies', () async {
       final DVFormStamps other = DVFormStamps(
           keys: DVSigningKeys.single('o' * 40), clock: () => now);
       final String foreign = other.issue();
       now = now.add(const Duration(seconds: 3));
-      expect(stamps.verify(foreign).accepted, isFalse);
+      expect((await stamps.verify(foreign)).accepted, isFalse);
 
       final String old = stamps.issue();
       now = now.add(const Duration(seconds: 3));
       final DVFormStamps rotated = DVFormStamps(
           keys: keys.rotate(DVSigningKey(id: 'k2', secret: 'n' * 40)),
           clock: () => now);
-      expect(rotated.verify(old).accepted, isTrue);
+      expect((await rotated.verify(old)).accepted, isTrue);
     });
 
-    test('a stamp is spent by the first submission it passes', () {
+    test('a stamp is spent by the first submission it passes', () async {
       final String stamp = stamps.issue();
       now = now.add(const Duration(seconds: 3));
-      expect(stamps.verify(stamp).accepted, isTrue);
-      final DVFormVerdict again = stamps.verify(stamp);
+      expect((await stamps.verify(stamp)).accepted, isTrue);
+      final DVFormVerdict again = await stamps.verify(stamp);
       expect(again.accepted, isFalse);
       expect(again.reason, contains('already used'));
     });
 
-    test('the timing check can be left out while the signature is still checked', () {
+    test('a stamp spent on one server is spent on every server sharing the store', () async {
+      // Two processes behind one load balancer, one store between them (the
+      // database store in production).
+      final DVSignedRouteStore shared = DVMemorySignedRouteStore(clock: () => now);
+      final DVFormStamps first = DVFormStamps(keys: keys, store: shared, clock: () => now);
+      final DVFormStamps second = DVFormStamps(keys: keys, store: shared, clock: () => now);
+      final String stamp = first.issue();
+      now = now.add(const Duration(seconds: 3));
+      expect((await first.verify(stamp)).accepted, isTrue);
+      final DVFormVerdict again = await second.verify(stamp);
+      expect(again.accepted, isFalse);
+      expect(again.reason, contains('already used'));
+    });
+
+    test('configure spends stamps in the store the signed links use', () async {
+      final DVMemorySignedRouteStore store = DVMemorySignedRouteStore();
+      DVSignedRoutes.install(DVSignedRoutes(keys: keys, store: store));
+      addTearDown(DVSignedRoutes.uninstall);
+      addTearDown(DVFormProtection.uninstall);
+      final DVFormProtection protection = DVFormProtection.configure(
+          const DVFormsConfig(minimumTime: Duration.zero),
+          environment: const <String, String>{});
+      expect(identical(protection.stamps.store, store), isTrue);
+    });
+
+    test('the timing check can be left out while the signature is still checked', () async {
       final String stamp = stamps.issue();
-      expect(stamps.verify(stamp, timing: false).accepted, isTrue);
-      expect(stamps.verify('${stamp}x', timing: false).accepted, isFalse);
+      expect((await stamps.verify(stamp, timing: false)).accepted, isTrue);
+      expect((await stamps.verify('${stamp}x', timing: false)).accepted, isFalse);
     });
   });
 
@@ -262,14 +287,14 @@ void main() {
       expect(response.headers.get('cache-control'), 'no-store');
       final Map<String, Object?> body = await jsonOf(response);
       now = now.add(const Duration(seconds: 3));
-      expect(stamps.verify(body['stamp'] as String?).accepted, isTrue);
+      expect((await stamps.verify(body['stamp'] as String?)).accepted, isTrue);
       expect(body['minimumMs'], 2000);
       expect(body['challenge'], <String, Object?>{'provider': 'turnstile', 'siteKey': '0x4AAA'});
     });
   });
 
   group('form proof on outgoing requests', () {
-    test('requests made while a form submits carry its proof, and others do not', () {
+    test('requests made while a form submits carry its proof, and others do not', () async {
       expect(dvFormProofHeaders(), isEmpty);
       final Map<String, String> inside = dvRunWithFormProof(
         const DVFormProof(stamp: 's1', trap: '', challenge: 'tok'),

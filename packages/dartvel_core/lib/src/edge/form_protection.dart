@@ -36,7 +36,13 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart' as crypto;
 
-import '../auth/signed_routes.dart' show DVSignedRoutes, DVSigningKey, DVSigningKeys;
+import '../auth/secret_hash.dart' show DVSecretHash;
+import '../auth/signed_routes.dart' show
+        DVMemorySignedRouteStore,
+        DVSignedRouteStore,
+        DVSignedRoutes,
+        DVSigningKey,
+        DVSigningKeys;
 import '../http/client_address.dart' show DVClientAddress;
 import '../http/wintercg.dart';
 import '../observability/observability.dart';
@@ -74,13 +80,22 @@ class DVFormStamps {
   DVFormStamps({
     required this.keys,
     this.minimumTime = const Duration(seconds: 2),
+    DVSignedRouteStore? store,
     this.maximumAge = const Duration(hours: 24),
     DateTime Function()? clock,
     Random? random,
-  })  : _clock = clock ?? DateTime.now,
+  })  : store = store ?? DVMemorySignedRouteStore(clock: clock),
+        _clock = clock ?? DateTime.now,
         _random = random ?? Random.secure();
 
   final DVSigningKeys keys;
+
+  /// Where a used stamp is recorded until it would have expired anyway:
+  /// the store single-use links are spent in ([DVSignedRoutes.store]), the
+  /// database when the application has one, so a stamp is used once
+  /// across every process and every restart. In memory only when there
+  /// is no database.
+  final DVSignedRouteStore store;
 
   /// The least time between the form being drawn and being submitted.
   final Duration minimumTime;
@@ -94,12 +109,6 @@ class DVFormStamps {
   /// How far a stamp may claim to be from the future: two processes'
   /// clocks disagree by a little.
   static const Duration _skew = Duration(seconds: 30);
-
-  /// Nonces already used, until their stamp would have expired anyway.
-  /// In this process's memory: a second instance has its own, so a stamp
-  /// could be spent once per instance -- still once per instance, not
-  /// without limit.
-  final Map<String, int> _spent = <String, int>{};
 
   static const String _version = 'v1';
 
@@ -123,7 +132,7 @@ class DVFormStamps {
   /// minimum time is not asked for (a sign-in a password manager fills and
   /// submits in under a second); the signature, the age and the single use
   /// still are.
-  DVFormVerdict verify(String? stamp, {bool timing = true}) {
+  Future<DVFormVerdict> verify(String? stamp, {bool timing = true}) async {
     if (stamp == null || stamp.isEmpty) {
       return const DVFormVerdict.refused('no form stamp');
     }
@@ -150,11 +159,13 @@ class DVFormStamps {
     if (timing && age < minimumTime.inMilliseconds) {
       return DVFormVerdict.refused('submitted too fast (${age}ms after the form was drawn)');
     }
-    _spent.removeWhere((String _, int expires) => expires < now);
-    if (_spent.containsKey(parts[3])) {
+    final bool first = await store.claim(
+      DVSecretHash.of('form:${parts[1]}:${parts[3]}'),
+      until: DateTime.fromMillisecondsSinceEpoch(issued + maximumAge.inMilliseconds, isUtc: true),
+    );
+    if (!first) {
       return const DVFormVerdict.refused('the form stamp was already used', quiet: true);
     }
-    _spent[parts[3]] = issued + maximumAge.inMilliseconds;
     return const DVFormVerdict.accepted();
   }
 
@@ -254,8 +265,10 @@ class DVFormProtection {
     required Map<String, String> environment,
   }) {
     DVSigningKeys keys;
+    DVSignedRouteStore? store;
     if (DVSignedRoutes.isInstalled) {
       keys = DVSignedRoutes.current.keys;
+      store = DVSignedRoutes.current.store;
     } else {
       keys = DVSigningKeys(current: DVSigningKey.random('form'));
       if (config.spamProtection) {
@@ -268,6 +281,7 @@ class DVFormProtection {
     final DVFormProtection protection = DVFormProtection(
       stamps: DVFormStamps(
         keys: keys,
+        store: store,
         minimumTime: config.minimumTime,
         maximumAge: config.maximumAge,
       ),
@@ -324,7 +338,7 @@ class DVFormProtection {
       return _log(const DVFormVerdict.refused('the honeypot was filled in', quiet: true));
     }
     if (present || (required && browser)) {
-      final DVFormVerdict verdict = stamps.verify(stamp, timing: timing);
+      final DVFormVerdict verdict = await stamps.verify(stamp, timing: timing);
       if (!verdict.accepted) return _log(verdict);
     }
     final DVBotProtection? provider = challenge;
