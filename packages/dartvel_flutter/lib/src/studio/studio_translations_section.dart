@@ -122,7 +122,7 @@ class _DVStudioTranslationsSectionState
 
   /// Sends one write, shows what the server said, and reads the screen again.
   Future<void> _write(String method, String path,
-      {Object? body, required String done}) async {
+      {Object? body, required String done, void Function()? onDone}) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -145,7 +145,10 @@ class _DVStudioTranslationsSectionState
         notice = '${answer['saved']} texts saved.'
             '${refused.isEmpty ? '' : ' Not saved: ${refused.entries.map((MapEntry<Object?, Object?> e) => '${e.key} (${e.value})').join('; ')}'}';
       }
-      setState(() => _notice = notice);
+      setState(() {
+        _notice = notice;
+        onDone?.call();
+      });
       await _load();
     } on Object catch (error) {
       if (mounted) setState(() => _problem = '$error');
@@ -268,7 +271,13 @@ class _DVStudioTranslationsSectionState
             enabled: !_busy && _newLocale.trim().isNotEmpty,
             onTap: () => unawaited(_write('POST', _path(const <String>[]),
                 body: <String, Object?>{'locale': _newLocale.trim()},
-                done: 'Added ${_newLocale.trim()}.')),
+                done: 'Added ${_newLocale.trim()}.',
+                // The field empties for the next one; it only takes a new
+                // value from outside once it no longer has the focus.
+                onDone: () {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  _newLocale = '';
+                })),
           ),
         ],
       ),
