@@ -28,6 +28,8 @@ Future<void> _pluginAdd(
 @DVCommand(name: 'plugin list', description: 'List available plugins.')
 // ignore: unused_element -- read by the generator, never called here.
 void _pluginList() {
+  Logger.log('⚠️  $dvPluginDeprecation');
+  Logger.log('');
   Logger.log('Available plugins:');
   Logger.log('  • auth       - Authentication scaffolding (login/logout/me)');
   Logger.log('  • analytics  - Analytics tracking utilities');
@@ -39,6 +41,17 @@ void _pluginList() {
 // ignore: unused_element -- read by the generator, never called here.
 void _pluginRemove({@DVCommand.option(fromHost: true) String? root}) => dvRemovePlugins(root ?? Directory.current.path);
 
+/// What `dartvel plugin` says every time it runs: it is deprecated, and what
+/// replaces each plugin. Both plugins wrote a second copy of something the
+/// framework already has.
+const String dvPluginDeprecation =
+    '`dartvel plugin` is deprecated and will be removed in a later release.\n'
+    '   auth:      every app with accounts already serves sign-in, sign-out and\n'
+    '              the account at <api>/auth/*, with the DV.Auth pages\n'
+    '              (DV.Auth.SignInWithEmailAndPasswordPage()); nothing to add.\n'
+    '   analytics: use DV.Analytics, which checks consent before an event\n'
+    '              leaves; add a provider with `dartvel add google-analytics`.';
+
 /// The work behind `dartvel plugin add`.
 class DartvelPluginAdd {
   DartvelPluginAdd({this._root});
@@ -46,6 +59,7 @@ class DartvelPluginAdd {
   final String? _root;
 
   Future<void> run(List<String> restArgs, {String? pluginName}) async {
+    Logger.log('⚠️  $dvPluginDeprecation');
 
     final plugin = pluginName ?? (restArgs.isNotEmpty ? restArgs.first : null);
 
