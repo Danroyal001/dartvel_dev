@@ -15,6 +15,7 @@ import 'module_mounts.dart';
 import '../build/app_icon.dart' show dvIconPreviewConfig, dvIconPreviews;
 import '../config/dartvel_section.dart' show DVDartvelSection, dvDartvelSection;
 import 'package:dartvel_core/config.dart' show dvHtmlSnippetDirectory, dvWebFileProblem;
+import 'package:dartvel_core/dartvel.dart' show DVI18nLocales;
 
 /// A versioned description of what an application is made of.
 ///
@@ -952,11 +953,13 @@ Map<String, Object?> dvGraphI18n(String root) {
       };
     }
   }
-  final Object? i18n = dvDartvelSection(root).values['i18n'];
-  final Object? declared = i18n is Map ? i18n['defaultLocale'] : null;
+  // The default language as the SEO head and the router read it; with no
+  // dartvel.i18n, English if there is a catalogue for it, else the first.
+  final DVI18nLocales declared =
+      DVI18nLocales.parse(dvDartvelSection(root).values);
   final List<String> locales = messages.keys.toList()..sort();
-  final String defaultLocale = declared is String && declared.isNotEmpty
-      ? declared
+  final String defaultLocale = declared.declared
+      ? declared.defaultLocale
       : (locales.isEmpty || locales.contains('en') ? 'en' : locales.first);
   return <String, Object?>{
     'defaultLocale': defaultLocale,
