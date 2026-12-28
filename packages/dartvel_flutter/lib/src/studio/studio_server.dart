@@ -556,6 +556,15 @@ class DVStudioClient {
           '$key',
       ];
 
+  /// What the in-memory mail and notification providers kept, newest first:
+  /// `mail` and `notifications`, each with `kept` and `sent`.
+  Future<Map<String, Object?>> outbox() async => _map(await _send('GET', 'api/outbox'));
+
+  /// Every registered policy, and the data models that sync: `policies`,
+  /// `synced` and `decodable`.
+  Future<Map<String, Object?>> policies() async =>
+      _map(await _send('GET', 'api/policies'));
+
   /// The project graph the build wrote beside Studio: models, routes,
   /// functions and jobs, with the file each is declared in.
   Future<Map<String, Object?>> manifest() async =>
@@ -1057,6 +1066,19 @@ List<DVStudioSection> dvStudioServerSections(DVStudioClient client) =>
         label: 'Cache',
         icon: Icons.bolt_outlined,
         build: (BuildContext context) => _DVStudioCacheSection(client: client),
+      ),
+      DVStudioSection(
+        id: 'outbox',
+        label: 'Outbox',
+        icon: Icons.outbox_outlined,
+        build: (BuildContext context) => _DVStudioOutboxSection(client: client),
+      ),
+      DVStudioSection(
+        id: 'policies',
+        label: 'Policies',
+        icon: Icons.policy_outlined,
+        build: (BuildContext context) =>
+            _DVStudioPoliciesSection(client: client),
       ),
       DVStudioSection.opening(
         id: 'platforms',
@@ -2970,6 +2992,255 @@ class _DVStudioCacheSectionState extends State<_DVStudioCacheSection> {
     );
   }
 }
+
+/// Outbox: the mail and notifications the in-memory providers kept, newest
+/// first, so "did it send, and to whom" has an answer. A provider that sends
+/// from someone else's infrastructure keeps no record here, and the screen
+/// says so rather than showing an empty list that reads as nothing sent.
+class _DVStudioOutboxSection extends StatefulWidget {
+  const _DVStudioOutboxSection({required this.client});
+
+  final DVStudioClient client;
+
+  @override
+  State<_DVStudioOutboxSection> createState() => _DVStudioOutboxSectionState();
+}
+
+class _DVStudioOutboxSectionState extends State<_DVStudioOutboxSection> {
+  Map<String, Object?>? _outbox;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final Map<String, Object?> outbox = await widget.client.outbox();
+      if (mounted) {
+        setState(() {
+          _outbox = outbox;
+          _error = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    }
+  }
+
+  List<Widget> _channel({
+    required String title,
+    required Object? entry,
+    required String nothing,
+    required String noRecord,
+    required List<String> headers,
+    required List<String> Function(Map<String, Object?> sent) row,
+  }) {
+    final Map<String, Object?> channel = entry is Map
+        ? entry.cast<String, Object?>()
+        : const <String, Object?>{};
+    final List<Map<String, Object?>> sent = <Map<String, Object?>>[
+      for (final Object? item in (channel['sent'] as List?) ?? const <Object?>[])
+        if (item is Map) item.cast<String, Object?>(),
+    ];
+    return <Widget>[
+      DVStudioStyle.heading('$title (${sent.length})'),
+      const SizedBox(height: DVStudioStyle.space3),
+      if (channel['kept'] != true)
+        DVStudioStyle.body(noRecord)
+      else if (sent.isEmpty)
+        DVStudioStyle.body(nothing)
+      else
+        _DVStudioTable(
+          headers: headers,
+          rows: <List<String>>[for (final Map<String, Object?> s in sent) row(s)],
+        ),
+      const SizedBox(height: DVStudioStyle.space5),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Map<String, Object?>? outbox = _outbox;
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: <Widget>[
+        DVStudioStyle.panelHeader(
+          title: 'Outbox',
+          subtitle: 'What this application sent, and to whom',
+          actions: <Widget>[
+            DVStudioIconButton(
+              key: const ValueKey<String>('dv-studio-outbox-refresh'),
+              icon: Icons.refresh,
+              tooltip: 'Refresh',
+              onTap: () => unawaited(_load()),
+            ),
+          ],
+        ),
+        Expanded(
+          child: outbox == null
+              ? (_error == null
+                  ? DVStudioStyle.placeholder('Loading the outbox…')
+                  : DVStudioStyle.emptyState(
+                      icon: Icons.cloud_off_outlined,
+                      title: 'The server did not answer',
+                      message: '$_error',
+                    ))
+              : SingleChildScrollView(
+                  padding: const .all(DVStudioStyle.space5),
+                  child: Column(
+                    crossAxisAlignment: .stretch,
+                    children: <Widget>[
+                      ..._channel(
+                        title: 'Mail',
+                        entry: outbox['mail'],
+                        nothing: 'No mail has been sent since the app started.',
+                        noRecord: 'Mail goes through a provider that sends from '
+                            'its own servers, and it keeps no record here to '
+                            'read. Its own dashboard says what it delivered.',
+                        headers: const <String>['Subject', 'To'],
+                        row: (Map<String, Object?> s) => <String>[
+                          _cell(s['subject']),
+                          ((s['to'] as List?) ?? const <Object?>[]).join(', '),
+                        ],
+                      ),
+                      ..._channel(
+                        title: 'Notifications',
+                        entry: outbox['notifications'],
+                        nothing: 'No notification has been sent since the app '
+                            'started.',
+                        noRecord: 'Notifications go through a provider that '
+                            'keeps no record here to read.',
+                        headers: const <String>['Title', 'To'],
+                        row: (Map<String, Object?> s) =>
+                            <String>[_cell(s['title']), _cell(s['to'])],
+                      ),
+                    ],
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Policies: every permission rule the application registered, and the data
+/// models that sync. A rule that was never registered refuses exactly like
+/// one that said no, and a model with no codec drops what arrives exactly
+/// like one whose updates have not come; the lists tell them apart.
+class _DVStudioPoliciesSection extends StatefulWidget {
+  const _DVStudioPoliciesSection({required this.client});
+
+  final DVStudioClient client;
+
+  @override
+  State<_DVStudioPoliciesSection> createState() =>
+      _DVStudioPoliciesSectionState();
+}
+
+class _DVStudioPoliciesSectionState extends State<_DVStudioPoliciesSection> {
+  Map<String, Object?>? _answer;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final Map<String, Object?> answer = await widget.client.policies();
+      if (mounted) {
+        setState(() {
+          _answer = answer;
+          _error = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    }
+  }
+
+  List<String> _names(String key) => <String>[
+        for (final Object? name in (_answer?[key] as List?) ?? const <Object?>[])
+          '$name',
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    final List<String> policies = _names('policies');
+    final List<String> synced = _names('synced');
+    final List<String> decodable = _names('decodable');
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: <Widget>[
+        DVStudioStyle.panelHeader(
+          title: 'Policies',
+          subtitle: _answer == null ? null : '${policies.length} permission rules',
+          actions: <Widget>[
+            DVStudioIconButton(
+              key: const ValueKey<String>('dv-studio-policies-refresh'),
+              icon: Icons.refresh,
+              tooltip: 'Refresh',
+              onTap: () => unawaited(_load()),
+            ),
+          ],
+        ),
+        Expanded(
+          child: _answer == null
+              ? (_error == null
+                  ? DVStudioStyle.placeholder('Loading the permission rules…')
+                  : DVStudioStyle.emptyState(
+                      icon: Icons.cloud_off_outlined,
+                      title: 'The server did not answer',
+                      message: '$_error',
+                    ))
+              : SingleChildScrollView(
+                  padding: const .all(DVStudioStyle.space5),
+                  child: Column(
+                    crossAxisAlignment: .stretch,
+                    children: <Widget>[
+                      DVStudioStyle.heading('Permission rules'),
+                      const SizedBox(height: DVStudioStyle.space3),
+                      if (policies.isEmpty)
+                        DVStudioStyle.body('No permission rule is registered, '
+                            'so every check that asks for one is refused.')
+                      else
+                        _DVStudioTable(
+                          headers: const <String>['Rule'],
+                          rows: <List<String>>[
+                            for (final String policy in policies) <String>[policy],
+                          ],
+                        ),
+                      const SizedBox(height: DVStudioStyle.space5),
+                      DVStudioStyle.heading('Data models that sync'),
+                      const SizedBox(height: DVStudioStyle.space3),
+                      if (synced.isEmpty)
+                        DVStudioStyle.body('No data model syncs right now.')
+                      else
+                        _DVStudioTable(
+                          headers: const <String>['Data model'],
+                          rows: <List<String>>[
+                            for (final String model in synced) <String>[model],
+                          ],
+                        ),
+                      const SizedBox(height: DVStudioStyle.space3),
+                      DVStudioStyle.body(decodable.isEmpty
+                          ? 'No data model can be read from a sync message, so '
+                              'incoming changes are dropped.'
+                          : 'Read from sync messages: ${decodable.join(', ')}.'),
+                    ],
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
 
 /// Analytics: what `dartvel.analytics.interactions` counted -- visits, page
 /// views, clicks and named events, the top pages and clicks, and where
