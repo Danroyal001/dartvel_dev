@@ -78,6 +78,7 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
           'dartvel add google-analytics',
           'dartvel add woocommerce',
           'dartvel add comments',
+          'dartvel add contact',
         ]),
         Bullets(<String>[
           'Meta Pixel (DV.Modules.metaPixel): a page view per route and '
@@ -106,6 +107,12 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               'where setting a comment to approved shows it. The approved '
               'comments are in the page the server sends, so they can be '
               'found and read before the app starts.',
+          'Contact form (at /contact): a page with name, email, subject and '
+              'message, checked on the server, with a trap field, a fill-time '
+              'check and five messages an hour per address. Each message is '
+              'saved first, as a ContactMessage record you read and mark in '
+              'Studio\'s Data screen, then mailed to the address in its '
+              'settings with Reply-To set to the sender.',
         ]),
         DocsShell(<String>[
           '# pubspec.yaml',
