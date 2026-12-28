@@ -5,11 +5,13 @@ import 'package:dartvel_comments/src/thread.dart';
 
 /// Posts a comment under [thread], or a reply to [parentId]. The rules are
 /// the server's: who may comment, how long, and whether it waits for a
-/// moderator. [website] is the honeypot a person never fills.
+/// moderator.
 ///
-/// TODO(#589): once "Spam protection on every form" is merged, every backend
-/// function checks the form's signed stamp and the app's captcha when the
-/// request carries them; this function adds nothing of its own for those.
+/// TODO(#589): spam is the framework's, not this module's: once "Spam
+/// protection on every form" (https://github.com/Danroyal001/dartvel_dev/pull/589)
+/// is merged, every backend function checks the form's signed proof
+/// (DVFormStamps) and the app's captcha, and this module adds no honeypot
+/// or timing of its own.
 @DVBackendFunction()
 Future<CommentPosted> _commentsPost(
   DVContext context, {
@@ -17,15 +19,13 @@ Future<CommentPosted> _commentsPost(
   required String name,
   required String text,
   String parentId = '',
-  String website = '',
 }) async {
   final String userId = context.session?.userId ?? '';
-  final CommentCheck check = commentRules().check(
+  final CommentCheck check = await commentRules().check(
     name: name,
     body: text,
     thread: thread,
     signedIn: userId.isNotEmpty,
-    honeypot: website,
   );
   if (check.refusal != null) return CommentPosted(refusal: check.refusal!);
   if (check.errors.isNotEmpty) return CommentPosted(errors: check.errors);
@@ -38,6 +38,5 @@ Future<CommentPosted> _commentsPost(
     parentId: parentId,
     userId: userId,
   );
-  // Spam is answered as held, so a bot learns nothing from the reply.
-  return CommentPosted(status: status == 'spam' ? 'pending' : status, comment: status == 'approved' ? comment : null);
+  return CommentPosted(status: status, comment: status == 'approved' ? comment : null);
 }

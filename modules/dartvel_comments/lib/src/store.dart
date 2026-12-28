@@ -21,16 +21,26 @@ CommentRules commentRules() {
   );
 }
 
-/// Every comment of [thread], whatever its status, as views.
-Future<List<CommentView>> commentsOfThread(String thread) async => <CommentView>[
-      for (final Comment comment in await Comment.all())
-        if (comment.thread == thread) CommentView.fromJson(comment.toJson()),
-    ];
+/// The most comments one thread shows.
+const int commentsShownLimit = 1000;
 
 /// What a reader of [thread] is shown: approved comments, and the signed-in
-/// [viewerId]'s own held ones.
-Future<List<CommentView>> commentsShown(String thread, {String viewerId = ''}) async =>
-    commentsFor(await commentsOfThread(thread), thread: thread, viewerId: viewerId);
+/// [viewerId]'s own held ones. The database filters, orders and limits;
+/// [commentsFor] only puts each reply under the comment it answers.
+Future<List<CommentView>> commentsShown(String thread, {String viewerId = ''}) async {
+  final List<Comment> rows = await Comment.where((row) {
+    final DVWhere<Comment> approved = row.status.equals('approved');
+    final DVWhere<Comment> visible = viewerId.isEmpty
+        ? approved
+        : approved | (row.status.equals('pending') & row.userId.equals(viewerId));
+    return row.thread.equals(thread) & visible;
+  }).orderBy((row) => <DVOrder<Comment>>[row.postedAt.asc]).limit(commentsShownLimit).all();
+  return commentsFor(
+    <CommentView>[for (final Comment comment in rows) CommentView.fromJson(comment.toJson())],
+    thread: thread,
+    viewerId: viewerId,
+  );
+}
 
 final Random _random = Random.secure();
 

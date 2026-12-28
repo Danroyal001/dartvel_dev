@@ -67,7 +67,6 @@ Widget _commentsSection(BuildContext context, {required String thread}) {
         name: filled.name,
         text: filled.text,
         parentId: filled.replyTo,
-        website: '',
         fromJson: (Object? json) => CommentPosted.fromJson((json as Map).cast<String, Object?>()),
       );
       if (!posted.accepted) {
