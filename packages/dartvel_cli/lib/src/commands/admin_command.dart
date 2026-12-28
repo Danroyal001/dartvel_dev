@@ -280,6 +280,27 @@ class DartvelAdminList extends _AdminGrantsCommand {
   }
 }
 
+/// What `dartvel admin generate` and `dartvel devtools` say every time they
+/// run, until they are removed.
+///
+/// Each page they write is a second copy of a Studio screen, without its URL
+/// under the Studio grant, its server-rendered document or its theme; the
+/// notice names the screen each one became.
+const String dvAdminGenerateDeprecation =
+    'dartvel admin generate and dartvel devtools are deprecated and will be '
+    'removed after 3.53.\n'
+    'Studio is the one admin. Open these screens instead, each behind the '
+    'Studio grant:\n'
+    '  models     -> /__studio/models (Model.query.Table() for a screen of your own)\n'
+    '  queues     -> /__studio/queues\n'
+    '  cache      -> /__studio/cache\n'
+    '  routes     -> /__studio/routes\n'
+    '  outbox     -> /__studio/outbox\n'
+    '  policies   -> /__studio/policies\n'
+    '  telemetry  -> /__studio/analytics for events; entitlements stay in the '
+    "billing provider's own records\n"
+    'The files already written keep working until then.';
+
 @DVCommand(name: 'admin generate', description: 'Generate Dartvel admin and devtools pages.')
 // ignore: unused_element -- read by the generator, never called here.
 void _adminGenerate({
@@ -290,6 +311,7 @@ void _adminGenerate({
 
 /// `dartvel admin generate`.
 void dvAdminGenerate(String root, {bool force = false}) {
+  stdout.writeln(dvAdminGenerateDeprecation);
   final result = DartvelAdminGenerator.generate(root: Directory(root), force: force);
   for (final file in result.writtenFiles) {
     stdout.writeln('generated ${p.relative(file.path, from: root)}');
@@ -317,6 +339,7 @@ void _devtools({
 
 /// `dartvel devtools`.
 void dvDevtools(String root, {bool force = false}) {
+  stdout.writeln(dvAdminGenerateDeprecation);
   final result = DartvelAdminGenerator.generate(root: Directory(root), force: force);
   stdout.writeln('Dartvel devtools generated at /_dartvel_admin');
   stdout.writeln('Run dartvel dev and open /_dartvel_admin in the app.');
