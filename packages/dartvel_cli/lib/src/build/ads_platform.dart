@@ -10,18 +10,13 @@
 library dartvel_cli.build.ads_platform;
 
 import 'package:dartvel_core/dartvel.dart' show DVAdMobSettings;
+import '../utils/helpers.dart' show escXml;
 
 const String _androidName = 'com.google.android.gms.ads.APPLICATION_ID';
 const String _androidStart = '        <!-- dartvel.ads: begin -->';
 const String _androidEnd = '        <!-- dartvel.ads: end -->';
 const String _plistStart = '\t<!-- dartvel.ads: begin -->';
 const String _plistEnd = '\t<!-- dartvel.ads: end -->';
-
-String _xml(String value) => value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
 
 String _strip(String text, String start, String end) => text.replaceAll(
     RegExp('${RegExp.escape(start)}.*?${RegExp.escape(end)}\n', dotAll: true),
@@ -38,7 +33,7 @@ String dvAndroidManifestWithAdMob(String manifest, DVAdMobSettings? admob) {
   if (open == null) return stripped;
   final String block = '$_androidStart\n'
       '        <meta-data android:name="$_androidName" '
-      'android:value="${_xml(id)}"/>\n'
+      'android:value="${escXml(id)}"/>\n'
       '$_androidEnd\n';
   return '${stripped.substring(0, open.end)}$block'
       '${stripped.substring(open.end)}';
@@ -55,7 +50,7 @@ String dvInfoPlistWithAdMob(String plist, DVAdMobSettings? admob) {
   if (close < 0) return stripped;
   final String block = '$_plistStart\n'
       '\t<key>GADApplicationIdentifier</key>\n'
-      '\t<string>${_xml(id)}</string>\n'
+      '\t<string>${escXml(id)}</string>\n'
       '$_plistEnd\n';
   return '${stripped.substring(0, close)}$block${stripped.substring(close)}';
 }

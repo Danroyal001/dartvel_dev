@@ -1684,7 +1684,7 @@ ${shell.branches.map((b) => '        StatefulShellBranch(routes: <RouteBase>[\n$
     // before the router is built. Nothing at all without hosts.
     final DVHosts hostsTable = hostsConfig.hosts;
     String hostField(String name, String? value) =>
-        value == null ? '' : " $name: '${_escape(value)}',";
+        value == null ? '' : " $name: '${esc(value)}',";
     final String hostsTableSrc = hostsTable.isEmpty
         ? ''
         : '\n/// dartvel.hosts: which host shows which part of the route tree.\n'
@@ -3476,7 +3476,7 @@ void startDartvelKiosk() {
       if (value.isEmpty) return '<String, Object?>{}';
       final StringBuffer b = StringBuffer('<String, Object?>{\n');
       for (final MapEntry<Object?, Object?> e in value.entries) {
-        b.writeln("$pad'${_escape('${e.key}')}': ${_dartLiteral(e.value, depth + 1)},");
+        b.writeln("$pad'${esc('${e.key}')}': ${_dartLiteral(e.value, depth + 1)},");
       }
       return '$b$close}';
     }
@@ -3484,12 +3484,10 @@ void startDartvelKiosk() {
       if (value.isEmpty) return '<Object?>[]';
       return '<Object?>[${value.map((Object? v) => _dartLiteral(v, depth + 1)).join(', ')}]';
     }
-    if (value is String) return "'${_escape(value)}'";
+    if (value is String) return "'${esc(value)}'";
     if (value == null || value is num || value is bool) return '$value';
-    return "'${_escape('$value')}'";
+    return "'${esc('$value')}'";
   }
-
-  static String _escape(String s) => s.replaceAll('\\', '\\\\').replaceAll("'", "\\'").replaceAll('\n', '\\n').replaceAll('\$', '\\\$');
 
   static void _generateSsgBuilder(
     List<_PageEntry> entries,

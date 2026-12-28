@@ -22,6 +22,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import '../utils/helpers.dart' show escXml;
 import 'archive.dart';
 import 'nix_package.dart' show dvSha256Hex;
 import 'package_model.dart';
@@ -77,12 +78,6 @@ String dvFlatpakDesktopEntry(String original, {required String appId}) {
   return text.endsWith('\n') ? text : '$text\n';
 }
 
-String _xml(String text) => text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-
 String _date(DVPackageSpec spec) {
   final DateTime when = spec.sourceDateEpoch == null
       ? DateTime.now().toUtc()
@@ -104,23 +99,23 @@ String dvFlatpakMetainfo(DVPackageSpec spec, {String? date}) {
     out.writeln(
       spec.license!.startsWith('FSL-')
           ? '  <project_license>LicenseRef-proprietary=https://fsl.software</project_license>'
-          : '  <project_license>${_xml(spec.license!)}</project_license>',
+          : '  <project_license>${escXml(spec.license!)}</project_license>',
     );
   }
   out
-    ..writeln('  <name>${_xml(spec.name)}</name>')
-    ..writeln('  <summary>${_xml(spec.summary)}</summary>')
+    ..writeln('  <name>${escXml(spec.name)}</name>')
+    ..writeln('  <summary>${escXml(spec.summary)}</summary>')
     ..writeln('  <description>');
   for (final String paragraph in spec.description.trim().split(RegExp(r'\n\s*\n'))) {
-    out.writeln('    <p>${_xml(paragraph.replaceAll('\n', ' ').trim())}</p>');
+    out.writeln('    <p>${escXml(paragraph.replaceAll('\n', ' ').trim())}</p>');
   }
   out.writeln('  </description>');
-  if (spec.homepage != null) out.writeln('  <url type="homepage">${_xml(spec.homepage!)}</url>');
+  if (spec.homepage != null) out.writeln('  <url type="homepage">${escXml(spec.homepage!)}</url>');
   if (spec.kind != DVPackageKind.cli) out.writeln('  <launchable type="desktop-id">$id.desktop</launchable>');
   out
     ..writeln('  <content_rating type="oars-1.1"/>')
     ..writeln('  <releases>')
-    ..writeln('    <release version="${_xml(spec.version)}" date="${date ?? _date(spec)}"/>')
+    ..writeln('    <release version="${escXml(spec.version)}" date="${date ?? _date(spec)}"/>')
     ..writeln('  </releases>')
     ..writeln('</component>');
   return out.toString();
