@@ -138,7 +138,6 @@ Widget _docsEdgeSecurityPage(BuildContext context) => const DocsArticle(
                   'adapter.',
               'The captcha shows in web builds only; '
                   'a phone app cannot pass a required challenge yet.',
-              'A used form stamp is remembered per server process.',
               'Generated clients do not send persisted query hashes yet.',
             ]),
           ],
