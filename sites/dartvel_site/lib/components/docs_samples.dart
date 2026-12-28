@@ -2855,7 +2855,7 @@ const Map<String, List<String>> kDocsSamples = <String, List<String>>{
     '      cron: { enabled: true }',
     '    database:',
     '      adapter: postgres',
-    '      backup: { schedule: "0 2 * * *", retain: 30d }',
+    '      backup: { verifiedRestoreWithin: 30d }   # backups: dartvel.backup',
   ],
   'yaml-memory': <String>[
     'memory:',

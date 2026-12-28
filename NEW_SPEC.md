@@ -13687,7 +13687,7 @@ dartvel:
         cron:     { enabled: true }
       database:
         adapter: postgres
-        backup: { schedule: '0 3 * * *', retain: 30d }
+        backup: { verifiedRestoreWithin: 30d }   # DV-INFRA-004's window
       logs: { ship: monitoring }
 ```
 
@@ -13698,9 +13698,13 @@ Services are supervised units, so the queue workers come back after a reboot —
 which is the failure this catches most often, and the one that looks like "jobs
 stopped running" three days later.
 
-Backups are scheduled here and their retention is declared here. The
-application takes its own backups too (Backups and Restore), and a restore it
-verifies is recorded in its data folder, which the check below also reads.
+The provisioner installs no backup of its own. There is one backup engine and
+one scheduler, the application's (Backups and Restore): the backend takes,
+verifies and prunes backups in the process that ticks its schedules, into
+`/var/lib/<app>/backups`, and records each verified restore there, which the
+check below reads. `database.backup` keeps only the restore window; a
+`schedule` and `retain` written there are deprecated and read as
+`dartvel.backup` when that is not set.
 A backup nobody has restored is a hope, so `dartvel infra check` reports the
 age of the last *verified* restore, not the last backup written.
 

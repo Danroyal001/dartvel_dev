@@ -490,8 +490,10 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
               'Backups go in backups inside the data folder, or where '
                   'DARTVEL_BACKUP_DIR or dartvel.backup.directory says. Put '
                   'them on another disk for a copy that outlives this one.',
-              'dartvel infra check reports a backup that has not been checked '
-                  'by a restore within its window (DV-INFRA-004).',
+              'On a host dartvel infra provisions, the backend takes these '
+                  'backups into /var/lib/<app>/backups; no second timer is '
+                  'installed. dartvel infra check reports a restore older than '
+                  'database.backup.verifiedRestoreWithin (DV-INFRA-004).',
             ]),
           ],
         ),
