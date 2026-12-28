@@ -26,6 +26,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVStudioFieldSpec,
         DVStudioIndexSpec,
         DVStudioModelOrigin;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
 import '../../dartvel_flutter.dart';
@@ -34,6 +35,7 @@ import 'studio_server_transport_stub.dart'
     if (dart.library.js_interop) 'studio_server_transport_web.dart' as transport;
 import 'studio_sign_in.dart';
 
+part 'studio_content_api.dart';
 part 'studio_model_designer.dart';
 
 /// What the backend answered: a status and the decoded JSON body.
@@ -504,6 +506,45 @@ class DVStudioClient {
 
   Future<void> deleteFunction(String name) => _send(
       'DELETE', 'api/functions?name=${Uri.encodeQueryComponent(name)}');
+
+  /// The content API: whether the project turned it on, every data model's
+  /// setting and its keys (never a key's secret).
+  Future<Map<String, Object?>> contentApi() async =>
+      _map(await _send('GET', 'api/content-api'));
+
+  /// Opens or closes [model] in the content API.
+  Future<Map<String, Object?>> saveContentApiModel(
+    String model, {
+    required bool enabled,
+    bool public = false,
+    bool writes = false,
+  }) async =>
+      _map(await _send(
+        'PUT',
+        'api/content-api/models/${Uri.encodeComponent(model)}',
+        body: <String, Object?>{
+          'enabled': enabled,
+          'public': public,
+          'writes': writes,
+        },
+      ));
+
+  /// Makes a content API key and answers it with its secret, which is shown
+  /// this once. No [models] covers every opened model.
+  Future<Map<String, Object?>> createContentApiKey({
+    required String name,
+    required bool write,
+    List<String> models = const <String>[],
+  }) async =>
+      _map(await _send('POST', 'api/content-api/keys', body: <String, Object?>{
+        'name': name,
+        'access': write ? 'write' : 'read',
+        'models': models,
+      }));
+
+  /// Takes content API key [id] back. Its next request is refused.
+  Future<void> revokeContentApiKey(String id) =>
+      _send('DELETE', 'api/content-api/keys/${Uri.encodeComponent(id)}');
 
   Future<List<Map<String, Object?>>> grants() async =>
       _list(await _send('GET', 'api/grants'), 'grants');
@@ -1086,6 +1127,13 @@ List<DVStudioSection> dvStudioServerSections(DVStudioClient client) =>
         icon: Icons.cloud_upload_outlined,
         build: (BuildContext context) =>
             DVStudioRepositorySection(client: client),
+      ),
+      DVStudioSection(
+        id: 'api-keys',
+        label: 'API',
+        icon: Icons.key_outlined,
+        build: (BuildContext context) =>
+            _DVStudioContentApiSection(client: client),
       ),
       DVStudioSection(
         id: 'access',
