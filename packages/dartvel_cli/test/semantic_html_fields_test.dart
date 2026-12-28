@@ -85,12 +85,15 @@ void main() {
       expect(button.group(1), 'Show password');
     });
 
-    test('pressing it flips the field and the pressed state', () {
-      final String onclick =
-          RegExp(r'onclick="([^"]*)"').firstMatch(html)!.group(1)!;
-      expect(onclick, contains("getAttribute('aria-controls')"));
-      expect(onclick, contains("'password'"));
-      expect(onclick, contains("setAttribute('aria-pressed'"));
+    // Pressing it is checked in Chrome, under the page's own policy
+    // (semantic_html_reveal_csp_browser_test.dart). Here: what that policy
+    // would refuse. An inline handler is not a script element, no hash
+    // allows it, and a Dartvel page never writes 'unsafe-inline'.
+    test("no inline event handler: the page's policy would refuse it", () {
+      expect(RegExp(r'\son[a-z]+\s*=', caseSensitive: false).hasMatch(html), isFalse,
+          reason: html);
+      expect(RegExp(r'<button[^>]*class="dv-reveal"[^>]*data-dv-reveal').hasMatch(html), isTrue,
+          reason: 'the eye is found by its data attribute: $html');
     });
 
     test('the eye the app drew is not written a second time', () {

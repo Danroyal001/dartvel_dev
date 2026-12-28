@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:dartvel_core/framework.dart' show dvDocumentField;
 import 'package:dartvel_shelf/dartvel_shelf.dart';
 import 'package:test/test.dart';
 
@@ -22,6 +23,11 @@ void main() {
     ..get('/streamed', (Request req) async => Response.stream((sink) {
           sink.add(utf8.encode('<html><head><script>streamed()</script></head>'));
           sink.add(utf8.encode('<body>late</body></html>'));
+          sink.close();
+        }, headers: html()))
+    ..get('/sign-in', (Request req) async => Response.stream((sink) {
+          sink.add(utf8.encode('<html><head><script>head()</script></head>'));
+          sink.add(utf8.encode('<body>${dvDocumentField(type: 'password', label: 'Password', id: 'p')}</body></html>'));
           sink.close();
         }, headers: html()))
     ..get('/data', (Request req) async => Response.json(<String, Object?>{'a': 1}))
@@ -57,6 +63,17 @@ void main() {
     final (HttpHeaders headers, String body) = await get(server.port, '/streamed');
     expect(headers.value('content-security-policy'), contains(hashOf('streamed()')));
     expect(body, '<html><head><script>streamed()</script></head><body>late</body></html>');
+  });
+
+  // The password eye works through a script element beside it (document
+  // fields, 3.50.12): a streamed page may send it after its first part, so
+  // its hash cannot depend on being read there.
+  test('a password eye sent after the first part is still allowed', () async {
+    final ServerHandle server = await serve(app().call, port: 0, pageContentSecurityPolicy: policy);
+    addTearDown(server.stop);
+    final (HttpHeaders headers, String body) = await get(server.port, '/sign-in');
+    final String script = RegExp(r'<script>([^<]*)</script></p>').firstMatch(body)!.group(1)!;
+    expect(headers.value('content-security-policy'), contains(hashOf(script)));
   });
 
   test('only pages get it, and a policy a route set is kept', () async {

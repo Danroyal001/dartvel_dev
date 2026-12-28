@@ -20,7 +20,7 @@ import 'package:dartvel_core/dartvel.dart'
 
 import 'generated/bindings.dart' as gen; // produced by ffigen via build hook
 import 'package:dartvel_core/http.dart';
-import 'package:dartvel_core/framework.dart' show DVAssetHttpPolicy, DVAssetSources;
+import 'package:dartvel_core/framework.dart' show DVAssetHttpPolicy, DVAssetSources, dvRevealScript;
 
 import 'ffi_string.dart';
 import 'native_library.dart';
@@ -1590,7 +1590,13 @@ Future<Response> _withPagePolicy(Response response, String policy, List<String> 
   final StreamIterator<List<int>> parts = StreamIterator<List<int>>(body);
   final List<int> first = await parts.moveNext() ? parts.current : const <int>[];
   response.headers.set('content-security-policy',
-      dvPageContentSecurityPolicy(policy, utf8.decode(first, allowMalformed: true), extraHtml: shellScripts));
+      dvPageContentSecurityPolicy(policy, utf8.decode(first, allowMalformed: true), extraHtml: <String>[
+        ...shellScripts,
+        // The password eye's script sits beside each password field, in
+        // the body a stream may send after its first part. Its text is the
+        // same on every page, so it is allowed without being read there.
+        '<script>$dvRevealScript</script>',
+      ]));
   Stream<List<int>> rest() async* {
     yield first;
     while (await parts.moveNext()) {

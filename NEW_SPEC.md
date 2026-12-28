@@ -2828,8 +2828,11 @@ sign-in, first-run setup and record editor.
 It works before Flutter has painted. A page's server-rendered document
 carries its fields as labelled inputs, and a password input carries the same
 eye -- `<button type="button" aria-pressed="false" aria-label="Show password"
-title="Show password">` -- which flips the field with a few characters of
-inline script. When the app takes over, each field picks up what was typed
+title="Show password" data-dv-reveal>` -- which flips the field through one
+small script element in the document, the same text beside every eye. Never an
+inline `onclick`: a page's policy lists its inline scripts by hash
+(`'inline-scripts'`) and no hash allows an inline event handler, so the eye
+would be dead until Flutter took over. When the app takes over, each field picks up what was typed
 into the document's input of the same label and whether its eye was pressed,
 so nothing typed early is lost, and the document's input is emptied. With
 scripting off the document's eye is not drawn, since it could not work;

@@ -188,7 +188,8 @@ Widget _docsWebHostingPage(BuildContext context) => const DocsArticle(
         DocsText(
           'A Content-Security-Policy tells the browser which scripts '
           'a page may run. Your pages carry small scripts of their own '
-          '(the splash and the hand-over to the app), and they change '
+          '(the splash, the hand-over to the app and the password eye), '
+          'and they change '
           'from build to build, so a policy that lists them by hand is '
           'only right for one build. Write the policy once in your '
           "pubspec with 'inline-scripts' where those scripts belong, and "
