@@ -8,6 +8,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVAnalyticsSettings,
         DVCacheConfig,
         DVCacheConfigException,
+        DVContentApiConfig,
         DVSessionsConfig,
         DVSessionsConfigException,
         DVBillingConfig,
@@ -64,6 +65,7 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import '../build/document_slots.dart' show dvPageCspWithProjectSlots;
+import '../config/dartvel_section.dart' show dvDartvelSection;
 import '../build/graphql_options.dart';
 import '../build/runtime_packages.dart';
 import '../build/server_options.dart';
@@ -111,6 +113,19 @@ class BackendGenerator {
     final Object? dartvel = doc is Map ? doc['dartvel'] : null;
     try {
       return DVCrashConfig.parse(dartvel is Map ? dartvel['crashes'] : null);
+    } on ArgumentError catch (error) {
+      throw StateError(
+        'pubspec.yaml ${error.name}: ${error.message} (got ${error.invalidValue})',
+      );
+    }
+  }
+
+  /// `dartvel.contentApi`, read with the parser the runtime uses. A value the
+  /// runtime could not honour fails the build here.
+  static DVContentApiConfig _dvContentApiConfig(String root) {
+    try {
+      return DVContentApiConfig.fromPubspec(
+          dvDartvelSection(root).values[DVContentApiConfig.key]);
     } on ArgumentError catch (error) {
       throw StateError(
         'pubspec.yaml ${error.name}: ${error.message} (got ${error.invalidValue})',
@@ -1411,6 +1426,11 @@ $openApiJson\'\'\';
             _dvOpenTelemetryConfig(root, pkgName).toDeclaration()))
         .replaceAll(r'$', r'\$');
     final bool servesClientLogs = logging.ship;
+    // dartvel.contentApi: the versioned content API. Off, nothing of it is
+    // generated, and /api/v1 is a path like any other.
+    final DVContentApiConfig contentApi = _dvContentApiConfig(root);
+    final String contentApiDeclaration = jsonEncode(jsonEncode(contentApi.toPubspec()))
+        .replaceAll(r'$', r'\$');
     // dartvel.purchases: the device's purchase calls and the stores'
     // notifications. Absent, nothing is registered and the routes 404.
     final bool servesPurchases = _dvServesPurchases(root);
@@ -3027,12 +3047,18 @@ ${studioOff ? '''  // Studio is off (dartvel.admin.enabled: false): no dashboard
   // The documentation site, when the build carries one: its mount is its own,
   // ahead of everything else, and what it hides falls through to the
   // application like any path nobody serves. Independent of Studio.
+${!contentApi.enabled ? '  final Future<dv.Response> Function(dv.Request) contentHandler = handler;' : '''  // The content API (dartvel.contentApi): the opened data models at
+  // ${contentApi.path}, for other sites and apps, ahead of the application's
+  // routes. A path it does not answer falls through unread.
+  final core.DVContentApi contentApi = core.DVContentApi(database: () => const core.DVDatabase().configuredAdapter ?? dartvelDatabase, models: ${studioModules.isEmpty ? 'dartvelStudioModels' : '<core.DVStudioModelSpec>[...dartvelStudioModels, ${studioModules.map(((String, String) m) => '...${m.$2}.dartvelStudioModels').join(', ')}]'}, config: core.DVContentApiConfig.fromPubspec(conv.jsonDecode($contentApiDeclaration)));
+  final Future<dv.Response> Function(dv.Request) contentHandler =
+      (dv.Request request) async => await contentApi.respond(request) ?? await handler(request);'''}
   final core.DVDocsServer? docsServer = docs == null || docsRoot == null || !docs.enabled
       ? null
       : core.DVDocsServer(mount: docs, root: docsRoot, adminMount: admin ?? const core.DVAdminMount(path: '/__studio', enabled: true, requiresAuth: true));
   final Future<dv.Response> Function(dv.Request) siteHandler = docsServer == null
-      ? handler
-      : (dv.Request request) async => await docsServer.respond(request) ?? await handler(request);
+      ? contentHandler
+      : (dv.Request request) async => await docsServer.respond(request) ?? await contentHandler(request);
   return dv.serve(siteHandler, host: bindHost, port: bindPort, tls: tls, h2c: h2c, cors: cors ?? dartvelConfiguredCors, spaRoot: spaRoot, pageData: dartvelPageData, pageStore: pageStore, publishedRoutes: publishedPages?.routes, compression: compression ?? dartvelCompression, securityHeaders: dartvelSecurityHeaders, pageContentSecurityPolicy: dartvelPageContentSecurityPolicy, previewMembership: previewMembership, requestTimeout: dartvelRequestTimeoutSeconds == null ? const Duration(seconds: 60) : Duration(seconds: dartvelRequestTimeoutSeconds!), maxBodyBytes: maxBodyBytes ?? dartvelMaxBodyBytes, routeBodyLimits: <dv.DVRouteBodyLimit>[
     // A patch is larger than a request body usually is.
     if (patchPrefix != null) dv.DVRouteBodyLimit('POST', '\$patchPrefix/_dartvel/publish', $dvPatchPublishMaxBytes),

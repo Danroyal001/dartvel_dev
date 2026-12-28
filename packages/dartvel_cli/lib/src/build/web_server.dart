@@ -54,6 +54,7 @@ import 'package:dartvel_core/dartvel.dart' as core
         dvConfiguredRedirect,
         DVAdminServer,
         DVInterfaceText,
+        DVContentApi,
         DVModelDataApi,
         DVPublishedPages,
         dvDefaultSecurityHeaders,
@@ -262,6 +263,8 @@ Handler dvWebServerHandler({
   core.DVPublishedPages? publishedPages,
   // The data API of the models designed in Studio, at /_dartvel/data.
   core.DVModelDataApi? modelData,
+  // The content API (dartvel.contentApi), at its path; null when it is off.
+  core.DVContentApi? contentApi,
   // What every response carries unless it set its own: the binary's set, so
   // the preview answers as production does (cross-origin isolation included).
   Map<String, String> securityHeaders = core.dvDefaultSecurityHeaders,
@@ -416,6 +419,14 @@ Handler dvWebServerHandler({
       final core.Response? text = await adminServer.api.interfaceText
           .respond(await _coreRequest(request));
       if (text != null) return _shelfResponse(text);
+    }
+
+    if (contentApi != null &&
+        (path == contentApi.config.path ||
+            path.startsWith('${contentApi.config.path}/'))) {
+      final core.Response? content =
+          await contentApi.respond(await _coreRequest(request));
+      if (content != null) return _shelfResponse(content);
     }
 
     if (modelData != null &&

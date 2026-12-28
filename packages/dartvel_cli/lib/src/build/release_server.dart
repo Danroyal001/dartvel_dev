@@ -11,6 +11,8 @@ import 'package:dartvel_core/dartvel.dart'
     show
         DVAdminMount,
         DVAdminServer,
+        DVContentApi,
+        DVContentApiConfig,
         DVDatabaseAdapter,
         DVModelDataApi,
         DVPublishedPages,
@@ -110,6 +112,7 @@ Future<void> dvServeRelease({
               : null,
           publishedPages: DVPublishedPages(database: () => database),
           modelData: DVModelDataApi(database: () => database),
+          contentApi: _contentApi(root, database),
         ),
         host,
         port,
@@ -138,6 +141,21 @@ Future<void> dvServeRelease({
     Logger.log('❌ Failed to start server: $e');
     exit(1);
   }
+}
+
+/// The content API, as `dartvel.contentApi` declares it, over the
+/// development database; null when the project did not turn it on.
+DVContentApi? _contentApi(String root, DVDatabaseAdapter? database) {
+  final Object? dartvel = _dartvelSection(root);
+  final Object? section = dartvel is Map ? dartvel[DVContentApiConfig.key] : null;
+  final DVContentApiConfig config = DVContentApiConfig.fromPubspec(section);
+  if (!config.enabled) return null;
+  Logger.log('   Content API at ${config.path} (dartvel.contentApi).');
+  return DVContentApi(
+    database: () => database,
+    models: dvDevStudioModels(root),
+    config: config,
+  );
 }
 
 /// The project's name, as its pubspec gives it.
