@@ -35,6 +35,7 @@ import 'studio_document.dart';
 import 'studio_modules.dart' show dvStudioModulesState;
 import 'studio_platforms.dart' show dvStudioPendingPlatforms;
 import 'studio_redirects.dart';
+import '../web/page_data.dart' show dvConfiguredRedirects;
 import '../modules/modules.dart' show dvModuleRegistry;
 
 /// One of the application's own auth endpoints, as the mount answers it.
@@ -676,7 +677,7 @@ class DVAdminServer {
       redirects: redirects
           ? dvStudioRedirectsList(
               await DVStoredRedirects.readAll(database),
-              dvCompiledRedirects(dvCompiledRedirectsIn(webRoot)),
+              dvConfiguredRedirects(dvCompiledRedirectsIn(webRoot)),
             )
           : null,
     );

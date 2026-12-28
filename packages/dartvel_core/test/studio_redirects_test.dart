@@ -54,72 +54,93 @@ void main() {
 
   group('the answer', () {
     test('a stored redirect wins over the project settings for the same address', () {
-      final DVSiteRedirectAnswer? answer = dvSiteRedirectAnswer('/build', 'utm_source=ad',
-          stored: <String, DVStoredRedirect>{
-            '/build': const DVStoredRedirect(from: '/build', to: '/start', status: 302),
-          },
-          compiled: _compiled);
+      final Map<String, Object?> layered = dvRedirectsWithStored(_compiled, <String, DVConfiguredRedirect>{
+        '/build': const DVConfiguredRedirect.stored(from: '/build', to: '/start', status: 302),
+      });
+      final DVConfiguredRedirect? answer = dvConfiguredRedirect(layered, '/build');
       expect(answer!.status, 302);
-      expect(answer.location, '/start?utm_source=ad');
+      expect(dvRedirectLocation(answer.to, 'utm_source=ad'), '/start?utm_source=ad');
       expect(answer.stored, isTrue);
-      final DVSiteRedirectAnswer? settings = dvSiteRedirectAnswer('/old-docs', '', compiled: _compiled);
-      expect(settings!.location, '/docs');
+      final DVConfiguredRedirect? settings = dvConfiguredRedirect(layered, '/old-docs');
+      expect(settings!.to, '/docs');
       expect(settings.stored, isFalse);
     });
 
-    test('a gone address answers 410 with nowhere to go', () {
-      final DVSiteRedirectAnswer? answer = dvSiteRedirectAnswer('/retired', 'x=1',
-          stored: <String, DVStoredRedirect>{
-            '/retired': const DVStoredRedirect(from: '/retired', to: '', status: 410),
-          });
+    test('one parser reads a gone address: status 410 with nowhere to go', () {
+      final DVConfiguredRedirect? answer = dvConfiguredRedirect(<String, Object?>{
+        '/retired': <String, Object?>{'status': 410},
+      }, '/retired');
       expect(answer!.status, 410);
-      expect(answer.location, isNull);
+      expect(answer.gone, isTrue);
+      expect(answer.to, '');
+      // Anything else still needs somewhere to go.
+      expect(dvConfiguredRedirect(<String, Object?>{'/x': <String, Object?>{'status': 301}}, '/x'), isNull);
     });
 
-    test('the merged map a redirecting host reads drops gone and replaces settings', () {
-      final Map<String, Object?> merged = dvRedirectsWithStored(_compiled, <String, DVStoredRedirect>{
-        '/build': const DVStoredRedirect(from: '/build', to: '/start', status: 302),
-        '/old-docs': const DVStoredRedirect(from: '/old-docs', to: '', status: 410),
+    test('a stored record is read by the same parser, metadata and all', () {
+      final DVConfiguredRedirect read = dvRedirectFromRecord(<String, Object?>{
+        'from': '/old', 'to': '/new', 'status': 308, 'note': 'Renamed', 'hits': 4, 'createdBy': 'ada@example.com',
       });
-      expect(merged['/build'], <String, Object?>{'to': '/start', 'status': 302});
-      expect(merged.containsKey('/old-docs'), isFalse);
+      expect(read.from, '/old');
+      expect(read.status, 308);
+      expect(read.hits, 4);
+      expect(read.note, 'Renamed');
+      expect(read.stored, isTrue);
+      expect(dvRedirectFromRecord(dvRedirectRecord(read)).toJson(), read.toJson());
+    });
+
+    test('the layered map replaces settings and keeps a gone address, which a redirecting host does not follow', () {
+      final Map<String, Object?> layered = dvRedirectsWithStored(_compiled, <String, DVConfiguredRedirect>{
+        '/build': const DVConfiguredRedirect.stored(from: '/build', to: '/start', status: 302),
+        '/old-docs': const DVConfiguredRedirect.stored(from: '/old-docs', to: '', status: 410),
+      });
+      expect(dvConfiguredRedirect(layered, '/build')!.to, '/start');
+      expect(dvConfiguredRedirect(layered, '/old-docs')!.gone, isTrue);
+      final DVHostRedirectAnswer? moved = dvHostRedirectAnswer(
+        <DVHostRedirect>[const DVHostRedirect(pattern: 'www.example.com', to: 'https://example.com', keepPath: true)],
+        host: 'www.example.com',
+        rawPath: '/old-docs',
+        query: '',
+        siteRedirects: layered,
+      );
+      expect(moved!.location, 'https://example.com/old-docs');
     });
   });
 
   group('checks on save', () {
     test('a redirect to itself is refused', () {
       expect(
-          () => dvCheckRedirect(const DVStoredRedirect(from: '/a', to: '/a?x=1', status: 301)),
+          () => dvCheckRedirect(const DVConfiguredRedirect.stored(from: '/a', to: '/a?x=1', status: 301)),
           throwsA(isA<DVRedirectRefusal>().having((DVRedirectRefusal r) => r.code, 'code', 'loop')));
     });
 
     test('a loop through a stored redirect is refused', () {
       expect(
-          () => dvCheckRedirect(const DVStoredRedirect(from: '/a', to: '/b', status: 301),
-              stored: <String, DVStoredRedirect>{
-                '/b': const DVStoredRedirect(from: '/b', to: '/a', status: 301),
+          () => dvCheckRedirect(const DVConfiguredRedirect.stored(from: '/a', to: '/b', status: 301),
+              stored: <String, DVConfiguredRedirect>{
+                '/b': const DVConfiguredRedirect.stored(from: '/b', to: '/a', status: 301),
               }),
           throwsA(isA<DVRedirectRefusal>().having((DVRedirectRefusal r) => r.code, 'code', 'loop')));
     });
 
     test("a loop through the project's settings is refused", () {
       expect(
-          () => dvCheckRedirect(const DVStoredRedirect(from: '/pricing', to: '/build', status: 301),
-              compiled: dvCompiledRedirects(_compiled)),
+          () => dvCheckRedirect(const DVConfiguredRedirect.stored(from: '/pricing', to: '/build', status: 301),
+              compiled: dvConfiguredRedirects(_compiled)),
           throwsA(isA<DVRedirectRefusal>().having((DVRedirectRefusal r) => r.code, 'code', 'loop')));
     });
 
     test('a chain longer than one hop is saved with a warning', () {
       final DVCheckedRedirect checked = dvCheckRedirect(
-          const DVStoredRedirect(from: '/start', to: '/build', status: 301),
-          compiled: dvCompiledRedirects(_compiled));
+          const DVConfiguredRedirect.stored(from: '/start', to: '/build', status: 301),
+          compiled: dvConfiguredRedirects(_compiled));
       expect(checked.warnings.single, contains('/start → /build → /pricing'));
     });
 
     test("Studio's own mount, the API and the framework's paths are refused", () {
       for (final String from in <String>['/__studio', '/__studio/pages', '/api/orders', '/_dartvel/pages']) {
         expect(
-            () => dvCheckRedirect(DVStoredRedirect(from: from, to: '/', status: 301), mount: '/__studio'),
+            () => dvCheckRedirect(DVConfiguredRedirect.stored(from: from, to: '/', status: 301), mount: '/__studio'),
             throwsA(isA<DVRedirectRefusal>().having((DVRedirectRefusal r) => r.code, 'code', 'reserved')),
             reason: from);
       }
@@ -127,12 +148,12 @@ void main() {
 
     test('a new address has to be a path or a web address', () {
       for (final String to in <String>['javascript:alert(1)', '//evil.example', 'pricing', '']) {
-        expect(() => dvCheckRedirect(DVStoredRedirect(from: '/x', to: to, status: 301)),
+        expect(() => dvCheckRedirect(DVConfiguredRedirect.stored(from: '/x', to: to, status: 301)),
             throwsA(isA<DVRedirectRefusal>()), reason: to);
       }
-      expect(dvCheckRedirect(const DVStoredRedirect(from: '/x', to: 'https://example.com/y', status: 301)).warnings,
+      expect(dvCheckRedirect(const DVConfiguredRedirect.stored(from: '/x', to: 'https://example.com/y', status: 301)).warnings,
           isEmpty);
-      expect(dvCheckRedirect(const DVStoredRedirect(from: '/x', to: '', status: 410)).redirect.gone, isTrue);
+      expect(dvCheckRedirect(const DVConfiguredRedirect.stored(from: '/x', to: '', status: 410)).redirect.gone, isTrue);
     });
   });
 
@@ -147,7 +168,7 @@ void main() {
       final (int status, _) = await _call(api, 'POST', 'redirects',
           body: <String, Object?>{'from': '/a', 'to': '/b', 'status': 301});
       expect(status, 201);
-      final DVStoredRedirect? now = await store.match('/a');
+      final DVConfiguredRedirect? now = await store.match('/a');
       expect(now?.to, '/b', reason: 'a Studio write is answered without a rebuild');
       expect(store.reads, 2);
     });
@@ -173,7 +194,7 @@ void main() {
       expect((await DVStoredRedirects.readAll(database))['/a']!.hits, 0, reason: 'nothing written per visit');
       expect(store.pendingHits['/a'], 100);
       await store.flushHits();
-      final DVStoredRedirect written = (await DVStoredRedirects.readAll(database))['/a']!;
+      final DVConfiguredRedirect written = (await DVStoredRedirects.readAll(database))['/a']!;
       expect(written.hits, 100);
       expect(written.lastHitAt, isNotNull);
       expect(store.pendingHits, isEmpty);
@@ -257,7 +278,7 @@ void main() {
       final Map<Object?, Object?> result = body! as Map;
       expect(result['saved'], 2);
       expect((result['refused']! as List).single, containsPair('line', 3));
-      final Map<String, DVStoredRedirect> now = await DVStoredRedirects.readAll(database);
+      final Map<String, DVConfiguredRedirect> now = await DVStoredRedirects.readAll(database);
       expect(now['/a']!.note, 'Old, renamed "A"');
       expect(now['/gone']!.gone, isTrue);
       final Response download = await api.respond(_request('GET', 'redirects/export'), 'redirects/export');
@@ -272,7 +293,7 @@ void main() {
         mount: '/__studio',
         data: DVStudioProjectData(redirects: <String, Object?>{
           'redirects': <Object?>[
-            const DVStoredRedirect(from: '/old', to: '/new', status: 301, hits: 12).toJson(),
+            const DVConfiguredRedirect.stored(from: '/old', to: '/new', status: 301, hits: 12).toJson(),
           ],
           'fromSettings': <Object?>[
             <String, Object?>{'from': '/build', 'to': '/pricing', 'status': 301, 'replaced': false},
@@ -293,7 +314,7 @@ void main() {
         mount: '/__studio',
         data: DVStudioProjectData(redirects: <String, Object?>{
           'redirects': <Object?>[
-            const DVStoredRedirect(from: '/old', to: '/new', status: 301, note: 'Renamed', createdBy: 'ada@example.com')
+            const DVConfiguredRedirect.stored(from: '/old', to: '/new', status: 301, note: 'Renamed', createdBy: 'ada@example.com')
                 .toJson(),
           ],
         }),

@@ -49,6 +49,7 @@ import 'studio_model_schema.dart';
 import 'studio_repository.dart';
 import 'studio_platforms.dart';
 import 'studio_redirects.dart';
+import '../web/page_data.dart' show DVConfiguredRedirect, dvConfiguredRedirects;
 import '../data/csv.dart' show dvParseCsv, dvSplitCsvRecords;
 import 'studio_modules.dart';
 import '../auth/first_run_owner.dart' show DVFirstRunOwner;
@@ -2139,8 +2140,8 @@ class DVStudioApi {
   ) async {
     final DVRecordAdapter records = DVRecordAdapter.over(_database);
     await records.ensure(dvStudioRedirectsShape);
-    final Map<String, DVCompiledRedirect> compiled =
-        dvCompiledRedirects(_compiledRedirects());
+    final Map<String, DVConfiguredRedirect> compiled =
+        dvConfiguredRedirects(_compiledRedirects());
     if (path.isEmpty) {
       switch (method) {
         case 'GET':
@@ -2148,12 +2149,12 @@ class DVStudioApi {
           // Counted visits not yet written are written first, so the numbers
           // shown are the numbers so far.
           await DVStoredRedirects.current.flushHits();
-          final Map<String, DVStoredRedirect> stored =
+          final Map<String, DVConfiguredRedirect> stored =
               await DVStoredRedirects.readAll(_database);
           return _reply(dvStudioRedirectsList(stored, compiled));
         case 'POST':
-          final DVStoredRedirect candidate = _redirectFrom(await _body(request));
-          final Map<String, DVStoredRedirect> stored =
+          final DVConfiguredRedirect candidate = _redirectFrom(await _body(request));
+          final Map<String, DVConfiguredRedirect> stored =
               await DVStoredRedirects.readAll(_database);
           if (stored.containsKey(candidate.from.trim())) {
             throw _StudioRefusal(409, 'exists',
@@ -2161,7 +2162,7 @@ class DVStudioApi {
           }
           final DVCheckedRedirect checked = _checkRedirect(candidate, stored, compiled);
           final String now = DateTime.now().toUtc().toIso8601String();
-          final DVStoredRedirect saved = DVStoredRedirect(
+          final DVConfiguredRedirect saved = DVConfiguredRedirect.stored(
             from: checked.redirect.from,
             to: checked.redirect.to,
             status: checked.redirect.status,
@@ -2170,7 +2171,7 @@ class DVStudioApi {
             createdAt: now,
             updatedAt: now,
           );
-          await records.insert(dvStudioRedirectsTable, saved.toRecord());
+          await records.insert(dvStudioRedirectsTable, dvRedirectRecord(saved));
           _redirectsChanged();
           return _reply(<String, Object?>{
             'redirect': saved.toJson(),
@@ -2188,15 +2189,14 @@ class DVStudioApi {
       final Uri parsed = Uri.parse(asked.startsWith('/') ? asked : '/$asked');
       return _reply(dvTraceRedirect(
         parsed.path,
-        stored: await DVStoredRedirects.readAll(_database),
-        compiled: compiled,
+        redirects: dvRedirectsWithStored(_compiledRedirects(), await DVStoredRedirects.readAll(_database)),
       ).toJson());
     }
     if (path.length == 1 && (path.first == 'csv' || path.first == 'export')) {
       if (method != 'GET' && method != 'HEAD') _notAllowed();
-      final List<DVStoredRedirect> stored =
+      final List<DVConfiguredRedirect> stored =
           (await DVStoredRedirects.readAll(_database)).values.toList()
-            ..sort((DVStoredRedirect a, DVStoredRedirect b) => a.from.compareTo(b.from));
+            ..sort((DVConfiguredRedirect a, DVConfiguredRedirect b) => a.from.compareTo(b.from));
       final String csv = dvRedirectsCsv(stored);
       if (path.first == 'csv') return _reply(<String, Object?>{'csv': csv});
       return Response(
@@ -2219,9 +2219,9 @@ class DVStudioApi {
     }
     if (path.length == 1) {
       final String from = path.first.startsWith('/') ? path.first : '/${path.first}';
-      final Map<String, DVStoredRedirect> stored =
+      final Map<String, DVConfiguredRedirect> stored =
           await DVStoredRedirects.readAll(_database);
-      final DVStoredRedirect? existing = stored[from];
+      final DVConfiguredRedirect? existing = stored[from];
       switch (method) {
         case 'GET':
         case 'HEAD':
@@ -2233,18 +2233,18 @@ class DVStudioApi {
           if (existing == null) {
             throw _StudioRefusal(404, 'not_found', 'No redirect from $from is stored.');
           }
-          final DVStoredRedirect candidate = _redirectFrom(<String, Object?>{
+          final DVConfiguredRedirect candidate = _redirectFrom(<String, Object?>{
             'from': from,
             ...await _body(request),
           });
-          final Map<String, DVStoredRedirect> others =
-              <String, DVStoredRedirect>{...stored}..remove(from);
+          final Map<String, DVConfiguredRedirect> others =
+              <String, DVConfiguredRedirect>{...stored}..remove(from);
           if (candidate.from.trim() != from && others.containsKey(candidate.from.trim())) {
             throw _StudioRefusal(409, 'exists',
                 'There is already a redirect from ${candidate.from.trim()}.');
           }
           final DVCheckedRedirect checked = _checkRedirect(candidate, others, compiled);
-          final DVStoredRedirect saved = DVStoredRedirect(
+          final DVConfiguredRedirect saved = DVConfiguredRedirect.stored(
             from: checked.redirect.from,
             to: checked.redirect.to,
             status: checked.redirect.status,
@@ -2259,7 +2259,7 @@ class DVStudioApi {
           );
           await records.delete(dvStudioRedirectsTable,
               where: DVFilter.equals('from', from));
-          await records.insert(dvStudioRedirectsTable, saved.toRecord());
+          await records.insert(dvStudioRedirectsTable, dvRedirectRecord(saved));
           _redirectsChanged();
           return _reply(<String, Object?>{
             'redirect': saved.toJson(),
@@ -2274,7 +2274,7 @@ class DVStudioApi {
           _redirectsChanged();
           return _reply(<String, Object?>{
             'deleted': from,
-            if (compiled[from] case final DVCompiledRedirect settings)
+            if (compiled[from] case final DVConfiguredRedirect settings)
               'fromSettings': <String, Object?>{'to': settings.to, 'status': settings.status},
           });
       }
@@ -2284,9 +2284,9 @@ class DVStudioApi {
   }
 
   /// A redirect from a request body: `from`, `to`, `status`, `note`.
-  static DVStoredRedirect _redirectFrom(Map<String, Object?> body) {
+  static DVConfiguredRedirect _redirectFrom(Map<String, Object?> body) {
     final Object? status = body['status'];
-    return DVStoredRedirect(
+    return DVConfiguredRedirect.stored(
       from: '${body['from'] ?? ''}',
       to: '${body['to'] ?? ''}',
       status: status is num ? status.toInt() : int.tryParse('${status ?? ''}') ?? 301,
@@ -2295,9 +2295,9 @@ class DVStudioApi {
   }
 
   DVCheckedRedirect _checkRedirect(
-    DVStoredRedirect candidate,
-    Map<String, DVStoredRedirect> stored,
-    Map<String, DVCompiledRedirect> compiled,
+    DVConfiguredRedirect candidate,
+    Map<String, DVConfiguredRedirect> stored,
+    Map<String, DVConfiguredRedirect> compiled,
   ) {
     try {
       return dvCheckRedirect(candidate,
@@ -2313,14 +2313,14 @@ class DVStudioApi {
     Request request,
     DVRecordAdapter records,
     String csv,
-    Map<String, DVCompiledRedirect> compiled,
+    Map<String, DVConfiguredRedirect> compiled,
   ) async {
     final List<int> lines = <int>[];
     final List<List<String>> rows = <List<String>>[
       for (final String record in dvSplitCsvRecords(csv, startLines: lines))
         dvParseCsv(record).firstOrNull ?? const <String>[],
     ];
-    final Map<String, DVStoredRedirect> stored = <String, DVStoredRedirect>{
+    final Map<String, DVConfiguredRedirect> stored = <String, DVConfiguredRedirect>{
       ...await DVStoredRedirects.readAll(_database),
     };
     final String who = await _who(request) ?? '';
@@ -2332,20 +2332,20 @@ class DVStudioApi {
       final List<String> row = rows[i];
       if (i == 0 && row.isNotEmpty && row.first.trim().toLowerCase() == 'from') continue;
       String at(int index) => index < row.length ? row[index].trim() : '';
-      final DVStoredRedirect candidate = DVStoredRedirect(
+      final DVConfiguredRedirect candidate = DVConfiguredRedirect.stored(
         from: at(0),
         to: at(1),
         status: int.tryParse(at(2)) ?? (at(2).isEmpty ? 301 : -1),
         note: at(3),
       );
-      final DVStoredRedirect? existing = stored[candidate.from];
+      final DVConfiguredRedirect? existing = stored[candidate.from];
       try {
         final DVCheckedRedirect checked = dvCheckRedirect(candidate,
-            stored: <String, DVStoredRedirect>{...stored}..remove(candidate.from),
+            stored: <String, DVConfiguredRedirect>{...stored}..remove(candidate.from),
             compiled: compiled,
             mount: mount,
             apiBase: apiBasePath);
-        final DVStoredRedirect redirect = DVStoredRedirect(
+        final DVConfiguredRedirect redirect = DVConfiguredRedirect.stored(
           from: checked.redirect.from,
           to: checked.redirect.to,
           status: checked.redirect.status,
@@ -2358,7 +2358,7 @@ class DVStudioApi {
         );
         await records.delete(dvStudioRedirectsTable,
             where: DVFilter.equals('from', redirect.from));
-        await records.insert(dvStudioRedirectsTable, redirect.toRecord());
+        await records.insert(dvStudioRedirectsTable, dvRedirectRecord(redirect));
         stored[redirect.from] = redirect;
         saved++;
         warnings.addAll(checked.warnings);

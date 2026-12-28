@@ -30,7 +30,7 @@ import 'dart:convert';
 import '../database/adapter.dart';
 import '../database/records.dart';
 import '../web/asset_source.dart';
-import '../web/page_data.dart' show dvConfiguredRedirect, dvRedirectLocation;
+import '../web/page_data.dart' show DVConfiguredRedirect, dvConfiguredRedirect, dvRedirectKinds;
 
 /// The collection stored redirects are kept in.
 const String dvStudioRedirectsTable = 'dartvel_redirects';
@@ -52,174 +52,49 @@ const DVRecordShape dvStudioRedirectsShape = DVRecordShape(
   },
 );
 
-/// The statuses a stored redirect may answer with, and what each is called
-/// in Studio.
-const Map<int, String> dvRedirectKinds = <int, String>{
-  301: 'Moved for good (301)',
-  302: 'Moved for now (302)',
-  307: 'Moved for now, form kept (307)',
-  308: 'Moved for good, form kept (308)',
-  410: 'Gone (410)',
-};
+/// The statuses a stored redirect may answer with are [dvRedirectKinds].
 
-/// One stored redirect.
-final class DVStoredRedirect {
-  const DVStoredRedirect({
-    required this.from,
-    required this.to,
-    required this.status,
-    this.note,
-    this.hits = 0,
-    this.lastHitAt,
-    this.createdBy,
-    this.createdAt,
-    this.updatedAt,
-  });
-
-  /// One from a record of [dvStudioRedirectsShape].
-  factory DVStoredRedirect.fromRecord(Map<String, Object?> row) {
-    int whole(Object? value) =>
-        value is num ? value.toInt() : int.tryParse('${value ?? ''}') ?? 0;
-    String? text(Object? value) =>
-        value == null || '$value'.isEmpty ? null : '$value';
-    return DVStoredRedirect(
-      from: '${row['from']}',
-      to: text(row['to']) ?? '',
-      status: whole(row['status']) == 0 ? 301 : whole(row['status']),
-      note: text(row['note']),
-      hits: whole(row['hits']),
-      lastHitAt: text(row['lastHitAt']),
-      createdBy: text(row['createdBy']),
-      createdAt: text(row['createdAt']),
-      updatedAt: text(row['updatedAt']),
-    );
-  }
-
-  /// The address it answers, exactly as requested: trailing slash and all.
-  final String from;
-
-  /// Where it sends the visitor: a path of this site, or an http(s) URL.
-  /// Empty for a [gone] address.
-  final String to;
-
-  /// 301, 302, 307, 308, or 410 for an address that is gone.
-  final int status;
-
-  /// Why it is there, in the words of whoever added it.
-  final String? note;
-
-  /// How many visits it has answered, as of the last batch written.
-  final int hits;
-
-  /// When it last answered one, ISO 8601 UTC.
-  final String? lastHitAt;
-
-  /// The account that added it.
-  final String? createdBy;
-  final String? createdAt;
-  final String? updatedAt;
-
-  /// Whether the address is gone (410) rather than moved.
-  bool get gone => status == 410;
-
-  /// What Studio calls its status.
-  String get kind => dvRedirectKinds[status] ?? 'Status $status';
-
-  Map<String, Object?> toRecord() => <String, Object?>{
-        'from': from,
-        'to': to,
-        'status': status,
-        'note': note,
-        'hits': hits,
-        'lastHitAt': lastHitAt,
-        'createdBy': createdBy,
-        'createdAt': createdAt,
-        'updatedAt': updatedAt,
-      };
-
-  Map<String, Object?> toJson() => <String, Object?>{
-        'from': from,
-        'to': to,
-        'status': status,
-        'kind': kind,
-        'note': ?note,
-        'hits': hits,
-        'lastHitAt': ?lastHitAt,
-        'createdBy': ?createdBy,
-        'createdAt': ?createdAt,
-        'updatedAt': ?updatedAt,
-      };
+/// A stored redirect from a record of [dvStudioRedirectsShape]: read by
+/// [dvConfiguredRedirect], as the build's are.
+DVConfiguredRedirect dvRedirectFromRecord(Map<String, Object?> row) {
+  final String from = '${row['from']}';
+  return dvConfiguredRedirect(<String, Object?>{
+        from: <String, Object?>{...row, 'source': 'studio'},
+      }, from) ??
+      DVConfiguredRedirect.stored(from: from, to: '', status: 301);
 }
 
-/// A redirect the build compiled from `dartvel.redirects`.
-typedef DVCompiledRedirect = ({String from, String to, int status});
-
-/// The compiled redirects in a manifest's `redirects` object, by address.
-Map<String, DVCompiledRedirect> dvCompiledRedirects(Object? redirects) {
-  final Map<String, DVCompiledRedirect> out = <String, DVCompiledRedirect>{};
-  if (redirects is! Map) return out;
-  for (final Object? from in redirects.keys) {
-    final answer = dvConfiguredRedirect(redirects, '$from');
-    if (answer == null) continue;
-    out['$from'] = (from: '$from', to: answer.to, status: answer.status);
-  }
-  return out;
-}
-
-/// What a request for an address is answered with by a redirect.
-///
-/// [location] is null for a gone address (410). [stored] says whether a
-/// stored redirect answered, rather than one from the project's settings.
-typedef DVSiteRedirectAnswer = ({int status, String? location, String from, bool stored});
-
-/// The answer the redirects give a request for [rawPath] with [query], or
-/// null when neither the stored ones nor the compiled ones name it.
-///
-/// Stored first: a redirect saved in Studio replaces one in the project's
-/// settings for the same address. The query is carried over by
-/// [dvRedirectLocation]'s rule, as every Dartvel redirect carries it.
-DVSiteRedirectAnswer? dvSiteRedirectAnswer(
-  String rawPath,
-  String query, {
-  Map<String, DVStoredRedirect> stored = const <String, DVStoredRedirect>{},
-  Object? compiled,
-}) {
-  final DVStoredRedirect? kept = stored[rawPath];
-  if (kept != null) {
-    return (
-      status: kept.status,
-      location: kept.gone ? null : dvRedirectLocation(kept.to, query),
-      from: rawPath,
-      stored: true,
-    );
-  }
-  final configured = dvConfiguredRedirect(compiled, rawPath);
-  if (configured == null) return null;
-  return (
-    status: configured.status,
-    location: dvRedirectLocation(configured.to, query),
-    from: rawPath,
-    stored: false,
-  );
-}
+/// [redirect] as a record of [dvStudioRedirectsShape].
+Map<String, Object?> dvRedirectRecord(DVConfiguredRedirect redirect) => <String, Object?>{
+      'from': redirect.from,
+      'to': redirect.to,
+      'status': redirect.status,
+      'note': redirect.note,
+      'hits': redirect.hits,
+      'lastHitAt': redirect.lastHitAt,
+      'createdBy': redirect.createdBy,
+      'createdAt': redirect.createdAt,
+      'updatedAt': redirect.updatedAt,
+    };
 
 /// The manifest's `redirects` with the stored ones laid over it, in the
-/// manifest's own shape, for the redirecting hosts of `dartvel.hosts` that
-/// answer a site redirect in one hop. A gone address is taken out: a host
-/// that moved sends it on, and the site answers it gone.
+/// manifest's own shape: the one map the server matches a request against
+/// with [dvConfiguredRedirect]. A stored redirect replaces a compiled one for
+/// the same address.
 Map<String, Object?> dvRedirectsWithStored(
   Object? compiled,
-  Map<String, DVStoredRedirect> stored,
+  Map<String, DVConfiguredRedirect> stored,
 ) =>
     <String, Object?>{
       if (compiled is Map)
         for (final MapEntry<Object?, Object?> entry in compiled.entries)
           if (!stored.containsKey('${entry.key}')) '${entry.key}': entry.value,
-      for (final DVStoredRedirect redirect in stored.values)
-        if (!redirect.gone)
-          redirect.from: <String, Object?>{'to': redirect.to, 'status': redirect.status},
+      for (final DVConfiguredRedirect redirect in stored.values) redirect.from: redirect.toEntry(),
     };
 
+Map<String, Object?> _entries(Map<String, DVConfiguredRedirect> redirects) => <String, Object?>{
+      for (final DVConfiguredRedirect redirect in redirects.values) redirect.from: redirect.toEntry(),
+    };
 /// One step of a trace: the address, where it went, and whose rule it was.
 typedef DVRedirectHop = ({String from, String to, int status, bool stored});
 
@@ -282,29 +157,24 @@ String? _sitePath(String to) {
   return cut < 0 ? to : to.substring(0, cut);
 }
 
-/// Where [start] ends up through [stored] and [compiled], stored first, as
-/// the server answers each hop. Stops at a loop and after [maxHops].
-DVRedirectTrace dvTraceRedirect(
-  String start, {
-  Map<String, DVStoredRedirect> stored = const <String, DVStoredRedirect>{},
-  Map<String, DVCompiledRedirect> compiled = const <String, DVCompiledRedirect>{},
-  int maxHops = 20,
-}) {
+/// Where [start] ends up through [redirects] -- a `redirects` map, stored
+/// ones laid over compiled ones by [dvRedirectsWithStored] -- matched hop by
+/// hop with [dvConfiguredRedirect], as the server answers each one. Stops at
+/// a loop and after [maxHops].
+DVRedirectTrace dvTraceRedirect(String start, {Object? redirects, int maxHops = 20}) {
   final List<DVRedirectHop> hops = <DVRedirectHop>[];
   final Set<String> seen = <String>{start};
   String at = start;
   while (hops.length < maxHops) {
-    final DVStoredRedirect? kept = stored[at];
-    final DVCompiledRedirect? built = kept == null ? compiled[at] : null;
-    if (kept == null && built == null) break;
-    if (kept != null && kept.gone) {
+    final DVConfiguredRedirect? redirect = dvConfiguredRedirect(redirects, at);
+    if (redirect == null) break;
+    if (redirect.gone) {
       return DVRedirectTrace(start: start, hops: hops, end: at, gone: true);
     }
-    final String to = kept?.to ?? built!.to;
-    hops.add((from: at, to: to, status: kept?.status ?? built!.status, stored: kept != null));
-    final String? next = _sitePath(to);
+    hops.add((from: at, to: redirect.to, status: redirect.status, stored: redirect.stored));
+    final String? next = _sitePath(redirect.to);
     if (next == null) {
-      return DVRedirectTrace(start: start, hops: hops, end: to, leavesSite: true);
+      return DVRedirectTrace(start: start, hops: hops, end: redirect.to, leavesSite: true);
     }
     if (!seen.add(next)) {
       return DVRedirectTrace(start: start, hops: hops, end: next, loop: true);
@@ -326,7 +196,7 @@ final class DVRedirectRefusal implements Exception {
 
 /// A redirect checked for saving: the one to store, and what the person
 /// saving it should know.
-typedef DVCheckedRedirect = ({DVStoredRedirect redirect, List<String> warnings});
+typedef DVCheckedRedirect = ({DVConfiguredRedirect redirect, List<String> warnings});
 
 /// [candidate] checked against what is already stored and compiled, or a
 /// [DVRedirectRefusal] saying why it cannot be saved.
@@ -340,9 +210,9 @@ typedef DVCheckedRedirect = ({DVStoredRedirect redirect, List<String> warnings})
 ///
 /// [stored] is what is stored now, without the redirect being replaced.
 DVCheckedRedirect dvCheckRedirect(
-  DVStoredRedirect candidate, {
-  Map<String, DVStoredRedirect> stored = const <String, DVStoredRedirect>{},
-  Map<String, DVCompiledRedirect> compiled = const <String, DVCompiledRedirect>{},
+  DVConfiguredRedirect candidate, {
+  Map<String, DVConfiguredRedirect> stored = const <String, DVConfiguredRedirect>{},
+  Map<String, DVConfiguredRedirect> compiled = const <String, DVConfiguredRedirect>{},
   String? mount,
   String apiBase = '/api',
 }) {
@@ -393,7 +263,7 @@ DVCheckedRedirect dvCheckRedirect(
       throw const DVRedirectRefusal('bad_to', 'The new address cannot contain spaces.');
     }
   }
-  final DVStoredRedirect checked = DVStoredRedirect(
+  final DVConfiguredRedirect checked = DVConfiguredRedirect.stored(
     from: from,
     to: gone ? '' : to,
     status: candidate.status,
@@ -404,11 +274,11 @@ DVCheckedRedirect dvCheckRedirect(
     createdAt: candidate.createdAt,
     updatedAt: candidate.updatedAt,
   );
-  final Map<String, DVStoredRedirect> after = <String, DVStoredRedirect>{
+  final Map<String, DVConfiguredRedirect> after = <String, DVConfiguredRedirect>{
     ...stored,
     from: checked,
   };
-  final DVRedirectTrace trace = dvTraceRedirect(from, stored: after, compiled: compiled);
+  final DVRedirectTrace trace = dvTraceRedirect(from, redirects: dvRedirectsWithStored(_entries(compiled), after));
   if (trace.loop) {
     throw DVRedirectRefusal('loop',
         'This would send visitors round in a circle: ${trace.path}. Change '
@@ -418,11 +288,11 @@ DVCheckedRedirect dvCheckRedirect(
     if (trace.hops.length > 1)
       'Visitors are sent ${trace.hops.length} times: ${trace.path}. Point '
           '$from straight at ${trace.end} to save them the extra hop.',
-    for (final DVStoredRedirect other in stored.values)
+    for (final DVConfiguredRedirect other in stored.values)
       if (other.from != from && !other.gone && _sitePath(other.to) == from)
         'The redirect from ${other.from} leads here, so its visitors are now '
             'sent twice. Point it at ${trace.end} instead.',
-    for (final DVCompiledRedirect other in compiled.values)
+    for (final DVConfiguredRedirect other in compiled.values)
       if (other.from != from && !after.containsKey(other.from) && _sitePath(other.to) == from)
         "The project's settings send ${other.from} here, so its visitors are "
             'now sent twice.',
@@ -467,9 +337,9 @@ final class DVStoredRedirects {
   /// How long visits are counted in memory before they are written.
   final Duration flushEvery;
 
-  Map<String, DVStoredRedirect>? _kept;
+  Map<String, DVConfiguredRedirect>? _kept;
   DateTime? _readAt;
-  Future<Map<String, DVStoredRedirect>>? _reading;
+  Future<Map<String, DVConfiguredRedirect>>? _reading;
   int _generation = 0;
 
   /// How many times the database has been read, for tests and metrics.
@@ -484,18 +354,18 @@ final class DVStoredRedirects {
   DVDatabaseAdapter? get database => _database();
 
   /// Every stored redirect, by address: the kept copy while it is fresh.
-  Future<Map<String, DVStoredRedirect>> all() {
-    final Map<String, DVStoredRedirect>? kept = _kept;
+  Future<Map<String, DVConfiguredRedirect>> all() {
+    final Map<String, DVConfiguredRedirect>? kept = _kept;
     final DateTime? readAt = _readAt;
     if (kept != null && readAt != null && _clock().difference(readAt) < refreshEvery) {
-      return Future<Map<String, DVStoredRedirect>>.value(kept);
+      return Future<Map<String, DVConfiguredRedirect>>.value(kept);
     }
     return _reading ??= _read().whenComplete(() => _reading = null);
   }
 
-  Future<Map<String, DVStoredRedirect>> _read() async {
+  Future<Map<String, DVConfiguredRedirect>> _read() async {
     final int generation = _generation;
-    final Map<String, DVStoredRedirect> read = await readAll(_database());
+    final Map<String, DVConfiguredRedirect> read = await readAll(_database());
     _reads++;
     // A write while this read was out leaves it stale: keep it for this
     // caller, never for the next.
@@ -508,23 +378,44 @@ final class DVStoredRedirects {
 
   /// Every redirect stored in [database], read now. An empty map with no
   /// database, or no table yet.
-  static Future<Map<String, DVStoredRedirect>> readAll(DVDatabaseAdapter? database) async {
-    if (database == null) return const <String, DVStoredRedirect>{};
+  static Future<Map<String, DVConfiguredRedirect>> readAll(DVDatabaseAdapter? database) async {
+    if (database == null) return const <String, DVConfiguredRedirect>{};
     try {
       final List<Map<String, Object?>> rows =
           await DVRecordAdapter.over(database).find(dvStudioRedirectsTable);
-      return <String, DVStoredRedirect>{
+      return <String, DVConfiguredRedirect>{
         for (final Map<String, Object?> row in rows)
-          '${row['from']}': DVStoredRedirect.fromRecord(row),
+          '${row['from']}': dvRedirectFromRecord(row),
       };
     } on Object {
       // No table: nothing has been stored.
-      return const <String, DVStoredRedirect>{};
+      return const <String, DVConfiguredRedirect>{};
     }
   }
 
   /// The stored redirect for [rawPath], or null.
-  Future<DVStoredRedirect?> match(String rawPath) async => (await all())[rawPath];
+  Future<DVConfiguredRedirect?> match(String rawPath) async => (await all())[rawPath];
+
+  /// [compiled] -- the manifest's `redirects` -- with the stored redirects
+  /// laid over it: the one map a request is matched against with
+  /// [dvConfiguredRedirect]. [compiled] itself when nothing is stored, and
+  /// the same map again until the stored ones or [compiled] change, so a
+  /// request pays for no merge.
+  Future<Object?> over(Object? compiled) async {
+    final Map<String, DVConfiguredRedirect> stored = await all();
+    if (stored.isEmpty) return compiled;
+    final Map<String, Object?>? layered = _layered;
+    if (layered != null && identical(_layeredStored, stored) && identical(_layeredCompiled, compiled)) {
+      return layered;
+    }
+    _layeredStored = stored;
+    _layeredCompiled = compiled;
+    return _layered = dvRedirectsWithStored(compiled, stored);
+  }
+
+  Map<String, Object?>? _layered;
+  Map<String, DVConfiguredRedirect>? _layeredStored;
+  Object? _layeredCompiled;
 
   /// Forgets the kept redirects, so the next request reads them again. Every
   /// Studio write calls this.
@@ -585,14 +476,14 @@ final class DVStoredRedirects {
 }
 
 /// [redirects] as CSV: a header and one line per redirect.
-String dvRedirectsCsv(Iterable<DVStoredRedirect> redirects) {
+String dvRedirectsCsv(Iterable<DVConfiguredRedirect> redirects) {
   String cell(String? value) {
     final String text = value ?? '';
     return text.contains(RegExp('[",\r\n]')) ? '"${text.replaceAll('"', '""')}"' : text;
   }
 
   final StringBuffer out = StringBuffer('from,to,status,note\r\n');
-  for (final DVStoredRedirect r in redirects) {
+  for (final DVConfiguredRedirect r in redirects) {
     out.write('${cell(r.from)},${cell(r.to)},${r.status},${cell(r.note)}\r\n');
   }
   return out.toString();
@@ -603,22 +494,22 @@ String dvRedirectsCsv(Iterable<DVStoredRedirect> redirects) {
 /// address, and the ones from the project's settings, each
 /// marked `replaced` when a stored one names the same address.
 Map<String, Object?> dvStudioRedirectsList(
-  Map<String, DVStoredRedirect> stored,
-  Map<String, DVCompiledRedirect> compiled,
+  Map<String, DVConfiguredRedirect> stored,
+  Map<String, DVConfiguredRedirect> compiled,
 ) {
-  final List<DVStoredRedirect> sorted = stored.values.toList()
-    ..sort((DVStoredRedirect a, DVStoredRedirect b) => a.from.compareTo(b.from));
-  final List<DVCompiledRedirect> settings = compiled.values.toList()
-    ..sort((DVCompiledRedirect a, DVCompiledRedirect b) => a.from.compareTo(b.from));
+  final List<DVConfiguredRedirect> sorted = stored.values.toList()
+    ..sort((DVConfiguredRedirect a, DVConfiguredRedirect b) => a.from.compareTo(b.from));
+  final List<DVConfiguredRedirect> settings = compiled.values.toList()
+    ..sort((DVConfiguredRedirect a, DVConfiguredRedirect b) => a.from.compareTo(b.from));
   return <String, Object?>{
-    'redirects': <Object?>[for (final DVStoredRedirect r in sorted) r.toJson()],
+    'redirects': <Object?>[for (final DVConfiguredRedirect r in sorted) r.toJson()],
     'fromSettings': <Object?>[
-      for (final DVCompiledRedirect r in settings)
+      for (final DVConfiguredRedirect r in settings)
         <String, Object?>{
           'from': r.from,
           'to': r.to,
           'status': r.status,
-          'kind': dvRedirectKinds[r.status] ?? 'Status ${r.status}',
+          'kind': r.kind,
           'replaced': stored.containsKey(r.from),
         },
     ],
