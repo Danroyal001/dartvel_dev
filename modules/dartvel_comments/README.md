@@ -43,15 +43,15 @@ Studio → **Modules → Comments**:
 |---|---|---|
 | Only signed-in members may comment | off | Guests see "Sign in to comment." and the server refuses theirs |
 | Which comments wait for approval | `hold` | `hold`: all; `members`: guests' only; `none`: nothing waits |
-| Longest comment in characters | 2000 | Longer ones are refused with the reason, next to the field |
+| Longest comment in characters | 2000 | Longer ones are refused with the reason, next to the field (Dartvel's validator, `DVRule.max`) |
 
 ## Spam
 
-- A honeypot field (`website`) on the post function: a bot that fills it is
-  told its comment is held, and it is stored as `spam` for Studio to show.
-- With "Spam protection on every form" (Dartvel's form stamp and the app's
-  Turnstile, hCaptcha or reCAPTCHA), the post function is checked like
-  every other backend function.
+The module adds no spam check of its own. With "Spam protection on every
+form" (#589: Dartvel's signed form proof and the app's Turnstile, hCaptcha
+or reCAPTCHA), the post function is checked like every other backend
+function. Until that is released, comments have no spam protection beyond
+moderation, which holds every comment by default.
 
 ## Not yet
 
