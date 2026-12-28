@@ -17,6 +17,7 @@ import '../annotations/model_access.dart' show DVModelAccess;
 import '../auth/backend_policy.dart';
 import '../auth/model_authorization.dart';
 import '../auth/session_authentication.dart';
+import '../observability/observability.dart';
 import '../tenancy/tenants.dart';
 
 part 'limits.dart';
