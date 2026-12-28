@@ -16,17 +16,15 @@ class const ContactDraft({
   final String email = '',
   final String subject = '',
   final String message = '',
-  final int shownAt = 0,
   final bool busy = false,
   final ContactResult? result,
 }) {
-  ContactDraft copyWith({String? name, String? email, String? subject, String? message, int? shownAt, bool? busy, ContactResult? result, bool clearResult = false}) =>
+  ContactDraft copyWith({String? name, String? email, String? subject, String? message, bool? busy, ContactResult? result, bool clearResult = false}) =>
       ContactDraft(
         name: name ?? this.name,
         email: email ?? this.email,
         subject: subject ?? this.subject,
         message: message ?? this.message,
-        shownAt: shownAt ?? this.shownAt,
         busy: busy ?? this.busy,
         result: clearResult ? null : (result ?? this.result),
       );
@@ -59,7 +57,7 @@ Widget _field(
 /// The contact page.
 Widget contactPage(BuildContext context) {
   final ColorScheme scheme = Theme.of(context).colorScheme;
-  final DVSignal<ContactDraft> draft = context.signal<ContactDraft>(ContactDraft(shownAt: DateTime.now().millisecondsSinceEpoch));
+  final DVSignal<ContactDraft> draft = context.signal<ContactDraft>(const ContactDraft());
   final ContactDraft current = draft.value;
   final ContactResult? result = current.result;
   final String heading = _setting('heading', 'Get in touch');
@@ -70,7 +68,7 @@ Widget contactPage(BuildContext context) {
     if (now.busy) return;
     // The same rules the server runs, so a mistake is shown at once; the
     // server checks again whatever this says.
-    final Map<String, String> problems = contactProblems(name: now.name, email: now.email, subject: now.subject, message: now.message);
+    final Map<String, String> problems = await contactProblems(name: now.name, email: now.email, subject: now.subject, message: now.message);
     if (problems.isNotEmpty) {
       draft.value = now.copyWith(result: ContactResult(problems: problems, message: 'Check the fields marked below.'));
       return;
@@ -82,9 +80,6 @@ Widget contactPage(BuildContext context) {
         email: now.email,
         subject: now.subject,
         message: now.message,
-        website: '',
-        shownAt: now.shownAt,
-        challenge: '',
         fromJson: (Object? json) => ContactResult.fromJson((json as Map).cast<String, Object?>()),
       );
       draft.value = draft.read().copyWith(busy: false, result: answer);
@@ -113,7 +108,7 @@ Widget contactPage(BuildContext context) {
           .minimumTapTarget(width: 48, height: 48)
           .semanticButton()
           .tooltip('Clear the form to write another message')
-          .onTap(() => draft.value = ContactDraft(shownAt: DateTime.now().millisecondsSinceEpoch))),
+          .onTap(() => draft.value = const ContactDraft())),
     ], spacing: 8).modifier(const DVModifier().padding(24).backgroundColor(scheme.primaryContainer).rounded(12)));
   } else {
     final Map<String, String> problems = result?.problems ?? const <String, String>{};

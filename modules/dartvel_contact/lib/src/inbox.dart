@@ -22,18 +22,12 @@ String contactSetting(String key, String fallback) {
 /// person writes and far less than a script needs.
 const DVRateLimit contactRateLimit = DVRateLimit(5, Duration(hours: 1));
 
-/// A challenge the application puts in front of the form (Turnstile,
-/// hCaptcha, its own scorer). With none, the trap field and the fill time
-/// are the spam check.
-// TODO(#589): when the framework's form spam protection lands
-// (https://github.com/Danroyal001/dartvel_dev/pull/589), the provider it
-// builds from dartvel.forms.challenge is checked on every backend function;
-// read it from there instead of asking the application to hand one in here.
-DVBotProtection? contactBotProtection;
-
-/// What the person is told when they are taken for a bot: nothing that helps
-/// a script learn which check it failed.
-const String contactRefusedMessage = 'That did not go through. Wait a moment, then try again.';
+// TODO(#589): spam protection is the framework's, not this module's. When
+// https://github.com/Danroyal001/dartvel_dev/pull/589 lands, the form sends
+// the signed form proof (DVFormStamps stamp, honeypot, the configured
+// challenge) and contactSend requires it, so a script posting straight to
+// the API is refused before it gets here. Until then the per-address rate
+// limit below is the only brake.
 
 String _newId() {
   final Random random = Random.secure();
@@ -51,27 +45,11 @@ Future<ContactResult> contactReceive({
   required String email,
   required String subject,
   required String message,
-  required String trap,
-  required int shownAt,
-  String? challenge,
   String? source,
   DateTime? now,
 }) async {
   final DateTime at = now ?? DateTime.now();
-  final String? automated = contactLooksAutomated(trap: trap, shownAt: shownAt, now: at);
-  if (automated != null) {
-    DV.ObservabilityAndLogging.log('contact: refused a submission ($automated)', level: DVLogLevel.info);
-    return const ContactResult(message: contactRefusedMessage);
-  }
-  final DVBotProtection? protection = contactBotProtection;
-  if (protection != null) {
-    final DVBotVerdict verdict = await DVBotChallenge(protection, action: 'contact').check(challenge, source: source);
-    if (!verdict.human) {
-      DV.ObservabilityAndLogging.log('contact: refused by ${protection.provider} (${verdict.reason})', level: DVLogLevel.info);
-      return const ContactResult(message: contactRefusedMessage);
-    }
-  }
-  final Map<String, String> problems = contactProblems(name: name, email: email, subject: subject, message: message);
+  final Map<String, String> problems = await contactProblems(name: name, email: email, subject: subject, message: message);
   if (problems.isNotEmpty) return ContactResult(problems: problems, message: 'Check the fields marked below.');
 
   final String key = 'contact:${source ?? email.trim().toLowerCase()}';

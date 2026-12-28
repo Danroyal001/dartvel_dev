@@ -1,22 +1,25 @@
 import 'package:dartvel_contact/src/rules.dart';
+import 'package:dartvel_core/dartvel.dart' show DVRule;
+import 'dart:io';
+
 import 'package:test/test.dart';
 
 void main() {
   group('contactProblems', () {
-    test('a complete message has no problems', () {
-      expect(contactProblems(name: 'Ada', email: 'ada@example.com', subject: 'Hi', message: 'Hello there'), isEmpty);
+    test('a complete message has no problems', () async {
+      expect(await contactProblems(name: 'Ada', email: 'ada@example.com', subject: 'Hi', message: 'Hello there'), isEmpty);
     });
 
-    test('says what to do next to each field that is wrong', () {
-      final Map<String, String> problems = contactProblems(name: ' ', email: 'not-an-address', subject: '', message: '');
+    test('says what to do next to each field that is wrong', () async {
+      final Map<String, String> problems = await contactProblems(name: ' ', email: 'not-an-address', subject: '', message: '');
       expect(problems['name'], 'Enter your name.');
       expect(problems['email'], 'Enter an email address like name@example.com.');
       expect(problems['message'], 'Write your message.');
       expect(problems.containsKey('subject'), isFalse, reason: 'the subject is optional');
     });
 
-    test('refuses what is too long, naming the limit', () {
-      final Map<String, String> problems = contactProblems(
+    test('refuses what is too long, naming the limit', () async {
+      final Map<String, String> problems = await contactProblems(
         name: 'x' * 101,
         email: '${'a' * 250}@example.com',
         subject: 's' * 151,
@@ -26,29 +29,6 @@ void main() {
       expect(problems['email'], 'Keep the email address under 254 characters.');
       expect(problems['subject'], 'Keep the subject under 150 characters.');
       expect(problems['message'], 'Keep the message under 5000 characters.');
-    });
-  });
-
-  group('contactLooksAutomated', () {
-    final DateTime now = DateTime.utc(2026, 12, 28, 12);
-    final int shownAt = now.subtract(const Duration(seconds: 20)).millisecondsSinceEpoch;
-
-    test('a person who took their time and left the trap empty passes', () {
-      expect(contactLooksAutomated(trap: '', shownAt: shownAt, now: now), isNull);
-    });
-
-    test('anything in the trap field is a bot', () {
-      expect(contactLooksAutomated(trap: 'http://spam.example', shownAt: shownAt, now: now), 'trap filled');
-    });
-
-    test('a form sent sooner than three seconds after it was shown is a bot', () {
-      final int justNow = now.subtract(const Duration(seconds: 1)).millisecondsSinceEpoch;
-      expect(contactLooksAutomated(trap: '', shownAt: justNow, now: now), 'sent too fast');
-    });
-
-    test('a missing or future time is a bot: the page always sends one', () {
-      expect(contactLooksAutomated(trap: '', shownAt: 0, now: now), 'no time shown');
-      expect(contactLooksAutomated(trap: '', shownAt: now.add(const Duration(minutes: 5)).millisecondsSinceEpoch, now: now), 'no time shown');
     });
   });
 
@@ -82,5 +62,28 @@ void main() {
       expect(notice.subject, isNot(contains('\n')));
       expect(notice.replyTo!.name, isNot(contains('\n')));
     });
+  });
+
+  test('the ContactMessage data model carries the same rules and words', () {
+    final String model = File('lib/models/contact_message.dart').readAsStringSync();
+    String rules(List<String> source) => 'rules: [${source.join(', ')}]';
+    String words(Map<String, String> messages) =>
+        'messages: {${messages.entries.map((MapEntry<String, String> entry) => "'${entry.key}': '${entry.value}'").join(', ')}}';
+    expect(model, contains(rules(<String>['DVRule.required', 'DVRule.max(100)'])));
+    expect(model, contains(rules(<String>['DVRule.required', 'DVRule.max(254)', 'DVRule.email'])));
+    expect(model, contains(rules(<String>['DVRule.nullable', 'DVRule.max(150)'])));
+    expect(model, contains(rules(<String>['DVRule.required', 'DVRule.max(5000)'])));
+    expect(contactNameRules, const <DVRule>[DVRule.required, DVRule.max(100)]);
+    expect(contactEmailRules, const <DVRule>[DVRule.required, DVRule.max(254), DVRule.email]);
+    expect(contactSubjectRules, const <DVRule>[DVRule.nullable, DVRule.max(150)]);
+    expect(contactMessageRules, const <DVRule>[DVRule.required, DVRule.max(5000)]);
+    for (final Map<String, String> messages in <Map<String, String>>[
+      contactNameMessages,
+      contactEmailMessages,
+      contactSubjectMessages,
+      contactMessageMessages,
+    ]) {
+      expect(model, contains(words(messages)));
+    }
   });
 }

@@ -1,63 +1,69 @@
-/// What a contact message has to be, what makes one look sent by a bot, and
-/// the mail the owner gets. Pure, so the form, the server and the tests run
-/// the same rules.
+/// What a contact message has to be, in the framework's rule vocabulary, and
+/// the mail the owner gets. The same rules are on the ContactMessage data
+/// model, so the form, the backend function and a save all hold a message to
+/// one set.
 library;
 
-import 'package:dartvel_core/dartvel.dart' show DVMailAddress, DVMailMessage;
+import 'package:dartvel_core/dartvel.dart' show DVMailAddress, DVMailMessage, DVRule, DVValidationResult, dvValidate;
 
-const int contactNameLimit = 100;
-const int contactEmailLimit = 254;
-const int contactSubjectLimit = 150;
-const int contactMessageLimit = 5000;
+/// The rules of each field the sender fills in. The subject is optional.
+const List<DVRule> contactNameRules = <DVRule>[DVRule.required, DVRule.max(100)];
+const List<DVRule> contactEmailRules = <DVRule>[DVRule.required, DVRule.max(254), DVRule.email];
+const List<DVRule> contactSubjectRules = <DVRule>[DVRule.nullable, DVRule.max(150)];
+const List<DVRule> contactMessageRules = <DVRule>[DVRule.required, DVRule.max(5000)];
 
-/// The least time a person takes to fill the form in. A script posts in
-/// milliseconds; nobody types a message that fast.
-const Duration contactMinimumFillTime = Duration(seconds: 3);
+/// The words for each refusal: what to do, not what went wrong.
+const Map<String, String> contactNameMessages = <String, String>{
+  'required': 'Enter your name.',
+  'max': 'Keep your name under 100 characters.',
+};
+const Map<String, String> contactEmailMessages = <String, String>{
+  'required': 'Enter an email address like name@example.com.',
+  'email': 'Enter an email address like name@example.com.',
+  'max': 'Keep the email address under 254 characters.',
+};
+const Map<String, String> contactSubjectMessages = <String, String>{
+  'max': 'Keep the subject under 150 characters.',
+};
+const Map<String, String> contactMessageMessages = <String, String>{
+  'required': 'Write your message.',
+  'max': 'Keep the message under 5000 characters.',
+};
 
-final RegExp _address = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
-
-/// What is wrong with a message, by field, in words that say what to do.
-/// Empty when it can be sent. The subject is optional.
-Map<String, String> contactProblems({
+/// What is wrong with a message, by field, one sentence each. Empty when it
+/// can be sent.
+Future<Map<String, String>> contactProblems({
   required String name,
   required String email,
   required String subject,
   required String message,
-}) {
-  final Map<String, String> problems = <String, String>{};
-  final String trimmedName = name.trim();
-  final String trimmedEmail = email.trim();
-  if (trimmedName.isEmpty) {
-    problems['name'] = 'Enter your name.';
-  } else if (trimmedName.length > contactNameLimit) {
-    problems['name'] = 'Keep your name under $contactNameLimit characters.';
-  }
-  if (trimmedEmail.length > contactEmailLimit) {
-    problems['email'] = 'Keep the email address under $contactEmailLimit characters.';
-  } else if (!_address.hasMatch(trimmedEmail)) {
-    problems['email'] = 'Enter an email address like name@example.com.';
-  }
-  if (subject.trim().length > contactSubjectLimit) {
-    problems['subject'] = 'Keep the subject under $contactSubjectLimit characters.';
-  }
-  if (message.trim().isEmpty) {
-    problems['message'] = 'Write your message.';
-  } else if (message.trim().length > contactMessageLimit) {
-    problems['message'] = 'Keep the message under $contactMessageLimit characters.';
-  }
-  return problems;
-}
-
-/// Why a submission looks automated, or null when it looks like a person's:
-/// the hidden trap field filled in, or the form sent sooner than
-/// [contactMinimumFillTime] after [shownAt] (milliseconds since the epoch,
-/// which the page records when it draws the form).
-String? contactLooksAutomated({required String trap, required int shownAt, required DateTime now}) {
-  if (trap.trim().isNotEmpty) return 'trap filled';
-  final int nowMs = now.millisecondsSinceEpoch;
-  if (shownAt <= 0 || shownAt > nowMs) return 'no time shown';
-  if (nowMs - shownAt < contactMinimumFillTime.inMilliseconds) return 'sent too fast';
-  return null;
+}) async {
+  final DVValidationResult result = await dvValidate(
+    <String, Object?>{
+      'name': name.trim(),
+      'email': email.trim(),
+      'subject': subject.trim(),
+      'message': message.trim(),
+    },
+    const <String, List<DVRule>>{
+      'name': contactNameRules,
+      'email': contactEmailRules,
+      'subject': contactSubjectRules,
+      'message': contactMessageRules,
+    },
+    messages: <String, String>{
+      for (final (String field, Map<String, String> words) in <(String, Map<String, String>)>[
+        ('name', contactNameMessages),
+        ('email', contactEmailMessages),
+        ('subject', contactSubjectMessages),
+        ('message', contactMessageMessages),
+      ])
+        for (final MapEntry<String, String> entry in words.entries) '$field.${entry.key}': entry.value,
+    },
+  );
+  return <String, String>{
+    for (final String field in result.errors.fields) field: result.errors.first(field)!,
+  };
 }
 
 /// [text] on one line: a line break typed into a name or subject must never

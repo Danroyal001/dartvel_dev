@@ -11,18 +11,11 @@ Future<ContactResult> _contactSend(
   String email = '',
   String subject = '',
   String message = '',
-  String website = '',
-  int shownAt = 0,
-  String challenge = '',
 }) =>
     contactReceive(
       name: name,
       email: email,
       subject: subject,
       message: message,
-      // The trap: a field a person never sees, named so a bot fills it.
-      trap: website,
-      shownAt: shownAt,
-      challenge: challenge.isEmpty ? null : challenge,
       source: context.request.clientAddress?.toString(),
     );
