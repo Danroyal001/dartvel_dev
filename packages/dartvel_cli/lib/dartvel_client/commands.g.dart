@@ -180,6 +180,7 @@ import 'package:dartvel_cli/src/modules/source_detection.dart';
 import 'package:dartvel_cli/src/secrets/secrets_analysis.dart';
 import 'package:dartvel_cli/src/store/data_safety.dart';
 import 'package:dartvel_cli/src/templates/project_templates.dart';
+import 'package:dartvel_cli/src/templates/site_template.dart';
 import 'package:dartvel_cli/src/update/self_update.dart';
 import 'package:dartvel_cli/src/updates/self_hosted_updates.dart';
 import 'package:dartvel_cli/src/upgrade/code_migrations.dart';
@@ -894,6 +895,15 @@ Future<void> _createCommand(
   )
   bool dv = false,
   @DVCommand.option(
+    help: 'What to start from.',
+    allowed: <String>['app', 'site'],
+    allowedHelp: <String, String>{
+      'app': 'One page to build from.',
+      'site': 'A website: the blog, gallery, contact form and comments modules mounted, a home page, a menu and the account pages, in the app theme.',
+    },
+  )
+  String template = 'app',
+  @DVCommand.option(
     help: 'The package name, when it should differ from the folder\'s. '
         'Lowercase with underscores, as `flutter create` requires.',
   )
@@ -930,6 +940,7 @@ Future<void> _createCommand(
       dryRun: dryRun,
       yes: yes,
       dv: dv,
+      template: template,
     );
 
 Future<void> _inspectCommand(
@@ -2329,6 +2340,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
       dv_framework.DVCommandParameter(name: 'desktop', type: .flag, defaultText: 'true', defaultValue: true, help: 'Include desktop platforms'),
       dv_framework.DVCommandParameter(name: 'ssr', type: .flag, defaultText: 'false', defaultValue: false, help: 'Enable SSR/SSG features'),
       dv_framework.DVCommandParameter(name: 'dv', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Write the pages, backend functions and main file in .dv: Dart with data classes, union types, as? and optional semicolons. Each .dv file gets its .dart file beside it.'),
+      dv_framework.DVCommandParameter(name: 'template', type: .string, defaultText: '\'app\'', defaultValue: 'app', help: 'What to start from.', allowed: <String>['app', 'site'], allowedHelp: <String, String>{'app': 'One page to build from.', 'site': 'A website: the blog, gallery, contact form and comments modules mounted, a home page, a menu and the account pages, in the app theme.'}),
       dv_framework.DVCommandParameter(name: 'projectName', type: .string, help: 'The package name, when it should differ from the folder\'s. Lowercase with underscores, as `flutter create` requires.'),
       dv_framework.DVCommandParameter(name: 'org', type: .string, abbr: 'o', help: 'Your organisation, reverse-domain (digital.sigmadev). The application id becomes <org>.<project name>. Never com.example.'),
       dv_framework.DVCommandParameter(name: 'domain', type: .string, help: 'Your organisation\'s web domain (sigmadev.digital); reversed into the organisation when --org is not given.'),
