@@ -87,7 +87,7 @@ void main() {
       expect(shown[2].parentId, 'a');
     });
 
-    test("a member also sees their own held comment, marked so", () {
+    test('a member also sees their own held comment, marked so', () {
       final List<CommentView> shown = commentsFor(all, thread: 'blog/posts/rain', viewerId: 'u1');
       expect(shown.map((CommentView c) => c.id), <String>['a', 'd', 'e', 'b']);
       expect(shown.last.status, 'pending');
