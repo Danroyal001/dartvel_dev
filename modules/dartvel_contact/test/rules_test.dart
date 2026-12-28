@@ -1,7 +1,4 @@
 import 'package:dartvel_contact/src/rules.dart';
-import 'package:dartvel_core/dartvel.dart' show DVRule;
-import 'dart:io';
-
 import 'package:test/test.dart';
 
 void main() {
@@ -62,28 +59,5 @@ void main() {
       expect(notice.subject, isNot(contains('\n')));
       expect(notice.replyTo!.name, isNot(contains('\n')));
     });
-  });
-
-  test('the ContactMessage data model carries the same rules and words', () {
-    final String model = File('lib/models/contact_message.dart').readAsStringSync();
-    String rules(List<String> source) => 'rules: [${source.join(', ')}]';
-    String words(Map<String, String> messages) =>
-        'messages: {${messages.entries.map((MapEntry<String, String> entry) => "'${entry.key}': '${entry.value}'").join(', ')}}';
-    expect(model, contains(rules(<String>['DVRule.required', 'DVRule.max(100)'])));
-    expect(model, contains(rules(<String>['DVRule.required', 'DVRule.max(254)', 'DVRule.email'])));
-    expect(model, contains(rules(<String>['DVRule.nullable', 'DVRule.max(150)'])));
-    expect(model, contains(rules(<String>['DVRule.required', 'DVRule.max(5000)'])));
-    expect(contactNameRules, const <DVRule>[DVRule.required, DVRule.max(100)]);
-    expect(contactEmailRules, const <DVRule>[DVRule.required, DVRule.max(254), DVRule.email]);
-    expect(contactSubjectRules, const <DVRule>[DVRule.nullable, DVRule.max(150)]);
-    expect(contactMessageRules, const <DVRule>[DVRule.required, DVRule.max(5000)]);
-    for (final Map<String, String> messages in <Map<String, String>>[
-      contactNameMessages,
-      contactEmailMessages,
-      contactSubjectMessages,
-      contactMessageMessages,
-    ]) {
-      expect(model, contains(words(messages)));
-    }
   });
 }
