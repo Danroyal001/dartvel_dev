@@ -1073,6 +1073,20 @@ impl<'a> SummaryCollector<'a> {
 
     /// `_makeCall`.
     fn makeCall(&mut self, node: Option<&'a Expression>, selector: Selector, args: Args, isInstanceCreation: bool) -> TypeExpr {
+        self.makeCallTo(node, selector, args, isInstanceCreation, None)
+    }
+
+    /// `_makeCall`; when [localFunction] is given, the target is the call
+    /// method `Closure.createCallMethod` makes for it, whose return type is
+    /// the function's with its own type parameters replaced by fresh ones.
+    fn makeCallTo(
+        &mut self,
+        node: Option<&'a Expression>,
+        selector: Selector,
+        args: Args,
+        isInstanceCreation: bool,
+        localFunction: Option<&'a FunctionNode>,
+    ) -> TypeExpr {
         let target = match &selector {
             Selector::Direct { member, .. } | Selector::Interface { member, .. } | Selector::Virtual { member, .. } => Some(member.clone()),
             _ => None,
@@ -1082,6 +1096,17 @@ impl<'a> SummaryCollector<'a> {
             let staticDartType = self.ctx().getStaticType(e);
             if matches!(staticDartType, DartType::Never { nullability } if nullability == Nullability::nonNullable) {
                 staticResultType = Some(Type::Empty);
+            } else if let Some(f) = localFunction {
+                // A return type that mentions the function's own type
+                // parameters is a fresh copy, unequal to any static type.
+                let own: Vec<TypeParamId> = f.typeParameters.iter().map(|p| p.id).collect();
+                let scope = kernel::src::ast::types::Scope::new(self.env.index);
+                if matches!(f.returnType, DartType::TypeParameter { .. })
+                    || kernel::type_algebra::containsTypeParameter(&scope, &f.returnType, &own)
+                    || f.returnType != staticDartType
+                {
+                    staticResultType = Some(self.fromStaticType(&staticDartType, true));
+                }
             } else if let Some(returnType) = target.as_ref().and_then(|t| self.procedureReturnType(t)) {
                 if matches!(returnType, DartType::TypeParameter { .. }) || *returnType != staticDartType {
                     staticResultType = Some(self.fromStaticType(&staticDartType, true));
@@ -1671,7 +1696,7 @@ impl<'a> SummaryCollector<'a> {
                 let closure = Closure { member, function: Some((f.key(), self.localFunctionName(&f))) };
                 let callMethod = self.epl.getClosureCallMethod(&closure);
                 let args = self.visitArguments(Some(TypeExpr::Type(anyInstanceType)), arguments, false);
-                self.makeCall(Some(e), Selector::Direct { member: callMethod, callKind: CallKind::Method }, args, false)
+                self.makeCallTo(Some(e), Selector::Direct { member: callMethod, callKind: CallKind::Method }, args, false, Some(f.function))
             }
             FunctionInvocation { receiver, arguments, .. } => {
                 let r = self.visit(receiver);
