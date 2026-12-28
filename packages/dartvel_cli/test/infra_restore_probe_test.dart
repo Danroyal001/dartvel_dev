@@ -1,7 +1,6 @@
 // `dartvel infra check` reports a backup nobody has restored (DV-INFRA-004).
-// The application's own backups record their checked restores in its data
-// folder, so the probe has to read that record too: otherwise a host whose
-// backups are checked every night is reported as never checked.
+// There is one backup engine, the application's, and it records each
+// verified restore in its data folder; the probe reads that record.
 @TestOn('linux || mac-os')
 library;
 
@@ -31,17 +30,9 @@ void main() {
     expect(await probe(root.path), 'restore -');
   });
 
-  test("the application's own record counts", () async {
+  test("the application's record in its data folder is the one read", () async {
     mark('/var/lib/shop/backups/last-verified-restore', '1788000000\n');
     expect(await probe(root.path), 'restore 1788000000');
-  });
-
-  test('the newer of the two records wins', () async {
-    mark('/var/lib/dartvel-infra/shop/last-verified-restore', '1789000000');
-    mark('/var/lib/shop/backups/last-verified-restore', '1788000000');
-    expect(await probe(root.path), 'restore 1789000000');
-    mark('/var/lib/shop/backups/last-verified-restore', '1790000000');
-    expect(await probe(root.path), 'restore 1790000000');
   });
 
   test('a record that is not a number is ignored, not reported', () async {

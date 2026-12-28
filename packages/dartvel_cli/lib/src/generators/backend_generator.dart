@@ -13,6 +13,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVBillingConfig,
         DVBillingConfigException,
         DVBackupSettings,
+        DVCronSchedule,
         DVCrashConfig,
         DVCrashSinkChoice,
         DVHosts,
@@ -6944,25 +6945,40 @@ List<Map<String, Object?>> dvServerSchemaTables(String root) {
 /// The generated `_dartvelConfigureBackups`: `dartvel.backup` from
 /// pubspec.yaml, read at build time by the reader the server reads it with,
 /// so a schedule that does not parse fails the build rather than a night.
+///
+/// Without `dartvel.backup`, the deprecated
+/// `dartvel.infra.<env>.database.backup` (`schedule`, `retain`) is read in
+/// its place: production's, else the only environment's. There is one
+/// backup engine and one scheduler, the application's own; the infra key
+/// used to install a pg_dump timer of its own beside it.
 String _dvBackupConfiguration(String root) {
   final File pubspec = File(p.join(root, 'pubspec.yaml'));
   Object? block;
+  Object? dartvel;
   if (pubspec.existsSync()) {
     final Object? parsed = loadYaml(pubspec.readAsStringSync());
-    final Object? dartvel = parsed is YamlMap ? parsed['dartvel'] : null;
+    dartvel = parsed is YamlMap ? parsed['dartvel'] : null;
     block = dartvel is YamlMap ? dartvel['backup'] : null;
   }
-  final Map<String, Object?> config = block is YamlMap
+  Map<String, Object?> config = block is YamlMap
       ? <String, Object?>{
           for (final MapEntry<Object?, Object?> e in block.entries)
             '${e.key}': e.value is YamlNode ? (e.value! as YamlNode).value : e.value,
         }
       : <String, Object?>{};
+  if (block == null && dartvel is YamlMap) {
+    final Map<String, Object?>? legacy = dvLegacyInfraBackup(dartvel['infra']);
+    if (legacy != null) {
+      config = legacy;
+      block = legacy;
+    }
+  }
   try {
     DVBackupSettings.fromConfig(block == null ? null : config);
   } on FormatException catch (error) {
     throw StateError(error.message);
   }
+
   final Object? directory = config['directory'];
   return '''
 /// `dartvel.backup` from pubspec.yaml: when backups are taken, how many are
@@ -6975,4 +6991,47 @@ void _dartvelConfigureBackups() {
   );
 }
 ''';
+}
+
+/// `dartvel.backup` read from the deprecated
+/// `dartvel.infra.<env>.database.backup`: production's, else the only
+/// environment's that declares one. Null when none does.
+///
+/// `retain` becomes `max_age_days`, and `keep` the number of backups the
+/// schedule takes in that time, so age is what removes them, as it was.
+Map<String, Object?>? dvLegacyInfraBackup(Object? infra) {
+  if (infra is! Map) return null;
+  final Map<String, Map<Object?, Object?>> declared = <String, Map<Object?, Object?>>{};
+  for (final MapEntry<Object?, Object?> env in infra.entries) {
+    final Object? database = env.value is Map ? (env.value as Map)['database'] : null;
+    final Object? backup = database is Map ? database['backup'] : null;
+    // Only the deprecated keys say anything about the backups themselves.
+    if (backup is Map && (backup['schedule'] != null || backup['retain'] != null)) {
+      declared['${env.key}'] = backup;
+    }
+  }
+  final Map<Object?, Object?>? backup =
+      declared['production'] ?? (declared.length == 1 ? declared.values.single : null);
+  if (backup == null) return null;
+  final String schedule = '${backup['schedule'] ?? DVBackupSettings.defaultSchedule}';
+  final Match? retain = RegExp(r'^(\d+)d$').firstMatch('${backup['retain'] ?? ''}'.trim());
+  final int? days = retain == null ? null : int.parse(retain.group(1)!);
+  int keep = DVBackupSettings.defaultKeep;
+  if (days != null) {
+    final DVCronSchedule cron = DVCronSchedule.parse(schedule);
+    final DateTime start = DateTime.utc(2026);
+    final DateTime end = start.add(Duration(days: days));
+    keep = 0;
+    DateTime? next = cron.nextAfter(start);
+    while (next != null && !next.isAfter(end) && keep < 100000) {
+      keep++;
+      next = cron.nextAfter(next);
+    }
+    if (keep < 1) keep = 1;
+  }
+  return <String, Object?>{
+    'schedule': schedule,
+    'keep': keep,
+    if (days != null) 'max_age_days': days,
+  };
 }
