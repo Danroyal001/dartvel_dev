@@ -82,7 +82,6 @@ Map<String, Object?> _article({String view = 'anyone'}) => <String, Object?>{
       'type': 'ArticleStatus',
       'options': <String>['draft', 'published'],
     },
-    <String, Object?>{'name': 'secretNote', 'type': 'String?', 'sensitive': true},
   ],
   'access': <String, Object?>{
     'view': view,
@@ -110,11 +109,16 @@ void main() {
   );
 
   Future<Response> admin(String method, String path, {Object? json}) async {
+    final bool asked = team;
+    team = true;
     final Response? response = await studio.respond(
       _request(method, '/__studio/api/$path', json: json, csrf: true),
     );
+    team = asked;
     expect(response, isNotNull, reason: '$method $path went unanswered');
-    return response!;
+    expect(response!.status, lessThan(300),
+        reason: '$method $path: ${utf8.decode(await response.body!.bytes())}');
+    return response;
   }
 
   Future<void> seedAuthors() async {
@@ -455,6 +459,20 @@ void main() {
 
   test('Studio\'s API screen has its own address, served as a document',
       () async {
+    // Studio's pages are the application's shell, rendered for its routes.
+    final Directory web = Directory('${root.path}/web')..createSync();
+    File('${web.path}/index.html').writeAsStringSync(
+        '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="UTF-8">\n'
+        '<title>Shop</title>\n</head>\n<body>\n'
+        '<script src="flutter_bootstrap.js" async></script>\n</body>\n</html>\n');
+    studio = DVAdminServer(
+      mount: _guarded,
+      root: root.path,
+      webRoot: web.path,
+      authenticated: (Request _) async => team,
+      models: const <DVStudioModelSpec>[_author, _invoice],
+      database: database,
+    );
     final Response? page =
         await studio.respond(_request('GET', '/__studio/api-keys'));
     expect(page?.status, 200);
