@@ -161,7 +161,9 @@ String blogByline(BlogPostView post) => <String>[
 String blogUnder(String mount, String own) {
   final String base = mount == '/' ? '' : mount.replaceAll(RegExp(r'/+$'), '');
   if (base.isEmpty) return own;
-  return own == '/' ? base : '$base$own';
+  if (own == '/') return base;
+  if (own.startsWith('/?')) return '$base${own.substring(1)}';
+  return '$base$own';
 }
 
 String blogPostPath(BlogPostView post) => '/posts/${post.slug}';

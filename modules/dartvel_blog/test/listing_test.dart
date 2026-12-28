@@ -79,6 +79,13 @@ void main() {
       expect(blocks.where((DVDocumentBlock b) => b.kind == 'link').map((DVDocumentBlock b) => b.href), containsAll(<String>['/category/guides', '/tag/dart', '/tag/web']));
     });
 
+    test('blogUnder puts a path under the mount, the list page with no trailing slash, a query kept', () {
+      expect(blogUnder('/journal', '/'), '/journal');
+      expect(blogUnder('/journal/', '/posts/a'), '/journal/posts/a');
+      expect(blogUnder('/journal', '/?page=2'), '/journal?page=2');
+      expect(blogUnder('/', '/?page=2'), '/?page=2');
+    });
+
     test('the byline names the date, the author and the reading time', () {
       expect(blogByline(posts[1]), '10 December 2026 · Grace Hopper · 1 min read');
     });
