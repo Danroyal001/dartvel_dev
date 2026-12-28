@@ -2784,6 +2784,14 @@ const Map<String, List<String>> kDocsSamples = <String, List<String>>{
     '  url: \${REDIS_URL}   # read from the environment when the server starts',
     '  prefix: "shop:"',
   ],
+  'yaml-content-api': <String>[
+    'contentApi:',
+    '  enabled: true          # off unless you turn it on',
+    '  models:',
+    '    Article: { public: true }   # anyone may read, no key needed',
+    '    Product: { writes: true }   # a key with write access may change it',
+    '    Author: true                # read with a key',
+  ],
   'yaml-cors': <String>[
     'server:',
     '  cors:',

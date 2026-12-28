@@ -13118,6 +13118,48 @@ application registered a policy for `<Model>.<action>`, which is asked
 instead. A refused read answers as a path that does not exist; a write needs
 the `x-dartvel-csrf-token` header. A model written in code is read and
 written through its generated class and is not served here.
+
+The **content API** is the versioned one for other sites and apps, and it is
+off by default. `dartvel.contentApi.enabled: true` (or the `contentApi` getter
+of a `DartvelConfig` class) turns it on for the project, and each data model is
+opened on its own: under `contentApi.models` in `pubspec.yaml`
+(`Article: { public: true }`, `Product: { writes: true }`, `Note: true`) or
+with the switches under "Other sites and apps" on the model's settings in
+Studio, which win over the file. A model written in code and one designed in
+Studio are served alike, through the record layer Studio and the data API
+write through:
+
+- `GET /api/v1/<Model>`: a page of records, `{data, meta: {total, limit,
+  offset}, links: {next, prev}}`. `limit` 1 to 100 (20 by default) and
+  `offset`; `filter[field]=value` for an exact match and
+  `filter[field][op]=value` with `ne`, `contains`, `startsWith`, `in`, and
+  `lt`/`lte`/`gt`/`gte` on text, dates and choices; `sort=field,-other`.
+- `GET /api/v1/<Model>/<key>`: one record.
+- `POST /api/v1/<Model>`, `PATCH /api/v1/<Model>/<key>` (with the `version`
+  it read), `DELETE /api/v1/<Model>/<key>?version=n`: only for a model
+  opened for writes, through the same checks as a Studio write.
+- `GET /api/v1/openapi.json`: an OpenAPI 3.1 document of the models the
+  caller may read; `GET /api/v1` lists them.
+
+Who may read is the data API's rule (a registered `<Model>.view` policy, else
+the model's access; a code model with no policy is the team's, or anybody's
+when opened as public), plus: without a key or a session only a model marked
+public is read, and a key reads only the models it was made for. A refused
+read, a closed model and an unknown one all answer as a path nobody serves. A
+sensitive field is never sent, filtered on or sorted by. Keys (`dvk_`, the
+platform API's) are made and taken back on Studio's API screen
+(`<mount>/api-keys`), read only or read and write, for every opened model or one;
+they are stored as a SHA-256 hash and shown once, and every refused key gets
+the same 401. Each key may make `contentApi.rateLimit` requests (600/minute)
+and each visitor without one `contentApi.publicRateLimit` (60/minute), then
+429 with `Retry-After`. A session's write needs the CSRF header; a key's does
+not. `contentApi.path` moves it from `/api/v1`. The data API at
+`/_dartvel/data` is unchanged.
+
+Not built in the content API: comparing or sorting by number fields (they are
+stored as text, so only exact matches are offered and the API refuses the
+rest), cursor paging, per-record policies (as in the data API, a policy is
+asked per model), key expiry chosen in Studio, and the keys' use counts.
 - `<mount>/api/grants`: who holds a Studio grant.
 - `<mount>/graph.json`: the project graph captured at build time, for the
   Site map, Backend and Tasks sections.

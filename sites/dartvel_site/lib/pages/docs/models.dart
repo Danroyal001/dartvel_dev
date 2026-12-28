@@ -342,6 +342,54 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'content-api',
+          title: 'Serve data models to other sites and apps',
+          children: <Widget>[
+            DocsCode('yaml-content-api'),
+            DocsTable(columns: <String>[
+              'Request',
+              'What it answers',
+            ], rows: <List<String>>[
+              <String>['GET /api/v1/Article', 'A page of records, with '
+                  'meta.total and links.next'],
+              <String>['?limit=20&offset=40', 'Paging: up to 100 a page'],
+              <String>['?filter[status]=published', 'Records whose field has '
+                  'that value'],
+              <String>['?filter[title][contains]=rain', 'Also ne, startsWith, '
+                  'in, and lt, lte, gt, gte on text and dates'],
+              <String>['?sort=-publishedAt,title', 'Order, a minus for newest '
+                  'first'],
+              <String>['GET /api/v1/Article/<key>', 'One record'],
+              <String>['POST, PATCH, DELETE', 'Only on a model opened for '
+                  'writes, with a key that may write'],
+              <String>['GET /api/v1/openapi.json', 'An OpenAPI 3.1 description '
+                  'of what the caller may read'],
+            ]),
+            Bullets(<String>[
+              'It is off until contentApi.enabled is true, and then only the '
+                  'data models you open are served. Open one in pubspec.yaml '
+                  'or with the switches under Other sites and apps on the '
+                  'model\'s settings in Studio, which win over the file.',
+              'Make keys on Studio\'s API screen, read only or read and write, '
+                  'for every opened model or one. A key is shown once and kept '
+                  'as a fingerprint. Send it as Authorization: Bearer dvk_...',
+              'Without a key, only a model marked public is read, and only '
+                  'when its own access lets anyone read. Sensitive fields are '
+                  'never sent. A record somebody may not read answers 404.',
+              'Each key may make 600 requests a minute and each visitor 60; '
+                  'rateLimit and publicRateLimit change them. path moves it '
+                  'from /api/v1.',
+              'The data API at /_dartvel/data works as before.',
+            ]),
+            DocsStatus('Admin, Devtools, and Scaffolding', missing: <String>[
+              'Comparing or sorting by a number field: numbers are stored as '
+                  'text, so only exact matches are offered.',
+              'Cursor paging, per-record policies, and key expiry chosen in '
+                  'Studio.',
+            ]),
+          ],
+        ),
+        DocsSection(
           id: 'sensitive',
           title: 'Protect sensitive fields',
           children: <Widget>[
