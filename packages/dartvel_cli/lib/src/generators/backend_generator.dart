@@ -3010,6 +3010,10 @@ ${studioOff ? '''  // Studio is off (dartvel.admin.enabled: false): no dashboard
   // stored page take over its route without a rebuild. Public: a published
   // page is what the site shows anybody.
   final core.DVPublishedPages? publishedPages = !dartvelStudio ? null : core.DVPublishedPages(database: () => const core.DVDatabase().configuredAdapter ?? dartvelDatabase);
+  // The redirects saved in Studio: read by the page fallback through a
+  // cache a Studio write clears, so a redirect saved there is answered with
+  // no rebuild. A build without Studio stores none and reads none.
+  if (dartvelStudio) core.DVStoredRedirects.install(() => const core.DVDatabase().configuredAdapter ?? dartvelDatabase);
   // The data API of the models designed in Studio: their records, read and
   // written through the same checks Studio's own writes go through, for the
   // callers each model's access allows.

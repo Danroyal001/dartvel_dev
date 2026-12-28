@@ -14,6 +14,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVDatabaseAdapter,
         DVModelDataApi,
         DVPublishedPages,
+        DVStoredRedirects,
         DVStudioDevGrant;
 
 import '../build/dev_studio.dart';
@@ -68,6 +69,9 @@ Future<void> dvServeRelease({
         Platform.environment,
       );
       final DVStudioDevGrant grant = DVStudioDevGrant.generate();
+      // The redirects saved in Studio, answered by this preview as the
+      // deployed server answers them.
+      if (admin.enabled) DVStoredRedirects.install(() => database);
       if (admin.enabled) {
         Logger.log(
           '   Studio at ${admin.path}, for the browser that opens '

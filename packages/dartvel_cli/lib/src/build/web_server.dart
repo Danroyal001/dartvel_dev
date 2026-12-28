@@ -50,8 +50,11 @@ import 'package:dartvel_core/dartvel.dart' as core
         DVSessionAuthentication,
         DVSessionAuthenticationResult,
         dvHostedSignInLocation,
-        DVConfiguredRedirect,
-        dvConfiguredRedirect,
+        DVStoredRedirect,
+        DVStoredRedirects,
+        DVSiteRedirectAnswer,
+        dvSiteRedirectAnswer,
+        dvRedirectsWithStored,
         DVAdminServer,
         DVModelDataApi,
         DVPublishedPages,
@@ -475,25 +478,33 @@ Handler dvWebServerHandler({
       return files(request);
     }
 
+    // The redirects saved in Studio, from the kept copy (no database read
+    // per request).
+    final Map<String, core.DVStoredRedirect> stored = await core.DVStoredRedirects.current.all();
+
     // dartvel.hosts redirecting hosts, as the deployed server answers them.
     final core.DVHostRedirectAnswer? hostMoved = core.dvHostRedirectAnswer(
       core.DVHostRedirect.listFromJson(manifest['hostRedirects']),
       host: _shelfRequestHost(request),
       rawPath: '/${request.url.path}',
       query: request.url.query,
-      siteRedirects: manifest['redirects'],
+      siteRedirects: stored.isEmpty ? manifest['redirects'] : core.dvRedirectsWithStored(manifest['redirects'], stored),
     );
     if (hostMoved != null) {
       return Response(hostMoved.status, headers: <String, String>{'location': hostMoved.location});
     }
 
-    // dartvel.redirects, as the deployed server answers them (dartvel_shelf).
-    final core.DVConfiguredRedirect? configured =
-        core.dvConfiguredRedirect(manifest['redirects'], '/${request.url.path}');
-    if (configured != null) {
-      return Response(configured.status,
-          headers: <String, String>{'location': core.dvRedirectLocation(configured.to, request.url.query)});
+    // The redirects saved in Studio, then dartvel.redirects, as the deployed
+    // server answers them (dartvel_shelf): a stored one wins, and a gone
+    // address is answered 410 with the not-found page below.
+    final core.DVSiteRedirectAnswer? redirect = core.dvSiteRedirectAnswer('/${request.url.path}', request.url.query,
+        stored: stored, compiled: manifest['redirects']);
+    if (redirect != null && redirect.stored) core.DVStoredRedirects.current.countHit(redirect.from);
+    final String? redirectTo = redirect?.location;
+    if (redirect != null && redirectTo != null) {
+      return Response(redirect.status, headers: <String, String>{'location': redirectTo});
     }
+    final bool gone = redirect != null;
 
     if (!shellFile.existsSync()) {
       return Response.notFound('No index.html in $webRoot.');
@@ -558,8 +569,9 @@ Handler dvWebServerHandler({
     final String? name =
         siteName ?? hosted?.siteName ?? site.name ?? shellTitle;
 
-    final DVPageRequest? matched =
-        dvMatchRoute(cleanPath, routeMap.keys, headers: request.headers, query: request.url.queryParameters);
+    final DVPageRequest? matched = gone
+        ? null
+        : dvMatchRoute(cleanPath, routeMap.keys, headers: request.headers, query: request.url.queryParameters);
     // The route's own parts and images: they depend on the route, never on
     // the data, so they go in whatever part of the head goes first.
     final String routePreloads = matched == null
@@ -603,7 +615,7 @@ Handler dvWebServerHandler({
     // As the deployed server answers (dartvel_shelf's SSR): a page's data
     // may send the browser on, and a path no route serves asks the
     // not-found route's data function whether it goes somewhere.
-    if (pageData != null && matched == null && routeMap.containsKey('/404')) {
+    if (!gone && pageData != null && matched == null && routeMap.containsKey('/404')) {
       final DVPageData? notFound = await pageData(DVPageRequest(
         path: cleanPath,
         pattern: '/404',
@@ -717,6 +729,7 @@ Handler dvWebServerHandler({
     // indexed every mistyped address as a page. A Studio page is a route the
     // manifest does not list, so the published ones are asked first, and a
     // manifest with no routes at all says nothing about what is missing.
+    if (gone) return Response(410, body: served, headers: htmlHeaders);
     if (matched == null &&
         routeMap.isNotEmpty &&
         !(await publishedPages?.routes() ?? const <String>{})
