@@ -13698,10 +13698,9 @@ Services are supervised units, so the queue workers come back after a reboot —
 which is the failure this catches most often, and the one that looks like "jobs
 stopped running" three days later.
 
-Backups are scheduled here and their retention is declared here, feeding the
-`dartvel db backup` / `restore` commands Data Compliance and Lifecycle defines.
-Those two commands are designed and do not exist yet, so nothing records a
-verified restore for the check below to read.
+Backups are scheduled here and their retention is declared here. The
+application takes its own backups too (Backups and Restore), and a restore it
+verifies is recorded in its data folder, which the check below also reads.
 A backup nobody has restored is a hope, so `dartvel infra check` reports the
 age of the last *verified* restore, not the last backup written.
 
@@ -13737,6 +13736,66 @@ than a machine somebody has to describe in a runbook.
 - **Provisioning the database *service*.** Managed Postgres is the right answer
   for almost everyone; the adapter configures access and backups, and does not
   install a database server for people who did not ask for one.
+
+---
+
+# Backups and Restore
+
+Stability: `Draft` · Status: `Partial`
+
+An application's data is its database and the files `DV.FileStorage` keeps.
+A backup holds both, and a backup is only worth something if it can be put
+back, so every part of this is about restoring.
+
+```yaml
+dartvel:
+  backup:
+    schedule: "0 3 * * *"   # when the server takes one (cron, server time)
+    keep: 14                # the newest are kept, never fewer than one
+    max_age_days: 60        # and none older, except the newest
+    files: uploads          # the files folder, for the command line
+    directory: backups      # inside the data folder unless absolute
+```
+
+- **One backup is one folder**: `manifest.json`, the database copy, and every
+  file under `files/`. The manifest records each one's size and SHA-256. A
+  backup is written under another name and renamed when it is whole, so a
+  backup that died half way is never listed.
+- **The database is copied by its own tools.** SQLite through `VACUUM INTO`,
+  one consistent snapshot while the server keeps writing, write-ahead log
+  included; PostgreSQL through `pg_dump` in custom format; MySQL and MariaDB
+  through `mysqldump --single-transaction`. A password is passed in the
+  environment, never in the arguments.
+- **Verify restores.** `dartvel backup verify` checks every byte against the
+  manifest and restores the database into a throwaway copy (a temporary
+  SQLite file with `PRAGMA integrity_check`, or a temporary database). Only
+  that is recorded as a verified restore, in `last-verified-restore` in the
+  backups folder, which `dartvel infra check` reads for `DV-INFRA-004`.
+- **Restore never overwrites in place.** The copy is restored beside the live
+  data first -- `data.db.restoring`, `<database>_dvrestoring`, a
+  `files.restoring` folder -- and checked there; only then is it switched in,
+  and what was live is kept as `before-restore` (`<database>_dvbefore`). The
+  old write-ahead log goes aside with the old SQLite file. A backup that does
+  not match its manifest is refused.
+- **A running server restores at its next start.** It cannot swap a database
+  it has open, so Studio stages the restore and the generated backend switches
+  it in before it opens the database. Files in a bucket are written back
+  object by object when the restore is staged. Under a supervisor (systemd)
+  Studio restarts the server to finish.
+- **The schedule runs where the schedules run**, claimed through the same lease
+  so two processes take one backup, and every scheduled backup is verified and
+  followed by pruning.
+- **Studio's Backups screen** (`<mount>/backups`, one URL per backup) lists the
+  backups, takes one now, checks one, puts one back after a confirmation, and
+  changes the schedule and how many are kept; the change is stored in the
+  application's database over what `pubspec.yaml` says.
+- **Commands:** `dartvel backup create | list | verify | restore | prune`, with
+  `dartvel db backup` and `dartvel db restore` as the same commands under the
+  database's name.
+
+Not yet: copying a backup off the host (to a bucket) is the operator's, by
+pointing `directory` at another disk; a backup is not encrypted at rest beyond
+the folder's permissions.
 
 ---
 

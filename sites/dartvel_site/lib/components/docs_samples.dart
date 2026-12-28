@@ -2827,6 +2827,13 @@ const Map<String, List<String>> kDocsSamples = <String, List<String>>{
     '      timeout: 10s',
     '      retries: { attempts: 2, backoff: exponential }',
   ],
+  'yaml-backup': <String>[
+    'backup:',
+    '  schedule: "0 3 * * *"   # every night at 03:00, server time',
+    '  keep: 14               # the newest 14 are kept',
+    '  max_age_days: 60       # and none older than 60 days',
+    '  files: uploads         # the folder DV.FileStorage keeps files in',
+  ],
   'yaml-images': <String>[
     'images:',
     '  widths: [320, 640, 1080, 1920]',

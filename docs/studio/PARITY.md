@@ -172,6 +172,7 @@ Full accessibility remains **Partial** until those flows are verified too.
 | Modules | Each module's state with an On/Off switch, Remove, and its settings form; what to paste into `pubspec.yaml` to add one | Partial: managing installed ones matches a WordPress plugins page; no store to install from (Bubble plugins, Webflow custom code) |
 | Tasks | Background jobs from the project graph | Done (list only) |
 | Queue / Cache | Queue names and cache entries | Partial |
+| Backups | The database and every stored file: back up now, check a backup restores, put one back after a confirmation (switched in at the next start, restart button under systemd), schedule and how many are kept; one URL per backup | Done for one server (Bubble and Power Apps restore points are hosted and point-in-time; Studio has no point-in-time recovery and no off-host copy) |
 | GitHub | Diff, pull request or push of the project's `studio/` folder | Not in any of the four; unique to Dartvel |
 | Team | Grants by address | Partial (no roles editor) |
 | Flags / Operations | Feature flags with rules, service levels, alert rules, incidents, status preview | Not in the four; unique to Dartvel, and real |

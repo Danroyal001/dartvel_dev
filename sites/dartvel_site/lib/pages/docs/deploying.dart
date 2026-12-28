@@ -455,5 +455,45 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
             ]),
           ],
         ),
+        DocsSection(
+          id: 'backups',
+          title: 'Back up and restore with `dartvel backup` and Studio',
+          children: <Widget>[
+            DocsText(
+              'A backup holds the database and every file DV.FileStorage '
+              'keeps. The server takes one on the schedule, checks that it '
+              'restores, and removes the ones it no longer keeps. Studio\'s '
+              'Backups screen does the same by hand, at /__studio/backups.',
+            ),
+            DocsYaml('yaml-backup'),
+            DocsShell(<String>[
+              'dartvel backup create',
+              'dartvel backup list',
+              'dartvel backup verify latest',
+              'dartvel backup restore 20261228T030000000Z',
+              'dartvel backup prune',
+            ]),
+            Bullets(<String>[
+              'SQLite is copied while the server keeps writing. PostgreSQL '
+                  'uses pg_dump and MySQL or MariaDB uses mysqldump, which '
+                  'must be installed where the backup runs.',
+              'Every file in a backup has its SHA-256 written down. verify '
+                  'checks each one and restores the database into a '
+                  'throwaway copy, and a backup that fails is never put back.',
+              'restore puts the copy back beside the live data first, '
+                  'checks it there, and only then switches it in. What was '
+                  'live is kept as before-restore.',
+              'A running server cannot swap its database. Studio stages the '
+                  'restore and it switches in when the server next starts; '
+                  'under systemd Studio can restart the server for you. From '
+                  'the command line, stop the server or pass --next-start.',
+              'Backups go in backups inside the data folder, or where '
+                  'DARTVEL_BACKUP_DIR or dartvel.backup.directory says. Put '
+                  'them on another disk for a copy that outlives this one.',
+              'dartvel infra check reports a backup that has not been checked '
+                  'by a restore within its window (DV-INFRA-004).',
+            ]),
+          ],
+        ),
       ],
     );
