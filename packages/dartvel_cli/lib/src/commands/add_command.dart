@@ -129,6 +129,7 @@ class DVAddPlan {
         'from     $packageName $constraint  (a first-party Dartvel module: '
             '${official.summary})',
         'package  $packageName',
+        if (official.mount != null) 'mount    $mount  (its pages)',
         'writes   pubspec.yaml: dependencies.$packageName, '
             'dartvel.modules.$id',
         if (official.backendPolicy != null)
@@ -313,7 +314,7 @@ class AddCommand extends DVCommandAdapter {
     return DVAddPlan(
       id: moduleId,
       path: '',
-      mount: '/',
+      mount: module.mount ?? '/',
       packageName: module.package,
       firstParty: module,
       constraint: '^$dartvelCliVersion',
@@ -962,9 +963,10 @@ class AddCommand extends DVCommandAdapter {
     final String text = file.readAsStringSync();
     final DVFirstPartyModule? official = plan.firstParty;
     final String entry = official != null
-        // No mount point: a first-party module has no pages of its own.
+        // A mount point only for one with pages of its own (the blog).
         ? '    ${plan.id}:\n'
             '      package: ${plan.packageName}\n'
+            '${official.mount == null ? '' : '      mount: ${official.mount}\n'}'
             '${official.backendPolicy == null ? '' : '      backendPolicy: ${official.backendPolicy}\n'}'
             '${_grant(official)}'
         : '    ${plan.id}:\n'
