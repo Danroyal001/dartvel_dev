@@ -383,14 +383,21 @@ String? dvMessageProblem({required String compiled, required String text}) {
     for (final String name in want.keys)
       if (!have.containsKey(name)) '{$name}',
   ];
-  if (missing.isNotEmpty) {
-    return 'It has to keep ${missing.join(', ')}: the page fills '
-        '${missing.length == 1 ? 'it' : 'them'} in.';
-  }
   final List<String> extra = <String>[
     for (final String name in have.keys)
       if (!want.containsKey(name)) '{$name}',
   ];
+  if (missing.isNotEmpty && extra.isNotEmpty) {
+    // A rename: name both, or the translator is told to keep a placeholder
+    // they think they kept.
+    return 'It has ${extra.join(', ')} where the original has '
+        '${missing.join(', ')}. Keep the original\'s names: the page fills '
+        '${missing.length == 1 ? 'it' : 'them'} in.';
+  }
+  if (missing.isNotEmpty) {
+    return 'It has to keep ${missing.join(', ')}: the page fills '
+        '${missing.length == 1 ? 'it' : 'them'} in.';
+  }
   if (extra.isNotEmpty) {
     return 'The original has no ${extra.join(', ')}. Use only '
         '${want.isEmpty ? 'plain text' : want.keys.map((String n) => '{$n}').join(', ')}.';
@@ -536,7 +543,11 @@ class DVInterfaceText {
     return _compiled!;
   }
 
+  /// The added languages as last read, and when.
+  (DateTime, List<String>)? _added;
+
   void _forget() {
+    _added = null;
     _overrides.clear();
     _catalogues.clear();
     _compiled = null;
@@ -589,6 +600,14 @@ class DVInterfaceText {
 
   /// The languages added in Studio.
   Future<List<String>> addedLocales() async {
+    final (DateTime, List<String>)? kept = _added;
+    if (kept != null && !_stale(kept.$1)) return kept.$2;
+    final List<String> found = await _readAddedLocales();
+    _added = (_clock(), found);
+    return found;
+  }
+
+  Future<List<String>> _readAddedLocales() async {
     final DVRecordAdapter? records = _records;
     if (records == null) return const <String>[];
     try {
@@ -802,7 +821,10 @@ class DVInterfaceText {
   /// the text a reader sees. Kept until the next save in this process.
   Future<DVInterfaceTextCatalogue> clientCatalogue(String locale) async {
     final DVInterfaceTextCatalogue? kept = _catalogues[locale];
-    if (kept != null && _overrides.containsKey(locale)) return kept;
+    // Kept while this language's changes are fresh: another process sharing
+    // the database is heard from within [freshFor].
+    final (DateTime, Map<String, String>)? read = _overrides[locale];
+    if (kept != null && read != null && !_stale(read.$1)) return kept;
     final DVCompiledCatalogues c = compiled;
     final Map<String, String> own = await overrides(locale);
     final Map<String, String> fallback = locale == c.defaultLocale
