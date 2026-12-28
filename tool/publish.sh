@@ -41,6 +41,7 @@ PUB_PACKAGES=(
   dartvel_google_analytics
   dartvel_woocommerce
   dartvel_blog
+  dartvel_comments
 )
 
 # The first-party modules live in modules/, everything else in packages/.
@@ -213,12 +214,12 @@ echo "── dry run ───────────────────�
 # Every package is checked before any is published. A failure found halfway
 # through leaves the registry holding some of a release, and a version cannot
 # be republished once it is taken.
-# A module with pages ships its generated client: a parent never generates
+# A module with a .pubignore ships its generated client: a parent never generates
 # into a package pub resolved (module_mounts.dart, fromPackage). So it is
 # generated here, from the release's own CLI, before the dry run reads it;
 # the module's .pubignore keeps lib/dartvel_client/ in the archive.
 for p in "${PUB_TODO[@]}"; do
-  if [[ -d "$(pub_dir "$p")/lib/pages" ]]; then
+  if [[ -f "$(pub_dir "$p")/.pubignore" ]]; then
     (cd "$(pub_dir "$p")" && dart pub get >/dev/null && dart run dartvel_cli:dartvel routes >/dev/null) \
       || fail "$p: its client could not be generated"
   fi
