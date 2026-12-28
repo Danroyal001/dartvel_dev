@@ -263,15 +263,27 @@ String dvFieldRulesSource(
       if (attributes?[key] != null) 'DVRule.max(${attributes![key]})',
     if (attributes?['pattern'] case final String pattern) 'DVRule.regex(${quote(pattern)})',
   ];
+  // Written out, `[...]`, `<DVRule>[...]` or `const [...]`, the rules join
+  // the list; a constant the model names (already reachable, see
+  // DVRuleConstants) is spread into it.
   final String? listed = declared?.rules;
-  if (listed != null && listed.startsWith('[') && listed.endsWith(']')) {
-    final String inner = listed.substring(1, listed.length - 1).trim();
-    if (inner.isNotEmpty) rules.add(inner);
+  if (listed != null) {
+    String literal = listed.startsWith('const ') ? listed.substring(6).trim() : listed;
+    if (literal.startsWith('<') && literal.contains('[')) literal = literal.substring(literal.indexOf('['));
+    if (literal.startsWith('[') && literal.endsWith(']')) {
+      final String inner = literal.substring(1, literal.length - 1).trim();
+      if (inner.isNotEmpty) rules.add(inner);
+    } else {
+      rules.add('...$listed');
+    }
   }
   final StringBuffer out = StringBuffer('DVFieldRules(<DVRule>[${rules.join(', ')}]');
   if (declared?.label != null) out.write(', label: ${quote(declared!.label!)}');
   if (declared?.messages != null) {
-    out.write(', messages: <String, String>${declared!.messages}');
+    final String messages = declared!.messages!;
+    // A map written out gets its type; a typed literal or a constant is
+    // already one.
+    out.write(messages.startsWith('{') ? ', messages: <String, String>$messages' : ', messages: $messages');
   }
   out.write(')');
   return out.toString();
