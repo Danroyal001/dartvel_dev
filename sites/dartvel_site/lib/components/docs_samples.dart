@@ -1297,13 +1297,13 @@ const Map<String, List<String>> kDocsSamples = <String, List<String>>{
   ],
   'models-admin-page': <String>[
     '\u0040DVPage(title: \'Articles admin\', policy: DVPolicies.viewAdmin)',
-    'Widget _articlesAdminPage(BuildContext context) => Article.Admin();',
+    'Widget _articlesAdminPage(BuildContext context) => Article.query.Table();',
   ],
   'models-admin-page-class': <String>[
     '\u0040DVPage(title: \'Articles admin\', policy: DVPolicies.viewAdmin)',
     'class const ArticlesAdminPage({super.key}) extends DVClassWidget {',
     '  \u0040override',
-    '  Widget build(BuildContext context) => Article.Admin();',
+    '  Widget build(BuildContext context) => Article.query.Table();',
     '}',
   ],
   'models-article': <String>[

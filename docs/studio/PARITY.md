@@ -26,7 +26,9 @@ repository and are not counted as Done anywhere below.
 
 **Scope.** Free Studio as served by `dartvel build web-server`. Not counted: Studio Pro
 (Figma import, team review transport, enterprise SSO), and the in-application
-`dartvel admin generate` build, which mounts the same sections without the server.
+`dartvel admin generate` build, which mounts the same sections without the server and is
+deprecated (removed after 3.53): its outbox and policy views are now the Outbox and
+Policies screens below.
 
 ---
 
@@ -172,6 +174,8 @@ Full accessibility remains **Partial** until those flows are verified too.
 | Modules | Each module's state with an On/Off switch, Remove, and its settings form; what to paste into `pubspec.yaml` to add one | Partial: managing installed ones matches a WordPress plugins page; no store to install from (Bubble plugins, Webflow custom code) |
 | Tasks | Background jobs from the project graph | Done (list only) |
 | Queue / Cache | Queue names and cache entries | Partial |
+| Outbox | Subjects and recipients of mail and notifications the in-memory providers kept; says when a hosted provider keeps no record here. No resend, no body preview | Partial |
+| Policies | Every registered permission rule and the data models that sync. Read-only: no rule editor, no "who may do X" tester | Partial |
 | GitHub | Diff, pull request or push of the project's `studio/` folder | Not in any of the four; unique to Dartvel |
 | Team | Grants by address | Partial (no roles editor) |
 | Flags / Operations | Feature flags with rules, service levels, alert rules, incidents, status preview | Not in the four; unique to Dartvel, and real |

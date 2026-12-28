@@ -13013,6 +13013,20 @@ dartvel admin revoke <user-id>
 dartvel admin list
 ```
 
+**`dartvel admin generate`, `dartvel devtools` and `Model.Admin()` are
+deprecated, and are removed in the release after 3.53.** Studio is the one
+admin: every view they wrote is a Studio screen with its own URL under the
+Studio grant, served on the application's render path in its theme, and the
+commands print which screen each page became every time they run. Models are
+`<mount>/models` (and `Model.query.Table()` draws records in a screen of the
+application's own), the queue `<mount>/queues`, the cache `<mount>/cache`,
+routes `<mount>/routes`, the outbox `<mount>/outbox` and policies
+`<mount>/policies`. The outbox lists subjects, titles and recipients from the
+in-memory providers, never a message body, and says when the provider keeps no
+record on this server. Recorded events are on `<mount>/analytics`; local
+billing entitlements have no Studio screen and stay in the provider's own
+records. Until removal the commands still write the pages below:
+
 `dartvel admin generate` (and `dartvel devtools`, which writes the same files)
 puts Flutter pages under `lib/pages/_dartvel_admin`, each behind the
 `viewAdmin` policy, which refuses when the application has configured nothing

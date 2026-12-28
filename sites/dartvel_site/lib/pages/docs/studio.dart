@@ -205,6 +205,21 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
               'Partial.',
             ],
             <String>[
+              'Outbox',
+              '/__studio/outbox',
+              'The mail and notifications your app sent, and to whom. A '
+                  'hosted mail service keeps its own record, and the screen '
+                  'says so.',
+              'Partial. It lists; it does not resend or show a message body.',
+            ],
+            <String>[
+              'Policies',
+              '/__studio/policies',
+              'Every permission rule your app registered, and the data '
+                  'models that sync.',
+              'Partial. Read-only.',
+            ],
+            <String>[
               'Platforms',
               '/__studio/platforms/web',
               'The HTML every web page carries in its head and at both ends '
