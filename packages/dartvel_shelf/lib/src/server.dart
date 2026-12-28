@@ -10,6 +10,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVLogLevel,
         DVOffSwitches,
         DVPageDataResolver,
+        DVSitemapSource,
         DVPreviewMembership,
         DVPreviewServer,
         DVWebServerSettings,
@@ -335,6 +336,8 @@ Future<ServerHandle> serve(
   // published page would be answered with a 404.
   Future<Set<String>> Function()? publishedRoutes,
   DVPageDataResolver? pageData, // The route's data on request, for the page pipeline
+  // Pages written after the build (a blog's posts), added to /sitemap.xml.
+  Iterable<DVSitemapSource> sitemapEntries = const <DVSitemapSource>[],
   DVCacheAdapter? pageStore, // Where the kept pages live, when they are shared
   bool compression = true, // Enable/disable compression
   DVPreviewMembership? previewMembership, // Who may open a members-only preview
@@ -483,7 +486,7 @@ Future<ServerHandle> serve(
       // host's or tenant's robots.txt and sitemap, and an HTML file asked
       // for by name with the off switches applied (dvSiteFrontResponse,
       // which `dartvel dev --release` asks too).
-      final Response? front = await dvSiteFrontResponse(req, spaRoot);
+      final Response? front = await dvSiteFrontResponse(req, spaRoot, sitemapEntries: sitemapEntries);
       if (front != null) return front;
 
       // 1. A file of the site: from the pack a web-server binary carries, in
