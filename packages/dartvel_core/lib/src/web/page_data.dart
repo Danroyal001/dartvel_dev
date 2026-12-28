@@ -537,7 +537,7 @@ class DVDocumentBlock {
         return '<p>$label</p>';
       case 'image':
         final String source = src ?? '';
-        if (_dvSafeDocumentHref(source) && !source.toLowerCase().startsWith('mailto:')) {
+        if (dvSafeImageSource(source)) {
           return '<img src="${attribute.convert(source)}" alt="${attribute.convert(text)}"'
               '${width == null ? '' : ' width="$width"'}${height == null ? '' : ' height="$height"'}'
               ' loading="lazy" decoding="async">';
@@ -547,6 +547,18 @@ class DVDocumentBlock {
         return '<p>$label</p>';
     }
   }
+}
+
+/// Whether [source] may be a picture's address in a page: a path on the
+/// site, or an http or https address. Refused: an empty one, a
+/// protocol-relative `//host`, one with a space, control character or
+/// backslash, and every other scheme (`javascript:`, `data:`, `mailto:`).
+/// [DVDocumentBlock.image] writes no `<img>` for a refused source, and a
+/// module showing pictures from records checks with this too.
+bool dvSafeImageSource(String source) {
+  if (!_dvSafeDocumentHref(source)) return false;
+  final Uri uri = Uri.parse(source);
+  return !uri.hasScheme || const <String>{'http', 'https'}.contains(uri.scheme.toLowerCase());
 }
 
 bool _dvSafeDocumentHref(String target) {
