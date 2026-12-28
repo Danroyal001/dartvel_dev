@@ -116,8 +116,11 @@ void main() {
     );
     team = asked;
     expect(response, isNotNull, reason: '$method $path went unanswered');
-    expect(response!.status, lessThan(300),
-        reason: '$method $path: ${utf8.decode(await response.body!.bytes())}');
+    // Read only when it failed: the caller reads the body of an answer.
+    if (response!.status >= 300) {
+      fail('$method $path: ${response.status} '
+          '${utf8.decode(await response.body!.bytes())}');
+    }
     return response;
   }
 
