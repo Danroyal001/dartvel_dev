@@ -108,8 +108,8 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               'comments are in the page the server sends, so they can be '
               'found and read before the app starts.',
           'Contact form (at /contact): a page with name, email, subject and '
-              'message, checked on the server, with a trap field, a fill-time '
-              'check and five messages an hour per address. Each message is '
+              'message, held to the same rules in the form, on the server and '
+              'on the data model, five messages an hour per address. Each message is '
               'saved first, as a ContactMessage record you read and mark in '
               'Studio\'s Data screen, then mailed to the address in its '
               'settings with Reply-To set to the sender.',

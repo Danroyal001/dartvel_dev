@@ -47,18 +47,18 @@ The message is saved before the mail is tried. With no address, no provider,
 or a provider that is down, it is still in Studio, and the server log says why
 it was not mailed.
 
-## Spam
+## Checks and spam
 
-- **Trap field.** A field no person sees; anything in it is a bot.
-- **Fill time.** A form sent sooner than three seconds after it was shown is
-  refused. A script posting straight to the server sends no time at all.
+- **Rules.** Name, email (100 / 254 characters), an optional subject (150)
+  and the message (5000), in the framework's `DVRule` vocabulary. The form,
+  `contactSend` and the `ContactMessage` data model hold a message to the
+  same rules, so a record written from Studio is checked too.
 - **Rate limit.** Five messages an hour from one address.
-- **A challenge, if you have one.** Set `contactBotProtection` to a
-  `DVBotProtection` (Turnstile, hCaptcha or your own) on the server and its
-  token is checked too.
-
-A refused submission is told only "That did not go through. Wait a moment,
-then try again."; the reason goes to the server log.
+- **Spam protection is the framework's.** The signed form proof (a stamp of
+  when the form was drawn, a hidden field, and the captcha you configure) is
+  in review as #589; once it is in, `contactSend` requires it and this
+  module adds nothing of its own. Until then the rate limit is the only
+  brake on a script posting straight to the API.
 
 ## Settings
 
@@ -71,7 +71,6 @@ then try again."; the reason goes to the server log.
 
 ## Not yet
 
-- The framework-wide form protection (signed stamps, bundled captcha widgets)
-  is in review; once it is in, the form uses it and the challenge needs no code.
+- Spam protection waits on #589 (see above).
 - No form designer: the fields are name, email, subject and message.
 - Studio's Data screen is the inbox; there is no unread count on the menu yet.
