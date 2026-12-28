@@ -441,6 +441,22 @@ const DVRecordShape dvStudioPagesShape = DVRecordShape(
   },
 );
 
+/// The collection each signed-in person's Studio choices are kept in: the
+/// columns a records list shows, one row per person and screen.
+const String dvStudioPreferencesTable = 'dartvel_studio_preferences';
+
+/// A person's choice on one Studio screen, as JSON.
+const DVRecordShape dvStudioPreferencesShape = DVRecordShape(
+  collection: dvStudioPreferencesTable,
+  key: 'id',
+  fields: <String, DVFieldType>{
+    'id': DVFieldType.text,
+    'user': DVFieldType.text,
+    'name': DVFieldType.text,
+    'value': DVFieldType.text,
+  },
+);
+
 /// The collection Studio's frontend and backend functions are kept in.
 const String dvStudioFunctionsTable = 'dartvel_functions';
 
@@ -569,6 +585,10 @@ class DVStudioApi {
             if (segments.length == 1) return _graph(method);
           case 'me':
             if (segments.length == 1) return await _me(request, method);
+          case 'preferences':
+            if (segments.length == 2) {
+              return await _preference(request, method, segments[1]);
+            }
           case 'repository':
             return await _repositoryAt(request, method, segments.sublist(1));
           case 'platforms':
@@ -782,6 +802,12 @@ class DVStudioApi {
     if (rest.length == 1 && rest.first == 'delete' && method == 'POST') {
       return _deleteMany(spec, table, await _body(request));
     }
+    if (rest.length == 1 && rest.first == 'update' && method == 'POST') {
+      return _updateMany(spec, table, await _body(request));
+    }
+    if (rest.length == 1 && rest.first == 'export' && method == 'GET') {
+      return _list(request, spec, table, export: true);
+    }
     final String key = rest.first;
     switch (method) {
       case 'GET':
@@ -830,11 +856,16 @@ class DVStudioApi {
   /// and a list in Studio is read by one person at a time. A sensitive field
   /// is never matched, sorted or filtered by, so a list cannot be used to
   /// guess what one holds a letter at a time.
+  ///
+  /// With [export], the same list as a spreadsheet (CSV) to download: every
+  /// page of it, or only the records named by `key` (repeatable), with the
+  /// columns a person may see.
   Future<Response> _list(
     Request request,
     DVStudioModelSpec spec,
-    DVRecordTable table,
-  ) async {
+    DVRecordTable table, {
+    bool export = false,
+  }) async {
     final Map<String, List<String>> query = request.url.queryParametersAll;
     String? one(String name) => query[name]?.firstOrNull;
     final Map<String, DVStudioFieldSpec> visible = <String, DVStudioFieldSpec>{
@@ -895,9 +926,13 @@ class DVStudioApi {
       return out is String ? out : jsonEncode(out);
     }
 
+    final Set<String>? chosen = export && query['key'] != null
+        ? query['key']!.toSet()
+        : null;
     final List<DVRecord> matching = <DVRecord>[
       for (final DVRecord record in await table.all())
-        if ((search.isEmpty ||
+        if ((chosen == null || chosen.contains('${record.key}')) &&
+            (search.isEmpty ||
                 visible.values.any(
                   (DVStudioFieldSpec f) => text(
                     f,
@@ -932,6 +967,7 @@ class DVStudioApi {
 
       matching.sort(compare);
     }
+    if (export) return _csv(spec, visible.values, matching, text);
     final Iterable<DVRecord> page = matching.skip(offset);
     return _reply(<String, Object?>{
       'records': <Object?>[
@@ -942,6 +978,127 @@ class DVStudioApi {
       'offset': offset,
       'limit': limit ?? matching.length,
     });
+  }
+
+  /// [records] as a CSV file named after [spec]'s model, one column per
+  /// field in [fields] in the model's order.
+  ///
+  /// A cell that a spreadsheet would read as a formula (it starts with `=`,
+  /// `+`, `-`, `@`, a tab or a carriage return) is written with a `'` in
+  /// front, so opening the file never runs what somebody typed into a
+  /// record.
+  Response _csv(
+    DVStudioModelSpec spec,
+    Iterable<DVStudioFieldSpec> fields,
+    List<DVRecord> records,
+    String Function(DVStudioFieldSpec field, Object? value) text,
+  ) {
+    String cell(String value) {
+      String safe = value;
+      if (safe.isNotEmpty && '=+-@\t\r'.contains(safe[0])) safe = "'$safe";
+      final bool quote = safe.contains(RegExp(r'[",\r\n]'));
+      return quote ? '"${safe.replaceAll('"', '""')}"' : safe;
+    }
+
+    final List<DVStudioFieldSpec> columns = fields.toList(growable: false);
+    final StringBuffer out = StringBuffer()
+      ..write(columns.map((DVStudioFieldSpec f) => cell(f.name)).join(','))
+      ..write('\r\n');
+    for (final DVRecord record in records) {
+      out
+        ..write(<String>[
+          for (final DVStudioFieldSpec field in columns)
+            cell(text(field, record.values[field.name])),
+        ].join(','))
+        ..write('\r\n');
+    }
+    final String name = spec.model.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+    return Response(
+      200,
+      headers: Headers(<String, String>{
+        'content-type': 'text/csv; charset=utf-8',
+        'content-disposition': 'attachment; filename="$name.csv"',
+        'cache-control': 'no-store',
+      }),
+      body: Stream<List<int>>.value(utf8.encode(out.toString())),
+    );
+  }
+
+  /// Sets the same values on several records of [spec] -- publish, move to
+  /// another tier -- each through the checks one edit goes through: the
+  /// version a person read it at, the field's own rules, a unique field
+  /// still unique. A record that is gone or changed is reported for itself
+  /// and the rest are written all the same.
+  ///
+  /// The key is never set in bulk (every record would get the same one),
+  /// and neither is a private field (one password for fifty accounts is
+  /// never what was meant). A value a field cannot hold is refused before
+  /// any record is written.
+  Future<Response> _updateMany(
+    DVStudioModelSpec spec,
+    DVRecordTable table,
+    Map<String, Object?> body,
+  ) async {
+    final Object? asked = body['records'];
+    final Object? rawValues = body['values'];
+    if (asked is! List || asked.isEmpty || rawValues is! Map ||
+        rawValues.isEmpty) {
+      throw _StudioRefusal(
+        400,
+        'bad_body',
+        'Name the records and the values to set, as '
+            'records: [{key, version}] and values: {field: value}.',
+      );
+    }
+    for (final Object? name in rawValues.keys) {
+      final DVStudioFieldSpec? field = spec.fields
+          .where((DVStudioFieldSpec f) => f.name == '$name')
+          .firstOrNull;
+      if ('$name' == spec.key) {
+        throw _StudioRefusal(400, 'bad_values',
+            'The ${spec.key} of a record is its own; it is not set on several at once.');
+      }
+      if (field != null && field.sensitive) {
+        throw _StudioRefusal(400, 'bad_values',
+            'The field $name is kept private, so it is not set on several records at once.');
+      }
+    }
+    final Map<String, Object?> values = await _in(spec, rawValues);
+    final List<String> updated = <String>[];
+    final Map<String, String> failed = <String, String>{};
+    for (final Object? entry in asked) {
+      if (entry is! Map || entry['key'] == null) continue;
+      final String key = '${entry['key']}';
+      final int? version = entry['version'] is int
+          ? entry['version']! as int
+          : int.tryParse('${entry['version']}');
+      final DVRecord? current = await table.read(key);
+      if (current == null) {
+        failed[key] = 'No ${spec.model} with ${spec.key} $key.';
+        continue;
+      }
+      if (spec.versioned && version != current.version) {
+        failed[key] =
+            'It changed after the list was read. Reload and try again.';
+        continue;
+      }
+      final Map<String, Object?> next = <String, Object?>{
+        for (final MapEntry<String, Object?> value in current.values.entries)
+          if (value.key != dvTenantColumn) value.key: value.value,
+        ...values,
+      };
+      try {
+        await _checkUnique(spec, table, key, next);
+        await table.write(next, base: current);
+        updated.add(key);
+      } on DVConflictError {
+        failed[key] =
+            'It changed after the list was read. Reload and try again.';
+      } on _StudioRefusal catch (refusal) {
+        failed[key] = refusal.message;
+      }
+    }
+    return _reply(<String, Object?>{'updated': updated, 'failed': failed});
   }
 
   /// Deletes several records of [spec], each checked as one delete is: the
@@ -1933,6 +2090,72 @@ class DVStudioApi {
         if (await _emailOf(_directory, userId) case final String email)
           'email': email,
     });
+  }
+
+  /// What one signed-in person chose to keep about a Studio screen -- the
+  /// columns a list shows -- under [name], for them alone. Somebody hiding a
+  /// column hides it for nobody else, and it follows them to another
+  /// device because it is kept here rather than in the browser.
+  ///
+  /// `GET` answers `{value}` (null when nothing is kept), `PUT {value}`
+  /// keeps a JSON object of at most 16 KB, `DELETE` forgets it. A caller
+  /// nobody is signed in as has nothing to keep: 403.
+  Future<Response> _preference(
+    Request request,
+    String method,
+    String name,
+  ) async {
+    final String? userId = await _caller(request);
+    if (userId == null || userId.isEmpty) {
+      throw _StudioRefusal(
+        403,
+        'not_signed_in',
+        'Sign in to keep your choices on this screen.',
+      );
+    }
+    if (name.isEmpty || name.length > 200) {
+      throw _StudioRefusal(400, 'bad_name', 'A preference needs a short name.');
+    }
+    final DVRecordAdapter records = DVRecordAdapter.over(_database);
+    await records.ensure(dvStudioPreferencesShape);
+    final String id = '$userId\u0000$name';
+    final DVFilter mine = DVFilter.equals('id', id);
+    switch (method) {
+      case 'GET':
+      case 'HEAD':
+        final List<Map<String, Object?>> rows = await records.find(
+          dvStudioPreferencesTable,
+          where: mine,
+          fields: const <String>['value'],
+        );
+        final Object? value = rows.isEmpty ? null : rows.first['value'];
+        return _reply(<String, Object?>{
+          'value': value == null ? null : jsonDecode('$value'),
+        });
+      case 'PUT':
+        final Object? value = (await _body(request))['value'];
+        if (value is! Map) {
+          throw _StudioRefusal(
+              400, 'bad_body', 'A preference is kept as {value: {...}}.');
+        }
+        final String encoded = jsonEncode(value);
+        if (encoded.length > 16 * 1024) {
+          throw _StudioRefusal(
+              413, 'too_large', 'A preference is kept up to 16 KB.');
+        }
+        await records.delete(dvStudioPreferencesTable, where: mine);
+        await records.insert(dvStudioPreferencesTable, <String, Object?>{
+          'id': id,
+          'user': userId,
+          'name': name,
+          'value': encoded,
+        });
+        return _reply(<String, Object?>{'value': value});
+      case 'DELETE':
+        await records.delete(dvStudioPreferencesTable, where: mine);
+        return _reply(<String, Object?>{'value': null});
+    }
+    _notAllowed();
   }
 
   // ---- project graph -----------------------------------------------------
