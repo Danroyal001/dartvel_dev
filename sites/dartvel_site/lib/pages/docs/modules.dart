@@ -175,6 +175,36 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
       ],
     ),
     DocsSection(
+      id: 'content',
+      title: 'Content modules: a blog and more, edited in Studio',
+      children: <Widget>[
+        DocsText(
+          'Content modules bring pages of their own. Each is mounted at an '
+          'address of its own, written and run from Studio, and served like '
+          'every other page: the server sends the page with its words first, '
+          'in your app\'s theme, and the app takes over in place.',
+        ),
+        DocsShell(<String>[
+          'dartvel add blog',
+        ]),
+        Bullets(<String>[
+          'Blog (mounted at /blog): posts with a category, tags and an '
+              'author; drafts, and posts scheduled for a time. Each post, '
+              'category, tag and author has its own page. RSS and Atom feeds '
+              'at /_dartvel/blog/rss.xml and /_dartvel/blog/atom.xml, and a '
+              'sitemap of the live posts at /_dartvel/blog/sitemap.xml. Write '
+              'posts in Studio, under Data, BlogPost.',
+        ]),
+        DocsNote(
+          'Your own pages, the same way',
+          'A module\'s lib/backend/page_data/index.dart writes its pages\' '
+              'server-rendered text against its own addresses. Mounted, the '
+              'app serves them under the module\'s mount, and not at all while '
+              'the module is switched off.',
+        ),
+      ],
+    ),
+    DocsSection(
       id: 'conversions',
       title: 'Conversions, attribution and the consent banner',
       children: <Widget>[

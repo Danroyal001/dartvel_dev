@@ -18456,6 +18456,15 @@ https or mailto address, and keeps the document in the page cache. A resolver
 is not authentication: a private page still needs its guard, its policy or a
 boundary in front of the server.
 
+A mounted module writes the same file against its own addresses (`/`,
+`/posts/:slug`). The parent's generated server takes each embedded module's
+`dartvelRoutePageData` through `dvMountedPageData(id, mount, routes)`, which
+puts every pattern under the module's mount and answers a hidden page while
+the module is switched off; the application's own resolvers come last in the
+one map, so a page it wrote at a module's address wins. The module's file is
+held to `DV-PAGE-010` too. The first-party content modules (`dartvel add
+blog`) are built on it.
+
 Text that changes by request inside an otherwise captured page -- a date, "today's
 menu", an opening-hours line -- is a slot. `DVModifier.pageSlot(name)` puts the
 semantics identifier `dartvel:slot:<name>` on the text (names are
