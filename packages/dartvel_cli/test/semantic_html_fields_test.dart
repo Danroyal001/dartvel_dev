@@ -151,8 +151,11 @@ void kindFieldTests() {
       final String html = dvSemanticHtml(<DVSemanticNode>[
         const DVSemanticNode(role: 'textbox', label: 'Notes', fieldType: 'text', fieldInputMode: 'text'),
       ]);
+      // The page's honeypot carries autocomplete="off" of its own; the claim is
+      // about the captured field.
+      final String field = RegExp(r'<input id="dv-field-1"[^>]*>').firstMatch(html)!.group(0)!;
       expect(html, isNot(contains('inputmode')));
-      expect(html, isNot(contains('autocomplete')));
+      expect(field, isNot(contains('autocomplete')));
     });
 
     test('an inputmode that is not a keyboard name is dropped', () {
