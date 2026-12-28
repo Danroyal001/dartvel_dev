@@ -2,6 +2,8 @@
 /// Pure, so the server, the widget and the tests share it.
 library;
 
+import 'package:dartvel_core/dartvel.dart' show DVRule, DVValidationResult, dvValidate;
+
 import 'views.dart';
 
 /// Whether [thread] names a record: what a page passes as `DVComments(thread:)`,
@@ -21,26 +23,33 @@ class const CommentRules({
   final String moderation = 'hold',
   final int maxLength = 2000,
 }) {
-  /// [honeypot] is the field a person never sees: a bot fills it, and its
-  /// comment is stored as spam (for Studio to show) and answered as accepted,
-  /// so the bot learns nothing.
-  CommentCheck check({
+  /// The fields' rules, checked by the framework's validator.
+  Map<String, List<DVRule>> get fields => <String, List<DVRule>>{
+        'name': const <DVRule>[DVRule.required, DVRule.string, DVRule.max(80)],
+        'body': <DVRule>[DVRule.required, DVRule.string, DVRule.max(maxLength)],
+      };
+
+  /// Whether a comment is taken, with what status, or why not. Spam is
+  /// the framework's job: see the TODO on the post function.
+  Future<CommentCheck> check({
     required String name,
     required String body,
     required String thread,
     required bool signedIn,
-    String honeypot = '',
-  }) {
+  }) async {
     if (!commentThreadIsValid(thread)) return const CommentCheck(refusal: 'Comments are not open here.');
     if (membersOnly && !signedIn) return const CommentCheck(refusal: 'Sign in to comment.');
-    final Map<String, String> errors = <String, String>{
-      if (name.trim().isEmpty) 'name': 'Enter your name.',
-      if (name.trim().length > 80) 'name': 'Keep your name under 80 characters.',
-      if (body.trim().isEmpty) 'body': 'Write your comment.',
-      if (body.trim().length > maxLength) 'body': 'Keep it under $maxLength characters (this is ${body.trim().length}).',
-    };
-    if (errors.isNotEmpty) return CommentCheck(errors: errors);
-    if (honeypot.trim().isNotEmpty) return const CommentCheck(status: 'spam');
+    final DVValidationResult result = await dvValidate(
+      <String, Object?>{'name': name.trim(), 'body': body.trim()},
+      fields,
+      attributes: const <String, String>{'name': 'name', 'body': 'comment'},
+    );
+    if (result.fails) {
+      return CommentCheck(errors: <String, String>{
+        for (final String field in fields.keys)
+          if (result.errors.first(field) case final String message) field: message,
+      });
+    }
     final bool approved = switch (moderation) {
       'none' => true,
       'members' => signedIn,

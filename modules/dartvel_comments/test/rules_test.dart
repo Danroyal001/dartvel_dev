@@ -30,41 +30,40 @@ void main() {
   });
 
   group('CommentRules.check', () {
-    test('a good comment from a guest is held when every comment is held', () {
-      final CommentCheck check = rules().check(name: 'Ada', body: 'Lovely post', thread: 't', signedIn: false);
+    test('a good comment from a guest is held when every comment is held', () async {
+      final CommentCheck check = await rules().check(name: 'Ada', body: 'Lovely post', thread: 't', signedIn: false);
       expect(check.errors, isEmpty);
       expect(check.status, 'pending');
     });
 
-    test('names each missing or too-long field, next to it', () {
-      final CommentCheck check = rules(maxLength: 10).check(name: ' ', body: 'x' * 11, thread: 't', signedIn: false);
+    test('names each missing or too-long field, next to it', () async {
+      final CommentCheck check = await rules(maxLength: 10).check(name: ' ', body: 'x' * 11, thread: 't', signedIn: false);
       expect(check.errors.keys, containsAll(<String>['name', 'body']));
       expect(check.errors['body'], contains('10'));
       expect(check.status, isNull);
     });
 
-    test('members only: a guest is refused with a reason, a member is not', () {
-      final CommentCheck guest = rules(membersOnly: true).check(name: 'Ada', body: 'Hi', thread: 't', signedIn: false);
+    test('members only: a guest is refused with a reason, a member is not', () async {
+      final CommentCheck guest = await rules(membersOnly: true).check(name: 'Ada', body: 'Hi', thread: 't', signedIn: false);
       expect(guest.refusal, contains('Sign in'));
       expect(guest.status, isNull);
-      expect(rules(membersOnly: true).check(name: 'Ada', body: 'Hi', thread: 't', signedIn: true).status, 'pending');
+      expect((await rules(membersOnly: true).check(name: 'Ada', body: 'Hi', thread: 't', signedIn: true)).status, 'pending');
     });
 
-    test("'members' moderation approves members at once and holds guests", () {
-      expect(rules(moderation: 'members').check(name: 'A', body: 'Hi', thread: 't', signedIn: true).status, 'approved');
-      expect(rules(moderation: 'members').check(name: 'A', body: 'Hi', thread: 't', signedIn: false).status, 'pending');
-      expect(rules(moderation: 'none').check(name: 'A', body: 'Hi', thread: 't', signedIn: false).status, 'approved');
+    test("'members' moderation approves members at once and holds guests", () async {
+      expect((await rules(moderation: 'members').check(name: 'A', body: 'Hi', thread: 't', signedIn: true)).status, 'approved');
+      expect((await rules(moderation: 'members').check(name: 'A', body: 'Hi', thread: 't', signedIn: false)).status, 'pending');
+      expect((await rules(moderation: 'none').check(name: 'A', body: 'Hi', thread: 't', signedIn: false)).status, 'approved');
     });
 
-    test('a filled honeypot is stored as spam, never shown, and looks accepted', () {
-      final CommentCheck check = rules(moderation: 'none').check(name: 'A', body: 'Hi', thread: 't', signedIn: false, honeypot: 'http://x');
-      expect(check.errors, isEmpty);
-      expect(check.refusal, isNull);
-      expect(check.status, 'spam');
+    test("the messages are the framework validator's, naming the field", () async {
+      final CommentCheck check = await rules(maxLength: 10).check(name: '', body: 'x' * 11, thread: 't', signedIn: false);
+      expect(check.errors['name'], contains('name'));
+      expect(check.errors['body'], contains('comment'));
     });
 
-    test('an invalid thread is refused', () {
-      expect(rules().check(name: 'A', body: 'Hi', thread: 'a b', signedIn: false).refusal, isNotNull);
+    test('an invalid thread is refused', () async {
+      expect((await rules().check(name: 'A', body: 'Hi', thread: 'a b', signedIn: false)).refusal, isNotNull);
     });
   });
 
