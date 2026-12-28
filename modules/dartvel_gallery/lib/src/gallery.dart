@@ -4,21 +4,13 @@
 /// words the app then shows. Pure: no Flutter, no database.
 library;
 
-import 'package:dartvel_core/dartvel.dart' show DVDocumentBlock;
+import 'package:dartvel_core/dartvel.dart' show DVDocumentBlock, dvSafeImageSource;
 
 import 'views.dart';
 
-/// Whether [address] may be shown as a picture: a path on this site, or an
-/// http or https address. Anything else (javascript:, data:, a
-/// protocol-relative //host) is left out.
-bool gallerySafeImage(String address) {
-  if (address.isEmpty || address.startsWith('//')) return false;
-  if (address.contains(RegExp(r'[\x00-\x20\\]'))) return false;
-  final Uri? uri = Uri.tryParse(address);
-  if (uri == null) return false;
-  if (!uri.hasScheme) return address.startsWith('/');
-  return uri.scheme == 'http' || uri.scheme == 'https';
-}
+/// Whether [address] may be shown as a picture: the framework's one rule,
+/// [dvSafeImageSource].
+bool gallerySafeImage(String address) => dvSafeImageSource(address);
 
 /// How many columns the album grid has at [width] logical pixels: one on a
 /// phone, two then three on a tablet, four on a desktop.
