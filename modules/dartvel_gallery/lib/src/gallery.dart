@@ -80,22 +80,27 @@ class const GalleryAlbumCard({
   String get countLabel => photoCount == 1 ? '1 photo' : '$photoCount photos';
 }
 
-/// The album list: every published album with its count and cover (its own,
-/// else its first photo).
+/// [album] as the list shows it: [photoCount] photos, and its cover -- its
+/// own, else [first], its first photo in order.
+GalleryAlbumCard galleryAlbumCard(GalleryAlbumView album, {required int photoCount, GalleryPhotoView? first}) {
+  final bool ownCover = gallerySafeImage(album.cover);
+  final GalleryPhotoView? stand = first != null && gallerySafeImage(first.image) ? first : null;
+  return GalleryAlbumCard(
+    album: album,
+    photoCount: photoCount,
+    cover: ownCover ? album.cover : (stand?.image ?? ''),
+    coverAlt: ownCover ? album.title : (stand == null ? '' : galleryAltOf(stand, albumTitle: album.title, position: 1)),
+    coverWidth: ownCover ? null : stand?.width,
+    coverHeight: ownCover ? null : stand?.height,
+  );
+}
+
+/// The album list: every published album with its count and cover.
 List<GalleryAlbumCard> galleryAlbumCards(Iterable<GalleryAlbumView> albums, Iterable<GalleryPhotoView> photos) => <GalleryAlbumCard>[
       for (final GalleryAlbumView album in galleryPublishedAlbums(albums))
         () {
           final List<GalleryPhotoView> own = galleryPhotosOf(album, photos);
-          final bool ownCover = gallerySafeImage(album.cover);
-          final GalleryPhotoView? first = own.isEmpty ? null : own.first;
-          return GalleryAlbumCard(
-            album: album,
-            photoCount: own.length,
-            cover: ownCover ? album.cover : (first?.image ?? ''),
-            coverAlt: ownCover ? album.title : (first == null ? '' : galleryAltOf(first, albumTitle: album.title, position: 1)),
-            coverWidth: ownCover ? null : first?.width,
-            coverHeight: ownCover ? null : first?.height,
-          );
+          return galleryAlbumCard(album, photoCount: own.length, first: own.isEmpty ? null : own.first);
         }(),
     ];
 

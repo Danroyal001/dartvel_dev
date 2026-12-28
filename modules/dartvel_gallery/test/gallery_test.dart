@@ -47,6 +47,12 @@ void main() {
     });
   });
 
+  test('a first photo with an unsafe address is no cover', () {
+    final GalleryAlbumCard card = galleryAlbumCard(album('x'), photoCount: 1, first: photo('bad', 'a-x', image: 'javascript:alert(1)'));
+    expect(card.cover, isEmpty);
+    expect(card.photoCount, 1);
+  });
+
   group('one album', () {
     test('its photos in order; a draft album is not found', () {
       final GalleryAlbumPage? page = galleryAlbumPage('trip', albums, photos);
