@@ -237,6 +237,9 @@ struct Invocation<'a> {
     isPolymorphic: bool,
     callSites: Vec<(Rc<Summary<'a>>, StmtId)>,
     monomorphicTarget: Option<MemberId>,
+    /// `_monomorphicDirectInvocation` (Dart 3.14.2): the direct invocation
+    /// of the single target, while there was one.
+    monomorphicDirect: Option<InvId>,
 }
 
 /// `_ReceiverTypeBuilder`.
@@ -1151,6 +1154,7 @@ impl<'a> TypeFlowAnalysis<'a> {
                 isPolymorphic: false,
                 callSites: vec![],
                 monomorphicTarget: None,
+                monomorphicDirect: None,
             });
             let id = st.invocations.len() - 1;
             st.invocationIndex.insert(key, id);
@@ -1277,11 +1281,18 @@ impl<'a> TypeFlowAnalysis<'a> {
     }
 
     fn addDependent(&self, inv: InvId, dependent: InvId) {
+        // Dart 3.14.2 never makes an invocation depend on itself.
+        if self.env.is3_14() && inv == dependent {
+            return;
+        }
         self.st.borrow_mut().invocations[inv].dependents.add(dependent);
     }
 
     /// `_Invocation.setResult`.
     fn setResult(&self, inv: InvId, mut ty: Type) {
+        if self.env.is3_14() {
+            return self.setResult3_14(inv, ty);
+        }
         let invalidated = self.st.borrow().invocations[inv].invalidatedResult.clone();
         if let Some(old) = invalidated {
             if old != ty {
@@ -1301,6 +1312,44 @@ impl<'a> TypeFlowAnalysis<'a> {
             self.st.borrow_mut().invocations[inv].invalidatedResult = None;
         }
         self.st.borrow_mut().invocations[inv].result = Some(ty);
+    }
+
+    /// `_Invocation.setResult` as Dart 3.14.2 has it: a changed result
+    /// invalidates the dependents before any saturation, and saturation
+    /// does not look at the result again.
+    fn setResult3_14(&self, inv: InvId, ty: Type) {
+        self.st.borrow_mut().invocations[inv].result = Some(ty.clone());
+        let invalidated = self.st.borrow().invocations[inv].invalidatedResult.clone();
+        if let Some(old) = invalidated {
+            if old != ty {
+                let deps = self.st.borrow().invocations[inv].dependents.items().to_vec();
+                self.invalidateDependents(deps);
+                let counter = {
+                    let mut st = self.st.borrow_mut();
+                    st.invocations[inv].invalidationCounter += 1;
+                    st.invocations[inv].invalidationCounter
+                };
+                if counter > self.config.invalidationLimit {
+                    let saturated = ty.union(&old, self);
+                    self.st.borrow_mut().invocations[inv].result = Some(saturated);
+                }
+            }
+            self.st.borrow_mut().invocations[inv].invalidatedResult = None;
+        }
+    }
+
+    /// `resultForRecursiveInvocation` (Dart 3.14.2): the result, or for a
+    /// dispatchable invocation that of its monomorphic direct invocation.
+    fn resultForRecursiveInvocation(&self, inv: InvId) -> Option<Type> {
+        let (result, direct, mono) = {
+            let st = self.st.borrow();
+            let i = &st.invocations[inv];
+            (i.result.clone(), i.direct, i.monomorphicDirect)
+        };
+        if result.is_some() || direct {
+            return result;
+        }
+        mono.and_then(|m| self.resultForRecursiveInvocation(m))
     }
 
     /// `_WorkList.process`.
@@ -1367,6 +1416,13 @@ impl<'a> TypeFlowAnalysis<'a> {
             debug_assert_eq!(last, Some(inv));
             st.processing.remove(&inv);
             result
+        } else if self.env.is3_14() {
+            // A recursive invocation: its known result, else its static type.
+            if let Some(r) = self.resultForRecursiveInvocation(inv) {
+                return r;
+            }
+            let selector = self.st.borrow().invocations[inv].selector.clone();
+            self.fromStatic(&self.staticReturnType(&selector), true)
         } else {
             let mut st = self.st.borrow_mut();
             if let Some(r) = st.invocations[inv].invalidatedResult.clone() {
@@ -1519,6 +1575,15 @@ impl<'a> TypeFlowAnalysis<'a> {
                 return if matches!(targetNode, MemberNode::Constructor(_)) { values[0].clone() } else { result };
             }
             let summary = self.getSummary(&member);
+            // Dart 3.14.2: a result known up front is set before the summary
+            // runs, so recursive invocations can use it.
+            if self.env.is3_14() {
+                if let TypeExpr::Type(known) = &summary.result {
+                    if !self.isPending(inv) {
+                        self.setResult(inv, known.clone());
+                    }
+                }
+            }
             self.applySummary(&summary, &args, &names)
         } else if callKind == CallKind::PropertyGet {
             // Taking a tear-off.
@@ -1609,6 +1674,9 @@ impl<'a> TypeFlowAnalysis<'a> {
                             directArgs[0] = receiver;
                         }
                         let direct = self.getInvocation(Selector::Direct { member: target.clone(), callKind }, directArgs, names.clone());
+                        if self.env.is3_14() && !self.st.borrow().invocations[inv].isPolymorphic {
+                            self.st.borrow_mut().invocations[inv].monomorphicDirect = Some(direct);
+                        }
                         let t = self.processInvocation(direct);
                         self.addDependent(direct, inv);
                         let key = MemberKey::of(&target);
@@ -2642,6 +2710,14 @@ impl<'a> TypeFlowAnalysis<'a> {
             }
         }
         if processImmediately {
+            if self.env.is3_14() {
+                // The dependency first, then the processing.
+                if isResultUsed {
+                    let current = self.currentInvocation();
+                    self.addDependent(inv, current);
+                }
+                return self.processInvocation(inv);
+            }
             let result = self.processInvocation(inv);
             if isResultUsed {
                 let current = self.currentInvocation();

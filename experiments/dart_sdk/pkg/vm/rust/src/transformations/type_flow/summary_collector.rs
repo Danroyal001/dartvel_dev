@@ -231,7 +231,8 @@ impl VariablesInfo {
                 Expression::FunctionExpression { function, .. } => self.visitFunction(function, env, vars),
                 Expression::VariableGet { variable, .. } => {
                     self.visitChildren(node, env, vars);
-                    if vars.get(variable).map(|v| v.kind) != Some(Tag::LocalFunctionVariable) {
+                    // Dart 3.14.2 tracks a local function's variable like any other.
+                    if env.is3_14() || vars.get(variable).map(|v| v.kind) != Some(Tag::LocalFunctionVariable) {
                         self.useVariable(*variable, false);
                     }
                 }
@@ -249,7 +250,7 @@ impl VariablesInfo {
                 _ => self.visitChildren(node, env, vars),
             },
             Node::Variable(v) => {
-                if v.kind != Tag::LocalFunctionVariable {
+                if env.is3_14() || v.kind != Tag::LocalFunctionVariable {
                     let index = self.numVariables();
                     self.varDeclarations.push(v.id);
                     self.varIndex.insert(v.id, index);
@@ -606,7 +607,7 @@ impl<'a> SummaryCollector<'a> {
                 }
             }
             Some(f) => {
-                if let Some(v) = f.variable {
+                if let (Some(v), false) = (f.variable, env.is3_14()) {
                     for a in &v.annotations {
                         self.visitAnnotation(a);
                     }
@@ -1268,6 +1269,14 @@ impl<'a> SummaryCollector<'a> {
         constantBool(self.tb, self.env, value)
     }
 
+    /// `_closureType` (Dart 3.14.2): the closure value of a local function.
+    fn closureType(&mut self, f: LocalFunction<'a>) -> TypeExpr {
+        let member = self.enclosingMember.unwrap();
+        let name = self.localFunctionName(&f);
+        let cls = self.addAllocatedClassTF(self.target.concreteClosureClass().unwrap());
+        TypeExpr::Type(closureConcreteType(&cls, member, Some((f.key(), name))))
+    }
+
     /// `_localClosure`.
     fn localClosure(&mut self, f: LocalFunction<'a>) -> TypeExpr {
         let member = self.enclosingMember.unwrap();
@@ -1280,7 +1289,7 @@ impl<'a> SummaryCollector<'a> {
     }
 
     fn canNarrowVariable(&self, v: VarId) -> bool {
-        self.ctx().variable(v).kind != Tag::LocalFunctionVariable && !self.aggregateVariable[self.varIndexOf(v)]
+        (self.env.is3_14() || self.ctx().variable(v).kind != Tag::LocalFunctionVariable) && !self.aggregateVariable[self.varIndexOf(v)]
     }
 
     fn narrowVariable(&mut self, v: VarId, value: TypeExpr, state: Option<&mut State>) {
@@ -1648,6 +1657,10 @@ impl<'a> SummaryCollector<'a> {
                 }
                 let recordNode = NodeId::expression(e);
                 self.summary.callSites.retain(|(n, _)| *n != recordNode);
+                if env.is3_14() {
+                    // No field types before Dart 3.15: the record is its class.
+                    return TypeExpr::Type(receiver);
+                }
                 let cls = receiver.concrete().unwrap().cls.clone();
                 TypeExpr::Stmt(self.add(StatementKind::CreateRecordType { cls, fieldTypes: fieldValues }))
             }
@@ -1852,7 +1865,7 @@ impl<'a> SummaryCollector<'a> {
             TypeLiteral { .. } => TypeExpr::Type(self.coneOf(env.coreTypes.typeClass)),
             VariableGet { variable, promotedType, .. } => {
                 let v = self.ctx().variable(*variable);
-                let readType = if v.kind == Tag::LocalFunctionVariable {
+                let readType = if v.kind == Tag::LocalFunctionVariable && !env.is3_14() {
                     let f = *self.localFunctions.get(variable).expect("local function");
                     self.localClosure(f)
                 } else {
@@ -2084,7 +2097,21 @@ impl<'a> SummaryCollector<'a> {
                 self.variableValues = falseState;
                 self.currentCondition = conditionAfterLoop;
             }
-            Statement::FunctionDeclaration { .. } => {}
+            Statement::FunctionDeclaration { variable, function, fileOffset, .. } => {
+                // Dart 3.14.2 gives the variable its closure here, and adds the
+                // raw call once (3.15 makes a closure wherever it escapes).
+                if self.env.is3_14() {
+                    for a in &variable.annotations {
+                        self.visitAnnotation(a);
+                    }
+                    let f = LocalFunction { function, fileOffset: *fileOffset, variable: Some(variable) };
+                    let closure = self.closureType(f);
+                    self.declareVariable(variable, closure);
+                    let member = self.enclosingMember.unwrap();
+                    let callMethod = self.epl.getClosureCallMethod(&Closure { member, function: Some((f.key(), self.localFunctionName(&f))) });
+                    self.epl.addRawCall(Selector::Direct { member: callMethod, callKind: CallKind::Method });
+                }
+            }
             Statement::If { condition, then, otherwise, .. } => {
                 let mut trueState = self.variableValues.clone();
                 let mut falseState = self.variableValues.clone();
@@ -2460,6 +2487,9 @@ impl<'a> SummaryCollector<'a> {
                     namedIndex += 1;
                     self.epl.addFieldUsedInConstant(&f, &receiver, &value);
                 }
+                if env.is3_14() {
+                    return receiver;
+                }
                 recordConcreteType(&receiver.concrete().unwrap().cls, fieldTypes)
             }
             Constant::Instance { classReference, typeArguments, fieldValues } => {
@@ -2544,8 +2574,9 @@ pub fn normalize<'a>(summary: &mut Summary<'a>, tb: &dyn TypesBuilder, env: &Env
 impl<'s, 'e, 'a> Normalizer<'s, 'e, 'a> {
     fn normalize(&mut self) {
         let statements = self.summary.statements.clone();
+        // Joins lose their redundant paths since Dart 3.15.
         for &st in statements.iter().rev() {
-            if matches!(self.summary.st(st).kind, StatementKind::Join { .. }) {
+            if !self.env.is3_14() && matches!(self.summary.st(st).kind, StatementKind::Join { .. }) {
                 self.excludeRedundantJoinPaths(st);
             }
         }
@@ -2863,8 +2894,112 @@ impl<'s, 'e, 'a> Normalizer<'s, 'e, 'a> {
         }
     }
 
+    /// `simplify` of each statement, as Dart 3.14.2 has it: a narrow to
+    /// any instance, a move without a condition, a join's duplicates and
+    /// redundant moves, and `&&`/`||` with a constant left side.
+    fn simplify3_14(&mut self, s: StmtId) -> Option<TypeExpr> {
+        let st = self.summary.st(s).clone();
+        let constantTrue = constantBool(self.tb, self.env, true);
+        let constantFalse = constantBool(self.tb, self.env, false);
+        match st.kind {
+            StatementKind::Narrow { arg, type_ } => {
+                if type_ == anyInstanceType {
+                    match &arg {
+                        TypeExpr::Type(a) => {
+                            return Some(TypeExpr::Type(match a {
+                                Type::Nullable(b) => (**b).clone(),
+                                _ => a.clone(),
+                            }));
+                        }
+                        TypeExpr::Stmt(a) => {
+                            if matches!(self.summary.st(*a).kind, StatementKind::Call { isInstanceCreation: true, .. }) {
+                                return Some(arg);
+                            }
+                        }
+                    }
+                }
+                None
+            }
+            StatementKind::NarrowNotNull { arg, .. } => match arg {
+                TypeExpr::Type(t) => match &self.summary.st(s).kind {
+                    StatementKind::NarrowNotNull { flags, .. } => Some(TypeExpr::Type(handleNullArgument(flags, t))),
+                    _ => unreachable!(),
+                },
+                _ => None,
+            },
+            StatementKind::Join { values, .. } => {
+                let mut valuesSet: Vec<TypeExpr> = Vec::new();
+                for v in values {
+                    if !v.isEmpty() && !valuesSet.contains(&v) {
+                        valuesSet.push(v);
+                    }
+                }
+                let mut kept = Vec::new();
+                for v in &valuesSet {
+                    let mut redundant = false;
+                    let mut e = v.clone();
+                    loop {
+                        let arg = match &e {
+                            TypeExpr::Stmt(x) => match &self.summary.st(*x).kind {
+                                StatementKind::Unary { op: UnaryOp::Move, arg } => arg.clone(),
+                                StatementKind::Narrow { arg, .. } | StatementKind::NarrowNotNull { arg, .. } => arg.clone(),
+                                _ => break,
+                            },
+                            _ => break,
+                        };
+                        if arg.isEmpty() || valuesSet.contains(&arg) {
+                            redundant = true;
+                            break;
+                        }
+                        e = arg;
+                    }
+                    if !redundant {
+                        kept.push(v.clone());
+                    }
+                }
+                if kept.is_empty() {
+                    return Some(TypeExpr::empty());
+                }
+                if kept.len() == 1 {
+                    return Some(kept.pop().unwrap());
+                }
+                if let StatementKind::Join { values, .. } = &mut self.summary.stMut(s).kind {
+                    *values = kept;
+                }
+                None
+            }
+            StatementKind::Unary { op: UnaryOp::Move, arg } if st.condition.is_none() => Some(arg),
+            StatementKind::Binary { op, arg1, arg2 } => {
+                let left = arg1.asType();
+                match op {
+                    BinaryOp::Or => {
+                        if left == Some(&constantTrue) {
+                            return Some(TypeExpr::Type(constantTrue));
+                        }
+                        if left == Some(&constantFalse) {
+                            return Some(arg2);
+                        }
+                    }
+                    BinaryOp::And => {
+                        if left == Some(&constantFalse) {
+                            return Some(TypeExpr::Type(constantFalse));
+                        }
+                        if left == Some(&constantTrue) {
+                            return Some(arg2);
+                        }
+                    }
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+
     /// `simplify` of each statement.
     fn simplify(&mut self, s: StmtId) -> Option<TypeExpr> {
+        if self.env.is3_14() {
+            return self.simplify3_14(s);
+        }
         let st = self.summary.st(s).clone();
         let hasCondition = st.condition.is_some();
         let constantTrue = constantBool(self.tb, self.env, true);
