@@ -190,6 +190,13 @@ void main() {
       expect(verdict.accepted, isTrue);
     });
 
+    test('a function that requires proof refuses a script that sends none', () async {
+      final DVFormVerdict verdict = await protection.check(formRequest(browser: false),
+          required: true, anyCaller: true);
+      expect(verdict.accepted, isFalse);
+      expect(verdict.message, DVFormProtection.retryMessage);
+    });
+
     test('proof that is present is checked even where none is required', () async {
       final String stamp = stamps.issue();
       final DVFormVerdict fast = await protection.check(

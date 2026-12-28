@@ -1244,6 +1244,8 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
         'bgTimeout': backgroundOptions.timeout ?? '',
         // offline: true -- the route answers an idempotency key once.
         'offline': offlineFunction ? '1' : '',
+        // formProof: whether a call must carry a Dartvel form's signed proof.
+        'formProof': dvFormCheckFromSource(src, rel: rel, rawExposure: (raw.rawPath ?? raw.rawPathSuffix) != null),
       });
     }
 
@@ -2447,7 +2449,7 @@ $readBody
           }
         }
       }
-    } catch (e) { /* ignore body read errors */ }${rawExposure ? '' : "\n    if (${authenticates ? 'core.DVApiPrincipal.current == null && ' : ''}!_dvValidateCsrf(req, body)) return _dvCsrfForbidden();"}${rawExposure ? '' : "\n    { final dv.Response? spam = await core.DVFormProtection.guard(req, required: false); if (spam != null) return spam; }"}''';
+    } catch (e) { /* ignore body read errors */ }${rawExposure ? '' : "\n    if (${authenticates ? 'core.DVApiPrincipal.current == null && ' : ''}!_dvValidateCsrf(req, body)) return _dvCsrfForbidden();"}${rawExposure || e['formProof'] == 'off' ? '' : e['formProof'] == 'required' ? "\n    { final dv.Response? spam = await core.DVFormProtection.guard(req, required: true, anyCaller: true, action: 'form'); if (spam != null) return spam; }" : "\n    { final dv.Response? spam = await core.DVFormProtection.guard(req, required: false); if (spam != null) return spam; }"}''';
 
           // The policy gate, after the body is read so CSRF still runs first and
           // before the function is called. Emitted per route rather than wrapped

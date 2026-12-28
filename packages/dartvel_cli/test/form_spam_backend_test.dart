@@ -121,6 +121,24 @@ Future<void> main() async {
 
     (status, body) = await call(port, 'GET', '/api/ping');
     out['function, no proof'] = <Object?>[status];
+
+    (status, body) = await call(port, 'GET', '/api/contact', browser: false);
+    out['required function, script with no proof'] = <Object?>[status, body['error']];
+
+    (status, body) = await call(port, 'GET', '/api/contact');
+    out['required function, browser with no proof'] = <Object?>[status, body['error']];
+
+    final String fresh = await stamp();
+    await Future<void>.delayed(const Duration(milliseconds: 1300));
+    (status, body) = await call(port, 'GET', '/api/contact', browser: false, headers: proof(fresh));
+    out['required function, with proof'] = <Object?>[status];
+
+    (status, body) = await call(port, 'GET', '/api/contact', browser: false, headers: proof(fresh));
+    out['required function, proof spent twice'] = <Object?>[status, body['error']];
+
+    (status, body) = await call(port, 'GET', '/api/feed',
+        headers: proof('v1.k1.1.forged.signature'));
+    out['unchecked function, forged proof'] = <Object?>[status];
   } finally {
     await handle.stop();
   }
@@ -174,6 +192,19 @@ import 'package:dartvel_core/dartvel.dart';
 
 @DVBackendFunction()
 Future<String> _ping(DVContext context) async => 'pong';
+''');
+  write('lib/backend/functions/contact.get.dart', '''
+import 'package:dartvel_core/dartvel.dart';
+
+/// A public form's function: a script posting straight to it is refused.
+@DVBackendFunction(formProof: DVFormCheck.required)
+Future<String> _contact(DVContext context) async => 'sent';
+''');
+  write('lib/backend/functions/feed.get.dart', '''
+import 'package:dartvel_core/dartvel.dart';
+
+@DVBackendFunction(formProof: DVFormCheck.off)
+Future<String> _feed(DVContext context) async => 'items';
 ''');
   write('bin/probe.dart', _probe);
 
@@ -252,6 +283,11 @@ void main() {
     expect(r['not a browser, no proof'], <Object?>[200]);
     expect(r['function, forged proof'], <Object?>[422, 'form_refused']);
     expect(r['function, no proof'], <Object?>[200]);
+    expect(r['required function, script with no proof'], <Object?>[422, 'form_refused']);
+    expect(r['required function, browser with no proof'], <Object?>[422, 'form_refused']);
+    expect(r['required function, with proof'], <Object?>[200]);
+    expect(r['required function, proof spent twice'], <Object?>[422, 'form_refused']);
+    expect(r['unchecked function, forged proof'], <Object?>[200]);
   });
 
   test('a project that opted out is not checked', () async {

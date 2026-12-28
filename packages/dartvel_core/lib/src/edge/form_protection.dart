@@ -298,12 +298,14 @@ class DVFormProtection {
     Request request, {
     required bool required,
     bool timing = true,
+    bool anyCaller = false,
     String? action,
   }) async {
     final DVFormProtection? protection = _installed;
     if (protection == null) return null;
     final DVFormVerdict verdict = await protection.check(request,
         required: required,
+        anyCaller: anyCaller,
         timing: timing,
         action: action,
         source: DVClientAddress.sourceOf(request));
@@ -318,11 +320,14 @@ class DVFormProtection {
   ];
 
   /// Checks [request]. [required] is whether a browser must have sent proof
-  /// (sign-up); [timing] is whether the minimum time applies.
+  /// (sign-up), and with [anyCaller] every caller, browser or script (a
+  /// function declared `formProof: DVFormCheck.required`); [timing] is
+  /// whether the minimum time applies.
   Future<DVFormVerdict> check(
     Object request, {
     required bool required,
     bool timing = true,
+    bool anyCaller = false,
     String? action,
     String? source,
   }) async {
@@ -337,7 +342,7 @@ class DVFormProtection {
     if (trap != null && trap.trim().isNotEmpty) {
       return _log(const DVFormVerdict.refused('the honeypot was filled in', quiet: true));
     }
-    if (present || (required && browser)) {
+    if (present || (required && (browser || anyCaller))) {
       final DVFormVerdict verdict = await stamps.verify(stamp, timing: timing);
       if (!verdict.accepted) return _log(verdict);
     }
