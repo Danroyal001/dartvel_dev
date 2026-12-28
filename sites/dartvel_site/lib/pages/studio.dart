@@ -263,7 +263,8 @@ Widget _studioPage(BuildContext context) => const SiteScroll(<Widget>[
             'Data',
             'Design data models, and browse and edit each model\'s records: '
                 'a page at a time, sorted by any column, searched and '
-                'filtered on the server, several deleted at once. The list '
+                'filtered on the server, numbered pages, columns to hide, '
+                'several deleted, published or downloaded at once. The list '
                 'is in the address, so a filtered list is a link. Sensitive '
                 'fields can be set there but never read back.',
             section: 'Admin, Devtools, and Scaffolding',
