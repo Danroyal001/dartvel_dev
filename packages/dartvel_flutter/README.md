@@ -670,6 +670,30 @@ otherwise.
 URLs are paths rather than Flutter's default `#/` fragments, so a deep link
 reaches the page it names.
 
+### The time of day on a server-rendered page
+
+The web build captures each page once and serves that capture as the page's
+document, so a page that reads `DateTime.now()` serves the build's hour. Read
+the time through `DVClock` instead:
+
+```dart
+DVClockBuilder(
+  tick: const Duration(minutes: 1),
+  builder: (BuildContext context, DateTime now) => DVText(formatTime(now)),
+)
+```
+
+- `DVClock.now()` is `DVClock.renderInstant` (1 January 2026, 08:41 UTC) in
+  the build's capture and in the frame the app hands over in, so the document
+  and the app agree; it is the real time once the app has taken over, and from
+  the first frame off the web.
+- `DVClockBuilder` rebuilds when the clock goes live and on every `tick`
+  after, on the boundary.
+- Use it for what changes in place (digits, a date). What a page lays out or
+  colours from the time (a night wallpaper, a greeting that wraps
+  differently) belongs to the theme or the page's data: going live after the
+  handover would change it in front of the visitor.
+
 ## Studio
 
 Studio inherits the application’s effective Material theme. New projects use

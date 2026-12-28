@@ -1049,6 +1049,7 @@ export 'src/purchases/purchases_runtime.dart'
     show DVPurchasesWatch, dvPurchaseChannel, dvInstallPurchaseRuntime;
 export 'src/push/device_push.dart';
 export 'src/pwa/install_prompt.dart';
+export 'src/timers/clock.dart';
 export 'src/timers/timer.dart' hide DVTimerTransitions;
 export 'src/timers/timer_countdown.dart';
 export 'src/timers/timer_delivery.dart';

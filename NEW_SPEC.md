@@ -630,6 +630,15 @@ The table is the contract. Each row says which entries a target has, what
   element at that point (the app's semantics node) after `data-dv-app`; keys
   typed while focus is between the document field and the app's text input
   are typed into the app's field.
+- **The time of day on a server-rendered page (`DVClock`).** The document is
+  a build-time capture, so a page that read `DateTime.now()` served the
+  build's hour while the visitor's app drew its own, and the two disagreed at
+  the handover. `DVClock.now()` is one fixed instant
+  (`DVClock.renderInstant`) in the capture (`window.__dvCapture`) and in the
+  frame the app hands over in, and the real time after the handover
+  (`dvFirstFrameShown`); off the web it is real from the first frame.
+  `DVClockBuilder` rebuilds on going live and on each `tick`. What a page
+  lays out or colours from the time belongs to the theme or the page's data.
 - **SSR-first in the app's own look.** With `ssrFirst` on, the document is
   laid out the way the app's first frame draws the page, so the handover
   changes nothing a visitor can see. How: the build's capture already runs
