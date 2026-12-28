@@ -101,7 +101,7 @@ void main() {
     });
 
     test('a post is keyed for other modules as blog/posts/<slug>', () {
-      expect(blogPostRecord(posts[1]), 'blog/posts/new');
+      expect(blogPostRecord(post('new')), 'blog/posts/new');
     });
 
     test('the byline names the date, the author and the reading time', () {
