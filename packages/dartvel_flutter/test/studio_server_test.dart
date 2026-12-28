@@ -288,6 +288,27 @@ class _FakeServer {
         'jobs': <Object?>[],
       });
     }
+    if (method == 'GET' && path == 'api/outbox') {
+      return reply(200, <String, Object?>{
+        'mail': <String, Object?>{
+          'kept': true,
+          'sent': <Object?>[
+            <String, Object?>{
+              'subject': 'Your sign-in code',
+              'to': <String>['ada@example.com'],
+            },
+          ],
+        },
+        'notifications': <String, Object?>{'kept': false, 'sent': <Object?>[]},
+      });
+    }
+    if (method == 'GET' && path == 'api/policies') {
+      return reply(200, <String, Object?>{
+        'policies': <String>['Order.delete', 'Order.view'],
+        'synced': <String>[],
+        'decodable': <String>['Order'],
+      });
+    }
     if (method == 'GET' && path == 'api/access') {
       return reply(200, <String, Object?>{'granted': true});
     }
@@ -793,6 +814,24 @@ void main() {
           contains('POST api/cache/tags/products/revalidate'));
       expect(find.textContaining('2 keys dropped'), findsOneWidget);
       expect(find.text('products'), findsNothing);
+    });
+
+    // Views `dartvel admin generate` used to write into the application.
+    testWidgets('the outbox lists what was sent, and says what keeps no record',
+        (WidgetTester tester) async {
+      await openSection(tester, 'outbox');
+      expect(find.text('Your sign-in code'), findsOneWidget);
+      expect(find.textContaining('ada@example.com'), findsOneWidget);
+      expect(find.textContaining('keeps no record here'), findsOneWidget,
+          reason: 'notifications go through a provider with no outbox');
+    });
+
+    testWidgets('policies list what is registered, and the sync codecs',
+        (WidgetTester tester) async {
+      await openSection(tester, 'policies');
+      expect(find.text('Order.delete'), findsOneWidget);
+      expect(find.text('Order.view'), findsOneWidget);
+      expect(find.textContaining('No data model syncs'), findsOneWidget);
     });
 
     Future<void> openAccess(WidgetTester tester) async {
