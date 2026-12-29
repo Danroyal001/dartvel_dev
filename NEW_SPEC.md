@@ -18899,7 +18899,11 @@ pitch) or removed, with what follows and the enclosing boxes moved and the page
 height changed. A value no field of the request says the same way (a field the request
 lacks; a sentence the app works out from a whole list, such as "every room has
 air conditioning") keeps its mark, so the one render path leaves its run out
-as it always did, and the rest of the page is the request's. When an endpoint
+as it always did, and the rest of the page is the request's. A value the
+request leaves empty is treated the same way. A picture whose address carries
+one of the sample's id-like texts (a room photo's `?id=`) is marked
+`data-dv-data-src` at build time and is never served as captured: it shows the
+request's picture read from the same field, or nothing. When an endpoint
 fails, times out or does not answer JSON, or a list cannot be laid out (the
 page shows only part of it), the page is served exactly as it would be
 without alignment: every sample value left out. Explicit rows win: `.pageRow(name)`
