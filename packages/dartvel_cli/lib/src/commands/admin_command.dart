@@ -297,8 +297,7 @@ const String dvAdminGenerateDeprecation =
     '  routes     -> /__studio/routes\n'
     '  outbox     -> /__studio/outbox\n'
     '  policies   -> /__studio/policies\n'
-    '  telemetry  -> /__studio/analytics for events; entitlements stay in the '
-    "billing provider's own records\n"
+    '  telemetry  -> /__studio/entitlements\n'
     'The files already written keep working until then.';
 
 @DVCommand(name: 'admin generate', description: 'Deprecated, removed after 3.53: Studio is the admin. Writes the old admin pages.')
