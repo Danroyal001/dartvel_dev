@@ -59,4 +59,16 @@ void main() {
         reason: 'a field whose node changes is announced as a different control');
     semantics.dispose();
   });
+
+  for (final double width in <double>[390, 1366]) {
+    testWidgets('the heading starts near the top at ${width.toInt()} wide', (WidgetTester tester) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(createDartvelApp());
+      await tester.pumpAndSettle();
+
+      expect(tester.getTopLeft(find.text('Get in touch')).dy, lessThan(120));
+    });
+  }
 }

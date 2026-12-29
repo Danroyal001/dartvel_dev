@@ -141,5 +141,5 @@ Widget contactPage(BuildContext context) {
 
   return DVBox(
     DVBox.list(body, spacing: 24).modifier(const DVModifier().maxWidth(640).width(double.infinity)),
-  ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 32).centered());
+  ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 32).align(Alignment.topCenter));
 }
