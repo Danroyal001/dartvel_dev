@@ -79,6 +79,34 @@ void main() {
     expect(find.bySemanticsLabel('Previous photo'), findsNothing);
   });
 
+  testWidgets('it takes the focus from what had it, as when its tile in the album was clicked', (WidgetTester tester) async {
+    // In a browser the clicked tile keeps the focus while the photo page
+    // builds over it; the keys must still reach the lightbox.
+    tester.view.physicalSize = const Size(1366, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final FocusNode tile = FocusNode(debugLabel: 'the clicked tile');
+    addTearDown(tile.dispose);
+    final List<String> went = <String>[];
+    Widget app({required bool open}) => MaterialApp(
+          home: Scaffold(
+            body: Column(children: <Widget>[
+              Focus(focusNode: tile, child: const Text('Open Boat')),
+              if (open)
+                Builder(builder: (BuildContext context) => galleryPhotoView(context, galleryPhotoIn(_page, 'p2')!, navigate: went.add)),
+            ]),
+          ),
+        );
+    await tester.pumpWidget(app(open: false));
+    tile.requestFocus();
+    await tester.pump();
+    await tester.pumpWidget(app(open: true));
+    await tester.pump();
+    expect(_focusInsideLightbox(), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    expect(went, <String>['/albums/trip/p3']);
+  });
+
   testWidgets('Escape goes back to the album, and the album focuses that photo', (WidgetTester tester) async {
     final List<String> went = await _open(tester, 'p2');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);

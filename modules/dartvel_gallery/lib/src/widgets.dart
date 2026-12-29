@@ -197,11 +197,17 @@ class GalleryLightbox extends StatefulWidget {
 
 class _GalleryLightboxState extends State<GalleryLightbox> {
   final OverlayPortalController _portal = OverlayPortalController();
+  final FocusScopeNode _scope = FocusScopeNode(debugLabel: 'Gallery lightbox');
 
   @override
   void initState() {
     super.initState();
     _portal.show();
+    // Taken, not waited for: autofocus only fills an empty scope, and in a
+    // browser the tile that was clicked still has the focus.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_scope.hasFocus) _scope.requestFocus();
+    });
   }
 
   @override
@@ -209,6 +215,7 @@ class _GalleryLightboxState extends State<GalleryLightbox> {
     // However it closes -- Escape, the link, Back -- the album focuses the
     // photo it was showing.
     galleryReturnPhoto = widget.page.photo.id;
+    _scope.dispose();
     super.dispose();
   }
 
@@ -277,6 +284,7 @@ class _GalleryLightboxState extends State<GalleryLightbox> {
         // Nothing of the app behind it is read out while it is open.
         child: BlockSemantics(
           child: FocusScope(
+            node: _scope,
             autofocus: true,
             onKeyEvent: _key,
             child: DVBox(
