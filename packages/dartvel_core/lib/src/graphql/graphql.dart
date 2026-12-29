@@ -14,6 +14,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../annotations/model_access.dart' show DVModelAccess;
+import '../auth/api_scopes.dart' show DVApiPrincipal;
 import '../auth/backend_policy.dart';
 import '../auth/model_authorization.dart';
 import '../auth/session_authentication.dart';
