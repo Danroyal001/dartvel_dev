@@ -1639,6 +1639,7 @@ class ModelGenerator {
             sb.writeln('  /// saved and when it arrives as a request body.');
             sb.writeln('  static const DVModelRules _dvRules = DVModelRules(');
             sb.writeln("    model: '$className',");
+            if (ownModuleId != null) sb.writeln("    id: '$ownModuleId.$className',");
             sb.writeln("    key: '$keyField',");
             sb.writeln('    type: $className,');
             sb.writeln('    fields: <String, DVFieldRules>{');

@@ -468,7 +468,60 @@ void main() {
           const DVWorkflowWriteRefused('Article').message);
     });
   });
+
+  group('the model\'s own rules', () {
+    // What @DVModel.validate(...) on the model declares, registered by the
+    // generated client: Studio holds a draft to it, so a record that could
+    // never be published (a post with no slug) is not even saved.
+    setUp(() {
+      dvRegisterModelRules<_ArticleRules>(const DVModelRules(
+        model: 'Article',
+        key: 'id',
+        fields: <String, DVFieldRules>{
+          'title': DVFieldRules(
+            <DVRule>[DVRule.required, DVRule.regex(r'^[a-z0-9]+(?:-[a-z0-9]+)*$')],
+            messages: <String, String>{
+              'required': 'Give the article a title, like my-first-post.',
+              'regex': 'Use lowercase letters, digits and hyphens.',
+            },
+          ),
+        },
+      ));
+      addTearDown(dvForgetModelRules<_ArticleRules>);
+    });
+
+    test('an empty value is refused with the model\'s words, and nothing is kept',
+        () async {
+      final Map<String, Object?> refused = await act('launch', 'draft',
+          values: <String, Object?>{'title': ''}, status: 400);
+      expect(refused['message'],
+          contains('Give the article a title, like my-first-post.'));
+      expect(refused['fields'], <String, Object?>{
+        'title': 'Give the article a title, like my-first-post.',
+      });
+      expect(await articles().all(), isEmpty);
+      expect((await send('GET', 'models/Article/workflow/launch'))!.status, 404);
+    });
+
+    test('a value the rule refuses is refused, on a new draft and on an edit',
+        () async {
+      final Map<String, Object?> refused = await act('launch', 'draft',
+          values: <String, Object?>{'title': 'Hello World'}, status: 400);
+      expect(refused['message'],
+          contains('Use lowercase letters, digits and hyphens.'));
+      await act('launch', 'draft',
+          values: <String, Object?>{'title': 'hello-world'}, status: 201);
+      await act('launch', 'draft',
+          values: <String, Object?>{'title': 'Hello World'}, status: 400);
+      final Map<String, Object?> kept = await detail('launch');
+      expect(kept['values'], containsPair('title', 'hello-world'));
+    });
+  });
 }
+
+/// The type the rules above are registered under, as a generated model's are.
+final class _ArticleRules {}
+
 
 class _Directory implements DVAccountDirectory {
   @override

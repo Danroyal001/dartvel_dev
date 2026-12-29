@@ -54,6 +54,8 @@ import '../content/content_workflow.dart';
 import 'model_workflow.dart';
 import '../data/record_preview.dart';
 import '../data/workflow_writes.dart';
+import '../validation/validator.dart' show DVModelRules, dvModelRulesFor;
+import '../validation/error_bag.dart' show DVErrorBag;
 import '../modules/module_state.dart'
     show DVModuleDependencyException, DVModuleRequiredException, DVModuleSetting;
 import '../modules/modules.dart'
@@ -461,12 +463,15 @@ enum DVStudioModelOrigin {
 
 /// A refusal with a status and a code Studio can show.
 class _StudioRefusal implements Exception {
-  _StudioRefusal(this.status, this.code, this.message);
+  _StudioRefusal(this.status, this.code, this.message, {this.fields});
 
   final int status;
   final String code;
   final String message;
 
+  /// What is wrong with each refused field, one sentence each, when the
+  /// refusal is about values.
+  final Map<String, String>? fields;
 }
 
 /// A new record key: twenty characters of secure random, lower case and
@@ -781,7 +786,7 @@ class DVStudioApi {
       return _reply(<String, Object?>{
         'error': refusal.code,
         'message': refusal.message,
-
+        'fields': ?refusal.fields,
       }, status: refusal.status);
     } on DVConflictError catch (conflict) {
       return _reply(<String, Object?>{
@@ -1748,8 +1753,9 @@ class DVStudioApi {
         final DVContentVersion<Map<String, Object?>>? open =
             DVModelWorkflows.openOf(versions);
         if (open != null) {
-          await workflow.edit(open, <String, Object?>{...open.document, ...values},
-              as: actor);
+          final Map<String, Object?> edited = <String, Object?>{...open.document, ...values};
+          await _checkRules(spec, key, edited);
+          await workflow.edit(open, edited, as: actor);
         } else {
           final DVRecord? record = await table.read(key, withDeleted: true);
           created = record == null && versions.isEmpty;
@@ -1759,6 +1765,7 @@ class DVStudioApi {
             spec.key: record?.values[spec.key] ?? values[spec.key] ?? key,
           };
           if (created) await _checkRequired(spec, document);
+          await _checkRules(spec, key, document);
           await workflow.draft(document, as: actor);
         }
       } else {
@@ -1848,6 +1855,7 @@ class DVStudioApi {
               // The checks every write makes, before the workflow writes
               // the record live after it commits.
               await _checkRequired(spec, version.document);
+              await _checkRules(spec, key, version.document);
               await _checkUnique(spec, table, key, version.document);
             }
             await workflow.publish(version, as: actor);
@@ -2315,6 +2323,31 @@ class DVStudioApi {
       }
     }
     return stored;
+  }
+
+  /// Refuses [document] when it breaks a rule the model declares with
+  /// `@DVModel.validate(...)`, in the model's own words: what its generated
+  /// `save()` would refuse. A workflow model's records reach the table only
+  /// through the workflow, so its drafts are held to the rules here, and a
+  /// record that could never be published is not kept.
+  Future<void> _checkRules(
+    DVStudioModelSpec spec,
+    String key,
+    Map<String, Object?> document,
+  ) async {
+    final DVModelRules? rules = dvModelRulesFor(spec.id);
+    if (rules == null) return;
+    final DVErrorBag errors =
+        await rules.validate(<String, Object?>{...document, spec.key: key});
+    if (errors.isEmpty) return;
+    throw _StudioRefusal(
+      400,
+      'bad_values',
+      <String>[for (final String field in errors.fields) errors.first(field)!].join(' '),
+      fields: <String, String>{
+        for (final String field in errors.fields) field: errors.first(field)!,
+      },
+    );
   }
 
   /// Refuses a new record of a model designed in Studio that leaves a
