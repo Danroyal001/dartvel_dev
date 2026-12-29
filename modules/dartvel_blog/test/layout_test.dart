@@ -1,5 +1,7 @@
 // The reading column every blog page sits in lays out without an error: a
 // layout that throws at runtime leaves the build's capture of the page empty.
+import 'package:dartvel_blog/src/listing.dart';
+import 'package:dartvel_blog/src/views.dart';
 import 'package:dartvel_blog/src/widgets.dart';
 import 'package:dartvel_flutter/dartvel_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +19,25 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('A post'), findsOneWidget);
       expect(tester.getSize(find.text('A post')).width, lessThanOrEqualTo(720));
+    });
+  }
+
+  final BlogPostView post = BlogPostView(
+    id: 'a', slug: 'a', title: 'Hello', summary: 'About it', body: 'One.\n\nTwo.',
+    category: 'News', tags: 'dart, web', author: 'Ada', published: true, publishAt: DateTime.utc(2026, 12, 1),
+  );
+  for (final double width in <double>[390, 1366]) {
+    testWidgets('a list page and a post page lay out at $width wide', (WidgetTester tester) async {
+      tester.view.physicalSize = Size(width, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final BlogListing listing = blogListingPage(<BlogPostView>[post], blogTitle: 'Blog', page: 1, pages: 2);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: Builder(builder: (BuildContext context) => blogListingView(context, listing, description: 'Notes'))))));
+      expect(tester.takeException(), isNull);
+      expect(find.text('Hello'), findsOneWidget);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: Builder(builder: (BuildContext context) => blogPostView(context, post))))));
+      expect(tester.takeException(), isNull);
+      expect(find.text('Two.'), findsOneWidget);
     });
   }
 }
