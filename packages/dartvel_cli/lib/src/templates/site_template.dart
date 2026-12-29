@@ -79,6 +79,9 @@ void dvApplySiteTemplate(String root, {required String version, String? modulesD
         ? _after(text, modulesKey, mounts.toString())
         : _after(text, RegExp(r'^dartvel:[ \t]*\n', multiLine: true), '  modules:\n$mounts');
   }
+  // The site is edited in Studio, so a release build carries it.
+  final bool hasAdmin = doc is Map && doc['dartvel'] is Map && (doc['dartvel'] as Map).containsKey('admin');
+  if (!hasAdmin) text = _after(text, RegExp(r'^dartvel:[ \t]*\n', multiLine: true), '  admin:\n    enabled: true\n');
   pubspec.writeAsStringSync(text);
 
   final Object? name = doc is Map ? doc['name'] : null;

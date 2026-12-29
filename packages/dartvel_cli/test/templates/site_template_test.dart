@@ -50,6 +50,8 @@ void main() {
       expect(mount['package'], module.package);
       if (module.mount != null) expect(mount['mount'], module.mount);
     }
+    // The site is edited in Studio, so a release build carries it.
+    expect(doc['dartvel']['admin']['enabled'], isTrue);
     // What the scaffold wrote is still there.
     expect(doc['dartvel']['app']['id'], 'com.acme.my_site');
   });
