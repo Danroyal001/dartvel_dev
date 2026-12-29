@@ -354,10 +354,17 @@ DVInfraDesiredState dvInfraDesiredState(
   if (serverPackage != null) {
     resources.add(DVInfraResource(kind: DVInfraResourceKind.package, id: serverPackage));
   }
-  if (backupBuilt) {
-    resources.add(
-      const DVInfraResource(kind: DVInfraResourceKind.package, id: 'postgresql-client'),
-    );
+  // The dump tool the backend's backups run for this adapter; SQLite needs
+  // none (VACUUM INTO, inside the process).
+  final String? backupClient = !backupBuilt
+      ? null
+      : switch (manifest.database?.adapter) {
+          'postgres' => 'postgresql-client',
+          'mysql' || 'mariadb' => 'mariadb-client',
+          _ => null,
+        };
+  if (backupClient != null) {
+    resources.add(DVInfraResource(kind: DVInfraResourceKind.package, id: backupClient));
   }
 
   // The service user.
