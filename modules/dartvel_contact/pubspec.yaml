@@ -1,5 +1,5 @@
 name: dartvel_contact
-description: A contact form for any Dartvel app — validated on the server, spam-trapped, saved to a Studio inbox first and mailed to the site owner.
+description: A contact form for any Dartvel app — validated on the server, rate limited, saved to a Studio inbox first and mailed to the site owner.
 version: 3.50.13
 repository: https://github.com/Danroyal001/dartvel_dev
 homepage: https://dartvel.dev
