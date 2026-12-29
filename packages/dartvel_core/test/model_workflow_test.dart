@@ -455,4 +455,19 @@ void main() {
       expect(refused['error'], 'refused');
     });
   });
+
+  test('the model\'s server-rendered Studio page says its records go through '
+      'the workflow, so a reader without the app learns it too', () {
+    DVStudioDocument page(DVStudioModelSpec spec) => dvStudioDocumentFor(
+          DVStudioTarget(
+              screen: dvStudioScreenFor('models')!, object: <String>[spec.id]),
+          mount: '/__studio',
+          data: const DVStudioProjectData(),
+          models: <DVStudioModelSpec>[spec],
+        );
+    final DVStudioDocument article = page(_article);
+    expect(article.html, contains('published through the workflow'));
+    expect(article.text.join(' '), contains('published through the workflow'));
+    expect(page(_note).html, isNot(contains('workflow')));
+  });
 }
