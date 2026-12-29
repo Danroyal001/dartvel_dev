@@ -2,7 +2,9 @@ import 'package:dartvel_core/dartvel.dart';
 
 import '../src/rules.dart';
 
-/// A blog post, written and scheduled in Studio's Data screen.
+/// A blog post, written in Studio's Data screen through the content workflow
+/// (`workflow: true`): drafted, reviewed by someone else, then published or
+/// scheduled. Only a published version is a BlogPost record.
 ///
 /// Off, `published` is a draft. On, it goes live at `publishAt` -- at once
 /// when that is now or past, later when it is in the future (scheduled).
@@ -10,7 +12,7 @@ import '../src/rules.dart';
 /// `tags` is a comma-separated list. The module's own pages show it at
 /// `<mount>/posts/<slug>`, so the model generates none. The slug and the
 /// title are held to lib/src/rules.dart on every save.
-@DVModel(schemaType: 'BlogPosting', generatePages: false)
+@DVModel(schemaType: 'BlogPosting', generatePages: false, workflow: true)
 @pragma('vm:entry-point')
 class const _BlogPost({
   required final String id,
