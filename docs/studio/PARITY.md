@@ -26,7 +26,9 @@ repository and are not counted as Done anywhere below.
 
 **Scope.** Free Studio as served by `dartvel build web-server`. Not counted: Studio Pro
 (Figma import, team review transport, enterprise SSO), and the in-application
-`dartvel admin generate` build, which mounts the same sections without the server.
+`dartvel admin generate` build, which mounts the same sections without the server and is
+deprecated (removed after 3.53): its outbox, policy and telemetry views are now the Outbox,
+Policies and Entitlements screens below.
 
 ---
 
@@ -189,6 +191,9 @@ Full accessibility remains **Partial** until those flows are verified too.
 | Translations | Every language with what it is missing, each text beside the default language's, a change saved without a rebuild (placeholders checked), languages added, ARB export and import | Partial: interface text done; per-record translations of data model fields missing (Webflow Localization, Bubble languages) |
 | Tasks | Background jobs from the project graph | Done (list only) |
 | Queue / Cache | Queue names and cache entries | Partial |
+| Outbox | Subjects and recipients of mail and notifications the in-memory providers kept; says when a hosted provider keeps no record here. No resend, no body preview | Partial |
+| Entitlements | Who holds which entitlement under the local billing provider, and the last 50 events the local analytics provider recorded; says when a hosted provider keeps them. Read-only: no grant or revoke | Partial |
+| Policies | Every registered permission rule and the data models that sync. Read-only: no rule editor, no "who may do X" tester | Partial |
 | Backups | The database and every stored file: back up now, check a backup restores, put one back after a confirmation (switched in at the next start, restart button under systemd), schedule and how many are kept; one URL per backup | Done for one server (Bubble and Power Apps restore points are hosted and point-in-time; Studio has no point-in-time recovery and no off-host copy) |
 | GitHub | Diff, pull request or push of the project's `studio/` folder | Not in any of the four; unique to Dartvel |
 | Team | Grants by address | Partial (no roles editor) |

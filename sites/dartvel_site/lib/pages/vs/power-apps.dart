@@ -134,7 +134,7 @@ Widget _vsPowerAppsPage(BuildContext context) => const SiteScroll(<Widget>[
         "  final String status = 'open',",
         '});',
         '',
-        '// Request.Form(), Request.Table() and Request.Admin()',
+        '// Request.Form() and Request.Table(); Studio edits the records',
       ]),
     ],
   ),

@@ -4468,6 +4468,10 @@ class DVNotificationMail {
     _provider = provider;
   }
 
+  /// The provider mail goes through, or null when none is registered. Studio's
+  /// outbox reads it: only an in-memory provider keeps a record to list.
+  DVMailProvider? get provider => _provider;
+
   /// Whether a message sent now has somewhere to go: a registered provider,
   /// or a preview capturing mail. Something that would otherwise report
   /// sending a message asks this first, rather than learning from a throw
@@ -5370,6 +5374,11 @@ class DVNotificationsService {
   void register(DVNotificationProvider provider) {
     _providers[provider.kind] = provider;
   }
+
+  /// The providers registered, by kind. Studio's outbox reads them: only an
+  /// in-memory provider keeps a record to list.
+  Map<DVNotificationProviderKind, DVNotificationProvider> get providers =>
+      Map<DVNotificationProviderKind, DVNotificationProvider>.unmodifiable(_providers);
 
   /// Where each recipient can be reached.
   void useRoutes(DVNotificationRouteResolver resolver) {

@@ -705,6 +705,7 @@ class DVAdminServer {
       // Each module's state as the running server holds it, so the page says
       // what the app's Modules screen says.
       moduleStates: dvStudioModulesState(dvModuleRegistry),
+      policies: dvStudioPolicyNames(const DVAuthAuthorization().registeredPolicies),
       // The Analytics screen's counts, read only for that screen: the last
       // 30 days, rolled up, nothing about any one visitor.
       analytics: analytics && database != null

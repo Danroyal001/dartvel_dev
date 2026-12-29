@@ -18,6 +18,11 @@ class Analytics {
     _providers.clear();
   }
 
+  /// The providers registered. Studio's Entitlements screen reads them: only
+  /// a [LocalAnalyticsProvider] keeps the events it was given.
+  static List<AnalyticsProvider> get providers =>
+      List<AnalyticsProvider>.unmodifiable(_providers);
+
   static List<AnalyticsProvider> _configuredProviders() {
     if (_providers.isEmpty) {
       throw StateError(
