@@ -4174,7 +4174,7 @@ class _DVStudioRelationPickerState extends State<_DVStudioRelationPicker> {
           DVStudioTextInput(
             key: const ValueKey<String>('dv-studio-relation-search'),
             value: _query,
-            placeholder: 'Search ${widget.options.length} by name or id',
+            placeholder: 'Search ${widget.options.length} ${widget.noun} records',
             semanticLabel: 'Search ${widget.noun} records by name or id',
             icon: Icons.search,
             onChanged: (String typed) => setState(() => _query = typed),
