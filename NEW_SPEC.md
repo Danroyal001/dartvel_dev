@@ -616,13 +616,17 @@ The table is the contract. Each row says which entries a target has, what
   route's laid-out capture (link addresses included) is served as that
   capture under the data's head. A data document with no capture of its own (a
   parameterised route's, written from the data) is wrapped in `.dvt` and
-  laid out by the theme the web-server build writes into the shell
+  laid out by the theme the web-server build writes into the shell, and so
+  is every Studio screen, which has no document or look of its own
+  (`dvInSsrFirstTheme`, the one call both use)
   (`<style id="dv-ssr-theme">`, `dvSsrFirstTheme`): from every captured
   route, the usual font, size, weight, letter spacing and colours (light
   and dark) of each heading level, paragraph, list item and link, the
   column's left edge and right gutter and the first block's top at each
   captured width (linear between widths), and the median space after each
-  kind of block, gated like the layout (screen, scripting, before
+  kind of block; the paragraph's type and colour are the whole document's
+  body text, and fields, buttons, tables, definition lists and navigation
+  take it with borders in the text colour, gated like the layout (screen, scripting, before
   `data-dv-app`). A `role="button"` pressed before the handover is marked
   `aria-busy` and pressed again on the app's semantics button of the same
   name once `data-dv-app` is set. The document keeps taking presses during
