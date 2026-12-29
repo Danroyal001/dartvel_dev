@@ -32,7 +32,7 @@ import 'package:dartvel_core/dartvel.dart'
 import 'package:dartvel_core/framework.dart' show dvPurgeRenderedPages;
 import 'package:dartvel_core/http.dart' as core;
 import 'package:dartvel_shelf/dartvel_shelf.dart' as shelf_server
-    show dvServePage, dvSiteFrontResponse;
+    show Router, ServerHandle, dvServePage, dvSiteFrontResponse, serve;
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 import 'package:shelf/shelf.dart' as shelf;
@@ -119,6 +119,11 @@ Future<void> _same(String path, {Map<String, String> headers = const <String, St
 }
 
 void main() {
+  group('page policy', pagePolicyMain);
+  group('pages', pagesMain);
+}
+
+void pagesMain() {
   setUp(() async {
     dvPurgeRenderedPages();
     DVOffSwitches.current = DVOffSwitches.none;
@@ -238,5 +243,45 @@ void main() {
     expect(deployed.headers['content-type'], startsWith('image/'));
     expect(preview.status, deployed.status);
     expect(preview.headers['content-type'], deployed.headers['content-type']);
+  });
+}
+
+/// The deployed binary's page Content-Security-Policy, as its serve() sends
+/// it on a real socket, beside `dartvel dev --release`'s for the same paths.
+const String _pagePolicy = "default-src 'self'; script-src 'self' 'inline-scripts' 'wasm-unsafe-eval'";
+
+void pagePolicyMain() {
+  setUp(() async {
+    dvPurgeRenderedPages();
+    _root = Directory.systemTemp.createTempSync('dv_serve_page_csp_');
+    File(p.join(_root.path, 'index.html')).writeAsStringSync(
+        dvMinifyHtml(_shell.replaceFirst('</head>', '<script>window.boot = 1;</script></head>')));
+    File(p.join(_root.path, 'dartvel_routes.json')).writeAsStringSync(_manifest());
+  });
+  tearDown(() => _root.deleteSync(recursive: true));
+
+  test('the page Content-Security-Policy is the same from both, page by page', () async {
+    final shelf_server.ServerHandle server = await shelf_server.serve(
+      shelf_server.Router().call,
+      host: '127.0.0.1',
+      port: 0,
+      spaRoot: _root.path,
+      pageContentSecurityPolicy: _pagePolicy,
+    );
+    addTearDown(server.stop);
+    final shelf.Handler preview = dvWebServerHandler(webRoot: _root.path, pageContentSecurityPolicy: _pagePolicy);
+    final HttpClient client = HttpClient();
+    addTearDown(() => client.close(force: true));
+    for (final String path in <String>['/', '/about', '/no/such/page', '/index.html', '/robots.txt']) {
+      dvPurgeRenderedPages();
+      final HttpClientResponse deployed =
+          await (await client.getUrl(Uri.parse('http://127.0.0.1:${server.port}$path'))).close();
+      await deployed.drain<void>();
+      dvPurgeRenderedPages();
+      final shelf.Response previewed = await preview(shelf.Request('GET', Uri.parse('http://127.0.0.1$path')));
+      await previewed.read().drain<void>();
+      expect(previewed.headers['content-security-policy'], deployed.headers.value('content-security-policy'),
+          reason: '$path: content-security-policy');
+    }
   });
 }
