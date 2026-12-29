@@ -3152,6 +3152,15 @@ ${studioOff ? '''  // Studio is off (dartvel.admin.enabled: false): no dashboard
   final core.DVAdminServer? adminServer = !dartvelStudio || admin == null || adminRoot == null
       ? null
       : core.DVAdminServer(mount: admin, root: adminRoot, models: ${studioModules.isEmpty ? 'dartvelStudioModels' : '<core.DVStudioModelSpec>[...dartvelStudioModels, ${studioModules.map(((String, String) m) => '...${m.$2}.dartvelStudioModels').join(', ')}]'}, database: dartvelDatabase, devGrant: studioDevGrant, sourceRoot: studioSourceRoot, structureRoot: studioStructureRoot, webRoot: spaRoot, title: '${esc('Studio · $pkgName')}', studioParts: studioParts);
+  // A fresh deployment has no Studio owner: print a one-time setup code to
+  // this log, keeping only its hash, so the first person who can read it
+  // claims Studio at <mount>/setup. Says nothing once anybody holds a grant,
+  // and nothing on a development server, whose grant already opens Studio.
+  try {
+    await adminServer?.announceSetupCode();
+  } on Object {
+    stderr.writeln('dartvel: could not prepare the Studio setup code. Print one with dartvel admin setup-code.');
+  }
   // @DVModel(workflow: true): a scheduled publish or withdrawal runs at its
   // slot. Safe in several processes: each schedule is claimed once.
   _dartvelWorkflowTimer?.cancel();
