@@ -59,6 +59,7 @@ import 'package:dartvel_core/dartvel.dart'
 import '../build/android_home_widget.dart';
 import '../build/android_crash_handler.dart';
 import '../build/android_push_bridge.dart';
+import '../build/android_abi_filter.dart';
 import '../build/symbols_bundle.dart';
 import 'symbols_command.dart';
 // dvPurchasesDeclared is the same rule in both bridges; the Apple one is used.
@@ -1449,6 +1450,11 @@ class BuildCommand extends Command<void> {
           reason: noPush);
       // Gradle writes native debug symbols only when asked.
       _writeAndroidSymbolsRequest(_projectRoot);
+      // Every plugin's native libraries for the --arch ABI alone: Flutter builds
+      // libflutter.so and libapp.so for that one, and an APK that also claims
+      // another ABI crashes on a phone that picks it.
+      dvWriteAndroidAbi(_projectRoot,
+          arch: _options.archExplicit ? _options.arch : null);
       // Gradle's build cache and parallel execution, before Gradle starts.
       dvWriteAndroidGradleSpeed(_projectRoot);
     }

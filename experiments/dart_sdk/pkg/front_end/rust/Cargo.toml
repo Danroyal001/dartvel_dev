@@ -18,4 +18,4 @@ name = "const_eval_oracle"
 path = "tests/const_eval_oracle.rs"
 
 [dependencies]
-kernel = { path = "../../kernel/rust" }
+kernel = { path = "../../../../../rust/dart_sdk/pkg/kernel/rust" }

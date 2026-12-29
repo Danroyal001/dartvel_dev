@@ -83,6 +83,27 @@ jobs:
           # cargo, written into a Dart source file, compiled in. A failure
           # stops the release rather than shipping a binary without it.
           dart run tool/embed_syntax_helper.dart
+          # The Rust type-flow stage goes in on Linux (the only host whose server
+          # compile runs gen_kernel): a driver compiled by the Dart applications
+          # are built with, from that Dart's own sources, and the Rust library
+          # it loads. Elsewhere the tool carries nothing. A failure stops the
+          # release.
+          if [ "$RUNNER_OS" = Linux ]; then
+            TFA_DART_VERSION=3.14.2
+            case "$(uname -m)" in x86_64) TFA_ARCH=x64 ;; aarch64) TFA_ARCH=arm64 ;; esac
+            curl -fsSLo /tmp/tfa-dart.zip \
+              "https://storage.googleapis.com/dart-archive/channels/stable/release/$TFA_DART_VERSION/sdk/dartsdk-linux-$TFA_ARCH-release.zip"
+            unzip -q /tmp/tfa-dart.zip -d /tmp/tfa-dart
+            git clone --quiet --depth 1 --branch "$TFA_DART_VERSION" --filter=blob:none --sparse \
+              https://github.com/dart-lang/sdk.git /tmp/tfa-sdk-source
+            git -C /tmp/tfa-sdk-source sparse-checkout set pkg
+            # The tag is the commit the SDK was built from (its `revision` file);
+            # the tool checks.
+            dart run tool/embed_rust_type_flow.dart \
+              --dart /tmp/tfa-dart/dart-sdk/bin/dart --sdk-source /tmp/tfa-sdk-source
+          else
+            dart run tool/embed_rust_type_flow.dart --clear
+          fi
           dart build cli --target bin/dartvel.dart
 
       # Where `dart build` writes depends on the host, and guessing the

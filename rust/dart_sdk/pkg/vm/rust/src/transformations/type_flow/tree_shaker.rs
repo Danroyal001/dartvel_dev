@@ -2238,14 +2238,18 @@ impl<'c, 's> TreeShaker<'c, 's> {
             // dependencies are read while it runs).
             let length = self.component.libraries[li].dependencies.len();
             let mut store = 0;
+            // Where each dependency went (None: removed).
+            let mut moved: Vec<Option<u32>> = Vec::with_capacity(length);
             for i in 0..length {
                 let target = self.component.libraries[li].dependencies[i].targetLibrary;
                 if !self.isLibraryUsed(target) {
                     let deps = self.getRemovedLibraryDeps(target);
                     self.additionalDeps.addAll(&deps);
+                    moved.push(None);
                 } else {
                     let kept = self.component.libraries[li].dependencies[i].clone();
                     self.component.libraries[li].dependencies[store] = kept;
+                    moved.push(Some(store as u32));
                     store += 1;
                 }
             }
@@ -2295,6 +2299,13 @@ impl<'c, 's> TreeShaker<'c, 's> {
                 }
             }
             self.component.libraries[li].fields = kept;
+            // A `LoadLibrary` names its import by its place in the list, which
+            // upstream's writer works out from the object it holds; here the
+            // place itself is held, so it follows the import once the members
+            // the shaker drops are gone.
+            if store != length {
+                renumberImports(&mut self.component.libraries[li], &moved);
+            }
             // `additionalExports`.
             let exports = std::mem::take(&mut self.component.libraries[li].additionalExports);
             let exports: Vec<CnId> = exports.into_iter().filter(|&r| !self.isExportRemoved(r)).collect();
@@ -2714,5 +2725,28 @@ fn identityOf(snap: &Snapshot, accessorPlaces: &HashMap<CnId, MemberLoc>, refere
     match snap.index.member(reference) {
         Some(m) => m.reference(),
         None => reference,
+    }
+}
+
+/// Points every `LoadLibrary` and `CheckLibraryIsLoaded` in [library] at
+/// its import's new place in the library's dependency list ([moved]: old
+/// place -> new place, None for an import the shaker removed). Code the
+/// shaker keeps only loads libraries it keeps, so an import that was
+/// removed is a broken invariant: the stage panics, which declines it.
+fn renumberImports(library: &mut Library, moved: &[Option<u32>]) {
+    use kernel::visitor_mut::{self, NodeMut};
+    let mut renumber = |n: &mut NodeMut<'_>| {
+        if let NodeMut::Expression(Expression::LoadLibrary { import, .. } | Expression::CheckLibraryIsLoaded { import, .. }) = n {
+            match moved.get(*import as usize).copied().flatten() {
+                Some(place) => *import = place,
+                None => panic!("tree shaker: a kept LoadLibrary names import {} that was removed", import),
+            }
+        }
+    };
+    let mut roots = Vec::new();
+    super::keys::libraryRootsMut(&mut roots, library);
+    for mut root in roots {
+        renumber(&mut root);
+        visitor_mut::visitDescendants(root, &mut renumber);
     }
 }

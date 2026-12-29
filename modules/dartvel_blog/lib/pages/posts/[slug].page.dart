@@ -5,7 +5,7 @@ import '../../src/views.dart';
 import '../../src/widgets.dart';
 
 /// One post, by its slug. A draft or a scheduled post is not found.
-@DVPage(title: 'Post')
+@DVPage(title: 'Post', record: BlogPost)
 @pragma('vm:entry-point')
 Widget _blogPostPage(BuildContext context) {
   final String slug = context.dvParams['slug'] ?? '';
