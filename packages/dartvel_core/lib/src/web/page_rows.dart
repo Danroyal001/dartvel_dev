@@ -241,11 +241,41 @@ _Fitted? _fit(String html, String name, List<Map<String, String>> wanted) {
   for (final RegExpMatch piece in decor.allMatches(html)) {
     pieces.putIfAbsent(int.parse(piece.group(2)!), () => <(String, int, int)>[]).add((piece.group(1)!, piece.start, piece.end));
   }
+  return _layRows(
+    html,
+    captured,
+    pieces,
+    wanted.length,
+    name: name,
+    rewrite: (String markup, int from, int to) =>
+        markup.startsWith('<i') ? _pictured(markup, wanted[to]) : _filled(markup, wanted[to]),
+    repaint: (String css, int from, int to) => _painted(css, captured[from].samples, wanted[to]),
+  );
+}
+
+/// A rewrite of a captured row's markup (or of a piece's tag, or of the CSS
+/// that paints a piece's words) from what row [from] said to what the
+/// request's row [to] says.
+typedef _Rewrite = String Function(String markup, int from, int to);
+
+/// [html] with [captured]'s rows (each one stretch of the document, with
+/// [pieces] of the decor layer by row) laid out as [want] rows: the rows
+/// past [want] left out, new ones made from the last captured row, each
+/// rewritten by [rewrite] and [repaint], and what follows moved.
+_Fitted? _layRows(
+  String html,
+  List<_Row> captured,
+  Map<int, List<(String id, int start, int end)>> pieces,
+  int want, {
+  required _Rewrite rewrite,
+  required _Rewrite repaint,
+  String? name,
+}) {
   // Where the decor layer paints each piece's words.
   final Map<String, RegExpMatch> paints = <String, RegExpMatch>{
     for (final RegExpMatch paint in RegExp(r'#([A-Za-z0-9_-]+)::before\{content:"((?:[^"\\]|\\.)*)"\}').allMatches(html)) paint.group(1)!: paint,
   };
-  final int had = captured.length, want = wanted.length;
+  final int had = captured.length;
   final List<List<String>> ids = <List<String>>[
     for (int row = 0; row < had; row++) <String>[...captured[row].ids, for (final (String id, int _, int _) in pieces[row] ?? const <(String, int, int)>[]) id],
   ];
@@ -341,7 +371,7 @@ _Fitted? _fit(String html, String name, List<Map<String, String>> wanted) {
   final List<(int start, int end, String replacement)> edits = <(int, int, String)>[];
   for (int row = 0; row < had; row++) {
     final String markup = html.substring(captured[row].start, captured[row].end);
-    edits.add((captured[row].start, captured[row].end, row < want ? _filled(markup, wanted[row]) : ''));
+    edits.add((captured[row].start, captured[row].end, row < want ? rewrite(markup, row, row) : ''));
     for (final (String id, int start, int end) in pieces[row] ?? const <(String, int, int)>[]) {
       if (row >= want) {
         edits.add((start, end, ''));
@@ -350,10 +380,10 @@ _Fitted? _fit(String html, String name, List<Map<String, String>> wanted) {
       // A piece that paints a slot's words paints the request's, and they
       // are no longer the capture's sample; a picture is the request's.
       final String tag = html.substring(start, end);
-      String piece = _pictured(tag, wanted[row]);
+      String piece = rewrite(tag, row, row);
       final RegExpMatch? paint = paints[id];
       if (paint != null) {
-        final String said = _painted(paint.group(0)!, captured[row].samples, wanted[row]);
+        final String said = repaint(paint.group(0)!, row, row);
         if (said != paint.group(0)) {
           edits.add((paint.start, paint.end, said));
           piece = piece.replaceAll(_mark, '');
@@ -365,16 +395,16 @@ _Fitted? _fit(String html, String name, List<Map<String, String>> wanted) {
   if (want > had) {
     final StringBuffer added = StringBuffer();
     for (int row = had; row < want; row++) {
-      added.write(_filled(renamed(template, row), wanted[row]));
+      added.write(rewrite(renamed(template, row), had - 1, row));
     }
     edits.add((captured.last.end, captured.last.end, added.toString()));
     final StringBuffer addedPieces = StringBuffer();
     for (int row = had; row < want; row++) {
       for (final (String id, int start, int end) in templatePieces) {
-        addedPieces.write(_pictured(html.substring(start, end), wanted[row])
+        addedPieces.write(rewrite(html.substring(start, end), had - 1, row)
             .replaceAll(_mark, '')
             .replaceFirst(' id="$id"', ' id="${id}_$row"')
-            .replaceFirst(RegExp('$dvPageRowAttribute="[^"|]*\\|\\d+"'), '$dvPageRowAttribute="${_attribute.convert(name)}|$row"'));
+            .replaceFirst(RegExp('$dvPageRowAttribute="[^"|]*\\|\\d+"'), '$dvPageRowAttribute="${_attribute.convert(name ?? '')}|$row"'));
       }
     }
     if (templatePieces.isNotEmpty) edits.add((templatePieces.last.$3, templatePieces.last.$3, addedPieces.toString()));
@@ -388,7 +418,7 @@ _Fitted? _fit(String html, String name, List<Map<String, String>> wanted) {
       if (template.isEmpty) continue;
       for (int row = had; row < want; row++) {
         final String body = template.any((String selector) => selector.endsWith('::before'))
-            ? _painted(rule.body, captured.last.samples, wanted[row])
+            ? repaint(rule.body, had - 1, row)
             : rule.body;
         final String copy = '${template.map((String selector) => selector.replaceFirstMapped(RegExp(r'^#([A-Za-z0-9_-]+)'), (Match id) => '#${id.group(1)}_$row')).join(',')}{$body}';
         copies.write(rule.minWidth == 0 && !rule.dark
