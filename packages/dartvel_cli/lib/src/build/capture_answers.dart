@@ -30,7 +30,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dartvel_core/dartvel.dart' show dvCaptureSampleValues;
+import 'package:dartvel_core/dartvel.dart' show dvCaptureSampleIds, dvCaptureSampleValues;
 import 'package:path/path.dart' as p;
 import 'package:shelf/shelf.dart' as shelf;
 
@@ -118,6 +118,10 @@ final class DVCaptureAnswers {
   /// drawn as "₦35,000". A lone lower-case token (`core`, `type-standard`,
   /// `system`) is an id or a setting, not words a page shows, and is left out.
   List<String> get values => dvCaptureSampleValues(<Object?>[for (final DVCaptureAnswer answer in answers.values) answer.body]);
+
+  /// The id-like texts of the answers (a photo's id): a picture whose address
+  /// carries one is the sample's, and is marked so it is never served as it is.
+  List<String> get ids => dvCaptureSampleIds(<Object?>[for (final DVCaptureAnswer answer in answers.values) answer.body]);
 
 
   /// The answer as a response, or null when there is none.

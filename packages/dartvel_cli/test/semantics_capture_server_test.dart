@@ -208,6 +208,11 @@ void main() {
       expect(answers.values, isNot(contains('type-standard')));
     });
 
+    test('its ids are what a picture of the sample carries in its address', () {
+      expect(DVCaptureAnswers.load(project.path)!.ids, contains('type-standard'));
+      expect(DVCaptureAnswers.load(project.path)!.ids, isNot(contains('Sample Hotel')));
+    });
+
     test("what the server reads again for each request: the GET answers with a body, and nothing else", () {
       final DVCaptureAnswers answers = DVCaptureAnswers.load(project.path)!;
       expect(answers.readable.keys, <String>['GET /api/core/site', 'GET /api/rooms/types?all']);

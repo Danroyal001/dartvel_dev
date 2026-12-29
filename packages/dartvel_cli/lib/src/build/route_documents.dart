@@ -40,9 +40,11 @@ String? dvRouteSemanticHtml(
   if (html.trim().isEmpty) return null;
   // What the page drew from the project's capture answers is marked, so the
   // server says it only where the request's page data does (gap H12).
-  final List<String> data = DVCaptureAnswers.load(root)?.values ?? const <String>[];
-  if (!ssrFirst) return dvMarkCaptureData(html, data);
-  return dvMarkCaptureData(dvApplySsrFirstLayout(root, route, html, fonts), data);
+  final DVCaptureAnswers? answers = DVCaptureAnswers.load(root);
+  final List<String> data = answers?.values ?? const <String>[];
+  final List<String> ids = answers?.ids ?? const <String>[];
+  if (!ssrFirst) return dvMarkCaptureData(html, data, ids: ids);
+  return dvMarkCaptureData(dvApplySsrFirstLayout(root, route, html, fonts), data, ids: ids);
 }
 
 /// [dvRouteSemanticHtml] for every one of [routes], on up to [workers]
@@ -373,7 +375,7 @@ Future<({Map<String, String?> documents, String? theme})> dvRouteDocumentsAndThe
   final ({String? document, DVSsrThemePage? theme}) part = _unmarkedDocumentAndThemePart(root, route, fonts);
   final String? document = part.document;
   if (document == null) return part;
-  return (document: dvMarkCaptureData(document, DVCaptureAnswers.load(root)?.values ?? const <String>[]), theme: part.theme);
+  return (document: dvMarkCaptureData(document, DVCaptureAnswers.load(root)?.values ?? const <String>[], ids: DVCaptureAnswers.load(root)?.ids ?? const <String>[]), theme: part.theme);
 }
 
 ({String? document, DVSsrThemePage? theme}) _unmarkedDocumentAndThemePart(
