@@ -1005,6 +1005,11 @@ field also signs in. Email and password fields have accessible labels.
 Readable aliases include `/__studio/data`, `/__studio/sitemap` and
 `/__studio/team`. A record has a deep link too, such as
 `/__studio/data/Product/p-1`; selecting or closing it updates the address.
+A data model with a `@DVModel.statusField(waiting: 'pending', actions:
+{'Approve': 'approved', 'Reject': 'rejected'})` is a queue in the Data screen:
+the waiting records are counted beside the model, one press lists only them,
+and each action is one click on a row. Every row of the records table is named
+for a screen reader ("Open <title>") and opens with Enter.
 In a record's form, a field that refers to another data model is chosen from
 that model's records by their title (its `@DVModel.pageTitle()` field, or its
 first text field), with the id as the secondary line and a search over both.

@@ -11,7 +11,10 @@ List<DVDocumentBlock> commentsDocument(List<CommentView> shown) => <DVDocumentBl
       DVDocumentBlock.heading(shown.isEmpty ? 'Comments' : 'Comments (${shown.length})'),
       if (shown.isEmpty) const DVDocumentBlock.paragraph('No comments yet.'),
       for (final CommentView comment in shown) ...<DVDocumentBlock>[
-        DVDocumentBlock.paragraph('${comment.authorName}${comment.isReply ? ' replied' : ''} · ${commentDateLabel(comment.postedAt)}'),
+        // The line that starts the comment carries its anchor, so
+        // `#comment-<id>` lands on it before Flutter has started too.
+        DVDocumentBlock.paragraph('${comment.authorName}${comment.isReply ? ' replied' : ''} · ${commentDateLabel(comment.postedAt)}',
+            anchor: comment.anchor),
         for (final String paragraph in comment.paragraphs) DVDocumentBlock.paragraph(paragraph),
       ],
     ];

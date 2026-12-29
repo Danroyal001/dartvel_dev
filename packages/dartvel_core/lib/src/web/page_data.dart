@@ -458,7 +458,7 @@ String dvFillPageSlots(String html, Map<String, String> slots) {
 /// a link. Typed rather than HTML, so the framework escapes every value and
 /// decides which links are safe to write -- a resolver reads untrusted rows.
 class DVDocumentBlock {
-  const DVDocumentBlock.heading(this.text, {int level = 2})
+  const DVDocumentBlock.heading(this.text, {int level = 2, this.anchor})
       : kind = 'heading',
         level = level < 2 ? 2 : (level > 6 ? 6 : level),
         href = null,
@@ -467,7 +467,7 @@ class DVDocumentBlock {
         height = null,
         sizes = null,
         form = null;
-  const DVDocumentBlock.paragraph(this.text)
+  const DVDocumentBlock.paragraph(this.text, {this.anchor})
       : kind = 'paragraph',
         level = null,
         href = null,
@@ -476,7 +476,7 @@ class DVDocumentBlock {
         height = null,
         sizes = null,
         form = null;
-  const DVDocumentBlock.link(this.text, this.href)
+  const DVDocumentBlock.link(this.text, this.href, {this.anchor})
       : kind = 'link',
         level = null,
         src = null,
@@ -500,7 +500,8 @@ class DVDocumentBlock {
         text = alt,
         level = null,
         href = null,
-        form = null;
+        form = null,
+        anchor = null;
 
   /// A form posting to a backend function, which works with scripting off
   /// (see `document_form.dart`): where the captured page draws it, the
@@ -515,21 +516,29 @@ class DVDocumentBlock {
         src = null,
         width = null,
         height = null,
-        sizes = null;
+        sizes = null,
+        anchor = null;
 
   /// The block from what [toJson] wrote; an unknown kind reads as a paragraph.
   factory DVDocumentBlock.fromJson(Map<String, Object?> json) {
     final String text = '${json['text'] ?? ''}';
+    final String? anchor = json['anchor'] is String ? json['anchor']! as String : null;
     return switch (json['kind']) {
-      'heading' => DVDocumentBlock.heading(text, level: (json['level'] as num?)?.toInt() ?? 2),
-      'link' => DVDocumentBlock.link(text, json['href'] as String?),
+      'heading' => DVDocumentBlock.heading(text, level: (json['level'] as num?)?.toInt() ?? 2, anchor: anchor),
+      'link' => DVDocumentBlock.link(text, json['href'] as String?, anchor: anchor),
       'form' when json['form'] is Map =>
           DVDocumentBlock.form(DVDocumentForm.fromJson((json['form']! as Map).cast<String, Object?>())),
       'image' => DVDocumentBlock.image(text, '${json['src'] ?? ''}',
           width: (json['width'] as num?)?.toInt(), height: (json['height'] as num?)?.toInt(), sizes: json['sizes'] as String?),
-      _ => DVDocumentBlock.paragraph(text),
+      _ => DVDocumentBlock.paragraph(text, anchor: anchor),
     };
   }
+
+  /// The block's own id on the page, so `#<anchor>` links straight to it
+  /// and is shareable: a comment's `comment-42`. Written as the element's
+  /// `id` only when [dvIsPageAnchor] admits it; the same id the page's
+  /// `DVModifier.anchor` gives the box once Flutter has taken over.
+  final String? anchor;
 
   final String kind;
   final String text;
@@ -560,6 +569,7 @@ class DVDocumentBlock {
         if (height != null) 'height': height,
         if (sizes != null) 'sizes': sizes,
         if (form != null) 'form': form!.toJson(),
+        if (anchor != null) 'anchor': anchor,
       };
 
   /// The block as HTML. A link is written only for a relative address or an
@@ -573,17 +583,19 @@ class DVDocumentBlock {
     const HtmlEscape element = HtmlEscape(HtmlEscapeMode.element);
     const HtmlEscape attribute = HtmlEscape(HtmlEscapeMode.attribute);
     final String label = element.convert(text);
+    final String? own = anchor;
+    final String id = own != null && dvIsPageAnchor(own) ? ' id="$own"' : '';
     switch (kind) {
       case 'form':
         return form!.toHtml(dvDocumentFormState());
       case 'heading':
-        return '<h$level>$label</h$level>';
+        return '<h$level$id>$label</h$level>';
       case 'link':
         final String target = href ?? '';
         if (_dvSafeDocumentHref(target)) {
-          return '<p><a href="${attribute.convert(target)}">$label</a></p>';
+          return '<p$id><a href="${attribute.convert(target)}">$label</a></p>';
         }
-        return '<p>$label</p>';
+        return '<p$id>$label</p>';
       case 'image':
         final String source = src ?? '';
         if (dvSafeImageSource(source)) {
@@ -593,12 +605,18 @@ class DVDocumentBlock {
               '${width == null ? '' : ' width="$width"'}${height == null ? '' : ' height="$height"'}'
               ' loading="lazy" decoding="async">';
         }
-        return '<p>$label</p>';
+        return '<p$id>$label</p>';
       default:
-        return '<p>$label</p>';
+        return '<p$id>$label</p>';
     }
   }
 }
+
+/// Whether [id] may name a place on a page: a letter, then letters, digits,
+/// `-`, `_`, `:` and `.`, at most 128 of them -- nothing that needs
+/// escaping in an attribute or a URL fragment.
+bool dvIsPageAnchor(String id) =>
+    RegExp(r'^[A-Za-z][A-Za-z0-9_:.-]{0,127}$').hasMatch(id);
 
 /// Whether [source] may be a picture's address in a page: a path on the
 /// site, or an http or https address. Refused: an empty one, a

@@ -131,6 +131,9 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
                   'and by Studio'],
               <String>['@DVModel.uniqueField()', 'A unique index, and a write '
                   'that repeats a value is refused'],
+              <String>['@DVModel.statusField(waiting:, actions:)', 'Studio '
+                  'counts the records waiting, lists them with one press and '
+                  'puts each action (Approve, Reject) on a row as one click'],
             ]),
           ],
         ),
