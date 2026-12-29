@@ -16,6 +16,18 @@ bool gallerySafeImage(String address) => dvSafeImageSource(address);
 /// phone, two then three on a tablet, four on a desktop.
 int galleryColumns(double width) => width < 600 ? 1 : (width < 900 ? 2 : (width < 1200 ? 3 : 4));
 
+/// How wide a picture in the album grid (and on the album list) is drawn,
+/// as an `<img sizes>`: the columns of [galleryColumns] in the page's
+/// 1200-pixel column with its 16-pixel margins and gaps. The server-rendered
+/// `<img>` lists the picture's resized copies, and the browser fetches the
+/// one this width needs.
+const String galleryGridSizes =
+    '(max-width: 599px) calc(100vw - 32px), (max-width: 899px) calc(50vw - 24px), '
+    '(max-width: 1199px) calc(33vw - 22px), 288px';
+
+/// How wide a photo on its own page is drawn: the 1000-pixel column.
+const String galleryPhotoSizes = '(max-width: 1032px) calc(100vw - 32px), 1000px';
+
 /// The words a photo is named by: its alt text, else its caption, else its
 /// place in the album. A picture is never announced as nothing.
 String galleryAltOf(GalleryPhotoView photo, {required String albumTitle, required int position}) {
@@ -178,7 +190,7 @@ List<DVDocumentBlock> galleryAlbumsDocument(List<GalleryAlbumCard> cards, {requi
       for (final GalleryAlbumCard card in cards) ...<DVDocumentBlock>[
         if (card.cover.isNotEmpty)
           DVDocumentBlock.image(card.coverAlt.isEmpty ? card.album.title : card.coverAlt, card.cover,
-              width: card.coverWidth, height: card.coverHeight),
+              width: card.coverWidth, height: card.coverHeight, sizes: galleryGridSizes),
         DVDocumentBlock.link(card.album.title, galleryUnder(mount, galleryAlbumPath(card.album.slug))),
         DVDocumentBlock.paragraph(card.countLabel),
         if (card.album.description.isNotEmpty) DVDocumentBlock.paragraph(card.album.description),
@@ -190,7 +202,8 @@ List<DVDocumentBlock> galleryAlbumDocument(GalleryAlbumPage page, {required Stri
       if (page.album.description.isNotEmpty) DVDocumentBlock.paragraph(page.album.description),
       DVDocumentBlock.paragraph(page.photos.length == 1 ? '1 photo' : '${page.photos.length} photos'),
       for (int i = 0; i < page.photos.length; i++) ...<DVDocumentBlock>[
-        DVDocumentBlock.image(page.altAt(i), page.photos[i].image, width: page.photos[i].width, height: page.photos[i].height),
+        DVDocumentBlock.image(page.altAt(i), page.photos[i].image,
+            width: page.photos[i].width, height: page.photos[i].height, sizes: galleryGridSizes),
         if (page.photos[i].caption.isNotEmpty) DVDocumentBlock.paragraph(page.photos[i].caption),
         DVDocumentBlock.link('Open ${page.altAt(i)}', galleryUnder(mount, galleryPhotoPath(page.album.slug, page.photos[i].id))),
       ],
@@ -199,7 +212,8 @@ List<DVDocumentBlock> galleryAlbumDocument(GalleryAlbumPage page, {required Stri
 
 /// The server-rendered document of one photo.
 List<DVDocumentBlock> galleryPhotoDocument(GalleryPhotoPage page, {required String mount}) => <DVDocumentBlock>[
-      DVDocumentBlock.image(page.alt, page.photo.image, width: page.photo.width, height: page.photo.height),
+      DVDocumentBlock.image(page.alt, page.photo.image,
+          width: page.photo.width, height: page.photo.height, sizes: galleryPhotoSizes),
       DVDocumentBlock.paragraph(page.placeLabel),
       if (page.previous != null) DVDocumentBlock.link('Previous photo', galleryUnder(mount, galleryPhotoPath(page.album.slug, page.previous!.id))),
       if (page.next != null) DVDocumentBlock.link('Next photo', galleryUnder(mount, galleryPhotoPath(page.album.slug, page.next!.id))),

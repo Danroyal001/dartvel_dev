@@ -6,7 +6,7 @@ import 'package:dartvel_core/dartvel.dart';
 /// readers and search; with none the caption names it, else its place in the
 /// album. `width` and `height` are the picture's size in pixels, so the page
 /// keeps its space and nothing jumps while it loads. `position` orders the
-/// album (lowest first). Each photo has its own page,
+/// album (lowest first): drag the rows in Studio's Data table to set it. Each photo has its own page,
 /// `<mount>/albums/<album slug>/<id>`.
 @DVModel(generatePages: false)
 @pragma('vm:entry-point')
@@ -16,7 +16,7 @@ class const _GalleryPhoto({
   required final String image,
   required final String alt,
   final String caption = '',
-  final int position = 0,
+  @DVModel.sortOrder() final int position = 0,
   final int? width,
   final int? height,
 });
