@@ -521,7 +521,7 @@ container image and cross-platform notes.
 
 ## Troubleshooting
 
-**`dartvel: could not bind 127.0.0.1:8080 — in use, or not permitted`.**
+**`dartvel: could not bind 127.0.0.1:8080: in use, or not permitted`.**
 Another process has the port, or it is below 1024 without the privilege. Pick
 another port, or `port: 0` for any free one.
 

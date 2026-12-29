@@ -92,7 +92,7 @@ Widget _vsQtPage(BuildContext context) => const SiteScroll(<Widget>[
           <String>[
             'Web',
             'Qt for WebAssembly',
-            'A first-class target, with prerendered HTML and a sitemap',
+            'A full target, with prerendered HTML and a sitemap',
           ],
           <String>[
             'Backend',
@@ -134,7 +134,7 @@ Widget _vsQtPage(BuildContext context) => const SiteScroll(<Widget>[
   Section(
     tint: true,
     children: <Widget>[
-      Eyebrow('HONESTLY'),
+      Eyebrow('LIMITS'),
       Heading('Where Qt is ahead today.'),
       Bullets(<String>[
         'Qt has been public since 1995, and its own docs cover Boot to Qt, '
@@ -146,7 +146,7 @@ Widget _vsQtPage(BuildContext context) => const SiteScroll(<Widget>[
             'is paid and takes only pages built from Dartvel primitives.',
         'Qt Creator and Qt Design Studio, its own editor and design '
             'tool.',
-        'Several of the embedded and TV targets here are honestly '
+        'Several of the embedded and TV targets here are '
             'recorded as unproven or blocked.',
       ]),
       VersusFair(

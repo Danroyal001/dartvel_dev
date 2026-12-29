@@ -66,6 +66,15 @@ final List<Banned> banned = <Banned>[
   Banned('"elevate"', RegExp(r'\belevat(?:e|es|ing)\b', caseSensitive: false)),
   Banned('"next-gen"', RegExp(r'\bnext[- ]gen(?:eration)?\b', caseSensitive: false)),
   Banned('"leverage" as a verb', RegExp(r'\bleverag(?:e|es|ing)\b', caseSensitive: false)),
+  // Added with the owner's 29 Dec 2026 copy rules: plain English an 8th
+  // grader reads, no buzzwords, and no dash of any length between words.
+  Banned('en dash', RegExp('\u2013')),
+  Banned('buzzword', RegExp(
+    r"\b(?:empower(?:s|ing)?|first-class|batteries-included|best-in-class|world-class|cutting-edge|state-of-the-art|blazing(?:ly)?|streamlin(?:e|es|ed|ing)|unleash(?:es|ing)?|revolutioni[sz]e)\b",
+    caseSensitive: false,
+  )),
+  Banned('"we believe"', RegExp(r'\bwe believe\b', caseSensitive: false)),
+  Banned('"every X you need"', RegExp(r'\bevery\s+\w+(?:\s+\w+)?\s+you(?:\x27ll)? need\b', caseSensitive: false)),
   // A rounded invented figure. Real numbers are lumpy, and a claim on this
   // site has to be checkable in docs/spec-status.json or
   // docs/build-targets.md, which no invented number ever is.
@@ -179,6 +188,25 @@ const List<String> _quoted = <String>[
   'components/docs_changelog.dart',
 ];
 
+/// [source] with the arguments of every `DocsShell(...)` and `CodeBlock(...)`
+/// blanked out, keeping their line breaks so the lines after them still number
+/// right. A code block quotes a terminal or a file; its lines are not copy.
+String withoutCode(String source) {
+  final StringBuffer out = StringBuffer();
+  int from = 0;
+  for (final Match m in RegExp(r'\b(?:DocsShell|CodeBlock)\(').allMatches(source)) {
+    if (m.start < from) continue;
+    final int close = closingBracket(source, m.end - 1);
+    out
+      ..write(source.substring(from, m.end))
+      ..write('\n' * '\n'.allMatches(source.substring(m.end, close)).length)
+      ..write(')');
+    from = close;
+  }
+  out.write(source.substring(from));
+  return out.toString();
+}
+
 List<Literal> siteCopy() => <Literal>[
       for (final String dir in <String>['lib/pages', 'lib/components'])
         for (final FileSystemEntity entity
@@ -186,7 +214,7 @@ List<Literal> siteCopy() => <Literal>[
           if (entity is File &&
               entity.path.endsWith('.dart') &&
               !_quoted.any(entity.path.endsWith))
-            ...literalsIn(entity.path, entity.readAsStringSync()),
+            ...literalsIn(entity.path, withoutCode(entity.readAsStringSync())),
     ];
 
 void main() {
@@ -201,6 +229,21 @@ const a = 'Fast, '
 const b = "one";
 ''');
     expect(literals.map((Literal l) => l.text), <String>['Fast, not slow.', 'one']);
+  });
+
+  test('the lines of a code block are code, not copy', () {
+    // A shell line needs `sh -s -- --flag` and a Dart line may call .unlock();
+    // neither is a sentence, so neither is held to the wording rules.
+    const String source = '''
+const a = DocsShell(<String>[
+  'curl x | sh -s -- --provision',
+]);
+const b = CodeBlock(<String>['lock.unlock();']);
+const c = 'A sentence.';
+''';
+    final List<Literal> literals = literalsIn('x.dart', withoutCode(source));
+    expect(literals.map((Literal l) => l.text), <String>['A sentence.']);
+    expect(literals.single.line, 5);
   });
 
   test('every banned pattern is caught on a sample of it', () {
@@ -234,6 +277,10 @@ const b = "one";
       '"elevate"': 'Elevate your workflow',
       '"next-gen"': 'A next-gen framework',
       '"leverage" as a verb': 'Leverage the generated client',
+      'en dash': 'Keys a\u2013z',
+      'buzzword': 'A first-class target',
+      '"we believe"': 'We believe in Dart',
+      '"every X you need"': 'Every tool you need',
       'invented round figure': '99.9% uptime',
     };
     expect(samples.keys.toSet(), banned.map((Banned b) => b.name).toSet());

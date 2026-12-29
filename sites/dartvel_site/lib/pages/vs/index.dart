@@ -27,14 +27,11 @@ Widget _vsIndexPage(BuildContext context) => SiteScroll(<Widget>[
       Eyebrow('COMPARED'),
       Heading('Dartvel next to the tools you already know.', level: 1),
       Body(
-        'Nobody adopts a framework in the abstract. These pages put '
-        'Dartvel beside the thing you would otherwise reach for, in '
-        'the terms that tool uses about itself. Each one ends with '
-        'where the other one is still ahead, because a comparison '
-        'that never concedes anything is an advertisement. Each one '
-        'also says the date its claims were last checked against the '
-        "other project's own documentation, and links to it, so you "
-        'can see when a page has gone stale.',
+        'Each page puts Dartvel next to a tool you might use instead, in '
+        'the words that tool uses about itself. Each page ends with where '
+        'the other tool is still ahead. Each page also gives the date its '
+        "claims were last checked against the other project's own docs, "
+        'with links, so you can tell when a page is out of date.',
       ),
     ],
   ),
@@ -58,10 +55,8 @@ Widget _vsIndexPage(BuildContext context) => SiteScroll(<Widget>[
       Eyebrow('ALSO ASKED'),
       Heading('Can I build a Flutter app without a Mac?'),
       Body(
-        'Mostly yes, and the honest answer has a shape: everything '
-        'except an iOS, macOS or Apple TV build needs no Mac today, '
-        'and the three that do have a route that is not buying a '
-        'Mac.',
+        'Mostly, yes. Only iOS, macOS and Apple TV builds need a Mac, '
+        'and there are ways to make those without buying one.',
       ),
       DVBox.wrapLine(<Widget>[
         PrimaryLink('Flutter without a Mac', '/flutter-without-a-mac'),

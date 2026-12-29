@@ -366,8 +366,8 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
                   'module\'s posts.',
             ]),
             DocsStatus('Content Workflow', missing: <String>[
-              'Changes are always shown against the published record, not '
-                  'between two older versions.',
+              'Changes are always shown against the published record. Two older '
+                  'versions cannot be compared.',
             ]),
           ],
         ),

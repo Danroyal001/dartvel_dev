@@ -217,8 +217,8 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
           id: 'external',
           title: 'Sign in with another site\'s accounts',
           children: <Widget>[
-            DocsText('People who already have an account somewhere else -- a '
-                'partner\'s site, Google, GitHub -- can sign in with it. '
+            DocsText('People who already have an account somewhere else (a '
+                'partner\'s site, Google, GitHub) can sign in with it. '
                 'Register the provider in a server boot step with its OAuth 2.0 '
                 'endpoints and the client id and secret it gave you:'),
             DocsText('Google, GitHub, GitLab, Bitbucket, Microsoft, LinkedIn, '
@@ -239,7 +239,7 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
             DocsCode('auth-external-button'),
             Bullets(<String>[
               'The first sign-in opens an account here and links it to the '
-                  'provider\'s id for the person, not to the e-mail address. '
+                  'provider\'s id for the person. The e-mail address is not the link. '
                   'onSignedIn runs every time, with accountCreated on the first.',
               'An address that already has an account here is refused '
                   '(external_error=email_in_use). The person signs in with the '
