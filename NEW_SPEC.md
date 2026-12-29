@@ -16960,6 +16960,13 @@ source instead: what is on disk was put there by whoever is asking. The names
 are a catalogue in the CLI, and a test fails when the catalogue and the
 folder disagree.
 
+The older `dartvel plugin add auth|analytics` is deprecated and removed in a
+later release; it says so, with the replacement, every time it runs. `auth`
+wrote sign-in endpoints and a login page beside the accounts every application
+already serves at `<api>/auth/*` with the `DV.Auth` pages; `analytics` wrote an
+in-memory class beside `DV.Analytics`, whose providers are modules such as
+`dartvel add google-analytics`.
+
 | Module | What it is |
 |---|---|
 | `dartvel_meta_pixel` | Meta Pixel in the browser and the Conversions API from the backend, de-duplicated by event id |
