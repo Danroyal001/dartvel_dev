@@ -64,7 +64,7 @@ void main() {
     });
   });
 
-  test('create --template blank writes an empty page and no sample code', () async {
+  test('create --template blank writes a page with only its title and no sample code', () async {
     final Directory home = Directory.systemTemp.createTempSync('dv_blank_home_');
     final Directory parent = Directory.systemTemp.createTempSync('dv_blank_');
     addTearDown(() {
@@ -80,7 +80,12 @@ void main() {
     final String index = File(p.join(target, 'lib', 'pages', 'index.dart')).readAsStringSync();
     expect(index, contains('@DVPage('));
     expect(index, contains("title: 'Notes'"));
-    expect(index, isNot(contains('DVText(')));
+    // One thing on it: the page's title as its heading. A page with an empty
+    // body is refused by the build (crawlers and readers with scripting off
+    // would get nothing), so blank is the title and nothing else.
+    expect(RegExp(r'DVText\(').allMatches(index), hasLength(1));
+    expect(index, contains("DVText('Notes')"));
+    expect(index, contains('semanticHeading(1)'));
     expect(index, isNot(contains('Welcome')));
     for (final String sample in <String>[
       'lib/pages/index.loading.dart',

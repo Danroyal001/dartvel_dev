@@ -174,7 +174,7 @@ Future<void> _create(
     allowedHelp: <String, String>{
       'app': 'One page to build from, with a sample backend function.',
       'site': 'A website: the blog, gallery, contact form and comments modules mounted, a home page, a menu and the account pages, in the app theme.',
-      'blank': 'An empty page and nothing else: no sample text, page states or backend functions.',
+      'blank': 'A page with only its title: no sample text, page states or backend functions.',
     },
   )
   String? template,

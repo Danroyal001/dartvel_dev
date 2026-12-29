@@ -29,7 +29,7 @@ const String dvDefaultCreateTemplate = 'app';
 const Map<String, String> dvCreateTemplateHelp = <String, String>{
   'app': 'One page to build from, with a sample backend function.',
   'site': 'A website: the blog, gallery, contact form and comments modules mounted, a home page, a menu and the account pages, in the app theme.',
-  'blank': 'An empty page and nothing else: no sample text, page states or backend functions.',
+  'blank': 'A page with only its title: no sample text, page states or backend functions.',
 };
 
 /// The template `dartvel create` uses: [given] when the line names one;
@@ -57,13 +57,17 @@ String dvChooseCreateTemplate({String? given, String? Function(String question)?
   return dvDefaultCreateTemplate;
 }
 
-/// The home page of `dartvel create --template blank`: a page and its title,
-/// nothing on it.
+/// The home page of `dartvel create --template blank`: the page's title as
+/// its one heading, and nothing else. Not an empty body: a page with nothing
+/// on it is refused by the build, since a crawler, a link preview and a
+/// reader with scripting off would all get nothing.
 String dvBlankHomePage(String title) => '''import 'package:flutter/widgets.dart';
 import '../dartvel_client/dartvel_client.dart';
 
 @DVPage(title: ${_dartString(title)})
-Widget _indexPage(BuildContext context) => DVBox.list(const <Widget>[]);
+Widget _indexPage(BuildContext context) => DVBox.list(<Widget>[
+      DVText(${_dartString(title)}).modifier(const DVModifier().semanticHeading(1).fontSize(32).fontWeight(.w700)),
+    ]).modifier(const DVModifier().padding(24));
 ''';
 
 /// [package] as a page title: `my_site` is `My site`.

@@ -135,7 +135,7 @@ and keeps it beside the package. Node 18 or newer.
 ```sh
 dartvel create my_app          # alias: new
 # or: dartvel create my_site --template site   (a website: blog and the other content modules, a home page, a menu, sign in)
-# or: dartvel create my_app --template blank   (an empty page, no sample content)
+# or: dartvel create my_app --template blank   (a page with only its title, no sample content)
 cd my_app
 dartvel dev                    # generate, run the app and the backend, hot reload
 dartvel build web              # production web build in build/web
@@ -143,7 +143,7 @@ dartvel deploy --target web --provider firebase-hosting
 ```
 
 `--template` is `app` (one page and a sample backend function), `site` (a
-website) or `blank` (an empty page with no sample text, page states or
+website) or `blank` (a page with only its title: no sample text, page states or
 backend functions). On an interactive terminal with no `--template`,
 `dartvel create` asks which one; with no terminal it starts from `app`.
 
