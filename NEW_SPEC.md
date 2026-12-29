@@ -15504,6 +15504,18 @@ writes none of them at project create time, and `.gitignore` ignores them. Missi
 platform folders are generated quietly on `dartvel build <platform>` or `dartvel dev`/`run`
 before any native writers run.
 
+`dartvel create --template site` (default `app`) starts a website instead of one
+page. It adds and mounts every first-party content module the catalogue has
+(blog, gallery, contact, comments), each at its own mount and switchable in
+Studio. It also turns Studio on in the release build (`dartvel.admin.enabled:
+true`) and writes two files. `lib/pages/index.dart` is a home page that lists
+what the modules put in `DVModuleSlots.navigation`. `lib/pages/_layout.dart`
+is a header with the site name, those links and the account links, plus a
+footer. Both are in the app theme, light and dark, with no layout of their own
+to copy. A module that is switched off drops out of the menu and the home
+page. Run again, it changes nothing. From a source checkout the modules
+resolve by path.
+
 `dartvel dev` starts the complete local Dartvel environment: the Flutter
 application, the Dartvel backend, the code generator, analyzer integration, the
 zero-config SQLite database, the model sync runtime, the cron scheduler, the

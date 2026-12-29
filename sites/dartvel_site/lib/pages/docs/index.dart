@@ -140,6 +140,11 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
               '`dartvel build <platform>` and `dartvel dev` generate them when '
               'needed. Your launcher name and icon come from `dartvel.pwa` in '
               'pubspec.yaml.',
+          '`dartvel create my_site --template site` starts a website instead: '
+              'the content modules (a blog, and the others as they ship) '
+              'mounted, a home page with a card for each, a menu, and sign in. '
+              'It is in your app theme, and the menu follows the modules: switch '
+              'one off in Studio and its link goes.',
           '`dartvel init` adds Dartvel to a Flutter project you already have.',
         ]),
       ],
