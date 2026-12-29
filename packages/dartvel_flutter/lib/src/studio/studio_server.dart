@@ -1834,10 +1834,16 @@ class _DVStudioTable extends StatelessWidget {
     this.onTap,
     this.selected,
     this.trailing,
+    this.fitColumns = const <int>{},
   });
 
   final List<String> headers;
   final List<List<String>> rows;
+
+  /// Columns drawn as wide as their widest cell, never cut short: a time,
+  /// a date or a size, which says nothing once an ellipsis takes its end.
+  /// The other columns share what is left, down to [minColumnWidth].
+  final Set<int> fitColumns;
 
   /// A widget at the end of each row, such as the row's action.
   final List<Widget>? trailing;
@@ -1853,20 +1859,66 @@ class _DVStudioTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final Map<int, double> fit = _fitWidths(
+      MediaQuery.textScalerOf(context),
+      DefaultTextStyle.of(context).style,
+    );
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints box) {
-        final double needed = headers.length * minColumnWidth;
+        final double needed = fit.values.fold<double>(0, (double a, double b) => a + b) +
+            (headers.length - fit.length) * minColumnWidth;
         if (!box.maxWidth.isFinite || box.maxWidth >= needed) {
-          return _table();
+          return _table(fit);
         }
         return _DVStudioSidewaysScroll(
-          child: SizedBox(width: needed, child: _table()),
+          child: SizedBox(width: needed, child: _table(fit)),
         );
       },
     );
   }
 
-  Widget _table() {
+  static const TextStyle _headerStyle = TextStyle(
+    fontSize: 11,
+    color: DVStudioStyle.muted,
+    fontWeight: .w600,
+  );
+  static const TextStyle _cellStyle =
+      TextStyle(fontSize: 13, color: DVStudioStyle.ink);
+
+  /// The width each of [fitColumns] needs for its widest cell, heading
+  /// included, measured with the style and text scale it is drawn in.
+  Map<int, double> _fitWidths(TextScaler scaler, TextStyle inherited) {
+    // Measured as the cell draws it: a Text merges its style over the
+    // ambient one, so the font and spacing come from there too.
+    double measure(String text, TextStyle style) {
+      final TextPainter painter = TextPainter(
+        text: TextSpan(text: text, style: inherited.merge(style)),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final double width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
+    return <int, double>{
+      for (final int column in fitColumns)
+        if (column >= 0 && column < headers.length)
+          column: <double>[
+                measure(headers[column].toUpperCase(), _headerStyle),
+                for (final List<String> row in rows)
+                  if (column < row.length) measure(row[column], _cellStyle),
+              ].reduce((double a, double b) => a > b ? a : b).ceilToDouble() +
+              2 * DVStudioStyle.space3 +
+              1,
+    };
+  }
+
+  Widget _table(Map<int, double> fit) {
+    Widget column(int index, Widget child) => fit.containsKey(index)
+        ? SizedBox(width: fit[index], child: child)
+        : Expanded(child: child);
     Widget cell(String text, {bool header = false}) => Padding(
           padding: const .symmetric(
               horizontal: DVStudioStyle.space3, vertical: 9),
@@ -1876,13 +1928,7 @@ class _DVStudioTable extends StatelessWidget {
             maxLines: 1,
             softWrap: false,
             overflow: .ellipsis,
-            style: header
-                ? const TextStyle(
-                    fontSize: 11,
-                    color: DVStudioStyle.muted,
-                    fontWeight: .w600,
-                  )
-                : const TextStyle(fontSize: 13, color: DVStudioStyle.ink),
+            style: header ? _headerStyle : _cellStyle,
           ),
         );
     return DVStudioStyle.card(
@@ -1896,8 +1942,8 @@ class _DVStudioTable extends StatelessWidget {
               border: Border(bottom: BorderSide(color: DVStudioStyle.line)),
             ),
             child: Row(children: <Widget>[
-              for (final String header in headers)
-                Expanded(child: cell(header, header: true)),
+              for (int c = 0; c < headers.length; c++)
+                column(c, cell(headers[c], header: true)),
               // The trailing column is a fixed width in the header and the
               // rows alike, so the headings sit over their cells.
               if (trailing != null)
@@ -1922,8 +1968,8 @@ class _DVStudioTable extends StatelessWidget {
                             bottom: BorderSide(color: DVStudioStyle.line)),
                   ),
                   child: Row(children: <Widget>[
-                    for (final String value in rows[i])
-                      Expanded(child: cell(value)),
+                    for (int c = 0; c < rows[i].length; c++)
+                      column(c, cell(rows[i][c])),
                     if (trailing != null)
                       Padding(
                         padding: const .only(
@@ -3829,6 +3875,7 @@ class _DVStudioQueuesSectionState extends State<_DVStudioQueuesSection> {
                       'Attempts',
                       'Queued',
                     ],
+                    fitColumns: const <int>{2, 3},
                     rows: <List<String>>[
                       for (final Map<String, Object?> job in pending)
                         <String>[
@@ -4799,6 +4846,7 @@ class _DVStudioAccessSectionState extends State<_DVStudioAccessSection> {
                         'Tenant',
                         'Granted',
                       ],
+                      fitColumns: const <int>{3},
                       rows: <List<String>>[
                         for (final Map<String, Object?> grant in grants)
                           <String>[
@@ -4879,7 +4927,11 @@ class _DVStudioSidewaysScrollState extends State<_DVStudioSidewaysScroll> {
         child: SingleChildScrollView(
           controller: _controller,
           scrollDirection: .horizontal,
-          child: widget.child,
+          // Room under the rows for the bar, so it never lies over the last.
+          child: Padding(
+            padding: const .only(bottom: DVStudioStyle.space3),
+            child: widget.child,
+          ),
         ),
       );
 }
