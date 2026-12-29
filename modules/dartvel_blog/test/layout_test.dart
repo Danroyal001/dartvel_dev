@@ -3,6 +3,7 @@
 import 'package:dartvel_blog/src/listing.dart';
 import 'package:dartvel_blog/src/views.dart';
 import 'package:dartvel_blog/src/widgets.dart';
+import 'package:dartvel_core/dartvel.dart' show DVBackendFunctionException;
 import 'package:dartvel_flutter/dartvel_flutter.dart';
 import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter_test/flutter_test.dart';
@@ -51,5 +52,21 @@ void main() {
     final SemanticsNode node = tester.getSemantics(find.bySemanticsLabel('Tagged web'));
     expect(node.flagsCollection.isHeader || node.headingLevel == 1, isTrue);
     semantics.dispose();
+  });
+
+  // A post that is not there -- never published, withdrawn, or one whose
+  // record cannot be read -- answers 404 with the server's own words. The
+  // page says that, not that the reader's connection failed.
+  testWidgets('a post that is not there says so, not that the connection failed',
+      (WidgetTester tester) async {
+    Future<void> note(Object? error) => tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: Builder(builder: (BuildContext context) => blogNote(context, error))),
+        ));
+    await note(const DVBackendFunctionException(404, 'There is no post at this address.'));
+    expect(find.text('There is no post at this address.'), findsOneWidget);
+    expect(find.textContaining('connection'), findsNothing);
+    await note(const DVBackendFunctionException(503, 'Service Unavailable'));
+    expect(find.text('The blog could not be loaded. Check your connection and try again.'),
+        findsOneWidget);
   });
 }

@@ -4,6 +4,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Theme, ColorScheme;
 
@@ -37,6 +38,8 @@ Widget _commentsSection(BuildContext context, {required String thread}) {
   final ColorScheme scheme = Theme.of(context).colorScheme;
   final DVSignal<CommentsLoaded> loaded = context.signal(const CommentsLoaded());
   final DVSignal<CommentDraft> draft = context.signal(const CommentDraft());
+  // The comment whose link was just copied, to say so beside it.
+  final DVSignal<String> copied = context.signal('');
   // The same spam proof as every Dartvel form (dartvel.forms): a signed stamp
   // of when the form was drawn, the document's honeypot, and the captcha
   // when the project names one. The post function requires it.
@@ -132,20 +135,41 @@ Widget _commentsSection(BuildContext context, {required String thread}) {
         ], spacing: 12, crossAlign: .center),
         for (final String paragraph in comment.paragraphs)
           DVText(paragraph).modifier(const DVModifier().fontSize(16).lineHeight(1.5).color(scheme.onSurface)),
-        if (comment.status == 'approved' && (current?.open ?? false))
-          const DVText('Reply').modifier(const DVModifier()
-              .fontSize(14)
-              .fontWeight(.w600)
-              .color(scheme.primary)
-              .minimumTapTarget(width: 48, height: 44)
-              .semanticButton()
-              .semanticLabel('Reply to ${comment.authorName}')
-              .tooltip('Reply to ${comment.authorName}')
-              .onTap(() {
-                final CommentDraft d = draft.read();
-                draft.value = CommentDraft(name: d.name, text: d.text, replyTo: comment.parentId.isEmpty ? comment.id : comment.parentId, replyToName: comment.authorName, generation: d.generation);
-              })),
-      ], spacing: 4).modifier(const DVModifier().paddingOnly(left: comment.isReply ? 24 : 0));
+        if (comment.status == 'approved')
+          DVBox.wrap(<Widget>[
+            if (current?.open ?? false)
+              const DVText('Reply').modifier(const DVModifier()
+                  .fontSize(14)
+                  .fontWeight(.w600)
+                  .color(scheme.primary)
+                  .minimumTapTarget(width: 48, height: 44)
+                  .semanticButton()
+                  .semanticLabel('Reply to ${comment.authorName}')
+                  .tooltip('Reply to ${comment.authorName}')
+                  .onTap(() {
+                    final CommentDraft d = draft.read();
+                    draft.value = CommentDraft(name: d.name, text: d.text, replyTo: comment.parentId.isEmpty ? comment.id : comment.parentId, replyToName: comment.authorName, generation: d.generation);
+                  })),
+            // The comment's own address, to share: the page at its anchor.
+            const DVText('Link').modifier(const DVModifier()
+                .fontSize(14)
+                .fontWeight(.w600)
+                .color(scheme.primary)
+                .minimumTapTarget(width: 48, height: 44)
+                .semanticButton()
+                .semanticLabel('Copy the link to ${comment.authorName}\'s comment')
+                .tooltip('Copy the link to ${comment.authorName}\'s comment')
+                .onTap(() async {
+                  await Clipboard.setData(ClipboardData(text: commentLink(Uri.base, comment).toString()));
+                  copied.value = comment.id;
+                })),
+            if (copied.value == comment.id)
+              const DVText('Link copied').modifier(const DVModifier()
+                  .fontSize(14)
+                  .color(scheme.onSurfaceVariant)
+                  .semanticLabel('Link copied')),
+          ], spacing: 16, crossAlign: .center),
+      ], spacing: 4).modifier(const DVModifier().anchor(comment.anchor).paddingOnly(left: comment.isReply ? 24 : 0));
 
   Widget form() {
     if (current == null) return const SizedBox.shrink();

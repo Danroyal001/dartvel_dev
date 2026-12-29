@@ -11,9 +11,11 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../annotations/model_access.dart' show DVModelAccess;
+import '../data/record_preview.dart' show DVRecordPreview;
 import '../cache/adapters.dart';
 import '../tenancy/tenants.dart';
 import 'asset_http_policy.dart';
+import 'document_form.dart' show DVDocumentForm, dvDocumentFormState, dvWithDocumentForms;
 import 'model_page_access.dart';
 import 'page_text.dart';
 import 'rendered_page_cache.dart' show dvIsTrackingQueryParameter, dvWithoutTrackingQuery;
@@ -366,6 +368,10 @@ class DVPageData {
   /// set; plain lines cannot carry a heading level or a link.
   final List<DVDocumentBlock> document;
 
+  /// Whether the document holds a form ([DVDocumentBlock.form]), whose
+  /// request parts are drawn per request.
+  bool get hasForm => document.any((DVDocumentBlock block) => block.form != null);
+
   /// JSON-LD, written as the page's structured data.
   final Map<String, Object?>? structuredData;
   final DVPageVisibility visibility;
@@ -452,29 +458,32 @@ String dvFillPageSlots(String html, Map<String, String> slots) {
 /// a link. Typed rather than HTML, so the framework escapes every value and
 /// decides which links are safe to write -- a resolver reads untrusted rows.
 class DVDocumentBlock {
-  const DVDocumentBlock.heading(this.text, {int level = 2})
+  const DVDocumentBlock.heading(this.text, {int level = 2, this.anchor})
       : kind = 'heading',
         level = level < 2 ? 2 : (level > 6 ? 6 : level),
         href = null,
         src = null,
         width = null,
         height = null,
-        sizes = null;
-  const DVDocumentBlock.paragraph(this.text)
+        sizes = null,
+        form = null;
+  const DVDocumentBlock.paragraph(this.text, {this.anchor})
       : kind = 'paragraph',
         level = null,
         href = null,
         src = null,
         width = null,
         height = null,
-        sizes = null;
-  const DVDocumentBlock.link(this.text, this.href)
+        sizes = null,
+        form = null;
+  const DVDocumentBlock.link(this.text, this.href, {this.anchor})
       : kind = 'link',
         level = null,
         src = null,
         width = null,
         height = null,
-        sizes = null;
+        sizes = null,
+        form = null;
 
   /// A picture, with [alt] as its text: what a reader without images, a
   /// screen reader and a crawler get. [width] and [height] are its intrinsic
@@ -490,19 +499,46 @@ class DVDocumentBlock {
       : kind = 'image',
         text = alt,
         level = null,
-        href = null;
+        href = null,
+        form = null,
+        anchor = null;
+
+  /// A form posting to a backend function, which works with scripting off
+  /// (see `document_form.dart`): where the captured page draws it, the
+  /// capture is served with its fields made the form for this request
+  /// (`DVDocumentForm.inCapture`); otherwise the form is written here. A
+  /// page that has one is never kept whole.
+  const DVDocumentBlock.form(DVDocumentForm this.form)
+      : kind = 'form',
+        text = '',
+        level = null,
+        href = null,
+        src = null,
+        width = null,
+        height = null,
+        sizes = null,
+        anchor = null;
 
   /// The block from what [toJson] wrote; an unknown kind reads as a paragraph.
   factory DVDocumentBlock.fromJson(Map<String, Object?> json) {
     final String text = '${json['text'] ?? ''}';
+    final String? anchor = json['anchor'] is String ? json['anchor']! as String : null;
     return switch (json['kind']) {
-      'heading' => DVDocumentBlock.heading(text, level: (json['level'] as num?)?.toInt() ?? 2),
-      'link' => DVDocumentBlock.link(text, json['href'] as String?),
+      'heading' => DVDocumentBlock.heading(text, level: (json['level'] as num?)?.toInt() ?? 2, anchor: anchor),
+      'link' => DVDocumentBlock.link(text, json['href'] as String?, anchor: anchor),
+      'form' when json['form'] is Map =>
+          DVDocumentBlock.form(DVDocumentForm.fromJson((json['form']! as Map).cast<String, Object?>())),
       'image' => DVDocumentBlock.image(text, '${json['src'] ?? ''}',
           width: (json['width'] as num?)?.toInt(), height: (json['height'] as num?)?.toInt(), sizes: json['sizes'] as String?),
-      _ => DVDocumentBlock.paragraph(text),
+      _ => DVDocumentBlock.paragraph(text, anchor: anchor),
     };
   }
+
+  /// The block's own id on the page, so `#<anchor>` links straight to it
+  /// and is shareable: a comment's `comment-42`. Written as the element's
+  /// `id` only when [dvIsPageAnchor] admits it; the same id the page's
+  /// `DVModifier.anchor` gives the box once Flutter has taken over.
+  final String? anchor;
 
   final String kind;
   final String text;
@@ -520,6 +556,8 @@ class DVDocumentBlock {
 
   /// How wide an image is drawn, as a `sizes` attribute; null for 100vw.
   final String? sizes;
+  /// A form's declaration; null for every other kind.
+  final DVDocumentForm? form;
 
   Map<String, Object?> toJson() => <String, Object?>{
         'kind': kind,
@@ -530,6 +568,8 @@ class DVDocumentBlock {
         if (width != null) 'width': width,
         if (height != null) 'height': height,
         if (sizes != null) 'sizes': sizes,
+        if (form != null) 'form': form!.toJson(),
+        if (anchor != null) 'anchor': anchor,
       };
 
   /// The block as HTML. A link is written only for a relative address or an
@@ -543,15 +583,19 @@ class DVDocumentBlock {
     const HtmlEscape element = HtmlEscape(HtmlEscapeMode.element);
     const HtmlEscape attribute = HtmlEscape(HtmlEscapeMode.attribute);
     final String label = element.convert(text);
+    final String? own = anchor;
+    final String id = own != null && dvIsPageAnchor(own) ? ' id="$own"' : '';
     switch (kind) {
+      case 'form':
+        return form!.toHtml(dvDocumentFormState());
       case 'heading':
-        return '<h$level>$label</h$level>';
+        return '<h$level$id>$label</h$level>';
       case 'link':
         final String target = href ?? '';
         if (_dvSafeDocumentHref(target)) {
-          return '<p><a href="${attribute.convert(target)}">$label</a></p>';
+          return '<p$id><a href="${attribute.convert(target)}">$label</a></p>';
         }
-        return '<p>$label</p>';
+        return '<p$id>$label</p>';
       case 'image':
         final String source = src ?? '';
         if (dvSafeImageSource(source)) {
@@ -561,12 +605,18 @@ class DVDocumentBlock {
               '${width == null ? '' : ' width="$width"'}${height == null ? '' : ' height="$height"'}'
               ' loading="lazy" decoding="async">';
         }
-        return '<p>$label</p>';
+        return '<p$id>$label</p>';
       default:
-        return '<p>$label</p>';
+        return '<p$id>$label</p>';
     }
   }
 }
+
+/// Whether [id] may name a place on a page: a letter, then letters, digits,
+/// `-`, `_`, `:` and `.`, at most 128 of them -- nothing that needs
+/// escaping in an attribute or a URL fragment.
+bool dvIsPageAnchor(String id) =>
+    RegExp(r'^[A-Za-z][A-Za-z0-9_:.-]{0,127}$').hasMatch(id);
 
 /// Whether [source] may be a picture's address in a page: a path on the
 /// site, or an http or https address. Refused: an empty one, a
@@ -677,11 +727,15 @@ String dvRenderPage({
   String? image,
   DVRoutePage? route,
   bool minify = true,
-}) =>
-    _dvCaptureSaysIt(shell, data, route)
-        // SSR-first, and the captured page already says every word of the
-        // data's document: the captured page, laid out in the app's look,
-        // under the data's head (see [_dvCaptureSaysIt]).
+}) {
+  // SSR-first, and the captured page already says every word of the data's
+  // document (see [_dvCaptureSaysIt]) and draws its form, if it has one.
+  final String? captured = _dvCaptureSaysIt(shell, data, route)
+      ? _dvCaptureWithForm(data, data.slots.isEmpty ? route!.html! : dvFillPageSlots(route!.html!, data.slots))
+      : null;
+  return captured != null
+        // The captured page, laid out in the app's look, under the data's
+        // head.
         ? dvRenderRoutePage(
             minify: minify,
             shell,
@@ -702,7 +756,7 @@ String dvRenderPage({
               schemaType: route.schemaType,
               robots: route.robots,
               content: route.content,
-              html: data.slots.isEmpty ? route.html : dvFillPageSlots(route.html!, data.slots),
+              html: captured,
               text: route.text,
               structuredData: data.structuredData ?? route.structuredData,
             ),
@@ -759,6 +813,20 @@ String dvRenderPage({
         structuredData: data.structuredData,
       ),
     );
+}
+
+/// [captured] with the data's form made a working form for this request
+/// ([DVDocumentForm.inCapture]); [captured] itself when the data has no form,
+/// and null when the capture does not draw it, or the data has more than one.
+String? _dvCaptureWithForm(DVPageData data, String captured) {
+  final List<DVDocumentForm> forms = <DVDocumentForm>[
+    for (final DVDocumentBlock block in data.document)
+      if (block.form != null) block.form!,
+  ];
+  if (forms.isEmpty) return captured;
+  if (forms.length > 1) return null;
+  return forms.single.inCapture(captured, dvDocumentFormState());
+}
 
 /// Whether, with SSR-first, the captured page of [route] already says every
 /// word of [data]'s document, so the capture is served in its place.
@@ -781,15 +849,20 @@ bool _dvCaptureSaysIt(String shell, DVPageData data, DVRoutePage? route) {
   final String text = _dvWords(captured.replaceAll(RegExp(r'<style[^>]*>[\s\S]*?</style>'), ' ').replaceAll(RegExp(r'<[^>]*>'), ' '));
   final Set<String> hrefs = <String>{
     for (final RegExpMatch match in RegExp(r'<a\b[^>]*\bhref="([^"]*)"').allMatches(captured))
-      _dvEntities(match.group(1)!),
+      _dvSamePath(_dvEntities(match.group(1)!)),
   };
   for (final DVDocumentBlock block in data.document) {
     final String words = _dvWords(block.text);
     if (words.isNotEmpty && !text.contains(words)) return false;
-    if (block.href != null && !hrefs.contains(block.href)) return false;
+    if (block.href != null && !hrefs.contains(_dvSamePath(block.href!))) return false;
   }
   return true;
 }
+
+/// [href] with no trailing slash, unless it is the root: a module's index
+/// resolves under its mount as `/contact/`, the page data names the mount as
+/// `/contact`, and both are the same page.
+String _dvSamePath(String href) => href.length > 1 && href.endsWith('/') ? href.substring(0, href.length - 1) : href;
 
 /// [html] text as plain words: entities decoded, spaces folded, lower case.
 String _dvWords(String html) =>
@@ -1209,7 +1282,7 @@ Stream<String>? dvShellFirstChunks({
 
     final (DVPageData? data, bool failed) = await outcome;
     final bool refused = data != null && data.visibility != DVPageVisibility.public;
-    final String page = refused
+    final String page = await dvWithDocumentForms(!refused && (data?.hasForm ?? false), path, () => refused
         // None of the data, as the refusal would have shown: it describes a
         // page the reader is not being shown.
         ? dvRenderRoute(shell: shell, path: path, title: refusedTitle ?? title, siteUrl: siteUrl, siteName: siteName)
@@ -1217,7 +1290,7 @@ Stream<String>? dvShellFirstChunks({
             ? dvRenderRoute(shell: shell, path: path, title: title, text: text, siteUrl: siteUrl, siteName: siteName, description: description, image: image)
             // Unminified: the early head was cut from an unminified render,
             // and the two are compared line by line.
-            : dvRenderPage(shell: shell, path: path, data: data, siteUrl: siteUrl, siteName: siteName, description: description, image: image, route: routePage, minify: false);
+            : dvRenderPage(shell: shell, path: path, data: data, siteUrl: siteUrl, siteName: siteName, description: description, image: image, route: routePage, minify: false));
     final DVHeadParts late = dvHeadParts(page) ?? early;
     // 200 is already on the wire, so a record that cannot be shown -- or data
     // that could not be fetched -- is kept out of an index this way instead.
@@ -1377,6 +1450,9 @@ class DVPageDataCache {
   Future<DVPageData?> resolve(DVPageRequest request, DVPageDataResolver resolver, DVPageDataMode mode) async {
     if (mode == DVPageDataMode.defer) return null;
     if (mode == DVPageDataMode.await_) return resolver(request);
+    // A draft shown through a preview link is never kept, and a page kept
+    // from before is not the preview.
+    if (DVRecordPreview.active) return resolver(request);
 
     final String key = _keyFor(request);
     final _Kept? have = await _read(key);

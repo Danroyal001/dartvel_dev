@@ -1,0 +1,15 @@
+[package]
+name = "dartvel_tfa"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The dartvel CLI's type-flow stage: the Rust port of gen_kernel --aot's transformComponent, as a library its driver calls over FFI."
+license = "BSD-3-Clause"
+
+[lib]
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kernel = { path = "../dart_sdk/pkg/kernel/rust" }
+vm = { path = "../dart_sdk/pkg/vm/rust" }

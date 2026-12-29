@@ -43,6 +43,7 @@ class const CommentView({
 
   bool get isReply => parentId.isNotEmpty;
 
+
   CommentView under(String parent) => CommentView(
         id: id,
         thread: thread,
@@ -75,3 +76,7 @@ class const CommentView({
       .where((String part) => part.isNotEmpty)
       .toList();
 }
+
+/// The address of [comment] on [page]: the page with the comment's anchor
+/// after `#`, which opens the page scrolled to it. Shareable.
+Uri commentLink(Uri page, CommentView comment) => page.replace(fragment: comment.anchor);

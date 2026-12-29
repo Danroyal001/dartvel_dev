@@ -147,9 +147,14 @@ String dvFindableHtml(String content) {
 /// One paragraph of a rendered page: its text, and its heading level if the
 /// page marked it as a heading.
 class DVFindBlock {
-  const DVFindBlock(this.text, {this.headingLevel});
+  const DVFindBlock(this.text, {this.headingLevel, this.anchor});
 
   final String text;
+
+  /// The id the page gave the box this paragraph opens
+  /// (`DVModifier.anchor`), so a link to `#<anchor>` reaches it; null for
+  /// most paragraphs.
+  final String? anchor;
 
   /// 1 to 6 for a heading, null for everything else.
   final int? headingLevel;
@@ -164,10 +169,11 @@ class DVFindBlock {
   bool operator ==(Object other) =>
       other is DVFindBlock &&
       other.text == text &&
-      other.headingLevel == headingLevel;
+      other.headingLevel == headingLevel &&
+      other.anchor == anchor;
 
   @override
-  int get hashCode => Object.hash(text, headingLevel);
+  int get hashCode => Object.hash(text, headingLevel, anchor);
 
   @override
   String toString() => 'DVFindBlock($tag: $text)';
@@ -346,7 +352,11 @@ List<String?> dvHeadingIds(Iterable<DVFindBlock> blocks) {
   final Map<String, int> seen = <String, int>{};
   return <String?>[
     for (final DVFindBlock block in blocks)
-      if (block.headingLevel == null)
+      // An id the page gave the box wins: `comment-42` is the link people
+      // share, heading or not.
+      if (block.anchor != null)
+        block.anchor
+      else if (block.headingLevel == null)
         null
       else
         () {

@@ -37,6 +37,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVModelAccess,
         DVStudioFieldSpec,
         DVStudioIndexSpec,
+        DVStudioStatusSpec,
         DVStudioModelOrigin;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
@@ -106,11 +107,16 @@ Future<List<DVPageDocument>> dvPublishedPagesFromServer() async {
 
 /// A request the backend refused, with what it said.
 class DVStudioRemoteError implements Exception {
-  const DVStudioRemoteError(this.status, this.code, this.message);
+  const DVStudioRemoteError(this.status, this.code, this.message,
+      {this.fields = const <String, String>{}});
 
   final int status;
   final String code;
   final String message;
+
+  /// What is wrong with each refused field, by field name, when the
+  /// refusal is about values.
+  final Map<String, String> fields;
 
   @override
   String toString() => message;
@@ -220,10 +226,16 @@ class DVStudioModel {
     this.indexes = const <DVStudioIndexSpec>[],
     this.access,
     this.workflow = false,
-  });
+    this.status,
+    String? titleField,
+  }) : _titleField = titleField;
 
   factory DVStudioModel.fromJson(Map<String, Object?> json) => DVStudioModel(
         workflow: json['workflow'] == true,
+        status: DVStudioStatusSpec.tryFromJson(json['status']),
+        titleField: json['titleField'] is String
+            ? json['titleField']! as String
+            : null,
         model: '${json['model']}',
         module: json['module'] is String ? json['module']! as String : null,
         key: '${json['key']}',
@@ -292,6 +304,51 @@ class DVStudioModel {
   final String key;
   final List<DVStudioField> fields;
   final bool versioned;
+
+  /// The field that says where a record is in a review, what it holds while
+  /// it waits and the one-click actions (`@DVModel.statusField`), or null.
+  final DVStudioStatusSpec? status;
+
+  /// The filter that lists this model's waiting records, or null.
+  String? get waitingFilter {
+    final DVStudioStatusSpec? spec = status;
+    return spec == null ? null : '${spec.field}:${spec.waiting}';
+  }
+
+  /// The field the backend says a record is called by, if it said one.
+  final String? _titleField;
+
+  /// The field a record of this model is called by where Studio lists or
+  /// picks one: the model's own `@DVModel.pageTitle()` (or the field its
+  /// page takes its title from), or else its first text field that is not
+  /// the key and not private. Null when it has none, and the key stands in.
+  String? get titleField {
+    final String? named = _titleField;
+    if (named != null &&
+        fields.any((DVStudioField f) => f.name == named && !f.sensitive)) {
+      return named;
+    }
+    for (final DVStudioField field in fields) {
+      if (!field.sensitive &&
+          field.name != key &&
+          field.baseType == 'String' &&
+          field.options == null &&
+          // Another record's id names that record, not this one.
+          field.relation == null) {
+        return field.name;
+      }
+    }
+    return null;
+  }
+
+  /// What [record] is called: its [titleField], or its key when that is
+  /// empty or the model has no title.
+  String titleOf(DVStudioRecordData record) {
+    final String? field = titleField;
+    final Object? value = field == null ? null : record.values[field];
+    final String title = value == null ? '' : '$value'.trim();
+    return title.isEmpty ? record.key : title;
+  }
 
   /// The fields Studio shows: every one that is not sensitive.
   List<DVStudioField> get visibleFields => <DVStudioField>[
@@ -369,6 +426,11 @@ class DVStudioWorkflowRecord {
     this.history = const <Map<String, Object?>>[],
     this.actions = const <String, DVStudioWorkflowAction>{},
     this.people = const <String, String>{},
+    this.diff = const <Map<String, Object?>>[],
+    this.diffAgainst = 'published',
+    this.note,
+    this.reviewers = const <({String id, String? email})>[],
+    this.preview,
   });
 
   factory DVStudioWorkflowRecord.fromJson(Map<String, Object?> json) =>
@@ -401,6 +463,22 @@ class DVStudioWorkflowRecord {
                 reason: (entry.value! as Map)['reason'] as String?,
               ),
         },
+        diff: <Map<String, Object?>>[
+          for (final Object? change in (json['diff'] as List?) ?? const <Object?>[])
+            if (change is Map) change.cast<String, Object?>(),
+        ],
+        diffAgainst: '${json['diffAgainst'] ?? 'published'}',
+        note: json['note'] is Map
+            ? (json['note']! as Map).cast<String, Object?>()
+            : null,
+        reviewers: <({String id, String? email})>[
+          for (final Object? reviewer in (json['reviewers'] as List?) ?? const <Object?>[])
+            if (reviewer is Map)
+              (id: '${reviewer['id']}', email: reviewer['email'] as String?),
+        ],
+        preview: json['preview'] is Map
+            ? '${(json['preview']! as Map)['url']}'
+            : null,
       );
 
   final String key;
@@ -421,6 +499,23 @@ class DVStudioWorkflowRecord {
   /// The address of each account id the history names, where the server
   /// knows it.
   final Map<String, String> people;
+
+  /// The fields the open version changes from the published record:
+  /// `field`, `before`, `after`. Empty when nothing is open.
+  final List<Map<String, Object?>> diff;
+
+  /// `published`, or `nothing` for a record nobody published yet.
+  final String diffAgainst;
+
+  /// What a reviewer said when they sent the version back: `text`, `by`,
+  /// `byName`. Null when nobody did.
+  final Map<String, Object?>? note;
+
+  /// Who on the Studio team a review can be asked of.
+  final List<({String id, String? email})> reviewers;
+
+  /// The preview link the last Preview issued, when this answers one.
+  final String? preview;
 
   /// [id] as a person reads it: their address, else the id.
   String nameOf(Object? id) => people['$id'] ?? '$id';
@@ -493,6 +588,11 @@ class DVStudioClient {
       reply.status,
       '${error['error'] ?? 'http_${reply.status}'}',
       message,
+      fields: <String, String>{
+        if (error['fields'] case final Map<Object?, Object?> fields)
+          for (final MapEntry<Object?, Object?> field in fields.entries)
+            '${field.key}': '${field.value}',
+      },
     );
   }
 
@@ -757,6 +857,8 @@ class DVStudioClient {
     String action, {
     Map<String, Object?>? values,
     DateTime? at,
+    String? reviewer,
+    String? note,
   }) async =>
       DVStudioWorkflowRecord.fromJson(_map(await _send(
         'POST',
@@ -767,6 +869,8 @@ class DVStudioClient {
           'action': action,
           'values': ?values,
           'at': ?at?.toUtc().toIso8601String(),
+          'reviewer': ?reviewer,
+          'note': ?note,
         },
       )));
 
@@ -1098,6 +1202,7 @@ class DVStudioApp extends StatefulWidget {
     this.query = const <String, List<String>>{},
     this.location,
     this.open,
+    this.openInNewTab,
     this.onSelect,
   });
 
@@ -1131,6 +1236,10 @@ class DVStudioApp extends StatefulWidget {
 
   /// Loads a path from the server as a page; a full navigation by default.
   final void Function(String path)? open;
+
+  /// Opens [url] in a new tab, keeping Studio where it is: a record's
+  /// preview. The browser's by default.
+  final void Function(String url)? openInNewTab;
 
   /// Called when the person chooses another screen or another object, so
   /// that the address can follow them.
@@ -1250,6 +1359,7 @@ class _DVStudioAppState extends State<DVStudioApp> {
                       widget.client,
                       mount: _mount,
                       open: widget.open ?? dvOpenUrl,
+                      openInNewTab: widget.openInNewTab,
                     ),
                     account: DVStudioAccount(
                       client: widget.client,
@@ -1447,9 +1557,10 @@ List<DVStudioSection> dvStudioServerSections(
   DVStudioClient client, {
   String? mount,
   void Function(String path)? open,
+  void Function(String url)? openInNewTab,
 }) =>
     <DVStudioSection>[
-      dvStudioDataSection(client),
+      dvStudioDataSection(client, openInNewTab: openInNewTab),
       dvStudioSiteMapSection(client),
       DVStudioSection.opening(
         id: 'media',
@@ -1632,7 +1743,10 @@ List<DVStudioSection> dvStudioServerSections(
 
 /// Data: every data model, compiled or designed in Studio, its records, and
 /// the designer that makes and changes one.
-DVStudioSection dvStudioDataSection(DVStudioClient client) =>
+DVStudioSection dvStudioDataSection(
+  DVStudioClient client, {
+  void Function(String url)? openInNewTab,
+}) =>
     DVStudioSection.opening(
       id: 'models',
       label: 'Data',
@@ -1646,6 +1760,7 @@ DVStudioSection dvStudioDataSection(DVStudioClient client) =>
             : null,
         list: DVStudioRecordList.fromAddress(selection.query),
         onSelect: (String model) => selection.select?.call(model),
+        openInNewTab: openInNewTab,
       ),
     );
 
@@ -1950,7 +2065,13 @@ class _DVStudioTable extends StatelessWidget {
             ),
             child: Row(children: <Widget>[
               for (int c = 0; c < headers.length; c++)
-                column(c, cell(headers[c], header: true)),
+                column(
+                  c,
+                  KeyedSubtree(
+                    key: ValueKey<String>('dv-studio-table-header-$c'),
+                    child: cell(headers[c], header: true),
+                  ),
+                ),
               // The trailing column is a fixed width in the header and the
               // rows alike, so the headings sit over their cells.
               if (trailing != null)
@@ -2005,9 +2126,13 @@ class DVStudioModelsSection extends StatefulWidget {
     this.onSelect,
     this.record,
     this.list = const DVStudioRecordList(),
+    this.openInNewTab,
   });
 
   final DVStudioClient client;
+
+  /// Opens a record's preview in a new tab; the browser's by default.
+  final void Function(String url)? openInNewTab;
 
   /// The model the address names, opened once the catalog is read: a model
   /// cannot be found before the list of them is known.
@@ -2031,6 +2156,38 @@ class DVStudioModelsSection extends StatefulWidget {
 
 class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
   List<DVStudioModel>? _models;
+
+  /// How many records of each model with a status field wait, by model.
+  Map<String, int> _waiting = const <String, int>{};
+
+  /// Counts the waiting records of every model in [models] that has a
+  /// status field: one record asked for, the total read.
+  Future<void> _countWaiting(List<DVStudioModel> models) async {
+    final Map<String, int> counts = <String, int>{};
+    for (final DVStudioModel model in models) {
+      final String? filter = model.waitingFilter;
+      if (filter == null || model.workflow) continue;
+      try {
+        counts[model.model] = (await widget.client.recordPage(model.model,
+                DVStudioRecordList(filters: <String>[filter], perPage: 1)))
+            .total;
+      } on Object {
+        continue;
+      }
+    }
+    if (mounted) setState(() => _waiting = counts);
+  }
+
+  /// [field] set to [value] on [record], from one click on its row.
+  Future<String?> _setOne(DVStudioModel model, DVStudioRecordData record,
+      String field, String value, String label) async {
+    final String? said = await _setChosen(
+        model, <DVStudioRecordData>[record], field, value);
+    unawaited(_countWaiting(_models ?? const <DVStudioModel>[]));
+    return said == null || said.contains('could not')
+        ? said
+        : '${model.titleOf(record)}: $field is now $value.';
+  }
   DVStudioModel? _model;
   List<DVStudioRecordData>? _records;
 
@@ -2240,6 +2397,22 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
         run: (List<DVStudioRecordData> rows) => _download(model, rows),
       ),
     ];
+    // A status field's own actions, on every record ticked as on one row.
+    if (model.status case final DVStudioStatusSpec status) {
+      for (final MapEntry<String, String> action in status.actions.entries) {
+        actions.add(DVDataAction<DVStudioRecordData>(
+          id: 'status-${_actionId(action.key)}',
+          label: action.key,
+          icon: Icons.task_alt_outlined,
+          run: (List<DVStudioRecordData> rows) async {
+            final String? said =
+                await _setChosen(model, rows, status.field, action.value);
+            unawaited(_countWaiting(_models ?? const <DVStudioModel>[]));
+            return said;
+          },
+        ));
+      }
+    }
     for (final DVStudioField field in model.visibleFields) {
       if (field.sensitive || field.isCollection || field.name == model.key) {
         continue;
@@ -2289,6 +2462,7 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
         _models = models;
         _sourceWritable = catalog.sourceWritable;
       });
+      unawaited(_countWaiting(models));
       final DVStudioModel? chosen = models
               .where((DVStudioModel m) => m.model == (select ?? _model?.model))
               .firstOrNull ??
@@ -2434,12 +2608,19 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
                       '${model.visibleFields.length} fields',
               icon: Icons.table_rows_outlined,
               selected: model == _model && !(_designing && _model == null),
-              trailing: DVStudioStyle.badge(
-                model.designed ? 'Studio' : 'Code',
-                tone: model.designed
-                    ? DVStudioStyle.success
-                    : DVStudioStyle.muted,
-              ),
+              // What waits for someone, counted in the badge's place, so a
+              // queue is seen from the list of models.
+              trailingLabel: (_waiting[model.model] ?? 0) > 0
+                  ? '${_waiting[model.model]} waiting'
+                  : null,
+              trailing: (_waiting[model.model] ?? 0) > 0
+                  ? DVStudioStyle.badge('${_waiting[model.model]} waiting')
+                  : DVStudioStyle.badge(
+                      model.designed ? 'Studio' : 'Code',
+                      tone: model.designed
+                          ? DVStudioStyle.success
+                          : DVStudioStyle.muted,
+                    ),
               onTap: () => unawaited(_open(model, userChose: true)),
             ),
         ],
@@ -2532,6 +2713,28 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
         widget.onSelect?.call(_withList('${model.model}/${record.key}'));
       },
       actions: _actions(model),
+      rowName: model.titleOf,
+      rowActions: <DVDataRowAction<DVStudioRecordData>>[
+        if (model.status case final DVStudioStatusSpec status)
+          for (final MapEntry<String, String> action in status.actions.entries)
+            DVDataRowAction<DVStudioRecordData>(
+              id: _actionId(action.key),
+              label: action.key,
+              appliesTo: (DVStudioRecordData r) =>
+                  '${r.values[status.field]}' != action.value,
+              run: (DVStudioRecordData r) =>
+                  _setOne(model, r, status.field, action.value, action.key),
+            ),
+      ],
+      quickFilters: <DVDataQuickFilter>[
+        if (model.waitingFilter != null)
+          DVDataQuickFilter(
+            id: 'waiting',
+            label: 'Waiting',
+            filter: model.waitingFilter!,
+            count: _waiting[model.model],
+          ),
+      ],
       preferences: _DVStudioTablePreferences(widget.client),
       onChanged: () => unawaited(_readPage(model)),
     );
@@ -2573,16 +2776,18 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
           const SizedBox(height: DVStudioStyle.space3),
         ],
         _DVStudioTable(
+          // The state first: on a phone the table scrolls sideways, and the
+          // one thing every row has to say is where it is.
           headers: <String>[
-            for (final DVStudioField f in fields) _fieldLabel(f.name),
             'State',
+            for (final DVStudioField f in fields) _fieldLabel(f.name),
           ],
           rows: <List<String>>[
             for (final DVStudioRecordData record in shown)
               <String>[
+                dvStudioWorkflowStateLabel(_states[record.key] ?? 'draft'),
                 for (final DVStudioField f in fields)
                   _cellText(f, record.values[f.name]),
-                dvStudioWorkflowStateLabel(_states[record.key] ?? 'draft'),
               ],
           ],
           rowKeys: <Key>[
@@ -2720,6 +2925,7 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
                     onReload: () => unawaited(_open(model)),
                     onWorkflowState: (String key, String state) => setState(
                         () => _states = <String, String>{..._states, key: state}),
+                    openInNewTab: widget.openInNewTab,
                   ),
                 ),
             ],
@@ -2744,6 +2950,12 @@ String _rowName(DVStudioModel model, DVStudioRecordData record) {
   }
   return record.key;
 }
+
+/// An action's label as a key: `Mark as spam` is `mark-as-spam`.
+String _actionId(String label) => label
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+    .replaceAll(RegExp(r'^-+|-+$'), '');
 
 /// `1 record`, `2 records`.
 String _recordCount(int count) => count == 1 ? '1 record' : '$count records';
@@ -2774,6 +2986,7 @@ class _DVStudioRecordForm extends StatefulWidget {
     required this.onDeleted,
     required this.onReload,
     this.onWorkflowState,
+    this.openInNewTab,
   });
 
   final DVStudioClient client;
@@ -2786,6 +2999,9 @@ class _DVStudioRecordForm extends StatefulWidget {
 
   /// Told a record's new workflow state, so the table shows it.
   final void Function(String key, String state)? onWorkflowState;
+
+  /// Opens a preview in a new tab; the browser's by default.
+  final void Function(String url)? openInNewTab;
 
   @override
   State<_DVStudioRecordForm> createState() => _DVStudioRecordFormState();
@@ -2817,6 +3033,10 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
   String? _error;
   bool _conflict = false;
 
+  /// What the server said is wrong with each field it refused, shown under
+  /// the field.
+  Map<String, String> _fieldProblems = const <String, String>{};
+
   /// How many times each field was filled from the Media library, so its
   /// text field is drawn afresh with the chosen address.
   final Map<String, int> _mediaPicks = <String, int>{};
@@ -2827,8 +3047,14 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
   /// opens and replaced by the answer to every action.
   DVStudioWorkflowRecord? _workflow;
 
-  /// The date and time typed for Schedule.
-  String _scheduleAt = '';
+  /// The moment picked for Schedule, in the person's own time zone.
+  DateTime? _scheduleAt;
+
+  /// Who the author asked to review, by account id; null asks the team.
+  String? _reviewer;
+
+  /// What the reviewer types when they send a version back.
+  String _changesNote = '';
 
   @override
   void initState() {
@@ -2850,9 +3076,12 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
   static const List<(String, String, IconData)> _workflowActions =
       <(String, String, IconData)>[
     ('draft', 'Save draft', Icons.save_outlined),
+    ('preview', 'Preview', Icons.visibility_outlined),
     ('submit', 'Submit for review', Icons.rate_review_outlined),
+    ('requestChanges', 'Request changes', Icons.undo),
     ('approve', 'Approve', Icons.check_circle_outline),
     ('schedule', 'Schedule', Icons.event_outlined),
+    ('cancelSchedule', 'Cancel schedule', Icons.event_busy_outlined),
     ('publish', 'Publish', Icons.publish_outlined),
     ('withdraw', 'Withdraw', Icons.unpublished_outlined),
   ];
@@ -2861,15 +3090,20 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
     setState(() {
       _saving = true;
       _error = null;
+      _fieldProblems = const <String, String>{};
     });
     try {
       DateTime? at;
       if (action == 'schedule') {
-        at = DateTime.tryParse(_scheduleAt.trim());
+        at = _scheduleAt;
         if (at == null) {
           throw const _DVStudioFormProblem(
-              'Type the date and time to publish at, like 2026-12-30T09:00:00Z.');
+              'Pick the date and time to publish at, then press Schedule.');
         }
+      }
+      if (action == 'requestChanges' && _changesNote.trim().isEmpty) {
+        throw const _DVStudioFormProblem(
+            'Say what should change, so the author knows what to do.');
       }
       final DVStudioWorkflowRecord next = await widget.client.workflowAct(
         widget.model.model,
@@ -2877,15 +3111,32 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
         action,
         values: action == 'draft' ? _changes() : null,
         at: at,
+        reviewer: action == 'submit' ? _reviewer : null,
+        note: action == 'requestChanges' ? _changesNote.trim() : null,
       );
       if (!mounted) return;
-      setState(() => _workflow = next);
+      setState(() {
+        _workflow = next;
+        if (action == 'requestChanges') _changesNote = '';
+        if (action == 'schedule' || action == 'cancelSchedule') _scheduleAt = null;
+      });
+      final String? preview = next.preview;
+      if (action == 'preview' && preview != null) {
+        (widget.openInNewTab ??
+            (String url) => dvOpenUrl(url, newTab: true))(preview);
+        return;
+      }
       widget.onWorkflowState?.call(next.key, next.state);
       widget.onSaved(next.record);
     } on _DVStudioFormProblem catch (problem) {
       if (mounted) setState(() => _error = problem.message);
     } on DVStudioRemoteError catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+          _fieldProblems = error.fields;
+        });
+      }
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     } finally {
@@ -2893,8 +3144,63 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
     }
   }
 
-  /// The record's state, the schedule input, why an action is not available,
-  /// and the version history: what the workflow says about this record.
+  /// The person's time zone as Studio names it beside a time:
+  /// `UTC+01:00 (CET)`.
+  static String _zoneOf(DateTime at) {
+    final Duration offset = at.timeZoneOffset;
+    final String sign = offset.isNegative ? '-' : '+';
+    final String hours = offset.inHours.abs().toString().padLeft(2, '0');
+    final String minutes =
+        (offset.inMinutes.abs() % 60).toString().padLeft(2, '0');
+    final String name = at.timeZoneName;
+    return 'UTC$sign$hours:$minutes'
+        '${name.isEmpty || name.startsWith('UTC') || name.startsWith('GMT') ? '' : ' ($name)'}';
+  }
+
+  static const List<String> _months = <String>[
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+
+  /// [at] as a person reads it: `30 Dec 2026, 09:00`.
+  static String _momentOf(DateTime at) =>
+      '${at.day} ${_months[at.month - 1]} ${at.year}, '
+      '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+
+  /// [stamp], an instant the server sent, in the person's own time zone.
+  static String _localMoment(Object? stamp) {
+    final DateTime? at = DateTime.tryParse('${stamp ?? ''}')?.toLocal();
+    return at == null ? '$stamp' : '${_momentOf(at)} ${_zoneOf(at)}';
+  }
+
+  /// The date, then the time, from the platform's own pickers: a calendar
+  /// that is keyboard-usable and can switch to typed entry, then a clock
+  /// that can too. Nothing is sent until Schedule is pressed.
+  Future<void> _pickScheduleAt() async {
+    final DateTime now = DateTime.now();
+    final DateTime start = _scheduleAt ?? now.add(const Duration(days: 1));
+    final DateTime? day = await showDatePicker(
+      context: context,
+      initialDate: start,
+      firstDate: DateTime(now.year - 1),
+      lastDate: DateTime(now.year + 10),
+      helpText: 'Publish on',
+    );
+    if (day == null || !mounted) return;
+    final TimeOfDay? time = await showTimePicker(
+      context: context,
+      initialTime: _scheduleAt == null
+          ? const TimeOfDay(hour: 9, minute: 0)
+          : TimeOfDay.fromDateTime(_scheduleAt!),
+      helpText: 'Publish at, your time: ${_zoneOf(day)}',
+    );
+    if (time == null || !mounted) return;
+    setState(() => _scheduleAt =
+        DateTime(day.year, day.month, day.day, time.hour, time.minute));
+  }
+
+  /// The record's state, the note a reviewer left, what the open version
+  /// changes: what the workflow says about this record.
   List<Widget> _workflowPanel() {
     final DVStudioWorkflowRecord? record = _workflow;
     if (_isNew) {
@@ -2910,6 +3216,7 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
       return <Widget>[DVStudioStyle.caption('Reading the workflow…')];
     }
     final Map<String, Object?>? current = record.versions.firstOrNull;
+    final Map<String, Object?>? note = record.note;
     return <Widget>[
       Row(
         key: const ValueKey<String>('dv-studio-workflow-state'),
@@ -2927,9 +3234,91 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
           ? 'Published: this is what visitors see.'
           : 'Not published: visitors do not see this record.'),
       if (current?['scheduledAt'] != null)
-        DVStudioStyle.caption('Publishes at ${current!['scheduledAt']}.'),
+        DVStudioStyle.caption(
+            'Publishes at ${_localMoment(current!['scheduledAt'])}.'),
+      if (current?['reviewer'] != null && record.state == 'review')
+        DVStudioStyle.caption(current!['reviewer'] == 'studio'
+            ? 'Waiting for anyone on the team to review it.'
+            : 'Waiting for ${record.nameOf(current['reviewer'])} to review it.'),
+      if (note != null) ...<Widget>[
+        const SizedBox(height: DVStudioStyle.space3),
+        Semantics(
+          container: true,
+          child: Container(
+            key: const ValueKey<String>('dv-studio-workflow-note'),
+            padding: const .all(DVStudioStyle.space3),
+            decoration: BoxDecoration(
+              color: DVStudioStyle.canvas,
+              border: Border.all(color: DVStudioStyle.warning),
+              borderRadius: .circular(DVStudioStyle.radiusSmall),
+            ),
+            child: Column(
+              crossAxisAlignment: .stretch,
+              children: <Widget>[
+                DVStudioStyle.overline('Changes requested'),
+                DVStudioStyle.caption(
+                    'by ${note['byName'] ?? note['by'] ?? 'a reviewer'}'),
+                const SizedBox(height: DVStudioStyle.space1),
+                DVStudioStyle.body('${note['text']}'),
+              ],
+            ),
+          ),
+        ),
+      ],
+      if (record.diff.isNotEmpty) ...<Widget>[
+        const SizedBox(height: DVStudioStyle.space3),
+        _workflowDiff(record),
+      ],
       const SizedBox(height: DVStudioStyle.space3),
     ];
+  }
+
+  /// What the open version changes, field by field: the value before and
+  /// after, each read as one sentence by a screen reader.
+  Widget _workflowDiff(DVStudioWorkflowRecord record) {
+    String shown(Object? value) => value == null
+        ? '(empty)'
+        : value is String
+            ? (value.isEmpty ? '(empty)' : value)
+            : jsonEncode(value);
+    final bool fresh = record.diffAgainst == 'nothing';
+    return Column(
+      key: const ValueKey<String>('dv-studio-workflow-diff'),
+      crossAxisAlignment: .stretch,
+      children: <Widget>[
+        Semantics(
+          header: true,
+          child: DVStudioStyle.heading(fresh
+              ? 'Not published yet: every value is new'
+              : 'Changes from the published version'),
+        ),
+        const SizedBox(height: DVStudioStyle.space2),
+        for (final Map<String, Object?> change in record.diff)
+          Padding(
+            padding: const .only(bottom: DVStudioStyle.space2),
+            child: Semantics(
+              container: true,
+              label: fresh
+                  ? '${_fieldLabel('${change['field']}')}: "${shown(change['after'])}"'
+                  : '${_fieldLabel('${change['field']}')}: was "${shown(change['before'])}", '
+                      'now "${shown(change['after'])}"',
+              excludeSemantics: true,
+              child: Column(
+                crossAxisAlignment: .stretch,
+                children: <Widget>[
+                  DVStudioStyle.overline(_fieldLabel('${change['field']}')),
+                  if (!fresh)
+                    DVStudioStyle.body('Before: ${shown(change['before'])}',
+                        color: DVStudioStyle.danger),
+                  DVStudioStyle.body(
+                      '${fresh ? 'Value' : 'After'}: ${shown(change['after'])}',
+                      color: DVStudioStyle.success),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   /// What the workflow lets the signed-in person do with this record now.
@@ -2938,35 +3327,103 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
       : _workflow?.actions[name] ??
           (allowed: false, reason: 'Reading the workflow…');
 
+  /// Steps that belong to one moment only -- sending a version back,
+  /// cancelling a schedule -- shown only then, rather than greyed out
+  /// through every other state.
+  static const Set<String> _hiddenUnlessAllowed = <String>{
+    'requestChanges',
+    'cancelSchedule',
+  };
+
   List<(String, String, IconData)> get _shownActions =>
       _isNew ? _workflowActions.sublist(0, 1) : _workflowActions;
 
-  /// The schedule's date and time, and why each step that is not available
-  /// now is not: in the form, where it scrolls with the record.
+  /// The reviewer, the note for sending a version back, the schedule's date
+  /// and time, and why each step that is not available now is not: in the
+  /// form, where it scrolls with the record.
   List<Widget> _workflowSteps() {
     if (_isNew) return const <Widget>[];
+    final DVStudioWorkflowRecord? record = _workflow;
     final List<Widget> reasons = <Widget>[
       for (final (String name, String label, IconData _) in _shownActions)
-        if (!_choice(name).allowed && _choice(name).reason != null)
+        if (!_choice(name).allowed && _choice(name).reason != null &&
+            !_hiddenUnlessAllowed.contains(name))
           DVStudioStyle.caption('$label: ${_choice(name).reason}'),
     ];
+    final DateTime? at = _scheduleAt;
+    final String zone = _zoneOf(at ?? DateTime.now());
+    const String anyone = 'Anyone on the team';
+    final Map<String, String> reviewers = <String, String>{
+      for (final ({String id, String? email}) r
+          in record?.reviewers ?? const <({String id, String? email})>[])
+        r.email ?? r.id: r.id,
+    };
+    String? reviewerLabel() {
+      for (final MapEntry<String, String> entry in reviewers.entries) {
+        if (entry.value == _reviewer) return entry.key;
+      }
+      return null;
+    }
+
     return <Widget>[
-      const SizedBox(height: DVStudioStyle.space2),
-      DVStudioStyle.overline('Schedule for'),
-      const SizedBox(height: DVStudioStyle.space1),
-      KeyedSubtree(
-        key: const ValueKey<String>('dv-studio-workflow-at'),
-        child: DVStudioTextInput(
-          value: _scheduleAt,
-          placeholder: '2026-12-30T09:00:00Z',
-          semanticLabel: 'Date and time to publish at',
-          icon: Icons.event_outlined,
-          onChanged: (String value) => _scheduleAt = value,
+      if (_choice('submit').allowed) ...<Widget>[
+        const SizedBox(height: DVStudioStyle.space2),
+        DVStudioStyle.overline('Reviewer'),
+        const SizedBox(height: DVStudioStyle.space1),
+        _DVStudioSelect(
+          key: const ValueKey<String>('dv-studio-workflow-reviewer'),
+          value: reviewerLabel() ?? anyone,
+          options: <String>[anyone, ...reviewers.keys],
+          semanticLabel: 'Reviewer',
+          onChanged: (String picked) =>
+              setState(() => _reviewer = reviewers[picked]),
         ),
-      ),
-      const SizedBox(height: DVStudioStyle.space1),
-      DVStudioStyle.caption('Type the date and time, then press Schedule.',
-          color: DVStudioStyle.faint),
+        const SizedBox(height: DVStudioStyle.space1),
+        DVStudioStyle.caption(
+            'They are notified when you submit it for review.',
+            color: DVStudioStyle.faint),
+      ],
+      if (_choice('requestChanges').allowed) ...<Widget>[
+        const SizedBox(height: DVStudioStyle.space2),
+        DVStudioStyle.overline('What should change'),
+        const SizedBox(height: DVStudioStyle.space1),
+        KeyedSubtree(
+          key: const ValueKey<String>('dv-studio-workflow-note-input'),
+          child: DVStudioTextInput(
+            value: _changesNote,
+            placeholder: 'Tell the author what to change',
+            semanticLabel: 'What should change',
+            icon: Icons.notes,
+            onChanged: (String value) => _changesNote = value,
+          ),
+        ),
+        const SizedBox(height: DVStudioStyle.space1),
+        DVStudioStyle.caption(
+            'Request changes sends it back to draft with this note.',
+            color: DVStudioStyle.faint),
+      ],
+      if (_choice('schedule').allowed) ...<Widget>[
+        const SizedBox(height: DVStudioStyle.space2),
+        DVStudioStyle.overline('Schedule for'),
+        const SizedBox(height: DVStudioStyle.space1),
+        DVStudioControl(
+          key: const ValueKey<String>('dv-studio-workflow-at'),
+          label: at == null
+              ? 'Pick date and time'
+              : '${_momentOf(at)} $zone',
+          icon: Icons.event_outlined,
+          enabled: !_saving,
+          onTap: () => unawaited(_pickScheduleAt()),
+        ),
+        const SizedBox(height: DVStudioStyle.space1),
+        DVStudioStyle.caption('Times are in your time zone, $zone.',
+            color: DVStudioStyle.faint),
+      ],
+      if (record?.preview case final String link) ...<Widget>[
+        const SizedBox(height: DVStudioStyle.space2),
+        DVStudioStyle.caption(
+            'Preview opened in a new tab, for the next hour: $link'),
+      ],
       if (reasons.isNotEmpty) ...<Widget>[
         const SizedBox(height: DVStudioStyle.space3),
         DVStudioStyle.overline('Not available now'),
@@ -2976,7 +3433,8 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
     ];
   }
 
-  /// The workflow's steps, as the form's buttons.
+  /// The workflow's steps, as the form's buttons: the ones the person can
+  /// take now, and the rest beside them, disabled with their reason above.
   List<Widget> _workflowFooter() => <Widget>[
         Wrap(
           spacing: DVStudioStyle.space2,
@@ -2984,14 +3442,15 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
           children: <Widget>[
             for (final (String name, String label, IconData icon)
                 in _shownActions)
-              DVStudioControl(
-                key: ValueKey<String>('dv-studio-workflow-$name'),
-                label: label,
-                icon: icon,
-                primary: name == 'publish' || (name == 'draft' && _isNew),
-                enabled: !_saving && _choice(name).allowed,
-                onTap: () => unawaited(_act(name)),
-              ),
+              if (_choice(name).allowed || !_hiddenUnlessAllowed.contains(name))
+                DVStudioControl(
+                  key: ValueKey<String>('dv-studio-workflow-$name'),
+                  label: label,
+                  icon: icon,
+                  primary: name == 'publish' || (name == 'draft' && _isNew),
+                  enabled: !_saving && _choice(name).allowed,
+                  onTap: () => unawaited(_act(name)),
+                ),
           ],
         ),
       ];
@@ -3099,6 +3558,7 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
     setState(() {
       _saving = true;
       _error = null;
+      _fieldProblems = const <String, String>{};
       _conflict = false;
     });
     try {
@@ -3115,6 +3575,7 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
       if (mounted) {
         setState(() {
           _error = error.message;
+          _fieldProblems = error.fields;
           _conflict = error.status == 409;
         });
       }
@@ -3218,6 +3679,13 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
                       ]),
                       const SizedBox(height: DVStudioStyle.space1),
                       _control(field),
+                      if (_fieldProblems[field.name] case final String problem)
+                        Padding(
+                          key: ValueKey<String>('dv-studio-field-${field.name}-problem'),
+                          padding: const .only(top: DVStudioStyle.space1),
+                          child: DVStudioStyle.caption(problem,
+                              color: DVStudioStyle.danger),
+                        ),
                     ],
                   ),
                 ),
@@ -3227,9 +3695,8 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
                   'Some sensitive fields are not shown or written here.',
                   color: DVStudioStyle.faint,
                 ),
-              if (_error != null) ...<Widget>[
+              if (_error != null && _conflict) ...<Widget>[
                 const SizedBox(height: DVStudioStyle.space3),
-                DVStudioStyle.body(_error!, color: DVStudioStyle.danger),
                 if (_conflict)
                   Padding(
                     padding: const .only(top: DVStudioStyle.space2),
@@ -3255,9 +3722,17 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
               ? Column(
                   crossAxisAlignment: .stretch,
                   mainAxisSize: .min,
-                  children: _workflowFooter(),
+                  children: <Widget>[
+                    ?_problem(),
+                    ..._workflowFooter(),
+                  ],
                 )
-              : Row(
+              : Column(
+                  crossAxisAlignment: .stretch,
+                  mainAxisSize: .min,
+                  children: <Widget>[
+                    ?_problem(),
+                    Row(
             children: <Widget>[
               if (!_isNew)
                 DVStudioControl(
@@ -3277,8 +3752,29 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
               ),
             ],
           ),
+                  ],
+                ),
         ),
       ],
+    );
+  }
+
+  /// Why the last save or step was refused, beside the buttons that were
+  /// pressed -- not at the end of a long form, out of sight -- and read out
+  /// by a screen reader the moment it appears.
+  Widget? _problem() {
+    final String? problem = _error;
+    if (problem == null) return null;
+    return Padding(
+      key: const ValueKey<String>('dv-studio-form-problem'),
+      padding: const .only(bottom: DVStudioStyle.space2),
+      child: Semantics(
+        liveRegion: true,
+        container: true,
+        label: problem,
+        excludeSemantics: true,
+        child: DVStudioStyle.body(problem, color: DVStudioStyle.danger),
+      ),
     );
   }
 
@@ -3452,14 +3948,17 @@ class _DVStudioFormProblem implements Exception {
   final String message;
 }
 
-/// A value chosen from a list, in a menu.
-class _DVStudioSelect extends StatelessWidget {
+/// A value chosen from a list, in a menu: reached with Tab, opened with
+/// Enter or Space as a menu button is, ringed while it has the focus, and
+/// named for a screen reader.
+class _DVStudioSelect extends StatefulWidget {
   const _DVStudioSelect({
     super.key,
     required this.value,
     required this.options,
     required this.onChanged,
     this.placeholder = 'Choose…',
+    this.semanticLabel,
   });
 
   final String? value;
@@ -3467,7 +3966,17 @@ class _DVStudioSelect extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final String placeholder;
 
-  Future<void> _open(BuildContext context) async {
+  /// What the choice is, for a screen reader and the tooltip.
+  final String? semanticLabel;
+
+  @override
+  State<_DVStudioSelect> createState() => _DVStudioSelectState();
+}
+
+class _DVStudioSelectState extends State<_DVStudioSelect> {
+  bool _focused = false;
+
+  Future<void> _open() async {
     final RenderObject? box = context.findRenderObject();
     final OverlayState? overlay = Overlay.maybeOf(context);
     final RenderObject? overlayBox = overlay?.context.findRenderObject();
@@ -3480,46 +3989,80 @@ class _DVStudioSelect extends StatelessWidget {
         Offset.zero & overlayBox.size,
       ),
       items: <PopupMenuItem<String>>[
-        for (final String option in options)
+        for (final String option in widget.options)
           PopupMenuItem<String>(value: option, child: Text(option)),
       ],
     );
-    if (picked != null) onChanged(picked);
+    if (picked != null) widget.onChanged(picked);
   }
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => unawaited(_open(context)),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: Container(
-          height: 32,
-          padding: const .symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: DVStudioStyle.surface,
-            border: Border.all(color: DVStudioStyle.lineStrong),
-            borderRadius: .circular(DVStudioStyle.radiusSmall),
-          ),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: DVStudioStyle.body(
-                  value ?? placeholder,
-                  color: value == null ? DVStudioStyle.faint : DVStudioStyle.ink,
+    final String shown = widget.value ?? widget.placeholder;
+    final String name = widget.semanticLabel == null
+        ? shown
+        : '${widget.semanticLabel}: $shown';
+    // The name and the button go on the focus node itself, so the one node a
+    // screen reader lands on is focusable, a button, and says what it picks.
+    return DVStudioStyle.tooltip(
+      name,
+      FocusableActionDetector(
+          mouseCursor: SystemMouseCursors.click,
+          onShowFocusHighlight: (bool on) => setState(() => _focused = on),
+          actions: <Type, Action<Intent>>{
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (ActivateIntent _) {
+                unawaited(_open());
+                return null;
+              },
+            ),
+          },
+          child: Semantics(
+            button: true,
+            label: name,
+            excludeSemantics: true,
+            onTap: () => unawaited(_open()),
+            child: GestureDetector(
+            onTap: () => unawaited(_open()),
+            child: Container(
+              height: 32,
+              padding: const .symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: DVStudioStyle.surface,
+                border: Border.all(
+                  color: _focused ? DVStudioStyle.accent : DVStudioStyle.lineStrong,
+                  width: _focused ? 2 : 1,
                 ),
+                borderRadius: .circular(DVStudioStyle.radiusSmall),
               ),
-              const Icon(Icons.expand_more,
-                  size: 16, color: DVStudioStyle.muted),
-            ],
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: DVStudioStyle.body(
+                      shown,
+                      color: widget.value == null
+                          ? DVStudioStyle.faint
+                          : DVStudioStyle.ink,
+                    ),
+                  ),
+                  const Icon(Icons.expand_more,
+                      size: 16, color: DVStudioStyle.muted),
+                ],
+              ),
+            ),
+          ),
           ),
         ),
-      ),
     );
   }
 }
 
-/// A reference, chosen from the keys of the related model's records.
+/// A reference, chosen from the related model's records by what each is
+/// called -- its title -- with its key beside it, and searched by either.
+///
+/// Generic for every model: the title is the related model's own
+/// [DVStudioModel.titleField], so `GalleryPhoto.album` lists albums by their
+/// names and `Order.userSlug` lists users by theirs.
 class _DVStudioRelationSelect extends StatefulWidget {
   const _DVStudioRelationSelect({
     super.key,
@@ -3544,8 +4087,11 @@ class _DVStudioRelationSelect extends StatefulWidget {
       _DVStudioRelationSelectState();
 }
 
+/// One record a reference can point at: its key and what it is called.
+typedef _DVStudioRelationOption = ({String key, String title});
+
 class _DVStudioRelationSelectState extends State<_DVStudioRelationSelect> {
-  List<String>? _keys;
+  List<_DVStudioRelationOption>? _options;
 
   @override
   void initState() {
@@ -3554,34 +4100,212 @@ class _DVStudioRelationSelectState extends State<_DVStudioRelationSelect> {
   }
 
   Future<void> _load() async {
-    List<DVStudioRecordData> records;
-    try {
-      records = await widget.client.records(widget.model);
-    } on DVStudioRemoteError {
+    List<DVStudioRecordData> records = const <DVStudioRecordData>[];
+    String? read;
+    for (final String name in <String>{widget.model, widget.fallbackModel}) {
       try {
-        records = await widget.client.records(widget.fallbackModel);
+        records = await widget.client.records(name);
+        read = name;
+        break;
       } on DVStudioRemoteError {
-        records = const <DVStudioRecordData>[];
+        continue;
       }
     }
-    if (mounted) {
-      setState(() => _keys = <String>[
-            for (final DVStudioRecordData record in records) record.key,
-          ]..sort());
+    // The related model's own description says which field is its title.
+    DVStudioModel? related;
+    if (read != null) {
+      try {
+        related = (await widget.client.models())
+            .where((DVStudioModel m) => m.model == read)
+            .firstOrNull;
+      } on Object {
+        related = null;
+      }
     }
+    if (!mounted) return;
+    final List<_DVStudioRelationOption> options = <_DVStudioRelationOption>[
+      for (final DVStudioRecordData record in records)
+        (key: record.key, title: related?.titleOf(record) ?? record.key),
+    ]..sort((_DVStudioRelationOption a, _DVStudioRelationOption b) {
+        final int byTitle =
+            a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        return byTitle != 0 ? byTitle : a.key.compareTo(b.key);
+      });
+    setState(() => _options = options);
+  }
+
+  Future<void> _pick() async {
+    final List<_DVStudioRelationOption> options =
+        _options ?? const <_DVStudioRelationOption>[];
+    final String? picked = await showDialog<String>(
+      context: context,
+      builder: (BuildContext dialog) => Dialog(
+        backgroundColor: DVStudioStyle.surface,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480, maxHeight: 560),
+          child: _DVStudioRelationPicker(
+            key: const ValueKey<String>('dv-studio-relation-picker'),
+            noun: widget.fallbackModel,
+            options: options,
+            value: widget.value,
+            onChoose: (String key) => Navigator.of(dialog).pop(key),
+          ),
+        ),
+      ),
+    );
+    if (picked != null) widget.onChanged(picked);
   }
 
   @override
   Widget build(BuildContext context) {
-    final List<String> keys = _keys ?? const <String>[];
-    return _DVStudioSelect(
-      value: widget.value,
-      options: <String>[
-        if (widget.value != null && !keys.contains(widget.value)) widget.value!,
-        ...keys,
-      ],
-      placeholder: _keys == null ? 'Loading…' : 'Choose a ${widget.fallbackModel}',
-      onChanged: widget.onChanged,
+    final String? value = widget.value;
+    final String? title = value == null
+        ? null
+        : _options
+            ?.where((_DVStudioRelationOption o) => o.key == value)
+            .firstOrNull
+            ?.title;
+    final String label = value == null
+        ? (_options == null ? 'Loading…' : 'Choose a ${widget.fallbackModel}')
+        : (title ?? value);
+    final String name = value == null
+        ? 'Choose a ${widget.fallbackModel}'
+        : 'Change the ${widget.fallbackModel}: now $label';
+    return Semantics(
+      button: true,
+      label: name,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: name,
+        child: FocusableActionDetector(
+          mouseCursor: SystemMouseCursors.click,
+          actions: <Type, Action<Intent>>{
+            ActivateIntent: CallbackAction<ActivateIntent>(
+                onInvoke: (_) => unawaited(_pick())),
+          },
+          child: GestureDetector(
+            onTap: () => unawaited(_pick()),
+            child: Container(
+              height: 32,
+              padding: const .symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: DVStudioStyle.surface,
+                border: Border.all(color: DVStudioStyle.lineStrong),
+                borderRadius: .circular(DVStudioStyle.radiusSmall),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: DVStudioStyle.body(
+                      label,
+                      color: value == null
+                          ? DVStudioStyle.faint
+                          : DVStudioStyle.ink,
+                    ),
+                  ),
+                  // The key, quietly, when the title is not the key itself.
+                  if (value != null && title != null && title != value)
+                    Flexible(
+                      child: Padding(
+                        padding: const .only(left: DVStudioStyle.space2),
+                        child: DVStudioStyle.caption(value),
+                      ),
+                    ),
+                  const Icon(Icons.unfold_more,
+                      size: 16, color: DVStudioStyle.muted),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The list a reference is chosen from: a search over titles and keys, then
+/// a row per record, its title over its key.
+class _DVStudioRelationPicker extends StatefulWidget {
+  const _DVStudioRelationPicker({
+    super.key,
+    required this.noun,
+    required this.options,
+    required this.value,
+    required this.onChoose,
+  });
+
+  final String noun;
+  final List<_DVStudioRelationOption> options;
+  final String? value;
+  final ValueChanged<String> onChoose;
+
+  @override
+  State<_DVStudioRelationPicker> createState() =>
+      _DVStudioRelationPickerState();
+}
+
+class _DVStudioRelationPickerState extends State<_DVStudioRelationPicker> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final String query = _query.trim().toLowerCase();
+    final List<_DVStudioRelationOption> shown = <_DVStudioRelationOption>[
+      for (final _DVStudioRelationOption option in widget.options)
+        if (query.isEmpty ||
+            option.title.toLowerCase().contains(query) ||
+            option.key.toLowerCase().contains(query))
+          option,
+    ];
+    return Padding(
+      padding: const .all(DVStudioStyle.space4),
+      child: Column(
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
+        children: <Widget>[
+          Semantics(
+            header: true,
+            child: DVStudioStyle.body('Choose a ${widget.noun}'),
+          ),
+          const SizedBox(height: DVStudioStyle.space3),
+          DVStudioTextInput(
+            key: const ValueKey<String>('dv-studio-relation-search'),
+            value: _query,
+            placeholder: 'Search ${widget.options.length} ${widget.noun} records',
+            semanticLabel: 'Search ${widget.noun} records by name or id',
+            icon: Icons.search,
+            onChanged: (String typed) => setState(() => _query = typed),
+            onSubmitted: (_) {
+              if (shown.length == 1) widget.onChoose(shown.single.key);
+            },
+          ),
+          const SizedBox(height: DVStudioStyle.space3),
+          Flexible(
+            child: shown.isEmpty
+                ? DVStudioStyle.caption(widget.options.isEmpty
+                    ? 'No ${widget.noun} records yet.'
+                    : 'No ${widget.noun} matches “${_query.trim()}”.')
+                : ListView(
+                    shrinkWrap: true,
+                    children: <Widget>[
+                      for (final _DVStudioRelationOption option in shown)
+                        DVStudioListRow(
+                          key: ValueKey<String>(
+                              'dv-studio-relation-option-${option.key}'),
+                          title: option.title,
+                          // The id, second: there to tell two of the same
+                          // name apart, not to read first.
+                          subtitle: option.title == option.key
+                              ? null
+                              : option.key,
+                          selected: option.key == widget.value,
+                          onTap: () => widget.onChoose(option.key),
+                        ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }

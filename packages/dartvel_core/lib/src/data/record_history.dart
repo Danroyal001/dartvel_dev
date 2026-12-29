@@ -18,6 +18,7 @@ import '../observability/logging.dart' show DVLogLevel;
 import '../observability/observability.dart' show DVObservability;
 import '../transaction/transaction.dart';
 import 'change_capture.dart';
+import 'record_preview.dart';
 
 /// How a write that finds its row moved since it was read is resolved.
 ///
@@ -498,6 +499,12 @@ class DVRecordTable {
   /// The record with [id], or null. A soft-deleted record is null unless
   /// [withDeleted].
   Future<DVRecord?> read(Object id, {bool withDeleted = false}) async {
+    final DVRecordPreview? preview = _previewHere;
+    if (preview != null && '$id' == preview.key) return _previewed(preview);
+    return _readStored(id, withDeleted: withDeleted);
+  }
+
+  Future<DVRecord?> _readStored(Object id, {bool withDeleted = false}) async {
     final List<Map<String, Object?>> rows = await database.query(
       'SELECT * FROM $quotedTable WHERE ${quotedName(key)} = ?$_scopeAnd',
       <Object?>[id, ..._scopeParams],
@@ -535,6 +542,18 @@ class DVRecordTable {
 
   /// Every record, excluding soft-deleted ones unless [withDeleted].
   Future<List<DVRecord>> all({bool withDeleted = false}) async {
+    final DVRecordPreview? preview = _previewHere;
+    if (preview != null) {
+      return <DVRecord>[
+        for (final DVRecord record in await _allStored(withDeleted: withDeleted))
+          if ('${record.key}' != preview.key) record,
+        await _previewed(preview),
+      ];
+    }
+    return _allStored(withDeleted: withDeleted);
+  }
+
+  Future<List<DVRecord>> _allStored({bool withDeleted = false}) async {
     final List<String> where = <String>[
       if (scope != null) '${quotedName(scope!.column)} = ?',
       if (!withDeleted && softDelete) '${quotedName(deletedColumn)} IS NULL',
@@ -549,6 +568,30 @@ class DVRecordTable {
       for (final Map<String, Object?> row in rows)
         if (withDeleted || _fromRow(row).deletedAt == null) _fromRow(row),
     ];
+  }
+
+  /// The preview being served, when it is of a record of this table.
+  DVRecordPreview? get _previewHere {
+    final DVRecordPreview? preview = DVRecordPreview.current;
+    return preview != null && preview.table == table ? preview : null;
+  }
+
+  /// The previewed record as its draft holds it, over what is stored: the
+  /// stored row's version and the columns the draft does not name.
+  Future<DVRecord> _previewed(DVRecordPreview preview) async {
+    final DVRecord? stored =
+        await _readStored(preview.values[key] ?? preview.key, withDeleted: true);
+    final DVRecordScope? scoped = scope;
+    return DVRecord(
+      key: stored?.key ?? preview.values[key] ?? preview.key,
+      version: stored?.version ?? 0,
+      values: <String, Object?>{
+        ...?stored?.values,
+        for (final MapEntry<String, Object?> entry in preview.values.entries)
+          if (columns.contains(entry.key)) entry.key: entry.value,
+        if (scoped != null) scoped.column: scoped.value,
+      },
+    );
   }
 
   /// The compiler for the database these rows live in.
@@ -583,6 +626,43 @@ class DVRecordTable {
     int? offset,
     bool withDeleted = false,
   }) async {
+    final DVRecordPreview? preview = _previewHere;
+    if (preview != null) {
+      // Read past the page by one record, without the previewed one, and
+      // put the draft where the order puts it if the filter picks it.
+      final List<DVRecord> rows = <DVRecord>[
+        for (final DVRecord record in await _selectStored(
+          where: where,
+          orderBy: orderBy,
+          limit: limit == null ? null : (offset ?? 0) + limit + 1,
+          withDeleted: withDeleted,
+        ))
+          if ('${record.key}' != preview.key) record,
+      ];
+      final DVRecord mine = await _previewed(preview);
+      if (DVRecordPreview.picks(_visible(where, withDeleted), mine.values)) {
+        rows.add(mine);
+        DVRecordPreview.sorted<DVRecord>(
+            rows, orderBy, (DVRecord record) => record.values);
+      }
+      return rows.skip(offset ?? 0).take(limit ?? rows.length).toList();
+    }
+    return _selectStored(
+      where: where,
+      orderBy: orderBy,
+      limit: limit,
+      offset: offset,
+      withDeleted: withDeleted,
+    );
+  }
+
+  Future<List<DVRecord>> _selectStored({
+    DVFilter? where,
+    List<DVSort> orderBy = const <DVSort>[],
+    int? limit,
+    int? offset,
+    bool withDeleted = false,
+  }) async {
     final DVSqlCompiler compiler = _compiler;
     final List<Object?> params = <Object?>[];
     final StringBuffer sql = StringBuffer('SELECT * FROM $quotedTable')
@@ -601,6 +681,23 @@ class DVRecordTable {
 
   /// How many records [where] picks.
   Future<int> countWhere({DVFilter? where, bool withDeleted = false}) async {
+    final DVRecordPreview? preview = _previewHere;
+    if (preview != null) {
+      final int others = await _countStored(
+        where: DVFilter.all(<DVFilter>[
+          if (where != null) where,
+          DVFilter.not(DVFilter.equals(key, (await _previewed(preview)).key)),
+        ]),
+        withDeleted: withDeleted,
+      );
+      final DVRecord mine = await _previewed(preview);
+      return others +
+          (DVRecordPreview.picks(_visible(where, withDeleted), mine.values) ? 1 : 0);
+    }
+    return _countStored(where: where, withDeleted: withDeleted);
+  }
+
+  Future<int> _countStored({DVFilter? where, bool withDeleted = false}) async {
     final List<Object?> params = <Object?>[];
     final List<Map<String, Object?>> rows = await database.query(
       'SELECT COUNT(*) AS n FROM $quotedTable'

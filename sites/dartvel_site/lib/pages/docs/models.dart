@@ -39,8 +39,10 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
               'When adding a field, declare a default such as '
                   "final String storyJson = ''. Older records read the "
                   'default when the stored field is missing or null. A '
-                  'required field without a default fails with the data '
-                  'model, field and record key named.',
+                  'record missing a required field without a default is left '
+                  'out of queries, find and all, and logged once with the data '
+                  'model, field and record key named: its page answers 404, '
+                  'never an error. Declare a default or backfill the record.',
               'A field with a default, or a nullable one, can be left out '
                   'when you create a record: Article(id: ..., title: ...) keeps '
                   'the rest as declared.',
@@ -131,6 +133,9 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
                   'and by Studio'],
               <String>['@DVModel.uniqueField()', 'A unique index, and a write '
                   'that repeats a value is refused'],
+              <String>['@DVModel.statusField(waiting:, actions:)', 'Studio '
+                  'counts the records waiting, lists them with one press and '
+                  'puts each action (Approve, Reject) on a row as one click'],
             ]),
           ],
         ),
@@ -323,11 +328,33 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
                   'writes the record; withdrawing deletes it, or hides it when '
                   'the model has softDelete: true.',
               'In Studio\'s Data screen each record shows its state, the steps '
-                  'Save draft, Submit for review, Approve, Schedule, Publish and '
-                  'Withdraw, and its version history. A step that is not '
-                  'allowed now says why.',
-              'Saving a record straight to the table, from Studio or the data '
-                  'API, is refused with a message saying to use the workflow.',
+                  'Save draft, Preview, Submit for review, Request changes, '
+                  'Approve, Schedule, Cancel schedule, Publish and Withdraw, '
+                  'and its version history. A step that is not allowed now '
+                  'says why.',
+              'A draft lists what it changes from the published record, field '
+                  'by field, before and after.',
+              'Preview opens the record\'s own page in a new tab with the '
+                  'draft in it. The link lasts an hour, is never cached or '
+                  'indexed, and everybody else still sees what is published. '
+                  'For a page you wrote yourself, say which records it shows: '
+                  '@DVPage(record: Article).',
+              'Submit for review asks one person on your Studio team, who is '
+                  'notified. They can send it back with Request changes and a '
+                  'note, which the author reads on the record.',
+              'Schedule is picked with a calendar and a clock, in your time '
+                  'zone, which is shown beside it. Cancel schedule takes it '
+                  'back.',
+              'A draft needs every field that is neither nullable nor given a '
+                  'default, and is checked against the rules the model '
+                  'declares with @DVModel.validate, when it is saved and at '
+                  'every step after: a blog post with no publish time or no '
+                  'slug is refused with each problem under its field, and '
+                  'never kept. One scheduled without such a field is not '
+                  'published at its time; it goes back to approved, saying why.',
+              'Saving a record straight to the table, from Studio, the data '
+                  'API or your own code (Article.save()), is refused with a '
+                  'message saying to use the workflow.',
               'Nobody approves a version they edited. Anybody you granted '
                   'Studio may do the other steps, unless you register a policy '
                   'for Article.edit, Article.review, Article.reviewOwn, '
@@ -339,9 +366,8 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
                   'module\'s posts.',
             ]),
             DocsStatus('Content Workflow', missing: <String>[
-              'No preview link or side-by-side diff for a record draft yet.',
-              'Studio has no Request changes or Cancel schedule button for '
-                  'records yet: Withdraw the version instead.',
+              'Changes are always shown against the published record, not '
+                  'between two older versions.',
             ]),
           ],
         ),
