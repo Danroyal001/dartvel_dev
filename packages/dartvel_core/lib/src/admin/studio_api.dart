@@ -1128,6 +1128,19 @@ class DVStudioApi {
         DVModelWorkflows.openOf(versions) ?? versions.firstOrNull;
     final Map<String, DVModelWorkflowChoice> choices = await _workflows
         .choices(spec, actor, versions, record: record?.values ?? const <String, Object?>{});
+    final List<DVContentTransition> moves = await workflow.history(key);
+    // Who did what, by the address the accounts give each id, so the
+    // history reads as people rather than account ids.
+    final Set<String> ids = <String>{
+      for (final DVContentVersion<Map<String, Object?>> v in versions) ...<String?>[
+        v.author, ...v.editors, v.approval?.approvedBy, v.scheduledBy, v.publishedBy,
+      ].nonNulls,
+      for (final DVContentTransition move in moves) ?move.actor,
+    };
+    final Map<String, String> people = <String, String>{
+      for (final String id in ids)
+        if (await _emailOf(_directory, id) case final String email) id: email,
+    };
     return <String, Object?>{
       'key': key,
       'state': _stateOf(versions, record != null),
@@ -1157,7 +1170,7 @@ class DVStudioApi {
           },
       ],
       'history': <Object?>[
-        for (final DVContentTransition move in await workflow.history(key))
+        for (final DVContentTransition move in moves)
           <String, Object?>{
             'version': move.version,
             'from': ?move.from?.name,
@@ -1166,6 +1179,7 @@ class DVStudioApi {
             'at': _stamp(move.at),
           },
       ],
+      'people': people,
       'actions': <String, Object?>{
         for (final MapEntry<String, DVModelWorkflowChoice> choice
             in choices.entries)

@@ -470,4 +470,35 @@ void main() {
     expect(article.text.join(' '), contains('published through the workflow'));
     expect(page(_note).html, isNot(contains('workflow')));
   });
+
+  test('the record\'s history names people by their address, not their '
+      'account id, where the accounts say', () async {
+    final DVAdminServer named = DVAdminServer(
+      mount: _mount,
+      root: root.path,
+      authenticated: (Request _) async => true,
+      caller: (Request _) async => 'acct_ada',
+      accounts: _Directory(),
+      models: const <DVStudioModelSpec>[_article],
+      database: database,
+      clock: () => now,
+    );
+    final Response? created = await named.respond(_request(
+      'POST',
+      '/__studio/api/models/Article/workflow',
+      json: <String, Object?>{
+        'action': 'draft',
+        'values': <String, Object?>{'id': 'named', 'title': 'Named'},
+      },
+    ));
+    final Map<String, Object?> detail = await _json(created);
+    expect((detail['people']! as Map)['acct_ada'], 'ada@newsroom.test');
+  });
+}
+
+class _Directory implements DVAccountDirectory {
+  @override
+  Future<AuthUser?> userById(String id) async => id == 'acct_ada'
+      ? const AuthUser(id: 'acct_ada', email: 'ada@newsroom.test')
+      : null;
 }

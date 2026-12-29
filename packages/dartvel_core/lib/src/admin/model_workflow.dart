@@ -234,13 +234,19 @@ class DVModelWorkflows {
       ),
       'submit': await allowedIf(
         state == DVContentState.draft || state == DVContentState.approved,
-        'Save a draft first; only a draft is submitted for review.',
+        state == DVContentState.review
+            ? 'Already under review.'
+            : state == DVContentState.scheduled
+                ? 'Already approved and scheduled.'
+                : 'Save a draft first; only a draft is submitted for review.',
         DVContentAction.edit,
       ),
       'approve': approve,
       'schedule': await allowedIf(
         state == DVContentState.approved && approvedNow(open!),
-        'Only an approved version is scheduled.',
+        state == DVContentState.scheduled
+            ? 'Already scheduled. Publish now, or withdraw it.'
+            : 'Only an approved version is scheduled.',
         DVContentAction.schedule,
       ),
       'publish': await allowedIf(
