@@ -1358,6 +1358,31 @@ void main() {
       expect(out, contains('.dvl .dvo{display:none}'));
     });
 
+    // Hotel room cards, 3.50.14: a card link whose name is some of what it
+    // paints ("Standard Room, ₦35,000 a night") had those words as its text,
+    // and the rest it paints (the room's summary, its beds and size) drawn as
+    // decoration: not found by Ctrl+F, not selectable, and not in the page
+    // the capture answers line up.
+    test("a link painting more than its name carries the rest as its own findable text too", () {
+      const String doc = '<a href="/room/standard" title="Standard Room, ₦35,000 a night" aria-label="Standard Room, ₦35,000 a night">'
+          '<span>Standard Room</span>, <span>₦35,000 a night</span></a>\n';
+      final String out = dvSsrFirstLayout(
+        doc,
+        _capture(<Map<String, Object?>>[
+          _width(390, <Map<String, Object?>>[
+            _text('Standard Room', <num>[30, 210, 200, 24], z: 3),
+            _text('A quiet room with a work desk.', <num>[30, 240, 300, 20], z: 3),
+            _text('₦35,000 a night', <num>[30, 270, 200, 24], z: 3),
+          ], controls: <Map<String, Object?>>[
+            <String, Object?>{'k': 'a', 'href': '/room/standard', 'name': 'Standard Room, ₦35,000 a night', 'r': <num>[20, 10, 340, 300]},
+          ]),
+        ]),
+      );
+      expect(out, matches(RegExp(r'<a id="dva\d+"[^>]*>(?:(?!</a>).)*<span id="dvr\d+" class="dvo" aria-hidden="true">A quiet room with a work desk.</span>')), reason: out);
+      expect(out, isNot(contains('content:"A quiet room')));
+      expect(out, contains('aria-label="Standard Room, ₦35,000 a night"'));
+    });
+
     test('painted icon glyphs inside a link stay drawn by the layer, not made its text', () {
       const String doc = '<a href="/menu" title="Open the menu" aria-label="Open the menu">Open the menu</a>\n';
       final String out = dvSsrFirstLayout(
