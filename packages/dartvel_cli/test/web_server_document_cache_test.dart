@@ -5,6 +5,7 @@ import 'package:dartvel_cli/src/build/web_server.dart';
 import 'package:dartvel_core/framework.dart';
 import 'package:dartvel_core/dartvel.dart'
     show DVPublishedPages, dvPublishedPagesPath;
+import 'package:dartvel_shelf/src/ssr_helper.dart' show dvSsrRenderCount;
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
@@ -71,19 +72,33 @@ void main() {
       final first = await get('/login');
       final original = await first.readAsString();
       expect(first.headers['etag'], isNotNull);
+      // A hit is the kept bytes, not a second render.
+      final int renders = dvSsrRenderCount;
+      final hit = await get('/login');
+      expect(await hit.readAsString(), original);
+      expect(hit.headers['etag'], first.headers['etag']);
+      expect(dvSsrRenderCount, renders, reason: 'the second request is a hit');
+      // A build written over the old one is a new page, without a restart:
+      // the kept page is keyed by the shell's content, as the deployed
+      // server keys it. (The preview used to keep the old page until it was
+      // restarted, which is how a rebuild under `dartvel dev --release`
+      // served the previous build.)
       shell.writeAsStringSync(
         '<html><head><title>App</title></head><body>updated</body></html>',
       );
-      final hit = await get('/login');
-      expect(await hit.readAsString(), original);
+      final rebuilt = await get('/login');
+      expect(await rebuilt.readAsString(), contains('updated'));
+      expect(rebuilt.headers['etag'], isNot(first.headers['etag']));
       final cookie = await get('/login', headers: {'cookie': 'session=reader'});
       expect(cookie.headers['etag'], isNull);
       expect(await cookie.readAsString(), contains('updated'));
       final clock = await get('/clock');
       expect(clock.headers['etag'], isNull);
+      final int beforePurge = dvSsrRenderCount;
       dvPurgeRenderedPages();
       final fresh = await get('/login');
       expect(await fresh.readAsString(), contains('updated'));
+      expect(dvSsrRenderCount, beforePurge + 1, reason: 'a purge renders the page again');
       expect(fresh.headers['etag'], isNot(first.headers['etag']));
       final conditional = await get(
         '/login',

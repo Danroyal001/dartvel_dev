@@ -1,4 +1,4 @@
-## Unreleased
+## 3.50.13 — 2026-12-28
 
 - The GStreamer API (`DVGStreamer.runToEos`, `DVGStreamerPlayer`, `DVGStreamerFrameEncoder`) compiles for the web: the web stub matches the Linux API, and a test fails if they drift. See the root CHANGELOG.md.
 - `DVClock` and `DVClockBuilder`: the time of day is one fixed instant in the build's capture and in the frame the app hands over in, then the real time, so a server-rendered page never bakes in the build's hour. See the root CHANGELOG.md.

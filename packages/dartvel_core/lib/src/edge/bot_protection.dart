@@ -1,8 +1,11 @@
 /// Bot protection as an adapter interface.
 ///
-/// Turnstile, hCaptcha, reCAPTCHA or a private scorer: captcha providers are a
-/// market with jurisdictional and privacy trade-offs an application must be
-/// free to make, so no provider is bundled.
+/// Captcha providers are a market with jurisdictional and privacy trade-offs,
+/// so the interface stays open to a private scorer. Three are bundled
+/// (`captcha_providers.dart`): Cloudflare Turnstile, hCaptcha and Google
+/// reCAPTCHA v2/v3, each verifying against its provider's siteverify
+/// endpoint. A project picks one in `pubspec.yaml` (`dartvel.forms.challenge`)
+/// and every form draws it; [DVTestBotProtection] is the one for tests.
 library dartvel_core.edge.bot_protection;
 
 import '../middleware/middleware.dart';

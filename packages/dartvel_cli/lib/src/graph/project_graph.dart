@@ -15,6 +15,7 @@ import 'module_mounts.dart';
 import '../build/app_icon.dart' show dvIconPreviewConfig, dvIconPreviews;
 import '../config/dartvel_section.dart' show DVDartvelSection, dvDartvelSection;
 import 'package:dartvel_core/config.dart' show dvHtmlSnippetDirectory, dvWebFileProblem;
+import 'package:dartvel_core/dartvel.dart' show DVI18nLocales;
 
 /// A versioned description of what an application is made of.
 ///
@@ -34,6 +35,10 @@ class DartvelProjectGraph {
     required this.jobs,
     this.modules = const <DVGraphModule>[],
     this.platforms = const <String, Object?>{},
+    this.i18n = const <String, Object?>{
+      'defaultLocale': 'en',
+      'messages': <String, Object?>{},
+    },
   });
 
   /// The shape version. See the class doc: this is a contract, not a stamp.
@@ -41,7 +46,8 @@ class DartvelProjectGraph {
   /// Version 2 added the modules key. A consumer that understood version 1
   /// can tell that this file carries a key it has never seen.
   /// Version 3 added the platforms key.
-  int get graphVersion => 3;
+  /// Version 4 added the i18n key.
+  int get graphVersion => 4;
 
   /// Application nodes only. The backend generator also registers framework
   /// built-ins -- `/health`, `/openapi.json`, `/graphql` and its two siblings
@@ -64,6 +70,12 @@ class DartvelProjectGraph {
   /// document settings (`web`), the text of each snippet file they name
   /// (`files`), and every HTML file under html/ one could name (`webFiles`).
   final Map<String, Object?> platforms;
+
+  /// The compiled translations, for Studio's Translations screen and the
+  /// server that applies its changes: `defaultLocale` (`dartvel.i18n.
+  /// defaultLocale`, else `en`) and `messages`, every
+  /// `lib/l10n/app_<locale>.arb` by locale and key, ARB metadata left out.
+  final Map<String, Object?> i18n;
 
   /// Scans [root] and answers what it is made of.
   static Future<DartvelProjectGraph> build({
@@ -108,6 +120,7 @@ class DartvelProjectGraph {
       jobs: jobs,
       modules: modules,
       platforms: dvGraphPlatforms(root),
+      i18n: dvGraphI18n(root),
     );
   }
 
@@ -119,6 +132,7 @@ class DartvelProjectGraph {
         'jobs': jobs.map((DVGraphJob j) => j.toJson()).toList(),
         'modules': modules.map((DVGraphModule m) => m.toJson()).toList(),
         'platforms': platforms,
+        'i18n': i18n,
       };
 
   static List<File> _dartFiles(String root) {
@@ -905,5 +919,52 @@ Map<String, Object?> dvGraphPlatforms(String root) {
     'webFiles': webFiles,
     if (previews.isNotEmpty)
       'icon': <String, Object?>{'config': dvIconPreviewConfig(root), 'previews': previews},
+  };
+}
+
+/// The compiled catalogues under [root]'s `lib/l10n`, for the graph's `i18n`.
+Map<String, Object?> dvGraphI18n(String root) {
+  final Map<String, Map<String, String>> messages =
+      <String, Map<String, String>>{};
+  final Directory dir = Directory(p.join(root, 'lib', 'l10n'));
+  if (dir.existsSync()) {
+    final List<File> files = dir
+        .listSync()
+        .whereType<File>()
+        .where((File f) =>
+            f.path.endsWith('.arb') && p.basename(f.path).startsWith('app_'))
+        .toList()
+      ..sort((File a, File b) => a.path.compareTo(b.path));
+    for (final File file in files) {
+      final String locale = p.basenameWithoutExtension(file.path).substring(4);
+      Object? decoded;
+      try {
+        decoded = jsonDecode(file.readAsStringSync());
+      } on FormatException {
+        // `dartvel i18n check` reports a broken catalogue; the graph leaves
+        // it out rather than failing the build here.
+        continue;
+      }
+      if (decoded is! Map) continue;
+      messages[locale] = <String, String>{
+        for (final MapEntry<Object?, Object?> e in decoded.entries)
+          if (!'${e.key}'.startsWith('@') && e.value is String)
+            '${e.key}': e.value! as String,
+      };
+    }
+  }
+  // The default language as the SEO head and the router read it; with no
+  // dartvel.i18n, English if there is a catalogue for it, else the first.
+  final DVI18nLocales declared =
+      DVI18nLocales.parse(dvDartvelSection(root).values);
+  final List<String> locales = messages.keys.toList()..sort();
+  final String defaultLocale = declared.declared
+      ? declared.defaultLocale
+      : (locales.isEmpty || locales.contains('en') ? 'en' : locales.first);
+  return <String, Object?>{
+    'defaultLocale': defaultLocale,
+    'messages': <String, Object?>{
+      for (final String l in locales) l: messages[l],
+    },
   };
 }
