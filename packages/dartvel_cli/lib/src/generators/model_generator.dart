@@ -696,6 +696,8 @@ class ModelGenerator {
         final pageTitleField = unprotected(singleAnnotatedField('pageTitle'));
         final mainContentField =
             unprotected(singleAnnotatedField('mainContent'));
+        // The number Studio's Data table drags rows to set.
+        final String? sortOrderField = singleAnnotatedField('sortOrder');
 
         final hiddenPageFields = <String>{};
         for (final m in RegExp(
@@ -2628,6 +2630,7 @@ class ModelGenerator {
                       studioModelNames,
                       className,
                     ),
+                    sortOrder: f['name'] == sortOrderField,
                   ).toJson(),
                 }),
             ],
@@ -2648,7 +2651,7 @@ class ModelGenerator {
             "    table: '$tableName',\n"
             "    key: '$keyField',\n"
             '    fields: <DVStudioFieldSpec>[\n'
-            '${fields.map((Map<String, String> f) => "      DVStudioFieldSpec(name: '${f['name']}', type: '${f['type']}'${sensitiveFieldNames.contains(f['name']) ? ', sensitive: true' : ''}${encryptedFieldNames.contains(f['name']) ? ', encrypted: true' : ''}${_studioFieldExtras(f, studioEnums, studioModelNames, className)}${dvStudioFieldRulesSource(fieldRules[f['name']])}),\n").join()}'
+            '${fields.map((Map<String, String> f) => "      DVStudioFieldSpec(name: '${f['name']}', type: '${f['type']}'${sensitiveFieldNames.contains(f['name']) ? ', sensitive: true' : ''}${encryptedFieldNames.contains(f['name']) ? ', encrypted: true' : ''}${_studioFieldExtras(f, studioEnums, studioModelNames, className)}${dvStudioFieldRulesSource(fieldRules[f['name']])}${f['name'] == sortOrderField ? ', sortOrder: true' : ''}),\n").join()}'
             '    ],\n'
             '${tenantScoped ? '    tenantScoped: true,\n' : ''}'
             '${versioned ? '' : '    versioned: false,\n'}'

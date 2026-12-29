@@ -108,6 +108,7 @@ class DVStudioFieldSpec {
     this.minLength,
     this.maxLength,
     this.pattern,
+    this.sortOrder = false,
   });
 
   /// A field from [toJson]'s output.
@@ -134,8 +135,14 @@ class DVStudioFieldSpec {
       pattern: json['pattern'] is String && '${json['pattern']}'.isNotEmpty
           ? json['pattern']! as String
           : null,
+      sortOrder: json['sortOrder'] == true,
     );
   }
+
+  /// Declared `@DVModel.sortOrder()`: the number the model's records are
+  /// ordered by, lowest first. Studio's Data table lets a person drag the
+  /// rows, or move one with the keyboard, to set it.
+  final bool sortOrder;
 
   final String name;
 
@@ -208,6 +215,7 @@ class DVStudioFieldSpec {
     'minLength': ?minLength,
     'maxLength': ?maxLength,
     'pattern': ?pattern,
+    if (sortOrder) 'sortOrder': true,
   };
 }
 
