@@ -213,6 +213,9 @@ void accessibleNames() {
       expect(node.getSemanticsData().label, contains(label),
           reason: '$label has no accessible name on its field');
     }
+    // A button is announced once, by its name.
+    final SemanticsNode button = tester.getSemantics(_key('submit'));
+    expect(button.getSemanticsData().label, 'Claim Studio');
     semantics.dispose();
   });
 }

@@ -367,6 +367,9 @@ class _DVStudioFirstRunScreenState extends State<DVStudioFirstRunScreen> {
     return Semantics(
       button: true,
       label: label,
+      // Announced once, by its name: the text inside says the same.
+      excludeSemantics: true,
+      onTap: _busy ? null : onTap,
       child: GestureDetector(
         key: ValueKey<String>('$prefix-$key'),
         behavior: .opaque,
