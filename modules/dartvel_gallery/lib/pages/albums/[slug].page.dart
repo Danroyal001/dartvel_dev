@@ -11,7 +11,7 @@ Widget _galleryAlbumPage(BuildContext context) {
   final DVSignal<GalleryLoaded<GalleryAlbumPage>> loaded = galleryLoadAlbum(context, context.dvParams['slug'] ?? '');
   final GalleryAlbumPage? page = loaded.value.value;
   if (page == null) {
-    return galleryFrame(context, <Widget>[galleryLink(context, 'All albums', '/'), galleryNote(context, loaded.value.error, what: 'album')]);
+    return galleryWaiting(context, heading: 'Album', error: loaded.value.error, back: 'All albums');
   }
   return galleryAlbumView(context, page);
 }

@@ -47,5 +47,20 @@ void main() {
       expect(find.text('Photo 1 of 2'), findsOneWidget);
       expect(find.text('Next photo'), findsOneWidget);
     });
+
+    testWidgets('every page shows its heading before its data arrives, at $width wide', (WidgetTester tester) async {
+      for (final (String heading, Widget Function(BuildContext) page) in <(String, Widget Function(BuildContext))>[
+        ('Gallery', (BuildContext context) => galleryWaiting(context, heading: 'Gallery', error: null)),
+        ('Album', (BuildContext context) => galleryWaiting(context, heading: 'Album', error: null, back: 'All albums')),
+        ('Photo', (BuildContext context) => galleryWaiting(context, heading: 'Photo', error: StateError('x'), back: 'All albums')),
+      ]) {
+        final SemanticsHandle semantics = tester.ensureSemantics();
+        await _pump(tester, width, page);
+        expect(tester.takeException(), isNull);
+        expect(find.bySemanticsLabel(heading), findsOneWidget);
+        expect(tester.getSemantics(find.text(heading)).headingLevel, 1, reason: heading);
+        semantics.dispose();
+      }
+    });
   }
 }

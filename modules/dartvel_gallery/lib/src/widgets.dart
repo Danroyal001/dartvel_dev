@@ -73,6 +73,15 @@ Widget galleryPicture(String address, String alt, {double? height, BoxFit fit = 
       modifier: const DVModifier().rounded(12).clipContent(),
     );
 
+/// A page whose data is on its way (or failed): its heading first, so the
+/// page has one in the build's capture and for a screen reader, then a
+/// note, and [back] as a link to the album list.
+Widget galleryWaiting(BuildContext context, {required String heading, required Object? error, String? back}) => galleryFrame(context, <Widget>[
+      if (back != null) galleryLink(context, back, '/'),
+      galleryHeading(context, heading),
+      galleryNote(context, error, what: heading.toLowerCase()),
+    ]);
+
 int _columns(BuildContext context) => galleryColumns(MediaQuery.sizeOf(context).width);
 
 /// The album list.

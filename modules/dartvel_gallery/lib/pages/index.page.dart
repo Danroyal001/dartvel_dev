@@ -16,7 +16,7 @@ Widget _galleryIndexPage(BuildContext context) {
   final GalleryAlbumList? list = loaded.value.value;
   final DVModule? module = DV.Modules.maybeGet('gallery');
   final String title = module?.settings.get<String>('title') ?? 'Gallery';
-  if (list == null) return galleryFrame(context, <Widget>[galleryHeading(context, title), galleryNote(context, loaded.value.error)]);
+  if (list == null) return galleryWaiting(context, heading: title.isEmpty ? 'Gallery' : title, error: loaded.value.error);
   return galleryAlbumsView(context, list.albums,
       title: title.isEmpty ? 'Gallery' : title, description: module?.settings.get<String>('description') ?? '');
 }

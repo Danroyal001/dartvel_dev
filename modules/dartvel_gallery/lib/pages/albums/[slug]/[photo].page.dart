@@ -13,9 +13,11 @@ Widget _galleryPhotoPage(BuildContext context) {
   final GalleryAlbumPage? album = loaded.value.value;
   final GalleryPhotoPage? page = album == null ? null : galleryPhotoIn(album, context.dvParams['photo'] ?? '');
   if (page == null) {
+    if (album == null) return galleryWaiting(context, heading: 'Photo', error: loaded.value.error, back: 'All albums');
     return galleryFrame(context, <Widget>[
-      galleryLink(context, 'All albums', '/'),
-      album == null ? galleryNote(context, loaded.value.error, what: 'photo') : galleryMuted(context, 'There is no such photo in this album.'),
+      galleryLink(context, 'Back to ${album.album.title}', galleryAlbumPath(album.album.slug)),
+      galleryHeading(context, 'Photo not found'),
+      galleryMuted(context, 'There is no such photo in this album.'),
     ]);
   }
   return galleryPhotoView(context, page);
