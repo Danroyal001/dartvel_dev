@@ -25,8 +25,11 @@ for arg in "$@"; do
   esac
 done
 
-# Dependency order, and it is load-bearing rather than tidy: shelf, flutter and
-# generator each depend on core, cli depends on core and shelf, and dev depends
+# dartvel_generator is discontinued and frozen at its last published version
+# (its builders were retired for `dartvel routes`), so it is not published.
+#
+# Dependency order, and it is load-bearing rather than tidy: shelf and flutter
+# each depend on core, cli depends on core and shelf, and dev depends
 # on all of them; scene depends on core and flutter. Publishing out of order fails to resolve, because the version
 # a package names is not on pub.dev yet.
 PUB_PACKAGES=(
@@ -34,7 +37,6 @@ PUB_PACKAGES=(
   dartvel_shelf
   dartvel_flutter
   dartvel_scene
-  dartvel_generator
   dartvel_cli
   dartvel_dev
   dartvel_meta_pixel
@@ -61,9 +63,8 @@ fail() { red "✗ $*"; exit 1; }
 local_pub_version()  { grep -m1 '^version:' "$(pub_dir "$1")/pubspec.yaml" | awk '{print $2}'; }
 local_npm_version()  { node -p "require('./npm/$1/package.json').version"; }
 
-# The version being released when it is already published (a package such as
-# dartvel_generator has a higher version line, so "latest" is never the one
-# being released), otherwise the latest. Empty when the package has never been
+# The version being released when it is already published (a package with a
+# higher version line has a "latest" that is never the one being released), otherwise the latest. Empty when the package has never been
 # published, which is not an error.
 live_pub_version() {
   curl -fsS "https://pub.dev/api/packages/$1" 2>/dev/null \

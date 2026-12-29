@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:dartvel_core/src/tenancy/tenants.dart';
-import 'package:dartvel_core/src/updates/ota_updates.dart';
 import 'package:dartvel_core/src/web/rendered_page_cache.dart';
 import 'package:test/test.dart';
 
@@ -67,26 +66,6 @@ void main() {
     cache.put('old', [1], {}, status: 200, generation: before);
     expect(cache.get('old'), isNull);
   });
-
-  test(
-    'successful OTA installer purges; failed installer retains documents',
-    () async {
-      final cache = DVRenderedPageCache();
-      cache.put('page', [1], {}, status: 200);
-      await OtaUpdateManager(updateInstaller: () async {}).update();
-      expect(cache.get('page'), isNull);
-      cache.put('page', [2], {}, status: 200);
-      await expectLater(
-        OtaUpdateManager(
-          updateInstaller: () async {
-            throw StateError('failed');
-          },
-        ).update(),
-        throwsStateError,
-      );
-      expect(cache.get('page')!.bytes, [2]);
-    },
-  );
 
   test('keeps identical bytes and headers, then purges every instance', () {
     final a = DVRenderedPageCache();

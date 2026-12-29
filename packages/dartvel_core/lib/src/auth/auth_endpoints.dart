@@ -55,6 +55,7 @@ import '../middleware/body_limit.dart';
 import '../observability/observability.dart';
 import '../privacy/privacy.dart' show DVErasureResult, DVPrivacy;
 import '../tenancy/tenants.dart';
+import '../validation/rule.dart' show dvIsEmailAddress;
 import 'account_deletions.dart';
 import 'account_mail.dart';
 import 'api_scopes.dart' show DVApiPrincipal;
@@ -1180,7 +1181,7 @@ class DVAuthEndpoints {
         final Response? refused = body.refused;
         if (refused != null) return refused;
         final String? email = body.string('email')?.trim().toLowerCase();
-        if (email == null || !_address.hasMatch(email)) {
+        if (email == null || !dvIsEmailAddress(email)) {
           return _error(400, 'invalid_email', 'That e-mail address is not valid.');
         }
         final String userId = principal.userId;
@@ -1588,7 +1589,6 @@ class DVAuthEndpoints {
 
   static String _emailTargetKey(String userId) => 'email-change-target:$userId';
 
-  static final RegExp _address = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
   static Response _invalidCode() =>
       _error(400, 'invalid_code', 'That code is not valid.');
@@ -1698,7 +1698,7 @@ class DVAuthEndpoints {
         final Response? refused = body.refused;
         if (refused != null) return refused;
         final String? email = body.string('email')?.trim().toLowerCase();
-        if (email == null || !_address.hasMatch(email)) {
+        if (email == null || !dvIsEmailAddress(email)) {
           return _error(400, 'invalid_email', 'That e-mail address is not valid.');
         }
         final String account = 'verify-resend:$email';
@@ -1837,7 +1837,7 @@ class DVAuthEndpoints {
         final Response? refused = body.refused;
         if (refused != null) return refused;
         final String? email = body.string('email')?.trim().toLowerCase();
-        if (email == null || !_address.hasMatch(email)) {
+        if (email == null || !dvIsEmailAddress(email)) {
           return _error(400, 'invalid_email', 'That e-mail address is not valid.');
         }
         final String account = 'password-forgot:$email';

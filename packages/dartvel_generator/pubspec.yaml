@@ -1,6 +1,8 @@
 name: dartvel_generator
 description: Retired build_runner generators for Dartvel routing glue. Generate with the dartvel CLI (dart run dartvel_cli:dartvel routes) instead.
 version: 3.50.13
+# Discontinued and frozen: never published again (see README.md).
+publish_to: none
 repository: https://github.com/Danroyal001/dartvel_dev
 homepage: https://dartvel.dev
 
