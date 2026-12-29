@@ -149,6 +149,9 @@ void main(List<String> args) async {
         },
       }),
     );
+    // A file that is not a page: no page policy. (A path nothing serves is
+    // the application's not-found page, which is HTML and gets the policy.)
+    File(p.join(web.path, 'robots.txt')).writeAsStringSync('User-agent: *\nAllow: /\n');
     final process = await Process.start(Platform.resolvedExecutable, [
       '--packages=$packages',
       cli,
@@ -191,7 +194,7 @@ void main(List<String> args) async {
       }
       expect(html, contains('window.boot = 1;'), reason: path);
     }
-    // Data is not a page and gets no page policy.
+    // robots.txt is a file, not a page, and gets no page policy.
     final robots = await (await client.getUrl(Uri.parse('http://127.0.0.1:$port/robots.txt'))).close();
     await robots.drain<void>();
     expect(robots.headers.value('content-security-policy'), isNull);
