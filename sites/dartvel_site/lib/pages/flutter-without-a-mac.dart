@@ -138,7 +138,7 @@ Widget _flutterWithoutAMacPage(
   Section(
     children: <Widget>[
       Eyebrow('HONESTLY'),
-      Heading('What this page is not claiming.'),
+      Heading('What this page does not claim.'),
       Bullets(<String>[
         'Flutter builds and runs iOS apps through Xcode, and Xcode '
             'runs only on macOS, so Dartvel does not compile iOS on '

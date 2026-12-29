@@ -208,8 +208,7 @@ void main() {
 
   test('Studio Pro is said the same way on every page that mentions it', () {
     const String sentence =
-        'Studio Pro is built and is part of Dartvel Cloud '
-        'plans, but Cloud does not deliver it yet.';
+        'Studio Pro is built and comes with Dartvel Cloud plans, but Cloud does not offer it yet.';
     // Adjacent literals are one sentence, so join the source's line breaks.
     String flat(String path) =>
         code(path)

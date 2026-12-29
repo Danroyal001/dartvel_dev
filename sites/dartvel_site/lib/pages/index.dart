@@ -404,9 +404,7 @@ Widget _studioProof(BuildContext context) => const Section(
     ]),
     Objection(
       'Is Studio Pro available?',
-      'Not yet. Studio Pro adds Figma import and team review. Studio Pro is '
-          'built and is part of Dartvel Cloud plans, but Cloud does not deliver '
-          'it yet.',
+      'Not yet. Studio Pro adds Figma import and team review. It is built and comes with Dartvel Cloud plans, but Cloud does not offer it yet.',
     ),
     StudioShot(
       'assets/studio_shots/page-builder.png',
@@ -602,7 +600,7 @@ Widget _expoComparison(BuildContext context) => const Section(
   tint: true,
   children: <Widget>[
     Eyebrow('COMING FROM EXPO'),
-    Heading('Each of the three Expo services has an answer here, with limits.'),
+    Heading('Dartvel covers the three Expo services, with some limits.'),
     DVBox.grid(<Widget>[
       SiteCard(
         'Development builds',

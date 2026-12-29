@@ -399,8 +399,7 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
       children: <Widget>[
         DocsText(
           'Studio Pro is built in the private dartvel_studio_pro '
-          'package and comes with Dartvel Cloud plans, but Dartvel '
-          'Cloud does not deliver it yet. Everything on this page is '
+          'package and comes with Dartvel Cloud plans, but Cloud does not offer it yet. Everything on this page is '
           'free Studio.',
         ),
       ],
