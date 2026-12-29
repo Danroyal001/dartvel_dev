@@ -9,6 +9,7 @@ import 'package:dartvel_flutter/dartvel_flutter.dart';
 import 'package:dartvel_flutter/src/widgets/password_reveal.dart'
     show dvServerDocumentAttribute;
 import 'package:flutter/rendering.dart' show SemanticsNode;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -95,6 +96,7 @@ Future<void> _tap(WidgetTester tester, String key) async {
 
 void main() {
   accessibleNames();
+  keyboardAndHeadings();
   testWidgets('a waiting code: the page asks for it and for an account',
       (WidgetTester tester) async {
     final _Server server = _Server();
@@ -216,6 +218,33 @@ void accessibleNames() {
     // A button is announced once, by its name.
     final SemanticsNode button = tester.getSemantics(_key('submit'));
     expect(button.getSemanticsData().label, 'Claim Studio');
+    semantics.dispose();
+  });
+}
+
+void keyboardAndHeadings() {
+  testWidgets('Tab reaches every field and button, and the title is a heading',
+      (WidgetTester tester) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await _open(tester, _Server());
+    final Set<String> reached = <String>{};
+    const List<String> keys = <String>[
+      'code', 'mode-sign-in', 'mode-sign-up', 'email', 'password', 'submit',
+    ];
+    for (int i = 0; i < 16; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final BuildContext? focused = FocusManager.instance.primaryFocus?.context;
+      focused?.visitAncestorElements((Element element) {
+        for (final String key in keys) {
+          if (element.widget.key == ValueKey<String>('dv-studio-claim-$key')) reached.add(key);
+        }
+        return true;
+      });
+    }
+    expect(reached, containsAll(keys));
+    expect(tester.getSemantics(find.text('Claim Studio').first),
+        containsSemantics(isHeader: true));
     semantics.dispose();
   });
 }

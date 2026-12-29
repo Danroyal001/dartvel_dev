@@ -364,33 +364,14 @@ class _DVStudioFirstRunScreenState extends State<DVStudioFirstRunScreen> {
   /// The button that ends this step, in the same shape the sign-in's is.
   Widget _action(String key, String label, String busyLabel, VoidCallback onTap,
       {String prefix = 'dv-studio-setup'}) {
-    return Semantics(
-      button: true,
-      label: label,
-      // Announced once, by its name: the text inside says the same.
-      excludeSemantics: true,
-      onTap: _busy ? null : onTap,
-      child: GestureDetector(
-        key: ValueKey<String>('$prefix-$key'),
-        behavior: .opaque,
-        onTap: _busy ? null : onTap,
-        child: MouseRegion(
-          cursor: _busy ? SystemMouseCursors.basic : SystemMouseCursors.click,
-          child: Container(
-            height: 40,
-            alignment: .center,
-            decoration: BoxDecoration(
-              color: _busy ? DVStudioStyle.accentSoft : DVStudioStyle.accent,
-              borderRadius: .circular(DVStudioStyle.radius),
-            ),
-            child: DVText(_busy ? busyLabel : label)
-                .modifier(const DVModifier()
-                    .fontSize(14)
-                    .color(const Color(0xFFFFFFFF))
-                    .fontWeight(.w600)),
-          ),
-        ),
-      ),
+    // Studio's own control: reached with Tab, pressed with Enter or Space,
+    // named once for a screen reader, with a tooltip.
+    return DVStudioControl(
+      key: ValueKey<String>('$prefix-$key'),
+      label: _busy ? busyLabel : label,
+      enabled: !_busy,
+      primary: true,
+      onTap: onTap,
     );
   }
 
@@ -412,7 +393,7 @@ class _DVStudioFirstRunScreenState extends State<DVStudioFirstRunScreen> {
 
   Widget _heading(String title, String caption) => DVBox.list(
         <Widget>[
-          DVStudioStyle.title(title),
+          Semantics(header: true, child: DVStudioStyle.title(title)),
           DVStudioStyle.caption(caption),
         ],
         spacing: 4,
@@ -422,40 +403,17 @@ class _DVStudioFirstRunScreenState extends State<DVStudioFirstRunScreen> {
   /// chosen one marked for a screen reader as well as by colour.
   Widget _mode(String key, String label, bool chosen) {
     return Semantics(
-      button: true,
       selected: chosen,
-      label: label,
-      excludeSemantics: true,
-      child: Tooltip(
-        message: label,
-        child: GestureDetector(
-          key: ValueKey<String>('dv-studio-claim-mode-$key'),
-          behavior: .opaque,
-          onTap: _busy || _accountReady
-              ? null
-              : () => setState(() {
-                    _signUp = key == 'sign-up';
-                    _needFactor = false;
-                    _problem = null;
-                  }),
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: Container(
-              height: 36,
-              alignment: .center,
-              decoration: BoxDecoration(
-                color: chosen ? DVStudioStyle.accentSoft : DVStudioStyle.canvas,
-                border: Border.all(
-                    color: chosen ? DVStudioStyle.accent : DVStudioStyle.line),
-                borderRadius: .circular(DVStudioStyle.radius),
-              ),
-              child: DVText(label).modifier(const DVModifier()
-                  .fontSize(13)
-                  .color(DVStudioStyle.ink)
-                  .fontWeight(.w600)),
-            ),
-          ),
-        ),
+      child: DVStudioControl(
+        key: ValueKey<String>('dv-studio-claim-mode-$key'),
+        label: label,
+        enabled: !_busy && !_accountReady,
+        primary: chosen,
+        onTap: () => setState(() {
+          _signUp = key == 'sign-up';
+          _needFactor = false;
+          _problem = null;
+        }),
       ),
     );
   }
@@ -558,7 +516,7 @@ class _DVStudioFirstRunScreenState extends State<DVStudioFirstRunScreen> {
         _mark,
         DVBox.list(
           <Widget>[
-            DVStudioStyle.title('Finish setting up'),
+            Semantics(header: true, child: DVStudioStyle.title('Finish setting up')),
             DVStudioStyle.caption(_enrolling
                 ? 'Scan this in an authenticator app, or type the key into it.'
                 : 'This application printed a password when it first ran. '
