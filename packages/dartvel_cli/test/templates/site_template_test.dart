@@ -85,6 +85,10 @@ void main() {
     // fill() is only for a direct child of a list or row; inside a plain
     // DVBox it throws at runtime and the build captures an empty page.
     expect(home, isNot(contains('.fill()')));
+    // Each card is one link named by its section, with the description when
+    // there is one: a link holding only a heading had no name of its own
+    // (the build's capture refused /gallery/ and /contact/, 29 Dec 2026).
+    expect(home, contains('semanticLabel: section.description == null ? section.label : '));
     final String layout = File(p.join(root.path, 'lib', 'pages', '_layout.dart')).readAsStringSync();
     // The menu is whatever the mounted modules contribute: a module switched
     // off in Studio leaves it, none is written out by name.
