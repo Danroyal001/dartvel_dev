@@ -59,7 +59,7 @@ Widget _vsSupabasePage(BuildContext context) => const SiteScroll(<Widget>[
   Section(
     tint: true,
     children: <Widget>[
-      Eyebrow('HONESTLY'),
+      Eyebrow('LIMITS'),
       Heading('Where Supabase is ahead today.'),
       Bullets(<String>[
         'It is a managed, full Postgres: "not a Postgres '

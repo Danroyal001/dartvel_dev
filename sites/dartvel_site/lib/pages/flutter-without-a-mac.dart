@@ -137,7 +137,7 @@ Widget _flutterWithoutAMacPage(
   ),
   Section(
     children: <Widget>[
-      Eyebrow('HONESTLY'),
+      Eyebrow('LIMITS'),
       Heading('What this page does not claim.'),
       Bullets(<String>[
         'Flutter builds and runs iOS apps through Xcode, and Xcode '

@@ -309,7 +309,7 @@ Widget _docsNativeAccessPage(BuildContext context) => const DocsArticle(
           title: 'Planned (not shipped)',
           children: <Widget>[
             DocsText('These members are referenced in the spec but have '
-                'no binding registered today. They are listed honestly '
+                'no binding registered today. They are listed '
                 'as Planned.'),
             Bullets(<String>[
               '`nfc.readTag` needs Android `Activity` dispatch or iOS '

@@ -192,7 +192,7 @@ Widget _vsExpoPage(BuildContext context) => const SiteScroll(<Widget>[
   Section(
     tint: true,
     children: <Widget>[
-      Eyebrow('HONESTLY'),
+      Eyebrow('LIMITS'),
       Heading('Where Expo is ahead today.'),
       Bullets(<String>[
         'Expo Build, Submit, Update, Hosting and Workflows are running '

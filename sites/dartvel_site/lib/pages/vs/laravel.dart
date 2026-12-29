@@ -179,7 +179,7 @@ Widget _vsLaravelPage(BuildContext context) => const SiteScroll(<Widget>[
   Section(
     tint: true,
     children: <Widget>[
-      Eyebrow('HONESTLY'),
+      Eyebrow('LIMITS'),
       Heading('Where Laravel is ahead today.'),
       Bullets(<String>[
         'Laravel 13 came out on 17 March 2026, and its docs publish a '
