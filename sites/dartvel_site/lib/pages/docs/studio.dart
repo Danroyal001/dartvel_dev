@@ -220,6 +220,14 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
               'Partial. Read-only.',
             ],
             <String>[
+              'Entitlements',
+              '/__studio/entitlements',
+              'Who holds which paid feature, and the events your app '
+                  'recorded, from its local providers. Stripe or Paddle keep '
+                  'their own record, and the screen says so.',
+              'Partial. Read-only: no grant or revoke.',
+            ],
+            <String>[
               'Platforms',
               '/__studio/platforms/web',
               'The HTML every web page carries in its head and at both ends '
