@@ -1007,13 +1007,7 @@ Future<void> _pluginAddCommand(
 }) =>
     command_source29.DartvelPluginAdd(root: root).run(rest, pluginName: name);
 
-void _pluginListCommand() {
-  Logger.log('Available plugins:');
-  Logger.log('  • auth       - Authentication scaffolding (login/logout/me)');
-  Logger.log('  • analytics  - Analytics tracking utilities');
-  Logger.log('');
-  Logger.log('Add a plugin: dartvel plugin add <name>');
-}
+void _pluginListCommand() => command_source29.dvPluginList();
 
 void _pluginRemoveCommand({@DVCommand.option(fromHost: true) String? root}) => command_source29.dvRemovePlugins(root ?? Directory.current.path);
 

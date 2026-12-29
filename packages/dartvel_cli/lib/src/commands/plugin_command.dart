@@ -27,7 +27,10 @@ Future<void> _pluginAdd(
 
 @DVCommand(name: 'plugin list', description: 'List available plugins.')
 // ignore: unused_element -- read by the generator, never called here.
-void _pluginList() {
+void _pluginList() => dvPluginList();
+
+/// `dartvel plugin list`.
+void dvPluginList() {
   Logger.log('⚠️  $dvPluginDeprecation');
   Logger.log('');
   Logger.log('Available plugins:');
