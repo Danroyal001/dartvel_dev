@@ -295,13 +295,6 @@ final class DVInfraManifest {
           );
         }
       }
-      if (d['backup'] != null && adapter != 'postgres') {
-        throw FormatException(
-          '$path.database.backup is built for postgres (pg_dump) only; a '
-          'scheduled backup of $adapter is not, so it is refused rather than '
-          'scheduled to do nothing',
-        );
-      }
       DVInfraBackup? backup;
       if (d['backup'] != null) {
         final Map<Object?, Object?> b = _map(

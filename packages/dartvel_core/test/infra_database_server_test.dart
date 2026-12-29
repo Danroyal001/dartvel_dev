@@ -180,18 +180,15 @@ void main() {
       );
     });
 
-    test('a backup is refused for an adapter whose dump is not built', () {
-      expect(
-        () => manifest(<Object?, Object?>{
-          'adapter': 'mysql',
-          'backup': <Object?, Object?>{'schedule': '0 3 * * *', 'retain': '7d'},
-        }),
-        throwsA(isA<FormatException>().having(
-          (FormatException e) => e.message,
-          'message',
-          contains('backup'),
-        )),
-      );
+    test('a backup of mysql is read, not refused: the application dumps it', () {
+      // The backups are the application's own engine (dartvel.backup), which
+      // dumps MySQL and MariaDB with mysqldump as it dumps PostgreSQL with
+      // pg_dump; the old refusal was for a pg_dump-only timer that is gone.
+      final DVInfraManifest m = manifest(<Object?, Object?>{
+        'adapter': 'mysql',
+        'backup': <Object?, Object?>{'verifiedRestoreWithin': '7d'},
+      });
+      expect(m.database!.backup!.verifiedRestoreWithin, const Duration(days: 7));
     });
   });
 
