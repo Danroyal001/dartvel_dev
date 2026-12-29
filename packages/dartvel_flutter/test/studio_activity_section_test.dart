@@ -174,7 +174,12 @@ void main() {
         '30');
     await tester.tap(_key('dv-studio-activity-retention-save'));
     await tester.pumpAndSettle();
-    expect(server.bodies.last, <String, Object?>{'retentionDays': 30});
+    final int put = server.calls.indexOf('PUT api/activity/settings');
+    expect(put, isNot(-1));
+    expect(server.bodies[put], <String, Object?>{'retentionDays': 30});
+    // The list is read again, so what is shown is what the server kept.
+    expect(server.calls.last, startsWith('GET api/activity'));
+    expect(_key('dv-studio-activity-retention-1-30'), findsOneWidget);
     expect(find.text('Entries are now kept for 30 days.'), findsOneWidget);
   });
 }
