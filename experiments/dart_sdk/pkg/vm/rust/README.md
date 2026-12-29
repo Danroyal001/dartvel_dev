@@ -158,8 +158,12 @@ Results (29 Dec 2026):
 
 | Upstream | Inputs | Identical |
 |---|---|---|
-| 3.15.0-dev | the 4 corpus programs and the Dartvel CLI's `--aot` kernel (93 MB of facts) | **5/5** |
-| 3.14.2 | the same inputs as the transformer oracle (101) | not run yet: the 3.14.2 side was written on 29 Dec, its first run (0 of 50 identical, about 350 lines each) was before it |
+| 3.14.2 (what Dartvel ships) | the transformer oracle's 101: 4 corpus programs, the Dartvel CLI's `--aot` kernel (325,571 facts), the 96 runnable testcases | **101/101** |
+| 3.15.0-dev (this checkout) | 13: the 4 corpus programs, the Dartvel CLI, 8 testcases | **13/13** |
+
+Before the 3.14.2 side existed, the port answered as 3.15 on every input and
+0 of the first 50 3.14.2 inputs were identical (about 350 lines each way),
+so the oracle tells the two apart.
 
 The first runs differed in a handful of lines each: a local function's
 call took the static result type of the function, not of the call method
@@ -246,10 +250,8 @@ print) are approximations or panics, and say so.
 
 ## What is next
 
-1. The analysis oracle on Dart 3.14.2 (what Dartvel ships) to 0
-   differences on all 101 inputs, and on 3.15.0-dev on all of them too.
-   Then `rta.dart` and `native_code.dart`'s entry-point visitor, whose calls
-   the oracle still replays from upstream (`roots.txt`).
+1. `rta.dart` and `native_code.dart`'s entry-point visitor, whose calls
+   the analysis oracle still replays from upstream (`roots.txt`).
 2. `TFADevirtualization` (with `devirtualization.dart`),
    `TableSelectorAssigner`, `SignatureShaker`, `UnboxingInfoManager` and
    `AnnotateKernel`, checked as step final (the dump already carries the
