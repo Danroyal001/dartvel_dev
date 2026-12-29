@@ -13,6 +13,7 @@ import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
 import 'annotation_args.dart';
 import 'device_model_generator.dart' show dvIsDeviceModelArgs;
+import 'model_rule_constants.dart';
 import 'model_rules.dart';
 import 'model_field_defaults.dart';
 import 'policy_classes.dart';
@@ -203,6 +204,7 @@ class ModelGenerator {
 
     final classesGenerated = <String>[];
     final Set<String> captured = <String>{};
+    final DVRuleConstants ruleConstants = DVRuleConstants(root: root, packageName: pkgName);
 
     // What Studio needs to know about a field beyond its type: the values an
     // enum declared among the models can take, and which declared model a
@@ -389,6 +391,9 @@ class ModelGenerator {
         // hand it -- and handing it is what nobody could do before.
         final bool capture = flagArg('capture', false);
         if (capture) captured.add(className);
+        // @DVModel(workflow: true): records go through the content workflow,
+        // which the server and Studio read from the spec below.
+        final bool workflow = flagArg('workflow', false);
 
         // Same reasoning for the semantic index. Building one by hand meant
         // restating the id, the fields, the loader, the sensitive set and the
@@ -449,6 +454,13 @@ class ModelGenerator {
               'Dartvel: $sourceClassName: local: true and capture: true '
               'cannot be declared together. Change capture is the server\'s '
               'log, and a local model never reaches a server.',
+            );
+          }
+          if (workflow) {
+            throw StateError(
+              'Dartvel: $sourceClassName: local: true and workflow: true '
+              'cannot be declared together. The workflow publishes records '
+              'on the server, and a local model never reaches one.',
             );
           }
         }
@@ -536,8 +548,20 @@ class ModelGenerator {
             dvModelFieldRules(classBody);
         // What each field declares beyond those five: the rules list, the label
         // and the messages, as the source they were written as.
-        final Map<String, DVFieldValidationSource> validationSources =
-            dvModelValidationSources(classBody);
+        // A constant a rule names is reached through an import of the
+        // library declaring it, since this file copies the model, not imports it.
+        final Map<String, DVFieldValidationSource> validationSources = <String, DVFieldValidationSource>{
+          for (final MapEntry<String, DVFieldValidationSource> entry in dvModelValidationSources(classBody).entries)
+            entry.key: DVFieldValidationSource(
+              rules: entry.value.rules == null
+                  ? null
+                  : ruleConstants.reach(entry.value.rules!, modelFile: file, source: content, field: entry.key),
+              label: entry.value.label,
+              messages: entry.value.messages == null
+                  ? null
+                  : ruleConstants.reach(entry.value.messages!, modelFile: file, source: content, field: entry.key),
+            ),
+        };
         final bool declaresRuleList = validationSources.values.any(
           (DVFieldValidationSource s) => s.rules != null || s.messages != null || s.label != null,
         );
@@ -2580,6 +2604,7 @@ class ModelGenerator {
             versioned: versioned,
             softDelete: softDelete,
             capture: capture,
+            workflow: workflow,
             fields: <DVStudioFieldSpec>[
               for (final Map<String, String> f in fields)
                 DVStudioFieldSpec.fromJson(<String, Object?>{
@@ -2626,6 +2651,7 @@ class ModelGenerator {
             // device's replayed ones -- are recorded as its saves are, and
             // the capture runtime backfills the tables named here.
             '${capture ? '    capture: true,\n' : ''}'
+            '${workflow ? '    workflow: true,\n' : ''}'
             // Only the models that said so. The route that applies replayed
             // writes builds its registry from these, and a spec that
             // defaulted to a strategy would put every model in it.
@@ -3822,7 +3848,7 @@ class ModelGenerator {
             '/// This application declares no @DVModel inputs; the generated\n'
             '/// runtime calls this unconditionally.\n'
             'void registerDartvelModels() {}\n'
-        : '$generatedHeader\n${sb.toString()}';
+        : '$generatedHeader\n${_withRuleImports(sb.toString(), ruleConstants)}';
     File(p.join(clientDir.path, 'models.g.dart')).writeAsStringSync(content);
     // The same library without the widgets, for a backend: it is compiled
     // without Flutter and could not import the one above.
@@ -4999,4 +5025,15 @@ String? dvStudioRelationOf(
   final String name = '${stem[0].toUpperCase()}${stem.substring(1)}';
   if (name == own || !models.contains(name)) return null;
   return name;
+}
+
+/// [source] with the imports the rule constants need, after the framework's
+/// own: the server copy keeps every import but Flutter's, so it has them too.
+String _withRuleImports(String source, DVRuleConstants constants) {
+  if (constants.imports.isEmpty) return source;
+  const String anchor = "import 'package:dartvel_flutter/dartvel_flutter.dart';";
+  final int at = source.indexOf(anchor);
+  if (at < 0) return '${constants.importLines}\n$source';
+  final int end = at + anchor.length;
+  return '${source.substring(0, end)}\n${constants.importLines}${source.substring(end)}';
 }

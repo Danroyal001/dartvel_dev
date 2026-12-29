@@ -41,6 +41,12 @@ Future<DVStudioReply> dvStudioSend(
   try {
     decoded = text.isEmpty ? null : jsonDecode(text);
   } on FormatException {
+    // A file the server sent on purpose -- a list downloaded as a
+    // spreadsheet -- is its text, not a failed reply.
+    final String type = response.headers.get('content-type') ?? '';
+    if (response.status < 400 && !type.contains('json')) {
+      return DVStudioReply(response.status, text);
+    }
     decoded = <String, Object?>{
       'error': 'http_${response.status}',
       'message': 'The server answered ${response.status}.',

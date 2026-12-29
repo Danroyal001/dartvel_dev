@@ -4,6 +4,13 @@
 #   curl -fsSL https://dl.dartvel.dev/install.sh | sh
 #   curl -fsSL https://dl.dartvel.dev/install.sh | sh -s -- --version 3.50.4
 #
+# On a fresh Debian or Ubuntu server (x86_64 or aarch64), as root, one command
+# installs the CLI and provisions the machine from the project's
+# dartvel.infra.<environment>: Caddy with certificates, the firewall, the
+# database server and the application's role, and the service units:
+#
+#   curl -fsSL https://dl.dartvel.dev/install.sh | sh -s -- --provision production --project /srv/shop
+#
 # It downloads the release tarball and SHA256SUMS, checks that SHA256SUMS is
 # signed by the Dartvel release key (fingerprint below, checked after the key
 # is fetched, so a swapped key file is refused), checks the tarball against
@@ -25,6 +32,8 @@ prefix=''
 system=0
 verify=1
 uninstall=0
+provision=''
+project=''
 
 say() { printf '%s\n' "$*"; }
 die() { printf '%s: %s\n' "$NAME-install" "$*" >&2; exit 1; }
@@ -32,6 +41,7 @@ die() { printf '%s: %s\n' "$NAME-install" "$*" >&2; exit 1; }
 usage() {
   cat <<USAGE
 usage: install.sh [--version X.Y.Z] [--prefix DIR] [--system] [--no-verify] [--uninstall]
+                  [--provision ENVIRONMENT [--project DIR]]
 
   --version X.Y.Z  install that release instead of the latest
   --prefix DIR     install under DIR (default: ~/.local)
@@ -41,6 +51,12 @@ usage: install.sh [--version X.Y.Z] [--prefix DIR] [--system] [--no-verify] [--u
                    tell you the server was tampered with. Needed when gpg is
                    not installed.
   --uninstall      remove what an earlier install put under the prefix
+  --provision ENV  after installing, provision this machine from the project's
+                   dartvel.infra.ENV (runs `dartvel infra provision ENV --local`):
+                   database server, firewall, Caddy and the service units.
+                   Run it as root, or as a user sudo lets in without a password.
+  --project DIR    the project to provision from (default: the current folder);
+                   its pubspec.yaml and .env are read there
 
 Environment: DARTVEL_DL_URL (mirror), DARTVEL_KEY_FINGERPRINT (that mirror's key).
 USAGE
@@ -55,10 +71,25 @@ while [ $# -gt 0 ]; do
     --system) system=1; shift ;;
     --no-verify) verify=0; shift ;;
     --uninstall) uninstall=1; shift ;;
+    --provision) [ $# -ge 2 ] || die '--provision needs an environment'; provision=$2; shift 2 ;;
+    --provision=*) provision=${1#--provision=}; shift ;;
+    --project) [ $# -ge 2 ] || die '--project needs a folder'; project=$2; shift 2 ;;
+    --project=*) project=${1#--project=}; shift ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; die "unknown option $1" ;;
   esac
 done
+
+# A provision that cannot start is refused before anything is downloaded.
+if [ -n "$provision" ]; then
+  case "$provision" in
+    *[!a-z0-9_-]*|'') die "\"$provision\" is not an environment name (lower-case letters, digits, - and _)" ;;
+  esac
+  [ -n "$project" ] || project=$(pwd)
+  [ -f "$project/pubspec.yaml" ] || die "no pubspec.yaml in $project: --project names the Dartvel project to provision from"
+elif [ -n "$project" ]; then
+  die '--project goes with --provision'
+fi
 
 if [ -z "$prefix" ]; then
   if [ "$system" = 1 ] || [ "$(id -u)" = 0 ]; then
@@ -170,3 +201,11 @@ tar -xzf "$work/$tarball" -C "$work/unpacked"
 installer=$work/unpacked/$NAME-$version-linux-$arch/install.sh
 [ -f "$installer" ] || die "$tarball does not contain install.sh"
 as_root env PREFIX="$prefix" sh "$installer"
+
+if [ -n "$provision" ]; then
+  say "Provisioning this machine from $project (dartvel.infra.$provision)"
+  cd "$project" || die "cannot enter $project"
+  status=0
+  "$prefix/bin/$NAME" infra provision "$provision" --local || status=$?
+  exit "$status"
+fi

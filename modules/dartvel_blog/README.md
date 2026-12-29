@@ -22,14 +22,19 @@ Mount it anywhere else by changing `mount`. The module never assumes where it is
 
 ## Write a post
 
-Open Studio, then **Data → BlogPost → New**. A post has:
+Open Studio, then **Data → BlogPost → New**. A post goes through the content
+workflow: **Save draft**, **Submit for review**, then someone else on the team
+**Approves** it (nobody approves their own), then **Publish** now or **Schedule**
+a time. **Withdraw** takes it down. Until it is published the post is only a
+version in Studio, and a direct save of a BlogPost record is refused. Each step
+is kept in the record's version history. A post has:
 
 | Field | What it does |
 |---|---|
 | `title` | The page's title and heading. |
-| `slug` | Its address: `/blog/posts/<slug>`. Lowercase words joined by hyphens. |
+| `slug` | Its address: `/blog/posts/<slug>`. Lowercase words joined by hyphens; a save without one, or with spaces or capitals, is refused with what to type. |
 | `publishAt` | Its date. With `published` on, the post goes live at this moment: now or in the past is live at once, a future time is scheduled. |
-| `published` | Off is a draft. A draft or a scheduled post answers 404, exactly as a post that does not exist. |
+| `published` | Off keeps a published version hidden, answering 404 as a post that does not exist; on, it is live from `publishAt`. Drafts and reviews are workflow steps, never live. |
 | `summary` | The line under the title in lists, feeds and link previews. Empty uses the first paragraph. |
 | `body` | The text. A blank line starts a new paragraph. |
 | `cover` | The picture at the top and in link previews. |
@@ -87,6 +92,6 @@ stay. Removing it deletes them.
 - No comments here: add the comments module beside it.
 - A cover stored in the app's own file storage shows in the app; link previews
   need a cover at an address (`network`).
-- Review and approval before publishing, and a scheduled publish as a job:
-  they come with the content workflow for data models (`@DVModel(workflow:
-  true)`), next. Until then **Published** and **Publish at** decide.
+- Studio's workflow editor has no preview or diff of a draft yet, no Request
+  changes or reviewer picker, and the schedule time is typed, not picked from a
+  calendar.

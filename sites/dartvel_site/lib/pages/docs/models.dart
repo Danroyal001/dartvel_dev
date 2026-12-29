@@ -72,6 +72,8 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
                   'history() and revert()'],
               <String>['softDelete: true', 'destroy() hides the record and '
                   'restore() brings it back'],
+              <String>['workflow: true', 'Records are drafted, reviewed, scheduled '
+                  'and published in Studio before they go live. See below'],
               <String>['version: false', 'Turns off the stale-write check'],
               <String>['searchable: true', 'Gives the model Article.search'],
               <String>['tenantScoped: true', 'Records belong to the current '
@@ -303,6 +305,43 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
           title: 'Soft delete and restore',
           children: <Widget>[
             DocsCode('models-soft-delete'),
+          ],
+        ),
+        DocsSection(
+          id: 'workflow',
+          title: 'Review records before they go live',
+          children: <Widget>[
+            Bullets(<String>[
+              'Write @DVModel(workflow: true) on a data model whose records '
+                  'somebody signs off: articles, price lists, policies. Its '
+                  'records then go through the same draft, review, schedule '
+                  'and publish steps as Studio\'s pages, under the model\'s own '
+                  'name.',
+              'Only published records are in the model\'s table, so a draft is '
+                  'on no page, in no list and in no data API answer. Publishing '
+                  'writes the record; withdrawing deletes it, or hides it when '
+                  'the model has softDelete: true.',
+              'In Studio\'s Data screen each record shows its state, the steps '
+                  'Save draft, Submit for review, Approve, Schedule, Publish and '
+                  'Withdraw, and its version history. A step that is not '
+                  'allowed now says why.',
+              'Saving a record straight to the table, from Studio or the data '
+                  'API, is refused with a message saying to use the workflow.',
+              'Nobody approves a version they edited. Anybody you granted '
+                  'Studio may do the other steps, unless you register a policy '
+                  'for Article.edit, Article.review, Article.reviewOwn, '
+                  'Article.schedule or Article.publish with '
+                  'DV.Auth.authorization.registerAction.',
+              'A scheduled record is published by the server at its time, even '
+                  'when nobody has Studio open.',
+              'It works the same for a module\'s data model, such as the blog '
+                  'module\'s posts.',
+            ]),
+            DocsStatus('Content Workflow', missing: <String>[
+              'No preview link or side-by-side diff for a record draft yet.',
+              'Studio has no Request changes or Cancel schedule button for '
+                  'records yet: Withdraw the version instead.',
+            ]),
           ],
         ),
         DocsSection(

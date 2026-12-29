@@ -402,6 +402,19 @@ table inet dartvel {
       expect(rules.tcpPorts, <int>{22, 80, 443, 5432});
     });
 
+    test('the ruleset we write reads back, ICMP by number', () {
+      // What infra provision writes, as nft lists it on a host without
+      // /etc/protocols: the numbers, not the names.
+      final DVInfraFirewallRules rules = dvParseNftRuleset(
+        ruleset.replaceFirst('meta l4proto { icmp, ipv6-icmp } accept', 'meta l4proto { 1, 58 } accept'),
+      );
+      expect(rules.policy, 'drop');
+      expect(rules.tcpPorts, <int>{22, 80, 443, 5432});
+      final String written = desired().byId('/etc/nftables.conf')!.content!;
+      expect(written, contains('meta l4proto { 1, 58 } accept'));
+      expect(written, isNot(contains('icmp')));
+    });
+
     test('an empty ruleset is a firewall that lets everything in', () {
       expect(dvParseNftRuleset('').policy, 'accept');
     });

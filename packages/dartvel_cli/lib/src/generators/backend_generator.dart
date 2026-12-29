@@ -2758,6 +2758,10 @@ const List<String> _dvBackgroundQueues = <String>[${backendEntries.where((Map<St
 
 Timer? _dartvelBackgroundTimer;
 
+/// Publishes and withdraws the records of `@DVModel(workflow: true)` models
+/// whose scheduled slot has come. Null where no served model has the workflow.
+Timer? _dartvelWorkflowTimer;
+
 /// Works the queues of the background functions in this process, for a server
 /// given no role: it is the whole deployment, and no worker process exists to
 /// run what it took. With a role declared the worker process does.
@@ -3148,6 +3152,10 @@ ${studioOff ? '''  // Studio is off (dartvel.admin.enabled: false): no dashboard
   final core.DVAdminServer? adminServer = !dartvelStudio || admin == null || adminRoot == null
       ? null
       : core.DVAdminServer(mount: admin, root: adminRoot, models: ${studioModules.isEmpty ? 'dartvelStudioModels' : '<core.DVStudioModelSpec>[...dartvelStudioModels, ${studioModules.map(((String, String) m) => '...${m.$2}.dartvelStudioModels').join(', ')}]'}, database: dartvelDatabase, devGrant: studioDevGrant, sourceRoot: studioSourceRoot, structureRoot: studioStructureRoot, webRoot: spaRoot, title: '${esc('Studio · $pkgName')}', studioParts: studioParts);
+  // @DVModel(workflow: true): a scheduled publish or withdrawal runs at its
+  // slot. Safe in several processes: each schedule is claimed once.
+  _dartvelWorkflowTimer?.cancel();
+  _dartvelWorkflowTimer = adminServer?.api.startWorkflowSchedules();
   final Future<dv.Response> Function(dv.Request) withAdmin = adminServer == null
       ? application
       : (dv.Request request) async => await adminServer.respond(request) ?? await application(request);

@@ -35,7 +35,7 @@ DVPackageSpec _spec(String version, DVLinuxArch arch) => DVPackageSpec(
   mainExecutable: '/usr/bin/dartvel',
   sourceDateEpoch: 1765400000,
   entries: <DVPackageEntry>[
-    DVPackageEntry.generated('/usr/bin/dartvel', utf8.encode('#!/bin/sh\necho "Dartvel CLI $version"\n'), mode: 493),
+    DVPackageEntry.generated('/usr/bin/dartvel', utf8.encode('#!/bin/sh\necho "Dartvel CLI $version (${arch.rpm})"\nif [ -n "\${DV_FAKE_LOG:-}" ]; then echo "\$PWD: \$*" >> "\$DV_FAKE_LOG"; fi\n'), mode: 493),
   ],
 );
 
@@ -241,6 +241,70 @@ void main() {
     expect(result.exitCode, isNot(0));
     expect(result.stderr, contains('riscv64'));
     expect(result.stderr, contains('x86_64'));
+  });
+
+  // The mapping from what `uname -m` says to the build that runs here. Every
+  // spelling of the two architectures a server is sold with lands on its
+  // build: a wrong mapping installs a binary that cannot execute, and the
+  // first sign is "Exec format error" on a server nobody is watching.
+  for (final (String machine, String build) in <(String, String)>[
+    ('x86_64', 'x86_64'),
+    ('amd64', 'x86_64'),
+    ('aarch64', 'aarch64'),
+    ('arm64', 'aarch64'),
+  ]) {
+    test('uname -m $machine installs the $build build', () async {
+      if (!ready) return markTestSkipped('needs gpg and curl');
+      final Directory bin = Directory('${work.path}/fake')..createSync();
+      File('${bin.path}/uname').writeAsStringSync(
+        '#!/bin/sh\ncase "\$1" in -m) echo $machine;; *) echo Linux;; esac\n',
+      );
+      Process.runSync('chmod', <String>['755', '${bin.path}/uname']);
+      final ProcessResult result = await Process.run(
+        '/bin/sh',
+        <String>[_installer],
+        environment: <String, String>{
+          'PATH': '${bin.path}:${_limitedPath(work, without: <String>{'uname'})}',
+          'HOME': '${work.path}/home',
+          'TMPDIR': work.path,
+          'DARTVEL_DL_URL': release.url,
+          'DARTVEL_KEY_FINGERPRINT': release.fingerprint,
+        },
+        includeParentEnvironment: false,
+      );
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      final ProcessResult run = await Process.run('${work.path}/home/.local/bin/dartvel', <String>[]);
+      expect(run.stdout, contains('Dartvel CLI 9.9.9 ($build)'));
+    });
+  }
+
+  test('--provision runs dartvel infra provision --local in the project, with '
+      'the CLI it just installed', () async {
+    if (!ready) return markTestSkipped('needs gpg and curl');
+    final Directory project = Directory('${work.path}/shop')..createSync();
+    File('${project.path}/pubspec.yaml').writeAsStringSync('name: shop\n');
+    final String log = '${work.path}/calls.log';
+    final ProcessResult result = await _run(
+      release,
+      work,
+      <String>['--prefix', '${work.path}/opt', '--provision', 'production', '--project', project.path],
+      extra: <String, String>{'DV_FAKE_LOG': log},
+    );
+    expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+    expect(File(log).readAsStringSync().trim(), '${project.path}: infra provision production --local');
+  });
+
+  test('--provision refuses a folder with no pubspec.yaml before installing '
+      'anything', () async {
+    if (!ready) return markTestSkipped('needs gpg and curl');
+    final ProcessResult result = await _run(
+      release,
+      work,
+      <String>['--provision', 'production', '--project', '${work.path}/nowhere'],
+    );
+    expect(result.exitCode, isNot(0));
+    expect(result.stderr, contains('pubspec.yaml'));
+    expect(Directory('${work.path}/home/.local').existsSync(), isFalse);
   });
 
   test('--help prints usage and installs nothing', () async {

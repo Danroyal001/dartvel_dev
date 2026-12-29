@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../http/client_address.dart';
+import 'infra_database.dart';
 import 'infra_manifest.dart';
 
 /// The address Caddy dials each backend instance on, and so the peer address
@@ -46,7 +47,12 @@ final class DVInfraBackendCapabilities {
 }
 
 /// Kinds, in the order they are converged. Removal runs in reverse.
-enum DVInfraResourceKind { package, user, file, credential, firewall, unit }
+///
+/// [database] is the application's role and database on a server the
+/// provisioner installed: after the package and the credential it is made
+/// from, before the units that log in with it. It is never removed: a plan
+/// that drops a database is not one this provisioner writes.
+enum DVInfraResourceKind { package, user, file, credential, firewall, database, unit }
 
 /// The firewall's meaning, independent of how a ruleset happens to be spelt.
 final class DVInfraFirewallRules {
@@ -188,13 +194,17 @@ String dvInfraCredentialPath(String appName, String name) =>
 ///
 /// [secretNames] are the backend secrets to deliver: declared, and resolved
 /// where the provision runs. `PUBLIC_` names are left out because they ship
-/// in the bundle. [backendPort] is `dartvel.server.port`.
+/// in the bundle. [backendPort] is `dartvel.server.port`. [databaseHost] is
+/// the host `DATABASE_URL` names, when it resolves where the provision runs:
+/// it decides whether a server is installed when `database.server` is not
+/// stated. Only the host: the URL's password never reaches a desired state.
 DVInfraDesiredState dvInfraDesiredState(
   DVInfraManifest manifest, {
   required String appName,
   required int backendPort,
   DVInfraBackendCapabilities capabilities = const DVInfraBackendCapabilities(),
   Set<String> secretNames = const <String>{},
+  String? databaseHost,
 }) {
   if (!RegExp(r'^[a-z][a-z0-9_]{0,31}$').hasMatch(appName)) {
     throw ArgumentError.value(appName, 'appName', 'not a package name');
@@ -287,6 +297,52 @@ DVInfraDesiredState dvInfraDesiredState(
     );
   }
 
+  final DVInfraDatabase? database = manifest.database;
+  final String? engine =
+      database == null ? null : dvInfraDatabaseEngine(database.adapter);
+  bool installServer = false;
+  if (database != null && engine != null) {
+    switch (database.server) {
+      case DVInfraDatabaseServer.external:
+        break;
+      case DVInfraDatabaseServer.install:
+        installServer = true;
+        if (databaseHost != null && !dvInfraIsLocalDatabaseHost(databaseHost)) {
+          unsupported.add(
+            '$env.database.server: install, and DATABASE_URL names '
+            '$databaseHost, so the application would never use the server '
+            'installed for it. Point DATABASE_URL at localhost, or set '
+            'database.server: external',
+          );
+          installServer = false;
+        }
+      case null:
+        installServer = dvInfraIsLocalDatabaseHost(databaseHost);
+    }
+    if (installServer && !secretNames.contains('DATABASE_URL')) {
+      unsupported.add(
+        '$env.database.server: install needs DATABASE_URL declared under '
+        'dartvel.secrets and resolvable here: the role and database are '
+        'created from it',
+      );
+      installServer = false;
+    }
+  }
+  if (database != null && database.adapter == 'sqlite') {
+    notes.add(
+      '$env.database.adapter: sqlite. The database is a file in '
+      '/var/lib/$appName, which the service units write to; there is no '
+      'server to install',
+    );
+  }
+  // The packaged server and its unit; the unit file is the package's.
+  final String? serverPackage = !installServer
+      ? null
+      : (engine == 'postgres' ? 'postgresql' : 'mariadb-server');
+  final String? serverUnit = !installServer
+      ? null
+      : (engine == 'postgres' ? 'postgresql.service' : 'mariadb.service');
+
   final List<String> credentials =
       secretNames.where((String n) => !n.startsWith('PUBLIC_')).toList()..sort();
 
@@ -295,10 +351,20 @@ DVInfraDesiredState dvInfraDesiredState(
     resources.add(const DVInfraResource(kind: DVInfraResourceKind.package, id: 'caddy'));
   }
   resources.add(const DVInfraResource(kind: DVInfraResourceKind.package, id: 'nftables'));
-  if (backupBuilt) {
-    resources.add(
-      const DVInfraResource(kind: DVInfraResourceKind.package, id: 'postgresql-client'),
-    );
+  if (serverPackage != null) {
+    resources.add(DVInfraResource(kind: DVInfraResourceKind.package, id: serverPackage));
+  }
+  // The dump tool the backend's backups run for this adapter; SQLite needs
+  // none (VACUUM INTO, inside the process).
+  final String? backupClient = !backupBuilt
+      ? null
+      : switch (manifest.database?.adapter) {
+          'postgres' => 'postgresql-client',
+          'mysql' || 'mariadb' => 'mariadb-client',
+          _ => null,
+        };
+  if (backupClient != null) {
+    resources.add(DVInfraResource(kind: DVInfraResourceKind.package, id: backupClient));
   }
 
   // The service user.
@@ -347,6 +413,17 @@ DVInfraDesiredState dvInfraDesiredState(
     firewall: rules,
   ));
 
+  // The application's role and database, made from DATABASE_URL on the
+  // server installed above. Names only: the password is read where the
+  // provision runs and travels to the host on stdin.
+  if (installServer) {
+    resources.add(DVInfraResource(
+      kind: DVInfraResourceKind.database,
+      id: engine!,
+      credentials: const <String>['DATABASE_URL'],
+    ));
+  }
+
   // Units.
   String unit(String name) => '/etc/systemd/system/$name';
   resources.add(const DVInfraResource(
@@ -355,6 +432,14 @@ DVInfraDesiredState dvInfraDesiredState(
     enabled: true,
     active: true,
   ));
+  if (serverUnit != null) {
+    resources.add(DVInfraResource(
+      kind: DVInfraResourceKind.unit,
+      id: serverUnit,
+      enabled: true,
+      active: true,
+    ));
+  }
   if (manifest.proxy == 'caddy') {
     resources.add(const DVInfraResource(
       kind: DVInfraResourceKind.unit,
@@ -397,6 +482,7 @@ DVInfraDesiredState dvInfraDesiredState(
             DVClientAddress.trustedProxiesVariable: '$_proxyUpstreamHost/32',
         },
         credentials: credentials,
+        after: serverUnit,
       ),
     ));
   }
@@ -424,6 +510,7 @@ DVInfraDesiredState dvInfraDesiredState(
               'DARTVEL_QUEUE': queue,
             },
             credentials: credentials,
+            after: serverUnit,
           ),
         ));
       }
@@ -450,6 +537,7 @@ DVInfraDesiredState dvInfraDesiredState(
           'DARTVEL_ROLE': 'cron',
         },
         credentials: credentials,
+        after: serverUnit,
       ),
     ));
   }
@@ -524,7 +612,9 @@ String _nftables(String marker, DVInfraFirewallRules rules) {
       '\t\tct state established,related accept\n'
       '\t\tct state invalid drop\n'
       '\t\tiifname "lo" accept\n'
-      '\t\tmeta l4proto { icmp, ipv6-icmp } accept\n'
+      // ICMP and ICMPv6 by number: the names need /etc/protocols, which a
+      // minimal image does not ship, and nft -c refuses the whole ruleset.
+      '\t\tmeta l4proto { 1, 58 } accept\n'
       '\t\ttcp dport { ${tcp.join(', ')} } accept\n'
       '\t}\n'
       '\tchain forward {\n'
@@ -539,13 +629,17 @@ String _serviceUnit({
   required String description,
   required Map<String, String> environment,
   required List<String> credentials,
+  String? after,
 }) {
+  // A server on this host starts before the processes that log in to it,
+  // or the first request after a reboot fails at login.
+  final String needs = after == null ? '' : ' $after';
   final StringBuffer b = StringBuffer()
     ..writeln(marker)
     ..writeln('[Unit]')
     ..writeln('Description=$description')
-    ..writeln('After=network-online.target')
-    ..writeln('Wants=network-online.target')
+    ..writeln('After=network-online.target$needs')
+    ..writeln('Wants=network-online.target$needs')
     ..writeln()
     ..writeln('[Service]')
     ..writeln('Type=simple')
