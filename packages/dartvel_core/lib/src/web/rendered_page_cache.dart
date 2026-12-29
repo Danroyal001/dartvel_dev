@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import '../data/record_preview.dart' show DVRecordPreview;
 import '../tenancy/tenants.dart' show DVTenantSource, DVTenants;
 
 int _generation = 0;
@@ -88,6 +89,8 @@ bool dvMayCacheRenderedPage(
   required bool staticContent,
 }) =>
     method == 'GET' &&
+    // A record preview is never kept: it is one person's draft.
+    !DVRecordPreview.active &&
     staticContent &&
     route != null &&
     route['guarded'] != true &&
