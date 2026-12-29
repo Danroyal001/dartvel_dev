@@ -4031,6 +4031,26 @@ proof of a browser; a backend function a public form submits to declares
 caller without it, so a script cannot skip the form; `DVFormCheck.off` leaves
 an API call unchecked, and the default checks proof that is present.
 
+A form works before the app has loaded and with scripting off. A page's data
+names it (`DVDocumentBlock.form(DVDocumentForm(...))`: the backend function it
+posts to, its fields as that function's parameters, its button and the page
+an accepted send goes on to), and the server writes a real `<form method="post">`
+drawn per request with a fresh stamp and the honeypot in its own fields, and
+after a refused post with what was typed and each problem next to its field
+(from the request's session). The generated route takes that post through the
+same checks as a JSON call -- the function's rules, its rate limit, the form
+proof read from the fields -- stands in for the CSRF header with the browser's
+word that the post came from this site (`Sec-Fetch-Site`, else `Origin`), and
+answers with a 303 (`DVFormPosts`): on to the next page when accepted, back to
+the form when refused. A function whose result says how the send went
+implements `DVFormAnswer`. Both pages go through the one render path. With
+SSR-first, a form the captured page already draws -- each field found by its
+label, the button by its words -- is not drawn again: the capture is served,
+its fields named after the function's parameters and joined to a form element
+carrying the request's parts, its button a real submit button in the same
+place, so the first frame is the app's and the app takes over in place. Only
+a form the capture does not draw is written into the data's own document.
+
 Credential stuffing is defended in Authentication, where the credentials are:
 
 - **Breached-password checks** on registration and password change, through a
@@ -6262,6 +6282,31 @@ keeps the first frame, which is a silent way to break an image.
 Variants are written in the source's own format on a static build, so there is
 no AVIF anywhere and no WebP without a server. That is the honest edge of the
 shipped half.
+
+### Studio Media uploads (shipped)
+
+Every web-server build resizes the pictures uploaded through Studio's Media
+library, with nothing to configure: `DVImageVariants.media` is on, and
+`/_dartvel/image?src=_dartvel/media/<key>&w=` reads the upload from the
+library (only a catalogued file under `uploads/`, never the site's files)
+and resizes it like an asset. Turning it on routes none of the application's
+other images through the server.
+
+- `DVImageRender` (`DVBox.image`) asks for the width its slot needs for a
+  `/_dartvel/media/...` address, as it does for an asset.
+- A server-rendered document's `DVDocumentBlock.image` lists the same
+  addresses as its `srcset` (from 256 up to below the picture's own width,
+  then the original at its width; up to 2048 when the width is unknown), with
+  the block's `sizes` (`100vw` when not given), so the browser and the app
+  fetch one file. `DVImageVariants.srcset` writes it; the server sets
+  `DVImageVariants.served` from its build before rendering.
+- Choosing a picture from Media for a record fills the record's `width` and
+  `height` (or `<field>Width`/`<field>Height`) from the file, read when it was
+  uploaded.
+
+This covers uploads made through Studio without the signed URLs below: the
+width must be one of the configured set and the source must be a public
+upload, so the endpoint cannot be used to resize arbitrary files.
 
 ## What is designed: media on model fields
 
@@ -13113,9 +13158,10 @@ class const _Article({required final String id, required final String title});
   nobody approves a version they edited: `reviewOwn` is granted only by a
   policy, so a review is always somebody else's.
 - **Studio's Data screen** lists the workflow's records, drafts included,
-  with each one's state, and the record editor shows the state, the actions
-  Save draft, Submit for review, Approve, Schedule (a date and time),
-  Publish and Withdraw, each enabled or refused with the workflow's own
+  with each one's state (the first column, so a phone shows it), and the
+  record editor shows the state, the actions Save draft, Preview, Submit
+  for review, Request changes, Approve, Schedule, Cancel schedule, Publish
+  and Withdraw, each enabled or refused with the workflow's own
   reason, and the version history with who moved each version and when.
   Every record keeps its own URL (`/__studio/models/<Model>/<key>`).
 - A scheduled publish runs from the server: the generated backend sweeps the
@@ -13126,9 +13172,47 @@ class const _Article({required final String id, required final String title});
 - `local: true` with `workflow: true` stops the build: a device-only model
   never reaches the server that publishes.
 
-Not built yet: preview links for a model record's draft, a diff between two
-versions in Studio, and "request changes" and "cancel schedule" buttons in the
-record editor (the workflow has both; Studio offers Withdraw instead).
+- **Reviewing a record.** The record editor shows what the open version
+  changes from the published record, field by field, before and after
+  (every value for a record never published), each read by a screen reader
+  as one sentence. **Request changes** sends a version under review back to
+  draft with a note the author reads above the record (a note is required;
+  the reviewer is somebody who did not edit it). **Submit for review** asks
+  one member of the Studio team, picked from a list (the team less the
+  author), who is notified through `DV.Notifications` after the transition
+  commits; without a pick it goes to the whole team as before.
+  **Schedule** is a date picker and a time picker, keyboard-usable, in the
+  person's time zone, shown beside it; **Cancel schedule** returns a
+  scheduled version to approved and nothing runs at the old slot.
+- **Preview.** A draft is previewed on the record's own public page: the
+  model's generated record page, or the page that declares
+  `@DVPage(record: Article)` (its route is the page file's; each `:param`
+  must be a field of the model or the build stops). Preview issues a signed
+  link that expires in an hour (`DVContentWorkflow.previewToken`, with a key
+  from `DARTVEL_PREVIEW_KEY` or made once and kept in the application's
+  database as `dartvel_preview_keys`), and the web server serves a request
+  carrying it -- in the query, then in the HttpOnly cookie its first answer
+  sets, so the app's own calls after the page loads carry it too -- with that
+  one record read as the draft holds it wherever it is read (by key, in a
+  list, in a count). Nothing is written; every answer is `Cache-Control:
+  private, no-store` and `X-Robots-Tag: noindex`, the page data and rendered
+  page caches step aside, and a link that fails verification or has expired
+  serves the published record.
+- **A draft is held to the model's own rules.** What `@DVModel.validate(...)`
+  declares (the blog's slug rule, say) is checked when a draft is saved or
+  edited and again before a publish, and a refused draft is not kept: Studio
+  answers `400 bad_values` with the model's own words and each refused field
+  under `fields`. A record that could never be published never becomes a
+  version.
+- **Application code is refused too.** A workflow model's generated `save()`
+  and `destroy()` throw `DVWorkflowWriteRefused`, a 403 refusal with the
+  same words Studio's refusal uses, so a backend function that tries one
+  answers its caller with them. The workflow's own publish writes the record
+  by another path.
+
+Not built yet: a diff between two arbitrary versions (the diff is always
+against the published record), and a preview of a version that is not open.
+
 
 
 ## What bundles already had, and what this adds
@@ -13180,6 +13264,7 @@ jobs, signals, policies, and middleware.
 dartvel admin generate
 dartvel devtools                # writes the same pages as admin generate
 dartvel admin grant <user-id>   # let an account open Studio on a deployment
+dartvel admin setup-code        # a fresh one-time code to claim Studio, while it has no owner
 dartvel admin revoke <user-id>
 dartvel admin list
 ```
@@ -13254,6 +13339,35 @@ dartvel:
   the file that carried the printed password is removed. The record itself
   stays, so the application still counts as having had a first run and no
   operator becomes its owner by the owner leaving.
+- **The first owner claims Studio with a one-time setup code.** On a start with
+  no Studio owner (nobody holds a grant on any tenant) the generated backend
+  asks `DVAdminServer.announceSetupCode()` for a code (an application that
+  registered its own `Studio.access` rule counts as having an owner and gets
+  none): 28 characters of an
+  unambiguous 32-symbol alphabet from a secure random (140 bits), printed once
+  to the log in groups of four, with only its SHA-256 hash stored
+  (`dv_studio_claim`, one row). A restart with a code waiting prints a reminder
+  and not the code; a start with an owner deletes any code left over; a
+  development server (its own grant) issues none. While a code waits, every
+  page of the mount is sent to `<mount>/setup`, a page of the app through the
+  one render path, whose document carries the code, email and password fields
+  and names its state (`data-dv-studio-setup`) so the app draws the right state
+  on its first frame; the application's sign-in, sign-up and second factor
+  answer at the mount. `POST <mount>/api/claim` takes `{"code"}` from a
+  signed-in session: it needs the CSRF header, refuses a request whose
+  `Sec-Fetch-Site` is anything but `same-origin` or `none`, compares the hash
+  in constant time, allows five attempts per client address per 15 minutes,
+  spends the code (one delete decides between two simultaneous right claims)
+  and grants the account on its tenant. It answers 401 with no session, 403 for
+  a wrong or missing code, 409 once Studio has an owner and 429 over the limit;
+  no answer or page carries the code. Once anybody holds a grant the setup page
+  says Studio already has an owner, to anybody, and nothing is issued or
+  accepted again, restarts included. `GET <mount>/api/setup` answers the state
+  (`claim`, `owned`, `none`). `dartvel admin setup-code` prints a new code for
+  an operator who lost the log, replacing the waiting one; it takes the same
+  `--database` and is refused once Studio has an owner. `dartvel admin grant`
+  is unchanged. The printed-password owner of `DVFirstRunOwner.ensure`, which
+  the generated backend does not call, keeps its own setup at the same address.
 - A caller who may not see the admin gets exactly the answer a route that does
   not exist gets: the same status, no `WWW-Authenticate`, nothing naming a
   studio. Everything under the mount is hidden with it. Admin responses are
@@ -13852,8 +13966,10 @@ upload beside it:
   written to `dartvel_data/.admin` and served at the admin mount (`/__studio`
   by default). A development build carries it with no configuration; a
   release or profile build carries it only with `dartvel.admin.enabled: true`
-  and opens it only to an account allowed `Studio.access`, such as one granted
-  with `dartvel admin grant <user-id> --database dartvel_data/data.db`. Anyone
+  and opens it only to an account allowed `Studio.access`: the first owner
+  claims it at `<mount>/setup` with the one-time code the binary prints on its
+  first start, and more people are granted with
+  `dartvel admin grant <user-id> --database dartvel_data/data.db`. Anyone
   else, a signed-in customer included, gets the answer a missing route gets.
   Admin, Devtools, and Scaffolding has the rules.
 - **Pages are rendered on request.** The build writes no page per route.
@@ -15676,6 +15792,45 @@ registered (the static `web` build) is not taken for off. What the app draws
 around the gap is not captured again: in the SSR-first layout the links after
 a removed one keep their captured place until the app takes the page over. Run again, it changes nothing. From a source checkout the modules
 resolve by path.
+
+`dartvel create --template blank` starts from a page with only its title: `lib/pages/index.dart`
+is a `@DVPage` whose one widget is the project's name as its heading (an empty
+body is refused by the build's crawler-content check), and no page
+states, sample backend functions or layout are written (`/api/health` is the
+framework's own and still answers). With no `--template` on an interactive
+terminal, create asks which template to use (`app`, `site`, `blank`, by number
+or name; Enter is `app`); with no terminal it uses `app`.
+
+`dartvel create` writes `dartvel.prodBackendHost` as the project's real
+address, never a made-up host: `https://<domain>` from `--domain` (or the
+developer's `~/.dartvel/config.yaml` `domain:`), else the organisation read
+back (`--org com.acme_works` is `https://acme-works.com`). A web-server
+binary serves the app and its API on one origin, and `seo.siteUrl` falls back
+to this address, so a fresh project's sitemap, canonical links and og:url are
+on its own domain. With no domain or organisation anywhere, an interactive
+run asks for the domain and a run with no terminal exits 64 having written
+nothing.
+
+The gallery module (`dartvel add gallery`) shows each photo of an album at its
+own address, `<mount>/albums/<slug>/<photo id>`, as a full-screen lightbox over
+the app: the left and right arrow keys and a swipe go to the previous and next
+photo, Escape and "Back to" go to the album, and each is a navigation to that
+photo's own address, so Back, Forward and a pasted link land on it. Focus stays
+inside the lightbox while it is open (Tab goes round its controls) and returns
+to the photo's tile in the album; a screen reader hears "Photo 2 of 9 in
+<album>" and nothing of the page behind. Pictures carry `sizes` for the
+server's `srcset`. Photo and album order is `@DVModel.sortOrder()` on
+`position`, which Studio's Data table sets by dragging rows.
+
+A data model names the number its records are ordered by with
+`@DVModel.sortOrder()` (an `int`). Studio's Data table lists the records in
+that order unless the person sorts by another column, and each row then has a
+handle: drag it, or focus it and press the up and down arrow keys, or use a
+screen reader's Move up and Move down. The numbers already on the page are
+handed out again in the new order (`dvReorderPositions`), so rows on other
+pages or outside a filter keep their places; rows that shared a number (made
+at the default 0) are numbered from the first. Only changed records are
+written, each at the version it was read.
 
 `dartvel dev` starts the complete local Dartvel environment: the Flutter
 application, the Dartvel backend, the code generator, analyzer integration, the

@@ -65,6 +65,7 @@ String spec(String source, String model) {
 }
 
 void main() {
+  claimOnStart();
   late Directory root;
   setUp(() async => root = await project());
   tearDown(() => root.deleteSync(recursive: true));
@@ -265,6 +266,19 @@ class _Memo {
       routes,
       contains('...dartvelStudioModels, ...${imported!.group(1)}.dartvelStudioModels'),
     );
+    // And its models are registered on the server -- their rules, codecs
+    // and probes -- as the application's are, so Studio and the data API
+    // hold a module's records to the rules its models declare.
+    final RegExpMatch? registered = RegExp(
+      r"import 'package:shop_notes/dartvel_client/models_server\.g\.dart' "
+      r'as (\w+) show registerDartvelModels;',
+    ).firstMatch(routes);
+    expect(registered, isNotNull,
+        reason: 'the module\'s server models are not imported');
+    final int registration = routes.indexOf('void dartvelRegisterServerModels() {');
+    expect(registration, greaterThan(-1));
+    expect(routes.substring(registration, routes.indexOf('\n}', registration)),
+        contains('${registered!.group(1)}.registerDartvelModels();'));
   });
 
   test('the backend mounts the admin with the specs and the database',
@@ -384,6 +398,87 @@ dartvel:
       );
     });
 
+    test('the page that says it shows the model\'s records is where a draft '
+        'is previewed, and its route is the page file\'s', () async {
+      article('@DVModel(workflow: true, generatePages: false)');
+      File(p.join(root.path, 'lib', 'pages', 'news', '[id].page.dart'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('''
+import 'package:flutter/widgets.dart';
+import '../../dartvel_client/dartvel_client.dart';
+
+@DVPage(title: 'News', record: Article)
+Widget _newsPage(BuildContext context) => const SizedBox();
+''');
+      await ModelGenerator.generate(
+          root: root.path, pkgName: 'shop', buildId: 'b');
+      final String pages = File(
+              p.join(root.path, 'lib', 'dartvel_client', 'model_pages.g.dart'))
+          .readAsStringSync();
+      expect(spec(pages, 'Article'), contains("page: '/news/:id'"));
+      expect(spec(pages, 'Note'), isNot(contains('page:')));
+      final List<Object?> models = (jsonDecode(File(
+                  p.join(root.path, '.dart_tool', 'dartvel_studio_models.json'))
+              .readAsStringSync()) as Map)['models'] as List<Object?>;
+      expect(
+        (models.cast<Map>().firstWhere((Map m) => m['model'] == 'Article'))['page'],
+        '/news/:id',
+      );
+    });
+
+    test('a generated record page is the preview page when nothing else says',
+        () async {
+      article('@DVModel(workflow: true)');
+      await ModelGenerator.generate(
+          root: root.path, pkgName: 'shop', buildId: 'b');
+      final String pages = File(
+              p.join(root.path, 'lib', 'dartvel_client', 'model_pages.g.dart'))
+          .readAsStringSync();
+      expect(spec(pages, 'Article'), contains("page: '/articles/:id'"));
+    });
+
+    test('a page naming a model whose fields its route cannot fill stops the '
+        'build', () async {
+      article('@DVModel(workflow: true, generatePages: false)');
+      File(p.join(root.path, 'lib', 'pages', 'news', '[slug].page.dart'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('''
+@DVPage(title: 'News', record: Article)
+Widget _newsPage(BuildContext context) => const SizedBox();
+''');
+      await expectLater(
+        ModelGenerator.generate(root: root.path, pkgName: 'shop', buildId: 'b'),
+        throwsA(isA<StateError>().having((StateError e) => e.message,
+            'message', allOf(contains('slug'), contains('Article')))),
+      );
+    });
+
+    test('the model\'s own save() and destroy() are refused, with the words '
+        'Studio uses, and a model without the workflow saves as before',
+        () async {
+      article('@DVModel(workflow: true)');
+      await ModelGenerator.generate(
+          root: root.path, pkgName: 'shop', buildId: 'b');
+      final String models = File(
+              p.join(root.path, 'lib', 'dartvel_client', 'models.g.dart'))
+          .readAsStringSync();
+      String member(String model, String signature) {
+        final int start = models.indexOf(signature);
+        expect(start, isNot(-1), reason: '$signature in $model');
+        return models.substring(start, models.indexOf('\n  }', start));
+      }
+
+      final String save = member('Article', 'static Future<Article> save(');
+      expect(save, contains("throw const DVWorkflowWriteRefused('Article')"));
+      expect(save.indexOf('DVWorkflowWriteRefused'),
+          lessThan(save.indexOf('.write(')),
+          reason: 'refused before anything is written');
+      expect(member('Article', 'static Future<void> destroy(Article model)'),
+          contains("throw const DVWorkflowWriteRefused('Article')"));
+      expect(member('Note', 'static Future<Note> save('),
+          isNot(contains('DVWorkflowWriteRefused')));
+    });
+
     test('the backend runs the scheduled publishes', () async {
       article('@DVModel(workflow: true)');
       await ModelGenerator.generate(
@@ -402,5 +497,33 @@ dartvel:
           .readAsStringSync();
       expect(routes, contains('adminServer?.api.startWorkflowSchedules()'));
     });
+  });
+}
+
+// A fresh deployment has no Studio owner. The generated backend asks the
+// mount to print a one-time setup code as it starts, so the first person who
+// can read the log claims Studio at <mount>/setup instead of somebody running
+// `dartvel admin grant` on the server.
+void claimOnStart() {
+  test('the backend prints a setup code on a start with no Studio owner',
+      () async {
+    final Directory root = await project();
+    addTearDown(() => root.deleteSync(recursive: true));
+    await BackendGenerator.generate(
+      root: root.path,
+      backendDir: 'lib/backend',
+      pkgName: 'shop',
+      buildId: 'b',
+      backendHost: '127.0.0.1',
+      backendPort: 3000,
+      apiBasePath: '/api',
+    );
+    final String routes = File(
+            p.join(root.path, '.dart_tool', 'dartvel_backend_routes.g.dart'))
+        .readAsStringSync();
+    expect(routes, contains('await adminServer?.announceSetupCode()'));
+    // After the server is constructed, so the mount and its grant are known.
+    expect(routes.indexOf('await adminServer?.announceSetupCode()'),
+        greaterThan(routes.indexOf('core.DVAdminServer(')));
   });
 }

@@ -223,6 +223,7 @@ import 'dart:typed_data';
 
 import 'package:dartvel_core/binary_payload.dart';
 import 'package:dartvel_core/dartvel.dart' as core;
+import 'package:dartvel_core/dv.dart' as dv;
 import 'package:dartvel_shelf/asset_cache.dart';
 import 'package:dartvel_shelf/dartvel_shelf.dart' show embedNativeServerLibraryAt;
 import 'package:dartvel_shelf/loading_units.dart';
@@ -330,6 +331,15 @@ Future<void> main(List<String> arguments) async {
   if (docs == null) docsRoot = null;
 
   final String database = '$data${separator}data.db';
+  // DV.FileStorage on disk in the data folder, beside the database and
+  // outside any release: the default was a map in memory, so every restart
+  // lost every file kept through it -- Studio's Media uploads among them. An
+  // application that configures another store (S3, Google Cloud Storage,
+  // Azure) does so in its own boot, which runs after this and wins.
+  if (dv.DV.FileStorage.adapter is core.DVMemoryFileStorageAdapter) {
+    dv.DV.FileStorage.configure(
+        core.DVLocalFileStorageAdapter(root: '$data${separator}files'));
+  }
   final String? url = const core.DVSecrets().maybeGet('DATABASE_URL');
   if (url == null || url.trim().isEmpty) {
     stdout.writeln(File(database).existsSync()

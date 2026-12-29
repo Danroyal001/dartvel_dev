@@ -6346,14 +6346,10 @@ class BuildCommand extends Command<void> {
     } on Object {
       assets = null;
     }
-    final Map<String, int> widths = dvDeclaredImageWidths(root, assets);
-    return DVImageVariants(
-      widths: declared.widths,
-      quality: declared.quality,
-      remoteHosts: declared.remoteHosts,
-      endpoint: platform == 'web-server' &&
-          (widths.isNotEmpty || declared.remoteHosts.isNotEmpty),
-      assetWidths: widths,
+    return dvBuildImageVariants(
+      declared: declared,
+      assetWidths: dvDeclaredImageWidths(root, assets),
+      platform: platform,
     );
   }
 

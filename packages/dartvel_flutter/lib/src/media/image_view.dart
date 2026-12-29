@@ -69,7 +69,10 @@ class DVImageRender extends StatelessWidget {
     // No layout pass unless there is a variant to choose: a LayoutBuilder
     // throws inside intrinsic sizing, and an application that configured
     // nothing must render exactly as it did.
-    if (!built.isActive || served == null) {
+    // Nor for an image this build has no variant of: every web-server build
+    // resizes Studio Media uploads, and the rest of its images render as
+    // they did. A variant at one pixel exists exactly when one exists at all.
+    if (!built.isActive || served == null || built.variantUrl(served, 1) == null) {
       return _withMenu(context, source, _render(source, _providerFor(source)));
     }
     return LayoutBuilder(

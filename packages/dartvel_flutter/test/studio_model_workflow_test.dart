@@ -22,6 +22,9 @@ Map<String, Object?> _allowed(Set<String> allowed) => <String, Object?>{
         'schedule',
         'publish',
         'withdraw',
+        'requestChanges',
+        'cancelSchedule',
+        'preview',
       ])
         action: <String, Object?>{
           'allowed': allowed.contains(action),
@@ -33,6 +36,7 @@ class _FakeServer {
   final List<_Call> calls = <_Call>[];
   String state = 'draft';
   String title = 'Launch';
+  String? note;
 
   Map<String, Object?> detail() => <String, Object?>{
         'key': 'launch',
@@ -67,12 +71,24 @@ class _FakeServer {
               'at': '2026-12-29T09:05:00.000Z',
             },
         ],
-        'people': <String, Object?>{'ada': 'ada@newsroom.test'},
+        'people': <String, Object?>{'ada': 'ada@newsroom.test', 'grace': 'grace@newsroom.test'},
+        'diff': <Object?>[
+          if (title != 'Launch')
+            <String, Object?>{'field': 'title', 'before': 'Launch', 'after': title},
+        ],
+        'diffAgainst': 'published',
+        'note': note == null
+            ? null
+            : <String, Object?>{'text': note, 'by': 'grace', 'byName': 'grace@newsroom.test'},
+        'reviewers': <Object?>[
+          <String, Object?>{'id': 'grace', 'email': 'grace@newsroom.test'},
+          <String, Object?>{'id': 'linus'},
+        ],
         'actions': _allowed(switch (state) {
-          'draft' => <String>{'draft', 'submit', 'withdraw'},
-          'review' => <String>{'approve', 'withdraw'},
-          'approved' => <String>{'draft', 'submit', 'schedule', 'publish', 'withdraw'},
-          'scheduled' => <String>{'draft', 'publish', 'withdraw'},
+          'draft' => <String>{'draft', 'submit', 'withdraw', 'preview'},
+          'review' => <String>{'approve', 'requestChanges', 'withdraw', 'preview'},
+          'approved' => <String>{'draft', 'submit', 'schedule', 'publish', 'withdraw', 'preview'},
+          'scheduled' => <String>{'draft', 'publish', 'withdraw', 'cancelSchedule', 'preview'},
           _ => <String>{'draft', 'withdraw'},
         }),
       };
@@ -116,9 +132,30 @@ class _FakeServer {
       final Map<String, Object?> request = (sent! as Map).cast<String, Object?>();
       switch (request['action']) {
         case 'draft':
+          if ((request['values']! as Map)['title'] == '') {
+            return reply(400, <String, Object?>{
+              'error': 'bad_values',
+              'message': 'Give the article a title.',
+              'fields': <String, Object?>{'title': 'Give the article a title.'},
+            });
+          }
           title = '${(request['values']! as Map)['title'] ?? title}';
         case 'submit':
           state = 'review';
+          note = null;
+        case 'requestChanges':
+          state = 'draft';
+          note = '${request['note']}';
+        case 'cancelSchedule':
+          state = 'approved';
+        case 'preview':
+          return reply(200, <String, Object?>{
+            ...detail(),
+            'preview': <String, Object?>{
+              'url': '/articles/launch?dv_record_preview=signed',
+              'expiresAt': '2026-12-29T10:00:00.000Z',
+            },
+          });
         case 'approve':
           state = 'approved';
         case 'schedule':
@@ -155,9 +192,11 @@ class _FakeServer {
 
 void main() {
   late _FakeServer server;
+  late List<String> opened;
 
   setUp(() {
     server = _FakeServer();
+    opened = <String>[];
     DVPageStore.resetCache();
   });
 
@@ -165,7 +204,10 @@ void main() {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(DVStudioApp(client: DVStudioClient(server.call)));
+    await tester.pumpWidget(DVStudioApp(
+      client: DVStudioClient(server.call),
+      openInNewTab: opened.add,
+    ));
     await tester.pumpAndSettle();
     await tester
         .tap(find.byKey(const ValueKey<String>('dv-studio-section-models')));
@@ -173,6 +215,26 @@ void main() {
     await tester
         .tap(find.byKey(const ValueKey<String>('dv-studio-record-launch')));
     await tester.pumpAndSettle();
+  }
+
+  /// Picks [date] (as typed into the date picker's own field) at the
+  /// picker's suggested 09:00, with the keyboard-friendly text entry.
+  Future<void> pickScheduleAt(WidgetTester tester, String date) async {
+    await tester.tap(find.byKey(const ValueKey<String>('dv-studio-workflow-at')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, date);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    // The time, as suggested.
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> moveTo(WidgetTester tester, String state) async {
+    server.state = state;
+    await openRecord(tester);
   }
 
   Finder action(String name) =>
@@ -264,19 +326,15 @@ void main() {
     await tester.tap(action('approve'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(
-      find.descendant(
-        of: find.byKey(const ValueKey<String>('dv-studio-workflow-at')),
-        matching: find.byType(EditableText),
-      ),
-      '2026-12-30T09:00:00Z',
-    );
+    await pickScheduleAt(tester, '12/30/2026');
     await tester.tap(action('schedule'));
     await tester.pumpAndSettle();
     final _Call scheduled =
         server.calls.lastWhere((_Call c) => c.method == 'POST');
     expect((scheduled.body! as Map)['action'], 'schedule');
-    expect((scheduled.body! as Map)['at'], '2026-12-30T09:00:00.000Z');
+    // Nine in the morning where the person is, sent as the moment it is.
+    expect((scheduled.body! as Map)['at'],
+        DateTime(2026, 12, 30, 9).toUtc().toIso8601String());
     expect(find.textContaining('Scheduled'), findsWidgets);
 
     await tester.tap(action('publish'));
@@ -317,4 +375,173 @@ void main() {
     expect((created.body! as Map)['action'], 'draft');
     expect(((created.body! as Map)['values']! as Map)['title'], 'Fresh');
   });
+
+  testWidgets('the State column comes first, so a narrow screen shows it',
+      (WidgetTester tester) async {
+    await openRecord(tester);
+    final Finder headers = find.byKey(const ValueKey<String>('dv-studio-table-header-0'));
+    expect(
+      find.descendant(of: headers, matching: find.text('STATE')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a draft shows what it changes from the published record, '
+      'field by field, readable as a sentence', (WidgetTester tester) async {
+    server.title = 'Launch day';
+    await openRecord(tester);
+    final Finder diff = find.byKey(const ValueKey<String>('dv-studio-workflow-diff'));
+    expect(diff, findsOneWidget);
+    expect(find.descendant(of: diff, matching: find.text('Changes from the published version')),
+        findsOneWidget);
+    expect(find.descendant(of: diff, matching: find.textContaining('Launch day')), findsWidgets);
+    expect(
+      find.bySemanticsLabel('Title: was "Launch", now "Launch day"'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the author picks a reviewer from the team', (WidgetTester tester) async {
+    await openRecord(tester);
+    // A control a keyboard and a screen reader reach: focusable, a button,
+    // named with what it picks and what is picked.
+    expect(
+      tester.getSemantics(find.byKey(const ValueKey<String>('dv-studio-workflow-reviewer'))),
+      containsSemantics(
+        isFocusable: true,
+        isButton: true,
+        label: 'Reviewer: Anyone on the team',
+        hasTapAction: true,
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('dv-studio-workflow-reviewer')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('grace@newsroom.test').last);
+    await tester.pumpAndSettle();
+    await tester.tap(action('submit'));
+    await tester.pumpAndSettle();
+    final _Call submitted = server.calls.lastWhere((_Call c) => c.method == 'POST');
+    expect((submitted.body! as Map)['action'], 'submit');
+    expect((submitted.body! as Map)['reviewer'], 'grace');
+  });
+
+  testWidgets('a reviewer requests changes with a note, which the author then '
+      'reads on the record', (WidgetTester tester) async {
+    await moveTo(tester, 'review');
+    expect(action('requestChanges'), findsOneWidget);
+    expect(tester.widget<DVStudioControl>(action('requestChanges')).label,
+        'Request changes');
+    // Without a note nothing is sent: the author would not know what to do.
+    await tester.tap(action('requestChanges'));
+    await tester.pumpAndSettle();
+    expect(server.calls.where((_Call c) => c.method == 'POST'), isEmpty);
+    expect(find.textContaining('Say what should change'), findsOneWidget);
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('dv-studio-workflow-note-input')),
+        matching: find.byType(EditableText),
+      ),
+      'Say when it launches.',
+    );
+    await tester.tap(action('requestChanges'));
+    await tester.pumpAndSettle();
+    final _Call sent = server.calls.lastWhere((_Call c) => c.method == 'POST');
+    expect((sent.body! as Map)['action'], 'requestChanges');
+    expect((sent.body! as Map)['note'], 'Say when it launches.');
+
+    final Finder note = find.byKey(const ValueKey<String>('dv-studio-workflow-note'));
+    expect(find.descendant(of: note, matching: find.textContaining('grace@newsroom.test')),
+        findsOneWidget);
+    expect(find.descendant(of: note, matching: find.text('Say when it launches.')),
+        findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('dv-studio-workflow-state')),
+        matching: find.text('Draft'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a scheduled record\'s schedule is cancelled', (WidgetTester tester) async {
+    await moveTo(tester, 'scheduled');
+    expect(tester.widget<DVStudioControl>(action('cancelSchedule')).label,
+        'Cancel schedule');
+    await tester.tap(action('cancelSchedule'));
+    await tester.pumpAndSettle();
+    final _Call sent = server.calls.lastWhere((_Call c) => c.method == 'POST');
+    expect((sent.body! as Map)['action'], 'cancelSchedule');
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('dv-studio-workflow-state')),
+        matching: find.text('Approved'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Preview opens the record\'s page with the draft in a new tab',
+      (WidgetTester tester) async {
+    await openRecord(tester);
+    await tester.tap(action('preview'));
+    await tester.pumpAndSettle();
+    final _Call sent = server.calls.lastWhere((_Call c) => c.method == 'POST');
+    expect((sent.body! as Map)['action'], 'preview');
+    expect(opened, <String>['/articles/launch?dv_record_preview=signed']);
+    expect(find.textContaining('/articles/launch?dv_record_preview=signed'), findsOneWidget);
+  });
+
+  testWidgets('the schedule is picked, not typed, and says which time zone '
+      'it is in', (WidgetTester tester) async {
+    await moveTo(tester, 'approved');
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('dv-studio-workflow-at')),
+        matching: find.byType(EditableText),
+      ),
+      findsNothing,
+    );
+    final Duration offset = DateTime(2026, 12, 30, 9).timeZoneOffset;
+    final String sign = offset.isNegative ? '-' : '+';
+    final String hours = offset.inHours.abs().toString().padLeft(2, '0');
+    final String minutes = (offset.inMinutes.abs() % 60).toString().padLeft(2, '0');
+    expect(find.textContaining('UTC$sign$hours:$minutes'), findsWidgets);
+    await pickScheduleAt(tester, '12/30/2026');
+    expect(find.textContaining('30 Dec 2026'), findsWidgets);
+    expect(find.textContaining('09:00'), findsWidgets);
+  });
+
+  testWidgets('a draft the model refuses says why where it is seen: beside the '
+      'buttons, read out, and under the field', (WidgetTester tester) async {
+    await openRecord(tester);
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('dv-studio-field-title')),
+        matching: find.byType(EditableText),
+      ),
+      '',
+    );
+    await tester.tap(action('draft'));
+    await tester.pumpAndSettle();
+    // Beside the buttons that were pressed, not at the end of a long form.
+    final Finder problem = find.byKey(const ValueKey<String>('dv-studio-form-problem'));
+    expect(find.descendant(of: problem, matching: find.text('Give the article a title.')),
+        findsOneWidget);
+    expect(
+      tester.getSemantics(find
+          .descendant(of: problem, matching: find.byType(Semantics))
+          .first),
+      matchesSemantics(isLiveRegion: true, label: 'Give the article a title.'),
+    );
+    // And under the field it is about.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('dv-studio-field-title-problem')),
+        matching: find.text('Give the article a title.'),
+      ),
+      findsOneWidget,
+    );
+  });
 }
+

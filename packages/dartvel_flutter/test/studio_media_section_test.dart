@@ -14,6 +14,7 @@ final Uint8List _png = base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
 
 void main() {
+  group('the size of a chosen picture', _pictureSizeTests);
   late core.DVMemoryFileStorageAdapter files;
   late DVStudioClient client;
 
@@ -206,5 +207,52 @@ void main() {
     for (final String name in <String>['title', 'price', 'email']) {
       expect(dvStudioFieldHoldsFile(name), isFalse, reason: name);
     }
+  });
+}
+
+// Choosing a picture from the Media library for a record also fills the
+// record's width and height from the file, rather than leaving a person to
+// type them: the gallery's photo (`image`, `width`, `height`), or a field's
+// own pair (`cover`, `coverWidth`, `coverHeight`).
+void _pictureSizeTests() {
+  const DVStudioMediaItem picture = DVStudioMediaItem(
+    key: 'uploads/beach-a1b2c3.jpg',
+    name: 'beach.jpg',
+    contentType: 'image/jpeg',
+    width: 1600,
+    height: 900,
+    link: '/_dartvel/media/uploads/beach-a1b2c3.jpg',
+  );
+  List<DVStudioField> fields(List<(String, String)> named) =>
+      <DVStudioField>[for (final (String name, String type) in named) DVStudioField(name: name, type: type)];
+
+  test('a picture chosen for a record fills its width and height', () {
+    expect(
+      dvStudioMediaPickValues(fields(<(String, String)>[('image', 'String'), ('width', 'int?'), ('height', 'int?')]), 'image', picture),
+      <String, Object?>{'image': '/_dartvel/media/uploads/beach-a1b2c3.jpg', 'width': 1600, 'height': 900},
+    );
+  });
+
+  test('a field with a pair of its own fills that pair', () {
+    expect(
+      dvStudioMediaPickValues(
+          fields(<(String, String)>[('cover', 'String'), ('coverWidth', 'int?'), ('coverHeight', 'int?'), ('width', 'int?'), ('height', 'int?')]),
+          'cover',
+          picture),
+      <String, Object?>{'cover': '/_dartvel/media/uploads/beach-a1b2c3.jpg', 'coverWidth': 1600, 'coverHeight': 900},
+    );
+  });
+
+  test('no size fields, or a file with no size, fills the address alone', () {
+    expect(dvStudioMediaPickValues(fields(<(String, String)>[('image', 'String')]), 'image', picture),
+        <String, Object?>{'image': '/_dartvel/media/uploads/beach-a1b2c3.jpg'});
+    const DVStudioMediaItem document = DVStudioMediaItem(key: 'uploads/notes-a1b2c3.pdf', name: 'notes.pdf', link: '/_dartvel/media/uploads/notes-a1b2c3.pdf');
+    expect(dvStudioMediaPickValues(fields(<(String, String)>[('file', 'String'), ('width', 'int?'), ('height', 'int?')]), 'file', document),
+        <String, Object?>{'file': '/_dartvel/media/uploads/notes-a1b2c3.pdf'});
+  });
+
+  test('a width that is not a number is left alone', () {
+    expect(dvStudioMediaPickValues(fields(<(String, String)>[('image', 'String'), ('width', 'String'), ('height', 'String')]), 'image', picture),
+        <String, Object?>{'image': '/_dartvel/media/uploads/beach-a1b2c3.jpg'});
   });
 }

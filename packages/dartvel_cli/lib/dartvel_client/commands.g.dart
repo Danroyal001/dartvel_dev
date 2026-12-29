@@ -21,6 +21,7 @@ import 'package:dartvel_cli/src/agents/architecture_docs.dart';
 import 'package:dartvel_cli/src/analysis/conventions_check.dart';
 import 'package:dartvel_cli/src/analysis/syntax_check.dart';
 import 'package:dartvel_cli/src/analysis/tooltip_lint.dart';
+import 'package:dartvel_cli/src/build/admin_mount.dart' show dvAdminMount;
 import 'package:dartvel_cli/src/build/android_release_hardening.dart' show dvAndroidSigningEnvironmentFor;
 import 'package:dartvel_cli/src/build/app_entry.dart';
 import 'package:dartvel_cli/src/build/app_id.dart' show dvAppIdDoctorLines;
@@ -275,6 +276,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVDatabaseConnection,
         DVRecordAdapter,
         DVFilter,
+        DVStudioClaim,
         DVStudioGrant,
         DVStudioGrants,
         DVTenants,
@@ -303,6 +305,7 @@ import 'package:glob/list_local_fs.dart';
 import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:watcher/watcher.dart';
+import 'package:yaml/yaml.dart' show loadYaml;
 import 'package:yaml/yaml.dart';
 
 Future<void> _addCommand(
@@ -393,6 +396,17 @@ void _devtoolsCommand({
   @DVCommand.option(fromHost: true) String? root,
 }) =>
     command_source1.dvDevtools(root ?? Directory.current.path, force: force);
+
+Future<void> _adminSetupCodeCommand({
+  @DVCommand.option(
+    help: 'The SQLite file the application uses, such as '
+        'dartvel_data/data.db beside a web-server binary. Defaults to '
+        'DATABASE_URL, then dartvel.database.',
+  )
+  String? database,
+  @DVCommand.option(fromHost: true) command_source1.DVAdminCommandIo? io,
+}) =>
+    command_source1.DartvelAdminSetupCode(io ?? command_source1.DVAdminCommandIo.standard(), database: database).run();
 
 Future<int> _initCommand(
   List<String> folder, {
@@ -913,14 +927,16 @@ Future<void> _createCommand(
   )
   bool dv = false,
   @DVCommand.option(
-    help: 'What to start from.',
-    allowed: <String>['app', 'site'],
+    help: 'What to start from. Asked on an interactive terminal; '
+        'app when there is none.',
+    allowed: <String>['app', 'site', 'blank'],
     allowedHelp: <String, String>{
-      'app': 'One page to build from.',
+      'app': 'One page to build from, with a sample backend function.',
       'site': 'A website: the blog, gallery, contact form and comments modules mounted, a home page, a menu and the account pages, in the app theme.',
+      'blank': 'A page with only its title: no sample text, page states or backend functions.',
     },
   )
-  String template = 'app',
+  String? template,
   @DVCommand.option(
     help: 'The package name, when it should differ from the folder\'s. '
         'Lowercase with underscores, as `flutter create` requires.',
@@ -934,7 +950,9 @@ Future<void> _createCommand(
   String? org,
   @DVCommand.option(
     help: 'Your organisation\'s web domain (sigmadev.digital); reversed '
-        'into the organisation when --org is not given.',
+        'into the organisation when --org is not given, and the '
+        'production address, https://<domain>, the sitemap and canonical '
+        'links use.',
   )
   String? domain,
   // The same two as `dartvel init`: in a project Dartvel did not make,
@@ -1865,6 +1883,16 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     ],
   ),
   dv_framework.DVCommandSpec(
+    name: 'admin setup-code',
+    description: 'Print a fresh one-time code to claim Studio at <mount>/setup, when nobody owns it yet.',
+    function: _adminSetupCodeCommand,
+    invocation: 'dartvel admin setup-code [arguments]',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'database', type: .string, help: 'The SQLite file the application uses, such as dartvel_data/data.db beside a web-server binary. Defaults to DATABASE_URL, then dartvel.database.'),
+      dv_framework.DVCommandParameter(name: 'io', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
     name: 'init',
     description: 'Add Dartvel to an existing project: the dependency and the dartvel: key, nothing else.',
     function: _initCommand,
@@ -2355,10 +2383,10 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
       dv_framework.DVCommandParameter(name: 'desktop', type: .flag, defaultText: 'true', defaultValue: true, help: 'Include desktop platforms'),
       dv_framework.DVCommandParameter(name: 'ssr', type: .flag, defaultText: 'false', defaultValue: false, help: 'Enable SSR/SSG features'),
       dv_framework.DVCommandParameter(name: 'dv', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Write the pages, backend functions and main file in .dv: Dart with data classes, union types, as? and optional semicolons. Each .dv file gets its .dart file beside it.'),
-      dv_framework.DVCommandParameter(name: 'template', type: .string, defaultText: '\'app\'', defaultValue: 'app', help: 'What to start from.', allowed: <String>['app', 'site'], allowedHelp: <String, String>{'app': 'One page to build from.', 'site': 'A website: the blog, gallery, contact form and comments modules mounted, a home page, a menu and the account pages, in the app theme.'}),
+      dv_framework.DVCommandParameter(name: 'template', type: .string, help: 'What to start from. Asked on an interactive terminal; app when there is none.', allowed: <String>['app', 'site', 'blank'], allowedHelp: <String, String>{'app': 'One page to build from, with a sample backend function.', 'site': 'A website: the blog, gallery, contact form and comments modules mounted, a home page, a menu and the account pages, in the app theme.', 'blank': 'A page with only its title: no sample text, page states or backend functions.'}),
       dv_framework.DVCommandParameter(name: 'projectName', type: .string, help: 'The package name, when it should differ from the folder\'s. Lowercase with underscores, as `flutter create` requires.'),
       dv_framework.DVCommandParameter(name: 'org', type: .string, abbr: 'o', help: 'Your organisation, reverse-domain (digital.sigmadev). The application id becomes <org>.<project name>. Never com.example.'),
-      dv_framework.DVCommandParameter(name: 'domain', type: .string, help: 'Your organisation\'s web domain (sigmadev.digital); reversed into the organisation when --org is not given.'),
+      dv_framework.DVCommandParameter(name: 'domain', type: .string, help: 'Your organisation\'s web domain (sigmadev.digital); reversed into the organisation when --org is not given, and the production address, https://<domain>, the sitemap and canonical links use.'),
       dv_framework.DVCommandParameter(name: 'dryRun', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'In an existing project: print the adoption plan; write nothing.'),
       dv_framework.DVCommandParameter(name: 'yes', type: .flag, defaultText: 'false', defaultValue: false, abbr: 'y', negatable: false, help: 'In an existing project: apply the adoption plan without asking.'),
       dv_framework.DVCommandParameter(name: 'home', type: .host),

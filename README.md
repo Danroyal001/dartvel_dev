@@ -306,7 +306,7 @@ Its records then go through the content workflow pages, scenes and
 translations use (`dartvel_content_versions`, under the kind `Article`, or
 `blog.BlogPost` for a module's model). In Studio's Data screen
 (`/__studio/models/Article`) the records listed are the workflow's, drafts
-included, with a State column, and the record editor
+included, with a State column first, and the record editor
 (`/__studio/models/Article/<id>`) shows the record's state, Save draft,
 Submit for review, Approve, Schedule (a date and time), Publish and Withdraw,
 each enabled or refused with the workflow's reason, and the version history.
@@ -319,6 +319,37 @@ anybody granted Studio may do the rest, unless the application registers
 policies for `Article.edit`, `.review`, `.reviewOwn`, `.schedule` or
 `.publish` with `DV.Auth.authorization.registerAction`. A scheduled publish
 runs on the server at its slot.
+
+Reviewing a record, in the same editor:
+
+- **What changed.** A draft or a version in review lists each field it
+  changes from the published record, before and after (every value, for a
+  record nobody published yet); a screen reader reads each as one sentence.
+- **Preview** opens the record's own public page in a new tab with the draft
+  in it (the blog shows a previewed post even before it is live), at its own address (`/blog/posts/hello?dv_record_preview=<signed
+  link>`, good for an hour). Only that request, and the app's own calls after
+  the page loads, read the draft; it is sent `Cache-Control: private,
+  no-store` and `X-Robots-Tag: noindex`, and everybody else sees what is
+  published. The page is the model's generated record page, or the page file
+  that says `@DVPage(record: Article)`. The link is signed with a key kept in
+  the application's database, or `DARTVEL_PREVIEW_KEY`.
+- **Reviewer.** Submit for review asks one person on the Studio team, picked
+  from a list, and notifies them through `DV.Notifications`; nobody is asked
+  to review their own version.
+- **Request changes** sends a version in review back to draft with a note,
+  which the author reads above the record.
+- **Schedule** is picked with a date and a time picker, in the person's time
+  zone (shown beside it), and **Cancel schedule** takes a scheduled version
+  back to approved.
+
+A draft is held to the rules the model declares with `@DVModel.validate`
+when it is saved and before it is published: a blog post with no slug, or
+the slug `Hello World`, is refused with the model's own words and not kept.
+
+The model's own `save()` and `destroy()` are refused too, from any
+application code, with `DVWorkflowWriteRefused` (a 403 refusal, with the same
+words): the workflow's publish is the only write.
+
 
 
 ### Translations in Studio
@@ -398,6 +429,7 @@ dartvel build ios --profile development
 dartvel build android --cloud      # on Dartvel Cloud, once it launches
 
 # Studio access on a deployed web-server binary
+dartvel admin setup-code --database dartvel_data/data.db   # a fresh code to claim Studio at /__studio/setup
 dartvel admin grant <user-id> --database dartvel_data/data.db
 dartvel admin revoke <user-id> --database dartvel_data/data.db
 dartvel admin list --database dartvel_data/data.db
@@ -992,8 +1024,28 @@ Readable aliases include `/__studio/data`, `/__studio/sitemap` and
 `/__studio/data/Product/p-1`; selecting or closing it updates the address.
 
 Signing in is not enough: it opens only for a person allowed the
-`Studio.access` action, and by default nobody is. Grants live in the application's own
-database, so you give them on the server:
+`Studio.access` action, and by default nobody is. Grants live in the
+application's own database.
+
+The first owner claims Studio in the browser. On its first start with no Studio owner, a
+web-server binary prints a one-time setup code to its log (stdout, so
+`journalctl -u <service>` or the container log) and keeps only a SHA-256 hash
+of it. Open `/__studio/setup`, type the code, and sign in or create the account
+that will own Studio; that account is granted Studio and the code is spent.
+From then on the page says Studio already has an owner, and no code is printed
+or accepted again while anybody holds a grant, restarts included (an app that
+registers its own `Studio.access` rule gets no code at all). The code
+carries 140 bits from a secure random and is compared in constant time;
+attempts are limited to five per client per 15 minutes; the claim needs the
+CSRF header Studio's own page sends and refuses a request another site sent.
+The code is never in a page or a response. Lost the log? Print a new code, which
+replaces the old one:
+
+```bash
+dartvel admin setup-code --database dartvel_data/data.db
+```
+
+The owner, or anybody with a shell on the server, gives more people a grant:
 
 ```bash
 dartvel admin grant user_123 --database dartvel_data/data.db

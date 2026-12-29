@@ -5,6 +5,14 @@ deployed beside it; at run time it keeps only its data directory
 (`dartvel_data`, moved by `DARTVEL_DATA_DIR`) and a cache it manages itself
 (`dartvel_data/cache`, moved by `DARTVEL_CACHE_DIR`, safe to delete).
 
+The data directory holds the SQLite database (`data.db`) and the files kept
+through `DV.FileStorage` (`files/`), which is where Studio's Media uploads
+go. Both survive a restart and a new release, as long as `DARTVEL_DATA_DIR`
+is outside the releases folder. An application that sets another store in
+its own boot (`DV.FileStorage.configure(S3FileStorageAdapter(...))`, Google
+Cloud Storage, Azure) keeps it; the binary only replaces the in-memory
+default. Back the data directory up as one folder.
+
 ## Layout
 
 `dart compile exe` output is the runtime, the AOT snapshot on a 64 KiB

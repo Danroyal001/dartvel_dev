@@ -19,7 +19,7 @@ import 'package:dartvel_core/dartvel.dart'
 
 import 'generated/bindings.dart' as gen; // produced by ffigen via build hook
 import 'package:dartvel_core/http.dart';
-import 'package:dartvel_core/framework.dart' show DVAssetHttpPolicy, DVAssetSources;
+import 'package:dartvel_core/framework.dart' show DVAssetHttpPolicy, DVAssetSources, DVRecordPreview;
 
 import 'ffi_string.dart';
 import 'native_library.dart';
@@ -559,7 +559,13 @@ Future<ServerHandle> serve(
   // pages as well as the router: installed on the router alone, a link-only
   // preview's whole web build would be readable by anybody and every file
   // indexable.
-  final effective = preview == null ? routed : preview.wrap(routed);
+  // A draft record's preview link: that one record read as its draft holds
+  // it, around the assembled page as well as the app's own calls after it
+  // loads, and the answer never cached or indexed. Nothing changes for a
+  // request with no link.
+  final Future<Response> Function(Request) previewing =
+      DVRecordPreview.wrap(routed);
+  final effective = preview == null ? previewing : preview.wrap(previewing);
 
   final activeSubscriptions = <int, StreamSubscription<List<int>>>{};
   final activeStreamStates = <int, _StreamResponseState>{};
