@@ -60,6 +60,7 @@ import '../analytics/analytics.dart'
 import '../billing/dv_billing.dart' show DVBilling;
 import '../tenancy/tenants.dart';
 import 'studio_access.dart';
+import 'studio_document.dart' show dvStudioPolicyNames;
 import 'studio_model_schema.dart';
 import 'studio_repository.dart';
 import 'studio_platforms.dart';
@@ -2257,7 +2258,7 @@ class DVStudioApi {
   Response _policies(String method) {
     if (method != 'GET') _notAllowed();
     return _reply(<String, Object?>{
-      'policies': const DVAuthAuthorization().registeredPolicies.toList()..sort(),
+      'policies': dvStudioPolicyNames(const DVAuthAuthorization().registeredPolicies),
       'synced': <String>[
         for (final Type type in DVModelSync.syncedTypes) '$type',
       ]..sort(),

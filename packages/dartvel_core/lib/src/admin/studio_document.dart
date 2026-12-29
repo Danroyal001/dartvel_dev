@@ -1272,3 +1272,15 @@ DVStudioDocument _iconDocument({required String mount, required DVStudioProjectD
   }
   return DVStudioDocument(heading: 'App icon', html: html.toString(), text: text);
 }
+
+/// A registered policy as the application named it: `Order.view` for the
+/// `view:Order` key `DVAuthAuthorization.registeredPolicies` lists.
+String dvStudioPolicyName(String key) {
+  final int colon = key.indexOf(':');
+  if (colon <= 0 || colon == key.length - 1) return key;
+  return '${key.substring(colon + 1)}.${key.substring(0, colon)}';
+}
+
+/// Every registered policy, named as the application named it, sorted.
+List<String> dvStudioPolicyNames(Iterable<String> keys) =>
+    <String>{for (final String key in keys) dvStudioPolicyName(key)}.toList()..sort();
