@@ -86,7 +86,7 @@ export 'src/admin/model_data_api.dart';
 export 'src/admin/studio_activity.dart';
 export 'src/admin/data_api_access.dart';
 export 'src/config/data_api.dart';
-export 'src/admin/studio_api.dart';
+export 'src/admin/studio_api.dart' hide dvStudioMissingFields, dvStudioProblemsOf;
 export 'src/admin/studio_document.dart';
 export 'src/admin/studio_redirects.dart';
 export 'src/admin/studio_backups.dart';
