@@ -358,7 +358,7 @@ class DVAdminServer {
         robots: dvStudioRobots,
         // In the app's look before Flutter takes over, as a data page with
         // no capture is: Studio has no document or theme of its own.
-        html: document == null ? null : dvInSsrFirstTheme(html, document.html),
+        html: document == null ? null : dvInSsrFirstTheme(html, document.html, layout: 'window'),
         text: document?.text ?? const <String>[],
       ),
     );

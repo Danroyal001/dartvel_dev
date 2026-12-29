@@ -183,6 +183,11 @@ void main() {
       // window, a row of links above it on a narrow one.
       expect(theme, contains('.dvt:has(>[data-dv-rail]){display:grid'));
       expect(theme, contains('.dvt [data-dv-rail] ul{list-style:none'));
+      // A document laid out on the window (Studio) keeps the app's type
+      // and colours but not the reading column measured from the pages:
+      // full width beside its rail, a centred column without one.
+      expect(theme, contains('.dvt[data-dv-layout=window]{padding:24px'));
+      expect(theme, contains('.dvt[data-dv-layout=window]:not(:has(>[data-dv-rail])){'));
     });
 
     test('no capture: no theme', () {

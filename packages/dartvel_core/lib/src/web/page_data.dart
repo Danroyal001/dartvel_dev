@@ -2045,7 +2045,13 @@ class DVPageRedirect {
 /// ([dvSsrFirstTheme]): a parameterised route's data document, and every
 /// Studio screen, which has no document or look of its own. Unchanged
 /// otherwise, and when there is nothing to show.
-String dvInSsrFirstTheme(String shell, String html) =>
+///
+/// [layout] names a layout of the document's own in place of the reading
+/// column measured from the application's pages: `window` (Studio) fills
+/// the window beside a `data-dv-rail` and centres a short column without
+/// one, as the app lays those screens out.
+String dvInSsrFirstTheme(String shell, String html, {String? layout}) =>
     html.trim().isNotEmpty && dvIsSsrFirst(shell) && dvHasSsrFirstTheme(shell)
-        ? '<div class="$dvSsrThemeClass">$html</div>'
+        ? '<div class="$dvSsrThemeClass"'
+            '${layout == null ? '' : ' data-dv-layout="$layout"'}>$html</div>'
         : html;

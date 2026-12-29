@@ -2903,6 +2903,13 @@ String? dvSsrFirstThemeFromPages(
     // one, where the app puts its rail. Its own top, not the one under the
     // site header the column was measured with.
     ..write('.$dvSsrThemeClass:has(>[data-dv-rail]){padding-top:24px}')
+    // A document laid out on the window (`data-dv-layout=window`, Studio):
+    // the app's type and colours, not the column measured from its pages,
+    // which would put Studio where the app's own paragraphs sit. Full
+    // width beside a rail; a short centred column (sign-in, setup) without.
+    ..write('.$dvSsrThemeClass[data-dv-layout=window]{padding:24px}')
+    ..write('.$dvSsrThemeClass[data-dv-layout=window]:not(:has(>[data-dv-rail])){'
+        'box-sizing:border-box;max-width:420px;margin:0 auto;padding-top:max(40px,calc(50vh - 180px))}')
     ..write('.$dvSsrThemeClass [data-dv-rail] ul{list-style:none;padding:0;margin:0 0 16px;'
         'display:flex;flex-wrap:wrap;gap:4px 16px}')
     ..write('.$dvSsrThemeClass [data-dv-rail] a[aria-current=page]{text-decoration:underline}')

@@ -58,7 +58,9 @@ void main() {
 
   test('a Studio screen is laid out in the app theme the shell carries', () async {
     final String html = await page(_shell(), '/__studio/');
-    expect(document(html), startsWith('<div class="dv-fallback" data-dv-path="/__studio/"><div class="$dvSsrThemeClass">'));
+    // Laid out on the window, as the app lays Studio out, not in the
+    // reading column measured from the application's own pages.
+    expect(document(html), startsWith('<div class="dv-fallback" data-dv-path="/__studio/"><div class="$dvSsrThemeClass" data-dv-layout="window">'));
     // The rail is marked as the document's side navigation, which the
     // theme sets beside the screen on a wide window as the app does.
     expect(html, contains('<nav aria-label="Studio sections" data-dv-rail>'));
@@ -68,7 +70,7 @@ void main() {
 
   test('the signed-out sign-in screen too', () async {
     final String html = await page(_shell(), '/__studio/login', withCookie: null);
-    expect(document(html), contains('<div class="$dvSsrThemeClass">'));
+    expect(document(html), contains('<div class="$dvSsrThemeClass" data-dv-layout="window">'));
     expect(html, contains('Sign in to Studio'));
   });
 
