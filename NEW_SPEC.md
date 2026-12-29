@@ -13388,7 +13388,12 @@ dartvel:
 ```
 
 - A development build serves it with no configuration. A release or profile
-  build serves it only with `enabled: true`.
+  build serves it only with `enabled: true`. That default is deliberate: an
+  application deployed by someone who never read this section must not
+  gain an admin endpoint. Studio is still part of every app Dartvel
+  creates: the `dartvel create` scaffold (both templates) writes
+  `admin: enabled: true`, so a new project's release build serves Studio
+  as guarded routes, and `enabled: false` takes it out of every build.
 - When the mount is enabled, the client stops compiling the pages in
   `lib/pages/_dartvel_admin`, so the editor is not shipped to every user.
 - On a release mount the caller must be signed in **and** allowed the
@@ -15851,8 +15856,8 @@ before any native writers run.
 `dartvel create --template site` (default `app`) starts a website instead of one
 page. It adds and mounts every first-party content module the catalogue has
 (blog, gallery, contact, comments), each at its own mount and switchable in
-Studio. It also turns Studio on in the release build (`dartvel.admin.enabled:
-true`) and writes two files. `lib/pages/index.dart` is a home page that lists
+Studio. Like the default template, it turns Studio on in the release build
+(`dartvel.admin.enabled: true`), and it writes two files. `lib/pages/index.dart` is a home page that lists
 what the modules put in `DVModuleSlots.navigation`. `lib/pages/_layout.dart`
 is a header with the site name, those links and the account links, plus a
 footer. Both are in the app theme, light and dark, with no layout of their own

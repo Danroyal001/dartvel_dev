@@ -275,7 +275,7 @@ Widget _cloudPage(BuildContext context) => DocsAnchors(
         children: <Widget>[
           Eyebrow('STUDIO PRO'),
           Heading(
-            'Studio Pro is built and is part of Dartvel Cloud plans, but Cloud does not deliver it yet.',
+            'Studio Pro is built and comes with Dartvel Cloud plans, but Cloud does not offer it yet.',
           ),
           Bullets(<String>[
             'Figma import, revision history and team approval. Components '
@@ -304,9 +304,10 @@ Widget _cloudPage(BuildContext context) => DocsAnchors(
             ),
             Body('Enterprise: by contract.'),
             Body(
-              'There is no free tier. Pay for 1, 3, 6 or 12 months, in naira or '
-              'dollars, on the payment provider\'s checkout page. Prices are '
-              'before VAT; customers in Nigeria pay 7.5% VAT on top.',
+              'There is no free tier. Pay for 1, 3, 6 or 12 months at once, in '
+              'naira or dollars, on the payment provider\'s checkout page. A plan '
+              'does not renew by itself, so nothing is charged when it ends. '
+              'Naira prices are before VAT: 7.5% VAT is added when you pay in naira.',
             ),
             Objection(
               'Can a plan surprise me with a bill?',

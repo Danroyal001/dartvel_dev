@@ -34,6 +34,10 @@ Widget _docsDatabasePage(BuildContext context) => const DocsArticle(
           'A binary from `dartvel build web-server` needs no '
               'DATABASE_URL. It keeps a SQLite file in dartvel_data beside '
               'itself, and DARTVEL_DATA_DIR moves that folder.',
+          '`dartvel dev` needs none either: its backend opens the SQLite '
+              'file dartvel.database names (dartvel.db by default), the '
+              'one `dartvel db migrate` uses, so Studio works on a fresh '
+              'project. DATABASE_URL still wins.',
           '`dartvel db migrate` reads dartvel.database in pubspec.yaml, '
               'shown under the migrate section below.',
         ]),
@@ -114,7 +118,7 @@ Widget _docsDatabasePage(BuildContext context) => const DocsArticle(
           'A record missing a required field without a default cannot be '
               'built as its data model: queries, find and all leave it out '
               'and log it once, naming the data model, field and record key, '
-              'so its page answers 404 rather than failing. Declare a default '
+              'so its page answers 404 and does not crash. Declare a default '
               'or backfill the existing records deliberately.',
           'On Postgres and MySQL it writes .dart_tool/dartvel_migration.sql '
               'for you to apply.',

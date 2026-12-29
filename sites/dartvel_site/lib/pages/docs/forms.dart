@@ -102,8 +102,8 @@ Widget _docsFormsPage(BuildContext context) => const DocsArticle(
           'Each field keeps its own name, focus and text when something '
               'appears beside it. A line put above the fields when a save '
               'is refused, or a field added above the others, does not '
-              'move one field onto the next: a field is known by its '
-              'label, not by its place in the list, in a grid too.',
+              'move one field onto the next. A field is known by its '
+              'label, so its place in the list does not matter, in a grid too.',
           'Enter follows the order the fields are drawn in, also after a '
               'field is added above the others: it goes to the field drawn '
               'next and submits from the one drawn last.',

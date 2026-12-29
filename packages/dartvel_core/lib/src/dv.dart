@@ -131,9 +131,11 @@ class DVServerFileStorage {
   static DVFileStorageAdapter _adapter = DVMemoryFileStorageAdapter();
 
   /// Swaps the store behind `DV.FileStorage` on this server. A web-server
-  /// binary starts on [DVLocalFileStorageAdapter] in its data folder
-  /// (`DARTVEL_DATA_DIR/files`), which survives a restart; anywhere else the
-  /// default is [DVMemoryFileStorageAdapter], lost when the process stops.
+  /// binary and `dartvel dev` start on [DVLocalFileStorageAdapter] in their
+  /// data folder (`DARTVEL_DATA_DIR/files`, else `dartvel_data/files` beside
+  /// the binary or `.dartvel/files` in the project), which survives a
+  /// restart; anywhere else the default is [DVMemoryFileStorageAdapter],
+  /// lost when the process stops.
   /// Pass an [S3FileStorageAdapter] or another adapter for a bucket.
   void configure(DVFileStorageAdapter adapter) => _adapter = adapter;
 

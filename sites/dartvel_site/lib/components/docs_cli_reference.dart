@@ -58,7 +58,7 @@ const List<DocsCliCommand> kCliCommands = <DocsCliCommand>[
   ),
   DocsCliCommand(
     name: 'ai',
-    description: 'Leverage Dartvel AI integration helper commands.',
+    description: 'Use AI on your project: export context, check setup, generate code.',
     subcommands: <DocsCliCommand>[
       DocsCliCommand(
         name: 'context',

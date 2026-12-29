@@ -1103,7 +1103,7 @@ class _DVDataTableState<R> extends State<DVDataTable<R>> {
         Semantics(
           liveRegion: true,
           child: DVStudioStyle.caption(
-              total == 0 ? '0 of 0' : '$first–$last of $total'),
+              total == 0 ? '0 of 0' : '$first-$last of $total'),
         ),
         const SizedBox(width: DVStudioStyle.space2),
         Semantics(

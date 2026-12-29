@@ -143,7 +143,7 @@ Widget _vsRailsPage(BuildContext context) => const SiteScroll(<Widget>[
   Section(
     tint: true,
     children: <Widget>[
-      Eyebrow('HONESTLY'),
+      Eyebrow('LIMITS'),
       Heading('Where Rails is ahead today.'),
       Bullets(<String>[
         'Rails has been around for over twenty years, and its guides '

@@ -36,7 +36,7 @@ class DVConventionFinding {
   final String fix;
 
   @override
-  String toString() => '$path:$line  [$code] $rule — $message  ($fix)';
+  String toString() => '$path:$line  [$code] $rule: $message  ($fix)';
 }
 
 /// Scan a single Dart source file for all convention rules.

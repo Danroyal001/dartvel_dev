@@ -206,7 +206,7 @@ void main() {
       );
       expect(aiRes.exitCode, 0);
       expect(
-          aiRes.stdout.toString(), contains('Leverage Dartvel AI integration'));
+          aiRes.stdout.toString(), contains('Use AI on your project'));
 
       stdout.writeln('✅ All new CLI commands verified');
     });

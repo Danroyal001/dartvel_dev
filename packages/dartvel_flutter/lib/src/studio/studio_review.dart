@@ -2188,9 +2188,10 @@ class StudioHistoryView extends StatelessWidget {
                           ),
                           DVStudioStyle.caption(
                             restoreReason ??
-                                'Publishes it again with the approval it '
-                                    'had, replacing version '
-                                    '${live?.number ?? '—'}.',
+                                (live == null
+                                    ? 'Publishes it again with the approval it had.'
+                                    : 'Publishes it again with the approval it '
+                                    'had, replacing version ${live.number}.'),
                             color: DVStudioStyle.faint,
                           ),
                         ],

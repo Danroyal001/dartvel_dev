@@ -76,7 +76,7 @@ Widget _docsClassWidgetsPage(BuildContext context) => const DocsArticle(
       title: 'Choose a class or a function',
       children: <Widget>[
         Bullets(<String>[
-          'Both shapes are first-class. Every sample in these docs has a '
+          'Both shapes are fully supported. Every sample in these docs has a '
               'Function tab and a Class tab.',
           'One app can mix them: a class page can show functional widgets, '
               'and the other way round.',

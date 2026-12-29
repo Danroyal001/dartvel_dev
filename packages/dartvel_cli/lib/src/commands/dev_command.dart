@@ -26,6 +26,7 @@ import '../utils/lan_address.dart';
 import '../utils/linux_utils.dart';
 import '../build/build_target.dart';
 import '../build/dev_studio.dart';
+import 'db_command.dart' show dvDatabaseSettings;
 import '../build/display_settings.dart';
 import '../build/lazy_backfill_setting.dart';
 import '../build/target_packages.dart';
@@ -194,7 +195,7 @@ class DartvelDev {
       // people to ignore the line that matters when it does change.
     } else if (agentDocs.failed.isNotEmpty) {
       Logger.log(
-          '⚠️  Could not refresh ${agentDocs.failed.join(', ')} — the files are unchanged, not empty.');
+          '⚠️  Could not refresh ${agentDocs.failed.join(', ')}. The files are unchanged and still have their old text.');
     } else {
       Logger.log(
           '🤖 Agent rules updated for Dartvel ${agentDocs.version}: ${agentDocs.allWritten.join(', ')}');
@@ -205,7 +206,7 @@ class DartvelDev {
       // Quiet refresh; nothing to say.
     } else if (archDocs.failed.isNotEmpty) {
       Logger.log(
-          '⚠️  Could not refresh architecture docs — files unchanged.');
+          '⚠️  Could not refresh architecture docs. The files are unchanged.');
     } else {
       Logger.log(
           '📘 Architecture docs updated: ${[...archDocs.created, ...archDocs.updated].join(', ')}');
@@ -240,8 +241,18 @@ class DartvelDev {
     final String studioRoot =
         p.join(toolDir.path, 'dartvel_studio', 'data');
     final DVStudioDevGrant studioGrant = DVStudioDevGrant.generate();
+    // The project's SQLite file when DATABASE_URL is not set, as
+    // `dartvel db migrate` and `dartvel dev --release` use it.
+    final ({String provider, String path}) database = dvDatabaseSettings(root);
     devServer.writeAsStringSync(dvDevServerSource(
-        admin: studioMount, adminRoot: studioRoot, projectRoot: root));
+        admin: studioMount,
+        adminRoot: studioRoot,
+        projectRoot: root,
+        sqliteFile: database.provider != 'sqlite'
+            ? null
+            : p.isAbsolute(database.path)
+                ? database.path
+                : p.join(root, database.path)));
     // The project graph beside Studio, as a build writes it, so the Site map
     // and Pages list the compiled routes on a development server too.
     await dvWriteDevStudioGraph(root: root, adminRoot: studioRoot);
@@ -1121,11 +1132,13 @@ Map<String, String> dvDevBackendEnvironment(
 
 /// The development backend's entry point: the generated backend on the
 /// configured port, with Studio at [admin] from [adminRoot] when the project
-/// has not turned the admin off.
+/// has not turned the admin off, over [sqliteFile] when DATABASE_URL is not
+/// set (the project's own SQLite file; null for a server database).
 String dvDevServerSource({
   required DVAdminMount admin,
   required String adminRoot,
   String? projectRoot,
+  String? sqliteFile,
 }) {
   String quoted(String value) =>
       "'${value.replaceAll(r'\', r'\\').replaceAll("'", r"\'").replaceAll(r'$', r'\$')}'";
@@ -1148,6 +1161,11 @@ import 'dartvel_backend_routes.g.dart' as gen;
 
 Future<void> main() async {
   stdout.writeln('dartvel backend build: ' + (cfg.dvGenBuildId));
+  // DV.FileStorage on disk, as a web-server binary keeps it: files in
+  // DARTVEL_DATA_DIR, else in the project's .dartvel folder (ignored by
+  // git), so the restart that follows every change keeps every upload.
+  final String data = (Platform.environment['DARTVEL_DATA_DIR'] ?? '').trim();
+  core.dvKeepServerFilesIn(data.isNotEmpty ? data : ${quoted(projectRoot == null ? '.dartvel' : p.join(projectRoot, '.dartvel'))});
   final handle = await gen.startBackend(
     host: '0.0.0.0',
     port: cfg.backendPort,
@@ -1156,7 +1174,7 @@ Future<void> main() async {
       allowAnyMethod: true,
       allowAnyHeader: true,
     ),
-$studio  );
+${sqliteFile == null ? '' : '    defaultDatabase: const core.DVDatabaseConnection(engine: core.DVDatabaseEngine.sqlite, database: ${quoted(sqliteFile)}),\n'}$studio  );
   stdout.writeln('dartvel backend listening on http://' + handle.host + ':' + handle.port.toString() + cfg.apiBasePath);
   await Completer<void>().future;
 }

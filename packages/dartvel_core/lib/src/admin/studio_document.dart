@@ -1237,7 +1237,7 @@ List<String> _recordsHtml(
   };
   final String position = total == 0
       ? '0 of 0'
-      : '${offset + 1}–${offset + rows.length} of $total';
+      : '${offset + 1}-${offset + rows.length} of $total';
   html
     ..writeln('<h2>Records</h2>')
     ..writeln('<table>')
@@ -1356,7 +1356,7 @@ DVStudioDocument? _objectDocument(
           if (model.workflow) _dvWorkflowSentence,
           'Fields',
           for (final DVStudioFieldSpec field in model.fields)
-            '${field.name} ${field.type}${_fieldNotes(field).isEmpty ? '' : ' — ${_fieldNotes(field)}'}',
+            '${field.name} ${field.type}${_fieldNotes(field).isEmpty ? '' : ' (${_fieldNotes(field)})'}',
           ...recordText,
         ],
       );
