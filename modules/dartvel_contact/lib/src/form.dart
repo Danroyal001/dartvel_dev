@@ -112,9 +112,6 @@ Widget contactPage(BuildContext context) {
     ], spacing: 8).modifier(const DVModifier().padding(24).backgroundColor(scheme.primaryContainer).rounded(12)));
   } else {
     final Map<String, String> problems = result?.problems ?? const <String, String>{};
-    if (result != null && result.message.isNotEmpty) {
-      body.add(DVText(result.message).modifier(const DVModifier().fontSize(15).fontWeight(FontWeight.w600).color(scheme.error)));
-    }
     body.addAll(<Widget>[
       _field(context, label: 'Your name', value: current.name, error: problems['name'], onSubmitted: submit,
           onChanged: (String v) => draft.value = draft.read().copyWith(name: v)),
@@ -124,6 +121,14 @@ Widget contactPage(BuildContext context) {
           onChanged: (String v) => draft.value = draft.read().copyWith(subject: v)),
       _field(context, label: 'Message', value: current.message, multiline: true, error: problems['message'], onSubmitted: submit,
           onChanged: (String v) => draft.value = draft.read().copyWith(message: v)),
+    ]);
+    // Below the fields, never above them: a line put above would move every
+    // field down a place, and a screen reader would read each field with
+    // the next one's name.
+    if (result != null && result.message.isNotEmpty) {
+      body.add(DVText(result.message).modifier(const DVModifier().fontSize(15).fontWeight(FontWeight.w600).color(scheme.error)));
+    }
+    body.add(
       DVText(current.busy ? 'Sending…' : 'Send message').modifier(const DVModifier()
           .color(scheme.onPrimary)
           .backgroundColor(scheme.primary)
@@ -136,7 +141,7 @@ Widget contactPage(BuildContext context) {
           .semanticButton()
           .tooltip('Send your message')
           .onTap(submit)),
-    ]);
+    );
   }
 
   return DVBox(
