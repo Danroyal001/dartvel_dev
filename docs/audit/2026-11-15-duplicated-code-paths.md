@@ -12,7 +12,7 @@ reader, a crawler or a security boundary sees when they do.
 | # | Risk | Job | Status |
 |---|---|---|---|
 | 1 | High | Rendering a data-backed page (model pages, page-data resolver) | Fixed |
-| 2 | High | Answering a page request: deployed server vs `dartvel dev --release` preview | Partly fixed (redirect query, sign-in location, session check) |
+| 2 | High | Answering a page request: deployed server vs `dartvel dev --release` preview | Fixed (29 Dec: one pipeline, `dvServePage`) |
 | 3 | High | `dartvel prerender`: second capture, sitemap and robots pipeline | Fixed |
 | 4 | High | Which pages an application has: project graph (Studio, admin) vs client generator | Fixed |
 | 5 | Medium | Route paths and annotation parsing: retired `dartvel_generator` vs CLI | Open |
@@ -60,7 +60,7 @@ reader, a crawler or a security boundary sees when they do.
   the manifest entry. `dvRenderRoute` stays for the bare refusal bodies (no
   data, no alternates by design). Test: `dartvel_core/test/one_render_path_test.dart`.
 
-## 2. Answering a page request: deployed vs preview (High, partly fixed)
+## 2. Answering a page request: deployed vs preview (High, fixed)
 
 - Path A (production): `packages/dartvel_shelf/lib/src/ssr_helper.dart:148`
   `_fromManifest`, on Dartvel's own `Request`.
@@ -89,6 +89,26 @@ reader, a crawler or a security boundary sees when they do.
   only the dev-only parts (Studio dev grant, local files) in the CLI. Until
   then, every rule both need lives in core and both call it, as
   `dvRedirectLocation` now does.
+
+- **Fixed (29 Dec):** the preview wraps the deployed pipeline. Everything
+  from the redirects to the rendered page is `dvServePage`
+  (`dartvel_shelf/lib/src/ssr_helper.dart`), and what a site answers ahead of
+  its files (resized images, per-host and per-tenant robots.txt and sitemap,
+  an HTML file with the off switches applied) is `dvSiteFrontResponse`; both
+  are exported from `package:dartvel_shelf/dartvel_shelf.dart`. The binary's
+  `serve()` and `dvWebServerHandler` call them, and the handler keeps only
+  what the binary answers with its router (Studio, published pages, the data
+  API) and the site's files from disk. A server started with its own settings
+  or site name passes them as `serverSettings`/`siteSeo`. Divergences closed
+  by it: the preview served a bare shell for a missing path where the binary
+  serves the application's not-found page; its refusal and 401 bodies were
+  not minified and titled with the site name instead of the shell's title;
+  it ignored `DARTVEL_OFF`, switched-off modules, a tenant's `siteUrl` (on
+  pages, robots.txt and the sitemap), the image endpoint and the render span;
+  and the binary ran its pages outside the reader's Global Privacy Control
+  scope, which the preview honoured. Test:
+  `dartvel_cli/test/serve_page_parity_test.dart` asks both the same requests
+  and compares status, headers and body.
 
 ## 3. `dartvel prerender`: a second capture pipeline (High)
 
