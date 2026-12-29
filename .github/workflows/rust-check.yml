@@ -179,7 +179,17 @@ jobs:
 
       - name: cargo test
         working-directory: rust
-        run: cargo test --release --locked -- --nocapture
+        run: cargo test --release --locked --workspace --exclude kernel --exclude vm --exclude dart_core -- --nocapture
+
+      # The kernel and type-flow ports (rust/dart_sdk) are checked against
+      # upstream Dart by oracles that need a dart-lang/sdk checkout and the
+      # oracle data the server keeps (rust/README.md, "The type-flow stage");
+      # here run the tests that need neither.
+      - name: cargo test (the kernel and type-flow ports, without the oracles)
+        working-directory: rust
+        run: |
+          cargo test --release --locked -p kernel --lib --test small_components --test malformed_input --test deep_nesting
+          cargo test --release --locked -p vm -p dart_core -p dartvel_tfa --lib
 
       # The ported crates keep upstream's shape and allow the lints that
       # shape trips; the helper is ours and is held to all of them.
@@ -194,7 +204,7 @@ jobs:
       - name: no unsafe code
         run: |
           set -euo pipefail
-          for root in rust/fe_analyzer_shared/src/lib.rs rust/analyzer/src/lib.rs rust/dartvel_syntax/src/lib.rs rust/dartvel_syntax/src/main.rs rust/dartvel_aot/src/lib.rs rust/dartvel_aot/src/main.rs; do
+          for root in rust/fe_analyzer_shared/src/lib.rs rust/analyzer/src/lib.rs rust/dartvel_syntax/src/lib.rs rust/dartvel_syntax/src/main.rs rust/dartvel_aot/src/lib.rs rust/dartvel_aot/src/main.rs rust/dart_sdk/pkg/kernel/rust/src/lib.rs rust/dart_sdk/pkg/vm/rust/src/lib.rs rust/dart_sdk/sdk/lib/core/rust/src/lib.rs; do
             grep -q '^#!\[forbid(unsafe_code)\]' "$root" || {
               echo "::error::$root no longer forbids unsafe code"
               exit 1
