@@ -23,6 +23,7 @@ import 'dart:typed_data';
 
 import '../database/records.dart';
 import '../storage/adapters.dart';
+import 'studio_backups.dart' show dvBackupSize;
 
 /// Where a file uploaded through the Media library is served to everybody:
 /// `/_dartvel/media/<key>`.
@@ -298,8 +299,8 @@ class DVStudioMediaLibrary {
       throw DVStudioMediaRefusal(
         413,
         'too_large',
-        'The file is ${dvStudioMediaSize(bytes.length)}; the largest taken '
-            'is ${dvStudioMediaSize(limits.maxBytes)}.',
+        'The file is ${dvBackupSize(bytes.length)}; the largest taken '
+            'is ${dvBackupSize(limits.maxBytes)}.',
       );
     }
     final String cleanName = _lastSegment(name.replaceAll('\\', '/')).trim();
@@ -504,13 +505,6 @@ String? _sniff(List<int> bytes) {
     return (null, null);
   }
   return (null, null);
-}
-
-/// [bytes] as a person reads a size: `2.0 KB`, `3.4 MB`.
-String dvStudioMediaSize(int bytes) {
-  if (bytes < 1024) return '$bytes bytes';
-  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-  return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }
 
 /// The headers a file is answered with: its type, never sniffed as another,

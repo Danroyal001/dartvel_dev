@@ -34,7 +34,8 @@ import 'studio_api.dart' show DVStudioFieldSpec, DVStudioModelSpec;
 import 'studio_site.dart' show DVStudioPageKind, DVStudioSitePage;
 import 'studio_platforms.dart' show dvStudioSlotHelp, dvStudioSlotLabel;
 import 'studio_modules.dart' show dvStudioModuleStateLabel;
-import 'studio_media.dart' show dvStudioMediaSize;
+import 'studio_backups.dart'
+    show dvBackupContents, dvBackupScheduleText, dvBackupSize;
 import '../web/document_slots.dart' show DVDocumentSlot;
 import '../web/asset_source.dart';
 import '../web/document_fields.dart';
@@ -183,6 +184,13 @@ const List<DVStudioScreenSpec> dvStudioScreens = <DVStudioScreenSpec>[
     id: 'cache',
     label: 'Cache',
     summary: 'What this application keeps in its cache, and for how long.',
+  ),
+  DVStudioScreenSpec(
+    id: 'backups',
+    label: 'Backups',
+    summary:
+        "Copies of this application's data and files: when they are "
+        'taken, how many are kept, and putting one back.',
   ),
   DVStudioScreenSpec(
     id: 'platforms',
@@ -361,10 +369,15 @@ class DVStudioProjectData {
     this.platforms = const <String, Object?>{},
     this.media,
     this.analytics,
+    this.backups,
     this.activity,
     this.translations,
     this.translationEntries,
   });
+
+  /// The Backups screen's data (see `dvStudioBackupsReport`), or null where
+  /// the server has none to show.
+  final Map<String, Object?>? backups;
 
   /// The Activity screen's first page of entries, or the one entry its
   /// address names (see `dvStudioActivityReport`), or null where the server
@@ -727,6 +740,54 @@ DVStudioDocument _screenDocument(
             ),
         ],
       );
+    case 'backups':
+      final Map<String, Object?>? report = data.backups;
+      if (report == null || report['available'] != true) {
+        final String why = '${report?['reason'] ?? _noBackups}';
+        html.writeln('<p>${_escape.convert(why)}</p>');
+        text.add(why);
+        break;
+      }
+      final Map<Object?, Object?> settings =
+          (report['settings'] as Map?) ?? const <Object?, Object?>{};
+      final String schedule = settings['enabled'] == false
+          ? 'Scheduled backups are off. A backup can still be taken here.'
+          : '${dvBackupScheduleText('${settings['schedule']}')}, keeping the '
+              'newest ${settings['keep']}'
+              '${settings['maxAgeDays'] == null ? '' : ' for up to ${settings['maxAgeDays']} days'}.';
+      final Object? verified = report['lastVerifiedRestore'];
+      final String check = verified == null
+          ? 'No backup has been checked by restoring it yet.'
+          : 'A backup last restored cleanly on ${dvStudioMomentText(verified)}.';
+      html
+        ..writeln('<p>${_escape.convert(schedule)}</p>')
+        ..writeln('<p>${_escape.convert(check)}</p>');
+      text
+        ..add(schedule)
+        ..add(check);
+      final Object? pending = report['pendingRestore'];
+      if (pending != null) {
+        final String waiting =
+            'Backup $pending is ready to be put back. It switches in when '
+            'the server next starts.';
+        html.writeln('<p role="status">${_escape.convert(waiting)}</p>');
+        text.add(waiting);
+      }
+      table('Backups', <DVStudioColumn>[
+        const DVStudioColumn('Taken'),
+        const DVStudioColumn('Holds'),
+        const DVStudioColumn('Size'),
+      ], <DVStudioRow>[
+        for (final Object? entry in (report['backups'] as List?) ?? const <Object?>[])
+          if (entry is Map)
+            DVStudioRow(
+              label: dvStudioMomentText(entry['createdAt']),
+              href: '$mount/backups/${Uri.encodeComponent('${entry['id']}')}',
+              head: true,
+              detail: dvBackupContents(entry),
+              extra: dvBackupSize((entry['size'] as num?)?.toInt() ?? 0),
+            ),
+      ]);
     case 'analytics':
       final Map<String, Object?>? report = data.analytics;
       if (report == null) {
@@ -1149,7 +1210,7 @@ DVStudioDocument? _objectDocument(
       final List<(String, String)> facts = <(String, String)>[
         ('Storage key', name),
         ('Type', '${file['contentType'] ?? 'Unknown'}'),
-        if (file['size'] is int) ('Size', dvStudioMediaSize(file['size']! as int)),
+        if (file['size'] is int) ('Size', dvBackupSize(file['size']! as int)),
         if (file['width'] is int && file['height'] is int)
           ('Picture size', '${file['width']} × ${file['height']} pixels'),
         ('Alt text', alt ?? 'None yet'),
@@ -1494,6 +1555,9 @@ DVStudioDocument? _translationDocument(
 }
 
 /// What the Analytics screen says where there is nothing to count from.
+const String _noBackups =
+    'This server keeps no backups yet.';
+
 const String _noAnalytics =
     'Nothing has been counted yet. Turn on dartvel.analytics.interactions '
     'in pubspec.yaml; visits are counted once a visitor accepts measurement '
@@ -1633,17 +1697,28 @@ String dvStudioMediaHref(String mount, String key) =>
 /// A file's type and size, as one phrase.
 String _mediaKind(Map<String, Object?> file) => <String>[
       '${file['contentType'] ?? 'Unknown type'}',
-      if (file['size'] is int) dvStudioMediaSize(file['size']! as int),
+      if (file['size'] is int) dvBackupSize(file['size']! as int),
     ].join(', ');
+/// A moment as Studio writes it, in its documents and on its screens alike:
+/// `2026-12-29 01:38 UTC`.
+String dvStudioMoment(DateTime moment) {
+  final DateTime utc = moment.toUtc();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${utc.year.toString().padLeft(4, '0')}-${two(utc.month)}-'
+      '${two(utc.day)} ${two(utc.hour)}:${two(utc.minute)} UTC';
+}
+
+/// [value] read as a moment and written as [dvStudioMoment], or as it is
+/// when it is not one.
+String dvStudioMomentText(Object? value) {
+  final DateTime? at = DateTime.tryParse('${value ?? ''}');
+  return at == null ? '${value ?? ''}' : dvStudioMoment(at);
+}
+
 /// What the Activity screen says where there is nothing to read.
 const String _noActivity =
     'The Activity log could not be read: this server has no database, or '
     'the database did not answer.';
 
 /// An ISO time as a person reads it: `2026-12-28 10:04 UTC`.
-String _when(String iso) {
-  final DateTime? at = DateTime.tryParse(iso);
-  if (at == null) return iso;
-  final String text = at.toUtc().toIso8601String();
-  return '${text.substring(0, 10)} ${text.substring(11, 16)} UTC';
-}
+String _when(String iso) => dvStudioMomentText(iso);

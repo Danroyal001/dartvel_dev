@@ -22,8 +22,11 @@ library dartvel_core.edge.rate_limiter;
 
 import 'dart:async';
 
+import '../cache/adapters.dart' show DVCountingCacheAdapter;
 import '../database/adapter.dart' show DVDatabaseAdapter;
 import '../database/framework_tables.dart';
+import '../observability/logging.dart' show DVLogLevel;
+import '../observability/observability.dart' show DVObservability;
 import 'credentials.dart';
 
 /// How many hits a key may have within [decay].
@@ -97,9 +100,25 @@ class DVRateAttempt<T> {
 
 /// Counts hits by key and says whether a key is over its limit.
 class DVRateLimiter {
-  DVRateLimiter({DVVelocityStore? store, DateTime Function()? clock})
-      : _store = store ?? DVMemoryVelocityStore(),
+  /// Counts in [store] (this process's memory by default) as a sliding
+  /// window, or, given [counter], in a cache every instance shares (Redis, say)
+  /// as a fixed window: a counter per key per window, which a cache can add to
+  /// atomically where it cannot keep a list of times. A fixed window lets a
+  /// caller spend up to twice the limit across a window boundary; the price
+  /// of a count every process agrees on without a database.
+  ///
+  /// A counter that does not answer allows the attempt and logs
+  /// `DV-RATELIMIT-001`: refusing everything while the cache is down turns a
+  /// cache outage into an outage.
+  DVRateLimiter({
+    DVVelocityStore? store,
+    DVCountingCacheAdapter? counter,
+    DateTime Function()? clock,
+  })  : _store = store ?? DVMemoryVelocityStore(),
+        _counter = counter,
         _clock = clock ?? DateTime.now;
+
+  final DVCountingCacheAdapter? _counter;
 
   /// The limiter `DV.RateLimiter` hands out, which the generated server gives
   /// the application's database.
@@ -141,6 +160,16 @@ class DVRateLimiter {
     DVRateLimit limit,
     FutureOr<T> Function() callback,
   ) async {
+    if (_counter case final DVCountingCacheAdapter counter) {
+      _check(limit);
+      final DateTime now = _clock();
+      final ({String key, DateTime ends}) slot = _slot(key, limit, now);
+      final int? count = await _count(counter, slot.key, limit, by: 1);
+      if (count != null && count > limit.maxAttempts) {
+        return DVRateAttempt<T>._refused(slot.ends.difference(now));
+      }
+      return DVRateAttempt<T>._allowed(await callback());
+    }
     final Future<void> previous = _inFlight[key] ?? Future<void>.value();
     final Completer<void> mine = Completer<void>();
     _inFlight[key] = mine.future;
@@ -160,13 +189,21 @@ class DVRateLimiter {
   Future<int> hit(String key, DVRateLimit limit) async {
     _check(limit);
     final DateTime now = _clock();
+    if (_counter case final DVCountingCacheAdapter counter) {
+      return await _count(counter, _slot(key, limit, now).key, limit, by: 1) ?? 0;
+    }
     await _store.record(key, now, keepFor: limit.decay);
     return attempts(key, limit);
   }
 
   /// How many hits [key] has in the window.
-  Future<int> attempts(String key, DVRateLimit limit) async =>
-      (await _store.since(key, _clock().subtract(limit.decay))).length;
+  Future<int> attempts(String key, DVRateLimit limit) async {
+    if (_counter case final DVCountingCacheAdapter counter) {
+      _check(limit);
+      return await _count(counter, _slot(key, limit, _clock()).key, limit, by: 0) ?? 0;
+    }
+    return (await _store.since(key, _clock().subtract(limit.decay))).length;
+  }
 
   /// Whether [key] is at its limit.
   Future<bool> tooManyAttempts(String key, DVRateLimit limit) async =>
@@ -183,11 +220,53 @@ class DVRateLimiter {
   Future<Duration> availableIn(String key, DVRateLimit limit) async {
     _check(limit);
     final DateTime now = _clock();
+    if (_counter case final DVCountingCacheAdapter counter) {
+      final ({String key, DateTime ends}) slot = _slot(key, limit, now);
+      final int count = await _count(counter, slot.key, limit, by: 0) ?? 0;
+      return count < limit.maxAttempts ? Duration.zero : slot.ends.difference(now);
+    }
     final List<DateTime> hits = await _store.since(key, now.subtract(limit.decay));
     if (hits.length < limit.maxAttempts) return Duration.zero;
     final DateTime frees = hits[hits.length - limit.maxAttempts].add(limit.decay);
     final Duration wait = frees.difference(now);
     return wait < Duration.zero ? Duration.zero : wait;
+  }
+
+  /// The counter for [key] in the window [at] falls in, and when that window
+  /// ends. The window is in the key, so the counter for a window that has
+  /// passed is simply not the one read any more, and nothing depends on an
+  /// expiry landing on time.
+  static ({String key, DateTime ends}) _slot(String key, DVRateLimit limit, DateTime at) {
+    final int span = limit.decay.inMilliseconds;
+    final int slot = at.millisecondsSinceEpoch ~/ span;
+    return (
+      key: 'dv:ratelimit:$key:$slot',
+      ends: DateTime.fromMillisecondsSinceEpoch((slot + 1) * span, isUtc: true),
+    );
+  }
+
+  /// Adds [by] to the counter at [key], or null when the counter did not
+  /// answer, which is logged and allows.
+  static Future<int?> _count(
+    DVCountingCacheAdapter counter,
+    String key,
+    DVRateLimit limit, {
+    required int by,
+  }) async {
+    try {
+      // Two windows, so a counter outlives the window it counts and still
+      // cannot pile up.
+      return await counter.increment(key, by: by, ttl: limit.decay * 2);
+    } on Object catch (error) {
+      DVObservability.log(
+        'The shared rate limit store did not answer; the request was '
+        'allowed.',
+        level: DVLogLevel.error,
+        code: 'DV-RATELIMIT-001',
+        error: error,
+      );
+      return null;
+    }
   }
 
   static void _check(DVRateLimit limit) {

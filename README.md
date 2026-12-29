@@ -367,6 +367,7 @@ dartvel db migrate
 dartvel db push
 dartvel db pull
 dartvel db seed
+dartvel backup create              # database + stored files; also list, verify, restore, prune
 
 # Generators
 dartvel routes                     # regenerate the client without a build

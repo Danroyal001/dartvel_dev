@@ -62,7 +62,7 @@ class DVStudioMediaItem {
   bool get isImage => contentType?.startsWith('image/') ?? false;
 
   /// Its size as a person reads it.
-  String get sizeLabel => size == null ? '' : core.dvStudioMediaSize(size!);
+  String get sizeLabel => size == null ? '' : core.dvBackupSize(size!);
 }
 
 /// A file picked to upload: its name and its bytes.
@@ -443,8 +443,8 @@ class _DVStudioMediaBrowserState extends State<DVStudioMediaBrowser> {
     if (picked == null || !mounted) return;
     if (_maxBytes > 0 && picked.bytes.length > _maxBytes) {
       setState(() => _notice =
-          '${picked!.name} is ${core.dvStudioMediaSize(picked.bytes.length)}; '
-          'the largest file taken is ${core.dvStudioMediaSize(_maxBytes)}.');
+          '${picked!.name} is ${core.dvBackupSize(picked.bytes.length)}; '
+          'the largest file taken is ${core.dvBackupSize(_maxBytes)}.');
       return;
     }
     setState(() => _uploading = true);
