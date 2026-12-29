@@ -90,6 +90,7 @@ those per-component directories) runs `src/bin/tfa_transformer.rs` on them:
 | keys | read `analysis.dill` with `AnalysisDumpRepository`, build `DumpedAnalysisResults` (every result, `VarId`s resolved from the keys), put the offsets back, drop the dump | `c0.dill` |
 | c0 | `CleanupAnnotations`, `MoveFieldInitializers` on `input.dill` | `c0.dill` |
 | c1 | the tree shaker (`tree_shaker.rs`), fed upstream's analysis results from `analysis.dill`, keys put back | `c1.dill` |
+| stage-c1 | the port alone on `input.dill` (`stage.rs`): `CleanupAnnotations`, RTA, `MoveFieldInitializers`, the analysis on the port's own roots, its results handed to the tree shaker through `analysis_export.rs`, keys put back | `c1.dill` |
 | final | devirtualization, signature shaking, unboxing, `AnnotateKernel` | not ported |
 
 Results (25 Dec 2026), upstream = **Dart 3.14.2**, the Dart Dartvel ships
@@ -126,6 +127,20 @@ The `c1.dill` files are regenerated with `run <input.dill> <dir> c1`
 (`--testcase` for the testcases); the test reads `.dill` or `.dill.gz` and
 gives each step a time limit (`TFA_ORACLE_TIMEOUT`, default 900 s), and
 `TFA_ORACLE_ONLY=<substring>` runs a subset.
+
+Step stage-c1 (29 Dec 2026): the whole stage up to the tree shaker with
+nothing from upstream but the input, 101 of 101 identical to upstream Dart
+3.14.2 (the Dartvel CLI included). `analysis_export.rs` keys the nodes the
+analysis has results for and writes what the tree shaker asks into the
+same `AnalysisDump` the oracle reads from `analysis.dill`, so the shaker
+runs unchanged; a constant the analysis made that the component lacks (a
+literal's value) is added to the constant table, and anything the dump
+cannot say makes the stage decline. The summary collector now keeps the
+constants of the annotations it visits (upstream's `UsedFieldsCollector`
+marks their fields as referenced from native code). First run: 0 of 2 (a
+string the analysis made was not in the table). A deliberate mutation
+fails it: with RTA's classes not given to the analysis, 0 of 2 (hello,
+tc-hello) are identical. `TFA_STAGE=off` skips the step.
 
 The CLI's input is its plain kernel as it stands: `prepare`'s mixin
 deduplication leaves references to removed nodes that a file cannot hold,
