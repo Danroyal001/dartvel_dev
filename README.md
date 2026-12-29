@@ -181,7 +181,10 @@ one runs its uninstall hook and deletes the records its data models own. A
 module declares what it needs (`dependsOn`), whether it can be switched off
 (`required`), its `hooks` (install, enable, disable, uninstall, upgrade), its
 `settings` (edited in Studio) and its menu links and cards (`ui`, through
-`DVModuleSlots`). See [Switch modules on and off](https://dartvel.dev/docs/modules#switch-on-and-off).
+`DVModuleSlots`). The server-rendered page goes with it: a link or card a module
+added is marked when the build captures the page, and while the module is off
+the server leaves it out, so a reader without scripts or a crawler never gets
+a dead link. See [Switch modules on and off](https://dartvel.dev/docs/modules#switch-on-and-off).
 
 ### First-party modules
 
@@ -378,6 +381,7 @@ dartvel build ios --profile development
 dartvel build android --cloud      # on Dartvel Cloud, once it launches
 
 # Studio access on a deployed web-server binary
+dartvel admin setup-code --database dartvel_data/data.db   # a fresh code to claim Studio at /__studio/setup
 dartvel admin grant <user-id> --database dartvel_data/data.db
 dartvel admin revoke <user-id> --database dartvel_data/data.db
 dartvel admin list --database dartvel_data/data.db
@@ -972,8 +976,28 @@ Readable aliases include `/__studio/data`, `/__studio/sitemap` and
 `/__studio/data/Product/p-1`; selecting or closing it updates the address.
 
 Signing in is not enough: it opens only for a person allowed the
-`Studio.access` action, and by default nobody is. Grants live in the application's own
-database, so you give them on the server:
+`Studio.access` action, and by default nobody is. Grants live in the
+application's own database.
+
+The first owner claims Studio in the browser. On its first start with no Studio owner, a
+web-server binary prints a one-time setup code to its log (stdout, so
+`journalctl -u <service>` or the container log) and keeps only a SHA-256 hash
+of it. Open `/__studio/setup`, type the code, and sign in or create the account
+that will own Studio; that account is granted Studio and the code is spent.
+From then on the page says Studio already has an owner, and no code is printed
+or accepted again while anybody holds a grant, restarts included (an app that
+registers its own `Studio.access` rule gets no code at all). The code
+carries 140 bits from a secure random and is compared in constant time;
+attempts are limited to five per client per 15 minutes; the claim needs the
+CSRF header Studio's own page sends and refuses a request another site sent.
+The code is never in a page or a response. Lost the log? Print a new code, which
+replaces the old one:
+
+```bash
+dartvel admin setup-code --database dartvel_data/data.db
+```
+
+The owner, or anybody with a shell on the server, gives more people a grant:
 
 ```bash
 dartvel admin grant user_123 --database dartvel_data/data.db

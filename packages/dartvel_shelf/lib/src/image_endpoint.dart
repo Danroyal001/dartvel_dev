@@ -29,6 +29,10 @@ import 'site_files.dart';
 /// Fetches a remote image's bytes, or null when it cannot be had.
 typedef DVRemoteImageFetch = Future<List<int>?> Function(Uri address);
 
+/// Reads the bytes of a picture uploaded through Studio's Media library by
+/// its key (`uploads/beach-a1b2c3.jpg`), or null when there is none.
+typedef DVMediaImageRead = Future<List<int>?> Function(String key);
+
 /// Larger than any image a page should be serving, and small enough that a
 /// request for one cannot exhaust the server.
 const int _maxSourceBytes = 25 * 1024 * 1024;
@@ -44,10 +48,11 @@ Future<Response?> dvImageVariantResponse(
   required DVImageVariants variants,
   DVRemoteImageFetch? fetchRemote,
   String? cacheDir,
+  DVMediaImageRead? readMedia,
 }) async {
   // Only where the build said there is one: a server whose application
   // configured no variants answers this address as it answers any other.
-  if (!variants.endpoint) return null;
+  if (!variants.endpoint && !variants.media) return null;
   final String path = request.url.path.startsWith('/')
       ? request.url.path.substring(1)
       : request.url.path;
@@ -63,7 +68,17 @@ Future<Response?> dvImageVariantResponse(
 
   final List<int>? source;
   final Uri? remote = asked.remote;
-  if (remote != null) {
+  final String? mediaKey = asked.mediaKey;
+  if (mediaKey != null) {
+    // A Studio Media upload: read from the library, which serves only what
+    // was uploaded there, never from the site's files.
+    final List<int>? uploaded = variants.media && readMedia != null ? await readMedia(mediaKey) : null;
+    if (uploaded == null) return _text(404, 'no such image');
+    source = uploaded;
+  } else if (!variants.endpoint) {
+    // A server that resizes only media uploads resizes nothing else.
+    return _text(404, 'no such image');
+  } else if (remote != null) {
     source = await (fetchRemote ?? _fetch)(remote);
     if (source == null) return _text(502, 'the image could not be fetched');
   } else {

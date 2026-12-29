@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:dartvel_core/dartvel.dart'
-    show DVModule, DVModuleRegistry, DVModuleSlot, dvModuleRegistry;
+    show DVModule, DVModuleContribution, DVModuleRegistry, DVModuleSlot, dvModuleRegistry;
 import 'package:flutter/widgets.dart';
 
 import '../../dartvel_flutter.dart' show DVRouteTarget;
@@ -122,8 +122,55 @@ extension DVModuleSlotsWatch on DVModuleRegistry {
       });
       _watchers[element] = subscription;
     }
-    return contributions(slot);
+    return <T>[
+      for (final DVModuleContribution<T> entry in contributionsWithOwners(slot))
+        entry.moduleId == null ? entry.value : _marked(entry.value, entry.moduleId!),
+    ];
   }
+}
+
+/// The semantics identifier that marks what the module [id] contributed:
+/// the build's capture reads it (semantics_capture.dart in dartvel_cli), the
+/// captured page marks the element `data-dv-module`, and the server leaves it
+/// out while the module is switched off -- as the app does once it runs.
+String dvModuleSemanticsIdentifier(String id) => 'dartvel:module|$id';
+
+/// A route a module's link points at, carrying the module it came from.
+final class _DVModuleTarget extends DVRouteTarget {
+  const _DVModuleTarget(super.path, this.module);
+  final String module;
+}
+
+/// The module whose contribution [target] came from (a [DVModuleLink] read
+/// with [DVModuleSlotsWatch.watch]), or null for a route the application
+/// named itself. A link to it is marked with the module.
+String? dvModuleOfTarget(DVRouteTarget target) => target is _DVModuleTarget ? target.module : null;
+
+/// [child] marked as the module [id]'s contribution.
+Widget dvModuleMarked(String id, Widget child) =>
+    Semantics(container: true, identifier: dvModuleSemanticsIdentifier(id), child: child);
+
+/// [value] as the module [id] contributed it, marked: a link's target
+/// carries the module, a card's or section's builder wraps what it draws.
+T _marked<T>(T value, String id) {
+  final Object? marked = switch (value) {
+    final DVModuleLink link => DVModuleLink(
+        label: link.label,
+        target: link.target is _DVModuleTarget ? link.target : _DVModuleTarget(link.target.path, id),
+        icon: link.icon,
+        description: link.description,
+      ),
+    final DVModuleCard card => DVModuleCard(
+        title: card.title,
+        builder: (BuildContext context) => dvModuleMarked(id, card.builder(context)),
+      ),
+    final DVModuleRecordSection section => DVModuleRecordSection(
+        title: section.title,
+        builder: (BuildContext context, String record) => dvModuleMarked(id, section.builder(context, record)),
+      ),
+    _ => value,
+  };
+  return marked is T ? marked : value;
 }
 
 final Expando<StreamSubscription<DVModule>> _watchers =

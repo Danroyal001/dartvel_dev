@@ -6263,6 +6263,31 @@ Variants are written in the source's own format on a static build, so there is
 no AVIF anywhere and no WebP without a server. That is the honest edge of the
 shipped half.
 
+### Studio Media uploads (shipped)
+
+Every web-server build resizes the pictures uploaded through Studio's Media
+library, with nothing to configure: `DVImageVariants.media` is on, and
+`/_dartvel/image?src=_dartvel/media/<key>&w=` reads the upload from the
+library (only a catalogued file under `uploads/`, never the site's files)
+and resizes it like an asset. Turning it on routes none of the application's
+other images through the server.
+
+- `DVImageRender` (`DVBox.image`) asks for the width its slot needs for a
+  `/_dartvel/media/...` address, as it does for an asset.
+- A server-rendered document's `DVDocumentBlock.image` lists the same
+  addresses as its `srcset` (from 256 up to below the picture's own width,
+  then the original at its width; up to 2048 when the width is unknown), with
+  the block's `sizes` (`100vw` when not given), so the browser and the app
+  fetch one file. `DVImageVariants.srcset` writes it; the server sets
+  `DVImageVariants.served` from its build before rendering.
+- Choosing a picture from Media for a record fills the record's `width` and
+  `height` (or `<field>Width`/`<field>Height`) from the file, read when it was
+  uploaded.
+
+This covers uploads made through Studio without the signed URLs below: the
+width must be one of the configured set and the source must be a public
+upload, so the endpoint cannot be used to resize arbitrary files.
+
 ## What is designed: media on model fields
 
 An uploaded image is the case the shipped half does not cover, because a build
@@ -13180,6 +13205,7 @@ jobs, signals, policies, and middleware.
 dartvel admin generate
 dartvel devtools                # writes the same pages as admin generate
 dartvel admin grant <user-id>   # let an account open Studio on a deployment
+dartvel admin setup-code        # a fresh one-time code to claim Studio, while it has no owner
 dartvel admin revoke <user-id>
 dartvel admin list
 ```
@@ -13254,6 +13280,35 @@ dartvel:
   the file that carried the printed password is removed. The record itself
   stays, so the application still counts as having had a first run and no
   operator becomes its owner by the owner leaving.
+- **The first owner claims Studio with a one-time setup code.** On a start with
+  no Studio owner (nobody holds a grant on any tenant) the generated backend
+  asks `DVAdminServer.announceSetupCode()` for a code (an application that
+  registered its own `Studio.access` rule counts as having an owner and gets
+  none): 28 characters of an
+  unambiguous 32-symbol alphabet from a secure random (140 bits), printed once
+  to the log in groups of four, with only its SHA-256 hash stored
+  (`dv_studio_claim`, one row). A restart with a code waiting prints a reminder
+  and not the code; a start with an owner deletes any code left over; a
+  development server (its own grant) issues none. While a code waits, every
+  page of the mount is sent to `<mount>/setup`, a page of the app through the
+  one render path, whose document carries the code, email and password fields
+  and names its state (`data-dv-studio-setup`) so the app draws the right state
+  on its first frame; the application's sign-in, sign-up and second factor
+  answer at the mount. `POST <mount>/api/claim` takes `{"code"}` from a
+  signed-in session: it needs the CSRF header, refuses a request whose
+  `Sec-Fetch-Site` is anything but `same-origin` or `none`, compares the hash
+  in constant time, allows five attempts per client address per 15 minutes,
+  spends the code (one delete decides between two simultaneous right claims)
+  and grants the account on its tenant. It answers 401 with no session, 403 for
+  a wrong or missing code, 409 once Studio has an owner and 429 over the limit;
+  no answer or page carries the code. Once anybody holds a grant the setup page
+  says Studio already has an owner, to anybody, and nothing is issued or
+  accepted again, restarts included. `GET <mount>/api/setup` answers the state
+  (`claim`, `owned`, `none`). `dartvel admin setup-code` prints a new code for
+  an operator who lost the log, replacing the waiting one; it takes the same
+  `--database` and is refused once Studio has an owner. `dartvel admin grant`
+  is unchanged. The printed-password owner of `DVFirstRunOwner.ensure`, which
+  the generated backend does not call, keeps its own setup at the same address.
 - A caller who may not see the admin gets exactly the answer a route that does
   not exist gets: the same status, no `WWW-Authenticate`, nothing naming a
   studio. Everything under the mount is hidden with it. Admin responses are
@@ -13852,8 +13907,10 @@ upload beside it:
   written to `dartvel_data/.admin` and served at the admin mount (`/__studio`
   by default). A development build carries it with no configuration; a
   release or profile build carries it only with `dartvel.admin.enabled: true`
-  and opens it only to an account allowed `Studio.access`, such as one granted
-  with `dartvel admin grant <user-id> --database dartvel_data/data.db`. Anyone
+  and opens it only to an account allowed `Studio.access`: the first owner
+  claims it at `<mount>/setup` with the one-time code the binary prints on its
+  first start, and more people are granted with
+  `dartvel admin grant <user-id> --database dartvel_data/data.db`. Anyone
   else, a signed-in customer included, gets the answer a missing route gets.
   Admin, Devtools, and Scaffolding has the rules.
 - **Pages are rendered on request.** The build writes no page per route.
@@ -15665,8 +15722,56 @@ what the modules put in `DVModuleSlots.navigation`. `lib/pages/_layout.dart`
 is a header with the site name, those links and the account links, plus a
 footer. Both are in the app theme, light and dark, with no layout of their own
 to copy. A module that is switched off drops out of the menu and the home
-page. Run again, it changes nothing. From a source checkout the modules
+page. The server-rendered page drops it too: the build captures each page
+with every module on, and marks each link, card and record section a module
+contributed through `DV.Modules.watch` (`data-dv-module="<id>"`, the
+semantics identifier `dartvel:module|<id>`, and in the SSR-first layout every
+painted piece inside it). `dvRenderRoutePage`, the one render path, leaves out
+what a switched-off module marked (`dvWithoutSwitchedOffModules`), on the
+web-server and in `dartvel dev --release`; a module the process never
+registered (the static `web` build) is not taken for off. What the app draws
+around the gap is not captured again: in the SSR-first layout the links after
+a removed one keep their captured place until the app takes the page over. Run again, it changes nothing. From a source checkout the modules
 resolve by path.
+
+`dartvel create --template blank` starts from a page with only its title: `lib/pages/index.dart`
+is a `@DVPage` whose one widget is the project's name as its heading (an empty
+body is refused by the build's crawler-content check), and no page
+states, sample backend functions or layout are written (`/api/health` is the
+framework's own and still answers). With no `--template` on an interactive
+terminal, create asks which template to use (`app`, `site`, `blank`, by number
+or name; Enter is `app`); with no terminal it uses `app`.
+
+`dartvel create` writes `dartvel.prodBackendHost` as the project's real
+address, never a made-up host: `https://<domain>` from `--domain` (or the
+developer's `~/.dartvel/config.yaml` `domain:`), else the organisation read
+back (`--org com.acme_works` is `https://acme-works.com`). A web-server
+binary serves the app and its API on one origin, and `seo.siteUrl` falls back
+to this address, so a fresh project's sitemap, canonical links and og:url are
+on its own domain. With no domain or organisation anywhere, an interactive
+run asks for the domain and a run with no terminal exits 64 having written
+nothing.
+
+The gallery module (`dartvel add gallery`) shows each photo of an album at its
+own address, `<mount>/albums/<slug>/<photo id>`, as a full-screen lightbox over
+the app: the left and right arrow keys and a swipe go to the previous and next
+photo, Escape and "Back to" go to the album, and each is a navigation to that
+photo's own address, so Back, Forward and a pasted link land on it. Focus stays
+inside the lightbox while it is open (Tab goes round its controls) and returns
+to the photo's tile in the album; a screen reader hears "Photo 2 of 9 in
+<album>" and nothing of the page behind. Pictures carry `sizes` for the
+server's `srcset`. Photo and album order is `@DVModel.sortOrder()` on
+`position`, which Studio's Data table sets by dragging rows.
+
+A data model names the number its records are ordered by with
+`@DVModel.sortOrder()` (an `int`). Studio's Data table lists the records in
+that order unless the person sorts by another column, and each row then has a
+handle: drag it, or focus it and press the up and down arrow keys, or use a
+screen reader's Move up and Move down. The numbers already on the page are
+handed out again in the new order (`dvReorderPositions`), so rows on other
+pages or outside a filter keep their places; rows that shared a number (made
+at the default 0) are numbered from the first. Only changed records are
+written, each at the version it was read.
 
 `dartvel dev` starts the complete local Dartvel environment: the Flutter
 application, the Dartvel backend, the code generator, analyzer integration, the

@@ -65,6 +65,7 @@ String spec(String source, String model) {
 }
 
 void main() {
+  claimOnStart();
   late Directory root;
   setUp(() async => root = await project());
   tearDown(() => root.deleteSync(recursive: true));
@@ -402,5 +403,33 @@ dartvel:
           .readAsStringSync();
       expect(routes, contains('adminServer?.api.startWorkflowSchedules()'));
     });
+  });
+}
+
+// A fresh deployment has no Studio owner. The generated backend asks the
+// mount to print a one-time setup code as it starts, so the first person who
+// can read the log claims Studio at <mount>/setup instead of somebody running
+// `dartvel admin grant` on the server.
+void claimOnStart() {
+  test('the backend prints a setup code on a start with no Studio owner',
+      () async {
+    final Directory root = await project();
+    addTearDown(() => root.deleteSync(recursive: true));
+    await BackendGenerator.generate(
+      root: root.path,
+      backendDir: 'lib/backend',
+      pkgName: 'shop',
+      buildId: 'b',
+      backendHost: '127.0.0.1',
+      backendPort: 3000,
+      apiBasePath: '/api',
+    );
+    final String routes = File(
+            p.join(root.path, '.dart_tool', 'dartvel_backend_routes.g.dart'))
+        .readAsStringSync();
+    expect(routes, contains('await adminServer?.announceSetupCode()'));
+    // After the server is constructed, so the mount and its grant are known.
+    expect(routes.indexOf('await adminServer?.announceSetupCode()'),
+        greaterThan(routes.indexOf('core.DVAdminServer(')));
   });
 }

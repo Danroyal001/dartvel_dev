@@ -29,6 +29,8 @@ import '../observability/observability.dart'
 import '../web/asset_source.dart';
 import '../web/route_page.dart' show DVRoutePage, dvRenderRoutePage;
 import 'studio_access.dart';
+import 'studio_claim.dart';
+import '../http/client_address.dart' show DVClientAddress;
 import 'studio_activity.dart' show DVStudioActivity, dvStudioActivityReport;
 import '../i18n/interface_text.dart'
     show DVInterfaceText, DVInterfaceTextEntry;
@@ -36,7 +38,7 @@ import 'studio_api.dart';
 import 'studio_backups.dart' show dvStudioBackupsReport;
 import 'studio_dev_grant.dart';
 import 'studio_document.dart';
-import 'studio_media.dart' show dvStudioMediaPublicPath;
+import 'studio_media.dart' show DVStudioMediaLibrary, dvStudioMediaPublicPath;
 import 'studio_modules.dart' show dvStudioModulesState;
 import 'studio_platforms.dart' show dvStudioPendingPlatforms;
 import 'studio_redirects.dart';
@@ -226,8 +228,11 @@ class DVAdminServer {
     this.title = 'Studio',
     Map<String, Uint8List> studioParts = const <String, Uint8List>{},
     DateTime Function()? clock,
+    DVStudioClaim? claim,
   }) : _authenticated = authenticated ?? devGrant?.check ?? dvAdminAuthorized,
        _database = database,
+       claim = claim ??
+           (database != null && devGrant == null ? DVStudioClaim(database) : null),
        this.models = models,
        studioParts = Map<String, Uint8List>.unmodifiable(studioParts),
        api = DVStudioApi(
@@ -248,6 +253,9 @@ class DVAdminServer {
     // the database Studio reads, once per process however many mounts there
     // are.
     if (database != null) DVStudioActivity(database).listenToSignIns();
+    // The image endpoint resizes Media uploads from this library, and from
+    // nothing else it could be asked for.
+    if (database != null) DVStudioMediaLibrary.publicReader = api.publicMediaBytes;
   }
 
   final DVAdminMount mount;
@@ -293,6 +301,22 @@ class DVAdminServer {
   /// builder's documents, the project graph and the grants, for exactly the
   /// callers Studio's pages are served to.
   final DVStudioApi api;
+
+  /// The one-time setup code that lets the first person claim Studio on a
+  /// fresh deployment. Null without a database, and on a development server,
+  /// whose grant already opens Studio for the person running it.
+  final DVStudioClaim? claim;
+
+  /// Prints a setup code when Studio has no owner, as the server starts.
+  /// Answers the code printed, or null when none was (an owner exists, a code
+  /// is already waiting, or this mount cannot be claimed).
+  Future<String?> announceSetupCode({void Function(String line)? announce}) async {
+    final DVStudioClaim? setup = claim;
+    if (setup == null || devGrant != null || !mount.enabled || !mount.requiresAuth) {
+      return null;
+    }
+    return setup.startUp(mount: mount.path, announce: announce);
+  }
 
   static const Map<String, String> _json = <String, String>{
     'content-type': 'application/json',
@@ -454,6 +478,158 @@ class DVAdminServer {
     );
   }
 
+  /// The claim: what the setup page needs while Studio has no owner, and the
+  /// setup page's answer once it has one. Null for everything else.
+  ///
+  /// `<mount>/api/setup` says where the setup stands (`claim`, `owned` or
+  /// `none`) and nothing more. `<mount>/api/claim` takes the code from a
+  /// signed-in account. While a code is waiting, every page of the mount is
+  /// sent to `<mount>/setup`, and the application's own sign-in, sign-up and
+  /// second factor are answered at the mount so the page can drive them.
+  Future<Response?> _claimRoutes(Request request, String path, bool readable) async {
+    final DVStudioClaim setupClaim = claim!;
+    final String api = '${mount.path}/api/';
+    final String setup = '${mount.path}/setup';
+    final bool atSetup = path == setup || path == '$setup/';
+    if (readable && path == '${api}setup') {
+      final DVStudioSetupState state = await setupClaim.state();
+      return _jsonReply(200, <String, Object?>{'state': state.name});
+    }
+    if (request.method == 'POST' && path == '${api}claim') {
+      return _claimPost(request, setupClaim);
+    }
+    final DVStudioSetupState state = await setupClaim.state();
+    if (state == DVStudioSetupState.claim) {
+      if (request.method == 'POST') {
+        return _authPost(request, path, <String, DVAdminAuthEndpoint>{
+          '${api}auth/sign-in': DVAuthEndpoints.signIn,
+          '${api}auth/sign-up': DVAuthEndpoints.signUp,
+          '${api}auth/second-factor': DVAuthEndpoints.secondFactor,
+          '${api}auth/sign-out': DVAuthEndpoints.signOut,
+        });
+      }
+      if (!readable) return null;
+      if (path.startsWith(api) || path == '${mount.path}/api') return null;
+      if (path.split('/').last.contains('.')) return null;
+      if (atSetup) {
+        return _page(
+          request,
+          setup,
+          referrer: 'no-referrer',
+          document: _noProjectDocument(dvStudioClaimScreen, setup),
+        );
+      }
+      return Response(
+        302,
+        headers: Headers(<String, String>{
+          'location': setup,
+          'cache-control': 'no-store',
+        }),
+        body: const Stream<List<int>>.empty(),
+      );
+    }
+    // Claimed, or nothing to claim: the setup page says which, to anybody.
+    if (readable && atSetup) {
+      return _page(
+        request,
+        setup,
+        referrer: 'no-referrer',
+        document: _noProjectDocument(
+          state == DVStudioSetupState.owned
+              ? dvStudioOwnedScreen
+              : dvStudioUnclaimedScreen,
+          setup,
+        ),
+      );
+    }
+    return null;
+  }
+
+  /// `POST <mount>/api/claim`: `{"code": "..."}` from a signed-in account.
+  Future<Response> _claimPost(Request request, DVStudioClaim setupClaim) async {
+    final Response? forged = _csrfRefusal(request);
+    if (forged != null) return forged;
+    // A browser says where a request came from. Only this origin may claim:
+    // not another site, and not a sibling subdomain, which on a shared
+    // parent domain can be somebody else's.
+    final String site = request.headers.get('sec-fetch-site') ?? '';
+    if (site.isNotEmpty && site != 'same-origin' && site != 'none') {
+      return _jsonReply(403, <String, Object?>{
+        'error': 'cross_site',
+        'message': 'Studio can only be claimed from its own page.',
+      });
+    }
+    return dvWithRequestTenant(request, () async {
+      final DVSessionAuthenticationResult session =
+          await DVSessionAuthentication.ofRequest(request);
+      final DVSessionPrincipal? principal = session.principal;
+      if (session.refused || principal == null) {
+        return _jsonReply(401, <String, Object?>{
+          'error': 'sign_in',
+          'message': 'Sign in or create an account first.',
+        });
+      }
+      Object? body;
+      try {
+        body = jsonDecode(utf8.decode(await request.body?.bytes() ?? const <int>[]));
+      } on FormatException {
+        body = null;
+      }
+      final Object? code = body is Map ? body['code'] : null;
+      if (code is! String || code.trim().isEmpty) {
+        return _jsonReply(400, <String, Object?>{
+          'error': 'missing_code',
+          'message': 'Enter the setup code from the server log.',
+        });
+      }
+      final DVStudioClaimOutcome outcome = await setupClaim.claim(
+        code: code,
+        userId: principal.userId,
+        tenant: principal.tenant,
+        source: DVClientAddress.sourceOf(request),
+      );
+      return switch (outcome) {
+        DVStudioClaimOutcome.claimed =>
+          _jsonReply(200, <String, Object?>{'claimed': true}),
+        DVStudioClaimOutcome.wrongCode => _jsonReply(403, <String, Object?>{
+            'error': 'wrong_code',
+            'message': 'That setup code is not right. Check the server log, '
+                'or print a new one with dartvel admin setup-code.',
+          }),
+        DVStudioClaimOutcome.owned => _jsonReply(409, <String, Object?>{
+            'error': 'owned',
+            'message': 'Studio already has an owner. Sign in to open it.',
+          }),
+        DVStudioClaimOutcome.noCode => _jsonReply(403, <String, Object?>{
+            'error': 'no_code',
+            'message': 'No setup code is waiting. Print one on the server '
+                'with dartvel admin setup-code.',
+          }),
+        DVStudioClaimOutcome.limited => _jsonReply(429, <String, Object?>{
+            'error': 'rate_limited',
+            'message': 'Too many attempts. Wait a few minutes and try again.',
+          }),
+      };
+    });
+  }
+
+  Response _jsonReply(int status, Map<String, Object?> body) => Response(
+        status,
+        headers: Headers(_json),
+        body: Stream<List<int>>.value(utf8.encode(jsonEncode(body))),
+      );
+
+  /// The CSRF refusal, or null when the request carries the header the
+  /// browser transport sends and a cross-site form cannot.
+  Response? _csrfRefusal(Request request) {
+    final String token = request.headers.get('x-dartvel-csrf-token') ?? '';
+    if (token.length >= 16) return null;
+    return _jsonReply(403, <String, Object?>{
+      'error': 'csrf',
+      'message': 'Missing CSRF header.',
+    });
+  }
+
   /// One of [endpoints] under the mount's own API, with the CSRF header the
   /// browser transport sends and a cross-site form cannot. Null when [path]
   /// is none of them, so a caller can go on to decide.
@@ -464,22 +640,7 @@ class DVAdminServer {
   ) async {
     final DVAdminAuthEndpoint? endpoint = endpoints[path];
     if (endpoint == null) return null;
-    final String token = request.headers.get('x-dartvel-csrf-token') ?? '';
-    if (token.length < 16) {
-      return Response(
-        403,
-        headers: Headers(_json),
-        body: Stream<List<int>>.value(
-          utf8.encode(
-            jsonEncode(<String, Object?>{
-              'error': 'csrf',
-              'message': 'Missing CSRF header.',
-            }),
-          ),
-        ),
-      );
-    }
-    return endpoint(request);
+    return _csrfRefusal(request) ?? await endpoint(request);
   }
 
   /// Studio's answer to [request], or null for the application to answer.
@@ -536,6 +697,13 @@ class DVAdminServer {
         path,
         request.method == 'GET' || request.method == 'HEAD',
       );
+    }
+    // A fresh deployment: no Studio owner, and a setup code in the server's
+    // log. Before the sign-in check for the same reason as the setup above:
+    // the person claiming has no grant yet, and claiming is how they get one.
+    if (mount.enabled && devGrant == null && claim != null) {
+      final Response? claimed = await _claimRoutes(request, path, readable);
+      if (claimed != null) return claimed;
     }
     // Studio's sign-in is a route of the application, at <mount>/login. What
     // the server does for somebody signed out is only what that page needs:

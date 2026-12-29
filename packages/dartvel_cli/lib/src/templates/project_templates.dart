@@ -1,4 +1,5 @@
 import '../build/sdk_floor.dart';
+import '../build/app_id.dart' show dvSiteAddressFor;
 
 /// The version a scaffolded project asks pub.dev for.
 ///
@@ -40,6 +41,7 @@ class ProjectTemplates {
     required String name,
     required String org,
     String? appId,
+    String? domain,
     bool web = true,
     bool mobile = true,
     bool desktop = true,
@@ -122,7 +124,10 @@ dartvel:
   backendHost: 0.0.0.0
   backendPort: 3000
   devBackendHost: http://localhost:3000
-  prodBackendHost: https://api.${name.replaceAll('_', '-')}.com
+  # Where the app is served in production. A Dartvel web-server binary
+  # serves the app and its API on one origin, and the sitemap, canonical
+  # links and og:url use this address unless seo.siteUrl says otherwise.
+  prodBackendHost: ${dvSiteAddressFor(org: org, domain: domain)}
   pagesDir: lib/pages
   backendDir: lib/backend
   apiBasePath: /api

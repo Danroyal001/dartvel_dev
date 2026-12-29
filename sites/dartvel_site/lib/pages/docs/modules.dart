@@ -118,8 +118,12 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               'album list, each album and each photo have their own page, '
               'server-rendered first with real, sized pictures and taken '
               'over by the app in its own theme. Pictures come from '
-              'Studio\'s Media screen or any https address. Pictures are '
-              'served as uploaded, with no resized copies yet.',
+              'Studio\'s Media screen or any https address; one uploaded in '
+              'Studio is resized by the server, and the page lists the '
+              'copies so a phone fetches a small one. Opening a photo shows '
+              'it full-screen at its own address: arrow keys or a swipe for '
+              'the next and previous photo, Escape to go back. Drag the '
+              'photos into order in Studio\'s Data screen.',
         ]),
         DocsShell(<String>[
           '# pubspec.yaml',
@@ -756,6 +760,11 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               '`const DVModuleSlot<MyThing>(\'invoicing.documentActions\')`.',
           '`DV.Modules.watch(context, slot)` rebuilds the widget when a '
               'module is switched on or off.',
+          'The server-rendered page follows: what a module added through '
+              '`DV.Modules.watch` (a link to its route, a card, a record '
+              'section) is marked when the build captures the page, and the '
+              'server leaves it out while the module is off, so readers '
+              'without scripts and crawlers never see a dead link.',
           '`dartvel.module.start` runs on the server too, so it may not use '
               'Flutter; put menu links and cards in `ui`.',
         ]),

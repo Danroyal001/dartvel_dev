@@ -108,6 +108,7 @@ class DVStudioFieldSpec {
     this.minLength,
     this.maxLength,
     this.pattern,
+    this.sortOrder = false,
   });
 
   /// A field from [toJson]'s output.
@@ -134,8 +135,14 @@ class DVStudioFieldSpec {
       pattern: json['pattern'] is String && '${json['pattern']}'.isNotEmpty
           ? json['pattern']! as String
           : null,
+      sortOrder: json['sortOrder'] == true,
     );
   }
+
+  /// Declared `@DVModel.sortOrder()`: the number the model's records are
+  /// ordered by, lowest first. Studio's Data table lets a person drag the
+  /// rows, or move one with the keyboard, to set it.
+  final bool sortOrder;
 
   final String name;
 
@@ -208,6 +215,7 @@ class DVStudioFieldSpec {
     'minLength': ?minLength,
     'maxLength': ?maxLength,
     'pattern': ?pattern,
+    if (sortOrder) 'sortOrder': true,
   };
 }
 
@@ -3264,19 +3272,37 @@ class DVStudioApi {
   /// outside the uploads folder, one the catalogue does not know, no
   /// database -- which the caller answers as a path nothing serves.
   Future<Response?> publicMedia(String key) async {
+    final DVStudioMediaFile? file = await _publicFile(key);
+    if (file == null) return null;
+    final List<int>? bytes = await publicMediaBytes(key);
+    if (bytes == null) return null;
+    return Response(
+      200,
+      headers: Headers(dvStudioMediaHeaders(
+        file.contentType ?? 'application/octet-stream',
+        private: false,
+      )),
+      body: Stream<List<int>>.value(bytes),
+    );
+  }
+
+  /// The catalogued public upload under [key], or null.
+  Future<DVStudioMediaFile?> _publicFile(String key) async {
     if (database == null) return null;
     try {
       final DVStudioMediaFile? file = await _media.file(key);
-      if (file == null || file.link == null) return null;
-      final List<int> bytes = await _media.bytes(key);
-      return Response(
-        200,
-        headers: Headers(dvStudioMediaHeaders(
-          file.contentType ?? 'application/octet-stream',
-          private: false,
-        )),
-        body: Stream<List<int>>.value(bytes),
-      );
+      return file == null || file.link == null ? null : file;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// The bytes of a file uploaded through the Media library, for the image
+  /// endpoint to resize; null for anything [publicMedia] would not serve.
+  Future<List<int>?> publicMediaBytes(String key) async {
+    if (await _publicFile(key) == null) return null;
+    try {
+      return await _media.bytes(key);
     } on Object {
       return null;
     }

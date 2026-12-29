@@ -22,6 +22,15 @@ Directory _site() {
       '/': <String, Object?>{'title': 'Home', 'text': <String>['Welcome']},
       '/404': <String, Object?>{'title': 'Not found', 'text': <String>['Nothing here']},
       '/reports/sales': <String, Object?>{'title': 'Sales report', 'text': <String>['Sales this month']},
+      '/dashboard': <String, Object?>{
+        'title': 'Dashboard',
+        'page': <String, Object?>{
+          'route': '/dashboard',
+          'title': 'Dashboard',
+          'html': '<nav><a href="/">Home</a><a data-dv-module="reports" href="/reports/sales" title="Sales" aria-label="Sales">Sales</a></nav>'
+              '<main><h1>Dashboard</h1><div data-dv-module="reports"><p>Sales this week</p></div><p>Our own words</p></main>',
+        },
+      },
     },
   }));
   return root;
@@ -77,5 +86,28 @@ void main() {
   test("the application's own pages are untouched", () async {
     await dvModuleRegistry.disable('reports');
     expect((await handleSsrFallback(_visitor('/'), root.path)).status, 200);
+  });
+
+  group("what the module contributed to a captured page", () {
+    test("is left out while it is off, from the kept page too, and back when it is on", () async {
+      Future<String> page() async => (await dvServePage(_visitor('/dashboard'), root.path)).body!.text();
+      final String on = await page();
+      expect(on, contains('href="/reports/sales"'));
+      expect(on, contains('Sales this week'));
+      // Kept: the same page again.
+      expect(await page(), on);
+
+      await dvModuleRegistry.disable('reports');
+      final String off = await page();
+      expect(off, isNot(contains('/reports/sales')));
+      expect(off, isNot(contains('Sales')));
+      expect(off, contains('Our own words'));
+      expect(off, contains('href="/"'));
+
+      await dvModuleRegistry.enable('reports');
+      final String back = await page();
+      expect(back, contains('href="/reports/sales"'));
+      expect(back, contains('Sales this week'));
+    });
   });
 }

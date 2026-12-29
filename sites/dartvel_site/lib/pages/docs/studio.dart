@@ -70,8 +70,15 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
         DocsText(
           'Signing in is not enough. Studio opens only for a person '
           'allowed the `Studio.access` action, and by default nobody '
-          'is. Grants live in your app\'s own database, so you give '
-          'them on the server.',
+          'is. Grants live in your app\'s own database.',
+        ),
+        DocsText(
+          'The first owner claims Studio in the browser. A deployed app with '
+          'no owner prints a one-time setup code to its log when it starts. '
+          'Open /__studio/setup, type the code, and sign in or create the '
+          'account that will own Studio. The code works once; then the page '
+          'says Studio already has an owner. More people are granted on the '
+          'server:',
         ),
         DocsShell(<String>[
           'dartvel admin grant user_123 --database dartvel_data/data.db',
@@ -85,8 +92,9 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
               'sent there and comes back once signed in.',
           'Studio\'s code and its API answer a stranger as a path nobody '
               'serves. A public page loads none of Studio.',
-          'The first run of a new app opens /__studio/setup, where the '
-              'owner account is made.',
+          'Lost the setup code? dartvel admin setup-code --database '
+              'dartvel_data/data.db prints a new one, until Studio has an '
+              'owner.',
         ]),
       ],
     ),
@@ -137,7 +145,9 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
               'Models with their fields, types, rules, relations and '
                   'indexes, a designer for them, and the records, which you '
                   'create, edit and delete. A record has an address, such '
-                  'as /__studio/data/Product/p-1.',
+                  'as /__studio/data/Product/p-1. A model with a field marked '
+                  '@DVModel.sortOrder() is listed in that order, and its rows '
+                  'are dragged into place, or moved with the arrow keys.',
               'Done for data types and records. There is no privacy-rule '
                   'editor.',
             ],
@@ -158,7 +168,9 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
                   'pages that use a file first). Each file has an address, '
                   'such as /__studio/media/uploads/team-photo-k3x9qa.png. '
                   'The page builder\'s picture and any picture or file field '
-                  'of a data model choose from it.',
+                  'of a data model choose from it, and choosing one fills the '
+                  'record\'s width and height. Uploaded pictures are resized '
+                  'by the server for each screen.',
               'Done for file storage (Bubble). Partial against Figma\'s '
                   'assets panel: there is no stock photo library.',
             ],
