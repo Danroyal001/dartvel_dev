@@ -4,6 +4,7 @@ import 'package:dartvel_blog/src/listing.dart';
 import 'package:dartvel_blog/src/views.dart';
 import 'package:dartvel_blog/src/widgets.dart';
 import 'package:dartvel_flutter/dartvel_flutter.dart';
+import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -40,4 +41,15 @@ void main() {
       expect(find.text('Two.'), findsOneWidget);
     });
   }
+
+  testWidgets('a list page waiting for its posts is already headed by what it lists', (WidgetTester tester) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (BuildContext context) =>
+        blogListingWaiting(context, blogTitle: 'Journal', filter: const BlogFilter.tag('web'), error: null)))));
+    expect(tester.takeException(), isNull);
+    expect(find.bySemanticsLabel('Tagged web'), findsOneWidget);
+    final SemanticsNode node = tester.getSemantics(find.bySemanticsLabel('Tagged web'));
+    expect(node.flagsCollection.isHeader || node.headingLevel == 1, isTrue);
+    semantics.dispose();
+  });
 }

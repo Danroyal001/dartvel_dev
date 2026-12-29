@@ -158,6 +158,19 @@ Widget blogPostView(BuildContext context, BlogPostView post) {
   ]);
 }
 
+/// A list page before its posts arrive, or when they could not be read:
+/// already headed by what it lists, so the page is a document with a heading
+/// from the first frame (and the build's capture, made with no backend, has
+/// one too).
+Widget blogListingWaiting(BuildContext context, {required String blogTitle, required BlogFilter filter, required Object? error}) {
+  final String heading = blogListingPage(const <BlogPostView>[], blogTitle: blogTitle, filter: filter).heading;
+  return blogColumn(context, <Widget>[
+    DVText(heading)
+        .modifier(const DVModifier().semanticHeading(1).fontSize(36).fontWeight(FontWeight.w800).lineHeight(1.15).color(_scheme(context).onSurface)),
+    blogNote(context, error),
+  ]);
+}
+
 /// A list page that loads its listing from the backend.
 Widget blogListPage(BuildContext context, {required String kind, required String value, required String own}) {
   final int page = int.tryParse(context.dvQuery['page'] ?? '') ?? 1;
@@ -172,7 +185,12 @@ Widget blogListPage(BuildContext context, {required String kind, required String
     ),
   );
   final BlogListing? listing = loaded.value.value;
-  if (listing == null) return blogColumn(context, <Widget>[blogNote(context, loaded.value.error)]);
+  if (listing == null) {
+    return blogListingWaiting(context,
+        blogTitle: DV.Modules.maybeGet('blog')?.settings.get<String>('title') ?? 'Blog',
+        filter: BlogFilter.named(kind, blogPathValue(value)),
+        error: loaded.value.error);
+  }
   final String description = DV.Modules.maybeGet('blog')?.settings.get<String>('description') ?? '';
   return blogListingView(context, listing, description: description, own: own);
 }
