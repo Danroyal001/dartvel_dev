@@ -96,6 +96,8 @@ class _FakeServer {
           <String, Object?>{
             'model': 'User',
             'key': 'slug',
+            // What a person calls a User: a picker lists Users by it.
+            'titleField': 'name',
             'versioned': true,
             'fields': <Object?>[
               <String, Object?>{'name': 'slug', 'type': 'String'},
@@ -406,6 +408,55 @@ void main() {
           'message',
           'The server answered 404.',
         )),
+      );
+    });
+  });
+
+  group('a record\'s title', () {
+    DVStudioModel model(Map<String, Object?> extra) =>
+        DVStudioModel.fromJson(<String, Object?>{
+          'model': 'Album',
+          'key': 'id',
+          'fields': <Object?>[
+            <String, Object?>{'name': 'id', 'type': 'String'},
+            <String, Object?>{'name': 'count', 'type': 'int'},
+            <String, Object?>{
+              'name': 'secret',
+              'type': 'String',
+              'sensitive': true,
+            },
+            <String, Object?>{'name': 'caption', 'type': 'String?'},
+            <String, Object?>{'name': 'heading', 'type': 'String'},
+          ],
+          ...extra,
+        });
+
+    test('is the field the model names as its title', () {
+      final DVStudioModel album =
+          model(<String, Object?>{'titleField': 'heading'});
+      expect(album.titleField, 'heading');
+      expect(
+        album.titleOf(const DVStudioRecordData(
+          key: 'a1',
+          version: 1,
+          values: <String, Object?>{'heading': 'Holidays', 'caption': 'x'},
+        )),
+        'Holidays',
+      );
+    });
+
+    test('is otherwise the first text field that is not the key or private',
+        () {
+      final DVStudioModel album = model(const <String, Object?>{});
+      expect(album.titleField, 'caption');
+    });
+
+    test('falls back to the key when the record has no title', () {
+      final DVStudioModel album = model(const <String, Object?>{});
+      expect(
+        album.titleOf(const DVStudioRecordData(
+            key: 'a1', version: 1, values: <String, Object?>{'caption': '  '})),
+        'a1',
       );
     });
   });
@@ -779,6 +830,48 @@ void main() {
       await tester.tap(find.text('grace').last);
       await tester.pumpAndSettle();
 
+      expect(await save(tester), <String, Object?>{'userSlug': 'grace'});
+    });
+
+    testWidgets('a reference shows each record by its title, searchable, '
+        'with the key beside it', (WidgetTester tester) async {
+      await openOrder(tester);
+      final Finder field =
+          find.byKey(const ValueKey<String>('dv-studio-field-userSlug'));
+      // The order refers to ada: the control says who, not the key.
+      expect(find.descendant(of: field, matching: find.text('Ada')),
+          findsOneWidget);
+
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      final Finder picker =
+          find.byKey(const ValueKey<String>('dv-studio-relation-picker'));
+      expect(picker, findsOneWidget);
+      expect(find.descendant(of: picker, matching: find.text('Ada')),
+          findsOneWidget);
+      expect(find.descendant(of: picker, matching: find.text('Grace')),
+          findsOneWidget);
+      // The key is there, as the secondary line.
+      expect(find.descendant(of: picker, matching: find.text('grace')),
+          findsOneWidget);
+
+      await tester.enterText(
+          find.descendant(
+            of: find.byKey(
+                const ValueKey<String>('dv-studio-relation-search')),
+            matching: find.byType(EditableText),
+          ),
+          'gra');
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: picker, matching: find.text('Ada')),
+          findsNothing);
+
+      await tester.tap(find.byKey(
+          const ValueKey<String>('dv-studio-relation-option-grace')));
+      await tester.pumpAndSettle();
+      expect(picker, findsNothing);
+      expect(find.descendant(of: field, matching: find.text('Grace')),
+          findsOneWidget);
       expect(await save(tester), <String, Object?>{'userSlug': 'grace'});
     });
 

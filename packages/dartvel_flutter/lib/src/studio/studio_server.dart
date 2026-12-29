@@ -225,10 +225,14 @@ class DVStudioModel {
     this.indexes = const <DVStudioIndexSpec>[],
     this.access,
     this.workflow = false,
-  });
+    String? titleField,
+  }) : _titleField = titleField;
 
   factory DVStudioModel.fromJson(Map<String, Object?> json) => DVStudioModel(
         workflow: json['workflow'] == true,
+        titleField: json['titleField'] is String
+            ? json['titleField']! as String
+            : null,
         model: '${json['model']}',
         module: json['module'] is String ? json['module']! as String : null,
         key: '${json['key']}',
@@ -297,6 +301,39 @@ class DVStudioModel {
   final String key;
   final List<DVStudioField> fields;
   final bool versioned;
+
+  /// The field the backend says a record is called by, if it said one.
+  final String? _titleField;
+
+  /// The field a record of this model is called by where Studio lists or
+  /// picks one: the model's own `@DVModel.pageTitle()` (or the field its
+  /// page takes its title from), or else its first text field that is not
+  /// the key and not private. Null when it has none, and the key stands in.
+  String? get titleField {
+    final String? named = _titleField;
+    if (named != null &&
+        fields.any((DVStudioField f) => f.name == named && !f.sensitive)) {
+      return named;
+    }
+    for (final DVStudioField field in fields) {
+      if (!field.sensitive &&
+          field.name != key &&
+          field.baseType == 'String' &&
+          field.options == null) {
+        return field.name;
+      }
+    }
+    return null;
+  }
+
+  /// What [record] is called: its [titleField], or its key when that is
+  /// empty or the model has no title.
+  String titleOf(DVStudioRecordData record) {
+    final String? field = titleField;
+    final Object? value = field == null ? null : record.values[field];
+    final String title = value == null ? '' : '$value'.trim();
+    return title.isEmpty ? record.key : title;
+  }
 
   /// The fields Studio shows: every one that is not sensitive.
   List<DVStudioField> get visibleFields => <DVStudioField>[
@@ -3921,7 +3958,12 @@ class _DVStudioSelectState extends State<_DVStudioSelect> {
   }
 }
 
-/// A reference, chosen from the keys of the related model's records.
+/// A reference, chosen from the related model's records by what each is
+/// called -- its title -- with its key beside it, and searched by either.
+///
+/// Generic for every model: the title is the related model's own
+/// [DVStudioModel.titleField], so `GalleryPhoto.album` lists albums by their
+/// names and `Order.userSlug` lists users by theirs.
 class _DVStudioRelationSelect extends StatefulWidget {
   const _DVStudioRelationSelect({
     super.key,
@@ -3946,8 +3988,11 @@ class _DVStudioRelationSelect extends StatefulWidget {
       _DVStudioRelationSelectState();
 }
 
+/// One record a reference can point at: its key and what it is called.
+typedef _DVStudioRelationOption = ({String key, String title});
+
 class _DVStudioRelationSelectState extends State<_DVStudioRelationSelect> {
-  List<String>? _keys;
+  List<_DVStudioRelationOption>? _options;
 
   @override
   void initState() {
@@ -3956,34 +4001,212 @@ class _DVStudioRelationSelectState extends State<_DVStudioRelationSelect> {
   }
 
   Future<void> _load() async {
-    List<DVStudioRecordData> records;
-    try {
-      records = await widget.client.records(widget.model);
-    } on DVStudioRemoteError {
+    List<DVStudioRecordData> records = const <DVStudioRecordData>[];
+    String? read;
+    for (final String name in <String>{widget.model, widget.fallbackModel}) {
       try {
-        records = await widget.client.records(widget.fallbackModel);
+        records = await widget.client.records(name);
+        read = name;
+        break;
       } on DVStudioRemoteError {
-        records = const <DVStudioRecordData>[];
+        continue;
       }
     }
-    if (mounted) {
-      setState(() => _keys = <String>[
-            for (final DVStudioRecordData record in records) record.key,
-          ]..sort());
+    // The related model's own description says which field is its title.
+    DVStudioModel? related;
+    if (read != null) {
+      try {
+        related = (await widget.client.models())
+            .where((DVStudioModel m) => m.model == read)
+            .firstOrNull;
+      } on Object {
+        related = null;
+      }
     }
+    if (!mounted) return;
+    final List<_DVStudioRelationOption> options = <_DVStudioRelationOption>[
+      for (final DVStudioRecordData record in records)
+        (key: record.key, title: related?.titleOf(record) ?? record.key),
+    ]..sort((_DVStudioRelationOption a, _DVStudioRelationOption b) {
+        final int byTitle =
+            a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        return byTitle != 0 ? byTitle : a.key.compareTo(b.key);
+      });
+    setState(() => _options = options);
+  }
+
+  Future<void> _pick() async {
+    final List<_DVStudioRelationOption> options =
+        _options ?? const <_DVStudioRelationOption>[];
+    final String? picked = await showDialog<String>(
+      context: context,
+      builder: (BuildContext dialog) => Dialog(
+        backgroundColor: DVStudioStyle.surface,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480, maxHeight: 560),
+          child: _DVStudioRelationPicker(
+            key: const ValueKey<String>('dv-studio-relation-picker'),
+            noun: widget.fallbackModel,
+            options: options,
+            value: widget.value,
+            onChoose: (String key) => Navigator.of(dialog).pop(key),
+          ),
+        ),
+      ),
+    );
+    if (picked != null) widget.onChanged(picked);
   }
 
   @override
   Widget build(BuildContext context) {
-    final List<String> keys = _keys ?? const <String>[];
-    return _DVStudioSelect(
-      value: widget.value,
-      options: <String>[
-        if (widget.value != null && !keys.contains(widget.value)) widget.value!,
-        ...keys,
-      ],
-      placeholder: _keys == null ? 'Loading…' : 'Choose a ${widget.fallbackModel}',
-      onChanged: widget.onChanged,
+    final String? value = widget.value;
+    final String? title = value == null
+        ? null
+        : _options
+            ?.where((_DVStudioRelationOption o) => o.key == value)
+            .firstOrNull
+            ?.title;
+    final String label = value == null
+        ? (_options == null ? 'Loading…' : 'Choose a ${widget.fallbackModel}')
+        : (title ?? value);
+    final String name = value == null
+        ? 'Choose a ${widget.fallbackModel}'
+        : 'Change the ${widget.fallbackModel}: now $label';
+    return Semantics(
+      button: true,
+      label: name,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: name,
+        child: FocusableActionDetector(
+          mouseCursor: SystemMouseCursors.click,
+          actions: <Type, Action<Intent>>{
+            ActivateIntent: CallbackAction<ActivateIntent>(
+                onInvoke: (_) => unawaited(_pick())),
+          },
+          child: GestureDetector(
+            onTap: () => unawaited(_pick()),
+            child: Container(
+              height: 32,
+              padding: const .symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: DVStudioStyle.surface,
+                border: Border.all(color: DVStudioStyle.lineStrong),
+                borderRadius: .circular(DVStudioStyle.radiusSmall),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: DVStudioStyle.body(
+                      label,
+                      color: value == null
+                          ? DVStudioStyle.faint
+                          : DVStudioStyle.ink,
+                    ),
+                  ),
+                  // The key, quietly, when the title is not the key itself.
+                  if (value != null && title != null && title != value)
+                    Flexible(
+                      child: Padding(
+                        padding: const .only(left: DVStudioStyle.space2),
+                        child: DVStudioStyle.caption(value),
+                      ),
+                    ),
+                  const Icon(Icons.unfold_more,
+                      size: 16, color: DVStudioStyle.muted),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The list a reference is chosen from: a search over titles and keys, then
+/// a row per record, its title over its key.
+class _DVStudioRelationPicker extends StatefulWidget {
+  const _DVStudioRelationPicker({
+    super.key,
+    required this.noun,
+    required this.options,
+    required this.value,
+    required this.onChoose,
+  });
+
+  final String noun;
+  final List<_DVStudioRelationOption> options;
+  final String? value;
+  final ValueChanged<String> onChoose;
+
+  @override
+  State<_DVStudioRelationPicker> createState() =>
+      _DVStudioRelationPickerState();
+}
+
+class _DVStudioRelationPickerState extends State<_DVStudioRelationPicker> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final String query = _query.trim().toLowerCase();
+    final List<_DVStudioRelationOption> shown = <_DVStudioRelationOption>[
+      for (final _DVStudioRelationOption option in widget.options)
+        if (query.isEmpty ||
+            option.title.toLowerCase().contains(query) ||
+            option.key.toLowerCase().contains(query))
+          option,
+    ];
+    return Padding(
+      padding: const .all(DVStudioStyle.space4),
+      child: Column(
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
+        children: <Widget>[
+          Semantics(
+            header: true,
+            child: DVStudioStyle.body('Choose a ${widget.noun}'),
+          ),
+          const SizedBox(height: DVStudioStyle.space3),
+          DVStudioTextInput(
+            key: const ValueKey<String>('dv-studio-relation-search'),
+            value: _query,
+            placeholder: 'Search ${widget.options.length} by name or id',
+            semanticLabel: 'Search ${widget.noun} records by name or id',
+            icon: Icons.search,
+            onChanged: (String typed) => setState(() => _query = typed),
+            onSubmitted: (_) {
+              if (shown.length == 1) widget.onChoose(shown.single.key);
+            },
+          ),
+          const SizedBox(height: DVStudioStyle.space3),
+          Flexible(
+            child: shown.isEmpty
+                ? DVStudioStyle.caption(widget.options.isEmpty
+                    ? 'No ${widget.noun} records yet.'
+                    : 'No ${widget.noun} matches “${_query.trim()}”.')
+                : ListView(
+                    shrinkWrap: true,
+                    children: <Widget>[
+                      for (final _DVStudioRelationOption option in shown)
+                        DVStudioListRow(
+                          key: ValueKey<String>(
+                              'dv-studio-relation-option-${option.key}'),
+                          title: option.title,
+                          // The id, second: there to tell two of the same
+                          // name apart, not to read first.
+                          subtitle: option.title == option.key
+                              ? null
+                              : option.key,
+                          selected: option.key == widget.value,
+                          onTap: () => widget.onChoose(option.key),
+                        ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }
