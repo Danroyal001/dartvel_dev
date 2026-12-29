@@ -361,6 +361,26 @@ void main() {
       expect(state.notes, anyElement(contains('/var/lib/shop/backups')));
     });
 
+    test('the backup tools follow the database adapter', () {
+      // mysqldump for MySQL and MariaDB, pg_dump for PostgreSQL: the backend
+      // runs the one its adapter needs, so a MySQL host never gets only
+      // the PostgreSQL client and a backup that cannot run.
+      for (final String adapter in <String>['mysql', 'mariadb']) {
+        final Map<Object?, Object?> config = specExample();
+        ((config['production']! as Map<Object?, Object?>)['database']!
+            as Map<Object?, Object?>)['adapter'] = adapter;
+        final DVInfraDesiredState state = desired(production(config));
+        expect(state.byId('mariadb-client'), isNotNull, reason: adapter);
+        expect(state.byId('postgresql-client'), isNull, reason: adapter);
+      }
+      final Map<Object?, Object?> sqlite = specExample();
+      ((sqlite['production']! as Map<Object?, Object?>)['database']!
+          as Map<Object?, Object?>)['adapter'] = 'sqlite';
+      final DVInfraDesiredState file = desired(production(sqlite));
+      expect(file.byId('mariadb-client'), isNull);
+      expect(file.byId('postgresql-client'), isNull);
+    });
+
     test('a backup with no DATABASE_URL secret is refused, not skipped', () {
       final DVInfraDesiredState state = desired(
         production(),
