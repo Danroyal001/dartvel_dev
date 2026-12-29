@@ -131,6 +131,42 @@ The CLI's input is its plain kernel as it stands: `prepare`'s mixin
 deduplication leaves references to removed nodes that a file cannot hold,
 so its output does not read back; the corpus components read back fine.
 
+## The analysis oracle
+
+The analysis port (`analysis.rs`, with `Summary.apply` and the summaries it
+runs) is checked against upstream's `TypeFlowAnalysis` on the transformer
+oracle's inputs. `oracle/analysis_dump.dart`, run with an upstream's
+packages on that upstream's VM, takes an `input.dill`, runs the stage up to
+the end of the analysis as `transformComponent` does (`CleanupAnnotations`,
+RTA, `MoveFieldInitializers`, the analysis with `main` and RTA's classes as
+roots) and writes `c0.dill`, `roots.txt` (the roots in order),
+`analysis.txt` (every answer the transformer can ask for, one fact per line,
+sorted) and `upstream.txt` (its Dart version). `tests/analysis_oracle.rs`
+(`TFA_ANALYSIS_ORACLE`, the directory of those per-input directories) runs
+the port on the same `c0.dill` and roots and prints the same lines.
+
+The files mirror this checkout (3.15.0-dev). Dartvel ships Dart 3.14.2,
+whose analysis differs: records carry no field types, a recursive
+invocation takes a known result or its static type (3.15 starts it empty),
+a local function's variable holds one closure made at its declaration, a
+changed result invalidates its dependents before saturation, the
+dependency of a call is recorded before the call runs, and its summaries
+simplify less. `Env.upstream` (`Upstream`) picks which one the port
+answers as; the test takes it from `upstream.txt`.
+
+Results (29 Dec 2026):
+
+| Upstream | Inputs | Identical |
+|---|---|---|
+| 3.15.0-dev | the 4 corpus programs and the Dartvel CLI's `--aot` kernel (93 MB of facts) | **5/5** |
+| 3.14.2 | the same inputs as the transformer oracle (101) | not run yet: the 3.14.2 side was written on 29 Dec, its first run (0 of 50 identical, about 350 lines each) was before it |
+
+The first runs differed in a handful of lines each: a local function's
+call took the static result type of the function, not of the call method
+`createCallMethod` makes (whose return type has fresh type parameters), and
+an extension type implementing only extension types counted as non-nullable
+(kernel `inherentNullability` looks through them).
+
 ## The types oracle
 
 Upstream's `test/transformations/type_flow/types_test.dart` calls
@@ -210,12 +246,16 @@ print) are approximations or panics, and say so.
 
 ## What is next
 
-1. `TFADevirtualization` (with `devirtualization.dart`),
+1. The analysis oracle on Dart 3.14.2 (what Dartvel ships) to 0
+   differences on all 101 inputs, and on 3.15.0-dev on all of them too.
+   Then `rta.dart` and `native_code.dart`'s entry-point visitor, whose calls
+   the oracle still replays from upstream (`roots.txt`).
+2. `TFADevirtualization` (with `devirtualization.dart`),
    `TableSelectorAssigner`, `SignatureShaker`, `UnboxingInfoManager` and
    `AnnotateKernel`, checked as step final (the dump already carries the
    types they read; `specializeTypeCone` and `argumentType` still have to
    be added to it). They take the tree shaker's `FieldMorpher` and its
    `treeShakeConstant`, which `tree_shaker.rs` returns and keeps.
-2. Then the same steps fed by the analysis port (`AnalysisResults`), and
+3. Then the same steps fed by the analysis port (`AnalysisResults`), and
    the stage in `gen_kernel --aot`, checked by byte-identical `.dill`
    output over the corpus, the testcases and the Dartvel CLI.
