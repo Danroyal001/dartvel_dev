@@ -502,8 +502,10 @@ class DVDocumentBlock {
         form = null;
 
   /// A form posting to a backend function, which works with scripting off
-  /// (see `document_form.dart`): a page that has one is served as its data's
-  /// document, never as the captured page, and is never kept whole.
+  /// (see `document_form.dart`): where the captured page draws it, the
+  /// capture is served with its fields made the form for this request
+  /// (`DVDocumentForm.inCapture`); otherwise the form is written here. A
+  /// page that has one is never kept whole.
   const DVDocumentBlock.form(DVDocumentForm this.form)
       : kind = 'form',
         text = '',
@@ -706,11 +708,15 @@ String dvRenderPage({
   String? image,
   DVRoutePage? route,
   bool minify = true,
-}) =>
-    _dvCaptureSaysIt(shell, data, route)
-        // SSR-first, and the captured page already says every word of the
-        // data's document: the captured page, laid out in the app's look,
-        // under the data's head (see [_dvCaptureSaysIt]).
+}) {
+  // SSR-first, and the captured page already says every word of the data's
+  // document (see [_dvCaptureSaysIt]) and draws its form, if it has one.
+  final String? captured = _dvCaptureSaysIt(shell, data, route)
+      ? _dvCaptureWithForm(data, data.slots.isEmpty ? route!.html! : dvFillPageSlots(route!.html!, data.slots))
+      : null;
+  return captured != null
+        // The captured page, laid out in the app's look, under the data's
+        // head.
         ? dvRenderRoutePage(
             minify: minify,
             shell,
@@ -731,7 +737,7 @@ String dvRenderPage({
               schemaType: route.schemaType,
               robots: route.robots,
               content: route.content,
-              html: data.slots.isEmpty ? route.html : dvFillPageSlots(route.html!, data.slots),
+              html: captured,
               text: route.text,
               structuredData: data.structuredData ?? route.structuredData,
             ),
@@ -788,6 +794,20 @@ String dvRenderPage({
         structuredData: data.structuredData,
       ),
     );
+}
+
+/// [captured] with the data's form made a working form for this request
+/// ([DVDocumentForm.inCapture]); [captured] itself when the data has no form,
+/// and null when the capture does not draw it, or the data has more than one.
+String? _dvCaptureWithForm(DVPageData data, String captured) {
+  final List<DVDocumentForm> forms = <DVDocumentForm>[
+    for (final DVDocumentBlock block in data.document)
+      if (block.form != null) block.form!,
+  ];
+  if (forms.isEmpty) return captured;
+  if (forms.length > 1) return null;
+  return forms.single.inCapture(captured, dvDocumentFormState());
+}
 
 /// Whether, with SSR-first, the captured page of [route] already says every
 /// word of [data]'s document, so the capture is served in its place.
@@ -806,21 +826,24 @@ String dvRenderPage({
 bool _dvCaptureSaysIt(String shell, DVPageData data, DVRoutePage? route) {
   final String? captured = route?.html;
   if (data.document.isEmpty || captured == null || !captured.contains('class="dvl"')) return false;
-  // A form's request parts (its stamp, what was typed) are the data's own.
-  if (data.hasForm) return false;
   if (!dvIsSsrFirst(shell)) return false;
   final String text = _dvWords(captured.replaceAll(RegExp(r'<style[^>]*>[\s\S]*?</style>'), ' ').replaceAll(RegExp(r'<[^>]*>'), ' '));
   final Set<String> hrefs = <String>{
     for (final RegExpMatch match in RegExp(r'<a\b[^>]*\bhref="([^"]*)"').allMatches(captured))
-      _dvEntities(match.group(1)!),
+      _dvSamePath(_dvEntities(match.group(1)!)),
   };
   for (final DVDocumentBlock block in data.document) {
     final String words = _dvWords(block.text);
     if (words.isNotEmpty && !text.contains(words)) return false;
-    if (block.href != null && !hrefs.contains(block.href)) return false;
+    if (block.href != null && !hrefs.contains(_dvSamePath(block.href!))) return false;
   }
   return true;
 }
+
+/// [href] with no trailing slash, unless it is the root: a module's index
+/// resolves under its mount as `/contact/`, the page data names the mount as
+/// `/contact`, and both are the same page.
+String _dvSamePath(String href) => href.length > 1 && href.endsWith('/') ? href.substring(0, href.length - 1) : href;
 
 /// [html] text as plain words: entities decoded, spaces folded, lower case.
 String _dvWords(String html) =>

@@ -22,6 +22,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import '../edge/form_protection.dart' show DVFormProtection;
 import '../http/wintercg.dart';
@@ -147,7 +148,125 @@ class DVDocumentForm {
   }
 
   static String _idPart(String name) => name.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '-');
+
+  /// The id of the form element [inCapture] adds.
+  static const String captureFormId = 'dv-form';
+
+  /// The class of the button [inCapture] makes a submit button.
+  static const String submitClass = 'dv-form-submit';
+
+  /// [captured], a page the build captured and laid out in the app's look
+  /// (SSR-first), made this form for this request; null when the capture
+  /// does not draw it.
+  ///
+  /// The capture already draws the form as the app does: each field an
+  /// input carrying its label in `data-dv-field`, the honeypot, and the
+  /// button as a named control, each with the id the layout places it by.
+  /// Served as it is, the first frame is the app's and Flutter takes over in
+  /// place; what it lacks is what makes it send. So each field is named after
+  /// the function's parameter and joined to a form element (the `form`
+  /// attribute, so nothing moves) that carries [state]'s stamp, where the
+  /// form came from and where an accepted send goes; the button becomes a
+  /// submit button with the same id and words; and after a refused post each
+  /// field carries what was typed, and each problem and the summary are
+  /// written beside it. Those are visible in the reading column (scripting
+  /// off, print, large text) and read out by a screen reader while the page
+  /// is laid out, where the app's own form shows them once it has taken over.
+  ///
+  /// Null, so the caller serves the form's own document, when a field or the
+  /// button is not in [captured] exactly once, or a form was already added.
+  String? inCapture(String captured, [DVDocumentFormState? state]) {
+    final DVDocumentFormState now = state ?? DVDocumentFormState();
+    if (captured.contains('id="$captureFormId"')) return null;
+    String out = captured;
+    int? first;
+    for (final DVDocumentField field in fields) {
+      final RegExp control = RegExp(
+          '<(input|textarea)\\b([^>]*\\bdata-dv-field="${RegExp.escape(_attribute.convert(field.label))}"[^>]*)>');
+      final List<RegExpMatch> found = control.allMatches(out).toList();
+      if (found.length != 1) return null;
+      final RegExpMatch match = found.single;
+      final bool textarea = match.group(1) == 'textarea';
+      String attributes = match.group(2)!;
+      final String? id = RegExp(r'\bid="([^"]*)"').firstMatch(attributes)?.group(1);
+      if (id == null) return null;
+      final Object? typed = now.values[field.name];
+      final String value = typed == null ? '' : '$typed';
+      final String? error = now.errors.first(field.name);
+      attributes = attributes.replaceFirst(RegExp(r'\sname="[^"]*"'), '');
+      final StringBuffer extra = StringBuffer(' name="${_attribute.convert(field.name)}" form="$captureFormId"');
+      if (field.required) extra.write(' aria-required="true"');
+      if (error != null) extra.write(' aria-invalid="true" aria-describedby="$id-error"');
+      if (!textarea && value.isNotEmpty) extra.write(' value="${_attribute.convert(value)}"');
+      final String start = '<${match.group(1)}${attributes.trimRight()}$extra>';
+      int end = match.end;
+      String replaced = start;
+      if (textarea) {
+        final int close = out.indexOf('</textarea>', end);
+        if (close < 0) return null;
+        replaced = '$start${_text.convert(value)}</textarea>';
+        end = close + '</textarea>'.length;
+      }
+      if (error != null) {
+        replaced = '$replaced <span id="$id-error" class="dv-form-error dvu">${_text.convert(error)}</span>';
+      }
+      out = out.replaceRange(match.start, end, replaced);
+      // The field's paragraph (`<p>` or `<p class=...>`), where the form
+      // element goes when this is the first field.
+      final int paragraph = math.max(out.lastIndexOf('<p>', match.start), out.lastIndexOf('<p ', match.start));
+      final int at = paragraph < 0 ? match.start : paragraph;
+      first = first == null || at < first ? at : first;
+    }
+    if (first == null) return null;
+
+    // The button: the control the capture named with the form's words.
+    final String name = RegExp.escape(_attribute.convert(submit));
+    final List<RegExpMatch> buttons = RegExp(
+      '<strong\\b([^>]*\\brole="button"[^>]*\\baria-label="$name"[^>]*)>([\\s\\S]*?)</strong>',
+    ).allMatches(out).toList();
+    if (buttons.length != 1) return null;
+    final String kept = buttons.single
+        .group(1)!
+        .replaceAll(RegExp(r'\s(role="button"|tabindex="[^"]*")'), '')
+        .trimRight();
+    final int buttonAt = buttons.single.start;
+    if (buttonAt < first) return null;
+    out = out.replaceRange(buttons.single.start, buttons.single.end,
+        '<button type="submit" form="$captureFormId" class="$submitClass"$kept>${buttons.single.group(2)}</button>');
+
+    // The honeypot goes with the post: the capture's own, or one of the form's.
+    final RegExp trap = RegExp('<input\\b([^>]*\\bname="${DVFormPosts.trapField}"[^>]*)>');
+    final List<RegExpMatch> traps = trap.allMatches(out).toList();
+    if (traps.length > 1) return null;
+    final bool capturedTrap = traps.length == 1;
+    if (capturedTrap) {
+      out = out.replaceRange(traps.single.start, traps.single.end, '<input${traps.single.group(1)!.trimRight()} form="$captureFormId">');
+    }
+
+    final StringBuffer form = StringBuffer(
+        '<form id="$captureFormId" method="post" action="${_attribute.convert('${DVFormPosts.apiBasePath}$action')}" class="dv-form">');
+    if (!capturedTrap) form.write(dvDocumentTrap(id: 'dv-form-trap'));
+    form.write('<input type="hidden" name="${DVFormPosts.backField}" value="${_attribute.convert(now.back ?? '')}">');
+    if (next != null) {
+      form.write('<input type="hidden" name="${DVFormPosts.nextField}" value="${_attribute.convert(next!)}">');
+    }
+    if (now.stamp != null) {
+      form.write('<input type="hidden" name="${DVFormPosts.stampField}" value="${_attribute.convert(now.stamp!)}">');
+    }
+    form.write('</form>');
+    // While laid out, the app's painted button is under it: the submit
+    // button draws nothing of its own. Gated as the layout is, so in the
+    // reading column it is a visible button.
+    form.write('<style>@media screen and (scripting:enabled){html:not([data-dv-app]):not([data-dv-plain]) .dvl .$submitClass{'
+        'appearance:none;background:none;border:0;margin:0;padding:0;font:inherit;color:inherit;'
+        'text-align:inherit;cursor:pointer}}</style>');
+    if (now.message.isNotEmpty) {
+      form.write('<p role="alert" class="dv-form-message dvu">${_text.convert(now.message)}</p>');
+    }
+    return out.replaceRange(first, first, form.toString());
+  }
 }
+
 
 /// What one request adds to a server-rendered form: the stamp it carries,
 /// the page it goes back to, and after a refused post, what was typed, what
