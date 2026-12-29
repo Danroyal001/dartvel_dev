@@ -353,6 +353,7 @@ pub struct SummaryCollector<'a> {
     cachedHasOverriddenEquals: HashMap<CnId, bool>,
     /// `fieldSummaryType == FieldSummaryType.kFieldGuard`.
     fieldGuard: bool,
+    annotationConstants: Vec<ConstId>,
 }
 
 impl<'a> SummaryCollector<'a> {
@@ -378,6 +379,7 @@ impl<'a> SummaryCollector<'a> {
             capturedVariableReads: None,
             variableVersions: vec![],
             jumpHandlers: None,
+            annotationConstants: Vec::new(),
             jumpStates: vec![],
             takenJumps: vec![],
             returnValue: None,
@@ -801,8 +803,21 @@ impl<'a> SummaryCollector<'a> {
         }
     }
 
+    /// `_visitAnnotation`: the annotation's constant goes to
+    /// `usedFieldCollector`, which marks the fields of the instance constants
+    /// it reaches as referenced from native code. The constants are kept
+    /// here and handed to `NativeCodeOracle::markFieldsOfConstantAsUsed`
+    /// (what it marks does not depend on when).
     fn visitAnnotation(&mut self, a: &'a Expression) {
         self.visit(a);
+        if let Expression::ConstantExpression { constant, .. } | Expression::FileUriConstantExpression { constant, .. } = a {
+            self.annotationConstants.push(*constant);
+        }
+    }
+
+    /// The constants of the annotations visited so far (see [visitAnnotation]).
+    pub fn annotationConstants(&self) -> &[ConstId] {
+        &self.annotationConstants
     }
 
     /// `_declareParameter`.
