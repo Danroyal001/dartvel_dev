@@ -18474,7 +18474,10 @@ while it is off), and `/sitemap.xml` answers the built file with their entries
 added on the manifest's `siteUrl` (`dvSitemapWithLive`) -- never on the Host a
 request names -- before the per-host and per-tenant views are taken. An entry
 the build already listed is not repeated, a source that fails is left out, and
-only site paths are written. There is no second sitemap per module.
+only site paths are written. There is no second sitemap per module. While a
+module is switched off its pages, the ones the build listed included, are
+left out of `/sitemap.xml` (`dvSitemapWithout`), as the server answers them
+with not found; `dartvel dev --release` answers the same sitemap.
 
 Code that writes an absolute link itself, such as a feed, reads the site's
 address from `DVSiteAddress.current`: the tenant's address while a tenant's
