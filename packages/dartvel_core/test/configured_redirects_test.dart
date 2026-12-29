@@ -28,7 +28,7 @@ void main() {
   });
 
   test('a declaration it cannot honour is reported and left out', () {
-    final List<String> problems = <String>[];
+    List<String> problems = <String>[];
     final Map<String, DVConfiguredRedirect> parsed = dvParseRedirects(<String, Object?>{
       'nope': '/x',
       '/loop': '/loop',

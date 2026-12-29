@@ -87,7 +87,7 @@ Future<_Answer> _deployed(String path, {Map<String, String> headers = const <Str
   return (
     status: response.status,
     headers: <String, String?>{for (final String name in _compared) name: response.headers.get(name)},
-    body: utf8.decode(await response.body?.bytes() ?? <int>[]),
+    body: utf8.decode(await response.body?.bytes() ?? <int>[], allowMalformed: true),
   );
 }
 
@@ -102,7 +102,7 @@ Future<_Answer> _preview(String path, {Map<String, String> headers = const <Stri
   return (
     status: response.statusCode,
     headers: <String, String?>{for (final String name in _compared) name: response.headers[name]},
-    body: utf8.decode(await response.read().expand((List<int> chunk) => chunk).toList()),
+    body: utf8.decode(await response.read().expand((List<int> chunk) => chunk).toList(), allowMalformed: true),
   );
 }
 
