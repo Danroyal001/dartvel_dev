@@ -44,6 +44,7 @@ PUB_PACKAGES=(
   dartvel_woocommerce
   dartvel_blog
   dartvel_comments
+  dartvel_contact
 )
 
 # The first-party modules live in modules/, everything else in packages/.
