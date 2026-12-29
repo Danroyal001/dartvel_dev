@@ -6,7 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:dartvel_core/framework.dart' show dvDocumentField;
+import 'package:dartvel_core/framework.dart' show dvDocumentField, dvWebOtpScript;
 import 'package:dartvel_shelf/dartvel_shelf.dart';
 import 'package:test/test.dart';
 
@@ -30,6 +30,12 @@ void main() {
           sink.add(utf8.encode('<body>${dvDocumentField(type: 'password', label: 'Password', id: 'p')}</body></html>'));
           sink.close();
         }, headers: html()))
+    ..get('/verify', (Request req) async => Response.stream((sink) {
+          sink.add(utf8.encode('<html><head><script>head()</script></head>'));
+          sink.add(utf8.encode('<body>${dvDocumentField(type: 'text', label: 'Code', id: 'c', smsCode: true)}</body></html>'));
+          sink.close();
+        }, headers: html()))
+    ..get('/unchanged', (Request req) async => Response(304, headers: html()))
     ..get('/data', (Request req) async => Response.json(<String, Object?>{'a': 1}))
     ..get('/own', (Request req) async => Response.text('<script>x()</script>',
         headers: Headers(<String, String>{'content-type': 'text/html', 'content-security-policy': "default-src 'none'"})));
@@ -74,6 +80,25 @@ void main() {
     final (HttpHeaders headers, String body) = await get(server.port, '/sign-in');
     final String script = RegExp(r'<script>([^<]*)</script></p>').firstMatch(body)!.group(1)!;
     expect(headers.value('content-security-policy'), contains(hashOf(script)));
+  });
+
+  test('a texted code field sent after the first part is still allowed', () async {
+    final ServerHandle server = await serve(app().call, port: 0, pageContentSecurityPolicy: policy);
+    addTearDown(server.stop);
+    final (HttpHeaders headers, String body) = await get(server.port, '/verify');
+    expect(body, contains('<script>$dvWebOtpScript</script>'));
+    expect(headers.value('content-security-policy'), contains(hashOf(dvWebOtpScript)));
+  });
+
+  // A 304 carries no body, so a policy worked out from it lists none of the
+  // page's own scripts -- and the browser replaces the stored page's policy
+  // with the 304's (RFC 9111 4.3.4). Every repeat visit through the service
+  // worker's revalidation then refused the page's scripts. With no policy on
+  // the 304, the stored one, made from the body, stays.
+  test('a 304 leaves the policy sent with the page in place', () async {
+    final ServerHandle server = await serve(app().call, port: 0, pageContentSecurityPolicy: policy);
+    addTearDown(server.stop);
+    expect((await get(server.port, '/unchanged')).$1.value('content-security-policy'), isNull);
   });
 
   test('only pages get it, and a policy a route set is kept', () async {
