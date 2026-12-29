@@ -217,7 +217,8 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               'category, tag and author has its own page. RSS and Atom feeds '
               'at /_dartvel/blog/rss.xml and /_dartvel/blog/atom.xml. The '
               'site\'s own /sitemap.xml lists the live posts as they are '
-              'published. Write posts in Studio, under Data, BlogPost.',
+              'published. Write posts in Studio, under Data, BlogPost: draft, '
+              'review, then publish or schedule, with every version kept.',
         ]),
         DocsNote(
           'Your own pages, the same way',
