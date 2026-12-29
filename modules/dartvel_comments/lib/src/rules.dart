@@ -42,7 +42,7 @@ class const CommentRules({
     final DVValidationResult result = await dvValidate(
       <String, Object?>{'name': name.trim(), 'body': body.trim()},
       fields,
-      attributes: const <String, String>{'name': 'name', 'body': 'comment'},
+      attributes: const <String, String>{'name': 'Your name', 'body': 'Comment'},
     );
     if (result.fails) {
       return CommentCheck(errors: <String, String>{

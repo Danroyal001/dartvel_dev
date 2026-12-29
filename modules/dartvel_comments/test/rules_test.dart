@@ -58,8 +58,8 @@ void main() {
 
     test("the messages are the framework validator's, naming the field", () async {
       final CommentCheck check = await rules(maxLength: 10).check(name: '', body: 'x' * 11, thread: 't', signedIn: false);
-      expect(check.errors['name'], contains('name'));
-      expect(check.errors['body'], contains('comment'));
+      expect(check.errors['name'], startsWith('Your name'));
+      expect(check.errors['body'], startsWith('Comment'));
     });
 
     test('an invalid thread is refused', () async {
