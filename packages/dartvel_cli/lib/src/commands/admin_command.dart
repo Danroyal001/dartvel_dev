@@ -1,4 +1,4 @@
-@DVCommand.group(name: 'admin', description: 'Generate Dartvel admin surfaces, and say who may open Studio.')
+@DVCommand.group(name: 'admin', description: 'Say who may open Studio. (admin generate is deprecated.)')
 library;
 
 import 'dart:io';
@@ -28,7 +28,7 @@ class AdminCommand extends Command<void> {
 
   @override
   String get description =>
-      'Generate Dartvel admin surfaces, and say who may open Studio.';
+      'Say who may open Studio. (admin generate is deprecated.)';
 
   /// [root] is the project; null reads the working directory when the command
   /// runs. A test passes its own, because that directory is one value shared
@@ -301,7 +301,7 @@ const String dvAdminGenerateDeprecation =
     "billing provider's own records\n"
     'The files already written keep working until then.';
 
-@DVCommand(name: 'admin generate', description: 'Generate Dartvel admin and devtools pages.')
+@DVCommand(name: 'admin generate', description: 'Deprecated, removed after 3.53: Studio is the admin. Writes the old admin pages.')
 // ignore: unused_element -- read by the generator, never called here.
 void _adminGenerate({
   @DVCommand.option(abbr: 'f', help: 'Overwrite generated admin files.') bool force = false,
@@ -329,7 +329,7 @@ class AdminGenerateCommand extends DVCommandAdapter {
       : super(dvGeneratedCommand('admin generate'), presets: <String, Object>{if (root != null) 'root': root});
 }
 
-@DVCommand(description: 'Generate and open Dartvel devtools metadata pages.')
+@DVCommand(description: 'Deprecated, removed after 3.53: Studio is the admin. Writes the old admin pages.')
 // ignore: unused_element -- read by the generator, never called here.
 void _devtools({
   @DVCommand.option(abbr: 'f', help: 'Overwrite generated devtools files.') bool force = false,
