@@ -1,6 +1,7 @@
 // The Backups section as Studio builds it: from the rail, against the API.
 import 'package:dartvel_flutter/dartvel_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -57,8 +58,9 @@ void main() {
     pending = false;
   });
 
-  Future<void> open(WidgetTester tester, {String? backup}) async {
-    tester.view.physicalSize = const Size(1440, 1200);
+  Future<void> open(WidgetTester tester,
+      {String? backup, Size size = const Size(1440, 1200)}) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
@@ -146,5 +148,16 @@ void main() {
     // Forty presses go round the screen at most twice: two switches a
     // round, and one more where the count stops mid-round.
     expect(switches, lessThanOrEqualTo(5), reason: '$inWorkspace');
+  });
+
+  testWidgets('on a phone the time a backup was taken is shown whole',
+      (WidgetTester tester) async {
+    // A time cut to "2026-12-28 0…" says nothing: which backup is which is
+    // the column a person reads first. The other columns may scroll.
+    await open(tester, size: const Size(390, 844));
+    final Finder taken = find.text('2026-12-28 03:00 UTC');
+    expect(taken, findsOneWidget);
+    expect(tester.renderObject<RenderParagraph>(taken).didExceedMaxLines,
+        isFalse);
   });
 }
