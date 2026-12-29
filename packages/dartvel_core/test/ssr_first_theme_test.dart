@@ -67,6 +67,7 @@ Map<String, Object?> _page({required int gutter390, required int gutter1366}) =>
     };
 
 void main() {
+  group('a form with scripting off', formThemeTests);
   group('dvSsrFirstTheme', () {
     final String? theme = dvSsrFirstTheme(
       <(String, Map<String, Object?>)>[
@@ -260,5 +261,75 @@ void layoutWithThemeTests() {
         dvSsrFirstLayoutWithTheme(_doc, <String, Object?>{'widths': <Object?>[]});
     expect(both.document, _doc);
     expect(both.theme, isNull);
+  });
+}
+
+// With scripting off, a form in the page's column (the contact form, the
+// blog's search) is the reading column's, and its fields and buttons were
+// the browser's own grey boxes. They take the look the app gives them: the
+// field's fill, border, corners and text, the button's colour and corners,
+// light and dark, read off the pages the build captured.
+const String _formDoc = '<h1>Get in touch</h1>\n<p>We answer within a day.</p>\n'
+    '<p><label>Your name <input data-dv-field="Your name" aria-label="Your name" name="name"></label></p>\n'
+    '<p><strong role="button" aria-label="Send message">Send message</strong></p>\n';
+
+Map<String, Object?> _formPage() {
+  Map<String, Object?> box(List<num> rect, String fill, String border) =>
+      <String, Object?>{'k': 'b', 'r': rect, 'z': 1, 's': true, 'bg': fill, 'rad': <num>[12, 12, 12, 12], 'bd': <Object?>[1, border]};
+  Map<String, Object?> button(String fill) =>
+      <String, Object?>{'k': 'b', 'r': <num>[16, 260, 160, 48], 'z': 1, 's': true, 'bg': fill, 'rad': <num>[24, 24, 24, 24]};
+  List<Map<String, Object?>> items({required bool dark}) => <Map<String, Object?>>[
+        _text('Get in touch', <num>[16, 90, 358, 40], size: 32, weight: 700, lineHeight: 40, colour: dark ? '#ffffff' : '#101010'),
+        _text('We answer within a day.', <num>[16, 140, 358, 24], colour: dark ? '#cccccc' : '#333333'),
+        box(<num>[16, 180, 358, 56], dark ? '#1e1e24' : '#f4f4f8', dark ? '#55555f' : '#c4c4d0'),
+        button(dark ? '#9db4ff' : '#2244aa'),
+        _text('Send message', <num>[40, 272, 112, 24], colour: dark ? '#0a1030' : '#ffffff', weight: 600),
+      ];
+  return <String, Object?>{
+    'widths': <Object?>[
+      <String, Object?>{
+        'width': 390,
+        'height': 800,
+        'light': <String, Object?>{'width': 390, 'height': 800, 'items': items(dark: false)},
+        'dark': <String, Object?>{'width': 390, 'height': 800, 'items': items(dark: true)},
+        'controls': <Object?>[
+          <String, Object?>{'k': 'f', 'name': 'Your name', 'r': <num>[16, 180, 358, 56]},
+          <String, Object?>{'k': 'b', 'name': 'Send message', 'r': <num>[16, 260, 160, 48]},
+        ],
+      },
+    ],
+  };
+}
+
+void formThemeTests() {
+  final String theme = dvSsrFirstTheme(<(String, Map<String, Object?>)>[(_formDoc, _formPage())])!;
+  final String noScript = RegExp(r'@media \(scripting:none\)\{(.*)').firstMatch(theme)?.group(1) ?? '';
+
+  test('fields and buttons are styled only for a browser with scripting off', () {
+    expect(noScript, isNotEmpty);
+  });
+
+  test("a field has the app's fill, border and corners", () {
+    expect(noScript, contains('textarea'));
+    expect(noScript, contains('background-color:#f4f4f8'));
+    expect(noScript, contains('border:1px solid #c4c4d0'));
+    expect(noScript, contains('border-radius:12px'));
+  });
+
+  test("a button has the app's colour, corners and words", () {
+    expect(noScript, contains('background-color:#2244aa'));
+    expect(noScript, contains('border-radius:24px'));
+    expect(noScript, contains('color:#ffffff'));
+  });
+
+  test('dark colours come from the dark capture', () {
+    expect(noScript, contains('prefers-color-scheme:dark'));
+    expect(noScript, contains('#1e1e24'));
+    expect(noScript, contains('#9db4ff'));
+  });
+
+  test('hidden fields, ticks and the honeypot are left alone', () {
+    expect(noScript, contains(':not([type=hidden])'));
+    expect(noScript, contains(':not([type=checkbox])'));
   });
 }
