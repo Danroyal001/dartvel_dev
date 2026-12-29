@@ -705,7 +705,12 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(_host(client));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(ValueKey<String>('dv-studio-section-$id')));
+      // The rail scrolls: a section below the fold is scrolled to, as a
+      // person would, before it is pressed.
+      final Finder rail = find.byKey(ValueKey<String>('dv-studio-section-$id'));
+      await tester.ensureVisible(rail);
+      await tester.pumpAndSettle();
+      await tester.tap(rail);
       await tester.pumpAndSettle();
     }
 
