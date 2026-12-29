@@ -105,11 +105,14 @@ void main() {
     await _open(tester, server);
     await tester.tap(find.byKey(const ValueKey<String>('dv-studio-redirect-add')));
     await tester.pumpAndSettle();
-    expect(find.text('Old address'), findsOneWidget);
-    expect(find.text('New address'), findsOneWidget);
-    expect(find.text('Moved for good (301)'), findsOneWidget);
-    expect(find.text('Moved for now (302)'), findsOneWidget);
-    expect(find.text('Gone (410)'), findsOneWidget);
+    // In the form: the list behind it names the kinds of its own rows too.
+    Finder inForm(String text) =>
+        find.descendant(of: find.byKey(const ValueKey<String>('dv-studio-redirect-form-new')), matching: find.text(text));
+    expect(inForm('Old address'), findsOneWidget);
+    expect(inForm('New address'), findsOneWidget);
+    expect(inForm('Moved for good (301)'), findsOneWidget);
+    expect(inForm('Moved for now (302)'), findsOneWidget);
+    expect(inForm('Gone (410)'), findsOneWidget);
     await _type(tester, 'dv-studio-redirect-from', '/a');
     await _type(tester, 'dv-studio-redirect-to', '/build');
     await tester.tap(find.byKey(const ValueKey<String>('dv-studio-redirect-kind-302')));
@@ -154,7 +157,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Remove the redirect from /old?'), findsOneWidget);
     // The settings name /old too, so the dialog says where visitors go next.
-    expect(find.textContaining('/older'), findsOneWidget);
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('/older')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey<String>('dv-studio-redirect-remove-cancel')));
     await tester.pumpAndSettle();
     expect(server.calls.where((String c) => c.startsWith('DELETE')), isEmpty);
@@ -193,7 +196,9 @@ void main() {
       'Show the redirects as CSV',
       'Refresh',
     ]) {
-      expect(find.byTooltip(tip), findsOneWidget, reason: tip);
+      // Studio labels controls with DVTooltipTarget: the hover label, the
+      // semantic label and the server-rendered title in one.
+      expect(find.byWidgetPredicate((Widget w) => w is DVTooltipTarget && w.label == tip), findsOneWidget, reason: tip);
     }
   });
 }
