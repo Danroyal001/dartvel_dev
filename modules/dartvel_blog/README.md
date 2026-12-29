@@ -28,8 +28,8 @@ workflow: **Save draft**, **Submit for review** to someone on the team you pick
 page with the draft in it, only for them) and **Approves** it (nobody approves
 their own) or **Requests changes** with a note you read on the post. Then
 **Publish** now or **Schedule** a date and time from the picker (**Cancel
-schedule** takes it back). **Withdraw** takes it down. A preview shows a post
-with `published` switched on: off keeps it hidden there too. Until it is published the post is only a
+schedule** takes it back). **Withdraw** takes it down. A preview shows the post
+even before it is live: scheduled for later, or with `published` off. Until it is published the post is only a
 version in Studio, and a direct save of a BlogPost record is refused. Each step
 is kept in the record's version history. A post has:
 

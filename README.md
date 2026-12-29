@@ -309,7 +309,7 @@ Reviewing a record, in the same editor:
   changes from the published record, before and after (every value, for a
   record nobody published yet); a screen reader reads each as one sentence.
 - **Preview** opens the record's own public page in a new tab with the draft
-  in it, at its own address (`/blog/posts/hello?dv_record_preview=<signed
+  in it (the blog shows a previewed post even before it is live), at its own address (`/blog/posts/hello?dv_record_preview=<signed
   link>`, good for an hour). Only that request, and the app's own calls after
   the page loads, read the draft; it is sent `Cache-Control: private,
   no-store` and `X-Robots-Tag: noindex`, and everybody else sees what is
