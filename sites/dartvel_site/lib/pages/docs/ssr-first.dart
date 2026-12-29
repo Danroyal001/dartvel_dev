@@ -156,9 +156,18 @@ Widget _docsSsrFirstPage(BuildContext context) => const DocsArticle(
               'A page that draws from your data (names, rooms, prices)',
               'The build captures with no backend, so put sample answers '
                   'for the calls the page makes in capture/answers.json. '
-                  'The page is captured with its rows. What it draws from '
-                  'the sample is served only where the page data of the '
-                  'request says the same words.',
+                  'The page is captured with its rows. The web-server '
+                  'binary reads the same GET calls again as each visitor '
+                  '(their host and cookies) and serves the page with their '
+                  'own values, one row per item. Answers are kept as their '
+                  'Cache-Control says; a slow call, or a value it cannot '
+                  'line up, leaves the sample out instead.',
+            ],
+            <String>[
+              'A list whose length changes by request',
+              'Mark it with .pageRows(\'name\') (or .pageRow on each row) '
+                  'and answer DVPageData.rows({\'name\': [...]}). A module '
+                  'slot\'s cards are rows already.',
             ],
             <String>[
               'Work that changes what a page shows before its text changes',

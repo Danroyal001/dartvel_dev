@@ -100,6 +100,14 @@ is marked as sample data and is served only where the request's page data says
 the same words; with no page data, none of it is served. Share cards and the
 search index are made from the capture too, so use the site's real default
 content as the sample.
+The web-server binary then reads those GET endpoints again for each visitor,
+as that visitor (their host and cookies), and serves the captured page with
+their own values: another hotel's name, phone, rules and rooms, with one row
+per item. Answers are kept as their Cache-Control says and the reads are
+time-boxed; anything that cannot be lined up leaves the sample out instead.
+Mark a list yourself with `.pageRows('rooms')` (or `.pageRow('rooms')` on each
+row) and answer `DVPageData.rows({'rooms': [...]})` to give its rows from page
+data; a module slot's cards are rows already.
 With SSR-first, a `document` that only repeats words the captured page already
 has (a sign-in page's heading and links) is served as the captured page, laid
 out in the app's look, under the data's title and description; a document

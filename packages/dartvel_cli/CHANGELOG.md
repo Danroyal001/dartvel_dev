@@ -1,5 +1,6 @@
 ## Unreleased
 
+- A web-server build carries the capture answers the server may read again (`captureAnswers`: GET with a JSON body only); the capture writes `.pageRow` rows as `<div data-dv-row>`. See the root CHANGELOG.md.
 - Capture answers: `capture/answers.json` answers the capture's API calls (`DVCaptureAnswers`), and what pages draw from them is marked as data. See the root CHANGELOG.md.
 - **Fix: `dartvel dev --release` sends the page Content-Security-Policy the binary sends.** With `dartvel.security.pageCsp` declared, the preview now runs the binary's own page-policy step (`dvPagePolicy`, dartvel_shelf) over every HTML response, with the same per-page script hashes, so a script production refuses is refused in the preview too. It sent no policy before.
 

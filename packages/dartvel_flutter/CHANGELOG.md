@@ -1,5 +1,6 @@
 ## Unreleased
 
+- `DVModifier.pageRow(name)` and `.pageRows(name)` mark a list's rows for the server-rendered page; a module slot's cards are rows of the slot. See the root CHANGELOG.md.
 - Texted one-time codes fill themselves in: `.input(kind: .smsCode)` and `askForCode(sentBy: .sms)` read the code with WebOTP on the web and the SMS User Consent API on Android. See the root CHANGELOG.md.
 
 ## 3.50.13 — 2026-12-28

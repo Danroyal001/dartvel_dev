@@ -18721,6 +18721,43 @@ drew is served as the captured page (above); one that differs gets its document
 in the app's look. Share cards and the search index are made from the capture,
 so the sample should be the site's real default content.
 
+Each visitor's own values. A web-server build writes the capture answers that
+are a `GET` with a JSON body (status 200, no `file`) into its manifest as
+`captureAnswers`. For a route whose captured page has marked runs, the server
+reads every one of those endpoints again through the application's own
+handler, in process, as the request's visitor: the request's headers are
+carried (host, cookies, authorization, forwarded and language headers; not its
+accept, caching or range headers), so the answer is scoped to that visitor's
+tenant and session, never to an administrator or to the build. No other method
+is ever made. An answer is kept, per endpoint, host, cookie and authorization,
+as long as its `Cache-Control` says (`s-maxage`, else `max-age`; `no-store` and
+`no-cache` are never kept). The reads for one page are time-boxed together
+(`dvCaptureAnswersTimeBox`, 1.5 s). `dvAlignCaptureData(html, sample, request)`
+(`DVRoutePage.saying`) then lines each marked value up with the field of the
+sample it came from (a string, a line of a text, a number as its digits, its
+hundredth or its grouped form, a phone with or without its trunk 0) and says the
+request's value of the same field, in text, `aria-label`, `title`, `alt`, safe
+`href`/`src` addresses and painted words. A list is laid out one row per item:
+blocks drawn from the same item are a row when every item draws the same kinds,
+contiguous and in order; rows are added (copies of the last, placed at its
+pitch) or removed, with what follows and the enclosing boxes moved and the page
+height changed. When an endpoint fails, times out, does not answer JSON, or any
+marked value cannot be lined up (a field the request lacks, a list the page
+shows only part of), the page is served exactly as it would be without
+alignment: every sample value left out. Explicit rows win: `.pageRow(name)`
+on a row widget or `.pageRows(name)` on its list marks each row
+(`dartvel:row|name`, captured as `<div data-dv-row>`), and a resolver's
+`DVPageData.rows({name: [{slot: text, '@src': url}]})` lays that list out
+with the given rows (`dvFitPageRows`); a module slot's `DVModuleCard` and
+`DVModuleRecordSection` are rows of the slot with nothing written. A row's
+`@src` must pass `dvSafeImageSource` or the picture is dropped.
+
+A link or button that paints more words than its name (a card named by its
+title and price that also paints a summary) carries the painted words nothing
+else took as its own `aria-hidden` text (`dvo`), as one whose name differs
+from what it paints does, so Ctrl+F and selection find everything on screen
+while a screen reader hears the name once.
+
 The same binary also answers `/_dartvel/image` (Media Pipeline) and the admin
 mount (Admin, Devtools, and Scaffolding). Rendering Flutter widgets to HTML on
 the server is not part of this section.
