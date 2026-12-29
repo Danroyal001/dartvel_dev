@@ -309,6 +309,17 @@ class _FakeServer {
         'decodable': <String>['Order'],
       });
     }
+    if (method == 'GET' && path == 'api/entitlements') {
+      return reply(200, <String, Object?>{
+        'billing': <String, Object?>{
+          'kept': true,
+          'customers': <Object?>[
+            <String, Object?>{'customer': 'cus_ada', 'entitlements': <String>['api', 'pro']},
+          ],
+        },
+        'events': <String, Object?>{'kept': false, 'recorded': <Object?>[]},
+      });
+    }
     if (method == 'GET' && path == 'api/access') {
       return reply(200, <String, Object?>{'granted': true});
     }
@@ -824,6 +835,14 @@ void main() {
       expect(find.textContaining('ada@example.com'), findsOneWidget);
       expect(find.textContaining('keeps no record here'), findsOneWidget,
           reason: 'notifications go through a provider with no outbox');
+    });
+
+    testWidgets('entitlements list who holds what, and say what keeps no record',
+        (WidgetTester tester) async {
+      await openSection(tester, 'entitlements');
+      expect(find.text('cus_ada'), findsOneWidget);
+      expect(find.text('api, pro'), findsOneWidget);
+      expect(find.textContaining('No local analytics provider'), findsOneWidget);
     });
 
     testWidgets('policies list what is registered, and the sync codecs',

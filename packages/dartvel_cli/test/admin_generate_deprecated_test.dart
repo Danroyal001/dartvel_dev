@@ -46,6 +46,7 @@ void main() {
         '/__studio/routes',
         '/__studio/outbox',
         '/__studio/policies',
+        '/__studio/entitlements',
       ]) {
         expect(said, contains(screen));
       }

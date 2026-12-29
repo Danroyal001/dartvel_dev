@@ -974,6 +974,57 @@ void main() {
     });
   });
 
+  // The telemetry view `dartvel admin generate` wrote (DVTelemetryAdmin):
+  // who holds which entitlement under the local billing provider, and the
+  // events the local analytics provider recorded.
+  group('entitlements', () {
+    tearDown(() {
+      DVBilling.reset();
+      Analytics.clear();
+    });
+
+    test('lists who holds what under the local billing provider, and recent events', () async {
+      final DVLocalBillingProvider billing = DVLocalBillingProvider()
+        ..grant('cus_ada', const Entitlement('pro'))
+        ..grant('cus_ada', const Entitlement('api'))
+        ..grant('cus_bo', const Entitlement('pro'));
+      const DVBilling().useProvider(billing);
+      final LocalAnalyticsProvider analytics = LocalAnalyticsProvider();
+      Analytics.register(analytics);
+      await analytics.logEvent('first');
+      await analytics.logEvent('second', <String, Object>{'plan': 'pro'});
+
+      final Response? response =
+          await server.respond(_request('GET', '/__studio/api/entitlements'));
+      expect(response?.status, 200);
+      final Map<String, Object?> body =
+          (await _json(response!))! as Map<String, Object?>;
+      final Map<String, Object?> billed = body['billing']! as Map<String, Object?>;
+      expect(billed['kept'], isTrue);
+      expect(billed['customers'], <Object?>[
+        <String, Object?>{'customer': 'cus_ada', 'entitlements': <String>['api', 'pro']},
+        <String, Object?>{'customer': 'cus_bo', 'entitlements': <String>['pro']},
+      ]);
+      final Map<String, Object?> events = body['events']! as Map<String, Object?>;
+      expect(events['kept'], isTrue);
+      expect(
+        (events['recorded']! as List<Object?>)
+            .cast<Map<String, Object?>>()
+            .map((Map<String, Object?> e) => e['name']),
+        <String>['second', 'first'],
+      );
+    });
+
+    test('says when nothing local keeps a record', () async {
+      final Response? response =
+          await server.respond(_request('GET', '/__studio/api/entitlements'));
+      final Map<String, Object?> body =
+          (await _json(response!))! as Map<String, Object?>;
+      expect((body['billing']! as Map<String, Object?>)['kept'], isFalse);
+      expect((body['events']! as Map<String, Object?>)['kept'], isFalse);
+    });
+  });
+
   group('grants', () {
     late DVDatabaseAuthProvider accounts;
     late String owner;
