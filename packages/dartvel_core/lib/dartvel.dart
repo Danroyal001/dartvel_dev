@@ -81,8 +81,12 @@ export 'src/admin/admin_server.dart';
 export 'src/admin/published_pages.dart';
 export 'src/admin/studio_access.dart';
 export 'src/admin/model_data_api.dart';
+export 'src/admin/studio_activity.dart';
+export 'src/admin/data_api_access.dart';
+export 'src/config/data_api.dart';
 export 'src/admin/studio_api.dart';
 export 'src/admin/studio_document.dart';
+export 'src/admin/studio_backups.dart';
 export 'src/admin/studio_model_schema.dart';
 export 'src/admin/studio_site.dart';
 export 'src/admin/studio_repository.dart';
@@ -174,6 +178,9 @@ export 'src/docs/docs_document.dart';
 export 'src/docs/docs_mount.dart';
 export 'src/docs/docs_server.dart';
 export 'src/edge/bot_protection.dart';
+export 'src/edge/captcha_providers.dart';
+export 'src/edge/form_protection.dart' hide DVFormProof, dvFormProofHeaders, dvRunWithFormProof;
+export 'src/edge/forms_config.dart';
 export 'src/edge/credentials.dart';
 export 'src/edge/rate_limiter.dart';
 export 'src/edge/waf.dart';
@@ -251,7 +258,7 @@ export 'src/data/offline_store.dart'
 // What a model hands back is not hidden: history() returns DVHistoryEntry,
 // revert() returns DVRevertResult, and both have to be nameable.
 export 'src/data/record_history.dart'
-    hide DVRecordTable, DVRecord, DVWriteResult, DVRecordScope;
+    hide DVRecordTable, DVRecord, DVWriteResult, DVRecordScope, dvFieldChanges;
 export 'src/devclient/dev_backend_url.dart';
 export 'src/devclient/dev_client.dart';
 export 'src/devclient/dev_client_certificate.dart';
@@ -260,6 +267,10 @@ export 'src/devclient/preview_app_link.dart';
 export 'src/diagnostics/diagnostics.dart';
 export 'src/i18n/locale_negotiation.dart';
 export 'src/i18n/plural_rules.dart';
+export 'src/backup/backup_runtime.dart';
+export 'src/backup/backups.dart';
+export 'src/i18n/interface_text.dart';
+export 'src/i18n/i18n_locales.dart';
 export 'src/infra/infra.dart';
 export 'src/flags/flags.dart';
 export 'src/kiosk/enforcement.dart';

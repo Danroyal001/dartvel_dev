@@ -4,10 +4,10 @@ import 'dart:convert';
 
 import '../annotations/annotations.dart' show DVCSRF;
 import '../cache/adapters.dart';
+import '../edge/credentials.dart' show DVMemoryVelocityStore;
+import '../edge/rate_limiter.dart';
 import '../http/client_address.dart';
 import '../http/wintercg.dart' as dv;
-import '../observability/logging.dart' show DVLogLevel;
-import '../observability/observability.dart' show DVObservability;
 import '../privacy/opt_out.dart';
 import '../http/security_headers.dart' show dvDefaultSecurityHeaders, dvDefaultStrictTransportSecurity;
 import '../tenancy/tenants.dart';
@@ -92,29 +92,35 @@ class CommonMiddleware {
     };
   }
 
-  /// Rate limiting middleware.
+  /// Rate limiting middleware: [maxRequests] per [window] per caller,
+  /// counted by a [DVRateLimiter], the limiter `DV.RateLimiter` is.
   ///
-  /// Counts in this process unless [store] is given. That is the right
-  /// default for one server and the wrong answer for several: two instances
-  /// behind a load balancer give a caller twice the budget, three give three
-  /// times, and a restart hands everyone a fresh one. Nothing about that
-  /// looks wrong from inside any of them, which is why it is worth saying.
+  /// [limiter] is where the count is kept. Left unset the middleware counts
+  /// in its own limiter in this process's memory: the right default for one
+  /// server and the wrong answer for several, since two instances behind a
+  /// load balancer give a caller twice the budget and a restart hands
+  /// everyone a fresh one. Hand it `DVRateLimiter.shared` (on the
+  /// application's database in a generated server) to count across every
+  /// process, and give two middlewares the same [name] to have them spend one
+  /// budget; [name] keeps differently named limits apart in one limiter.
   ///
-  /// [store] is the cache every instance already shares, and it has to be
-  /// able to count — see [DVCountingCacheAdapter]. One that cannot is
-  /// refused here rather than at the first burst: reading a number, adding
-  /// one and writing it back loses the hits that land in between, and a
-  /// limiter that does that silently is worse than none.
+  /// [store] is the older way to share the count: a cache every instance
+  /// already uses that can count atomically (see [DVCountingCacheAdapter]),
+  /// counted as a fixed window by `DVRateLimiter(counter: store)`. One that
+  /// cannot count is refused here rather than at the first burst, and a
+  /// store that is unreachable allows the request.
   ///
-  /// Counters are keyed by caller and window, so the budget rolls without
-  /// anything having to expire on time, and a store that is unreachable
-  /// allows the request. Refusing everything while the cache is down turns a
-  /// cache outage into an outage.
+  /// Counting in memory or a [DVVelocityStore] is a sliding window: a slot
+  /// opens when the oldest counted request leaves it. A request exactly one
+  /// window old no longer counts (the middleware's own map used to count it
+  /// for that instant). A refused request is not counted.
   static Middleware rateLimit({
     int maxRequests = 100,
     Duration window = const Duration(minutes: 1),
     ClientIdentifier? clientIdentifier,
     DVCacheAdapter? store,
+    DVRateLimiter? limiter,
+    String? name,
     DateTime Function()? clock,
   }) {
     if (store != null && store is! DVCountingCacheAdapter) {
@@ -128,78 +134,37 @@ class CommonMiddleware {
             'process.',
       );
     }
-    final DVCountingCacheAdapter? shared = store as DVCountingCacheAdapter?;
-    final DateTime Function() now = clock ?? DateTime.now;
-    final Map<String, List<DateTime>> requestsMap = {};
-    DateTime lastSweep = now();
+    if (store != null && limiter != null) {
+      throw ArgumentError('Give the middleware a store or a limiter, not both.');
+    }
+    final DVMemoryVelocityStore? local =
+        store == null && limiter == null ? DVMemoryVelocityStore() : null;
+    final DVRateLimiter counting = limiter ??
+        DVRateLimiter(
+          store: local,
+          counter: store as DVCountingCacheAdapter?,
+          clock: clock,
+        );
+    final DVRateLimit limit = DVRateLimit(maxRequests, window);
 
-    late final Middleware limiter;
-    limiter = (request, context) async {
-      final clientId =
+    final Middleware middleware = (request, context) async {
+      final String clientId =
           clientIdentifier?.call(request) ?? _clientIdentifier(request);
-      final at = now();
-
-      if (shared != null) {
-        // The window in the key: the counter for a window that has passed is
-        // simply not the one being read any more, so nothing depends on an
-        // expiry landing at the right moment.
-        final int slot = at.millisecondsSinceEpoch ~/ window.inMilliseconds;
-        try {
-          final int count = await shared.increment(
-            'dv:ratelimit:$clientId:$slot',
-            // Two windows, so a counter outlives the window it counts and
-            // still cannot pile up.
-            ttl: window * 2,
-          );
-          if (count > maxRequests) {
-            context.abort();
-            context.data['rateLimitError'] = 'Too many requests';
-            // The counter is per window, so a slot opens when this one ends.
-            final int ends = (slot + 1) * window.inMilliseconds;
-            final int wait = ends - at.millisecondsSinceEpoch;
-            context.data['retryAfter'] = wait < 1000 ? 1 : (wait / 1000).ceil();
-          }
-        } on Object catch (error) {
-          DVObservability.log(
-            'The shared rate limit store did not answer; the request was '
-            'allowed.',
-            level: DVLogLevel.error,
-            code: 'DV-RATELIMIT-001',
-            error: error,
-          );
-        }
-        return;
-      }
-
-      // Forget callers whose every request has left the window, once per
-      // window. Kept forever, the map grew by one entry for every source
-      // that ever sent a request: an attacker rotating addresses filled this
-      // process's memory through the limiter meant to stop them.
-      if (at.difference(lastSweep) >= window) {
-        requestsMap.removeWhere((String _, List<DateTime> times) =>
-            times.isEmpty || at.difference(times.last) > window);
-        lastSweep = at;
-      }
-
-      final requests = requestsMap[clientId] ?? [];
-
-      // Remove old requests
-      requests.removeWhere((t) => at.difference(t) > window);
-
-      if (requests.length >= maxRequests) {
+      final DVRateAttempt<void> attempt = await counting.attempt<void>(
+        name == null ? clientId : '$name:$clientId',
+        limit,
+        () {},
+      );
+      final Duration? wait = attempt.retryAfter;
+      if (wait != null) {
         context.abort();
         context.data['rateLimitError'] = 'Too many requests';
-        // When the oldest counted request leaves the window, a slot opens.
-        final Duration wait = window - at.difference(requests.first);
         context.data['retryAfter'] =
             wait.inSeconds < 1 ? 1 : (wait.inMilliseconds / 1000).ceil();
-      } else {
-        requests.add(at);
-        requestsMap[clientId] = requests;
       }
     };
-    _rateLimitCallers[limiter] = requestsMap;
-    return limiter;
+    if (local != null) _rateLimitCallers[middleware] = local;
+    return middleware;
   }
 
   /// Logging middleware
@@ -725,15 +690,15 @@ Future<T> dvWithRequestPrivacy<T>(Object? request, Future<T> Function() body) =>
     );
 
 /// Each in-process rate limiter's callers, for [dvRateLimitTrackedCallers].
-final Expando<Map<String, List<DateTime>>> _rateLimitCallers =
-    Expando<Map<String, List<DateTime>>>('rate limit callers');
+final Expando<DVMemoryVelocityStore> _rateLimitCallers =
+    Expando<DVMemoryVelocityStore>('rate limit callers');
 
 /// How many callers [limiter] is holding counts for, or 0 for a limiter that
 /// counts in a shared store (or is not a rate limiter). How a test, or an
 /// operator's health check, sees that the limiter forgets callers that have
 /// gone quiet instead of growing with every address that ever called.
 int dvRateLimitTrackedCallers(Middleware limiter) =>
-    _rateLimitCallers[limiter]?.length ?? 0;
+    _rateLimitCallers[limiter]?.trackedKeys ?? 0;
 
 /// `x-frame-options` as `X-Frame-Options`, and `x-xss-protection` as
 /// `X-XSS-Protection`.

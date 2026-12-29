@@ -588,6 +588,7 @@ Swift is checked as generated text; neither has been run on a device.
 dartvel deploy --target web --provider vercel      # also firebase-hosting, netlify, cloudflare
 dartvel deploy --target server                     # builds web-server; ship build/server yourself
 dartvel deploy --provider server                   # builds web-server and installs it under dartvel.deploy.server
+dartvel deploy --provider server --rollback        # back to the release that served before (or --to <stamp>)
 dartvel deploy --dev                               # a fast development build on the development server
 dartvel deploy --dev --watch                       # ...and again after every edit
 dartvel deploy --functions --function-target cloud-run   # one artifact per backend function in build/deploy
@@ -603,8 +604,44 @@ the health path and every route the build reported changed
 (`build/dartvel_build_changes.json`) requested. A binary identical to the live
 one is not installed or restarted. Over ssh the new release starts as a copy
 of the live binary and rsync (when installed) sends only the blocks that
-differ. The newest `keep` releases stay; a release that fails its checks
-stays live and the deploy fails (fix forward; nothing rolls back by itself).
+differ. The newest `keep` releases stay.
+
+**Automatic rollback (`--provider server`).** A production deploy is gated
+and undone by itself when it fails:
+
+1. The live release is asked its health path, the routes in `routes:` and
+   the routes the build reported changed: that is the baseline.
+2. With Dartvel running the binary (no `restart`), the new release is first
+   started on `trialPort` (default `port + 1`) beside the live one and asked
+   the same routes. A route that answered before and now answers 5xx, 404 or
+   nothing refuses the deploy there: the new release never takes a request,
+   the live one is never restarted, and its output is kept in
+   `<root>/trial.log`.
+3. `current` is switched and the service restarted, and the live address is
+   watched for `watch` (default 10s). A route that regressed, or an error
+   rate or p95 latency worse than the baseline (one percentage point, +20%,
+   latency under 250 ms counted as equal), switches `current` back to the
+   release it replaced and restarts that one. The deploy fails and says
+   which route or number tripped.
+4. Every release gets a provenance record (`releases/<stamp>/release.json`:
+   commit, SHA-256, who released it) and `<root>/history.json` records what
+   served when.
+
+`dartvel deploy --provider server --rollback` goes back by that history to
+the release that served before the current one, and `--to <stamp>` to a
+named one; it builds nothing, refuses a release that was itself rolled back
+from, and checks the health path afterwards. `rollback: false` turns the
+gates off: a release that fails its checks stays live and the deploy fails
+(fix forward). A development deploy (`--dev`) works that way unless it sets
+`rollback: true`.
+
+The switch is a restart. With one process and no proxy in front, requests
+during it fail; behind the Caddy `dartvel infra provision` installs
+(`lb_try_duration 5s`), they wait for the new process instead, and with
+`services.backend.instances` above one the other instances keep serving.
+Under a `restart` command there is no trial (a service started its own way
+has credentials and an environment Dartvel cannot copy into one): the new
+release is still watched after the switch and rolled back if it fails.
 
 ```yaml
 dartvel:
@@ -617,6 +654,10 @@ dartvel:
       health: /api/health          # default /
       restart: sudo systemctl restart shop   # optional, see below
       keep: 5                      # default 5
+      rollback: true               # default true; false = fix forward
+      trialPort: 8081              # default port + 1; trial: false for none
+      watch: 10s                   # how long the new release is watched
+      routes: [/, /pricing]        # asked of every release, besides health
     dev:                           # dartvel deploy --dev; every key optional
       port: 8088                   # default 8088
       root: .dartvel/dev-deploy    # default, inside the project

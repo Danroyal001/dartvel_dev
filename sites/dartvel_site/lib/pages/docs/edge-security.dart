@@ -33,6 +33,41 @@ Widget _docsEdgeSecurityPage(BuildContext context) => const DocsArticle(
           ],
         ),
         DocsSection(
+          id: 'forms',
+          title: 'Every form stops spam bots by default',
+          children: <Widget>[
+            Bullets(<String>[
+              'Every form, sign-up and sign-in included, carries a hidden field '
+                  'only bots fill and a signed note of when it was drawn.',
+              'A form sent within 2 seconds, sent twice, or with the hidden field '
+                  'filled is refused. People see "Wait a moment, then try again."',
+              'The hidden field is off the screen, out of the Tab order, silent to '
+                  'screen readers and never filled by a password manager.',
+            ]),
+            DocsShell(<String>[
+              '# pubspec.yaml',
+              'dartvel:',
+              '  forms:',
+              '    minimumSeconds: 2',
+              '    challenge:',
+              '      provider: turnstile   # or hcaptcha, recaptcha',
+              '      siteKey: 0x4AAAAAAA...',
+              r'      secret: ${TURNSTILE_SECRET}',
+            ]),
+            Bullets(<String>[
+              'Add a challenge to show Cloudflare Turnstile, hCaptcha or Google '
+                  'reCAPTCHA (v2, or v3 with minimumScore) on your forms.',
+              'The secret stays in the server environment. A secret written in '
+                  'pubspec.yaml stops the build with DV-FORMS-002.',
+              'spamProtection: false turns it off for the project. For one form, '
+                  'wrap it in DVFormSpamProtection(enabled: false, ...).',
+              'A backend function a public form sends to (contact, comments) adds '
+                  'formProof: DVFormCheck.required to its , so a '
+                  'script that calls it without the form is refused too.',
+            ]),
+          ],
+        ),
+        DocsSection(
           id: 'credentials',
           title: 'Refuse breached passwords',
           children: <Widget>[
@@ -102,8 +137,10 @@ Widget _docsEdgeSecurityPage(BuildContext context) => const DocsArticle(
             DocsStatus('Edge Security', missing: <String>[
               'The WAF is not a middleware key or a pubspec setting. You add it '
                   'to a MiddlewareChain you run.',
-              'Sign-in counts are kept per process, and there is no firewall or '
-                  'captcha provider adapter.',
+              'Sign-in counts are kept per process, and there is no firewall '
+                  'adapter.',
+              'The captcha shows in web builds only; '
+                  'a phone app cannot pass a required challenge yet.',
               'Generated clients do not send persisted query hashes yet.',
             ]),
           ],

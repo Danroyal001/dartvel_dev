@@ -26,7 +26,6 @@ import 'ffi_string.dart';
 import 'native_library.dart';
 export 'native_library.dart' show embedNativeServerLibrary, embedNativeServerLibraryAt;
 import 'header_codec.dart';
-import 'image_endpoint.dart';
 import 'asset_response.dart';
 import 'native_codec.dart';
 import 'site_files.dart';
@@ -480,34 +479,12 @@ Future<ServerHandle> serve(
   var effectiveHandler = handler;
   if (spaRoot != null) {
     effectiveHandler = (Request req) async {
-      // 0. A resized image, before anything else: its address is not a file
-      // under spaRoot, and falling through would answer it with the SPA.
-      final Response? variant = await dvImageVariantResponse(
-        req,
-        webRoot: spaRoot,
-        variants: dvImageVariantsFor(spaRoot),
-        cacheDir: dvImageVariantCacheDir(spaRoot),
-      );
-      if (variant != null) return variant;
-
-      // 0b. With dartvel.hosts, robots.txt and the sitemap are per host:
-      // each names and lists its own host's pages. Null without hosts, and
-      // the built files are served below as they always were.
-      if (req.method == 'GET' || req.method == 'HEAD') {
-        final Response? hostFile = await dvHostSiteFile(req, spaRoot);
-        if (hostFile != null) {
-          return req.method == 'GET'
-              ? hostFile
-              : Response(hostFile.status,
-                  headers: hostFile.headers,
-                  body: const Stream<List<int>>.empty());
-        }
-      }
-
-      // 0c. An HTML file asked for by name, with the off switches applied as
-      // every rendered page has them. Null with nothing off.
-      final Response? switched = await dvOffSwitchedSiteHtml(req, spaRoot);
-      if (switched != null) return switched;
+      // 0. What the site answers ahead of its files: a resized image, the
+      // host's or tenant's robots.txt and sitemap, and an HTML file asked
+      // for by name with the off switches applied (dvSiteFrontResponse,
+      // which `dartvel dev --release` asks too).
+      final Response? front = await dvSiteFrontResponse(req, spaRoot);
+      if (front != null) return front;
 
       // 1. A file of the site: from the pack a web-server binary carries, in
       // the encoding it is kept in when the client takes it, or from the
@@ -528,13 +505,13 @@ Future<ServerHandle> serve(
       return Router.measure(req, () async {
         final resp = await handler(req);
         if (resp.status == 404 && req.method == 'GET') {
-          return handleSsrFallback(req, spaRoot, pageData: pageData, pageStore: pageStore, publishedRoutes: publishedRoutes);
+          return dvServePage(req, spaRoot, pageData: pageData, pageStore: pageStore, publishedRoutes: publishedRoutes);
         }
         // HEAD is GET without the body. Answering it 404 told an uptime
         // monitor, a link checker and a crawler that asks HEAD first that a
         // page served to every browser was not there.
         if (resp.status == 404 && req.method == 'HEAD') {
-          final page = await handleSsrFallback(req, spaRoot,
+          final page = await dvServePage(req, spaRoot,
               pageData: pageData, pageStore: pageStore, publishedRoutes: publishedRoutes);
           return Response(page.status,
               headers: page.headers, body: const Stream<List<int>>.empty());

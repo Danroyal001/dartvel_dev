@@ -384,6 +384,8 @@ const List<DocsCliCommand> kCliCommands = <DocsCliCommand>[
       '                                         (defaults to "container")',
       '    --dev                                A development deploy: a fast web-server build (the JavaScript app alone, no WebAssembly, no page capture) installed on the development server, dartvel.deploy.dev (by default this machine, .dartvel/dev-deploy, port 8088).',
       '    --watch                              With --dev or --provider server: build and deploy again after every edit. Each build reruns only the steps whose inputs changed, and an unchanged binary is not redeployed.',
+      '    --rollback                           With --provider server: switch back to the release that served before the current one (or --to), restart it and check it answers. Builds nothing.',
+      '    --to                                 With --rollback: the release to go back to, by its directory name under releases/.',
       '    --[no-]build                         Build before deploying',
       '                                         (defaults to on)',
       '    --[no-]verify                        Verify deployment',
