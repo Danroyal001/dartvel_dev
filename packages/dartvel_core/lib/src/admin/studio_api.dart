@@ -702,14 +702,19 @@ class DVStudioApi {
   Future<({List<Map<String, Object?>> records, int total})> recordPage(
     DVStudioModelSpec spec, {
     DVFilter? where,
+    DVFilter? after,
     List<DVSort> orderBy = const <DVSort>[],
     int? limit,
     int? offset,
   }) async {
     final DVRecordTable table = _table(spec);
     await prepare(spec, table);
+    // [after] narrows the page to the records after a cursor; the total is
+    // still the whole list's.
     final List<DVRecord> records = await table.select(
-      where: where,
+      where: after == null
+          ? where
+          : DVFilter.all(<DVFilter>[?where, after]),
       orderBy: orderBy,
       limit: limit,
       offset: offset,

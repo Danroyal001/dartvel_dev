@@ -823,19 +823,34 @@ class DVStudioClient {
 
   /// Makes a data API key and answers it with its secret, which is shown
   /// this once. No [models] covers every opened model; [ratePlan] is one of
-  /// the platform API's rate plans.
+  /// the platform API's rate plans; with [expiresInDays] the key stops
+  /// working by itself that many days from now.
   Future<Map<String, Object?>> createDataApiKey({
     required String name,
     required bool write,
     List<String> models = const <String>[],
     String? ratePlan,
+    int? expiresInDays,
   }) async =>
       _map(await _send('POST', 'api/data-api/keys', body: <String, Object?>{
         'name': name,
         'access': write ? 'write' : 'read',
         'models': models,
         'ratePlan': ?ratePlan,
+        'expiresInDays': ?expiresInDays,
       }));
+
+  /// The spam protection every form has: what Studio saved (`saved`, null
+  /// when pubspec.yaml applies), the project's, and what is in place.
+  Future<Map<String, Object?>> formsSettings() async =>
+      _map(await _send('GET', 'api/forms'));
+
+  /// Puts [settings], shaped as `dartvel.forms`, in place of the project's.
+  Future<void> saveFormsSettings(Map<String, Object?> settings) =>
+      _send('PUT', 'api/forms', body: settings);
+
+  /// Puts the project's `dartvel.forms` back.
+  Future<void> removeFormsSettings() => _send('DELETE', 'api/forms');
 
   /// Takes data API key [id] back. Its next request is refused.
   Future<void> revokeDataApiKey(String id) =>

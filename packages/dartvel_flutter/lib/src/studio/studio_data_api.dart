@@ -172,6 +172,15 @@ class _DVStudioDataApiSectionState extends State<_DVStudioDataApiSection> {
   String _access = _readOnly;
   String _scope = _everyModel;
 
+  /// How long a new key works: never stopping, or a number of days.
+  static const Map<String, int?> _expiries = <String, int?>{
+    'Never expires': null,
+    'Expires in 30 days': 30,
+    'Expires in 90 days': 90,
+    'Expires in a year': 365,
+  };
+  String _expiry = 'Never expires';
+
   /// The rate plans a key may be made on, and the one picked.
   List<String> _plans = const <String>[];
   String? _plan;
@@ -202,6 +211,7 @@ class _DVStudioDataApiSectionState extends State<_DVStudioDataApiSection> {
         write: _access == _readWrite,
         models: _scope == _everyModel ? const <String>[] : <String>[_scope],
         ratePlan: _plans.isEmpty ? null : (_plan ?? _plans.first),
+        expiresInDays: _expiries[_expiry],
       );
       if (!mounted) return;
       setState(() {
@@ -344,6 +354,15 @@ class _DVStudioDataApiSectionState extends State<_DVStudioDataApiSection> {
                             onChanged: (String picked) => setState(() => _plan = picked),
                           ),
                         ),
+                      SizedBox(
+                        width: 200,
+                        child: _DVStudioSelect(
+                          key: const ValueKey<String>('dv-studio-data-key-expiry'),
+                          value: _expiry,
+                          options: _expiries.keys.toList(),
+                          onChanged: (String picked) => setState(() => _expiry = picked),
+                        ),
+                      ),
                       DVStudioControl(
                         key: const ValueKey<String>('dv-studio-data-key-create'),
                         label: 'Make key',
@@ -415,7 +434,7 @@ class _DVStudioDataApiSectionState extends State<_DVStudioDataApiSection> {
                     DVStudioStyle.body('No key has been made.')
                   else
                     _DVStudioTable(
-                      headers: const <String>['Name', 'Access', 'Data models', 'Made', 'State'],
+                      headers: const <String>['Name', 'Access', 'Data models', 'Made', 'Expires', 'State'],
                       rows: <List<String>>[
                         for (final Map<String, Object?> key in keys)
                           <String>[
@@ -425,12 +444,17 @@ class _DVStudioDataApiSectionState extends State<_DVStudioDataApiSection> {
                                 ? 'Every opened one'
                                 : ((key['models'] as List?) ?? const <Object?>[]).join(', '),
                             _when(key['createdAt']),
-                            key['revokedAt'] == null ? 'Working' : 'Taken back',
+                            key['expiresAt'] == null ? 'Never' : _when(key['expiresAt']),
+                            key['revokedAt'] != null
+                                ? 'Taken back'
+                                : key['expired'] == true
+                                    ? 'Expired'
+                                    : 'Working',
                           ],
                       ],
                       trailing: <Widget>[
                         for (final Map<String, Object?> key in keys)
-                          key['revokedAt'] != null
+                          key['revokedAt'] != null || key['expired'] == true
                               ? const SizedBox.shrink()
                               : DVStudioIconButton(
                                   key: ValueKey<String>('dv-studio-data-key-revoke-${key['id']}'),
