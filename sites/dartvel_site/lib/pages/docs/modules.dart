@@ -217,7 +217,8 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               'category, tag and author has its own page. RSS and Atom feeds '
               'at /_dartvel/blog/rss.xml and /_dartvel/blog/atom.xml. The '
               'site\'s own /sitemap.xml lists the live posts as they are '
-              'published. Write posts in Studio, under Data, BlogPost.',
+              'published. Write posts in Studio, under Data, BlogPost: draft, '
+              'review, then publish or schedule, with every version kept.',
         ]),
         DocsNote(
           'Your own pages, the same way',
@@ -755,6 +756,11 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               '`const DVModuleSlot<MyThing>(\'invoicing.documentActions\')`.',
           '`DV.Modules.watch(context, slot)` rebuilds the widget when a '
               'module is switched on or off.',
+          'The server-rendered page follows: what a module added through '
+              '`DV.Modules.watch` (a link to its route, a card, a record '
+              'section) is marked when the build captures the page, and the '
+              'server leaves it out while the module is off, so readers '
+              'without scripts and crawlers never see a dead link.',
           '`dartvel.module.start` runs on the server too, so it may not use '
               'Flutter; put menu links and cards in `ui`.',
         ]),

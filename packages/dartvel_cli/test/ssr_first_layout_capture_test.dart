@@ -177,6 +177,22 @@ void main() {
         <String, Object?>{'k': 'r', 'name': 'Show password', 'r': <Object?>[320, 100, 48, 48]},
       ]);
     });
+
+    test("a module's card or section is read with its module and box; its link stays a link", () async {
+      final Page page = await browser.newPage();
+      await page.setContent('<!DOCTYPE html><html><body style="margin:0"><flt-semantics-host>'
+          '<flt-semantics style="position:absolute;left:0;top:0;width:400px;height:900px">'
+          '<a href="/blog" flt-semantics-identifier="dartvel:module|blog" style="position:absolute;left:10px;top:20px;width:80px;height:30px">Blog</a>'
+          '<flt-semantics flt-semantics-identifier="dartvel:module|gallery" style="position:absolute;left:10px;top:100px;width:300px;height:120px"></flt-semantics>'
+          '</flt-semantics></flt-semantics-host></body></html>');
+      final List<Object?> controls =
+          jsonDecode(await page.evaluate<String>(dvLayoutControlsScript)) as List<Object?>;
+      await page.close();
+      expect(controls, <Object?>[
+        <String, Object?>{'k': 'a', 'href': '/blog', 'name': 'Blog', 'r': <Object?>[10, 20, 80, 30]},
+        <String, Object?>{'k': 'm', 'name': 'gallery', 'r': <Object?>[10, 100, 300, 120]},
+      ]);
+    });
   });
 }
 

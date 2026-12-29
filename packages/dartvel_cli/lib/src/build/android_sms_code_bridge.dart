@@ -1,0 +1,313 @@
+/// The SMS User Consent API behind a texted code's field (`DVInputKind.smsCode`,
+/// `DV.Auth.askForCode(sentBy: .sms)`), as Java the build writes into the
+/// generated Android project.
+///
+/// The consent API is Google Play services: the app asks it to watch for the
+/// next text with a code in it, Android shows that one message to the person,
+/// and they allow the app to read it -- no SMS permission, no message the
+/// person did not see. Every step is a callback (a Task, a broadcast, an
+/// Activity result), so the work is Java that `javac` checks, and Dart
+/// reaches it through three static methods: `start`, `poll` and `cancel`,
+/// the billing and capture bridges' shape for their reason.
+///
+/// Written only for an app whose code asks for a texted code, and not when
+/// `dartvel.smsCode.androidConsent` is false: the library and the Activity
+/// come back out of the project when that stops being true.
+library dartvel_cli.build.android_sms_code_bridge;
+
+import 'package:dartvel_core/dartvel.dart'
+    show DVSmsCodeConfig, dvAndroidSmsCodeBridgeClass, dvAndroidSmsConsentLibrary;
+
+/// Where the bridge is written, relative to the project root.
+const String dvAndroidSmsCodeBridgePath =
+    'android/app/src/main/java/$dvAndroidSmsCodeBridgeClass.java';
+
+final RegExp _comment = RegExp(r'//[^\n]*|/\*[\s\S]*?\*/');
+final RegExp _asks = RegExp(r'\bDVInputKind\.smsCode\b|kind:\s*\.smsCode\b|'
+    r'sentBy:\s*(\.|DVNotificationChannel\.)sms\b');
+
+/// Whether the Android build links the consent reader: the code in
+/// [sources] (the project's `lib/`) asks for a texted code, and
+/// [dartvelSection]'s `smsCode.androidConsent` is not false.
+bool dvSmsCodeAndroidWanted(Object? dartvelSection, Iterable<String> sources) {
+  final Object? declared = dartvelSection is Map ? dartvelSection[DVSmsCodeConfig.key] : null;
+  if (declared is Map && declared['androidConsent'] == false) return false;
+  for (final String source in sources) {
+    if (_asks.hasMatch(source.replaceAll(_comment, ''))) return true;
+  }
+  return false;
+}
+
+const String _gradleStart = '// dartvel.smsCode: start';
+const String _gradleEnd = '// dartvel.smsCode: end';
+
+/// [gradle] (the app module's build script) with the Play services library
+/// when [include], without it otherwise; a marked block of its own, as
+/// Play Billing's is.
+String dvAndroidGradleWithSmsConsent(
+  String gradle, {
+  required bool include,
+  required bool kotlinScript,
+}) {
+  final String stripped = _strip(gradle, _gradleStart, _gradleEnd);
+  if (!include) return stripped;
+  final String dependency = kotlinScript
+      ? 'implementation("$dvAndroidSmsConsentLibrary")'
+      : 'implementation "$dvAndroidSmsConsentLibrary"';
+  final String separator = stripped.endsWith('\n') ? '' : '\n';
+  return '$stripped$separator'
+      '\n$_gradleStart\n'
+      '// The SMS User Consent API, for texted codes. Written by dartvel build for\n'
+      '// code that asks for one; removed when it stops.\n'
+      'dependencies {\n'
+      '    $dependency\n'
+      '}\n'
+      '$_gradleEnd\n';
+}
+
+const String _manifestStart = '        <!-- dartvel.smsCode: start -->\n';
+const String _manifestEnd = '        <!-- dartvel.smsCode: end -->\n';
+
+/// [manifest] with the Activity that shows the consent sheet when
+/// [include], without it otherwise.
+String dvAndroidSmsCodeManifest(String manifest, {required bool include}) {
+  final String stripped = _strip(manifest, _manifestStart, _manifestEnd);
+  if (!include) return stripped;
+  final int close = stripped.lastIndexOf('</application>');
+  if (close < 0) return stripped;
+  final int lineStart = stripped.lastIndexOf('\n', close) + 1;
+  const String block = '$_manifestStart'
+      '        <!-- Shows Android\'s "allow this app to read this message" sheet\n'
+      '             for a texted code. No SMS permission is involved. -->\n'
+      '        <activity\n'
+      '            android:name="dev.dartvel.jni.DartvelSmsCode\$ConsentActivity"\n'
+      '            android:theme="@android:style/Theme.Translucent.NoTitleBar"\n'
+      '            android:exported="false"\n'
+      '            android:excludeFromRecents="true"\n'
+      '            android:configChanges="orientation|screenSize|keyboardHidden"/>\n'
+      '$_manifestEnd';
+  return '${stripped.substring(0, lineStart)}$block${stripped.substring(lineStart)}';
+}
+
+String _strip(String source, String start, String end) {
+  final int from = source.indexOf(start);
+  if (from < 0) return source;
+  final int to = source.indexOf(end, from);
+  if (to < 0) return source;
+  int cut = from;
+  // The blank line written in front of a Gradle block goes with it.
+  if (!start.startsWith(' ') && cut >= 2 && source.substring(cut - 2, cut) == '\n\n') cut -= 1;
+  int after = to + end.length;
+  if (after < source.length && source[after] == '\n' && !end.endsWith('\n')) after += 1;
+  return source.substring(0, cut) + source.substring(after);
+}
+
+/// The bridge, as Java.
+String dvAndroidSmsCodeBridgeSource() => r'''
+// GENERATED by dartvel build for code that asks for a texted code. Do not
+// edit: the next build writes it again.
+//
+// The SMS User Consent API (Google Play services), reached from Dart over
+// JNI: start() asks Play services to watch for the next text with a code,
+// poll() answers {"message": "..."} once the person allowed this app to read
+// it, {"declined": true} or {"timeout": true} when they did not or nothing
+// came within five minutes, {"error": "..."} when it could not be asked, and
+// null while it is still waiting. cancel() stops it. No SMS permission.
+package dev.dartvel.jni;
+
+import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
+import android.os.Bundle;
+
+import com.google.android.gms.auth.api.phone.SmsRetriever;
+import com.google.android.gms.common.api.CommonStatusCodes;
+import com.google.android.gms.common.api.Status;
+
+import org.json.JSONObject;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+
+public final class DartvelSmsCode {
+  private DartvelSmsCode() {}
+
+  static final String EXTRA_ID = "dev.dartvel.sms.id";
+  static final String EXTRA_CONSENT = "dev.dartvel.sms.consent";
+
+  private static final Map<String, String> answers = new ConcurrentHashMap<>();
+  private static final Map<String, BroadcastReceiver> receivers = new ConcurrentHashMap<>();
+  private static final Set<String> live = ConcurrentHashMap.newKeySet();
+  private static final AtomicLong nextId = new AtomicLong();
+
+  /// Starts watching for the next texted code and answers the id to poll.
+  public static String start() {
+    final String id = Long.toString(nextId.incrementAndGet());
+    live.add(id);
+    final Context context = DartvelContext.context();
+    if (context == null) {
+      answer(id, "error", "Android has not created the Context provider yet");
+      return id;
+    }
+    try {
+      final BroadcastReceiver receiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context received, Intent intent) {
+          if (!SmsRetriever.SMS_RETRIEVED_ACTION.equals(intent.getAction())) return;
+          unregister(id);
+          arrived(received, id, intent.getExtras());
+        }
+      };
+      final IntentFilter filter = new IntentFilter(SmsRetriever.SMS_RETRIEVED_ACTION);
+      // Only Play services, which holds SEND_PERMISSION, can send it; the
+      // receiver has to be exported for it to arrive at all.
+      if (Build.VERSION.SDK_INT >= 33) {
+        context.registerReceiver(receiver, filter, SmsRetriever.SEND_PERMISSION, null,
+            Context.RECEIVER_EXPORTED);
+      } else {
+        context.registerReceiver(receiver, filter, SmsRetriever.SEND_PERMISSION, null);
+      }
+      receivers.put(id, receiver);
+      SmsRetriever.getClient(context).startSmsUserConsent(null)
+          .addOnFailureListener(error -> {
+            unregister(id);
+            answer(id, "error", "Google Play services refused: " + error);
+          });
+    } catch (Throwable error) {
+      unregister(id);
+      answer(id, "error", String.valueOf(error));
+    }
+    return id;
+  }
+
+  /// The answer to [id], once, or null while it has not come.
+  public static String poll(String id) {
+    final String found = answers.remove(id);
+    if (found != null) live.remove(id);
+    return found;
+  }
+
+  /// Stops watching for [id]. An answer that comes later is dropped.
+  public static void cancel(String id) {
+    live.remove(id);
+    answers.remove(id);
+    unregister(id);
+  }
+
+  private static void unregister(String id) {
+    final BroadcastReceiver receiver = receivers.remove(id);
+    final Context context = DartvelContext.context();
+    if (receiver == null || context == null) return;
+    try {
+      context.unregisterReceiver(receiver);
+    } catch (Throwable ignored) {
+      // Already gone.
+    }
+  }
+
+  @SuppressWarnings("deprecation")
+  private static void arrived(Context context, String id, Bundle extras) {
+    if (!live.contains(id)) return;
+    final Status status = extras == null ? null : (Status) extras.get(SmsRetriever.EXTRA_STATUS);
+    if (status == null) {
+      answer(id, "error", "Play services sent no status");
+      return;
+    }
+    if (status.getStatusCode() == CommonStatusCodes.TIMEOUT) {
+      answer(id, "timeout", "true");
+      return;
+    }
+    if (status.getStatusCode() != CommonStatusCodes.SUCCESS) {
+      answer(id, "error", "Play services status " + status.getStatusCode());
+      return;
+    }
+    final Intent consent = extras.getParcelable(SmsRetriever.EXTRA_CONSENT_INTENT);
+    if (consent == null) {
+      answer(id, "error", "Play services sent no consent sheet");
+      return;
+    }
+    // The intent came in a broadcast: launch it only if it is Play
+    // services' own sheet, and without any URI grant it might carry.
+    final ComponentName target = consent.resolveActivity(context.getPackageManager());
+    if (target == null || !"com.google.android.gms".equals(target.getPackageName())) {
+      answer(id, "error", "the consent sheet is not Google Play services'");
+      return;
+    }
+    // setFlags rather than removeFlags, which is API 29.
+    consent.setFlags(consent.getFlags() & ~(Intent.FLAG_GRANT_READ_URI_PERMISSION
+        | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+        | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION));
+    final Intent sheet = new Intent(context, ConsentActivity.class);
+    sheet.putExtra(EXTRA_ID, id);
+    sheet.putExtra(EXTRA_CONSENT, consent);
+    final Activity front = DartvelContext.activity();
+    if (front != null) {
+      front.runOnUiThread(() -> front.startActivity(sheet));
+    } else {
+      sheet.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      context.startActivity(sheet);
+    }
+  }
+
+  static void answer(String id, String key, String value) {
+    if (!live.contains(id)) return;
+    try {
+      final JSONObject out = new JSONObject();
+      if ("timeout".equals(key) || "declined".equals(key)) {
+        out.put(key, true);
+      } else {
+        out.put(key, value);
+      }
+      answers.put(id, out.toString());
+    } catch (Throwable error) {
+      answers.put(id, "{}");
+    }
+  }
+
+  /// Transparent: holds the consent sheet's result and is gone.
+  public static final class ConsentActivity extends Activity {
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onCreate(Bundle saved) {
+      super.onCreate(saved);
+      // Recreated while the sheet is up: the result still comes here.
+      if (saved != null) return;
+      final String id = getIntent().getStringExtra(EXTRA_ID);
+      final Intent consent = getIntent().getParcelableExtra(EXTRA_CONSENT);
+      if (id == null || consent == null) {
+        finish();
+        return;
+      }
+      try {
+        startActivityForResult(consent, 1);
+      } catch (Throwable error) {
+        answer(id, "error", String.valueOf(error));
+        finish();
+      }
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onActivityResult(int request, int result, Intent data) {
+      super.onActivityResult(request, result, data);
+      final String id = getIntent().getStringExtra(EXTRA_ID);
+      if (id != null) {
+        final String message = data == null ? null : data.getStringExtra(SmsRetriever.EXTRA_SMS_MESSAGE);
+        if (result == RESULT_OK && message != null) {
+          answer(id, "message", message);
+        } else {
+          answer(id, "declined", "true");
+        }
+      }
+      finish();
+    }
+  }
+}
+''';

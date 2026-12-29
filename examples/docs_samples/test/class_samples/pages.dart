@@ -115,7 +115,7 @@ class const ArticlePage({super.key}) extends DVClassWidget {
 @DVPage(title: 'Articles admin', policy: DVPolicies.viewAdmin)
 class const ArticlesAdminPage({super.key}) extends DVClassWidget {
   @override
-  Widget build(BuildContext context) => Article.Admin();
+  Widget build(BuildContext context) => Article.query.Table();
 }
 // docs:end
 

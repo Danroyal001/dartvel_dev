@@ -328,6 +328,23 @@ class DVStudioRecordData {
   final Map<String, Object?> values;
 }
 
+/// How a person is looking at a data model's records: the shared table's
+/// [DVDataView], kept in the address after `<mount>/models/<Model>`.
+typedef DVStudioRecordList = DVDataView;
+
+/// One page of a data model's records, and how many match in all.
+class DVStudioRecordPage {
+  const DVStudioRecordPage({
+    required this.records,
+    required this.total,
+    required this.offset,
+  });
+
+  final List<DVStudioRecordData> records;
+  final int total;
+  final int offset;
+}
+
 /// One action of a record's workflow, and the workflow's reason when it is
 /// not allowed now.
 typedef DVStudioWorkflowAction = ({bool allowed, String? reason});
@@ -562,6 +579,130 @@ class DVStudioClient {
           DVStudioRecordData.fromJson(record),
       ];
 
+  /// One page of [model]'s records as [list] asks for it: searched,
+  /// filtered and sorted by the server, with how many match in all.
+  Future<DVStudioRecordPage> recordPage(
+      String model, DVStudioRecordList list) async {
+    final Map<String, Object?> body = _map(await _send(
+      'GET',
+      'api/models/${_segment(model)}/records?${list.serverQuery}',
+    ));
+    final List<DVStudioRecordData> records = <DVStudioRecordData>[
+      for (final Map<String, Object?> record in _list(body, 'records'))
+        DVStudioRecordData.fromJson(record),
+    ];
+    return DVStudioRecordPage(
+      records: records,
+      total: (body['total'] as num?)?.toInt() ?? records.length,
+      offset: (body['offset'] as num?)?.toInt() ?? list.offset,
+    );
+  }
+
+  /// Deletes [chosen] at the versions they were read, in one request. Answers
+  /// the keys deleted and, for each one that was not, why.
+  Future<({List<String> deleted, Map<String, String> failed})> deleteRecords(
+      String model, List<DVStudioRecordData> chosen) async {
+    final Map<String, Object?> body = _map(await _send(
+      'POST',
+      'api/models/${_segment(model)}/records/delete',
+      body: <String, Object?>{
+        'records': <Object?>[
+          for (final DVStudioRecordData record in chosen)
+            <String, Object?>{'key': record.key, 'version': record.version},
+        ],
+      },
+    ));
+    return (
+      deleted: <String>[
+        for (final Object? key in (body['deleted'] as List?) ?? const <Object?>[])
+          '$key',
+      ],
+      failed: <String, String>{
+        for (final MapEntry<Object?, Object?> entry
+            in ((body['failed'] as Map?) ?? const <Object?, Object?>{}).entries)
+          '${entry.key}': '${entry.value}',
+      },
+    );
+  }
+
+  /// Sets [values] on every record in [chosen], each at the version it was
+  /// read. Answers the keys written and, for each one that was not, why.
+  Future<({List<String> updated, Map<String, String> failed})> updateRecords(
+      String model,
+      List<DVStudioRecordData> chosen,
+      Map<String, Object?> values) async {
+    final Map<String, Object?> body = _map(await _send(
+      'POST',
+      'api/models/${_segment(model)}/records/update',
+      body: <String, Object?>{
+        'records': <Object?>[
+          for (final DVStudioRecordData record in chosen)
+            <String, Object?>{'key': record.key, 'version': record.version},
+        ],
+        'values': values,
+      },
+    ));
+    return (
+      updated: <String>[
+        for (final Object? key in (body['updated'] as List?) ?? const <Object?>[])
+          '$key',
+      ],
+      failed: <String, String>{
+        for (final MapEntry<Object?, Object?> entry
+            in ((body['failed'] as Map?) ?? const <Object?, Object?>{}).entries)
+          '${entry.key}': '${entry.value}',
+      },
+    );
+  }
+
+  /// [model]'s records as a CSV file: the list [view] names across every
+  /// page, or only [keys] when some are given.
+  Future<String> exportRecords(String model, DVDataView view,
+      {List<String> keys = const <String>[]}) async {
+    final String query = Uri(queryParameters: <String, Object>{
+      if (view.search.trim().isNotEmpty) 'q': view.search.trim(),
+      if (view.filters.isNotEmpty) 'filter': view.filters,
+      if (view.sort != null) 'sort': view.sort!,
+      if (view.sort != null) 'order': view.descending ? 'desc' : 'asc',
+      if (keys.isNotEmpty) 'key': keys,
+    }).query;
+    final DVStudioReply reply = await transport(
+      'GET',
+      'api/models/${_segment(model)}/records/export${query.isEmpty ? '' : '?$query'}',
+    );
+    if (reply.status >= 400) {
+      throw DVStudioRemoteError(
+          reply.status, 'export_failed', 'The records could not be downloaded.');
+    }
+    final Object? body = reply.body;
+    return body is String ? body : '${body ?? ''}';
+  }
+
+  /// What the signed-in person kept under [name], or null.
+  Future<Map<String, Object?>?> preference(String name) async {
+    final Object? value = _map(
+        await _send('GET', 'api/preferences/${_preferenceSegment(name)}'))['value'];
+    return value is Map ? value.cast<String, Object?>() : null;
+  }
+
+  /// Keeps [value] under [name] for the signed-in person.
+  Future<void> savePreference(String name, Map<String, Object?> value) =>
+      _send('PUT', 'api/preferences/${_preferenceSegment(name)}',
+          body: <String, Object?>{'value': value});
+
+  /// The record [key] of [model], or null when there is none.
+  Future<DVStudioRecordData?> record(String model, String key) async {
+    try {
+      return DVStudioRecordData.fromJson(_map(await _send(
+        'GET',
+        'api/models/${_segment(model)}/records/${_segment(key)}',
+      )));
+    } on DVStudioRemoteError catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    }
+  }
+
   Future<DVStudioRecordData> create(
           String model, Map<String, Object?> values) async =>
       DVStudioRecordData.fromJson(_map(await _send(
@@ -775,6 +916,20 @@ class DVStudioClient {
           '$key',
       ];
 
+  /// What the in-memory mail and notification providers kept, newest first:
+  /// `mail` and `notifications`, each with `kept` and `sent`.
+  Future<Map<String, Object?>> outbox() async => _map(await _send('GET', 'api/outbox'));
+
+  /// Who holds which entitlement under the local billing provider, and the
+  /// events the local analytics providers recorded: `billing` and `events`.
+  Future<Map<String, Object?>> entitlements() async =>
+      _map(await _send('GET', 'api/entitlements'));
+
+  /// Every registered policy, and the data models that sync: `policies`,
+  /// `synced` and `decodable`.
+  Future<Map<String, Object?>> policies() async =>
+      _map(await _send('GET', 'api/policies'));
+
   /// The Backups screen: the backups this server keeps, the schedule, the
   /// last clean restore, and a restore waiting for the next start.
   Future<Map<String, Object?>> backups() async =>
@@ -933,6 +1088,7 @@ class DVStudioApp extends StatefulWidget {
     this.mount,
     this.screen,
     this.object,
+    this.query = const <String, List<String>>{},
     this.location,
     this.open,
     this.onSelect,
@@ -957,6 +1113,10 @@ class DVStudioApp extends StatefulWidget {
   /// What the address names inside [screen]: a page's route, a model's name,
   /// a function's.
   final String? object;
+
+  /// The rest of the address, after `?`: how a list of records is searched,
+  /// filtered, sorted and paged, for the screen that shows one.
+  final Map<String, List<String>> query;
 
   /// The address the app was opened at; the browser's by default. At
   /// `<mount>/login` the app is Studio's sign-in.
@@ -1091,6 +1251,7 @@ class _DVStudioAppState extends State<DVStudioApp> {
                     ),
                     selected: widget.screen,
                     object: widget.object,
+                    query: widget.query,
                     onSelect: widget.onSelect,
                   ),
                 ),
@@ -1385,6 +1546,26 @@ List<DVStudioSection> dvStudioServerSections(
         icon: Icons.bolt_outlined,
         build: (BuildContext context) => _DVStudioCacheSection(client: client),
       ),
+      DVStudioSection(
+        id: 'outbox',
+        label: 'Outbox',
+        icon: Icons.outbox_outlined,
+        build: (BuildContext context) => _DVStudioOutboxSection(client: client),
+      ),
+      DVStudioSection(
+        id: 'policies',
+        label: 'Policies',
+        icon: Icons.policy_outlined,
+        build: (BuildContext context) =>
+            _DVStudioPoliciesSection(client: client),
+      ),
+      DVStudioSection(
+        id: 'entitlements',
+        label: 'Entitlements',
+        icon: Icons.workspace_premium_outlined,
+        build: (BuildContext context) =>
+            _DVStudioEntitlementsSection(client: client),
+      ),
       DVStudioSection.opening(
         id: 'backups',
         label: 'Backups',
@@ -1456,6 +1637,7 @@ DVStudioSection dvStudioDataSection(DVStudioClient client) =>
         record: selection.object?.contains('/') == true
             ? selection.object!.substring(selection.object!.indexOf('/') + 1)
             : null,
+        list: DVStudioRecordList.fromAddress(selection.query),
         onSelect: (String model) => selection.select?.call(model),
       ),
     );
@@ -1815,6 +1997,7 @@ class DVStudioModelsSection extends StatefulWidget {
     this.model,
     this.onSelect,
     this.record,
+    this.list = const DVStudioRecordList(),
   });
 
   final DVStudioClient client;
@@ -1826,7 +2009,13 @@ class DVStudioModelsSection extends StatefulWidget {
   /// The record named by a deep link, opened after its model is loaded.
   final String? record;
 
-  /// Called with the model a person chose, so the address can follow.
+  /// How the address says the records are searched, filtered, sorted and
+  /// paged.
+  final DVStudioRecordList list;
+
+  /// Called with the model a person chose, so the address can follow: the
+  /// model, then `/` and a record when one is open, then `?` and the list
+  /// when it is not the plain one -- `User/ada?sort=name&order=asc`.
   final void Function(String model)? onSelect;
 
   @override
@@ -1868,7 +2057,168 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
     // built is not in it, and the address is not the thing to argue with.
     if (widget.model != oldWidget.model || widget.record != oldWidget.record) {
       unawaited(_loadModels(select: widget.model));
+      return;
     }
+    // The address moved to another list of the same model: Back after a
+    // sort, or a link pasted over this one. A list this section has just
+    // reported is already the one drawn, so it is not read twice.
+    final DVStudioModel? model = _model;
+    if (widget.list != oldWidget.list && widget.list != _list && model != null) {
+      setState(() => _list = widget.list);
+      unawaited(_readPage(model));
+    }
+  }
+
+  /// The list as it is drawn: the address's when there is one, and the
+  /// person's own when Studio keeps no address.
+  late DVStudioRecordList _list = widget.list;
+
+  /// How many records match the list, across every page.
+  int _total = 0;
+
+  /// [object] with the list after it, for the address.
+  String _withList(String object) {
+    final String query = Uri(queryParameters: _list.address).query;
+    return query.isEmpty ? object : '$object?$query';
+  }
+
+  /// Draws [next] and reads its page from the server, and puts it in the
+  /// address. What was ticked is let go: it was ticked on another list.
+  void _show(DVStudioRecordList next) {
+    final DVStudioModel? model = _model;
+    if (model == null || next == _list) return;
+    setState(() => _list = next);
+    widget.onSelect?.call(_withList(
+        _editing == null || _editing!.key.isEmpty
+            ? model.model
+            : '${model.model}/${_editing!.key}'));
+    unawaited(_readPage(model));
+  }
+
+  /// Reads the page [_list] names, and draws it when it is still the list
+  /// asked for by the time the server answers.
+  Future<void> _readPage(DVStudioModel model) async {
+    final DVStudioRecordList asked = _list;
+    try {
+      final DVStudioRecordPage page =
+          await widget.client.recordPage(model.model, asked);
+      if (!mounted || _model != model || _list != asked) return;
+      setState(() {
+        _records = page.records;
+        _total = page.total;
+        _error = null;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = error);
+    }
+  }
+
+  /// Every record ticked in the table, deleted, each at the version it was
+  /// read.
+  Future<String?> _deleteChosen(
+      DVStudioModel model, List<DVStudioRecordData> chosen) async {
+    final ({List<String> deleted, Map<String, String> failed}) result =
+        await widget.client.deleteRecords(model.model, chosen);
+    if (!mounted) return null;
+    if (result.deleted.contains(_editing?.key)) {
+      setState(() => _editing = null);
+    }
+    return result.failed.isEmpty
+        ? 'Deleted ${_recordCount(result.deleted.length)}.'
+        : '${_recordCount(result.failed.length)} could not be deleted: '
+            '${result.failed.entries.map((e) => '${e.key} (${e.value})').join('; ')}';
+  }
+
+  /// [field] set to [value] on every record ticked.
+  Future<String?> _setChosen(DVStudioModel model,
+      List<DVStudioRecordData> chosen, String field, Object? value) async {
+    final ({List<String> updated, Map<String, String> failed}) result =
+        await widget.client
+            .updateRecords(model.model, chosen, <String, Object?>{field: value});
+    if (!mounted) return null;
+    final DVStudioRecordData? editing = _editing;
+    if (editing != null && result.updated.contains(editing.key)) {
+      final DVStudioRecordData? fresh =
+          await widget.client.record(model.model, editing.key);
+      if (mounted) setState(() => _editing = fresh);
+    }
+    return result.failed.isEmpty
+        ? 'Changed ${_recordCount(result.updated.length)}.'
+        : '${_recordCount(result.failed.length)} could not be changed: '
+            '${result.failed.entries.map((e) => '${e.key} (${e.value})').join('; ')}';
+  }
+
+  /// The ticked records, or the whole list when none is, saved as a
+  /// spreadsheet file.
+  Future<String?> _download(
+      DVStudioModel model, List<DVStudioRecordData> chosen) async {
+    final String csv = await widget.client.exportRecords(model.model, _list,
+        keys: <String>[for (final DVStudioRecordData r in chosen) r.key]);
+    await dvDataTableSaveCsv('${model.model}.csv', csv);
+    return chosen.isEmpty
+        ? 'Downloaded every ${model.model} record in this list.'
+        : 'Downloaded ${_recordCount(chosen.length)}.';
+  }
+
+  /// The actions the table offers on the ticked records of [model]: delete,
+  /// download, and for each field with a fixed set of values -- a yes or no,
+  /// a choice of words -- setting it. A yes-or-no field named `published`
+  /// is Publish and Unpublish.
+  List<DVDataAction<DVStudioRecordData>> _actions(DVStudioModel model) {
+    final List<DVDataAction<DVStudioRecordData>> actions =
+        <DVDataAction<DVStudioRecordData>>[
+      DVDataAction<DVStudioRecordData>(
+        id: 'delete',
+        label: 'Delete',
+        icon: Icons.delete_outline,
+        destructive: true,
+        confirm: (int count) =>
+            'The ${model.model} ${count == 1 ? 'record' : 'records'} '
+            'ticked on this page ${count == 1 ? 'goes' : 'go'} for good. '
+            'Nothing else is touched.',
+        run: (List<DVStudioRecordData> rows) => _deleteChosen(model, rows),
+      ),
+      DVDataAction<DVStudioRecordData>(
+        id: 'export',
+        label: 'Download',
+        icon: Icons.download_outlined,
+        wholeList: true,
+        run: (List<DVStudioRecordData> rows) => _download(model, rows),
+      ),
+    ];
+    for (final DVStudioField field in model.visibleFields) {
+      if (field.sensitive || field.isCollection || field.name == model.key) {
+        continue;
+      }
+      if (field.baseType == 'bool') {
+        final bool published = field.name == 'published';
+        for (final bool value in <bool>[true, false]) {
+          actions.add(DVDataAction<DVStudioRecordData>(
+            id: 'set-${field.name}-$value',
+            label: published
+                ? (value ? 'Publish' : 'Unpublish')
+                : 'Set ${_fieldLabel(field.name)} to ${value ? 'yes' : 'no'} on',
+            icon: published
+                ? (value ? Icons.public : Icons.public_off)
+                : Icons.edit_outlined,
+            run: (List<DVStudioRecordData> rows) =>
+                _setChosen(model, rows, field.name, value),
+          ));
+        }
+      } else if (field.options case final List<String> options
+          when options.isNotEmpty && options.length <= 6) {
+        for (final String value in options) {
+          actions.add(DVDataAction<DVStudioRecordData>(
+            id: 'set-${field.name}-$value',
+            label: 'Set ${_fieldLabel(field.name)} to $value on',
+            icon: Icons.edit_outlined,
+            run: (List<DVStudioRecordData> rows) =>
+                _setChosen(model, rows, field.name, value),
+          ));
+        }
+      }
+    }
+    return actions;
   }
 
   /// [select] is the model to open once the catalog is read: named by the
@@ -1911,38 +2261,59 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
 
   Future<void> _open(DVStudioModel model, {bool userChose = false}) async {
     if (userChose) widget.onSelect?.call(model.model);
+    // A model chosen from the list starts on its plain list; one the
+    // address names opens on the list the address names with it.
+    final DVStudioRecordList list =
+        userChose ? const DVStudioRecordList() : widget.list;
     setState(() {
       _model = model;
       _records = null;
       _editing = null;
       _error = null;
       _designing = false;
-      _query = '';
+      _list = list;
+      _total = 0;
     });
     if (userChose) setState(() => _phoneDetail = true);
     try {
-      // A workflow model's records are the workflow's documents: a draft
-      // nobody published is not in the table, and is opened from here.
-      final List<DVStudioWorkflowRecord>? documents = model.workflow
-          ? await widget.client.workflowRecords(model.model)
-          : null;
-      final List<DVStudioRecordData> records = documents == null
-          ? await widget.client.records(model.model)
-          : <DVStudioRecordData>[
-              for (final DVStudioWorkflowRecord d in documents) d.record,
-            ];
-      if (mounted && _model == model) {
+      if (model.workflow) {
+        // A workflow model's records are the workflow's documents: a draft
+        // nobody published is not in the table, and is opened from here.
+        final List<DVStudioWorkflowRecord> documents =
+            await widget.client.workflowRecords(model.model);
+        if (!mounted || _model != model) return;
+        final List<DVStudioRecordData> records = <DVStudioRecordData>[
+          for (final DVStudioWorkflowRecord d in documents) d.record,
+        ];
         setState(() {
           _states = <String, String>{
-            for (final DVStudioWorkflowRecord d
-                in documents ?? const <DVStudioWorkflowRecord>[])
-              d.key: d.state,
+            for (final DVStudioWorkflowRecord d in documents) d.key: d.state,
           };
           _records = records;
+          _total = records.length;
           _editing = records.where((r) => r.key == widget.record).firstOrNull;
           if (widget.model != null) _phoneDetail = true;
         });
+        return;
       }
+      final DVStudioRecordPage page =
+          await widget.client.recordPage(model.model, list);
+      if (!mounted || _model != model) return;
+      final String? named = widget.record;
+      // A record the address names may be on another page of the list, so
+      // it is read on its own when this page does not have it.
+      DVStudioRecordData? editing =
+          page.records.where((r) => r.key == named).firstOrNull;
+      if (named != null && editing == null) {
+        editing = await widget.client.record(model.model, named);
+        if (!mounted || _model != model) return;
+      }
+      setState(() {
+        _records = page.records;
+        _total = page.total;
+        _editing = editing;
+        if (widget.model != null) _phoneDetail = true;
+      });
     } catch (error) {
       if (mounted) setState(() => _error = error);
     }
@@ -2061,11 +2432,113 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
     return DVStudioStyle.panes(listWidth: 220, list: list, detail: detail);
   }
 
+  /// The list of [model]'s records: the search and the filter over it, the
+  /// table with a box to tick each row and a header that sorts each column,
+  /// and where this page is in the whole with the way to the next.
+  Widget _recordList(
+    DVStudioModel model,
+    List<DVStudioRecordData> records,
+    DVStudioRecordData? editing,
+  ) {
+    return DVDataTable<DVStudioRecordData>(
+      name: model.model,
+      noun: model.model,
+      keyPrefix: 'dv-studio-records',
+      rowKeyPrefix: 'dv-studio-record',
+      columns: <DVDataColumn<DVStudioRecordData>>[
+        for (final DVStudioField f in model.visibleFields)
+          DVDataColumn<DVStudioRecordData>(
+            name: f.name,
+            label: _fieldLabel(f.name),
+            cell: (DVStudioRecordData r) => _cellText(f, r.values[f.name]),
+            sortable: !f.sensitive && !f.isCollection,
+            filterable: !f.sensitive && !f.isCollection,
+            values: f.options ??
+                (f.baseType == 'bool' ? const <String>['true', 'false'] : null),
+          ),
+      ],
+      view: _list,
+      onViewChanged: _show,
+      rows: records,
+      total: _total,
+      keyOf: (DVStudioRecordData r) => r.key,
+      selectedKey: editing?.key,
+      onOpen: (DVStudioRecordData record) {
+        setState(() => _editing = record);
+        widget.onSelect?.call(_withList('${model.model}/${record.key}'));
+      },
+      actions: _actions(model),
+      preferences: _DVStudioTablePreferences(widget.client),
+      onChanged: () => unawaited(_readPage(model)),
+    );
+  }
+
+  /// What is typed in a workflow model's search.
+  String _query = '';
+
+  /// A workflow model's records: every document, searched here, with the
+  /// state each is in. Its records are written through the workflow, never
+  /// in bulk, so it keeps a table of its own rather than the shared one.
+  Widget _workflowList(
+    DVStudioModel model,
+    List<DVStudioRecordData> records,
+    DVStudioRecordData? editing,
+  ) {
+    final List<DVStudioField> fields = model.visibleFields;
+    // The records any of whose values contain what is typed in the search,
+    // as the table shows them.
+    final String query = _query.trim().toLowerCase();
+    final List<DVStudioRecordData> shown = <DVStudioRecordData>[
+      for (final DVStudioRecordData record in records)
+        if (query.isEmpty ||
+            fields.any((DVStudioField f) =>
+                _cellText(f, record.values[f.name]).toLowerCase().contains(query)))
+          record,
+    ];
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: <Widget>[
+        if (records.length > 1) ...<Widget>[
+          DVStudioTextInput(
+            key: const ValueKey<String>('dv-studio-records-search'),
+            value: _query,
+            placeholder: 'Search ${records.length} records',
+            icon: Icons.search,
+            onChanged: (String value) => setState(() => _query = value),
+          ),
+          const SizedBox(height: DVStudioStyle.space3),
+        ],
+        _DVStudioTable(
+          headers: <String>[
+            for (final DVStudioField f in fields) _fieldLabel(f.name),
+            'State',
+          ],
+          rows: <List<String>>[
+            for (final DVStudioRecordData record in shown)
+              <String>[
+                for (final DVStudioField f in fields)
+                  _cellText(f, record.values[f.name]),
+                dvStudioWorkflowStateLabel(_states[record.key] ?? 'draft'),
+              ],
+          ],
+          rowKeys: <Key>[
+            for (final DVStudioRecordData record in shown)
+              ValueKey<String>('dv-studio-record-${record.key}'),
+          ],
+          selected: editing == null
+              ? null
+              : shown.indexWhere((DVStudioRecordData r) => r.key == editing.key),
+          onTap: (int index) {
+            setState(() => _editing = shown[index]);
+            widget.onSelect?.call('${model.model}/${shown[index].key}');
+          },
+        ),
+      ],
+    );
+  }
+
   /// On a phone, whether the chosen model is on screen rather than the list.
   bool _phoneDetail = false;
-
-  /// What the records are searched for.
-  String _query = '';
 
   Widget _detail() {
     final DVStudioModel? model = _model;
@@ -2074,7 +2547,6 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
     }
     final List<DVStudioRecordData>? records = _records;
     final DVStudioRecordData? editing = _editing;
-    final List<DVStudioField> fields = model.visibleFields;
     final bool phone =
         (MediaQuery.maybeSizeOf(context)?.width ?? 1440) < dvStudioPhoneWidth;
     return Column(
@@ -2084,11 +2556,7 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
           DVStudioStyle.body('Record not found.'),
         DVStudioStyle.panelHeader(
           title: model.model,
-          subtitle: records == null
-              ? null
-              : records.length == 1
-                  ? '1 record'
-                  : '${records.length} records',
+          subtitle: records == null ? null : _recordCount(_total),
           actions: <Widget>[
             DVStudioControl(
               key: const ValueKey<String>('dv-studio-model-design'),
@@ -2115,93 +2583,29 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
             children: <Widget>[
               // On a phone the form takes the width the table had.
               if (editing == null || !phone)
-              Expanded(
-                child: records == null
-                    ? (_error == null
-                        ? DVStudioStyle.placeholder('Loading records…')
-                        : DVStudioStyle.emptyState(
-                            icon: Icons.error_outline,
-                            title: 'Records could not be read',
-                            message: '$_error',
-                          ))
-                    : records.isEmpty
-                        ? DVStudioStyle.emptyState(
-                            icon: Icons.inbox_outlined,
-                            title: 'No ${model.model} records yet',
-                            message: 'New record adds the first one.',
-                          )
-                        : SingleChildScrollView(
-                            padding: const .all(DVStudioStyle.space5),
-                            child: Builder(builder: (BuildContext context) {
-                              // The records any of whose values contain what
-                              // is typed in the search, as the table shows
-                              // them.
-                              final String query = _query.trim().toLowerCase();
-                              final List<DVStudioRecordData> shown =
-                                  <DVStudioRecordData>[
-                                for (final DVStudioRecordData record in records)
-                                  if (query.isEmpty ||
-                                      fields.any((DVStudioField f) =>
-                                          _cellText(f, record.values[f.name])
-                                              .toLowerCase()
-                                              .contains(query)))
-                                    record,
-                              ];
-                              return Column(
-                                crossAxisAlignment: .stretch,
-                                children: <Widget>[
-                                  if (records.length > 1) ...<Widget>[
-                                    DVStudioTextInput(
-                                      key: const ValueKey<String>(
-                                          'dv-studio-records-search'),
-                                      value: _query,
-                                      placeholder:
-                                          'Search ${records.length} records',
-                                      icon: Icons.search,
-                                      onChanged: (String value) =>
-                                          setState(() => _query = value),
-                                    ),
-                                    const SizedBox(height: DVStudioStyle.space3),
-                                  ],
-                                  _DVStudioTable(
-                                    headers: <String>[
-                                      for (final DVStudioField f in fields)
-                                        _fieldLabel(f.name),
-                                      if (model.workflow) 'State',
-                                    ],
-                                    rows: <List<String>>[
-                                      for (final DVStudioRecordData record
-                                          in shown)
-                                        <String>[
-                                          for (final DVStudioField f in fields)
-                                            _cellText(f, record.values[f.name]),
-                                          if (model.workflow)
-                                            dvStudioWorkflowStateLabel(
-                                                _states[record.key] ?? 'draft'),
-                                        ],
-                                    ],
-                                    rowKeys: <Key>[
-                                      for (final DVStudioRecordData record
-                                          in shown)
-                                        ValueKey<String>(
-                                            'dv-studio-record-${record.key}'),
-                                    ],
-                                    selected: editing == null
-                                        ? null
-                                        : shown.indexWhere(
-                                            (DVStudioRecordData r) =>
-                                                r.key == editing.key),
-                                    onTap: (int index) {
-                                      setState(() => _editing = shown[index]);
-                                      widget.onSelect?.call(
-                                          '${model.model}/${shown[index].key}');
-                                    },
-                                  ),
-                                ],
-                              );
-                            }),
-                          ),
-              ),
+                Expanded(
+                  child: records == null
+                      ? (_error == null
+                          ? DVStudioStyle.placeholder('Loading records…')
+                          : DVStudioStyle.emptyState(
+                              icon: Icons.error_outline,
+                              title: 'Records could not be read',
+                              message: '$_error',
+                            ))
+                      : records.isEmpty &&
+                              (model.workflow || _list == const DVStudioRecordList())
+                          ? DVStudioStyle.emptyState(
+                              icon: Icons.inbox_outlined,
+                              title: 'No ${model.model} records yet',
+                              message: 'New record adds the first one.',
+                            )
+                          : SingleChildScrollView(
+                              padding: const .all(DVStudioStyle.space5),
+                              child: model.workflow
+                                  ? _workflowList(model, records, editing)
+                                  : _recordList(model, records, editing),
+                            ),
+                ),
               if (editing != null)
                 Container(
                   width: phone ? MediaQuery.sizeOf(context).width : 360,
@@ -2218,7 +2622,7 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
                     record: editing,
                     onClose: () {
                       setState(() => _editing = null);
-                      widget.onSelect?.call(model.model);
+                      widget.onSelect?.call(_withList(model.model));
                     },
                     onSaved: (DVStudioRecordData saved) {
                       setState(() {
@@ -2228,13 +2632,15 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
                             (DVStudioRecordData r) => r.key == saved.key);
                         if (at == -1) {
                           next.add(saved);
+                          _total++;
                         } else {
                           next[at] = saved;
                         }
                         _records = next;
                         _editing = saved;
                       });
-                      widget.onSelect?.call('${model.model}/${saved.key}');
+                      widget.onSelect
+                          ?.call(_withList('${model.model}/${saved.key}'));
                     },
                     onDeleted: (String key) {
                       setState(() {
@@ -2243,8 +2649,9 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
                           if (r.key != key) r,
                       ];
                       _editing = null;
+                      _total = math.max(0, _total - 1);
                       });
-                      widget.onSelect?.call(model.model);
+                      widget.onSelect?.call(_withList(model.model));
                     },
                     onReload: () => unawaited(_open(model)),
                     onWorkflowState: (String key, String state) => setState(
@@ -2257,6 +2664,23 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
       ],
     );
   }
+}
+
+/// `1 record`, `2 records`.
+String _recordCount(int count) => count == 1 ? '1 record' : '$count records';
+
+/// A Studio list's choices, kept on the server for the person signed in.
+class _DVStudioTablePreferences implements DVDataTablePreferences {
+  const _DVStudioTablePreferences(this.client);
+
+  final DVStudioClient client;
+
+  @override
+  Future<Map<String, Object?>?> read(String name) => client.preference(name);
+
+  @override
+  Future<void> write(String name, Map<String, Object?> value) =>
+      client.savePreference(name, value);
 }
 
 /// The form for one record: a control per field the backend can store.
@@ -3654,6 +4078,394 @@ class _DVStudioCacheSectionState extends State<_DVStudioCacheSection> {
   }
 }
 
+/// Outbox: the mail and notifications the in-memory providers kept, newest
+/// first, so "did it send, and to whom" has an answer. A provider that sends
+/// from someone else's infrastructure keeps no record here, and the screen
+/// says so rather than showing an empty list that reads as nothing sent.
+class _DVStudioOutboxSection extends StatefulWidget {
+  const _DVStudioOutboxSection({required this.client});
+
+  final DVStudioClient client;
+
+  @override
+  State<_DVStudioOutboxSection> createState() => _DVStudioOutboxSectionState();
+}
+
+class _DVStudioOutboxSectionState extends State<_DVStudioOutboxSection> {
+  Map<String, Object?>? _outbox;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final Map<String, Object?> outbox = await widget.client.outbox();
+      if (mounted) {
+        setState(() {
+          _outbox = outbox;
+          _error = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    }
+  }
+
+  List<Widget> _channel({
+    required String title,
+    required Object? entry,
+    required String nothing,
+    required String noRecord,
+    required List<String> headers,
+    required List<String> Function(Map<String, Object?> sent) row,
+  }) {
+    final Map<String, Object?> channel = entry is Map
+        ? entry.cast<String, Object?>()
+        : const <String, Object?>{};
+    final List<Map<String, Object?>> sent = <Map<String, Object?>>[
+      for (final Object? item in (channel['sent'] as List?) ?? const <Object?>[])
+        if (item is Map) item.cast<String, Object?>(),
+    ];
+    return <Widget>[
+      DVStudioStyle.heading('$title (${sent.length})'),
+      const SizedBox(height: DVStudioStyle.space3),
+      if (channel['kept'] != true)
+        DVStudioStyle.body(noRecord)
+      else if (sent.isEmpty)
+        DVStudioStyle.body(nothing)
+      else
+        _DVStudioTable(
+          headers: headers,
+          rows: <List<String>>[for (final Map<String, Object?> s in sent) row(s)],
+        ),
+      const SizedBox(height: DVStudioStyle.space5),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Map<String, Object?>? outbox = _outbox;
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: <Widget>[
+        DVStudioStyle.panelHeader(
+          title: 'Outbox',
+          subtitle: 'What this application sent, and to whom',
+          actions: <Widget>[
+            DVStudioIconButton(
+              key: const ValueKey<String>('dv-studio-outbox-refresh'),
+              icon: Icons.refresh,
+              tooltip: 'Refresh',
+              onTap: () => unawaited(_load()),
+            ),
+          ],
+        ),
+        Expanded(
+          child: outbox == null
+              ? (_error == null
+                  ? DVStudioStyle.placeholder('Loading the outbox…')
+                  : DVStudioStyle.emptyState(
+                      icon: Icons.cloud_off_outlined,
+                      title: 'The server did not answer',
+                      message: '$_error',
+                    ))
+              : SingleChildScrollView(
+                  padding: const .all(DVStudioStyle.space5),
+                  child: Column(
+                    crossAxisAlignment: .stretch,
+                    children: <Widget>[
+                      ..._channel(
+                        title: 'Mail',
+                        entry: outbox['mail'],
+                        nothing: 'No mail has been sent since the app started.',
+                        noRecord: 'Mail goes through a provider that sends from '
+                            'its own servers, and it keeps no record here to '
+                            'read. Its own dashboard says what it delivered.',
+                        headers: const <String>['Subject', 'To'],
+                        row: (Map<String, Object?> s) => <String>[
+                          _cell(s['subject']),
+                          ((s['to'] as List?) ?? const <Object?>[]).join(', '),
+                        ],
+                      ),
+                      ..._channel(
+                        title: 'Notifications',
+                        entry: outbox['notifications'],
+                        nothing: 'No notification has been sent since the app '
+                            'started.',
+                        noRecord: 'Notifications go through a provider that '
+                            'keeps no record here to read.',
+                        headers: const <String>['Title', 'To'],
+                        row: (Map<String, Object?> s) =>
+                            <String>[_cell(s['title']), _cell(s['to'])],
+                      ),
+                    ],
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Policies: every permission rule the application registered, and the data
+/// models that sync. A rule that was never registered refuses exactly like
+/// one that said no, and a model with no codec drops what arrives exactly
+/// like one whose updates have not come; the lists tell them apart.
+class _DVStudioPoliciesSection extends StatefulWidget {
+  const _DVStudioPoliciesSection({required this.client});
+
+  final DVStudioClient client;
+
+  @override
+  State<_DVStudioPoliciesSection> createState() =>
+      _DVStudioPoliciesSectionState();
+}
+
+class _DVStudioPoliciesSectionState extends State<_DVStudioPoliciesSection> {
+  Map<String, Object?>? _answer;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final Map<String, Object?> answer = await widget.client.policies();
+      if (mounted) {
+        setState(() {
+          _answer = answer;
+          _error = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    }
+  }
+
+  List<String> _names(String key) => <String>[
+        for (final Object? name in (_answer?[key] as List?) ?? const <Object?>[])
+          '$name',
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    final List<String> policies = _names('policies');
+    final List<String> synced = _names('synced');
+    final List<String> decodable = _names('decodable');
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: <Widget>[
+        DVStudioStyle.panelHeader(
+          title: 'Policies',
+          subtitle: _answer == null ? null : '${policies.length} permission rules',
+          actions: <Widget>[
+            DVStudioIconButton(
+              key: const ValueKey<String>('dv-studio-policies-refresh'),
+              icon: Icons.refresh,
+              tooltip: 'Refresh',
+              onTap: () => unawaited(_load()),
+            ),
+          ],
+        ),
+        Expanded(
+          child: _answer == null
+              ? (_error == null
+                  ? DVStudioStyle.placeholder('Loading the permission rules…')
+                  : DVStudioStyle.emptyState(
+                      icon: Icons.cloud_off_outlined,
+                      title: 'The server did not answer',
+                      message: '$_error',
+                    ))
+              : SingleChildScrollView(
+                  padding: const .all(DVStudioStyle.space5),
+                  child: Column(
+                    crossAxisAlignment: .stretch,
+                    children: <Widget>[
+                      DVStudioStyle.heading('Permission rules'),
+                      const SizedBox(height: DVStudioStyle.space3),
+                      if (policies.isEmpty)
+                        DVStudioStyle.body('No permission rule is registered, '
+                            'so every check that asks for one is refused.')
+                      else
+                        _DVStudioTable(
+                          headers: const <String>['Rule'],
+                          rows: <List<String>>[
+                            for (final String policy in policies) <String>[policy],
+                          ],
+                        ),
+                      const SizedBox(height: DVStudioStyle.space5),
+                      DVStudioStyle.heading('Data models that sync'),
+                      const SizedBox(height: DVStudioStyle.space3),
+                      if (synced.isEmpty)
+                        DVStudioStyle.body('No data model syncs right now.')
+                      else
+                        _DVStudioTable(
+                          headers: const <String>['Data model'],
+                          rows: <List<String>>[
+                            for (final String model in synced) <String>[model],
+                          ],
+                        ),
+                      const SizedBox(height: DVStudioStyle.space3),
+                      DVStudioStyle.body(decodable.isEmpty
+                          ? 'No data model can be read from a sync message, so '
+                              'incoming changes are dropped.'
+                          : 'Read from sync messages: ${decodable.join(', ')}.'),
+                    ],
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+
+/// Entitlements: who holds which paid feature under the local billing
+/// provider, and the events the local analytics provider recorded, newest
+/// first. A hosted provider keeps its records on its own infrastructure, and
+/// the screen says so rather than show an empty list that reads as nobody
+/// having paid.
+class _DVStudioEntitlementsSection extends StatefulWidget {
+  const _DVStudioEntitlementsSection({required this.client});
+
+  final DVStudioClient client;
+
+  @override
+  State<_DVStudioEntitlementsSection> createState() =>
+      _DVStudioEntitlementsSectionState();
+}
+
+class _DVStudioEntitlementsSectionState
+    extends State<_DVStudioEntitlementsSection> {
+  Map<String, Object?>? _answer;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final Map<String, Object?> answer = await widget.client.entitlements();
+      if (mounted) {
+        setState(() {
+          _answer = answer;
+          _error = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    }
+  }
+
+  Map<String, Object?> _part(String key) {
+    final Object? part = _answer?[key];
+    return part is Map ? part.cast<String, Object?>() : const <String, Object?>{};
+  }
+
+  List<Map<String, Object?>> _rows(Map<String, Object?> part, String key) =>
+      <Map<String, Object?>>[
+        for (final Object? row in (part[key] as List?) ?? const <Object?>[])
+          if (row is Map) row.cast<String, Object?>(),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    final Map<String, Object?> billing = _part('billing');
+    final Map<String, Object?> events = _part('events');
+    final List<Map<String, Object?>> customers = _rows(billing, 'customers');
+    final List<Map<String, Object?>> recorded = _rows(events, 'recorded');
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: <Widget>[
+        DVStudioStyle.panelHeader(
+          title: 'Entitlements',
+          subtitle: 'Paid features and recorded events',
+          actions: <Widget>[
+            DVStudioIconButton(
+              key: const ValueKey<String>('dv-studio-entitlements-refresh'),
+              icon: Icons.refresh,
+              tooltip: 'Refresh',
+              onTap: () => unawaited(_load()),
+            ),
+          ],
+        ),
+        Expanded(
+          child: _answer == null
+              ? (_error == null
+                  ? DVStudioStyle.placeholder('Loading entitlements…')
+                  : DVStudioStyle.emptyState(
+                      icon: Icons.cloud_off_outlined,
+                      title: 'The server did not answer',
+                      message: '$_error',
+                    ))
+              : SingleChildScrollView(
+                  padding: const .all(DVStudioStyle.space5),
+                  child: Column(
+                    crossAxisAlignment: .stretch,
+                    children: <Widget>[
+                      DVStudioStyle.heading('Entitlements (${customers.length} customers)'),
+                      const SizedBox(height: DVStudioStyle.space3),
+                      if (billing['kept'] != true)
+                        DVStudioStyle.body('No local billing provider is in use. '
+                            'A hosted provider such as Stripe or Paddle keeps who '
+                            'paid for what in its own dashboard.')
+                      else if (customers.isEmpty)
+                        DVStudioStyle.body('Nobody holds an entitlement.')
+                      else
+                        _DVStudioTable(
+                          headers: const <String>['Customer', 'Holds'],
+                          rows: <List<String>>[
+                            for (final Map<String, Object?> c in customers)
+                              <String>[
+                                _cell(c['customer']),
+                                ((c['entitlements'] as List?) ?? const <Object?>[])
+                                    .join(', '),
+                              ],
+                          ],
+                        ),
+                      const SizedBox(height: DVStudioStyle.space5),
+                      DVStudioStyle.heading('Recorded events (${events['total'] ?? recorded.length})'),
+                      const SizedBox(height: DVStudioStyle.space3),
+                      if (events['kept'] != true)
+                        DVStudioStyle.body('No local analytics provider is in use. '
+                            'A hosted analytics backend keeps its events on its own '
+                            'servers. Page views and clicks are on the Analytics screen.')
+                      else if (recorded.isEmpty)
+                        DVStudioStyle.body('No events recorded since the app started.')
+                      else
+                        _DVStudioTable(
+                          headers: const <String>['Event', 'When', 'Details'],
+                          rows: <List<String>>[
+                            for (final Map<String, Object?> event in recorded)
+                              <String>[
+                                _cell(event['name']),
+                                _momentText(event['at']),
+                                ((event['parameters'] as Map?) ?? const <Object?, Object?>{})
+                                    .entries
+                                    .map((MapEntry<Object?, Object?> parameter) => '${parameter.key}=${parameter.value}')
+                                    .join(', '),
+                              ],
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Analytics: what `dartvel.analytics.interactions` counted -- visits, page
 /// views, clicks and named events, the top pages and clicks, and where
 /// visitors came from -- for the last 7, 30 or 90 days. The same numbers the
@@ -4123,3 +4935,8 @@ class _DVStudioSidewaysScrollState extends State<_DVStudioSidewaysScroll> {
         ),
       );
 }
+
+/// A preference's name as one segment of the address: `table:Post` stays as
+/// it is, and anything that could end the segment early becomes `_`.
+String _preferenceSegment(String name) =>
+    name.replaceAll(RegExp(r'[^A-Za-z0-9:._-]'), '_');

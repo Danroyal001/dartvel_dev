@@ -101,6 +101,11 @@ class DVStudioScreen extends StatefulWidget {
   /// name, a function's. Only the sections that can open one are told.
   final String? object;
 
+  /// The rest of the address, after `?`, for the section that keeps more
+  /// than an object in it: how the Data section's list is searched,
+  /// filtered, sorted and paged.
+  final Map<String, List<String>> query;
+
   /// Called when the person chooses another section, or another thing inside
   /// one, so that the address can follow them. The sections that can open
   /// something call it; the rest never can.
@@ -124,6 +129,7 @@ class DVStudioScreen extends StatefulWidget {
     this.account,
     this.selected,
     this.object,
+    this.query = const <String, List<String>>{},
     this.onSelect,
   });
 
@@ -143,11 +149,20 @@ class DVStudioScreen extends StatefulWidget {
 /// asked. The name is the object's own -- a route, a model, a function --
 /// rather than a path, so a section reads it as the thing it lists.
 class DVStudioSelection {
-  const DVStudioSelection({this.object, this.select});
+  const DVStudioSelection({
+    this.object,
+    this.query = const <String, List<String>>{},
+    this.select,
+  });
 
   /// What the address names inside the screen, or null when it names only
   /// the screen.
   final String? object;
+
+  /// The rest of the address, after `?`. A section that keeps state there
+  /// reports it as part of the object it selects -- `User?sort=name` -- and
+  /// reads it back here.
+  final Map<String, List<String>> query;
 
   /// Called with what the person chose, so the address can follow. Null
   /// where nothing follows it: a Studio with no [DVStudioScreen.onSelect],
@@ -379,6 +394,7 @@ class _DVStudioScreenState extends State<DVStudioScreen> {
     // reports where the person is, and where they are is what is drawn.
     final DVStudioSelection selection = DVStudioSelection(
       object: widget.object,
+      query: widget.query,
       select: (String? object) => _select(current.id, object),
     );
     // A Material, not a coloured box: sections are free to use material
@@ -504,17 +520,24 @@ class _DVStudioScreenState extends State<DVStudioScreen> {
           const SizedBox(height: DVStudioStyle.space4),
           Container(height: 1, width: 36, color: DVStudioStyle.railSelected),
           const SizedBox(height: DVStudioStyle.space2),
+          // Scrolls without a bar: a desktop scroll bar on a 76-point rail is
+          // drawn over the right edge of every section's name. Wheel, drag
+          // and Tab still move it.
           Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                children: <Widget>[
-                  for (final DVStudioSection section in sections)
-                    _DVStudioRailItem(
-                      section: section,
-                      selected: section.id == _selected,
-                      onTap: () => _select(section.id),
-                    ),
-                ],
+            child: ScrollConfiguration(
+              behavior:
+                  ScrollConfiguration.of(context).copyWith(scrollbars: false),
+              child: SingleChildScrollView(
+                child: Column(
+                  children: <Widget>[
+                    for (final DVStudioSection section in sections)
+                      _DVStudioRailItem(
+                        section: section,
+                        selected: section.id == _selected,
+                        onTap: () => _select(section.id),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

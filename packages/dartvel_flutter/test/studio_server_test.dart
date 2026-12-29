@@ -19,6 +19,11 @@ typedef _Call = ({String method, String path, Object? body});
 
 /// A backend, in memory, answering the way the admin mount's API does.
 class _FakeServer {
+  /// What `api/entitlements` answers for recorded events; none by default.
+  Map<String, Object?> entitlementEvents = <String, Object?>{
+    'kept': false,
+    'recorded': <Object?>[],
+  };
   final List<_Call> calls = <_Call>[];
   final Map<String, Map<String, Object?>> users = <String, Map<String, Object?>>{
     'ada': <String, Object?>{
@@ -133,7 +138,7 @@ class _FakeServer {
         ],
       });
     }
-    if (method == 'GET' && path == 'api/models/Order/records') {
+    if (method == 'GET' && path.split('?').first == 'api/models/Order/records') {
       return reply(200, <String, Object?>{'records': <Object?>[order]});
     }
     if (method == 'PUT' && path == 'api/models/Order/records/o1') {
@@ -143,7 +148,7 @@ class _FakeServer {
           .addAll(sentBody['values']! as Map<String, Object?>);
       return reply(200, order);
     }
-    if (method == 'GET' && path == 'api/models/User/records') {
+    if (method == 'GET' && path.split('?').first == 'api/models/User/records') {
       return reply(200, <String, Object?>{'records': users.values.toList()});
     }
     if (method == 'PUT' && path == 'api/models/User/records/ada') {
@@ -286,6 +291,38 @@ class _FakeServer {
           },
         ],
         'jobs': <Object?>[],
+      });
+    }
+    if (method == 'GET' && path == 'api/outbox') {
+      return reply(200, <String, Object?>{
+        'mail': <String, Object?>{
+          'kept': true,
+          'sent': <Object?>[
+            <String, Object?>{
+              'subject': 'Your sign-in code',
+              'to': <String>['ada@example.com'],
+            },
+          ],
+        },
+        'notifications': <String, Object?>{'kept': false, 'sent': <Object?>[]},
+      });
+    }
+    if (method == 'GET' && path == 'api/policies') {
+      return reply(200, <String, Object?>{
+        'policies': <String>['Order.delete', 'Order.view'],
+        'synced': <String>[],
+        'decodable': <String>['Order'],
+      });
+    }
+    if (method == 'GET' && path == 'api/entitlements') {
+      return reply(200, <String, Object?>{
+        'billing': <String, Object?>{
+          'kept': true,
+          'customers': <Object?>[
+            <String, Object?>{'customer': 'cus_ada', 'entitlements': <String>['api', 'pro']},
+          ],
+        },
+        'events': entitlementEvents,
       });
     }
     if (method == 'GET' && path == 'api/access') {
@@ -673,6 +710,10 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(_host(client));
       await tester.pumpAndSettle();
+      // The rail scrolls once it holds more screens than the window is tall.
+      await tester
+          .ensureVisible(find.byKey(ValueKey<String>('dv-studio-section-$id')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey<String>('dv-studio-section-$id')));
       await tester.pumpAndSettle();
     }
@@ -793,6 +834,51 @@ void main() {
           contains('POST api/cache/tags/products/revalidate'));
       expect(find.textContaining('2 keys dropped'), findsOneWidget);
       expect(find.text('products'), findsNothing);
+    });
+
+    // Views `dartvel admin generate` used to write into the application.
+    testWidgets('the outbox lists what was sent, and says what keeps no record',
+        (WidgetTester tester) async {
+      await openSection(tester, 'outbox');
+      expect(find.text('Your sign-in code'), findsOneWidget);
+      expect(find.textContaining('ada@example.com'), findsOneWidget);
+      expect(find.textContaining('keeps no record here'), findsOneWidget,
+          reason: 'notifications go through a provider with no outbox');
+    });
+
+    testWidgets('entitlements list who holds what, and say what keeps no record',
+        (WidgetTester tester) async {
+      await openSection(tester, 'entitlements');
+      expect(find.text('cus_ada'), findsOneWidget);
+      expect(find.text('api, pro'), findsOneWidget);
+      expect(find.textContaining('No local analytics provider'), findsOneWidget);
+    });
+
+    testWidgets('recorded events show their time as Studio writes one',
+        (WidgetTester tester) async {
+      server.entitlementEvents = <String, Object?>{
+        'kept': true,
+        'total': 1,
+        'recorded': <Object?>[
+          <String, Object?>{
+            'name': 'checkout_started',
+            'at': '2026-12-29T09:42:10.181443Z',
+            'parameters': <String, Object?>{'plan': 'pro'},
+          },
+        ],
+      };
+      await openSection(tester, 'entitlements');
+      expect(find.text('checkout_started'), findsOneWidget);
+      expect(find.text('2026-12-29 09:42 UTC'), findsOneWidget);
+      expect(find.text('plan=pro'), findsOneWidget);
+    });
+
+    testWidgets('policies list what is registered, and the sync codecs',
+        (WidgetTester tester) async {
+      await openSection(tester, 'policies');
+      expect(find.text('Order.delete'), findsOneWidget);
+      expect(find.text('Order.view'), findsOneWidget);
+      expect(find.textContaining('No data model syncs'), findsOneWidget);
     });
 
     Future<void> openAccess(WidgetTester tester) async {

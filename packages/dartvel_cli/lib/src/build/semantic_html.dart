@@ -32,7 +32,9 @@ class DVSemanticNode {
     this.fieldType,
     this.fieldInputMode,
     this.fieldAutocomplete,
+    this.fieldSmsCode = false,
     this.inSentence = false,
+    this.module,
     this.children = const <DVSemanticNode>[],
   });
 
@@ -65,10 +67,36 @@ class DVSemanticNode {
   /// `off` and `on` for a field with no hint, and those are not a hint.
   final String? fieldAutocomplete;
 
+  /// For a text field, whether it takes a code sent by text message: the app
+  /// marked it with the semantics identifier `dartvel:sms-code`
+  /// (`DVInputKind.smsCode`). The document writes it as a `one-time-code`
+  /// input carrying the WebOTP script (`dvWebOtpScript` in dartvel_core).
+  final bool fieldSmsCode;
+
   /// Placed inside a run of text (DVWidgetSpan in dartvel_flutter): its
   /// parent is a sentence, and the document writes the parent's pieces as one
   /// paragraph with this one in its place.
   final bool inSentence;
+
+  /// The module whose contribution to a slot this is (`dartvel:module|<id>`):
+  /// the document marks it `data-dv-module`, and the server leaves it out
+  /// while that module is switched off. Null for what the application drew.
+  final String? module;
+
+  /// This node as the application's own: the same, with no module.
+  DVSemanticNode withoutModule() => DVSemanticNode(
+        role: role,
+        headingLevel: headingLevel,
+        label: label,
+        href: href,
+        media: media,
+        fieldType: fieldType,
+        fieldInputMode: fieldInputMode,
+        fieldAutocomplete: fieldAutocomplete,
+        fieldSmsCode: fieldSmsCode,
+        inSentence: inSentence,
+        children: children,
+      );
 
   final List<DVSemanticNode> children;
 
@@ -93,7 +121,9 @@ class DVSemanticNode {
         fieldType: json['field'] as String?,
         fieldInputMode: _inputMode(json['inputmode']),
         fieldAutocomplete: _autocomplete(json['autocomplete']),
+        fieldSmsCode: json['smsCode'] == true,
         inSentence: json['inSentence'] == true,
+        module: json['module'] as String?,
         children: <DVSemanticNode>[
           for (final Object? child
               in (json['children'] as List<Object?>? ?? const <Object?>[]))
@@ -157,11 +187,23 @@ void _write(StringBuffer out, List<DVSemanticNode> nodes, int depth,
     // would be a second button with the same name.
     if (node.role == 'reveal') continue;
 
+    // A module's contribution: marked, so the server can leave it out while
+    // the module is off (module_marks.dart in dartvel_core). A link carries
+    // the mark itself; anything else is one element around what it holds.
+    final String? module = _moduleOf(node);
+    if (module != null && (node.href == null || node.href!.isEmpty)) {
+      out.writeln('<div data-dv-module="$module">');
+      _write(out, <DVSemanticNode>[node.withoutModule()], depth, fields);
+      out.writeln('</div>');
+      continue;
+    }
+
     if (node.role == 'textbox' && node.fieldType != null) {
       if (hasLabel) {
         _writeField(out, node.fieldType!, label, ++fields.count,
             inputMode: node.fieldInputMode,
-            autocomplete: node.fieldAutocomplete);
+            autocomplete: node.fieldAutocomplete,
+            smsCode: node.fieldSmsCode);
         // The form's honeypot, once per document (dartvel.forms): a field
         // only a bot fills, carried into the app with the rest.
         if (fields.count == 1) out.writeln(dvDocumentTrap());
@@ -177,7 +219,7 @@ void _write(StringBuffer out, List<DVSemanticNode> nodes, int depth,
       // title and aria-label are the control's name twice over: the tooltip a
       // pointer sees and the name a screen reader reads, the same words the
       // running app shows on hover (see tooltips.dart in dartvel_flutter).
-      out.writeln('<a href="${_attribute.convert(node.href!)}"${_newTab(node.href!)}'
+      out.writeln('<a ${module == null ? '' : 'data-dv-module="$module" '}href="${_attribute.convert(node.href!)}"${_newTab(node.href!)}'
           '${_nameAttributes(name)}>${_text.convert(name)}</a>');
       continue;
     }
@@ -294,6 +336,12 @@ void _write(StringBuffer out, List<DVSemanticNode> nodes, int depth,
   }
 }
 
+/// The module a node came from, when it is a plain id.
+String? _moduleOf(DVSemanticNode node) {
+  final String? id = node.module;
+  return id != null && RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$').hasMatch(id) ? id : null;
+}
+
 /// The slot a node was marked with, when it is a plain name.
 String? _slotName(DVSemanticNode node) {
   final String? role = node.role;
@@ -375,13 +423,14 @@ void _writeMedia(StringBuffer out, DVSemanticNode node, String? label) {
 /// see `document_fields.dart` in dartvel_core, which Studio's own documents
 /// share.
 void _writeField(StringBuffer out, String type, String label, int number,
-        {String? inputMode, String? autocomplete}) =>
+        {String? inputMode, String? autocomplete, bool smsCode = false}) =>
     out.writeln(dvDocumentField(
         type: type,
         label: label,
         id: 'dv-field-$number',
         inputMode: inputMode,
-        autocomplete: autocomplete));
+        autocomplete: autocomplete,
+        smsCode: smsCode));
 
 /// ` title="..." aria-label="..."` for [name].
 /// ` target="_blank" rel="noopener"` for a link that leaves the site, as the

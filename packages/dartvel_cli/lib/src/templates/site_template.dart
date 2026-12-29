@@ -17,8 +17,61 @@ import 'package:yaml/yaml.dart';
 
 import '../modules/first_party.dart';
 
-/// The `--template` values `dartvel create` takes.
-const List<String> dvCreateTemplates = <String>['app', 'site'];
+/// The `--template` values `dartvel create` takes, in the order the
+/// interactive question lists them.
+const List<String> dvCreateTemplates = <String>['app', 'site', 'blank'];
+
+/// What `dartvel create` starts from when nobody chose: a run with no
+/// terminal, or Enter at the question.
+const String dvDefaultCreateTemplate = 'app';
+
+/// One line per template, for `--help` and the interactive question.
+const Map<String, String> dvCreateTemplateHelp = <String, String>{
+  'app': 'One page to build from, with a sample backend function.',
+  'site': 'A website: the blog, gallery, contact form and comments modules mounted, a home page, a menu and the account pages, in the app theme.',
+  'blank': 'A page with only its title: no sample text, page states or backend functions.',
+};
+
+/// The template `dartvel create` uses: [given] when the line names one;
+/// otherwise, when [ask] is there (an interactive terminal), the answer to a
+/// question listing every template, by number or name, Enter for the
+/// default; otherwise [dvDefaultCreateTemplate].
+String dvChooseCreateTemplate({String? given, String? Function(String question)? ask}) {
+  if (given != null && given.trim().isNotEmpty) return given.trim();
+  if (ask == null) return dvDefaultCreateTemplate;
+  final StringBuffer question = StringBuffer('What should the project start from?\n');
+  for (var index = 0; index < dvCreateTemplates.length; index++) {
+    final String name = dvCreateTemplates[index];
+    question.writeln('  ${index + 1}. $name${name == dvDefaultCreateTemplate ? ' (default)' : ''}: ${dvCreateTemplateHelp[name]}');
+  }
+  question.write('Template [1-${dvCreateTemplates.length}, Enter for $dvDefaultCreateTemplate]: ');
+  for (var attempt = 0; attempt < 5; attempt++) {
+    final String? answer = ask(question.toString());
+    if (answer == null) return dvDefaultCreateTemplate;
+    final String choice = answer.trim().toLowerCase();
+    if (choice.isEmpty) return dvDefaultCreateTemplate;
+    final int? number = int.tryParse(choice);
+    if (number != null && number >= 1 && number <= dvCreateTemplates.length) return dvCreateTemplates[number - 1];
+    if (dvCreateTemplates.contains(choice)) return choice;
+  }
+  return dvDefaultCreateTemplate;
+}
+
+/// The home page of `dartvel create --template blank`: the page's title as
+/// its one heading, and nothing else. Not an empty body: a page with nothing
+/// on it is refused by the build, since a crawler, a link preview and a
+/// reader with scripting off would all get nothing.
+String dvBlankHomePage(String title) => '''import 'package:flutter/widgets.dart';
+import '../dartvel_client/dartvel_client.dart';
+
+@DVPage(title: ${_dartString(title)})
+Widget _indexPage(BuildContext context) => DVBox.list(<Widget>[
+      DVText(${_dartString(title)}).modifier(const DVModifier().semanticHeading(1).fontSize(32).fontWeight(.w700)),
+    ]).modifier(const DVModifier().padding(24));
+''';
+
+/// [package] as a page title: `my_site` is `My site`.
+String dvReadableProjectName(String package) => _readable(package);
 
 /// The content modules the site template mounts, by catalogue name, in the
 /// order the menu lists them. Only those the catalogue has are mounted.
@@ -135,6 +188,8 @@ Widget _indexPage(BuildContext context) {
           DVNavLink(
             to: section.target,
             padding: .zero,
+            // One link, named by its section and what it holds.
+            semanticLabel: section.description == null ? section.label : '\${section.label}: \${section.description}',
             child: DVBox.list(<Widget>[
               DVText(section.label).modifier(const DVModifier().semanticHeading(2).fontSize(22).fontWeight(.w700).color(scheme.primary)),
               if (section.description != null)
