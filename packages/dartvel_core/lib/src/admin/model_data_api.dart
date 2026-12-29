@@ -34,7 +34,7 @@ import 'dart:convert';
 
 import '../annotations/model_access.dart';
 import '../auth/api_keys.dart';
-import '../auth/api_scopes.dart' show DVApiPrincipal, DVApiScopes;
+import '../auth/api_scopes.dart' show DVApiPrincipal;
 import '../auth/model_authorization.dart';
 import '../auth/platform_api.dart' show DVPlatformApi;
 import '../auth/session_authentication.dart';
