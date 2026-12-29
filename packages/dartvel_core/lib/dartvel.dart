@@ -173,7 +173,7 @@ export 'src/database/postgres.dart';
 export 'src/database/records.dart' hide dvSortRecordMaps;
 export 'src/data/workflow_writes.dart';
 export 'src/database/transactions.dart' show DVTransactional;
-export 'src/data/model_query.dart' hide DVQuerySource;
+export 'src/data/model_query.dart' hide DVQuerySource, dvLoadEach;
 export 'src/data/model_relations.dart';
 export 'src/database/sql_compiler.dart' show DVSqlDialect, DVSqlDialectAware;
 export 'src/diagnostics/startup_profile.dart';
