@@ -203,11 +203,29 @@ void main() {
   });
 
   group('choosing the stage', () {
-    test('DARTVEL_TFA=dart turns the Rust stage off', () async {
-      final DVRustTypeFlowChoice choice =
-          await dvRustTypeFlowOfThisCli(sdkVersion: '3.14.2', environment: const <String, String>{'DARTVEL_TFA': 'dart'});
-      expect(choice.stage, isNull);
-      expect(choice.why, 'DARTVEL_TFA=dart');
+    // Off by default: on the dartvel.dev server and crm-dv (29 Dec 2026) the
+    // Rust stage gave the same AOT snapshot but took longer and more memory
+    // than the SDK's, and its kernel was not byte-identical (rust/README.md).
+    test('the Rust stage is off unless DARTVEL_TFA=rust', () async {
+      for (final Map<String, String> environment in <Map<String, String>>[
+        const <String, String>{},
+        const <String, String>{'DARTVEL_TFA': 'dart'},
+        const <String, String>{'DARTVEL_TFA_DRIVER': '/bin/sh'},
+      ]) {
+        final DVRustTypeFlowChoice choice =
+            await dvRustTypeFlowOfThisCli(sdkVersion: '3.14.2', environment: environment);
+        expect(choice.stage, isNull, reason: '$environment');
+        expect(choice.why, 'off; DARTVEL_TFA=rust turns it on', reason: '$environment');
+      }
+    });
+
+    test('DARTVEL_TFA=rust runs a driver named by DARTVEL_TFA_DRIVER', () async {
+      final DVRustTypeFlowChoice choice = await dvRustTypeFlowOfThisCli(
+        sdkVersion: '3.14.2',
+        environment: const <String, String>{'DARTVEL_TFA': 'rust', 'DARTVEL_TFA_DRIVER': '/bin/sh'},
+      );
+      expect(choice.stage?.driver, '/bin/sh');
+      expect(choice.stage?.dartVersion, '3.14.2');
     });
 
     test('a driver built for another Dart is not run', () async {

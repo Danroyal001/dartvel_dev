@@ -6,11 +6,13 @@
 /// carries a driver -- gen_kernel itself, from the SDK's own sources, with
 /// that one stage handed to the Rust port in `rust/dartvel_tfa` -- and the
 /// library it loads. The server compile runs the driver where gen_kernel
-/// would run, and anything short of the driver saying the Rust stage ran
-/// (no carried driver, an SDK of another version, `DARTVEL_TFA=dart`, a
-/// declined component, a crash) means the SDK's own gen_kernel compiles the
-/// program, as it did before. `rust/README.md` has the proof that the two
-/// write the same kernel.
+/// would run when `DARTVEL_TFA=rust` asks for it, and anything short of the
+/// driver saying the Rust stage ran (not asked for, no carried driver, an SDK
+/// of another version, a declined component, a crash) means the SDK's own
+/// gen_kernel compiles the program, as it did before. It is off by default:
+/// measured on real projects it gives the same AOT snapshot but is slower
+/// and needs more memory than the SDK's stage (`rust/README.md`, "The
+/// type-flow stage").
 library;
 
 import 'dart:convert';
@@ -116,14 +118,14 @@ Future<DVRustTypeFlowChoice>? _installedOfThisCli;
 
 /// The Rust stage this CLI carries, for an SDK at [sdkVersion].
 ///
-/// `DARTVEL_TFA=dart` in the environment turns it off; `DARTVEL_TFA_DRIVER`
-/// names a driver to use instead of the carried one.
+/// Off unless `DARTVEL_TFA=rust` is in the environment; with it,
+/// `DARTVEL_TFA_DRIVER` names a driver to use instead of the carried one.
 Future<DVRustTypeFlowChoice> dvRustTypeFlowOfThisCli({
   required String sdkVersion,
   Map<String, String>? environment,
 }) async {
-  if ((environment ?? Platform.environment)['DARTVEL_TFA'] == 'dart') {
-    return const DVRustTypeFlowChoice(stage: null, why: 'DARTVEL_TFA=dart');
+  if ((environment ?? Platform.environment)['DARTVEL_TFA'] != 'rust') {
+    return const DVRustTypeFlowChoice(stage: null, why: 'off; DARTVEL_TFA=rust turns it on');
   }
   // A driver built by hand (with its library beside it), for a CLI run from
   // source: what embed_rust_type_flow.dart would carry.
