@@ -75,6 +75,15 @@ const String _extract = r"""() => {
       // A player or camera box says what it plays after a bar:
       // `dartvel:video|{"src":...}`. Flutter's semantics has no source, so
       // without this the document could only say "Video player".
+      // What a module contributed to a slot: `dartvel:module|<id>` (module_slots.dart
+      // in dartvel_flutter). It says whose it is, not what it is, so the node
+      // keeps its own role, and the server leaves it out while the module is
+      // switched off.
+      let module = null;
+      if (declared && declared.startsWith('module|')) {
+        module = declared.slice('module|'.length) || null;
+        declared = null;
+      }
       let media = null;
       if (declared && declared.indexOf('|') >= 0) {
         const bar = declared.indexOf('|');
@@ -123,6 +132,7 @@ const String _extract = r"""() => {
           && node.children.length === 0) continue;
       if (!node.inSentence) delete node.inSentence;
       if (!node.smsCode) delete node.smsCode;
+      if (module) node.module = module;
       out.push(node);
     }
     return out;

@@ -15,12 +15,16 @@ import 'package:dartvel_core/dartvel.dart'
         DVDatabaseConnection,
         DVRecordAdapter,
         DVFilter,
+        DVStudioClaim,
         DVStudioGrant,
         DVStudioGrants,
         DVTenants,
         SqliteDVDatabaseAdapter;
 import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart' show loadYaml;
+
+import '../build/admin_mount.dart' show dvAdminMount;
 
 class AdminCommand extends Command<void> {
   @override
@@ -47,7 +51,7 @@ class AdminCommand extends Command<void> {
       setExitCode: setExitCode ?? ((int code) => exitCode = code),
     );
     addSubcommand(AdminGenerateCommand(root: root));
-    for (final String command in <String>['admin grant', 'admin revoke', 'admin list']) {
+    for (final String command in <String>['admin grant', 'admin revoke', 'admin list', 'admin setup-code']) {
       addSubcommand(DVCommandAdapter(dvGeneratedCommand(command), presets: <String, Object>{'io': io}));
     }
   }
@@ -632,3 +636,54 @@ Map<String, String> dvAdminScaffoldPages() => <String, String>{
       'policies.page.dart': DartvelAdminGenerator._policiesPage,
       'telemetry.page.dart': DartvelAdminGenerator._telemetryPage,
     };
+
+@DVCommand(
+  name: 'admin setup-code',
+  description: 'Print a fresh one-time code to claim Studio at <mount>/setup, when nobody owns it yet.',
+  invocation: 'dartvel admin setup-code [arguments]',
+)
+// ignore: unused_element -- read by the generator, never called here.
+Future<void> _adminSetupCode({
+  @DVCommand.option(
+    help: 'The SQLite file the application uses, such as '
+        'dartvel_data/data.db beside a web-server binary. Defaults to '
+        'DATABASE_URL, then dartvel.database.',
+  )
+  String? database,
+  @DVCommand.option(fromHost: true) DVAdminCommandIo? io,
+}) =>
+    DartvelAdminSetupCode(io ?? DVAdminCommandIo.standard(), database: database).run();
+
+/// `dartvel admin setup-code`: a new setup code, for an operator who lost the
+/// log line the server printed on its first start. Replaces any waiting code;
+/// refused once anybody holds a Studio grant.
+class DartvelAdminSetupCode extends _AdminGrantsCommand {
+  DartvelAdminSetupCode(super.io, {super.database}) : super(name: 'setup-code');
+
+  Future<void> run() async {
+    final DVDatabaseAdapter? database = openDatabase();
+    if (database == null) return;
+    final DVStudioClaim claim = DVStudioClaim(database);
+    if (await claim.hasOwner()) {
+      io.fail('Studio already has an owner, so no setup code is issued. Let '
+          'more people in with dartvel admin grant <user-id>.');
+      return;
+    }
+    await claim.issue(mount: _mount(), announce: io.out);
+  }
+
+  /// The project's Studio mount, as `dartvel.admin.path` sets it.
+  String _mount() {
+    final File pubspec = File(p.join(io.root, 'pubspec.yaml'));
+    Object? dartvel;
+    try {
+      if (pubspec.existsSync()) {
+        final Object? yaml = loadYaml(pubspec.readAsStringSync());
+        dartvel = yaml is Map ? yaml['dartvel'] : null;
+      }
+    } on Object {
+      dartvel = null;
+    }
+    return dvAdminMount(dartvel, release: true).path;
+  }
+}

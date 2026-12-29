@@ -75,7 +75,7 @@ const String dvLayoutControlsScript = r'''() => {
   };
   const out = [];
   const seen = new Set();
-  for (const el of host.querySelectorAll('a[href], [role="button"], input, textarea, [flt-semantics-identifier^="dartvel:reveal"]')) {
+  for (const el of host.querySelectorAll('a[href], [role="button"], input, textarea, [flt-semantics-identifier^="dartvel:reveal"], [flt-semantics-identifier^="dartvel:module|"]')) {
     if (seen.has(el)) continue;
     seen.add(el);
     const r = box(el);
@@ -83,6 +83,11 @@ const String dvLayoutControlsScript = r'''() => {
     const identifier = el.getAttribute('flt-semantics-identifier') || '';
     if (identifier.startsWith('dartvel:reveal')) {
       out.push({k: 'r', name: el.getAttribute('aria-label') || own(el), r});
+    } else if (identifier.startsWith('dartvel:module|') && el.tagName !== 'A') {
+      // A module's card or section (module_slots.dart): its box marks what
+      // is painted inside it, which the server leaves out with it while the
+      // module is off. A module's link is read as a link below.
+      out.push({k: 'm', name: identifier.slice('dartvel:module|'.length), r});
     } else if (el.tagName === 'A') {
       out.push({k: 'a', href: el.getAttribute('href'), name: el.getAttribute('aria-label') || own(el), r});
     } else if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {

@@ -13213,6 +13213,7 @@ jobs, signals, policies, and middleware.
 dartvel admin generate
 dartvel devtools                # writes the same pages as admin generate
 dartvel admin grant <user-id>   # let an account open Studio on a deployment
+dartvel admin setup-code        # a fresh one-time code to claim Studio, while it has no owner
 dartvel admin revoke <user-id>
 dartvel admin list
 ```
@@ -13287,6 +13288,35 @@ dartvel:
   the file that carried the printed password is removed. The record itself
   stays, so the application still counts as having had a first run and no
   operator becomes its owner by the owner leaving.
+- **The first owner claims Studio with a one-time setup code.** On a start with
+  no Studio owner (nobody holds a grant on any tenant) the generated backend
+  asks `DVAdminServer.announceSetupCode()` for a code (an application that
+  registered its own `Studio.access` rule counts as having an owner and gets
+  none): 28 characters of an
+  unambiguous 32-symbol alphabet from a secure random (140 bits), printed once
+  to the log in groups of four, with only its SHA-256 hash stored
+  (`dv_studio_claim`, one row). A restart with a code waiting prints a reminder
+  and not the code; a start with an owner deletes any code left over; a
+  development server (its own grant) issues none. While a code waits, every
+  page of the mount is sent to `<mount>/setup`, a page of the app through the
+  one render path, whose document carries the code, email and password fields
+  and names its state (`data-dv-studio-setup`) so the app draws the right state
+  on its first frame; the application's sign-in, sign-up and second factor
+  answer at the mount. `POST <mount>/api/claim` takes `{"code"}` from a
+  signed-in session: it needs the CSRF header, refuses a request whose
+  `Sec-Fetch-Site` is anything but `same-origin` or `none`, compares the hash
+  in constant time, allows five attempts per client address per 15 minutes,
+  spends the code (one delete decides between two simultaneous right claims)
+  and grants the account on its tenant. It answers 401 with no session, 403 for
+  a wrong or missing code, 409 once Studio has an owner and 429 over the limit;
+  no answer or page carries the code. Once anybody holds a grant the setup page
+  says Studio already has an owner, to anybody, and nothing is issued or
+  accepted again, restarts included. `GET <mount>/api/setup` answers the state
+  (`claim`, `owned`, `none`). `dartvel admin setup-code` prints a new code for
+  an operator who lost the log, replacing the waiting one; it takes the same
+  `--database` and is refused once Studio has an owner. `dartvel admin grant`
+  is unchanged. The printed-password owner of `DVFirstRunOwner.ensure`, which
+  the generated backend does not call, keeps its own setup at the same address.
 - A caller who may not see the admin gets exactly the answer a route that does
   not exist gets: the same status, no `WWW-Authenticate`, nothing naming a
   studio. Everything under the mount is hidden with it. Admin responses are
@@ -13892,8 +13922,10 @@ upload beside it:
   written to `dartvel_data/.admin` and served at the admin mount (`/__studio`
   by default). A development build carries it with no configuration; a
   release or profile build carries it only with `dartvel.admin.enabled: true`
-  and opens it only to an account allowed `Studio.access`, such as one granted
-  with `dartvel admin grant <user-id> --database dartvel_data/data.db`. Anyone
+  and opens it only to an account allowed `Studio.access`: the first owner
+  claims it at `<mount>/setup` with the one-time code the binary prints on its
+  first start, and more people are granted with
+  `dartvel admin grant <user-id> --database dartvel_data/data.db`. Anyone
   else, a signed-in customer included, gets the answer a missing route gets.
   Admin, Devtools, and Scaffolding has the rules.
 - **Pages are rendered on request.** The build writes no page per route.
@@ -15705,8 +15737,35 @@ what the modules put in `DVModuleSlots.navigation`. `lib/pages/_layout.dart`
 is a header with the site name, those links and the account links, plus a
 footer. Both are in the app theme, light and dark, with no layout of their own
 to copy. A module that is switched off drops out of the menu and the home
-page. Run again, it changes nothing. From a source checkout the modules
+page. The server-rendered page drops it too: the build captures each page
+with every module on, and marks each link, card and record section a module
+contributed through `DV.Modules.watch` (`data-dv-module="<id>"`, the
+semantics identifier `dartvel:module|<id>`, and in the SSR-first layout every
+painted piece inside it). `dvRenderRoutePage`, the one render path, leaves out
+what a switched-off module marked (`dvWithoutSwitchedOffModules`), on the
+web-server and in `dartvel dev --release`; a module the process never
+registered (the static `web` build) is not taken for off. What the app draws
+around the gap is not captured again: in the SSR-first layout the links after
+a removed one keep their captured place until the app takes the page over. Run again, it changes nothing. From a source checkout the modules
 resolve by path.
+
+`dartvel create --template blank` starts from a page with only its title: `lib/pages/index.dart`
+is a `@DVPage` whose one widget is the project's name as its heading (an empty
+body is refused by the build's crawler-content check), and no page
+states, sample backend functions or layout are written (`/api/health` is the
+framework's own and still answers). With no `--template` on an interactive
+terminal, create asks which template to use (`app`, `site`, `blank`, by number
+or name; Enter is `app`); with no terminal it uses `app`.
+
+`dartvel create` writes `dartvel.prodBackendHost` as the project's real
+address, never a made-up host: `https://<domain>` from `--domain` (or the
+developer's `~/.dartvel/config.yaml` `domain:`), else the organisation read
+back (`--org com.acme_works` is `https://acme-works.com`). A web-server
+binary serves the app and its API on one origin, and `seo.siteUrl` falls back
+to this address, so a fresh project's sitemap, canonical links and og:url are
+on its own domain. With no domain or organisation anywhere, an interactive
+run asks for the domain and a run with no terminal exits 64 having written
+nothing.
 
 `dartvel dev` starts the complete local Dartvel environment: the Flutter
 application, the Dartvel backend, the code generator, analyzer integration, the

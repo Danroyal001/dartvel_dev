@@ -714,7 +714,9 @@ dartvel:
 
 ```sh
 dartvel build web-server
-dartvel admin grant <user-id> --database dartvel_data/data.db
+./server   # prints a one-time setup code: claim Studio with it at /__studio/setup
+dartvel admin grant <user-id> --database dartvel_data/data.db   # more people
+dartvel admin setup-code --database dartvel_data/data.db        # a new code, if the log is lost
 ```
 
 In a web app served by its own server, a page published from Studio takes

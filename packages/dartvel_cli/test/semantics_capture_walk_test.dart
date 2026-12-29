@@ -88,4 +88,18 @@ void main() {
     await page.close();
     expect(jsonDecode(levels), <int>[1]);
   });
+
+  test("a module's contribution is captured with its module, and keeps its own role", () async {
+    final nodes = await capture(
+        '<flt-semantics><a href="/blog" flt-semantics-identifier="dartvel:module|blog">Blog</a>'
+        '<flt-semantics flt-semantics-identifier="dartvel:module|gallery"><flt-semantics><h2>Photos</h2></flt-semantics></flt-semantics>'
+        '<a href="/about">About</a></flt-semantics>');
+    final blog = nodes.singleWhere((n) => n['href'] == '/blog');
+    expect(blog['role'], 'link');
+    expect(blog['module'], 'blog');
+    final card = nodes.singleWhere((n) => n['module'] == 'gallery');
+    expect(card['role'], isNull);
+    expect((card['children']! as List).isNotEmpty, isTrue);
+    expect(nodes.singleWhere((n) => n['href'] == '/about').containsKey('module'), isFalse);
+  });
 }

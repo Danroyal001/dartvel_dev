@@ -1,5 +1,7 @@
 ## Unreleased
 
+- `DVStudioClaim` and `DVAdminServer.announceSetupCode()`: the one-time setup code that claims Studio on a fresh deployment, and the `<mount>/setup` claim routes. See the root CHANGELOG.
+
 - `DVSmsCode`, `DVSmsCodeConfig` and `DVNotificationMessage.oneTimeCode`: a texted code ends with `@<host> #<code>` for the site or tenant. `dvDocumentField(smsCode: true)` writes the WebOTP field. See the root CHANGELOG.md.
 - `dvParseRedirects` and `DVConfiguredRedirect.toJson`: `dartvel.redirects` has one parser and one type. See the root CHANGELOG.md.
 
