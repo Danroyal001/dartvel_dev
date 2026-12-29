@@ -110,6 +110,8 @@ String dvMarkCaptureData(String html, Iterable<String> values) {
 
   // Where each marked element's opening tag ends, and the values it says.
   final Map<int, List<String>> marks = <int, List<String>>{};
+  // A container whose name says one: only the name is the sample's.
+  final Map<int, List<String>> names = <int, List<String>>{};
   final List<(String, int)> open = <(String, int)>[];
   String? raw;
   int cursor = 0;
@@ -142,8 +144,20 @@ String dvMarkCaptureData(String html, Iterable<String> values) {
       raw = tagName;
       continue;
     }
+    final int tagEnd = match.end - (tag.endsWith('/>') ? 2 : 1);
+    // The name a label gives the element is said as well.
+    final List<String> named = <String>[
+      for (final RegExpMatch name in _name.allMatches(tag)) ...says(_entities(name.group(2)!)),
+    ];
+    if (named.isNotEmpty) {
+      if (_runTags.contains(tagName) || _void.contains(tagName)) {
+        marks[tagEnd] = <String>{...?marks[tagEnd], ...named}.toList();
+      } else {
+        names[tagEnd] = named.toSet().toList();
+      }
+    }
     if (_void.contains(tagName) || tag.endsWith('/>')) continue;
-    open.add((tagName, match.end - 1));
+    open.add((tagName, tagEnd));
   }
   text(html.substring(cursor));
 
@@ -158,19 +172,25 @@ String dvMarkCaptureData(String html, Iterable<String> values) {
       if (words != null) marks[match.end - (match.group(0)!.endsWith('/>') ? 2 : 1)] = words;
     }
   }
-  if (marks.isEmpty) return html;
-  final List<int> at = marks.keys.toList()..sort();
+  if (marks.isEmpty && names.isEmpty) return html;
+  final List<int> at = <int>{...marks.keys, ...names.keys}.toList()..sort();
   final StringBuffer out = StringBuffer();
   int from = 0;
   for (final int position in at) {
-    out
-      ..write(html.substring(from, position))
-      ..write(' $dvCaptureDataAttribute="${_attribute.convert(jsonEncode(marks[position]))}"');
+    out.write(html.substring(from, position));
+    if (marks[position] != null) out.write(' $dvCaptureDataAttribute="${_attribute.convert(jsonEncode(marks[position]))}"');
+    if (names[position] != null) out.write(' $_nameAttribute="${_attribute.convert(jsonEncode(names[position]))}"');
     from = position;
   }
   out.write(html.substring(from));
   return out.toString();
 }
+
+/// The mark on a container whose name says a sample value.
+const String _nameAttribute = '$dvCaptureDataAttribute-name';
+
+final RegExp _name = RegExp(r'\s(aria-label|title|alt)="([^"]*)"');
+final RegExp _namedMark = RegExp('<[A-Za-z][^>]*?\\s$_nameAttribute="([^"]*)"[^>]*>');
 
 final RegExp _marked = RegExp('<([A-Za-z][A-Za-z0-9-]*)\\b[^>]*?\\s$dvCaptureDataAttribute="([^"]*)"[^>]*>');
 
@@ -216,11 +236,17 @@ String dvKeepConfirmedData(String html, String confirmed) {
     for (final String line in confirmed.split('\n'))
       if (_words(line).isNotEmpty) _words(line),
   ];
+  bool says(String mark) => _values(mark).every((String value) => said.any((String line) => line.contains(value)));
+  // A container keeps its contents; a name it was given from the sample goes.
+  html = html.replaceAllMapped(_namedMark, (Match match) {
+    final String tag = match.group(0)!.replaceFirst(' $_nameAttribute="${match.group(1)}"', '');
+    return says(match.group(1)!) ? tag : tag.replaceAll(_name, '');
+  });
   final StringBuffer out = StringBuffer();
   int cursor = 0;
   for (RegExpMatch? match = _marked.firstMatch(html); match != null; match = _marked.allMatches(html, cursor).firstOrNull) {
     out.write(html.substring(cursor, match.start));
-    if (_values(match.group(2)!).every((String value) => said.any((String line) => line.contains(value)))) {
+    if (says(match.group(2)!)) {
       out.write(match.group(0)!.replaceFirst(' $dvCaptureDataAttribute="${match.group(2)}"', ''));
       cursor = match.end;
     } else {

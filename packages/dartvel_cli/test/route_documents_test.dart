@@ -44,15 +44,19 @@ void main() {
     }
   });
 
-  test("what a page drew from the project's capture answers is marked as data", () {
+  test("what a page drew from the project's capture answers is marked as data", () async {
     Directory('${root.path}/capture').createSync();
     File('${root.path}/capture/answers.json').writeAsStringSync(jsonEncode(<String, Object?>{
       'GET /api/page': <String, Object?>{'body': <String, Object?>{'name': 'Page /about'}},
     }));
     for (final bool ssrFirst in <bool>[false, true]) {
       final String html = dvRouteSemanticHtml(root.path, '/about', ssrFirst: ssrFirst, fonts: const {})!;
-      expect(html, contains('data-dv-data="Page /about"'));
+      expect(html, contains("data-dv-data=\"[&quot;Page /about&quot;]\""));
       expect(html, isNot(contains('data-dv-data="Next after /about"')));
     }
+    // The web-server build's documents (laid out with the theme) are marked too:
+    // they are what the binary serves.
+    final documents = (await dvRouteDocumentsAndTheme(root.path, <String>['/about'], fonts: const {})).documents;
+    expect(documents['/about'], contains('data-dv-data='));
   });
 }

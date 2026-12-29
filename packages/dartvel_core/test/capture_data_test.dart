@@ -103,6 +103,26 @@ void main() {
     });
   });
 
+  // A name a label gives (aria-label, title, alt) is said too: a link named
+  // after the sample hotel is as much the sample as its text.
+  group('names', () {
+    const String link = '<a id="dva0" href="/" title="Sample Hotel home" aria-label="Sample Hotel home"><span id="dvr17">Sample Hotel</span> <span class="dvu">home</span></a>';
+    const String nav = '<nav aria-label="Sample Hotel menu"><a href="/rooms">Rooms</a></nav>';
+    final String marked = dvMarkCaptureData('$link$nav', const <String>['Sample Hotel']);
+
+    test('a link named from a sample value is left out unless the request says it', () {
+      expect(dvKeepConfirmedData(marked, 'Akwa Garden'), isNot(contains('Sample Hotel')));
+      expect(dvKeepConfirmedData(marked, 'Akwa Garden'), isNot(contains('id="dva0"')));
+      expect(dvKeepConfirmedData(marked, 'Sample Hotel'), contains('aria-label="Sample Hotel home"'));
+    });
+
+    test('a container named from one loses only its name', () {
+      final String kept = dvKeepConfirmedData(marked, 'Akwa Garden');
+      expect(kept, contains('<a href="/rooms">Rooms</a>'));
+      expect(kept, contains('<nav>'));
+    });
+  });
+
   group('rendering', () {
     final String marked = dvMarkCaptureData(_captured, _values);
     const String shell = '<!DOCTYPE html><html><head><title>x</title></head><body><div id="app"></div></body></html>';

@@ -368,6 +368,16 @@ Future<({Map<String, String?> documents, String? theme})> dvRouteDocumentsAndThe
 /// empty tree, or without a readable layout capture with widths.
 ({String? document, DVSsrThemePage? theme}) _documentAndThemePart(
     String root, String route, Map<String, List<DVLayoutFont>> fonts) {
+  // What the page drew from the capture answers is marked, as in
+  // [dvRouteSemanticHtml]: this is the document the binary serves.
+  final ({String? document, DVSsrThemePage? theme}) part = _unmarkedDocumentAndThemePart(root, route, fonts);
+  final String? document = part.document;
+  if (document == null) return part;
+  return (document: dvMarkCaptureData(document, DVCaptureAnswers.load(root)?.values ?? const <String>[]), theme: part.theme);
+}
+
+({String? document, DVSsrThemePage? theme}) _unmarkedDocumentAndThemePart(
+    String root, String route, Map<String, List<DVLayoutFont>> fonts) {
   final File tree = File(dvSemanticsPathFor(root, route));
   if (!tree.existsSync()) return (document: null, theme: null);
   final String html = dvSemanticHtml(DVSemanticNode.listFromJson(tree.readAsStringSync()),
