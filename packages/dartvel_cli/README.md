@@ -260,7 +260,7 @@ has. `dartvel --tui` asks for the TUI explicitly, and says how to get it
 | `deploy --preview` | Create or redeploy an isolated branch deployment; `--from-pr N` associates a pull request. Use `--list`, `--open`, `--destroy` or `--sweep` to manage it. Requires a hosting adapter; none ships yet. `--logs [--follow]` reports that log retrieval is not supported yet. |
 | `deploy` | Ship a web build or a server (`--provider`), or an app to a store (`--store`). |
 | `key` | The application key (`generate`, `rotate`, `status`), and credentials kept in Dartvel Cloud (`cloud`). |
-| `admin grant\|revoke\|list` | Say who may open Studio on a deployed application. `admin generate` and `devtools` are deprecated (removed after 3.53): their views are Studio screens. |
+| `admin grant\|revoke\|list\|setup-code` | Say who may open Studio on a deployed application; `setup-code` prints a fresh one-time code to claim it at `<mount>/setup`. `admin generate` and `devtools` are deprecated (removed after 3.53): their views are Studio screens. |
 | `updates release\|patch\|rollback` | Over-the-air updates through Shorebird, or a patch source you host. |
 | `infra plan\|provision\|check` | Provision and check the hosts declared under `dartvel.infra`. |
 | `compatibility-check` | Check the build's protocol against the clients an environment still serves. |

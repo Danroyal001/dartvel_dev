@@ -70,8 +70,15 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
         DocsText(
           'Signing in is not enough. Studio opens only for a person '
           'allowed the `Studio.access` action, and by default nobody '
-          'is. Grants live in your app\'s own database, so you give '
-          'them on the server.',
+          'is. Grants live in your app\'s own database.',
+        ),
+        DocsText(
+          'The first owner claims Studio in the browser. A deployed app with '
+          'no owner prints a one-time setup code to its log when it starts. '
+          'Open /__studio/setup, type the code, and sign in or create the '
+          'account that will own Studio. The code works once; then the page '
+          'says Studio already has an owner. More people are granted on the '
+          'server:',
         ),
         DocsShell(<String>[
           'dartvel admin grant user_123 --database dartvel_data/data.db',
@@ -85,8 +92,9 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
               'sent there and comes back once signed in.',
           'Studio\'s code and its API answer a stranger as a path nobody '
               'serves. A public page loads none of Studio.',
-          'The first run of a new app opens /__studio/setup, where the '
-              'owner account is made.',
+          'Lost the setup code? dartvel admin setup-code --database '
+              'dartvel_data/data.db prints a new one, until Studio has an '
+              'owner.',
         ]),
       ],
     ),

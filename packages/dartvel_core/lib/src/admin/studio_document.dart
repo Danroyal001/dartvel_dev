@@ -295,6 +295,32 @@ const DVStudioScreenSpec dvStudioSetupScreen = DVStudioScreenSpec(
       'account is made.',
 );
 
+/// A fresh deployment: no Studio owner, and a setup code in the server's log.
+const DVStudioScreenSpec dvStudioClaimScreen = DVStudioScreenSpec(
+  id: 'claim',
+  label: 'Claim Studio',
+  summary:
+      'Studio has no owner yet. Enter the setup code this server printed in '
+      'its log when it started, then sign in or create the account that will '
+      'own Studio.',
+);
+
+/// The setup page once somebody holds a Studio grant.
+const DVStudioScreenSpec dvStudioOwnedScreen = DVStudioScreenSpec(
+  id: 'owned',
+  label: 'Studio already has an owner',
+  summary: 'Sign in to open Studio. The owner can let more people in.',
+);
+
+/// The setup page with no owner and no setup code waiting.
+const DVStudioScreenSpec dvStudioUnclaimedScreen = DVStudioScreenSpec(
+  id: 'unclaimed',
+  label: 'Studio has no owner yet',
+  summary:
+      'Print a setup code on the server with dartvel admin setup-code, then '
+      'come back to this page.',
+);
+
 /// A path under [mount], resolved: the screen it names and the object in it.
 ///
 /// `<mount>` and `<mount>/pages` are the same screen with no object, so the
@@ -588,6 +614,12 @@ DVStudioDocument _screenDocument(
   // start typing before the app has painted and the app takes over what was
   // typed (see document_fields.dart). Signing in still needs the app: the
   // auth endpoints require the CSRF header its transport sends.
+  // The setup page's state, for the app that draws it: read on its first
+  // frame, so it never draws the wrong state or asks the server first.
+  final String? setupState = _setupStates[screen.id];
+  if (setupState != null) {
+    html.writeln('<div hidden data-dv-studio-setup="$setupState"></div>');
+  }
   final List<(String, String, String)>? fields = _formFields[screen.id];
   if (fields != null) {
     for (final (String label, String type, String complete) in fields) {
@@ -1552,6 +1584,14 @@ DVStudioDocument? _objectDocument(
   }
 }
 
+/// The state each setup page is in, as the app drawing it reads it.
+const Map<String, String> _setupStates = <String, String>{
+  'setup': 'password',
+  'claim': 'claim',
+  'owned': 'owned',
+  'unclaimed': 'none',
+};
+
 /// The fields of the two screens that are forms: label, input type and the
 /// autocomplete token a password manager matches on. The labels are the ones
 /// `studio_sign_in.dart` and `studio_first_run.dart` draw.
@@ -1565,6 +1605,11 @@ const Map<String, List<(String, String, String)>> _formFields =
     ('The address it printed', 'email', 'username'),
     ('The password it printed', 'password', 'current-password'),
     ('A new password of your own', 'password', 'new-password'),
+  ],
+  'claim': <(String, String, String)>[
+    ('Setup code', 'text', 'one-time-code'),
+    ('Email', 'email', 'username'),
+    ('Password', 'password', 'current-password'),
   ],
 };
 

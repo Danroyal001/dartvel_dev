@@ -106,3 +106,11 @@ void _watch() {
     ),
   );
 }
+
+/// The value of [attribute] on the first element of the server-rendered
+/// document that carries it, or null. Read without changing anything: it is
+/// how the server tells the app which state a page is in (Studio's setup).
+String? dvReadServerDocumentAttribute(String attribute) {
+  if (!RegExp(r'^data-[a-z0-9-]+$').hasMatch(attribute)) return null;
+  return web.document.querySelector('[$attribute]')?.getAttribute(attribute);
+}
