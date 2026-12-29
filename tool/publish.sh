@@ -45,6 +45,7 @@ PUB_PACKAGES=(
   dartvel_blog
   dartvel_comments
   dartvel_contact
+  dartvel_gallery
 )
 
 # The first-party modules live in modules/, everything else in packages/.

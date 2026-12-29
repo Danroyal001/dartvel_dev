@@ -454,14 +454,34 @@ class DVDocumentBlock {
   const DVDocumentBlock.heading(this.text, {int level = 2})
       : kind = 'heading',
         level = level < 2 ? 2 : (level > 6 ? 6 : level),
-        href = null;
+        href = null,
+        src = null,
+        width = null,
+        height = null;
   const DVDocumentBlock.paragraph(this.text)
       : kind = 'paragraph',
         level = null,
-        href = null;
+        href = null,
+        src = null,
+        width = null,
+        height = null;
   const DVDocumentBlock.link(this.text, this.href)
       : kind = 'link',
-        level = null;
+        level = null,
+        src = null,
+        width = null,
+        height = null;
+
+  /// A picture, with [alt] as its text: what a reader without images, a
+  /// screen reader and a crawler get. [width] and [height] are its intrinsic
+  /// size, so the browser keeps its space and nothing jumps as it loads.
+  /// Written only for a relative, http or https [src]; anything else is its
+  /// alt text alone.
+  const DVDocumentBlock.image(String alt, String this.src, {this.width, this.height})
+      : kind = 'image',
+        text = alt,
+        level = null,
+        href = null;
 
   /// The block from what [toJson] wrote; an unknown kind reads as a paragraph.
   factory DVDocumentBlock.fromJson(Map<String, Object?> json) {
@@ -469,6 +489,8 @@ class DVDocumentBlock {
     return switch (json['kind']) {
       'heading' => DVDocumentBlock.heading(text, level: (json['level'] as num?)?.toInt() ?? 2),
       'link' => DVDocumentBlock.link(text, json['href'] as String?),
+      'image' => DVDocumentBlock.image(text, '${json['src'] ?? ''}',
+          width: (json['width'] as num?)?.toInt(), height: (json['height'] as num?)?.toInt()),
       _ => DVDocumentBlock.paragraph(text),
     };
   }
@@ -480,11 +502,21 @@ class DVDocumentBlock {
   final int? level;
   final String? href;
 
+  /// An image's source; null for every other kind.
+  final String? src;
+
+  /// An image's intrinsic size in pixels, when known.
+  final int? width;
+  final int? height;
+
   Map<String, Object?> toJson() => <String, Object?>{
         'kind': kind,
         'text': text,
         if (level != null) 'level': level,
         if (href != null) 'href': href,
+        if (src != null) 'src': src,
+        if (width != null) 'width': width,
+        if (height != null) 'height': height,
       };
 
   /// The block as HTML. A link is written only for a relative address or an
@@ -503,10 +535,30 @@ class DVDocumentBlock {
           return '<p><a href="${attribute.convert(target)}">$label</a></p>';
         }
         return '<p>$label</p>';
+      case 'image':
+        final String source = src ?? '';
+        if (dvSafeImageSource(source)) {
+          return '<img src="${attribute.convert(source)}" alt="${attribute.convert(text)}"'
+              '${width == null ? '' : ' width="$width"'}${height == null ? '' : ' height="$height"'}'
+              ' loading="lazy" decoding="async">';
+        }
+        return '<p>$label</p>';
       default:
         return '<p>$label</p>';
     }
   }
+}
+
+/// Whether [source] may be a picture's address in a page: a path on the
+/// site, or an http or https address. Refused: an empty one, a
+/// protocol-relative `//host`, one with a space, control character or
+/// backslash, and every other scheme (`javascript:`, `data:`, `mailto:`).
+/// [DVDocumentBlock.image] writes no `<img>` for a refused source, and a
+/// module showing pictures from records checks with this too.
+bool dvSafeImageSource(String source) {
+  if (!_dvSafeDocumentHref(source)) return false;
+  final Uri uri = Uri.parse(source);
+  return !uri.hasScheme || const <String>{'http', 'https'}.contains(uri.scheme.toLowerCase());
 }
 
 bool _dvSafeDocumentHref(String target) {
