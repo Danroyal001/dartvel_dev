@@ -77,6 +77,7 @@ void main() {
 
   test('an address longer than 254 characters, or a local part over 64, is refused', () {
     expect(dvIsEmailAddress('${'a' * 65}@example.com'), isFalse);
-    expect(dvIsEmailAddress('a@${'b' * 60}.${'c' * 60}.${'d' * 60}.${'e' * 60}.com'), isFalse);
+    // 2 + 4 * 63 + 3 dots + '.com' = 261 characters, each label at the 63 limit.
+    expect(dvIsEmailAddress('a@${'b' * 63}.${'c' * 63}.${'d' * 63}.${'e' * 63}.com'), isFalse);
   });
 }
