@@ -46,6 +46,7 @@ Future<Map<String, Object?>> call(
   String? origin,
   String? cookie,
   Object? body,
+  Map<String, String> headers = const <String, String>{},
 }) async {
   final HttpClient http = HttpClient();
   try {
@@ -56,6 +57,7 @@ Future<Map<String, Object?>> call(
     // What a browser sends on a fetch, and a script cannot suppress.
     request.headers.set('origin', origin ?? 'https://$host');
     request.headers.set('sec-fetch-mode', 'cors');
+    headers.forEach(request.headers.set);
     if (cookie != null) request.headers.set('cookie', cookie);
     if (method != 'GET') {
       request.headers.set('x-dartvel-csrf-token', csrfToken);
@@ -99,8 +101,14 @@ Future<void> main() async {
   Map<String, Object?> credentials(String email) =>
       <String, Object?>{'email': email, 'password': password};
   try {
+    // The generated sign-up page carries the form's stamp (dartvel.forms).
+    final Map<String, Object?> ticket = (await call(port, 'GET', '/api/forms/stamp',
+        host: 'app.example.test'))['json']! as Map<String, Object?>;
+    await Future<void>.delayed(Duration(milliseconds: (ticket['minimumMs']! as int) + 100));
     final Map<String, Object?> up = await call(port, 'POST', '/api/auth/sign-up',
-        host: 'app.example.test', body: credentials('ada@example.test'));
+        host: 'app.example.test',
+        headers: <String, String>{'x-dartvel-form-stamp': ticket['stamp']! as String},
+        body: credentials('ada@example.test'));
     out['signUp'] = up;
     final String shared = cookieOf(up)!;
     out['whoamiSibling'] = await call(port, 'GET', '/api/whoami',
