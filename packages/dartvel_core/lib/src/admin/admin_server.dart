@@ -225,6 +225,7 @@ class DVAdminServer {
     this.webRoot,
     this.title = 'Studio',
     Map<String, Uint8List> studioParts = const <String, Uint8List>{},
+    DateTime Function()? clock,
   }) : _authenticated = authenticated ?? devGrant?.check ?? dvAdminAuthorized,
        _database = database,
        this.models = models,
@@ -241,6 +242,7 @@ class DVAdminServer {
          mount: mount.path,
          apiBasePath: apiBasePath,
          compiledRedirects: () => dvCompiledRedirectsIn(webRoot),
+         clock: clock,
        ) {
     // The application's sign-ins and sign-outs go into the Activity log of
     // the database Studio reads, once per process however many mounts there
