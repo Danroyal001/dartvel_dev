@@ -58,7 +58,8 @@ String dvBackupSize(int bytes) {
 String dvBackupContents(Map<Object?, Object?> backup) {
   final int files = (backup['files'] as num?)?.toInt() ?? 0;
   final String count = '$files file${files == 1 ? '' : 's'}';
-  return backup['database'] == null ? count : 'Database and $count';
+  if (backup['database'] == null) return count;
+  return files == 0 ? 'Database' : 'Database and $count';
 }
 
 /// A schedule as a sentence, for the common shapes; the expression itself

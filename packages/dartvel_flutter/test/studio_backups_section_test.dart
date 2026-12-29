@@ -1,6 +1,7 @@
 // The Backups section as Studio builds it: from the rail, against the API.
 import 'package:dartvel_flutter/dartvel_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 const String _id = '20261228T030000000Z';
@@ -111,5 +112,39 @@ void main() {
     final int at = calls.indexOf('PUT api/backups/settings');
     expect(at, isNot(-1));
     expect((bodies[at]! as Map)['schedule'], '30 2 * * *');
+  });
+
+  testWidgets('Tab walks the rail, then the workspace, without zigzagging',
+      (WidgetTester tester) async {
+    await open(tester);
+    // Each stop: is it in the workspace or the rail?
+    final List<bool> inWorkspace = <bool>[];
+    for (int i = 0; i < 40; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final BuildContext? focused = FocusManager.instance.primaryFocus?.context;
+      if (focused == null) continue;
+      bool inside = false;
+      focused.visitAncestorElements((Element element) {
+        final Key? key = element.widget.key;
+        if (key is ValueKey<String> && key.value == 'dv-studio-body-backups') {
+          inside = true;
+          return false;
+        }
+        return true;
+      });
+      inWorkspace.add(inside);
+    }
+    expect(inWorkspace, contains(true));
+    expect(inWorkspace, contains(false));
+    // One run of each before the cycle repeats: rail then workspace (or the
+    // reverse), never back and forth by height.
+    int switches = 0;
+    for (int i = 1; i < inWorkspace.length; i++) {
+      if (inWorkspace[i] != inWorkspace[i - 1]) switches++;
+    }
+    // Forty presses go round the screen at most twice: two switches a
+    // round, and one more where the count stops mid-round.
+    expect(switches, lessThanOrEqualTo(5), reason: '$inWorkspace');
   });
 }

@@ -55,7 +55,7 @@ void main() {
 
   late Directory dir;
   late DVBackups backups;
-  final DVDatabaseConnection connection = DVDatabaseConnection(
+  const DVDatabaseConnection connection = DVDatabaseConnection(
     engine: DVDatabaseEngine.postgres,
     database: 'shop',
     host: '127.0.0.1',
@@ -99,7 +99,7 @@ void main() {
         "SELECT count(*) FROM pg_database WHERE datname = 'shop_dvverify'"), '0');
 
     await _psql('shop', "DELETE FROM orders WHERE id <> 'o1'");
-    await _psql('shop', "UPDATE orders SET total = -1");
+    await _psql('shop', 'UPDATE orders SET total = -1');
 
     final DVBackupRestore restore = await backups.restore(snapshot.id);
     expect(restore.switched, isTrue);
@@ -112,6 +112,8 @@ void main() {
       () async {
     final DVBackupSnapshot snapshot = await backups.create();
     final File dump = File(p.join(backups.directory, snapshot.id, 'database.pgdump'));
+    // pg_dump wrote it as the container's user; replaced, not edited.
+    dump.deleteSync();
     dump.writeAsStringSync('not a dump');
     final DVBackupCheck check = await backups.verify(snapshot.id);
     expect(check.ok, isFalse);

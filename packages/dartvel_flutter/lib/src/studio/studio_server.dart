@@ -28,7 +28,8 @@ import 'package:dartvel_core/dartvel.dart' as core
         Response,
         dvBackupContents,
         dvBackupScheduleText,
-        dvBackupSize;
+        dvBackupSize,
+        dvStudioMoment;
 import 'package:dartvel_core/dartvel.dart'
     show
         DVAccess,
@@ -1338,12 +1339,7 @@ final RegExp _momentName =
     RegExp(r'(At|On|Date|Time|Timestamp)$|^(date|time|timestamp)$');
 
 /// `2026-09-17 13:00 UTC`.
-String _formatMoment(DateTime moment) {
-  final DateTime utc = moment.toUtc();
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${utc.year.toString().padLeft(4, '0')}-${two(utc.month)}-'
-      '${two(utc.day)} ${two(utc.hour)}:${two(utc.minute)} UTC';
-}
+String _formatMoment(DateTime moment) => core.dvStudioMoment(moment);
 
 /// A plain table in Studio's style.
 class _DVStudioTable extends StatelessWidget {

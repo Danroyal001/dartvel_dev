@@ -694,7 +694,7 @@ DVStudioDocument _screenDocument(
       final Object? verified = report['lastVerifiedRestore'];
       final String check = verified == null
           ? 'No backup has been checked by restoring it yet.'
-          : 'A backup last restored cleanly on $verified.';
+          : 'A backup last restored cleanly on ${dvStudioMomentText(verified)}.';
       html
         ..writeln('<p>${_escape.convert(schedule)}</p>')
         ..writeln('<p>${_escape.convert(check)}</p>');
@@ -717,7 +717,7 @@ DVStudioDocument _screenDocument(
         for (final Object? entry in (report['backups'] as List?) ?? const <Object?>[])
           if (entry is Map)
             DVStudioRow(
-              label: '${entry['createdAt']}',
+              label: dvStudioMomentText(entry['createdAt']),
               href: '$mount/backups/${Uri.encodeComponent('${entry['id']}')}',
               head: true,
               detail: dvBackupContents(entry),
@@ -1302,4 +1302,20 @@ DVStudioDocument _iconDocument({required String mount, required DVStudioProjectD
     text.add(caption);
   }
   return DVStudioDocument(heading: 'App icon', html: html.toString(), text: text);
+}
+
+/// A moment as Studio writes it, in its documents and on its screens alike:
+/// `2026-12-29 01:38 UTC`.
+String dvStudioMoment(DateTime moment) {
+  final DateTime utc = moment.toUtc();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${utc.year.toString().padLeft(4, '0')}-${two(utc.month)}-'
+      '${two(utc.day)} ${two(utc.hour)}:${two(utc.minute)} UTC';
+}
+
+/// [value] read as a moment and written as [dvStudioMoment], or as it is
+/// when it is not one.
+String dvStudioMomentText(Object? value) {
+  final DateTime? at = DateTime.tryParse('${value ?? ''}');
+  return at == null ? '${value ?? ''}' : dvStudioMoment(at);
 }

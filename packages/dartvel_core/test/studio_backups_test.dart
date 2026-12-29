@@ -180,6 +180,9 @@ void main() {
     expect(document.html, contains('<caption>Backups</caption>'));
     expect(document.html, contains('Every day at 03:00'));
     expect(document.html, contains('Database and 1 file'));
+    // Times as a person reads them, not as ISO strings.
+    expect(document.html, isNot(matches(RegExp(r'T\d{2}:\d{2}:\d{2}'))));
+    expect(document.html, contains(' UTC'));
     expect(document.html, contains('href="/__studio/backups/'));
   });
 
@@ -214,5 +217,14 @@ void main() {
         <String, Object?>{'schedule': '30 10 * * *', 'keep': 3, 'enabled': false});
     await DVBackupRuntime.syncSchedule(scheduler, now: now);
     expect(scheduler.names, isEmpty);
+  });
+
+  test('what a backup holds and when, in words a person reads', () {
+    expect(dvBackupContents(<String, Object?>{'database': 'sqlite', 'files': 0}), 'Database');
+    expect(dvBackupContents(<String, Object?>{'database': 'sqlite', 'files': 1}),
+        'Database and 1 file');
+    expect(dvBackupContents(<String, Object?>{'files': 2}), '2 files');
+    expect(dvStudioMomentText('2026-12-29T01:38:57.000Z'), '2026-12-29 01:38 UTC');
+    expect(dvStudioMomentText('not a time'), 'not a time');
   });
 }

@@ -62,7 +62,7 @@ void main() {
 
   late Directory dir;
   late DVBackups backups;
-  final DVDatabaseConnection connection = DVDatabaseConnection(
+  const DVDatabaseConnection connection = DVDatabaseConnection(
     engine: DVDatabaseEngine.mysql,
     database: 'shop',
     host: '127.0.0.1',
