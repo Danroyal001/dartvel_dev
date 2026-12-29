@@ -34,6 +34,10 @@ Widget _docsDatabasePage(BuildContext context) => const DocsArticle(
           'A binary from `dartvel build web-server` needs no '
               'DATABASE_URL. It keeps a SQLite file in dartvel_data beside '
               'itself, and DARTVEL_DATA_DIR moves that folder.',
+          '`dartvel dev` needs none either: its backend opens the SQLite '
+              'file dartvel.database names (dartvel.db by default), the '
+              'one `dartvel db migrate` uses, so Studio works on a fresh '
+              'project. DATABASE_URL still wins.',
           '`dartvel db migrate` reads dartvel.database in pubspec.yaml, '
               'shown under the migrate section below.',
         ]),
