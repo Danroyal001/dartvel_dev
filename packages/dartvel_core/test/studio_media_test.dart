@@ -276,6 +276,48 @@ void main() {
     });
   });
 
+  group('who uploaded a file', () {
+    test('is named by the address the accounts give, as Redirects and '
+        'Activity name people', () async {
+      api = DVStudioApi(
+        database: database,
+        files: files,
+        caller: (_) async => 'acct_ada',
+        accounts: _Directory(),
+      );
+      final Map<String, Object?> file = await upload('cat.png', _png(3, 2));
+      expect(file['uploadedBy'], 'ada@example.com');
+      final (int status, Map<String, Object?> body) =
+          await call('GET', 'media/${Uri.encodeComponent('${file['key']}')}');
+      expect(status, 200, reason: '$body');
+      expect((body['file']! as Map)['uploadedBy'], 'ada@example.com');
+    });
+
+    test('a file catalogued under an account id before is shown by address',
+        () async {
+      // Uploaded while the accounts could not say, so the id was kept.
+      final Map<String, Object?> file = await upload('dog.png', _png(3, 2));
+      expect(file['uploadedBy'], 'owner-1');
+      api = DVStudioApi(
+        database: database,
+        files: files,
+        caller: (_) async => 'owner-1',
+        accounts: _Directory(),
+      );
+      final (int status, Map<String, Object?> one) =
+          await call('GET', 'media/${Uri.encodeComponent('${file['key']}')}');
+      expect(status, 200, reason: '$one');
+      expect((one['file']! as Map)['uploadedBy'], 'owner@example.com');
+      final (_, Map<String, Object?> list) = await call('GET', 'media');
+      expect(((list['files']! as List).single as Map)['uploadedBy'],
+          'owner@example.com');
+      // The file's own server-rendered page says it too.
+      expect((await api.mediaForDocument(key: '${file['key']}'))!.single['uploadedBy'],
+          'owner@example.com');
+      expect((await api.mediaForDocument())!.single['uploadedBy'], 'owner@example.com');
+    });
+  });
+
   group('the documents', () {
     final DVStudioScreenSpec screen = dvStudioScreenFor('media')!;
     final Map<String, Object?> cat = <String, Object?>{
@@ -342,4 +384,13 @@ void main() {
       expect(document.heading, 'Media');
     });
   });
+}
+
+class _Directory implements DVAccountDirectory {
+  @override
+  Future<AuthUser?> userById(String id) async => switch (id) {
+        'acct_ada' => const AuthUser(id: 'acct_ada', email: 'ada@example.com'),
+        'owner-1' => const AuthUser(id: 'owner-1', email: 'owner@example.com'),
+        _ => null,
+      };
 }

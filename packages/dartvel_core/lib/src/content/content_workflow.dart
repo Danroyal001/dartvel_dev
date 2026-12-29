@@ -106,6 +106,22 @@ abstract class DVContentError implements Exception {
   String? get code;
 }
 
+/// The document is not one that can go live: it lacks something the type it
+/// becomes cannot do without, or breaks one of its rules. [reason] says what,
+/// in words a person can act on.
+class DVContentIncomplete implements DVContentError {
+  DVContentIncomplete(this.versionId, this.reason);
+
+  final String versionId;
+  final String reason;
+
+  @override
+  String? get code => null;
+
+  @override
+  String toString() => reason;
+}
+
 /// The actor lacks the policy action. `DV-CONTENT-003` for [DVContentAction.publish]
 /// and [DVContentAction.schedule]; the specification assigns no code to the
 /// others.
@@ -390,6 +406,9 @@ enum DVContentReportKind {
 
   /// A review request could not be delivered. The submission stands.
   notificationFailed,
+
+  /// A scheduled publish found the document could not go live.
+  incomplete,
 }
 
 /// Something the workflow reported rather than threw, or threw and also
@@ -416,6 +435,7 @@ class DVContentReport {
     DVContentReportKind.machineTranslated => 'DV-CONTENT-004',
     DVContentReportKind.missedSlot => 'DV-CONTENT-005',
     DVContentReportKind.notificationFailed => null,
+    DVContentReportKind.incomplete => null,
   };
 
   @override
@@ -445,6 +465,10 @@ enum DVContentScheduleOutcome {
 
   /// `DV-CONTENT-003`.
   refused,
+
+  /// The document could not go live: [DVContentWorkflow]'s `publishable`
+  /// said why. The version is approved again, with the reason as its note.
+  incomplete,
 }
 
 /// The payload of a scheduled publish or withdrawal on [DVQueues].
@@ -513,6 +537,7 @@ class DVContentWorkflow<T> {
     notify,
     FutureOr<void> Function(DVContentVersion<T> version)? onPublished,
     FutureOr<void> Function(DVContentVersion<T> version)? onWithdrawn,
+    FutureOr<String?> Function(T document)? publishable,
     this.queue = 'default',
     this.requireApproval = true,
     this.missedAfter = const Duration(minutes: 5),
@@ -533,6 +558,7 @@ class DVContentWorkflow<T> {
        _notify = notify ?? const DVNotificationsService().send,
        _onPublished = onPublished,
        _onWithdrawn = onWithdrawn,
+       _publishable = publishable,
        _clock = clock ?? (() => DateTime.now().toUtc()),
        _table = DVRecordTable(
          table: table,
@@ -641,6 +667,12 @@ class DVContentWorkflow<T> {
   /// Runs after commit when a published version stops being served, so
   /// whatever [_onPublished] wrote for it can be taken down.
   final FutureOr<void> Function(DVContentVersion<T> version)? _onWithdrawn;
+
+  /// Why a document cannot go live, or null when it can. Asked before every
+  /// publish, by a person or at a scheduled slot, so a version whose readers
+  /// could not use it (a record lacking a field its model cannot do without)
+  /// is never put live.
+  final FutureOr<String?> Function(T document)? _publishable;
   final DateTime Function() _clock;
   final DVRecordTable _table;
   final DVTransactionRunner _transactions = DVTransactionRunner();
@@ -1277,6 +1309,24 @@ class DVContentWorkflow<T> {
         return DVContentScheduleOutcome.refused;
       }
 
+      final String? incomplete =
+          publishing ? await _publishable?.call(v.document) : null;
+      if (incomplete != null) {
+        await _move(v, null, <String, Object?>{
+          'state': DVContentState.approved.name,
+          'note': 'scheduled publish refused: $incomplete',
+          ..._cleared(_scheduleColumns),
+        });
+        _report(
+          DVContentReport._(
+            DVContentReportKind.incomplete,
+            '${v.id} was not published at its slot: $incomplete',
+            versionId: v.id,
+          ),
+        );
+        return DVContentScheduleOutcome.incomplete;
+      }
+
       if (publishing) {
         await _publish(v, actorId);
       } else {
@@ -1357,6 +1407,8 @@ class DVContentWorkflow<T> {
             },
     );
     _requireApproved(version);
+    final String? incomplete = await _publishable?.call(version.document);
+    if (incomplete != null) throw DVContentIncomplete(version.id, incomplete);
     return _publish(version, actor);
   }
 

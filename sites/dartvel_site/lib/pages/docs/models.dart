@@ -39,8 +39,10 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
               'When adding a field, declare a default such as '
                   "final String storyJson = ''. Older records read the "
                   'default when the stored field is missing or null. A '
-                  'required field without a default fails with the data '
-                  'model, field and record key named.',
+                  'record missing a required field without a default is left '
+                  'out of queries, find and all, and logged once with the data '
+                  'model, field and record key named: its page answers 404, '
+                  'never an error. Declare a default or backfill the record.',
               'A field with a default, or a nullable one, can be left out '
                   'when you create a record: Article(id: ..., title: ...) keeps '
                   'the rest as declared.',
@@ -343,9 +345,13 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
               'Schedule is picked with a calendar and a clock, in your time '
                   'zone, which is shown beside it. Cancel schedule takes it '
                   'back.',
-              'A draft is checked against the rules the model declares with '
-                  '@DVModel.validate, so a blog post with no slug is refused '
-                  'with the model\'s own words and never kept.',
+              'A draft needs every field that is neither nullable nor given a '
+                  'default, and is checked against the rules the model '
+                  'declares with @DVModel.validate, when it is saved and at '
+                  'every step after: a blog post with no publish time or no '
+                  'slug is refused with each problem under its field, and '
+                  'never kept. One scheduled without such a field is not '
+                  'published at its time; it goes back to approved, saying why.',
               'Saving a record straight to the table, from Studio, the data '
                   'API or your own code (Article.save()), is refused with a '
                   'message saying to use the workflow.',
