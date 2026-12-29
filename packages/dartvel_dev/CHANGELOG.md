@@ -1,3 +1,7 @@
+## 3.50.14 — 2026-12-29
+
+- One page pipeline for `dartvel dev --release` and the web-server binary (`dvServePage`) with the page Content-Security-Policy on every reply (a repeat-visit `304` included); texted one-time codes fill themselves in (WebOTP, Android SMS User Consent); Studio's records list is one shared table (pages, sorting, search, filters, bulk actions); new first-party modules `dartvel_blog`, `dartvel_comments`, `dartvel_contact` and `dartvel_gallery` and a site template; backups and restore (CLI and Studio), automatic rollback of a failed deploy, a one-command server installer, spam protection for forms, a content API, translations, activity and Redirects screens in Studio, a content workflow, form fixes and two-factor sign-in checks in Rust. See the root CHANGELOG.md.
+
 ## 3.50.13 — 2026-12-28
 
 - The server-rendered "Show password" button works under the app's Content-Security-Policy (a hashed script with `data-dv-reveal`, no inline `onclick`); `DVClock` and `DVClockBuilder` keep the time of day fixed in the build's capture and the handover frame, then show the real time, so a clock on a server-rendered page no longer shows the build hour; the GStreamer web stub carries the whole Linux API (`DVGStreamer.runToEos`, `DVGStreamerPlayer`, `DVGStreamerFrameEncoder`), so apps that use it analyze and build for the web. See the root CHANGELOG.md.

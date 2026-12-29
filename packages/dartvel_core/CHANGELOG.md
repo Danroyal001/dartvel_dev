@@ -1,4 +1,4 @@
-## Unreleased
+## 3.50.14 — 2026-12-29
 
 - `DVSmsCode`, `DVSmsCodeConfig` and `DVNotificationMessage.oneTimeCode`: a texted code ends with `@<host> #<code>` for the site or tenant. `dvDocumentField(smsCode: true)` writes the WebOTP field. See the root CHANGELOG.md.
 - `dvParseRedirects` and `DVConfiguredRedirect.toJson`: `dartvel.redirects` has one parser and one type. See the root CHANGELOG.md.

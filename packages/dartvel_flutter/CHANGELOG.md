@@ -1,4 +1,4 @@
-## Unreleased
+## 3.50.14 — 2026-12-29
 
 - Texted one-time codes fill themselves in: `.input(kind: .smsCode)` and `askForCode(sentBy: .sms)` read the code with WebOTP on the web and the SMS User Consent API on Android. See the root CHANGELOG.md.
 

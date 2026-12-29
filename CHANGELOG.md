@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 3.50.14 — 2026-12-29
+
 - **Fix: Studio's rail no longer draws a scroll bar over the section names.** With the Media, Redirects, Translations, Activity, Backups and API keys screens the rail scrolls in a 900-point window, and on a desktop the scroll bar covered the right edge of every name ("Componen", "Translatio"). The rail still scrolls by wheel, drag and Tab.
 
 - **Fix: under `dartvel.security.pageCsp`, a repeat visit no longer refuses the page's own scripts.** A `304 Not Modified` was given a policy worked out from its empty body (only the shell's script hashes), and the browser replaces a stored page's policy with the one a 304 carries, so every revalidated visit -- every navigation through the PWA service worker -- blocked the page's inline scripts (in a fresh app: the device script and the SSR-first script). A 304 now carries no policy and the one sent with the page stays. Found in the browser check of texted codes.

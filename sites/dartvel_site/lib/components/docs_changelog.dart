@@ -17,6 +17,36 @@ class const DocsChangelogRelease(
 /// Every release from 3.47.0 on, newest first.
 const List<DocsChangelogRelease> kChangelog = <DocsChangelogRelease>[
   DocsChangelogRelease(
+    '3.50.14',
+    '2026-12-29',
+    <DocsChangelogItem>[
+      DocsChangelogItem('Fix: Studio\'s rail no longer draws a scroll bar over the section names.'),
+      DocsChangelogItem('Fix: under `dartvel.security.pageCsp`, a repeat visit no longer refuses the page\'s own scripts.'),
+      DocsChangelogItem('New: texted one-time codes fill themselves in.'),
+      DocsChangelogItem('New: Studio\'s records list is one shared table, with numbered pages, a column picker and actions on several records at once.'),
+      DocsChangelogItem('Studio\'s records list: a page at a time, sorted, searched, filtered, and several deleted at once.'),
+      DocsChangelogItem('New: one command provisions a fresh server, database included.'),
+      DocsChangelogItem('New: blog posts go through the content workflow.'),
+      DocsChangelogItem('Fix: a blog post needs a slug an address can carry.'),
+      DocsChangelogItem('Fix: `dartvel dev --release` sends the page Content-Security-Policy the binary sends.'),
+      DocsChangelogItem('Studio: a Redirects screen, answered with no rebuild.'),
+      DocsChangelogItem('Backups and restore, from the command line and from Studio.'),
+      DocsChangelogItem('New: `dartvel create --template site`.'),
+      DocsChangelogItem('New: `dartvel deploy --provider server` rolls a failed release back by itself.'),
+      DocsChangelogItem('Fix: a line put above a form\'s fields no longer gives each field the next one\'s name.'),
+      DocsChangelogItem('Fix: Enter walks a form\'s fields in the order they are drawn, also after a field is put above the others.'),
+      DocsChangelogItem('New: Studio\'s Activity screen, the application\'s activity log.'),
+      DocsChangelogItem('New: Studio\'s Translations screen; interface text changed without a rebuild.'),
+      DocsChangelogItem('New: Studio\'s Media screen, a media library over `DV.FileStorage`.'),
+      DocsChangelogItem('New: the model data API (`/_dartvel/data/<Model>`) can be opened to other sites and apps, off by default.'),
+      DocsChangelogItem('New: every form stops spam bots by default, and Turnstile, hCaptcha and reCAPTCHA are in the box (`dartvel.forms`).'),
+      DocsChangelogItem('Fix: `dartvel dev --release` serves pages through the deployed server\'s own pipeline, and the two no longer differ.'),
+      DocsChangelogItem('New: a blog module, and module pages rendered from their data on the server.'),
+      DocsChangelogItem('New: `dartvel add gallery`, photo albums.'),
+      DocsChangelogItem('New: `dartvel add comments`, comments under any record.'),
+    ],
+  ),
+  DocsChangelogRelease(
     '3.50.13',
     '2026-12-28',
     <DocsChangelogItem>[
