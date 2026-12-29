@@ -19,6 +19,7 @@ import 'page_shots.dart' show DVInFlight, DVTextSettle, dvCaptureHeldScript;
 
 import '../utils/logger.dart';
 import 'accessibility_audit.dart' show DVCaptureContext;
+import 'capture_answers.dart';
 import 'chrome_launch.dart';
 import 'capture_completeness.dart';
 import 'capture_deps.dart' show dvAppCodePathOf;
@@ -228,7 +229,7 @@ List<String> dvForgetGuardedCaptures(String projectRoot, Iterable<String> guarde
 /// and assets do, and answering a missing `main.dart.js` with HTML would fail
 /// as though the file were corrupt rather than absent -- Flutter's loader
 /// hangs on that instead of reporting it.
-shelf.Handler dvCaptureHandler(String webRoot) {
+shelf.Handler dvCaptureHandler(String webRoot, {DVCaptureAnswers? answers}) {
   final shelf.Handler static = createStaticHandler(
     webRoot,
     defaultDocument: 'index.html',
@@ -248,6 +249,10 @@ shelf.Handler dvCaptureHandler(String webRoot) {
     shelf.Response unanswered(shelf.Response response) => response.change(
       headers: <String, String>{dvCaptureUnansweredHeader: '1'},
     );
+    // The project's representative answers (capture/answers.json) come
+    // first: the page is drawn with its rows, as a reader sees it.
+    final shelf.Response? answered = answers?.respond(request);
+    if (answered != null) return answered;
     final shelf.Response response = await static(request);
     if (request.method != 'GET' && request.method != 'HEAD') {
       return unanswered(response);
@@ -430,7 +435,7 @@ Future<DVCaptureRun> dvCaptureSemantics({
   }
 
   final HttpServer server = await shelf_io.serve(
-    dvCaptureHandler(webRoot),
+    dvCaptureHandler(webRoot, answers: DVCaptureAnswers.load(projectRoot)),
     InternetAddress.loopbackIPv4,
     0,
   );

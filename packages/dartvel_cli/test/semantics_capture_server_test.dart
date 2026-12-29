@@ -9,8 +9,10 @@
 //
 // That is what "Captured 1 of 4 routes" was: not a slow page or a missing
 // browser, but three requests that never reached the application at all.
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:dartvel_cli/src/build/capture_answers.dart';
 import 'package:dartvel_cli/src/build/semantics_capture.dart';
 import 'package:http/http.dart' as http;
 import 'package:shelf/shelf_io.dart' as shelf_io;
@@ -130,6 +132,83 @@ void main() {
       final http.Response response =
           await http.get(Uri.parse('$base/main.dart.js'));
       expect(response.headers[dvCaptureUnansweredHeader], isNull);
+    });
+  });
+
+  // A project can give the capture representative answers for the calls its
+  // pages make (capture/answers.json): a page that draws from its data is
+  // then captured as a reader sees it, with its rows, instead of in its
+  // loading state (gap H12). Each answer is the project's, so it is not
+  // marked as unanswered.
+  group("the project's capture answers", () {
+    late Directory project;
+    late HttpServer answering;
+    late String answeringBase;
+
+    setUp(() async {
+      project = Directory.systemTemp.createTempSync('dv_capture_answers_');
+      Directory('${project.path}/capture').createSync();
+      File('${project.path}/capture/room.jpg').writeAsBytesSync(<int>[0xff, 0xd8, 0xff, 0xd9]);
+      File('${project.path}/capture/answers.json').writeAsStringSync(jsonEncode(<String, Object?>{
+        'GET /api/core/site': <String, Object?>{'body': <String, Object?>{'name': 'Sample Hotel', 'rules': <String>['No smoking'], 'policies': 'Bring an ID.\nVisitors leave by 10 pm.', 'look': 'system', 'id': 'type-standard', 'rate': 3500000}},
+        'GET /api/rooms/types?all': <String, Object?>{'body': <Object?>[<String, Object?>{'name': 'Deluxe', 'price': 45000}]},
+        'GET /api/rooms/photo': <String, Object?>{'file': 'room.jpg'},
+        'POST /api/core/stats': <String, Object?>{'status': 201, 'body': <String, Object?>{'ok': true}},
+      }));
+      answering = await shelf_io.serve(
+        dvCaptureHandler(web.path, answers: DVCaptureAnswers.load(project.path)),
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      answeringBase = 'http://${answering.address.host}:${answering.port}';
+    });
+
+    tearDown(() async {
+      await answering.close(force: true);
+      project.deleteSync(recursive: true);
+    });
+
+    test('a GET is answered with its JSON, not marked', () async {
+      final http.Response response = await http.get(Uri.parse('$answeringBase/api/core/site'));
+      expect(response.statusCode, 200);
+      expect(response.headers['content-type'], startsWith('application/json'));
+      expect((jsonDecode(response.body) as Map)['name'], 'Sample Hotel');
+      expect((jsonDecode(response.body) as Map)['rules'], <String>['No smoking']);
+      expect(response.headers[dvCaptureUnansweredHeader], isNull);
+    });
+
+    test('a key with a query answers only that query; one without answers any', () async {
+      expect((await http.get(Uri.parse('$answeringBase/api/rooms/types?all'))).body, contains('Deluxe'));
+      expect((await http.get(Uri.parse('$answeringBase/api/rooms/types?cheap'))).headers[dvCaptureUnansweredHeader], '1');
+      final http.Response photo = await http.get(Uri.parse('$answeringBase/api/rooms/photo?id=abc'));
+      expect(photo.statusCode, 200);
+      expect(photo.headers['content-type'], 'image/jpeg');
+      expect(photo.bodyBytes, <int>[0xff, 0xd8, 0xff, 0xd9]);
+    });
+
+    test('another method is answered with its own status', () async {
+      final http.Response response = await http.post(Uri.parse('$answeringBase/api/core/stats'), body: '{}');
+      expect(response.statusCode, 201);
+      expect(response.headers[dvCaptureUnansweredHeader], isNull);
+    });
+
+    test('a call it has no answer for is still marked', () async {
+      expect((await http.get(Uri.parse('$answeringBase/api/core/me'))).headers[dvCaptureUnansweredHeader], '1');
+    });
+
+    test('its values are what the capture marks as data', () {
+      final DVCaptureAnswers answers = DVCaptureAnswers.load(project.path)!;
+      expect(answers.values, containsAll(<String>['Sample Hotel', 'No smoking', 'Deluxe', '45000']));
+      expect(answers.values, isNot(contains('room.jpg')));
+      // Each line of a text of several lines; an amount in kobo as naira.
+      expect(answers.values, containsAll(<String>['Bring an ID.', 'Visitors leave by 10 pm.', '3500000', '35000']));
+      // Ids and settings are not words a page shows.
+      expect(answers.values, isNot(contains('system')));
+      expect(answers.values, isNot(contains('type-standard')));
+    });
+
+    test('a project with none has none', () {
+      expect(DVCaptureAnswers.load(web.path), isNull);
     });
   });
 }
