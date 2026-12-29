@@ -16,6 +16,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:dartvel_core/dartvel.dart' as core
     show
@@ -41,6 +42,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
 import '../../dartvel_flutter.dart';
+import '../media/picked_files.dart' show dvPickArguments;
 import '../accessibility/reduced_motion.dart' show dvMotionDuration;
 import 'studio_first_run.dart';
 import 'studio_server_transport_stub.dart'
@@ -49,6 +51,7 @@ import 'studio_sign_in.dart';
 
 part 'studio_data_api.dart';
 part 'studio_model_designer.dart';
+part 'studio_media.dart';
 part 'studio_backups_section.dart';
 
 /// What the backend answered: a status and the decoded JSON body.
@@ -732,6 +735,38 @@ class DVStudioClient {
         'POST',
         'api/modules/${_segment(id)}/$action',
       ))['module']));
+
+  /// The redirects kept in Studio and the ones from the project's settings
+  /// (`dartvel.redirects`), as `{redirects, fromSettings}`.
+  Future<Map<String, Object?>> redirects() async =>
+      _map(await _send('GET', 'api/redirects'));
+
+  /// Adds a redirect. Answers `{redirect, warnings}`; a refusal (a loop,
+  /// Studio's own address) is a [DVStudioRemoteError] with the reason.
+  Future<Map<String, Object?>> addRedirect(Map<String, Object?> redirect) async =>
+      _map(await _send('POST', 'api/redirects', body: redirect));
+
+  /// Changes the redirect stored for [from].
+  Future<Map<String, Object?>> updateRedirect(
+          String from, Map<String, Object?> redirect) async =>
+      _map(await _send('PUT', 'api/redirects/${_segment(from)}', body: redirect));
+
+  /// Removes the redirect stored for [from].
+  Future<Map<String, Object?>> deleteRedirect(String from) async =>
+      _map(await _send('DELETE', 'api/redirects/${_segment(from)}'));
+
+  /// Where [path] ends up through every redirect, as
+  /// `{start, end, hops, loop, gone, leavesSite, path}`.
+  Future<Map<String, Object?>> traceRedirect(String path) async => _map(
+      await _send('GET', 'api/redirects/test?path=${Uri.encodeQueryComponent(path)}'));
+
+  /// The stored redirects as CSV.
+  Future<String> redirectsCsv() async =>
+      '${_map(await _send('GET', 'api/redirects/csv'))['csv'] ?? ''}';
+
+  /// Saves every line of [csv]; answers `{saved, refused, warnings}`.
+  Future<Map<String, Object?>> importRedirects(String csv) async => _map(
+      await _send('POST', 'api/redirects/import', body: <String, Object?>{'csv': csv}));
 }
 
 /// A page store kept on the server Studio is served by.
@@ -912,7 +947,9 @@ class _DVStudioAppState extends State<DVStudioApp> {
                 )
               : DVStudioSplashView(host!.splash!))
           : (_granted == true
-              ? Material(
+              ? DVStudioMediaScope(
+                  client: widget.client,
+                  child: Material(
                   child: DVStudioScreen(
                     store: DVStudioRemotePageStore(widget.client),
                     site: DVStudioSiteSource(
@@ -935,6 +972,7 @@ class _DVStudioAppState extends State<DVStudioApp> {
                     object: widget.object,
                     onSelect: widget.onSelect,
                   ),
+                ),
                 )
               : DVStudioSignInScreen(
                   client: widget.client,
@@ -1124,6 +1162,17 @@ List<DVStudioSection> dvStudioServerSections(
     <DVStudioSection>[
       dvStudioDataSection(client),
       dvStudioSiteMapSection(client),
+      DVStudioSection.opening(
+        id: 'media',
+        label: 'Media',
+        icon: Icons.photo_library_outlined,
+        build: (BuildContext context, DVStudioSelection selection) =>
+            DVStudioMediaSection(
+          client: client,
+          file: selection.object,
+          onSelect: (String? key) => selection.select?.call(key),
+        ),
+      ),
       // The builders, not a list: a page is of little use if a button
       // cannot be made to do anything. A backend function written in code
       // is in the site map's own listing.
@@ -1144,6 +1193,17 @@ List<DVStudioSection> dvStudioServerSections(
         icon: Icons.insights_outlined,
         build: (BuildContext context) =>
             _DVStudioAnalyticsSection(client: client),
+      ),
+      DVStudioSection.opening(
+        id: 'redirects',
+        label: 'Redirects',
+        icon: Icons.alt_route_outlined,
+        build: (BuildContext context, DVStudioSelection selection) =>
+            DVStudioRedirectsSection(
+          client: client,
+          redirect: selection.object,
+          onSelect: (String? from) => selection.select?.call(from),
+        ),
       ),
       DVStudioSection.opening(
         id: 'translations',
@@ -2081,6 +2141,10 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
   String? _error;
   bool _conflict = false;
 
+  /// How many times each field was filled from the Media library, so its
+  /// text field is drawn afresh with the chosen address.
+  final Map<String, int> _mediaPicks = <String, int>{};
+
   bool get _isNew => widget.record.key.isEmpty;
 
   static Object? _initial(DVStudioField field, Object? value) {
@@ -2380,6 +2444,33 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
         value: _draft[field.name] as String?,
         onChanged: (String value) =>
             setState(() => _draft[field.name] = value),
+      );
+    }
+    if (field.baseType == 'String' && dvStudioFieldHoldsFile(field.name)) {
+      // A text field that holds a picture or a file by its address: chosen
+      // from the Media library as well as typed.
+      return Row(
+        key: key,
+        children: <Widget>[
+          Expanded(
+            child: DVStudioTextInput(
+              key: ValueKey<String>(
+                  'dv-studio-field-${field.name}-text-${_mediaPicks[field.name] ?? 0}'),
+              value: '${_draft[field.name] ?? ''}',
+              placeholder: field.nullable ? 'empty' : null,
+              onChanged: (String value) => _draft[field.name] = value,
+            ),
+          ),
+          const SizedBox(width: DVStudioStyle.space1),
+          DVStudioMediaChooseButton(
+            key: ValueKey<String>('dv-studio-field-${field.name}-media'),
+            imagesOnly: false,
+            onChosen: (DVStudioMediaItem file) => setState(() {
+              _draft[field.name] = dvStudioMediaAddress(file);
+              _mediaPicks[field.name] = (_mediaPicks[field.name] ?? 0) + 1;
+            }),
+          ),
+        ],
       );
     }
     if (field.isCollection) {

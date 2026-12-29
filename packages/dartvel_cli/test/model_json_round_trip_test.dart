@@ -253,6 +253,39 @@ void main() {
             'resource: model, $caller)'),
       );
     });
+
+    // A model that declares its access in code was asked one question by
+    // the data API and Studio (its DVModelAccess) and another by GraphQL
+    // and its pages (a registered policy, or refuse): `view: anyone` read
+    // over /_dartvel/data and was refused over /graphql.
+    test('a model\'s declared access is what every resolver and its page ask',
+        () async {
+      final String generated = await generate(_model.replaceFirst(
+        '@DVModel()',
+        '@DVModel(access: DVModelAccess(view: DVAccess.anyone, '
+            'create: DVAccess.signedIn))',
+      ));
+      const String access = 'access: const DVModelAccess(view: DVAccess.anyone, '
+          'create: DVAccess.signedIn, update: DVAccess.team, '
+          'delete: DVAccess.team)';
+      for (final String name in <String>['posts', 'post', 'savePost', 'deletePost']) {
+        final String field = fieldOf(generated, name);
+        expect(
+          RegExp(r'DVGraphQL\.authorizeModel\(').allMatches(field).length,
+          RegExp(r'DVGraphQL\.authorizeModel\([^;]*' + RegExp.escape(access))
+              .allMatches(field)
+              .length,
+          reason: 'every authorizeModel in $name carries the access',
+        );
+        expect(field, contains(access), reason: name);
+      }
+      final Iterable<RegExpMatch> pageChecks =
+          RegExp(r"mayView\('Post',[^;]*").allMatches(generated);
+      expect(pageChecks, isNotEmpty, reason: 'the model has a page');
+      for (final RegExpMatch check in pageChecks) {
+        expect(check.group(0), contains(access), reason: 'the page asks too');
+      }
+    });
   });
 
   test('an application with no models still gets registerDartvelModels', () async {

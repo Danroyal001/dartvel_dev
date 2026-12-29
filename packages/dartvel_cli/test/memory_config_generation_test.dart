@@ -63,6 +63,22 @@ Future<String> generatedFor(YamlMap dv) async {
 }
 
 void main() {
+  // The client generator kept its own Dart string escaper, which turned a
+  // backslash, a quote, a dollar sign and a line feed into escapes and left a
+  // carriage return and a tab as they were: a raw carriage return inside a
+  // single-quoted literal is a syntax error in the generated client. It now
+  // uses the one escaper every generator does.
+  test('a value with a carriage return or a tab is escaped in the literal', () async {
+    final String out = await generatedFor(
+      YamlMap.wrap(<String, Object?>{
+        'memory': <String, Object?>{'budget': '4GB', 'note': 'one\r\ntwo\tthree'},
+      }),
+    );
+    expect(out, contains(r"'one\r\ntwo\tthree'"));
+    expect(out, isNot(contains('one\r')), reason: 'no raw carriage return');
+    expect(out, isNot(contains('two\tthree')), reason: 'no raw tab');
+  });
+
   test(
     'a declared memory section is installed at startup, as declared',
     () async {

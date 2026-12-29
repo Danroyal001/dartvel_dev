@@ -77,6 +77,7 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
           'dartvel add meta-pixel',
           'dartvel add google-analytics',
           'dartvel add woocommerce',
+          'dartvel add comments',
         ]),
         Bullets(<String>[
           'Meta Pixel (DV.Modules.metaPixel): a page view per route and '
@@ -96,6 +97,15 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               'for the backend, and checkout through the store\'s own payment '
               'gateways. The store prices the order and takes the money; the '
               'payment is confirmed by its signed webhook, or by asking it.',
+          'Comments: comments under any record, with '
+              'one level of replies. They show under every blog post by '
+              'themselves, and anywhere else with CommentsSection(thread: '
+              '\'Product:42\'). In Studio, Modules > Comments sets who may '
+              'comment (anyone, or signed-in members only) and which comments '
+              'wait for approval; Data > Comment is the moderation queue, '
+              'where setting a comment to approved shows it. The approved '
+              'comments are in the page the server sends, so they can be '
+              'found and read before the app starts.',
         ]),
         DocsShell(<String>[
           '# pubspec.yaml',
@@ -171,6 +181,38 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
           'Each module\'s README',
           'Every setting, what is sent where, and the store-side setup '
               'are in modules/<name>/README.md in the Dartvel repository.',
+        ),
+      ],
+    ),
+    DocsSection(
+      id: 'content',
+      title: 'Content modules: a blog and more, edited in Studio',
+      children: <Widget>[
+        DocsText(
+          'Content modules bring pages of their own. Each is mounted at an '
+          'address of its own, written and run from Studio, and served like '
+          'every other page: the server sends the page with its words first, '
+          'in your app\'s theme, and the app takes over in place.',
+        ),
+        DocsShell(<String>[
+          'dartvel add blog',
+        ]),
+        Bullets(<String>[
+          'Blog (mounted at /blog): posts with a category, tags and an '
+              'author; drafts, and posts scheduled for a time. Each post, '
+              'category, tag and author has its own page. RSS and Atom feeds '
+              'at /_dartvel/blog/rss.xml and /_dartvel/blog/atom.xml. The '
+              'site\'s own /sitemap.xml lists the live posts as they are '
+              'published. Write posts in Studio, under Data, BlogPost.',
+        ]),
+        DocsNote(
+          'Your own pages, the same way',
+          'A module\'s lib/backend/page_data/index.dart writes its pages\' '
+              'server-rendered text against its own addresses. Mounted, the '
+              'app serves them under the module\'s mount, and not at all while '
+              'the module is switched off. The same file can export '
+              'dartvelSitemapEntries, the pages written since the build, and '
+              'the site\'s /sitemap.xml lists them too.',
         ),
       ],
     ),

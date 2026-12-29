@@ -25,6 +25,7 @@ class DVFirstPartyModule {
     this.settings = const <String>[],
     this.secrets = const <String>[],
     this.egress = const <String>[],
+    this.mount,
   });
 
   /// What it is added as: `dartvel add <name>`.
@@ -60,6 +61,11 @@ class DVFirstPartyModule {
   /// The hosts its code calls, as a grant names them: a bare domain each.
   /// With [secrets], what `dartvel add` writes as the mount's `grant:`.
   final List<String> egress;
+
+  /// Where `dartvel add` mounts a module that has pages of its own (`/blog`),
+  /// or null for one with none: a pixel or an API client is reached through
+  /// `DV.Modules.<id>` and serves no page.
+  final String? mount;
 }
 
 /// Every first-party module, in the order the docs list them.
@@ -104,6 +110,25 @@ const List<DVFirstPartyModule> dvFirstPartyModules = <DVFirstPartyModule>[
       'WOOCOMMERCE_CONSUMER_SECRET',
       'WOOCOMMERCE_WEBHOOK_SECRET',
     ],
+  ),
+  DVFirstPartyModule(
+    name: 'blog',
+    aliases: <String>['posts'],
+    package: 'dartvel_blog',
+    id: 'blog',
+    summary: 'A blog: posts with categories, tags and authors, drafts and '
+        'scheduled publishing, RSS and Atom feeds, edited in Studio',
+    settings: <String>['title', 'description', 'postsPerPage'],
+    mount: '/blog',
+  ),
+  DVFirstPartyModule(
+    name: 'comments',
+    aliases: <String>['discussion'],
+    package: 'dartvel_comments',
+    id: 'comments',
+    summary: 'Comments under any record, with replies, members-only '
+        'commenting and a moderation queue in Studio',
+    settings: <String>['membersOnly', 'moderation', 'maxLength'],
   ),
 ];
 

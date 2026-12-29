@@ -22,9 +22,8 @@
 //   dart tool/bump_version.dart 3.47.1 --set dartvel_shelf=3.47.2
 //   dart tool/bump_version.dart 3.47.1 --dry-run
 //
-// `--set` because the versions are not all the same: dartvel_shelf and
-// dartvel_generator have their own histories and their own numbers, and
-// forcing them onto one line would be a fake bump for whichever had not
+// `--set` because the versions are not all the same: dartvel_shelf has
+// its own history and its own number, and forcing it onto one line would be a fake bump for whichever had not
 // changed.
 //
 // dart:io only, so it runs from a bare checkout the way the other release
@@ -41,7 +40,6 @@ const List<String> _pubPackages = <String>[
   'dartvel_shelf',
   'dartvel_flutter',
   'dartvel_scene',
-  'dartvel_generator',
   'dartvel_cli',
   'dartvel_dev',
   ..._firstPartyModules,
@@ -55,6 +53,8 @@ const List<String> _firstPartyModules = <String>[
   'dartvel_meta_pixel',
   'dartvel_google_analytics',
   'dartvel_woocommerce',
+  'dartvel_blog',
+  'dartvel_comments',
 ];
 
 /// Where [name]'s package is, from the repository root.

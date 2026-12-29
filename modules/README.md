@@ -10,11 +10,13 @@ module.
 | [`dartvel_meta_pixel`](dartvel_meta_pixel/README.md) | `meta-pixel` | `DV.Modules.metaPixel` | Meta (Facebook) Pixel: page views and events in the browser, the Conversions API from the backend, counted once. |
 | [`dartvel_google_analytics`](dartvel_google_analytics/README.md) | `google-analytics` | `DV.Modules.googleAnalytics` | Google Analytics 4: gtag in the browser, the Measurement Protocol from the backend and devices. |
 | [`dartvel_woocommerce`](dartvel_woocommerce/README.md) | `woocommerce` | `DV.Modules.woocommerce` | WooCommerce: a typed REST API v3 client, and checkout through the store's own payment gateways. |
+| [`dartvel_blog`](dartvel_blog/README.md) | `blog` | pages at `/blog` | A blog: posts with categories, tags and authors, drafts and scheduled publishing, RSS and Atom, written in Studio. |
 
 ```bash
 dartvel add meta-pixel
 dartvel add google-analytics
 dartvel add woocommerce
+dartvel add blog
 ```
 
 `dartvel add <name>` writes the dependency and the mount; each module's

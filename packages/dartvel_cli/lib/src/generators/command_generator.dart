@@ -19,6 +19,7 @@ import 'package:dartvel_core/framework.dart' show dvCommandKebabCase;
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
+import '../utils/helpers.dart' show esc;
 import 'client_generator.dart' show ClientGenerator, DVBootHook;
 import 'job_generator.dart' show JobGenerator;
 import 'symbol_qualifier.dart';
@@ -107,7 +108,7 @@ void main(List<String> args) {
     args: args,
     commands: dv_commands.dartvelCommands,
     groups: dv_commands.dartvelCommandGroups,
-    executable: '${_escape(_executable(root, pkgName))}',
+    executable: '${esc(_executable(root, pkgName))}',
 ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdout,
     err: dv_io.stderr,
     exit: (int status) => dv_io.exitCode = status,
@@ -200,7 +201,7 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
       ..writeln('/// The groups of subcommands this project declares with @DVCommand.group.')
       ..writeln('const List<dv_framework.DVCommandGroupSpec> dartvelCommandGroups = <dv_framework.DVCommandGroupSpec>[');
     for (final String group in groupNames) {
-      out.writeln("  dv_framework.DVCommandGroupSpec(name: '${_escape(group)}', description: '${_escape(groups[group]!)}'),");
+      out.writeln("  dv_framework.DVCommandGroupSpec(name: '${esc(group)}', description: '${esc(groups[group]!)}'),");
     }
     out
       ..writeln('];')
@@ -210,12 +211,12 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
     for (final _Command command in commands) {
       out
         ..writeln('  dv_framework.DVCommandSpec(')
-        ..writeln("    name: '${_escape(command.name)}',")
-        ..writeln("    description: '${_escape(command.description)}',")
+        ..writeln("    name: '${esc(command.name)}',")
+        ..writeln("    description: '${esc(command.description)}',")
         ..writeln('    function: ${command.functionName},');
-      if (command.invocation != null) out.writeln("    invocation: '${_escape(command.invocation!)}',");
+      if (command.invocation != null) out.writeln("    invocation: '${esc(command.invocation!)}',");
       if (command.aliases.isNotEmpty) {
-        out.writeln("    aliases: <String>[${command.aliases.map((String alias) => "'${_escape(alias)}'").join(', ')}],");
+        out.writeln("    aliases: <String>[${command.aliases.map((String alias) => "'${esc(alias)}'").join(', ')}],");
       }
       if (command.hidden) out.writeln('    hidden: true,');
       if (command.parameters.isNotEmpty) {
@@ -244,7 +245,7 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
       ..writeln('      args,')
       ..writeln('      dartvelCommands,')
       ..writeln('      groups: dartvelCommandGroups,')
-      ..writeln("      executable: '${_escape(_executable(root, pkgName))}',")
+      ..writeln("      executable: '${esc(_executable(root, pkgName))}',")
       ..writeln('      out: dv_io.stdout,')
       ..writeln('      err: dv_io.stderr,')
       ..writeln('    );');
@@ -393,7 +394,7 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
           'type: .$valueType',
           if (parameter.isPositional) 'positional: true',
           if (parameter.isRequired) 'required: true',
-          if (defaultText != null) "defaultText: '${_escape(defaultText)}'",
+          if (defaultText != null) "defaultText: '${esc(defaultText)}'",
           if (_literalValue(parameter.defaultClause?.value) case final String value) 'defaultValue: $value',
           ...optionFields,
         ].join(', ')})');
@@ -482,7 +483,7 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
           if (value is! StringLiteral || value.stringValue == null || value.stringValue!.isEmpty) {
             throw StateError('$rel: @DVCommand.option(name:) on $declared parameter $name needs a string literal.');
           }
-          fields.add("option: '${_escape(value.stringValue!)}'");
+          fields.add("option: '${esc(value.stringValue!)}'");
         case 'help' || 'abbr' || 'valueHelp':
           if (value is! StringLiteral || value.stringValue == null) {
             throw StateError('$rel: @DVCommand.option($key:) on $declared parameter $name needs a string literal.');
@@ -490,13 +491,13 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
           if (key == 'abbr' && value.stringValue!.length != 1) {
             throw StateError('$rel: @DVCommand.option(abbr:) on $declared parameter $name is one letter.');
           }
-          fields.add("$key: '${_escape(value.stringValue!)}'");
+          fields.add("$key: '${esc(value.stringValue!)}'");
         case 'aliases':
           final List<String>? aliases = _stringList(value);
           if (aliases == null) {
             throw StateError('$rel: @DVCommand.option(aliases:) on $declared parameter $name needs a list of string literals.');
           }
-          fields.add("aliases: <String>[${aliases.map((String alias) => "'${_escape(alias)}'").join(', ')}]");
+          fields.add("aliases: <String>[${aliases.map((String alias) => "'${esc(alias)}'").join(', ')}]");
         case 'allowedHelp':
           if (value is! SetOrMapLiteral) {
             throw StateError('$rel: @DVCommand.option(allowedHelp:) on $declared parameter $name needs a map literal.');
@@ -504,7 +505,7 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
           final List<String> entries = <String>[
             for (final CollectionElement element in value.elements)
               if (element is MapLiteralEntry && element.key is StringLiteral && element.value is StringLiteral)
-                "'${_escape((element.key as StringLiteral).stringValue!)}': '${_escape((element.value as StringLiteral).stringValue!)}'"
+                "'${esc((element.key as StringLiteral).stringValue!)}': '${esc((element.value as StringLiteral).stringValue!)}'"
               else
                 throw StateError('$rel: @DVCommand.option(allowedHelp:) on $declared parameter $name maps string literals to string literals.'),
           ];
@@ -600,11 +601,11 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
   /// A default written as a literal (a string, a number, a bool, a list of
   /// strings), as source for `defaultValue:`; null for anything else.
   static String? _literalValue(Expression? value) => switch (value) {
-        StringLiteral(:final String stringValue) => "'${_escape(stringValue)}'",
+        StringLiteral(:final String stringValue) => "'${esc(stringValue)}'",
         IntegerLiteral() || DoubleLiteral() || BooleanLiteral() => value!.toSource(),
         PrefixExpression(operator: Token(lexeme: '-'), operand: IntegerLiteral() || DoubleLiteral()) => value.toSource(),
         ListLiteral() => switch (_stringList(value)) {
-            final List<String> values => '<String>[${values.map((String item) => "'${_escape(item)}'").join(', ')}]',
+            final List<String> values => '<String>[${values.map((String item) => "'${esc(item)}'").join(', ')}]',
             null => null,
           },
         _ => null,
@@ -712,9 +713,6 @@ ${boots ? '    boot: dv_commands.dartvelCommandBoot,\n' : ''}    out: dv_io.stdo
         index == 0 ? parts[index] : '${parts[index][0].toUpperCase()}${parts[index].substring(1)}',
     ].join();
   }
-
-  static String _escape(String text) =>
-      text.replaceAll(r'\', r'\\').replaceAll("'", r"\'").replaceAll(r'$', r'\$').replaceAll('\n', r'\n');
 }
 
 /// Whether the project at [root] is a Flutter application: it depends on

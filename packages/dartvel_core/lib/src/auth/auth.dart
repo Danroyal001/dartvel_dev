@@ -453,7 +453,14 @@ class LocalAuthProvider
 @Deprecated('Use LocalAuthProvider instead.')
 typedef DebugAuthProvider = LocalAuthProvider;
 
-/// JWT token manager
+/// JWT token manager.
+///
+/// Nothing in Dartvel uses it: sessions are `DVSessions`, API keys and OAuth
+/// tokens are `DVApiKeys` and the OAuth endpoints, and a client signs in
+/// through `DV.Auth`. It is exported from the published barrel, so it is
+/// deprecated for a release before it is removed.
+@Deprecated('Unused by Dartvel and removed in a later release. Sign in through '
+    'DV.Auth; server sessions are DVSessions, API credentials DVApiKeys.')
 class JwtTokenManager {
   String? _accessToken;
   String? _refreshToken;

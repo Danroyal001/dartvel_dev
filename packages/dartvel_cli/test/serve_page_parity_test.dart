@@ -22,6 +22,8 @@ import 'package:dartvel_core/dartvel.dart'
         DVPageData,
         DVPageRequest,
         DVRoutePage,
+        DVSitemapSource,
+        DVSitemapUrl,
         DVSiteSeo,
         DVTenants,
         dvMinifyHtml,
@@ -30,7 +32,7 @@ import 'package:dartvel_core/dartvel.dart'
 import 'package:dartvel_core/framework.dart' show dvPurgeRenderedPages;
 import 'package:dartvel_core/http.dart' as core;
 import 'package:dartvel_shelf/dartvel_shelf.dart' as shelf_server
-    show dvServePage, dvSiteFrontResponse;
+    show Router, ServerHandle, dvServePage, dvSiteFrontResponse, serve;
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 import 'package:shelf/shelf.dart' as shelf;
@@ -67,6 +69,7 @@ late Directory _root;
 
 DVPageData? Function(DVPageRequest)? _data;
 bool? _optedOut;
+List<DVSitemapSource> _sitemapEntries = <DVSitemapSource>[];
 
 Future<DVPageData?> _resolve(DVPageRequest request) async {
   _optedOut = dvPrivacyOptOut;
@@ -82,7 +85,7 @@ Future<_Answer> _deployed(String path, {Map<String, String> headers = const <Str
     bodyStream: const Stream<List<int>>.empty(),
   );
   final core.Response response =
-      await shelf_server.dvSiteFrontResponse(request, _root.path) ??
+      await shelf_server.dvSiteFrontResponse(request, _root.path, sitemapEntries: _sitemapEntries) ??
           await shelf_server.dvServePage(request, _root.path, pageData: _resolve);
   return (
     status: response.status,
@@ -93,7 +96,7 @@ Future<_Answer> _deployed(String path, {Map<String, String> headers = const <Str
 
 /// `dartvel dev --release`'s answer, for the same request.
 Future<_Answer> _preview(String path, {Map<String, String> headers = const <String, String>{}}) async {
-  final shelf.Handler handler = dvWebServerHandler(webRoot: _root.path, pageData: _resolve);
+  final shelf.Handler handler = dvWebServerHandler(webRoot: _root.path, pageData: _resolve, sitemapEntries: _sitemapEntries);
   final shelf.Response response = await handler(shelf.Request(
     'GET',
     Uri.parse('http://example.com$path'),
@@ -116,11 +119,17 @@ Future<void> _same(String path, {Map<String, String> headers = const <String, St
 }
 
 void main() {
+  group('page policy', pagePolicyMain);
+  group('pages', pagesMain);
+}
+
+void pagesMain() {
   setUp(() async {
     dvPurgeRenderedPages();
     DVOffSwitches.current = DVOffSwitches.none;
     _data = null;
     _optedOut = null;
+    _sitemapEntries = <DVSitemapSource>[];
     _root = Directory.systemTemp.createTempSync('dv_serve_page_parity_');
     File(p.join(_root.path, 'index.html')).writeAsStringSync(dvMinifyHtml(_shell));
     File(p.join(_root.path, 'dartvel_routes.json')).writeAsStringSync(_manifest());
@@ -138,6 +147,14 @@ void main() {
   test("a path nothing serves is a 404 with the application's not-found page from both", () async {
     await _same('/no/such/page');
     expect((await _preview('/no/such/page')).body, contains('Nothing here'));
+  });
+
+  test('the sitemap with the pages written since the build is the same from both', () async {
+    File(p.join(_root.path, 'sitemap.xml')).writeAsStringSync(
+        '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://example.com/about</loc></url>\n</urlset>\n');
+    _sitemapEntries = <DVSitemapSource>[() => <DVSitemapUrl>[DVSitemapUrl('/blog/posts/hello', lastModified: DateTime.utc(2026, 12, 1))]];
+    await _same('/sitemap.xml');
+    expect((await _preview('/sitemap.xml')).body, contains('<loc>https://example.com/blog/posts/hello</loc>'));
   });
 
   test('a guarded route with no sign-in page is the same 401 from both', () => _same('/members'));
@@ -226,5 +243,45 @@ void main() {
     expect(deployed.headers['content-type'], startsWith('image/'));
     expect(preview.status, deployed.status);
     expect(preview.headers['content-type'], deployed.headers['content-type']);
+  });
+}
+
+/// The deployed binary's page Content-Security-Policy, as its serve() sends
+/// it on a real socket, beside `dartvel dev --release`'s for the same paths.
+const String _pagePolicy = "default-src 'self'; script-src 'self' 'inline-scripts' 'wasm-unsafe-eval'";
+
+void pagePolicyMain() {
+  setUp(() async {
+    dvPurgeRenderedPages();
+    _root = Directory.systemTemp.createTempSync('dv_serve_page_csp_');
+    File(p.join(_root.path, 'index.html')).writeAsStringSync(
+        dvMinifyHtml(_shell.replaceFirst('</head>', '<script>window.boot = 1;</script></head>')));
+    File(p.join(_root.path, 'dartvel_routes.json')).writeAsStringSync(_manifest());
+  });
+  tearDown(() => _root.deleteSync(recursive: true));
+
+  test('the page Content-Security-Policy is the same from both, page by page', () async {
+    final shelf_server.ServerHandle server = await shelf_server.serve(
+      shelf_server.Router().call,
+      host: '127.0.0.1',
+      port: 0,
+      spaRoot: _root.path,
+      pageContentSecurityPolicy: _pagePolicy,
+    );
+    addTearDown(server.stop);
+    final shelf.Handler preview = dvWebServerHandler(webRoot: _root.path, pageContentSecurityPolicy: _pagePolicy);
+    final HttpClient client = HttpClient();
+    addTearDown(() => client.close(force: true));
+    for (final String path in <String>['/', '/about', '/no/such/page', '/index.html', '/robots.txt']) {
+      dvPurgeRenderedPages();
+      final HttpClientResponse deployed =
+          await (await client.getUrl(Uri.parse('http://127.0.0.1:${server.port}$path'))).close();
+      await deployed.drain<void>();
+      dvPurgeRenderedPages();
+      final shelf.Response previewed = await preview(shelf.Request('GET', Uri.parse('http://127.0.0.1$path')));
+      await previewed.read().drain<void>();
+      expect(previewed.headers['content-security-policy'], deployed.headers.value('content-security-policy'),
+          reason: '$path: content-security-policy');
+    }
   });
 }

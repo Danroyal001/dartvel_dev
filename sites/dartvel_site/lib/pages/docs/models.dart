@@ -84,8 +84,8 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
               <String>['indexes: [DVIndex([...], unique: true)]', 'Asks the '
                   'database for more indexes than the key'],
               <String>['access: DVModelAccess(...)', 'Who may view, create, '
-                  'update and delete through the data API, where no @DVPolicy '
-                  'class says'],
+                  'update and delete over the data API, GraphQL and the '
+                  'model\'s pages, where no @DVPolicy class says'],
               <String>['capture: true', 'Records every write for a warehouse. '
                   'See Change capture'],
               <String>['semantic: true', 'Gives the model '

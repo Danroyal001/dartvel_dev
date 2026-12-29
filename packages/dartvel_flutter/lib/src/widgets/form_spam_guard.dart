@@ -53,6 +53,10 @@ class DVFormSpamProtection extends InheritedWidget {
 const String dvFormChallengeName = 'Check that you are a person';
 
 /// One form's protection: kept by the form's state for as long as it lives.
+///
+/// A form an application draws itself uses it too: call [start] once the
+/// form has a context, run the submission through [submit], and show
+/// [challenge] above the button.
 class DVFormSpamGuard {
   DVFormSpamGuard({required this.action});
 

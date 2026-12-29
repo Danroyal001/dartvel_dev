@@ -1,3 +1,5 @@
+import 'package:dartvel_core/framework.dart' show dvEscapeDartString;
+
 /// Escapes [s] for inclusion in a single-quoted Dart string literal.
 ///
 /// Order matters and is the reason this was wrong: backslashes must be doubled
@@ -13,16 +15,18 @@
 /// bare `$` interpolated a variable that did not exist. A `'` closed the
 /// literal early. None of it was visible on Linux because none of those
 /// characters appear in a posix path.
-String esc(String s) => s
-    .replaceAll(r'\', r'\\')
-    // A literal newline, carriage return or tab inside a single-quoted
-    // literal is a syntax error, not merely ugly. These run after the
-    // backslash pass so the backslash they introduce is not doubled.
-    .replaceAll('\n', r'\n')
-    .replaceAll('\r', r'\r')
-    .replaceAll('\t', r'\t')
-    .replaceAll(r'$', r'\$')
-    .replaceAll("'", r"\'");
+String esc(String s) => dvEscapeDartString(s);
+
+/// [text] escaped for XML text or a quoted attribute, and for HTML: the one
+/// escaper every manifest, plist, desktop entry, AppStream file and page the
+/// build writes uses. The ampersand goes first, so an escape is never
+/// escaped twice; the apostrophe is &#39;, which XML and every HTML read.
+String escXml(String text) => text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 
 int asInt(Object? v, int dflt) {
   if (v is int) return v;
