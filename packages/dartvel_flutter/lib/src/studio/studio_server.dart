@@ -2733,10 +2733,14 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
 /// What a record is called on its handle: its first text field that is not
 /// the key and has words in it, else its key.
 String _rowName(DVStudioModel model, DVStudioRecordData record) {
+  // Words a person reads: not the record a row points at (every photo of an
+  // album shares it) and not a file's address.
   for (final DVStudioField field in model.visibleFields) {
-    if (field.name == model.key || field.baseType != 'String') continue;
+    if (field.name == model.key || field.baseType != 'String' || field.relation != null) continue;
     final String text = '${record.values[field.name] ?? ''}'.trim();
-    if (text.isNotEmpty && !dvStudioFieldHoldsFile(field.name)) return text;
+    if (text.isEmpty || dvStudioFieldHoldsFile(field.name)) continue;
+    if (text.startsWith('/') || text.startsWith('http://') || text.startsWith('https://')) continue;
+    return text;
   }
   return record.key;
 }

@@ -20,7 +20,7 @@ class _Server {
       key: <String, Object?>{
         'key': key,
         'version': 1,
-        'values': <String, Object?>{'id': key, 'title': title, 'position': position},
+        'values': <String, Object?>{'id': key, 'deckId': 'deck-1', 'image': '/_dartvel/media/uploads/$key.jpg', 'title': title, 'position': position},
       },
   };
   final List<String> calls = <String>[];
@@ -53,6 +53,8 @@ class _Server {
               'versioned': true,
               'fields': <Object?>[
                 <String, Object?>{'name': 'id', 'type': 'String'},
+                <String, Object?>{'name': 'deckId', 'type': 'String', 'relation': 'Deck'},
+                <String, Object?>{'name': 'image', 'type': 'String'},
                 <String, Object?>{'name': 'title', 'type': 'String'},
                 <String, Object?>{'name': 'position', 'type': 'int', 'sortOrder': true},
               ],
