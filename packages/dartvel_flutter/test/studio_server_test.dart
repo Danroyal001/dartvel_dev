@@ -673,6 +673,10 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(_host(client));
       await tester.pumpAndSettle();
+      // The rail scrolls once it holds more screens than the window is tall.
+      await tester
+          .ensureVisible(find.byKey(ValueKey<String>('dv-studio-section-$id')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey<String>('dv-studio-section-$id')));
       await tester.pumpAndSettle();
     }
