@@ -402,6 +402,7 @@ export 'src/web/find_in_page.dart';
 export 'src/web/host_routing.dart';
 export 'src/web/public_suffix.dart' show dvRegistrableDomain, dvIsPublicSuffix;
 export 'src/web/page_data.dart' hide dvPageResolverIsStatic;
+export 'src/web/document_form.dart';
 export 'src/web/mounted_page_data.dart';
 export 'src/web/live_sitemap.dart';
 export 'src/web/site_address.dart';

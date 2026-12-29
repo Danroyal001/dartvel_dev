@@ -14,6 +14,7 @@ import '../annotations/model_access.dart' show DVModelAccess;
 import '../cache/adapters.dart';
 import '../tenancy/tenants.dart';
 import 'asset_http_policy.dart';
+import 'document_form.dart' show DVDocumentForm, dvDocumentFormState;
 import 'model_page_access.dart';
 import 'page_text.dart';
 import 'rendered_page_cache.dart' show dvIsTrackingQueryParameter, dvWithoutTrackingQuery;
@@ -366,6 +367,10 @@ class DVPageData {
   /// set; plain lines cannot carry a heading level or a link.
   final List<DVDocumentBlock> document;
 
+  /// Whether the document holds a form ([DVDocumentBlock.form]), whose
+  /// request parts are drawn per request.
+  bool get hasForm => document.any((DVDocumentBlock block) => block.form != null);
+
   /// JSON-LD, written as the page's structured data.
   final Map<String, Object?>? structuredData;
   final DVPageVisibility visibility;
@@ -459,7 +464,8 @@ class DVDocumentBlock {
         src = null,
         width = null,
         height = null,
-        sizes = null;
+        sizes = null,
+        form = null;
   const DVDocumentBlock.paragraph(this.text)
       : kind = 'paragraph',
         level = null,
@@ -467,14 +473,16 @@ class DVDocumentBlock {
         src = null,
         width = null,
         height = null,
-        sizes = null;
+        sizes = null,
+        form = null;
   const DVDocumentBlock.link(this.text, this.href)
       : kind = 'link',
         level = null,
         src = null,
         width = null,
         height = null,
-        sizes = null;
+        sizes = null,
+        form = null;
 
   /// A picture, with [alt] as its text: what a reader without images, a
   /// screen reader and a crawler get. [width] and [height] are its intrinsic
@@ -490,7 +498,21 @@ class DVDocumentBlock {
       : kind = 'image',
         text = alt,
         level = null,
-        href = null;
+        href = null,
+        form = null;
+
+  /// A form posting to a backend function, which works with scripting off
+  /// (see `document_form.dart`): a page that has one is served as its data's
+  /// document, never as the captured page, and is never kept whole.
+  const DVDocumentBlock.form(DVDocumentForm this.form)
+      : kind = 'form',
+        text = '',
+        level = null,
+        href = null,
+        src = null,
+        width = null,
+        height = null,
+        sizes = null;
 
   /// The block from what [toJson] wrote; an unknown kind reads as a paragraph.
   factory DVDocumentBlock.fromJson(Map<String, Object?> json) {
@@ -498,6 +520,8 @@ class DVDocumentBlock {
     return switch (json['kind']) {
       'heading' => DVDocumentBlock.heading(text, level: (json['level'] as num?)?.toInt() ?? 2),
       'link' => DVDocumentBlock.link(text, json['href'] as String?),
+      'form' when json['form'] is Map =>
+          DVDocumentBlock.form(DVDocumentForm.fromJson((json['form']! as Map).cast<String, Object?>())),
       'image' => DVDocumentBlock.image(text, '${json['src'] ?? ''}',
           width: (json['width'] as num?)?.toInt(), height: (json['height'] as num?)?.toInt(), sizes: json['sizes'] as String?),
       _ => DVDocumentBlock.paragraph(text),
@@ -520,6 +544,8 @@ class DVDocumentBlock {
 
   /// How wide an image is drawn, as a `sizes` attribute; null for 100vw.
   final String? sizes;
+  /// A form's declaration; null for every other kind.
+  final DVDocumentForm? form;
 
   Map<String, Object?> toJson() => <String, Object?>{
         'kind': kind,
@@ -530,6 +556,7 @@ class DVDocumentBlock {
         if (width != null) 'width': width,
         if (height != null) 'height': height,
         if (sizes != null) 'sizes': sizes,
+        if (form != null) 'form': form!.toJson(),
       };
 
   /// The block as HTML. A link is written only for a relative address or an
@@ -544,6 +571,8 @@ class DVDocumentBlock {
     const HtmlEscape attribute = HtmlEscape(HtmlEscapeMode.attribute);
     final String label = element.convert(text);
     switch (kind) {
+      case 'form':
+        return form!.toHtml(dvDocumentFormState());
       case 'heading':
         return '<h$level>$label</h$level>';
       case 'link':
@@ -777,6 +806,8 @@ String dvRenderPage({
 bool _dvCaptureSaysIt(String shell, DVPageData data, DVRoutePage? route) {
   final String? captured = route?.html;
   if (data.document.isEmpty || captured == null || !captured.contains('class="dvl"')) return false;
+  // A form's request parts (its stamp, what was typed) are the data's own.
+  if (data.hasForm) return false;
   if (!dvIsSsrFirst(shell)) return false;
   final String text = _dvWords(captured.replaceAll(RegExp(r'<style[^>]*>[\s\S]*?</style>'), ' ').replaceAll(RegExp(r'<[^>]*>'), ' '));
   final Set<String> hrefs = <String>{
