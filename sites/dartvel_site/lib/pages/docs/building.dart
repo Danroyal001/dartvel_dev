@@ -36,7 +36,8 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
               'default.',
           'A target this host cannot build is skipped with the reason.',
           '--arch on an Android build builds that one ABI (arm, arm64 or '
-              'x64); without it all three are built.',
+              'x64), and packs only that ABI\'s native libraries, every plugin\'s '
+              'included; without it all three are built.',
           'An Android build turns on Gradle\'s build cache, so a fresh '
               'checkout of an app built before reuses what has not changed.',
           'When the app does not compile, the build ends with the '

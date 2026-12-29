@@ -14,7 +14,8 @@ class const _GalleryPhoto({
   required final String id,
   required final String galleryAlbumId,
   required final String image,
-  required final String alt,
+  // What Studio calls a photo: its description, not its file or album.
+  @DVModel.pageTitle() required final String alt,
   final String caption = '',
   @DVModel.sortOrder() final int position = 0,
   final int? width,

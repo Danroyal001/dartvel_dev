@@ -22,12 +22,10 @@ String contactSetting(String key, String fallback) {
 /// person writes and far less than a script needs.
 const DVRateLimit contactRateLimit = DVRateLimit(5, Duration(hours: 1));
 
-// TODO(#589): spam protection is the framework's, not this module's. When
-// https://github.com/Danroyal001/dartvel_dev/pull/589 lands, the form sends
-// the signed form proof (DVFormStamps stamp, honeypot, the configured
-// challenge) and contactSend requires it, so a script posting straight to
-// the API is refused before it gets here. Until then the per-address rate
-// limit below is the only brake.
+// Spam protection is the framework's, not this module's: contactSend requires
+// the signed form proof (formProof: DVFormCheck.required), so a script posting
+// straight to the API is refused before it gets here. The rate limit below is
+// the brake on a person, or a script with a browser, sending too much.
 
 String _newId() {
   final Random random = Random.secure();

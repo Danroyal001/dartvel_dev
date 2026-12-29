@@ -98,7 +98,7 @@ inputs (2,061,176 parsed, 394,212 threw), 0 differences, 7 minutes. The 13
 unit tests pass under Miri.
 
 ```sh
-cd experiments/dart_sdk
+cd rust
 DART=/path/to/dart ~/heavy.sh cargo test --release -p dart_core --test uri_oracle
 cargo test -p dart_core --lib                  # unit tests
 cargo +nightly miri test -p dart_core --lib    # unit tests under Miri
