@@ -88,6 +88,10 @@ abstract final class DVStudioStyle {
   /// The selected item on the rail.
   static const Color railSelected = DVStudioColor._themed(0xFF2A2A36, 0xFF23232D, _DVStudioThemeColour.primaryContainer);
 
+  /// A rail item under the pointer: a step from the rail, in the theme's own
+  /// colours, so the item's name stays readable on it in light and dark.
+  static const Color railHover = DVStudioColor._themed(0xFF1F1F29, 0xFF1A1A22, _DVStudioThemeColour.surfaceContainerHigh);
+
   // --- spacing, radius, elevation ------------------------------------------
 
   static const double space1 = 4;
@@ -893,6 +897,10 @@ class DVStudioListRow extends StatefulWidget {
   final String? subtitle;
   final IconData? icon;
   final Widget? trailing;
+
+  /// What [trailing] says, for a screen reader: the row is one node, so a
+  /// badge inside it is not read unless it is named here ("2 waiting").
+  final String? trailingLabel;
   final bool selected;
   final VoidCallback? onTap;
 
@@ -905,6 +913,7 @@ class DVStudioListRow extends StatefulWidget {
     this.subtitle,
     this.icon,
     this.trailing,
+    this.trailingLabel,
     this.selected = false,
     this.onTap,
     this.indent = 0,
@@ -938,7 +947,9 @@ class _DVStudioListRowState extends State<DVStudioListRow> {
       button: widget.onTap != null,
       selected: widget.selected,
       label: widget.title,
-      value: widget.subtitle,
+      value: widget.trailingLabel == null
+          ? widget.subtitle
+          : <String>[?widget.subtitle, widget.trailingLabel!].join(', '),
       // On the web this becomes a flt-semantics-identifier attribute, which
       // is exact. The label is not enough on its own: Flutter web renders
       // the label and the value into the element, so the row's own text

@@ -2659,6 +2659,28 @@ Data, Site map and Team also answer the readable `/data`, `/sitemap` and
 `<mount>/data/<model>/<record>`; selecting, saving and closing its form updates
 the address. A missing model or record must not silently open another object.
 
+A record is called by its title wherever Studio picks one. Each model's Studio
+spec carries `titleField`: its `@DVModel.pageTitle()`, or else the field its
+page takes its title from (one named `title` or `name`, then the first text
+field), never the key; a model designed in Studio, which has none, uses its
+first text field that is neither the key, sensitive, nor a reference to another
+record (a photo is not called by its album's id). A relation's control in
+the record form (`GalleryPhoto.album`, `Order.userSlug`) shows the related
+record's title, and choosing one opens a list of the related model's records
+by title with the key as the secondary line, searched by either. It is generic:
+no model is named in Studio's code.
+
+A data model's Studio spec carries `status` for a model with a `@DVModel.statusField(waiting:,
+actions:)`: the field that says where a record is in a review, the value it
+holds while it waits, and the one-click actions, each a label and the value
+it sets, read from literals by the generator and refused otherwise. The Data
+screen counts the waiting records beside the model ("2 waiting"), offers a
+Waiting filter with the count beside the search, and puts each action on
+every row the action would change as one click ("Approve", "Reject"; named
+"Approve <title>" for a screen reader), and on ticked records as a bulk
+action. Every row of the records table is one control named "Open <title>"
+(a Tab stop that Enter and Space open), and its box "Choose <title>".
+
 A data model's records are a list a person works through, and the server does
 the work. `GET <mount>/api/models/<Model>/records` takes `q` (searched in every
 field that may be seen), `filter=field:value` (is) or `filter=field.op:value`
@@ -13231,12 +13253,26 @@ class const _Article({required final String id, required final String title});
   private, no-store` and `X-Robots-Tag: noindex`, the page data and rendered
   page caches step aside, and a link that fails verification or has expired
   serves the published record.
-- **A draft is held to the model's own rules.** What `@DVModel.validate(...)`
-  declares (the blog's slug rule, say) is checked when a draft is saved or
-  edited and again before a publish, and a refused draft is not kept: Studio
-  answers `400 bad_values` with the model's own words and each refused field
-  under `fields`. A record that could never be published never becomes a
-  version.
+- **A draft is held to the model's own fields and rules.** Every field that
+  is neither nullable nor given a default (the blog's `publishAt`, say) has to
+  be there, and what `@DVModel.validate(...)` declares (the blog's slug rule)
+  has to hold, when a draft is saved or edited and again at submit, approve,
+  schedule and publish. A refused draft is not kept: Studio answers
+  `400 bad_values` with every problem at once and each refused field under
+  `fields`. A record that could never be read back as its model never becomes
+  a version, and a version stored before a field was required cannot move on
+  until it is filled in. The generator tells Studio which fields have a
+  default (`hasDefault` in the model's spec); every other non-nullable field
+  is one the model cannot do without, as for a model designed in Studio.
+- **A scheduled publish checks too.** The content workflow asks
+  `publishable` before every publish, by a person or at a slot; a version
+  that fails it is not put live, goes back to approved with the reason as its
+  note, and is reported (`DVContentScheduleOutcome.incomplete`).
+- **A record its model cannot read is not a failed page.** A stored record
+  lacking a field the model cannot do without throws
+  `DVIncompleteRecordError` when built; a query, `find` and `all` pass it
+  over and log it once, so its page answers 404 as for a missing record and
+  every other record still shows.
 - **Application code is refused too.** A workflow model's generated `save()`
   and `destroy()` throw `DVWorkflowWriteRefused`, a 403 refusal with the
   same words Studio's refusal uses, so a backend function that tries one
@@ -18051,6 +18087,8 @@ Explicit overrides:
 @DVModel.mainContent()   final String body;
 @DVModel.pageOrder(3)    final String author;
 @DVModel.hideFromPage()  final String internalReference;
+@DVModel.statusField(waiting: 'pending', actions: {'Approve': 'approved'})
+                         final String status;
 @DVModel.model3dField()  final DVFile? asset;
 ```
 
@@ -18847,8 +18885,15 @@ other route keeps the model pages and the captured text. The file is compiled
 into the server, so it may not import Flutter (`DV-PAGE-010`). `DVPageData.document`
 carries the page as typed headings, paragraphs and links (`DVDocumentBlock`);
 the framework escapes every value, writes a link only for a relative, http,
-https or mailto address, and keeps the document in the page cache. A resolver
-is not authentication: a private page still needs its guard, its policy or a
+https or mailto address, and keeps the document in the page cache. A
+paragraph, heading or link may carry `anchor:`, its own id on the page
+(`DVDocumentBlock.paragraph('Ada · 3 May', anchor: 'comment-42')` is
+`<p id="comment-42">`); only a letter followed by letters, digits, `-`, `_`,
+`:` and `.` is written (`dvIsPageAnchor`). In the app the same id is
+`DVModifier.anchor('comment-42')` on the box: the page shell follows
+`#comment-42` to it as to a heading's id, marks it as a find match, and keeps
+looking for ten seconds after the first frames, so a box whose content is
+fetched after takeover is still reached. A resolver is not authentication: a private page still needs its guard, its policy or a
 boundary in front of the server.
 
 A mounted module writes the same file against its own addresses (`/`,

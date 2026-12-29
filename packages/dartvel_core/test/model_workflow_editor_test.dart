@@ -50,6 +50,39 @@ const DVStudioModelSpec _memo = DVStudioModelSpec(
   ],
 );
 
+
+/// A compiled workflow model with fields it cannot do without: every field
+/// that is not nullable and that the generated spec does not mark
+/// `hasDefault`.
+const DVStudioModelSpec _event = DVStudioModelSpec(
+  model: 'Event',
+  table: 'events',
+  key: 'id',
+  workflow: true,
+  fields: <DVStudioFieldSpec>[
+    DVStudioFieldSpec(name: 'id', type: 'String'),
+    DVStudioFieldSpec(name: 'title', type: 'String'),
+    DVStudioFieldSpec(name: 'startsAt', type: 'DateTime'),
+    DVStudioFieldSpec(name: 'seats', type: 'int', hasDefault: true),
+    DVStudioFieldSpec(name: 'note', type: 'String?'),
+  ],
+);
+
+/// [_event] as an older build described it, when `startsAt` still had a
+/// default: how versions without one came to be stored.
+const DVStudioModelSpec _eventBefore = DVStudioModelSpec(
+  model: 'Event',
+  table: 'events',
+  key: 'id',
+  workflow: true,
+  fields: <DVStudioFieldSpec>[
+    DVStudioFieldSpec(name: 'id', type: 'String'),
+    DVStudioFieldSpec(name: 'title', type: 'String'),
+    DVStudioFieldSpec(name: 'startsAt', type: 'DateTime', hasDefault: true),
+    DVStudioFieldSpec(name: 'seats', type: 'int', hasDefault: true),
+    DVStudioFieldSpec(name: 'note', type: 'String?'),
+  ],
+);
 const List<String> _columns = <String>['id', 'title', 'body', 'secret'];
 
 Request _request(
@@ -515,6 +548,190 @@ void main() {
           values: <String, Object?>{'title': 'Hello World'}, status: 400);
       final Map<String, Object?> kept = await detail('launch');
       expect(kept['values'], containsPair('title', 'hello-world'));
+    });
+  });
+
+  group('a field the model cannot do without', () {
+    // A compiled field that is neither nullable nor given a default: the
+    // generated model throws reading a record without it, so a version
+    // lacking it would break the record's public page the moment it went
+    // live. Studio holds every step of the workflow to it.
+    late DVAdminServer loose;
+
+    Future<Map<String, Object?>> on(
+      DVAdminServer through,
+      String key,
+      String action, {
+      Map<String, Object?>? values,
+      Map<String, Object?> extra = const <String, Object?>{},
+      int status = 200,
+    }) async {
+      final Response? response = await through.respond(_request(
+        'POST',
+        '/__studio/api/models/Event/workflow/$key',
+        json: <String, Object?>{'action': action, 'values': ?values, ...extra},
+      ));
+      final Map<String, Object?> body = await _json(response);
+      expect(response!.status, status, reason: '$action on $key: $body');
+      return body;
+    }
+
+    Future<Map<String, Object?>> eventDetail(String key) async => _json(
+        await server.respond(
+            _request('GET', '/__studio/api/models/Event/workflow/$key')));
+
+    void refusedFor(Map<String, Object?> refused, String field) {
+      expect(refused['error'], 'bad_values');
+      expect(refused['message'], contains(field));
+      expect((refused['fields']! as Map).keys, contains(field));
+    }
+
+    setUp(() async {
+      server = DVAdminServer(
+        mount: _mount,
+        root: root.path,
+        authenticated: (Request _) async => true,
+        caller: (Request _) async => signedIn,
+        accounts: _Directory(),
+        models: const <DVStudioModelSpec>[_event],
+        database: database,
+        clock: () => now,
+      );
+      // The same model as an older build described it, when startsAt had a
+      // default: how a version lacking it came to be stored.
+      loose = DVAdminServer(
+        mount: _mount,
+        root: root.path,
+        authenticated: (Request _) async => true,
+        caller: (Request _) async => signedIn,
+        accounts: _Directory(),
+        models: const <DVStudioModelSpec>[_eventBefore],
+        database: database,
+        clock: () => now,
+      );
+      await DVRecordTable(
+        table: 'events',
+        key: 'id',
+        columns: const <String>['id', 'title', 'startsAt', 'seats', 'note'],
+        database: database,
+      ).ensureSchema();
+    });
+
+    test('the spec carries it through the manifest and the JSON Studio reads',
+        () {
+      final DVStudioModelSpec read = DVStudioModelSpec.fromManifest(
+          jsonDecode(jsonEncode(_event.toManifest())) as Map<String, Object?>);
+      expect(<String>[
+        for (final DVStudioFieldSpec field in read.fields)
+          if (field.mandatory) field.name,
+      ], <String>['id', 'title', 'startsAt']);
+    });
+
+    test('a new draft without it is refused, beside the field, and nothing is kept',
+        () async {
+      refusedFor(
+          await on(server, 'launch', 'draft',
+              values: <String, Object?>{'title': 'Launch'}, status: 400),
+          'startsAt');
+      // An empty date is no date.
+      refusedFor(
+          await on(server, 'launch', 'draft',
+              values: <String, Object?>{'title': 'Launch', 'startsAt': ''},
+              status: 400),
+          'startsAt');
+      expect(
+          (await server.respond(
+                  _request('GET', '/__studio/api/models/Event/workflow/launch')))!
+              .status,
+          404);
+    });
+
+    test('every field it lacks is named at once', () async {
+      final Map<String, Object?> refused =
+          await on(server, 'launch', 'draft', values: <String, Object?>{}, status: 400);
+      expect((refused['fields']! as Map).keys,
+          containsAll(<String>['title', 'startsAt']));
+      expect((refused['fields']! as Map).keys, isNot(contains('note')),
+          reason: 'a nullable field may be left out');
+      expect((refused['fields']! as Map).keys, isNot(contains('seats')),
+          reason: 'a field with a default may be left out');
+    });
+
+    test('an edit that empties it is refused, and the draft keeps its value',
+        () async {
+      await on(server, 'launch', 'draft',
+          values: <String, Object?>{
+            'title': 'Launch',
+            'startsAt': '2027-01-04T09:00:00.000Z',
+          },
+          status: 201);
+      refusedFor(
+          await on(server, 'launch', 'draft',
+              values: <String, Object?>{'startsAt': null}, status: 400),
+          'startsAt');
+      expect((await eventDetail('launch'))['values'],
+          containsPair('startsAt', '2027-01-04T09:00:00.000Z'));
+    });
+
+    test('a stored version that lacks it is refused at submit, approve, '
+        'schedule and publish', () async {
+      await on(loose, 'gap', 'draft',
+          values: <String, Object?>{'title': 'Gap'}, status: 201);
+      refusedFor(await on(server, 'gap', 'submit', status: 400), 'startsAt');
+      await on(loose, 'gap', 'submit');
+      signedIn = 'grace';
+      refusedFor(await on(server, 'gap', 'approve', status: 400), 'startsAt');
+      await on(loose, 'gap', 'approve');
+      refusedFor(
+          await on(server, 'gap', 'schedule',
+              extra: <String, Object?>{'at': '2026-12-30T09:00:00Z'},
+              status: 400),
+          'startsAt');
+      refusedFor(await on(server, 'gap', 'publish', status: 400), 'startsAt');
+      expect((await eventDetail('gap'))['state'], 'approved');
+      expect(
+          await DVRecordTable(
+            table: 'events',
+            key: 'id',
+            columns: const <String>['id', 'title', 'startsAt', 'seats', 'note'],
+            database: database,
+          ).read('gap'),
+          isNull,
+          reason: 'nothing went live');
+      // Filled in, it goes through.
+      signedIn = 'ada';
+      await on(server, 'gap', 'draft',
+          values: <String, Object?>{'startsAt': '2027-01-04T09:00:00.000Z'});
+      await on(server, 'gap', 'submit');
+      signedIn = 'grace';
+      await on(server, 'gap', 'approve');
+      await on(server, 'gap', 'publish');
+      expect((await eventDetail('gap'))['state'], 'published');
+    });
+
+    test('a version scheduled without it is not put live at its slot: it goes '
+        'back to approved, saying why', () async {
+      await on(loose, 'soon', 'draft',
+          values: <String, Object?>{'title': 'Soon'}, status: 201);
+      await on(loose, 'soon', 'submit');
+      signedIn = 'grace';
+      await on(loose, 'soon', 'approve');
+      await on(loose, 'soon', 'schedule',
+          extra: <String, Object?>{'at': '2026-12-29T10:00:00Z'});
+      now = DateTime.utc(2026, 12, 29, 10, 1);
+      await server.api.runWorkflowSchedules();
+      expect(
+          await DVRecordTable(
+            table: 'events',
+            key: 'id',
+            columns: const <String>['id', 'title', 'startsAt', 'seats', 'note'],
+            database: database,
+          ).read('soon'),
+          isNull);
+      final Map<String, Object?> after = await eventDetail('soon');
+      expect(after['state'], 'approved');
+      expect('${(after['versions']! as List<Object?>).first}',
+          contains('startsAt'));
     });
   });
 }

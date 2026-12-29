@@ -451,7 +451,8 @@ void main() {
           isFocusable: true,
           hasTapAction: true,
           hasFocusAction: true,
-          label: 'Choose user-001',
+          // By what the record is called, not its key.
+          label: 'Choose Person 1',
         ));
     semantics.dispose();
   });

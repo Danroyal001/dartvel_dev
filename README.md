@@ -325,9 +325,22 @@ Reviewing a record, in the same editor:
   zone (shown beside it), and **Cancel schedule** takes a scheduled version
   back to approved.
 
-A draft is held to the rules the model declares with `@DVModel.validate`
-when it is saved and before it is published: a blog post with no slug, or
-the slug `Hello World`, is refused with the model's own words and not kept.
+A draft is held to the fields its model cannot do without -- every field
+that is neither nullable nor given a default, such as a blog post's
+`publishAt` -- and to the rules the model declares with `@DVModel.validate`,
+when it is saved or edited and again at submit, approve, schedule and
+publish: a blog post with no publish time, no slug, or the slug
+`Hello World`, is refused with every problem at once, each said beside the
+buttons and under its field, and is not kept. A version stored before the
+model asked for a field cannot move on until it is filled in, and one
+scheduled without it is not put live at its slot: it goes back to approved,
+with the reason as its note.
+
+A record that still lacks such a field -- stored before the field was
+required, or written around the model -- is left out of what reads the
+model (a query, `find`, `all`), and reported once in the log: its page
+answers 404 as for a missing record, never an error, and every other record
+still shows. Declare a default or backfill it.
 
 The model's own `save()` and `destroy()` are refused too, from any
 application code, with `DVWorkflowWriteRefused` (a 403 refusal, with the same
@@ -1005,6 +1018,14 @@ field also signs in. Email and password fields have accessible labels.
 Readable aliases include `/__studio/data`, `/__studio/sitemap` and
 `/__studio/team`. A record has a deep link too, such as
 `/__studio/data/Product/p-1`; selecting or closing it updates the address.
+A data model with a `@DVModel.statusField(waiting: 'pending', actions:
+{'Approve': 'approved', 'Reject': 'rejected'})` is a queue in the Data screen:
+the waiting records are counted beside the model, one press lists only them,
+and each action is one click on a row. Every row of the records table is named
+for a screen reader ("Open <title>") and opens with Enter.
+In a record's form, a field that refers to another data model is chosen from
+that model's records by their title (its `@DVModel.pageTitle()` field, or its
+first text field), with the id as the secondary line and a search over both.
 
 Signing in is not enough: it opens only for a person allowed the
 `Studio.access` action, and by default nobody is. Grants live in the
