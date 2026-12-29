@@ -1,0 +1,18 @@
+name: backup
+subcommands: create, list, verify, restore, prune
+--- options
+help type=flag abbr=h defaultsTo=false
+--- help
+Back up and restore the application's database and files.
+
+Usage: dartvel backup <subcommand> [arguments]
+-h, --help    Print this usage information.
+
+Available subcommands:
+  create    Back up the database and every stored file now.
+  list      List the backups, newest first, and when one last restored cleanly.
+  prune     Remove the backups dartvel.backup.keep and max_age_days no longer keep.
+  restore   Put a backup back: restored beside the live data, checked, then switched in.
+  verify    Check every byte of a backup and restore its database into a throwaway copy.
+
+Run "dartvel help" to see global options.
