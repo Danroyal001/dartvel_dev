@@ -2627,6 +2627,10 @@ class ModelGenerator {
                 <String>{for (final Map<String, String> f in fields) f['name']!},
               )
             : null;
+        // What a record is called where Studio lists or picks one: the
+        // field its page takes its title from, never the key itself.
+        final String? studioTitleField =
+            resolvedPageTitle == keyField ? null : resolvedPageTitle;
         if (keyField != null && ownModuleId == null && !local) {
           studioManifest.add(DVStudioModelSpec(
             model: className,
@@ -2667,6 +2671,7 @@ class ModelGenerator {
             access: modelAccess == null
                 ? null
                 : DVModelAccess.fromJson(modelAccess),
+            titleField: studioTitleField,
           ).toManifest());
         }
         if (keyField != null && !local) {
@@ -2692,6 +2697,7 @@ class ModelGenerator {
             // defaulted to a strategy would put every model in it.
             '${offlineStrategy == null ? '' : '    offline: DVConflict.$offlineStrategy,\n'}'
             '${modelIndexes.isEmpty ? '' : '    indexes: <DVStudioIndexSpec>[${modelIndexes.map((({List<String> fields, bool unique}) i) => "DVStudioIndexSpec(fields: <String>[${i.fields.map((String f) => "'$f'").join(', ')}]${i.unique ? ', unique: true' : ''})").join(', ')}],\n'}'
+            '${studioTitleField == null ? '' : "    titleField: '$studioTitleField',\n"}'
             '${modelAccess == null ? '' : '    access: DVModelAccess(${modelAccess.entries.map((MapEntry<String, String> e) => '${e.key}: DVAccess.${e.value}').join(', ')}),\n'}'
             '${ownModuleId == null ? '' : "    module: '$ownModuleId',\n    data: _dvModule,\n"}'
             '  ),',
