@@ -131,6 +131,47 @@ void main() {
     );
   });
 
+  test('a non-nullable field with a default is marked so; every other '
+      'non-nullable field is one the model cannot do without', () async {
+    File(p.join(root.path, 'lib', 'models', 'ticket.dart')).writeAsStringSync('''
+import 'package:dartvel_core/dartvel.dart';
+
+@DVModel()
+@pragma('vm:entry-point')
+class _Ticket {
+  final String id;
+  final DateTime opensAt;
+  final int seats;
+  final String? note;
+  const _Ticket({required this.id, required this.opensAt, this.seats = 10, this.note});
+}
+''');
+    await ModelGenerator.generate(
+        root: root.path, pkgName: 'shop', buildId: 'b');
+    final String ticket = spec(
+      File(p.join(root.path, 'lib', 'dartvel_client', 'model_pages.g.dart'))
+          .readAsStringSync(),
+      'Ticket',
+    );
+    expect(ticket,
+        contains("DVStudioFieldSpec(name: 'opensAt', type: 'DateTime')"));
+    expect(ticket, contains("DVStudioFieldSpec(name: 'seats', type: 'int', hasDefault: true)"),
+        reason: 'a record without it reads the default');
+    expect(ticket, contains("DVStudioFieldSpec(name: 'note', type: 'String?')"));
+
+    final List<Object?> models = (jsonDecode(File(
+                p.join(root.path, '.dart_tool', 'dartvel_studio_models.json'))
+            .readAsStringSync()) as Map)['models'] as List<Object?>;
+    final DVStudioModelSpec read = DVStudioModelSpec.fromManifest(
+      (models.cast<Map>().firstWhere((Map m) => m['model'] == 'Ticket'))
+          .cast<String, Object?>(),
+    );
+    expect(<String>[
+      for (final DVStudioFieldSpec field in read.fields)
+        if (field.mandatory) field.name,
+    ], <String>['id', 'opensAt']);
+  });
+
   test('an enum field carries its values, and a field naming another model '
       'carries the relation', () async {
     File(p.join(root.path, 'lib', 'models', 'order.dart')).writeAsStringSync('''
@@ -247,7 +288,7 @@ class const _Review({
           "actions: <String, String>{'Approve': 'approved', 'Reject': 'rejected'})"),
     );
     // The field is still an ordinary field.
-    expect(review, contains("DVStudioFieldSpec(name: 'status', type: 'String')"));
+    expect(review, contains("DVStudioFieldSpec(name: 'status', type: 'String', hasDefault: true)"));
     // The file names what it uses: a spec the import does not show is a
     // backend that does not compile (it is excluded from the app's analyze).
     final String imports = File(
