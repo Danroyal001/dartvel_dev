@@ -3006,7 +3006,12 @@ impl<'a> TypeFlowAnalysis<'a> {
     }
 
     /// `isLocalFunctionUsed(member, function)`, the function by address.
+    /// Dart 3.14.2 has no such question: its tree shaker keeps every local
+    /// function, so the answer there is yes.
     pub fn isLocalFunctionUsed(&self, member: CnId, function: usize) -> bool {
+        if self.env.is3_14() {
+            return true;
+        }
         let m = self.st.borrow().callMethodByClosure.get(&(member, Some(function))).cloned();
         match m {
             Some(m) => self.isMemberUsed(&m),

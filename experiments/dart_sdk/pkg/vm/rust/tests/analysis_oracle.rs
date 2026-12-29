@@ -301,7 +301,8 @@ fn dumpMember<'a>(analysis: &TypeFlowAnalysis<'a>, env: &Env<'a>, m: MemberNode<
                 lines.push(format!("captured {name} {key} {}", t.toText(env)));
             }
         }
-        if let (Node::FunctionNode(f), true) = (node, parentIsLocal) {
+        // Only 3.15 answers this (analysis_dump.dart asks it only there).
+        if let (Node::FunctionNode(f), true, false) = (node, parentIsLocal, env.is3_14()) {
             if analysis.isLocalFunctionUsed(reference, *f as *const FunctionNode as usize) {
                 lines.push(format!("local {name} {key} used"));
             }
