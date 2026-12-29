@@ -26,6 +26,7 @@ class DVLazyListView extends StatefulWidget {
     this.separatorBuilder,
     this.itemExtentBuilder,
     this.separatorExtent = 0,
+    this.findItemIndex,
   });
 
   final int itemCount;
@@ -42,6 +43,12 @@ class DVLazyListView extends StatefulWidget {
   /// set: Flutter asks a separated list's builder about separators too, and
   /// this list answers for them itself.
   final double separatorExtent;
+
+  /// Where the row with a key is now, by row index (separators are not
+  /// counted), or null when no row has it: a row that moved keeps its
+  /// state, focus and semantics node instead of handing them to the row
+  /// that took its place.
+  final int? Function(Key key)? findItemIndex;
 
   @override
   State<DVLazyListView> createState() => _DVLazyListViewState();
@@ -132,6 +139,7 @@ class _DVLazyListViewState extends State<DVLazyListView> implements DVBackfillab
         cacheExtent: _cacheExtent,
         itemCount: widget.itemCount,
         itemBuilder: widget.itemBuilder,
+        findChildIndexCallback: widget.findItemIndex,
         itemExtentBuilder: _extents(separated: false),
       );
     }
@@ -140,6 +148,7 @@ class _DVLazyListViewState extends State<DVLazyListView> implements DVBackfillab
       cacheExtent: _cacheExtent,
       itemCount: widget.itemCount,
       itemBuilder: widget.itemBuilder,
+      findItemIndexCallback: widget.findItemIndex,
       itemExtentBuilder: _extents(separated: true),
       separatorBuilder: separator,
     );
