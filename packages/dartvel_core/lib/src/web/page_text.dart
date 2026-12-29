@@ -124,6 +124,9 @@ const String dvFallbackCss =
     '.dv-fallback h2{font-size:1.35rem;line-height:1.25;margin:2rem 0 .75rem}'
     '.dv-fallback h3{font-size:1.1rem;margin:1.5rem 0 .5rem}'
     '.dv-fallback p{margin:0 0 1rem}'
+    // A picture keeps its real width attribute (its space while it loads)
+    // and still fits the column, at its own shape.
+    '.dv-fallback img{max-width:100%;height:auto}'
     '.dv-fallback a{color:#2f6bff}'
     '.dv-fallback pre{overflow-x:auto;padding:1rem;border-radius:8px;'
     'background:#0b1020;color:#c0caf5}'

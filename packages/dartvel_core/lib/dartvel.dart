@@ -81,6 +81,7 @@ export 'src/auth/secret_hash.dart';
 export 'src/admin/admin_server.dart';
 export 'src/admin/published_pages.dart';
 export 'src/admin/studio_access.dart';
+export 'src/admin/studio_claim.dart';
 export 'src/admin/model_data_api.dart';
 export 'src/admin/studio_activity.dart';
 export 'src/admin/data_api_access.dart';

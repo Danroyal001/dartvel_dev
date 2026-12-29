@@ -66,7 +66,7 @@ Widget _studioPage(BuildContext context) => const SiteScroll(<Widget>[
     tint: true,
     children: <Widget>[
       Eyebrow('FREE STUDIO'),
-      Heading('Open Studio on your live server with one grant.'),
+      Heading('Open Studio on your live server with one code.'),
       CodeBlock(<String>[
         '# pubspec.yaml',
         'dartvel:',
@@ -74,11 +74,13 @@ Widget _studioPage(BuildContext context) => const SiteScroll(<Widget>[
         '    enabled: true',
         '',
         r'$ dartvel build web-server',
-        r'$ dartvel admin grant <user-id> --database dartvel_data/data.db',
-        '# open https://your-host/__studio and sign in there',
+        r'$ ./server     # prints a one-time setup code on its first start',
+        '# open https://your-host/__studio/setup, type the code,',
+        '# and sign in or create the account that owns Studio',
       ]),
       Body(
-        'Only people you grant can open it. Studio has its own sign-in at '
+        'The code works once; after that only people you grant can open '
+        'it (dartvel admin grant). Studio has its own sign-in at '
         '/__studio/login, so it opens even with your app\'s account '
         'pages turned off.',
       ),

@@ -1,6 +1,8 @@
 ## Unreleased
 
+- Studio's setup page (`<mount>/setup`) claims Studio with the server's one-time setup code, by signing in or signing up, and says when Studio already has an owner. `dvServerDocumentAttribute` reads a `data-` attribute the server wrote into the page. See the root CHANGELOG.
 - Texted one-time codes fill themselves in: `.input(kind: .smsCode)` and `askForCode(sentBy: .sms)` read the code with WebOTP on the web and the SMS User Consent API on Android. See the root CHANGELOG.md.
+- `DVDataTable(reorder:)`, `DVDataReorder`, `dvReorderPositions`; Studio drags `@DVModel.sortOrder()` rows into order; `dvStudioMediaPickValues`. See the root CHANGELOG.md.
 
 ## 3.50.13 — 2026-12-28
 

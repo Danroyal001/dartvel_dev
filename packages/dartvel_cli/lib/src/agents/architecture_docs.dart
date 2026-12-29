@@ -79,7 +79,7 @@ List<DVArchitectureDocSection> dvArchitectureDocSections() => const [
       DVArchitectureDocSection(
         filename: 'studio.md',
         title: 'Studio',
-        body: 'Studio is part of the application: its screens are guarded routes under the Studio mount, rendered by the same render path and theme as every other page. Access is granted per account with `dartvel admin grant <email or account id>`.',
+        body: 'Studio is part of the application: its screens are guarded routes under the Studio mount, rendered by the same render path and theme as every other page. The first owner claims Studio at `<mount>/setup` with the one-time setup code the server prints on its first start (`dartvel admin setup-code` prints a new one); more people are granted with `dartvel admin grant <email or account id>`.',
       ),
       DVArchitectureDocSection(
         filename: 'modules.md',

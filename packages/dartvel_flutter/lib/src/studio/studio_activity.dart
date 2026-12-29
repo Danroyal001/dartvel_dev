@@ -12,6 +12,7 @@ library;
 
 import 'dart:async';
 
+import 'package:dartvel_core/dartvel.dart' as core show dvStudioMomentText;
 import 'package:material_ui/material_ui.dart';
 
 import '../../dartvel_flutter.dart';
@@ -207,12 +208,8 @@ class _DVStudioActivitySectionState extends State<DVStudioActivitySection> {
     return id;
   }
 
-  static String _when(Object? iso) {
-    final DateTime? at = DateTime.tryParse('${iso ?? ''}');
-    if (at == null) return '${iso ?? ''}';
-    final String text = at.toUtc().toIso8601String();
-    return '${text.substring(0, 10)} ${text.substring(11, 16)} UTC';
-  }
+  // The one way Studio writes a moment, on every screen and in its documents.
+  static String _when(Object? iso) => core.dvStudioMomentText(iso);
 
   @override
   Widget build(BuildContext context) {

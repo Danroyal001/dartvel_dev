@@ -20,6 +20,7 @@ import 'rendered_page_cache.dart' show dvIsTrackingQueryParameter, dvWithoutTrac
 import 'route_page.dart' show DVRoutePage, dvRenderRoutePage;
 import 'route_target.dart';
 import 'seo_head.dart';
+import '../media/image_variants.dart' show DVImageVariants;
 import 'ssr_first.dart' show dvIsSsrFirst;
 import 'ssr_first_layout.dart' show dvHasSsrFirstTheme, dvSsrThemeClass;
 
@@ -457,27 +458,35 @@ class DVDocumentBlock {
         href = null,
         src = null,
         width = null,
-        height = null;
+        height = null,
+        sizes = null;
   const DVDocumentBlock.paragraph(this.text)
       : kind = 'paragraph',
         level = null,
         href = null,
         src = null,
         width = null,
-        height = null;
+        height = null,
+        sizes = null;
   const DVDocumentBlock.link(this.text, this.href)
       : kind = 'link',
         level = null,
         src = null,
         width = null,
-        height = null;
+        height = null,
+        sizes = null;
 
   /// A picture, with [alt] as its text: what a reader without images, a
   /// screen reader and a crawler get. [width] and [height] are its intrinsic
   /// size, so the browser keeps its space and nothing jumps as it loads.
   /// Written only for a relative, http or https [src]; anything else is its
   /// alt text alone.
-  const DVDocumentBlock.image(String alt, String this.src, {this.width, this.height})
+  ///
+  /// On a server that resizes [src] (a Studio Media upload, an allowed remote
+  /// picture) the `<img>` also lists its smaller copies as a `srcset`, and
+  /// [sizes] says how wide it is drawn (`100vw` when not given), so a phone
+  /// downloads a copy its screen needs rather than the original.
+  const DVDocumentBlock.image(String alt, String this.src, {this.width, this.height, this.sizes})
       : kind = 'image',
         text = alt,
         level = null,
@@ -490,7 +499,7 @@ class DVDocumentBlock {
       'heading' => DVDocumentBlock.heading(text, level: (json['level'] as num?)?.toInt() ?? 2),
       'link' => DVDocumentBlock.link(text, json['href'] as String?),
       'image' => DVDocumentBlock.image(text, '${json['src'] ?? ''}',
-          width: (json['width'] as num?)?.toInt(), height: (json['height'] as num?)?.toInt()),
+          width: (json['width'] as num?)?.toInt(), height: (json['height'] as num?)?.toInt(), sizes: json['sizes'] as String?),
       _ => DVDocumentBlock.paragraph(text),
     };
   }
@@ -509,6 +518,9 @@ class DVDocumentBlock {
   final int? width;
   final int? height;
 
+  /// How wide an image is drawn, as a `sizes` attribute; null for 100vw.
+  final String? sizes;
+
   Map<String, Object?> toJson() => <String, Object?>{
         'kind': kind,
         'text': text,
@@ -517,12 +529,17 @@ class DVDocumentBlock {
         if (src != null) 'src': src,
         if (width != null) 'width': width,
         if (height != null) 'height': height,
+        if (sizes != null) 'sizes': sizes,
       };
 
   /// The block as HTML. A link is written only for a relative address or an
   /// http, https or mailto one; anything else (javascript:, data:, a
   /// protocol-relative //host) is written as its text alone.
-  String toHtml() {
+  ///
+  /// [variants] are the server's resized copies: with them an image carries
+  /// a `srcset` and `sizes` (see [DVImageVariants.srcset]); without, it is
+  /// written as it always was.
+  String toHtml({DVImageVariants? variants}) {
     const HtmlEscape element = HtmlEscape(HtmlEscapeMode.element);
     const HtmlEscape attribute = HtmlEscape(HtmlEscapeMode.attribute);
     final String label = element.convert(text);
@@ -538,7 +555,9 @@ class DVDocumentBlock {
       case 'image':
         final String source = src ?? '';
         if (dvSafeImageSource(source)) {
+          final String? srcset = variants?.srcset(source, width: width);
           return '<img src="${attribute.convert(source)}" alt="${attribute.convert(text)}"'
+              '${srcset == null ? '' : ' srcset="${attribute.convert(srcset)}" sizes="${attribute.convert(sizes ?? '100vw')}"'}'
               '${width == null ? '' : ' width="$width"'}${height == null ? '' : ' height="$height"'}'
               ' loading="lazy" decoding="async">';
         }
@@ -799,7 +818,7 @@ String? _dvDocumentHtml(DVPageData data) {
   final StringBuffer content = StringBuffer()
     ..writeln('<h1>${const HtmlEscape(HtmlEscapeMode.element).convert(data.title)}</h1>');
   for (final DVDocumentBlock block in data.document) {
-    content.writeln(block.toHtml());
+    content.writeln(block.toHtml(variants: DVImageVariants.served));
   }
   return content.toString();
 }
