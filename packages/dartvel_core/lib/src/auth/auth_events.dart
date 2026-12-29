@@ -134,3 +134,23 @@ final class DVEmailVerified extends DVAuthEvent {
   @override
   String toString() => 'DVEmailVerified($userId)';
 }
+
+/// Somebody signed out: the session the request carried was revoked. Not
+/// announced for a sign-out that carried no live session, which signs out
+/// nobody.
+final class DVLoggedOut extends DVAuthEvent {
+  const DVLoggedOut({
+    required super.at,
+    super.tenant,
+    required this.userId,
+    required this.source,
+  });
+
+  final String userId;
+
+  /// The client address, as `DVClientAddress` resolves it.
+  final String source;
+
+  @override
+  String toString() => 'DVLoggedOut($userId from $source)';
+}

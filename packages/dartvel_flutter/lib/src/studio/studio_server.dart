@@ -582,6 +582,30 @@ class DVStudioClient {
 
   /// The interaction counts of the last [days] days: totals, each day, the
   /// top pages and clicks, the referrers and the named events.
+  /// A page of the Activity log, newest first, as [query] filters it
+  /// (`who`, `kind`, `object`, `from`, `to`, `q`, `page`).
+  Future<Map<String, Object?>> activity({
+    Map<String, String> query = const <String, String>{},
+  }) async =>
+      _map(await _send(
+          'GET',
+          query.isEmpty
+              ? 'api/activity'
+              : 'api/activity?${Uri(queryParameters: query).query}'));
+
+  /// One Activity entry.
+  Future<Map<String, Object?>> activityEntry(String id) async =>
+      _map(await _send('GET', 'api/activity/${_segment(id)}'));
+
+  /// Keeps Activity entries for [days] days; the owner's to change. Answers
+  /// the days now kept.
+  Future<int> saveActivityRetention(int days) async =>
+      ((_map(await _send('PUT', 'api/activity/settings',
+                  body: <String, Object?>{'retentionDays': days}))['retentionDays'])
+              as num?)
+          ?.toInt() ??
+      days;
+
   Future<Map<String, Object?>> analytics({int days = 30}) async {
     final Object? body = await _send('GET', 'api/analytics?days=$days');
     return body is Map ? body.cast<String, Object?>() : const <String, Object?>{};
@@ -838,7 +862,11 @@ class _DVStudioAppState extends State<DVStudioApp> {
                       view: host?.view,
                       look: host?.look,
                     ),
-                    sections: dvStudioServerSections(widget.client),
+                    sections: dvStudioServerSections(
+                      widget.client,
+                      mount: _mount,
+                      open: widget.open ?? dvOpenUrl,
+                    ),
                     account: DVStudioAccount(
                       client: widget.client,
                       mount: _mount,
@@ -1029,7 +1057,11 @@ class DVStudioRemoteFunctionStore implements DVFunctionStore {
 /// written code: the app's data, its site map, its backend logic, background
 /// tasks and their queue, the modules it mounts, the cache, and the team who
 /// may open Studio.
-List<DVStudioSection> dvStudioServerSections(DVStudioClient client) =>
+List<DVStudioSection> dvStudioServerSections(
+  DVStudioClient client, {
+  String? mount,
+  void Function(String path)? open,
+}) =>
     <DVStudioSection>[
       dvStudioDataSection(client),
       dvStudioSiteMapSection(client),
@@ -1143,6 +1175,19 @@ List<DVStudioSection> dvStudioServerSections(DVStudioClient client) =>
         label: 'Team',
         icon: Icons.admin_panel_settings_outlined,
         build: (BuildContext context) => _DVStudioAccessSection(client: client),
+      ),
+      DVStudioSection.opening(
+        id: 'activity',
+        label: 'Activity',
+        icon: Icons.history,
+        build: (BuildContext context, DVStudioSelection selection) =>
+            DVStudioActivitySection(
+          client: client,
+          object: selection.object,
+          onSelect: selection.select,
+          mount: mount,
+          open: open,
+        ),
       ),
     ];
 

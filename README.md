@@ -257,6 +257,20 @@ events per 100 visits, top pages, top clicks, referrers and each day, and
 page. With the Google Analytics module mounted, clicks are also sent as
 `click`, `outbound_click` and each named event.
 
+Studio's Activity screen (`/__studio/activity`) is the application's activity
+log: Studio edits, publishing, data records created, changed and deleted,
+access given and taken away, module and setting changes, and every sign-in,
+refused sign-in and sign-out, with who, when, from where (the address cut
+short) and, for a changed record, each field's old and new value (a sensitive
+field only as changed). Filter it by who, what, object, words and dates; the
+filters are the address (`/__studio/activity?kind=sign-in-failed`), each entry
+has its own (`/__studio/activity/<id>`), and
+`/__studio/api/activity/export?format=csv` (or `json`) downloads the filtered
+view. Entries are kept 90 days unless the owner changes it on the screen.
+Not recorded yet: the review workflow's draft, approve and schedule steps, and
+changes the application's own code saves through its data models (those are in
+the record's history when the model keeps one).
+
 ### Translations in Studio
 
 `dartvel i18n extract` writes each language's catalogue to

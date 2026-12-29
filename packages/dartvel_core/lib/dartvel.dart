@@ -81,6 +81,7 @@ export 'src/admin/admin_server.dart';
 export 'src/admin/published_pages.dart';
 export 'src/admin/studio_access.dart';
 export 'src/admin/model_data_api.dart';
+export 'src/admin/studio_activity.dart';
 export 'src/admin/data_api_access.dart';
 export 'src/config/data_api.dart';
 export 'src/admin/studio_api.dart';
@@ -253,7 +254,7 @@ export 'src/data/offline_store.dart'
 // What a model hands back is not hidden: history() returns DVHistoryEntry,
 // revert() returns DVRevertResult, and both have to be nameable.
 export 'src/data/record_history.dart'
-    hide DVRecordTable, DVRecord, DVWriteResult, DVRecordScope;
+    hide DVRecordTable, DVRecord, DVWriteResult, DVRecordScope, dvFieldChanges;
 export 'src/devclient/dev_backend_url.dart';
 export 'src/devclient/dev_client.dart';
 export 'src/devclient/dev_client_certificate.dart';
