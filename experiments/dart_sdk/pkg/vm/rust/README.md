@@ -91,7 +91,7 @@ those per-component directories) runs `src/bin/tfa_transformer.rs` on them:
 | c0 | `CleanupAnnotations`, `MoveFieldInitializers` on `input.dill` | `c0.dill` |
 | c1 | the tree shaker (`tree_shaker.rs`), fed upstream's analysis results from `analysis.dill`, keys put back | `c1.dill` |
 | stage-c1 | the port alone on `input.dill` (`stage.rs`): `CleanupAnnotations`, RTA, `MoveFieldInitializers`, the analysis on the port's own roots, its results handed to the tree shaker through `analysis_export.rs`, keys put back | `c1.dill` |
-| final | devirtualization, signature shaking, unboxing, `AnnotateKernel` | not ported |
+| stage | all of `transformComponent` on the port alone (`stage.rs`): step c1 as above, then step final: `TFADevirtualization`, `TableSelectorAssigner`, `SignatureShaker`, `UnboxingInfoManager`, `AnnotateKernel`, the metadata in upstream's repository order | `stock.dill` (upstream's untouched stage), or a decline |
 
 Results (25 Dec 2026), upstream = **Dart 3.14.2**, the Dart Dartvel ships
 (`~/src/dart-sdk-3.14.2`, its `pkg/vm` run from source on the 3.14.2 VM;
@@ -141,6 +141,30 @@ marks their fields as referenced from native code). First run: 0 of 2 (a
 string the analysis made was not in the table). A deliberate mutation
 fails it: with RTA's classes not given to the analysis, 0 of 2 (hello,
 tc-hello) are identical. `TFA_STAGE=off` skips the step.
+
+Step final (29 Dec 2026): the whole stage on the port alone, from
+`input.dill` to upstream's untouched `transformComponent` output
+(`stock.dill`), byte-identical on **101 of 101** (the Dartvel CLI's 46.9 MB
+kernel included), none declined. Everything step final asks the analysis
+goes through the same dump: `analysis_export.rs` adds `specializeTypeCone`
+for every class it names and the unboxing facts of every member, and
+`adjustFunctionParameters` re-reads them by parameter name when the
+signature shaker moves parameters. The type questions are asked of the
+component as the analysis saw it (upstream never updates its hierarchy
+after the tree shaker), and an interface target the tree shaker removed
+is still answered from it, as upstream still holds the node. The metadata
+is attached at the end: the writer reports the binary position of every
+node (`metadataNodes`), and the repositories go in upstream's order.
+First runs: hello declined (a member the shaker removed), then wrote
+constructors' return types (upstream annotates procedures only), then
+differed only in the flags of the variables hoisted arguments get
+(`SyntheticVariable` is synthesized); the full run then showed 99 of 101,
+the two others an interface target missing from the table selectors and
+an extension type taken for a subtype of its erasure (the type
+environment's approximation; the proven `Types.isSubtypeOf` is used now),
+and last a record cone keyed by its class node. Two deliberate mutations
+fail it (see the PR). `TFA_FINAL=off` skips the step; `stock.dill` comes
+from `run <input.dill> <dir> stock`.
 
 The CLI's input is its plain kernel as it stands: `prepare`'s mixin
 deduplication leaves references to removed nodes that a file cannot hold,
@@ -253,14 +277,17 @@ On a stub (first commit) the oracle passed 0 of 12.
 |---|---|---|
 | `transformations/type_flow/types.dart` | same path `.rs` | the lattice: types, equality (attribute identity as upstream), hash codes, text, `union`, `intersection`, `specialize`, `hasEmptySpecialization`, `isSubtypeOf`, `fromStaticType`, constant/closure/record types; not `isSubtypeOfRuntimeType`, `RuntimeType.representedType`, `Closure.createCallMethod` |
 | `transformations/type_flow/calls.dart` | same | selectors, `Args` |
-| `transformations/type_flow/summary.dart` | same | statements (in an arena, by index; nodes and shared variables by identity; what the analysis records in cells on them), text, `Summary`; `simplify` is beside the normalizer, `apply` in analysis.rs; not `adjustFunctionParameters` |
+| `transformations/type_flow/summary.dart` | same | statements (in an arena, by index; nodes and shared variables by identity; what the analysis records in cells on them), text, `Summary`; `simplify` is beside the normalizer, `apply` in analysis.rs; `adjustFunctionParameters` on the dumped results (`analysis_dump.rs`) |
 | `transformations/type_flow/summary_collector.dart` | same | `SummaryCollector`, `_SummaryNormalizer`, `_VariablesInfoCollector`, `RuntimeTypeTranslatorImpl`, `ConstantAllocationCollector`; native procedures (`handleNativeProcedure`), field guards, the side tables the transformer reads; not the protobuf handler, `UsedFieldsCollector` |
 | `transformations/type_flow/analysis.dart` | same | the whole file: invocations, the invocations cache and selector approximations, field values, shared variables, dynamic target sets, the class hierarchy cache, the work list, `TypeFlowAnalysis` and its queries; with `Summary.apply` and types.dart's `isSubtypeOfRuntimeType`. Proven by the analysis oracle (below) |
-| `transformations/type_flow/transformer.dart` | same | `CleanupAnnotations`, `MoveFieldInitializers` (with the offsets and fresh variables `CloneVisitorNotMembers` gives a clone); the tree shaker in `tree_shaker.rs` (`TreeShaker`, `FieldMorpher`, both passes, the type and constant visitors, `_ConstantTreeShaker`, with `FinalizableTypes` of finalizable_types.dart); not `TFADevirtualization`, `AnnotateKernel` |
+| `transformations/type_flow/transformer.dart` | same | `CleanupAnnotations`, `MoveFieldInitializers` (with the offsets and fresh variables `CloneVisitorNotMembers` gives a clone); the tree shaker in `tree_shaker.rs` (`TreeShaker`, `FieldMorpher`, both passes, the type and constant visitors, `_ConstantTreeShaker`, with `FinalizableTypes` of finalizable_types.dart); `TFADevirtualization` (with devirtualization.dart's `Devirtualization`) and `AnnotateKernel` in `annotate_kernel.rs`, with metadata/closure_id.dart's `_ClosureIndexer` |
 | `transformations/type_flow/rta.dart` | same | `RapidTypeAnalysis` whole (class infos, dispatch targets, the member and constant visitors, the work list), its classes in upstream's insertion order |
 | `transformations/type_flow/native_code.dart` | same | `PragmaEntryPointsVisitor` (as the list of listener calls it makes, in order), `NativeCodeOracle`, `UsedFieldsCollector`; declines (`Err`) where upstream throws, and when a declaration carries `@RecordUse` (record_use.dart) |
 | `modular/transformations/pragma.dart` | same | `ConstantPragmaAnnotationParser` for `VmTarget` |
-| `transformations/type_flow/utils.dart` | same | `mayHaveSideEffects` |
+| `transformations/type_flow/signature_shaking.dart` | same | whole: `_Collect`, `_resolveUseDependencies`, `_Transform` (parameters moved, removed or made positional, arguments hoisted into lets and local initializers) |
+| `transformations/type_flow/table_selector_assigner.dart` | same | whole |
+| `transformations/type_flow/unboxing_info.dart` | same | whole; the type questions it asks the analysis are answered by `analysis_export.rs` while the analysis is alive |
+| `transformations/type_flow/utils.dart` | same | `mayHaveSideEffects`, `mayHaveOrSeeSideEffects`, `UnionFind` |
 | (not a port) | `analysis_results.rs`, `analysis_dump.rs`, `keys.rs` | the interface the analysis and transformer ports share (`AnalysisResults`, `NodeKey`), upstream's results read from the dump, key carriers and whole-component walks |
 | `modular/target/vm.dart` | same | `VmTarget`'s concrete classes |
 | `metadata/*.dart` (the nine VM repositories), `modular/metadata/call_site_attributes.dart` | same paths | each payload's `writeToBinary` and `readFromBinary`; `src/metadata/mod.rs` holds the shared `Repository` |
@@ -279,12 +306,15 @@ print) are approximations or panics, and say so.
 
 ## What is next
 
-1. `TFADevirtualization` (with `devirtualization.dart`),
-   `TableSelectorAssigner`, `SignatureShaker`, `UnboxingInfoManager` and
-   `AnnotateKernel`, checked as step final (the dump already carries the
-   types they read; `specializeTypeCone` and `argumentType` still have to
-   be added to it). They take the tree shaker's `FieldMorpher` and its
-   `treeShakeConstant`, which `tree_shaker.rs` returns and keeps.
-2. Then the same steps fed by the analysis port (`AnalysisResults`), and
-   the stage in `gen_kernel --aot`, checked by byte-identical `.dill`
-   output over the corpus, the testcases and the Dartvel CLI.
+1. The `gen_kernel --aot` call site. The stage starts after gen_kernel's
+   mixin deduplication and unreachable code elimination (which runs the
+   VM's constant evaluator) and is followed by the call-site annotator,
+   the obfuscation prohibitions and deferred loading. None of those is
+   ported, and the SDK's `gen_kernel_aot.dart.snapshot` has no way to stop
+   before the stage or resume after it, so the build cannot hand the stage
+   to Rust yet. It needs either those passes ported (the constant evaluator
+   is the large one), or a Dart driver built from pkg/vm that runs them
+   around the Rust stage.
+2. Then the stage in the CLI's AOT build behind a default-on switch, with
+   gen_kernel's own stage as the automatic fallback on any decline, proven
+   by building the site and apps both ways and comparing the kernels.
