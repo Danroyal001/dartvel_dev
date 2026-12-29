@@ -45,6 +45,9 @@ import '../modules/modules.dart'
     show DVModule, DVModuleData, DVModuleDataMode, DVModuleRegistry, dvModuleRegistry;
 import '../schema/generated_schema.dart' show dvTenantColumn;
 import '../tenancy/tenants.dart';
+import '../backup/backup_runtime.dart';
+import '../backup/backups.dart';
+import 'studio_backups.dart';
 import 'data_api_access.dart' show dvDataApiStudio;
 import 'studio_access.dart';
 import 'studio_activity.dart';
@@ -602,6 +605,8 @@ class DVStudioApi {
             return await _queuesAt(method, segments.sublist(1));
           case 'cache':
             return await _cacheAt(method, segments.sublist(1));
+          case 'backups':
+            return await _backupsAt(request, method, segments.sublist(1));
           case 'analytics':
             return await _analyticsAt(request, method, segments.sublist(1));
           case 'graph':
@@ -2331,7 +2336,7 @@ class DVStudioApi {
           await records.insert(dvStudioRedirectsTable, dvRedirectRecord(saved));
           _redirectsChanged();
           return _reply(<String, Object?>{
-            'redirect': saved.toJson(),
+            'redirect': dvRedirectJson(saved),
             'warnings': checked.warnings,
           }, status: 201);
       }
@@ -2385,7 +2390,7 @@ class DVStudioApi {
           if (existing == null) {
             throw _StudioRefusal(404, 'not_found', 'No redirect from $from is stored.');
           }
-          return _reply(<String, Object?>{'redirect': existing.toJson()});
+          return _reply(<String, Object?>{'redirect': dvRedirectJson(existing)});
         case 'PUT':
           if (existing == null) {
             throw _StudioRefusal(404, 'not_found', 'No redirect from $from is stored.');
@@ -2419,7 +2424,7 @@ class DVStudioApi {
           await records.insert(dvStudioRedirectsTable, dvRedirectRecord(saved));
           _redirectsChanged();
           return _reply(<String, Object?>{
-            'redirect': saved.toJson(),
+            'redirect': dvRedirectJson(saved),
             'warnings': checked.warnings,
           });
         case 'DELETE':
@@ -2570,6 +2575,83 @@ class DVStudioApi {
       return _reply(<String, Object?>{'tag': path[1], 'dropped': dropped});
     }
     throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
+  }
+
+  // ---- backups -----------------------------------------------------------
+
+  /// The Backups screen: list, back up now, check one, stage a restore,
+  /// change the schedule, and restart a supervised server to finish a
+  /// restore.
+  Future<Response> _backupsAt(
+      Request request, String method, List<String> path) async {
+    if (path.isEmpty) {
+      if (method == 'GET' || method == 'HEAD') {
+        return _reply(await dvStudioBackupsReport());
+      }
+      if (method != 'POST') _notAllowed();
+      _requireBackups();
+      final DVBackupSnapshot snapshot = await _backupStep(DVBackupRuntime.backUpNow);
+      return _reply(<String, Object?>{'id': snapshot.id}, status: 201);
+    }
+    if (path.length == 1 && path.first == 'settings') {
+      if (method != 'PUT' && method != 'POST') _notAllowed();
+      _requireBackups();
+      try {
+        final DVBackupSettings settings =
+            await DVBackupRuntime.saveSettings(await _body(request));
+        return _reply(<String, Object?>{'settings': settings.toJson()});
+      } on FormatException catch (error) {
+        throw _StudioRefusal(400, 'bad_settings', error.message);
+      }
+    }
+    if (path.length == 1 && path.first == 'restart') {
+      if (method != 'POST') _notAllowed();
+      if (!DVBackupRuntime.canRestart) {
+        throw _StudioRefusal(409, 'no_supervisor',
+            'This server is not run by a supervisor that would start it '
+            'again, so it is not stopped from here. Restart it the way it '
+            'was started.');
+      }
+      // After the answer is on its way: a supervisor starts the server
+      // again, and the start switches the staged restore in.
+      Timer(const Duration(milliseconds: 500), () => exit(75));
+      return _reply(<String, Object?>{'restarting': true}, status: 202);
+    }
+    if (path.length == 2 && (path[1] == 'verify' || path[1] == 'restore')) {
+      if (method != 'POST') _notAllowed();
+      _requireBackups();
+      if (path[1] == 'verify') {
+        final DVBackupCheck check =
+            await _backupStep(() => DVBackupRuntime.verify(path.first));
+        return _reply(<String, Object?>{
+          'id': check.id,
+          'ok': check.ok,
+          'problems': check.problems,
+        });
+      }
+      final DVBackupRestore restore =
+          await _backupStep(() => DVBackupRuntime.stageRestore(path.first));
+      return _reply(<String, Object?>{
+        'pendingRestore': restore.id,
+        'canRestart': DVBackupRuntime.canRestart,
+      });
+    }
+    throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
+  }
+
+  void _requireBackups() {
+    if (!DVBackupRuntime.isInstalled) {
+      throw _StudioRefusal(503, 'no_backups',
+          'This server was built without backups.');
+    }
+  }
+
+  Future<T> _backupStep<T>(Future<T> Function() run) async {
+    try {
+      return await run();
+    } on DVBackupException catch (error) {
+      throw _StudioRefusal(409, 'backup', error.message);
+    }
   }
 
   // ---- grants ------------------------------------------------------------

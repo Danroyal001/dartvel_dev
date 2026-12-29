@@ -33,6 +33,7 @@ import 'studio_activity.dart' show DVStudioActivity, dvStudioActivityReport;
 import '../i18n/interface_text.dart'
     show DVInterfaceText, DVInterfaceTextEntry;
 import 'studio_api.dart';
+import 'studio_backups.dart' show dvStudioBackupsReport;
 import 'studio_dev_grant.dart';
 import 'studio_document.dart';
 import 'studio_modules.dart' show dvStudioModulesState;
@@ -636,6 +637,7 @@ class DVAdminServer {
         data: await _projectData(
           analytics: target.screen.id == 'analytics',
           redirects: target.screen.id == 'redirects',
+          backups: target.screen.id == 'backups',
           activity: target.screen.id == 'activity' ? target : null,
           query: request.url.queryParameters,
           translations: target.screen.id == 'translations' ? target : null,
@@ -651,6 +653,7 @@ class DVAdminServer {
   Future<DVStudioProjectData> _projectData({
     bool analytics = false,
     bool redirects = false,
+    bool backups = false,
     DVStudioTarget? activity,
     Map<String, String> query = const <String, String>{},
     DVStudioTarget? translations,
@@ -694,6 +697,8 @@ class DVAdminServer {
               dvConfiguredRedirects(dvCompiledRedirectsIn(webRoot)),
             )
           : null,
+      // The Backups screen's list and settings, read only for that screen.
+      backups: backups ? await dvStudioBackupsReport() : null,
       // The Activity screen's first page, or the one entry its address
       // names, read only for that screen and as the address filters it.
       activity: activity != null && database != null

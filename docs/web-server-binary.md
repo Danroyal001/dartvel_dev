@@ -38,7 +38,10 @@ server replaces with the request's value). A request with no live session then g
   declared sign-in page (`dvSignInRoute`) carrying `from=<path and query>`;
 - and with no sign-in page either, `401` with the bare shell. The build lists the routes that end here.
 
-`dartvel dev --release` behaves the same.
+`dartvel dev --release` behaves the same: it answers every page through the binary's own pipeline
+(`dvServePage` in dartvel_shelf), so a page, a redirect, a refusal and the not-found page are the bytes the
+binary sends. Only Studio, the published pages, the data API and the site's files are answered by the preview
+itself.
 
 ## Redirects
 
@@ -206,8 +209,8 @@ address bar never names a page the host does not serve. The client writes the sa
 canonical URL as the server. On the primary host the router and the address bar are unchanged; only links
 and navigation to another host's routes differ. Off the web no host served the app, and the table is not used.
 
-`dartvel dev --release` serves hosts through the same core functions (`dvHostedRequest`,
-`dvHostSiteFileFor`). It does not install `dartvel.server.trustedProxies`, so it always reads `Host`; set the
+`dartvel dev --release` serves hosts through the binary's own page pipeline (`dvServePage` and
+`dvSiteFrontResponse` in dartvel_shelf). It does not install `dartvel.server.trustedProxies`, so it always reads `Host`; set the
 `Host` header (or an `/etc/hosts` entry) to try a host locally. `dartvel build web` (static files) cannot
 see the host a request was made for: it warns, and serves every page on every host with canonical URLs on
 `dartvel.seo.siteUrl`.

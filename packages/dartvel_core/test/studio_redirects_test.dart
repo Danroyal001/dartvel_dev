@@ -293,7 +293,7 @@ void main() {
         mount: '/__studio',
         data: DVStudioProjectData(redirects: <String, Object?>{
           'redirects': <Object?>[
-            const DVConfiguredRedirect.stored(from: '/old', to: '/new', status: 301, hits: 12).toJson(),
+            dvRedirectJson(const DVConfiguredRedirect.stored(from: '/old', to: '/new', status: 301, hits: 12)),
           ],
           'fromSettings': <Object?>[
             <String, Object?>{'from': '/build', 'to': '/pricing', 'status': 301, 'replaced': false},
@@ -314,8 +314,8 @@ void main() {
         mount: '/__studio',
         data: DVStudioProjectData(redirects: <String, Object?>{
           'redirects': <Object?>[
-            const DVConfiguredRedirect.stored(from: '/old', to: '/new', status: 301, note: 'Renamed', createdBy: 'ada@example.com')
-                .toJson(),
+            dvRedirectJson(const DVConfiguredRedirect.stored(
+                from: '/old', to: '/new', status: 301, note: 'Renamed', createdBy: 'ada@example.com')),
           ],
         }),
       );

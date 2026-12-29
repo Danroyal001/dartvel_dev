@@ -9,6 +9,10 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart' as crypto;
 
+import '../database/adapter.dart' show DVDatabaseAdapter;
+import '../database/framework_tables.dart';
+import 'signed_routes.dart';
+
 /// Why a redemption failed.
 ///
 /// Deliberately coarse at the boundary: see [DVAuthTokenResult.reveal].
@@ -86,8 +90,8 @@ abstract class DVAuthTokenStore {
   Future<void> update(String lookup, DVAuthTokenRecord record);
 }
 
-/// In-memory store. Fine for one process; use a database- or cache-backed
-/// store when more than one serves the same users.
+/// In-memory store: one process, and tests. [DVAuthTokens] uses it only where
+/// no database is installed (see [DVDatabaseAuthTokenStore]).
 class DVMemoryAuthTokenStore implements DVAuthTokenStore {
   final Map<String, DVAuthTokenRecord> _records = {};
 
@@ -108,6 +112,102 @@ class DVMemoryAuthTokenStore implements DVAuthTokenStore {
   }
 }
 
+/// Issued tokens in the application's database, so every process that serves
+/// the application -- and the same server after a restart -- redeems what
+/// another issued.
+///
+/// The database is the one `DVSignedRoutes` keeps its spent single-use links
+/// in ([DVDatabaseSignedRouteStore]); [DVAuthTokens] uses this store whenever
+/// one is installed, so nothing has to be configured. Rows are found by a
+/// hash of the lookup, so the table names nobody, and hold only the hash of
+/// the secret.
+class DVDatabaseAuthTokenStore implements DVAuthTokenStore {
+  DVDatabaseAuthTokenStore(this.database, {this.table = 'dv_auth_tokens'});
+
+  final DVDatabaseAdapter database;
+  final String table;
+
+  Future<void>? _ready;
+
+  Future<void> _ensure() => _ready ??= dvEnsureFrameworkTable(
+        database,
+        'CREATE TABLE IF NOT EXISTS $table ('
+        'lookup_key VARCHAR(64) PRIMARY KEY, identifier VARCHAR(512) NOT NULL, '
+        'secret_hash VARCHAR(64) NOT NULL, expires_at BIGINT NOT NULL, '
+        'attempts INTEGER NOT NULL)',
+      );
+
+  static String _key(String lookup) =>
+      crypto.sha256.convert(utf8.encode(lookup)).toString();
+
+  @override
+  Future<void> put(String lookup, DVAuthTokenRecord record) async {
+    await _ensure();
+    final String key = _key(lookup);
+    await database.execute('DELETE FROM $table WHERE lookup_key = ?', <Object?>[key]);
+    await database.execute(
+      'INSERT INTO $table (lookup_key, identifier, secret_hash, expires_at, attempts) '
+      'VALUES (?, ?, ?, ?, ?)',
+      <Object?>[
+        key,
+        record.identifier,
+        record.hash,
+        record.expiresAt.toUtc().millisecondsSinceEpoch,
+        record.attempts,
+      ],
+    );
+  }
+
+  @override
+  Future<DVAuthTokenRecord?> get(String lookup) async {
+    await _ensure();
+    final List<Map<String, Object?>> rows = await database.query(
+      'SELECT identifier, secret_hash, expires_at, attempts FROM $table '
+      'WHERE lookup_key = ?',
+      <Object?>[_key(lookup)],
+    );
+    if (rows.isEmpty) return null;
+    final Map<String, Object?> row = rows.first;
+    return DVAuthTokenRecord(
+      identifier: '${row['identifier']}',
+      hash: '${row['secret_hash']}',
+      expiresAt: DateTime.fromMillisecondsSinceEpoch(
+        (row['expires_at']! as num).toInt(),
+        isUtc: true,
+      ),
+      attempts: (row['attempts']! as num).toInt(),
+    );
+  }
+
+  @override
+  Future<void> delete(String lookup) async {
+    await _ensure();
+    await database.execute(
+      'DELETE FROM $table WHERE lookup_key = ?',
+      <Object?>[_key(lookup)],
+    );
+  }
+
+  @override
+  Future<void> update(String lookup, DVAuthTokenRecord record) async {
+    await _ensure();
+    await database.execute(
+      'UPDATE $table SET attempts = ? WHERE lookup_key = ? AND secret_hash = ?',
+      <Object?>[record.attempts, _key(lookup), record.hash],
+    );
+  }
+
+  /// Forgets tokens that have expired. Answers how many.
+  Future<int> purge({DateTime? now}) async {
+    await _ensure();
+    return database.execute(
+      'DELETE FROM $table WHERE expires_at <= ?',
+      <Object?>[(now ?? DateTime.now()).toUtc().millisecondsSinceEpoch],
+    );
+  }
+}
+
+
 /// An issued magic link.
 class DVMagicLink {
   /// The URL to send. It carries the only copy of the secret.
@@ -127,7 +227,52 @@ class DVMagicLink {
 
 /// Issues and redeems magic links and one-time passcodes.
 class DVAuthTokens {
-  final DVAuthTokenStore store;
+  /// Where issued tokens are kept: the store handed in; otherwise the
+  /// application's database wherever `DVSignedRoutes` keeps its single-use
+  /// links there ([DVDatabaseAuthTokenStore]), so a code mailed by one
+  /// process is redeemed by another, or after a restart; otherwise this
+  /// instance's own memory.
+  DVAuthTokenStore get store => _store ?? _sharedStore() ?? _memory;
+
+  final DVAuthTokenStore? _store;
+  final DVMemoryAuthTokenStore _memory = DVMemoryAuthTokenStore();
+
+  static final Expando<DVDatabaseAuthTokenStore> _byDatabase =
+      Expando<DVDatabaseAuthTokenStore>('auth token store');
+
+  static DVDatabaseSignedRouteStore? _spentLinks() {
+    if (!DVSignedRoutes.isInstalled) return null;
+    final DVSignedRouteStore spent = DVSignedRoutes.current.store;
+    return spent is DVDatabaseSignedRouteStore ? spent : null;
+  }
+
+  static DVAuthTokenStore? _sharedStore() {
+    final DVDatabaseSignedRouteStore? spent = _spentLinks();
+    if (spent == null) return null;
+    return _byDatabase[spent.database] ??= DVDatabaseAuthTokenStore(spent.database);
+  }
+
+  /// Whether this redemption is the one that spends the token issued as
+  /// [record] under [lookup]. Two processes can read the same row before
+  /// either deletes it; the signed-route store's claim lets exactly one of
+  /// them through. Without a shared store this process is the only reader.
+  Future<bool> _spend(String lookup, DVAuthTokenRecord record) async {
+    if (_store != null) return true;
+    final DVDatabaseSignedRouteStore? spent = _spentLinks();
+    if (spent == null) return true;
+    return spent.claim(
+      _hash('authtoken:$lookup:${record.hash}'),
+      until: record.expiresAt,
+    );
+  }
+
+  /// Forgets the expired tokens in the shared database store, where one is
+  /// in use. Answers how many. The generated server runs it on the same
+  /// sweep as the spent signed links.
+  static Future<int> purgeExpired() async {
+    final DVAuthTokenStore? shared = _sharedStore();
+    return shared is DVDatabaseAuthTokenStore ? shared.purge() : 0;
+  }
 
   /// How long an issued secret stays redeemable.
   final Duration lifetime;
@@ -145,7 +290,7 @@ class DVAuthTokens {
     this.lifetime = const Duration(minutes: 15),
     this.maxAttempts = 5,
     Random? random,
-  })  : store = store ?? DVMemoryAuthTokenStore(),
+  })  : _store = store,
         // Random.secure by default: a predictable code is no protection at
         // all. An injected Random is for tests only.
         _random = random ?? Random.secure();
@@ -196,6 +341,9 @@ class DVAuthTokens {
     if (!_matches(record.hash, token)) {
       return const DVAuthTokenResult.failed(DVAuthTokenFailure.invalid);
     }
+    if (!await _spend(lookup, record)) {
+      return const DVAuthTokenResult.failed(DVAuthTokenFailure.invalid);
+    }
     return DVAuthTokenResult.success(record.identifier);
   }
 
@@ -237,6 +385,9 @@ class DVAuthTokens {
       return const DVAuthTokenResult.failed(DVAuthTokenFailure.invalid);
     }
     await store.delete(lookup);
+    if (!await _spend(lookup, record)) {
+      return const DVAuthTokenResult.failed(DVAuthTokenFailure.invalid);
+    }
     return DVAuthTokenResult.success(record.identifier);
   }
 

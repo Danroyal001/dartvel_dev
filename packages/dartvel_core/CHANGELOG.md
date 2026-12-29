@@ -1,3 +1,7 @@
+## Unreleased
+
+- `dvParseRedirects` and `DVConfiguredRedirect.toJson`: `dartvel.redirects` has one parser and one type. See the root CHANGELOG.md.
+
 ## 3.50.13 — 2026-12-28
 
 - **Studio: a Redirects screen, answered with no rebuild.** `<mount>/redirects` lists the redirects kept in the application's database and the ones from `dartvel.redirects` (read-only, "from the project's settings"); each stored one has its own address, `<mount>/redirects/<old address>`, with its form. Plain words: Old address, New address, Kind (Moved for good 301, Moved for now 302, Gone 410, and the form-keeping 307/308), a note, visit counts and who added it; a confirmation names where visitors go once one is removed; "Where does an address end up?" follows it through every redirect; CSV import and export (`<mount>/api/redirects/export`). The web server (and `dartvel dev --release`) answers them through a cache that a Studio write clears, read again every 30 seconds for other processes, so no request reads the database; visits are counted in memory and written once per redirect every 30 seconds. A stored redirect wins over `dartvel.redirects` for the same address; the query is carried over as for every redirect; a gone address answers 410 with the app's not-found page. On save a redirect that leads back to its own address (through stored and compiled ones) is refused, as is one under Studio's mount, `/api` or `/_dartvel`; a chain longer than one hop is saved with a warning. Not yet: wildcard or pattern redirects (Webflow has them).

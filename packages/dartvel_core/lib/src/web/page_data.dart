@@ -1621,18 +1621,28 @@ const Map<int, String> dvRedirectKinds = <int, String>{
 /// A redirect: an address of the site, where it now sends a visitor and with
 /// which status.
 ///
-/// One model for every redirect a Dartvel server answers. `dartvel.redirects`
-/// declares them in the build, and Studio keeps more in the application's
-/// database (`DVStoredRedirects`), in the same shape, laid over the declared
-/// ones: a stored redirect for the same address wins, and is marked [stored].
-/// Both are read by [dvConfiguredRedirect], and the same entry shape --
-/// `{'to': ..., 'status': ...}` -- carries them in the manifest and in the
-/// layered map the server matches against.
+/// One type from pubspec.yaml to the manifest to the answer: [dvParseRedirects]
+/// makes it at build time, [toJson] writes it into the manifest and
+/// [dvConfiguredRedirect] reads it back on request. Studio keeps more in the
+/// application's database (`DVStoredRedirects`), as the same entries, laid
+/// over the declared ones in one map: a stored redirect for the same address
+/// wins, and is marked [stored].
 final class DVConfiguredRedirect {
-  const DVConfiguredRedirect(
+  const DVConfiguredRedirect(this.to, [this.status = 301])
+      : from = '',
+        note = null,
+        hits = 0,
+        lastHitAt = null,
+        createdBy = null,
+        createdAt = null,
+        updatedAt = null,
+        stored = false;
+
+  /// One with everything an entry can carry, as [dvConfiguredRedirect] reads it.
+  const DVConfiguredRedirect.entry(
     this.to,
     this.status, {
-    this.from = '',
+    required this.from,
     this.note,
     this.hits = 0,
     this.lastHitAt,
@@ -1663,6 +1673,7 @@ final class DVConfiguredRedirect {
   final int status;
 
   /// The address it answers, exactly as requested: trailing slash and all.
+  /// Empty where the map's key says it.
   final String from;
 
   /// Why it is there, in the words of whoever added it in Studio.
@@ -1689,9 +1700,10 @@ final class DVConfiguredRedirect {
   /// What Studio calls its status.
   String get kind => dvRedirectKinds[status] ?? 'Status $status';
 
-  /// It as an entry of a `redirects` map, the shape [dvConfiguredRedirect]
-  /// reads.
-  Map<String, Object?> toEntry() => <String, Object?>{
+  /// The entry under the source path in a `redirects` map: the manifest's
+  /// (`{'to', 'status'}` for a declared one), or the layered map, where a
+  /// stored one carries its Studio details and `'source': 'studio'`.
+  Map<String, Object?> toJson() => <String, Object?>{
         'to': to,
         'status': status,
         'note': ?note,
@@ -1702,20 +1714,45 @@ final class DVConfiguredRedirect {
         'updatedAt': ?updatedAt,
         if (stored) 'source': 'studio',
       };
+}
 
-  /// It for Studio's API.
-  Map<String, Object?> toJson() => <String, Object?>{
-        'from': from,
-        'to': to,
-        'status': status,
-        'kind': kind,
-        'note': ?note,
-        'hits': hits,
-        'lastHitAt': ?lastHitAt,
-        'createdBy': ?createdBy,
-        'createdAt': ?createdAt,
-        'updatedAt': ?updatedAt,
-      };
+/// `dartvel.redirects` from pubspec: `from: to`, or `from: {to: ..., status: 302}`.
+///
+/// A source is a path on this site; a target is a path or an http(s) URL; the
+/// status one of 301, 302, 307 or 308. Anything else is reported in [problems]
+/// and left out, never guessed at.
+Map<String, DVConfiguredRedirect> dvParseRedirects(Object? section, List<String> problems) {
+  final Map<String, DVConfiguredRedirect> out = <String, DVConfiguredRedirect>{};
+  if (section == null) return out;
+  if (section is! Map) {
+    problems.add('dartvel.redirects must be a map of path: target.');
+    return out;
+  }
+  for (final MapEntry<Object?, Object?> e in section.entries) {
+    final String from = '${e.key}';
+    final Object? value = e.value;
+    final String? to = value is String ? value : (value is Map && value['to'] is String ? value['to']! as String : null);
+    final Object? statusRaw = value is Map ? value['status'] : null;
+    final int status = statusRaw is int ? statusRaw : 301;
+    if (!from.startsWith('/')) {
+      problems.add('dartvel.redirects: "$from" must be a path starting with /.');
+      continue;
+    }
+    if (to == null || !(to.startsWith('/') || to.startsWith('https://') || to.startsWith('http://'))) {
+      problems.add('dartvel.redirects: "$from" needs a target that is a path or an http(s) URL.');
+      continue;
+    }
+    if (to == from) {
+      problems.add('dartvel.redirects: "$from" redirects to itself.');
+      continue;
+    }
+    if (!const <int>{301, 302, 307, 308}.contains(status)) {
+      problems.add('dartvel.redirects: "$from" has status $status; use 301, 302, 307 or 308.');
+      continue;
+    }
+    out[from] = DVConfiguredRedirect(to, status);
+  }
+  return out;
 }
 
 /// The redirect declared for [rawPath] in a `redirects` map -- a web-server
@@ -1735,7 +1772,7 @@ DVConfiguredRedirect? dvConfiguredRedirect(Object? redirects, String rawPath) {
   if (code != 410 && (to is! String || to.isEmpty)) return null;
   String? text(Object? value) => value == null || '$value'.isEmpty ? null : '$value';
   final Object? hits = entry['hits'];
-  return DVConfiguredRedirect(
+  return DVConfiguredRedirect.entry(
     code == 410 ? '' : to! as String,
     code,
     from: rawPath,

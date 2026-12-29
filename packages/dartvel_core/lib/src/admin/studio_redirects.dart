@@ -89,11 +89,11 @@ Map<String, Object?> dvRedirectsWithStored(
       if (compiled is Map)
         for (final MapEntry<Object?, Object?> entry in compiled.entries)
           if (!stored.containsKey('${entry.key}')) '${entry.key}': entry.value,
-      for (final DVConfiguredRedirect redirect in stored.values) redirect.from: redirect.toEntry(),
+      for (final DVConfiguredRedirect redirect in stored.values) redirect.from: redirect.toJson(),
     };
 
 Map<String, Object?> _entries(Map<String, DVConfiguredRedirect> redirects) => <String, Object?>{
-      for (final DVConfiguredRedirect redirect in redirects.values) redirect.from: redirect.toEntry(),
+      for (final DVConfiguredRedirect redirect in redirects.values) redirect.from: redirect.toJson(),
     };
 /// One step of a trace: the address, where it went, and whose rule it was.
 typedef DVRedirectHop = ({String from, String to, int status, bool stored});
@@ -502,7 +502,7 @@ Map<String, Object?> dvStudioRedirectsList(
   final List<DVConfiguredRedirect> settings = compiled.values.toList()
     ..sort((DVConfiguredRedirect a, DVConfiguredRedirect b) => a.from.compareTo(b.from));
   return <String, Object?>{
-    'redirects': <Object?>[for (final DVConfiguredRedirect r in sorted) r.toJson()],
+    'redirects': <Object?>[for (final DVConfiguredRedirect r in sorted) dvRedirectJson(r)],
     'fromSettings': <Object?>[
       for (final DVConfiguredRedirect r in settings)
         <String, Object?>{
@@ -529,3 +529,18 @@ Object? dvCompiledRedirectsIn(String? webRoot) {
     return null;
   }
 }
+
+/// [redirect] for Studio's API: its address, kind in words, and the details
+/// Studio keeps.
+Map<String, Object?> dvRedirectJson(DVConfiguredRedirect redirect) => <String, Object?>{
+      'from': redirect.from,
+      'to': redirect.to,
+      'status': redirect.status,
+      'kind': redirect.kind,
+      'note': ?redirect.note,
+      'hits': redirect.hits,
+      'lastHitAt': ?redirect.lastHitAt,
+      'createdBy': ?redirect.createdBy,
+      'createdAt': ?redirect.createdAt,
+      'updatedAt': ?redirect.updatedAt,
+    };
