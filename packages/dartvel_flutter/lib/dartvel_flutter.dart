@@ -136,6 +136,7 @@ import 'src/widgets/page_scroll.dart' show DVPageScrollFrame;
 import 'src/widgets/page_viewport.dart' show DVPageViewport, DVLayoutSlots;
 import 'src/timers/timers.dart' show DVTimers;
 import 'src/widgets/password_reveal.dart';
+import 'src/widgets/form_spam_guard.dart';
 import 'src/windowing/window.dart';
 
 export 'package:dartvel_core/dartvel.dart'
@@ -283,6 +284,10 @@ export 'package:dartvel_core/dartvel.dart'
         // What signing in through the generated backend throws and returns,
         // so an application importing only this library can catch it.
         DVBotRefusal,
+        // A form refused by the spam check (dartvel.forms), and the ticket a
+        // form is drawn with.
+        DVFormRefused,
+        DVFormTicket,
         DVBreachedPasswordRefusal,
         DVMfa,
         DVMfaRequired,
@@ -1092,6 +1097,7 @@ export 'src/studio/studio_editor.dart';
 export 'src/studio/studio_first_run.dart' show DVStudioFirstRunScreen;
 export 'src/studio/studio_host.dart';
 export 'src/studio/studio_mark.dart';
+export 'src/studio/studio_activity.dart';
 export 'src/studio/studio_modules.dart';
 export 'src/studio/studio_platforms_section.dart';
 export 'src/studio/studio_translations_section.dart';
@@ -1108,6 +1114,7 @@ export 'src/updates/shorebird_updates.dart'
     show DVShorebirdNative, DVShorebirdUpdates;
 export 'src/widgets/browser_menu.dart' show DVBrowserMenu;
 export 'src/widgets/context_menu.dart';
+export 'src/widgets/form_spam_guard.dart' show DVFormSpamProtection, dvFormChallengeName;
 export 'src/widgets/described_paint.dart'
     show DVDescribedPainter, DVDescribedShape, DVGradientPainter, DVShape, DVGradientSpan, DVGradientText, DVRadialGradient;
 export 'src/widgets/home_widgets.dart';
@@ -5551,11 +5558,28 @@ class _DVFormState<T> extends State<DVForm<T>> {
   DVErrorBag _fieldErrors = DVErrorBag.empty;
   bool _busy = false;
 
+  /// The form's spam protection (dartvel.forms): its stamp, the document's
+  /// honeypot and the challenge, carried by every request its save sends.
+  final DVFormSpamGuard _spam = DVFormSpamGuard(action: 'form');
+
   @override
   void initState() {
     super.initState();
     formValue = widget.initialValue ?? _instantiateDefault();
     _initialValue = formValue;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Only a form that saves asks for a stamp: a display has nothing to send.
+    if (widget.onSubmit != null) _spam.start(context);
+  }
+
+  @override
+  void dispose() {
+    _spam.dispose();
+    super.dispose();
   }
 
   /// Whether this form has an input for [field].
@@ -5604,6 +5628,7 @@ class _DVFormState<T> extends State<DVForm<T>> {
     if (widget.builder != null) {
       return _formScope(child: Column(mainAxisSize: .min, children: [
         widget.builder!(formControls),
+        if (widget.onSubmit != null) _spam.challenge(),
         if (_busy) const CircularProgressIndicator(),
         if (_problem != null) Semantics(liveRegion: true, child: Text(_problem!)),
       ]));
@@ -5682,6 +5707,8 @@ class _DVFormState<T> extends State<DVForm<T>> {
     // appear once a caller has asked for the value, because that is the only
     // point at which submitting means anything.
     if (widget.onSubmit != null) {
+      // The captcha, where the project names one; nothing otherwise.
+      fields.add(_spam.challenge());
       fields.add(
         _busy
             ? const FilledButton(
@@ -5801,7 +5828,7 @@ class _DVFormState<T> extends State<DVForm<T>> {
     setState(() => _busy = true);
     try {
       final value = _edited();
-      await widget.onSubmit?.call(value);
+      await _spam.submit<void>(() => widget.onSubmit?.call(value));
       if (!mounted) return;
       setState(() {
         formValue = value;
@@ -5815,6 +5842,9 @@ class _DVFormState<T> extends State<DVForm<T>> {
       });
     } on _DVFormRefusal catch (refusal) {
       _refuse(refusal.message, field: refusal.field);
+    } on DVFormRefused catch (refusal) {
+      // The spam check: the same plain words whatever caught it.
+      _refuse(refusal.message);
     } on Object catch (error) {
       // The caller's own save refused this -- the model's `@DVModel.validate`
       // rules, a policy, a conflict. It has already said what is wrong in
@@ -10747,11 +10777,20 @@ class _EmailPasswordAuthPageState extends State<_EmailPasswordAuthPage> {
   final _password = TextEditingController();
   final _code = TextEditingController();
 
+  /// The sign-in form's spam protection (dartvel.forms).
+  final DVFormSpamGuard _spam = DVFormSpamGuard(action: 'sign-in');
+
   @override
   void initState() {
     super.initState();
   // What was typed into the server-rendered form before the app painted.
     dvTakeOverServerField('Email', _email);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _spam.start(context);
   }
 
   /// Whether the password was accepted and the account's second factor is
@@ -10774,6 +10813,7 @@ class _EmailPasswordAuthPageState extends State<_EmailPasswordAuthPage> {
     _email.dispose();
     _password.dispose();
     _code.dispose();
+    _spam.dispose();
     super.dispose();
   }
 
@@ -10792,10 +10832,10 @@ class _EmailPasswordAuthPageState extends State<_EmailPasswordAuthPage> {
         await widget.auth.completeSecondFactor(code: _code.text.trim());
         _awaitingCode = false;
       } else {
-        await widget.auth.signInWithEmailAndPassword(
-          email: _email.text,
-          password: _password.text,
-        );
+        await _spam.submit<void>(() => widget.auth.signInWithEmailAndPassword(
+              email: _email.text,
+              password: _password.text,
+            ));
         _savePassword();
       }
       _deletionCancelled =
@@ -10826,6 +10866,8 @@ class _EmailPasswordAuthPageState extends State<_EmailPasswordAuthPage> {
     } on DVVelocityRefusal catch (refusal) {
       error = refusal.message;
     } on DVSecondFactorRefused catch (refusal) {
+      error = refusal.message;
+    } on DVFormRefused catch (refusal) {
       error = refusal.message;
     } on Object {
       error = 'Signing in failed. Try again.';
@@ -11637,6 +11679,15 @@ class _SignUpPageState extends State<_SignUpPage> {
     dvTakeOverServerField('Name (optional)', _name);
     dvTakeOverServerField('Email', _email);
   }
+
+  /// The sign-up form's spam protection (dartvel.forms).
+  final DVFormSpamGuard _spam = DVFormSpamGuard(action: 'sign-up');
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _spam.start(context);
+  }
   bool _busy = false;
   bool _done = false;
   /// The server made the account and is holding it until the address is
@@ -11656,6 +11707,7 @@ class _SignUpPageState extends State<_SignUpPage> {
     _name.dispose();
     _email.dispose();
     _password.dispose();
+    _spam.dispose();
     super.dispose();
   }
 
@@ -11674,11 +11726,11 @@ class _SignUpPageState extends State<_SignUpPage> {
     String? error;
     try {
       final String name = _name.text.trim();
-      await widget.auth.signUp(
-        email: _email.text.trim(),
-        password: _password.text,
-        metadata: <String, Object?>{if (name.isNotEmpty) 'name': name},
-      );
+      await _spam.submit<void>(() => widget.auth.signUp(
+            email: _email.text.trim(),
+            password: _password.text,
+            metadata: <String, Object?>{if (name.isNotEmpty) 'name': name},
+          ));
       // Accepted: now the new password is worth offering to save.
       TextInput.finishAutofillContext();
       _done = true;
@@ -11699,6 +11751,9 @@ class _SignUpPageState extends State<_SignUpPage> {
       error = 'That password has appeared in a data breach. Choose another.';
     } on DVVelocityRefusal {
       error = 'Too many attempts. Try again later.';
+    } on DVFormRefused catch (refusal) {
+      // The spam check: nothing about what was typed, so on no field.
+      error = refusal.message;
     } on Object {
       error = _unavailable;
     }
@@ -11765,7 +11820,9 @@ class _SignUpPageState extends State<_SignUpPage> {
         fieldKey: const ValueKey<String>('dv-signup-password'),
         controller: _password,
         label: 'Password',
-        errorText: error == null || error.contains('e-mail') ? null : 'Password: $error',
+        errorText: error == null || error.contains('e-mail') || error == const DVFormRefused().message
+            ? null
+            : 'Password: $error',
         autofillHints: const <String>[AutofillHints.newPassword],
         textInputAction: .done,
         onSubmitted: (_) => unawaited(_submit()),
@@ -11775,6 +11832,8 @@ class _SignUpPageState extends State<_SignUpPage> {
               'dv-signup-error',
               Semantics(liveRegion: true, child: DVText(error)),
             ),
+          // The captcha, where the project names one; nothing otherwise.
+          _spam.challenge(),
           _dvAccountButton(
             'dv-signup-submit',
             'Create account',

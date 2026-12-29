@@ -14,7 +14,7 @@ library;
 import 'dart:convert';
 
 import 'document_slots.dart' show dvBodyEndInsertionPoint;
-import 'document_fields.dart' show dvRevealNoscriptCss;
+import 'document_fields.dart' show dvRevealNoscriptCss, dvTrapCss;
 import 'find_in_page.dart';
 import 'ssr_first.dart' show dvIsSsrFirst;
 
@@ -118,6 +118,8 @@ const String dvFallbackCss =
     '.dv-fallback{max-width:44rem;margin:0 auto;padding:2rem 1.25rem;'
     'font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;'
     'color:#0b1020;background:#fff}'
+    // A form's honeypot (document_fields.dart): never on the screen.
+    '$dvTrapCss'
     '.dv-fallback h1{font-size:1.9rem;line-height:1.2;margin:0 0 1rem}'
     '.dv-fallback h2{font-size:1.35rem;line-height:1.25;margin:2rem 0 .75rem}'
     '.dv-fallback h3{font-size:1.1rem;margin:1.5rem 0 .5rem}'
@@ -171,7 +173,8 @@ const String dvFallbackNoscriptCss =
     '.dv-fallback [data-dv-anchor]{display:block;content-visibility:visible}'
     // A password's eye flips the field with script; with none it could only
     // be a button that does nothing.
-    '$dvRevealNoscriptCss';
+    '$dvRevealNoscriptCss'
+    '$dvTrapCss';
 
 /// Both style elements the block is written with.
 const String dvFallbackStyle =

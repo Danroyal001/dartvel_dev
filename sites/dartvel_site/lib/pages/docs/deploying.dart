@@ -317,7 +317,8 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
             DocsStatus('Deployment', missing: <String>[
               '`dartvel deploy` calls each host\'s own CLI. It holds no cloud '
                   'credentials itself.',
-              'There is no plan or rollback step for `dartvel deploy` yet.',
+              'There is no plan step for `dartvel deploy` yet, and automatic '
+                  'rollback covers `--provider server` only.',
             ]),
           ],
         ),
@@ -341,6 +342,8 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
               '      url: https://shop.example',
               '      health: /api/health',
               '      restart: sudo systemctl restart shop',
+              '      routes: [/, /pricing]      # asked of every release',
+              '      watch: 10s',
             ]),
             Bullets(<String>[
               'With no restart, Dartvel runs the binary itself and stops the '
@@ -348,8 +351,23 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
                   'DARTVEL_DATA_DIR (root/data, kept across releases) and '
                   'DARTVEL_ENVIRONMENT.',
               'The newest keep releases stay (5 by default).',
-              'A release that fails its checks stays live and the command '
-                  'fails. Fix it and deploy again.',
+              'A production deploy rolls back by itself. The new release is '
+                  'first tried on its own port (trialPort, port + 1 by default) '
+                  'and refused there if a page that worked now fails, before '
+                  'anyone sees it. Then it is switched in and watched (watch, '
+                  '10s by default); a failing page, more errors or a slower '
+                  'p95 than the release it replaced switches that one back.',
+              'Every release records its commit and SHA-256, and history.json '
+                  'records what served when. `dartvel deploy --provider server '
+                  '--rollback` goes back to the release before, `--to <stamp>` '
+                  'to a named one.',
+              'rollback: false keeps a failing release live and fails the '
+                  'command instead: fix it and deploy again. A development '
+                  'deploy works that way by default.',
+              'The switch is a restart. Behind the Caddy that `dartvel infra '
+                  'provision` installs, requests wait for the new process '
+                  'instead of failing. Under a restart command there is no '
+                  'trial, only the watch after the switch.',
               'A development build is refused for production.',
             ]),
             DocsText('`dartvel deploy --dev` is the same deploy with a '

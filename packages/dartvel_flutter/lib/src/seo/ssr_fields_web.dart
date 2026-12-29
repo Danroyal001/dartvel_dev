@@ -90,6 +90,9 @@ _Document? _readDocument() {
   final List<DVSsrField> fields = <DVSsrField>[];
   for (int index = 0; index < found.length; index++) {
     final web.Element element = found.item(index)! as web.Element;
+    // A form's honeypot is no person's field: it is not carried into an app
+    // field, and the form reads it itself when it submits (dartvel.forms).
+    if (element.closest('.dv-trap') != null) continue;
     final _Read? read = _read(element);
     if (read == null) continue;
     elements.add(element);

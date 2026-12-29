@@ -3935,9 +3935,30 @@ is reported by `dartvel analyze` the way a stale feature flag is
 Bot protection is an adapter interface — Turnstile, hCaptcha, reCAPTCHA, a
 private scorer — because captcha providers are a market with jurisdictional and
 privacy trade-offs an application must be free to make, and because bundling
-one would make Dartvel's sign-up form depend on somebody else's uptime. The
-generated auth pages have the challenge slot; which provider fills it is
+one would make Dartvel's sign-up form depend on somebody else's uptime. Three
+providers come in the box -- Cloudflare Turnstile, hCaptcha and Google
+reCAPTCHA (v2, or v3 with a score threshold) -- and none is on until
+`dartvel.forms.challenge` names one, with its secret in an environment
+variable (`DV-FORMS-002` refuses one written into `pubspec.yaml`). The forms
+the framework draws have the challenge slot; which provider fills it is
 configuration.
+
+Every form also has spam protection that needs no provider and no setup
+(`dartvel.forms`, on by default, `spamProtection: false` to opt a project out,
+`DVFormSpamProtection(enabled: false)` for one form): a stamp of when the form
+was drawn, signed with the application's signing keys and spent by the
+submission it passes, refused when the form comes back faster than a person
+could fill it (`minimumSeconds`, 2) or after `maximumAgeMinutes`; and a
+honeypot in the server-rendered document that a person never sees, reaches
+with Tab or hears from a screen reader and a password manager never fills.
+A refusal says the same plain words whatever caught it, so a bot learns
+nothing and a person who was quick is told to wait a moment and try again.
+A used stamp is recorded where single-use links are spent (the database), so
+it is used once across instances and restarts. The generated sign-up requires
+proof of a browser; a backend function a public form submits to declares
+`@DVBackendFunction(formProof: DVFormCheck.required)` and then refuses any
+caller without it, so a script cannot skip the form; `DVFormCheck.off` leaves
+an API call unchecked, and the default checks proof that is present.
 
 Credential stuffing is defended in Authentication, where the credentials are:
 
