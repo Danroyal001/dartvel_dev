@@ -2671,8 +2671,10 @@ first text field that is neither the key, sensitive, nor a reference to another
 record (a photo is not called by its album's id). A relation's control in
 the record form (`GalleryPhoto.album`, `Order.userSlug`) shows the related
 record's title, and choosing one opens a list of the related model's records
-by title with the key as the secondary line, searched by either. It is generic:
-no model is named in Studio's code.
+by title with the key as the secondary line, searched by either. The records
+table shows a reference the same way, by the related record's title (a key
+with no record behind it shows the key). It is generic: no model is named in
+Studio's code.
 
 A data model's Studio spec carries `status` for a model with a `@DVModel.statusField(waiting:,
 actions:)`: the field that says where a record is in a review, the value it
