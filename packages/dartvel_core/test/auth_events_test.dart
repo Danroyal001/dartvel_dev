@@ -107,7 +107,7 @@ void main() {
   }) async {
     final Request req = request(path, body, bearer: bearer);
     final Response response = await handler(req);
-    final String text = utf8.decode(await response.body!.bytes());
+    final String text = response.body == null ? '' : utf8.decode(await response.body!.bytes());
     Map<String, Object?> json = <String, Object?>{};
     try {
       final Object? decoded = jsonDecode(text);
