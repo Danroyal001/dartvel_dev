@@ -170,10 +170,46 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
                   'says how the code went out: a mailed code (the default) is '
                   'offered from the mail app on Android, a texted one '
                   '(DVNotificationChannel.sms) from messages; iOS and the web '
-                  'fill both from their one-time-code hint.',
+                  'fill both from their one-time-code hint. A texted code is '
+                  'also read from the message and submitted by itself; see '
+                  'Codes sent by text below.',
               'barrierBuilder draws your own barrier behind the modal, such as '
                   'a blur. Tapping outside still dismisses it and a screen '
                   'reader still announces Dismiss, whatever you draw.',
+            ]),
+          ],
+        ),
+        DocsSection(
+          id: 'sms-codes',
+          title: 'Codes sent by text',
+          children: <Widget>[
+            DocsText('Text a code with the message carrying it as oneTimeCode. '
+                'The text then ends with a line for your site, such as '
+                '@shop.example.com #482913, which Chrome and Safari read to '
+                'offer the code on that site and nowhere else.'),
+            DocsCode('auth-sms-code'),
+            DocsText('Ask for it with a field of the smsCode kind, or with '
+                'askForCode and sentBy: DVNotificationChannel.sms. The field '
+                'fills itself from the message and goes on as Enter would.'),
+            DocsCode('auth-sms-code-field'),
+            Bullets(<String>[
+              'Chrome and Edge on Android read it with WebOTP, in the page the '
+                  'server sends as well as after the app takes over. What the '
+                  'page filled in is kept when the app takes over.',
+              'The Android app reads it with the SMS User Consent API: Android '
+                  'shows the one message and asks whether the app may read it. '
+                  'No SMS permission. dartvel build android adds it for code '
+                  'that asks for a texted code.',
+              'iPhone, iPad and Safari offer the code from Messages above the '
+                  'keyboard, which every code field already allows. Nothing to '
+                  'add.',
+              'Elsewhere it is the plain code field.',
+              'The line uses your site address (seo.siteUrl), or the tenant\'s '
+                  'own address, never the address a request names. With none '
+                  'set, no line is written.',
+              'In pubspec.yaml, smsCode: bindToSite: false leaves the line out, '
+                  'androidAppHash adds your app\'s SMS Retriever hash, and '
+                  'androidConsent: false leaves the Android reader out.',
             ]),
           ],
         ),

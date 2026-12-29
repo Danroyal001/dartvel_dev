@@ -26,6 +26,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVOpenTelemetryConfig,
         DVFormsConfig,
         DVFormsConfigException,
+        DVSmsCodeConfig,
         DVPlatformApiConfig,
         DVWebhooksConfig,
         DVWebhooksConfigException,
@@ -183,6 +184,19 @@ class BackendGenerator {
       return DVFormsConfig.read(dartvel is Map ? _dvPlainYaml(dartvel['forms']) : null);
     } on DVFormsConfigException catch (error) {
       throw StateError('pubspec.yaml $error');
+    }
+  }
+
+  /// `dartvel.smsCode`, read with the parser the server uses.
+  static DVSmsCodeConfig _dvSmsCodeConfig(String root) {
+    final File pubspec = File(p.join(root, 'pubspec.yaml'));
+    if (!pubspec.existsSync()) return const DVSmsCodeConfig();
+    final Object? doc = loadYaml(pubspec.readAsStringSync());
+    final Object? dartvel = doc is Map ? doc['dartvel'] : null;
+    try {
+      return DVSmsCodeConfig.read(dartvel is Map ? _dvPlainYaml(dartvel[DVSmsCodeConfig.key]) : null);
+    } on ArgumentError catch (error) {
+      throw StateError('pubspec.yaml ${error.name}: ${error.message}');
     }
   }
 
@@ -1478,6 +1492,10 @@ $openApiJson\'\'\';
     // build read it. A block Dartvel cannot honour, or a captcha secret
     // written out, fails the build here.
     final String formsDeclaration = jsonEncode(jsonEncode(_dvFormsConfig(root).toPubspec()))
+        .replaceAll(r'$', r'\$');
+    // dartvel.smsCode: how a texted one-time code is written, embedded as
+    // the build read it. A block Dartvel cannot honour fails the build here.
+    final String smsCodeDeclaration = jsonEncode(jsonEncode(_dvSmsCodeConfig(root).toPubspec()))
         .replaceAll(r'$', r'\$');
     // dartvel.purchases: the device's purchase calls and the stores'
     // notifications. Absent, nothing is registered and the routes 404.
@@ -2985,6 +3003,9 @@ Future<dv.ServerHandle> startBackend({String? host, int? port, dv.TlsConfig? tls
   // has, signed with the keys just installed. A captcha whose secret is not in
   // the environment stops the start rather than serve its forms unprotected.
   core.DVFormProtection.configure(core.DVFormsConfig.read(conv.jsonDecode($formsDeclaration)), environment: Platform.environment);
+  // dartvel.smsCode: a texted code ends with the @host line for this site,
+  // or this tenant, and the Android app hash when the project names one.
+  core.DVSmsCode.configure(core.DVSmsCodeConfig.read(conv.jsonDecode($smsCodeDeclaration)));
   // DV.RateLimiter counts in the same database as the sign-in limits.
   configureDartvelBackendLimits(dartvelDatabase);
   // The application's own sessions authenticate on every route. In the store

@@ -4291,9 +4291,27 @@ Flutter 3.50's `AutofillHints.emailOTPCode`, so the mail app can offer the
 code, and a texted one `oneTimeCode`; iOS and the web read only the first hint
 and know only `oneTimeCode` (`autocomplete="one-time-code"`), so they keep it.
 The account page's "Code from the e-mail" field is an e-mailed code.
-The server-rendered document does not carry the hint yet: the build captures
-fields from the semantics tree, which has no autofill hints, so a captured
-`AskForCodePage` field goes out with no `autocomplete` (designed, not built).
+The server-rendered document carries the hint only for a texted code: the
+build captures fields from the semantics tree, which has no autofill hints, so
+a texted code's field is marked with the semantics identifier
+`dartvel:sms-code` and written as `autocomplete="one-time-code"
+inputmode="numeric"`; a captured e-mailed code field still goes out with no
+`autocomplete` (designed, not built).
+
+A texted code is read from the message itself. `.input(kind: .smsCode)` and
+`askForCode`/`AskForCodePage` with `sentBy: .sms` ask the platform when the
+field appears, fill it as typing does, go on as Enter does, and cancel when
+the field goes: WebOTP on the web where `'OTPCredential' in window` -- in the
+server-rendered document by one constant, hash-listed script that leaves its
+request on `window.__dvWebOtp` for the app to take over, the filled value
+carried at the handover -- and the SMS User Consent API on Android, through
+the `DartvelSmsCode` bridge `dartvel build android` writes for code that asks
+for a texted code (no SMS permission; `dartvel.smsCode.androidConsent: false`
+leaves it out). iOS and Safari need nothing beyond `oneTimeCode`. A
+`DVNotificationMessage` with `oneTimeCode:` sent by SMS ends with
+`@<host> #<code>` for `DVSiteAddress.current` (the tenant's address while a
+tenant's request runs, never a request's Host), and the Android app hash when
+`dartvel.smsCode.androidAppHash` names one; `bindToSite: false` drops the line.
 `askForCode` also takes `barrierBuilder` (Flutter 3.50's
 `RouteBarrierBuilder`) to draw the barrier behind the modal. What it draws is
 only drawn: Dartvel keeps a clear barrier over it with the tap outside that

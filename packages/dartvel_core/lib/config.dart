@@ -24,6 +24,7 @@
 /// a page importing both would not compile.
 library;
 
+import 'src/auth/sms_code.dart';
 import 'src/config/accessibility_controls.dart';
 import 'src/config/data_api.dart';
 import 'src/config/file_associations.dart';
@@ -31,6 +32,7 @@ import 'src/config/platforms.dart';
 import 'src/edge/forms_config.dart';
 import 'src/observability/open_telemetry_config.dart';
 
+export 'src/auth/sms_code.dart' show DVSmsCodeConfig;
 export 'src/config/accessibility_controls.dart';
 export 'src/config/data_api.dart';
 export 'src/config/file_associations.dart';
@@ -74,6 +76,11 @@ abstract class DartvelConfig {
   /// a signed two-second stamp) and an optional captcha challenge.
   DVFormsConfig get forms => const DVFormsConfig();
 
+  /// `dartvel.smsCode`: how a texted one-time code is written (the
+  /// `@<host> #<code>` line, the Android app hash) and whether the Android
+  /// build links the SMS User Consent reader.
+  DVSmsCodeConfig get smsCode => const DVSmsCodeConfig();
+
   /// The `dartvel:` object this configuration is, as the YAML would have
   /// written it. Fields at their defaults are left out.
   Map<String, Object?> toPubspec() => <String, Object?>{
@@ -97,6 +104,7 @@ abstract class DartvelConfig {
         if (!platforms.isEmpty) 'platforms': platforms.toPubspec(),
         if (!dataApi.isDefault) DVDataApiConfig.key: dataApi.toPubspec(),
         if (forms.toPubspec().isNotEmpty) 'forms': forms.toPubspec(),
+        if (!smsCode.isDefault) DVSmsCodeConfig.key: smsCode.toPubspec(),
       };
 }
 
@@ -109,7 +117,8 @@ class DartvelPubspecConfig extends DartvelConfig {
       {this.openTelemetry,
       this.accessibilityDefaultControls = DVAccessibilityDefaultControlsConfig.off,
       this.dataApi = DVDataApiConfig.off,
-      this.forms = const DVFormsConfig()});
+      this.forms = const DVFormsConfig(),
+      this.smsCode = const DVSmsCodeConfig()});
 
   /// Reads [section], the `dartvel:` object. Problems are collected, not
   /// thrown, in the same words the build prints.
@@ -144,6 +153,12 @@ class DartvelPubspecConfig extends DartvelConfig {
     } on DVFormsConfigException catch (error) {
       problems.add('${error.code}: ${error.message}');
     }
+    DVSmsCodeConfig smsCode = const DVSmsCodeConfig();
+    try {
+      smsCode = DVSmsCodeConfig.read(section[DVSmsCodeConfig.key]);
+    } on ArgumentError catch (error) {
+      problems.add('${error.name}: ${error.message}');
+    }
     return DartvelPubspecConfig._(
       associations.associations,
       platforms.settings,
@@ -152,6 +167,7 @@ class DartvelPubspecConfig extends DartvelConfig {
       accessibilityDefaultControls: accessibilityDefaultControls,
       dataApi: dataApi,
       forms: forms,
+      smsCode: smsCode,
     );
   }
 
@@ -169,7 +185,11 @@ class DartvelPubspecConfig extends DartvelConfig {
 
   @override
   final DVDataApiConfig dataApi;
+  @override
   final DVFormsConfig forms;
+
+  @override
+  final DVSmsCodeConfig smsCode;
 
 
   final List<String> problems;

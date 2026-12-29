@@ -106,6 +106,36 @@ Widget _codePage(BuildContext context) => DV.Auth.AskForCodePage(
     );
 // docs:end
 
+/// Texting somebody a code the phone and the browser fill in by themselves.
+Future<void> textCode(String accountId, String phone) async {
+  // docs:start auth-sms-code
+  final String code = DV.Auth.code();
+  await DV.Notifications.send(
+    accountId,
+    DVNotificationMessage(
+      title: '',
+      body: 'Your Shop code is $code.',
+      // Ends the text with "@shop.example.com #<code>" for this site, or
+      // this tenant: Chrome and Safari offer the code there and nowhere else.
+      oneTimeCode: code,
+      channels: const <DVNotificationChannel>[.sms],
+    ),
+    routes: DVNotificationRoutes(sms: phone),
+  );
+  // docs:end
+}
+
+// docs:start auth-sms-code-field
+@DVPage(title: 'Verify your number')
+@pragma('vm:entry-point')
+Widget _verifyNumberPage(BuildContext context) => DVBox.list([
+      DVText('We texted you a code.'),
+      // Filled from the message where the phone or browser can, then
+      // submitted as Enter would.
+      DVText('').input(label: 'Code', kind: .smsCode, onSubmitted: () {}),
+    ]);
+// docs:end
+
 /// The backend function that checks it, whatever the project calls it.
 Future<bool> confirmCode(String code) async => code.length == 6;
 

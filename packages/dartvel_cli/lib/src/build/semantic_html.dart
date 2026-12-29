@@ -32,6 +32,7 @@ class DVSemanticNode {
     this.fieldType,
     this.fieldInputMode,
     this.fieldAutocomplete,
+    this.fieldSmsCode = false,
     this.inSentence = false,
     this.children = const <DVSemanticNode>[],
   });
@@ -65,6 +66,12 @@ class DVSemanticNode {
   /// `off` and `on` for a field with no hint, and those are not a hint.
   final String? fieldAutocomplete;
 
+  /// For a text field, whether it takes a code sent by text message: the app
+  /// marked it with the semantics identifier `dartvel:sms-code`
+  /// (`DVInputKind.smsCode`). The document writes it as a `one-time-code`
+  /// input carrying the WebOTP script (`dvWebOtpScript` in dartvel_core).
+  final bool fieldSmsCode;
+
   /// Placed inside a run of text (DVWidgetSpan in dartvel_flutter): its
   /// parent is a sentence, and the document writes the parent's pieces as one
   /// paragraph with this one in its place.
@@ -93,6 +100,7 @@ class DVSemanticNode {
         fieldType: json['field'] as String?,
         fieldInputMode: _inputMode(json['inputmode']),
         fieldAutocomplete: _autocomplete(json['autocomplete']),
+        fieldSmsCode: json['smsCode'] == true,
         inSentence: json['inSentence'] == true,
         children: <DVSemanticNode>[
           for (final Object? child
@@ -161,7 +169,8 @@ void _write(StringBuffer out, List<DVSemanticNode> nodes, int depth,
       if (hasLabel) {
         _writeField(out, node.fieldType!, label, ++fields.count,
             inputMode: node.fieldInputMode,
-            autocomplete: node.fieldAutocomplete);
+            autocomplete: node.fieldAutocomplete,
+            smsCode: node.fieldSmsCode);
         // The form's honeypot, once per document (dartvel.forms): a field
         // only a bot fills, carried into the app with the rest.
         if (fields.count == 1) out.writeln(dvDocumentTrap());
@@ -375,13 +384,14 @@ void _writeMedia(StringBuffer out, DVSemanticNode node, String? label) {
 /// see `document_fields.dart` in dartvel_core, which Studio's own documents
 /// share.
 void _writeField(StringBuffer out, String type, String label, int number,
-        {String? inputMode, String? autocomplete}) =>
+        {String? inputMode, String? autocomplete, bool smsCode = false}) =>
     out.writeln(dvDocumentField(
         type: type,
         label: label,
         id: 'dv-field-$number',
         inputMode: inputMode,
-        autocomplete: autocomplete));
+        autocomplete: autocomplete,
+        smsCode: smsCode));
 
 /// ` title="..." aria-label="..."` for [name].
 /// ` target="_blank" rel="noopener"` for a link that leaves the site, as the

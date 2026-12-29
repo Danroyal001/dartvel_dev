@@ -1,3 +1,7 @@
+## Unreleased
+
+- Texted one-time codes fill themselves in: `.input(kind: .smsCode)` and `askForCode(sentBy: .sms)` read the code with WebOTP on the web and the SMS User Consent API on Android. See the root CHANGELOG.md.
+
 ## 3.50.13 — 2026-12-28
 
 - The GStreamer API (`DVGStreamer.runToEos`, `DVGStreamerPlayer`, `DVGStreamerFrameEncoder`) compiles for the web: the web stub matches the Linux API, and a test fails if they drift. See the root CHANGELOG.md.

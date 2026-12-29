@@ -196,9 +196,7 @@ Widget _docsWebHostingPage(BuildContext context) => const DocsArticle(
           'the web-server build fills in the right ones for every page '
           'it sends. Do not set the same header in nginx or another '
           'proxy as well: a browser enforces both, and the proxy\'s copy '
-          'goes out of date with your next build. [dartvel] 🤖 Agent rules updated for Dartvel 3.47.9: .cursor/rules/dartvel.mdc, .kiro/steering/dartvel.md, AGENTS.md, CLAUDE.md, GEMINI.md, AGENT.md, CONVENTIONS.md, .cursorrules, .windsurfrules, .clinerules, .github/copilot-instructions.md
-[dartvel] 📘 Architecture docs updated: docs/architecture/init.md, docs/architecture/data.md, docs/architecture/http.md, docs/architecture/ui.md, docs/architecture/naming.md, docs/architecture/setup.md, docs/architecture/git.md, docs/architecture/process.md, docs/architecture/models.md, docs/architecture/backend.md, docs/architecture/studio.md, docs/architecture/modules.md
-[dartvel] ❌ No build found. Run: dartvel build '
+          'goes out of date with your next build. dartvel dev --release '
           'sends the same policy the built server sends, so a script it '
           'would refuse is refused in the preview too.',
         ),
