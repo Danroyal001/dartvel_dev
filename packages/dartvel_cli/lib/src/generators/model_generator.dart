@@ -4863,8 +4863,8 @@ class ModelGenerator {
           final Object? values = entry.value;
           if (values is! YamlList) continue;
           synonyms.write(
-            "    '${_escapeDart('${entry.key}')}': <String>["
-            '${values.map((Object? v) => "'${_escapeDart('$v')}'").join(', ')}'
+            "    '${esc('${entry.key}')}': <String>["
+            '${values.map((Object? v) => "'${esc('$v')}'").join(', ')}'
             '],\n',
           );
         }
@@ -4890,18 +4890,10 @@ class ModelGenerator {
     return 'DVSearchTuning(\n'
         '    synonyms: $synonymsSrc,\n'
         '    typoTolerance: $typoTolerance,\n'
-        "    highlightPre: '${_escapeDart(pre)}',\n"
-        "    highlightPost: '${_escapeDart(post)}',\n"
+        "    highlightPre: '${esc(pre)}',\n"
+        "    highlightPost: '${esc(post)}',\n"
         '  )';
   }
-
-  /// pubspec is project input, so a quote or backslash in a configured value
-  /// would otherwise close the generated literal and break a file far from the
-  /// line that caused it.
-  static String _escapeDart(String value) => value
-      .replaceAll(r'\', r'\\')
-      .replaceAll(r"'", r"\'")
-      .replaceAll(r'$', r'\$');
 
 }
 

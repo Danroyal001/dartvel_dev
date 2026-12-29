@@ -64,6 +64,9 @@ export 'src/web/page_data.dart' show dvPageResolverIsStatic;
 export 'src/web/document_fields.dart';
 export 'src/sync/redis_fanout.dart';
 export 'src/sync/sync_config.dart';
+// How code that writes Dart source quotes a string: the CLI's generators and
+// Studio's page documents.
+export 'src/source/dart_literal.dart';
 
 // The one OpenAPI 3.1 builder: the backend functions' document the CLI
 // writes and the data models' document the model data API answers.
