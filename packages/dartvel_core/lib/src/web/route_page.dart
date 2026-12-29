@@ -15,6 +15,7 @@ import 'document_slots.dart' show dvBodyEndInsertionPoint;
 import 'minify.dart';
 import 'module_marks.dart' show dvWithoutSwitchedOffModules;
 import 'page_data.dart' show dvApplyFavicon;
+import 'capture_data.dart';
 import 'page_text.dart';
 import 'seo_head.dart';
 import 'structured_data.dart';
@@ -163,6 +164,7 @@ class DVRoutePage {
     this.html,
     this.text = const <String>[],
     this.structuredData,
+    this.confirmed = '',
   });
 
   factory DVRoutePage.fromJson(Map<String, Object?> json) => DVRoutePage(
@@ -232,6 +234,11 @@ class DVRoutePage {
   /// same spot, so a page never carries two.
   final Map<String, Object?>? structuredData;
 
+  /// The words the request's own page data says: the runs of [html] drawn
+  /// from the project's capture answers that are served (capture_data.dart).
+  /// Only known at request time, so never written to the manifest.
+  final String confirmed;
+
   /// The same page at [path], for a route matched by a pattern, and on the
   /// site at [siteUrl] when one is given: a host of `dartvel.hosts` shows a
   /// route at its own path on its own origin.
@@ -256,6 +263,7 @@ class DVRoutePage {
           html: html,
           text: text,
           structuredData: structuredData,
+          confirmed: confirmed,
         );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -320,7 +328,9 @@ String dvRenderRoutePage(
   );
   // What a module switched off since the build contributed is left out
   // (module_marks.dart): the page as the app draws it with the module off.
-  final String? captured = page.html == null ? null : dvWithoutSwitchedOffModules(page.html!);
+  // What the capture drew from the project's capture answers is served only
+  // where the request's page data says it (capture_data.dart).
+  final String? captured = page.html == null ? null : dvKeepConfirmedData(dvWithoutSwitchedOffModules(page.html!), page.confirmed);
   final String body;
   if (captured != null && captured.trim().isNotEmpty) {
     body = dvApplyPageHtml(head, captured, path: documentPath ?? page.route);

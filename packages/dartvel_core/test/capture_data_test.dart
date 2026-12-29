@@ -1,0 +1,139 @@
+// What a page captured from the project's representative answers
+// (capture/answers.json) says from those answers is marked as data, and is
+// served only where the request's own page data says it.
+import 'package:dartvel_core/dartvel.dart';
+import 'package:test/test.dart';
+
+const String _captured = '<div class="dvl"><style class="dvl-style">'
+    '#dvp7::before{content:"Deluxe room"}#dvp8::before{content:"Book your stay"}</style>'
+    '<div class="dvp" aria-hidden="true"><div id="dvp7"></div><div id="dvp8"></div></div>'
+    '<h1><span id="dvr1">Sample Hotel</span></h1>'
+    '<p><span id="dvr2">Book your stay</span></p>'
+    '<h2><span id="dvr3">House rules</span></h2>'
+    '<p><span id="dvr4">• No smoking</span></p>'
+    '<p><span id="dvr5">₦45,000 a night</span></p>'
+    '<a id="dva1" href="tel:+2348000000000"><span id="dvr6">Call us</span></a>'
+    '</div>';
+
+const List<String> _values = <String>['Sample Hotel', 'No smoking', 'Deluxe room', '45000', '+2348000000000', 'a', 'No'];
+
+void main() {
+  group('dvMarkCaptureData', () {
+    final String marked = dvMarkCaptureData(_captured, _values);
+
+    test('marks the run each answer value is drawn in', () {
+      expect(marked, contains('<span id="dvr1" $dvCaptureDataAttribute="Sample Hotel">'));
+      expect(marked, contains('<span id="dvr4" $dvCaptureDataAttribute="• No smoking">'));
+    });
+
+    test('finds a number drawn with separators', () {
+      expect(marked, contains('<span id="dvr5" $dvCaptureDataAttribute="₦45,000 a night">'));
+    });
+
+    test('marks painted words the decor layer draws from an answer', () {
+      expect(marked, contains('<div id="dvp7" $dvCaptureDataAttribute="Deluxe room">'));
+      expect(marked, isNot(contains('<div id="dvp8" $dvCaptureDataAttribute')));
+    });
+
+    test('leaves the page\'s own words alone, and ignores values too short to mean anything', () {
+      expect(marked, contains('<span id="dvr2">Book your stay</span>'));
+      expect(marked, contains('<span id="dvr3">House rules</span>'));
+      expect(marked, contains('<span id="dvr6">Call us</span>'));
+    });
+
+    test('is the page itself with no values', () {
+      expect(dvMarkCaptureData(_captured, const <String>[]), _captured);
+    });
+  });
+
+  group('dvKeepConfirmedData', () {
+    final String marked = dvMarkCaptureData(_captured, _values);
+
+    test('keeps every data run the request says', () {
+      final String kept = dvKeepConfirmedData(marked, 'Sample Hotel. No smoking. ₦45,000 a night. Deluxe room.');
+      expect(kept, contains('>Sample Hotel</span>'));
+      expect(kept, contains('>• No smoking</span>'));
+      expect(kept, contains('>₦45,000 a night</span>'));
+      expect(kept, contains('id="dvp7"'));
+    });
+
+    test('leaves out every data run the request does not say', () {
+      final String kept = dvKeepConfirmedData(marked, 'Akwa Garden Hotel. Pets welcome.');
+      expect(kept, isNot(contains('Sample Hotel')));
+      expect(kept, isNot(contains('No smoking')));
+      expect(kept, isNot(contains('45,000')));
+      expect(kept, isNot(contains('id="dvp7"')));
+      // The page's own words stay.
+      expect(kept, contains('>Book your stay</span>'));
+      expect(kept, contains('>House rules</span>'));
+      expect(kept, contains('id="dvp8"'));
+    });
+
+    test('leaves no empty heading or paragraph behind', () {
+      final String kept = dvKeepConfirmedData(marked, '');
+      expect(kept, isNot(contains('<h1></h1>')));
+      expect(kept, isNot(contains('<p></p>')));
+    });
+
+    test('a run is kept only when one thing the request says has all its words', () {
+      final String kept = dvKeepConfirmedData(marked, 'Sample\nHotel');
+      expect(kept, isNot(contains('Sample Hotel')));
+    });
+
+    test('with no request words leaves out all of it', () {
+      expect(dvKeepConfirmedData(marked, ''), isNot(contains(dvCaptureDataAttribute)));
+    });
+
+    test('is the page itself when nothing is marked', () {
+      expect(dvKeepConfirmedData(_captured, ''), _captured);
+    });
+  });
+
+  group('rendering', () {
+    final String marked = dvMarkCaptureData(_captured, _values);
+    const String shell = '<!DOCTYPE html><html><head><title>x</title></head><body><div id="app"></div></body></html>';
+
+    test('a route page served with no page data says none of the answers', () {
+      final String html = dvRenderRoutePage(shell, DVRoutePage(route: '/', title: 'Home', html: marked));
+      expect(html, isNot(contains('Sample Hotel')));
+      expect(html, contains('Book your stay'));
+    });
+
+    test('a route page says the data its request confirms', () {
+      final String html = dvRenderRoutePage(shell, DVRoutePage(route: '/', title: 'Home', html: marked, confirmed: 'Sample Hotel'));
+      expect(html, contains('Sample Hotel'));
+      expect(html, isNot(contains('No smoking')));
+    });
+  });
+
+  // A data route (page data at request time) on an SSR-first build: the
+  // captured page is served when it says every word of the request's
+  // document, with the data runs the document confirms.
+  group('dvRenderPage', () {
+    final String marked = dvMarkCaptureData(_captured, _values);
+    const String shell = '<!DOCTYPE html><html><head><title>x</title><style id="dartvel-ssr-first"></style></head><body><div id="app"></div></body></html>';
+    final DVRoutePage route = DVRoutePage(route: '/', title: 'Home', html: marked);
+
+    test('the request that says the sample gets the captured page with it', () {
+      final String html = dvRenderPage(shell: shell, path: '/', route: route, data: const DVPageData(title: 'Sample Hotel', document: <DVDocumentBlock>[
+        DVDocumentBlock.heading('Sample Hotel', level: 1),
+        DVDocumentBlock.paragraph('No smoking'),
+      ]));
+      expect(html, contains('class="dvl"'));
+      expect(html, contains('>Sample Hotel</span>'));
+      expect(html, contains('>• No smoking</span>'));
+      // Not in the request's document: never served.
+      expect(html, isNot(contains('45,000')));
+      expect(html, isNot(contains('id="dvp7"')));
+    });
+
+    test('another request gets its own document, never the sample', () {
+      final String html = dvRenderPage(shell: shell, path: '/', route: route, data: const DVPageData(title: 'Akwa Garden Hotel', document: <DVDocumentBlock>[
+        DVDocumentBlock.heading('Akwa Garden Hotel', level: 1),
+      ]));
+      expect(html, contains('Akwa Garden Hotel'));
+      expect(html, isNot(contains('Sample Hotel')));
+      expect(html, isNot(contains('No smoking')));
+    });
+  });
+}

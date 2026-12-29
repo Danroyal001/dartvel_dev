@@ -686,6 +686,7 @@ String dvRenderPage({
               html: data.slots.isEmpty ? route.html : dvFillPageSlots(route.html!, data.slots),
               text: route.text,
               structuredData: data.structuredData ?? route.structuredData,
+              confirmed: _dvConfirmed(data),
             ),
           )
         : _dvSlotsOnly(data) && route != null
@@ -711,6 +712,7 @@ String dvRenderPage({
               html: route.html == null ? null : dvFillPageSlots(route.html!, data.slots),
               text: route.text,
               structuredData: route.structuredData,
+              confirmed: _dvConfirmed(data),
             ),
           )
         : dvRenderRoutePage(
@@ -771,6 +773,15 @@ bool _dvCaptureSaysIt(String shell, DVPageData data, DVRoutePage? route) {
   }
   return true;
 }
+
+/// What [data] says, for the captured runs drawn from the project's capture
+/// answers: a run is served only when these words say it (capture_data.dart).
+String _dvConfirmed(DVPageData data) => <String>[
+      data.title,
+      ...data.text,
+      for (final DVDocumentBlock block in data.document) block.text,
+      ...data.slots.values,
+    ].join(' \n ');
 
 /// [html] text as plain words: entities decoded, spaces folded, lower case.
 String _dvWords(String html) =>
