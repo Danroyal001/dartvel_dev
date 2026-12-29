@@ -64,14 +64,9 @@ pub fn nullability(ty: &DartType, index: &NodeIndex) -> u8 {
             }
         }
         DartType::Extension { declaredNullability, extensionTypeDeclarationReference, .. } => {
+            // Recurses through extension-type supertypes, as upstream does.
             let inherent = match index.extensionType(*extensionTypeDeclarationReference) {
-                Some(declaration) => {
-                    if declaration.implements.is_empty() {
-                        Nullability::undetermined
-                    } else {
-                        Nullability::nonNullable
-                    }
-                }
+                Some(_) => crate::src::ast::types::Scope::new(index).inherentNullability(*extensionTypeDeclarationReference),
                 None => Nullability::undetermined,
             };
             combineNullabilitiesForSubstitution(inherent, *declaredNullability)

@@ -3766,6 +3766,18 @@ racing, and a limit that must be exact belongs in a database transaction. The
 sign-in limits use the same store. `@DVBackendFunction(rateLimit: '100/hour')`
 is specified above and is not a parameter yet.
 
+The `rateLimit` middleware key (`CommonMiddleware.rateLimit`) and the API keys'
+rate plans (`DVApiKeys.rateLimit`) count in a `DVRateLimiter` too; there is
+one limiter, not three. Each takes `limiter:` (hand it `DVRateLimiter.shared`
+to count across every process; two middlewares with the same `name:` spend
+one budget) and counts in its own limiter in memory otherwise. The middleware's
+older `store:`, a cache that counts atomically such as Redis, is
+`DVRateLimiter(counter: store)`: a fixed window, a counter per caller per
+window, because a cache can add to a number atomically where it cannot keep a
+list of times. Everything else is the sliding window above, in which a request
+exactly one window old no longer counts. The memory store forgets a caller
+once its window has passed, judged by that key's own window.
+
 ## Middleware an application writes
 
 The built-in keys are a closed set. An application's own ("only an admin",
@@ -3935,9 +3947,30 @@ is reported by `dartvel analyze` the way a stale feature flag is
 Bot protection is an adapter interface — Turnstile, hCaptcha, reCAPTCHA, a
 private scorer — because captcha providers are a market with jurisdictional and
 privacy trade-offs an application must be free to make, and because bundling
-one would make Dartvel's sign-up form depend on somebody else's uptime. The
-generated auth pages have the challenge slot; which provider fills it is
+one would make Dartvel's sign-up form depend on somebody else's uptime. Three
+providers come in the box -- Cloudflare Turnstile, hCaptcha and Google
+reCAPTCHA (v2, or v3 with a score threshold) -- and none is on until
+`dartvel.forms.challenge` names one, with its secret in an environment
+variable (`DV-FORMS-002` refuses one written into `pubspec.yaml`). The forms
+the framework draws have the challenge slot; which provider fills it is
 configuration.
+
+Every form also has spam protection that needs no provider and no setup
+(`dartvel.forms`, on by default, `spamProtection: false` to opt a project out,
+`DVFormSpamProtection(enabled: false)` for one form): a stamp of when the form
+was drawn, signed with the application's signing keys and spent by the
+submission it passes, refused when the form comes back faster than a person
+could fill it (`minimumSeconds`, 2) or after `maximumAgeMinutes`; and a
+honeypot in the server-rendered document that a person never sees, reaches
+with Tab or hears from a screen reader and a password manager never fills.
+A refusal says the same plain words whatever caught it, so a bot learns
+nothing and a person who was quick is told to wait a moment and try again.
+A used stamp is recorded where single-use links are spent (the database), so
+it is used once across instances and restarts. The generated sign-up requires
+proof of a browser; a backend function a public form submits to declares
+`@DVBackendFunction(formProof: DVFormCheck.required)` and then refuses any
+caller without it, so a script cannot skip the form; `DVFormCheck.off` leaves
+an API call unchecked, and the default checks proof that is present.
 
 Credential stuffing is defended in Authentication, where the credentials are:
 
@@ -4107,6 +4140,14 @@ Providers
 * OTP (`DVAuthTokens.issueOtp` / `redeemOtp`)
 * LDAP
 * SAML
+
+Magic links and one-time codes are kept hashed in the application's database
+wherever signed links keep their spent records there (`dv_auth_tokens`, beside
+`dv_signed_route_uses`), so a code mailed by one instance is redeemed by
+another, or by the same server after a restart, exactly once across all of
+them, and wrong guesses count across instances. With no database each
+`DVAuthTokens` keeps its own in memory. The generated server sweeps expired
+rows with the spent links.
 
 **E-mail verification at sign-up.** `dartvel.auth.emailVerification` says what
 is asked of an address, and the answer is `optional` unless the project says
@@ -13116,8 +13157,63 @@ A model designed in Studio has a **data API** at `/_dartvel/data/<Model>`
 `anyone`, `signedIn`, `team` (Studio.access) or `nobody` -- unless the
 application registered a policy for `<Model>.<action>`, which is asked
 instead. A refused read answers as a path that does not exist; a write needs
-the `x-dartvel-csrf-token` header. A model written in code is read and
-written through its generated class and is not served here.
+the `x-dartvel-csrf-token` header. A list with none of the parameters below
+answers every record, `{records: [...]}`, as it always has.
+
+The same data API can be **opened to other sites and apps**, and that is off
+by default. `dartvel.dataApi.enabled: true` (or the `dataApi` getter of a
+`DartvelConfig` class) turns outside access on for the project, and each data
+model is opened on its own: under `dataApi.models` in `pubspec.yaml`
+(`Article: { public: true }`, `Product: { writes: true }`, `Note: true`) or
+with the switches under "Other sites and apps" on the model's settings in
+Studio, which win over the file. Opening adds, to the one handler:
+
+- models written in code: an opened one is served at `/_dartvel/data/<Model>`
+  too, through the record layer Studio writes through; without outside access
+  a code model is read and written through its generated class only;
+- keys: `Authorization: Bearer dvk_...`, made and taken back on Studio's API
+  screen (`<mount>/api-keys`), read only or read and write, for every opened
+  model or one, stored as a SHA-256 hash and shown once; every refused key
+  gets the same 401. A key reads only opened models it was made for and
+  writes only to a model opened for writes;
+- a stable alias, `/api/v1` (`dataApi.path` moves it): the same handler, so
+  `/api/v1/<Model>` and `/_dartvel/data/<Model>` answer alike;
+- rate limits: a key is limited by its rate plan, one of
+  `dartvel.platformApi.ratePlans` chosen when it is made (the first declared
+  unless another is picked), by the platform API keys' own limiter; a key
+  whose plan is not declared is refused. With no plans declared keys are not
+  limited. Each visitor with neither key nor session may make
+  `dataApi.publicRateLimit` requests (60/minute). Over either, 429 with
+  `Retry-After`.
+
+The switches made in Studio are kept in Studio's keyed settings
+(`dartvel_studio_settings`, one key per data model under `dataApi.models.`),
+not a table of their own. `openapi.json` is built by the same OpenAPI builder
+as the backend functions' document (`dvOpenApiDocument`).
+
+Whatever the address, and with outside access on or off:
+
+- a list takes `limit` (1 to 100, 20 by default) and `offset`,
+  `filter[field]=value` for an exact match and `filter[field][op]=value` with
+  `ne`, `contains`, `startsWith`, `in`, and `lt`/`lte`/`gt`/`gte` on text,
+  dates and choices, and `sort=field,-other`; then it answers a page,
+  `{records, meta: {total, limit, offset}, links: {next, prev}}`. At the
+  alias a list is always a page;
+- `openapi.json` is an OpenAPI 3.1 document of the models the caller may
+  read, and the address itself lists them.
+
+Who may read is one rule, `dvModelActionAllowed`: a registered `<Model>.view`
+policy, else the model's access; a code model with no policy is the team's,
+or anybody's when opened as public, and nobody without a key or a session
+reads a code model that is not public. A refused read, a closed model and an
+unknown one all answer as a path nobody serves. A sensitive field is never
+sent, filtered on or sorted by. A session's write needs the CSRF header; a
+key's does not.
+
+Not built: comparing or sorting by number fields (they are stored as text,
+so only exact matches are offered and the rest is refused), cursor paging,
+per-record policies (a policy is asked per model), key expiry chosen in
+Studio, and the keys' use counts.
 - `<mount>/api/grants`: who holds a Studio grant.
 - `<mount>/graph.json`: the project graph captured at build time, for the
   Site map, Backend and Tasks sections.
@@ -13687,7 +13783,7 @@ dartvel:
         cron:     { enabled: true }
       database:
         adapter: postgres
-        backup: { schedule: '0 3 * * *', retain: 30d }
+        backup: { verifiedRestoreWithin: 30d }   # DV-INFRA-004's window
       logs: { ship: monitoring }
 ```
 
@@ -13698,10 +13794,13 @@ Services are supervised units, so the queue workers come back after a reboot —
 which is the failure this catches most often, and the one that looks like "jobs
 stopped running" three days later.
 
-Backups are scheduled here and their retention is declared here, feeding the
-`dartvel db backup` / `restore` commands Data Compliance and Lifecycle defines.
-Those two commands are designed and do not exist yet, so nothing records a
-verified restore for the check below to read.
+The provisioner installs no backup of its own. There is one backup engine and
+one scheduler, the application's (Backups and Restore): the backend takes,
+verifies and prunes backups in the process that ticks its schedules, into
+`/var/lib/<app>/backups`, and records each verified restore there, which the
+check below reads. `database.backup` keeps only the restore window; a
+`schedule` and `retain` written there are deprecated and read as
+`dartvel.backup` when that is not set.
 A backup nobody has restored is a hope, so `dartvel infra check` reports the
 age of the last *verified* restore, not the last backup written.
 
@@ -13737,6 +13836,66 @@ than a machine somebody has to describe in a runbook.
 - **Provisioning the database *service*.** Managed Postgres is the right answer
   for almost everyone; the adapter configures access and backups, and does not
   install a database server for people who did not ask for one.
+
+---
+
+# Backups and Restore
+
+Stability: `Draft` · Status: `Partial`
+
+An application's data is its database and the files `DV.FileStorage` keeps.
+A backup holds both, and a backup is only worth something if it can be put
+back, so every part of this is about restoring.
+
+```yaml
+dartvel:
+  backup:
+    schedule: "0 3 * * *"   # when the server takes one (cron, server time)
+    keep: 14                # the newest are kept, never fewer than one
+    max_age_days: 60        # and none older, except the newest
+    files: uploads          # the files folder, for the command line
+    directory: backups      # inside the data folder unless absolute
+```
+
+- **One backup is one folder**: `manifest.json`, the database copy, and every
+  file under `files/`. The manifest records each one's size and SHA-256. A
+  backup is written under another name and renamed when it is whole, so a
+  backup that died half way is never listed.
+- **The database is copied by its own tools.** SQLite through `VACUUM INTO`,
+  one consistent snapshot while the server keeps writing, write-ahead log
+  included; PostgreSQL through `pg_dump` in custom format; MySQL and MariaDB
+  through `mysqldump --single-transaction`. A password is passed in the
+  environment, never in the arguments.
+- **Verify restores.** `dartvel backup verify` checks every byte against the
+  manifest and restores the database into a throwaway copy (a temporary
+  SQLite file with `PRAGMA integrity_check`, or a temporary database). Only
+  that is recorded as a verified restore, in `last-verified-restore` in the
+  backups folder, which `dartvel infra check` reads for `DV-INFRA-004`.
+- **Restore never overwrites in place.** The copy is restored beside the live
+  data first -- `data.db.restoring`, `<database>_dvrestoring`, a
+  `files.restoring` folder -- and checked there; only then is it switched in,
+  and what was live is kept as `before-restore` (`<database>_dvbefore`). The
+  old write-ahead log goes aside with the old SQLite file. A backup that does
+  not match its manifest is refused.
+- **A running server restores at its next start.** It cannot swap a database
+  it has open, so Studio stages the restore and the generated backend switches
+  it in before it opens the database. Files in a bucket are written back
+  object by object when the restore is staged. Under a supervisor (systemd)
+  Studio restarts the server to finish.
+- **The schedule runs where the schedules run**, claimed through the same lease
+  so two processes take one backup, and every scheduled backup is verified and
+  followed by pruning.
+- **Studio's Backups screen** (`<mount>/backups`, one URL per backup) lists the
+  backups, takes one now, checks one, puts one back after a confirmation, and
+  changes the schedule and how many are kept; the change is stored in the
+  application's database over what `pubspec.yaml` says.
+- **Commands:** `dartvel backup create | list | verify | restore | prune`, with
+  `dartvel db backup` and `dartvel db restore` as the same commands under the
+  database's name.
+
+Not yet: copying a backup off the host (to a bucket) is the operator's, by
+pointing `directory` at another disk; a backup is not encrypted at rest beyond
+the folder's permissions.
 
 ---
 

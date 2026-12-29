@@ -468,6 +468,15 @@ class _DVStudioModelDesignerState extends State<_DVStudioModelDesigner> {
                             ),
                     ),
                 ]),
+                // Written in code or designed here, a saved model can be
+                // opened to other sites and apps; the switch saves at once.
+                if (!_isNew)
+                  _section('Other sites and apps', <Widget>[
+                    _DVStudioDataApiModelPanel(
+                      client: widget.client,
+                      model: model!.model,
+                    ),
+                  ]),
                 if (!_isNew && !_locked)
                   _section('This model', <Widget>[
                     if (widget.sourceWritable)
