@@ -55,6 +55,7 @@ import 'src/accessibility/tooltips.dart';
 import 'src/ads/ads.dart' show DVAds;
 import 'src/analytics/consent_ui.dart' show DVConsentBanner;
 import 'src/auth/ask_for_code.dart';
+import 'src/auth/sms_code_reader.dart' show DVSmsCodeAutofill;
 import 'src/auth/auth_frame.dart';
 import 'src/auth/qr_code.dart' show DVQrImage;
 import 'src/auth/session_client.dart';
@@ -1223,7 +1224,16 @@ enum DVInputKind {
 
   /// The code a text message or an authenticator gave: digits, filled from the
   /// message when the phone can.
-  oneTimeCode(TextInputType.number, AutofillHints.oneTimeCode);
+  oneTimeCode(TextInputType.number, AutofillHints.oneTimeCode),
+
+  /// The code a text message brought: [oneTimeCode], and read from the
+  /// message itself where the platform can -- WebOTP in Chrome and Edge on
+  /// Android (in the server-rendered page too), the SMS User Consent API in
+  /// the Android app -- then filled and gone on from as Enter would. iOS
+  /// and Safari offer it from Messages above the keyboard. The server ends
+  /// the text with `@<host> #<code>` when the message carries the code
+  /// (`DVNotificationMessage.oneTimeCode`).
+  smsCode(TextInputType.number, AutofillHints.oneTimeCode);
 
   const DVInputKind(this.keyboardType, this._autofillHint);
 
@@ -5079,7 +5089,7 @@ class _DVInputFieldState extends State<_DVInputField>
     // The value is drawn in the style the modifier gives, as every other DVText
     // is; what it leaves unset comes from the theme, as before.
     final bool styled = modifier.textColor != null || modifier.fontSizeValue != null || modifier.fontWeightValue != null || modifier.letterSpacingValue != null || modifier.fontFamilyValue != null;
-    return TextField(
+    final Widget field = TextField(
       controller: _controller,
       focusNode: _focus,
       obscureText: _obscure,
@@ -5120,6 +5130,19 @@ class _DVInputFieldState extends State<_DVInputField>
           ? null
           : _onSubmitted,
     );
+    if (modifier.inputKind != DVInputKind.smsCode) return field;
+    return DVSmsCodeAutofill(onCode: _codeArrived, child: field);
+  }
+
+  /// A texted code read from the message: typed in, as the person would,
+  /// then Enter -- the next field, or the submit.
+  void _codeArrived(String code) {
+    _controller.value = TextEditingValue(
+      text: code,
+      selection: TextSelection.collapsed(offset: code.length),
+    );
+    widget.modifier.inputChanged?.call(code);
+    _onSubmitted(code);
   }
 }
 

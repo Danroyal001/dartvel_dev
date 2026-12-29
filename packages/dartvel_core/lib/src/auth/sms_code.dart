@@ -152,3 +152,10 @@ abstract final class DVSmsCode {
     return lines.isEmpty ? said : '$said\n\n${lines.join('\n')}';
   }
 }
+
+/// The generated Java class behind the Android reader (`dartvel build
+/// android` writes it), as JNI names it.
+const String dvAndroidSmsCodeBridgeClass = 'dev/dartvel/jni/DartvelSmsCode';
+
+/// The Google Play services library with the SMS User Consent API.
+const String dvAndroidSmsConsentLibrary = 'com.google.android.gms:play-services-auth-api-phone:18.3.1';

@@ -7,10 +7,14 @@
 /// or as a whole page for a flow that has one, `DV.Auth.AskForCodePage`.
 library;
 
+import 'dart:async' show unawaited;
+
 import 'package:dartvel_core/dartvel.dart' show DVNotificationChannel;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'sms_code_reader.dart';
 
 /// Checks a code. Returns null when it is right, or what to tell the person
 /// when it is not.
@@ -107,7 +111,19 @@ class _DVCodeEntryState extends State<DVCodeEntry> {
           Text(widget.message!, style: theme.textTheme.bodyMedium),
           const SizedBox(height: 16),
         ],
-        TextField(
+        // A texted code is read from the message where the platform can
+        // (WebOTP, SMS User Consent), filled in and submitted.
+        DVSmsCodeAutofill(
+          enabled: widget.sentBy == DVNotificationChannel.sms,
+          label: 'Code',
+          onCode: (String code) {
+            _controller.value = TextEditingValue(
+              text: code,
+              selection: TextSelection.collapsed(offset: code.length),
+            );
+            unawaited(_submit());
+          },
+          child: TextField(
           controller: _controller,
           autofocus: true,
           keyboardType: TextInputType.number,
@@ -127,6 +143,7 @@ class _DVCodeEntryState extends State<DVCodeEntry> {
             border: const OutlineInputBorder(),
           ),
           onSubmitted: (_) => _submit(),
+        ),
         ),
         const SizedBox(height: 16),
         FilledButton(
