@@ -131,6 +131,13 @@ const List<DVStudioScreenSpec> dvStudioScreens = <DVStudioScreenSpec>[
         'stored here.',
   ),
   DVStudioScreenSpec(
+    id: 'media',
+    label: 'Media',
+    summary:
+        'The pictures and files this application keeps, to upload, '
+        'describe, reuse on its pages and delete.',
+  ),
+  DVStudioScreenSpec(
     id: 'redirects',
     label: 'Redirects',
     summary:
@@ -367,6 +374,7 @@ class DVStudioProjectData {
     this.modules = const <String>[],
     this.moduleStates = const <Map<String, Object?>>[],
     this.platforms = const <String, Object?>{},
+    this.media,
     this.analytics,
     this.redirects,
     this.backups,
@@ -395,6 +403,9 @@ class DVStudioProjectData {
   /// One language's keys, `{locale, entries}` as the Translations API
   /// answers `translations/<locale>`, for that language's document.
   final Map<String, Object?>? translationEntries;
+  /// The files the Media screen lists, as its API answers them
+  /// (`DVStudioMediaFile.toJson`), or null where the server read none.
+  final List<Map<String, Object?>>? media;
 
   /// The interaction counts for the Analytics screen (see
   /// `DVInteractionStore.report`), or null where the server has none to show.
@@ -1030,6 +1041,31 @@ DVStudioDocument _screenDocument(
             ].join(', '),
           ),
       ]);
+    case 'media':
+      final List<Map<String, Object?>>? files = data.media;
+      if (files == null) {
+        html.writeln('<p>${_escape.convert(_noMedia)}</p>');
+        text.add(_noMedia);
+        break;
+      }
+      table(
+        'Files',
+        <DVStudioColumn>[
+          name,
+          const DVStudioColumn('Type and size'),
+          const DVStudioColumn('Alt text'),
+        ],
+        <DVStudioRow>[
+          for (final Map<String, Object?> file in files)
+            DVStudioRow(
+              label: '${file['name'] ?? file['key']}',
+              href: dvStudioMediaHref(mount, '${file['key']}'),
+              head: true,
+              detail: _mediaKind(file),
+              extra: '${file['alt'] ?? ''}',
+            ),
+        ],
+      );
     case 'platforms':
       table(
         'Platforms',
@@ -1211,6 +1247,53 @@ DVStudioDocument? _objectDocument(
         html: html.toString(),
         text: <String>[name, 'A queue this application\'s tasks run on.'],
       );
+    case 'media':
+      final Map<String, Object?>? file = (data.media ?? const <Map<String, Object?>>[])
+          .where((Map<String, Object?> f) => f['key'] == name)
+          .firstOrNull;
+      if (file == null) return null;
+      final String title = '${file['name'] ?? name}';
+      final List<String> text = <String>[title];
+      html.writeln('<h1>${_escape.convert(title)}</h1>');
+      final String? alt = file['alt'] is String && '${file['alt']}'.isNotEmpty
+          ? '${file['alt']}'
+          : null;
+      if ('${file['contentType'] ?? ''}'.startsWith('image/')) {
+        // Studio's own copy, behind the same grant as this page.
+        html.writeln(
+          '<p><img src="${_escape.convert('$mount/api/media/${Uri.encodeComponent(name)}/bytes')}" '
+          'alt="${_escape.convert(alt ?? '')}" '
+          '${file['width'] is int && file['height'] is int ? 'width="${file['width']}" height="${file['height']}" ' : ''}'
+          'style="max-width:100%;height:auto"></p>',
+        );
+      }
+      final String? link = file['link'] as String?;
+      final List<(String, String)> facts = <(String, String)>[
+        ('Storage key', name),
+        ('Type', '${file['contentType'] ?? 'Unknown'}'),
+        if (file['size'] is int) ('Size', dvBackupSize(file['size']! as int)),
+        if (file['width'] is int && file['height'] is int)
+          ('Picture size', '${file['width']} × ${file['height']} pixels'),
+        ('Alt text', alt ?? 'None yet'),
+        if (file['uploadedBy'] != null) ('Uploaded by', '${file['uploadedBy']}'),
+        if (file['uploadedAt'] != null) ('Uploaded', '${file['uploadedAt']}'),
+        (
+          'Public address',
+          link ??
+              'Not served publicly: it was not uploaded through the Media '
+                  'library.',
+        ),
+      ];
+      html.writeln('<dl>');
+      for (final (String label, String value) in facts) {
+        html.writeln('<dt>${_escape.convert(label)}</dt><dd>'
+            '${label == 'Public address' && link != null ? '<a href="${_escape.convert(link)}">${_escape.convert(link)}</a>' : _escape.convert(value)}'
+            '</dd>');
+        text.add('$label: $value');
+        text.add(value);
+      }
+      html.writeln('</dl>');
+      return DVStudioDocument(heading: title, html: html.toString(), text: text);
     case 'modules':
       final Map<String, Object?>? module = data.moduleStates
           .where((Map<String, Object?> m) => m['id'] == name)
@@ -1701,6 +1784,21 @@ DVStudioDocument _iconDocument({required String mount, required DVStudioProjectD
   }
   return DVStudioDocument(heading: 'App icon', html: html.toString(), text: text);
 }
+
+const String _noMedia =
+    'This server has no database, so it keeps no media library. Files '
+    'appear here once the application has a database.';
+
+/// The Studio URL of the file under [key]: its key's own segments under
+/// `<mount>/media`, so a key reads in the address as it does in storage.
+String dvStudioMediaHref(String mount, String key) =>
+    '$mount/media/${key.split('/').map(Uri.encodeComponent).join('/')}';
+
+/// A file's type and size, as one phrase.
+String _mediaKind(Map<String, Object?> file) => <String>[
+      '${file['contentType'] ?? 'Unknown type'}',
+      if (file['size'] is int) dvBackupSize(file['size']! as int),
+    ].join(', ');
 
 /// The URL of the stored redirect from [from] in Studio: the address
 /// without its first slash, encoded as one segment, as a page's is.

@@ -59,6 +59,9 @@ import 'studio_redirects.dart';
 import '../web/page_data.dart' show DVConfiguredRedirect, dvConfiguredRedirects;
 import '../data/csv.dart' show dvParseCsv, dvSplitCsvRecords;
 import 'studio_modules.dart';
+import 'studio_media.dart';
+import '../storage/adapters.dart' show DVFileStorageAdapter;
+import '../dv.dart' show DVServerFileStorage;
 import '../auth/first_run_owner.dart' show DVFirstRunOwner;
 import '../config/platforms.dart' show dvWithPlatforms;
 import '../web/document_slots.dart' show DVDocumentSlot;
@@ -484,6 +487,8 @@ class DVStudioApi {
     this.apiBasePath = '/api',
     Object? Function()? compiledRedirects,
     DVInterfaceText? interfaceText,
+    DVFileStorageAdapter? files,
+    this.media = const DVStudioMediaLimits(),
   })  : _gitHub = gitHub,
         _compiledRedirects = compiledRedirects ?? (() => null),
         interfaceText = interfaceText ??
@@ -491,6 +496,7 @@ class DVStudioApi {
               database: () => database,
               compiled: () => DVCompiledCatalogues.fromGraph(root),
             ),
+        _files = files,
         _modules = modules ?? dvModuleRegistry,
         _gitHubToken = gitHubToken ?? Platform.environment[dvGitHubTokenVariable],
         _caller = caller ?? dvStudioSessionUserId,
@@ -518,6 +524,18 @@ class DVStudioApi {
   /// The interface text the Translations screen changes: the compiled
   /// catalogues in the graph under [root], and the changes in [database].
   final DVInterfaceText interfaceText;
+  /// The store the Media screen lists and uploads into: `DV.FileStorage`'s
+  /// unless a caller hands in another.
+  final DVFileStorageAdapter? _files;
+
+  /// What an upload to the Media screen may be.
+  final DVStudioMediaLimits media;
+
+  DVStudioMediaLibrary get _media => DVStudioMediaLibrary(
+        records: DVRecordAdapter.over(_database),
+        files: _files ?? const DVServerFileStorage().adapter,
+        limits: media,
+      );
 
   /// The modules the Modules screen lists and changes: the process-wide
   /// registry unless a caller hands in another.
@@ -625,6 +643,8 @@ class DVStudioApi {
             return await _activityAt(request, method, segments.sublist(1));
           case 'translations':
             return await _translationsAt(request, method, segments.sublist(1));
+          case 'media':
+            return await _mediaAt(request, method, segments.sublist(1));
           case 'data-api':
             return await dvDataApiStudio(this, request, method, segments.sublist(1));
         }
@@ -2289,6 +2309,194 @@ class DVStudioApi {
       );
     }
     throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
+  }
+
+  // ---- media -------------------------------------------------------------
+
+  /// The Media screen's files (studio_media.dart).
+  ///
+  /// `GET media?search=&offset=&limit=` lists them, `POST media` uploads one
+  /// (`{name, contentType?, data}` with the bytes in base64), and each file
+  /// is `media/<key>` with its key as one encoded segment: `GET` it with the
+  /// pages that use it, `PUT {alt}`, `DELETE` (refused while a page uses it
+  /// unless `?force=true`), `GET .../data` for its bytes in base64 and
+  /// `GET .../bytes` for the bytes themselves.
+  Future<Response> _mediaAt(
+    Request request,
+    String method,
+    List<String> path,
+  ) async {
+    final DVStudioMediaLibrary library = _media;
+    try {
+      if (path.isEmpty) {
+        switch (method) {
+          case 'GET':
+          case 'HEAD':
+            final Map<String, String> query = request.url.queryParameters;
+            final ({List<DVStudioMediaFile> files, int total}) found =
+                await library.list(
+              search: query['search'] ?? '',
+              offset: int.tryParse(query['offset'] ?? '') ?? 0,
+              limit: int.tryParse(query['limit'] ?? '') ?? 60,
+            );
+            return _reply(<String, Object?>{
+              'files': <Object?>[
+                for (final DVStudioMediaFile file in found.files) file.toJson(),
+              ],
+              'total': found.total,
+              'maxBytes': media.maxBytes,
+              'types': (media.types.keys.toList()..sort()),
+            });
+          case 'POST':
+            final Map<String, Object?> body = await _body(request);
+            final Object? name = body['name'];
+            final Object? data = body['data'];
+            if (name is! String || name.trim().isEmpty || data is! String) {
+              throw _StudioRefusal(400, 'bad_body',
+                  'An upload names the file and carries its bytes in base64.');
+            }
+            // Refused before decoding when the text alone is past the limit.
+            if (data.length > (media.maxBytes * 4 ~/ 3) + 8) {
+              throw _StudioRefusal(413, 'too_large',
+                  'The largest file taken is ${dvBackupSize(media.maxBytes)}.');
+            }
+            final List<int> bytes;
+            try {
+              bytes = base64Decode(data);
+            } on FormatException {
+              throw _StudioRefusal(400, 'bad_body', 'data is not base64.');
+            }
+            final DVStudioMediaFile file = await library.upload(
+              name: name,
+              bytes: bytes,
+              contentType: body['contentType'] as String?,
+              uploadedBy: await _caller(request),
+            );
+            return _reply(<String, Object?>{'file': file.toJson()});
+        }
+        _notAllowed();
+      }
+      final String key = path.first;
+      if (path.length == 2 && (path[1] == 'data' || path[1] == 'bytes')) {
+        if (method != 'GET' && method != 'HEAD') _notAllowed();
+        final DVStudioMediaFile? file = await library.file(key);
+        if (file == null) {
+          throw _StudioRefusal(404, 'not_found', 'There is no file $key.');
+        }
+        final List<int> bytes = await library.bytes(key);
+        final String type = file.contentType ?? 'application/octet-stream';
+        if (path[1] == 'data') {
+          return _reply(<String, Object?>{
+            'key': key,
+            'contentType': type,
+            'data': base64Encode(bytes),
+          });
+        }
+        return Response(
+          200,
+          headers: Headers(dvStudioMediaHeaders(type, private: true)),
+          body: Stream<List<int>>.value(bytes),
+        );
+      }
+      if (path.length != 1) {
+        throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
+      }
+      switch (method) {
+        case 'GET':
+        case 'HEAD':
+          final DVStudioMediaFile? file = await library.file(key);
+          if (file == null) {
+            throw _StudioRefusal(404, 'not_found', 'There is no file $key.');
+          }
+          return _reply(<String, Object?>{
+            'file': file.toJson(),
+            'usedOn': await _mediaUsedOn(key),
+          });
+        case 'PUT':
+          final Map<String, Object?> body = await _body(request);
+          final Object? alt = body['alt'];
+          if (alt != null && alt is! String) {
+            throw _StudioRefusal(400, 'bad_body', 'alt is text.');
+          }
+          final DVStudioMediaFile file =
+              await library.describe(key, alt as String?);
+          return _reply(<String, Object?>{'file': file.toJson()});
+        case 'DELETE':
+          if (request.url.queryParameters['force'] != 'true') {
+            final List<String> used = await _mediaUsedOn(key);
+            if (used.isNotEmpty) {
+              throw _StudioRefusal(
+                409,
+                'in_use',
+                '$key is used on ${used.join(', ')}. Delete it anyway to '
+                    'leave those pages with a missing picture.',
+              );
+            }
+          }
+          await library.delete(key);
+          return _reply(<String, Object?>{'deleted': key});
+      }
+      _notAllowed();
+    } on DVStudioMediaRefusal catch (refusal) {
+      throw _StudioRefusal(refusal.status, refusal.code, refusal.message);
+    }
+  }
+
+  /// The routes of the stored pages whose document names [key]: by its
+  /// storage key or by its public address, which both contain it.
+  Future<List<String>> _mediaUsedOn(String key) async {
+    final DVRecordAdapter records = DVRecordAdapter.over(_database);
+    await records.ensure(dvStudioPagesShape);
+    final List<Map<String, Object?>> rows = await records.find(
+      dvStudioPagesTable,
+      where: DVFilter.text('document', DVTextMatch.contains, key,
+          caseSensitive: true),
+      fields: const <String>['route'],
+    );
+    return <String>[for (final Map<String, Object?> row in rows) '${row['route']}']
+      ..sort();
+  }
+
+  /// The files the Media screen's document lists: the newest two hundred,
+  /// or only the file under [key]. Null when they cannot be read, so the
+  /// page is shorter rather than an error.
+  Future<List<Map<String, Object?>>?> mediaForDocument({String? key}) async {
+    try {
+      if (key != null) {
+        final DVStudioMediaFile? file = await _media.file(key);
+        return <Map<String, Object?>>[if (file != null) file.toJson()];
+      }
+      return <Map<String, Object?>>[
+        for (final DVStudioMediaFile file
+            in (await _media.list(limit: 200)).files)
+          file.toJson(),
+      ];
+    } on Object {
+      return null;
+    }
+  }
+
+  /// The bytes of a file uploaded through the Media library, for anybody:
+  /// what `/_dartvel/media/<key>` answers. Null for anything else -- a key
+  /// outside the uploads folder, one the catalogue does not know, no
+  /// database -- which the caller answers as a path nothing serves.
+  Future<Response?> publicMedia(String key) async {
+    if (database == null) return null;
+    try {
+      final DVStudioMediaFile? file = await _media.file(key);
+      if (file == null || file.link == null) return null;
+      final List<int> bytes = await _media.bytes(key);
+      return Response(
+        200,
+        headers: Headers(dvStudioMediaHeaders(
+          file.contentType ?? 'application/octet-stream',
+          private: false,
+        )),
+        body: Stream<List<int>>.value(bytes),
+      );
+    } on Object {
+      return null;
+    }
   }
 
   // ---- redirects ---------------------------------------------------------
