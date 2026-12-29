@@ -176,6 +176,56 @@ void main() {
     expect(served, contains('Call 0803 555 0199'));
   });
 
+  // hotel-dv, 3.50.15: each room card's photo is the request's room's,
+  // or none; never the sample hotel's.
+  test("a room's picture is the request's room's picture, or none", () {
+    List<Map<String, Object?>> withPhotos(List<Map<String, Object?>> types, List<List<String>> photos) => <Map<String, Object?>>[
+          for (int index = 0; index < types.length; index++) <String, Object?>{...types[index], 'photoIds': photos[index]},
+        ];
+    final Map<String, Object?> sample = _answers(types: withPhotos(<Map<String, Object?>>[
+      <String, Object?>{'id': 'type-standard', 'name': 'Standard Room', 'rate': 3500000, 'summary': 'Quiet room'},
+      <String, Object?>{'id': 'type-twin', 'name': 'Twin Room', 'rate': 4500000, 'summary': 'Two beds'},
+    ], <List<String>>[<String>['samplephoto01'], <String>['samplephoto02']]));
+    final String laidOut = _laidOut
+        .replaceFirst('<i id="dvp3"></i>', '<i id="dvp3"></i><img id="dvp4" src="/api/rooms/photo?id=samplephoto01" alt=""><img id="dvp5" src="/api/rooms/photo?id=samplephoto02" alt="">')
+        .replaceFirst('#dva2{', '#dvp4{left:250px;top:150px;width:60px;height:60px}#dvp5{left:250px;top:250px;width:60px;height:60px}#dva2{');
+    final String captured = dvMarkCaptureData(laidOut, dvCaptureSampleValues(sample.values), ids: dvCaptureSampleIds(sample.values));
+    final Map<String, Object?> pictured = _answers(name: 'Ibom Rest', phone: '0803 555 0199', types: withPhotos(<Map<String, Object?>>[
+      <String, Object?>{'id': 'type-garden', 'name': 'Garden Room', 'rate': 2000000, 'summary': 'Garden view'},
+    ], <List<String>>[<String>['ibomphoto001']]));
+    final String withPicture = dvKeepConfirmedData(dvAlignCaptureData(captured, sample, pictured)!, '');
+    expect(withPicture, contains('src="/api/rooms/photo?id=ibomphoto001"'));
+    expect(withPicture, isNot(contains('samplephoto')));
+    final Map<String, Object?> bare = _answers(name: 'Ibom Rest', phone: '0803 555 0199', types: withPhotos(<Map<String, Object?>>[
+      <String, Object?>{'id': 'type-garden', 'name': 'Garden Room', 'rate': 2000000, 'summary': 'Garden view'},
+      <String, Object?>{'id': 'type-river', 'name': 'River Suite', 'rate': 6000000, 'summary': 'River view'},
+      <String, Object?>{'id': 'type-loft', 'name': 'Loft', 'rate': 7000000, 'summary': 'Roof view'},
+    ], <List<String>>[<String>[], <String>['ibomriver001'], <String>['ibomloft0001']]));
+    final String noPicture = dvKeepConfirmedData(dvAlignCaptureData(captured, sample, bare)!, '');
+    expect(noPicture, isNot(contains('samplephoto')));
+    expect(noPicture, contains('src="/api/rooms/photo?id=ibomriver001"'));
+    expect(noPicture, contains('src="/api/rooms/photo?id=ibomloft0001"'));
+  });
+
+  // An empty field ("address": "") would leave its line saying ", Eket": a
+  // value the request leaves empty is left out like one it does not have.
+  test("a value the request leaves empty is left out, not said as nothing", () {
+    final Map<String, Object?> sample = _answers();
+    (sample['GET /api/core/site']! as Map<String, Object?>)['hotel'] = <String, Object?>{
+      ...((sample['GET /api/core/site']! as Map<String, Object?>)['hotel']! as Map<String, Object?>), 'address': '14 Garden Close', 'city': 'Uyo'};
+    final String laidOut = _laidOut
+        .replaceFirst('#dva2{', '#dvr8{left:20px;top:330px;width:300px;height:20px}#dva2{')
+        .replaceFirst('<p><a id="dva2"', '<p><span id="dvr8">14 Garden Close, Uyo</span></p>\n<p><a id="dva2"');
+    final String captured = dvMarkCaptureData(laidOut, dvCaptureSampleValues(sample.values));
+    final Map<String, Object?> ibom = _answers(name: 'Ibom Rest', phone: '0803 555 0199');
+    (ibom['GET /api/core/site']! as Map<String, Object?>)['hotel'] = <String, Object?>{
+      ...((ibom['GET /api/core/site']! as Map<String, Object?>)['hotel']! as Map<String, Object?>), 'address': '', 'city': 'Eket'};
+    final String served = dvKeepConfirmedData(dvAlignCaptureData(captured, sample, ibom)!, '');
+    expect(served, isNot(contains(', Eket')));
+    expect(served, isNot(contains('Garden Close')));
+    expect(served, contains('Ibom Rest'));
+  });
+
   test('a list the page shows only part of cannot be counted: no captured page', () {
     final Map<String, Object?> three = _answers(types: <Map<String, Object?>>[
       <String, Object?>{'id': 'type-standard', 'name': 'Standard Room', 'rate': 3500000, 'summary': 'Quiet room'},

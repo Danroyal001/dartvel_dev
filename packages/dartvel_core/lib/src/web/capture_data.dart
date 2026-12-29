@@ -86,7 +86,31 @@ String _cssText(String content) => content.replaceAllMapped(
 /// number is found however it is grouped (`45000` in `₦45,000`). Values of
 /// fewer than three letters (two digits for a number) are ignored: they say
 /// too little to be told from the page's own words.
-String dvMarkCaptureData(String html, Iterable<String> values) {
+///
+/// A picture whose address carries one of [ids] (the sample's id-like texts,
+/// [dvCaptureSampleIds]: a room photo's `?id=`) is marked with
+/// `$_srcAttribute`: it is the sample's picture, and is never served as it
+/// is (see [dvKeepConfirmedData]).
+String dvMarkCaptureData(String html, Iterable<String> values, {Iterable<String> ids = const <String>[]}) =>
+    _markPictures(_markWords(html, values), ids);
+
+/// The mark on a picture whose address carries the sample's ids.
+const String _srcAttribute = '$dvCaptureDataAttribute-src';
+
+String _markPictures(String html, Iterable<String> ids) {
+  final List<String> needles = <String>[for (final String id in ids) if (id.length >= 6) id];
+  if (needles.isEmpty) return html;
+  return html.replaceAllMapped(RegExp(r'<img\b[^>]*?\ssrc="([^"]*)"[^>]*?(/?)>'), (Match tag) {
+    final String address = _decoded(_entities(tag.group(1)!));
+    final List<String> found = <String>[for (final String id in needles) if (address.contains(id)) id];
+    if (found.isEmpty || tag.group(0)!.contains(' $_srcAttribute=')) return tag.group(0)!;
+    final String end = tag.group(2)!.isEmpty ? '>' : '/>';
+    final String open = tag.group(0)!.substring(0, tag.group(0)!.length - end.length);
+    return '$open $_srcAttribute="${_attribute.convert(jsonEncode(found))}"$end';
+  });
+}
+
+String _markWords(String html, Iterable<String> values) {
   final Map<String, String> needles = <String, String>{
     for (final String value in values)
       if (_meaningful(_words(value))) _words(value): value,
@@ -261,6 +285,8 @@ String dvCapturedPageWords(String html) {
 /// one of them, whatever words the app put around it.
 String dvKeepConfirmedData(String html, String confirmed) {
   if (!html.contains(dvCaptureDataAttribute)) return html;
+  // A picture of the sample's is never the request's.
+  html = html.replaceAll(RegExp('<img\\b[^>]*\\s$_srcAttribute="[^"]*"[^>]*>'), '');
   final List<String> said = <String>[
     for (final String line in confirmed.split('\n'))
       if (_words(line).isNotEmpty) _words(line),

@@ -200,7 +200,7 @@ String _pictured(String tag, Map<String, String> values) {
   return without.replaceFirst('<img', '<img src="${_attribute.convert(source)}"');
 }
 
-final RegExp _mark = RegExp(r'\sdata-dv-data(-name)?="[^"]*"');
+final RegExp _mark = RegExp(r'\sdata-dv-data(-name|-src)?="[^"]*"');
 
 final RegExp _idAttribute = RegExp(r'\sid="([^"]+)"');
 

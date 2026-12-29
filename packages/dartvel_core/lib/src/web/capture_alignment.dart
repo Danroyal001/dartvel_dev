@@ -38,6 +38,19 @@ List<String> dvCaptureSampleValues(Iterable<Object?> bodies) {
   return found.toList()..sort((String a, String b) => b.length.compareTo(a.length));
 }
 
+/// The id-like texts of the capture answers [bodies] (a photo's id, a room
+/// type's): what a picture's address may carry (dvMarkCaptureData's `ids`).
+List<String> dvCaptureSampleIds(Iterable<Object?> bodies) {
+  final Set<String> found = <String>{};
+  for (final Object? body in bodies) {
+    for (final _Leaf leaf in _leaves('', body)) {
+      final Object? value = leaf.value;
+      if (value is String && RegExp(r'^[A-Za-z0-9_-]{6,}$').hasMatch(value) && RegExp(r'[0-9_-]').hasMatch(value)) found.add(value);
+    }
+  }
+  return found.toList()..sort((String a, String b) => b.length.compareTo(a.length));
+}
+
 /// [html], a captured page marked from [sample]'s answers, saying what
 /// [request]'s answers say in their place, its lists laid out with as many
 /// rows as the request's have; or null when the page cannot be made to say
@@ -75,7 +88,36 @@ String? dvAlignCaptureData(String html, Map<String, Object?> sample, Map<String,
   // A run that still says a sample value keeps its mark: the one render
   // path leaves it out (dvKeepConfirmedData), and the rest of the page is
   // the request's.
-  return _edited(page, edits);
+  return _sayPictures(_edited(page, edits), samples, request);
+}
+
+/// [html] with each picture the sample's ids point to pointing to the
+/// request's: every id read at the same place in the request's answers. A
+/// picture one of whose ids the request does not have keeps its mark, and
+/// the render path leaves it out.
+String _sayPictures(String html, _Answers samples, Map<String, Object?> request) =>
+    html.replaceAllMapped(RegExp(r'<img\b[^>]*\sdata-dv-data-src="([^"]*)"[^>]*>'), (Match tag) {
+      final Object? ids = _decodedValues(tag.group(1)!);
+      if (ids is! List) return tag.group(0)!;
+      final Map<String, String> pairs = <String, String>{};
+      for (final Object? id in ids) {
+        if (id is! String) return tag.group(0)!;
+        final Set<String?> read = <String?>{
+          for (final _Source source in samples.strings)
+            if (source.read(samples.json) == id) source.read(request),
+        };
+        if (read.length != 1 || read.single == null || read.single!.isEmpty) return tag.group(0)!;
+        pairs[id] = read.single!;
+      }
+      return _say(tag.group(0)!, pairs);
+    });
+
+Object? _decodedValues(String attribute) {
+  try {
+    return jsonDecode(_entities(attribute));
+  } on FormatException {
+    return null;
+  }
 }
 
 const String _markAttribute = 'data-dv-data';
@@ -346,7 +388,7 @@ class _Page {
       for (int index = 0; index < mark.values.length; index++) {
         final String value = mark.values[index];
         final Set<String?> said = <String?>{for (final _Source source in mark.sources[index]) source.read(request)};
-        if (said.length != 1 || said.single == null || unsaid.contains(value) || (pairs.containsKey(value) && pairs[value] != said.single)) {
+        if (said.length != 1 || said.single == null || said.single!.trim().isEmpty || unsaid.contains(value) || (pairs.containsKey(value) && pairs[value] != said.single)) {
           unsaid.add(value);
           pairs.remove(value);
           continue;
@@ -514,13 +556,25 @@ String? _alignList(_Page parsed, String list, _Answers samples, Map<String, Obje
         said[mark.values[index]] = read.single!;
       }
     }
-    // Ids and addresses: every text of the item, read in the request's.
+    // Ids and addresses: every text of the item, read in the request's;
+    // a text nested deeper in the item (a room's photo ids) too.
     for (final _Source source in samples.strings) {
       final (String, int, String)? item = source.item;
-      if (item == null || item.$1 != list || item.$2 != from) continue;
+      _Source? there;
+      if (item != null && item.$1 == list && item.$2 == from) {
+        there = source.atItem(to);
+      } else {
+        for (int step = 1; step < source.path.length; step++) {
+          if (source.path[step] == from && source.path.sublist(0, step).join('/') == list) {
+            there = _Source(<Object>[...source.path.sublist(0, step), to, ...source.path.sublist(step + 1)], source.form);
+            break;
+          }
+        }
+      }
+      if (there == null) continue;
       final String? value = source.read(samples.json);
-      final String? read = source.atItem(to).read(request);
-      if (value != null && read != null) said.putIfAbsent(value, () => read);
+      final String? read = there.read(request);
+      if (value != null && read != null && read.isNotEmpty) said.putIfAbsent(value, () => read);
     }
     return said;
   }
@@ -619,7 +673,7 @@ String _unmarkSaid(String markup, Map<String, String> pairs) => markup.replaceAl
       return said ? '' : mark.group(0)!;
     });
 
-final RegExp _anyMarkValues = RegExp(r'\sdata-dv-data(?:-name)?="([^"]*)"');
+final RegExp _anyMarkValues = RegExp(r'\sdata-dv-data(?:-name|-src)?="([^"]*)"');
 
 bool _safeAddress(String value) {
   final String address = _entities(value);

@@ -194,4 +194,32 @@ void main() {
       expect(html, isNot(contains('No smoking')));
     });
   });
+
+  // hotel-dv, 3.50.15: another hotel was sent the sample hotel's room
+  // photos: a picture's address carries an id, and ids were never sample
+  // words.
+  group("a picture the sample's ids point to", () {
+    const String page = '<div class="dvp" aria-hidden="true"><img id="dvp1" src="/api/rooms/photo?id=a7skqdvw4xicgxat" alt=""><img id="dvp2" src="/logo.png" alt=""></div><p>Rooms</p>';
+    final List<String> ids = dvCaptureSampleIds(<Object?>[
+      <String, Object?>{'photoIds': <String>['a7skqdvw4xicgxat'], 'look': 'system', 'name': 'Standard Room'},
+    ]);
+
+    test("the sample's ids are its id-like texts", () {
+      expect(ids, contains('a7skqdvw4xicgxat'));
+      expect(ids, isNot(contains('Standard Room')));
+    });
+
+    test("is marked by the ids its address carries", () {
+      final String marked = dvMarkCaptureData(page, const <String>[], ids: ids);
+      expect(marked, contains('<img id="dvp1" src="/api/rooms/photo?id=a7skqdvw4xicgxat" alt="" data-dv-data-src="[&quot;a7skqdvw4xicgxat&quot;]">'));
+      expect(marked, contains('<img id="dvp2" src="/logo.png" alt="">'));
+    });
+
+    test("is never served from the capture as it is, whatever the page data says", () {
+      final String served = dvKeepConfirmedData(dvMarkCaptureData(page, const <String>[], ids: ids), 'a7skqdvw4xicgxat Rooms');
+      expect(served, isNot(contains('a7skqdvw4xicgxat')));
+      expect(served, contains('/logo.png'));
+      expect(served, contains('<p>Rooms</p>'));
+    });
+  });
 }
