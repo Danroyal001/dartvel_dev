@@ -82,7 +82,10 @@ Component rustTypeFlow(Component component) {
   final _Free free =
       library.lookupFunction<_FreeNative, _Free>('dartvel_tfa_free');
 
+  final Stopwatch clock = Stopwatch()..start();
   final Uint8List input = writeComponentToBytes(component);
+  final int writing = clock.elapsedMilliseconds;
+  int staged = writing;
   final Pointer<Uint8> inputPointer = _malloc(input.length);
   final Pointer<Pointer<Uint8>> outputPointer = _malloc(sizeOf<Pointer<Uint8>>()).cast();
   final Pointer<IntPtr> outputLength = _malloc(sizeOf<IntPtr>()).cast();
@@ -91,12 +94,21 @@ Component rustTypeFlow(Component component) {
   try {
     inputPointer.asTypedList(input.length).setAll(0, input);
     code = stage(inputPointer, input.length, outputPointer, outputLength);
+    staged = clock.elapsedMilliseconds;
     answer = Uint8List.fromList(outputPointer.value.asTypedList(outputLength.value));
     free(outputPointer.value, outputLength.value);
   } finally {
     _free(inputPointer);
     _free(outputPointer.cast());
     _free(outputLength.cast());
+  }
+  // For comparing the stage with upstream's on a real build: the component
+  // the stage was given and what it answered.
+  final String? keep = Platform.environment['DARTVEL_TFA_KEEP'];
+  if (keep != null && keep.isNotEmpty) {
+    Directory(keep).createSync(recursive: true);
+    File('$keep/input.dill').writeAsBytesSync(input);
+    if (code == 0) File('$keep/stage.dill').writeAsBytesSync(answer);
   }
   if (code != 0) {
     throw RustTypeFlowDeclined(String.fromCharCodes(answer));
@@ -117,8 +129,10 @@ Component rustTypeFlow(Component component) {
     ..addMetadataRepository(UnboxingInfoMetadataRepository());
   BinaryBuilderWithMetadata(answer, disableLazyReading: true)
       .readComponent(transformed);
-  // What the dartvel CLI reads to say which stage ran.
-  stdout.writeln('dartvel_tfa: rust');
+  // What the dartvel CLI reads to say which stage ran, with where the time
+  // went: writing the component for the stage, the stage, reading it back.
+  stdout.writeln('dartvel_tfa: rust (write ${writing} ms, stage '
+      '${staged - writing} ms, read ${clock.elapsedMilliseconds - staged} ms)');
   return transformed;
 }
 

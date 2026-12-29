@@ -21,8 +21,9 @@
 //
 // Options:
 //   --dart <file>           the `dart` of the SDK applications are built with
-//   --sdk-source <dir>      a checkout of dart-lang/sdk at that SDK's version
-//                           (only its pkg/ directory is read)
+//   --sdk-source <dir>      a checkout of dart-lang/sdk at the commit that
+//                           SDK names in its `revision` file (only its pkg/
+//                           directory is read)
 //   --driver <file>         embed this snapshot instead of compiling one
 //   --library <file>        embed this library instead of building one
 //   --target-arch <arch>    compile the driver for another architecture
@@ -183,20 +184,25 @@ Future<void> main(List<String> arguments) async {
     String? driverPath = _option(arguments, '--driver');
     if (driverPath == null) {
       final String sdkSource = _option(arguments, '--sdk-source') ?? _fail('--sdk-source is required');
-      final String described = Process.runSync('git', <String>['describe', '--tags', '--exact-match'],
-              workingDirectory: sdkSource)
-          .stdout
-          .toString()
-          .trim();
-      if (described != dartVersion) {
-        _fail('$sdkSource is at "$described", but $dart is Dart $dartVersion: the driver must be '
-            'compiled from the sources of the Dart that runs it');
+      // The SDK keeps the dart-lang/sdk commit it was built from in its
+      // `revision` file; the driver is compiled from that commit's sources.
+      final String revision = File(p.join(sdk, 'revision')).readAsStringSync().trim();
+      final String checkedOut =
+          Process.runSync('git', <String>['rev-parse', 'HEAD'], workingDirectory: sdkSource).stdout.toString().trim();
+      if (checkedOut != revision) {
+        _fail('$sdkSource is at "$checkedOut", but Dart $dartVersion ($dart) was built from $revision: '
+            'the driver must be compiled from the sources of the Dart that runs it');
       }
       final String packages = await _packageConfig(dart, sdkSource, work);
+      // The SDK hash gen_kernel writes into every kernel it makes. The SDK's
+      // build sets it with -Dsdk_hash to the first ten characters of that
+      // commit.
+      final String sdkHash = revision.substring(0, 10);
       driverPath = p.join(work.path, 'gen_kernel_tfa.aot');
       await _run(dart, <String>[
         'compile',
         'aot-snapshot',
+        '-Dsdk_hash=$sdkHash',
         if (targetArch != null) ...<String>['--target-os=linux', '--target-arch=$targetArch'],
         '--packages=$packages',
         p.join(repository, 'rust', 'dartvel_tfa', 'driver', 'bin', 'gen_kernel_tfa.dart'),

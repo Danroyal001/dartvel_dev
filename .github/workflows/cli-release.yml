@@ -97,6 +97,8 @@ jobs:
             git clone --quiet --depth 1 --branch "$TFA_DART_VERSION" --filter=blob:none --sparse \
               https://github.com/dart-lang/sdk.git /tmp/tfa-sdk-source
             git -C /tmp/tfa-sdk-source sparse-checkout set pkg
+            # The tag is the commit the SDK was built from (its `revision` file);
+            # the tool checks.
             dart run tool/embed_rust_type_flow.dart \
               --dart /tmp/tfa-dart/dart-sdk/bin/dart --sdk-source /tmp/tfa-sdk-source
           else

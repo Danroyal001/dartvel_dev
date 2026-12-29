@@ -10,7 +10,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert' as convert show json;
-import 'dart:io' show File, IOSink;
+import 'dart:io' show File, IOSink, Platform, stderr; // Dartvel: Platform, stderr
 import 'dart:typed_data';
 
 import 'package:args/args.dart' show ArgParser, ArgResults;
@@ -849,12 +849,16 @@ Future<Component> runGlobalTransformations(
       args.treeShakeWriteOnlyFields &&
       !args.useProtobufTreeShakerV2 &&
       !args.protobufTreeShakerMixins &&
-      args.useRapidTypeAnalysis) {
+      args.useRapidTypeAnalysis &&
+      // Dartvel: DARTVEL_TFA_STAGE=dart runs upstream's stage here instead, timed,
+      // to compare the two in the same program.
+      Platform.environment['DARTVEL_TFA_STAGE'] != 'dart') {
     // Dartvel: the stage gen_kernel runs with these options, in Rust
     // (rust_type_flow.dart). The passes after it see a new component.
     component = rustTypeFlow(component);
     coreTypes = new CoreTypes(component);
   } else if (args.useGlobalTypeFlowAnalysis) {
+    final Stopwatch clock = Stopwatch()..start(); // Dartvel
     globalTypeFlow.transformComponent(
       target,
       coreTypes,
@@ -865,6 +869,7 @@ Future<Component> runGlobalTransformations(
       treeShakeProtobufMixins: args.protobufTreeShakerMixins,
       useRapidTypeAnalysis: args.useRapidTypeAnalysis,
     );
+    stderr.writeln('dartvel_tfa: dart (stage ${clock.elapsedMilliseconds} ms)'); // Dartvel
   } else {
     devirtualization.transformComponent(coreTypes, component);
     no_dynamic_invocations_annotator.transformComponent(component);
