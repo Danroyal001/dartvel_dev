@@ -169,6 +169,18 @@ void main() {
       expect(css, contains('.dvt p{margin:0 0 12px'));
     });
 
+    // Studio's screens and data documents are more than headings and
+    // paragraphs: labels, fields, buttons, tables, definition lists and
+    // navigation. Each is in the app's body text, not the browser's default
+    // font, and a field or a button looks like one in the app's colours.
+    test('everything else in the document is in the body text the app paints', () {
+      expect(theme, contains('.dvt{font:400 16px/24px "Manrope"'));
+      expect(theme, matches(RegExp(r'\.dvt\{font:[^}]*;color:#5a5048\}')));
+      expect(theme, matches(RegExp(r'prefers-color-scheme:dark\)\{[^@]*\.dvt\{color:#bdb3a8\}')));
+      expect(theme, contains('.dvt *:is(input,select,textarea,button){font:inherit;color:inherit'));
+      expect(theme, contains('.dvt table{border-collapse:collapse'));
+    });
+
     test('no capture: no theme', () {
       expect(dvSsrFirstTheme(const <(String, Map<String, Object?>)>[]), isNull);
     });

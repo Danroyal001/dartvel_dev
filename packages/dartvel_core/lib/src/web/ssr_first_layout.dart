@@ -2881,7 +2881,23 @@ String? dvSsrFirstThemeFromPages(
     ..write('.dv-fallback:has(>.$dvSsrThemeClass){padding:0}')
     ..write('.$dvSsrThemeClass{box-sizing:border-box;padding-bottom:48px}')
     // `*:is`, not ` :is`: the page minifier takes the space before a colon.
-    ..write('.$dvSsrThemeClass *:is(h1,h2,h3,h4,h5,h6,p,li){margin:0 0 16px}');
+    ..write('.$dvSsrThemeClass *:is(h1,h2,h3,h4,h5,h6,p,li){margin:0 0 16px}')
+    // What is not a heading, paragraph or list item -- a label, a field, a
+    // button, a table, a definition list, Studio's whole screen -- is in
+    // the body text (the .dvt rule below), and a field or button keeps
+    // the browser's shape in the app's type and colours, not its own.
+    ..write('.$dvSsrThemeClass *:is(input,select,textarea,button){font:inherit;color:inherit;'
+        'background:transparent;border:1px solid color-mix(in srgb,currentColor 35%,transparent);'
+        'border-radius:8px;padding:8px 12px;box-sizing:border-box;max-width:100%}')
+    ..write('.$dvSsrThemeClass *:is(button){cursor:pointer}')
+    ..write('.$dvSsrThemeClass table{border-collapse:collapse;width:100%;margin:0 0 16px}')
+    ..write('.$dvSsrThemeClass *:is(th,td){text-align:start;padding:8px 12px;vertical-align:top;'
+        'border-bottom:1px solid color-mix(in srgb,currentColor 15%,transparent)}')
+    ..write('.$dvSsrThemeClass *:is(th,dt,caption){font-weight:600}')
+    ..write('.$dvSsrThemeClass caption{text-align:start;padding:0 0 8px}')
+    ..write('.$dvSsrThemeClass dd{margin:0 0 12px}')
+    ..write('.$dvSsrThemeClass nav ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}')
+    ..write('.$dvSsrThemeClass nav li{margin:0}');
   final Map<String, String> lastMargin = <String, String>{};
   final Map<String, String> lastLight = <String, String>{};
   final Map<String, String> lastDark = <String, String>{};
@@ -2936,12 +2952,25 @@ String? dvSsrFirstThemeFromPages(
           lastMargin[role] = margin;
         }
       }
+      // The body text: everything in the document that no role above
+      // styles takes the app's paragraph type and colour.
+      if (role == 'p') {
+        final String body = 'font:${layout._font(run, item.json['lh'])};color:${_colour(run['c']) ?? '#000000'}';
+        if (lastLight[''] != body) {
+          block.write('.$dvSsrThemeClass{$body}');
+          lastLight[''] = body;
+        }
+      }
       if (lastLight[role] != light) {
         block.write('.$dvSsrThemeClass $role{$light}');
         lastLight[role] = light;
       }
       final Map<String, Object?>? darkRun = item.dark == null || item.dark!.runs.isEmpty ? null : item.dark!.runs.first;
       final String? darkColour = darkRun == null ? null : _colour(darkRun['c']);
+      if (role == 'p' && darkColour != null && lastDark[''] != darkColour) {
+        dark.write('.$dvSsrThemeClass{color:$darkColour}');
+        lastDark[''] = darkColour;
+      }
       if (darkColour != null && lastDark[role] != darkColour) {
         dark.write('.$dvSsrThemeClass $role{color:$darkColour}');
         lastDark[role] = darkColour;
