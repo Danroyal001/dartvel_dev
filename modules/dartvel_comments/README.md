@@ -47,11 +47,13 @@ Studio → **Modules → Comments**:
 
 ## Spam
 
-The module adds no spam check of its own. With "Spam protection on every
-form" (#589: Dartvel's signed form proof and the app's Turnstile, hCaptcha
-or reCAPTCHA), the post function is checked like every other backend
-function. Until that is released, comments have no spam protection beyond
-moderation, which holds every comment by default.
+The module adds no spam check of its own; it uses Dartvel's form protection
+(`dartvel.forms`). The comment form carries the same proof as every Dartvel
+form: a signed stamp of when it was drawn, the server-rendered document's
+honeypot, and the app's Turnstile, hCaptcha or reCAPTCHA when one is
+configured. The post function requires that proof
+(`formProof: DVFormCheck.required`), so a script cannot post a comment
+directly. Moderation still holds every comment by default.
 
 ## Not yet
 
