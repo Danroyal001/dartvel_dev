@@ -15833,9 +15833,13 @@ semantics identifier `dartvel:module|<id>`, and in the SSR-first layout every
 painted piece inside it). `dvRenderRoutePage`, the one render path, leaves out
 what a switched-off module marked (`dvWithoutSwitchedOffModules`), on the
 web-server and in `dartvel dev --release`; a module the process never
-registered (the static `web` build) is not taken for off. What the app draws
-around the gap is not captured again: in the SSR-first layout the links after
-a removed one keep their captured place until the app takes the page over. Run again, it changes nothing. From a source checkout the modules
+registered (the static `web` build) is not taken for off. The capture also reads each page again with each module that contributed to
+it switched off, one at a time (`__dartvelCapture.modulesOff`, the layout
+capture's `off`), and the SSR-first layout moves each piece to where the app
+draws it then, gated on `html[data-dv-off~=<id>]`, which `dvRenderRoutePage`
+writes for every registered module that is off. With two off, their moves add
+up (exact for a column, or a row of same-size cards). So switching a module off
+leaves no gap and no jump at the handover. Run again, it changes nothing. From a source checkout the modules
 resolve by path.
 
 `dartvel create --template blank` starts from a page with only its title: `lib/pages/index.dart`
