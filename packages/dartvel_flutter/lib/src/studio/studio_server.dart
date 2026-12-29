@@ -3363,9 +3363,16 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
           DVStudioMediaChooseButton(
             key: ValueKey<String>('dv-studio-field-${field.name}-media'),
             imagesOnly: false,
+            // The address, and the picture's width and height from the file
+            // where the record keeps them (dvStudioMediaPickValues).
             onChosen: (DVStudioMediaItem file) => setState(() {
-              _draft[field.name] = dvStudioMediaAddress(file);
-              _mediaPicks[field.name] = (_mediaPicks[field.name] ?? 0) + 1;
+              final Map<String, Object?> picked =
+                  dvStudioMediaPickValues(widget.model.formFields, field.name, file);
+              for (final MapEntry<String, Object?> entry in picked.entries) {
+                _draft[entry.key] = entry.key == field.name ? entry.value : '${entry.value}';
+                _empty.remove(entry.key);
+                _mediaPicks[entry.key] = (_mediaPicks[entry.key] ?? 0) + 1;
+              }
             }),
           ),
         ],
@@ -3396,6 +3403,8 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
     return KeyedSubtree(
       key: key,
       child: DVStudioTextInput(
+        // Drawn afresh when a picture chosen from Media filled it.
+        key: ValueKey<int>(_mediaPicks[field.name] ?? 0),
         value: '${_draft[field.name] ?? ''}',
         placeholder: field.baseType == 'DateTime'
             ? '2026-09-17T10:00:00Z'
