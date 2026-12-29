@@ -504,17 +504,24 @@ class _DVStudioScreenState extends State<DVStudioScreen> {
           const SizedBox(height: DVStudioStyle.space4),
           Container(height: 1, width: 36, color: DVStudioStyle.railSelected),
           const SizedBox(height: DVStudioStyle.space2),
+          // Scrolls without a bar: a desktop scroll bar on a 76-point rail is
+          // drawn over the right edge of every section's name. Wheel, drag
+          // and Tab still move it.
           Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                children: <Widget>[
-                  for (final DVStudioSection section in sections)
-                    _DVStudioRailItem(
-                      section: section,
-                      selected: section.id == _selected,
-                      onTap: () => _select(section.id),
-                    ),
-                ],
+            child: ScrollConfiguration(
+              behavior:
+                  ScrollConfiguration.of(context).copyWith(scrollbars: false),
+              child: SingleChildScrollView(
+                child: Column(
+                  children: <Widget>[
+                    for (final DVStudioSection section in sections)
+                      _DVStudioRailItem(
+                        section: section,
+                        selected: section.id == _selected,
+                        onTap: () => _select(section.id),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
