@@ -80,10 +80,14 @@ void main() {
     expect(home, contains('Widget _indexPage(BuildContext context)'));
     // Its words are the site's, never a template's filler.
     expect(home, isNot(contains('Lorem')));
+    // fill() is only for a direct child of a list or row; inside a plain
+    // DVBox it throws at runtime and the build captures an empty page.
+    expect(home, isNot(contains('.fill()')));
     final String layout = File(p.join(root.path, 'lib', 'pages', '_layout.dart')).readAsStringSync();
     // The menu is whatever the mounted modules contribute: a module switched
     // off in Studio leaves it, none is written out by name.
     expect(layout, contains('DV.Modules.watch(context, DVModuleSlots.navigation)'));
+    expect(layout, isNot(contains('.fill()')));
     // Account pages, typed.
     expect(layout, contains('DVRoutes.'));
     expect(layout, isNot(contains("DVRouteTarget('/")));

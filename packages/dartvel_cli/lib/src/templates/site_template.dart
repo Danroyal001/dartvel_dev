@@ -139,7 +139,7 @@ Widget _indexPage(BuildContext context) {
             ], spacing: 8).modifier(const DVModifier().width(300).padding(24).backgroundColor(scheme.surfaceContainerHighest).rounded(16)),
           ),
       ], spacing: 16),
-    ], spacing: 48).modifier(const DVModifier().maxWidth(1040).fill()),
+    ], spacing: 48).modifier(const DVModifier().maxWidth(1040).width(double.infinity)),
   ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 48).centered());
 }
 ''';
@@ -176,7 +176,7 @@ class const Layout({super.key, required super.child}) extends DartvelLayout {
             for (final DVModuleLink section in sections) link(section.label, section.target),
             for (final DVAccountPageEntry entry in account) link(entry.label, entry.target),
           ], spacing: 16),
-        ], spacing: 24, align: .spaceBetween, crossAlign: .center).modifier(const DVModifier().maxWidth(1040).fill()),
+        ], spacing: 24, align: .spaceBetween, crossAlign: .center).modifier(const DVModifier().maxWidth(1040).width(double.infinity)),
       ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 12).backgroundColor(scheme.surface).centered()),
       Expanded(child: child),
       DVBox(
