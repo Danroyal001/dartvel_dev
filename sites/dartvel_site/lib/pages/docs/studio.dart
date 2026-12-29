@@ -57,8 +57,10 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
         ),
         DocsText(
           'A release build includes Studio only when your pubspec '
-          'asks. A static `dartvel build web` never carries it, since it '
-          'has no server to guard it.',
+          'asks, so an app nobody configured never gains an admin '
+          'endpoint. A project made with `dartvel create` asks: its '
+          'pubspec turns Studio on. A static `dartvel build web` never '
+          'carries it, since it has no server to guard it.',
         ),
         DocsShell(<String>[
           '# pubspec.yaml',
