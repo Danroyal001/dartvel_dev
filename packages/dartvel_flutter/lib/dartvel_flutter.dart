@@ -76,6 +76,8 @@ import 'src/kiosk/kiosk.dart' show DVKioskEnforced;
 import 'src/kiosk/kiosk_keys.dart';
 import 'src/kiosk/session_clear.dart';
 import 'src/lists/lazy_list_view.dart';
+import 'src/primitives/choice.dart' show DVChoice;
+import 'src/primitives/switch.dart' show DVSwitch;
 import 'src/lists/lazy_lists.dart';
 import 'src/lists/near_screen.dart';
 import 'src/media/camera_view.dart';
@@ -3615,6 +3617,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
   }
 
   Widget _buildStaticCollection(BuildContext context, List<Widget> children) {
+    // Every field is known by its label, not by its place: see _identified.
+    children = _identified(children);
     // A scrollable vertical list builds only the rows on screen, with no
     // ListView.builder in the application. The build's page capture is the
     // exception (DVLazyLists): it reads the page whole.
@@ -3655,7 +3659,7 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
           // a limit, so an input in a row takes the room the rest leaves.
           children: <Widget>[
             for (final Widget child in spaced)
-              _isInput(child) ? Expanded(child: child) : child,
+              _isInput(child) ? Expanded(key: _carriedKey(child), child: child) : child,
           ],
         );
         break;
@@ -3728,7 +3732,14 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
 
   /// A text field: it has no width of its own, so a row gives it the room the
   /// rest leaves, and never wraps it in a box that sizes it to its content.
-  static bool _isInput(Widget child) => child is DVText && child._modifier?.inputValue == true;
+  static bool _isInput(Widget child) => switch (_unwrapped(child)) {
+        final DVText text => text._modifier?.inputValue == true,
+        _ => false,
+      };
+
+  /// [child] without the KeyedSubtree _identified puts round a field.
+  static Widget _unwrapped(Widget child) =>
+      child is KeyedSubtree && child.key is _DVFieldKey ? child.child : child;
 
   /// A box that takes the room the rest leave (DVModifier.fill): a row that
   /// wrapped it would have no room left over to give it.
@@ -3737,8 +3748,10 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
   /// fill() builds the same Expanded, and a row that took it for a plain
   /// child stacked it in an OverflowBar, where an Expanded cannot go -- a
   /// grey box in release (the hotel twin's month title, 22 Dec 2026).
-  static bool _fills(Widget child) =>
-      child is DVModifierChain && (child as DVModifierChain).chainModifier?.fillValue == true;
+  static bool _fills(Widget child) => switch (_unwrapped(child)) {
+        final DVModifierChain chain => chain.chainModifier?.fillValue == true,
+        _ => false,
+      };
 
   /// How a debug message names [widget]: as the application wrote it.
   static String _debugNameOf(Widget widget) {
@@ -3789,7 +3802,7 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
       if (row || _layout == _DVBoxLayout.vertical) {
         final Widget? filling = children.where(_fills).firstOrNull;
         if (filling == null) return true;
-        final String name = _debugNameOf(filling);
+        final String name = _debugNameOf(_unwrapped(filling));
         checked = DVDebugLayoutBounds(
           needsWidth: row,
           needsHeight: !row,
@@ -4102,9 +4115,79 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
     return <Widget>[
       for (int index = 0; index < children.length; index++)
         // The first rows are built at once, and get a layer of their own too.
-        index < keep ? RepaintBoundary(child: children[index]) : DVNearScreen(child: children[index]),
+        index < keep
+            ? RepaintBoundary(key: _carriedKey(children[index]), child: children[index])
+            : DVNearScreen(key: _carriedKey(children[index]), child: children[index]),
     ];
   }
+
+  /// [children] with a key on every field that has none: its label, and how
+  /// many fields before it in this collection carry the same label.
+  ///
+  /// Flutter matches a collection's children to what was built before by
+  /// type and key, top first. Fields with no key are matched by position, so
+  /// a line put above them -- "Check the fields marked below." -- is a DVText
+  /// matched to the first field's element, the first field is matched to the
+  /// second's, and so on down: each field takes the next one's state, focus
+  /// and semantics node. A screen reader then read "Your name" twice and put
+  /// "Subject" on the Message box, and Tab walked a loop (the contact
+  /// module, 29 Dec 2026). With a key the line stops the match from the top,
+  /// the fields are matched from the bottom, and only the line is new.
+  ///
+  /// A key the application gave is left alone, and carried through the
+  /// wrappers a collection adds (_carriedKey).
+  static List<Widget> _identified(List<Widget> children) {
+    List<Widget>? keyed;
+    Map<String, int>? seen;
+    for (int index = 0; index < children.length; index++) {
+      final Widget child = children[index];
+      if (child.key != null) continue;
+      final String? name = _fieldName(child, 0);
+      if (name == null) continue;
+      seen ??= <String, int>{};
+      final int before = seen[name] = (seen[name] ?? -1) + 1;
+      keyed ??= List<Widget>.of(children);
+      keyed[index] = KeyedSubtree(key: _DVFieldKey(name, before), child: child);
+    }
+    return keyed ?? children;
+  }
+
+  /// The name of the field [widget] is, or holds: a text field's label (or
+  /// its hint), a choice's or a switch's label, looked for through boxes
+  /// that wrap one. Null for anything else.
+  static String? _fieldName(Widget widget, int depth) {
+    if (depth > 6) return null;
+    switch (widget) {
+      case DVText(:final DVModifier? _modifier) when _modifier?.inputValue == true:
+        return 'input:${_modifier!.inputLabelValue ?? _modifier.inputHintValue ?? ''}';
+      case DVSwitch(:final String label):
+        return 'switch:$label';
+      case DVChoice<Object?>(:final String? label) when label != null:
+        return 'choice:$label';
+      case KeyedSubtree(:final Widget child):
+        return _fieldName(child, depth + 1);
+      case DVBox():
+        final Widget? only = widget._child;
+        if (only != null) return _fieldName(only, depth + 1);
+        for (final Widget child in widget._children ?? const <Widget>[]) {
+          final String? name = _fieldName(child, depth + 1);
+          if (name != null) return name;
+        }
+        return null;
+      default:
+        return null;
+    }
+  }
+
+  /// The key a wrapper takes from the child it wraps, so a key survives the
+  /// Expanded, RepaintBoundary or DVNearScreen a collection puts round its
+  /// child. A global key is not copied (it would be in the tree twice); it
+  /// is wrapped in a local one instead.
+  static Key? _carriedKey(Widget child) => switch (child.key) {
+        null => null,
+        final GlobalKey global => ValueKey<GlobalKey>(global),
+        final Key local => local,
+      };
 
   /// [children] as a list that builds, lays out and paints only the rows near
   /// the screen and lets go of the ones scrolled far away. Each row keeps its
@@ -4121,14 +4204,23 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
     };
     Widget row(int index) {
       final Widget child = children[index];
-      return across == null ? child : Align(alignment: across, child: child);
+      return across == null ? child : Align(key: _carriedKey(child), alignment: across, child: child);
     }
+
+    // Rows are found again by their key, not their place: a line put
+    // above a field must not hand the field's state to the row below
+    // (_identified).
+    final Map<Key, int> keyed = <Key, int>{
+      for (int index = 0; index < children.length; index++)
+        if (_carriedKey(children[index]) case final Key key) key: index,
+    };
 
     // On the web the rows not built yet are built while the page is idle,
     // for screen readers and the browser's find: see lazy_list_view.dart.
     return DVLazyListView(
       itemCount: children.length,
       itemBuilder: (BuildContext context, int index) => row(index),
+      findItemIndex: keyed.isEmpty ? null : (Key key) => keyed[key],
       itemExtentBuilder: _itemExtentBuilder,
       separatorExtent: _spacing,
       separatorBuilder: _spacing <= 0 ? null : (BuildContext context, int index) => SizedBox(height: _spacing),
@@ -5028,6 +5120,27 @@ class _DVInputFieldState extends State<_DVInputField>
           : _onSubmitted,
     );
   }
+}
+
+/// The key DVBox gives a field that has none (DVBox._identified): what the
+/// field is called, and how many fields before it in the same collection are
+/// called the same, so two fields with one label are still two keys.
+@immutable
+class _DVFieldKey extends LocalKey {
+  const _DVFieldKey(this.name, this.before);
+
+  final String name;
+  final int before;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _DVFieldKey && other.name == name && other.before == before;
+
+  @override
+  int get hashCode => Object.hash(name, before);
+
+  @override
+  String toString() => '[field $name #$before]';
 }
 
 class DVText extends StatelessWidget with DVModifierChain<DVText> {
