@@ -142,6 +142,30 @@ void main() {
         ], columns: 2, responsive: false));
   });
 
+  // A group of fields is not one field: a field put first inside it must not
+  // rename the group in the list around it, which rebuilt every field of the
+  // group from nothing (the grid of a page, at every width).
+  testWidgets('a field put first in a grid that sits in a list', (WidgetTester tester) async {
+    await expectStable(tester, build: (bool withNote) => DVBox.list(<Widget>[
+          const DVText('Grid form'),
+          DVBox.grid(<Widget>[
+            if (withNote) field('Company'),
+            for (final String label in labels) field(label),
+          ], columns: 2, spacing: 16),
+          const DVText('Add company'),
+        ], spacing: 24));
+  });
+
+  testWidgets('a field put first in a group of fields that sits in a list', (WidgetTester tester) async {
+    await expectStable(tester, build: (bool withNote) => DVBox.list(<Widget>[
+          const DVText('Your details'),
+          DVBox.list(<Widget>[
+            if (withNote) field('Company'),
+            for (final String label in labels) field(label),
+          ]),
+        ]));
+  });
+
   testWidgets('a key the application gave keeps a grid cell when a cell is put before it', (WidgetTester tester) async {
     await expectStable(tester, build: (bool withNote) => DVBox.grid(<Widget>[
           if (withNote) const DVText('First'),
