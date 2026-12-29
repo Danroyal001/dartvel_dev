@@ -32,9 +32,9 @@ import 'package:dartvel_core/dartvel.dart' as core
         Request,
         Response,
         dvPublishedPagesPath;
-import 'package:dartvel_core/http.dart' as core show Body, DVPeerAddress;
+import 'package:dartvel_core/http.dart' as core show Body, DVPeerAddress, Headers, Response;
 // The page pipeline and the site's front, the deployed server's own.
-import 'package:dartvel_shelf/dartvel_shelf.dart' show dvServePage, dvSiteFrontResponse;
+import 'package:dartvel_shelf/dartvel_shelf.dart' show DVPagePolicy, dvPagePolicy, dvServePage, dvSiteFrontResponse;
 import 'package:path/path.dart' as p;
 import 'package:shelf/shelf.dart';
 import 'package:shelf_static/shelf_static.dart';
@@ -248,6 +248,10 @@ Handler dvWebServerHandler({
   // What every response carries unless it set its own: the binary's set, so
   // the preview answers as production does (cross-origin isolation included).
   Map<String, String> securityHeaders = core.dvDefaultSecurityHeaders,
+  // dartvel.security.pageCsp, as the binary is built with it: every HTML
+  // response gets it, its 'inline-scripts' source filled in per page by the
+  // same step the binary's serve() runs. Null sends none.
+  String? pageContentSecurityPolicy,
 }) {
   // The pages this serves carry the interface text changed in Studio,
   // applied by the page pipeline as the deployed server applies it.
@@ -389,15 +393,33 @@ Handler dvWebServerHandler({
 
   // The headers the deployed server's serve() adds to every response, added
   // here as well so the preview answers with what production sends.
+  // And the page Content-Security-Policy, after them as there.
+  final DVPagePolicy? pagePolicy = dvPagePolicy(pageContentSecurityPolicy, webRoot);
   return (Request request) async {
     final Response response = await answer(request);
     final Map<String, String> missing = <String, String>{
       for (final MapEntry<String, String> header in securityHeaders.entries)
         if (!response.headers.containsKey(header.key)) header.key: header.value,
     };
-    return missing.isEmpty ? response : response.change(headers: missing);
+    final Response secured = missing.isEmpty ? response : response.change(headers: missing);
+    // Only HTML goes through the step (it decides the same), so a script or
+    // an image is sent as the static handler streams it, not read into
+    // memory to be looked at.
+    if (pagePolicy == null || !(secured.mimeType ?? '').startsWith('text/html')) return secured;
+    return _shelfResponse(await pagePolicy(_runtimeResponse(secured)));
   };
 }
+
+/// Shelf's [response] as the runtime's, for a step written against it. A
+/// body of unknown length is a stream, as the page pipeline streams one.
+core.Response _runtimeResponse(Response response) => core.Response(
+      response.statusCode,
+      headers: core.Headers(<String, dynamic>{
+        for (final MapEntry<String, List<String>> header in response.headersAll.entries) header.key: header.value,
+      }),
+      body: response.read(),
+      isStream: response.contentLength == null,
+    );
 
 /// [request]'s headers as the runtime's, every value kept.
 core.Headers _coreHeaders(Request request) => core.Headers(<String, dynamic>{

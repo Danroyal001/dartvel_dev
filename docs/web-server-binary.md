@@ -41,7 +41,8 @@ server replaces with the request's value). A request with no live session then g
 `dartvel dev --release` behaves the same: it answers every page through the binary's own pipeline
 (`dvServePage` in dartvel_shelf), so a page, a redirect, a refusal and the not-found page are the bytes the
 binary sends. Only Studio, the published pages, the data API and the site's files are answered by the preview
-itself.
+itself. Every HTML response it sends also gets the page Content-Security-Policy (`dartvel.security.pageCsp`)
+through the same step the binary's `serve()` runs (`dvPagePolicy`), with the same per-page script hashes.
 
 ## Redirects
 
