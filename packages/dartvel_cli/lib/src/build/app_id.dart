@@ -393,6 +393,61 @@ String? dvCreateAppId({
   return null;
 }
 
+/// The web domain `dartvel create` was given: `--domain`, else (with no
+/// `--org`) the developer's `~/.dartvel/config.yaml` `domain:` when it has
+/// no `org:`. Null when the organisation is all there is to go on; the site
+/// address is then the organisation read back ([dvSiteAddressFor]).
+///
+/// The same order [dvCreateAppId] reads them in, so the id and the address
+/// come from one answer.
+String? dvCreateDomain({String? org, String? domain, String? home}) {
+  if (domain != null && domain.trim().isNotEmpty) return domain.trim();
+  if (org != null && org.trim().isNotEmpty) return null;
+  final String? homeDir = home ??
+      Platform.environment['HOME'] ??
+      Platform.environment['USERPROFILE'];
+  if (homeDir == null) return null;
+  final File config = File(p.join(homeDir, '.dartvel', 'config.yaml'));
+  if (!config.existsSync()) return null;
+  try {
+    final Object? doc = loadYaml(config.readAsStringSync());
+    if (doc is! Map) return null;
+    final Object? configuredOrg = doc['org'];
+    if (configuredOrg is String && configuredOrg.trim().isNotEmpty) return null;
+    final Object? configuredDomain = doc['domain'];
+    if (configuredDomain is String && configuredDomain.trim().isNotEmpty) return configuredDomain.trim();
+  } on YamlException {
+    // An unreadable config is the same as none.
+  }
+  return null;
+}
+
+/// The production address a new project is served at: `https://<domain>`,
+/// or, with no domain, the organisation read back (`dev.acme` is
+/// `https://acme.dev`; the underscores an id needed for hyphens are
+/// hyphens again).
+///
+/// A Dartvel web-server binary serves the app and its API on one origin, so
+/// this is what `prodBackendHost` says and what `seo.siteUrl` falls back to:
+/// the sitemap, canonical links and og:url.
+String dvSiteAddressFor({required String org, String? domain}) {
+  String host;
+  if (domain != null && domain.trim().isNotEmpty) {
+    host = domain.trim().toLowerCase().replaceFirst(RegExp(r'^[a-z][a-z0-9+.-]*://'), '');
+    host = host.split(RegExp(r'[/?#]')).first.split(':').first;
+  } else {
+    host = org
+        .split('.')
+        .where((String label) => label.isNotEmpty)
+        .toList()
+        .reversed
+        .map((String label) => label.replaceAll('_', '-'))
+        .join('.')
+        .toLowerCase();
+  }
+  return 'https://$host';
+}
+
 Object? _readPubspec(String root) {
   final File file = File(p.join(root, 'pubspec.yaml'));
   if (!file.existsSync()) return null;
