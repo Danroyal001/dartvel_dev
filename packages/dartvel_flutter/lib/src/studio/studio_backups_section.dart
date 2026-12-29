@@ -320,7 +320,7 @@ class _DVStudioBackupsSectionState extends State<_DVStudioBackupsSection> {
         else
           _DVStudioTable(
             headers: const <String>['Taken', 'Holds', 'Size'],
-            fitColumns: const <int>{0},
+            fitColumns: const <int>{0, 2},
             rowKeys: <Key>[
               for (final Map<String, Object?> b in backups)
                 ValueKey<String>('dv-studio-backup-${b['id']}'),

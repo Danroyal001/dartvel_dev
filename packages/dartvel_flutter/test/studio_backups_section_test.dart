@@ -160,4 +160,25 @@ void main() {
     expect(tester.renderObject<RenderParagraph>(taken).didExceedMaxLines,
         isFalse);
   });
+
+  testWidgets('on a phone a sideways scroll bar does not cover the last backup',
+      (WidgetTester tester) async {
+    // Too narrow for every column, the list scrolls sideways; its bar sits
+    // under the rows, not over the last one.
+    await open(tester, size: const Size(390, 844));
+    final Finder sideways = find.ancestor(
+      of: find.text('2026-12-28 03:00 UTC'),
+      matching: find.byWidgetPredicate(
+        (Widget widget) =>
+            widget is SingleChildScrollView &&
+            widget.scrollDirection == Axis.horizontal,
+      ),
+    );
+    expect(sideways, findsOneWidget);
+    final Rect view = tester.getRect(sideways);
+    final Rect table = tester.getRect(
+      find.descendant(of: sideways, matching: find.byType(Column)).first,
+    );
+    expect(view.bottom - table.bottom, greaterThanOrEqualTo(8));
+  });
 }

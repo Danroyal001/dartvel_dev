@@ -3451,7 +3451,7 @@ class _DVStudioQueuesSectionState extends State<_DVStudioQueuesSection> {
                       'Attempts',
                       'Queued',
                     ],
-                    fitColumns: const <int>{3},
+                    fitColumns: const <int>{2, 3},
                     rows: <List<String>>[
                       for (final Map<String, Object?> job in pending)
                         <String>[
@@ -4115,7 +4115,11 @@ class _DVStudioSidewaysScrollState extends State<_DVStudioSidewaysScroll> {
         child: SingleChildScrollView(
           controller: _controller,
           scrollDirection: .horizontal,
-          child: widget.child,
+          // Room under the rows for the bar, so it never lies over the last.
+          child: Padding(
+            padding: const .only(bottom: DVStudioStyle.space3),
+            child: widget.child,
+          ),
         ),
       );
 }
