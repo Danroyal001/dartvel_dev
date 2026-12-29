@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'package:dartvel_core/dartvel.dart'
-    show dvSitemapWithout, DVSiteAddress, DVSitemapSource, dvSitemapWithLive, DVTenants, DVPageRedirect, DVOffSwitches, dvWithPrivacyOptOut, dvGlobalPrivacyControl, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVStoredRedirects, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry;
+    show dvSitemapWithout, DVSiteAddress, DVSitemapSource, dvSitemapWithLive, DVTenants, DVPageRedirect, DVOffSwitches, dvWithPrivacyOptOut, dvGlobalPrivacyControl, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVStoredRedirects, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry, DVImageVariants, DVStudioMediaLibrary;
 import 'package:dartvel_core/dv.dart' show DV;
 import 'package:dartvel_core/dartvel.dart' show DVInterfaceText;
 import 'package:dartvel_core/http.dart';
@@ -101,6 +101,8 @@ Future<Response?> dvSiteFrontResponse(Request req, String spaRoot, {Iterable<DVS
     webRoot: spaRoot,
     variants: dvImageVariantsFor(spaRoot),
     cacheDir: dvImageVariantCacheDir(spaRoot),
+    // A Studio Media upload is read from the library, never from the site.
+    readMedia: DVStudioMediaLibrary.publicReader,
   );
   if (variant != null) return variant;
 
@@ -134,6 +136,9 @@ Future<Response> _handleSsrFallback(
   // Read through the source registered for the root: the pack inside a
   // web-server binary, the directory everywhere else.
   final String? shell = _servedShell(spaRoot);
+  // What a document's <img> lists in its srcset: this build's variants, the
+  // same addresses the app asks for (cached per site after the first read).
+  DVImageVariants.served = dvImageVariantsFor(spaRoot);
   if (shell == null) {
     return Response.text('SPA index.html not found', status: 404);
   }
