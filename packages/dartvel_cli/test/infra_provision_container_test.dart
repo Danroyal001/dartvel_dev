@@ -23,7 +23,6 @@ import 'dart:io';
 
 import 'package:dartvel_cli/src/commands/infra_command.dart';
 import 'package:dartvel_cli/src/infra/ssh_host.dart';
-import 'package:dartvel_core/dartvel.dart' hide Platform;
 import 'package:test/test.dart';
 
 final bool enabled = Platform.environment['DARTVEL_INFRA_E2E'] == '1';
