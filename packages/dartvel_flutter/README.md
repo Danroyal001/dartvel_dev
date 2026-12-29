@@ -747,6 +747,21 @@ The readable `/data`, `/sitemap` and `/team` aliases under the Studio mount
 preserve existing `/models`, `/routes` and `/access` links. Data record forms
 open at `<mount>/data/<model>/<record>` and report stale links explicitly.
 
+A model's records are listed 50 at a time, with where the page is in the whole
+(`1–50 of 120`), a header per column that sorts it, a search the server
+answers, a filter by a field's value, and a box on each row to choose several
+and delete them at once after a confirmation. The list is part of the address
+(`<mount>/data/<Model>?sort=name&order=asc&filter=tier:paid&q=ada&page=2`), so
+it can be linked to and Back undoes a sort.
+
+The pages are numbered as well as stepped through, a Columns menu hides and
+shows columns (kept on the server for each signed-in person, so it follows them
+to another device), and the ticked records can be deleted, downloaded as a
+spreadsheet, published or unpublished (a yes-or-no field named `published`),
+or have any yes-or-no field or field with a few fixed values set on all of
+them. With nothing ticked, Download takes the whole list as searched and
+filtered.
+
 ### Media
 
 `<mount>/media` is the application's media library: the pictures and files it

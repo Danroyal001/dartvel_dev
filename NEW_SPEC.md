@@ -2659,6 +2659,47 @@ Data, Site map and Team also answer the readable `/data`, `/sitemap` and
 `<mount>/data/<model>/<record>`; selecting, saving and closing its form updates
 the address. A missing model or record must not silently open another object.
 
+A data model's records are a list a person works through, and the server does
+the work. `GET <mount>/api/models/<Model>/records` takes `q` (searched in every
+field that may be seen), `filter=field:value` (repeatable, all apply), `sort`
+and `order` (`asc`/`desc`), `offset` and `limit` (at most 500), and answers
+`total` beside the page; with none of them it answers every record, as before.
+A sensitive field is never searched, sorted or filtered by.
+`POST <mount>/api/models/<Model>/records/delete` with `records: [{key,
+version}]` deletes several, each checked as a single delete is, and reports
+each one it could not delete. The Data screen shows 50 records a page with
+where they are in the whole (`1–50 of 120`) and the way to the next; each
+column header sorts and says which way to a screen reader; the search is asked
+of the server; a filter takes a field and one of its values; a box on each row
+and one in the header choose records, and Delete asks before deleting them all
+at once. The list is in the address -- `<mount>/data/<Model>?sort=name&
+order=desc&filter=tier:paid&q=ada&page=2` -- so a filtered list is a link, a
+reload lands on it, and Back undoes a sort.
+
+The records list is one shared table, `DVDataTable`, in `dartvel_flutter`'s
+admin library, so any Studio screen that lists records draws the same one. Beside
+Previous and Next it numbers the pages (the first, the last and two either
+side of the one shown). A Columns menu hides and shows columns, and the choice
+is kept for the person who made it: Studio keeps it on the server for each
+signed-in account (`GET`/`PUT`/`DELETE <mount>/api/preferences/<name>`, at
+most 16 KB, 403 for nobody signed in), so it follows them to another device; it is one keyed record in
+`dartvel_studio_settings`, the store Studio already keeps its settings in. Ticked
+records can be deleted (after asking), downloaded as a spreadsheet, or have a
+field set on all of them: a yes-or-no field named `published` is Publish and
+Unpublish, and any yes-or-no field or one with up to six fixed values offers
+"Set <field> to <value>". With nothing ticked, Download takes every page of the
+list as searched and filtered. `POST <mount>/api/models/<Model>/records/update`
+with `records: [{key, version}]` and `values: {field: value}` sets the values
+on each record through the checks one edit goes through and reports each it
+could not change; the key and a sensitive field are never set in bulk, and a
+value the field cannot hold is refused before anything is written.
+`GET <mount>/api/models/<Model>/records/export` takes the list's `q`,
+`filter`, `sort` and `order` and, optionally, `key` (repeatable) for the ticked
+records, and answers `text/csv` as an attachment named after the model, with
+every field that may be seen and no sensitive one; a cell a spreadsheet would
+read as a formula (starting `=`, `+`, `-`, `@`, a tab or a carriage return) is
+written with a `'` in front.
+
 ### Undo over page documents
 
 Studio's undo over page documents and this are the same mechanism seen twice:
