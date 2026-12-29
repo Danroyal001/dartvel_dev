@@ -28,6 +28,20 @@ void main() {
         <String, String>{'publishAt': 'Publish at cannot be empty.'});
   });
 
+  test("a model's @DVModel.validate rule with no label of its own names the field by its label", () async {
+    const DVModelRules rules = DVModelRules(
+      model: 'Post',
+      fields: <String, DVFieldRules>{
+        'publishAt': DVFieldRules(<DVRule>[DVRule.required]),
+        'shortTitle': DVFieldRules(<DVRule>[DVRule.min(3)], label: 'short heading'),
+      },
+    );
+    final DVErrorBag errors = await rules.validate(<String, Object?>{'shortTitle': 'Hi'});
+    expect(errors.first('publishAt'), 'Publish at is required.');
+    expect(errors.first('shortTitle'), 'short heading has to be at least 3 characters.',
+        reason: 'a label the model gives is kept');
+  });
+
   test("a value a field's rules refuse is named by its label", () {
     expect(
       dvStudioValueProblem(
