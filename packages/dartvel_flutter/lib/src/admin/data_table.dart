@@ -20,6 +20,7 @@ import 'dart:convert' show utf8;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
@@ -213,6 +214,43 @@ class DVDataAction<R> {
   final bool wholeList;
 }
 
+/// Rows a person can put in order: by dragging one by its handle, by moving
+/// the focused handle with the up and down arrow keys, or with a screen
+/// reader's Move up and Move down actions. The table moves the row at once
+/// and hands [onReorder] the page in its new order; the owner writes it and
+/// reads the page again. What [onReorder] answers is shown beside the list.
+class DVDataReorder<R> {
+  const DVDataReorder({required this.label, required this.onReorder});
+
+  /// What a row is called on its handle: "Move Sunrise".
+  final String Function(R row) label;
+
+  final Future<String?> Function(List<R> rows) onReorder;
+}
+
+/// The numbers a reordered page is written with. [positions] are the order
+/// numbers of the rows as they were drawn, lowest first; [order] is, for
+/// each place in the new order, the place that row had. The same numbers are
+/// handed out again in the new order, so rows on other pages, or outside a
+/// filter, keep their places. Where two rows shared a number (records made
+/// at the default 0), the page is numbered from its first number instead.
+List<int> dvReorderPositions(List<int> positions, List<int> order) {
+  if (order.length != positions.length ||
+      order.toSet().length != order.length ||
+      order.any((int at) => at < 0 || at >= positions.length)) {
+    throw ArgumentError.value(order, 'order', 'is not an order of the rows');
+  }
+  final List<int> sorted = <int>[...positions]..sort();
+  bool distinct = true;
+  for (int i = 1; i < sorted.length; i++) {
+    if (sorted[i] == sorted[i - 1]) distinct = false;
+  }
+  return <int>[
+    for (int i = 0; i < order.length; i++)
+      distinct ? sorted[i] : (sorted.isEmpty ? i : sorted.first + i),
+  ];
+}
+
 /// Where a table keeps what its reader chose: the columns they hid.
 ///
 /// Studio keeps it on the server for each signed-in person, so it follows
@@ -259,6 +297,7 @@ class DVDataTable<R> extends StatefulWidget {
     this.preferences,
     this.onChanged,
     this.error,
+    this.reorder,
   });
 
   /// Names the table where its reader's choices are kept: one name per list,
@@ -313,6 +352,10 @@ class DVDataTable<R> extends StatefulWidget {
   /// Why the page could not be read, shown in place of the rows.
   final String? error;
 
+  /// Lets the rows be put in order; null when their order is not a
+  /// person's to set (or the list is sorted by something else).
+  final DVDataReorder<R>? reorder;
+
   @override
   State<DVDataTable<R>> createState() => _DVDataTableState<R>();
 }
@@ -336,6 +379,10 @@ class _DVDataTableState<R> extends State<DVDataTable<R>> {
 
   /// An action is running; the controls wait for it.
   bool _busy = false;
+
+  /// The page in the order a person just moved it to, drawn until the owner
+  /// hands back the page as written.
+  List<R>? _moved;
 
   String get _rowPrefix => widget.rowKeyPrefix ?? '${widget.keyPrefix}-row';
   String get _preferenceName => 'table:${widget.name}';
@@ -363,6 +410,7 @@ class _DVDataTableState<R> extends State<DVDataTable<R>> {
       }
       _chosen.clear();
     }
+    if (!identical(old.rows, widget.rows)) _moved = null;
     final List<R>? rows = widget.rows;
     if (rows != null) {
       final Set<String> keys = <String>{for (final R row in rows) widget.keyOf(row)};
@@ -492,10 +540,36 @@ class _DVDataTableState<R> extends State<DVDataTable<R>> {
     widget.onChanged?.call();
   }
 
+  /// Moves the row at [from] to [to] and hands the new order to the owner.
+  Future<void> _move(List<R> shown, int from, int to) async {
+    final DVDataReorder<R>? reorder = widget.reorder;
+    if (reorder == null || from == to || to < 0 || to >= shown.length) return;
+    final List<R> next = <R>[...shown];
+    next.insert(to, next.removeAt(from));
+    setState(() => _moved = next);
+    try {
+      final String? said = await reorder.onReorder(next);
+      if (mounted) {
+        setState(() {
+          _notice = said;
+          _noticeIsProblem = false;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _moved = null;
+          _notice = 'The new order could not be saved: $error';
+          _noticeIsProblem = true;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final List<DVDataColumn<R>> columns = _shownColumns;
-    final List<R>? rows = widget.rows;
+    final List<R>? rows = _moved ?? widget.rows;
     final String typed = _typed.trim().toLowerCase();
     // Until the server answers what is typed, the page already drawn is
     // narrowed to it, so the list answers each key at once.
@@ -658,6 +732,16 @@ class _DVDataTableState<R> extends State<DVDataTable<R>> {
             onTap: widget.onOpen == null
                 ? null
                 : (int index) => widget.onOpen!(shown[index]),
+            // Only the whole page as the server sent it can be put in order:
+            // a narrowed one would hand out numbers to the rows it hides.
+            reorder: widget.reorder == null || shown.length != rows.length || shown.length < 2
+                ? null
+                : (
+                    labels: <String>[for (final R row in shown) widget.reorder!.label(row)],
+                    keyPrefix: '$_rowPrefix-move',
+                    keys: <String>[for (final R row in shown) widget.keyOf(row)],
+                    move: (int from, int to) => unawaited(_move(shown, from, to)),
+                  ),
           ),
         const SizedBox(height: DVStudioStyle.space3),
         _pages(rows?.length ?? 0),
@@ -859,7 +943,12 @@ class _DVDataGrid extends StatelessWidget {
     this.headerCells,
     this.leading,
     this.headerLeading,
+    this.reorder,
   });
+
+  /// The rows' handles: what each is called, the key each carries
+  /// (`<keyPrefix>-<key>`), and what moving one does.
+  final ({List<String> labels, String keyPrefix, List<String> keys, void Function(int from, int to) move})? reorder;
 
   final List<String> headers;
   final List<Widget>? headerCells;
@@ -880,7 +969,8 @@ class _DVDataGrid extends StatelessWidget {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints box) {
         final double needed = headers.length * minColumnWidth +
-            (leading == null ? 0 : leadingWidth + DVStudioStyle.space2);
+            (leading == null ? 0 : leadingWidth + DVStudioStyle.space2) +
+            (reorder == null ? 0 : leadingWidth);
         if (!box.maxWidth.isFinite || box.maxWidth >= needed) return _table();
         return _DVDataSideways(
           child: SizedBox(width: needed, child: _table()),
@@ -911,6 +1001,7 @@ class _DVDataGrid extends StatelessWidget {
               border: Border(bottom: BorderSide(color: DVStudioStyle.line)),
             ),
             child: Row(children: <Widget>[
+              if (reorder != null) const SizedBox(width: leadingWidth),
               if (leading != null)
                 Padding(
                   padding: const .only(left: DVStudioStyle.space2),
@@ -923,7 +1014,36 @@ class _DVDataGrid extends StatelessWidget {
                 Expanded(child: headerCells?[column] ?? cell(headers[column])),
             ]),
           ),
+          if (reorder case final ({List<String> labels, String keyPrefix, List<String> keys, void Function(int from, int to) move}) order)
+            ReorderableListView(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              buildDefaultDragHandles: false,
+              onReorderItem: order.move,
+              children: <Widget>[
+                for (int i = 0; i < rows.length; i++)
+                  KeyedSubtree(
+                    key: ValueKey<String>('row-${order.keys[i]}'),
+                    child: _row(i, cell, handle: _DVDataMoveHandle(
+                      key: ValueKey<String>('${order.keyPrefix}-${order.keys[i]}'),
+                      index: i,
+                      label: order.labels[i],
+                      first: i == 0,
+                      last: i == rows.length - 1,
+                      move: order.move,
+                    )),
+                  ),
+              ],
+            )
+          else
           for (int i = 0; i < rows.length; i++)
+            _row(i, cell),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(int i, Widget Function(String text) cell, {Widget? handle}) =>
             MouseRegion(
               cursor: onTap == null
                   ? SystemMouseCursors.basic
@@ -941,6 +1061,7 @@ class _DVDataGrid extends StatelessWidget {
                             bottom: BorderSide(color: DVStudioStyle.line)),
                   ),
                   child: Row(children: <Widget>[
+                    if (handle != null) SizedBox(width: leadingWidth, child: Center(child: handle)),
                     if (leading != null)
                       Padding(
                         padding: const .only(left: DVStudioStyle.space2),
@@ -954,8 +1075,77 @@ class _DVDataGrid extends StatelessWidget {
                   ]),
                 ),
               ),
-            ),
-        ],
+            );
+}
+
+/// A row's handle: dragged to move the row, or focused and moved with the up
+/// and down arrow keys, or moved by a screen reader's Move up and Move down.
+/// One focus stop, named, with a tooltip that says how.
+class _DVDataMoveHandle extends StatelessWidget {
+  const _DVDataMoveHandle({
+    super.key,
+    required this.index,
+    required this.label,
+    required this.first,
+    required this.last,
+    required this.move,
+  });
+
+  final int index;
+  final String label;
+  final bool first;
+  final bool last;
+  final void Function(int from, int to) move;
+
+  @override
+  Widget build(BuildContext context) {
+    final String name = 'Move $label';
+    return Semantics(
+      container: true,
+      label: name,
+      hint: 'Drag, or press the up and down arrow keys',
+      customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
+        if (!first) const CustomSemanticsAction(label: 'Move up'): () => move(index, index - 1),
+        if (!last) const CustomSemanticsAction(label: 'Move down'): () => move(index, index + 1),
+      },
+      child: Focus(
+        onKeyEvent: (FocusNode node, KeyEvent event) {
+          if (event is! KeyDownEvent) return KeyEventResult.ignored;
+          if (event.logicalKey == LogicalKeyboardKey.arrowUp && !first) {
+            move(index, index - 1);
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.arrowDown && !last) {
+            move(index, index + 1);
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: Builder(
+          builder: (BuildContext context) {
+            final bool focused = Focus.of(context).hasFocus;
+            return ReorderableDragStartListener(
+              index: index,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.grab,
+                child: DVStudioStyle.tooltip(
+                  '$name: drag, or press the up and down arrow keys',
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      borderRadius: .circular(DVStudioStyle.radiusSmall),
+                      border: focused ? Border.all(color: DVStudioStyle.accent, width: 2) : null,
+                    ),
+                    child: const ExcludeSemantics(
+                      child: Icon(Icons.drag_indicator, size: 18, color: DVStudioStyle.muted),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
