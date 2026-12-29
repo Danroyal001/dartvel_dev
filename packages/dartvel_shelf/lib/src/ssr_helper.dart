@@ -10,6 +10,7 @@ import 'package:dartvel_core/framework.dart' show DVRenderedPageCache, DVRendere
 
 import 'package:meta/meta.dart' show visibleForTesting;
 
+import 'capture_answers_serving.dart';
 import 'image_endpoint.dart' show dvImageVariantCacheDir, dvImageVariantResponse, dvImageVariantsFor;
 import 'site_files.dart';
 
@@ -508,8 +509,11 @@ Future<Response> _fromManifest(
   // missing path). Only its body is marked with the address in the bar.
   // A guarded route's captured page is its signed-out screen
   // (keptInPlace): a reader who is signed in is not sent it.
-  final DVRoutePage? manifestPage = routePage is Map && !(keptInPlace && !signedOut)
-      ? DVRoutePage.fromJson(routePage.cast<String, Object?>())
+  // The captured page, saying this visitor's values where the build drew the
+  // capture answers' sample (capture_answers_serving.dart).
+  final DVRoutePage? capturedPage = routePage is Map ? await _sayingVisitors(req, manifest, DVRoutePage.fromJson(routePage.cast<String, Object?>())) : null;
+  final DVRoutePage? manifestPage = capturedPage != null && !(keptInPlace && !signedOut)
+      ? capturedPage
       : null;
   final bool notFoundPage = missing && data == null && manifestPage != null;
   final String page = data == null && manifestPage != null
@@ -521,7 +525,7 @@ Future<Response> _fromManifest(
       : dvRenderPage(shell: shell, path: pagePath, data: data, siteUrl: pageSiteUrl, siteName: siteName, description: pageSite.description, image: pageSite.image,
           // The route's manifest entry: its hreflang alternates, robots and
           // schema type, which the data does not carry.
-          route: routePage is Map ? DVRoutePage.fromJson(routePage.cast<String, Object?>()).at(pagePath, siteUrl: hosted?.siteUrl ?? const DVTenants().siteUrl) : null);
+          route: capturedPage != null ? capturedPage.at(pagePath, siteUrl: hosted?.siteUrl ?? const DVTenants().siteUrl) : null);
   // On a mounted host a link to a route outside the mount is that route's
   // URL on the host that owns it; left a path, it names a page this host
   // does not have.
@@ -534,6 +538,16 @@ Future<Response> _fromManifest(
   // keep, and the address's real content is not its to see.
   if (keptInPlace && signedOut) answer.headers.set('x-robots-tag', 'noindex, nofollow');
   return answer;
+}
+
+/// [page] saying [req]'s visitor's values: the manifest's capture answers
+/// read again as that visitor, and lined up with the sample's.
+Future<DVRoutePage> _sayingVisitors(Request req, Map<String, Object?> manifest, DVRoutePage page) async {
+  final Object? sample = manifest['captureAnswers'];
+  if (sample is! Map || !(page.html?.contains('data-dv-data') ?? false)) return page;
+  final Map<String, Object?> answers = sample.cast<String, Object?>();
+  final Map<String, Object?>? read = await dvReadCaptureAnswers(req, answers);
+  return read == null ? page : page.saying(answers, read);
 }
 
 /// The page for [path] as three writes, the first before the data: the
