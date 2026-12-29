@@ -55,7 +55,7 @@ void main() {
   Future<(int, Map<String, Object?>)> call(String method, String path,
       {Object? body}) async {
     final Response response =
-        await api.respond(_request(method, path, body: body), path);
+        await api.respond(_request(method, path, body: body), path.split('?').first);
     final List<int> bytes = await response.body?.bytes() ?? const <int>[];
     final Object? decoded = bytes.isEmpty ? null : jsonDecode(utf8.decode(bytes));
     return (
