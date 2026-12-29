@@ -10,17 +10,16 @@ import 'package:dartvel_core/dartvel.dart'
         DVLogLevel,
         DVOffSwitches,
         DVPageDataResolver,
+        DVSitemapSource,
         DVPreviewMembership,
         DVPreviewServer,
         DVWebServerSettings,
         dvConfigureRuntimeLogging,
-        dvDefaultMaxBodyBytes,
-        dvMinifyHtml,
-        dvPageContentSecurityPolicy;
+        dvDefaultMaxBodyBytes;
 
 import 'generated/bindings.dart' as gen; // produced by ffigen via build hook
 import 'package:dartvel_core/http.dart';
-import 'package:dartvel_core/framework.dart' show DVAssetHttpPolicy, DVAssetSources, dvRevealScript;
+import 'package:dartvel_core/framework.dart' show DVAssetHttpPolicy, DVAssetSources;
 
 import 'ffi_string.dart';
 import 'native_library.dart';
@@ -34,6 +33,7 @@ import 'request_body.dart';
 import 'request_queue.dart';
 import 'web_socket.dart';
 import 'ssr_helper.dart';
+import 'page_policy.dart';
 import 'package:ffi/ffi.dart' as pkgffi;
 
 typedef _NativeCb = gen.DartReqHandlerFunction;
@@ -335,6 +335,8 @@ Future<ServerHandle> serve(
   // published page would be answered with a 404.
   Future<Set<String>> Function()? publishedRoutes,
   DVPageDataResolver? pageData, // The route's data on request, for the page pipeline
+  // Pages written after the build (a blog's posts), added to /sitemap.xml.
+  Iterable<DVSitemapSource> sitemapEntries = const <DVSitemapSource>[],
   DVCacheAdapter? pageStore, // Where the kept pages live, when they are shared
   bool compression = true, // Enable/disable compression
   DVPreviewMembership? previewMembership, // Who may open a members-only preview
@@ -475,6 +477,8 @@ Future<ServerHandle> serve(
     );
   }
 
+  // The site's own address, for code that writes absolute links.
+  if (spaRoot != null) dvConfigureSiteAddress(spaRoot);
   // Wrap handler with SSR middleware if spaRoot is provided
   var effectiveHandler = handler;
   if (spaRoot != null) {
@@ -483,7 +487,7 @@ Future<ServerHandle> serve(
       // host's or tenant's robots.txt and sitemap, and an HTML file asked
       // for by name with the off switches applied (dvSiteFrontResponse,
       // which `dartvel dev --release` asks too).
-      final Response? front = await dvSiteFrontResponse(req, spaRoot);
+      final Response? front = await dvSiteFrontResponse(req, spaRoot, sitemapEntries: sitemapEntries);
       if (front != null) return front;
 
       // 1. A file of the site: from the pack a web-server binary carries, in
@@ -527,13 +531,8 @@ Future<ServerHandle> serve(
   // router's, so no path is left without them. A WebSocket upgrade has no
   // document to protect.
   final bool overTls = tls != null;
-  // The shell every server-rendered page is built from, as built and as
-  // minified, so a streamed page whose inline scripts come after its first
-  // part is still covered.
-  final List<String> shellScripts = <String>[
-    if (pageContentSecurityPolicy != null && spaRoot != null)
-      if (dvSiteText(spaRoot, 'index.html') case final String shell) ...<String>[shell, dvMinifyHtml(shell)],
-  ];
+  // The page policy, as `dartvel dev --release` applies it too.
+  final DVPagePolicy? pagePolicy = dvPagePolicy(pageContentSecurityPolicy, spaRoot);
   final bool nativeDefaults =
       dylib.providesSymbol('aw_configure_default_headers');
   Future<Response> routedFully(Request request) async {
@@ -544,13 +543,7 @@ Future<ServerHandle> serve(
       dvApplySecurityHeaders(response.headers,
           baseline: securityHeaders, overTls: overTls);
     }
-    final String? pagePolicy = pageContentSecurityPolicy;
-    if (pagePolicy == null ||
-        response.headers.has('content-security-policy') ||
-        !(response.headers.get('content-type') ?? '').toLowerCase().startsWith('text/html')) {
-      return response;
-    }
-    return _withPagePolicy(response, pagePolicy, shellScripts);
+    return pagePolicy == null ? response : pagePolicy(response);
   }
   // With the defaults added by the library and no page policy to add, there
   // is nothing to do to a response after the handler: its future is the
@@ -1547,38 +1540,3 @@ DVAssetHttpPolicy _assetPolicyFor(String root) {
   }
 }
 
-/// [response] with its Content-Security-Policy worked out from the HTML it
-/// carries. A whole body is read and sent on unchanged; a streamed one is held
-/// only until its first part arrives (its head, with the page's own scripts),
-/// with the shell's scripts added for anything later. Headers are not on the
-/// wire until this returns, so the header can still be set.
-Future<Response> _withPagePolicy(Response response, String policy, List<String> shellScripts) async {
-  final Stream<List<int>>? body = response.body?.stream;
-  if (body == null) {
-    response.headers.set('content-security-policy', dvPageContentSecurityPolicy(policy, '', extraHtml: shellScripts));
-    return response;
-  }
-  if (!response.isStream) {
-    final List<int> bytes = <int>[for (final List<int> chunk in await body.toList()) ...chunk];
-    response.headers.set('content-security-policy',
-        dvPageContentSecurityPolicy(policy, utf8.decode(bytes, allowMalformed: true), extraHtml: shellScripts));
-    return Response(response.status, headers: response.headers, body: Stream<List<int>>.value(bytes));
-  }
-  final StreamIterator<List<int>> parts = StreamIterator<List<int>>(body);
-  final List<int> first = await parts.moveNext() ? parts.current : const <int>[];
-  response.headers.set('content-security-policy',
-      dvPageContentSecurityPolicy(policy, utf8.decode(first, allowMalformed: true), extraHtml: <String>[
-        ...shellScripts,
-        // The password eye's script sits beside each password field, in
-        // the body a stream may send after its first part. Its text is the
-        // same on every page, so it is allowed without being read there.
-        '<script>$dvRevealScript</script>',
-      ]));
-  Stream<List<int>> rest() async* {
-    yield first;
-    while (await parts.moveNext()) {
-      yield parts.current;
-    }
-  }
-  return Response(response.status, headers: response.headers, body: rest(), isStream: true);
-}

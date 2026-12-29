@@ -240,7 +240,8 @@ Future<String> _contact(
     throw ArgumentError.value(email, 'email', 'Invalid email address');
   }
   // To keep what people send, declare a data model in lib/models and save
-  // it here; to be told, send it with DV.Notifications.mail.
+  // it here; to be told, send it with DV.Notifications.mail. For a ready
+  // contact page with an inbox in Studio, run `dartvel add contact`.
   return 'Thank you for contacting us, \$name!';
 }
 ''';

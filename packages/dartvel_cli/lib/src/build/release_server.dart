@@ -15,6 +15,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVDatabaseAdapter,
         DVModelDataApi,
         DVPublishedPages,
+        DVStoredRedirects,
         DVStudioDevGrant,
         DVStudioModelSpec;
 
@@ -22,7 +23,7 @@ import '../build/dev_studio.dart';
 import '../build/studio_parts.dart'
     show dvReadStudioParts, dvStudioDataDirectory, dvStudioPartsDirectory;
 import '../build/web_server.dart';
-import '../generators/backend_generator.dart' show dvServerOptions;
+import '../generators/backend_generator.dart' show dvPageContentSecurityPolicyFor, dvServerOptions;
 
 import '../utils/logger.dart';
 
@@ -70,6 +71,9 @@ Future<void> dvServeRelease({
         Platform.environment,
       );
       final DVStudioDevGrant grant = DVStudioDevGrant.generate();
+      // The redirects saved in Studio, answered by this preview as the
+      // deployed server answers them.
+      if (admin.enabled) DVStoredRedirects.install(() => database);
       if (admin.enabled) {
         Logger.log(
           '   Studio at ${admin.path}, for the browser that opens '
@@ -89,6 +93,9 @@ Future<void> dvServeRelease({
           admin: admin,
           // The headers the binary sends, cross-origin isolation included.
           securityHeaders: dvServerOptions(root).securityHeaders,
+          // The page Content-Security-Policy the binary is generated with,
+          // applied by the same step its serve() runs.
+          pageContentSecurityPolicy: dvPageContentSecurityPolicyFor(root),
           // Studio as the binary serves it: pages of the application
           // rendered from its shell, its data from what the build kept
           // for it, and its code handed out from memory.

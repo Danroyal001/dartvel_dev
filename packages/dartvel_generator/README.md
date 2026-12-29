@@ -1,9 +1,11 @@
 # dartvel_generator
 
-> **Retired.** The `build_runner` builders in this package are retired and will
-> be removed in a later release. Generate with the `dartvel` CLI
-> instead. They still work exactly as they did — nothing breaks today — and
-> every build logs a warning naming the replacement.
+> **Discontinued.** This package is frozen at 3.50.12 and no longer published;
+> pub.dev marks it discontinued, replaced by `dartvel_cli`. Its `build_runner`
+> builders were retired in favour of the `dartvel` CLI, which is the one code
+> generator (`dart run dartvel_cli:dartvel routes`, run by `dartvel build` and
+> `dartvel dev`). 3.50.12 keeps working where it is pinned, and every build
+> logs a warning naming the replacement; `dartvel upgrade` removes it.
 
 ## Migrating
 

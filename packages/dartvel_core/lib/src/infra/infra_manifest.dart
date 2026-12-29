@@ -6,6 +6,8 @@
 /// instance is a host provisioned to a manifest nobody wrote.
 library;
 
+import '../validation/rule.dart' show dvIsEmailAddress;
+
 /// How the provisioner reaches a host.
 enum DVInfraAdapterKind {
   ssh('ssh'),
@@ -143,7 +145,6 @@ final class DVInfraManifest {
     r'^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$',
   );
   static final RegExp _name = RegExp(r'^[a-z0-9][a-z0-9_-]{0,62}$');
-  static final RegExp _email = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
   /// Reads the `dartvel.infra` map, keyed by environment.
   static Map<String, DVInfraManifest> fromConfig(Object? infra) {
@@ -248,7 +249,7 @@ final class DVInfraManifest {
       final Map<Object?, Object?> acme = _map(t['acme'], '$path.tls.acme');
       _onlyKeys(acme, '$path.tls.acme', const <String>{'email'});
       final Object? email = acme['email'];
-      if (email is! String || !_email.hasMatch(email)) {
+      if (email is! String || !dvIsEmailAddress(email)) {
         throw FormatException('$path.tls.acme.email must be an address');
       }
       if (proxy == null) {

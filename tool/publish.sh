@@ -25,8 +25,11 @@ for arg in "$@"; do
   esac
 done
 
-# Dependency order, and it is load-bearing rather than tidy: shelf, flutter and
-# generator each depend on core, cli depends on core and shelf, and dev depends
+# dartvel_generator is discontinued and frozen at its last published version
+# (its builders were retired for `dartvel routes`), so it is not published.
+#
+# Dependency order, and it is load-bearing rather than tidy: shelf and flutter
+# each depend on core, cli depends on core and shelf, and dev depends
 # on all of them; scene depends on core and flutter. Publishing out of order fails to resolve, because the version
 # a package names is not on pub.dev yet.
 PUB_PACKAGES=(
@@ -34,12 +37,14 @@ PUB_PACKAGES=(
   dartvel_shelf
   dartvel_flutter
   dartvel_scene
-  dartvel_generator
   dartvel_cli
   dartvel_dev
   dartvel_meta_pixel
   dartvel_google_analytics
   dartvel_woocommerce
+  dartvel_blog
+  dartvel_comments
+  dartvel_contact
 )
 
 # The first-party modules live in modules/, everything else in packages/.
@@ -60,9 +65,8 @@ fail() { red "✗ $*"; exit 1; }
 local_pub_version()  { grep -m1 '^version:' "$(pub_dir "$1")/pubspec.yaml" | awk '{print $2}'; }
 local_npm_version()  { node -p "require('./npm/$1/package.json').version"; }
 
-# The version being released when it is already published (a package such as
-# dartvel_generator has a higher version line, so "latest" is never the one
-# being released), otherwise the latest. Empty when the package has never been
+# The version being released when it is already published (a package with a
+# higher version line has a "latest" that is never the one being released), otherwise the latest. Empty when the package has never been
 # published, which is not an error.
 live_pub_version() {
   curl -fsS "https://pub.dev/api/packages/$1" 2>/dev/null \
@@ -212,6 +216,17 @@ echo "── dry run ───────────────────�
 # Every package is checked before any is published. A failure found halfway
 # through leaves the registry holding some of a release, and a version cannot
 # be republished once it is taken.
+# A module with a .pubignore ships its generated client: a parent never generates
+# into a package pub resolved (module_mounts.dart, fromPackage). So it is
+# generated here, from the release's own CLI, before the dry run reads it;
+# the module's .pubignore keeps lib/dartvel_client/ in the archive.
+for p in "${PUB_TODO[@]}"; do
+  if [[ -f "$(pub_dir "$p")/.pubignore" ]]; then
+    (cd "$(pub_dir "$p")" && dart pub get >/dev/null && dart run dartvel_cli:dartvel routes >/dev/null) \
+      || fail "$p: its client could not be generated"
+  fi
+done
+
 WARNED=()
 for p in "${PUB_TODO[@]}"; do
   out="$(dart pub publish --dry-run -C "$(pub_dir "$p")" 2>&1)"

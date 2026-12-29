@@ -19,13 +19,13 @@ import '../templates/project_templates.dart';
 /// own, and every first-party module, which is published with each release
 /// too. A module left on an older release is no longer "released with the
 /// framework", so the next build refuses it as unpinned; it moves with the
-/// rest.
+/// rest. Not dartvel_generator: it is discontinued and frozen at 3.50.12, and
+/// `dartvel upgrade` names it for removal instead.
 final List<String> dvReleasedPackages = <String>[
   'dartvel_core',
   'dartvel_shelf',
   'dartvel_flutter',
   'dartvel_scene',
-  'dartvel_generator',
   'dartvel_cli',
   'dartvel_dev',
   for (final DVFirstPartyModule module in dvFirstPartyModules) module.package,

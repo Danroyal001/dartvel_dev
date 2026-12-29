@@ -67,12 +67,16 @@ void main() {
     'the screen table lists every Studio screen, by its rail name and address',
     () {
       final screens = studioScreens();
-      expect(screens.screens, hasLength(17));
+      expect(screens.screens, hasLength(20));
       final List<(String, String)> rows = <(String, String)>[
         for (final RegExpMatch m in RegExp(
           r"<String>\[\s*'([^']+)',\s*'(/__studio[^']*)',",
         ).allMatches(page))
-          (m[1]!, m[2]!),
+          // A part of one screen with a row of its own, such as App icon at
+          // /__studio/platforms/icon, is not another screen.
+          if (screens.screens.any(((String, String) s) => s.$2 == m[1]) ||
+              !RegExp(r'^/__studio/\w+/').hasMatch(m[2]!))
+            (m[1]!, m[2]!),
       ];
       expect(
         rows.map(((String, String) r) => r.$1).toList(),

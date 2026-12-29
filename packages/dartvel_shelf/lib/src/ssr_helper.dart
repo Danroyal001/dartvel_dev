@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'package:dartvel_core/dartvel.dart'
-    show DVTenants, DVPageRedirect, DVOffSwitches, dvWithPrivacyOptOut, dvGlobalPrivacyControl, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry;
+    show dvSitemapWithout, DVSiteAddress, DVSitemapSource, dvSitemapWithLive, DVTenants, DVPageRedirect, DVOffSwitches, dvWithPrivacyOptOut, dvGlobalPrivacyControl, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVStoredRedirects, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry;
 import 'package:dartvel_core/dv.dart' show DV;
 import 'package:dartvel_core/dartvel.dart' show DVInterfaceText;
 import 'package:dartvel_core/http.dart';
@@ -93,7 +93,7 @@ Future<Response> handleSsrFallback(
 /// the sitemap for the host or tenant asked, and an HTML file asked for by
 /// name with the off switches applied. The deployed server and
 /// `dartvel dev --release` both ask this first, so neither has a copy.
-Future<Response?> dvSiteFrontResponse(Request req, String spaRoot) async {
+Future<Response?> dvSiteFrontResponse(Request req, String spaRoot, {Iterable<DVSitemapSource> sitemapEntries = const <DVSitemapSource>[]}) async {
   // A resized image, before anything else: its address is not a file under
   // spaRoot, and falling through would answer it with the SPA.
   final Response? variant = await dvImageVariantResponse(
@@ -105,10 +105,11 @@ Future<Response?> dvSiteFrontResponse(Request req, String spaRoot) async {
   if (variant != null) return variant;
 
   // With dartvel.hosts, robots.txt and the sitemap are per host: each names
-  // and lists its own host's pages. Null without hosts, and the built files
-  // are served as they always were.
+  // and lists its own host's pages. The live entries (sitemapEntries) are
+  // added to the sitemap first. Null without hosts or live entries, and the
+  // built files are served as they always were.
   if (req.method == 'GET' || req.method == 'HEAD') {
-    final Response? hostFile = await dvHostSiteFile(req, spaRoot);
+    final Response? hostFile = await dvHostSiteFile(req, spaRoot, sitemapEntries: sitemapEntries);
     if (hostFile != null) {
       return req.method == 'GET'
           ? hostFile
@@ -255,6 +256,9 @@ Future<Response> _fromManifest(
   final DVSiteSeo site = DVSiteSeo.parse(manifest['site']);
   final DVWebServerSettings settings = overrides.settings ?? DVWebServerSettings.parse(manifest['server']);
   final String raw = _rawPath(req);
+  // dartvel.redirects with the ones saved in Studio laid over them (a stored
+  // one wins), from a kept copy: no database read per request.
+  final Object? redirects = await DVStoredRedirects.current.over(manifest['redirects']);
 
   // dartvel.hosts redirecting hosts: a domain kept for its links that now
   // lives elsewhere. First of all, since nothing on that host is served.
@@ -265,7 +269,7 @@ Future<Response> _fromManifest(
     host: _requestHost(req),
     rawPath: raw,
     query: req.url.query,
-    siteRedirects: manifest['redirects'],
+    siteRedirects: redirects,
   );
   if (hostMoved != null) {
     return Response(hostMoved.status, headers: Headers()..set('location', hostMoved.location), body: const Stream<List<int>>.empty());
@@ -274,8 +278,11 @@ Future<Response> _fromManifest(
   // dartvel.redirects: answered before routing, the guard or any rendering, so
   // a declared address never reaches the application's not-found page. On
   // the path as requested, before any host maps it.
-  final DVConfiguredRedirect? redirect = dvConfiguredRedirect(manifest['redirects'], raw);
-  if (redirect != null) {
+  // An address saved as gone is answered 410 with the not-found page, below.
+  final DVConfiguredRedirect? redirect = dvConfiguredRedirect(redirects, raw);
+  if (redirect != null && redirect.stored) DVStoredRedirects.current.countHit(raw);
+  final bool gone = redirect?.gone ?? false;
+  if (redirect != null && !gone) {
     final String target = dvRedirectLocation(redirect.to, req.url.query);
     return Response(redirect.status, headers: Headers()..set('location', target), body: const Stream<List<int>>.empty());
   }
@@ -321,7 +328,7 @@ Future<Response> _fromManifest(
   // falls through to the not-found answer below, as an unknown path does.
   final DVPageRequest? routeMatch = dvMatchRoute(path, routeMap.keys, headers: req.headers.singleValueMap, query: req.url.queryParameters);
   final DVPageRequest? matched =
-      routeMatch != null && dvModuleRegistry.disabledOwnerOf(path) != null ? null : routeMatch;
+      gone || (routeMatch != null && dvModuleRegistry.disabledOwnerOf(path) != null) ? null : routeMatch;
   if (matched != null) {
     // The template, for the request's span name and metrics, and this
     // render's.
@@ -371,7 +378,7 @@ Future<Response> _fromManifest(
   // may send it on (a dead link with somewhere to go) rather than be the
   // not-found page. Only a redirect is taken from it here: the page it
   // answers otherwise is the not-found page, below.
-  if (pageData != null && matched == null && routeMap.containsKey('/404')) {
+  if (!gone && pageData != null && matched == null && routeMap.containsKey('/404')) {
     final DVPageData? notFound = await pageData(DVPageRequest(
       path: path,
       pattern: '/404',
@@ -468,7 +475,7 @@ Future<Response> _fromManifest(
   // Studio page is a route the manifest does not list, so the published
   // ones are asked first; a manifest listing no routes says nothing about
   // what is missing. A 200 here was a soft 404 a crawler indexed as a page.
-  final bool missing = matched == null &&
+  final bool missing = gone || matched == null &&
       routeMap.isNotEmpty &&
       !(await publishedRoutes?.call() ?? const <String>{}).contains(path);
   if (missing && data == null) {
@@ -522,7 +529,7 @@ Future<Response> _fromManifest(
   // Interface text changed in Studio, in place of what the build captured.
   final String linked =
       await DVInterfaceText.served?.translatePage(hostLinked) ?? hostLinked;
-  final Response answer = _html(dvMinifyHtml(dvWithPreloads(linked, preloads)), status: missing ? 404 : 200, streaming: settings.streaming);
+  final Response answer = _html(dvMinifyHtml(dvWithPreloads(linked, preloads)), status: gone ? 410 : missing ? 404 : 200, streaming: settings.streaming);
   // A sign-in screen at a private address: nothing for a search engine to
   // keep, and the address's real content is not its to see.
   if (keptInPlace && signedOut) answer.headers.set('x-robots-tag', 'noindex, nofollow');
@@ -623,6 +630,9 @@ Future<Response> _cachedSsrFallback(
     overrides: overrides,
   );
   }
+  // An address a redirect saved in Studio answers is never served a page
+  // kept from before it was saved (read from the kept copy).
+  if ((await DVStoredRedirects.current.all()).containsKey(_rawPath(req))) return render();
   Object? manifest;
   try {
     manifest = dvSiteJson(spaRoot, 'dartvel_routes.json');
@@ -743,6 +753,20 @@ String? _requestHost(Request req) {
 /// Where a signed-out request for a guarded route goes: the sign-in page,
 /// at its public URL when the site has hosts -- it may be on another host
 /// from the one asked.
+/// Configures [DVSiteAddress] from the build's manifest at [spaRoot]
+/// (`dartvel.seo.siteUrl`), so code that writes an absolute link -- a feed
+/// -- uses the address the pages' canonical links use. Leaves it unset when
+/// the build named none.
+void dvConfigureSiteAddress(String spaRoot) {
+  try {
+    final Object? manifest = dvSiteJson(spaRoot, 'dartvel_routes.json');
+    final Object? siteUrl = manifest is Map ? manifest['siteUrl'] : null;
+    if (siteUrl is String) DVSiteAddress.configure(siteUrl);
+  } on FormatException {
+    return;
+  }
+}
+
 /// `/robots.txt` and `/sitemap.xml` for the host asked, when the site's
 /// manifest declares `dartvel.hosts`; null for any other path, and for a
 /// site without hosts, whose files are served as they were built.
@@ -753,7 +777,13 @@ String? _requestHost(Request req) {
 /// the one that lists it too (dvHostSiteFileFor). A host that serves no route at all -- a wildcard label
 /// nothing is published under -- has neither. An unknown host is the
 /// primary, as it is for pages.
-Future<Response?> dvHostSiteFile(Request req, String spaRoot) async {
+///
+/// [sitemapEntries] are the pages written after the build (a blog's posts):
+/// they are added to the built sitemap on the site's own `siteUrl`, before
+/// anything per host or per tenant is worked out, so they are treated exactly
+/// as the built entries are. The request's Host never decides the address.
+Future<Response?> dvHostSiteFile(Request req, String spaRoot,
+    {Iterable<DVSitemapSource> sitemapEntries = const <DVSitemapSource>[]}) async {
   final String path = _rawPath(req);
   if (path != '/robots.txt' && path != '/sitemap.xml') return null;
   final Object? manifest;
@@ -763,10 +793,32 @@ Future<Response?> dvHostSiteFile(Request req, String spaRoot) async {
     return null;
   }
   if (manifest is! Map) return null;
+  final Object? siteUrl = manifest['siteUrl'];
+  final String? built = dvSiteText(spaRoot, 'sitemap.xml');
+  // A module switched off at runtime has its pages answered as missing, so
+  // its entries -- written into the sitemap by the build, or live -- are
+  // left out until it is on again.
+  final bool moduleOff = path == '/sitemap.xml' &&
+      dvModuleRegistry.routeOwners.values.toSet().any((String id) => !dvModuleRegistry.isEnabled(id));
+  final bool live = (sitemapEntries.isNotEmpty || moduleOff) && built != null && siteUrl is String && siteUrl.isNotEmpty;
+  String? sitemap = live
+      ? await dvSitemapWithLive(built, origin: siteUrl, sources: sitemapEntries)
+      : built;
+  if (moduleOff && sitemap != null) {
+    sitemap = dvSitemapWithout(sitemap, (String page) => dvModuleRegistry.disabledOwnerOf(page) != null);
+  }
   final DVHosts hosts = DVHosts.fromJson(manifest['hosts']);
   if (hosts.isEmpty) {
-    return dvWithRequestTenant(
-        req, () async => _tenantSiteFile(path, (manifest as Map)['siteUrl'], spaRoot));
+    return dvWithRequestTenant(req, () async {
+      final Response? tenant = _tenantSiteFile(path, siteUrl, spaRoot, sitemap: sitemap);
+      if (tenant != null || !live || path != '/sitemap.xml') return tenant;
+      return Response.text(
+        sitemap!,
+        headers: Headers()
+          ..set('content-type', 'application/xml; charset=utf-8')
+          ..set('cache-control', 'public, no-cache'),
+      );
+    });
   }
   final Object? routes = manifest['routes'];
   final DVHostSiteFile? file = dvHostSiteFileFor(
@@ -775,7 +827,7 @@ Future<Response?> dvHostSiteFile(Request req, String spaRoot) async {
     path: path,
     patterns: routes is Map ? routes.keys.map((Object? k) => '$k') : const <String>[],
     robots: dvSiteText(spaRoot, 'robots.txt'),
-    sitemap: dvSiteText(spaRoot, 'sitemap.xml'),
+    sitemap: sitemap,
   );
   if (file == null) return null;
   return Response.text(
@@ -792,12 +844,12 @@ Future<Response?> dvHostSiteFile(Request req, String spaRoot) async {
 /// with no address, which are served the file as it was built. The build
 /// writes the site's origin into both; a tenant's crawler is sent to the
 /// tenant's pages.
-Response? _tenantSiteFile(String path, Object? siteUrl, String spaRoot) {
+Response? _tenantSiteFile(String path, Object? siteUrl, String spaRoot, {String? sitemap}) {
   final String? tenantUrl = const DVTenants().siteUrl;
   final Uri? site = siteUrl is String ? Uri.tryParse(siteUrl) : null;
   if (tenantUrl == null || site == null || !site.hasAuthority) return null;
   final String? built =
-      dvSiteText(spaRoot, path == '/robots.txt' ? 'robots.txt' : 'sitemap.xml');
+      path == '/robots.txt' ? dvSiteText(spaRoot, 'robots.txt') : sitemap ?? dvSiteText(spaRoot, 'sitemap.xml');
   if (built == null) return null;
   // The origin only where a URL starts with it: `https://example.com/` and
   // the bare origin at the end of a line or tag.

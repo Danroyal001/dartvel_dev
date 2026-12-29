@@ -10,6 +10,7 @@
 library dartvel_cli.build.file_storage_permissions;
 
 import 'package:dartvel_core/dartvel.dart' show DVDeviceFileAccess, DVFileStorageConfig;
+import '../utils/helpers.dart' show escXml;
 
 /// The Dartvel permission names `dartvel.fileStorage` adds to
 /// `dartvel.android.permissions`, so the manifest declares them.
@@ -27,17 +28,11 @@ List<String> dvFileStorageAndroidNotes(DVFileStorageConfig config) => <String>[
 const String _blockStart = '\t<!-- dartvel.fileStorage: begin -->';
 const String _blockEnd = '\t<!-- dartvel.fileStorage: end -->';
 
-String _xml(String value) => value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-
 /// The Info.plist keys [config] needs on [platform] (`ios` or `macos`), in
 /// order, each with its plist value.
 Map<String, String> dvFileStorageInfoPlistEntries(DVFileStorageConfig config, String platform) {
   final bool library = config.allows(DVDeviceFileAccess.photos) || config.allows(DVDeviceFileAccess.media);
-  final String reason = _xml(config.reason ?? '');
+  final String reason = escXml(config.reason ?? '');
   return <String, String>{
     // Full photo-library access. The system photo picker needs no key, but
     // reading the library itself does, and iOS ends the app without it.

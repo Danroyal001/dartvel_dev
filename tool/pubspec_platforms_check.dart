@@ -35,11 +35,13 @@ const Map<String, List<String>> _expected = <String, List<String>>{
   'dartvel_dev': _everywhere,
   'dartvel_shelf': _everywhere,
   'dartvel_cli': <String>['linux', 'macos', 'windows'],
-  'dartvel_generator': <String>['linux', 'macos', 'windows'],
   // The first-party modules, in modules/.
   'dartvel_meta_pixel': _everywhere,
   'dartvel_google_analytics': _everywhere,
   'dartvel_woocommerce': _everywhere,
+  'dartvel_blog': _everywhere,
+  'dartvel_comments': _everywhere,
+  'dartvel_contact': _everywhere,
 };
 
 void main(List<String> arguments) {

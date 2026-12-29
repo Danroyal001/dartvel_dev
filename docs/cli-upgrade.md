@@ -28,7 +28,8 @@ CLI installation does not apply project migrations or change dependencies.
 `dartvel upgrade --project`, run from the root of a project, rewrites each
 hosted Dartvel constraint in `pubspec.yaml` that excludes the CLI's release to
 a caret on it (`dartvel_core`, `dartvel_shelf`, `dartvel_flutter`,
-`dartvel_scene`, `dartvel_generator`, `dartvel_cli`, `dartvel_dev`), does the
+`dartvel_scene`, `dartvel_cli`, `dartvel_dev`; never the discontinued
+`dartvel_generator`, which it names for removal), does the
 same in each module whose source is a folder of the project, then runs
 `flutter pub upgrade` on the Dartvel packages (`dart pub upgrade` for a
 project without Flutter).

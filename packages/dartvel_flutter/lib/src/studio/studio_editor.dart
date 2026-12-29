@@ -2184,6 +2184,42 @@ class DVStudioInspector extends StatelessWidget {
         _guard(() => controller.setProperty(node.id, name, next));
 
     // Node content, which is not in the property tables.
+    if (name == 'src') {
+      // Where Studio keeps a Media library, the picture can be chosen from
+      // it rather than typed: its public address goes in as the source, and
+      // its alt text too when the node has none of its own yet.
+      return Row(
+        children: <Widget>[
+          Expanded(
+            child: DVStudioTextInput(
+              key: key,
+              semanticLabel: _dvStudioHumanise(name),
+              value: '${value ?? ''}',
+              placeholder: 'https://… or assets/…',
+              onChanged: (String text) =>
+                  set(text.trim().isEmpty ? null : text.trim()),
+            ),
+          ),
+          const SizedBox(width: 4),
+          DVStudioMediaChooseButton(
+            key: ValueKey<String>('dv-studio-inspector-${node.id}-src-media'),
+            onChosen: (DVStudioMediaItem file) => _guard(
+              () => controller.update(node.id, (DVPageNode current) {
+                DVPageNode next = current
+                    .withProperty('src', dvStudioMediaAddress(file))
+                    .withProperty('source', null);
+                final Object? alt = current.properties['alt'];
+                if ((alt == null || '$alt'.isEmpty) &&
+                    (file.alt?.isNotEmpty ?? false)) {
+                  next = next.withProperty('alt', file.alt);
+                }
+                return next;
+              }),
+            ),
+          ),
+        ],
+      );
+    }
     if (name == 'text' || name == 'src' || name == 'alt') {
       return DVStudioTextInput(
         key: key,
