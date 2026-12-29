@@ -41,7 +41,7 @@ DVSignal<BlogLoaded<T>> blogLoad<T>(BuildContext context, String key, Future<T> 
 /// The reading column every blog page sits in: bounded for comfortable lines
 /// (DESIGN.md: 45-90 characters), with the outer margins of the scale.
 Widget blogColumn(BuildContext context, List<Widget> children) => DVBox(
-      DVBox.list(children, spacing: 24).modifier(const DVModifier().maxWidth(720).fill()),
+      DVBox.list(children, spacing: 24).modifier(const DVModifier().maxWidth(720).width(double.infinity)),
     ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 32).centered());
 
 TextTheme _text(BuildContext context) => Theme.of(context).textTheme;
