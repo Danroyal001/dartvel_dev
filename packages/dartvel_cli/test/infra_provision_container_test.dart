@@ -214,7 +214,10 @@ void main() {
       login = Process.runSync('docker', <String>['exec', name, 'cat', '/var/lib/shop/login']).stdout.toString().trim();
       if (login.isEmpty) sleep(const Duration(seconds: 1));
     }
-    expect(login, 'shop@shop');
+    expect(login, 'shop@shop', reason: Process.runSync('docker', <String>[
+      'exec', name, 'sh', '-c',
+      'systemctl status --no-pager shop-backend-1.service; journalctl --no-pager -n 40 -u shop-backend-1.service; ls -la /var/lib/shop /var/lib/private 2>&1',
+    ]).stdout.toString());
     // Postgres listens on loopback only, and the firewall is loaded with a
     // drop policy that opens ssh, http and https and nothing else.
     final String ruleset = inside(name, 'nft list ruleset');
