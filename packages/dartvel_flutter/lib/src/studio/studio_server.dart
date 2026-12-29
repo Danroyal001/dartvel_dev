@@ -560,6 +560,11 @@ class DVStudioClient {
   /// `mail` and `notifications`, each with `kept` and `sent`.
   Future<Map<String, Object?>> outbox() async => _map(await _send('GET', 'api/outbox'));
 
+  /// Who holds which entitlement under the local billing provider, and the
+  /// events the local analytics providers recorded: `billing` and `events`.
+  Future<Map<String, Object?>> entitlements() async =>
+      _map(await _send('GET', 'api/entitlements'));
+
   /// Every registered policy, and the data models that sync: `policies`,
   /// `synced` and `decodable`.
   Future<Map<String, Object?>> policies() async =>
@@ -1079,6 +1084,13 @@ List<DVStudioSection> dvStudioServerSections(DVStudioClient client) =>
         icon: Icons.policy_outlined,
         build: (BuildContext context) =>
             _DVStudioPoliciesSection(client: client),
+      ),
+      DVStudioSection(
+        id: 'entitlements',
+        label: 'Entitlements',
+        icon: Icons.workspace_premium_outlined,
+        build: (BuildContext context) =>
+            _DVStudioEntitlementsSection(client: client),
       ),
       DVStudioSection.opening(
         id: 'platforms',
@@ -3241,6 +3253,145 @@ class _DVStudioPoliciesSectionState extends State<_DVStudioPoliciesSection> {
   }
 }
 
+
+/// Entitlements: who holds which paid feature under the local billing
+/// provider, and the events the local analytics provider recorded, newest
+/// first. A hosted provider keeps its records on its own infrastructure, and
+/// the screen says so rather than show an empty list that reads as nobody
+/// having paid.
+class _DVStudioEntitlementsSection extends StatefulWidget {
+  const _DVStudioEntitlementsSection({required this.client});
+
+  final DVStudioClient client;
+
+  @override
+  State<_DVStudioEntitlementsSection> createState() =>
+      _DVStudioEntitlementsSectionState();
+}
+
+class _DVStudioEntitlementsSectionState
+    extends State<_DVStudioEntitlementsSection> {
+  Map<String, Object?>? _answer;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final Map<String, Object?> answer = await widget.client.entitlements();
+      if (mounted) {
+        setState(() {
+          _answer = answer;
+          _error = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    }
+  }
+
+  Map<String, Object?> _part(String key) {
+    final Object? part = _answer?[key];
+    return part is Map ? part.cast<String, Object?>() : const <String, Object?>{};
+  }
+
+  List<Map<String, Object?>> _rows(Map<String, Object?> part, String key) =>
+      <Map<String, Object?>>[
+        for (final Object? row in (part[key] as List?) ?? const <Object?>[])
+          if (row is Map) row.cast<String, Object?>(),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    final Map<String, Object?> billing = _part('billing');
+    final Map<String, Object?> events = _part('events');
+    final List<Map<String, Object?>> customers = _rows(billing, 'customers');
+    final List<Map<String, Object?>> recorded = _rows(events, 'recorded');
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: <Widget>[
+        DVStudioStyle.panelHeader(
+          title: 'Entitlements',
+          subtitle: 'Who holds which paid feature, and what was recorded',
+          actions: <Widget>[
+            DVStudioIconButton(
+              key: const ValueKey<String>('dv-studio-entitlements-refresh'),
+              icon: Icons.refresh,
+              tooltip: 'Refresh',
+              onTap: () => unawaited(_load()),
+            ),
+          ],
+        ),
+        Expanded(
+          child: _answer == null
+              ? (_error == null
+                  ? DVStudioStyle.placeholder('Loading entitlements…')
+                  : DVStudioStyle.emptyState(
+                      icon: Icons.cloud_off_outlined,
+                      title: 'The server did not answer',
+                      message: '$_error',
+                    ))
+              : SingleChildScrollView(
+                  padding: const .all(DVStudioStyle.space5),
+                  child: Column(
+                    crossAxisAlignment: .stretch,
+                    children: <Widget>[
+                      DVStudioStyle.heading('Entitlements (${customers.length} customers)'),
+                      const SizedBox(height: DVStudioStyle.space3),
+                      if (billing['kept'] != true)
+                        DVStudioStyle.body('No local billing provider is in use. '
+                            'A hosted provider such as Stripe or Paddle keeps who '
+                            'paid for what in its own dashboard.')
+                      else if (customers.isEmpty)
+                        DVStudioStyle.body('Nobody holds an entitlement.')
+                      else
+                        _DVStudioTable(
+                          headers: const <String>['Customer', 'Holds'],
+                          rows: <List<String>>[
+                            for (final Map<String, Object?> c in customers)
+                              <String>[
+                                _cell(c['customer']),
+                                ((c['entitlements'] as List?) ?? const <Object?>[])
+                                    .join(', '),
+                              ],
+                          ],
+                        ),
+                      const SizedBox(height: DVStudioStyle.space5),
+                      DVStudioStyle.heading('Recorded events (${events['total'] ?? recorded.length})'),
+                      const SizedBox(height: DVStudioStyle.space3),
+                      if (events['kept'] != true)
+                        DVStudioStyle.body('No local analytics provider is in use. '
+                            'A hosted analytics backend keeps its events on its own '
+                            'servers. Page views and clicks are on the Analytics screen.')
+                      else if (recorded.isEmpty)
+                        DVStudioStyle.body('No events recorded since the app started.')
+                      else
+                        _DVStudioTable(
+                          headers: const <String>['Event', 'When', 'Details'],
+                          rows: <List<String>>[
+                            for (final Map<String, Object?> e in recorded)
+                              <String>[
+                                _cell(e['name']),
+                                _cell(e['at']),
+                                ((e['parameters'] as Map?) ?? const <Object?, Object?>{})
+                                    .entries
+                                    .map((MapEntry<Object?, Object?> p) => '${p.key}=${p.value}')
+                                    .join(', '),
+                              ],
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
 
 /// Analytics: what `dartvel.analytics.interactions` counted -- visits, page
 /// views, clicks and named events, the top pages and clicks, and where
