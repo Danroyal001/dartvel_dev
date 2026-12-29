@@ -1,5 +1,7 @@
 ## Unreleased
 
+- **Fix: Studio's rail no longer draws a scroll bar over the section names.** With the Media, Redirects, Translations, Activity, Backups and API keys screens the rail scrolls in a 900-point window, and on a desktop the scroll bar covered the right edge of every name ("Componen", "Translatio"). The rail still scrolls by wheel, drag and Tab.
+
 - **Fix: a blog post needs a slug an address can carry.** A post saved without a slug, or with one like `Hello World`, was listed and linked but had no page. `BlogPost` now holds `slug` (lowercase words joined by hyphens) and `title` to rules on every save, in Studio and through the data API, and says what to type (`dartvel_blog/lib/src/rules.dart`).
 
 - **Fix: `dartvel dev --release` sends the page Content-Security-Policy the binary sends.** With `dartvel.security.pageCsp` declared, the preview now runs the binary's own page-policy step (`dvPagePolicy`, dartvel_shelf) over every HTML response, with the same per-page script hashes, so a script production refuses is refused in the preview too. It sent no policy before.
