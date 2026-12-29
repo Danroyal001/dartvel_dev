@@ -16,6 +16,7 @@ import 'package:dartvel_cli/src/build/capture_answers.dart';
 import 'package:dartvel_cli/src/build/semantics_capture.dart';
 import 'package:http/http.dart' as http;
 import 'package:shelf/shelf_io.dart' as shelf_io;
+import 'package:dartvel_cli/src/build/web_server.dart' show dvWebServerManifest;
 import 'package:test/test.dart';
 
 void main() {
@@ -205,6 +206,20 @@ void main() {
       // Ids and settings are not words a page shows.
       expect(answers.values, isNot(contains('system')));
       expect(answers.values, isNot(contains('type-standard')));
+    });
+
+    test("what the server reads again for each request: the GET answers with a body, and nothing else", () {
+      final DVCaptureAnswers answers = DVCaptureAnswers.load(project.path)!;
+      expect(answers.readable.keys, <String>['GET /api/core/site', 'GET /api/rooms/types?all']);
+      expect((answers.readable['GET /api/core/site']! as Map)['name'], 'Sample Hotel');
+      final Map<String, Object?> manifest = jsonDecode(dvWebServerManifest(
+        routes: const <String>['/'],
+        titles: const <String, String>{},
+        text: const <String, List<String>>{},
+        siteUrl: null,
+        captureAnswers: answers.readable,
+      )) as Map<String, Object?>;
+      expect((manifest['captureAnswers']! as Map).keys, <String>['GET /api/core/site', 'GET /api/rooms/types?all']);
     });
 
     test('a project with none has none', () {

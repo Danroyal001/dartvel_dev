@@ -9,6 +9,7 @@ import 'package:dartvel_shelf/native_codec.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
+import '../build/capture_answers.dart' show DVCaptureAnswers;
 import '../build/app_entry.dart';
 import '../build/app_id.dart';
 import '../build/brownfield.dart';
@@ -6152,6 +6153,7 @@ class BuildCommand extends Command<void> {
         // browser (guard_probe.dart).
         signedOut: dvReadSignedOut(root),
         signIn: dvSignInRouteFrom(_routerSource(root)),
+        captureAnswers: DVCaptureAnswers.load(root)?.readable ?? const <String, Object?>{},
         redirects: _configuredRedirects(root),
         // dartvel.images, for the server's /_dartvel/image: which widths it
         // may resize to and which hosts it may fetch from.

@@ -88,6 +88,17 @@ final class DVCaptureAnswers {
 
   final Map<String, DVCaptureAnswer> answers;
 
+  /// The answers a server may read again for each request, by
+  /// `GET /path[?query]`: those to GET with a JSON body. A web-server build
+  /// carries them, so the server can line the request's own answers up
+  /// with the sample's (dvAlignCaptureData in dartvel_core). A call with
+  /// any other method may change something, and is never made again.
+  Map<String, Object?> get readable => <String, Object?>{
+        for (final MapEntry<String, DVCaptureAnswer> answer in answers.entries)
+          if (answer.key.startsWith('GET ') && answer.value.file == null && answer.value.status == 200 && answer.value.body != null)
+            answer.key: answer.value.body,
+      };
+
   /// The answer for [method] and [uri], or null.
   DVCaptureAnswer? answerFor(String method, Uri uri) {
     final String path = uri.path.startsWith('/') ? uri.path : '/${uri.path}';
