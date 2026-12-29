@@ -140,7 +140,7 @@ Widget _indexPage(BuildContext context) {
           ),
       ], spacing: 16),
     ], spacing: 48).modifier(const DVModifier().maxWidth(1040).width(double.infinity)),
-  ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 48).centered());
+  ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 48).align(Alignment.topCenter));
 }
 ''';
 
@@ -177,10 +177,10 @@ class const Layout({super.key, required super.child}) extends DartvelLayout {
             for (final DVAccountPageEntry entry in account) link(entry.label, entry.target),
           ], spacing: 16),
         ], spacing: 24, align: .spaceBetween, crossAlign: .center).modifier(const DVModifier().maxWidth(1040).width(double.infinity)),
-      ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 12).backgroundColor(scheme.surface).centered()),
+      ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 12).backgroundColor(scheme.surfaceContainerLow).width(double.infinity).align(Alignment.center)),
       Expanded(child: child),
       DVBox(
-        DVText('\${DateTime.now().year} \$siteName').modifier(const DVModifier().fontSize(14).color(scheme.onSurfaceVariant)),
+        DVText('© \${DateTime.now().year} \$siteName').modifier(const DVModifier().fontSize(14).color(scheme.onSurfaceVariant)),
       ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 24).centered()),
     ]);
   }
