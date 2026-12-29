@@ -1532,7 +1532,7 @@ class ModelGenerator {
             final declaredDefault = field['default'];
             if (reference == null && (declaredDefault != null || !nullable)) {
               final fallback = declaredDefault ??
-                  "throw StateError('Dartvel: $className.$name is missing or null in record \${row['$keyField']}; declare a default or backfill the record.')";
+                  "throw DVIncompleteRecordError('$className', '$name', row['$keyField'])";
               read = "row['$name'] == null ? ($fallback) : ($read)";
             }
             sb.writeln('      $name: $read,');
@@ -1701,7 +1701,7 @@ class ModelGenerator {
             sb.writeln('      };');
             sb.writeln('    }');
           }
-          sb.writeln('    return <$className>[for (final record in records) _dvLoaded(record)];');
+          sb.writeln('    return dvLoadEach<$className>(records, _dvLoaded);');
           sb.writeln('  }');
           sb.writeln();
           sb.writeln('  static Future<$className> _dvLoadOne(DVRecord record) async =>');
@@ -1730,7 +1730,7 @@ class ModelGenerator {
           sb.writeln('  /// or null.');
           sb.writeln('  static Future<$className?> find(String $keyField) async {');
           sb.writeln('    final record = await _dvRecords().read($keyField);');
-          sb.writeln('    return record == null ? null : _dvLoadOne(record);');
+          sb.writeln('    return record == null ? null : (await _dvLoadAll(<DVRecord>[record])).firstOrNull;');
           sb.writeln('  }');
           sb.writeln();
           _writeQueryMembers(sb, className, fields, softDelete);
@@ -2677,6 +2677,7 @@ class ModelGenerator {
                       className,
                     ),
                     sortOrder: f['name'] == sortOrderField,
+                    hasDefault: _hasDefault(f),
                   ).toJson(),
                 }),
             ],
@@ -2698,7 +2699,7 @@ class ModelGenerator {
             "    table: '$tableName',\n"
             "    key: '$keyField',\n"
             '    fields: <DVStudioFieldSpec>[\n'
-            '${fields.map((Map<String, String> f) => "      DVStudioFieldSpec(name: '${f['name']}', type: '${f['type']}'${sensitiveFieldNames.contains(f['name']) ? ', sensitive: true' : ''}${encryptedFieldNames.contains(f['name']) ? ', encrypted: true' : ''}${_studioFieldExtras(f, studioEnums, studioModelNames, className)}${dvStudioFieldRulesSource(fieldRules[f['name']])}${f['name'] == sortOrderField ? ', sortOrder: true' : ''}),\n").join()}'
+            '${fields.map((Map<String, String> f) => "      DVStudioFieldSpec(name: '${f['name']}', type: '${f['type']}'${sensitiveFieldNames.contains(f['name']) ? ', sensitive: true' : ''}${encryptedFieldNames.contains(f['name']) ? ', encrypted: true' : ''}${_studioFieldExtras(f, studioEnums, studioModelNames, className)}${dvStudioFieldRulesSource(fieldRules[f['name']])}${f['name'] == sortOrderField ? ', sortOrder: true' : ''}${_hasDefault(f) ? ', hasDefault: true' : ''}),\n").join()}'
             '    ],\n'
             '${tenantScoped ? '    tenantScoped: true,\n' : ''}'
             '${versioned ? '' : '    versioned: false,\n'}'
@@ -3985,6 +3986,13 @@ class ModelGenerator {
     return captured;
   }
 
+  /// Whether [field] is not nullable and declares a default, which a record
+  /// without it reads back as. Every other non-nullable field is one the
+  /// model cannot do without, and Studio refuses a write that leaves it out.
+  static bool _hasDefault(Map<String, String> field) =>
+      !field['type']!.trim().endsWith('?') &&
+      (field['default']?.trim() ?? '').isNotEmpty;
+
   /// The options or relation a field's Studio spec carries, as source.
   static String _studioFieldExtras(
     Map<String, String> field,
@@ -4771,14 +4779,14 @@ class ModelGenerator {
     sb.writeln('  /// yet sent.');
     sb.writeln('  static Future<core.List<$className>> all() async {');
     sb.writeln('    final records = await (await _dvOffline()).all();');
-    sb.writeln('    return records.map(_dvLoaded).toList(growable: false);');
+    sb.writeln('    return dvLoadEach<$className>(records, _dvLoaded);');
     sb.writeln('  }');
     sb.writeln();
     sb.writeln('  /// The [$className] on this device whose $keyField matches,');
     sb.writeln('  /// or null. Answered with no network.');
     sb.writeln('  static Future<$className?> find(String $keyField) async {');
     sb.writeln('    final record = await (await _dvOffline()).read($keyField);');
-    sb.writeln('    return record == null ? null : _dvLoaded(record);');
+    sb.writeln('    return record == null ? null : dvLoadEach<$className>(<DVRecord>[record], _dvLoaded).firstOrNull;');
     sb.writeln('  }');
     sb.writeln();
     sb.writeln('  /// Stores [model] on this device at once and publishes the');

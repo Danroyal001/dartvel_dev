@@ -88,6 +88,10 @@ abstract final class DVStudioStyle {
   /// The selected item on the rail.
   static const Color railSelected = DVStudioColor._themed(0xFF2A2A36, 0xFF23232D, _DVStudioThemeColour.primaryContainer);
 
+  /// A rail item under the pointer: a step from the rail, in the theme's own
+  /// colours, so the item's name stays readable on it in light and dark.
+  static const Color railHover = DVStudioColor._themed(0xFF1F1F29, 0xFF1A1A22, _DVStudioThemeColour.surfaceContainerHigh);
+
   // --- spacing, radius, elevation ------------------------------------------
 
   static const double space1 = 4;

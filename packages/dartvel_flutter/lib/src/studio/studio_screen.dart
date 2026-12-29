@@ -609,7 +609,7 @@ class _DVStudioRailItemState extends State<_DVStudioRailItem> {
                   color: selected
                       ? DVStudioStyle.railSelected
                       : _hover
-                          ? const Color(0xFF1F1F29)
+                          ? DVStudioStyle.railHover
                           : const Color(0x00000000),
                   borderRadius: .circular(10),
                   // Drawn on the item rather than taken from the theme: the

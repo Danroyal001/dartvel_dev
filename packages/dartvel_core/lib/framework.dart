@@ -19,7 +19,7 @@ export 'src/cache/dv_cache.dart' show DVCacheRuntime;
 export 'src/run/boot.dart';
 export 'src/run/command.dart';
 export 'src/data/offline_database.dart';
-export 'src/data/model_query.dart' show DVQuerySource;
+export 'src/data/model_query.dart' show DVQuerySource, dvLoadEach;
 export 'src/database/sql_compiler.dart' show DVSqlCompiler, dvSqlDialectOf;
 export 'src/data/offline_replay.dart';
 export 'src/data/offline_sync.dart';

@@ -16,6 +16,7 @@ import 'dart:convert';
 
 import '../database/records.dart';
 import '../database/sql_compiler.dart';
+import '../observability/observability.dart' show DVObservability;
 import 'model_relations.dart' show DVInclude;
 import 'record_history.dart' show DVRecord, DVRecordTable;
 
@@ -28,6 +29,45 @@ class DVNotFoundError implements Exception {
 
   @override
   String toString() => 'DVNotFoundError: no $model matches the query';
+}
+
+/// Thrown building a model from a stored record that lacks [field], which
+/// the model declares non-nullable with no default: it was stored before
+/// the field was required, or written around the model. Declare a default
+/// or backfill the record.
+///
+/// A query, `find` and `all` leave such a record out, and report it once,
+/// rather than fail: a page showing the model treats it as not there (a
+/// 404), and every other record still shows.
+class DVIncompleteRecordError extends StateError {
+  DVIncompleteRecordError(this.model, this.field, this.key)
+      : super('Dartvel: $model.$field is missing or null in record $key; '
+            'declare a default or backfill the record.');
+
+  final String model;
+  final String field;
+  final Object? key;
+}
+
+final Set<String> _reportedIncomplete = <String>{};
+
+/// [records] built with [load], leaving out each one that lacks a field its
+/// model cannot do without ([DVIncompleteRecordError]), reported once per
+/// record per process so a page read often does not flood the log.
+List<M> dvLoadEach<M>(Iterable<DVRecord> records, M Function(DVRecord) load) {
+  final List<M> models = <M>[];
+  for (final DVRecord record in records) {
+    try {
+      models.add(load(record));
+    } on DVIncompleteRecordError catch (error) {
+      if (_reportedIncomplete.length < 10000 &&
+          _reportedIncomplete.add('${error.model}/${error.key}/${error.field}')) {
+        DVObservability.logger.warn('${error.message} It is left out of what '
+            'reads ${error.model} until then.');
+      }
+    }
+  }
+  return models;
 }
 
 /// The row a query lambda is given. A generated extension on `DVRow<Order>`
@@ -593,7 +633,7 @@ final class DVQuery<M> {
     final Future<List<M>> Function(List<DVRecord>)? many = _source.loadMany;
     final List<M> models = many != null
         ? await many(list)
-        : <M>[for (final DVRecord r in list) _source.load!(r)];
+        : dvLoadEach<M>(list, _source.load!);
     if (models.isNotEmpty) {
       for (final DVInclude<M> include in _includes) {
         await include.attach(models);
@@ -620,10 +660,15 @@ final class DVQuery<M> {
   /// Every record the query picks.
   Future<List<M>> all() async => _models(await _select());
 
-  /// The first record, or null when there is none.
+  /// The first record, or null when there is none. A record its model
+  /// cannot read back ([DVIncompleteRecordError]) is passed over for the
+  /// next one.
   Future<M?> firstOrNull() async {
     final List<DVRecord> records = await _select(limit: 1);
-    return records.isEmpty ? null : (await _models(records)).single;
+    if (records.isEmpty) return null;
+    final M? first = (await _models(records)).firstOrNull;
+    if (first != null || _limit == 1) return first;
+    return (await _models(await _select())).firstOrNull;
   }
 
   /// The first record; throws [DVNotFoundError] when there is none.

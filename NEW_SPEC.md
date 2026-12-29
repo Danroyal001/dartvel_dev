@@ -13220,12 +13220,26 @@ class const _Article({required final String id, required final String title});
   private, no-store` and `X-Robots-Tag: noindex`, the page data and rendered
   page caches step aside, and a link that fails verification or has expired
   serves the published record.
-- **A draft is held to the model's own rules.** What `@DVModel.validate(...)`
-  declares (the blog's slug rule, say) is checked when a draft is saved or
-  edited and again before a publish, and a refused draft is not kept: Studio
-  answers `400 bad_values` with the model's own words and each refused field
-  under `fields`. A record that could never be published never becomes a
-  version.
+- **A draft is held to the model's own fields and rules.** Every field that
+  is neither nullable nor given a default (the blog's `publishAt`, say) has to
+  be there, and what `@DVModel.validate(...)` declares (the blog's slug rule)
+  has to hold, when a draft is saved or edited and again at submit, approve,
+  schedule and publish. A refused draft is not kept: Studio answers
+  `400 bad_values` with every problem at once and each refused field under
+  `fields`. A record that could never be read back as its model never becomes
+  a version, and a version stored before a field was required cannot move on
+  until it is filled in. The generator tells Studio which fields have a
+  default (`hasDefault` in the model's spec); every other non-nullable field
+  is one the model cannot do without, as for a model designed in Studio.
+- **A scheduled publish checks too.** The content workflow asks
+  `publishable` before every publish, by a person or at a slot; a version
+  that fails it is not put live, goes back to approved with the reason as its
+  note, and is reported (`DVContentScheduleOutcome.incomplete`).
+- **A record its model cannot read is not a failed page.** A stored record
+  lacking a field the model cannot do without throws
+  `DVIncompleteRecordError` when built; a query, `find` and `all` pass it
+  over and log it once, so its page answers 404 as for a missing record and
+  every other record still shows.
 - **Application code is refused too.** A workflow model's generated `save()`
   and `destroy()` throw `DVWorkflowWriteRefused`, a 403 refusal with the
   same words Studio's refusal uses, so a backend function that tries one
@@ -13341,7 +13355,12 @@ dartvel:
 ```
 
 - A development build serves it with no configuration. A release or profile
-  build serves it only with `enabled: true`.
+  build serves it only with `enabled: true`. That default is deliberate: an
+  application deployed by someone who never read this section must not
+  gain an admin endpoint. Studio is still part of every app Dartvel
+  creates: the `dartvel create` scaffold (both templates) writes
+  `admin: enabled: true`, so a new project's release build serves Studio
+  as guarded routes, and `enabled: false` takes it out of every build.
 - When the mount is enabled, the client stops compiling the pages in
   `lib/pages/_dartvel_admin`, so the editor is not shipped to every user.
 - On a release mount the caller must be signed in **and** allowed the
@@ -15797,8 +15816,8 @@ before any native writers run.
 `dartvel create --template site` (default `app`) starts a website instead of one
 page. It adds and mounts every first-party content module the catalogue has
 (blog, gallery, contact, comments), each at its own mount and switchable in
-Studio. It also turns Studio on in the release build (`dartvel.admin.enabled:
-true`) and writes two files. `lib/pages/index.dart` is a home page that lists
+Studio. Like the default template, it turns Studio on in the release build
+(`dartvel.admin.enabled: true`), and it writes two files. `lib/pages/index.dart` is a home page that lists
 what the modules put in `DVModuleSlots.navigation`. `lib/pages/_layout.dart`
 is a header with the site name, those links and the account links, plus a
 footer. Both are in the app theme, light and dark, with no layout of their own

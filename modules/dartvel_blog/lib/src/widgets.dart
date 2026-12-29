@@ -74,10 +74,16 @@ Widget blogChip(BuildContext context, String label, String own) => DVNavLink(
       ),
     );
 
-/// The note a page shows while its data is on its way, or why it is not.
+/// The note a page shows while its data is on its way, or why it is not: the
+/// server's own words when it answered that nothing is there (a 404), so a
+/// missing post is not reported as a failed connection.
 Widget blogNote(BuildContext context, Object? error) => _muted(
       context,
-      error == null ? 'Loading posts…' : 'The blog could not be loaded. Check your connection and try again.',
+      switch (error) {
+        null => 'Loading posts…',
+        DVBackendFunctionException(statusCode: 404, :final String message) when message.isNotEmpty => message,
+        _ => 'The blog could not be loaded. Check your connection and try again.',
+      },
     );
 
 Widget _cover(BlogPostView post, {double? height}) => DVBox.image(
