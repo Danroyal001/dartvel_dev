@@ -8,10 +8,13 @@ import 'package:dartvel_core/dartvel.dart'
         DVAnalyticsSettings,
         DVCacheConfig,
         DVCacheConfigException,
+        DVDataApiConfig,
         DVSessionsConfig,
         DVSessionsConfigException,
         DVBillingConfig,
         DVBillingConfigException,
+        DVBackupSettings,
+        DVCronSchedule,
         DVCrashConfig,
         DVCrashSinkChoice,
         DVHosts,
@@ -21,6 +24,8 @@ import 'package:dartvel_core/dartvel.dart'
         DVSessionScopeResolution,
         DVLogConfig,
         DVOpenTelemetryConfig,
+        DVFormsConfig,
+        DVFormsConfigException,
         DVPlatformApiConfig,
         DVWebhooksConfig,
         DVWebhooksConfigException,
@@ -64,6 +69,7 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import '../build/document_slots.dart' show dvPageCspWithProjectSlots;
+import '../config/dartvel_section.dart' show dvDartvelSection;
 import '../build/graphql_options.dart';
 import '../build/runtime_packages.dart';
 import '../build/server_options.dart';
@@ -118,6 +124,19 @@ class BackendGenerator {
     }
   }
 
+  /// `dartvel.dataApi`, read with the parser the runtime uses. A value the
+  /// runtime could not honour fails the build here.
+  static DVDataApiConfig _dvDataApiConfig(String root) {
+    try {
+      return DVDataApiConfig.fromPubspec(
+          dvDartvelSection(root).values[DVDataApiConfig.key]);
+    } on ArgumentError catch (error) {
+      throw StateError(
+        'pubspec.yaml ${error.name}: ${error.message} (got ${error.invalidValue})',
+      );
+    }
+  }
+
   /// `dartvel.openTelemetry`, read with the parser the runtime uses, with
   /// the service named after the package and versioned by its pubspec where
   /// the section does not say. A setting the runtime could not honour fails
@@ -136,6 +155,19 @@ class BackendGenerator {
       throw StateError(
         'pubspec.yaml ${error.name}: ${error.message} (got ${error.invalidValue})',
       );
+    }
+  }
+
+  /// `dartvel.forms`, read with the parser the server uses.
+  static DVFormsConfig _dvFormsConfig(String root) {
+    final File pubspec = File(p.join(root, 'pubspec.yaml'));
+    if (!pubspec.existsSync()) return const DVFormsConfig();
+    final Object? doc = loadYaml(pubspec.readAsStringSync());
+    final Object? dartvel = doc is Map ? doc['dartvel'] : null;
+    try {
+      return DVFormsConfig.read(dartvel is Map ? _dvPlainYaml(dartvel['forms']) : null);
+    } on DVFormsConfigException catch (error) {
+      throw StateError('pubspec.yaml $error');
     }
   }
 
@@ -627,10 +659,17 @@ ${inputs.join('\n')}
   // until the application installs its auth provider.
 ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPath, (dv.Request req) => core.dvWithRequestTenant(req, () async {
     if (!_dvValidateCsrf(req, null)) return _dvCsrfForbidden();
+    // The sign-up form's honeypot, stamp and challenge: required of a browser.
+    final dv.Response? spam = await core.DVFormProtection.guard(req, required: true, action: 'sign-up');
+    if (spam != null) return spam;
     return core.DVAuthEndpoints.signUp(req);
   }));
 ''' : '  // dartvel.auth.signUp: false -- accounts are not opened here.\n'}  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signInPath, (dv.Request req) => core.dvWithRequestTenant(req, () async {
     if (!_dvValidateCsrf(req, null)) return _dvCsrfForbidden();
+    // The sign-in form's proof, checked when it is sent; no minimum time,
+    // because a password manager fills and submits in under a second.
+    final dv.Response? spam = await core.DVFormProtection.guard(req, required: false, timing: false, action: 'sign-in');
+    if (spam != null) return spam;
     return core.DVAuthEndpoints.signIn(req);
   }));
   router.post(cfg.apiBasePath + core.DVAuthEndpoints.secondFactorPath, (dv.Request req) => core.dvWithRequestTenant(req, () async {
@@ -783,6 +822,7 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
     // block it refuses (DV-BILLING-001) stops here, before anything is
     // written.
     final DVBillingConfig? billing = _dvBillingConfig(root);
+    final String backupConfiguration = _dvBackupConfiguration(root);
     // Module calls carried to the backend, refused here when one names no
     // policy (DV-MODULE-021), before anything is written.
     final List<DVModuleRpcRoute> moduleRpcRoutes = dvModuleRpcRoutes(root);
@@ -1207,6 +1247,8 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
         'bgTimeout': backgroundOptions.timeout ?? '',
         // offline: true -- the route answers an idempotency key once.
         'offline': offlineFunction ? '1' : '',
+        // formProof: whether a call must carry a Dartvel form's signed proof.
+        'formProof': dvFormCheckFromSource(src, rel: rel, rawExposure: (raw.rawPath ?? raw.rawPathSuffix) != null),
       });
     }
 
@@ -1411,6 +1453,17 @@ $openApiJson\'\'\';
             _dvOpenTelemetryConfig(root, pkgName).toDeclaration()))
         .replaceAll(r'$', r'\$');
     final bool servesClientLogs = logging.ship;
+    // dartvel.dataApi: the model data API opened to other sites and apps.
+    // Off, nothing of it is generated: /_dartvel/data serves Studio's models
+    // as it always has, and /api/v1 is a path like any other.
+    final DVDataApiConfig dataApi = _dvDataApiConfig(root);
+    final String dataApiDeclaration = jsonEncode(jsonEncode(dataApi.toPubspec()))
+        .replaceAll(r'$', r'\$');
+    // dartvel.forms: the spam protection every form has, embedded as the
+    // build read it. A block Dartvel cannot honour, or a captcha secret
+    // written out, fails the build here.
+    final String formsDeclaration = jsonEncode(jsonEncode(_dvFormsConfig(root).toPubspec()))
+        .replaceAll(r'$', r'\$');
     // dartvel.purchases: the device's purchase calls and the stores'
     // notifications. Absent, nothing is registered and the routes 404.
     final bool servesPurchases = _dvServesPurchases(root);
@@ -1527,7 +1580,10 @@ $openApiJson\'\'\';
         // And with what the project's own page-edge HTML loads
         // (dartvel.platforms.web.document): its hosts, and its inline
         // scripts' hashes when the policy cannot work them out per page.
-        : dvPageCspWithProjectSlots(root, dvPageCspWithModules(declaredPageCsp, dvDiscoverModuleMounts(root)));
+        // And with the captcha provider's hosts, when dartvel.forms names one.
+        : dvAddContentSecurityPolicySources(
+            dvPageCspWithProjectSlots(root, dvPageCspWithModules(declaredPageCsp, dvDiscoverModuleMounts(root))),
+            _dvFormsConfig(root).challenge?.cspSources ?? const <String, List<String>>{});
     final String pageCspLiteral = pageCsp == null ? 'null' : "'${esc(pageCsp)}'";
 
     // Every mounted module's models, for Studio beside the application's:
@@ -1748,6 +1804,7 @@ $syncInstaller
 $sessionStoreOpener
 $webhooksConfiguration
 $billingConfiguration
+$backupConfiguration
 // Multipart structures and parser (bytes): collects text fields and files
 class DvMultipartFile {
   final String name;
@@ -2039,6 +2096,10 @@ dv.Router buildBackendRouter() {
   dartvelRegisterBackendPolicies();
   core.DVBackendPolicy.verifyRegistered(const <String>[${routeActions.map((String a) => "'$a'").join(', ')}]);$middlewareVerification
 ${graphqlOptions?.installSource ?? ''}  final router = dv.Router();
+  // Every form asks for its stamp here when it is drawn (dartvel.forms),
+  // with accounts or without: a contact form is a form too.
+  router.get(cfg.apiBasePath + core.DVFormProtection.stampPath, (dv.Request req) async =>
+      core.DVFormProtection.installed?.stampResponse() ?? dv.Response(404));
 ${_dvAuthRouteSource(authApi)}  bool _hasHealth = false;
 ${backendEntries.map((e) {
           final path = esc(e['path'] ?? '');
@@ -2392,7 +2453,7 @@ $readBody
           }
         }
       }
-    } catch (e) { /* ignore body read errors */ }${rawExposure ? '' : "\n    if (${authenticates ? 'core.DVApiPrincipal.current == null && ' : ''}!_dvValidateCsrf(req, body)) return _dvCsrfForbidden();"}''';
+    } catch (e) { /* ignore body read errors */ }${rawExposure ? '' : "\n    if (${authenticates ? 'core.DVApiPrincipal.current == null && ' : ''}!_dvValidateCsrf(req, body)) return _dvCsrfForbidden();"}${rawExposure || e['formProof'] == 'off' ? '' : e['formProof'] == 'required' ? "\n    { final dv.Response? spam = await core.DVFormProtection.guard(req, required: true, anyCaller: true, action: 'form'); if (spam != null) return spam; }" : "\n    { final dv.Response? spam = await core.DVFormProtection.guard(req, required: false); if (spam != null) return spam; }"}''';
 
           // The policy gate, after the body is read so CSRF still runs first and
           // before the function is called. Emitted per route rather than wrapped
@@ -2809,9 +2870,17 @@ Future<dv.ServerHandle> startBackend({String? host, int? port, dv.TlsConfig? tls
   // them again when it is built; nothing that runs while the database is
   // made ready -- a job, a preview check -- may meet an empty registry.
   dartvelRegisterBackendPolicies();
+  // dartvel.backup, and a restore Studio staged switched in before anything
+  // opens the database: a database file cannot be swapped under a process
+  // that has it open.
+  _dartvelConfigureBackups();
+  if (core.DVPreviewServer.current == null) {
+    await core.DVBackupRuntime.finishPendingRestore(connection: core.DVProcessStores.connectionFor(fallback: defaultDatabase));
+  }
   // [defaultDatabase] when DATABASE_URL is not set: a web-server binary's
   // SQLite file, created here on its first run.
   final core.DVProcessStores stores = core.DVProcessStores.install(fallback: defaultDatabase);
+  core.DVBackupRuntime.install(connection: stores.connection, database: stores.database);
   await _dartvelPrepareDatabase(stores);
   // The store dartvel.cache names, before anything reads or writes DV.Cache.
   await _dartvelInstallCache(stores.database);
@@ -2860,6 +2929,10 @@ Future<dv.ServerHandle> startBackend({String? host, int? port, dv.TlsConfig? tls
   // The keys signed links -- verification, reset, one-time -- are made with, and
   // where single-use links are recorded as spent. Before the first request.
   await configureDartvelBackendSigning(database: dartvelDatabase, environment: Platform.environment);
+  // dartvel.forms: the honeypot, the signed stamp and the captcha every form
+  // has, signed with the keys just installed. A captcha whose secret is not in
+  // the environment stops the start rather than serve its forms unprotected.
+  core.DVFormProtection.configure(core.DVFormsConfig.read(conv.jsonDecode($formsDeclaration)), environment: Platform.environment);
   // DV.RateLimiter counts in the same database as the sign-in limits.
   configureDartvelBackendLimits(dartvelDatabase);
   // The application's own sessions authenticate on every route. In the store
@@ -2948,6 +3021,9 @@ ${telegramProvider == null ? '' : '''  if (!core.DVAuthEndpoints.installed) {
     // DV.Privacy is not configured.
     _dartvelPrivacyTimer?.cancel();
     _dartvelPrivacyTimer = core.DVPrivacyRuntime.startSchedules(every: scheduleTick, clock: scheduleClock, lease: scheduleLease ?? stores.scheduleLeaseFor(processConfiguration), onFailure: core.DVServerCrashes.recordScheduled);
+    // dartvel.backup: the scheduled backup, claimed like the schedules.
+    _dartvelBackupTimer?.cancel();
+    _dartvelBackupTimer = core.DVBackupRuntime.startSchedules(every: scheduleTick, clock: scheduleClock, lease: scheduleLease ?? stores.scheduleLeaseFor(processConfiguration));
     // Change capture's pass: backfill a destination never copied to,
     // dispatch what is pending, measure lag, prune the log. A process given
     // no role is the whole deployment and runs those jobs itself; with roles
@@ -3013,22 +3089,33 @@ ${studioOff ? '''  // Studio is off (dartvel.admin.enabled: false): no dashboard
   // The data API of the models designed in Studio: their records, read and
   // written through the same checks Studio's own writes go through, for the
   // callers each model's access allows.
-  final core.DVModelDataApi? modelData = !dartvelStudio ? null : core.DVModelDataApi(database: () => const core.DVDatabase().configuredAdapter ?? dartvelDatabase);
+${dataApi.enabled ? '  // Served by modelData ahead of the application, below: outside access is on.' : '  final core.DVModelDataApi? modelData = !dartvelStudio ? null : core.DVModelDataApi(database: () => const core.DVDatabase().configuredAdapter ?? dartvelDatabase);'}
+  // Interface text changed in Studio's Translations screen: applied to every
+  // page this serves, and one JSON per language at /_dartvel/i18n for the app.
+  final core.DVInterfaceText? interfaceText = adminServer?.api.interfaceText;
+  core.DVInterfaceText.served = interfaceText;
   // A release with Studio compiled out publishes nothing, and the web app
   // still asks on every page: an empty list, not a 404.
   final core.DVPublishedPages noPublishedPages = core.DVPublishedPages(database: () => null);
-  final Future<dv.Response> Function(dv.Request) handler = publishedPages == null || modelData == null
+  final Future<dv.Response> Function(dv.Request) handler = publishedPages == null${dataApi.enabled ? '' : ' || modelData == null'}
       ? (dv.Request request) async => await noPublishedPages.respond(request) ?? await withAdmin(request)
-      : (dv.Request request) async => await publishedPages.respond(request) ?? await modelData.respond(request) ?? await withAdmin(request);'''}
+      : (dv.Request request) async => await publishedPages.respond(request) ?? ${dataApi.enabled ? '' : 'await modelData.respond(request) ?? '}await interfaceText?.respond(request) ?? await withAdmin(request);'''}
   // The documentation site, when the build carries one: its mount is its own,
   // ahead of everything else, and what it hides falls through to the
   // application like any path nobody serves. Independent of Studio.
+${!dataApi.enabled ? '  final Future<dv.Response> Function(dv.Request) dataHandler = handler;' : '''  // The model data API (dartvel.dataApi): every data model's records at
+  // /_dartvel/data, and at its stable alias ${dataApi.path} for other sites
+  // and apps -- one handler at two addresses, ahead of the application's
+  // routes. A path it does not answer falls through unread.
+  final core.DVModelDataApi modelData = core.DVModelDataApi(database: () => const core.DVDatabase().configuredAdapter ?? dartvelDatabase, models: ${studioModules.isEmpty ? 'dartvelStudioModels' : '<core.DVStudioModelSpec>[...dartvelStudioModels, ${studioModules.map(((String, String) m) => '...${m.$2}.dartvelStudioModels').join(', ')}]'}, config: core.DVDataApiConfig.fromPubspec(conv.jsonDecode($dataApiDeclaration)));
+  final Future<dv.Response> Function(dv.Request) dataHandler =
+      (dv.Request request) async => await modelData.respond(request) ?? await handler(request);'''}
   final core.DVDocsServer? docsServer = docs == null || docsRoot == null || !docs.enabled
       ? null
       : core.DVDocsServer(mount: docs, root: docsRoot, adminMount: admin ?? const core.DVAdminMount(path: '/__studio', enabled: true, requiresAuth: true));
   final Future<dv.Response> Function(dv.Request) siteHandler = docsServer == null
-      ? handler
-      : (dv.Request request) async => await docsServer.respond(request) ?? await handler(request);
+      ? dataHandler
+      : (dv.Request request) async => await docsServer.respond(request) ?? await dataHandler(request);
   return dv.serve(siteHandler, host: bindHost, port: bindPort, tls: tls, h2c: h2c, cors: cors ?? dartvelConfiguredCors, spaRoot: spaRoot, pageData: dartvelPageData, pageStore: pageStore, publishedRoutes: publishedPages?.routes, compression: compression ?? dartvelCompression, securityHeaders: dartvelSecurityHeaders, pageContentSecurityPolicy: dartvelPageContentSecurityPolicy, previewMembership: previewMembership, requestTimeout: dartvelRequestTimeoutSeconds == null ? const Duration(seconds: 60) : Duration(seconds: dartvelRequestTimeoutSeconds!), maxBodyBytes: maxBodyBytes ?? dartvelMaxBodyBytes, routeBodyLimits: <dv.DVRouteBodyLimit>[
     // A patch is larger than a request body usually is.
     if (patchPrefix != null) dv.DVRouteBodyLimit('POST', '\$patchPrefix/_dartvel/publish', $dvPatchPublishMaxBytes),
@@ -3044,6 +3131,9 @@ Timer? _dartvelAccountSweepTimer;
 
 /// The retention sweep and erasure deadline schedules, likewise.
 Timer? _dartvelPrivacyTimer;
+
+/// The scheduled backup, likewise.
+Timer? _dartvelBackupTimer;
 
 /// Configures DV.Analytics and DV.Privacy in a worker or cron process over
 /// the database it shares, as a web process does, and starts the privacy
@@ -3152,6 +3242,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       await stopped;
       _dartvelScheduleTimer?.cancel();
       _dartvelAccountSweepTimer?.cancel();
+      _dartvelBackupTimer?.cancel();
       _dartvelPrivacyTimer?.cancel();
       _dartvelCaptureTimer?.cancel();
       _dartvelBackgroundTimer?.cancel();
@@ -3247,7 +3338,9 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       _dvRegisterBackgroundFunctions();
       // The account deletion sweep ticks where the schedules do.
       configureDartvelBackendAccounts();
+      _dartvelConfigureBackups();
       final core.DVProcessStores stores = core.DVProcessStores.install(fallback: defaultDatabase);
+      core.DVBackupRuntime.install(connection: stores.connection, database: stores.database);
       await _dartvelPrepareDatabase(stores);
       await _dartvelInstallCache(stores.database);
       await _dartvelInstallSync();
@@ -3271,6 +3364,8 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       await framework.DVCaptureRuntime.start();
       await _dartvelStartBackendPrivacy(stores);
       final Timer? privacySchedules = core.DVPrivacyRuntime.startSchedules(every: scheduleTick, clock: scheduleClock, lease: lease, onFailure: core.DVServerCrashes.recordScheduled);
+      // dartvel.backup, claimed through the same lease.
+      final Timer? backupSchedule = core.DVBackupRuntime.startSchedules(every: scheduleTick, clock: scheduleClock, lease: lease);
       // Capture's pass, dispatching to the worker.
       final Timer? captureSchedules = framework.DVCaptureRuntime.startSchedules(every: scheduleTick);
       stdout.writeln(timer == null ? 'dartvel cron: this application declares no backend schedule' : 'dartvel cron ticking \${dartvelBackendCronEntries.length} backend schedule(s)');
@@ -3278,6 +3373,7 @@ Future<void> dartvelMain(List<String> arguments, {Future<void>? until, core.DVPr
       timer?.cancel();
       accountSweep?.cancel();
       privacySchedules?.cancel();
+      backupSchedule?.cancel();
       captureSchedules?.cancel();
       await cronHealth?.close();
       await core.DVOpenTelemetry.shutdown();
@@ -3368,6 +3464,8 @@ const String dvGenBuildId = '$backendHash';
     sbClient.writeln("import 'package:dartvel_core/dartvel.dart';");
     // The device queue an offline: true function is sent through.
     sbClient.writeln("import 'package:dartvel_core/framework.dart' show DVOfflineCalls;");
+    // What a form's submission adds to every request it makes (dartvel.forms).
+    sbClient.writeln("import 'package:dartvel_core/framework.dart' as dv_form show dvFormProofHeaders;");
     // The runtime import is decided after the body is written; see below.
     sbClient.writeln('''
 /// Multipart fields for a generated POST. Modelled here rather than taken
@@ -3404,7 +3502,7 @@ class DartvelClient {
       'bool _dvRequiresCsrf(String method) => const DVCSRF().requiresValidation(method);',
     );
     sbClient.writeln(
-      'Map<String, String> _dvHeadersWithCsrf(String method, Map<String, String> headers) { if (!_dvRequiresCsrf(method)) return headers; return {...headers, DVCSRF.headerName: headers[DVCSRF.headerName] ?? _dvCsrfToken}; }',
+      'Map<String, String> _dvHeadersWithCsrf(String method, Map<String, String> headers) { if (!_dvRequiresCsrf(method)) return headers; return {...headers, ...dv_form.dvFormProofHeaders(), DVCSRF.headerName: headers[DVCSRF.headerName] ?? _dvCsrfToken}; }',
     );
     sbClient.writeln(
       'Object? _dvPayloadWithCsrf(String method, Object? payload) { if (!_dvRequiresCsrf(method)) return payload; if (payload is DartvelFormData) { payload.fields.putIfAbsent(DVCSRF.fieldName, () => _dvCsrfToken); return payload; } if (payload is Map<Object?, Object?>) { final copy = Map<String, Object?>.from(payload); copy.putIfAbsent(DVCSRF.fieldName, () => _dvCsrfToken); return copy; } return payload; }',
@@ -6916,4 +7014,98 @@ List<Map<String, Object?>> dvServerSchemaTables(String root) {
     }
   }
   return tables;
+}
+
+/// The generated `_dartvelConfigureBackups`: `dartvel.backup` from
+/// pubspec.yaml, read at build time by the reader the server reads it with,
+/// so a schedule that does not parse fails the build rather than a night.
+///
+/// Without `dartvel.backup`, the deprecated
+/// `dartvel.infra.<env>.database.backup` (`schedule`, `retain`) is read in
+/// its place: production's, else the only environment's. There is one
+/// backup engine and one scheduler, the application's own; the infra key
+/// used to install a pg_dump timer of its own beside it.
+String _dvBackupConfiguration(String root) {
+  final File pubspec = File(p.join(root, 'pubspec.yaml'));
+  Object? block;
+  Object? dartvel;
+  if (pubspec.existsSync()) {
+    final Object? parsed = loadYaml(pubspec.readAsStringSync());
+    dartvel = parsed is YamlMap ? parsed['dartvel'] : null;
+    block = dartvel is YamlMap ? dartvel['backup'] : null;
+  }
+  Map<String, Object?> config = block is YamlMap
+      ? <String, Object?>{
+          for (final MapEntry<Object?, Object?> e in block.entries)
+            '${e.key}': e.value is YamlNode ? (e.value! as YamlNode).value : e.value,
+        }
+      : <String, Object?>{};
+  if (block == null && dartvel is YamlMap) {
+    final Map<String, Object?>? legacy = dvLegacyInfraBackup(dartvel['infra']);
+    if (legacy != null) {
+      config = legacy;
+      block = legacy;
+    }
+  }
+  try {
+    DVBackupSettings.fromConfig(block == null ? null : config);
+  } on FormatException catch (error) {
+    throw StateError(error.message);
+  }
+
+  final Object? directory = config['directory'];
+  return '''
+/// `dartvel.backup` from pubspec.yaml: when backups are taken, how many are
+/// kept, and where. Studio's Backups screen can change the schedule and the
+/// count; this is what it starts from.
+void _dartvelConfigureBackups() {
+  core.DVBackupRuntime.configure(
+    settings: core.DVBackupSettings.fromConfig(${block == null ? 'null' : "conv.jsonDecode('${esc(jsonEncode(config))}')"}),
+    directory: ${directory == null ? 'null' : "'${esc('$directory')}'"},
+  );
+}
+''';
+}
+
+/// `dartvel.backup` read from the deprecated
+/// `dartvel.infra.<env>.database.backup`: production's, else the only
+/// environment's that declares one. Null when none does.
+///
+/// `retain` becomes `max_age_days`, and `keep` the number of backups the
+/// schedule takes in that time, so age is what removes them, as it was.
+Map<String, Object?>? dvLegacyInfraBackup(Object? infra) {
+  if (infra is! Map) return null;
+  final Map<String, Map<Object?, Object?>> declared = <String, Map<Object?, Object?>>{};
+  for (final MapEntry<Object?, Object?> env in infra.entries) {
+    final Object? database = env.value is Map ? (env.value as Map)['database'] : null;
+    final Object? backup = database is Map ? database['backup'] : null;
+    // Only the deprecated keys say anything about the backups themselves.
+    if (backup is Map && (backup['schedule'] != null || backup['retain'] != null)) {
+      declared['${env.key}'] = backup;
+    }
+  }
+  final Map<Object?, Object?>? backup =
+      declared['production'] ?? (declared.length == 1 ? declared.values.single : null);
+  if (backup == null) return null;
+  final String schedule = '${backup['schedule'] ?? DVBackupSettings.defaultSchedule}';
+  final Match? retain = RegExp(r'^(\d+)d$').firstMatch('${backup['retain'] ?? ''}'.trim());
+  final int? days = retain == null ? null : int.parse(retain.group(1)!);
+  int keep = DVBackupSettings.defaultKeep;
+  if (days != null) {
+    final DVCronSchedule cron = DVCronSchedule.parse(schedule);
+    final DateTime start = DateTime.utc(2026);
+    final DateTime end = start.add(Duration(days: days));
+    keep = 0;
+    DateTime? next = cron.nextAfter(start);
+    while (next != null && !next.isAfter(end) && keep < 100000) {
+      keep++;
+      next = cron.nextAfter(next);
+    }
+    if (keep < 1) keep = 1;
+  }
+  return <String, Object?>{
+    'schedule': schedule,
+    'keep': keep,
+    if (days != null) 'max_age_days': days,
+  };
 }

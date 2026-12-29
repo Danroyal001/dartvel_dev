@@ -241,7 +241,6 @@ void main() {
         ]),
       );
       for (final DVInfraResource unit in services) {
-        if (unit.id == 'shop-backup.service') continue;
         if (unit.content == null) {
           // A unit its package ships (caddy, nftables): not written here,
           // but still enabled so it comes back at boot.
@@ -345,20 +344,21 @@ void main() {
       expect(backend, isNot(contains('EnvironmentFile')));
     });
 
-    test('a backup is a timer with the declared schedule and retention', () {
+    test('a backup is the application\'s own, not a second timer beside it',
+        () {
       final DVInfraDesiredState state = desired(production());
-      final String timer = state.byId('shop-backup.timer')!.content!;
-      expect(timer, contains('OnCalendar=*-*-* 03:00:00'));
-      expect(timer, contains('Persistent=true'));
-      final String script =
-          state.byId('/usr/local/lib/dartvel/shop/backup.sh')!.content!;
-      expect(script, contains('pg_dump'));
-      expect(script, contains('-mtime +30'));
-      final String service = state.byId('shop-backup.service')!.content!;
-      // The connection string carries a password and pg_dump takes it as an
-      // argument; other users must not be able to read the process list.
-      expect(service, contains('ProtectProc=invisible'));
-      expect(service, contains('LoadCredentialEncrypted=DATABASE_URL:'));
+      // One engine and one scheduler: the backend takes, verifies and prunes
+      // backups itself (dartvel.backup), so nothing else is scheduled.
+      expect(state.byId('shop-backup.timer'), isNull);
+      expect(state.byId('shop-backup.service'), isNull);
+      expect(state.byId('/usr/local/lib/dartvel/shop/backup.sh'), isNull);
+      // pg_dump runs inside the backend, so the client tools are installed.
+      expect(state.byId('postgresql-client'), isNotNull);
+      // The backups land in the data folder the backend can write.
+      final String backend = state.byId('shop-backend-1.service')!.content!;
+      expect(backend, contains('Environment=DARTVEL_DATA_DIR=/var/lib/shop'));
+      expect(backend, contains('StateDirectory=shop'));
+      expect(state.notes, anyElement(contains('/var/lib/shop/backups')));
     });
 
     test('a backup with no DATABASE_URL secret is refused, not skipped', () {
@@ -367,7 +367,7 @@ void main() {
         secrets: const <String>{'PAYSTACK_SECRET'},
       );
       expect(state.unsupported, anyElement(contains('DATABASE_URL')));
-      expect(state.byId('shop-backup.timer'), isNull);
+      expect(state.notes, isNot(anyElement(contains('/var/lib/shop/backups'))));
     });
 
     test('what the generated backend cannot do is refused, not installed',

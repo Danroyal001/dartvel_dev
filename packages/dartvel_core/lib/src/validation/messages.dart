@@ -3,10 +3,9 @@ library;
 
 /// The messages a refused rule is told in.
 ///
-/// English is built in. An application adds a language with [add], or by
-/// loading its catalogue with the keys `validation.<rule>` (the Flutter side's
-/// `I18n.load` forwards those here), and a server picks the language of the
-/// request with [negotiate]. A message is a template: `{attribute}` is the
+/// English is built in. An application adds a language with [add], and a
+/// server picks the language of the request with [negotiate]. A message is a
+/// template: `{attribute}` is the
 /// field's name as the reader knows it, and each rule adds its own
 /// (`{min}`, `{max}`, `{other}`, `{values}`).
 abstract final class DVValidationMessages {

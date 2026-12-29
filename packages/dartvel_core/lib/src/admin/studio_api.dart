@@ -38,13 +38,20 @@ import '../database/adapter.dart';
 import '../analytics/interactions_store.dart' show DVInteractionStore;
 import '../database/records.dart';
 import '../http/wintercg.dart';
+import '../i18n/interface_text.dart';
 import '../modules/module_state.dart'
     show DVModuleDependencyException, DVModuleRequiredException, DVModuleSetting;
 import '../modules/modules.dart'
     show DVModule, DVModuleData, DVModuleDataMode, DVModuleRegistry, dvModuleRegistry;
 import '../schema/generated_schema.dart' show dvTenantColumn;
 import '../tenancy/tenants.dart';
+import '../backup/backup_runtime.dart';
+import '../backup/backups.dart';
+import 'studio_backups.dart';
+import 'data_api_access.dart' show dvDataApiStudio;
 import 'studio_access.dart';
+import 'studio_activity.dart';
+import '../observability/observability.dart' show DVObservability;
 import 'studio_model_schema.dart';
 import 'studio_repository.dart';
 import 'studio_platforms.dart';
@@ -470,7 +477,13 @@ class DVStudioApi {
     DVGitHubTransport? gitHub,
     String? gitHubToken,
     DVModuleRegistry? modules,
+    DVInterfaceText? interfaceText,
   })  : _gitHub = gitHub,
+        interfaceText = interfaceText ??
+            DVInterfaceText(
+              database: () => database,
+              compiled: () => DVCompiledCatalogues.fromGraph(root),
+            ),
         _modules = modules ?? dvModuleRegistry,
         _gitHubToken = gitHubToken ?? Platform.environment[dvGitHubTokenVariable],
         _caller = caller ?? dvStudioSessionUserId,
@@ -483,6 +496,10 @@ class DVStudioApi {
         _queues = queues ?? (() => const <String>['default']);
 
   final DVGitHubTransport? _gitHub;
+
+  /// The interface text the Translations screen changes: the compiled
+  /// catalogues in the graph under [root], and the changes in [database].
+  final DVInterfaceText interfaceText;
 
   /// The modules the Modules screen lists and changes: the process-wide
   /// registry unless a caller hands in another.
@@ -537,6 +554,13 @@ class DVStudioApi {
   /// The answer to [request], whose path below the API is [rest] (no
   /// leading slash).
   Future<Response> respond(Request request, String rest) =>
+      _noting(
+        request,
+        () => _respond(request, rest),
+        path: _segmentsOf(rest),
+      );
+
+  Future<Response> _respond(Request request, String rest) =>
       _guard(() async {
         final String method = request.method.toUpperCase();
         if (method != 'GET' && method != 'HEAD') _requireCsrf(request);
@@ -563,6 +587,8 @@ class DVStudioApi {
             return await _queuesAt(method, segments.sublist(1));
           case 'cache':
             return await _cacheAt(method, segments.sublist(1));
+          case 'backups':
+            return await _backupsAt(request, method, segments.sublist(1));
           case 'analytics':
             return await _analyticsAt(request, method, segments.sublist(1));
           case 'graph':
@@ -575,6 +601,12 @@ class DVStudioApi {
             return await _platformsAt(request, method, segments.sublist(1));
           case 'modules':
             return await _modulesAt(request, method, segments.sublist(1));
+          case 'activity':
+            return await _activityAt(request, method, segments.sublist(1));
+          case 'translations':
+            return await _translationsAt(request, method, segments.sublist(1));
+          case 'data-api':
+            return await dvDataApiStudio(this, request, method, segments.sublist(1));
         }
         throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
       });
@@ -587,14 +619,45 @@ class DVStudioApi {
     List<String> rest, {
     String? method,
   }) =>
-      _guard(
-        () => _recordsOf(
-          request,
-          method ?? request.method.toUpperCase(),
-          spec,
-          rest,
+      _noting(
+        request,
+        () => _guard(
+          () => _recordsOf(
+            request,
+            method ?? request.method.toUpperCase(),
+            spec,
+            rest,
+          ),
         ),
+        method: method,
+        path: <String>['models', spec.id, 'records', ...rest],
       );
+
+  /// One page of [spec]'s records, as Studio shows a record (sensitive
+  /// fields left out), with how many [where] picks in all: the data API's paged
+  /// list. The filter, order and paging are the database's.
+  Future<({List<Map<String, Object?>> records, int total})> recordPage(
+    DVStudioModelSpec spec, {
+    DVFilter? where,
+    List<DVSort> orderBy = const <DVSort>[],
+    int? limit,
+    int? offset,
+  }) async {
+    final DVRecordTable table = _table(spec);
+    await prepare(spec, table);
+    final List<DVRecord> records = await table.select(
+      where: where,
+      orderBy: orderBy,
+      limit: limit,
+      offset: offset,
+    );
+    return (
+      records: <Map<String, Object?>>[
+        for (final DVRecord record in records) _recordJson(spec, record),
+      ],
+      total: await table.countWhere(where: where),
+    );
+  }
 
   /// [run]'s answer, with a refusal or a conflict answered as Studio shows
   /// one.
@@ -1177,6 +1240,7 @@ class DVStudioApi {
     await _checkRequired(spec, values);
     await _checkUnique(spec, table, '$key', values);
     final DVWriteResult written = await table.write(values);
+    _note?.object = '${spec.id}/$key';
     return _reply(_recordJson(spec, written.record), status: 201);
   }
 
@@ -1215,6 +1279,7 @@ class DVStudioApi {
     };
     await _checkUnique(spec, table, key, next);
     final DVWriteResult written = await table.write(next, base: current);
+    _note?.changes = _changesBetween(spec, current.values, written.record.values);
     return _reply(_recordJson(spec, written.record));
   }
 
@@ -1598,6 +1663,7 @@ class DVStudioApi {
           'title': document['title'],
           'document': jsonEncode(document),
         });
+        _note?.object = route;
         dvPurgeRenderedPages();
         return _reply(<String, Object?>{'route': route});
       case 'DELETE':
@@ -1659,6 +1725,7 @@ class DVStudioApi {
           'name': name,
           'document': jsonEncode(document),
         });
+        _note?.object = name;
         return _reply(<String, Object?>{'name': name});
       case 'DELETE':
         final String? name = request.url.queryParameters['name'];
@@ -2075,6 +2142,102 @@ class DVStudioApi {
         status: 400);
   }
 
+  // ---- translations ------------------------------------------------------
+
+  /// The Translations screen.
+  ///
+  /// `GET translations`: every language with its counts. `POST translations`
+  /// `{"locale": "pt-BR"}`: adds a language. `GET translations/<locale>`:
+  /// every key as that language has it. `PUT translations/<locale>/<key>`
+  /// `{"text": ...}`: stores a change (422 when it breaks a placeholder).
+  /// `DELETE translations/<locale>/<key>`: back to the compiled text.
+  /// `GET translations/<locale>/export`: the language as an ARB download.
+  /// `POST translations/<locale>/import` `{"arb": "..."}`: stores what an
+  /// ARB file changes and names what it refused.
+  Future<Response> _translationsAt(
+    Request request,
+    String method,
+    List<String> path,
+  ) async {
+    final DVInterfaceText text = interfaceText;
+    try {
+      if (path.isEmpty) {
+        if (method == 'POST') {
+          final Object? locale = (await _body(request))['locale'];
+          if (locale is! String) {
+            throw _StudioRefusal(400, 'bad_locale', 'Say which language to add.');
+          }
+          await text.addLocale(locale);
+        } else if (method != 'GET' && method != 'HEAD') {
+          _notAllowed();
+        }
+        return _reply(await dvStudioTranslationsSummary(text));
+      }
+      final String locale = path.first;
+      if (!(await text.locales()).contains(locale)) {
+        throw _StudioRefusal(404, 'no_locale',
+            'This application has no language "$locale". Add it first.');
+      }
+      if (path.length == 1) {
+        if (method != 'GET' && method != 'HEAD') _notAllowed();
+        return _reply(<String, Object?>{
+          'locale': locale,
+          'defaultLocale': text.compiled.defaultLocale,
+          'entries': <Object?>[
+            for (final DVInterfaceTextEntry e in await text.entries(locale))
+              e.toJson(),
+          ],
+        });
+      }
+      if (path.length == 2 && path[1] == 'export') {
+        if (method != 'GET' && method != 'HEAD') _notAllowed();
+        return Response(
+          200,
+          headers: Headers(<String, String>{
+            ..._headers,
+            'content-disposition': 'attachment; filename="app_$locale.arb"',
+          }),
+          body: Stream<List<int>>.value(utf8.encode(await text.exportArb(locale))),
+        );
+      }
+      if (path.length == 2 && path[1] == 'import') {
+        if (method != 'POST') _notAllowed();
+        final Object? arb = (await _body(request))['arb'];
+        if (arb is! String) {
+          throw _StudioRefusal(400, 'bad_arb', 'Paste the ARB file as "arb".');
+        }
+        return _reply((await text.importArb(locale, arb)).toJson());
+      }
+      // A key may itself contain a slash: everything after the locale.
+      final String key = path.sublist(1).join('/');
+      switch (method) {
+        case 'PUT':
+          final Object? value = (await _body(request))['text'];
+          if (value is! String) {
+            throw _StudioRefusal(400, 'bad_text', 'Send the new text as "text".');
+          }
+          await text.save(locale, key, value);
+        case 'DELETE':
+          await text.remove(locale, key);
+        case 'GET':
+        case 'HEAD':
+          break;
+        default:
+          _notAllowed();
+      }
+      final DVInterfaceTextEntry? entry = (await text.entries(locale))
+          .where((DVInterfaceTextEntry e) => e.key == key)
+          .firstOrNull;
+      if (entry == null) {
+        throw _StudioRefusal(404, 'no_key',
+            'No language of this application has the text "$key".');
+      }
+      return _reply(entry.toJson());
+    } on DVInterfaceTextRefusal catch (refusal) {
+      throw _StudioRefusal(refusal.status, refusal.code, refusal.message);
+    }
+  }
+
   // ---- analytics ---------------------------------------------------------
 
   /// `GET analytics?days=30`: the interaction counts the Analytics screen
@@ -2131,6 +2294,83 @@ class DVStudioApi {
       return _reply(<String, Object?>{'tag': path[1], 'dropped': dropped});
     }
     throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
+  }
+
+  // ---- backups -----------------------------------------------------------
+
+  /// The Backups screen: list, back up now, check one, stage a restore,
+  /// change the schedule, and restart a supervised server to finish a
+  /// restore.
+  Future<Response> _backupsAt(
+      Request request, String method, List<String> path) async {
+    if (path.isEmpty) {
+      if (method == 'GET' || method == 'HEAD') {
+        return _reply(await dvStudioBackupsReport());
+      }
+      if (method != 'POST') _notAllowed();
+      _requireBackups();
+      final DVBackupSnapshot snapshot = await _backupStep(DVBackupRuntime.backUpNow);
+      return _reply(<String, Object?>{'id': snapshot.id}, status: 201);
+    }
+    if (path.length == 1 && path.first == 'settings') {
+      if (method != 'PUT' && method != 'POST') _notAllowed();
+      _requireBackups();
+      try {
+        final DVBackupSettings settings =
+            await DVBackupRuntime.saveSettings(await _body(request));
+        return _reply(<String, Object?>{'settings': settings.toJson()});
+      } on FormatException catch (error) {
+        throw _StudioRefusal(400, 'bad_settings', error.message);
+      }
+    }
+    if (path.length == 1 && path.first == 'restart') {
+      if (method != 'POST') _notAllowed();
+      if (!DVBackupRuntime.canRestart) {
+        throw _StudioRefusal(409, 'no_supervisor',
+            'This server is not run by a supervisor that would start it '
+            'again, so it is not stopped from here. Restart it the way it '
+            'was started.');
+      }
+      // After the answer is on its way: a supervisor starts the server
+      // again, and the start switches the staged restore in.
+      Timer(const Duration(milliseconds: 500), () => exit(75));
+      return _reply(<String, Object?>{'restarting': true}, status: 202);
+    }
+    if (path.length == 2 && (path[1] == 'verify' || path[1] == 'restore')) {
+      if (method != 'POST') _notAllowed();
+      _requireBackups();
+      if (path[1] == 'verify') {
+        final DVBackupCheck check =
+            await _backupStep(() => DVBackupRuntime.verify(path.first));
+        return _reply(<String, Object?>{
+          'id': check.id,
+          'ok': check.ok,
+          'problems': check.problems,
+        });
+      }
+      final DVBackupRestore restore =
+          await _backupStep(() => DVBackupRuntime.stageRestore(path.first));
+      return _reply(<String, Object?>{
+        'pendingRestore': restore.id,
+        'canRestart': DVBackupRuntime.canRestart,
+      });
+    }
+    throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
+  }
+
+  void _requireBackups() {
+    if (!DVBackupRuntime.isInstalled) {
+      throw _StudioRefusal(503, 'no_backups',
+          'This server was built without backups.');
+    }
+  }
+
+  Future<T> _backupStep<T>(Future<T> Function() run) async {
+    try {
+      return await run();
+    } on DVBackupException catch (error) {
+      throw _StudioRefusal(409, 'backup', error.message);
+    }
   }
 
   // ---- grants ------------------------------------------------------------
@@ -2229,6 +2469,9 @@ class DVStudioApi {
     }
     final DVStudioGrants grants = DVStudioGrants(_database);
     await grants.grant(userId, tenant: tenant);
+    _note
+      ?..object = userId
+      ..summary = 'Gave ${email ?? userId} access to Studio on tenant $tenant.';
     return _reply(<String, Object?>{
       'userId': userId,
       'email': ?email,
@@ -2279,6 +2522,351 @@ class DVStudioApi {
     return _reply(<String, Object?>{'revoked': userId, 'tenant': tenant});
   }
 
+  // ---- activity ----------------------------------------------------------
+
+  static const Symbol _noteKey = #dartvelStudioActivityNote;
+
+  /// What the handler answering this request knows about it that the path
+  /// does not say: the key a new record was given, what changed.
+  _ActivityNote? get _note => Zone.current[_noteKey] as _ActivityNote?;
+
+  /// [run], then an Activity entry for it when it was a write that was
+  /// accepted. Recording is best effort: [DVStudioActivity.record] never
+  /// throws, so the answer is [run]'s whatever the log does.
+  Future<Response> _noting(
+    Request request,
+    Future<Response> Function() run, {
+    String? method,
+    required List<String> path,
+  }) async {
+    final _ActivityNote note = _ActivityNote();
+    final Response response = await runZoned(
+      run,
+      zoneValues: <Object?, Object?>{_noteKey: note},
+    );
+    final String verb = (method ?? request.method).toUpperCase();
+    final DVDatabaseAdapter? adapter = database;
+    if (adapter == null ||
+        verb == 'GET' ||
+        verb == 'HEAD' ||
+        response.status < 200 ||
+        response.status >= 300) {
+      return response;
+    }
+    try {
+      final DVStudioActivityEntry? entry =
+          await _activityEntry(request, verb, path, note);
+      if (entry != null) await DVStudioActivity(adapter).record(entry);
+    } on Object catch (error) {
+      DVObservability.logger.warn(
+          'An Activity entry could not be made (${error.runtimeType}); the '
+          'request carried on.');
+    }
+    return response;
+  }
+
+  /// The entry for an accepted write: what kind it was, which screen and
+  /// object it is about, and one sentence -- from what the handler noted
+  /// and, where it noted nothing, from the path.
+  Future<DVStudioActivityEntry?> _activityEntry(
+    Request request,
+    String method,
+    List<String> path,
+    _ActivityNote note,
+  ) async {
+    if (path.isEmpty) return null;
+    final Map<String, String> query = request.url.queryParameters;
+    String? id(int index) => path.length > index ? path[index] : null;
+    DVStudioActivityKind kind = DVStudioActivityKind.studioEdit;
+    String screen = path.first;
+    String? object = note.object;
+    String summary;
+    switch (path.first) {
+      case 'models':
+        final String model = id(1) ?? '';
+        if (id(2) == 'records') {
+          final String key = id(3) ?? note.object?.split('/').skip(1).join('/') ?? '';
+          object = '$model/$key';
+          switch (method) {
+            case 'POST':
+              kind = DVStudioActivityKind.recordCreated;
+              summary = 'Added the $model record $key.';
+            case 'DELETE':
+              kind = DVStudioActivityKind.recordDeleted;
+              summary = 'Deleted the $model record $key.';
+            default:
+              kind = DVStudioActivityKind.recordUpdated;
+              summary = note.changes.isEmpty
+                  ? 'Changed the $model record $key.'
+                  : 'Changed ${note.changes.keys.join(', ')} of the $model record $key.';
+          }
+        } else {
+          object = model;
+          summary = id(2) == 'source'
+              ? "Wrote the data model $model into the project's source."
+              : method == 'DELETE'
+                  ? 'Removed the data model $model.'
+                  : 'Saved the data model $model.';
+        }
+      case 'pages':
+        object ??= query['route'];
+        if (method == 'DELETE') {
+          summary = 'Removed the page ${object ?? ''}.';
+        } else {
+          kind = DVStudioActivityKind.publish;
+          summary = 'Published the page ${object ?? ''}.';
+        }
+      case 'functions':
+        object ??= query['name'];
+        summary = method == 'DELETE'
+            ? 'Removed the function ${object ?? ''}.'
+            : 'Saved the function ${object ?? ''}.';
+      case 'grants':
+        screen = 'access';
+        if (method == 'DELETE') {
+          final String who = query['userId'] ?? '';
+          object = who;
+          kind = DVStudioActivityKind.accessRevoked;
+          final String? email = await _emailOf(_directory, who);
+          summary = 'Took Studio access away from ${email ?? who}.';
+        } else {
+          kind = DVStudioActivityKind.accessGranted;
+          summary = note.summary ?? 'Gave ${object ?? 'an account'} access to Studio.';
+        }
+      case 'queues':
+        object = id(2);
+        summary = id(3) == 'discard'
+            ? 'Discarded the failed task ${id(2) ?? ''}.'
+            : 'Ran the failed task ${id(2) ?? ''} again.';
+      case 'cache':
+        object = null;
+        summary = 'Refreshed everything cached under "${id(2) ?? ''}".';
+      case 'repository':
+        object = null;
+        if (id(1) == 'sync') {
+          kind = DVStudioActivityKind.publish;
+          summary = "Sent Studio's changes to GitHub.";
+        } else {
+          kind = DVStudioActivityKind.settingChanged;
+          summary = 'Connected a GitHub repository.';
+        }
+      case 'platforms':
+        kind = DVStudioActivityKind.settingChanged;
+        object = id(1);
+        summary = id(1) == 'web'
+            ? 'Changed the HTML every web page carries.'
+            : 'Changed the ${id(1) ?? ''} platform settings.';
+      case 'modules':
+        final String module = id(1) ?? '';
+        object = module;
+        switch (id(2)) {
+          case 'enable':
+            kind = DVStudioActivityKind.moduleSwitched;
+            summary = 'Turned the module $module on.';
+          case 'disable':
+            kind = DVStudioActivityKind.moduleSwitched;
+            summary = 'Turned the module $module off.';
+          case 'uninstall':
+            kind = DVStudioActivityKind.moduleSwitched;
+            summary = 'Removed the module $module and its data.';
+          default:
+            kind = DVStudioActivityKind.settingChanged;
+            summary = 'Changed the settings of the module $module.';
+        }
+      case 'activity':
+        kind = DVStudioActivityKind.settingChanged;
+        object = null;
+        summary = note.summary ?? 'Changed the Activity log settings.';
+      default:
+        summary = note.summary ?? 'Changed ${path.join('/')} in Studio.';
+    }
+    final String? userId = await _caller(request);
+    return DVStudioActivityEntry(
+      at: DVStudioActivity.clock().toUtc(),
+      userId: userId,
+      email: userId == null ? null : await _emailOf(_directory, userId),
+      kind: kind,
+      screen: screen,
+      object: object,
+      summary: summary,
+      source: dvStudioTruncateAddress(DVAuthEndpoints.sourceOf(request)),
+      changes: note.changes,
+    );
+  }
+
+  /// Each field of [spec] whose value differs between [before] and [after]:
+  /// what it was and what it became, values cut to a readable length, and a
+  /// sensitive field only named.
+  static Map<String, DVFieldChange> _changesBetween(
+    DVStudioModelSpec spec,
+    Map<String, Object?> before,
+    Map<String, Object?> after,
+  ) {
+    Object? short(Object? value) {
+      if (value == null || value is num || value is bool) return value;
+      final String text = '$value';
+      return text.length <= 200 ? text : '${text.substring(0, 199)}…';
+    }
+
+    // The differ a record's history uses, so the two never disagree about
+    // what changed; only the length kept for the log is this screen's own.
+    return <String, DVFieldChange>{
+      for (final MapEntry<String, DVFieldChange> change in dvFieldChanges(
+        before,
+        after,
+        fields: <String>[for (final DVStudioFieldSpec field in spec.fields) field.name],
+        sensitive: <String>{
+          for (final DVStudioFieldSpec field in spec.fields)
+            if (field.sensitive || field.encrypted) field.name,
+        },
+      ).entries)
+        change.key: change.value.redacted
+            ? change.value
+            : DVFieldChange(from: short(change.value.from), to: short(change.value.to)),
+    };
+  }
+
+  /// Whether the caller may change how long the Activity log is kept: the
+  /// owner, unless the application answered otherwise.
+  Future<bool> _mayChangeActivitySettings(Request request) async {
+    final String? userId = await _caller(request);
+    final DVDatabaseAdapter? db = database;
+    const DVAuthAuthorization authorization = DVAuthAuthorization();
+    authorization.registerDeclaredAction(
+      dvStudioActivitySettingsAction,
+      (Object? caller, Object? _) => DVFirstRunOwner.mayActAsOwner(
+          caller is String ? caller : null,
+          database: db),
+    );
+    return authorization.canAction(userId, dvStudioActivitySettingsAction);
+  }
+
+  /// `GET activity?who=&kind=&object=&from=&to=&q=&page=&per=`: a page of
+  /// the log, newest first, with the total.
+  /// `GET activity/<id>`: one entry.
+  /// `GET activity/export?format=csv|json&<filters>`: the filtered view as a
+  /// download.
+  /// `GET|PUT activity/settings`: how many days entries are kept; changing it
+  /// is the owner's.
+  Future<Response> _activityAt(
+    Request request,
+    String method,
+    List<String> path,
+  ) async {
+    final DVStudioActivity activity = DVStudioActivity(_database);
+    final Map<String, String> query = request.url.queryParameters;
+    final DVStudioActivityFilter filter = DVStudioActivityFilter.fromQuery(query);
+    final String mount = _mountOf(request);
+    if (path.length == 1 && path.first == 'settings') {
+      if (method == 'PUT') {
+        if (!await _mayChangeActivitySettings(request)) {
+          throw _StudioRefusal(403, 'forbidden',
+              "Only the application's owner may change how long activity is kept.");
+        }
+        final Object? days = (await _body(request))['retentionDays'];
+        final int? parsed = days is int ? days : int.tryParse('${days ?? ''}');
+        if (parsed == null ||
+            parsed < 1 ||
+            parsed > DVStudioActivity.maxRetentionDays) {
+          throw _StudioRefusal(400, 'bad_days',
+              'Keep activity for a whole number of days from 1 to '
+              '${DVStudioActivity.maxRetentionDays}.');
+        }
+        await activity.setRetentionDays(parsed);
+        _note?.summary = 'Set the Activity log to keep entries for $parsed days.';
+      } else if (method != 'GET' && method != 'HEAD') {
+        _notAllowed();
+      }
+      return _reply(<String, Object?>{
+        'retentionDays': await activity.retentionDays(),
+        'canEdit': await _mayChangeActivitySettings(request),
+      });
+    }
+    if (method != 'GET' && method != 'HEAD') _notAllowed();
+    if (path.isEmpty) {
+      final DVStudioActivityPage page = await activity.list(
+        filter,
+        page: int.tryParse(query['page'] ?? '') ?? 1,
+        per: int.tryParse(query['per'] ?? '') ?? 50,
+      );
+      return _reply(<String, Object?>{
+        'entries': <Object?>[
+          for (final DVStudioActivityEntry entry in page.entries)
+            entry.toJson(mount: mount),
+        ],
+        'total': page.total,
+        'page': page.page,
+        'per': page.per,
+        'pages': page.pages,
+        'filters': filter.toQuery(),
+        'kinds': <Object?>[
+          for (final DVStudioActivityKind kind in DVStudioActivityKind.values)
+            <String, Object?>{'id': kind.id, 'label': kind.label},
+        ],
+        'retentionDays': await activity.retentionDays(),
+        'canEdit': await _mayChangeActivitySettings(request),
+      });
+    }
+    if (path.length == 1 && path.first == 'export') {
+      final List<DVStudioActivityEntry> entries = await activity.all(filter);
+      final String day =
+          DVStudioActivity.clock().toUtc().toIso8601String().substring(0, 10);
+      final bool csv = query['format'] != 'json';
+      return Response(
+        200,
+        headers: Headers(<String, String>{
+          ..._headers,
+          'content-type': csv
+              ? 'text/csv; charset=utf-8'
+              : 'application/json; charset=utf-8',
+          'content-disposition':
+              'attachment; filename="activity-$day.${csv ? 'csv' : 'json'}"',
+        }),
+        body: Stream<List<int>>.value(utf8.encode(csv
+            ? DVStudioActivity.toCsv(entries)
+            : jsonEncode(<String, Object?>{
+                'generatedAt': DVStudioActivity.clock().toUtc().toIso8601String(),
+                'filters': filter.toQuery(),
+                'entries': <Object?>[
+                  for (final DVStudioActivityEntry entry in entries)
+                    entry.toJson(mount: mount),
+                ],
+              }))),
+      );
+    }
+    if (path.length == 1) {
+      final DVStudioActivityEntry? entry = await activity.entry(path.first);
+      if (entry == null) {
+        throw _StudioRefusal(404, 'not_found', 'No activity entry ${path.first}.');
+      }
+      return _reply(entry.toJson(mount: mount));
+    }
+    throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
+  }
+
+  /// [rest]'s segments, decoded; a segment that does not decode is kept as
+  /// it was sent (the request itself is refused for it further on).
+  static List<String> _segmentsOf(String rest) => <String>[
+        for (final String segment in rest.split('/'))
+          if (segment.isNotEmpty)
+            () {
+              try {
+                return Uri.decodeComponent(segment);
+              } on ArgumentError {
+                return segment;
+              }
+            }(),
+      ];
+
+  /// The mount this API is answered under, from the request's path: the
+  /// part before `/api/`. Empty for a caller with no mount (Studio inside
+  /// the application).
+  static String _mountOf(Request request) {
+    final String path = request.url.path;
+    final int api = path.indexOf('/api/');
+    return api <= 0 ? '' : path.substring(0, api);
+  }
+
   static String _tenantOf(Object? value) {
     final String named = '${value ?? ''}'.trim();
     return named.isEmpty ? const DVTenants().currentTenant : named;
@@ -2298,4 +2886,39 @@ Future<Map<String, Object?>?> dvStudioAnalyticsReport(
   } on Object {
     return null;
   }
+}
+
+/// What a handler noted about the write it answered, for its Activity entry.
+class _ActivityNote {
+  String? object;
+  String? summary;
+  Map<String, DVFieldChange> changes = const <String, DVFieldChange>{};
+}
+
+/// Every language of [text] with how much of it is written, for the
+/// Translations screen's API and its server-rendered document.
+Future<Map<String, Object?>> dvStudioTranslationsSummary(
+  DVInterfaceText text,
+) async {
+  final DVCompiledCatalogues compiled = text.compiled;
+  final List<String> added = await text.addedLocales();
+  return <String, Object?>{
+    'defaultLocale': compiled.defaultLocale,
+    'locales': <Object?>[
+      for (final String locale in await text.locales())
+        await () async {
+          final List<DVInterfaceTextEntry> entries = await text.entries(locale);
+          return <String, Object?>{
+            'locale': locale,
+            'default': locale == compiled.defaultLocale,
+            'compiled': compiled.messages.containsKey(locale),
+            'added': added.contains(locale),
+            'keys': entries.length,
+            'missing': entries.where((DVInterfaceTextEntry e) => e.missing).length,
+            'changed':
+                entries.where((DVInterfaceTextEntry e) => e.change != null).length,
+          };
+        }(),
+    ],
+  };
 }

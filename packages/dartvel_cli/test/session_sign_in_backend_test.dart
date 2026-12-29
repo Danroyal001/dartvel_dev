@@ -49,6 +49,7 @@ Future<Map<String, Object?>> call(
   String client = 'native',
   bool csrf = true,
   Object? body,
+  Map<String, String> headers = const <String, String>{},
 }) async {
   final HttpClient http = HttpClient();
   final Stopwatch clock = Stopwatch()..start();
@@ -68,6 +69,7 @@ Future<Map<String, Object?>> call(
       request.headers.set('sec-fetch-site', 'same-origin');
       request.headers.set('x-dartvel-session-delivery', 'token');
     }
+    headers.forEach(request.headers.set);
     if (bearer != null) request.headers.set('authorization', 'Bearer $bearer');
     if (cookie != null) request.headers.set('cookie', cookie);
     if (method != 'GET') {
@@ -178,9 +180,10 @@ Future<void> main() async {
       String? bearer,
       String? cookie,
       bool csrf = true,
+      Map<String, String> headers = const <String, String>{},
       Map<String, Object?>? body}) async {
     final Map<String, Object?> answer = await call(port, 'POST', '/api$path',
-        client: client, bearer: bearer, cookie: cookie, csrf: csrf, body: body);
+        client: client, bearer: bearer, cookie: cookie, csrf: csrf, body: body, headers: headers);
     keep(answer);
     return answer;
   }
@@ -197,8 +200,14 @@ Future<void> main() async {
     final Map<String, Object?> adaUp =
         await post('/auth/sign-up', body: credentials('ada@acme.test'));
     out['signUpNative'] = adaUp;
+    // A browser signs up from the generated page, which carries the form's
+    // stamp (dartvel.forms): get one and take as long as a person would.
+    final Map<String, Object?> ticket = (await get('/forms/stamp'))['json']! as Map<String, Object?>;
+    await Future<void>.delayed(Duration(milliseconds: (ticket['minimumMs']! as int) + 100));
     final Map<String, Object?> graceUp = await post('/auth/sign-up',
-        client: 'browser', body: credentials('grace@acme.test'));
+        client: 'browser',
+        headers: <String, String>{'x-dartvel-form-stamp': ticket['stamp']! as String},
+        body: credentials('grace@acme.test'));
     out['signUpBrowser'] = graceUp;
     out['signUpBreached'] = await post('/auth/sign-up',
         body: credentials('breach@acme.test', 'password1234'));

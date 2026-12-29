@@ -331,12 +331,13 @@ void main() {
     });
 
     test('in CI a destructive plan needs --confirm-destructive', () async {
+      File('${root.path}/pubspec.yaml').writeAsStringSync(pubspec(instances: 2));
       expect(await cli().provision('production'), 0);
       host.calls.clear();
-      File('${root.path}/pubspec.yaml').writeAsStringSync(pubspec(backup: false));
+      File('${root.path}/pubspec.yaml').writeAsStringSync(pubspec());
 
       expect(await cli().provision('production'), 1);
-      expect(printed(), contains('shop-backup.timer'));
+      expect(printed(), contains('shop-backend-2.service'));
       expect(printed(), contains('--confirm-destructive'));
       expect(host.calls, isEmpty);
 
@@ -345,16 +346,17 @@ void main() {
         0,
         reason: printed(),
       );
-      expect(host.calls, contains('remove shop-backup.timer'));
+      expect(host.calls, contains('remove shop-backend-2.service'));
     });
 
     test('at a terminal a destructive plan asks, and only "yes" proceeds',
         () async {
       environment = <String, String>{};
       interactive = true;
+      File('${root.path}/pubspec.yaml').writeAsStringSync(pubspec(instances: 2));
       expect(await cli().provision('production'), 0);
       host.calls.clear();
-      File('${root.path}/pubspec.yaml').writeAsStringSync(pubspec(backup: false));
+      File('${root.path}/pubspec.yaml').writeAsStringSync(pubspec());
 
       answers = <String?>['y'];
       expect(await cli().provision('production'), 1);
@@ -362,7 +364,7 @@ void main() {
 
       answers = <String?>['yes'];
       expect(await cli().provision('production'), 0, reason: printed());
-      expect(host.calls, contains('remove shop-backup.timer'));
+      expect(host.calls, contains('remove shop-backend-2.service'));
     });
 
     test('a plan file is applied only while it is still the plan', () async {

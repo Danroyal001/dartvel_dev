@@ -1618,11 +1618,58 @@ String dvSignInLocation(String signIn, String from) =>
 
 /// A redirect `dartvel.redirects` declared: where to send the request and with
 /// which status.
+///
+/// One type from pubspec.yaml to the manifest to the answer: [dvParseRedirects]
+/// makes it at build time, [toJson] writes it into the manifest and
+/// [dvConfiguredRedirect] reads it back on request. The build used to carry a
+/// second class of the same two fields.
 final class DVConfiguredRedirect {
-  const DVConfiguredRedirect(this.to, this.status);
+  const DVConfiguredRedirect(this.to, [this.status = 301]);
 
   final String to;
   final int status;
+
+  /// The entry under the source path in a web-server manifest's `redirects`.
+  Map<String, Object?> toJson() => <String, Object?>{'to': to, 'status': status};
+}
+
+/// `dartvel.redirects` from pubspec: `from: to`, or `from: {to: ..., status: 302}`.
+///
+/// A source is a path on this site; a target is a path or an http(s) URL; the
+/// status one of 301, 302, 307 or 308. Anything else is reported in [problems]
+/// and left out, never guessed at.
+Map<String, DVConfiguredRedirect> dvParseRedirects(Object? section, List<String> problems) {
+  final Map<String, DVConfiguredRedirect> out = <String, DVConfiguredRedirect>{};
+  if (section == null) return out;
+  if (section is! Map) {
+    problems.add('dartvel.redirects must be a map of path: target.');
+    return out;
+  }
+  for (final MapEntry<Object?, Object?> e in section.entries) {
+    final String from = '${e.key}';
+    final Object? value = e.value;
+    final String? to = value is String ? value : (value is Map && value['to'] is String ? value['to']! as String : null);
+    final Object? statusRaw = value is Map ? value['status'] : null;
+    final int status = statusRaw is int ? statusRaw : 301;
+    if (!from.startsWith('/')) {
+      problems.add('dartvel.redirects: "$from" must be a path starting with /.');
+      continue;
+    }
+    if (to == null || !(to.startsWith('/') || to.startsWith('https://') || to.startsWith('http://'))) {
+      problems.add('dartvel.redirects: "$from" needs a target that is a path or an http(s) URL.');
+      continue;
+    }
+    if (to == from) {
+      problems.add('dartvel.redirects: "$from" redirects to itself.');
+      continue;
+    }
+    if (!const <int>{301, 302, 307, 308}.contains(status)) {
+      problems.add('dartvel.redirects: "$from" has status $status; use 301, 302, 307 or 308.');
+      continue;
+    }
+    out[from] = DVConfiguredRedirect(to, status);
+  }
+  return out;
 }
 
 /// The redirect declared for [rawPath] in a web-server manifest's `redirects`,
