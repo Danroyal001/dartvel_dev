@@ -180,6 +180,7 @@ import 'package:dartvel_cli/src/modules/source_detection.dart';
 import 'package:dartvel_cli/src/secrets/secrets_analysis.dart';
 import 'package:dartvel_cli/src/store/data_safety.dart';
 import 'package:dartvel_cli/src/templates/project_templates.dart';
+import 'package:dartvel_cli/src/templates/site_template.dart';
 import 'package:dartvel_cli/src/update/self_update.dart';
 import 'package:dartvel_cli/src/updates/self_hosted_updates.dart';
 import 'package:dartvel_cli/src/upgrade/code_migrations.dart';
@@ -850,9 +851,15 @@ Future<void> _importPostmanCommand(
 Future<void> _infraPlanCommand(
   List<String> environment, {
   @DVCommand.option(help: 'Write the plan to this file for `provision --plan`.') String? out,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Act on this machine instead of the hosts listed, without ssh: '
+        'for a server provisioning itself after the installer.',
+  )
+  bool local = false,
 }) async {
   final String name = command_source21.dvInfraEnvironment(environment);
-  exitCode = await command_source21.DVInfraCli(root: Directory.current.path).plan(name, outFile: out);
+  exitCode = await command_source21.DVInfraCli(root: Directory.current.path).plan(name, outFile: out, local: local);
 }
 
 Future<void> _infraProvisionCommand(
@@ -864,18 +871,30 @@ Future<void> _infraProvisionCommand(
         'without asking.',
   )
   bool confirmDestructive = false,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Act on this machine instead of the hosts listed, without ssh: '
+        'for a server provisioning itself after the installer.',
+  )
+  bool local = false,
 }) async {
   final String name = command_source21.dvInfraEnvironment(environment);
   exitCode = await command_source21.DVInfraCli(root: Directory.current.path)
-      .provision(name, planFile: plan, confirmDestructive: confirmDestructive);
+      .provision(name, planFile: plan, confirmDestructive: confirmDestructive, local: local);
 }
 
 Future<void> _infraCheckCommand(
   List<String> environment, {
   @DVCommand.option(negatable: false, help: 'Print findings as JSON.') bool json = false,
+  @DVCommand.option(
+    negatable: false,
+    help: 'Act on this machine instead of the hosts listed, without ssh: '
+        'for a server provisioning itself after the installer.',
+  )
+  bool local = false,
 }) async {
   final String name = command_source21.dvInfraEnvironment(environment);
-  exitCode = await command_source21.DVInfraCli(root: Directory.current.path).check(name, json: json);
+  exitCode = await command_source21.DVInfraCli(root: Directory.current.path).check(name, json: json, local: local);
 }
 
 Future<void> _createCommand(
@@ -893,6 +912,15 @@ Future<void> _createCommand(
         'semicolons. Each .dv file gets its .dart file beside it.',
   )
   bool dv = false,
+  @DVCommand.option(
+    help: 'What to start from.',
+    allowed: <String>['app', 'site'],
+    allowedHelp: <String, String>{
+      'app': 'One page to build from.',
+      'site': 'A website: the blog, gallery, contact form and comments modules mounted, a home page, a menu and the account pages, in the app theme.',
+    },
+  )
+  String template = 'app',
   @DVCommand.option(
     help: 'The package name, when it should differ from the folder\'s. '
         'Lowercase with underscores, as `flutter create` requires.',
@@ -930,6 +958,7 @@ Future<void> _createCommand(
       dryRun: dryRun,
       yes: yes,
       dv: dv,
+      template: template,
     );
 
 Future<void> _inspectCommand(
@@ -1091,13 +1120,7 @@ Future<void> _pluginAddCommand(
 }) =>
     command_source30.DartvelPluginAdd(root: root).run(rest, pluginName: name);
 
-void _pluginListCommand() {
-  Logger.log('Available plugins:');
-  Logger.log('  • auth       - Authentication scaffolding (login/logout/me)');
-  Logger.log('  • analytics  - Analytics tracking utilities');
-  Logger.log('');
-  Logger.log('Add a plugin: dartvel plugin add <name>');
-}
+void _pluginListCommand() => command_source30.dvPluginList();
 
 void _pluginRemoveCommand({@DVCommand.option(fromHost: true) String? root}) => command_source30.dvRemovePlugins(root ?? Directory.current.path);
 
@@ -2293,6 +2316,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'environment', type: .strings, positional: true, required: true),
       dv_framework.DVCommandParameter(name: 'out', type: .string, help: 'Write the plan to this file for `provision --plan`.'),
+      dv_framework.DVCommandParameter(name: 'local', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Act on this machine instead of the hosts listed, without ssh: for a server provisioning itself after the installer.'),
     ],
   ),
   dv_framework.DVCommandSpec(
@@ -2304,6 +2328,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
       dv_framework.DVCommandParameter(name: 'environment', type: .strings, positional: true, required: true),
       dv_framework.DVCommandParameter(name: 'plan', type: .string, help: 'Apply this plan file, and only while it is still the plan.'),
       dv_framework.DVCommandParameter(name: 'confirmDestructive', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Apply steps that remove units, files or credentials without asking.'),
+      dv_framework.DVCommandParameter(name: 'local', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Act on this machine instead of the hosts listed, without ssh: for a server provisioning itself after the installer.'),
     ],
   ),
   dv_framework.DVCommandSpec(
@@ -2314,6 +2339,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'environment', type: .strings, positional: true, required: true),
       dv_framework.DVCommandParameter(name: 'json', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Print findings as JSON.'),
+      dv_framework.DVCommandParameter(name: 'local', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Act on this machine instead of the hosts listed, without ssh: for a server provisioning itself after the installer.'),
     ],
   ),
   dv_framework.DVCommandSpec(
@@ -2329,6 +2355,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
       dv_framework.DVCommandParameter(name: 'desktop', type: .flag, defaultText: 'true', defaultValue: true, help: 'Include desktop platforms'),
       dv_framework.DVCommandParameter(name: 'ssr', type: .flag, defaultText: 'false', defaultValue: false, help: 'Enable SSR/SSG features'),
       dv_framework.DVCommandParameter(name: 'dv', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Write the pages, backend functions and main file in .dv: Dart with data classes, union types, as? and optional semicolons. Each .dv file gets its .dart file beside it.'),
+      dv_framework.DVCommandParameter(name: 'template', type: .string, defaultText: '\'app\'', defaultValue: 'app', help: 'What to start from.', allowed: <String>['app', 'site'], allowedHelp: <String, String>{'app': 'One page to build from.', 'site': 'A website: the blog, gallery, contact form and comments modules mounted, a home page, a menu and the account pages, in the app theme.'}),
       dv_framework.DVCommandParameter(name: 'projectName', type: .string, help: 'The package name, when it should differ from the folder\'s. Lowercase with underscores, as `flutter create` requires.'),
       dv_framework.DVCommandParameter(name: 'org', type: .string, abbr: 'o', help: 'Your organisation, reverse-domain (digital.sigmadev). The application id becomes <org>.<project name>. Never com.example.'),
       dv_framework.DVCommandParameter(name: 'domain', type: .string, help: 'Your organisation\'s web domain (sigmadev.digital); reversed into the organisation when --org is not given.'),

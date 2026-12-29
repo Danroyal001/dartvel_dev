@@ -8,6 +8,7 @@ import '../agents/agent_docs.dart';
 import '../build/app_id.dart';
 import '../agents/architecture_docs.dart';
 import '../templates/project_templates.dart';
+import '../templates/site_template.dart';
 import '../utils/logger.dart';
 import 'adopt_command.dart' show dvAdoptFromTerminal;
 import 'dv_command_adapter.dart';
@@ -167,6 +168,15 @@ Future<void> _create(
   )
   bool dv = false,
   @DVCommand.option(
+    help: 'What to start from.',
+    allowed: <String>['app', 'site'],
+    allowedHelp: <String, String>{
+      'app': 'One page to build from.',
+      'site': 'A website: the blog, gallery, contact form and comments modules mounted, a home page, a menu and the account pages, in the app theme.',
+    },
+  )
+  String template = 'app',
+  @DVCommand.option(
     help: 'The package name, when it should differ from the folder\'s. '
         'Lowercase with underscores, as `flutter create` requires.',
   )
@@ -203,6 +213,7 @@ Future<void> _create(
       dryRun: dryRun,
       yes: yes,
       dv: dv,
+      template: template,
     );
 
 /// `dartvel create`, registered from the generated table. [home] is where
@@ -230,6 +241,7 @@ class DartvelCreate {
     required bool dryRun,
     required bool yes,
     bool dv = false,
+    String template = 'app',
   }) async {
     // `create` and `init` are one command: a project that is already there
     // -- here, or in the folder named -- is adopted, the plan first and
@@ -425,6 +437,16 @@ class DartvelCreate {
     if (archDocs.failed.isNotEmpty) {
       Logger.log(
           '⚠️  Could not write architecture docs (${archDocs.failed.join(', ')}).');
+    }
+
+    if (template == 'site') {
+      dvApplySiteTemplate(
+        root,
+        version: dartvelCliVersion,
+        modulesDir: localPackagesDir == null ? null : p.join(p.dirname(localPackagesDir), 'modules'),
+      );
+      Logger.log('🗞️  Site template: '
+          '${dvSiteTemplateModules.join(', ')} mounted, a home page and a menu');
     }
 
     if (dv) {

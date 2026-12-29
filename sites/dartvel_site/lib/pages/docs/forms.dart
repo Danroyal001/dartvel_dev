@@ -103,7 +103,10 @@ Widget _docsFormsPage(BuildContext context) => const DocsArticle(
               'appears beside it. A line put above the fields when a save '
               'is refused, or a field added above the others, does not '
               'move one field onto the next: a field is known by its '
-              'label, not by its place in the list.',
+              'label, not by its place in the list, in a grid too.',
+          'Enter follows the order the fields are drawn in, also after a '
+              'field is added above the others: it goes to the field drawn '
+              'next and submits from the one drawn last.',
           'Enter or Space on a control presses it. Anything drawn with '
               '.onTap() or .onPressed() is a real focusable control with a '
               'visible focus ring and a name, whether it is a DVBox or a '

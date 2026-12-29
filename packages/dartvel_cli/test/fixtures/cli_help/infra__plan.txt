@@ -3,11 +3,13 @@ subcommands:
 --- options
 help type=flag abbr=h defaultsTo=false
 out type=single
+local type=flag defaultsTo=false
 --- help
 Show the steps that would converge each host on dartvel.infra.<env>.
 
 Usage: dartvel infra plan <environment>
--h, --help    Print this usage information.
-    --out     Write the plan to this file for `provision --plan`.
+-h, --help     Print this usage information.
+    --out      Write the plan to this file for `provision --plan`.
+    --local    Act on this machine instead of the hosts listed, without ssh: for a server provisioning itself after the installer.
 
 Run "dartvel help" to see global options.

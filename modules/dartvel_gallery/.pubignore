@@ -1,0 +1,8 @@
+# Replaces .gitignore for `dart pub publish`. The generated client is not in
+# git, but it is in the package: a parent never generates into a module pub
+# resolved, so the module ships it (tool/publish.sh generates it first).
+.dart_tool/
+pubspec.lock
+pubspec_overrides.yaml
+/.dartvel/
+/test/flutter_test_config.dart

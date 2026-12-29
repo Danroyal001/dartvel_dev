@@ -130,6 +130,25 @@ const List<DVFirstPartyModule> dvFirstPartyModules = <DVFirstPartyModule>[
         'commenting and a moderation queue in Studio',
     settings: <String>['membersOnly', 'moderation', 'maxLength'],
   ),
+  DVFirstPartyModule(
+    name: 'contact',
+    aliases: <String>['contact-form', 'contact_form'],
+    package: 'dartvel_contact',
+    id: 'contact',
+    summary: 'A contact form: checked on the server, rate limited, kept '
+        'in a Studio inbox and mailed to the owner',
+    settings: <String>['notifyEmail', 'heading', 'intro', 'successMessage'],
+    mount: '/contact',
+  ),
+  DVFirstPartyModule(
+    name: 'gallery',
+    aliases: <String>['photos', 'albums', 'photo-albums'],
+    package: 'dartvel_gallery',
+    id: 'gallery',
+    summary: 'Photo albums: a page per album and per photo, edited in Studio',
+    settings: <String>['title', 'description'],
+    mount: '/gallery',
+  ),
 ];
 
 /// The first-party module [name] names, by its name, an alias or its

@@ -138,7 +138,7 @@ class _FakeServer {
         ],
       });
     }
-    if (method == 'GET' && path == 'api/models/Order/records') {
+    if (method == 'GET' && path.split('?').first == 'api/models/Order/records') {
       return reply(200, <String, Object?>{'records': <Object?>[order]});
     }
     if (method == 'PUT' && path == 'api/models/Order/records/o1') {
@@ -148,7 +148,7 @@ class _FakeServer {
           .addAll(sentBody['values']! as Map<String, Object?>);
       return reply(200, order);
     }
-    if (method == 'GET' && path == 'api/models/User/records') {
+    if (method == 'GET' && path.split('?').first == 'api/models/User/records') {
       return reply(200, <String, Object?>{'records': users.values.toList()});
     }
     if (method == 'PUT' && path == 'api/models/User/records/ada') {
@@ -710,12 +710,11 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(_host(client));
       await tester.pumpAndSettle();
-      // The rail scrolls: a section below the fold is scrolled to, as a
-      // person would, before it is pressed.
-      final Finder rail = find.byKey(ValueKey<String>('dv-studio-section-$id'));
-      await tester.ensureVisible(rail);
+      // The rail scrolls once it holds more screens than the window is tall.
+      await tester
+          .ensureVisible(find.byKey(ValueKey<String>('dv-studio-section-$id')));
       await tester.pumpAndSettle();
-      await tester.tap(rail);
+      await tester.tap(find.byKey(ValueKey<String>('dv-studio-section-$id')));
       await tester.pumpAndSettle();
     }
 

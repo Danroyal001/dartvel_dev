@@ -134,6 +134,7 @@ and keeps it beside the package. Node 18 or newer.
 
 ```sh
 dartvel create my_app          # alias: new
+# or: dartvel create my_site --template site   (a website: blog and the other content modules, a home page, a menu, sign in)
 cd my_app
 dartvel dev                    # generate, run the app and the backend, hot reload
 dartvel build web              # production web build in build/web

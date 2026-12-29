@@ -125,6 +125,7 @@ List<RouteBase> dvStudioRoutes({
                 mount: mount,
                 screen: dvStudioScreenAliases[id] ?? id,
                 object: object,
+                query: state.uri.queryParametersAll,
                 location: location?.call(state),
                 open: open,
                 // Navigated to, not pushed: the address bar follows the
@@ -273,10 +274,13 @@ void _openStudio({
       : object.startsWith('?')
           ? '$mount/$section$object'
           : '$mount/$section/${object.replaceFirst(RegExp('^/+'), '')}';
-  // On a screen whose query is part of the view, the query counts: clearing
-  // the filters is a move to another view at the same path.
+  // On a screen whose query is part of the view, and for an object, which may
+  // end in a query (`User?sort=name&order=asc` is the User records sorted by
+  // name, `User` the same records unsorted), the query counts: a sort or a
+  // cleared filter is a history entry of its own, and Back undoes it.
   final bool queryView =
-      _queryScreenIds.contains(dvStudioScreenAliases[section] ?? section);
+      _queryScreenIds.contains(dvStudioScreenAliases[section] ?? section) ||
+      (object != null && !object.startsWith('?'));
   if (queryView
       ? router.state.uri.toString() == path
       : router.state.uri.path == path) {

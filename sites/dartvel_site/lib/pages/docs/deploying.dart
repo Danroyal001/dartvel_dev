@@ -458,9 +458,26 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
               'dartvel infra provision production --plan plan.json',
               'dartvel infra check production',
             ]),
+            DocsText(
+              'On a fresh Debian or Ubuntu server, one command as root installs '
+              'the CLI and provisions the machine it runs on from your project:',
+            ),
+            DocsShell(<String>[
+              'curl -fsSL https://dl.dartvel.dev/install.sh | sh -s -- --provision production --project /srv/shop',
+            ]),
             Bullets(<String>[
               'It connects over ssh and sets up Caddy, a firewall and a systemd '
                   'unit per backend instance, worker and cron process.',
+              'When DATABASE_URL points at the server itself (localhost), it '
+                  'installs the database server too: PostgreSQL, or MariaDB for '
+                  'mysql and mariadb. It creates your app\'s user and database '
+                  'with the password in DATABASE_URL. SQLite needs nothing. Set '
+                  'database.server: external to never install one.',
+              'The firewall lets in ssh, 80 and 443 and nothing else. The '
+                  'database port stays closed.',
+              '--local provisions the machine the command runs on, without '
+                  'ssh. That is what the installer\'s --provision runs.',
+              'Running it again changes nothing when nothing changed.',
               'An unknown key under dartvel.infra is refused.',
               'provision asks before it removes anything, unless you pass '
                   '--confirm-destructive.',
@@ -468,8 +485,9 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
             DocsStatus('Server Provisioning', missing: <String>[
               'It does not install the backend binary. Services stay stopped '
                   'until something puts the server on the host.',
-              'Only the ssh adapter works, and it has not been run against a '
-                  'real host.',
+              'Only the ssh adapter works. The database step was checked by hand '
+                  'on Debian 12 in a container; the full provision has not yet '
+                  'been run end to end, on Ubuntu, or on an arm64 server.',
             ]),
           ],
         ),

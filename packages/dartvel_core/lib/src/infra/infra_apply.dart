@@ -1,6 +1,7 @@
 /// Applying an approved plan to a host, and verifying the host afterwards.
 library;
 
+import 'infra_database.dart';
 import 'infra_desired.dart';
 import 'infra_plan.dart';
 
@@ -14,8 +15,10 @@ abstract interface class DVInfraHost {
   Future<DVInfraObservation> observe();
 
   /// Performs one step. [resource] is the desired resource, null for a
-  /// removal. [secretValue] is given only to a `deliver` step and must not be
-  /// written anywhere but the encrypted credential store.
+  /// removal. [secretValue] is given only to a `deliver` step, where it must
+  /// not be written anywhere but the encrypted credential store, and to a
+  /// `database` step as `DATABASE_URL`, whose password it sets on the role
+  /// and writes nowhere else.
   ///
   /// Throws when the step did not happen.
   Future<void> apply(
@@ -123,6 +126,18 @@ Future<DVInfraApplyResult> dvApplyInfraPlan({
     for (final DVInfraResource r in desired.resources)
       if (r.kind == DVInfraResourceKind.credential) ?secret(r.id),
   ];
+  // A database step's error may quote the role's password on its own,
+  // outside the URL it came from.
+  for (final DVInfraResource r in desired.resources) {
+    if (r.kind != DVInfraResourceKind.database) continue;
+    final String? url = secret('DATABASE_URL');
+    if (url == null) continue;
+    try {
+      values.add(dvInfraDatabaseLogin(url, engine: r.id).password);
+    } on FormatException {
+      // Refused at planning; nothing ran with it.
+    }
+  }
   String redact(String text) {
     String out = text;
     for (final String v in values) {
@@ -144,7 +159,12 @@ Future<DVInfraApplyResult> dvApplyInfraPlan({
       await host.apply(
         step,
         resource,
-        secretValue: step.action == DVInfraAction.deliver ? secret(step.id) : null,
+        secretValue: switch (step.kind) {
+          _ when step.action == DVInfraAction.deliver => secret(step.id),
+          // The role's password is set from the URL it logs in with.
+          DVInfraResourceKind.database => secret('DATABASE_URL'),
+          _ => null,
+        },
       );
     } on Object catch (e) {
       final String error = redact('$e');
