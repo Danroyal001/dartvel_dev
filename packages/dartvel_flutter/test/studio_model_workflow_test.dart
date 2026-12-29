@@ -67,6 +67,7 @@ class _FakeServer {
               'at': '2026-12-29T09:05:00.000Z',
             },
         ],
+        'people': <String, Object?>{'ada': 'ada@newsroom.test'},
         'actions': _allowed(switch (state) {
           'draft' => <String>{'draft', 'submit', 'withdraw'},
           'review' => <String>{'approve', 'withdraw'},
@@ -230,6 +231,8 @@ void main() {
     expect(find.byKey(const ValueKey<String>('dv-studio-workflow-history')),
         findsOneWidget);
     expect(find.textContaining('Version 1'), findsWidgets);
+    // People by their address, where the server knows it.
+    expect(find.textContaining('by ada@newsroom.test'), findsWidgets);
   });
 
   testWidgets('each action is sent to the workflow, and the record follows',

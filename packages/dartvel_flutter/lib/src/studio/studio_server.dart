@@ -344,6 +344,7 @@ class DVStudioWorkflowRecord {
     this.versions = const <Map<String, Object?>>[],
     this.history = const <Map<String, Object?>>[],
     this.actions = const <String, DVStudioWorkflowAction>{},
+    this.people = const <String, String>{},
   });
 
   factory DVStudioWorkflowRecord.fromJson(Map<String, Object?> json) =>
@@ -361,6 +362,11 @@ class DVStudioWorkflowRecord {
           for (final Object? h in (json['history'] as List?) ?? const <Object?>[])
             if (h is Map) h.cast<String, Object?>(),
         ],
+        people: <String, String>{
+          for (final MapEntry<Object?, Object?> entry
+              in ((json['people'] as Map?) ?? const <Object?, Object?>{}).entries)
+            '${entry.key}': '${entry.value}',
+        },
         actions: <String, DVStudioWorkflowAction>{
           for (final MapEntry<Object?, Object?> entry
               in ((json['actions'] as Map?) ?? const <Object?, Object?>{})
@@ -387,6 +393,13 @@ class DVStudioWorkflowRecord {
   final List<Map<String, Object?>> versions;
   final List<Map<String, Object?>> history;
   final Map<String, DVStudioWorkflowAction> actions;
+
+  /// The address of each account id the history names, where the server
+  /// knows it.
+  final Map<String, String> people;
+
+  /// [id] as a person reads it: their address, else the id.
+  String nameOf(Object? id) => people['$id'] ?? '$id';
 
   /// The record as the Data screen's table lists it.
   DVStudioRecordData get record =>
@@ -2370,58 +2383,69 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
     ];
   }
 
-  List<Widget> _workflowFooter() {
-    final DVStudioWorkflowRecord? record = _workflow;
-    final List<(String, String, IconData)> shown = _isNew
-        ? _workflowActions.sublist(0, 1)
-        : _workflowActions;
-    DVStudioWorkflowAction choice(String name) => _isNew
-        ? (allowed: true, reason: null)
-        : record?.actions[name] ??
-            (allowed: false, reason: 'Reading the workflow…');
+  /// What the workflow lets the signed-in person do with this record now.
+  DVStudioWorkflowAction _choice(String name) => _isNew
+      ? (allowed: name == 'draft', reason: null)
+      : _workflow?.actions[name] ??
+          (allowed: false, reason: 'Reading the workflow…');
+
+  List<(String, String, IconData)> get _shownActions =>
+      _isNew ? _workflowActions.sublist(0, 1) : _workflowActions;
+
+  /// The schedule's date and time, and why each step that is not available
+  /// now is not: in the form, where it scrolls with the record.
+  List<Widget> _workflowSteps() {
+    if (_isNew) return const <Widget>[];
     final List<Widget> reasons = <Widget>[
-      for (final (String name, String label, IconData _) in shown)
-        if (!choice(name).allowed && choice(name).reason != null)
-          DVStudioStyle.caption('$label: ${choice(name).reason}',
-              color: DVStudioStyle.faint),
+      for (final (String name, String label, IconData _) in _shownActions)
+        if (!_choice(name).allowed && _choice(name).reason != null)
+          DVStudioStyle.caption('$label: ${_choice(name).reason}'),
     ];
     return <Widget>[
-      if (!_isNew) ...<Widget>[
-        DVStudioStyle.overline('Schedule for'),
-        const SizedBox(height: DVStudioStyle.space1),
-        KeyedSubtree(
-          key: const ValueKey<String>('dv-studio-workflow-at'),
-          child: DVStudioTextInput(
-            value: _scheduleAt,
-            placeholder: '2026-12-30T09:00:00Z',
-            semanticLabel: 'Date and time to publish at',
-            icon: Icons.event_outlined,
-            onChanged: (String value) => _scheduleAt = value,
-          ),
+      const SizedBox(height: DVStudioStyle.space2),
+      DVStudioStyle.overline('Schedule for'),
+      const SizedBox(height: DVStudioStyle.space1),
+      KeyedSubtree(
+        key: const ValueKey<String>('dv-studio-workflow-at'),
+        child: DVStudioTextInput(
+          value: _scheduleAt,
+          placeholder: '2026-12-30T09:00:00Z',
+          semanticLabel: 'Date and time to publish at',
+          icon: Icons.event_outlined,
+          onChanged: (String value) => _scheduleAt = value,
         ),
-        const SizedBox(height: DVStudioStyle.space3),
-      ],
-      Wrap(
-        spacing: DVStudioStyle.space2,
-        runSpacing: DVStudioStyle.space2,
-        children: <Widget>[
-          for (final (String name, String label, IconData icon) in shown)
-            DVStudioControl(
-              key: ValueKey<String>('dv-studio-workflow-$name'),
-              label: label,
-              icon: icon,
-              primary: name == 'publish' || (name == 'draft' && _isNew),
-              enabled: !_saving && choice(name).allowed,
-              onTap: () => unawaited(_act(name)),
-            ),
-        ],
       ),
+      const SizedBox(height: DVStudioStyle.space1),
+      DVStudioStyle.caption('Type the date and time, then press Schedule.',
+          color: DVStudioStyle.faint),
       if (reasons.isNotEmpty) ...<Widget>[
-        const SizedBox(height: DVStudioStyle.space2),
+        const SizedBox(height: DVStudioStyle.space3),
+        DVStudioStyle.overline('Not available now'),
+        const SizedBox(height: DVStudioStyle.space1),
         ...reasons,
       ],
     ];
   }
+
+  /// The workflow's steps, as the form's buttons.
+  List<Widget> _workflowFooter() => <Widget>[
+        Wrap(
+          spacing: DVStudioStyle.space2,
+          runSpacing: DVStudioStyle.space2,
+          children: <Widget>[
+            for (final (String name, String label, IconData icon)
+                in _shownActions)
+              DVStudioControl(
+                key: ValueKey<String>('dv-studio-workflow-$name'),
+                label: label,
+                icon: icon,
+                primary: name == 'publish' || (name == 'draft' && _isNew),
+                enabled: !_saving && _choice(name).allowed,
+                onTap: () => unawaited(_act(name)),
+              ),
+          ],
+        ),
+      ];
 
   Widget _workflowHistory() {
     final DVStudioWorkflowRecord? record = _workflow;
@@ -2442,13 +2466,13 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
                 DVStudioStyle.body(
                   'Version ${version['number']} · '
                   '${dvStudioWorkflowStateLabel('${version['state']}')} · '
-                  'by ${version['author']}',
+                  'by ${record.nameOf(version['author'])}',
                 ),
                 if (version['approvedBy'] != null)
-                  DVStudioStyle.caption('Approved by ${version['approvedBy']}'),
+                  DVStudioStyle.caption('Approved by ${record.nameOf(version['approvedBy'])}'),
                 if (version['publishedAt'] != null)
                   DVStudioStyle.caption(
-                      'Published ${version['publishedAt']} by ${version['publishedBy']}'),
+                      'Published ${version['publishedAt']} by ${record.nameOf(version['publishedBy'])}'),
               ],
             ),
           ),
@@ -2459,7 +2483,7 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
           DVStudioStyle.caption(
             'Version ${move['version']}: '
             '${dvStudioWorkflowStateLabel('${move['to']}')}'
-            '${move['actor'] == null ? '' : ' by ${move['actor']}'} · ${move['at']}',
+            '${move['actor'] == null ? '' : ' by ${record.nameOf(move['actor'])}'} · ${move['at']}',
           ),
       ],
     );
@@ -2668,6 +2692,7 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
                     ),
                   ),
               ],
+              if (widget.model.workflow) ..._workflowSteps(),
               if (widget.model.workflow) _workflowHistory(),
             ],
           ),
