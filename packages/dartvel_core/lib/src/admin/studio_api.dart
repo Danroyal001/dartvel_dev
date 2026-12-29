@@ -3515,7 +3515,7 @@ class DVStudioApi {
             );
             return _reply(<String, Object?>{
               'files': <Object?>[
-                for (final DVStudioMediaFile file in found.files) file.toJson(),
+                for (final DVStudioMediaFile file in found.files) await _mediaJson(file),
               ],
               'total': found.total,
               'maxBytes': media.maxBytes,
@@ -3544,9 +3544,10 @@ class DVStudioApi {
               name: name,
               bytes: bytes,
               contentType: body['contentType'] as String?,
-              uploadedBy: await _caller(request),
+              // By address, as Redirects and Activity name people.
+              uploadedBy: await _who(request),
             );
-            return _reply(<String, Object?>{'file': file.toJson()});
+            return _reply(<String, Object?>{'file': await _mediaJson(file)});
         }
         _notAllowed();
       }
@@ -3583,7 +3584,7 @@ class DVStudioApi {
             throw _StudioRefusal(404, 'not_found', 'There is no file $key.');
           }
           return _reply(<String, Object?>{
-            'file': file.toJson(),
+            'file': await _mediaJson(file),
             'usedOn': await _mediaUsedOn(key),
           });
         case 'PUT':
@@ -3594,7 +3595,7 @@ class DVStudioApi {
           }
           final DVStudioMediaFile file =
               await library.describe(key, alt as String?);
-          return _reply(<String, Object?>{'file': file.toJson()});
+          return _reply(<String, Object?>{'file': await _mediaJson(file)});
         case 'DELETE':
           if (request.url.queryParameters['force'] != 'true') {
             final List<String> used = await _mediaUsedOn(key);
@@ -3614,6 +3615,16 @@ class DVStudioApi {
     } on DVStudioMediaRefusal catch (refusal) {
       throw _StudioRefusal(refusal.status, refusal.code, refusal.message);
     }
+  }
+
+  /// [file] as Studio shows it: who uploaded it by the address the accounts
+  /// give, also for a file catalogued under an account id before uploads
+  /// were recorded by address.
+  Future<Map<String, Object?>> _mediaJson(DVStudioMediaFile file) async {
+    final Map<String, Object?> json = file.toJson();
+    final String? by = file.uploadedBy;
+    if (by != null) json['uploadedBy'] = await _emailOf(_directory, by) ?? by;
+    return json;
   }
 
   /// The routes of the stored pages whose document names [key]: by its
@@ -3638,12 +3649,12 @@ class DVStudioApi {
     try {
       if (key != null) {
         final DVStudioMediaFile? file = await _media.file(key);
-        return <Map<String, Object?>>[if (file != null) file.toJson()];
+        return <Map<String, Object?>>[if (file != null) await _mediaJson(file)];
       }
       return <Map<String, Object?>>[
         for (final DVStudioMediaFile file
             in (await _media.list(limit: 200)).files)
-          file.toJson(),
+          await _mediaJson(file),
       ];
     } on Object {
       return null;
