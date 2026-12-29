@@ -289,7 +289,7 @@ Its records then go through the content workflow pages, scenes and
 translations use (`dartvel_content_versions`, under the kind `Article`, or
 `blog.BlogPost` for a module's model). In Studio's Data screen
 (`/__studio/models/Article`) the records listed are the workflow's, drafts
-included, with a State column, and the record editor
+included, with a State column first, and the record editor
 (`/__studio/models/Article/<id>`) shows the record's state, Save draft,
 Submit for review, Approve, Schedule (a date and time), Publish and Withdraw,
 each enabled or refused with the workflow's reason, and the version history.
@@ -302,6 +302,33 @@ anybody granted Studio may do the rest, unless the application registers
 policies for `Article.edit`, `.review`, `.reviewOwn`, `.schedule` or
 `.publish` with `DV.Auth.authorization.registerAction`. A scheduled publish
 runs on the server at its slot.
+
+Reviewing a record, in the same editor:
+
+- **What changed.** A draft or a version in review lists each field it
+  changes from the published record, before and after (every value, for a
+  record nobody published yet); a screen reader reads each as one sentence.
+- **Preview** opens the record's own public page in a new tab with the draft
+  in it, at its own address (`/blog/posts/hello?dv_record_preview=<signed
+  link>`, good for an hour). Only that request, and the app's own calls after
+  the page loads, read the draft; it is sent `Cache-Control: private,
+  no-store` and `X-Robots-Tag: noindex`, and everybody else sees what is
+  published. The page is the model's generated record page, or the page file
+  that says `@DVPage(record: Article)`. The link is signed with a key kept in
+  the application's database, or `DARTVEL_PREVIEW_KEY`.
+- **Reviewer.** Submit for review asks one person on the Studio team, picked
+  from a list, and notifies them through `DV.Notifications`; nobody is asked
+  to review their own version.
+- **Request changes** sends a version in review back to draft with a note,
+  which the author reads above the record.
+- **Schedule** is picked with a date and a time picker, in the person's time
+  zone (shown beside it), and **Cancel schedule** takes a scheduled version
+  back to approved.
+
+The model's own `save()` and `destroy()` are refused too, from any
+application code, with `DVWorkflowWriteRefused` (a 403 refusal, with the same
+words): the workflow's publish is the only write.
+
 
 
 ### Translations in Studio

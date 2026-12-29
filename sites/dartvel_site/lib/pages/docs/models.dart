@@ -323,11 +323,26 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
                   'writes the record; withdrawing deletes it, or hides it when '
                   'the model has softDelete: true.',
               'In Studio\'s Data screen each record shows its state, the steps '
-                  'Save draft, Submit for review, Approve, Schedule, Publish and '
-                  'Withdraw, and its version history. A step that is not '
-                  'allowed now says why.',
-              'Saving a record straight to the table, from Studio or the data '
-                  'API, is refused with a message saying to use the workflow.',
+                  'Save draft, Preview, Submit for review, Request changes, '
+                  'Approve, Schedule, Cancel schedule, Publish and Withdraw, '
+                  'and its version history. A step that is not allowed now '
+                  'says why.',
+              'A draft lists what it changes from the published record, field '
+                  'by field, before and after.',
+              'Preview opens the record\'s own page in a new tab with the '
+                  'draft in it. The link lasts an hour, is never cached or '
+                  'indexed, and everybody else still sees what is published. '
+                  'For a page you wrote yourself, say which records it shows: '
+                  '@DVPage(record: Article).',
+              'Submit for review asks one person on your Studio team, who is '
+                  'notified. They can send it back with Request changes and a '
+                  'note, which the author reads on the record.',
+              'Schedule is picked with a calendar and a clock, in your time '
+                  'zone, which is shown beside it. Cancel schedule takes it '
+                  'back.',
+              'Saving a record straight to the table, from Studio, the data '
+                  'API or your own code (Article.save()), is refused with a '
+                  'message saying to use the workflow.',
               'Nobody approves a version they edited. Anybody you granted '
                   'Studio may do the other steps, unless you register a policy '
                   'for Article.edit, Article.review, Article.reviewOwn, '
@@ -339,9 +354,8 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
                   'module\'s posts.',
             ]),
             DocsStatus('Content Workflow', missing: <String>[
-              'No preview link or side-by-side diff for a record draft yet.',
-              'Studio has no Request changes or Cancel schedule button for '
-                  'records yet: Withdraw the version instead.',
+              'Changes are always shown against the published record, not '
+                  'between two older versions.',
             ]),
           ],
         ),

@@ -23,9 +23,13 @@ Mount it anywhere else by changing `mount`. The module never assumes where it is
 ## Write a post
 
 Open Studio, then **Data → BlogPost → New**. A post goes through the content
-workflow: **Save draft**, **Submit for review**, then someone else on the team
-**Approves** it (nobody approves their own), then **Publish** now or **Schedule**
-a time. **Withdraw** takes it down. Until it is published the post is only a
+workflow: **Save draft**, **Submit for review** to someone on the team you pick
+(they are notified), who reads what changed, opens **Preview** (the post's own
+page with the draft in it, only for them) and **Approves** it (nobody approves
+their own) or **Requests changes** with a note you read on the post. Then
+**Publish** now or **Schedule** a date and time from the picker (**Cancel
+schedule** takes it back). **Withdraw** takes it down. A preview shows a post
+with `published` switched on: off keeps it hidden there too. Until it is published the post is only a
 version in Studio, and a direct save of a BlogPost record is refused. Each step
 is kept in the record's version history. A post has:
 
@@ -92,6 +96,5 @@ stay. Removing it deletes them.
 - No comments here: add the comments module beside it.
 - A cover stored in the app's own file storage shows in the app; link previews
   need a cover at an address (`network`).
-- Studio's workflow editor has no preview or diff of a draft yet, no Request
-  changes or reviewer picker, and the schedule time is typed, not picked from a
-  calendar.
+- The draft's changes are shown against the published post, not between two
+  older versions.
