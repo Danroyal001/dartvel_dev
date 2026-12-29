@@ -756,6 +756,11 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               '`const DVModuleSlot<MyThing>(\'invoicing.documentActions\')`.',
           '`DV.Modules.watch(context, slot)` rebuilds the widget when a '
               'module is switched on or off.',
+          'The server-rendered page follows: what a module added through '
+              '`DV.Modules.watch` (a link to its route, a card, a record '
+              'section) is marked when the build captures the page, and the '
+              'server leaves it out while the module is off, so readers '
+              'without scripts and crawlers never see a dead link.',
           '`dartvel.module.start` runs on the server too, so it may not use '
               'Flutter; put menu links and cards in `ui`.',
         ]),

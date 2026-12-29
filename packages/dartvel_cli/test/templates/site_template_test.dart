@@ -25,7 +25,10 @@ void main() {
   test('create takes --template, and app is the default', () {
     final create = dartvelCommandRunner().commands['create']!;
     expect(create.argParser.options.keys, contains('template'));
-    expect(create.argParser.options['template']!.defaultsTo, 'app');
+    // No parser default, so an interactive run can tell nobody chose and
+    // ask; with no terminal the choice is still app.
+    expect(dvChooseCreateTemplate(given: null, ask: null), 'app');
+    expect(create.argParser.options['template']!.help, contains('app when there is none'));
     expect(create.argParser.options['template']!.allowed, containsAll(<String>['app', 'site']));
   });
 

@@ -4291,9 +4291,27 @@ Flutter 3.50's `AutofillHints.emailOTPCode`, so the mail app can offer the
 code, and a texted one `oneTimeCode`; iOS and the web read only the first hint
 and know only `oneTimeCode` (`autocomplete="one-time-code"`), so they keep it.
 The account page's "Code from the e-mail" field is an e-mailed code.
-The server-rendered document does not carry the hint yet: the build captures
-fields from the semantics tree, which has no autofill hints, so a captured
-`AskForCodePage` field goes out with no `autocomplete` (designed, not built).
+The server-rendered document carries the hint only for a texted code: the
+build captures fields from the semantics tree, which has no autofill hints, so
+a texted code's field is marked with the semantics identifier
+`dartvel:sms-code` and written as `autocomplete="one-time-code"
+inputmode="numeric"`; a captured e-mailed code field still goes out with no
+`autocomplete` (designed, not built).
+
+A texted code is read from the message itself. `.input(kind: .smsCode)` and
+`askForCode`/`AskForCodePage` with `sentBy: .sms` ask the platform when the
+field appears, fill it as typing does, go on as Enter does, and cancel when
+the field goes: WebOTP on the web where `'OTPCredential' in window` -- in the
+server-rendered document by one constant, hash-listed script that leaves its
+request on `window.__dvWebOtp` for the app to take over, the filled value
+carried at the handover -- and the SMS User Consent API on Android, through
+the `DartvelSmsCode` bridge `dartvel build android` writes for code that asks
+for a texted code (no SMS permission; `dartvel.smsCode.androidConsent: false`
+leaves it out). iOS and Safari need nothing beyond `oneTimeCode`. A
+`DVNotificationMessage` with `oneTimeCode:` sent by SMS ends with
+`@<host> #<code>` for `DVSiteAddress.current` (the tenant's address while a
+tenant's request runs, never a request's Host), and the Android app hash when
+`dartvel.smsCode.androidAppHash` names one; `bindToSite: false` drops the line.
 `askForCode` also takes `barrierBuilder` (Flutter 3.50's
 `RouteBarrierBuilder`) to draw the barrier behind the modal. What it draws is
 only drawn: Dartvel keeps a clear barrier over it with the tap outside that
@@ -13166,6 +13184,21 @@ dartvel admin revoke <user-id>
 dartvel admin list
 ```
 
+**`dartvel admin generate`, `dartvel devtools` and `Model.Admin()` are
+deprecated, and are removed in the release after 3.53.** Studio is the one
+admin: every view they wrote is a Studio screen with its own URL under the
+Studio grant, served on the application's render path in its theme, and the
+commands print which screen each page became every time they run. Models are
+`<mount>/models` (and `Model.query.Table()` draws records in a screen of the
+application's own), the queue `<mount>/queues`, the cache `<mount>/cache`,
+routes `<mount>/routes`, the outbox `<mount>/outbox`, policies
+`<mount>/policies` and the telemetry view `<mount>/entitlements`. The outbox lists subjects, titles and recipients from the
+in-memory providers, never a message body, and says when the provider keeps no
+record on this server. Entitlements lists who holds which entitlement under
+`DVLocalBillingProvider` and the last 50 events a `LocalAnalyticsProvider`
+recorded, and says when a hosted provider keeps those records instead. Until
+removal the commands still write the pages below:
+
 `dartvel admin generate` (and `dartvel devtools`, which writes the same files)
 puts Flutter pages under `lib/pages/_dartvel_admin`, each behind the
 `viewAdmin` policy, which refuses when the application has configured nothing
@@ -15632,8 +15665,35 @@ what the modules put in `DVModuleSlots.navigation`. `lib/pages/_layout.dart`
 is a header with the site name, those links and the account links, plus a
 footer. Both are in the app theme, light and dark, with no layout of their own
 to copy. A module that is switched off drops out of the menu and the home
-page. Run again, it changes nothing. From a source checkout the modules
+page. The server-rendered page drops it too: the build captures each page
+with every module on, and marks each link, card and record section a module
+contributed through `DV.Modules.watch` (`data-dv-module="<id>"`, the
+semantics identifier `dartvel:module|<id>`, and in the SSR-first layout every
+painted piece inside it). `dvRenderRoutePage`, the one render path, leaves out
+what a switched-off module marked (`dvWithoutSwitchedOffModules`), on the
+web-server and in `dartvel dev --release`; a module the process never
+registered (the static `web` build) is not taken for off. What the app draws
+around the gap is not captured again: in the SSR-first layout the links after
+a removed one keep their captured place until the app takes the page over. Run again, it changes nothing. From a source checkout the modules
 resolve by path.
+
+`dartvel create --template blank` starts from a page with only its title: `lib/pages/index.dart`
+is a `@DVPage` whose one widget is the project's name as its heading (an empty
+body is refused by the build's crawler-content check), and no page
+states, sample backend functions or layout are written (`/api/health` is the
+framework's own and still answers). With no `--template` on an interactive
+terminal, create asks which template to use (`app`, `site`, `blank`, by number
+or name; Enter is `app`); with no terminal it uses `app`.
+
+`dartvel create` writes `dartvel.prodBackendHost` as the project's real
+address, never a made-up host: `https://<domain>` from `--domain` (or the
+developer's `~/.dartvel/config.yaml` `domain:`), else the organisation read
+back (`--org com.acme_works` is `https://acme-works.com`). A web-server
+binary serves the app and its API on one origin, and `seo.siteUrl` falls back
+to this address, so a fresh project's sitemap, canonical links and og:url are
+on its own domain. With no domain or organisation anywhere, an interactive
+run asks for the domain and a run with no terminal exits 64 having written
+nothing.
 
 `dartvel dev` starts the complete local Dartvel environment: the Flutter
 application, the Dartvel backend, the code generator, analyzer integration, the

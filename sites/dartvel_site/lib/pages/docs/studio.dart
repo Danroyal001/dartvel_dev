@@ -242,6 +242,29 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
               'Partial.',
             ],
             <String>[
+              'Outbox',
+              '/__studio/outbox',
+              'The mail and notifications your app sent, and to whom. A '
+                  'hosted mail service keeps its own record, and the screen '
+                  'says so.',
+              'Partial. It lists; it does not resend or show a message body.',
+            ],
+            <String>[
+              'Policies',
+              '/__studio/policies',
+              'Every permission rule your app registered, and the data '
+                  'models that sync.',
+              'Partial. Read-only.',
+            ],
+            <String>[
+              'Entitlements',
+              '/__studio/entitlements',
+              'Who holds which paid feature, and the events your app '
+                  'recorded, from its local providers. Stripe or Paddle keep '
+                  'their own record, and the screen says so.',
+              'Partial. Read-only: no grant or revoke.',
+            ],
+            <String>[
               'Backups',
               '/__studio/backups',
               'Copies of the database and every stored file: back up now, '

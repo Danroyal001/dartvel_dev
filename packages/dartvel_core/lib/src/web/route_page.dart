@@ -13,6 +13,7 @@ import 'dart:convert';
 
 import 'document_slots.dart' show dvBodyEndInsertionPoint;
 import 'minify.dart';
+import 'module_marks.dart' show dvWithoutSwitchedOffModules;
 import 'page_data.dart' show dvApplyFavicon;
 import 'page_text.dart';
 import 'seo_head.dart';
@@ -317,7 +318,9 @@ String dvRenderRoutePage(
     content: page.content,
     structuredData: page.structuredData,
   );
-  final String? captured = page.html;
+  // What a module switched off since the build contributed is left out
+  // (module_marks.dart): the page as the app draws it with the module off.
+  final String? captured = page.html == null ? null : dvWithoutSwitchedOffModules(page.html!);
   final String body;
   if (captured != null && captured.trim().isNotEmpty) {
     body = dvApplyPageHtml(head, captured, path: documentPath ?? page.route);

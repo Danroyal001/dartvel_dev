@@ -47,6 +47,36 @@ const String dvRevealScript = '(function(d){if(d.__dvReveal)return;d.__dvReveal=
     'if(!f)return;var s=f.type=="password";f.type=s?"text":"password";'
     'b.setAttribute("aria-pressed",s)})})(document)';
 
+/// What a texted code's field does in the server-rendered page: asks the
+/// browser for the code in the text message (WebOTP,
+/// `navigator.credentials.get({otp: {transport: ['sms']}})`) as soon as the
+/// field is in the page, and types it into the field as a person would --
+/// its value, then an `input` event -- so the handover carries it into the
+/// app's own field (`DVSsrField` in dartvel_flutter) and the app submits it.
+///
+/// Only where the browser has WebOTP (`'OTPCredential' in window`: Chrome
+/// and Edge on Android); everywhere else it does nothing, and iOS Safari
+/// fills the same field from `autocomplete="one-time-code"` itself. One
+/// request per page, kept on `window.__dvWebOtp` -- its promise (`p`), its
+/// AbortController (`a`) and the code once it came (`c`) -- which the app
+/// takes over at the handover instead of asking a second time (a second
+/// request would cancel the first). Cancelled when the visitor leaves the
+/// page; the app cancels it when its field goes.
+///
+/// A script element whose text never changes, for the reason
+/// [dvRevealScript] is: the page policy lists it by one hash. It evaluates
+/// nothing and has no `<` or `>`.
+const String dvWebOtpScript = '(function(w,d){if(!("OTPCredential" in w)||w.__dvWebOtp)return;'
+    'var c=new AbortController(),o={a:c,c:null};w.__dvWebOtp=o;'
+    'w.addEventListener("pagehide",function(){c.abort()});'
+    'try{o.p=navigator.credentials.get({otp:{transport:["sms"]},signal:c.signal})'
+    '.then(function(r){var k=r&&r.code;if(!k)return null;o.c=k;'
+    'var f=d.querySelector("input[data-dv-sms-code]:not([data-dv-taken])");'
+    'if(f&&!d.documentElement.hasAttribute("data-dv-app")){f.value=k;'
+    'f.dispatchEvent(new Event("input",{bubbles:true}));'
+    'f.dispatchEvent(new Event("change",{bubbles:true}))}return k},'
+    'function(){return null})}catch(e){o.p=Promise.resolve(null)}})(window,document)';
+
 /// Hides the eye from a reader with scripting off.
 const String dvRevealNoscriptCss = '.dv-fallback .dv-reveal{display:none}';
 
@@ -70,12 +100,19 @@ const Set<String> dvInputModes = <String>{
 /// field defaults to `current-password`. [inputMode] is the `inputmode` hint
 /// that picks a phone's keyboard (`tel`, `numeric`, `decimal`, `email`,
 /// `url`); anything that is not one of those words is not written.
+///
+/// [smsCode] marks the field for a code sent by text message
+/// (`DVInputKind.smsCode` and `DV.Auth.askForCode(sentBy: .sms)` in
+/// dartvel_flutter): it is a `one-time-code` input with the digit keyboard,
+/// and it carries [dvWebOtpScript], which reads the code from the message
+/// where the browser can.
 String dvDocumentField({
   required String type,
   required String label,
   required String id,
   String? autocomplete,
   String? inputMode,
+  bool smsCode = false,
 }) {
   final String name = _attribute.convert(label);
   final StringBuffer out = StringBuffer(
@@ -86,17 +123,21 @@ String dvDocumentField({
     return out.toString();
   }
   final String safeType = RegExp(r'^[a-z-]+$').hasMatch(type) ? type : 'text';
-  final String? complete =
-      autocomplete ?? (safeType == 'password' ? 'current-password' : null);
+  final String? complete = smsCode
+      ? 'one-time-code'
+      : autocomplete ?? (safeType == 'password' ? 'current-password' : null);
+  final String? mode = smsCode ? 'numeric' : inputMode;
   out.write('<input id="$id" type="$safeType" name="$name" '
       'data-dv-field="$name"');
   if (complete != null) {
     out.write(' autocomplete="${_attribute.convert(complete)}"');
   }
-  if (inputMode != null && dvInputModes.contains(inputMode)) {
-    out.write(' inputmode="$inputMode"');
+  if (mode != null && dvInputModes.contains(mode)) {
+    out.write(' inputmode="$mode"');
   }
+  if (smsCode) out.write(' data-dv-sms-code');
   out.write('>');
+  if (smsCode) out.write('<script>$dvWebOtpScript</script>');
   if (safeType == 'password') {
     final String eye = _attribute.convert(dvRevealName);
     out.write('<button type="button" class="dv-reveal" aria-controls="$id" '

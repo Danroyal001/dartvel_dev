@@ -55,7 +55,7 @@ String _manifest() => dvWebServerManifest(
       guarded: const <String>{'/members'},
       images: const DVImageVariants(endpoint: true),
       pages: const <String, DVRoutePage>{
-        '/': DVRoutePage(route: '/', title: 'Example', siteUrl: 'https://example.com', siteName: 'Example site', html: '<main><h1>Welcome</h1></main>'),
+        '/': DVRoutePage(route: '/', title: 'Example', siteUrl: 'https://example.com', siteName: 'Example site', html: '<main><h1>Welcome</h1><a data-dv-module="reports" href="/reports/sales" title="Sales" aria-label="Sales">Sales</a></main>'),
         '/404': DVRoutePage(route: '/404', title: 'Not found', siteUrl: 'https://example.com', siteName: 'Example site', html: '<main><h1>Nothing here</h1></main>'),
       },
     );
@@ -200,6 +200,17 @@ void pagesMain() {
       await dvModuleRegistry.disable('reports');
       await _same('/reports/sales');
       expect((await _preview('/reports/sales')).status, 404);
+    });
+
+    test("has its link left out of a captured page by both, and back when it is on", () async {
+      expect((await _preview('/')).body, contains('href="/reports/sales"'));
+      await dvModuleRegistry.disable('reports');
+      await _same('/');
+      expect((await _preview('/')).body, isNot(contains('/reports/sales')));
+      expect((await _deployed('/')).body, isNot(contains('/reports/sales')));
+      await dvModuleRegistry.enable('reports');
+      await _same('/');
+      expect((await _deployed('/')).body, contains('href="/reports/sales"'));
     });
   });
 

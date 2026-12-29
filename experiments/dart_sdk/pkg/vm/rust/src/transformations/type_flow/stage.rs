@@ -3,8 +3,10 @@
 // protobuf tree shaking, RTA on): `CleanupAnnotations`, RTA,
 // `MoveFieldInitializers`, the analysis (roots: the entry points the
 // pragmas declare, `main`, RTA's classes), then the tree shaker fed by the
-// analysis port through `analysis_export`. Devirtualization, signature
-// shaking, unboxing and `AnnotateKernel` are not ported yet.
+// analysis port through `analysis_export`. [transformComponent] adds
+// step final: devirtualization, the table selectors, signature shaking
+// (declining when it would change a signature), unboxing and
+// `AnnotateKernel`, with the metadata in upstream's repository order.
 //
 // Anything the port does not cover is an `Err` (a decline); a panic inside
 // is caught and turned into one, so a caller can always fall back to Dart.
@@ -22,7 +24,24 @@ use super::keys::restoreOffsets;
 use super::native_code::{EntryPointEvent, NativeCodeOracle, RawCall, visitEntryPoints};
 use super::rta::RapidTypeAnalysis;
 use super::transformer::{CleanupAnnotations, MoveFieldInitializers};
-use super::tree_shaker::treeShakeComponent;
+use super::tree_shaker::{ConstantShaker, FieldMorpher, treeShakeComponent, treeShakeComponentKeeping};
+use super::annotate_kernel::{Annotations, Context, NULL_CONSTANT, Target};
+use super::signature_shaking::{Facts as SignatureFacts, SignatureShaker, applyPlan};
+use kernel::type_environment::{StaticTypeContext, constantType};
+use super::table_selector_assigner::TableSelectorAssigner;
+use super::unboxing_info::UnboxingInfoManager;
+use kernel::src::types::Types;
+use kernel::binary::ast_to_binary::metadataNodes;
+use crate::metadata::closure_id::{ClosureId, ClosureIdMetadataRepository};
+use crate::metadata::direct_call::DirectCallMetadataRepository;
+use crate::metadata::inferred_type::{InferredArgTypeMetadataRepository, InferredReturnTypeMetadataRepository, InferredTypeMetadataRepository};
+use crate::metadata::procedure_attributes::ProcedureAttributesMetadataRepository;
+use crate::metadata::table_selector::TableSelectorMetadataRepository;
+use crate::metadata::unboxing_info::{UnboxingInfoMetadata, UnboxingInfoMetadataRepository};
+use crate::metadata::unreachable::{UnreachableNode, UnreachableNodeMetadataRepository};
+use super::keys::{expressionFileOffset, forEachNode, keyOf};
+use std::collections::HashMap;
+use kernel::visitor::Node;
 use super::types::MemberId;
 use super::{Env, Upstream};
 
@@ -40,7 +59,24 @@ pub fn transformToTreeShaken(component: &mut Component, upstream: Upstream) -> R
     }
 }
 
+/// Runs all of `transformComponent` on [component] (step final included).
+pub fn transformComponent(component: &mut Component, upstream: Upstream) -> Result<(), String> {
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| runAll(component, upstream, true)));
+    match caught {
+        Ok(result) => result,
+        Err(p) => Err(p
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
+            .unwrap_or_else(|| "panic".into())),
+    }
+}
+
 fn run(component: &mut Component, upstream: Upstream) -> Result<(), String> {
+    runAll(component, upstream, false)
+}
+
+fn runAll(component: &mut Component, upstream: Upstream, withFinal: bool) -> Result<(), String> {
     CleanupAnnotations::new(component).visitComponent(component);
     let allocatedClasses = {
         let index = NodeIndex::new(component);
@@ -98,7 +134,213 @@ fn run(component: &mut Component, upstream: Upstream) -> Result<(), String> {
     let mut results = DumpedAnalysisResults::new(&dump, component);
     results.resolveVariables(component);
     let original: Vec<Offset> = dump.keyed.iter().map(|(_, o)| *o).collect();
-    treeShakeComponent(component, &results);
+    if withFinal {
+        // Upstream never updates the class hierarchy after the tree shaker:
+        // step final's type questions see the component before it.
+        let (fieldMorpher, mut constants, snapshot) = treeShakeComponentKeeping(component, &results);
+        finalStep(component, &snapshot, &mut results, &fieldMorpher, &mut constants)?;
+    } else {
+        treeShakeComponent(component, &results);
+    }
     restoreOffsets(component, &original);
     Ok(())
+}
+
+/// The metadata step final attached, by [Target], put on the component's
+/// nodes in upstream's repository order. [arena] holds the unboxing infos
+/// [Annotations::unboxing] names.
+fn attachMetadata(
+    component: &mut Component,
+    annotations: Annotations,
+    arena: &[UnboxingInfoMetadata],
+    nodes: &HashMap<Target, MetadataNode>,
+) -> Result<(), String> {
+    let node = |t: &Target| -> Result<MetadataNode, String> {
+        match t {
+            Target::Component => Ok(MetadataNode::owner(MetadataOwner::Component)),
+            Target::Member(m) => Ok(MetadataNode::owner(MetadataOwner::Node(*m))),
+            Target::Key(_) => nodes.get(t).copied().ok_or_else(|| format!("metadata on a node that is not in the tree ({t:?})")),
+        }
+    };
+    let mut directCall = DirectCallMetadataRepository();
+    for (k, d) in &annotations.directCall {
+        directCall.mapping.insert(node(&Target::Key(*k))?, *d);
+    }
+    let mut inferredType = InferredTypeMetadataRepository();
+    for (t, v) in &annotations.inferredType {
+        inferredType.mapping.insert(node(t)?, v.clone());
+    }
+    let mut inferredArgType = InferredArgTypeMetadataRepository();
+    for (t, v) in &annotations.inferredArgType {
+        inferredArgType.mapping.insert(node(t)?, v.clone());
+    }
+    let mut inferredReturnType = InferredReturnTypeMetadataRepository();
+    for (t, v) in &annotations.inferredReturnType {
+        inferredReturnType.mapping.insert(node(t)?, v.clone());
+    }
+    let mut unreachable = UnreachableNodeMetadataRepository();
+    for t in &annotations.unreachable {
+        unreachable.mapping.insert(node(t)?, UnreachableNode);
+    }
+    let mut procedureAttributes = ProcedureAttributesMetadataRepository();
+    for (t, v) in &annotations.procedureAttributes {
+        procedureAttributes.mapping.insert(node(t)?, *v);
+    }
+    let mut tableSelector = TableSelectorMetadataRepository();
+    if let Some(m) = &annotations.tableSelector {
+        tableSelector.mapping.insert(node(&Target::Component)?, m.clone());
+    }
+    let mut closureId = ClosureIdMetadataRepository();
+    for (t, v) in &annotations.closureId {
+        closureId.mapping.insert(node(t)?, ClosureId(*v));
+    }
+    let mut unboxing = UnboxingInfoMetadataRepository();
+    for (t, slot) in &annotations.unboxing {
+        unboxing.mapping.insert(node(t)?, arena[*slot].clone());
+    }
+    component.addMetadataRepository(Box::new(directCall));
+    component.addMetadataRepository(Box::new(inferredType));
+    component.addMetadataRepository(Box::new(inferredArgType));
+    component.addMetadataRepository(Box::new(inferredReturnType));
+    component.addMetadataRepository(Box::new(unreachable));
+    component.addMetadataRepository(Box::new(procedureAttributes));
+    component.addMetadataRepository(Box::new(tableSelector));
+    component.addMetadataRepository(Box::new(closureId));
+    component.addMetadataRepository(Box::new(unboxing));
+    Ok(())
+}
+
+/// The position in the binary format of every keyed node of [component]
+/// (keys still in the offsets).
+fn keyedMetadataNodes(component: &Component, keyed: &[(super::analysis_results::KeyedNodeKind, Offset)]) -> Result<HashMap<Target, MetadataNode>, String> {
+    let positions = metadataNodes(component).map_err(|e| e.0)?;
+    let mut out = HashMap::new();
+    let mut duplicate = None;
+    forEachNode(component, &mut |n| {
+        let (address, offset) = match n {
+            Node::Expression(e) => (e as *const Expression as usize, expressionFileOffset(e)),
+            Node::Variable(v) => (v as *const Variable as usize, v.fileOffset),
+            Node::Statement(s @ Statement::FunctionDeclaration { fileOffset, .. }) => (s as *const Statement as usize, *fileOffset),
+            _ => return,
+        };
+        let Some(key) = keyOf(offset as i64) else { return };
+        // A node made from a keyed one (a let around a hoisted argument,
+        // its variable and read) carries the same offset: only the node
+        // of the kind the key was given to counts.
+        if keyed.get(key as usize).map(|(k, _)| *k) != Some(super::analysis_dump::kindFromCode(super::analysis_export::kindOf(n))) {
+            return;
+        }
+        let Some(position) = positions.get(&address) else { return };
+        if out.insert(Target::Key(key), *position).is_some() {
+            duplicate = Some(key);
+        }
+    });
+    match duplicate {
+        Some(k) => Err(format!("key {k} is on two nodes")),
+        None => Ok(out),
+    }
+}
+
+/// `NullConstant()` in [component]'s table (upstream's writer shares
+/// equal constants).
+fn nullConstant(component: &mut Component) -> ConstId {
+    match component.constants.iter().position(|c| matches!(c, Constant::Null)) {
+        Some(i) => i as ConstId,
+        None => {
+            component.constants.push(Constant::Null);
+            (component.constants.len() - 1) as ConstId
+        }
+    }
+}
+
+/// Step final on [component] (tree shaken, keys in the offsets).
+#[allow(clippy::too_many_arguments)]
+fn finalStep(
+    component: &mut Component,
+    snapshot: &Component,
+    results: &mut DumpedAnalysisResults,
+    fieldMorpher: &FieldMorpher,
+    constants: &mut ConstantShaker,
+) -> Result<(), String> {
+    let snapIndex = NodeIndex::new(snapshot);
+    let coreTypes = CoreTypes::new(&snapIndex);
+    let hierarchy = ClassHierarchy::new(&snapIndex, &coreTypes);
+    let typeEnvironment = TypeEnvironment::new(&coreTypes, &hierarchy);
+    let types = Types::new(&coreTypes, &hierarchy);
+    let identities = constants.identities.clone();
+    let identity = |r: CnId| identities.get(&r).copied().unwrap_or(r);
+    let mut annotations = Annotations::default();
+    let (mut tsa, plan, mut facts) = {
+        let work = NodeIndex::new(component);
+        let ctx = Context {
+            work: &work,
+            snapshot: &snapIndex,
+            coreTypes: &coreTypes,
+            hierarchy: &hierarchy,
+            typeEnvironment: &typeEnvironment,
+            types: &types,
+            results: &*results,
+            fieldMorpher,
+        };
+        ctx.devirtualize(&mut annotations)?;
+        let mut tsa = TableSelectorAssigner::new(&work);
+        tsa.rememberDetached(&snapIndex, &work);
+        let plan = SignatureShaker::new(&work, &*results).transformComponent(&mut tsa)?;
+        (tsa, plan, SignatureFacts::new(&work))
+    };
+    // `_Transform`: eliminated parameters' values go through
+    // `treeShakeConstant`; their reads take the constant's static type.
+    let mut null = None;
+    applyPlan(
+        component,
+        &plan,
+        &mut facts,
+        &mut |component, c| match c {
+            None => *null.get_or_insert_with(|| nullConstant(component)),
+            Some(c) => constants.treeShakeConstant(component, &identity, c),
+        },
+        &|component, c, member| {
+            let ctx = StaticTypeContext::new(snapIndex.member(member).expect("a member the analysis saw"), &typeEnvironment);
+            constantType(&component.constants[c as usize], &ctx)
+        },
+        &|e, member, extra| {
+            let mut ctx = StaticTypeContext::new(snapIndex.member(member).expect("a member the analysis saw"), &typeEnvironment);
+            for (id, v) in extra {
+                ctx.variables.insert(*id, v);
+            }
+            ctx.getStaticType(e)
+        },
+    )?;
+    for (member, m) in &plan.members {
+        results.adjustFunctionParameters(*member, m.implicit, &m.oldPositional, &m.newPositional, &m.newNamed)?;
+    }
+    let (arena, nodes) = {
+        let work = NodeIndex::new(component);
+        let ctx = Context {
+            work: &work,
+            snapshot: &snapIndex,
+            coreTypes: &coreTypes,
+            hierarchy: &hierarchy,
+            typeEnvironment: &typeEnvironment,
+            types: &types,
+            results: &*results,
+            fieldMorpher,
+        };
+        let mut unboxing = UnboxingInfoManager::analyzeComponent(&work, &mut tsa, &|m| results.unboxingFacts(m));
+        ctx.annotate(&mut annotations, &mut tsa, &mut unboxing)?;
+        (unboxing.arena, keyedMetadataNodes(component, &results.keyed)?)
+    };
+    // `treeShakeConstant` on the inferred types' constants.
+    for map in [&mut annotations.inferredType, &mut annotations.inferredArgType, &mut annotations.inferredReturnType] {
+        for t in map.values_mut() {
+            if let Some(c) = t.constantValue {
+                t.constantValue = Some(if c == NULL_CONSTANT {
+                    *null.get_or_insert_with(|| nullConstant(component))
+                } else {
+                    constants.treeShakeConstant(component, &identity, c)
+                });
+            }
+        }
+    }
+    attachMetadata(component, annotations, &arena, &nodes)
 }

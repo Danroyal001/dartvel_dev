@@ -26,10 +26,15 @@ use super::calls::Selector;
 use super::keys::{expressionFileOffset, expressionFileOffsetMut, forEachNodeMut, initializerFileOffsetMut, statementFileOffsetMut};
 use super::native_code::NativeCodeOracle;
 use super::summary::NodeId;
-use super::types::{Closure, ConcreteKind, ConcreteType, MemberId, TFClass, TFConstant, Type};
+use super::types::{Closure, ConcreteKind, ConcreteType, MemberId, TFClass, TFConstant, Type, TypesBuilder, fromStaticType};
+use super::unboxing_info::{UnboxingFacts, kDouble, kInt};
+use super::summary_collector::{hasReceiverArg, numTypeParams};
+use crate::modular::transformations::pragma::PragmaRecognizedType;
+use crate::metadata::unboxing_info::{RecordShapeData, UnboxingKind, UnboxingType};
+use kernel::reference_index::{MemberNode, NodeIndex};
 
 /// `_kindOf` of the Dart tool (the order of `KeyedNodeKind`).
-fn kindOf(node: Node) -> u8 {
+pub fn kindOf(node: Node) -> u8 {
     match node {
         Node::Expression(e) => match e {
             Expression::InstanceInvocation { .. } => 0,
@@ -369,6 +374,9 @@ pub fn export<'a>(analysis: &TypeFlowAnalysis<'a>, oracle: &NativeCodeOracle, co
             members.extend(c.constructors.iter().map(|k| k.reference));
             members.extend(c.procedures.iter().map(|p| p.reference));
         }
+        for x in &library.extensionTypeDeclarations {
+            members.extend(x.procedures.iter().map(|p| p.reference));
+        }
         let classMembers = std::mem::take(&mut members);
         members.extend(library.fields.iter().map(|f| f.fieldReference));
         members.extend(library.procedures.iter().map(|p| p.reference));
@@ -410,6 +418,25 @@ pub fn export<'a>(analysis: &TypeFlowAnalysis<'a>, oracle: &NativeCodeOracle, co
             }
             member.flags = flags;
             dump.members.push(member);
+            let node = index.member(m).ok_or("a member that is not in the index")?;
+            dump.unboxing.push((Some(m), unboxingFacts(analysis, oracle, &strings, node)?));
+        }
+    }
+    // `specializeTypeCone(cls, allowWideCone: true)` of every class the
+    // dump names (AnnotateKernel asks it of inferred types' cones); the
+    // answers can name more classes.
+    let mut specialized: BTreeMap<i64, ()> = BTreeMap::new();
+    loop {
+        let pending: Vec<Rc<TFClass>> = x.tfClasses.values().filter(|c| !specialized.contains_key(&c.id)).cloned().collect();
+        if pending.is_empty() {
+            break;
+        }
+        for c in pending {
+            specialized.insert(c.id, ());
+            let t = super::types::TypeHierarchy::specializeTypeCone(analysis, &c, true);
+            let t = x.ty(&t, &functionKeys);
+            let id = x.tfClass(&c);
+            dump.specialized.push((id, t));
         }
     }
     if let Some(e) = x.error {
@@ -519,6 +546,150 @@ fn forEachMemberNode<'a>(component: &'a Component, f: &mut dyn FnMut(CnId, Node<
         }
         for p in &library.procedures {
             procedure(p, f);
+        }
+    }
+}
+
+// What step final asks the analysis beyond the tree shaker's questions
+// (`AnnotateKernel`'s cone specializations, `UnboxingInfoManager`'s type
+// tests), answered while the analysis is alive.
+
+/// `_getUnboxingType`.
+fn unboxingType(
+    analysis: &TypeFlowAnalysis,
+    strings: &HashMap<&[u8], StrId>,
+    inferred: &Type,
+    staticType: &DartType,
+    isReturn: bool,
+) -> Result<UnboxingType, String> {
+    if !matches!(inferred, Type::Nullable(_)) {
+        let compatible = || {
+            let st = fromStaticType(analysis, analysis.env, staticType, true);
+            !inferred.intersection(&st, analysis).hasEmptySpecialization(analysis)
+        };
+        let int = TypesBuilder::getTFClass(analysis, analysis.env.coreTypes.intClass);
+        if inferred.isSubtypeOf(&int) && compatible() {
+            return Ok(kInt);
+        }
+        let double = TypesBuilder::getTFClass(analysis, analysis.env.coreTypes.doubleClass);
+        if inferred.isSubtypeOf(&double) && compatible() {
+            return Ok(kDouble);
+        }
+        if isReturn {
+            if let Type::Concrete(c) = inferred {
+                if let Some(shape) = &c.cls.recordShape {
+                    if shape.numPositionalFields + shape.namedFields.len() == UNBOXED_RECORD_FIELDS {
+                        let namedFields = shape.namedFields.iter().map(|n| internString(strings, n)).collect::<Result<Vec<_>, _>>()?;
+                        return Ok(UnboxingType {
+                            kind: UnboxingKind::record,
+                            recordShape: Some(RecordShapeData { numPositionalFields: shape.numPositionalFields as u32, namedFields }),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    Ok(UnboxingType::kBoxed)
+}
+
+/// `UnboxingInfoManager.numRecordFieldsForReturnValueUnboxing`.
+const UNBOXED_RECORD_FIELDS: usize = 2;
+
+/// `getExternalName(coreTypes, member) != null`.
+fn isNative(index: &NodeIndex, member: MemberNode) -> bool {
+    let external = match member {
+        MemberNode::Procedure(p) => p.flags & (1 << 2) != 0,
+        MemberNode::Constructor(c) => c.flags & (1 << 1) != 0,
+        MemberNode::Field(_) => false,
+    };
+    if !external {
+        return false;
+    }
+    let Some(core) = index.component.libraries.iter().find(|l| index.importUri(l) == "dart:core") else { return false };
+    let Some(pragma) = core.classes.iter().find(|c| index.string(c.name) == "pragma") else { return false };
+    let field = |name: &str| pragma.fields.iter().find(|f| index.string(f.name.text) == name).map(|f| f.fieldReference);
+    let (Some(nameField), optionsField) = (field("name"), field("options")) else { return false };
+    let identity = |r: CnId| index.member(r).map(|m| m.reference()).unwrap_or(r);
+    for a in member.annotations() {
+        let (Expression::ConstantExpression { constant, .. } | Expression::FileUriConstantExpression { constant, .. }) = a else { continue };
+        let Constant::Instance { classReference, fieldValues, .. } = &index.component.constants[*constant as usize] else { continue };
+        if *classReference != pragma.reference {
+            continue;
+        }
+        let value = |f: Option<CnId>| {
+            let f = f?;
+            fieldValues.iter().find(|(r, _)| identity(*r) == f).map(|(_, v)| &index.component.constants[*v as usize])
+        };
+        let Some(Constant::String(name)) = value(Some(nameField)) else { continue };
+        if index.component.strings.get(*name) == b"vm:external-name" && matches!(value(optionsField), Some(Constant::String(_))) {
+            return true;
+        }
+    }
+    false
+}
+
+/// `UnboxingInfoManager._updateUnboxingInfoOfMember`, the analysis half.
+fn unboxingFacts(
+    analysis: &TypeFlowAnalysis,
+    oracle: &NativeCodeOracle,
+    strings: &HashMap<&[u8], StrId>,
+    member: MemberNode,
+) -> Result<UnboxingFacts, String> {
+    let r = member.reference();
+    let id = MemberId::Node(r);
+    let index = analysis.env.index;
+    if oracle.isDynamicallyOverriddenMember(r) {
+        return Ok(UnboxingFacts::FullyBoxed);
+    }
+    if !analysis.isMemberUsed(&id) {
+        return Ok(UnboxingFacts::Unused);
+    }
+    let isInstance = match member {
+        MemberNode::Field(f) => f.flags & (1 << 2) == 0,
+        MemberNode::Procedure(p) => p.flags & 1 == 0,
+        MemberNode::Constructor(_) => false,
+    };
+    let cannotUnbox = isNative(index, member)
+        || oracle.isMemberReferencedFromNativeCode(r)
+        || oracle.isRecognizedOf(r, Some(&[PragmaRecognizedType::AsmIntrinsic, PragmaRecognizedType::Other]))?
+        || oracle.hasDisableUnboxedParametersChecked(r)?
+        || (isInstance && index.enclosingClass(r).is_some_and(|c| oracle.hasDynamicallyExtendableSubtypes(c)));
+    if cannotUnbox {
+        return Ok(UnboxingFacts::FullyBoxed);
+    }
+    let dynamic = DartType::Dynamic;
+    match member {
+        MemberNode::Field(f) => {
+            let (t, _, _, _) = analysis.fieldInfo(&id).ok_or("a used field without a value")?;
+            let mut args = Vec::new();
+            let mut clearArgs = false;
+            if f.setterReference.is_some() {
+                let flags = f.flags;
+                if flags & (1 << 3) != 0 || flags & (1 << 4) != 0 {
+                    clearArgs = true;
+                } else {
+                    args.push(unboxingType(analysis, strings, &t, &f.r#type, false)?);
+                }
+            }
+            let ret = unboxingType(analysis, strings, &t, &dynamic, true)?;
+            Ok(UnboxingFacts::Typed { args, ret, clearArgs })
+        }
+        _ => {
+            let function = member.function().unwrap();
+            let (values, names) = analysis.argumentTypes(&id).ok_or("a used member without argument types")?;
+            let first = numTypeParams(member) + hasReceiverArg(member, analysis.env) as usize;
+            let positional = &function.positionalParameters;
+            let mut args = Vec::new();
+            for (i, p) in positional.iter().enumerate() {
+                args.push(unboxingType(analysis, strings, &values[first + i], &p.r#type, false)?);
+            }
+            for (i, name) in names.iter().enumerate() {
+                let p = function.namedParameters.iter().find(|p| index.string(p.name) == *name).ok_or("named parameter not found")?;
+                args.push(unboxingType(analysis, strings, &values[first + positional.len() + i], &p.r#type, false)?);
+            }
+            let result = analysis.resultType(&id).ok_or("a used member without a result type")?;
+            let ret = unboxingType(analysis, strings, &result, &dynamic, true)?;
+            Ok(UnboxingFacts::Typed { args, ret, clearArgs: false })
         }
     }
 }

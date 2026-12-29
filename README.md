@@ -181,7 +181,10 @@ one runs its uninstall hook and deletes the records its data models own. A
 module declares what it needs (`dependsOn`), whether it can be switched off
 (`required`), its `hooks` (install, enable, disable, uninstall, upgrade), its
 `settings` (edited in Studio) and its menu links and cards (`ui`, through
-`DVModuleSlots`). See [Switch modules on and off](https://dartvel.dev/docs/modules#switch-on-and-off).
+`DVModuleSlots`). The server-rendered page goes with it: a link or card a module
+added is marked when the build captures the page, and while the module is off
+the server leaves it out, so a reader without scripts or a crawler never gets
+a dead link. See [Switch modules on and off](https://dartvel.dev/docs/modules#switch-on-and-off).
 
 ### First-party modules
 

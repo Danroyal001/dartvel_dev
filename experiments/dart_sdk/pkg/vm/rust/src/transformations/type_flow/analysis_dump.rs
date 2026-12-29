@@ -115,6 +115,11 @@ pub struct AnalysisDump {
     pub classes: Vec<(Ref, u32)>,
     pub members: Vec<DumpMember>,
     pub tfClasses: Vec<DumpTFClass>,
+    /// Filled by `analysis_export` only (not in the binary form): what step
+    /// final asks beyond the tree shaker, `specializeTypeCone(cls,
+    /// allowWideCone: true)` by class and the unboxing facts by member.
+    pub specialized: Vec<(u32, DumpType)>,
+    pub unboxing: Vec<(Ref, super::unboxing_info::UnboxingFacts)>,
 }
 
 type R<T> = Result<T, ParseError>;
@@ -274,6 +279,7 @@ impl Payload for AnalysisDump {
             classes,
             members,
             tfClasses,
+            ..Default::default()
         })
     }
 }
@@ -339,6 +345,9 @@ pub struct DumpedAnalysisResults {
     resultTypes: HashMap<CnId, Type>,
     tfClassById: HashMap<u32, Rc<TFClass>>,
     tfClassByNode: HashMap<CnId, Rc<TFClass>>,
+    /// By TFClass id (record classes share their class node).
+    specialized: HashMap<i64, Type>,
+    unboxingFacts: HashMap<CnId, super::unboxing_info::UnboxingFacts>,
     /// `VarId`s of the keyed variables, once resolved.
     pub varByKey: HashMap<NodeKey, VarId>,
 }
@@ -402,8 +411,17 @@ impl DumpedAnalysisResults {
             resultTypes: HashMap::new(),
             tfClassById,
             tfClassByNode,
+            specialized: HashMap::new(),
+            unboxingFacts: HashMap::new(),
             varByKey: HashMap::new(),
         };
+        for (cls, t) in &dump.specialized {
+            let t = results.convert(t);
+            results.specialized.insert(*cls as i64, t);
+        }
+        for (m, f) in &dump.unboxing {
+            results.unboxingFacts.insert(m.unwrap_or(0), f.clone());
+        }
         for site in &dump.callSites {
             let selector = match site.selector {
                 0 => CallSiteSelector::Direct(site.selectorMember.unwrap_or(0)),
@@ -674,9 +692,11 @@ impl AnalysisResults for DumpedAnalysisResults {
     fn getTFClass(&self, class: CnId) -> Rc<TFClass> {
         self.tfClassByNode.get(&class).cloned().expect("analysis dump: class has no TFClass")
     }
-    fn specializeTypeCone(&self, base: &Rc<TFClass>, _allowWideCone: bool) -> Type {
-        // Not dumped yet (AnnotateKernel needs it).
-        Type::Cone(base.clone())
+    fn specializeTypeCone(&self, base: &Rc<TFClass>, allowWideCone: bool) -> Type {
+        // Exported for `allowWideCone: true` (what AnnotateKernel asks); a
+        // dump read from upstream has none, and leaves the cone as it is.
+        assert!(allowWideCone, "specializeTypeCone(allowWideCone: false) is not exported");
+        self.specialized.get(&base.id).cloned().unwrap_or_else(|| Type::Cone(base.clone()))
     }
     fn nativeCodeOracle(&self) -> &dyn NativeCodeOracleResults {
         self
@@ -704,5 +724,45 @@ impl NativeCodeOracleResults for DumpedAnalysisResults {
     }
     fn hasDisableUnboxedParameters(&self, member: CnId) -> bool {
         self.memberFlags(member) & flagDisableUnboxed != 0
+    }
+}
+
+impl DumpedAnalysisResults {
+    /// What `UnboxingInfoManager` asks the analysis about [member] (a
+    /// member the analysis did not know, such as an accessor the tree
+    /// shaker made, is unused).
+    pub fn unboxingFacts(&self, member: CnId) -> super::unboxing_info::UnboxingFacts {
+        self.unboxingFacts.get(&member).cloned().unwrap_or(super::unboxing_info::UnboxingFacts::Unused)
+    }
+}
+
+impl DumpedAnalysisResults {
+    /// `Summary.adjustFunctionParameters` after the signature shaker moved
+    /// or removed [member]'s parameters: the argument types by name in the
+    /// new order (the summary keeps only its parameters, so no parameter
+    /// is unchecked any more), and the unboxing facts the same way.
+    pub fn adjustFunctionParameters(&mut self, member: CnId, implicit: usize, oldPositional: &[String], newPositional: &[String], newNamed: &[String]) -> Result<(), String> {
+        let Some(args) = self.argTypes.get_mut(&member) else { return Ok(()) };
+        let oldNames: Vec<String> = oldPositional.iter().chain(args.names.iter()).cloned().collect();
+        let byName = |values: &[Type], name: &String| -> Result<Type, String> {
+            let i = oldNames.iter().position(|n| n == name).ok_or_else(|| format!("parameter {name} is not in the summary"))?;
+            Ok(values[implicit + i].clone())
+        };
+        let mut values: Vec<Type> = args.values[..implicit].to_vec();
+        for n in newPositional.iter().chain(newNamed.iter()) {
+            values.push(byName(&args.values, n)?);
+        }
+        args.values = values;
+        args.names = newNamed.to_vec();
+        self.unchecked.insert(member, Vec::new());
+        if let Some(super::unboxing_info::UnboxingFacts::Typed { args: facts, .. }) = self.unboxingFacts.get_mut(&member) {
+            let mut moved = Vec::new();
+            for n in newPositional.iter().chain(newNamed.iter()) {
+                let i = oldNames.iter().position(|x| x == n).unwrap();
+                moved.push(facts.get(i).cloned().ok_or("unboxing facts shorter than the parameters")?);
+            }
+            *facts = moved;
+        }
+        Ok(())
     }
 }

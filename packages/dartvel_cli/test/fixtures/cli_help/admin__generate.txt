@@ -4,7 +4,7 @@ subcommands:
 help type=flag abbr=h defaultsTo=false
 force type=flag abbr=f defaultsTo=false negatable
 --- help
-Generate Dartvel admin and devtools pages.
+Deprecated, removed after 3.53: Studio is the admin. Writes the old admin pages.
 
 Usage: dartvel admin generate [arguments]
 -h, --help          Print this usage information.

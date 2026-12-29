@@ -135,11 +135,26 @@ and keeps it beside the package. Node 18 or newer.
 ```sh
 dartvel create my_app          # alias: new
 # or: dartvel create my_site --template site   (a website: blog and the other content modules, a home page, a menu, sign in)
+# or: dartvel create my_app --template blank   (a page with only its title, no sample content)
 cd my_app
 dartvel dev                    # generate, run the app and the backend, hot reload
 dartvel build web              # production web build in build/web
 dartvel deploy --target web --provider firebase-hosting
 ```
+
+`--template` is `app` (one page and a sample backend function), `site` (a
+website) or `blank` (a page with only its title: no sample text, page states or
+backend functions). On an interactive terminal with no `--template`,
+`dartvel create` asks which one; with no terminal it starts from `app`.
+
+`dartvel create` writes the project's real production address as
+`dartvel.prodBackendHost`: `https://<domain>` with `--domain`, or the
+organisation read back with `--org` (`--org dev.acme` is
+`https://acme.dev`). A web-server binary serves the app and its API on one
+origin, and the sitemap, canonical links and og:url use this address unless
+`dartvel.seo.siteUrl` says otherwise. With neither flag and no `domain:` or
+`org:` in `~/.dartvel/config.yaml`, an interactive run asks for the domain
+and a run with no terminal stops with exit 64, writing nothing.
 
 `dartvel dev` and `dartvel build` run the generator first, so you do not need
 to run `dartvel routes` yourself. Run it when you want the generated client
@@ -245,7 +260,7 @@ has. `dartvel --tui` asks for the TUI explicitly, and says how to get it
 | `deploy --preview` | Create or redeploy an isolated branch deployment; `--from-pr N` associates a pull request. Use `--list`, `--open`, `--destroy` or `--sweep` to manage it. Requires a hosting adapter; none ships yet. `--logs [--follow]` reports that log retrieval is not supported yet. |
 | `deploy` | Ship a web build or a server (`--provider`), or an app to a store (`--store`). |
 | `key` | The application key (`generate`, `rotate`, `status`), and credentials kept in Dartvel Cloud (`cloud`). |
-| `admin grant\|revoke\|list` | Say who may open Studio on a deployed application. `admin generate` writes the admin pages. |
+| `admin grant\|revoke\|list` | Say who may open Studio on a deployed application. `admin generate` and `devtools` are deprecated (removed after 3.53): their views are Studio screens. |
 | `updates release\|patch\|rollback` | Over-the-air updates through Shorebird, or a patch source you host. |
 | `infra plan\|provision\|check` | Provision and check the hosts declared under `dartvel.infra`. |
 | `compatibility-check` | Check the build's protocol against the clients an environment still serves. |

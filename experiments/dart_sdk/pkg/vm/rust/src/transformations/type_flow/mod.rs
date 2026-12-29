@@ -7,17 +7,21 @@ use kernel::type_environment::TypeEnvironment;
 pub mod analysis;
 pub mod analysis_dump;
 pub mod analysis_export;
+pub mod annotate_kernel;
 pub mod analysis_results;
 pub mod calls;
 pub mod keys;
 pub mod native_code;
 pub mod rta;
 pub mod summary;
+pub mod signature_shaking;
 pub mod stage;
 pub mod summary_collector;
+pub mod table_selector_assigner;
 pub mod transformer;
 pub mod tree_shaker;
 pub mod types;
+pub mod unboxing_info;
 pub mod utils;
 
 /// What upstream reaches through its nodes and its `TypeEnvironment`: the
