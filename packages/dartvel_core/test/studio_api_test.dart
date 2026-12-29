@@ -172,6 +172,54 @@ void main() {
     expect(read.capture, isTrue);
   });
 
+  test('a model spec names its title field, through the manifest and to Studio', () {
+    const DVStudioModelSpec spec = DVStudioModelSpec(
+      model: 'Album',
+      table: 'albums',
+      key: 'id',
+      titleField: 'name',
+      fields: <DVStudioFieldSpec>[
+        DVStudioFieldSpec(name: 'id', type: 'String'),
+        DVStudioFieldSpec(name: 'name', type: 'String'),
+      ],
+    );
+    final DVStudioModelSpec read = DVStudioModelSpec.fromManifest(
+      jsonDecode(jsonEncode(spec.toManifest())) as Map<String, Object?>,
+    );
+    expect(read.titleField, 'name');
+    expect(spec.toJson()['titleField'], 'name');
+  });
+
+  test('a model spec carries its status field, through the manifest and to '
+      'Studio', () {
+    const DVStudioModelSpec spec = DVStudioModelSpec(
+      model: 'Comment',
+      table: 'comments',
+      key: 'id',
+      status: DVStudioStatusSpec(
+        field: 'status',
+        waiting: 'pending',
+        actions: <String, String>{'Approve': 'approved', 'Reject': 'rejected'},
+      ),
+      fields: <DVStudioFieldSpec>[
+        DVStudioFieldSpec(name: 'id', type: 'String'),
+        DVStudioFieldSpec(name: 'status', type: 'String'),
+      ],
+    );
+    final DVStudioModelSpec read = DVStudioModelSpec.fromManifest(
+      jsonDecode(jsonEncode(spec.toManifest())) as Map<String, Object?>,
+    );
+    expect(read.status?.field, 'status');
+    expect(read.status?.waiting, 'pending');
+    expect(read.status?.actions,
+        <String, String>{'Approve': 'approved', 'Reject': 'rejected'});
+    // In order: the first action is the one a person reaches first.
+    expect(read.status!.actions.keys.toList(), <String>['Approve', 'Reject']);
+    final Map<String, Object?> sent =
+        jsonDecode(jsonEncode(spec.toJson())) as Map<String, Object?>;
+    expect((sent['status']! as Map)['waiting'], 'pending');
+  });
+
   test('a model spec survives the manifest a development server reads', () {
     const DVStudioModelSpec spec = DVStudioModelSpec(
       model: 'Order',

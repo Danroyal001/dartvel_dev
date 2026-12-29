@@ -3,6 +3,7 @@
 library;
 
 import 'package:dartvel_core/dartvel.dart';
+import 'package:dartvel_core/framework.dart' show DVRecordPreview;
 
 import '../dartvel_client/models_server.g.dart';
 import 'feeds.dart';
@@ -78,9 +79,17 @@ Future<BlogListing> blogListingFor({String kind = 'all', String value = '', int 
 
 /// The live post at [slug], or null: a draft, a scheduled post and a missing
 /// one are all null, so nothing tells them apart.
+///
+/// While a reviewer previews a post (Studio's Preview, a signed link) that
+/// post is shown at its slug whether or not it is live yet -- no publish time,
+/// one in the future, `published` off -- because seeing it before it is live
+/// is what a preview is for. Only that post, and only for that request.
 Future<BlogPostView?> blogLivePost(String slug) async {
   final DateTime now = DateTime.now().toUtc();
-  final BlogPost? post = await BlogPost.where((DVRow<BlogPost> row) => row.slug.equals(slug) & _live(row, now)).firstOrNull();
+  final String? previewed = DVRecordPreview.current?.key;
+  final BlogPost? post = await BlogPost.where((DVRow<BlogPost> row) =>
+          row.slug.equals(slug) & (previewed == null ? _live(row, now) : (_live(row, now) | row.id.equals(previewed))))
+      .firstOrNull();
   return post == null ? null : _view(post);
 }
 

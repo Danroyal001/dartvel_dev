@@ -102,4 +102,30 @@ class const _Booking({
     expect(booking, contains('DVRule.min(1)'));
     expect(booking, contains('DVRule.max(12)'));
   });
+
+  test('a module\'s model names itself as Studio lists it, so Studio holds a '
+      'workflow draft to its rules', () async {
+    final Directory module = await Directory.systemTemp.createTemp('dartvel_module_rules_');
+    addTearDown(() => module.deleteSync(recursive: true));
+    Directory(p.join(module.path, '.dart_tool')).createSync();
+    Directory(p.join(module.path, 'lib', 'models')).createSync(recursive: true);
+    File(p.join(module.path, 'pubspec.yaml'))
+        .writeAsStringSync('name: news\ndartvel:\n  module:\n    id: news\n');
+    File(p.join(module.path, 'lib/models/story.dart')).writeAsStringSync('''
+import 'package:dartvel_core/dartvel.dart';
+
+@DVModel()
+class const _Story({
+  required final String id,
+  @DVModel.validate(rules: [DVRule.required])
+  required final String slug,
+});
+''');
+    await ModelGenerator.generate(root: module.path, pkgName: 'news', buildId: 'b');
+    final String generated =
+        File(p.join(module.path, 'lib', 'dartvel_client', 'models.g.dart')).readAsStringSync();
+    expect(generated, contains("model: 'Story',\n    id: 'news.Story',"));
+    // An application's own model is listed by its name, which it already is.
+    expect(classBody('Member'), isNot(contains("id: '")));
+  });
 }

@@ -2659,6 +2659,28 @@ Data, Site map and Team also answer the readable `/data`, `/sitemap` and
 `<mount>/data/<model>/<record>`; selecting, saving and closing its form updates
 the address. A missing model or record must not silently open another object.
 
+A record is called by its title wherever Studio picks one. Each model's Studio
+spec carries `titleField`: its `@DVModel.pageTitle()`, or else the field its
+page takes its title from (one named `title` or `name`, then the first text
+field), never the key; a model designed in Studio, which has none, uses its
+first text field that is neither the key, sensitive, nor a reference to another
+record (a photo is not called by its album's id). A relation's control in
+the record form (`GalleryPhoto.album`, `Order.userSlug`) shows the related
+record's title, and choosing one opens a list of the related model's records
+by title with the key as the secondary line, searched by either. It is generic:
+no model is named in Studio's code.
+
+A data model's Studio spec carries `status` for a model with a `@DVModel.statusField(waiting:,
+actions:)`: the field that says where a record is in a review, the value it
+holds while it waits, and the one-click actions, each a label and the value
+it sets, read from literals by the generator and refused otherwise. The Data
+screen counts the waiting records beside the model ("2 waiting"), offers a
+Waiting filter with the count beside the search, and puts each action on
+every row the action would change as one click ("Approve", "Reject"; named
+"Approve <title>" for a screen reader), and on ticked records as a bulk
+action. Every row of the records table is one control named "Open <title>"
+(a Tab stop that Enter and Space open), and its box "Choose <title>".
+
 A data model's records are a list a person works through, and the server does
 the work. `GET <mount>/api/models/<Model>/records` takes `q` (searched in every
 field that may be seen), `filter=field:value` (repeatable, all apply), `sort`
@@ -4030,6 +4052,26 @@ proof of a browser; a backend function a public form submits to declares
 `@DVBackendFunction(formProof: DVFormCheck.required)` and then refuses any
 caller without it, so a script cannot skip the form; `DVFormCheck.off` leaves
 an API call unchecked, and the default checks proof that is present.
+
+A form works before the app has loaded and with scripting off. A page's data
+names it (`DVDocumentBlock.form(DVDocumentForm(...))`: the backend function it
+posts to, its fields as that function's parameters, its button and the page
+an accepted send goes on to), and the server writes a real `<form method="post">`
+drawn per request with a fresh stamp and the honeypot in its own fields, and
+after a refused post with what was typed and each problem next to its field
+(from the request's session). The generated route takes that post through the
+same checks as a JSON call -- the function's rules, its rate limit, the form
+proof read from the fields -- stands in for the CSRF header with the browser's
+word that the post came from this site (`Sec-Fetch-Site`, else `Origin`), and
+answers with a 303 (`DVFormPosts`): on to the next page when accepted, back to
+the form when refused. A function whose result says how the send went
+implements `DVFormAnswer`. Both pages go through the one render path. With
+SSR-first, a form the captured page already draws -- each field found by its
+label, the button by its words -- is not drawn again: the capture is served,
+its fields named after the function's parameters and joined to a form element
+carrying the request's parts, its button a real submit button in the same
+place, so the first frame is the app's and the app takes over in place. Only
+a form the capture does not draw is written into the data's own document.
 
 Credential stuffing is defended in Authentication, where the credentials are:
 
@@ -13138,9 +13180,10 @@ class const _Article({required final String id, required final String title});
   nobody approves a version they edited: `reviewOwn` is granted only by a
   policy, so a review is always somebody else's.
 - **Studio's Data screen** lists the workflow's records, drafts included,
-  with each one's state, and the record editor shows the state, the actions
-  Save draft, Submit for review, Approve, Schedule (a date and time),
-  Publish and Withdraw, each enabled or refused with the workflow's own
+  with each one's state (the first column, so a phone shows it), and the
+  record editor shows the state, the actions Save draft, Preview, Submit
+  for review, Request changes, Approve, Schedule, Cancel schedule, Publish
+  and Withdraw, each enabled or refused with the workflow's own
   reason, and the version history with who moved each version and when.
   Every record keeps its own URL (`/__studio/models/<Model>/<key>`).
 - A scheduled publish runs from the server: the generated backend sweeps the
@@ -13151,9 +13194,47 @@ class const _Article({required final String id, required final String title});
 - `local: true` with `workflow: true` stops the build: a device-only model
   never reaches the server that publishes.
 
-Not built yet: preview links for a model record's draft, a diff between two
-versions in Studio, and "request changes" and "cancel schedule" buttons in the
-record editor (the workflow has both; Studio offers Withdraw instead).
+- **Reviewing a record.** The record editor shows what the open version
+  changes from the published record, field by field, before and after
+  (every value for a record never published), each read by a screen reader
+  as one sentence. **Request changes** sends a version under review back to
+  draft with a note the author reads above the record (a note is required;
+  the reviewer is somebody who did not edit it). **Submit for review** asks
+  one member of the Studio team, picked from a list (the team less the
+  author), who is notified through `DV.Notifications` after the transition
+  commits; without a pick it goes to the whole team as before.
+  **Schedule** is a date picker and a time picker, keyboard-usable, in the
+  person's time zone, shown beside it; **Cancel schedule** returns a
+  scheduled version to approved and nothing runs at the old slot.
+- **Preview.** A draft is previewed on the record's own public page: the
+  model's generated record page, or the page that declares
+  `@DVPage(record: Article)` (its route is the page file's; each `:param`
+  must be a field of the model or the build stops). Preview issues a signed
+  link that expires in an hour (`DVContentWorkflow.previewToken`, with a key
+  from `DARTVEL_PREVIEW_KEY` or made once and kept in the application's
+  database as `dartvel_preview_keys`), and the web server serves a request
+  carrying it -- in the query, then in the HttpOnly cookie its first answer
+  sets, so the app's own calls after the page loads carry it too -- with that
+  one record read as the draft holds it wherever it is read (by key, in a
+  list, in a count). Nothing is written; every answer is `Cache-Control:
+  private, no-store` and `X-Robots-Tag: noindex`, the page data and rendered
+  page caches step aside, and a link that fails verification or has expired
+  serves the published record.
+- **A draft is held to the model's own rules.** What `@DVModel.validate(...)`
+  declares (the blog's slug rule, say) is checked when a draft is saved or
+  edited and again before a publish, and a refused draft is not kept: Studio
+  answers `400 bad_values` with the model's own words and each refused field
+  under `fields`. A record that could never be published never becomes a
+  version.
+- **Application code is refused too.** A workflow model's generated `save()`
+  and `destroy()` throw `DVWorkflowWriteRefused`, a 403 refusal with the
+  same words Studio's refusal uses, so a backend function that tries one
+  answers its caller with them. The workflow's own publish writes the record
+  by another path.
+
+Not built yet: a diff between two arbitrary versions (the diff is always
+against the published record), and a preview of a version that is not open.
+
 
 
 ## What bundles already had, and what this adds
@@ -17952,6 +18033,8 @@ Explicit overrides:
 @DVModel.mainContent()   final String body;
 @DVModel.pageOrder(3)    final String author;
 @DVModel.hideFromPage()  final String internalReference;
+@DVModel.statusField(waiting: 'pending', actions: {'Approve': 'approved'})
+                         final String status;
 @DVModel.model3dField()  final DVFile? asset;
 ```
 
@@ -18748,8 +18831,15 @@ other route keeps the model pages and the captured text. The file is compiled
 into the server, so it may not import Flutter (`DV-PAGE-010`). `DVPageData.document`
 carries the page as typed headings, paragraphs and links (`DVDocumentBlock`);
 the framework escapes every value, writes a link only for a relative, http,
-https or mailto address, and keeps the document in the page cache. A resolver
-is not authentication: a private page still needs its guard, its policy or a
+https or mailto address, and keeps the document in the page cache. A
+paragraph, heading or link may carry `anchor:`, its own id on the page
+(`DVDocumentBlock.paragraph('Ada · 3 May', anchor: 'comment-42')` is
+`<p id="comment-42">`); only a letter followed by letters, digits, `-`, `_`,
+`:` and `.` is written (`dvIsPageAnchor`). In the app the same id is
+`DVModifier.anchor('comment-42')` on the box: the page shell follows
+`#comment-42` to it as to a heading's id, marks it as a find match, and keeps
+looking for ten seconds after the first frames, so a box whose content is
+fetched after takeover is still reached. A resolver is not authentication: a private page still needs its guard, its policy or a
 boundary in front of the server.
 
 A mounted module writes the same file against its own addresses (`/`,

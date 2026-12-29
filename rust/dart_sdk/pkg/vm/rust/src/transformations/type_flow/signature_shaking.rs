@@ -384,14 +384,14 @@ impl<'a> SignatureShaker<'a> {
             let p = &self.procedures[info];
             let positionalInfo = p.positional.clone();
             let namedInfo = p.named.clone();
-            // `_ProcedureInfo.transformNeeded`.
-            let transformNeeded = function.positionalParameters.iter().enumerate().any(|(i, _)| {
-                let x = positionalInfo[i];
+            // `_ProcedureInfo.transformNeeded`: over every parameter the
+            // info has, which for a selector shared by several members
+            // includes parameters this member does not declare (upstream
+            // then transforms the member with nothing to change, and
+            // `adjustFunctionParameters` still empties its summary).
+            let transformNeeded = positionalInfo.iter().enumerate().any(|(i, &x)| {
                 self.canBeEliminated(x) || (self.isAlwaysPassed(x) && i >= function.requiredParameterCount as usize)
-            }) || function.namedParameters.iter().any(|v| {
-                let x = namedInfo[&v.name];
-                self.canBeEliminated(x) || self.isAlwaysPassed(x)
-            });
+            }) || namedInfo.values().any(|&x| self.canBeEliminated(x) || self.isAlwaysPassed(x));
             if !transformNeeded {
                 continue;
             }

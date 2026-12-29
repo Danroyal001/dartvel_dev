@@ -483,7 +483,9 @@ between checkouts).
 `dartvel build android --arch arm` (or `arm64`, `x64`) builds that one ABI
 (`--target-platform android-<arch>`); with `--split-per-abi` that is one APK
 instead of three. The `armeabi-v7a` APK it writes has the same contents as
-the one an all-ABI build writes. Without `--arch` every ABI is built.
+the one an all-ABI build writes. Every plugin's native libraries (`libdartjni.so` and the
+rest) are packed for that ABI only too, so the APK claims no ABI it has no
+`libflutter.so` for. Without `--arch` every ABI is built and packed.
 
 ### Repeat web builds
 
