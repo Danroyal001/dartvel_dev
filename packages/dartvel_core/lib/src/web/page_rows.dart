@@ -76,9 +76,10 @@ String _number(double value) {
 
 /// One rule of the layout's stylesheet for an id (or `.dvl`).
 class _Rule {
-  _Rule(this.selector, this.minWidth, this.dark, this.body);
+  _Rule(this.selectors, this.minWidth, this.dark, this.body);
 
-  final String selector;
+  /// The rule's selectors: `#id`, `#id::before` or `.dvl`.
+  final List<String> selectors;
   final int minWidth;
   final bool dark;
   final String body;
@@ -107,10 +108,10 @@ List<_Rule> _rules(String html) {
       if (char == '{') {
         final String prelude = css.substring(start, index).trim();
         final (int minWidth, bool dark) outer = stack.isEmpty ? (0, false) : stack.last;
-        final RegExpMatch? id = RegExp(r'^(#[A-Za-z0-9_-]+|\.dvl)$').firstMatch(prelude);
-        if (id != null) {
+        final List<String> selectors = prelude.split(',');
+        if (selectors.every((String selector) => RegExp(r'^(#[A-Za-z0-9_-]+(::before)?|\.dvl)$').hasMatch(selector))) {
           final int end = css.indexOf('}', index);
-          rules.add(_Rule(id.group(1)!, outer.$1, outer.$2, css.substring(index + 1, end)));
+          rules.add(_Rule(selectors, outer.$1, outer.$2, css.substring(index + 1, end)));
           index = end;
           start = end + 1;
           continue;
@@ -135,10 +136,54 @@ List<_Rule> _rules(String html) {
 /// The rows of one list in the document: where each starts and ends, and
 /// the ids in it (its own, then its decor pieces').
 class _Row {
-  _Row(this.start, this.end, this.ids);
+  _Row(this.start, this.end, this.ids, this.samples);
   final int start, end;
   final List<String> ids;
+
+  /// The text the capture's row said in each slot.
+  final Map<String, String> samples;
 }
+
+final RegExp _slot = RegExp(r'<span data-dv-slot="([A-Za-z0-9._-]+)">([^<]*)</span>');
+
+Map<String, String> _samples(String markup) => <String, String>{
+      for (final RegExpMatch slot in _slot.allMatches(markup)) slot.group(1)!: _entities(slot.group(2)!),
+    };
+
+String _entities(String text) => text
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#39;', "'")
+    .replaceAll('&#x27;', "'")
+    .replaceAll('&amp;', '&');
+
+/// A rule's body with each slot's sample text, where the decor layer paints
+/// it (`content:"..."`), saying the request's text instead.
+String _painted(String body, Map<String, String> samples, Map<String, String> values) {
+  String out = body;
+  samples.forEach((String slot, String sample) {
+    final String? value = values[slot];
+    if (value != null && sample.isNotEmpty) out = out.replaceAll(_cssString(sample), _cssString(value));
+  });
+  return out;
+}
+
+/// [text] inside a CSS string, escaped as the layout escapes it
+/// (ssr_first_layout.dart), so a sample is found where it painted it.
+String _cssString(String text) {
+  final StringBuffer out = StringBuffer();
+  for (final int rune in text.runes) {
+    if (rune == 0x22 || rune == 0x5C || rune == 0x3C || rune == 0x3E || rune < 0x20 || rune > 0x7E) {
+      out.write('\\${rune.toRadixString(16)} ');
+    } else {
+      out.writeCharCode(rune);
+    }
+  }
+  return out.toString();
+}
+
+final RegExp _mark = RegExp(r'\sdata-dv-data(-name)?="[^"]*"');
 
 final RegExp _idAttribute = RegExp(r'\sid="([^"]+)"');
 
@@ -174,15 +219,19 @@ _Fitted? _fit(String html, String name, List<Map<String, String>> wanted) {
   for (int at = html.indexOf(open); at >= 0; at = html.indexOf(open, at + 1)) {
     final int end = _elementEnd(html, at + open.length);
     final String piece = html.substring(at, end);
-    captured.add(_Row(at, end, <String>[for (final RegExpMatch id in _idAttribute.allMatches(piece)) id.group(1)!]));
+    captured.add(_Row(at, end, <String>[for (final RegExpMatch id in _idAttribute.allMatches(piece)) id.group(1)!], _samples(piece)));
   }
   if (captured.isEmpty) return null;
   // Each row's decor pieces.
-  final RegExp decor = RegExp('<i id="([^"]+)" $dvPageRowAttribute="${RegExp.escape(_attribute.convert(name))}\\|(\\d+)"></i>');
+  final RegExp decor = RegExp('<(?:i|img)\\s[^>]*?\\bid="([^"]+)"[^>]*?\\s$dvPageRowAttribute="${RegExp.escape(_attribute.convert(name))}\\|(\\d+)"[^>]*>(?:</i>)?');
   final Map<int, List<(String id, int start, int end)>> pieces = <int, List<(String, int, int)>>{};
   for (final RegExpMatch piece in decor.allMatches(html)) {
     pieces.putIfAbsent(int.parse(piece.group(2)!), () => <(String, int, int)>[]).add((piece.group(1)!, piece.start, piece.end));
   }
+  // Where the decor layer paints each piece's words.
+  final Map<String, RegExpMatch> paints = <String, RegExpMatch>{
+    for (final RegExpMatch paint in RegExp(r'#([A-Za-z0-9_-]+)::before\{content:"((?:[^"\\]|\\.)*)"\}').allMatches(html)) paint.group(1)!: paint,
+  };
   final int had = captured.length, want = wanted.length;
   final List<List<String>> ids = <List<String>>[
     for (int row = 0; row < had; row++) <String>[...captured[row].ids, for (final (String id, int _, int _) in pieces[row] ?? const <(String, int, int)>[]) id],
@@ -194,7 +243,7 @@ _Fitted? _fit(String html, String name, List<Map<String, String>> wanted) {
   String? value(String selector, String property, int range) {
     String? found;
     for (final _Rule rule in rules) {
-      if (rule.selector == selector && !rule.dark && rule.minWidth <= range) found = rule[property] ?? found;
+      if (rule.selectors.contains(selector) && !rule.dark && rule.minWidth <= range) found = rule[property] ?? found;
     }
     return found;
   }
@@ -247,7 +296,11 @@ _Fitted? _fit(String html, String name, List<Map<String, String>> wanted) {
     }
     final _Length delta = step == null ? const _Length(0) : step * (linesWant - linesHad);
     if (delta.at(width, height).abs() >= 0.01 || delta.vw != 0 || delta.vh != 0) {
-      final Set<String> selectors = <String>{for (final _Rule rule in rules) rule.selector};
+      final Set<String> selectors = <String>{
+        for (final _Rule rule in rules)
+          for (final String selector in rule.selectors)
+            if (!selector.contains('::')) selector,
+      };
       for (final String selector in selectors) {
         if (selector != '.dvl' && group.contains(selector.substring(1))) continue;
         if (value(selector, 'position', range) == 'fixed') continue;
@@ -276,10 +329,19 @@ _Fitted? _fit(String html, String name, List<Map<String, String>> wanted) {
   for (int row = 0; row < had; row++) {
     final String markup = html.substring(captured[row].start, captured[row].end);
     edits.add((captured[row].start, captured[row].end, row < want ? _filled(markup, wanted[row]) : ''));
-    if (row >= want) {
-      for (final (String _, int start, int end) in pieces[row] ?? const <(String, int, int)>[]) {
+    for (final (String id, int start, int end) in pieces[row] ?? const <(String, int, int)>[]) {
+      if (row >= want) {
         edits.add((start, end, ''));
+        continue;
       }
+      // A piece that paints a slot's words paints the request's, and they
+      // are no longer the capture's sample.
+      final RegExpMatch? paint = paints[id];
+      if (paint == null) continue;
+      final String said = _painted(paint.group(0)!, captured[row].samples, wanted[row]);
+      if (said == paint.group(0)) continue;
+      edits.add((paint.start, paint.end, said));
+      edits.add((start, end, html.substring(start, end).replaceAll(_mark, '')));
     }
   }
   if (want > had) {
@@ -290,18 +352,28 @@ _Fitted? _fit(String html, String name, List<Map<String, String>> wanted) {
     edits.add((captured.last.end, captured.last.end, added.toString()));
     final StringBuffer addedPieces = StringBuffer();
     for (int row = had; row < want; row++) {
-      for (final (String id, int _, int _) in templatePieces) {
-        addedPieces.write('<i id="${id}_$row" $dvPageRowAttribute="${_attribute.convert(name)}|$row"></i>');
+      for (final (String id, int start, int end) in templatePieces) {
+        addedPieces.write(html
+            .substring(start, end)
+            .replaceAll(_mark, '')
+            .replaceFirst(' id="$id"', ' id="${id}_$row"')
+            .replaceFirst(RegExp('$dvPageRowAttribute="[^"|]*\\|\\d+"'), '$dvPageRowAttribute="${_attribute.convert(name)}|$row"'));
       }
     }
     if (templatePieces.isNotEmpty) edits.add((templatePieces.last.$3, templatePieces.last.$3, addedPieces.toString()));
     // The new rows' own look (font, colour, painted words) is the template's.
     final StringBuffer copies = StringBuffer();
     for (final _Rule rule in rules) {
-      final int index = ids[had - 1].indexOf(rule.selector.substring(1));
-      if (index < 0) continue;
+      final List<String> template = <String>[
+        for (final String selector in rule.selectors)
+          if (selector.startsWith('#') && ids[had - 1].contains(selector.substring(1).split('::').first)) selector,
+      ];
+      if (template.isEmpty) continue;
       for (int row = had; row < want; row++) {
-        final String copy = '#${ids[had - 1][index]}_$row{${rule.body}}';
+        final String body = template.any((String selector) => selector.endsWith('::before'))
+            ? _painted(rule.body, captured.last.samples, wanted[row])
+            : rule.body;
+        final String copy = '${template.map((String selector) => selector.replaceFirstMapped(RegExp(r'^#([A-Za-z0-9_-]+)'), (Match id) => '#${id.group(1)}_$row')).join(',')}{$body}';
         copies.write(rule.minWidth == 0 && !rule.dark
             ? copy
             : rule.dark
@@ -325,24 +397,35 @@ _Fitted? _fit(String html, String name, List<Map<String, String>> wanted) {
   return _Fitted(document.toString(), css.toString());
 }
 
-/// A row's markup with each slot saying [values]' text; the sample text it
-/// replaced is replaced in the row's names too, and a run it filled is no
-/// longer sample data.
+/// A row's markup with each slot saying [values]' text. The sample text it
+/// replaced is replaced in the row's names (aria-label, title, alt) too, and
+/// an element whose text or name now says the request's is no longer marked
+/// as the capture's sample (capture_data.dart).
 String _filled(String markup, Map<String, String> values) {
   final Map<String, String> replaced = <String, String>{};
-  String filled = markup.replaceAllMapped(RegExp(r'<span data-dv-slot="([A-Za-z0-9._-]+)">([^<]*)</span>'), (Match slot) {
+  final String filled = markup.replaceAllMapped(_slot, (Match slot) {
     final String? text = values[slot.group(1)];
     if (text == null) return slot.group(0)!;
-    replaced[slot.group(2)!] = text;
+    replaced[_entities(slot.group(2)!)] = text;
     return '<span data-dv-slot="${slot.group(1)}">${_text.convert(text)}</span>';
   });
-  filled = filled.replaceAllMapped(RegExp(r'\s(aria-label|title|alt)="([^"]*)"'), (Match name) {
-    String said = name.group(2)!;
-    replaced.forEach((String before, String after) => said = said.replaceAll(before, _attribute.convert(after)));
-    return ' ${name.group(1)}="$said"';
-  });
-  // A run whose sample text the request replaced is the request's own now.
-  return filled.replaceAllMapped(RegExp(r'(<[A-Za-z][^>]*?)\sdata-dv-data="[^"]*"([^>]*>(?:(?!</).)*?data-dv-slot=)'), (Match match) => '${match.group(1)}${match.group(2)}');
+  if (replaced.isEmpty) return filled;
+  return filled.replaceAllMapped(RegExp(r'<[A-Za-z][^>]*>'), (Match tag) {
+    String said = tag.group(0)!;
+    bool named = false;
+    said = said.replaceAllMapped(RegExp(r'\s(aria-label|title|alt)="([^"]*)"'), (Match name) {
+      String text = _entities(name.group(2)!);
+      replaced.forEach((String before, String after) {
+        if (before.isNotEmpty && text.contains(before)) {
+          text = text.replaceAll(before, after);
+          named = true;
+        }
+      });
+      return ' ${name.group(1)}="${_attribute.convert(text)}"';
+    });
+    if (named) said = said.replaceAll(RegExp(r'\sdata-dv-data-name="[^"]*"'), '');
+    return said;
+  }).replaceAllMapped(RegExp(r'(<[A-Za-z][^>]*?)\sdata-dv-data="[^"]*"([^>]*>)((?:<[^>/]+>)*<span data-dv-slot=)'), (Match run) => '${run.group(1)}${run.group(2)}${run.group(3)}');
 }
 
 int _elementEnd(String html, int from) {

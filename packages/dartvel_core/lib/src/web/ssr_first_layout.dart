@@ -112,11 +112,17 @@ class _Control {
         json['name'] as String?,
       ),
       rect = _rect(json['r']),
-      module = json['k'] == 'm' ? json['name'] as String? : null;
+      module = json['k'] == 'm' ? json['name'] as String? : null,
+      row = json['k'] == 'w' ? json['name'] as String? : null;
 
   /// For a module's contribution that is not a link (`k: m`, a card or a
   /// record section): the module. Its box marks what is painted inside it.
   final String? module;
+
+  /// For a row of a list whose length changes by request (`k: w`,
+  /// `DVModifier.pageRow`): the list. Its box marks what is painted inside
+  /// it with the list and the row's index.
+  final String? row;
 
   final String key;
   final List<double> rect;
@@ -600,6 +606,7 @@ class _Layout {
     _markReaderControls();
     _buildLayer();
     _markModulePieces();
+    _markRowPieces();
     _wrapText(texts);
     _wrapSentences();
 
@@ -1514,6 +1521,53 @@ class _Layout {
   /// server leaves it out with the contribution while the module is off
   /// (module_marks.dart). A card's surface went on showing, empty, when only
   /// its link was left out.
+  /// Each piece of the layer painted inside the same row of a request-sized
+  /// list at every width (`k: w` boxes, numbered in page order per list):
+  /// `<list>|<index>`.
+  final Map<_Node, String> _pieceRows = <_Node, String>{};
+
+  void _markRowPieces() {
+    final List<List<(String, List<double>)>> boxes = <List<(String, List<double>)>>[
+      for (int w = 0; w < widths.length; w++) <(String, List<double>)>[],
+    ];
+    bool any = false;
+    for (int w = 0; w < widths.length; w++) {
+      final Map<String, int> counts = <String, int>{};
+      for (final _Control control in widths[w].controls) {
+        final String? row = control.row;
+        if (row == null || !RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(row)) continue;
+        final int index = counts[row] = (counts[row] ?? -1) + 1;
+        boxes[w].add(('$row|$index', control.rect));
+        any = true;
+      }
+    }
+    if (!any) return;
+    bool inside(List<double> piece, List<double> box) =>
+        piece[0] >= box[0] - 1 &&
+        piece[1] >= box[1] - 1 &&
+        piece[0] + piece[2] <= box[0] + box[2] + 1 &&
+        piece[1] + piece[3] <= box[1] + box[3] + 1;
+    for (final _Node piece in layer) {
+      String? owner;
+      bool everywhere = piece.items.isNotEmpty;
+      for (final MapEntry<int, _Item> entry in piece.items.entries) {
+        String? here;
+        for (final (String row, List<double> box) in boxes[entry.key]) {
+          if (inside(entry.value.rect, box)) {
+            here = row;
+            break;
+          }
+        }
+        if (here == null || (owner != null && owner != here)) {
+          everywhere = false;
+          break;
+        }
+        owner = here;
+      }
+      if (everywhere && owner != null) _pieceRows[piece] = owner;
+    }
+  }
+
   void _markModulePieces() {
     final List<List<(String, List<double>)>> boxes = <List<(String, List<double>)>>[
       for (int w = 0; w < widths.length; w++) <(String, List<double>)>[],
@@ -1671,8 +1725,13 @@ class _Layout {
     return out.toString();
   }
 
-  String _moduleMark(_Node node) => switch (_pieceModules[node]) {
+  String _moduleMark(_Node node) =>
+      switch (_pieceModules[node]) {
         final String module => ' data-dv-module="$module"',
+        null => '',
+      } +
+      switch (_pieceRows[node]) {
+        final String row => ' data-dv-row="$row"',
         null => '',
       };
 

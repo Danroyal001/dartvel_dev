@@ -85,6 +85,14 @@ const String _extract = r"""() => {
         module = declared.slice('module|'.length) || null;
         declared = null;
       }
+      // A row of a list whose length changes by request: `dartvel:row|<name>`
+      // (DVModifier.pageRow). Like a module, it says where the node sits, not
+      // what it is.
+      let row = null;
+      if (declared && declared.startsWith('row|')) {
+        row = declared.slice('row|'.length) || null;
+        declared = null;
+      }
       let media = null;
       if (declared && declared.indexOf('|') >= 0) {
         const bar = declared.indexOf('|');
@@ -134,6 +142,7 @@ const String _extract = r"""() => {
       if (!node.inSentence) delete node.inSentence;
       if (!node.smsCode) delete node.smsCode;
       if (module) node.module = module;
+      if (row) node.row = row;
       out.push(node);
     }
     return out;
