@@ -526,10 +526,32 @@ DateTime? _dateOrField(String reference, DVRuleContext context) {
 String _text(num value) =>
     value == value.roundToDouble() ? '${value.toInt()}' : '$value';
 
+/// A letter or digit in any script, so `élise@bücher.de` is an address.
+const String _emailChar = r'\p{L}\p{N}';
+
 final RegExp _emailPattern = RegExp(
-  r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
-  r'(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$',
+  "^[$_emailChar.!#\$%&'*+/=?^_`{|}~-]+"
+  '@[$_emailChar](?:[$_emailChar-]{0,61}[$_emailChar])?'
+  '(?:\\.[$_emailChar](?:[$_emailChar-]{0,61}[$_emailChar])?)+\$',
+  unicode: true,
 );
+
+/// Whether [text] is an e-mail address: the one answer `DVRule.email`, the
+/// sign-up and address-change endpoints and `dartvel.infra` all give.
+///
+/// A local part of letters and digits in any script and the characters RFC
+/// 5322 allows unquoted, at most 64 long; a domain of at least two labels,
+/// each of letters, digits and inner hyphens; at most 254 in all. A
+/// quoted local part and an address literal (`a@[192.0.2.1]`) are refused:
+/// no mailbox a person types needs them, and they are how a "valid" address
+/// smuggles spaces and brackets into a header.
+bool dvIsEmailAddress(String text) {
+  final int at = text.indexOf('@');
+  return text.length <= 254 &&
+      at > 0 &&
+      at <= 64 &&
+      _emailPattern.hasMatch(text);
+}
 final RegExp _uuidPattern = RegExp(
   r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
 );
@@ -689,15 +711,7 @@ FutureOr<DVRuleFailure?> dvCheckBuiltInRule(DVRule rule, DVRuleContext context) 
           ? null
           : refuse(<String, Object?>{'value': _text(step)});
     case 'email':
-      final String text = '$value';
-      final int at = text.indexOf('@');
-      return value is String &&
-              text.length <= 254 &&
-              at > 0 &&
-              at <= 64 &&
-              _emailPattern.hasMatch(text)
-          ? null
-          : refuse();
+      return value is String && dvIsEmailAddress(value) ? null : refuse();
     case 'url':
       final Uri? uri = value is String ? Uri.tryParse(value.trim()) : null;
       return uri != null && uri.hasScheme && uri.host.isNotEmpty ? null : refuse();
