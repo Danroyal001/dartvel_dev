@@ -65,6 +65,17 @@ void main() {
       }
     });
 
+    testWidgets('the album list and an album start in the site header column (1040 wide), at $width wide', (WidgetTester tester) async {
+      // dartvel create's site layout puts its header in a centred 1040 column
+      // with 16-pixel margins; a gallery page in a wider one started left of
+      // the site's name.
+      final double left = width - 32 > 1040 ? (width - 1040) / 2 : 16;
+      await _pump(tester, width, (BuildContext context) => galleryAlbumView(context, album));
+      expect(tester.getTopLeft(find.text('Trip')).dx, closeTo(left, 0.5));
+      await _pump(tester, width, (BuildContext context) => galleryAlbumsView(context, <GalleryAlbumCard>[galleryAlbumCard(_album, photoCount: 2, first: _photos.first)], title: 'Gallery'));
+      expect(tester.getTopLeft(find.text('Gallery')).dx, closeTo(left, 0.5));
+    });
+
     testWidgets('a short page starts at the top, not in the middle of the screen, at $width wide', (WidgetTester tester) async {
       tester.view.physicalSize = Size(width, 900);
       tester.view.devicePixelRatio = 1;

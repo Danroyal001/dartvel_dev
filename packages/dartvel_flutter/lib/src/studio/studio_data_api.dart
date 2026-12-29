@@ -435,6 +435,7 @@ class _DVStudioDataApiSectionState extends State<_DVStudioDataApiSection> {
                   else
                     _DVStudioTable(
                       headers: const <String>['Name', 'Access', 'Data models', 'Made', 'Expires', 'State'],
+                      fitColumns: const <int>{3, 4},
                       rows: <List<String>>[
                         for (final Map<String, Object?> key in keys)
                           <String>[

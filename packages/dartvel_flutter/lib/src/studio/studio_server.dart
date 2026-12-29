@@ -300,6 +300,13 @@ class DVStudioModel {
           if (!field.sensitive) field,
       ];
 
+  /// The number the records are ordered by (`@DVModel.sortOrder()`), or
+  /// null when their order is not a person's to set.
+  DVStudioField? get sortField => visibleFields
+      .where((DVStudioField field) =>
+          field.spec.sortOrder && field.baseType == 'int')
+      .firstOrNull;
+
   /// The fields a record's form has a control for: the visible ones, and
   /// each sensitive one that can be written without being read.
   List<DVStudioField> get formFields => <DVStudioField>[
@@ -1856,10 +1863,16 @@ class _DVStudioTable extends StatelessWidget {
     this.onTap,
     this.selected,
     this.trailing,
+    this.fitColumns = const <int>{},
   });
 
   final List<String> headers;
   final List<List<String>> rows;
+
+  /// Columns drawn as wide as their widest cell, never cut short: a time,
+  /// a date or a size, which says nothing once an ellipsis takes its end.
+  /// The other columns share what is left, down to [minColumnWidth].
+  final Set<int> fitColumns;
 
   /// A widget at the end of each row, such as the row's action.
   final List<Widget>? trailing;
@@ -1875,20 +1888,66 @@ class _DVStudioTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final Map<int, double> fit = _fitWidths(
+      MediaQuery.textScalerOf(context),
+      DefaultTextStyle.of(context).style,
+    );
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints box) {
-        final double needed = headers.length * minColumnWidth;
+        final double needed = fit.values.fold<double>(0, (double a, double b) => a + b) +
+            (headers.length - fit.length) * minColumnWidth;
         if (!box.maxWidth.isFinite || box.maxWidth >= needed) {
-          return _table();
+          return _table(fit);
         }
         return _DVStudioSidewaysScroll(
-          child: SizedBox(width: needed, child: _table()),
+          child: SizedBox(width: needed, child: _table(fit)),
         );
       },
     );
   }
 
-  Widget _table() {
+  static const TextStyle _headerStyle = TextStyle(
+    fontSize: 11,
+    color: DVStudioStyle.muted,
+    fontWeight: .w600,
+  );
+  static const TextStyle _cellStyle =
+      TextStyle(fontSize: 13, color: DVStudioStyle.ink);
+
+  /// The width each of [fitColumns] needs for its widest cell, heading
+  /// included, measured with the style and text scale it is drawn in.
+  Map<int, double> _fitWidths(TextScaler scaler, TextStyle inherited) {
+    // Measured as the cell draws it: a Text merges its style over the
+    // ambient one, so the font and spacing come from there too.
+    double measure(String text, TextStyle style) {
+      final TextPainter painter = TextPainter(
+        text: TextSpan(text: text, style: inherited.merge(style)),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final double width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
+    return <int, double>{
+      for (final int column in fitColumns)
+        if (column >= 0 && column < headers.length)
+          column: <double>[
+                measure(headers[column].toUpperCase(), _headerStyle),
+                for (final List<String> row in rows)
+                  if (column < row.length) measure(row[column], _cellStyle),
+              ].reduce((double a, double b) => a > b ? a : b).ceilToDouble() +
+              2 * DVStudioStyle.space3 +
+              1,
+    };
+  }
+
+  Widget _table(Map<int, double> fit) {
+    Widget column(int index, Widget child) => fit.containsKey(index)
+        ? SizedBox(width: fit[index], child: child)
+        : Expanded(child: child);
     Widget cell(String text, {bool header = false}) => Padding(
           padding: const .symmetric(
               horizontal: DVStudioStyle.space3, vertical: 9),
@@ -1898,13 +1957,7 @@ class _DVStudioTable extends StatelessWidget {
             maxLines: 1,
             softWrap: false,
             overflow: .ellipsis,
-            style: header
-                ? const TextStyle(
-                    fontSize: 11,
-                    color: DVStudioStyle.muted,
-                    fontWeight: .w600,
-                  )
-                : const TextStyle(fontSize: 13, color: DVStudioStyle.ink),
+            style: header ? _headerStyle : _cellStyle,
           ),
         );
     return DVStudioStyle.card(
@@ -1918,8 +1971,8 @@ class _DVStudioTable extends StatelessWidget {
               border: Border(bottom: BorderSide(color: DVStudioStyle.line)),
             ),
             child: Row(children: <Widget>[
-              for (final String header in headers)
-                Expanded(child: cell(header, header: true)),
+              for (int c = 0; c < headers.length; c++)
+                column(c, cell(headers[c], header: true)),
               // The trailing column is a fixed width in the header and the
               // rows alike, so the headings sit over their cells.
               if (trailing != null)
@@ -1944,8 +1997,8 @@ class _DVStudioTable extends StatelessWidget {
                             bottom: BorderSide(color: DVStudioStyle.line)),
                   ),
                   child: Row(children: <Widget>[
-                    for (final String value in rows[i])
-                      Expanded(child: cell(value)),
+                    for (int c = 0; c < rows[i].length; c++)
+                      column(c, cell(rows[i][c])),
                     if (trailing != null)
                       Padding(
                         padding: const .only(
@@ -2052,6 +2105,53 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
   /// How many records match the list, across every page.
   int _total = 0;
 
+  /// [list] as it is read and drawn for [model]: a model whose records have
+  /// an order is listed in it unless the person sorted by something else.
+  DVStudioRecordList _ordered(DVStudioModel model, DVStudioRecordList list) {
+    final DVStudioField? field = model.sortField;
+    return field == null || list.sort != null
+        ? list
+        : list.copyWith(sort: field.name);
+  }
+
+  /// [model]'s page put in the order a person dragged it to: the numbers
+  /// already on the page handed out again in the new order
+  /// ([dvReorderPositions]), and only the records whose number changed are
+  /// written.
+  Future<String?> _reorder(
+      DVStudioModel model, DVStudioField field, List<DVStudioRecordData> next) async {
+    final List<DVStudioRecordData> drawn = <DVStudioRecordData>[...?_records];
+    int position(DVStudioRecordData record) =>
+        (record.values[field.name] as num?)?.toInt() ?? 0;
+    final List<int> numbers = dvReorderPositions(
+      <int>[for (final DVStudioRecordData record in drawn) position(record)],
+      <int>[
+        for (final DVStudioRecordData record in next)
+          drawn.indexWhere((DVStudioRecordData r) => r.key == record.key),
+      ],
+    );
+    final List<DVStudioRecordData> written = <DVStudioRecordData>[];
+    for (int i = 0; i < next.length; i++) {
+      written.add(position(next[i]) == numbers[i]
+          ? next[i]
+          : await widget.client.update(
+              model.model, next[i], <String, Object?>{field.name: numbers[i]}));
+    }
+    if (mounted && _model == model) {
+      setState(() {
+        _records = written;
+        final DVStudioRecordData? editing = _editing;
+        if (editing != null) {
+          _editing = written
+                  .where((DVStudioRecordData r) => r.key == editing.key)
+                  .firstOrNull ??
+              editing;
+        }
+      });
+    }
+    return null;
+  }
+
   /// [object] with the list after it, for the address.
   String _withList(String object) {
     final String query = Uri(queryParameters: _list.address).query;
@@ -2077,7 +2177,7 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
     final DVStudioRecordList asked = _list;
     try {
       final DVStudioRecordPage page =
-          await widget.client.recordPage(model.model, asked);
+          await widget.client.recordPage(model.model, _ordered(model, asked));
       if (!mounted || _model != model || _list != asked) return;
       setState(() {
         _records = page.records;
@@ -2273,7 +2373,7 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
         return;
       }
       final DVStudioRecordPage page =
-          await widget.client.recordPage(model.model, list);
+          await widget.client.recordPage(model.model, _ordered(model, list));
       if (!mounted || _model != model) return;
       final String? named = widget.record;
       // A record the address names may be on another page of the list, so
@@ -2416,6 +2516,8 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
     List<DVStudioRecordData> records,
     DVStudioRecordData? editing,
   ) {
+    final DVStudioRecordList drawn = _ordered(model, _list);
+    final DVStudioField? order = model.sortField;
     return DVDataTable<DVStudioRecordData>(
       name: model.model,
       noun: model.model,
@@ -2434,8 +2536,16 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
             operators: _filterOperators(f),
           ),
       ],
-      view: _list,
+      view: drawn,
       onViewChanged: _show,
+      // Dragged into order only while it is listed in that order.
+      reorder: order == null || drawn.sort != order.name || drawn.descending
+          ? null
+          : DVDataReorder<DVStudioRecordData>(
+              label: (DVStudioRecordData record) => _rowName(model, record),
+              onReorder: (List<DVStudioRecordData> next) =>
+                  _reorder(model, order, next),
+            ),
       rows: records,
       total: _total,
       keyOf: (DVStudioRecordData r) => r.key,
@@ -2670,6 +2780,21 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
       ],
     );
   }
+}
+
+/// What a record is called on its handle: its first text field that is not
+/// the key and has words in it, else its key.
+String _rowName(DVStudioModel model, DVStudioRecordData record) {
+  // Words a person reads: not the record a row points at (every photo of an
+  // album shares it) and not a file's address.
+  for (final DVStudioField field in model.visibleFields) {
+    if (field.name == model.key || field.baseType != 'String' || field.relation != null) continue;
+    final String text = '${record.values[field.name] ?? ''}'.trim();
+    if (text.isEmpty || dvStudioFieldHoldsFile(field.name)) continue;
+    if (text.startsWith('/') || text.startsWith('http://') || text.startsWith('https://')) continue;
+    return text;
+  }
+  return record.key;
 }
 
 /// `1 record`, `2 records`.
@@ -3294,9 +3419,16 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
           DVStudioMediaChooseButton(
             key: ValueKey<String>('dv-studio-field-${field.name}-media'),
             imagesOnly: false,
+            // The address, and the picture's width and height from the file
+            // where the record keeps them (dvStudioMediaPickValues).
             onChosen: (DVStudioMediaItem file) => setState(() {
-              _draft[field.name] = dvStudioMediaAddress(file);
-              _mediaPicks[field.name] = (_mediaPicks[field.name] ?? 0) + 1;
+              final Map<String, Object?> picked =
+                  dvStudioMediaPickValues(widget.model.formFields, field.name, file);
+              for (final MapEntry<String, Object?> entry in picked.entries) {
+                _draft[entry.key] = entry.key == field.name ? entry.value : '${entry.value}';
+                _empty.remove(entry.key);
+                _mediaPicks[entry.key] = (_mediaPicks[entry.key] ?? 0) + 1;
+              }
             }),
           ),
         ],
@@ -3327,6 +3459,8 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
     return KeyedSubtree(
       key: key,
       child: DVStudioTextInput(
+        // Drawn afresh when a picture chosen from Media filled it.
+        key: ValueKey<int>(_mediaPicks[field.name] ?? 0),
         value: '${_draft[field.name] ?? ''}',
         placeholder: field.baseType == 'DateTime'
             ? '2026-09-17T10:00:00Z'
@@ -3881,6 +4015,7 @@ class _DVStudioQueuesSectionState extends State<_DVStudioQueuesSection> {
                       'Attempts',
                       'Queued',
                     ],
+                    fitColumns: const <int>{2, 3},
                     rows: <List<String>>[
                       for (final Map<String, Object?> job in pending)
                         <String>[
@@ -4851,6 +4986,7 @@ class _DVStudioAccessSectionState extends State<_DVStudioAccessSection> {
                         'Tenant',
                         'Granted',
                       ],
+                      fitColumns: const <int>{3},
                       rows: <List<String>>[
                         for (final Map<String, Object?> grant in grants)
                           <String>[
@@ -4931,7 +5067,11 @@ class _DVStudioSidewaysScrollState extends State<_DVStudioSidewaysScroll> {
         child: SingleChildScrollView(
           controller: _controller,
           scrollDirection: .horizontal,
-          child: widget.child,
+          // Room under the rows for the bar, so it never lies over the last.
+          child: Padding(
+            padding: const .only(bottom: DVStudioStyle.space3),
+            child: widget.child,
+          ),
         ),
       );
 }

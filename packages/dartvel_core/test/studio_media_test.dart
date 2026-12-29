@@ -241,6 +241,22 @@ void main() {
       expect(await api.publicMedia('uploads/never-uploaded.png'), isNull);
     });
 
+    test('an uploaded file\'s bytes are what the image endpoint resizes; '
+        'nothing else is handed to it', () async {
+      final Map<String, Object?> file = await upload('sun.png', _png(2, 2));
+      expect(await api.publicMediaBytes('${file['key']}'), _png(2, 2));
+      await files.put('private/invoice.png', _png(2, 2));
+      expect(await api.publicMediaBytes('private/invoice.png'), isNull);
+      expect(await api.publicMediaBytes('uploads/never-uploaded.png'), isNull);
+    });
+
+    test('a Studio server hands the image endpoint its Media library', () async {
+      DVStudioMediaLibrary.publicReader = null;
+      addTearDown(() => DVStudioMediaLibrary.publicReader = null);
+      DVAdminServer(mount: const DVAdminMount(path: '/__studio', enabled: true, requiresAuth: true), root: '/nowhere', database: database);
+      expect(DVStudioMediaLibrary.publicReader, isNotNull);
+    });
+
     test('a key that does not exist is a 404', () async {
       final (int status, _) = await call('GET', 'media/nothing.png');
       expect(status, 404);

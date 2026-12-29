@@ -4064,6 +4064,26 @@ a native build -- the providers' widgets run only in a web page and Dartvel
 bundles no WebView, so a native form draws none and a server that requires a
 challenge refuses it.
 
+A form works before the app has loaded and with scripting off. A page's data
+names it (`DVDocumentBlock.form(DVDocumentForm(...))`: the backend function it
+posts to, its fields as that function's parameters, its button and the page
+an accepted send goes on to), and the server writes a real `<form method="post">`
+drawn per request with a fresh stamp and the honeypot in its own fields, and
+after a refused post with what was typed and each problem next to its field
+(from the request's session). The generated route takes that post through the
+same checks as a JSON call -- the function's rules, its rate limit, the form
+proof read from the fields -- stands in for the CSRF header with the browser's
+word that the post came from this site (`Sec-Fetch-Site`, else `Origin`), and
+answers with a 303 (`DVFormPosts`): on to the next page when accepted, back to
+the form when refused. A function whose result says how the send went
+implements `DVFormAnswer`. Both pages go through the one render path. With
+SSR-first, a form the captured page already draws -- each field found by its
+label, the button by its words -- is not drawn again: the capture is served,
+its fields named after the function's parameters and joined to a form element
+carrying the request's parts, its button a real submit button in the same
+place, so the first frame is the app's and the app takes over in place. Only
+a form the capture does not draw is written into the data's own document.
+
 Credential stuffing is defended in Authentication, where the credentials are:
 
 - **Breached-password checks** on registration and password change, through a
@@ -6295,6 +6315,31 @@ keeps the first frame, which is a silent way to break an image.
 Variants are written in the source's own format on a static build, so there is
 no AVIF anywhere and no WebP without a server. That is the honest edge of the
 shipped half.
+
+### Studio Media uploads (shipped)
+
+Every web-server build resizes the pictures uploaded through Studio's Media
+library, with nothing to configure: `DVImageVariants.media` is on, and
+`/_dartvel/image?src=_dartvel/media/<key>&w=` reads the upload from the
+library (only a catalogued file under `uploads/`, never the site's files)
+and resizes it like an asset. Turning it on routes none of the application's
+other images through the server.
+
+- `DVImageRender` (`DVBox.image`) asks for the width its slot needs for a
+  `/_dartvel/media/...` address, as it does for an asset.
+- A server-rendered document's `DVDocumentBlock.image` lists the same
+  addresses as its `srcset` (from 256 up to below the picture's own width,
+  then the original at its width; up to 2048 when the width is unknown), with
+  the block's `sizes` (`100vw` when not given), so the browser and the app
+  fetch one file. `DVImageVariants.srcset` writes it; the server sets
+  `DVImageVariants.served` from its build before rendering.
+- Choosing a picture from Media for a record fills the record's `width` and
+  `height` (or `<field>Width`/`<field>Height`) from the file, read when it was
+  uploaded.
+
+This covers uploads made through Studio without the signed URLs below: the
+width must be one of the configured set and the source must be a public
+upload, so the endpoint cannot be used to resize arbitrary files.
 
 ## What is designed: media on model fields
 
@@ -15766,6 +15811,27 @@ to this address, so a fresh project's sitemap, canonical links and og:url are
 on its own domain. With no domain or organisation anywhere, an interactive
 run asks for the domain and a run with no terminal exits 64 having written
 nothing.
+
+The gallery module (`dartvel add gallery`) shows each photo of an album at its
+own address, `<mount>/albums/<slug>/<photo id>`, as a full-screen lightbox over
+the app: the left and right arrow keys and a swipe go to the previous and next
+photo, Escape and "Back to" go to the album, and each is a navigation to that
+photo's own address, so Back, Forward and a pasted link land on it. Focus stays
+inside the lightbox while it is open (Tab goes round its controls) and returns
+to the photo's tile in the album; a screen reader hears "Photo 2 of 9 in
+<album>" and nothing of the page behind. Pictures carry `sizes` for the
+server's `srcset`. Photo and album order is `@DVModel.sortOrder()` on
+`position`, which Studio's Data table sets by dragging rows.
+
+A data model names the number its records are ordered by with
+`@DVModel.sortOrder()` (an `int`). Studio's Data table lists the records in
+that order unless the person sorts by another column, and each row then has a
+handle: drag it, or focus it and press the up and down arrow keys, or use a
+screen reader's Move up and Move down. The numbers already on the page are
+handed out again in the new order (`dvReorderPositions`), so rows on other
+pages or outside a filter keep their places; rows that shared a number (made
+at the default 0) are numbered from the first. Only changed records are
+written, each at the version it was read.
 
 `dartvel dev` starts the complete local Dartvel environment: the Flutter
 application, the Dartvel backend, the code generator, analyzer integration, the

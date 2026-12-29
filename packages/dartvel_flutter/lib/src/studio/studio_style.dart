@@ -297,24 +297,41 @@ abstract final class DVStudioStyle {
       child: Row(
         children: <Widget>[
           Expanded(
-            child: Row(
-              children: <Widget>[
-                // One line and flexible: a title wider than a narrow pane is
-                // cut short, and the count beside it stays whole.
-                Flexible(
-                  child: DVText(title).modifier(
-                    const DVModifier()
-                        .fontSize(14)
-                        .color(ink)
-                        .fontWeight(.w600)
-                        .maxLines(1),
+            // One line: the title keeps what it needs, up to the whole pane,
+            // and the line beside it takes the rest and is cut at its end
+            // when a narrow pane has no room for all of it.
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints box) => Row(
+                children: <Widget>[
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: box.maxWidth.isFinite
+                          ? (box.maxWidth - (subtitle == null ? 0 : space2))
+                              .clamp(0, box.maxWidth)
+                          : double.infinity,
+                    ),
+                    child: DVText(title).modifier(
+                      const DVModifier()
+                          .fontSize(14)
+                          .color(ink)
+                          .fontWeight(.w600)
+                          .maxLines(1),
+                    ),
                   ),
-                ),
-                if (subtitle != null) ...<Widget>[
-                  const SizedBox(width: space2),
-                  caption(subtitle, color: faint),
+                  if (subtitle != null) ...<Widget>[
+                    const SizedBox(width: space2),
+                    Flexible(
+                      child: DVText(subtitle).modifier(
+                        const DVModifier()
+                            .fontSize(12)
+                            .color(faint)
+                            .maxLines(1)
+                            .overflow(.ellipsis),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
           for (final Widget action in actions) ...<Widget>[

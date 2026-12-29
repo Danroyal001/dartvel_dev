@@ -876,6 +876,14 @@ class DVModel {
   /// every ordered one.
   const DVModel.pageOrder(int order) : this._page(null, order);
 
+  /// Marks the number a model's records are ordered by, lowest first:
+  /// `@DVModel.sortOrder() final int position = 0`.
+  ///
+  /// Studio's Data table then lets a person drag the rows into order, or move
+  /// one up or down with the keyboard, and writes the numbers. One field per
+  /// model; an `int`.
+  const DVModel.sortOrder() : this._page(null);
+
   /// Marks a field as a 3D asset: `@DVModel.model3dField()`.
   ///
   /// The field holds a `DVSceneAsset`, the verified reference

@@ -272,3 +272,29 @@ Future<DVStaticVariantSummary> dvWriteStaticImageVariantsInParallel({
     reused: reused,
   );
 }
+
+/// What a build hands its application and server about image variants:
+/// [declared] (`dartvel.images`) with what the build adds -- the width of
+/// each declared image it writes variants of ([assetWidths]), whether a
+/// server resizes the application's images (a web-server build with any
+/// declared image or remote host), and whether it resizes the pictures
+/// uploaded through Studio's Media library (every web-server build, whose
+/// binary keeps them). Nothing for anything but a web build.
+DVImageVariants dvBuildImageVariants({
+  required DVImageVariants declared,
+  required Map<String, int> assetWidths,
+  required String platform,
+}) {
+  if (platform != 'web' && platform != 'web-server') {
+    return const DVImageVariants();
+  }
+  return DVImageVariants(
+    widths: declared.widths,
+    quality: declared.quality,
+    remoteHosts: declared.remoteHosts,
+    endpoint: platform == 'web-server' &&
+        (assetWidths.isNotEmpty || declared.remoteHosts.isNotEmpty),
+    assetWidths: assetWidths,
+    media: platform == 'web-server',
+  );
+}

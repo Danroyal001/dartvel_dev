@@ -178,6 +178,12 @@ class DVStudioMediaLibrary {
   /// Where uploads are kept in storage.
   static const String uploadPrefix = 'uploads/';
 
+  /// Reads the bytes of a file uploaded here by its key, or null for a key
+  /// that is not a public upload: what the server's image endpoint resizes
+  /// a `/_dartvel/media/<key>` picture from. Set by the Studio server of
+  /// this process when it starts; null where there is none.
+  static Future<List<int>?> Function(String key)? publicReader;
+
   /// Storage keys looked at for files nobody catalogued, at most.
   static const int maxListedFromStorage = 5000;
 

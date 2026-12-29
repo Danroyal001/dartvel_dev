@@ -38,7 +38,7 @@ import 'studio_api.dart';
 import 'studio_backups.dart' show dvStudioBackupsReport;
 import 'studio_dev_grant.dart';
 import 'studio_document.dart';
-import 'studio_media.dart' show dvStudioMediaPublicPath;
+import 'studio_media.dart' show DVStudioMediaLibrary, dvStudioMediaPublicPath;
 import 'studio_modules.dart' show dvStudioModulesState;
 import 'studio_platforms.dart' show dvStudioPendingPlatforms;
 import '../edge/form_protection.dart' show DVFormProtection;
@@ -259,6 +259,9 @@ class DVAdminServer {
     // the database Studio reads, once per process however many mounts there
     // are.
     if (database != null) DVStudioActivity(database).listenToSignIns();
+    // The image endpoint resizes Media uploads from this library, and from
+    // nothing else it could be asked for.
+    if (database != null) DVStudioMediaLibrary.publicReader = api.publicMediaBytes;
   }
 
   final DVAdminMount mount;

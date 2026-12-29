@@ -1,6 +1,6 @@
 /// The contact form, in the application's theme (light or dark): labelled
-/// fields, each problem next to its field, Enter sends, a busy button and
-/// the success note in place of the form.
+/// fields, each problem next to its field, Enter sends, a busy button, and
+/// an accepted send goes on to the thank-you page at its own address.
 library;
 
 import 'package:flutter/widgets.dart';
@@ -62,6 +62,10 @@ Widget contactPage(BuildContext context) {
   final ContactResult? result = current.result;
   final String heading = _setting('heading', 'Get in touch');
   final String intro = _setting('intro', '');
+  // The same spam proof as every Dartvel form (dartvel.forms): a signed stamp
+  // of when the form was drawn, the document's honeypot, and the captcha
+  // when the project names one. contactSend requires it.
+  final DVFormSpamGuard spam = context.signal(DVFormSpamGuard(action: 'contact')).value..start(context);
 
   Future<void> send() async {
     final ContactDraft now = draft.read();
@@ -75,14 +79,19 @@ Widget contactPage(BuildContext context) {
     }
     draft.value = now.copyWith(busy: true, clearResult: true);
     try {
-      final ContactResult answer = await contactSend(
-        name: now.name,
-        email: now.email,
-        subject: now.subject,
-        message: now.message,
-        fromJson: (Object? json) => ContactResult.fromJson((json as Map).cast<String, Object?>()),
-      );
+      final ContactResult answer = await spam.submit(() => contactSend(
+            name: now.name,
+            email: now.email,
+            subject: now.subject,
+            message: now.message,
+            fromJson: (Object? json) => ContactResult.fromJson((json as Map).cast<String, Object?>()),
+          ));
       draft.value = draft.read().copyWith(busy: false, result: answer);
+      // The thank-you page at its own address, where a plain post with
+      // scripting off lands too: both ways of sending end at one URL.
+      if (answer.sent && DV.Navigation.isAttached) DV.Navigation.navigate(contactSentTarget());
+    } on DVFormRefused catch (refusal) {
+      draft.value = draft.read().copyWith(busy: false, result: ContactResult(message: refusal.message));
     } catch (_) {
       draft.value = draft.read().copyWith(
         busy: false,
@@ -136,10 +145,38 @@ Widget contactPage(BuildContext context) {
           .semanticButton()
           .tooltip('Send your message')
           .onTap(submit)),
+      spam.challenge(),
     ]);
   }
 
   return DVBox(
     DVBox.list(body, spacing: 24).modifier(const DVModifier().maxWidth(640).width(double.infinity)),
+  ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 32).align(Alignment.topCenter));
+}
+
+/// Where an accepted send goes: the thank-you page, under wherever the
+/// module is mounted.
+DVRouteTarget contactSentTarget() =>
+    DVRouteTarget(DV.Modules.maybeGet('contact')?.resolve(DVRoutes.sent.path) ?? DVRoutes.sent.path);
+
+/// The thank-you page an accepted send goes on to (the server-rendered form
+/// posted with scripting off lands here): the success words and a way back to
+/// the form, in the application's theme.
+Widget contactSentPage(BuildContext context) {
+  final ColorScheme scheme = Theme.of(context).colorScheme;
+  final String back = DV.Modules.maybeGet('contact')?.resolve(DVRoutes.index.path) ?? DVRoutes.index.path;
+  return DVBox(
+    DVBox.list(<Widget>[
+      DVText(_setting('successMessage', 'Thank you. Your message has been sent.'))
+          .modifier(const DVModifier().semanticHeading(1).fontSize(32).fontWeight(FontWeight.w800).lineHeight(1.2).color(scheme.onSurface)),
+      DVBox.wrap(<Widget>[
+        DVNavLink(
+          to: DVRouteTarget(back),
+          padding: EdgeInsets.zero,
+          child: const DVText('Send another message')
+              .modifier(const DVModifier().color(scheme.primary).fontSize(16).fontWeight(FontWeight.w600).lineHeight(1.4)),
+        ),
+      ]),
+    ], spacing: 24).modifier(const DVModifier().maxWidth(640).width(double.infinity)),
   ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 32).align(Alignment.topCenter));
 }

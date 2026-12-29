@@ -50,6 +50,7 @@ import 'bot_protection.dart';
 import 'captcha_providers.dart';
 import 'forms_config.dart';
 import 'request_parts.dart';
+import '../web/document_form.dart' show DVFormPosts;
 
 /// What the protection concluded about one submission.
 class DVFormVerdict {
@@ -339,6 +340,7 @@ class DVFormProtection {
     bool timing = true,
     bool anyCaller = false,
     String? action,
+    Object? fields,
   }) async {
     final DVFormProtection? protection = _installed;
     if (protection == null) return null;
@@ -347,6 +349,7 @@ class DVFormProtection {
         anyCaller: anyCaller,
         timing: timing,
         action: action,
+        fields: fields is Map ? fields : null,
         source: DVClientAddress.sourceOf(request));
     return verdict.accepted ? null : refusal(verdict);
   }
@@ -361,7 +364,10 @@ class DVFormProtection {
   /// Checks [request]. [required] is whether a browser must have sent proof
   /// (sign-up), and with [anyCaller] every caller, browser or script (a
   /// function declared `formProof: DVFormCheck.required`); [timing] is
-  /// whether the minimum time applies.
+  /// whether the minimum time applies. [fields] is a form-encoded body: a
+  /// server-rendered form posted with scripting off sends no headers, so its
+  /// stamp and honeypot are its own fields ([DVFormPosts.stampField],
+  /// [DVFormPosts.trapField]).
   Future<DVFormVerdict> check(
     Object request, {
     required bool required,
@@ -369,10 +375,16 @@ class DVFormProtection {
     bool anyCaller = false,
     String? action,
     String? source,
+    Map<Object?, Object?>? fields,
   }) async {
     if (!enabled) return const DVFormVerdict.accepted();
-    final String? stamp = dvEdgeHeader(request, stampHeader);
-    final String? trap = dvEdgeHeader(request, trapHeader);
+    String? field(String name) {
+      final Object? value = fields?[name];
+      return value is String ? value : null;
+    }
+
+    final String? stamp = dvEdgeHeader(request, stampHeader) ?? field(DVFormPosts.stampField);
+    final String? trap = dvEdgeHeader(request, trapHeader) ?? field(DVFormPosts.trapField);
     final String? token = dvEdgeHeader(request, challengeHeader);
     final bool browser =
         _browserHeaders.any((String h) => dvEdgeHeader(request, h) != null);
