@@ -402,7 +402,11 @@ Handler dvWebServerHandler({
         if (!response.headers.containsKey(header.key)) header.key: header.value,
     };
     final Response secured = missing.isEmpty ? response : response.change(headers: missing);
-    return pagePolicy == null ? secured : _shelfResponse(await pagePolicy(_runtimeResponse(secured)));
+    // Only HTML goes through the step (it decides the same), so a script or
+    // an image is sent as the static handler streams it, not read into
+    // memory to be looked at.
+    if (pagePolicy == null || !(secured.mimeType ?? '').startsWith('text/html')) return secured;
+    return _shelfResponse(await pagePolicy(_runtimeResponse(secured)));
   };
 }
 
