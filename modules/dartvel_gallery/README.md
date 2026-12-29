@@ -71,8 +71,12 @@ down; its albums stay. Removing it deletes them.
 
 ## Not yet
 
-- **Upload** needs Studio's Media screen (the media library), which is being
-  added separately. Until it is in, an `image` is an address you paste.
+- **An upload does not survive a restart yet.** The server's `DV.FileStorage`
+  keeps files in memory unless the application configures a store, so a
+  picture uploaded in Studio's Media screen is gone after the server restarts
+  (the Media list keeps its name; its address answers 404). Until a disk store
+  under the data directory is the framework's default, configure one, or use
+  https addresses.
 - No resized copies or `srcset`: every screen downloads the picture you
   uploaded, so upload pictures sized for the web (about 2000 px on the long
   side). Width and height are typed in, not read from the file.
