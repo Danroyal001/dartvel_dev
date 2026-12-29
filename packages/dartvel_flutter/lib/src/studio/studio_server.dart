@@ -2610,6 +2610,9 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
               selected: model == _model && !(_designing && _model == null),
               // What waits for someone, counted in the badge's place, so a
               // queue is seen from the list of models.
+              trailingLabel: (_waiting[model.model] ?? 0) > 0
+                  ? '${_waiting[model.model]} waiting'
+                  : null,
               trailing: (_waiting[model.model] ?? 0) > 0
                   ? DVStudioStyle.badge('${_waiting[model.model]} waiting')
                   : DVStudioStyle.badge(

@@ -154,6 +154,12 @@ void main() {
           of: _key('dv-studio-model-Comment'), matching: find.text('2 waiting')),
       findsOneWidget,
     );
+    // Heard as well as seen: the row says it to a screen reader.
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await tester.pump();
+    expect(tester.getSemantics(_key('dv-studio-model-Comment')).value,
+        contains('2 waiting'));
+    semantics.dispose();
   });
 
   testWidgets('one press lists only the records that wait, and again lists '
