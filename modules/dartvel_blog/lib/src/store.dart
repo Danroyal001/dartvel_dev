@@ -84,11 +84,14 @@ Future<BlogPostView?> blogLivePost(String slug) async {
   return post == null ? null : _view(post);
 }
 
-/// This site's address, for the absolute links a feed needs: the host the
-/// request was made for as the framework decides it -- `X-Forwarded-Host`
-/// only from a proxy `dartvel.server.trustedProxies` trusts -- so a request
-/// naming another host cannot put that host in the feed.
+/// This site's address, for the absolute links a feed needs: the one its
+/// pages' canonical links use (`dartvel.seo.siteUrl`, or the tenant's), else
+/// the host the request was made for as the framework decides it --
+/// `X-Forwarded-Host` only from a proxy `dartvel.server.trustedProxies`
+/// trusts -- so a request naming another host cannot put it in the feed.
 String blogOrigin(Request request) {
+  final String? site = DVSiteAddress.current;
+  if (site != null) return Uri.parse(site).origin;
   final String host = DVSessionScope.requestHost(request) ?? 'localhost';
   return '${DVSessionScope.requestSecure(request) ? 'https' : 'http'}://$host';
 }
