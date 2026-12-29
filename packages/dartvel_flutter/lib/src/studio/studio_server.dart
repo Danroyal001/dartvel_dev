@@ -2186,7 +2186,7 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
     unawaited(_countWaiting(_models ?? const <DVStudioModel>[]));
     return said == null || said.contains('could not')
         ? said
-        : '${model.titleOf(record)}: $label done.';
+        : '${model.titleOf(record)}: $field is now $value.';
   }
   DVStudioModel? _model;
   List<DVStudioRecordData>? _records;

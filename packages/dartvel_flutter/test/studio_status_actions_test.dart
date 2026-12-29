@@ -160,6 +160,12 @@ void main() {
       'them all', (WidgetTester tester) async {
     await _at(tester, server, '/__studio/models/Comment');
     expect(find.text('Linus'), findsOneWidget);
+    // A chip the size of its words, beside the search, not a bar across
+    // the whole table.
+    expect(
+        tester.getSize(find.byKey(const ValueKey<String>(
+            'dv-studio-records-quick-waiting'))).width,
+        lessThan(200));
 
     await _press(tester, 'dv-studio-records-quick-waiting');
     // The page asked for, not the count: a page of 50 of them.
@@ -197,6 +203,8 @@ void main() {
       findsOneWidget,
     );
     expect(_key('dv-studio-record-c1-action-approve'), findsNothing);
+    // Said by what the record is called, and what changed.
+    expect(find.text('Ada: status is now approved.'), findsOneWidget);
   });
 
   testWidgets('Reject is one click too', (WidgetTester tester) async {

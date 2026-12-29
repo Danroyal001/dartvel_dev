@@ -1402,7 +1402,6 @@ class _DVDataQuickToggle extends StatelessWidget {
         builder: (bool focused, bool hovered) => Container(
           height: 32,
           padding: const .symmetric(horizontal: 12),
-          alignment: .center,
           decoration: BoxDecoration(
             color: on ? DVStudioStyle.selected : DVStudioStyle.surface,
             borderRadius: .circular(999),
@@ -1413,13 +1412,17 @@ class _DVDataQuickToggle extends StatelessWidget {
               width: focused ? 2 : 1,
             ),
           ),
-          child: Text(
+          // As wide as its words: centred without filling the row.
+          child: Align(
+            widthFactor: 1,
+            child: Text(
             label,
             style: TextStyle(
               fontSize: 13,
               fontWeight: on ? .w600 : .w500,
               color: DVStudioStyle.ink,
             ),
+          ),
           ),
         ),
       );
