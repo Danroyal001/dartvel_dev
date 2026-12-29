@@ -13,6 +13,7 @@ Available commands:
   ai                    Leverage Dartvel AI integration helper commands.
   analyze               Analyze a running application: performance measurements and findings.
   artifact              Split a large build artifact into committable chunks, or rejoin them.
+  backup                Back up and restore the application's database and files.
   build                 Build for production. Pass a platform (dartvel build web) or omit it to build every available platform.
   cache                 Inspect and revalidate the Dartvel cache.
   capture               Capture what a target rendered, and check that it rendered anything.

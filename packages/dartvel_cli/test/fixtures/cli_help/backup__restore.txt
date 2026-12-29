@@ -1,0 +1,21 @@
+name: restore
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+yes type=flag defaultsTo=false
+next-start type=flag defaultsTo=false
+database type=single
+files type=single
+directory type=single
+--- help
+Put a backup back: restored beside the live data, checked, then switched in.
+
+Usage: dartvel backup restore <backup|latest> [--yes]
+-h, --help          Print this usage information.
+    --yes           Restore without asking.
+    --next-start    Stage the restore and let the server switch it in when it next starts, for a server that is running.
+    --database      The SQLite file, when it is not the one dartvel.database names.
+    --files         The folder DV.FileStorage keeps files in.
+    --directory     Where backups are kept.
+
+Run "dartvel help" to see global options.
