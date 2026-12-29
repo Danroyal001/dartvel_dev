@@ -383,6 +383,7 @@ export 'src/storage/gcs.dart';
 // has neither, and there the adapter says so rather than not existing.
 export 'src/storage/local_unsupported.dart'
     if (dart.library.io) 'src/storage/local_io.dart';
+export 'src/storage/server_files_default.dart' show dvKeepServerFilesIn;
 // The transports are the framework's own way of carrying a change between
 // processes, not something an application writes. A model opted into syncing
 // is read and written like any other; there is no object to implement and

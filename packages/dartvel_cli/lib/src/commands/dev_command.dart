@@ -1148,6 +1148,11 @@ import 'dartvel_backend_routes.g.dart' as gen;
 
 Future<void> main() async {
   stdout.writeln('dartvel backend build: ' + (cfg.dvGenBuildId));
+  // DV.FileStorage on disk, as a web-server binary keeps it: files in
+  // DARTVEL_DATA_DIR, else in the project's .dartvel folder (ignored by
+  // git), so the restart that follows every change keeps every upload.
+  final String data = (Platform.environment['DARTVEL_DATA_DIR'] ?? '').trim();
+  core.dvKeepServerFilesIn(data.isNotEmpty ? data : ${quoted(projectRoot == null ? '.dartvel' : p.join(projectRoot, '.dartvel'))});
   final handle = await gen.startBackend(
     host: '0.0.0.0',
     port: cfg.backendPort,
