@@ -159,12 +159,32 @@ class DVSshInfraHost implements DVInfraHost {
     required this.run,
     String Function()? salt,
   })  : _host = host,
-        _salt = salt ?? _randomSalt {
+        _salt = salt ?? _randomSalt,
+        _local = false,
+        _runsAsRoot = false {
     final DVInfraSsh ssh = desired.manifest.ssh;
     if (!dvKnownHostsPins(knownHostsText, host, ssh.port)) {
       throw DVSshHostNotPinned(host, ssh.port, knownHostsPath);
     }
   }
+
+  /// The machine this runs on: the same scripts, run here with `sh -c`
+  /// instead of over ssh, as root, or through `sudo -n` when [asRoot] is
+  /// false (which fails rather than prompts when sudo wants a password).
+  ///
+  /// For `dartvel infra provision --local` on a fresh server, where the
+  /// installer has just put the CLI: nothing connects anywhere, so there is
+  /// no host key to pin.
+  DVSshInfraHost.local({
+    required this.desired,
+    required this.run,
+    required bool asRoot,
+    String Function()? salt,
+  })  : _host = 'localhost',
+        knownHostsPath = '',
+        _salt = salt ?? _randomSalt,
+        _local = true,
+        _runsAsRoot = asRoot;
 
   final String _host;
   final DVInfraDesiredState desired;
@@ -175,6 +195,8 @@ class DVSshInfraHost implements DVInfraHost {
   /// How `ssh` is run; a fake in tests.
   final DVSshRun run;
   final String Function() _salt;
+  final bool _local;
+  final bool _runsAsRoot;
 
   static String _randomSalt() {
     final Random random = Random.secure();
@@ -207,12 +229,19 @@ class DVSshInfraHost implements DVInfraHost {
   }
 
   Future<String> _exec(String what, String script, {List<int>? stdin}) async {
-    final String prefix = desired.manifest.ssh.user == 'root' ? '' : 'sudo -n ';
-    final DVSshOutput out = await run(
-      'ssh',
-      _args('${prefix}sh -c ${_q(script)}'),
-      stdin: stdin,
-    );
+    final DVSshOutput out;
+    if (_local) {
+      out = _runsAsRoot
+          ? await run('sh', <String>['-c', script], stdin: stdin)
+          : await run('sudo', <String>['-n', 'sh', '-c', script], stdin: stdin);
+    } else {
+      final String prefix = desired.manifest.ssh.user == 'root' ? '' : 'sudo -n ';
+      out = await run(
+        'ssh',
+        _args('${prefix}sh -c ${_q(script)}'),
+        stdin: stdin,
+      );
+    }
     if (out.exitCode != 0) {
       throw DVSshStepFailed(what, out.exitCode, out.stderr);
     }
@@ -309,6 +338,22 @@ trap - EXIT
 ''',
           stdin: utf8.encode(value),
         );
+      case (DVInfraAction.create, DVInfraResourceKind.database):
+        final String? url = secretValue;
+        if (url == null) {
+          throw StateError('$what has no DATABASE_URL to set the role from; nothing was sent');
+        }
+        // Checked again here: the names are written into SQL below.
+        final DVInfraDatabaseLogin login = dvInfraDatabaseLogin(url, engine: step.id);
+        final String salt = _salt();
+        final String mac = dvInfraCredentialMac(salt, url);
+        await _exec(
+          what,
+          _databaseScript(login, salt: salt, mac: mac),
+          // The password alone, on stdin: never in the command line `ps`
+          // shows, and never in the script.
+          stdin: utf8.encode('${login.password}\n'),
+        );
       case (DVInfraAction.enable, DVInfraResourceKind.unit):
         _require(_unitName, step.id, 'unit');
         await _exec(what, 'set -eu\nsystemctl enable ${_q(step.id)}\n');
@@ -361,6 +406,82 @@ rm -f "\$f"
           'the provisioner does not do that',
         );
     }
+  }
+
+  /// Starts the server, creates or updates the application's role with the
+  /// password read from stdin, creates its database owned by it, and records
+  /// what it set (salted) so the next observation reports it.
+  ///
+  /// The password goes from `read` into shell variables and through `printf`
+  /// (a builtin) and `sed` on a pipe into the client's stdin: it is never an
+  /// argument of any process.
+  String _databaseScript(
+    DVInfraDatabaseLogin login, {
+    required String salt,
+    required String mac,
+  }) {
+    final String record = '/var/lib/dartvel-infra/$_app/database.dvmac';
+    final String user = login.user;
+    final String db = login.database;
+    final String common = '''
+set -eu
+umask 077
+IFS= read -r pw || [ -n "\$pw" ]
+''';
+    final String finish = '''
+install -d -m 0700 ${_q('/var/lib/dartvel-infra/$_app')}
+tmp=\$(mktemp ${_q('/var/lib/dartvel-infra/$_app')}/.dartvel.XXXXXX)
+printf '%s %s %s %s\\n' $salt $mac $user $db > "\$tmp"
+mv -f "\$tmp" ${_q(record)}
+''';
+    if (login.engine == 'postgres') {
+      return '''
+$common
+systemctl enable --now postgresql >/dev/null 2>&1 || systemctl start postgresql
+i=0
+until runuser -u postgres -- pg_isready -q 2>/dev/null; do
+  i=\$((i+1)); [ \$i -lt 60 ] || { echo "postgresql did not start" >&2; exit 1; }
+  sleep 1
+done
+esc=\$(printf '%s' "\$pw" | sed "s/'/''/g")
+psql_admin() { runuser -u postgres -- psql -X -q -v ON_ERROR_STOP=1 -d postgres "\$@"; }
+if [ "\$(psql_admin -tA -c "SELECT 1 FROM pg_roles WHERE rolname = '$user'")" = 1 ]; then
+  verb=ALTER
+else
+  verb=CREATE
+fi
+printf '%s ROLE "%s" WITH LOGIN PASSWORD '"'"'%s'"'"';\\n' "\$verb" $user "\$esc" | psql_admin
+if [ "\$(psql_admin -tA -c "SELECT 1 FROM pg_database WHERE datname = '$db'")" != 1 ]; then
+  psql_admin -c 'CREATE DATABASE "$db" OWNER "$user"'
+fi
+psql_admin -c 'ALTER DATABASE "$db" OWNER TO "$user"'
+$finish''';
+    }
+    return '''
+$common
+# The package initialises its data folder when it installs; where that was
+# skipped (a host whose package scripts may not start services), do it here,
+# as the server's own user, the way its unit runs it.
+[ -d /var/lib/mysql/mysql ] || runuser -u mysql -- mariadb-install-db --datadir=/var/lib/mysql >/dev/null 2>&1
+systemctl enable --now mariadb >/dev/null 2>&1 || systemctl start mariadb
+i=0
+until mysqladmin --protocol=socket ping >/dev/null 2>&1; do
+  i=\$((i+1)); [ \$i -lt 60 ] || { echo "mariadb did not start" >&2; exit 1; }
+  sleep 1
+done
+esc=\$(printf '%s' "\$pw" | sed -e 's/\\\\/\\\\\\\\/g' -e "s/'/\\\\\\\\'/g")
+{
+  for h in localhost 127.0.0.1 ::1; do
+    printf "CREATE USER IF NOT EXISTS '%s'@'%s' IDENTIFIED BY '%s';\\n" $user "\$h" "\$esc"
+    printf "ALTER USER '%s'@'%s' IDENTIFIED BY '%s';\\n" $user "\$h" "\$esc"
+  done
+  printf 'CREATE DATABASE IF NOT EXISTS `%s`;\\n' $db
+  for h in localhost 127.0.0.1 ::1; do
+    printf "GRANT ALL PRIVILEGES ON \\`%s\\`.* TO '%s'@'%s';\\n" $db $user "\$h"
+  done
+  printf 'FLUSH PRIVILEGES;\\n'
+} | mysql --protocol=socket
+$finish''';
   }
 
   static DVInfraResource _resource(DVInfraResource? r, DVInfraStep step) {
@@ -434,6 +555,7 @@ String dvInfraObserveScript(DVInfraDesiredState desired) {
         declaredUnits.add(r.id);
         b.writeln('unitrow ${_q(r.id)}');
       case DVInfraResourceKind.credential:
+      case DVInfraResourceKind.database:
         break;
     }
   }
@@ -463,6 +585,25 @@ String dvInfraObserveScript(DVInfraDesiredState desired) {
       ..writeln('n=\$(journalctl -u caddy --since=-24h -o cat 2>/dev/null | grep -F $d | grep -ciE "could not get certificate|failed to obtain|renew.*error") || n=0')
       ..writeln('if [ "\${n:-0}" -gt 0 ]; then fail=yes; else fail=no; fi')
       ..writeln('echo "cert $domain \${e:--} \$fail"');
+  }
+
+  for (final DVInfraResource r in desired.resources) {
+    if (r.kind != DVInfraResourceKind.database) continue;
+    // Reported only while the role and the database recorded are really on
+    // the server, so a database dropped by hand is planned again.
+    final String exists = r.id == 'postgres'
+        ? r'''pg() { runuser -u postgres -- psql -X -tA -d postgres -c "$1" 2>/dev/null; }
+    [ "$(pg "SELECT 1 FROM pg_roles WHERE rolname = '$3'")" = 1 ] && [ "$(pg "SELECT 1 FROM pg_database WHERE datname = '$4'")" = 1 ]'''
+        : r'''my() { mysql --protocol=socket -N -B -e "$1" 2>/dev/null; }
+    [ "$(my "SELECT COUNT(*) FROM mysql.user WHERE user = '$3'")" -gt 0 ] 2>/dev/null && [ "$(my "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = '$4'")" = 1 ]''';
+    b
+      ..writeln('rec=\$(cat ${_q('/var/lib/dartvel-infra/$app/database.dvmac')} 2>/dev/null) || rec=')
+      ..writeln('if [ -n "\$rec" ]; then (')
+      ..writeln('  set -- \$rec')
+      ..writeln('  [ \$# -eq 4 ] || exit 0')
+      ..writeln('  case "\$3\$4" in *[!A-Za-z0-9_]*) exit 0;; esac')
+      ..writeln('  if $exists; then echo "database ${r.id} \$1 \$2"; fi')
+      ..writeln('); fi');
   }
 
   b.write(dvInfraRestoreProbe(app));
@@ -559,6 +700,13 @@ DVInfraObservation dvParseInfraObservation(String host, String report) {
           notAfter: t[2] == '-' ? null : epoch(t[2]),
           renewalFailing: t[3] == 'yes',
         );
+      case 'database' when t.length == 4:
+        resources.add(DVObservedResource(
+          kind: DVInfraResourceKind.database,
+          id: t[1],
+          credentialSalt: t[2],
+          credentialMac: t[3],
+        ));
       case 'restore' when t.length == 2 && (t[1] == '-' || _digits.hasMatch(t[1])):
         restore = t[1] == '-' ? null : epoch(t[1]);
       default:
@@ -612,6 +760,7 @@ DVInfraFirewallRules dvParseNftRuleset(String text) {
     'iifname "lo" accept',
     'iif "lo" accept',
     'meta l4proto { icmp, ipv6-icmp } accept',
+    'meta l4proto { 1, 58 } accept',
     'meta l4proto { icmp, icmpv6 } accept',
     'ip protocol icmp accept',
     'ip6 nexthdr ipv6-icmp accept',

@@ -9,6 +9,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
+import 'infra_database.dart';
 import 'infra_desired.dart';
 
 /// Resolves a secret's value where the provision runs. Null when unset.
@@ -44,7 +45,9 @@ final class DVObservedResource {
 
   /// A credential is never read back. The provisioner leaves a random salt
   /// and an HMAC of the value beside it, which says whether the value changed
-  /// without the value being recoverable from what is on the host.
+  /// without the value being recoverable from what is on the host. A
+  /// database carries the same pair for the `DATABASE_URL` its role was
+  /// last set from, and is reported only while that role and database exist.
   final String? credentialSalt;
   final String? credentialMac;
 
@@ -297,6 +300,34 @@ DVInfraPlan dvInfraPlan(
           step(DVInfraAction.deliver, r, 'the value has changed');
           delivered.add(r.id);
         }
+      case DVInfraResourceKind.database:
+        final String? url = secret('DATABASE_URL');
+        if (url == null) {
+          unsupported.add(
+            'the ${r.id} role and database are made from DATABASE_URL, '
+            'which does not resolve here',
+          );
+          continue;
+        }
+        try {
+          dvInfraDatabaseLogin(url, engine: r.id);
+        } on FormatException catch (e) {
+          unsupported.add(e.message);
+          continue;
+        }
+        if (o == null || o.credentialSalt == null || o.credentialMac == null) {
+          step(
+            DVInfraAction.create,
+            r,
+            'the application has no role and database on ${r.id}',
+          );
+        } else if (dvInfraCredentialMac(o.credentialSalt!, url) != o.credentialMac) {
+          step(
+            DVInfraAction.create,
+            r,
+            'DATABASE_URL has changed since the role was set',
+          );
+        }
       case DVInfraResourceKind.unit:
         bool written = false;
         if (r.content != null) {
@@ -349,7 +380,10 @@ DVInfraPlan dvInfraPlan(
               DVInfraResourceKind.firewall => true,
               // A unit its package ships is the package's, not ours.
               DVInfraResourceKind.unit => o.sha256 != null,
-              DVInfraResourceKind.package || DVInfraResourceKind.user => false,
+              // Packages, users and data are never removed by a plan.
+              DVInfraResourceKind.package ||
+              DVInfraResourceKind.user ||
+              DVInfraResourceKind.database => false,
             },
       )
       .toList()
