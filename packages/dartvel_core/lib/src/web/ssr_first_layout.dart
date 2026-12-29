@@ -1157,6 +1157,25 @@ class _Layout {
       return letter;
     }
 
+    // A word painted inside a control's own box (not reached past the
+    // screen's edge) is that control's, the smallest such box first: a
+    // card cut by a phone's screen reaches down over the next card, whose
+    // words are the next card's (hotel-dv's rooms, Dartvel 3.50.15).
+    _Node? ownerAt(_Item item, int w) {
+      _Node? owner;
+      double area = double.infinity;
+      for (final (_Node other, String _, _Token _) in _docControls) {
+        if (other.kind != 'control') continue;
+        final List<double>? box = other.boxes[w];
+        if (box == null || !_inside(item.rect, box)) continue;
+        if (box[2] * box[3] < area) {
+          area = box[2] * box[3];
+          owner = other;
+        }
+      }
+      return owner;
+    }
+
     for (final (_Node control, String _, _Token token) in _docControls) {
       if (control.kind != 'control' || control.boxes.isEmpty) continue;
       // Each painted paragraph inside the box, by its words and which of
@@ -1168,7 +1187,8 @@ class _Layout {
         if (box == null) continue;
         final List<_Item> inside = <_Item>[
           for (final _Item item in widths[w].items)
-            if (!item.used && item.kind == 't' && words(item.text) && _inside(item.rect, box))
+            if (!item.used && item.kind == 't' && words(item.text) && _inside(item.rect, box) &&
+                (ownerAt(item, w) ?? control) == control)
               item,
         ]..sort((_Item a, _Item b) => a.rect[1] != b.rect[1]
             ? a.rect[1].compareTo(b.rect[1])
