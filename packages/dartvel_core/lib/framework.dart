@@ -29,6 +29,8 @@ export 'src/data/local_models.dart';
 // application does not name. See the note in dartvel.dart.
 export 'src/data/record_history.dart'
     show DVRecordTable, DVRecord, DVWriteResult, DVRecordScope;
+// A draft record read in its own page's preview.
+export 'src/data/record_preview.dart';
 // The offline runtime: the store and its log, the remotes, the mutations
 // and the replay. A data model that declares offline: uses them; an
 // application saves the model.

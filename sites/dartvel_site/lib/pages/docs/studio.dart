@@ -147,7 +147,9 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
                   'create, edit and delete. A record has an address, such '
                   'as /__studio/data/Product/p-1. A model with a field marked '
                   '@DVModel.sortOrder() is listed in that order, and its rows '
-                  'are dragged into place, or moved with the arrow keys.',
+                  'are dragged into place, or moved with the arrow keys. A field '
+                  'that refers to another data model is picked from that '
+                  'model\'s records by their title, searched by title or id.',
               'Done for data types and records. There is no privacy-rule '
                   'editor.',
             ],

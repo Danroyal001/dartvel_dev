@@ -42,6 +42,23 @@ git checkout -- lib/src/analysis/syntax_helper_carried.g.dart   # never commit t
 - A binary built without the step still works: it carries no helper and parses with the Dart analyzer, which is what `dart pub global activate dartvel_cli` and `dart run` always do. The package published to pub.dev must be the repository's file (no helper); `syntax_check_test` fails if a helper is committed.
 - Check a built binary: run `dartvel doctor` in any project, then `ls ~/.dartvel/native/` shows `dartvel_syntax-<digest>`. `DARTVEL_SYNTAX_ENGINE=dart` turns the helper off for one run.
 
+## The type-flow stage inside the Linux CLI
+
+On Linux the server compile runs gen_kernel, and a release binary carries its own gen_kernel whose type-flow stage is the Rust port (`rust/dartvel_tfa`, see `rust/README.md`, "The type-flow stage"). Every Linux binary build does this before `dart build cli`, beside the syntax helper step:
+
+```sh
+cd packages/dartvel_cli
+# the Dart applications are built with (Flutter's), and dart-lang/sdk at the commit in its revision file
+dart run tool/embed_rust_type_flow.dart --dart <flutter>/bin/cache/dart-sdk/bin/dart --sdk-source <dart-lang/sdk checkout>
+dart build cli --target bin/dartvel.dart
+git checkout -- lib/src/build/tfa_carried.g.dart   # never commit the embedded stage
+```
+
+- The driver is an AOT snapshot and runs only on the runtime of the Dart that compiled it, so it must be compiled by the Dart applications build with (3.14.2 for Flutter 3.50.2), not the Dart that builds the CLI. The tool refuses an `--sdk-source` checkout at another commit than the one the SDK names in its `revision` file (for 3.14.2 that is the tag 3.14.2). A CLI meeting an SDK of another version uses the SDK's gen_kernel and says so.
+- arm64, cross-built on the x86-64 server: add `--target-arch arm64 --rust-target aarch64-unknown-linux-gnu` (the driver is then compiled for arm64 and not run before it ships).
+- A binary built without the step still works: it carries no stage and compiles with the SDK's gen_kernel. `rust_type_flow_test` fails if a stage is committed.
+- It is off by default. Check a built binary: build any web-server project with `DARTVEL_TFA=rust`; the build prints `Type-flow stage: Rust (dartvel_tfa).`, and `ls ~/.dartvel/native/` shows `dartvel_tfa-<digest>/`. Without it the build prints `Type-flow stage: the SDK's gen_kernel (off; DARTVEL_TFA=rust turns it on).`
+
 ## Install channels: what a release must update
 
 A Dartvel release is done when the CLI can be installed, at the new version, by
@@ -79,7 +96,8 @@ Each `dartvel-linux-<arch>` asset is one file: a shell launcher plus the
 `dart tool/ci/self_extracting_cli.dart <version> <amd64|arm64> <bundle-dir> <out>`.
 
 - amd64: the steps above (`dart run tool/embed_syntax_helper.dart`, then
-  `dart build cli --target bin/dartvel.dart`), packed with the tool.
+  `dart run tool/embed_rust_type_flow.dart ...`, then `dart build cli --target
+  bin/dartvel.dart`), packed with the tool.
 - arm64 (cross-built on the x86-64 server, run before release): embed the helper
   for the target (`dart run tool/embed_syntax_helper.dart --rust-target
   aarch64-unknown-linux-gnu`; needs the rustup target and `aarch64-linux-gnu-gcc`),

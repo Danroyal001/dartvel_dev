@@ -166,6 +166,23 @@ and last a record cone keyed by its class node. Two deliberate mutations
 fail it (see the PR). `TFA_FINAL=off` skips the step; `stock.dill` comes
 from `run <input.dill> <dir> stock`.
 
+Real builds (29 Dec 2026): the stage's input from the dartvel.dev server's
+build (`DARTVEL_TFA_KEEP` in the driver) differed from upstream in two
+places the corpus never reached. The tree shaker removed an import before
+a deferred one and left `LoadLibrary` naming the import before its own
+(the port holds an import's place in the list where upstream holds the
+import), and the signature shaker decided whether to transform a member
+on its own parameters, where upstream looks at every parameter of the
+selector the member shares (a member transformed with nothing to change
+still has its summary emptied, so its parameters lose their unchecked
+mark). Both are fixed; the site's input and the two programs in
+`oracle/programs/` that do the same in a few lines joined the corpus, and
+each of the three differs without its fix. A program there enters the corpus as
+`compile <main.dart> <vm_platform_product.dill> <plain.dill>`, `prepare
+<plain.dill> <input.dill>` and `run <input.dill> <dir> all`.
+The oracle then: **104 of 104** identical at every step (keys, c0, c1,
+stage-c1 and the whole stage), none declined.
+
 The CLI's input is its plain kernel as it stands: `prepare`'s mixin
 deduplication leaves references to removed nodes that a file cannot hold,
 so its output does not read back; the corpus components read back fine.
@@ -306,15 +323,17 @@ print) are approximations or panics, and say so.
 
 ## What is next
 
-1. The `gen_kernel --aot` call site. The stage starts after gen_kernel's
-   mixin deduplication and unreachable code elimination (which runs the
-   VM's constant evaluator) and is followed by the call-site annotator,
-   the obfuscation prohibitions and deferred loading. None of those is
-   ported, and the SDK's `gen_kernel_aot.dart.snapshot` has no way to stop
-   before the stage or resume after it, so the build cannot hand the stage
-   to Rust yet. It needs either those passes ported (the constant evaluator
-   is the large one), or a Dart driver built from pkg/vm that runs them
-   around the Rust stage.
-2. Then the stage in the CLI's AOT build behind a default-on switch, with
-   gen_kernel's own stage as the automatic fallback on any decline, proven
-   by building the site and apps both ways and comparing the kernels.
+1. Carried (29 Dec 2026), off by default (`DARTVEL_TFA=rust`): the stage runs
+   in the CLI's Linux server compile through the Dart driver in `rust/dartvel_tfa/driver` (upstream's
+   gen_kernel of 3.14.2 with only the stage swapped), with gen_kernel as the
+   fallback on any decline (`rust/README.md`, "The type-flow stage").
+2. The passes around the stage, so a build needs no Dart for them: mixin
+   deduplication, unreachable code elimination with the VM constant
+   evaluator (the large one; the CFE's evaluator is under way in
+   `experiments/dart_sdk/pkg/front_end/rust`), the call-site annotator,
+   the obfuscation prohibitions and deferred loading.
+3. The stage's own cost, before it can be on by default: on the
+   dartvel.dev site it takes 23 s where upstream's takes 18 s (53 s and 24 s
+   on crm-dv), and the round trip through bytes adds 4 to 7 s and makes the
+   kernel differ in layout and two call-site attributes (`rust/README.md`,
+   "The type-flow stage").

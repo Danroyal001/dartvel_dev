@@ -1,16 +1,16 @@
 # Rust that ships in the `dartvel` CLI
 
 Ports of the Dart SDK to Rust that a released Dartvel build uses. Today that
-is one thing: the syntax check `dartvel build` and `dartvel doctor` run
-before anything is generated.
+is one thing by default: the syntax check `dartvel build` and `dartvel doctor`
+run before anything is generated. Since 29 December 2026 the Linux CLI also
+carries the type-flow stage of the server compile (`gen_kernel --aot`'s
+global type-flow analysis and the transformations that use it), off by
+default and on with `DARTVEL_TFA=rust` ("The type-flow stage" below).
 
-Checked again for 3.50.12 (24 Dec 2026): of the other proven ports, none
-has a job in shipped Dartvel to drop into yet. The kernel reader and writer
-read Dartvel's own Dart 3.14.2 kernel back byte for byte (apart from the SDK
-hash) but no Dartvel step reads kernel until the type-flow stage exists;
-`Uri.parse` matches Dart but is no faster natively and 3.7-4.9 times slower
-across FFI; the engine ports need an engine Dartvel does not build.
-`ROADMAP.md`, "Shipping check for 3.50.12", has the evidence and the numbers.
+The engine ports still have no job in shipped Dartvel (they need an engine
+Dartvel does not build), and `Uri.parse` matches Dart but is no faster
+natively and 3.7-4.9 times slower across FFI. `ROADMAP.md`, "Shipping check
+for 3.50.12", has the evidence and the numbers.
 
 | Crate | What it is | Lines |
 |---|---|---|
@@ -18,11 +18,16 @@ across FFI; the engine ports need an engine Dartvel does not build.
 | `analyzer/` | Port of `pkg/analyzer`, only what `parseString` runs: the AST, the `AstBuilder`, the diagnostics | about 65,000 (47,000 generated) |
 | `dartvel_syntax/` | Ours: the helper program the CLI runs, and its tests | about 300 |
 | `dartvel_aot/` | Ours: a whole-program Dart compiler on top of the ported parser, with tree shaking (closed-world reachability, rapid type analysis) and a C back end; see `dartvel_aot/README.md` | about 3,000 |
+| `dart_sdk/pkg/kernel/rust` | Port of `pkg/kernel`: the AST, the binary reader and writer (byte-identical to upstream's), the text printer, the class hierarchy, the type environment and type algebra | about 23,000 |
+| `dart_sdk/pkg/vm/rust` | Port of `pkg/vm`'s type-flow stage: RTA, the entry points, the summaries, the analysis, the tree shaker, devirtualization, signature shaking, unboxing, table selectors, `AnnotateKernel`, and the VM metadata repositories | about 18,500 |
+| `dart_sdk/sdk/lib/core/rust` | Parts of `dart:core` the kernel crate needs (`Uri`) | about 2,400 |
+| `dartvel_tfa/` | Ours: the type-flow stage as a library (`dartvel_tfa_stage`), and `driver/`, gen_kernel with that stage in Rust | about 150 Rust, 250 Dart beside upstream's two files |
 
-No crate depends on anything outside this folder, and all four forbid
-`unsafe` code. `dartvel_aot` is not in the CLI yet: it is the first
-increment of compiling Dart without the VM runtime, and it needs a C
-compiler (`$CC` or `cc`) at build time.
+No crate depends on anything outside this folder, and all but
+`dartvel_tfa` forbid `unsafe` code; `dartvel_tfa/src/lib.rs` is the one
+file with it, the pointers of its C interface. `dartvel_aot` is not in the
+CLI yet: it is the first increment of compiling Dart without the VM
+runtime, and it needs a C compiler (`$CC` or `cc`) at build time.
 
 ## Where the ports come from
 
@@ -37,6 +42,14 @@ compiler (`$CC` or `cc`) at build time.
   keeps that library's structure and names, upstream's short ones included,
   so it can be read against the Dart line by line. A file that is not a
   port says so in its first line.
+
+- The type-flow stage and what it stands on (`dart_sdk/pkg/kernel/rust`,
+  `dart_sdk/pkg/vm/rust`, `dart_sdk/sdk/lib/core/rust`) follow
+  `dart-lang/sdk` at tag 3.14.2, the Dart in the Flutter Dartvel ships (and
+  the 3.15.0-dev commit above where the two agree; `Upstream` in the vm crate
+  picks). They were ported under `experiments/dart_sdk` and moved here on
+  29 Dec 2026, with their tests, once the stage had a call site. Licence:
+  `dart_sdk/LICENSE` and `dart_sdk/PATENT_GRANT`.
 
 What was left on the branch, because nothing shipped uses it yet: the
 visitors, `toSource`'s callers, `NodeLocator2`, the element model, the
@@ -190,16 +203,157 @@ the helper 64 s and 7.3 GB on one thread, before and after this change; the
 CLI's 10 s stall timeout stops it well before that, but run the test with
 room for it (`HEAVY_MEMORY_MAX=8G`).
 
+## The type-flow stage
+
+`dvCompileServer` (packages/dartvel_cli/lib/src/build/server_compile.dart)
+compiles a web-server binary on Linux as `dart compile exe` does, in two
+steps: the SDK's `gen_kernel --aot`, then `gen_snapshot`. gen_kernel runs the
+front end, then the global transformations: mixin deduplication and
+unreachable code elimination, the **type-flow stage** (pkg/vm's
+`transformComponent`: RTA, the global type-flow analysis, the tree shaker,
+devirtualization, signature shaking, unboxing, table selectors and the
+inferred-type metadata), then the call-site annotator, the obfuscation
+prohibitions and deferred loading. The stage is the part this folder ports
+whole (`dart_sdk/pkg/vm/rust`, on `dart_sdk/pkg/kernel/rust`).
+
+The SDK ships gen_kernel as one AOT snapshot with no way to stop before the
+stage or resume after it, so the CLI carries its own gen_kernel:
+
+- `dartvel_tfa/driver/` is upstream's `gen_kernel.dart` and
+  `kernel_front_end.dart` of Dart 3.14.2, unchanged but for the lines marked
+  `Dartvel:`. Where `runGlobalTransformations` would call the stage with
+  gen_kernel's options, the driver writes the component to bytes, hands them
+  to `libdartvel_tfa.so` over FFI, reads the answer back (with the stage's
+  metadata repositories, in upstream's order) and runs upstream's passes
+  after the stage on it. Every other pass is upstream's code, compiled from
+  the SDK's own `pkg/` sources with the SDK's hash (`-Dsdk_hash`).
+- `dartvel_tfa/` is the library: `dartvel_tfa_stage` reads the component,
+  runs the port's `transformComponent` on a thread with a 1 GiB stack, and
+  answers the transformed component or why it declined.
+- **It is off by default** and `DARTVEL_TFA=rust` turns it on, because of
+  the numbers below: the same AOT snapshot, but slower and with more memory
+  than the SDK's own stage. Anything short of the driver saying the stage
+  ran in Rust (not asked for, no carried driver, an SDK of another version,
+  a declined component (exit 75), a crash) and the CLI compiles with the
+  SDK's gen_kernel, as before. Every Linux server build prints which ran:
+  `Type-flow stage: Rust (dartvel_tfa).` or `Type-flow stage: the SDK's
+  gen_kernel (<why>).`
+
+It ships the way the syntax helper does (below): before a Linux release
+binary is compiled, `packages/dartvel_cli/tool/embed_rust_type_flow.dart`
+compiles the driver with the Dart applications are built with (3.14.2, from
+a dart-lang/sdk checkout at the commit that SDK names), builds the library
+with cargo, and writes both, gzipped, into `lib/src/build/tfa_carried.g.dart`;
+the CLI installs them to `~/.dartvel/native/dartvel_tfa-<digest>/` and
+checks both against their SHA-256 before every use. That adds about 8 MB to
+the Linux binary (a 13.7 MB snapshot and a 2.9 MB library, 6.1 MB gzipped,
+base64 in the source). arm64 compiles the driver with `--target-arch arm64`
+(checked: it gives an aarch64 snapshot) and the library for
+`aarch64-unknown-linux-gnu`; neither has been run on an arm64 machine yet.
+macOS and Windows compile a server with `dart compile exe` and carry
+nothing. `DARTVEL_TFA_DRIVER=<snapshot>` (the library beside it, or
+`DARTVEL_TFA_LIBRARY`) uses a driver built by hand in a CLI run from source.
+The driver also takes `DARTVEL_TFA_STAGE=dart` (upstream's stage in its
+place, timed) and `DARTVEL_TFA_KEEP=<dir>` (keep the stage's input and
+answer), for comparing the two.
+
+### What proves it
+
+- **The transformer oracle** (`dart_sdk/pkg/vm/rust/tests/transformer_oracle.rs`,
+  upstream side `tool/ci/tfa_transformer_oracle.dart`): the stage on the
+  port alone, from the component gen_kernel hands it to the component it
+  hands on, against upstream Dart 3.14.2's `transformComponent`, byte for
+  byte: **104 of 104 identical, none declined**, over the corpus, pkg/vm's own TFA testcases, the Dartvel
+  CLI's 46.9 MB kernel and, since 29 Dec, the stage input of the dartvel.dev
+  server's real build and two small programs in
+  `dart_sdk/pkg/vm/rust/oracle/programs/`. The site's input found two
+  differences the earlier 101 never reached (an import renumbering in the
+  tree shaker, the signature shaker deciding per member where upstream
+  decides per selector); both are fixed, and each new input fails without
+  its fix.
+- **Whole builds** (29 Dec 2026, on the server, 8 cores, under the load of
+  other jobs, so times are rough): the server compile's own gen_kernel
+  command on the dartvel.dev site and crm-dv, three ways, then
+  `gen_snapshot` on each kernel:
+
+  | Project | SDK gen_kernel | driver, upstream's stage | driver, Rust stage |
+  |---|---|---|---|
+  | dartvel.dev site | 30.5 s, 445 MB | 40.8 s, 446 MB (stage 18.1 s) | 46.3 s, 1,168 MB (write 6.0 s, stage 23.3 s, read 1.3 s) |
+  | crm-dv | 32.8 s, 442 MB | 43.9 s, 435 MB (stage 24.5 s) | 90.4 s, 1,265 MB (write 3.0 s, stage 52.8 s, read 3.3 s) |
+
+  (lms-dv and hotel-dv did not compile with the SDK's gen_kernel either at
+  the time: their own sources had errors.)
+
+  - The **AOT snapshots, and the loading unit each has, are byte-identical**
+    on both projects, Rust stage or not.
+  - The driver with upstream's stage writes **byte-identical kernels** to
+    the SDK's gen_kernel on both: the driver itself changes nothing.
+  - With the Rust stage the kernel is **not byte-identical**: 46,872 bytes
+    longer on the site, 49,584 on crm-dv. Walked node by node (543,099
+    nodes on the site) the kinds, file offsets, flags and call targets are
+    all the same; its text (upstream's `dump_kernel`, metadata included)
+    is identical on crm-dv and differs on the site in two call-site
+    attributes. The rest is binary layout: the sections of the file
+    (libraries, metadata, strings, constants) differ in size, not traced
+    further. That comes from the round trip, not the port:
+    the oracle shows the port's stage output identical to upstream's on
+    the same input bytes (the site's input is in it), and the passes after the stage then run on a
+    component read from that file, where gen_kernel runs them on the
+    objects in memory. The two calls are interface calls to
+    `DVSearchProvider.query`, whose covariant `facets` parameter the
+    signature shaker removed; in memory the call-site annotator still
+    marks them, read back from the file it does not, and `gen_snapshot`
+    gives the same snapshot either way.
+  - Time and memory: the Rust stage is not faster yet (23.3 s against
+    upstream's 18.1 s on the site, 52.8 s against 24.5 s on crm-dv), the
+    round trip adds 4 to 7 s, and the driver's peak memory is 2.6 to 2.9
+    times the SDK's (the Rust component beside Dart's, and the 1 GiB stack
+    it may touch). The driver with upstream's stage is itself about 10 s
+    slower than the SDK's gen_kernel (not looked into yet). This is why the stage is off by default.
+- `packages/dartvel_cli/test/rust_type_flow_test.dart`: which stage the
+  server compile runs and what it prints, off unless asked for, a declined
+  or crashing driver falling back to the SDK's gen_kernel, installing the
+  carried files.
+
+### Not covered, and next
+
+- Options gen_kernel does not get from the CLI (`--minimal-kernel`,
+  `--no-tree-shake-write-only-fields`, the protobuf tree shakers, `--no-rta`,
+  `--dynamic-interface`) run upstream's Dart stage inside the driver; the
+  oracle checks the port on the options the CLI passes.
+- Before it can be on by default: the stage faster than upstream's (it is
+  a straight port; the analysis and `getStaticType` copy more than they
+  need), and the kernel byte-identical, which means running the passes
+  after the stage in Rust too or carrying what the in-memory component
+  holds across the round trip.
+- The passes before and after the stage are upstream's Dart, run by the
+  driver. Porting them (the VM constant evaluator is the large one) is the
+  next phase (`ROADMAP.md`); it also removes the round trip.
+
 ## Working on it
 
 ```sh
 cd rust
-cargo test --release -- --nocapture          # prints how many inputs were answered by a caught panic
+cargo test --release --workspace --exclude kernel --exclude vm --exclude dart_core -- --nocapture   # the syntax helper; prints how many inputs were answered by a caught panic
 cargo build --release                        # target/release/dartvel_syntax
 
 cd ../packages/dartvel_cli
 dart test test/syntax_check_test.dart test/syntax_differential_test.dart
 DARTVEL_SYNTAX_CORPUS=/path/to/an/app dart test test/syntax_differential_test.dart
+```
+
+The type-flow stage (the oracle directories come from
+`tool/ci/tfa_transformer_oracle.dart`, run with the packages of a
+dart-lang/sdk checkout at 3.14.2; `dart_sdk/pkg/vm/rust/README.md` says how):
+
+```sh
+cd rust
+cargo test --release -p vm -p dart_core -p dartvel_tfa --lib
+TFA_TRANSFORMER_ORACLE=/path/to/oracle cargo test --release -p vm --test transformer_oracle -- --nocapture
+cargo build --release -p dartvel_tfa          # target/release/libdartvel_tfa.so
+
+cd ../packages/dartvel_cli
+dart test test/rust_type_flow_test.dart
 ```
 
 To take a newer port from the branch: copy the files `analyzer/src/lib.rs`

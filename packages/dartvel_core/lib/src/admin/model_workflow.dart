@@ -24,12 +24,16 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show Platform;
+import 'dart:math' as math;
 
 import '../../dartvel.dart' show DVAuthAuthorization, DVQueues;
 import '../auth/api_scopes.dart' show DVApiScopes;
 import '../content/content_workflow.dart';
 import '../data/record_history.dart';
 import '../database/adapter.dart';
+import '../database/records.dart';
 import '../observability/observability.dart';
 import '../schema/generated_schema.dart' show dvTenantColumn;
 import 'studio_access.dart' show DVStudioGrants;
@@ -104,8 +108,8 @@ class DVModelWorkflows {
   /// The queue a scheduled publish or withdrawal runs on.
   static const String queue = 'dartvel-model-workflow';
 
-  final Map<String, DVContentWorkflow<Map<String, Object?>>> _workflows =
-      <String, DVContentWorkflow<Map<String, Object?>>>{};
+  final Map<String, Future<DVContentWorkflow<Map<String, Object?>>>> _workflows =
+      <String, Future<DVContentWorkflow<Map<String, Object?>>>>{};
   final Map<String, Future<void>> _schemas = <String, Future<void>>{};
 
   /// [spec]'s workflow, its versions table made sure of.
@@ -115,12 +119,66 @@ class DVModelWorkflows {
       throw ArgumentError.value(spec.id, 'spec', 'has no workflow');
     }
     final DVContentWorkflow<Map<String, Object?>> workflow =
-        _workflows[spec.id] ??= _build(spec);
+        await (_workflows[spec.id] ??= previewKey().then(
+            (List<int> key) => _build(spec, key)));
     await (_schemas[spec.id] ??= workflow.ensureSchema());
     return workflow;
   }
 
-  DVContentWorkflow<Map<String, Object?>> _build(DVStudioModelSpec spec) =>
+  /// Where the key preview links are signed with is kept, when
+  /// [previewKeyVariable] does not name one.
+  static const String previewKeyTable = 'dartvel_preview_keys';
+
+  /// The environment variable that may hold the preview key, at least 32
+  /// characters. Without it a random key is made once and kept in the
+  /// application's database, so every process that shares the database
+  /// verifies the links any of them issued.
+  static const String previewKeyVariable = 'DARTVEL_PREVIEW_KEY';
+
+  Future<List<int>>? _previewKey;
+
+  /// The key preview links are signed with.
+  Future<List<int>> previewKey() => _previewKey ??= _readPreviewKey();
+
+  Future<List<int>> _readPreviewKey() async {
+    final String? configured = Platform.environment[previewKeyVariable];
+    if (configured != null && configured.length >= 32) {
+      return utf8.encode(configured);
+    }
+    final DVRecordAdapter records = DVRecordAdapter.over(database);
+    await records.ensure(const DVRecordShape(
+      collection: previewKeyTable,
+      key: 'name',
+      fields: <String, DVFieldType>{
+        'name': DVFieldType.text,
+        'value': DVFieldType.text,
+      },
+    ));
+    Future<String?> stored() async => (await records.find(
+          previewKeyTable,
+          where: DVFilter.equals('name', 'model-workflow'),
+        ))
+            .firstOrNull?['value'] as String?;
+    final String? kept = await stored();
+    if (kept != null) return base64Url.decode(kept);
+    final math.Random random = math.Random.secure();
+    final List<int> made = <int>[
+      for (int i = 0; i < 32; i++) random.nextInt(256),
+    ];
+    try {
+      await records.insert(previewKeyTable, <String, Object?>{
+        'name': 'model-workflow',
+        'value': base64Url.encode(made),
+      });
+    } on Object {
+      // Another process made one first: theirs is the key.
+    }
+    final String? settled = await stored();
+    return settled == null ? made : base64Url.decode(settled);
+  }
+
+  DVContentWorkflow<Map<String, Object?>> _build(
+          DVStudioModelSpec spec, List<int> previewKey) =>
       DVContentWorkflow<Map<String, Object?>>(
         kind: spec.id,
         encode: (Map<String, Object?> record) => record,
@@ -130,6 +188,7 @@ class DVModelWorkflows {
             ? user.id
             : '${user ?? 'studio'}',
         database: database,
+        previewKey: previewKey,
         authorization: _DVModelWorkflowRules(spec.model),
         // At a scheduled slot the scheduler's authority is asked again: still
         // on the team, or the publish is refused and reported.
@@ -213,19 +272,28 @@ class DVModelWorkflows {
     bool approvedNow(DVContentVersion<Map<String, Object?>> v) =>
         v.approval != null && !v.changedSinceApproval;
     final DVContentState? state = open?.state;
-    final DVModelWorkflowChoice approve;
-    if (state != DVContentState.review) {
-      approve = (allowed: false, reason: 'Only a version under review is approved.');
-    } else if (open!.editors.contains(actor.id) &&
-        !await may(spec, actor, DVContentAction.reviewOwn, document)) {
-      approve = (
-        allowed: false,
-        reason: 'You edited this version, and nobody approves their own '
-            'work: somebody else on the team approves it.',
-      );
-    } else {
-      approve = await allowedIf(true, '', DVContentAction.review);
+    Future<DVModelWorkflowChoice> reviewing(String verb) async {
+      if (state != DVContentState.review) {
+        return (
+          allowed: false,
+          reason: 'Only a version under review is $verb.',
+        );
+      }
+      if (open!.editors.contains(actor.id) &&
+          !await may(spec, actor, DVContentAction.reviewOwn, document)) {
+        return (
+          allowed: false,
+          reason: 'You edited this version, and nobody reviews their own '
+              'work: somebody else on the team reviews it.',
+        );
+      }
+      return allowedIf(true, '', DVContentAction.review);
     }
+
+    final DVModelWorkflowChoice approve = await reviewing('approved');
+    final bool canEditOrReview = open != null &&
+        (await may(spec, actor, DVContentAction.edit, document) ||
+            await may(spec, actor, DVContentAction.review, document));
     return <String, DVModelWorkflowChoice>{
       'draft': await allowedIf(
         state != DVContentState.review,
@@ -242,6 +310,7 @@ class DVModelWorkflows {
         DVContentAction.edit,
       ),
       'approve': approve,
+      'requestChanges': await reviewing('sent back'),
       'schedule': await allowedIf(
         state == DVContentState.approved && approvedNow(open!),
         state == DVContentState.scheduled
@@ -256,6 +325,11 @@ class DVModelWorkflows {
         'Only an approved version is published: submit it for review first.',
         DVContentAction.publish,
       ),
+      'cancelSchedule': await allowedIf(
+        state == DVContentState.scheduled,
+        'Only a scheduled version has a schedule to cancel.',
+        DVContentAction.schedule,
+      ),
       'withdraw': await allowedIf(
         open != null || live != null,
         'There is nothing open or published to withdraw.',
@@ -263,6 +337,25 @@ class DVModelWorkflows {
             ? DVContentAction.publish
             : DVContentAction.edit,
       ),
+      'preview': spec.page == null
+          ? (
+              allowed: false,
+              reason: 'No page shows a ${spec.model} record, so there is '
+                  'nothing to preview it on.',
+            )
+          : open == null
+              ? (
+                  allowed: false,
+                  reason: 'There is no draft to preview: what is published '
+                      'is on the site.',
+                )
+              : canEditOrReview
+                  ? (allowed: true, reason: null)
+                  : (
+                      allowed: false,
+                      reason: 'Only somebody who may edit or review '
+                          '${spec.model} records previews them.',
+                    ),
     };
   }
 
