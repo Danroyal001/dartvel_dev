@@ -6,6 +6,8 @@
 // The behaviours under test are the ones that matter when a process is not
 // running continuously -- which is always true of a client, and true of a
 // backend during a deploy.
+import 'dart:async';
+
 import 'package:dartvel_core/dartvel.dart' show DVCronEntry, DVCronTarget;
 import 'package:dartvel_core/src/scheduling/scheduler.dart';
 import 'package:test/test.dart';
@@ -290,6 +292,48 @@ void main() {
       );
       now = at(2026, 4, 1, 0, 0);
       expect(await runFrom(entry('sync'), blanket: false), <String>['sync']);
+    });
+  });
+
+  group('a task registered after the scheduler started', () {
+    test('counts from when it was registered, not from the start', () async {
+      // A schedule changed in Studio at 10:00 to "every day at 09:00" must
+      // not run at once for the 09:00 that passed before it existed.
+      DateTime now = DateTime(2026, 12, 28, 8, 0);
+      final DVScheduler scheduler = DVScheduler(clock: () => now);
+      final List<String> ran = <String>[];
+      now = DateTime(2026, 12, 28, 10, 0);
+      scheduler.register('daily', '0 9 * * *', () async => ran.add('daily'),
+          after: now);
+      await scheduler.tick();
+      expect(ran, isEmpty);
+      now = DateTime(2026, 12, 29, 9, 0, 5);
+      await scheduler.tick();
+      expect(ran, <String>['daily']);
+    });
+  });
+
+  group('tickEvery', () {
+    test('runs what is due on every tick, after the step before it', () async {
+      DateTime now = DateTime(2026, 12, 28, 8, 59, 59);
+      final DVScheduler scheduler = DVScheduler(clock: () => now);
+      final List<String> ran = <String>[];
+      final Timer timer = scheduler.tickEvery(
+        const Duration(milliseconds: 10),
+        before: () async {
+          ran.add('before');
+          if (!scheduler.names.contains('hourly')) {
+            scheduler.register('hourly', '0 * * * *', () async => ran.add('hourly'));
+          }
+        },
+      );
+      addTearDown(timer.cancel);
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+      now = DateTime(2026, 12, 28, 9, 0, 1);
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+      timer.cancel();
+      expect(ran.first, 'before');
+      expect(ran.where((String r) => r == 'hourly'), hasLength(1));
     });
   });
 }

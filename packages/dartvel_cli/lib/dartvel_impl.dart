@@ -21,6 +21,7 @@ import 'src/commands/engine_command.dart';
 import 'src/commands/ensure_path_command.dart';
 import 'src/commands/build_command.dart';
 import 'src/commands/targets_command.dart';
+import 'src/commands/backup_command.dart';
 import 'src/commands/cache_command.dart';
 import 'src/commands/compatibility_check_command.dart';
 import 'src/commands/db_command.dart';
@@ -123,6 +124,7 @@ DartvelCommandRunner dartvelCommandRunner() =>
       ..addCommand(ModulesCommand())
       ..addCommand(UpdatesCommand())
       ..addCommand(QueueCommand())
+      ..addCommand(BackupCommand())
       ..addCommand(CacheCommand())
       ..addCommand(KeyCommand())
       ..addCommand(PushCommand())

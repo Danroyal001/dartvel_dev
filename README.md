@@ -112,6 +112,7 @@ block starts and the space after each kind of block.
 | **Routing** | File-based pages with strongly-typed navigation targets, generated onto `go_router`. Path URLs on the web, and `DVNavLink` for links that preload and preview (every link previews by default: pages live, other sites from their title, description and image, files and addresses by kind) | ⚠️ Partial |
 | **State Management** | Riverpod-powered signals (`context.signal`, reactive models, `DV.global`) | ⚠️ Partial |
 | **Data models & Forms** | `@DVModel` generates schema, CRUD, validation, serialization, `User.Form()` to create, `user.Form()` to edit, `User.Table(...)` and `User.Page(...)`. Search, import and export are members of the model too, and so are typed queries (`where`, `orderBy`, `count`, `sum`, ...). Relationships by key field (`customerId`), no relationships by model-typed field yet, no generated `==`/`hashCode`/`merge` | ⚠️ Partial |
+| **Data API for other sites and apps** | The model data API (`/_dartvel/data/<Model>`) gains paging with a total, filters, sorting and an OpenAPI 3.1 document. Off by default, `dartvel.dataApi` (or the switches on a data model's settings in Studio) opens chosen data models, code ones included, to other sites and apps: keys made and taken back on Studio's API screen (stored hashed, read or read-write, limited by their platform API rate plan), writes only where opened, and the same handler at the alias `/api/v1/<Model>`. Same read rules; sensitive fields never sent. No number comparisons or cursor paging yet | ⚠️ Partial |
 | **Record History** | Versioned writes refused on conflict, opt-in history with revert, soft delete and restore on generated models. No Studio history view or scheduled retention yet | ⚠️ Partial |
 | **Offline-First Models** | `@DVModel(offline:)`: `Order.save()`, `destroy()` and reads work with no network; the queue goes to the generated backend by itself on reconnect (SQLite on devices, IndexedDB on the web) and sign-out clears it. `encrypt: true` is not applied yet | ⚠️ Partial |
 | **Local data models** | `@DVModel(local: true)`: the same `save()`, `destroy()`, `find()`, `where()` and `orderBy()`, kept in the device's own database with no server and no queue, so there is no bound on how much it holds and sign-out leaves it alone. Search over a local model and relations between local models are not built | ⚠️ Partial |
@@ -256,6 +257,42 @@ events per 100 visits, top pages, top clicks, referrers and each day, and
 page. With the Google Analytics module mounted, clicks are also sent as
 `click`, `outbound_click` and each named event.
 
+Studio's Activity screen (`/__studio/activity`) is the application's activity
+log: Studio edits, publishing, data records created, changed and deleted,
+access given and taken away, module and setting changes, and every sign-in,
+refused sign-in and sign-out, with who, when, from where (the address cut
+short) and, for a changed record, each field's old and new value (a sensitive
+field only as changed). Filter it by who, what, object, words and dates; the
+filters are the address (`/__studio/activity?kind=sign-in-failed`), each entry
+has its own (`/__studio/activity/<id>`), and
+`/__studio/api/activity/export?format=csv` (or `json`) downloads the filtered
+view. Entries are kept 90 days unless the owner changes it on the screen.
+Not recorded yet: the review workflow's draft, approve and schedule steps, and
+changes the application's own code saves through its data models (those are in
+the record's history when the model keeps one).
+
+### Translations in Studio
+
+`dartvel i18n extract` writes each language's catalogue to
+`lib/l10n/app_<locale>.arb`, and the build carries them into the project
+graph. Studio's Translations screen (`/__studio/translations`) lists every
+language with how many texts it is missing; `/__studio/translations/fr` shows
+each text beside the default language's, and `/__studio/translations/fr/<key>`
+edits one. Each save publishes a new version of that language's catalog
+through the content workflow (`dartvel_content_versions`, with its author and
+history, like a page or a scene), and is served without a rebuild: the server
+render puts it in the page, and the app applies it before
+its first frame (and from `/_dartvel/i18n/<locale>.json`, one cached file per
+language, when the reader switches language). A text resolves as: the change
+for that language, its built-in text, the default language's change, the
+default language's text. A change that drops or renames a placeholder the
+original has (`{name}`, `{count, plural, ...}`) is refused with the reason.
+`DV.I18n.t` and `DV.I18n.plural` format every message the same way, changed
+or built in, so ICU plural and select work in a compiled catalogue too.
+Languages can be added there, and each one exported and imported as ARB for a
+translator to work on offline. Changing a field of a data model per language
+is not built yet.
+
 ### Ads (AdSense and AdMob)
 
 `dartvel.ads` names the consent category that decides advertising and the
@@ -330,6 +367,7 @@ dartvel db migrate
 dartvel db push
 dartvel db pull
 dartvel db seed
+dartvel backup create              # database + stored files; also list, verify, restore, prune
 
 # Generators
 dartvel routes                     # regenerate the client without a build
@@ -1178,6 +1216,40 @@ host, and a `sessionDomain` that is a public suffix is refused at build time.
 `DV.Auth.currentUser` is the signed-in person from the moment the app starts,
 after a reload too, and `DV.Auth.user.watch(context)` rebuilds on every change.
 Passkeys as a second factor and per-tenant MFA policy are not built yet.
+
+### Spam protection on every form
+
+Every form stops spam bots with nothing to set up: `Model.Form()`, the
+sign-up page and the sign-in page carry a signed stamp of when they were drawn
+and the page's server-rendered document carries a hidden field only a bot
+fills. A form sent within two seconds, sent twice, or with that field filled is
+refused with "That did not go through. Wait a moment, then try again." The
+hidden field is off the screen, out of the Tab order, silent to screen readers
+and never filled by a password manager. Add a captcha to every form with one
+block, keeping the secret in the server's environment:
+
+```yaml
+dartvel:
+  forms:
+    minimumSeconds: 2          # default
+    challenge:
+      provider: turnstile      # turnstile, hcaptcha or recaptcha
+      siteKey: 0x4AAAAAAA...
+      secret: ${TURNSTILE_SECRET}
+```
+
+A backend function a public form submits to refuses callers without the
+form's proof when it says so, so a script cannot post to it directly:
+
+```dart
+@DVBackendFunction(formProof: DVFormCheck.required)
+Future<void> _sendMessage(DVContext context, String message) async { ... }
+```
+
+`spamProtection: false` turns it off for the project;
+`DVFormSpamProtection(enabled: false, child: ...)` for one form. The captcha
+shows in web builds; a phone build does not draw it yet.
+
 ### Sign in with another site's accounts
 
 People who have an account at a partner's site, Google or GitHub sign in with

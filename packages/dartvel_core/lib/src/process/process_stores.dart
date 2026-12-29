@@ -32,6 +32,27 @@ final class DVProcessStores {
   /// The shared database, or null when this process shares none.
   final DVDatabaseAdapter? database;
 
+  /// The connection [install] would open outside a preview, without opening
+  /// it: `DATABASE_URL`, else [fallback]. Throws [DVProcessConfigurationError]
+  /// for a `DATABASE_URL` it cannot read, like [install].
+  static DVDatabaseConnection? connectionFor({
+    String? Function(String key)? read,
+    DVDatabaseConnection? fallback,
+  }) {
+    final String? Function(String) lookup = read ?? const DVSecrets().maybeGet;
+    final String? url = lookup('DATABASE_URL')?.trim();
+    if (url == null || url.isEmpty) return fallback;
+    try {
+      return DVDatabaseConnection.parse(url);
+    } on FormatException catch (error) {
+      throw DVProcessConfigurationError(
+        'DATABASE_URL cannot be read: ${error.message}. It is the store '
+        "this deployment's processes share, and the backend does not "
+        'start on a process-local one instead.',
+      );
+    }
+  }
+
   /// Installs the shared stores into this process and says what they are.
   ///
   /// Outside a preview the store is `DATABASE_URL` alone, on a connection of

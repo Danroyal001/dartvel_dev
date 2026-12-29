@@ -28,10 +28,39 @@ void main() {
   test('the graph version is a contract, not a build stamp', () async {
     // It moves when the shape moves and at no other time. It went to 2 when
     // the graph started carrying modules, and to 3 when it started carrying
-    // the platform settings Studio's Platforms screen shows.
+    // the platform settings Studio's Platforms screen shows, and to 4 when it
+    // started carrying the compiled translations its Translations screen shows.
     final DartvelProjectGraph graph = await graphFor(<String, String>{});
-    expect(graph.graphVersion, 3);
-    expect(graph.toJson()['graphVersion'], 3);
+    expect(graph.graphVersion, 4);
+    expect(graph.toJson()['graphVersion'], 4);
+  });
+
+  test('the compiled catalogues are in the graph, for Studio', () async {
+    final DartvelProjectGraph graph = await graphFor(<String, String>{
+      'pubspec.yaml': 'name: graph_app\ndartvel:\n  i18n:\n    defaultLocale: fr\n',
+      'lib/l10n/app_fr.arb':
+          '{"@@locale": "fr", "home.title": "Bienvenue", "@home.title": {}}',
+      'lib/l10n/app_en.arb': '{"@@locale": "en", "home.title": "Welcome"}',
+      'lib/l10n/notes.txt': 'not a catalogue',
+    });
+    final Map<String, Object?> i18n =
+        (graph.toJson()['i18n']! as Map).cast<String, Object?>();
+    expect(i18n['defaultLocale'], 'fr');
+    expect(i18n['messages'], <String, Object?>{
+      'en': <String, String>{'home.title': 'Welcome'},
+      'fr': <String, String>{'home.title': 'Bienvenue'},
+    });
+  });
+
+  test('without dartvel.i18n.defaultLocale, en is the default when it exists',
+      () async {
+    final DartvelProjectGraph graph = await graphFor(<String, String>{
+      'lib/l10n/app_de.arb': '{"a": "A"}',
+      'lib/l10n/app_en.arb': '{"a": "A"}',
+    });
+    expect((graph.toJson()['i18n']! as Map)['defaultLocale'], 'en');
+    expect((await graphFor(<String, String>{})).toJson()['i18n'],
+        <String, Object?>{'defaultLocale': 'en', 'messages': <String, Object?>{}});
   });
 
   group('models', () {

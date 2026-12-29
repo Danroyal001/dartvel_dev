@@ -1131,16 +1131,7 @@ class DVRecordTable {
     Map<String, Object?> before,
     Map<String, Object?> after,
   ) =>
-      <String, DVFieldChange>{
-        for (final String column in columns)
-          if (!_same(before[column], after[column]))
-            column: sensitive.contains(column)
-                ? const DVFieldChange.redacted()
-                : DVFieldChange(
-                    from: _jsonSafe(before[column]),
-                    to: _jsonSafe(after[column]),
-                  ),
-      };
+      dvFieldChanges(before, after, fields: columns, sensitive: sensitive);
 
   DVHistoryEntry _entryFromRow(Map<String, Object?> row) {
     final Object? raw = row['changes'];
@@ -1249,3 +1240,26 @@ String _newEntryId() {
       '${_entryCounter.toRadixString(36)}-'
       '${_entryRandom.nextInt(0x7FFFFFFF).toRadixString(36)}';
 }
+
+/// What changed in [fields] from [before] to [after]: the one differ behind a
+/// record's history and Studio's Activity log.
+///
+/// A field in [sensitive] is recorded as changed and never with its values --
+/// copying one into a change log would defeat its exclusion from logs and
+/// traces in the one place nobody looks.
+Map<String, DVFieldChange> dvFieldChanges(
+  Map<String, Object?> before,
+  Map<String, Object?> after, {
+  required Iterable<String> fields,
+  Set<String> sensitive = const <String>{},
+}) =>
+    <String, DVFieldChange>{
+      for (final String field in fields)
+        if (!_same(before[field], after[field]))
+          field: sensitive.contains(field)
+              ? const DVFieldChange.redacted()
+              : DVFieldChange(
+                  from: _jsonSafe(before[field]),
+                  to: _jsonSafe(after[field]),
+                ),
+    };

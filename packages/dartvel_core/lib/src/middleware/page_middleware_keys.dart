@@ -83,7 +83,7 @@ const Map<String, String> dvPageMiddlewareKeysUnavailableReason =
   'compression': 'Compression is negotiated between the server and the '
       'browser when a response is sent. Configure it under '
       'dartvel.server.compression, where false turns it off.',
-  'locale': 'The application has one locale at a time and I18n.load sets it. '
+  'locale': 'The application has one locale at a time and DV.I18n.useLocale sets it. '
       'Negotiating a different one per route would leave the page in one '
       'language and the shell already rendered around it in another.',
   'idempotency': 'An idempotency key belongs to a request that changes '
