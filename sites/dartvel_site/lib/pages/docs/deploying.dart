@@ -54,10 +54,29 @@ Widget _docsDeployingPage(BuildContext context) => const DocsArticle(
               'With dartvel.admin.enabled on, the binary serves the admin at '
                   '/__studio. dartvel.admin.path moves it.',
             ]),
-            DocsText('Nobody can open the admin until you grant access. Being '
+            DocsText('Nobody can open the admin until it has an owner. Being '
                 'signed in is not enough, because every customer who signs up '
-                'is signed in. Grant access to your own account, by the user '
-                'id you sign in as, in the database the binary uses:'),
+                'is signed in. On its first start with no owner the binary '
+                'prints a one-time setup code to its log and keeps only a hash '
+                'of it. Open /__studio/setup, type the code, and sign in or '
+                'create the account that will own Studio. After that the page '
+                'says Studio already has an owner, and no code is printed or '
+                'accepted again while anybody holds a grant, restarts included.'),
+            DocsShell(<String>[
+              r'$ journalctl -u shop | grep -A4 "setup code"',
+              r'$ dartvel admin setup-code --database /srv/shop/dartvel_data/data.db',
+            ]),
+            Bullets(<String>[
+              'Lost the log? dartvel admin setup-code prints a new code and '
+                  'replaces the old one. It is refused once Studio has an owner.',
+              'The code carries 140 bits from a secure random and is compared '
+                  'in constant time. A client may try five times in 15 minutes. '
+                  'The claim needs the CSRF header Studio\'s own page sends and '
+                  'refuses a request another site sent. The code is never in a '
+                  'page or a response.',
+            ]),
+            DocsText('Grant more people, or grant without the browser, by the '
+                'user id they sign in as, in the database the binary uses:'),
             DocsShell(<String>[
               r'$ dartvel admin grant <user-id> --database /srv/shop/dartvel_data/data.db',
               r'$ dartvel admin list --database /srv/shop/dartvel_data/data.db',
