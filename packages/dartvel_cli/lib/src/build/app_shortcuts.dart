@@ -130,7 +130,7 @@ String _androidKey(String id) => id.replaceAll('-', '_');
 
 /// A string resource's text: XML-escaped, and apostrophes and quotes escaped
 /// as aapt2 requires or it refuses the resource.
-String _androidText(String text) => escXml(text).replaceAll('&apos;', r"\'").replaceAll('&quot;', r'\"');
+String _androidText(String text) => escXml(text).replaceAll('&#39;', r"\'").replaceAll('&quot;', r'\"');
 
 const String _androidMarkStart = '            <!-- dartvel.appShortcuts: begin -->';
 const String _androidMarkEnd = '            <!-- dartvel.appShortcuts: end -->';

@@ -515,7 +515,7 @@ extension DVPageDocumentSource on DVPageDocument {
     final leaf = dvStudioLeafTypeFor(node);
     if (leaf != null) {
       // const-receiver where possible: valid even under a .modifier(...) call.
-      core = leaf.source(node, _escape);
+      core = leaf.source(node, dvEscapeDartString);
     } else {
         final children = node.children
             .map((DVPageNode c) => '\n$pad  ${node.layout == 'stack' ? dvStudioPlaceSource(c.properties, _nodeSource(c, depth + 1)) : _nodeSource(c, depth + 1)},')
