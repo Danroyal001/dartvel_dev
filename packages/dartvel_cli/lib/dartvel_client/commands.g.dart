@@ -913,14 +913,16 @@ Future<void> _createCommand(
   )
   bool dv = false,
   @DVCommand.option(
-    help: 'What to start from.',
-    allowed: <String>['app', 'site'],
+    help: 'What to start from. Asked on an interactive terminal; '
+        'app when there is none.',
+    allowed: <String>['app', 'site', 'blank'],
     allowedHelp: <String, String>{
-      'app': 'One page to build from.',
+      'app': 'One page to build from, with a sample backend function.',
       'site': 'A website: the blog, gallery, contact form and comments modules mounted, a home page, a menu and the account pages, in the app theme.',
+      'blank': 'An empty page and nothing else: no sample text, page states or backend functions.',
     },
   )
-  String template = 'app',
+  String? template,
   @DVCommand.option(
     help: 'The package name, when it should differ from the folder\'s. '
         'Lowercase with underscores, as `flutter create` requires.',
@@ -934,7 +936,9 @@ Future<void> _createCommand(
   String? org,
   @DVCommand.option(
     help: 'Your organisation\'s web domain (sigmadev.digital); reversed '
-        'into the organisation when --org is not given.',
+        'into the organisation when --org is not given, and the '
+        'production address, https://<domain>, the sitemap and canonical '
+        'links use.',
   )
   String? domain,
   // The same two as `dartvel init`: in a project Dartvel did not make,
@@ -2355,10 +2359,10 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
       dv_framework.DVCommandParameter(name: 'desktop', type: .flag, defaultText: 'true', defaultValue: true, help: 'Include desktop platforms'),
       dv_framework.DVCommandParameter(name: 'ssr', type: .flag, defaultText: 'false', defaultValue: false, help: 'Enable SSR/SSG features'),
       dv_framework.DVCommandParameter(name: 'dv', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'Write the pages, backend functions and main file in .dv: Dart with data classes, union types, as? and optional semicolons. Each .dv file gets its .dart file beside it.'),
-      dv_framework.DVCommandParameter(name: 'template', type: .string, defaultText: '\'app\'', defaultValue: 'app', help: 'What to start from.', allowed: <String>['app', 'site'], allowedHelp: <String, String>{'app': 'One page to build from.', 'site': 'A website: the blog, gallery, contact form and comments modules mounted, a home page, a menu and the account pages, in the app theme.'}),
+      dv_framework.DVCommandParameter(name: 'template', type: .string, help: 'What to start from. Asked on an interactive terminal; app when there is none.', allowed: <String>['app', 'site', 'blank'], allowedHelp: <String, String>{'app': 'One page to build from, with a sample backend function.', 'site': 'A website: the blog, gallery, contact form and comments modules mounted, a home page, a menu and the account pages, in the app theme.', 'blank': 'An empty page and nothing else: no sample text, page states or backend functions.'}),
       dv_framework.DVCommandParameter(name: 'projectName', type: .string, help: 'The package name, when it should differ from the folder\'s. Lowercase with underscores, as `flutter create` requires.'),
       dv_framework.DVCommandParameter(name: 'org', type: .string, abbr: 'o', help: 'Your organisation, reverse-domain (digital.sigmadev). The application id becomes <org>.<project name>. Never com.example.'),
-      dv_framework.DVCommandParameter(name: 'domain', type: .string, help: 'Your organisation\'s web domain (sigmadev.digital); reversed into the organisation when --org is not given.'),
+      dv_framework.DVCommandParameter(name: 'domain', type: .string, help: 'Your organisation\'s web domain (sigmadev.digital); reversed into the organisation when --org is not given, and the production address, https://<domain>, the sitemap and canonical links use.'),
       dv_framework.DVCommandParameter(name: 'dryRun', type: .flag, defaultText: 'false', defaultValue: false, negatable: false, help: 'In an existing project: print the adoption plan; write nothing.'),
       dv_framework.DVCommandParameter(name: 'yes', type: .flag, defaultText: 'false', defaultValue: false, abbr: 'y', negatable: false, help: 'In an existing project: apply the adoption plan without asking.'),
       dv_framework.DVCommandParameter(name: 'home', type: .host),

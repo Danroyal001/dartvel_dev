@@ -168,14 +168,16 @@ Future<void> _create(
   )
   bool dv = false,
   @DVCommand.option(
-    help: 'What to start from.',
-    allowed: <String>['app', 'site'],
+    help: 'What to start from. Asked on an interactive terminal; '
+        'app when there is none.',
+    allowed: <String>['app', 'site', 'blank'],
     allowedHelp: <String, String>{
-      'app': 'One page to build from.',
+      'app': 'One page to build from, with a sample backend function.',
       'site': 'A website: the blog, gallery, contact form and comments modules mounted, a home page, a menu and the account pages, in the app theme.',
+      'blank': 'An empty page and nothing else: no sample text, page states or backend functions.',
     },
   )
-  String template = 'app',
+  String? template,
   @DVCommand.option(
     help: 'The package name, when it should differ from the folder\'s. '
         'Lowercase with underscores, as `flutter create` requires.',
@@ -189,7 +191,9 @@ Future<void> _create(
   String? org,
   @DVCommand.option(
     help: 'Your organisation\'s web domain (sigmadev.digital); reversed '
-        'into the organisation when --org is not given.',
+        'into the organisation when --org is not given, and the '
+        'production address, https://<domain>, the sitemap and canonical '
+        'links use.',
   )
   String? domain,
   // The same two as `dartvel init`: in a project Dartvel did not make,
@@ -241,7 +245,7 @@ class DartvelCreate {
     required bool dryRun,
     required bool yes,
     bool dv = false,
-    String template = 'app',
+    String? template,
   }) async {
     // `create` and `init` are one command: a project that is already there
     // -- here, or in the folder named -- is adopted, the plan first and
@@ -305,6 +309,18 @@ class DartvelCreate {
       return;
     }
     final String org = appId.substring(0, appId.lastIndexOf('.'));
+    // The production address: the domain, or the organisation read back.
+    // Never a made-up api.<name>.com: the sitemap and canonical links use it.
+    final String? siteDomain = dvCreateDomain(org: orgOption, domain: domain, home: home);
+    final String chosenTemplate = dvChooseCreateTemplate(
+      given: template,
+      ask: stdin.hasTerminal
+          ? (String question) {
+              stdout.write(question);
+              return stdin.readLineSync();
+            }
+          : null,
+    );
 
     if (target.createsFolder) {
       final dir = Directory(root);
@@ -341,6 +357,7 @@ class DartvelCreate {
       name: projectName,
       org: org,
       appId: appId,
+      domain: siteDomain,
       web: web,
       mobile: mobile,
       desktop: desktop,
@@ -369,23 +386,30 @@ class DartvelCreate {
     File(p.join(root, '.env.example'))
         .writeAsStringSync(ProjectTemplates.envExampleTemplate);
 
-    // Create example page
-    File(p.join(root, 'lib/pages/index.dart'))
-        .writeAsStringSync(ProjectTemplates.indexPageTemplate);
+    if (chosenTemplate == 'blank') {
+      // An empty page and nothing else. /api/health is the framework's own,
+      // so a blank project still answers it.
+      File(p.join(root, 'lib/pages/index.dart'))
+          .writeAsStringSync(dvBlankHomePage(dvReadableProjectName(projectName)));
+    } else {
+      // Create example page
+      File(p.join(root, 'lib/pages/index.dart'))
+          .writeAsStringSync(ProjectTemplates.indexPageTemplate);
 
-    // Create loading and error states
-    File(p.join(root, 'lib/pages/index.loading.dart')).writeAsStringSync(
-        ProjectTemplates.loadingTemplate('IndexPageLoading'));
-    File(p.join(root, 'lib/pages/index.error.dart'))
-        .writeAsStringSync(ProjectTemplates.errorTemplate('IndexPageError'));
+      // Create loading and error states
+      File(p.join(root, 'lib/pages/index.loading.dart')).writeAsStringSync(
+          ProjectTemplates.loadingTemplate('IndexPageLoading'));
+      File(p.join(root, 'lib/pages/index.error.dart'))
+          .writeAsStringSync(ProjectTemplates.errorTemplate('IndexPageError'));
 
-    // Create example backend function
-    File(p.join(root, 'lib/backend/functions/health.get.dart'))
-        .writeAsStringSync(ProjectTemplates.healthFunctionTemplate);
+      // Create example backend function
+      File(p.join(root, 'lib/backend/functions/health.get.dart'))
+          .writeAsStringSync(ProjectTemplates.healthFunctionTemplate);
 
-    // Create POST example
-    File(p.join(root, 'lib/backend/functions/contact.dart'))
-        .writeAsStringSync(ProjectTemplates.contactFormTemplate);
+      // Create POST example
+      File(p.join(root, 'lib/backend/functions/contact.dart'))
+          .writeAsStringSync(ProjectTemplates.contactFormTemplate);
+    }
 
     // Create main.dart
     File(p.join(root, 'lib/main.dart'))
@@ -439,7 +463,7 @@ class DartvelCreate {
           '⚠️  Could not write architecture docs (${archDocs.failed.join(', ')}).');
     }
 
-    if (template == 'site') {
+    if (chosenTemplate == 'site') {
       dvApplySiteTemplate(
         root,
         version: dartvelCliVersion,
