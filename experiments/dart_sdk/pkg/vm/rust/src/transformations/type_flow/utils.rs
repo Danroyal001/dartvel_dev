@@ -197,3 +197,54 @@ pub fn cloneOffsets(e: &mut Expression) {
     }
     walk(NodeMut::Expression(e), false);
 }
+
+/// `UnionFind`: disjoint sets of ints (a negative weight for a root, the
+/// parent's index otherwise).
+#[derive(Debug, Clone, Default)]
+pub struct UnionFind {
+    elements: Vec<i64>,
+}
+
+impl UnionFind {
+    pub fn new(initialSize: usize) -> Self {
+        UnionFind { elements: vec![-1; initialSize] }
+    }
+
+    /// `add`: a new singleton set.
+    pub fn add(&mut self) -> usize {
+        self.elements.push(-1);
+        self.elements.len() - 1
+    }
+
+    /// `find`, with path compression.
+    pub fn find(&mut self, id: usize) -> usize {
+        if self.elements[id] < 0 {
+            return id;
+        }
+        let root = self.find(self.elements[id] as usize);
+        self.elements[id] = root as i64;
+        root
+    }
+
+    /// `union`.
+    pub fn union(&mut self, id1: usize, id2: usize) {
+        let id1 = self.find(id1);
+        let id2 = self.find(id2);
+        if id1 == id2 {
+            return;
+        }
+        let w1 = self.elements[id1];
+        let w2 = self.elements[id2];
+        if w1 < w2 {
+            self.elements[id1] += w2;
+            self.elements[id2] = id1 as i64;
+        } else {
+            self.elements[id2] += w1;
+            self.elements[id1] = id2 as i64;
+        }
+    }
+
+    pub fn size(&self) -> usize {
+        self.elements.len()
+    }
+}
