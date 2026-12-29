@@ -289,11 +289,16 @@ Future<void> generate({
     }
     if (module.sourcePath.isEmpty) continue;
     // Generated before the parent, because the parent imports its client.
-    final moduleRoot = File('$root/${module.sourcePath}').absolute.path;
+    // Absolute or relative to the parent: '$root/<absolute path>' named no
+    // directory, and the module was skipped without a word.
+    final String moduleRoot = dvModuleProjectRoot(root, module);
     // A module mounted as a published dependency ships its generated client
     // in the pub cache, which is not this build's to write into; one that
     // resolves to a checkout of the developer's own is generated like source.
-    if (dvParentGeneratesModule(root, module) && Directory(moduleRoot).existsSync()) {
+    if (module.mounted && !module.fromPackage && !Directory(moduleRoot).existsSync()) {
+      throw StateError('dartvel.modules.${module.id}: there is no project at $moduleRoot, so its client cannot be generated.');
+    }
+    if (dvParentGeneratesModule(root, module)) {
       log('dartvel: generating mounted module ${module.id}');
       // The module is compiled into this binary, so it renders wherever the
       // parent does. Letting it default would generate a GUI main inside a

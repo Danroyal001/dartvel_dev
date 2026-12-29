@@ -1274,7 +1274,7 @@ _DVModuleModes _modesOf(
 /// by default.
 bool dvParentGeneratesModule(String root, DVModuleMount mount, {String? pubCache}) {
   if (mount.sourcePath.isEmpty) return false;
-  final String project = p.normalize(p.absolute(p.join(root, mount.sourcePath)));
+  final String project = dvModuleProjectRoot(root, mount);
   if (!Directory(project).existsSync()) return false;
   if (!mount.fromPackage) return true;
   final String? home = io.Platform.environment['HOME'] ?? io.Platform.environment['USERPROFILE'];
@@ -1284,3 +1284,8 @@ bool dvParentGeneratesModule(String root, DVModuleMount mount, {String? pubCache
   if (cache == null) return false;
   return !p.isWithin(p.normalize(p.absolute(cache)), project);
 }
+
+/// Where [mount]'s project is, for the parent at [root]: its source path
+/// under the parent when relative, itself when absolute.
+String dvModuleProjectRoot(String root, DVModuleMount mount) =>
+    p.normalize(p.absolute(p.join(root, mount.sourcePath)));
