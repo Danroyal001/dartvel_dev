@@ -847,9 +847,9 @@ bool _dvCaptureSaysIt(String shell, DVPageData data, DVRoutePage? route) {
   return true;
 }
 
-/// [html] with each link the request's [document] names by the same words,
-/// but to an address the page does not link to, going where the document
-/// says: the hotel's own phone behind "Call 0803 555 0199", a room's own
+/// [html] with each link of the request's data that the request's [document]
+/// names by the same words, but to an address the page does not link to,
+/// going where the document says: the hotel's own phone behind "Call 0803 555 0199", a room's own
 /// page behind its card. The link then says the request's, so it is no
 /// longer the capture's sample (capture_data.dart).
 String _dvLinksSaid(String html, List<DVDocumentBlock> document) {
@@ -872,6 +872,10 @@ String _dvLinksSaid(String html, List<DVDocumentBlock> document) {
       final String attributes = anchor.group(1)!;
       final RegExpMatch? href = address.firstMatch(attributes);
       if (href == null || wanted.contains(_dvEntities(href.group(1)!))) continue;
+      // Only a link the build knows is the request's: one whose words or
+      // address said the capture's sample, or whose words are a slot. Any
+      // other link under another address is another link.
+      if (!attributes.contains(' data-dv-data=') && !anchor.group(2)!.contains('data-dv-slot=')) continue;
       final RegExpMatch? name = RegExp(r'\saria-label="([^"]*)"').firstMatch(attributes);
       final String said = _dvWords(anchor.group(2)!.replaceAll(RegExp(r'<[^>]*>'), ' '));
       if (said != words && (name == null || _dvWords(name.group(1)!) != words)) continue;
