@@ -63,8 +63,7 @@ String? dvAlignCaptureData(String html, Map<String, Object?> sample, Map<String,
   // What is left says one field each, the same for everyone on the page.
   final _Page parsed = _Page(page, samples);
   if (parsed.unknown) return null;
-  final Map<String, String>? pairs = parsed.fixedPairs(request);
-  if (pairs == null) return null;
+  final Map<String, String> pairs = parsed.fixedPairs(request);
   final List<(int, int, String)> edits = <(int, int, String)>[];
   for (final (int start, int end) in parsed.markedStretches()) {
     edits.add((start, end, _say(page.substring(start, end), pairs)));
@@ -73,14 +72,15 @@ String? dvAlignCaptureData(String html, Map<String, Object?> sample, Map<String,
     final String said = _say(paint.group(0)!, pairs, css: true);
     if (said != paint.group(0)) edits.add((paint.start, paint.end, said));
   }
-  page = _edited(page, edits);
-  return page.contains(_markAttribute) ? null : page;
+  // A run that still says a sample value keeps its mark: the one render
+  // path leaves it out (dvKeepConfirmedData), and the rest of the page is
+  // the request's.
+  return _edited(page, edits);
 }
 
 const String _markAttribute = 'data-dv-data';
 final RegExp _markedTag = RegExp(r'<([A-Za-z][A-Za-z0-9-]*)\b[^>]*?\sdata-dv-data(?:-name)?="([^"]*)"[^>]*>');
 final RegExp _paintRule = RegExp(r'#([A-Za-z0-9_-]+)::before\{content:"((?:[^"\\]|\\.)*)"\}');
-final RegExp _anyMark = RegExp(r'\sdata-dv-data(?:-name)?="[^"]*"');
 
 String _edited(String page, List<(int, int, String)> edits) {
   edits.sort(((int, int, String) a, (int, int, String) b) => a.$1.compareTo(b.$1));
@@ -334,15 +334,24 @@ class _Page {
             if (source.item case (final String named, int _, final String field) when named == list) field,
       }.toList()..sort()}';
 
-  /// Every value left marked, said the same by every field it came from in
-  /// [request]: sample to request. Null when one cannot be said.
-  Map<String, String>? fixedPairs(Map<String, Object?> request) {
+  /// Every value left marked that every field it came from in [request]
+  /// says the same way: sample to request. A value one of them does not say,
+  /// or says otherwise (a sentence worked out from a whole list: "every room
+  /// has air conditioning"), is not a pair: its run keeps its mark and the
+  /// render path leaves it out.
+  Map<String, String> fixedPairs(Map<String, Object?> request) {
     final Map<String, String> pairs = <String, String>{};
+    final Set<String> unsaid = <String>{};
     for (final _Mark mark in marks) {
       for (int index = 0; index < mark.values.length; index++) {
+        final String value = mark.values[index];
         final Set<String?> said = <String?>{for (final _Source source in mark.sources[index]) source.read(request)};
-        if (said.length != 1 || said.single == null) return null;
-        pairs[mark.values[index]] = said.single!;
+        if (said.length != 1 || said.single == null || unsaid.contains(value) || (pairs.containsKey(value) && pairs[value] != said.single)) {
+          unsaid.add(value);
+          pairs.remove(value);
+          continue;
+        }
+        pairs[value] = said.single!;
       }
     }
     return pairs;
@@ -559,7 +568,7 @@ extension on _Page {
 String _say(String markup, Map<String, String> pairs, {bool css = false}) {
   final List<MapEntry<String, String>> ordered = pairs.entries.toList()
     ..sort((MapEntry<String, String> a, MapEntry<String, String> b) => b.key.length.compareTo(a.key.length));
-  String out = markup.replaceAll(_anyMark, '');
+  String out = _unmarkSaid(markup, pairs);
   if (css) {
     return out.replaceAllMapped(_paintRule, (Match paint) {
       String words = paint.group(2)!;
@@ -594,6 +603,23 @@ String _say(String markup, Map<String, String> pairs, {bool css = false}) {
     return ' $name="$value"';
   });
 }
+
+/// [markup] without the marks (on a run, or on a container's name) whose
+/// every value [pairs] says; a mark with a value it does not say stays, so
+/// the run or the name is left out.
+String _unmarkSaid(String markup, Map<String, String> pairs) => markup.replaceAllMapped(_anyMarkValues, (Match mark) {
+      final String raw = _entities(mark.group(1)!);
+      Object? values;
+      try {
+        values = jsonDecode(raw);
+      } on FormatException {
+        values = <String>[raw];
+      }
+      final bool said = values is List && values.every((Object? value) => value is String && pairs.containsKey(value));
+      return said ? '' : mark.group(0)!;
+    });
+
+final RegExp _anyMarkValues = RegExp(r'\sdata-dv-data(?:-name)?="([^"]*)"');
 
 bool _safeAddress(String value) {
   final String address = _entities(value);

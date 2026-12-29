@@ -120,8 +120,20 @@ void main() {
     expect(page, isNot(contains('_2{')));
   });
 
-  test("a value the request's answers do not have is never shown: no captured page", () {
-    expect(dvAlignCaptureData(_captured, _sample, _answers(phone: null)), isNull);
+  // hotel-dv, 3.50.15: a sentence the app works out from the whole list
+  // ("Every room has air conditioning", the lowest price) said one sample
+  // value from every room; a hotel with one room cannot say it the same way,
+  // and the whole page fell back to the document.
+  test("a value the request's answers do not have is left out, and only it: the rest says the request's", () {
+    final String? page = dvAlignCaptureData(_captured, _sample, _answers(name: 'Ibom Rest', phone: null));
+    expect(page, isNotNull);
+    expect(page, contains('Ibom Rest'));
+    // Still marked, so the one render path leaves it out with its run.
+    final String served = dvKeepConfirmedData(page!, '');
+    expect(served, isNot(contains('0800')));
+    expect(served, isNot(contains('2348000000100')));
+    expect(served, isNot(contains('Akwa')));
+    expect(served, contains('Ibom Rest'));
   });
 
   test('a list the page shows only part of cannot be counted: no captured page', () {
@@ -165,10 +177,25 @@ void main() {
       expect(html, isNot(contains('Twin Room')));
     });
 
-    test("a request it cannot line up keeps today's page: sample values are stripped, never served", () {
-      final DVRoutePage kept = route.saying(_sample, _answers(phone: null));
-      expect(kept.html, route.html);
-      expect(dvRenderRoutePage(shell, kept), isNot(contains('0800')));
+    test("a value it cannot line up is left out of the served page; the rest is the request's", () {
+      final String html = dvRenderRoutePage(shell, route.saying(_sample, _answers(name: 'Ibom Rest', phone: null)));
+      expect(html, contains('Ibom Rest'));
+      expect(html, isNot(contains('0800')));
+      expect(html, isNot(contains('Akwa')));
+    });
+
+    test("a list it cannot lay out keeps today's page: sample values are stripped, never served", () {
+      final Map<String, Object?> three = _answers(types: <Map<String, Object?>>[
+        <String, Object?>{'id': 'type-standard', 'name': 'Standard Room', 'rate': 3500000, 'summary': 'Quiet room'},
+        <String, Object?>{'id': 'type-twin', 'name': 'Twin Room', 'rate': 4500000, 'summary': 'Two beds'},
+        <String, Object?>{'id': 'type-hidden', 'name': 'Hidden Room', 'rate': 9900000, 'summary': 'Not published'},
+      ]);
+      final DVRoutePage partial = DVRoutePage(route: '/', title: 'Home', html: '<main>${dvMarkCaptureData(_laidOut, dvCaptureSampleValues(three.values))}</main>');
+      final DVRoutePage kept = partial.saying(three, _ibom);
+      expect(kept.html, partial.html);
+      final String html = dvRenderRoutePage(shell, kept);
+      expect(html, isNot(contains('0800')));
+      expect(html, isNot(contains('Akwa')));
     });
   });
 }

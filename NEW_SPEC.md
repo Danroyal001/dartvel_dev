@@ -18896,10 +18896,13 @@ request's value of the same field, in text, `aria-label`, `title`, `alt`, safe
 blocks drawn from the same item are a row when every item draws the same kinds,
 contiguous and in order; rows are added (copies of the last, placed at its
 pitch) or removed, with what follows and the enclosing boxes moved and the page
-height changed. When an endpoint fails, times out, does not answer JSON, or any
-marked value cannot be lined up (a field the request lacks, a list the page
-shows only part of), the page is served exactly as it would be without
-alignment: every sample value left out. Explicit rows win: `.pageRow(name)`
+height changed. A value no field of the request says the same way (a field the request
+lacks; a sentence the app works out from a whole list, such as "every room has
+air conditioning") keeps its mark, so the one render path leaves its run out
+as it always did, and the rest of the page is the request's. When an endpoint
+fails, times out or does not answer JSON, or a list cannot be laid out (the
+page shows only part of it), the page is served exactly as it would be
+without alignment: every sample value left out. Explicit rows win: `.pageRow(name)`
 on a row widget or `.pageRows(name)` on its list marks each row
 (`dartvel:row|name`, captured as `<div data-dv-row>`), and a resolver's
 `DVPageData.rows({name: [{slot: text, '@src': url}]})` lays that list out
