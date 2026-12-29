@@ -28,8 +28,8 @@ class _BrowserOtpCredentials implements DVOtpCredentials {
   @override
   set shared(DVSharedOtp? request) {
     final Object? handle = request?.handle;
-    if (handle is JSObject) {
-      globalContext.setProperty(_key.toJS, handle);
+    if (handle != null) {
+      globalContext.setProperty(_key.toJS, handle as JSObject);
     } else {
       globalContext.delete(_key.toJS);
     }
@@ -39,13 +39,13 @@ class _BrowserOtpCredentials implements DVOtpCredentials {
   DVSharedOtp _read(JSObject page) {
     final JSAny? came = page.getProperty<JSAny?>('c'.toJS);
     final JSAny? promise = page.getProperty<JSAny?>('p'.toJS);
-    final Future<String?> code = promise is JSPromise
-        ? promise.toDart.then((JSAny? value) => value is JSString ? value.toDart : null,
+    final Future<String?> code = promise != null && promise.isA<JSPromise>()
+        ? (promise as JSPromise<JSAny?>).toDart.then((JSAny? value) => _text(value),
             onError: (Object _) => null)
         : Future<String?>.value();
     final DVSharedOtp otp = DVSharedOtp(
       code: code,
-      received: came is JSString ? came.toDart : null,
+      received: _text(came),
       abort: () => (page.getProperty<JSAny?>('a'.toJS) as web.AbortController?)?.abort(),
       handle: page,
     );
@@ -68,8 +68,10 @@ class _BrowserOtpCredentials implements DVOtpCredentials {
       final JSPromise<JSAny?> asked = web.window.navigator.credentials
           .callMethod<JSPromise<JSAny?>>('get'.toJS, options);
       unawaited(asked.toDart.then((JSAny? credential) {
-        final JSAny? code = credential is JSObject ? credential.getProperty<JSAny?>('code'.toJS) : null;
-        final String? text = code is JSString ? code.toDart : null;
+        final JSAny? code = credential != null && credential.isA<JSObject>()
+            ? (credential as JSObject).getProperty<JSAny?>('code'.toJS)
+            : null;
+        final String? text = _text(code);
         if (text != null) page.setProperty('c'.toJS, text.toJS);
         answer.complete(text);
       }, onError: (Object _) => answer.complete(null)));
@@ -77,8 +79,12 @@ class _BrowserOtpCredentials implements DVOtpCredentials {
       answer.complete(null);
     }
     page.setProperty('p'.toJS, answer.future.then((String? code) => code?.toJS).toJS);
-    final DVSharedOtp otp = DVSharedOtp(code: answer.future, abort: controller.abort, handle: page);
+    final DVSharedOtp otp = DVSharedOtp(code: answer.future, abort: () => controller.abort(), handle: page);
     unawaited(answer.future.then((String? code) => otp.received = code));
     return otp;
   }
 }
+
+/// [value] as a Dart string, or null when it is not a JS string.
+String? _text(JSAny? value) =>
+    value != null && value.isA<JSString>() ? (value as JSString).toDart : null;
