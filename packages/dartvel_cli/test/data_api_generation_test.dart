@@ -58,7 +58,7 @@ void main() {
     // Studio's models, at /_dartvel/data, behind Studio as before.
     expect(routes,
         contains('core.DVModelDataApi(database: () => const core.DVDatabase().configuredAdapter ?? dartvelDatabase);'));
-    expect(routes, contains('await modelData.respond(request) ?? await withAdmin(request)'));
+    expect(routes, contains('await modelData.respond(request) ?? await interfaceText?.respond(request) ?? await withAdmin(request)'));
   });
 
   test('a project that turned it on serves it ahead of its routes, with the '
