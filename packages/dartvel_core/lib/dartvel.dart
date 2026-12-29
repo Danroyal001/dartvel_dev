@@ -10,6 +10,7 @@ import 'package:mime/mime.dart';
 
 import 'src/ai/ai.dart';
 import 'src/auth/api_scopes.dart';
+import 'src/auth/sms_code.dart' show DVSmsCode;
 import 'src/secrets/secrets.dart';
 import 'src/database/adapter.dart';
 import 'src/database/framework_tables.dart';
@@ -137,6 +138,7 @@ export 'src/auth/ldap_unsupported.dart'
 export 'src/auth/oauth2.dart';
 export 'src/auth/oauth_provider.dart';
 export 'src/auth/one_time_code.dart';
+export 'src/auth/sms_code.dart';
 export 'src/auth/password.dart';
 export 'src/auth/saml.dart';
 export 'src/auth/second_factor.dart';
@@ -4515,11 +4517,21 @@ class DVNotificationMessage {
   final Map<String, String> data;
   final List<DVNotificationChannel> channels;
 
+  /// The one-time code this message carries (`DV.Auth.code()`), or null.
+  ///
+  /// Sent by text, it ends the message with the lines that let the phone and
+  /// the browser fill the code in by themselves: `@<host> #<code>` for this
+  /// site's -- or this tenant's -- address, and the Android app hash when
+  /// `dartvel.smsCode` names one. See [DVSmsCode]. [body] stays what the
+  /// person reads; the code is usually in it too.
+  final String? oneTimeCode;
+
   const DVNotificationMessage({
     required this.title,
     required this.body,
     this.data = const <String, String>{},
     this.channels = const <DVNotificationChannel>[DVNotificationChannel.inApp],
+    this.oneTimeCode,
   });
 }
 
@@ -5141,11 +5153,16 @@ class TwilioSmsProvider implements DVNotificationProvider {
     }
   }
 
-  /// SMS has no subject line, so a title becomes the first line.
-  static String smsBody(DVNotificationMessage message) =>
-      message.title.trim().isEmpty
-          ? message.body
-          : '${message.title}\n${message.body}';
+  /// SMS has no subject line, so a title becomes the first line. A message
+  /// carrying a [DVNotificationMessage.oneTimeCode] ends with the lines
+  /// [DVSmsCode.text] writes, bound to [DVSmsCode.siteHost].
+  static String smsBody(DVNotificationMessage message) {
+    final String said = message.title.trim().isEmpty
+        ? message.body
+        : '${message.title}\n${message.body}';
+    final String? code = message.oneTimeCode;
+    return code == null ? said : DVSmsCode.text(code, message: said, host: DVSmsCode.siteHost);
+  }
 
   static String _describe(String body) {
     try {
