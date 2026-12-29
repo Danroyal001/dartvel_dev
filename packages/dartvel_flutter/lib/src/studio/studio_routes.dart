@@ -46,6 +46,12 @@ final List<String> _studioScreenIds = <String>[
   'operations',
 ];
 
+/// The screens whose address's query is part of what they show.
+final Set<String> _queryScreenIds = <String>{
+  for (final DVStudioScreenSpec screen in dvStudioScreens)
+    if (screen.query) screen.id,
+};
+
 /// Studio's routes at [mount] (`/__studio`), titled [title]: Studio, every
 /// one of its screens, its sign-in and its first-run setup.
 ///
@@ -197,8 +203,18 @@ List<RouteBase> dvStudioRoutes({
       GoRoute(
         path: '$mount/$id',
         redirect: guard,
-        pageBuilder: (BuildContext context, GoRouterState state) =>
-            screen(context, state, id: id),
+        // A screen whose query is part of what it shows -- Activity's filters
+        // -- hands the query to the screen as its object, `?<query>`, so a
+        // filtered view opens filtered from a bookmark, a reload or Back.
+        pageBuilder: (BuildContext context, GoRouterState state) => screen(
+              context,
+              state,
+              id: id,
+              object: _queryScreenIds.contains(dvStudioScreenAliases[id] ?? id) &&
+                      state.uri.query.isNotEmpty
+                  ? '?${state.uri.query}'
+                  : null,
+            ),
       ),
       GoRoute(
         // The object half, which keeps its slashes: a page is at the route
@@ -251,16 +267,25 @@ void _openStudio({
   final current = router.state.uri.path.substring(mount.length).split('/');
   final alias = current.length > 1 ? current[1] : '';
   if (dvStudioScreenAliases[alias] == section) section = alias;
+  // An object that is a query (`?kind=sign-in`) is a view of the screen
+  // itself, at the screen's address with that query.
   final String path = object == null
       ? '$mount/$section'
-      : '$mount/$section/${object.replaceFirst(RegExp('^/+'), '')}';
-  // An object may end in a query, which is the rest of where the person is:
-  // `User?sort=name&order=asc` is the User records sorted by name. Compared
-  // with it, so a sort is a history entry of its own and Back undoes it.
-  final Uri here = router.state.uri;
-  final String address =
-      here.query.isEmpty ? here.path : '${here.path}?${here.query}';
-  if (address == path) return;
+      : object.startsWith('?')
+          ? '$mount/$section$object'
+          : '$mount/$section/${object.replaceFirst(RegExp('^/+'), '')}';
+  // On a screen whose query is part of the view, and for an object, which may
+  // end in a query (`User?sort=name&order=asc` is the User records sorted by
+  // name, `User` the same records unsorted), the query counts: a sort or a
+  // cleared filter is a history entry of its own, and Back undoes it.
+  final bool queryView =
+      _queryScreenIds.contains(dvStudioScreenAliases[section] ?? section) ||
+      (object != null && !object.startsWith('?'));
+  if (queryView
+      ? router.state.uri.toString() == path
+      : router.state.uri.path == path) {
+    return;
+  }
   router.go(path);
 }
 

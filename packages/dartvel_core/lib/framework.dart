@@ -68,3 +68,6 @@ export 'src/sync/sync_config.dart';
 // The one OpenAPI 3.1 builder: the backend functions' document the CLI
 // writes and the data models' document the model data API answers.
 export 'src/openapi/openapi_document.dart';
+// What a form's submission adds to the requests it makes (dartvel.forms):
+// the framework's clients send it; an application never names it.
+export 'src/edge/form_protection.dart' show DVFormProof, dvFormProofHeaders, dvRunWithFormProof;

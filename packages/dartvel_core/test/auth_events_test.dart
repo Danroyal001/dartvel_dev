@@ -1,4 +1,4 @@
-// Authentication events: Registered, LoggedIn, LoginFailed, LockedOut,
+// Authentication events: Registered, LoggedIn, LoggedOut, LoginFailed, LockedOut,
 // PasswordWasReset and EmailVerified, announced through `DV.Events` so an
 // application can audit, notify or count them.
 //
@@ -107,7 +107,7 @@ void main() {
   }) async {
     final Request req = request(path, body, bearer: bearer);
     final Response response = await handler(req);
-    final String text = utf8.decode(await response.body!.bytes());
+    final String text = response.body == null ? '' : utf8.decode(await response.body!.bytes());
     Map<String, Object?> json = <String, Object?>{};
     try {
       final Object? decoded = jsonDecode(text);
@@ -145,6 +145,30 @@ void main() {
       await call(DVAuthEndpoints.signUp, DVAuthEndpoints.signUpPath,
           <String, Object?>{'email': 'grace@example.com', 'password': 'short'});
       expect(heard, isEmpty);
+    });
+  });
+
+  group('signing out', () {
+    setUp(() async {
+      await signUp('ada@example.com');
+      heard.clear();
+    });
+
+    test('announces who signed out, from where, once, and nothing for a '
+        'sign-out that carried no session', () async {
+      final (int status, Map<String, Object?> body) = await signIn('ada@example.com');
+      expect(status, 200);
+      heard.clear();
+      final (int out, _) = await call(DVAuthEndpoints.signOut, DVAuthEndpoints.signOutPath,
+          <String, Object?>{}, bearer: body['token']! as String);
+      expect(out, 204);
+      expect(only<DVLoggedOut>(), hasLength(1));
+      final AuthUser ada = (await provider.userByEmail('ada@example.com'))!;
+      expect(only<DVLoggedOut>().single.userId, ada.id);
+      expect(only<DVLoggedOut>().single.source, isNotEmpty);
+      heard.clear();
+      await call(DVAuthEndpoints.signOut, DVAuthEndpoints.signOutPath, <String, Object?>{});
+      expect(only<DVLoggedOut>(), isEmpty);
     });
   });
 
