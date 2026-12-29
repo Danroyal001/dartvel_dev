@@ -13257,7 +13257,9 @@ dartvel:
   operator becomes its owner by the owner leaving.
 - **The first owner claims Studio with a one-time setup code.** On a start with
   no Studio owner (nobody holds a grant on any tenant) the generated backend
-  asks `DVAdminServer.announceSetupCode()` for a code: 28 characters of an
+  asks `DVAdminServer.announceSetupCode()` for a code (an application that
+  registered its own `Studio.access` rule counts as having an owner and gets
+  none): 28 characters of an
   unambiguous 32-symbol alphabet from a secure random (140 bits), printed once
   to the log in groups of four, with only its SHA-256 hash stored
   (`dv_studio_claim`, one row). A restart with a code waiting prints a reminder

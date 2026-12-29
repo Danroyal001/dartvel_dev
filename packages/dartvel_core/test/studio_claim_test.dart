@@ -102,6 +102,28 @@ void main() {
       expect(await claimRows(), isEmpty);
     });
 
+    test('an application with its own Studio.access rule gets no code: its '
+        'operators are already let in by it', () async {
+      const DVAuthAuthorization()
+          .registerAction(dvStudioAccessAction, (Object? caller, Object? _) => true);
+      addTearDown(DVAuthAuthorization.reset);
+
+      final String? code =
+          await claimOver(database).startUp(mount: '/__studio', announce: printed.add);
+
+      expect(code, isNull);
+      expect(printed, isEmpty);
+      expect(await claimOver(database).state(), DVStudioSetupState.owned);
+    });
+
+    test('the grants default alone is not a rule of the application\'s',
+        () async {
+      grants.install();
+      addTearDown(DVAuthAuthorization.reset);
+      expect(await claimOver(database).startUp(mount: '/__studio', announce: printed.add),
+          isNotNull);
+    });
+
     test('a code left from before an owner was granted is thrown away',
         () async {
       await claimOver(database).startUp(mount: '/__studio', announce: (_) {});

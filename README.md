@@ -985,7 +985,8 @@ web-server binary prints a one-time setup code to its log (stdout, so
 of it. Open `/__studio/setup`, type the code, and sign in or create the account
 that will own Studio; that account is granted Studio and the code is spent.
 From then on the page says Studio already has an owner, and no code is printed
-or accepted again while anybody holds a grant, restarts included. The code
+or accepted again while anybody holds a grant, restarts included (an app that
+registers its own `Studio.access` rule gets no code at all). The code
 carries 140 bits from a secure random and is compared in constant time;
 attempts are limited to five per client per 15 minutes; the claim needs the
 CSRF header Studio's own page sends and refuses a request another site sent.

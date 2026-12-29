@@ -20,6 +20,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 
+import '../../dartvel.dart' show DVAuthAuthorization, DVApiScopes;
 import '../database/adapter.dart';
 import '../database/records.dart';
 import '../edge/rate_limiter.dart';
@@ -123,8 +124,21 @@ class DVStudioClaim {
   Future<void>? _ready;
   Future<void> _ensure() => _ready ??= _records.ensure(_shape);
 
-  /// Whether anybody holds a Studio grant, on any tenant.
-  Future<bool> hasOwner() async => (await grants.list()).isNotEmpty;
+  /// Whether Studio has an owner: anybody holds a Studio grant, on any
+  /// tenant, or the application registered its own `Studio.access` rule,
+  /// which decides who its operators are instead of the grants.
+  Future<bool> hasOwner() async =>
+      _applicationDecides() || (await grants.list()).isNotEmpty;
+
+  /// Whether `Studio.access` is answered by the application's own rule
+  /// rather than the grants default (a declared one, which it overrides).
+  static bool _applicationDecides() {
+    const DVAuthAuthorization authorization = DVAuthAuthorization();
+    final String key = DVApiScopes.policyKeyOf(dvStudioAccessAction);
+    if (!authorization.registeredPolicies.contains(key)) return false;
+    return !authorization.declaredPolicies.contains(key) ||
+        authorization.overriddenPolicies.contains(key);
+  }
 
   Future<Map<String, Object?>?> _pending() async {
     await _ensure();
