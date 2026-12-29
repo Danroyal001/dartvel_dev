@@ -117,6 +117,38 @@ void main() {
         ], spacing: 8));
   });
 
+  // A grid lays its cells out row by row and a masonry column by column, so
+  // a sibling put first moves every field into another row or column: a
+  // field is found again by its key wherever it lands.
+  testWidgets('a field inserted above the fields of a grid', (WidgetTester tester) async {
+    await expectStable(tester, build: (bool withNote) => DVBox.grid(<Widget>[
+          if (withNote) field('Company'),
+          for (final String label in labels) field(label),
+        ], columns: 2, responsive: false));
+  });
+
+  testWidgets('a line inserted above the fields of a long grid', (WidgetTester tester) async {
+    await expectStable(tester, build: (bool withNote) => DVBox.grid(<Widget>[
+          if (withNote) DVBox(note()),
+          for (final String label in labels) DVBox(field(label)),
+          for (int index = 0; index < 26; index++) DVText('Cell $index'),
+        ], columns: 2, responsive: false));
+  });
+
+  testWidgets('a field inserted above the fields of a masonry', (WidgetTester tester) async {
+    await expectStable(tester, build: (bool withNote) => DVBox.masonry(<Widget>[
+          if (withNote) field('Company'),
+          for (final String label in labels) field(label),
+        ], columns: 2, responsive: false));
+  });
+
+  testWidgets('a key the application gave keeps a grid cell when a cell is put before it', (WidgetTester tester) async {
+    await expectStable(tester, build: (bool withNote) => DVBox.grid(<Widget>[
+          if (withNote) const DVText('First'),
+          for (final String label in labels) KeyedSubtree(key: ValueKey<String>(label), child: DVBox(field(label))),
+        ], columns: 3, responsive: false));
+  });
+
   testWidgets('a line inserted above the fields of a list that scrolls by itself', (WidgetTester tester) async {
     final SemanticsHandle semantics = tester.ensureSemantics();
     Widget build(bool withNote) => MaterialApp(
