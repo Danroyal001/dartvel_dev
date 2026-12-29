@@ -2494,6 +2494,24 @@ class DVModifier {
     return semanticRole('slot:$name');
   }
 
+  /// Give this box an id of its own on the page, so a link to
+  /// `<page>#<id>` opens the page scrolled to it and can be shared: a
+  /// comment's `comment-42`, a review, an answer.
+  ///
+  /// The page shell follows the address after `#` to a heading's id or to an
+  /// anchor, as a browser follows a link to an element, and keeps looking for
+  /// a while when the box is not drawn yet -- a comment loaded from the server
+  /// after the page took over. The server-rendered document carries the same
+  /// id on the block it writes for the box (`DVDocumentBlock.paragraph(...,
+  /// anchor:)`), so the link works before Flutter has started too. [id] is a
+  /// letter, then letters, digits, `-`, `_`, `:` and `.`.
+  DVModifier anchor(String id) {
+    if (!dvIsPageAnchor(id)) {
+      throw ArgumentError.value(id, 'id', 'an anchor is a letter, then letters, digits, "-", "_", ":" and "."');
+    }
+    return semanticRole('$dvPageAnchorRole$id');
+  }
+
   /// Mark this as a heading at [level].
   ///
   /// A page's structure is carried by its headings: a screen reader user moves
@@ -14090,16 +14108,31 @@ class _DVPageShellState extends State<DVPageShell> implements DVFindPage {
     }
     if (id == _followed) return;
     _followed = id;
-    _revealHeading(id, 30);
+    _revealHeading(id, 30, _followTicks);
   }
 
-  void _revealHeading(String id, int frames) {
+  /// How long the page keeps looking for what its address names: a comment
+  /// or a review is often fetched after the page took over, and a link to it
+  /// should still land on it once it arrives.
+  /// Ten seconds, a quarter second at a time.
+  static const int _followTicks = 40;
+
+  /// Looks for [id] on each of the next [frames] frames, then every quarter
+  /// second, [ticks] more times -- without asking for a frame of its own, so
+  /// a page whose address names nothing it has does not keep drawing.
+  void _revealHeading(String id, int frames, int ticks) {
     if (!mounted || _followed != id) return;
     unawaited(DVFindInPage.revealHeading(id).then((bool found) {
-      if (found || frames <= 0) return;
-      WidgetsBinding.instance
-        ..addPostFrameCallback((_) => _revealHeading(id, frames - 1))
-        ..scheduleFrame();
+      if (found || !mounted || _followed != id) return;
+      if (frames > 0) {
+        WidgetsBinding.instance
+          ..addPostFrameCallback((_) => _revealHeading(id, frames - 1, ticks))
+          ..scheduleFrame();
+        return;
+      }
+      if (ticks <= 0) return;
+      Timer(const Duration(milliseconds: 250),
+          () => _revealHeading(id, 0, ticks - 1));
     }));
   }
 

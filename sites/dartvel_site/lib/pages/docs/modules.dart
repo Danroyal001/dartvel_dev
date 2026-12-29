@@ -104,10 +104,13 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               'themselves, and anywhere else with CommentsSection(thread: '
               '\'Product:42\'). In Studio, Modules > Comments sets who may '
               'comment (anyone, or signed-in members only) and which comments '
-              'wait for approval; Data > Comment is the moderation queue, '
-              'where setting a comment to approved shows it. The approved '
+              'wait for approval; Data > Comment is the moderation queue: '
+              'how many wait is counted beside it, Waiting lists only those, '
+              'and Approve and Reject are one click on each. The approved '
               'comments are in the page the server sends, so they can be '
-              'found and read before the app starts.',
+              'found and read before the app starts. Each comment has its own '
+              'link, the post\'s address ending in #comment-<id>, which its '
+              'Link action copies.',
           'Contact form (at /contact): a page with name, email, subject and '
               'message, held to the same rules in the form, on the server and '
               'on the data model, five messages an hour per address. Each message is '

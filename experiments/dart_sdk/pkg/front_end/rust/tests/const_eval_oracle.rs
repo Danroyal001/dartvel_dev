@@ -71,7 +71,7 @@ fn corpus() -> Vec<PathBuf> {
         let all = std::env::var("CONST_EVAL_ALL").is_ok();
         (all || text.contains("const")) && !text.starts_with("incremental/") && !text.starts_with("expression/")
     });
-    let kernelCorpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../kernel/rust/tests/kernel_corpus");
+    let kernelCorpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../../rust/dart_sdk/pkg/kernel/rust/tests/kernel_corpus");
     if kernelCorpus.read_dir().map(|mut d| d.next().is_some()).unwrap_or(false) {
         dartFiles(&kernelCorpus, &mut programs, &|_| true);
     }
