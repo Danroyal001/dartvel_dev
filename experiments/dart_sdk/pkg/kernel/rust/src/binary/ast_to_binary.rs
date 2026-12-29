@@ -202,6 +202,9 @@ pub struct BinaryPrinter<'c> {
     stackBudget: Option<usize>,
     /// `_metadataSubsections != null`: the component has repositories.
     metadataActive: bool,
+    /// When set, the nodes metadata can be attached to are recorded (by
+    /// address) instead of looked up in the repositories ([metadataNodes]).
+    metadataTrace: Option<Vec<(usize, MetadataNode)>>,
     /// `_metadataSink`, swapped with [sink] while a payload is written.
     metadataSink: Vec<u8>,
     /// Whether [sink] is the metadata sink now (`!identical(_sink, _mainSink)`).
@@ -271,7 +274,7 @@ impl<'c> BinaryPrinter<'c> {
 
     /// `_writeNodeMetadata` for a node of [kind] inside the current owner.
     #[inline]
-    fn writeNodeMetadata(&mut self, kind: MetadataNodeKind) -> Result<()> {
+    fn writeNodeMetadata(&mut self, kind: MetadataNodeKind, address: usize) -> Result<()> {
         if !self.metadataActive || self.inMetadataPayload {
             return Ok(());
         }
@@ -285,10 +288,19 @@ impl<'c> BinaryPrinter<'c> {
             kind,
             index,
         };
+        if let Some(trace) = &mut self.metadataTrace {
+            if address != 0 {
+                trace.push((address, node));
+            }
+            return Ok(());
+        }
         self.writeNodeMetadataAt(node, self.getBufferOffset())
     }
 
     fn writeNodeMetadataAt(&mut self, node: MetadataNode, nodeOffset: u32) -> Result<()> {
+        if self.metadataTrace.is_some() {
+            return Ok(());
+        }
         let component: &'c Component = self.component;
         for (i, repository) in component.metadata.iter().enumerate() {
             if !repository.has(&node) {
@@ -391,6 +403,7 @@ impl<'c> BinaryPrinter<'c> {
             stackBase: stackAddress(),
             stackBudget: Some(callerStackBudget),
             metadataActive: !component.metadata.is_empty(),
+            metadataTrace: None,
             metadataSink: Vec::new(),
             inMetadataPayload: false,
             metadataMappings: vec![Vec::new(); component.metadata.len()],
@@ -2130,7 +2143,7 @@ impl<'c> BinaryPrinter<'c> {
     }
 
     fn visitFunctionNode(&mut self, node: &FunctionNode) -> Result<()> {
-        self.writeNodeMetadata(MetadataNodeKind::FunctionNode)?;
+        self.writeNodeMetadata(MetadataNodeKind::FunctionNode, node as *const FunctionNode as usize)?;
         self.writeByte(Tag::FunctionNode);
         self.enterParameters(&node.typeParameters);
         self.enterVariableScope();
@@ -2205,7 +2218,7 @@ impl<'c> BinaryPrinter<'c> {
     // Variables.
 
     fn writeVariable(&mut self, node: &Variable) -> Result<()> {
-        self.writeNodeMetadata(MetadataNodeKind::Variable)?;
+        self.writeNodeMetadata(MetadataNodeKind::Variable, node as *const Variable as usize)?;
         let slot = node.id as usize;
         if self.variableOffsets.len() <= slot {
             self.variableOffsets.resize(slot + 1, 0);
@@ -2480,7 +2493,7 @@ impl<'c> BinaryPrinter<'c> {
     }
 
     fn writeExpression(&mut self, node: &Expression) -> Result<()> {
-        self.writeNodeMetadata(MetadataNodeKind::Expression)?;
+        self.writeNodeMetadata(MetadataNodeKind::Expression, node as *const Expression as usize)?;
         self.enterNesting()?;
         let result = self.writeExpressionUnnested(node);
         self.nesting -= 1;
@@ -3644,7 +3657,7 @@ impl<'c> BinaryPrinter<'c> {
     }
 
     fn writeStatement(&mut self, node: &Statement) -> Result<()> {
-        self.writeNodeMetadata(MetadataNodeKind::Statement)?;
+        self.writeNodeMetadata(MetadataNodeKind::Statement, node as *const Statement as usize)?;
         self.enterNesting()?;
         let result = self.writeStatementUnnested(node);
         self.nesting -= 1;
@@ -3840,7 +3853,7 @@ impl<'c> BinaryPrinter<'c> {
                 match otherwise {
                     None => {
                         // Read back as a statement (`readStatementOrNullIfEmpty`).
-                        self.writeNodeMetadata(MetadataNodeKind::Statement)?;
+                        self.writeNodeMetadata(MetadataNodeKind::Statement, 0)?;
                         self.writeByte(Tag::EmptyStatement)
                     }
                     Some(s) => self.writeStatement(s)?,
@@ -4050,6 +4063,30 @@ pub fn writeComponentToBytes(component: &Component) -> std::result::Result<Vec<u
         }),
         result => result,
     }
+}
+
+/// Where metadata on each node of [component] would be written: the
+/// [MetadataNode] of every expression, statement, variable and function
+/// node, by the node's address (`node as *const _ as usize`). A
+/// transformer that annotates nodes (upstream keys its repositories by
+/// node) uses it to fill repositories keyed the port's way; valid until
+/// [component] changes.
+pub fn metadataNodes(component: &Component) -> std::result::Result<std::collections::HashMap<usize, MetadataNode>, WriteError> {
+    let run = |deep: bool| {
+        let mut printer = BinaryPrinter::new(component);
+        printer.metadataActive = true;
+        printer.metadataTrace = Some(Vec::new());
+        if deep {
+            printer.stackBudget = None;
+        }
+        printer.writeComponent()?;
+        Ok(printer.metadataTrace.take().unwrap_or_default())
+    };
+    let trace = match run(false) {
+        Err(WriteError(message)) if message == needsDeepStack => withDeepStack(|| run(true))?,
+        result => result?,
+    };
+    Ok(trace.into_iter().collect())
 }
 
 /// A canonical name `getChild` would give: one there is, or one it would
