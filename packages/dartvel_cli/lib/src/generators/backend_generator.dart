@@ -158,6 +158,21 @@ class BackendGenerator {
     }
   }
 
+  /// The page Content-Security-Policy the server sends with its pages:
+  /// `dartvel.security.pageCsp`, with the origins each mounted module's own
+  /// scripts need, what the project's page-edge HTML loads
+  /// (dartvel.platforms.web.document) and the captcha provider's hosts when
+  /// dartvel.forms names one. Null when the project declares none: none is
+  /// invented. The binary is generated with it and `dartvel dev --release`
+  /// serves with it, so the two send the same policy.
+  static String? pageContentSecurityPolicyFor(String root) {
+    final String? declared = _dvSecurityString(root, 'pageCsp');
+    if (declared == null) return null;
+    return dvAddContentSecurityPolicySources(
+        dvPageCspWithProjectSlots(root, dvPageCspWithModules(declared, dvDiscoverModuleMounts(root))),
+        _dvFormsConfig(root).challenge?.cspSources ?? const <String, List<String>>{});
+  }
+
   /// `dartvel.forms`, read with the parser the server uses.
   static DVFormsConfig _dvFormsConfig(String root) {
     final File pubspec = File(p.join(root, 'pubspec.yaml'));
@@ -1574,16 +1589,7 @@ $openApiJson\'\'\';
     // With the origins each mounted module's own scripts need, so mounting
     // one that loads an analytics tag is not also a policy to edit by hand.
     // Only into a policy the application declared: none is invented.
-    final String? declaredPageCsp = _dvSecurityString(root, 'pageCsp');
-    final String? pageCsp = declaredPageCsp == null
-        ? null
-        // And with what the project's own page-edge HTML loads
-        // (dartvel.platforms.web.document): its hosts, and its inline
-        // scripts' hashes when the policy cannot work them out per page.
-        // And with the captcha provider's hosts, when dartvel.forms names one.
-        : dvAddContentSecurityPolicySources(
-            dvPageCspWithProjectSlots(root, dvPageCspWithModules(declaredPageCsp, dvDiscoverModuleMounts(root))),
-            _dvFormsConfig(root).challenge?.cspSources ?? const <String, List<String>>{});
+    final String? pageCsp = pageContentSecurityPolicyFor(root);
     final String pageCspLiteral = pageCsp == null ? 'null' : "'${esc(pageCsp)}'";
 
     // Every mounted module's models, for Studio beside the application's:
@@ -6948,6 +6954,10 @@ DVGraphQLApiOptions? dvGraphQLApiOptions(String root) {
   if (parsed is! YamlMap) return null;
   return DVGraphQLApiOptions.parse(parsed['dartvel']);
 }
+
+/// The page Content-Security-Policy [root]'s server sends with its pages;
+/// see [BackendGenerator.pageContentSecurityPolicyFor].
+String? dvPageContentSecurityPolicyFor(String root) => BackendGenerator.pageContentSecurityPolicyFor(root);
 
 DVServerOptions dvServerOptions(String root) {
   final File pubspec = File(p.join(root, 'pubspec.yaml'));
