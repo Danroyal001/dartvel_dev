@@ -127,6 +127,20 @@ void main() {
     expect(dvFirstPartyModule('contact-form')?.package, 'dartvel_contact');
   });
 
+  test('the gallery is mounted at /gallery', () async {
+    final String root = _project();
+
+    expect(await _run(root, <String>['gallery']), 0);
+
+    final YamlMap doc = loadYaml(_pubspec(root)) as YamlMap;
+    expect(doc['dependencies']['dartvel_gallery'], '^$dartvelCliVersion');
+    final YamlMap mount = doc['dartvel']['modules']['gallery'] as YamlMap;
+    expect(mount['package'], 'dartvel_gallery');
+    expect(mount['mount'], '/gallery');
+    expect(dvFirstPartyModule('photos')?.package, 'dartvel_gallery');
+    expect(dvFirstPartyModule('albums')?.package, 'dartvel_gallery');
+  });
+
   test('the names people call them by all resolve', () {
     expect(dvFirstPartyModule('meta-pixel')?.package, 'dartvel_meta_pixel');
     expect(dvFirstPartyModule('facebook-pixel')?.package, 'dartvel_meta_pixel');
