@@ -38,7 +38,7 @@ String? dvForeignProjectRefusal(String root) {
   if (RegExp(r'^dartvel:', multiLine: true).hasMatch(source)) return null;
 
   return 'DV-ADOPT-005: ${pubspec.path} was not written by Dartvel, and '
-      '`dartvel create` would replace it — every dependency and setting in '
+      '`dartvel create` would replace it, with every dependency and setting in '
       'it. Refusing.\n'
       '  create makes a project that does not exist yet; run it in an empty '
       'directory, or pass a new directory name.\n'
@@ -443,7 +443,7 @@ class DartvelCreate {
     }
     if (agentDocs.failed.isNotEmpty) {
       Logger.log(
-          '⚠️  Could not write ${agentDocs.failed.join(', ')} — the project\'s own text was left alone.');
+          '⚠️  Could not write ${agentDocs.failed.join(', ')}. The project\'s own text was left alone.');
     }
 
     // Opinionated architecture docs: initialisation, data, HTTP, UI, naming,

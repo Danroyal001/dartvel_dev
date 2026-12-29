@@ -122,7 +122,7 @@ class DartvelI18nExtract {
             .toSet(),
         locale: locale,
       );
-      Logger.log('   ${p.relative(file.path, from: root)} — '
+      Logger.log('   ${p.relative(file.path, from: root)}: '
           '${keys.length} key(s), ${report.missing.length} untranslated');
     }
   }
@@ -159,11 +159,11 @@ class DartvelI18nCheck {
       );
 
       if (report.isComplete) {
-        Logger.log('   $locale — complete (${keys.length} keys)');
+        Logger.log('   $locale: complete (${keys.length} keys)');
         continue;
       }
       incomplete += 1;
-      Logger.log('   $locale — ${report.missing.length} untranslated, '
+      Logger.log('   $locale: ${report.missing.length} untranslated, '
           '${report.stale.length} stale');
       for (final String key in report.missing.toList()..sort()) {
         Logger.log('     untranslated  $key');
