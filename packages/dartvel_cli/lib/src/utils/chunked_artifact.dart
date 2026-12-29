@@ -187,7 +187,7 @@ void joinArtifact(
     throw ArtifactException(
       'rebuilt ${manifest.name} does not match the manifest (expected '
       '${manifest.sha256}, got $actual). Every chunk verified, so these are '
-      'intact chunks of a different artifact — usually a manifest committed '
+      'intact chunks of a different artifact, usually a manifest committed '
       'out of step with the chunks beside it.',
     );
   }

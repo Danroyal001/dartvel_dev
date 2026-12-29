@@ -687,7 +687,7 @@ class _StudioFlagsSectionState extends State<StudioFlagsSection> {
             ),
             child: Row(
               children: <Widget>[
-                _index('–'),
+                _index('-'),
                 const SizedBox(width: DVStudioStyle.space3),
                 Flexible(
                   child: _text(

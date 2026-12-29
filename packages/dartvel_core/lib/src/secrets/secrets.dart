@@ -27,7 +27,7 @@ class DVSecretNotFoundException implements Exception {
   const DVSecretNotFoundException(this.key, this.reason);
 
   @override
-  String toString() => 'DVSecretNotFoundException: "$key" — $reason';
+  String toString() => 'DVSecretNotFoundException: "$key": $reason';
 }
 
 /// Replaces every resolved secret value in [text] with a redaction marker.

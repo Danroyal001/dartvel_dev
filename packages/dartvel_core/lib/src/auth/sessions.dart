@@ -1314,5 +1314,5 @@ class DVSessionConfigError extends Error {
   String get code => 'DV-SESSION-003';
 
   @override
-  String toString() => '$code: session $setting "$value" refused — $reason.';
+  String toString() => '$code: session $setting "$value" refused: $reason.';
 }

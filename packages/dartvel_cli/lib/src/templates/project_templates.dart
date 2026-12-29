@@ -371,9 +371,9 @@ This will:
 ### Generating
 
 `dartvel dev` and `dartvel build` generate before they run, so most of the
-time there is nothing to do. To generate on its own — after adding a page,
+time there is nothing to do. To generate on its own (after adding a page,
 model or backend function, or on a fresh clone before opening the project in
-an editor:
+an editor), run:
 
 ```bash
 dart run dartvel_cli:dartvel routes

@@ -43,7 +43,7 @@ class _DVPolicyAdminState extends State<DVPolicyAdmin> {
         // An unregistered policy denies silently, so an empty list is the
         // explanation for an app where everything is forbidden.
         if (policies.isEmpty)
-          const DVText('No policies registered — every check denies.'),
+          const DVText('No policies registered, so every check denies.'),
         for (final policy in policies) DVText(policy),
       ]).modifier(const DVModifier().card().padding(16)),
       DVBox.list(<Widget>[
@@ -55,7 +55,7 @@ class _DVPolicyAdminState extends State<DVPolicyAdmin> {
         // A channel without a codec receives nothing: the envelope arrives and
         // cannot be turned back into a model.
         if (decodable.isEmpty)
-          const DVText('No codec registered — incoming envelopes are dropped.'),
+          const DVText('No codec registered, so incoming envelopes are dropped.'),
         for (final name in decodable) DVText(name),
       ]).modifier(const DVModifier().card().padding(16)),
     ]);

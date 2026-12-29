@@ -195,7 +195,7 @@ class DartvelDev {
       // people to ignore the line that matters when it does change.
     } else if (agentDocs.failed.isNotEmpty) {
       Logger.log(
-          '⚠️  Could not refresh ${agentDocs.failed.join(', ')} — the files are unchanged, not empty.');
+          '⚠️  Could not refresh ${agentDocs.failed.join(', ')}. The files are unchanged and still have their old text.');
     } else {
       Logger.log(
           '🤖 Agent rules updated for Dartvel ${agentDocs.version}: ${agentDocs.allWritten.join(', ')}');
@@ -206,7 +206,7 @@ class DartvelDev {
       // Quiet refresh; nothing to say.
     } else if (archDocs.failed.isNotEmpty) {
       Logger.log(
-          '⚠️  Could not refresh architecture docs — files unchanged.');
+          '⚠️  Could not refresh architecture docs. The files are unchanged.');
     } else {
       Logger.log(
           '📘 Architecture docs updated: ${[...archDocs.created, ...archDocs.updated].join(', ')}');

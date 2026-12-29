@@ -215,7 +215,7 @@ class DartvelDoctor {
   /// not what the build wrote -- a file that is right in build/web and
   /// behind a redirect in production is the failure this exists for.
   Future<void> _checkDeepLinks(String root, Set<String> targets) async {
-    Logger.log('Dartvel Doctor — deep links: ${targets.join(', ')}');
+    Logger.log('Dartvel Doctor: deep links: ${targets.join(', ')}');
     Logger.log('==================================================\n');
     final File pubspec = File(p.join(root, 'pubspec.yaml'));
     final Object? document = pubspec.existsSync()
@@ -278,7 +278,7 @@ class DartvelDoctor {
 
   /// Validates the embedder toolchain required for an embedded/TV build target.
   Future<void> _checkTargetToolchain(String target) async {
-    Logger.log('Dartvel Doctor — target: $target');
+    Logger.log('Dartvel Doctor: target $target');
     Logger.log('==================================================\n');
 
     // A target a package provides answers from the package, which knows what

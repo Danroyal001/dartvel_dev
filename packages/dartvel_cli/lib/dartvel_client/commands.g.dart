@@ -1789,7 +1789,7 @@ Future<void> _doctorCommand({
 /// The groups of subcommands this project declares with @DVCommand.group.
 const List<dv_framework.DVCommandGroupSpec> dartvelCommandGroups = <dv_framework.DVCommandGroupSpec>[
   dv_framework.DVCommandGroupSpec(name: 'admin', description: 'Say who may open Studio. (admin generate is deprecated.)'),
-  dv_framework.DVCommandGroupSpec(name: 'ai', description: 'Leverage Dartvel AI integration helper commands.'),
+  dv_framework.DVCommandGroupSpec(name: 'ai', description: 'Use AI on your project: export context, check setup, generate code.'),
   dv_framework.DVCommandGroupSpec(name: 'artifact', description: 'Split a large build artifact into committable chunks, or rejoin them.'),
   dv_framework.DVCommandGroupSpec(name: 'backup', description: 'Back up and restore the application\'s database and files.'),
   dv_framework.DVCommandGroupSpec(name: 'cache', description: 'Inspect and revalidate the Dartvel cache.'),

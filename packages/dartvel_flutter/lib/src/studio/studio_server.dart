@@ -1911,7 +1911,7 @@ String _fieldLabel(String name) {
   return spaced[0].toUpperCase() + spaced.substring(1);
 }
 
-String _cell(Object? value) => value == null ? '—' : '$value';
+String _cell(Object? value) => value == null ? 'None' : '$value';
 
 /// A field's value as the table shows it: a moment as a date, whether the
 /// model keeps it as a `DateTime` or, as most do, as epoch milliseconds in an
@@ -4464,7 +4464,7 @@ class _DVStudioSiteMapSectionState extends State<_DVStudioSiteMapSection> {
                           <String>[
                             page.path,
                             dvStudioPageKindLabel(page),
-                            page.title ?? page.page ?? '—',
+                            page.title ?? page.page ?? 'No title',
                             page.source ?? 'Stored in Studio',
                           ],
                       ],

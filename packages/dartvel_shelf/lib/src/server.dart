@@ -1075,7 +1075,7 @@ Future<ServerHandle> serve(
     // reader into the FFI layer to find out that a port was in use.
     final reason = switch (serverId) {
       -2 => 'could not parse "$host:$port" as an address',
-      -3 => 'could not bind $host:$port — in use, or not permitted',
+      -3 => 'could not bind $host:$port: in use, or not permitted',
       _ => 'aw_start failed ($serverId)',
     };
     throw StateError('dartvel: $reason');

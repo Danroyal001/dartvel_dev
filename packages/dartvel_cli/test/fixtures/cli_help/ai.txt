@@ -3,7 +3,7 @@ subcommands: context, doctor, generate
 --- options
 help type=flag abbr=h defaultsTo=false
 --- help
-Leverage Dartvel AI integration helper commands.
+Use AI on your project: export context, check setup, generate code.
 
 Usage: dartvel ai <subcommand> [arguments]
 -h, --help    Print this usage information.

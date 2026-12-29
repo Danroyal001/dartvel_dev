@@ -1,6 +1,6 @@
 exit 0
 --- stdout
-[dartvel] Dartvel Doctor — target: visionos
+[dartvel] Dartvel Doctor: target visionos
 [dartvel] ==================================================
 
 [dartvel] [!] visionos (Apple Vision Pro, as the iPad build "Designed for iPad") is a paid target: it is included in every Dartvel Cloud plan and is not part of the free install.

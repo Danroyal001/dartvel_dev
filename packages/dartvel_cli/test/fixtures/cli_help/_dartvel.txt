@@ -10,7 +10,7 @@ Global options:
 Available commands:
   add                   Resolve a capability source into a module the parent mounts.
   admin                 Say who may open Studio. (admin generate is deprecated.)
-  ai                    Leverage Dartvel AI integration helper commands.
+  ai                    Use AI on your project: export context, check setup, generate code.
   analyze               Analyze a running application: performance measurements and findings.
   artifact              Split a large build artifact into committable chunks, or rejoin them.
   backup                Back up and restore the application's database and files.

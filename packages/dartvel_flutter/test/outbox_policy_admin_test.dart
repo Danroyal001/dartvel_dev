@@ -108,7 +108,7 @@ void main() {
 
       // `can` returns false for an unregistered policy, which reads as a
       // deny rather than as a missing registration.
-      expect(find.text('No policies registered — every check denies.'),
+      expect(find.text('No policies registered, so every check denies.'),
           findsOneWidget);
     });
 
@@ -120,7 +120,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('No codec registered — incoming envelopes are dropped.'),
+        find.text('No codec registered, so incoming envelopes are dropped.'),
         findsOneWidget,
       );
     });

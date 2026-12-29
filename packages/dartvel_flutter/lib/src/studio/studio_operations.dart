@@ -508,7 +508,7 @@ class _StudioOperationsSectionState extends State<StudioOperationsSection> {
         key: 'dv-studio-ops-gate',
         label: 'Deploy gate',
         value: gate == null
-            ? '—'
+            ? 'Not set'
             : gate.hold
             ? 'Hold deploys'
             : 'Deploys clear',
