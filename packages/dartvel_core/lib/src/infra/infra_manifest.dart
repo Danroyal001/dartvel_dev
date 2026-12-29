@@ -6,6 +6,8 @@
 /// instance is a host provisioned to a manifest nobody wrote.
 library;
 
+import '../validation/rule.dart' show dvIsEmailAddress;
+
 /// How the provisioner reaches a host.
 enum DVInfraAdapterKind {
   ssh('ssh'),
@@ -64,18 +66,22 @@ final class DVInfraServices {
   final bool? cron;
 }
 
-/// `database.backup`.
+/// `database.backup`: the window `dartvel infra check` reports a stale
+/// restore against. The backups themselves are the application's own
+/// (`dartvel.backup`); `schedule` and `retain` here are the deprecated way
+/// to set them, read by the build when `dartvel.backup` is not set.
 final class DVInfraBackup {
   const DVInfraBackup({
-    required this.schedule,
-    required this.retain,
+    this.schedule,
+    this.retain,
     required this.verifiedRestoreWithin,
   });
 
-  /// A five-field cron line.
-  final String schedule;
+  /// A five-field cron line. Deprecated; null when not written.
+  final String? schedule;
 
-  final Duration retain;
+  /// Deprecated; null when not written.
+  final Duration? retain;
 
   /// How old the last verified restore may be before `DV-INFRA-004`.
   ///
@@ -84,6 +90,7 @@ final class DVInfraBackup {
   /// proved a backup that has since been deleted.
   final Duration verifiedRestoreWithin;
 }
+
 
 /// `database`: access and backups, never the database server itself.
 final class DVInfraDatabase {
@@ -123,7 +130,6 @@ final class DVInfraManifest {
     r'^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$',
   );
   static final RegExp _name = RegExp(r'^[a-z0-9][a-z0-9_-]{0,62}$');
-  static final RegExp _email = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
   /// Reads the `dartvel.infra` map, keyed by environment.
   static Map<String, DVInfraManifest> fromConfig(Object? infra) {
@@ -228,7 +234,7 @@ final class DVInfraManifest {
       final Map<Object?, Object?> acme = _map(t['acme'], '$path.tls.acme');
       _onlyKeys(acme, '$path.tls.acme', const <String>{'email'});
       final Object? email = acme['email'];
-      if (email is! String || !_email.hasMatch(email)) {
+      if (email is! String || !dvIsEmailAddress(email)) {
         throw FormatException('$path.tls.acme.email must be an address');
       }
       if (proxy == null) {
@@ -269,25 +275,37 @@ final class DVInfraManifest {
           'verifiedRestoreWithin',
         });
         final Object? schedule = b['schedule'];
-        if (schedule is! String) {
-          throw FormatException('$path.database.backup.schedule must be a cron line');
+        if (schedule != null) {
+          if (schedule is! String) {
+            throw FormatException('$path.database.backup.schedule must be a cron line');
+          }
+          try {
+            dvCronToOnCalendar(schedule);
+          } on FormatException catch (e) {
+            throw FormatException('$path.database.backup.schedule: ${e.message}');
+          }
         }
-        try {
-          dvCronToOnCalendar(schedule);
-        } on FormatException catch (e) {
-          throw FormatException('$path.database.backup.schedule: ${e.message}');
+        final Duration? retain = b.containsKey('retain')
+            ? _days(b['retain'], '$path.database.backup.retain')
+            : null;
+        final Duration? window = b.containsKey('verifiedRestoreWithin')
+            ? _days(
+                b['verifiedRestoreWithin'],
+                '$path.database.backup.verifiedRestoreWithin',
+              )
+            : retain;
+        if (window == null) {
+          throw FormatException(
+            '$path.database.backup needs verifiedRestoreWithin: how old the '
+            'last verified restore may be before dartvel infra check reports it',
+          );
         }
-        final Duration retain = _days(b['retain'], '$path.database.backup.retain');
         backup = DVInfraBackup(
-          schedule: schedule,
+          schedule: schedule as String?,
           retain: retain,
-          verifiedRestoreWithin: b.containsKey('verifiedRestoreWithin')
-              ? _days(
-                  b['verifiedRestoreWithin'],
-                  '$path.database.backup.verifiedRestoreWithin',
-                )
-              : retain,
+          verifiedRestoreWithin: window,
         );
+
       }
       database = DVInfraDatabase(adapter: 'postgres', backup: backup);
     }

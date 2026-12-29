@@ -16,6 +16,7 @@ void main() {
   late List<({DVServerDeployTarget target, String binary, DVBuildChangesReport? changes})> deploys;
   late int buildExit;
   late bool deployOk;
+  late List<({DVServerDeployTarget target, String? to})> rollbacks;
 
   setUp(() {
     exitCode = 0;
@@ -32,6 +33,7 @@ dartvel:
     deploys = <({DVServerDeployTarget target, String binary, DVBuildChangesReport? changes})>[];
     buildExit = 0;
     deployOk = true;
+    rollbacks = <({DVServerDeployTarget target, String? to})>[];
     addTearDown(() {
       exitCode = 0;
       root.deleteSync(recursive: true);
@@ -57,6 +59,10 @@ dartvel:
           serverDeploy: (DVServerDeployTarget target, File binary, DVBuildChangesReport? changes) async {
             deploys.add((target: target, binary: binary.path, changes: changes));
             return DVServerDeployResult(ok: deployOk, problem: deployOk ? null : 'down');
+          },
+          serverRollback: (DVServerDeployTarget target, String? to) async {
+            rollbacks.add((target: target, to: to));
+            return DVServerDeployResult(ok: deployOk, rolledBack: deployOk, problem: deployOk ? null : 'refused');
           },
         )))
       .run(args);
@@ -125,4 +131,36 @@ dartvel:
       expect(deploys, isEmpty);
     });
   }
+
+  group('--rollback', () {
+    test('switches the server back to the previous release, building nothing', () async {
+      await run(<String>['deploy', '--provider', 'server', '--rollback']);
+      expect(exitCode, 0);
+      expect(builds, isEmpty, reason: 'a rollback restores a release already on the host');
+      expect(deploys, isEmpty);
+      expect(rollbacks.single.target.root, '/srv/shop');
+      expect(rollbacks.single.to, isNull);
+    });
+
+    test('--to names the release to go back to', () async {
+      await run(<String>['deploy', '--provider', 'server', '--rollback', '--to', '20261228090000000']);
+      expect(exitCode, 0);
+      expect(rollbacks.single.to, '20261228090000000');
+    });
+
+    test('a refused rollback fails the command', () async {
+      deployOk = false;
+      await run(<String>['deploy', '--provider', 'server', '--rollback']);
+      expect(exitCode, 1);
+    });
+
+    test('is refused without a server to roll back, and --to is refused without --rollback', () async {
+      await expectLater(run(<String>['deploy', '--rollback']), throwsA(isA<UsageException>()));
+      await expectLater(
+          run(<String>['deploy', '--provider', 'server', '--to', 'x']), throwsA(isA<UsageException>()));
+      await expectLater(
+          run(<String>['deploy', '--provider', 'server', '--rollback', '--watch']), throwsA(isA<UsageException>()));
+      expect(rollbacks, isEmpty);
+    });
+  });
 }

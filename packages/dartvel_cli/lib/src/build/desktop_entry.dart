@@ -13,6 +13,7 @@ library;
 import 'dart:io';
 
 import '../config/dartvel_section.dart';
+import '../utils/helpers.dart' show escXml;
 import 'file_associations.dart';
 export 'file_associations.dart' show DVFileAssociation, DVFileAssociationRole;
 
@@ -126,12 +127,6 @@ String dvDesktopEntry(DVDesktopSettings s) {
   return out.toString();
 }
 
-String _xml(String text) => text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-
 /// The shared-mime-info XML for the types this app introduces, or null when
 /// it introduces none.
 String? dvMimeInfo(DVDesktopSettings s) {
@@ -146,13 +141,13 @@ String? dvMimeInfo(DVDesktopSettings s) {
       '<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">',
     );
   for (final DVFileAssociation a in fresh) {
-    out.writeln('  <mime-type type="${_xml(a.mimeType)}">');
+    out.writeln('  <mime-type type="${escXml(a.mimeType)}">');
     if (a.description != null)
-      out.writeln('    <comment>${_xml(a.description!)}</comment>');
+      out.writeln('    <comment>${escXml(a.description!)}</comment>');
     if (a.icon != null)
-      out.writeln('    <icon name="${_xml(_iconName(s, a))}"/>');
+      out.writeln('    <icon name="${escXml(_iconName(s, a))}"/>');
     for (final String ext in a.extensions) {
-      out.writeln('    <glob pattern="*.${_xml(ext)}"/>');
+      out.writeln('    <glob pattern="*.${escXml(ext)}"/>');
     }
     out.writeln('  </mime-type>');
   }
@@ -300,11 +295,11 @@ String dvMacosInfoPlist(String plist, DVDesktopSettings settings) {
       ..writeln('\t<array>')
       ..writeln('\t\t<dict>')
       ..writeln('\t\t\t<key>CFBundleURLName</key>')
-      ..writeln('\t\t\t<string>${_xml(settings.app)}</string>')
+      ..writeln('\t\t\t<string>${escXml(settings.app)}</string>')
       ..writeln('\t\t\t<key>CFBundleURLSchemes</key>')
       ..writeln('\t\t\t<array>');
     for (final String scheme in settings.schemes) {
-      out.writeln('\t\t\t\t<string>${_xml(scheme)}</string>');
+      out.writeln('\t\t\t\t<string>${escXml(scheme)}</string>');
     }
     out
       ..writeln('\t\t\t</array>')

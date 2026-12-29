@@ -202,12 +202,18 @@ class DVScheduler {
   /// for four days should not send four nightly digests the moment it opens.
   /// On is right for work that writes a row per period, where a missing period
   /// is a hole in the data.
+  ///
+  /// [after] is when the task starts counting: the scheduler's own start by
+  /// default. A task registered later -- a schedule changed while the
+  /// process runs -- passes the time it was registered, so an occurrence
+  /// that passed before it existed does not run.
   void register(
     String name,
     String expression,
     Future<void> Function() handler, {
     bool catchUp = false,
     int maxCatchUp = 100,
+    DateTime? after,
   }) {
     if (_tasks.containsKey(name)) {
       // Two tasks under one name means one of them silently never runs.
@@ -226,7 +232,7 @@ class DVScheduler {
       handler: handler,
       catchUp: catchUp,
       maxCatchUp: maxCatchUp,
-      lastRun: _startedAt,
+      lastRun: after ?? _startedAt,
     );
   }
 
@@ -266,6 +272,40 @@ class DVScheduler {
   }
 
   void unregister(String name) => _tasks.remove(name);
+
+  /// [tick] every [every] until the returned timer is cancelled: how a
+  /// runtime's schedules run in the process that ticks them. [before] runs
+  /// ahead of each tick, for a runtime whose tasks follow settings that can
+  /// change while the process runs. A tick still running when the next is
+  /// due is not started twice.
+  Timer tickEvery(Duration every, {Future<void> Function()? before}) {
+    bool busy = false;
+    return Timer.periodic(every, (Timer _) {
+      if (busy) return;
+      busy = true;
+      unawaited(() async {
+        try {
+          if (before != null) await before();
+          await tick();
+        } on Object catch (error, stack) {
+          final DVScheduledFailure failure = DVScheduledFailure(
+            name: 'tickEvery',
+            at: _clock(),
+            error: error,
+            stackTrace: stack,
+          );
+          _failures.add(failure);
+          try {
+            onFailure?.call(failure);
+          } on Object {
+            // Kept in failures above either way.
+          }
+        } finally {
+          busy = false;
+        }
+      }());
+    });
+  }
 
   /// The next time [name] is due, or null if it can never run again.
   DateTime? nextRunOf(String name) {

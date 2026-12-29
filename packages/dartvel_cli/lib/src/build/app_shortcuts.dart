@@ -23,13 +23,7 @@ import 'dart:io';
 
 import 'package:dartvel_core/dartvel.dart' show DVAppShortcut, DVAppShortcutsConfig;
 import 'package:path/path.dart' as p;
-
-String _xml(String text) => text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&apos;');
+import '../utils/helpers.dart' show escXml;
 
 /// The shortcuts a project declares under `dartvel:`.
 DVAppShortcutsConfig dvAppShortcutsOf(Map<Object?, Object?> dartvelSection) =>
@@ -99,16 +93,16 @@ String dvAndroidShortcutsXml(List<DVAppShortcut> shortcuts, {required String pac
     final String key = _androidKey(shortcut.id);
     out
       ..writeln('    <shortcut')
-      ..writeln('        android:shortcutId="${_xml(shortcut.id)}"')
+      ..writeln('        android:shortcutId="${escXml(shortcut.id)}"')
       ..writeln('        android:enabled="true"')
       ..writeln('        android:icon="@mipmap/ic_launcher"')
       ..writeln('        android:shortcutShortLabel="@string/dartvel_shortcut_${key}_short"')
       ..writeln('        android:shortcutLongLabel="@string/dartvel_shortcut_${key}_long">')
       ..writeln('        <intent')
       ..writeln('            android:action="android.intent.action.VIEW"')
-      ..writeln('            android:targetPackage="${_xml(package)}"')
-      ..writeln('            android:targetClass="${_xml(activity)}"')
-      ..writeln('            android:data="${_xml(shortcut.launchLink)}" />')
+      ..writeln('            android:targetPackage="${escXml(package)}"')
+      ..writeln('            android:targetClass="${escXml(activity)}"')
+      ..writeln('            android:data="${escXml(shortcut.launchLink)}" />')
       ..writeln('    </shortcut>');
   }
   out.writeln('</shortcuts>');
@@ -136,7 +130,7 @@ String _androidKey(String id) => id.replaceAll('-', '_');
 
 /// A string resource's text: XML-escaped, and apostrophes and quotes escaped
 /// as aapt2 requires or it refuses the resource.
-String _androidText(String text) => _xml(text).replaceAll('&apos;', r"\'").replaceAll('&quot;', r'\"');
+String _androidText(String text) => escXml(text).replaceAll('&#39;', r"\'").replaceAll('&quot;', r'\"');
 
 const String _androidMarkStart = '            <!-- dartvel.appShortcuts: begin -->';
 const String _androidMarkEnd = '            <!-- dartvel.appShortcuts: end -->';
@@ -196,13 +190,13 @@ String dvIosShortcutItemsPlist(String plist, List<DVAppShortcut> shortcuts) {
     out
       ..writeln('\t\t<dict>')
       ..writeln('\t\t\t<key>UIApplicationShortcutItemType</key>')
-      ..writeln('\t\t\t<string>${_xml(shortcut.launchLink)}</string>')
+      ..writeln('\t\t\t<string>${escXml(shortcut.launchLink)}</string>')
       ..writeln('\t\t\t<key>UIApplicationShortcutItemTitle</key>')
-      ..writeln('\t\t\t<string>${_xml(shortcut.title)}</string>');
+      ..writeln('\t\t\t<string>${escXml(shortcut.title)}</string>');
     if (shortcut.subtitle != null) {
       out
         ..writeln('\t\t\t<key>UIApplicationShortcutItemSubtitle</key>')
-        ..writeln('\t\t\t<string>${_xml(shortcut.subtitle!)}</string>');
+        ..writeln('\t\t\t<string>${escXml(shortcut.subtitle!)}</string>');
     }
     out.writeln('\t\t</dict>');
   }

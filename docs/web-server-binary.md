@@ -38,7 +38,11 @@ server replaces with the request's value). A request with no live session then g
   declared sign-in page (`dvSignInRoute`) carrying `from=<path and query>`;
 - and with no sign-in page either, `401` with the bare shell. The build lists the routes that end here.
 
-`dartvel dev --release` behaves the same.
+`dartvel dev --release` behaves the same: it answers every page through the binary's own pipeline
+(`dvServePage` in dartvel_shelf), so a page, a redirect, a refusal and the not-found page are the bytes the
+binary sends. Only Studio, the published pages, the data API and the site's files are answered by the preview
+itself. Every HTML response it sends also gets the page Content-Security-Policy (`dartvel.security.pageCsp`)
+through the same step the binary's `serve()` runs (`dvPagePolicy`), with the same per-page script hashes.
 
 ## Redirects
 
@@ -59,6 +63,31 @@ The source is matched exactly as requested, trailing slash included, so `/downlo
 answers its own target. A query string is carried over. When the target has one of its own, its parameters are defaults: a parameter the request also names takes the request's value, and the request's others are added, so a tagged short link (`/w/store: /product/store?utm_source=whatsapp`) keeps an ad's own `utm_*` and `fbclid`. An entry that is not a
 path, points at itself or names another status is reported by the build and left out. `dartvel dev
 --release` answers them the same way.
+
+### Redirects kept in Studio
+
+Studio's **Redirects** screen (`<mount>/redirects`) adds redirects without a rebuild. They are stored in
+the application's database (collection `dartvel_redirects`) and layered over `dartvel.redirects`:
+
+- **Which wins.** When a redirect kept in Studio and one in `dartvel.redirects` name the same address,
+  the one kept in Studio wins. Studio lists the compiled ones read-only, as "from the project's
+  settings", and marks the ones it replaces.
+- **One model.** A stored redirect is the same entry as one in `dartvel.redirects` (`to`, `status`),
+  laid over the compiled ones in one map and matched by the same rule; nothing about a redirect works
+  differently because of where it was declared.
+- **Kinds.** Moved for good (301), moved for now (302), the form-keeping 307 and 308, and Gone (410):
+  a gone address is answered 410 with the application's not-found page, even where a route used to be.
+- **No rebuild, no database read per request.** The server reads the stored redirects once and keeps
+  them for 30 seconds (another process's change is answered within that); a save in Studio clears
+  them in the process that took it, along with any page kept for that address. Visits are counted in
+  memory and written once per redirect every 30 seconds, never once per visit.
+- **Checks on save.** An address under Studio's mount, the API (`/api`) or `/_dartvel` is refused; so
+  is a redirect whose new address leads back to its old one through stored and compiled redirects
+  alike. A chain longer than one hop is saved with a warning naming the shorter target.
+- The query string is carried over by the same rule as above. "Where does this address end up?"
+  follows an address through every redirect, and the list imports and exports as CSV
+  (`from,to,status,note`; `<mount>/api/redirects/export`).
+- A build without Studio (`dartvel.admin.enabled: false`) stores and reads none.
 
 ## Hosts
 
@@ -181,8 +210,8 @@ address bar never names a page the host does not serve. The client writes the sa
 canonical URL as the server. On the primary host the router and the address bar are unchanged; only links
 and navigation to another host's routes differ. Off the web no host served the app, and the table is not used.
 
-`dartvel dev --release` serves hosts through the same core functions (`dvHostedRequest`,
-`dvHostSiteFileFor`). It does not install `dartvel.server.trustedProxies`, so it always reads `Host`; set the
+`dartvel dev --release` serves hosts through the binary's own page pipeline (`dvServePage` and
+`dvSiteFrontResponse` in dartvel_shelf). It does not install `dartvel.server.trustedProxies`, so it always reads `Host`; set the
 `Host` header (or an `/etc/hosts` entry) to try a host locally. `dartvel build web` (static files) cannot
 see the host a request was made for: it warns, and serves every page on every host with canonical URLs on
 `dartvel.seo.siteUrl`.

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file/local.dart';
+import '../utils/helpers.dart' show esc;
 import 'symbol_qualifier.dart';
 import 'function_body.dart';
 import 'package:glob/glob.dart';
@@ -658,11 +659,6 @@ class JobGenerator {
     }
   }
 
-  static String _escape(String value) => value
-      .replaceAll(r'\', r'\\')
-      .replaceAll("'", r"\'")
-      .replaceAll(r'$', r'\$');
-
   /// The half the generated backend imports: dartvel_core and the handlers'
   /// own files, never Flutter.
   static String _renderServer(
@@ -726,7 +722,7 @@ class JobGenerator {
           '<String, String>{');
       for (final placement in clientOnly) {
         sb.writeln("  '${placement.handler.payloadType}': "
-            "'${_escape('_${placement.handler.publicName}: '
+            "'${esc('_${placement.handler.publicName}: '
                 '${placement.clientOnlyBecause}')}',");
       }
       sb.writeln('};');

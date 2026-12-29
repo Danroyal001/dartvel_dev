@@ -2439,6 +2439,17 @@ model designed there is written out to source (Dartvel Studio). The generated
 writes and by the unique index Studio asks the database for, and the
 generated `save()` does not check it itself yet. A field that lists `rules:` (see [Validation](#validation)) gets the wider rule set, including `DVRule.unique(Model)`, checked by `save()` before it writes.
 
+`access:` is the one answer to who may view, create, update and delete the
+model's records, asked the same way by every surface that serves them: the
+data API, the GraphQL fields the model generates and the model's pages. A
+policy registered for `<Model>.<action>` decides first; without one the
+declared access does (`viewAny` and `view` are its `view` rule; `team` is whoever
+the application's `Studio.access` policy admits); with neither, GraphQL
+refuses and a page is public unless its record is personal. A model's
+protected fields are never revealed by its access, only by its
+`viewSensitive` policy. So a model declaring `view: DVAccess.team` has no
+public page.
+
 ---
 
 # Record History and Optimistic Concurrency
@@ -3069,6 +3080,13 @@ numeric string is read as a number once the field also says `integer` or
 `numeric`. `regex` has to match the whole text, as `@DVModel.validate(pattern:)`
 does. `unique` and `exists` name a model, never a table: the generated model
 registers how it is asked.
+
+`email` is the one address check in the framework: the sign-up and
+address-change endpoints and `dartvel.infra`'s ACME address ask the same
+question (`dvIsEmailAddress`). It takes letters and digits in any script
+(`élise@bücher.de`), needs a domain of at least two labels without leading,
+trailing or doubled dots or hyphens, and refuses quoted local parts and
+address literals; at most 64 before the `@` and 254 in all.
 
 ## Where the rules live
 
@@ -3807,6 +3825,18 @@ racing, and a limit that must be exact belongs in a database transaction. The
 sign-in limits use the same store. `@DVBackendFunction(rateLimit: '100/hour')`
 is specified above and is not a parameter yet.
 
+The `rateLimit` middleware key (`CommonMiddleware.rateLimit`) and the API keys'
+rate plans (`DVApiKeys.rateLimit`) count in a `DVRateLimiter` too; there is
+one limiter, not three. Each takes `limiter:` (hand it `DVRateLimiter.shared`
+to count across every process; two middlewares with the same `name:` spend
+one budget) and counts in its own limiter in memory otherwise. The middleware's
+older `store:`, a cache that counts atomically such as Redis, is
+`DVRateLimiter(counter: store)`: a fixed window, a counter per caller per
+window, because a cache can add to a number atomically where it cannot keep a
+list of times. Everything else is the sliding window above, in which a request
+exactly one window old no longer counts. The memory store forgets a caller
+once its window has passed, judged by that key's own window.
+
 ## Middleware an application writes
 
 The built-in keys are a closed set. An application's own ("only an admin",
@@ -4169,6 +4199,14 @@ Providers
 * OTP (`DVAuthTokens.issueOtp` / `redeemOtp`)
 * LDAP
 * SAML
+
+Magic links and one-time codes are kept hashed in the application's database
+wherever signed links keep their spent records there (`dv_auth_tokens`, beside
+`dv_signed_route_uses`), so a code mailed by one instance is redeemed by
+another, or by the same server after a restart, exactly once across all of
+them, and wrong guesses count across instances. With no database each
+`DVAuthTokens` keeps its own in memory. The generated server sweeps expired
+rows with the spent links.
 
 **E-mail verification at sign-up.** `dartvel.auth.emailVerification` says what
 is asked of an address, and the answer is `optional` unless the project says
@@ -13804,7 +13842,7 @@ dartvel:
         cron:     { enabled: true }
       database:
         adapter: postgres
-        backup: { schedule: '0 3 * * *', retain: 30d }
+        backup: { verifiedRestoreWithin: 30d }   # DV-INFRA-004's window
       logs: { ship: monitoring }
 ```
 
@@ -13815,10 +13853,13 @@ Services are supervised units, so the queue workers come back after a reboot —
 which is the failure this catches most often, and the one that looks like "jobs
 stopped running" three days later.
 
-Backups are scheduled here and their retention is declared here, feeding the
-`dartvel db backup` / `restore` commands Data Compliance and Lifecycle defines.
-Those two commands are designed and do not exist yet, so nothing records a
-verified restore for the check below to read.
+The provisioner installs no backup of its own. There is one backup engine and
+one scheduler, the application's (Backups and Restore): the backend takes,
+verifies and prunes backups in the process that ticks its schedules, into
+`/var/lib/<app>/backups`, and records each verified restore there, which the
+check below reads. `database.backup` keeps only the restore window; a
+`schedule` and `retain` written there are deprecated and read as
+`dartvel.backup` when that is not set.
 A backup nobody has restored is a hope, so `dartvel infra check` reports the
 age of the last *verified* restore, not the last backup written.
 
@@ -13854,6 +13895,66 @@ than a machine somebody has to describe in a runbook.
 - **Provisioning the database *service*.** Managed Postgres is the right answer
   for almost everyone; the adapter configures access and backups, and does not
   install a database server for people who did not ask for one.
+
+---
+
+# Backups and Restore
+
+Stability: `Draft` · Status: `Partial`
+
+An application's data is its database and the files `DV.FileStorage` keeps.
+A backup holds both, and a backup is only worth something if it can be put
+back, so every part of this is about restoring.
+
+```yaml
+dartvel:
+  backup:
+    schedule: "0 3 * * *"   # when the server takes one (cron, server time)
+    keep: 14                # the newest are kept, never fewer than one
+    max_age_days: 60        # and none older, except the newest
+    files: uploads          # the files folder, for the command line
+    directory: backups      # inside the data folder unless absolute
+```
+
+- **One backup is one folder**: `manifest.json`, the database copy, and every
+  file under `files/`. The manifest records each one's size and SHA-256. A
+  backup is written under another name and renamed when it is whole, so a
+  backup that died half way is never listed.
+- **The database is copied by its own tools.** SQLite through `VACUUM INTO`,
+  one consistent snapshot while the server keeps writing, write-ahead log
+  included; PostgreSQL through `pg_dump` in custom format; MySQL and MariaDB
+  through `mysqldump --single-transaction`. A password is passed in the
+  environment, never in the arguments.
+- **Verify restores.** `dartvel backup verify` checks every byte against the
+  manifest and restores the database into a throwaway copy (a temporary
+  SQLite file with `PRAGMA integrity_check`, or a temporary database). Only
+  that is recorded as a verified restore, in `last-verified-restore` in the
+  backups folder, which `dartvel infra check` reads for `DV-INFRA-004`.
+- **Restore never overwrites in place.** The copy is restored beside the live
+  data first -- `data.db.restoring`, `<database>_dvrestoring`, a
+  `files.restoring` folder -- and checked there; only then is it switched in,
+  and what was live is kept as `before-restore` (`<database>_dvbefore`). The
+  old write-ahead log goes aside with the old SQLite file. A backup that does
+  not match its manifest is refused.
+- **A running server restores at its next start.** It cannot swap a database
+  it has open, so Studio stages the restore and the generated backend switches
+  it in before it opens the database. Files in a bucket are written back
+  object by object when the restore is staged. Under a supervisor (systemd)
+  Studio restarts the server to finish.
+- **The schedule runs where the schedules run**, claimed through the same lease
+  so two processes take one backup, and every scheduled backup is verified and
+  followed by pruning.
+- **Studio's Backups screen** (`<mount>/backups`, one URL per backup) lists the
+  backups, takes one now, checks one, puts one back after a confirmation, and
+  changes the schedule and how many are kept; the change is stored in the
+  application's database over what `pubspec.yaml` says.
+- **Commands:** `dartvel backup create | list | verify | restore | prune`, with
+  `dartvel db backup` and `dartvel db restore` as the same commands under the
+  database's name.
+
+Not yet: copying a backup off the host (to a bucket) is the operator's, by
+pointing `directory` at another disk; a backup is not encrypted at rest beyond
+the folder's permissions.
 
 ---
 
@@ -14879,7 +14980,9 @@ package:dartvel_dev/dartvel_rust_bindings.dart
 2026-08-06 by an unrelated package, so the published identifier carries the
 suffix while the command stays `dartvel`. Each of these is a facade over the
 implementation packages — `dartvel_core`, `dartvel_flutter`, `dartvel_shelf`,
-`dartvel_cli`, `dartvel_generator` — which may also be depended on directly.
+`dartvel_cli` — which may also be depended on directly. `dartvel_generator`,
+whose `build_runner` builders the CLI's `dartvel routes` replaced, is
+discontinued on pub.dev and frozen at 3.50.12.
 
 All Dartvel code is valid on all platforms. Target-specific and
 runtime-specific implementation lives under `native/`, in a directory named for
@@ -15441,6 +15544,18 @@ and `pubspec.yaml`; `dartvel init` never touches an existing `main.dart`). All t
 writes none of them at project create time, and `.gitignore` ignores them. Missing
 platform folders are generated quietly on `dartvel build <platform>` or `dartvel dev`/`run`
 before any native writers run.
+
+`dartvel create --template site` (default `app`) starts a website instead of one
+page. It adds and mounts every first-party content module the catalogue has
+(blog, gallery, contact, comments), each at its own mount and switchable in
+Studio. It also turns Studio on in the release build (`dartvel.admin.enabled:
+true`) and writes two files. `lib/pages/index.dart` is a home page that lists
+what the modules put in `DVModuleSlots.navigation`. `lib/pages/_layout.dart`
+is a header with the site name, those links and the account links, plus a
+footer. Both are in the app theme, light and dark, with no layout of their own
+to copy. A module that is switched off drops out of the menu and the home
+page. Run again, it changes nothing. From a source checkout the modules
+resolve by path.
 
 `dartvel dev` starts the complete local Dartvel environment: the Flutter
 application, the Dartvel backend, the code generator, analyzer integration, the
@@ -16885,6 +17000,13 @@ operations to the backend. A directory of that name beside the project is the
 source instead: what is on disk was put there by whoever is asking. The names
 are a catalogue in the CLI, and a test fails when the catalogue and the
 folder disagree.
+
+The older `dartvel plugin add auth|analytics` is deprecated and removed in a
+later release; it says so, with the replacement, every time it runs. `auth`
+wrote sign-in endpoints and a login page beside the accounts every application
+already serves at `<api>/auth/*` with the `DV.Auth` pages; `analytics` wrote an
+in-memory class beside `DV.Analytics`, whose providers are modules such as
+`dartvel add google-analytics`.
 
 | Module | What it is |
 |---|---|
@@ -18413,6 +18535,36 @@ the framework escapes every value, writes a link only for a relative, http,
 https or mailto address, and keeps the document in the page cache. A resolver
 is not authentication: a private page still needs its guard, its policy or a
 boundary in front of the server.
+
+A mounted module writes the same file against its own addresses (`/`,
+`/posts/:slug`). The parent's generated server takes each embedded module's
+`dartvelRoutePageData` through `dvMountedPageData(id, mount, routes)`, which
+puts every pattern under the module's mount and answers a hidden page while
+the module is switched off; the application's own resolvers come last in the
+one map, so a page it wrote at a module's address wins. The module's file is
+held to `DV-PAGE-010` too. The first-party content modules (`dartvel add
+blog`) are built on it.
+
+The same file, the application's or a module's, may export
+`dartvelSitemapEntries`, a `DVSitemapSource` answering `DVSitemapUrl`s: the
+pages that exist only at request time, such as posts written after the
+deploy. The generated server passes them to `dv.serve(sitemapEntries: ...)`, a
+module's through `dvMountedSitemap(id, mount, source)` (under its mount, none
+while it is off), and `/sitemap.xml` answers the built file with their entries
+added on the manifest's `siteUrl` (`dvSitemapWithLive`) -- never on the Host a
+request names -- before the per-host and per-tenant views are taken. An entry
+the build already listed is not repeated, a source that fails is left out, and
+only site paths are written. There is no second sitemap per module. While a
+module is switched off its pages, the ones the build listed included, are
+left out of `/sitemap.xml` (`dvSitemapWithout`), as the server answers them
+with not found; `dartvel dev --release` answers the same sitemap.
+
+Code that writes an absolute link itself, such as a feed, reads the site's
+address from `DVSiteAddress.current`: the tenant's address while a tenant's
+request runs, else `dartvel.seo.siteUrl` as the build's manifest names it,
+which `dv.serve` configures when it starts. It is null when the project names
+no address; code then falls back to the request's host as
+`DVSessionScope.requestHost` decides it (trusted proxies only).
 
 Text that changes by request inside an otherwise captured page -- a date, "today's
 menu", an opening-hours line -- is a slot. `DVModifier.pageSlot(name)` puts the

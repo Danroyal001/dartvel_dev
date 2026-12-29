@@ -465,11 +465,19 @@ String dvInfraObserveScript(DVInfraDesiredState desired) {
       ..writeln('echo "cert $domain \${e:--} \$fail"');
   }
 
-  b
-    ..writeln('r=\$(cat ${_q('/var/lib/dartvel-infra/$app/last-verified-restore')} 2>/dev/null) || r=')
-    ..writeln('echo "restore \${r:--}"');
+  b.write(dvInfraRestoreProbe(app));
   return b.toString();
 }
+
+/// The lines of the observe script that report the last verified restore:
+/// the record the application's backups keep in its data folder
+/// (`/var/lib/<app>/backups`), which every verified restore writes, from
+/// the schedule, `dartvel backup verify` or Studio's Backups screen alike.
+/// [root] prefixes the path, for a test.
+String dvInfraRestoreProbe(String app, {String root = ''}) =>
+    'r=\$(cat ${_q('$root/var/lib/$app/backups/last-verified-restore')} 2>/dev/null) || r=\n'
+    'case "\$r" in *[!0-9]*) r= ;; esac\n'
+    'echo "restore \${r:--}"\n';
 
 final RegExp _sha = RegExp(r'^[0-9a-f]{64}$');
 final RegExp _digits = RegExp(r'^\d+$');

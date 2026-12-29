@@ -34,6 +34,8 @@ import 'studio_api.dart' show DVStudioFieldSpec, DVStudioModelSpec;
 import 'studio_site.dart' show DVStudioPageKind, DVStudioSitePage;
 import 'studio_platforms.dart' show dvStudioSlotHelp, dvStudioSlotLabel;
 import 'studio_modules.dart' show dvStudioModuleStateLabel;
+import 'studio_backups.dart'
+    show dvBackupContents, dvBackupScheduleText, dvBackupSize;
 import '../web/document_slots.dart' show DVDocumentSlot;
 import '../web/asset_source.dart';
 import '../web/document_fields.dart';
@@ -129,6 +131,20 @@ const List<DVStudioScreenSpec> dvStudioScreens = <DVStudioScreenSpec>[
         'stored here.',
   ),
   DVStudioScreenSpec(
+    id: 'media',
+    label: 'Media',
+    summary:
+        'The pictures and files this application keeps, to upload, '
+        'describe, reuse on its pages and delete.',
+  ),
+  DVStudioScreenSpec(
+    id: 'redirects',
+    label: 'Redirects',
+    summary:
+        'Old addresses of this site and where each one now sends a '
+        'visitor, changed here without a rebuild.',
+  ),
+  DVStudioScreenSpec(
     id: 'frontend',
     label: 'Frontend',
     summary: 'The functions the pages of this application call.',
@@ -175,6 +191,13 @@ const List<DVStudioScreenSpec> dvStudioScreens = <DVStudioScreenSpec>[
     id: 'cache',
     label: 'Cache',
     summary: 'What this application keeps in its cache, and for how long.',
+  ),
+  DVStudioScreenSpec(
+    id: 'backups',
+    label: 'Backups',
+    summary:
+        "Copies of this application's data and files: when they are "
+        'taken, how many are kept, and putting one back.',
   ),
   DVStudioScreenSpec(
     id: 'platforms',
@@ -351,11 +374,22 @@ class DVStudioProjectData {
     this.modules = const <String>[],
     this.moduleStates = const <Map<String, Object?>>[],
     this.platforms = const <String, Object?>{},
+    this.media,
     this.analytics,
+    this.redirects,
+    this.backups,
     this.activity,
     this.translations,
     this.translationEntries,
   });
+
+  /// The Redirects screen's list (see `dvStudioRedirectsList`): the
+  /// stored redirects and the ones from the project's settings, or null
+  /// where the server has none to show.
+  final Map<String, Object?>? redirects;
+  /// The Backups screen's data (see `dvStudioBackupsReport`), or null where
+  /// the server has none to show.
+  final Map<String, Object?>? backups;
 
   /// The Activity screen's first page of entries, or the one entry its
   /// address names (see `dvStudioActivityReport`), or null where the server
@@ -369,6 +403,9 @@ class DVStudioProjectData {
   /// One language's keys, `{locale, entries}` as the Translations API
   /// answers `translations/<locale>`, for that language's document.
   final Map<String, Object?>? translationEntries;
+  /// The files the Media screen lists, as its API answers them
+  /// (`DVStudioMediaFile.toJson`), or null where the server read none.
+  final List<Map<String, Object?>>? media;
 
   /// The interaction counts for the Analytics screen (see
   /// `DVInteractionStore.report`), or null where the server has none to show.
@@ -715,6 +752,54 @@ DVStudioDocument _screenDocument(
             ),
         ],
       );
+    case 'backups':
+      final Map<String, Object?>? report = data.backups;
+      if (report == null || report['available'] != true) {
+        final String why = '${report?['reason'] ?? _noBackups}';
+        html.writeln('<p>${_escape.convert(why)}</p>');
+        text.add(why);
+        break;
+      }
+      final Map<Object?, Object?> settings =
+          (report['settings'] as Map?) ?? const <Object?, Object?>{};
+      final String schedule = settings['enabled'] == false
+          ? 'Scheduled backups are off. A backup can still be taken here.'
+          : '${dvBackupScheduleText('${settings['schedule']}')}, keeping the '
+              'newest ${settings['keep']}'
+              '${settings['maxAgeDays'] == null ? '' : ' for up to ${settings['maxAgeDays']} days'}.';
+      final Object? verified = report['lastVerifiedRestore'];
+      final String check = verified == null
+          ? 'No backup has been checked by restoring it yet.'
+          : 'A backup last restored cleanly on ${dvStudioMomentText(verified)}.';
+      html
+        ..writeln('<p>${_escape.convert(schedule)}</p>')
+        ..writeln('<p>${_escape.convert(check)}</p>');
+      text
+        ..add(schedule)
+        ..add(check);
+      final Object? pending = report['pendingRestore'];
+      if (pending != null) {
+        final String waiting =
+            'Backup $pending is ready to be put back. It switches in when '
+            'the server next starts.';
+        html.writeln('<p role="status">${_escape.convert(waiting)}</p>');
+        text.add(waiting);
+      }
+      table('Backups', <DVStudioColumn>[
+        const DVStudioColumn('Taken'),
+        const DVStudioColumn('Holds'),
+        const DVStudioColumn('Size'),
+      ], <DVStudioRow>[
+        for (final Object? entry in (report['backups'] as List?) ?? const <Object?>[])
+          if (entry is Map)
+            DVStudioRow(
+              label: dvStudioMomentText(entry['createdAt']),
+              href: '$mount/backups/${Uri.encodeComponent('${entry['id']}')}',
+              head: true,
+              detail: dvBackupContents(entry),
+              extra: dvBackupSize((entry['size'] as num?)?.toInt() ?? 0),
+            ),
+      ]);
     case 'analytics':
       final Map<String, Object?>? report = data.analytics;
       if (report == null) {
@@ -815,6 +900,55 @@ DVStudioDocument _screenDocument(
             extra: '${count(d['clicks'])} / ${count(d['events'])}',
           ),
       ]);
+    case 'redirects':
+      final List<Map<String, Object?>> stored = _redirectList(data.redirects, 'redirects');
+      final List<Map<String, Object?>> settings = _redirectList(data.redirects, 'fromSettings');
+      html.writeln('<p><a href="${_escape.convert('$mount/api/redirects/export')}">'
+          'Download the redirects as CSV</a>.</p>');
+      text.add('Download the redirects as CSV');
+      table(
+        'Redirects',
+        <DVStudioColumn>[
+          const DVStudioColumn('Old address'),
+          const DVStudioColumn('New address'),
+          const DVStudioColumn('Kind'),
+        ],
+        <DVStudioRow>[
+          for (final Map<String, Object?> r in stored)
+            DVStudioRow(
+              label: '${r['from']}',
+              href: dvStudioRedirectHref(mount, '${r['from']}'),
+              head: true,
+              detail: _redirectTarget(r),
+              extra: '${r['kind'] ?? r['status']}, '
+                  '${r['hits'] ?? 0} ${r['hits'] == 1 ? 'visit' : 'visits'}',
+            ),
+        ],
+      );
+      table(
+        "From the project's settings",
+        <DVStudioColumn>[
+          const DVStudioColumn('Old address'),
+          const DVStudioColumn('New address'),
+          const DVStudioColumn('Kind'),
+        ],
+        <DVStudioRow>[
+          for (final Map<String, Object?> r in settings)
+            DVStudioRow(
+              label: '${r['from']}',
+              href: '',
+              head: true,
+              detail: '${r['to']}',
+              extra: '${r['kind'] ?? r['status']}'
+                  '${r['replaced'] == true ? ', replaced by a redirect above' : ''}',
+            ),
+        ],
+      );
+      const String settingsNote =
+          "The project's settings are dartvel.redirects in pubspec.yaml: change "
+          'those in code. A redirect added here for the same address wins.';
+      html.writeln('<p>${_escape.convert(settingsNote)}</p>');
+      text.add(settingsNote);
     case 'activity':
       final Map<String, Object?>? report = data.activity;
       if (report == null) {
@@ -907,6 +1041,31 @@ DVStudioDocument _screenDocument(
             ].join(', '),
           ),
       ]);
+    case 'media':
+      final List<Map<String, Object?>>? files = data.media;
+      if (files == null) {
+        html.writeln('<p>${_escape.convert(_noMedia)}</p>');
+        text.add(_noMedia);
+        break;
+      }
+      table(
+        'Files',
+        <DVStudioColumn>[
+          name,
+          const DVStudioColumn('Type and size'),
+          const DVStudioColumn('Alt text'),
+        ],
+        <DVStudioRow>[
+          for (final Map<String, Object?> file in files)
+            DVStudioRow(
+              label: '${file['name'] ?? file['key']}',
+              href: dvStudioMediaHref(mount, '${file['key']}'),
+              head: true,
+              detail: _mediaKind(file),
+              extra: '${file['alt'] ?? ''}',
+            ),
+        ],
+      );
     case 'platforms':
       table(
         'Platforms',
@@ -1088,6 +1247,53 @@ DVStudioDocument? _objectDocument(
         html: html.toString(),
         text: <String>[name, 'A queue this application\'s tasks run on.'],
       );
+    case 'media':
+      final Map<String, Object?>? file = (data.media ?? const <Map<String, Object?>>[])
+          .where((Map<String, Object?> f) => f['key'] == name)
+          .firstOrNull;
+      if (file == null) return null;
+      final String title = '${file['name'] ?? name}';
+      final List<String> text = <String>[title];
+      html.writeln('<h1>${_escape.convert(title)}</h1>');
+      final String? alt = file['alt'] is String && '${file['alt']}'.isNotEmpty
+          ? '${file['alt']}'
+          : null;
+      if ('${file['contentType'] ?? ''}'.startsWith('image/')) {
+        // Studio's own copy, behind the same grant as this page.
+        html.writeln(
+          '<p><img src="${_escape.convert('$mount/api/media/${Uri.encodeComponent(name)}/bytes')}" '
+          'alt="${_escape.convert(alt ?? '')}" '
+          '${file['width'] is int && file['height'] is int ? 'width="${file['width']}" height="${file['height']}" ' : ''}'
+          'style="max-width:100%;height:auto"></p>',
+        );
+      }
+      final String? link = file['link'] as String?;
+      final List<(String, String)> facts = <(String, String)>[
+        ('Storage key', name),
+        ('Type', '${file['contentType'] ?? 'Unknown'}'),
+        if (file['size'] is int) ('Size', dvBackupSize(file['size']! as int)),
+        if (file['width'] is int && file['height'] is int)
+          ('Picture size', '${file['width']} × ${file['height']} pixels'),
+        ('Alt text', alt ?? 'None yet'),
+        if (file['uploadedBy'] != null) ('Uploaded by', '${file['uploadedBy']}'),
+        if (file['uploadedAt'] != null) ('Uploaded', '${file['uploadedAt']}'),
+        (
+          'Public address',
+          link ??
+              'Not served publicly: it was not uploaded through the Media '
+                  'library.',
+        ),
+      ];
+      html.writeln('<dl>');
+      for (final (String label, String value) in facts) {
+        html.writeln('<dt>${_escape.convert(label)}</dt><dd>'
+            '${label == 'Public address' && link != null ? '<a href="${_escape.convert(link)}">${_escape.convert(link)}</a>' : _escape.convert(value)}'
+            '</dd>');
+        text.add('$label: $value');
+        text.add(value);
+      }
+      html.writeln('</dl>');
+      return DVStudioDocument(heading: title, html: html.toString(), text: text);
     case 'modules':
       final Map<String, Object?>? module = data.moduleStates
           .where((Map<String, Object?> m) => m['id'] == name)
@@ -1161,6 +1367,45 @@ DVStudioDocument? _objectDocument(
         html: html.toString(),
         text: text,
       );
+    case 'redirects':
+      final String from = name.startsWith('/') ? name : '/$name';
+      final Map<String, Object?>? stored = _redirectList(data.redirects, 'redirects')
+          .where((Map<String, Object?> r) => r['from'] == from)
+          .firstOrNull;
+      final Map<String, Object?>? settings = stored != null
+          ? null
+          : _redirectList(data.redirects, 'fromSettings')
+              .where((Map<String, Object?> r) => r['from'] == from)
+              .firstOrNull;
+      final Map<String, Object?>? redirect = stored ?? settings;
+      if (redirect == null) return null;
+      final List<String> text = <String>[from];
+      html.writeln('<h1>${_escape.convert(from)}</h1>');
+      final String about = stored != null
+          ? 'A redirect kept in Studio.'
+          : "A redirect from the project's settings (dartvel.redirects in "
+              'pubspec.yaml). Change it there, or add one here for the same '
+              'address to replace it.';
+      html.writeln('<p>${_escape.convert(about)}</p>');
+      text.add(about);
+      html.writeln('<dl>');
+      void fact(String label, Object? value) {
+        if (value == null || '$value'.isEmpty) return;
+        html.writeln('<dt>${_escape.convert(label)}</dt><dd>${_escape.convert('$value')}</dd>');
+        text.add('$label: $value');
+      }
+      fact('Old address', from);
+      fact('New address', _redirectTarget(redirect));
+      fact('Kind', redirect['kind'] ?? redirect['status']);
+      fact('Note', redirect['note']);
+      if (stored != null) {
+        fact('Visits', '${stored['hits'] ?? 0}');
+        fact('Last visit', stored['lastHitAt']);
+        fact('Added by', stored['createdBy']);
+        fact('Added on', stored['createdAt']);
+      }
+      html.writeln('</dl>');
+      return DVStudioDocument(heading: from, html: html.toString(), text: text);
     case 'activity':
       final Object? found = data.activity?['entry'];
       if (found is! Map) return null;
@@ -1410,6 +1655,9 @@ DVStudioDocument? _translationDocument(
 }
 
 /// What the Analytics screen says where there is nothing to count from.
+const String _noBackups =
+    'This server keeps no backups yet.';
+
 const String _noAnalytics =
     'Nothing has been counted yet. Turn on dartvel.analytics.interactions '
     'in pubspec.yaml; visits are counted once a visitor accepts measurement '
@@ -1537,15 +1785,57 @@ DVStudioDocument _iconDocument({required String mount, required DVStudioProjectD
   return DVStudioDocument(heading: 'App icon', html: html.toString(), text: text);
 }
 
+const String _noMedia =
+    'This server has no database, so it keeps no media library. Files '
+    'appear here once the application has a database.';
+
+/// The Studio URL of the file under [key]: its key's own segments under
+/// `<mount>/media`, so a key reads in the address as it does in storage.
+String dvStudioMediaHref(String mount, String key) =>
+    '$mount/media/${key.split('/').map(Uri.encodeComponent).join('/')}';
+
+/// A file's type and size, as one phrase.
+String _mediaKind(Map<String, Object?> file) => <String>[
+      '${file['contentType'] ?? 'Unknown type'}',
+      if (file['size'] is int) dvBackupSize(file['size']! as int),
+    ].join(', ');
+
+/// The URL of the stored redirect from [from] in Studio: the address
+/// without its first slash, encoded as one segment, as a page's is.
+String dvStudioRedirectHref(String mount, String from) =>
+    '$mount/redirects/${Uri.encodeComponent(from == '/' ? '/' : from.substring(1))}';
+
+/// The entries under [key] of the Redirects screen's list.
+List<Map<String, Object?>> _redirectList(Map<String, Object?>? list, String key) =>
+    <Map<String, Object?>>[
+      for (final Object? entry in (list?[key] as List?) ?? const <Object?>[])
+        if (entry is Map) entry.cast<String, Object?>(),
+    ];
+
+/// Where a redirect sends a visitor, in words: its new address, or that the
+/// old one is gone.
+String _redirectTarget(Map<String, Object?> redirect) =>
+    redirect['status'] == 410 ? 'Gone: nothing replaces it' : '${redirect['to']}';
+/// A moment as Studio writes it, in its documents and on its screens alike:
+/// `2026-12-29 01:38 UTC`.
+String dvStudioMoment(DateTime moment) {
+  final DateTime utc = moment.toUtc();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${utc.year.toString().padLeft(4, '0')}-${two(utc.month)}-'
+      '${two(utc.day)} ${two(utc.hour)}:${two(utc.minute)} UTC';
+}
+
+/// [value] read as a moment and written as [dvStudioMoment], or as it is
+/// when it is not one.
+String dvStudioMomentText(Object? value) {
+  final DateTime? at = DateTime.tryParse('${value ?? ''}');
+  return at == null ? '${value ?? ''}' : dvStudioMoment(at);
+}
+
 /// What the Activity screen says where there is nothing to read.
 const String _noActivity =
     'The Activity log could not be read: this server has no database, or '
     'the database did not answer.';
 
 /// An ISO time as a person reads it: `2026-12-28 10:04 UTC`.
-String _when(String iso) {
-  final DateTime? at = DateTime.tryParse(iso);
-  if (at == null) return iso;
-  final String text = at.toUtc().toIso8601String();
-  return '${text.substring(0, 10)} ${text.substring(11, 16)} UTC';
-}
+String _when(String iso) => dvStudioMomentText(iso);

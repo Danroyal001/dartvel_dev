@@ -99,6 +99,11 @@ Widget _docsFormsPage(BuildContext context) => const DocsArticle(
           'Enter moves to the next field, and submits from the last one. In '
               'a field declared .input(multiline: true) it is a newline, '
               'because a paragraph of text does not want to save itself.',
+          'Each field keeps its own name, focus and text when something '
+              'appears beside it. A line put above the fields when a save '
+              'is refused, or a field added above the others, does not '
+              'move one field onto the next: a field is known by its '
+              'label, not by its place in the list.',
           'Enter or Space on a control presses it. Anything drawn with '
               '.onTap() or .onPressed() is a real focusable control with a '
               'visible focus ring and a name, whether it is a DVBox or a '

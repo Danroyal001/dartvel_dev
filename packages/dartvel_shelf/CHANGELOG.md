@@ -1,3 +1,9 @@
+## Unreleased
+
+- **Fix: `dartvel dev --release` sends the page Content-Security-Policy the binary sends.** With `dartvel.security.pageCsp` declared, the preview now runs the binary's own page-policy step (`dvPagePolicy`, dartvel_shelf) over every HTML response, with the same per-page script hashes, so a script production refuses is refused in the preview too. It sent no policy before.
+
+- `dartvel dev --release` and the web-server binary serve pages through one pipeline (`dvServePage`), so the preview answers as production does. See the root CHANGELOG.md.
+
 ## 3.50.13 — 2026-12-28
 
 - The server-rendered "Show password" button works under the page's Content-Security-Policy: a hashed script element with `data-dv-reveal` instead of an inline `onclick`, which no policy hash allows. See the root CHANGELOG.md.

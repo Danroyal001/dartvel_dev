@@ -1,5 +1,5 @@
 name: db
-subcommands: migrate, push, pull, seed
+subcommands: migrate, push, pull, seed, backup, restore
 --- options
 help type=flag abbr=h defaultsTo=false
 --- help
@@ -9,9 +9,11 @@ Usage: dartvel db <subcommand> [arguments]
 -h, --help    Print this usage information.
 
 Available subcommands:
+  backup    Back up the database and every stored file now (the same as dartvel backup create).
   migrate   Run pending database schema migrations.
   pull      Pull the remote database schema snapshot, or with --local print model suggestions from drift, isar and sqflite schemas.
   push      Push local schema changes directly to the database.
+  restore   Put a backup back (the same as dartvel backup restore).
   seed      Seed the database with test data.
 
 Run "dartvel help" to see global options.

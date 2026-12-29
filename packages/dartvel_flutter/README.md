@@ -762,6 +762,29 @@ or have any yes-or-no field or field with a few fixed values set on all of
 them. With nothing ticked, Download takes the whole list as searched and
 filtered.
 
+### Media
+
+`<mount>/media` is the application's media library: the pictures and files it
+keeps in `DV.FileStorage`, whichever store that is (the server's disk, S3,
+Google Cloud Storage, Azure). Upload a file, search by name or alt text, give
+a picture its alt text, copy its link, and delete it — Studio names the pages
+that use a file before it goes. Each file has its own address,
+`<mount>/media/<key>`, served as a document with its details and a preview.
+
+The bytes stay in storage; the catalogue (name, type, size, picture size, alt
+text, who uploaded it and when) is the `dartvel_media` collection in the
+application's database. Files code put in storage are listed too. Uploads are
+kept under `uploads/`, refused past 10 MB or when the bytes are not what the
+name says (SVG is not taken: it can carry script), and served to every
+visitor at `/_dartvel/media/<key>`; a file code put anywhere else is never
+served publicly. Set `DV.FileStorage.configure(DVLocalFileStorageAdapter(...))`
+or a bucket adapter on the server, or uploads live only as long as the
+process.
+
+The page builder's image has **Choose from Media** beside its address, and a
+data model's picture or file text field (`photo`, `coverImage`,
+`attachment`...) has the same button in the record form.
+
 ## Agent driver
 
 `DV.Test.driver(pump: tester.pump)` lets a test, or a coding agent, use a page
@@ -901,6 +924,7 @@ unrelated package.
 
 ## Forms and accessibility (framework-level)
 
+- A field is known by its label, not by its place in the list. `DVBox.list`, `.row`, `.wrap`, `.scrollableList` and the other collections give each field that has no key of its own one made from its label (and a count, when two fields share a label), and carry any key you gave through the wrappers they add (`Expanded` round a field in a row, the near-screen wrappers of a list longer than 24). So a line put above a form's fields when it is refused, or a field added above the others, never moves one field's text, focus or screen-reader name onto another: each keeps its own semantics node, and Tab still walks the fields in order. A text field (`.input(...)`), `DVSwitch` and `DVChoice` with a label are found directly or inside the boxes that wrap them. Grid and masonry collections place children by position and are not covered.
 - `DVVisibilityToggle.eye` / `.none` / `.custom(builder)` controls the visibility toggle on sensitive fields. `.input(obscureText: true)` gets the eye by default; `.none` turns it off and `.custom(builder)` replaces it with a control of your own. The eye is one button named "Show password" (also its tooltip) with a pressed state (`aria-pressed` on the web), the same on the account pages and in Studio, and present in the server-rendered HTML before Flutter takes over; the app keeps what was typed there.
 - In widget tests, find a control by its tooltip with `find.dvTooltip('Save')` from `package:dartvel_flutter/testing.dart`. Every Dartvel control names itself once, by its own label, with a tooltip excluded from semantics, so Flutter 3.50's `find.byTooltip` finds nothing there; `find.dvTooltip` finds those and every tooltip `find.byTooltip` did. `dartvel upgrade --project` moves an app's tests to it.
 - Reduced motion is honoured by every animation Dartvel runs: `animate()`, `.reveal()`, page transitions, the back-to-top and keyboard scrolls, the find-in-page scroll, the loading bar and Studio's toggles jump to their end state when the platform asks for less movement -- Android's Remove animations, the web's `prefers-reduced-motion`, or iOS Reduce Motion (Flutter 3.50's `MediaQueryData.reduceMotion`, which Flutter's own animations ignore) -- or when the app calls `DV.Accessibility.useReducedMotion(true)`. `context.screen.reducedMotion` gives the same answer for an app's own animations.

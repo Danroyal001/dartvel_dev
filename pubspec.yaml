@@ -19,5 +19,3 @@ dev_dependencies:
     path: packages/dartvel_cli
   dartvel_core:
     path: packages/dartvel_core
-  dartvel_generator:
-    path: packages/dartvel_generator

@@ -24,6 +24,7 @@ import 'dart:math';
 
 import '../data/record_history.dart';
 import '../database/adapter.dart';
+import '../edge/rate_limiter.dart' show DVRateAttempt, DVRateLimit, DVRateLimiter;
 import '../metering/meters.dart';
 import '../middleware/middleware.dart';
 import '../observability/observability.dart';
@@ -463,8 +464,9 @@ class DVApiKeys {
     context.data[principalKey] = principal;
   };
 
-  /// Each key's rate plan, enforced by the rate-limiting middleware that
-  /// already exists, one limiter per plan counting per key.
+  /// Each key's rate plan, counted per key by a [DVRateLimiter]: [limiter]
+  /// where one is given (`DVRateLimiter.shared` to count across every
+  /// process), and one in this process's memory otherwise.
   ///
   /// A key whose plan is not in [plans] is refused rather than let through
   /// unlimited: a typo in a plan name is otherwise an unmetered partner. A key
@@ -472,9 +474,9 @@ class DVApiKeys {
   Middleware rateLimit(
     Map<String, DVApiRatePlan> plans, {
     DVApiRatePlan? unplanned,
+    DVRateLimiter? limiter,
   }) {
-    final Map<String, Middleware> limiters = <String, Middleware>{};
-    String? caller;
+    final DVRateLimiter counting = limiter ?? DVRateLimiter();
     return (Object? request, MiddlewareContext context) async {
       final DVApiPrincipal? principal = _principalOn(context);
       if (principal == null) return;
@@ -489,20 +491,19 @@ class DVApiKeys {
           ..data['rateLimitError'] = 'Rate plan "$planName" is not declared';
         return;
       }
-      final Middleware limiter = limiters[planName ?? ''] ??=
-          CommonMiddleware.rateLimit(
-            maxRequests: plan.maxRequests,
-            window: plan.window,
-            clientIdentifier: (_) => caller!,
-          );
-      // The limiter reads its identifier synchronously, before this call
-      // returns, so no other request can change [caller] in between.
-      caller = principal.subject;
-      final FutureOr<void> pending = limiter(request, context);
-      caller = null;
-      await pending;
-      if (!context.shouldContinue) {
-        context.data['diagnostic'] = 'DV-APIKEY-006';
+      final DVRateAttempt<void> attempt = await counting.attempt<void>(
+        'apikey:${planName ?? ''}:${principal.subject}',
+        DVRateLimit(plan.maxRequests, plan.window),
+        () {},
+      );
+      final Duration? wait = attempt.retryAfter;
+      if (wait != null) {
+        context
+          ..abort()
+          ..data['rateLimitError'] = 'Too many requests'
+          ..data['retryAfter'] =
+              wait.inSeconds < 1 ? 1 : (wait.inMilliseconds / 1000).ceil()
+          ..data['diagnostic'] = 'DV-APIKEY-006';
         _log.warn(
           'DV-APIKEY-006: $keyPrefix${principal.subject} exceeded rate plan '
           '"${planName ?? 'unplanned'}"; the call was throttled.',

@@ -441,4 +441,24 @@ packages:
       expect(read('pubspec.yaml'), current);
     });
   });
+
+  // dartvel_generator is discontinued and frozen at 3.50.12. Moving it to
+  // the CLI's release would write a constraint no published version meets,
+  // and pub would refuse the whole project.
+  test('a discontinued package is never moved to the new release', () {
+    const String app = '''
+name: shop
+dependencies:
+  dartvel_core: ^3.47.0
+dev_dependencies:
+  dartvel_generator: ^3.47.0
+''';
+    final DVProjectUpgrade result = dvUpgradeProjectPubspec(app);
+    expect(result.pubspec, contains('  dartvel_generator: ^3.47.0'));
+    expect(
+      result.moved.map((DVConstraintMove m) => m.package),
+      isNot(contains('dartvel_generator')),
+    );
+    expect(dvReleasedPackages, isNot(contains('dartvel_generator')));
+  });
 }

@@ -403,11 +403,13 @@ class _DVStudioScreenState extends State<DVStudioScreen> {
     // Keyed per section so switching away disposes the controller rather
     // than leaving an edit of one kind live under the other.
     final Widget body = Expanded(
-      child: KeyedSubtree(
-        key: ValueKey<String>('dv-studio-body-${current.id}'),
-        child: Builder(
-          builder: (BuildContext context) =>
-              current.body(context, selection),
+      child: FocusTraversalGroup(
+        child: KeyedSubtree(
+          key: ValueKey<String>('dv-studio-body-${current.id}'),
+          child: Builder(
+            builder: (BuildContext context) =>
+                current.body(context, selection),
+          ),
         ),
       ),
     );
@@ -446,7 +448,7 @@ class _DVStudioScreenState extends State<DVStudioScreen> {
       child: phone
           ? Column(
               crossAxisAlignment: .stretch,
-              children: <Widget>[body, _bottomBar(sections)],
+              children: <Widget>[body, FocusTraversalGroup(child: _bottomBar(sections))],
             )
           : Row(
               crossAxisAlignment: .stretch,
@@ -454,7 +456,11 @@ class _DVStudioScreenState extends State<DVStudioScreen> {
                 // The rail is one column for selection: its items reach
                 // further down the screen than a line of the workspace beside
                 // it, and a drag across that line stopped in the rail.
-                DVSelectionColumn(child: _rail(sections)),
+                // Each its own traversal group: Tab walks the rail, then the
+                // workspace, instead of zigzagging between the two by height.
+                FocusTraversalGroup(
+                  child: DVSelectionColumn(child: _rail(sections)),
+                ),
                 body,
               ],
             ),

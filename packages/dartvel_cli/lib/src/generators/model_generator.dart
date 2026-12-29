@@ -13,6 +13,7 @@ import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
 import 'annotation_args.dart';
 import 'device_model_generator.dart' show dvIsDeviceModelArgs;
+import 'model_rule_constants.dart';
 import 'model_rules.dart';
 import 'model_field_defaults.dart';
 import 'policy_classes.dart';
@@ -203,6 +204,7 @@ class ModelGenerator {
 
     final classesGenerated = <String>[];
     final Set<String> captured = <String>{};
+    final DVRuleConstants ruleConstants = DVRuleConstants(root: root, packageName: pkgName);
 
     // What Studio needs to know about a field beyond its type: the values an
     // enum declared among the models can take, and which declared model a
@@ -536,8 +538,20 @@ class ModelGenerator {
             dvModelFieldRules(classBody);
         // What each field declares beyond those five: the rules list, the label
         // and the messages, as the source they were written as.
-        final Map<String, DVFieldValidationSource> validationSources =
-            dvModelValidationSources(classBody);
+        // A constant a rule names is reached through an import of the
+        // library declaring it, since this file copies the model, not imports it.
+        final Map<String, DVFieldValidationSource> validationSources = <String, DVFieldValidationSource>{
+          for (final MapEntry<String, DVFieldValidationSource> entry in dvModelValidationSources(classBody).entries)
+            entry.key: DVFieldValidationSource(
+              rules: entry.value.rules == null
+                  ? null
+                  : ruleConstants.reach(entry.value.rules!, modelFile: file, source: content, field: entry.key),
+              label: entry.value.label,
+              messages: entry.value.messages == null
+                  ? null
+                  : ruleConstants.reach(entry.value.messages!, modelFile: file, source: content, field: entry.key),
+            ),
+        };
         final bool declaresRuleList = validationSources.values.any(
           (DVFieldValidationSource s) => s.rules != null || s.messages != null || s.label != null,
         );
@@ -548,6 +562,12 @@ class ModelGenerator {
         final List<({List<String> fields, bool unique})> modelIndexes =
             dvModelIndexes(modelArgs);
         final Map<String, String>? modelAccess = dvModelAccess(modelArgs);
+        // The declared access, as the argument every generated check passes:
+        // GraphQL, the page and the page resolver all ask dvModelActionAllowed
+        // with it, the question the data API asks.
+        final String accessArgument = modelAccess == null
+            ? ''
+            : ', access: const DVModelAccess(${modelAccess.entries.map((MapEntry<String, String> e) => '${e.key}: DVAccess.${e.value}').join(', ')})';
         final sensitiveFieldNames = <String>{};
         // Fields opted back into generated forms with
         // @DVModel.sensitiveField(showInForms: true).
@@ -1016,6 +1036,7 @@ class ModelGenerator {
             '    protectedFields: $protectedLiteral,\n'
             '    personal: $personal,\n'
             '    viewPolicy: $viewPolicy,\n'
+            '${modelAccess == null ? '' : '    access: ${accessArgument.substring(16)},\n'}'
             '  ),',
           );
           // Who may have a record's page, asked the way the GraphQL
@@ -1023,7 +1044,7 @@ class ModelGenerator {
           // one, and DV.Auth.currentUser otherwise.
           String mayView(String viewer, String record) =>
               "const DVModelPageAccess().mayView('$className', $viewer, "
-              '$record, personal: $personal, declaredViewPolicy: $viewPolicy)';
+              '$record, personal: $personal, declaredViewPolicy: $viewPolicy$accessArgument)';
           sb.writeln();
           sb.writeln(
             '  static FutureOr<Iterable<String>> Function()? _publicStaticPathsResolver;',
@@ -3067,7 +3088,7 @@ class ModelGenerator {
           // the UI must meet the question the UI's button did. Asked about
           // the request's caller when a server authenticated one, and
           // DV.Auth.currentUser otherwise; a model no policy answers refuses.
-          const String caller = 'user: const DVAuth().currentUser';
+          final String caller = 'user: const DVAuth().currentUser$accessArgument';
           // The list pages in the database when the caller says how big a
           // page is: perPage (with page, or after for a cursor). Without it
           // the whole list comes back, as it always did, and the cost limits
@@ -3815,7 +3836,7 @@ class ModelGenerator {
             '/// This application declares no @DVModel inputs; the generated\n'
             '/// runtime calls this unconditionally.\n'
             'void registerDartvelModels() {}\n'
-        : '$generatedHeader\n${sb.toString()}';
+        : '$generatedHeader\n${_withRuleImports(sb.toString(), ruleConstants)}';
     File(p.join(clientDir.path, 'models.g.dart')).writeAsStringSync(content);
     // The same library without the widgets, for a backend: it is compiled
     // without Flutter and could not import the one above.
@@ -3869,7 +3890,7 @@ class ModelGenerator {
       "${studioSpecs.isEmpty ? '' : ', DVStudioFieldSpec'}, DVStudioModelSpec"
       // The rules a model declares, named only where one declares them.
       "${studioSpecs.any((String spec) => spec.contains('DVStudioIndexSpec(')) ? ', DVStudioIndexSpec' : ''}"
-      "${studioSpecs.any((String spec) => spec.contains('DVModelAccess(')) ? ', DVAccess, DVModelAccess' : ''}"
+      "${<String>[...studioSpecs, ...pageSpecs].any((String spec) => spec.contains('DVModelAccess(')) ? ', DVAccess, DVModelAccess' : ''}"
       // Named only by a model that declared offline:, and this file is
       // excluded from an application's own analyze, so a missing name here
       // surfaces as a failure to compile the suite rather than as an error
@@ -4863,8 +4884,8 @@ class ModelGenerator {
           final Object? values = entry.value;
           if (values is! YamlList) continue;
           synonyms.write(
-            "    '${_escapeDart('${entry.key}')}': <String>["
-            '${values.map((Object? v) => "'${_escapeDart('$v')}'").join(', ')}'
+            "    '${esc('${entry.key}')}': <String>["
+            '${values.map((Object? v) => "'${esc('$v')}'").join(', ')}'
             '],\n',
           );
         }
@@ -4890,18 +4911,10 @@ class ModelGenerator {
     return 'DVSearchTuning(\n'
         '    synonyms: $synonymsSrc,\n'
         '    typoTolerance: $typoTolerance,\n'
-        "    highlightPre: '${_escapeDart(pre)}',\n"
-        "    highlightPost: '${_escapeDart(post)}',\n"
+        "    highlightPre: '${esc(pre)}',\n"
+        "    highlightPost: '${esc(post)}',\n"
         '  )';
   }
-
-  /// pubspec is project input, so a quote or backslash in a configured value
-  /// would otherwise close the generated literal and break a file far from the
-  /// line that caused it.
-  static String _escapeDart(String value) => value
-      .replaceAll(r'\', r'\\')
-      .replaceAll(r"'", r"\'")
-      .replaceAll(r'$', r'\$');
 
 }
 
@@ -5000,4 +5013,15 @@ String? dvStudioRelationOf(
   final String name = '${stem[0].toUpperCase()}${stem.substring(1)}';
   if (name == own || !models.contains(name)) return null;
   return name;
+}
+
+/// [source] with the imports the rule constants need, after the framework's
+/// own: the server copy keeps every import but Flutter's, so it has them too.
+String _withRuleImports(String source, DVRuleConstants constants) {
+  if (constants.imports.isEmpty) return source;
+  const String anchor = "import 'package:dartvel_flutter/dartvel_flutter.dart';";
+  final int at = source.indexOf(anchor);
+  if (at < 0) return '${constants.importLines}\n$source';
+  final int end = at + anchor.length;
+  return '${source.substring(0, end)}\n${constants.importLines}${source.substring(end)}';
 }

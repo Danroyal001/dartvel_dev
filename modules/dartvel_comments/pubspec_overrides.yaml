@@ -1,0 +1,10 @@
+# Local development only. pub reads this and never publishes it.
+dependency_overrides:
+  dartvel_core:
+    path: ../../packages/dartvel_core
+  dartvel_flutter:
+    path: ../../packages/dartvel_flutter
+  dartvel_cli:
+    path: ../../packages/dartvel_cli
+  dartvel_shelf:
+    path: ../../packages/dartvel_shelf

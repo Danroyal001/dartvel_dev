@@ -1,0 +1,17 @@
+name: backup
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+database type=single
+files type=single
+directory type=single
+--- help
+Back up the database and every stored file now (the same as dartvel backup create).
+
+Usage: dartvel db backup
+-h, --help         Print this usage information.
+    --database     The SQLite file to back up, when it is not the one dartvel.database names.
+    --files        The folder DV.FileStorage keeps files in, when dartvel.backup.files does not say.
+    --directory    Where backups are kept.
+
+Run "dartvel help" to see global options.

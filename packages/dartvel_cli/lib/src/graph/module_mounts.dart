@@ -14,6 +14,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:io' as io show Platform;
 
 import 'package:dartvel_core/dartvel.dart';
 import 'package:path/path.dart' as p;
@@ -1261,3 +1262,30 @@ _DVModuleModes _modesOf(
 
   return _DVModuleModes(shell, auth, theme, data, backendUrl);
 }
+
+/// Whether the parent at [root] generates [mount]'s client before its own.
+///
+/// A module mounted from source (`source.path`) always is. One mounted as a
+/// package is when pub resolved it to a path outside the pub cache -- a
+/// checkout of the developer's own, where the generated client is gitignored
+/// and the parent cannot build without it -- and not when it is a published
+/// package in the cache, which ships its client and is not this build's to
+/// write into. [pubCache] is the cache's root, `PUB_CACHE` or `~/.pub-cache`
+/// by default.
+bool dvParentGeneratesModule(String root, DVModuleMount mount, {String? pubCache}) {
+  if (mount.sourcePath.isEmpty) return false;
+  final String project = dvModuleProjectRoot(root, mount);
+  if (!Directory(project).existsSync()) return false;
+  if (!mount.fromPackage) return true;
+  final String? home = io.Platform.environment['HOME'] ?? io.Platform.environment['USERPROFILE'];
+  final String? cache = pubCache ??
+      io.Platform.environment['PUB_CACHE'] ??
+      (home == null ? null : p.join(home, io.Platform.isWindows ? 'AppData/Local/Pub/Cache' : '.pub-cache'));
+  if (cache == null) return false;
+  return !p.isWithin(p.normalize(p.absolute(cache)), project);
+}
+
+/// Where [mount]'s project is, for the parent at [root]: its source path
+/// under the parent when relative, itself when absolute.
+String dvModuleProjectRoot(String root, DVModuleMount mount) =>
+    p.normalize(p.absolute(p.join(root, mount.sourcePath)));

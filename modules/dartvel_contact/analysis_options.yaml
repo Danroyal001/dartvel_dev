@@ -1,0 +1,22 @@
+include: package:lints/recommended.yaml
+
+analyzer:
+  errors:
+    # A Dartvel generation input is a private declaration whose body is
+    # copied into generated code, so nothing in the module's own files
+    # calls it.
+    unused_element: ignore
+    unused_element_parameter: ignore
+  exclude:
+    - "lib/dartvel_client/**"
+    - ".dart_tool/**"
+    - build/**
+
+linter:
+  rules:
+    - always_declare_return_types
+    - avoid_print
+    - prefer_final_locals
+    - prefer_const_constructors
+    - prefer_single_quotes
+    - unawaited_futures

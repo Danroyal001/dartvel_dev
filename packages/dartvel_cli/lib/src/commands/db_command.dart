@@ -61,6 +61,10 @@ class DbCommand extends Command<void> {
     addSubcommand(DbPushSubcommand(root: root));
     addSubcommand(DbPullSubcommand(root: root));
     addSubcommand(DbSeedSubcommand(root: root));
+    // The spec's names for taking and putting back a backup; the same as
+    // `dartvel backup create` and `dartvel backup restore`.
+    addSubcommand(DVCommandAdapter(dvGeneratedCommand('db backup')));
+    addSubcommand(DVCommandAdapter(dvGeneratedCommand('db restore')));
   }
 }
 

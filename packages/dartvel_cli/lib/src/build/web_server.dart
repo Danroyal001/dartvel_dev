@@ -15,43 +15,14 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:dartvel_core/framework.dart' show DVRenderedPageCache, DVRenderedPage, dvRenderedPagesGeneration, dvMayCacheRenderedPage, dvRenderedPageKey, dvRenderedPageHeaders, dvRenderedPageNotModified, dvPageResolverIsStatic;
 
-import 'package:dartvel_core/dartvel.dart' show DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVCacheAdapter, DVImageVariants, DVPageData, DVPageDataCache, DVPageDataMode, DVPageDataResolver, DVPageRequest, DVPageVisibility, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvGlobalPrivacyControl, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvWithPrivacyOptOut, dvWithRequestTenant;
-// dartvel.hosts, decided by the same core functions the deployed server uses.
-import 'package:dartvel_core/dartvel.dart'
-    show
-        DVClientAddress,
-        DVHostSiteFile,
-        DVHostedRequest,
-        DVHosts,
-        DVHostsParse,
-        dvEffectiveHost,
-        dvHostSiteFileFor,
-        dvHostedRequest;
-// Shell-first streaming and each route's preloads, through the same core
-// functions the deployed server uses.
-import 'package:dartvel_core/dartvel.dart'
-    show
-        DVPageStreaming,
-        DVRoutePreloads,
-        dvRoutePreloadsFile,
-        dvShellFirstChunks,
-        dvWithPreloads;
+import 'package:dartvel_core/dartvel.dart' show DVRoutePage, DVCacheAdapter, DVImageVariants, DVPageDataCache, DVPageDataMode, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVSiteSeo, DVSitemapSource, DVWebServerSettings, dvGlobalPrivacyControl, dvMatchRoute, dvRenderRoute, dvWithPrivacyOptOut, dvWithRequestTenant;
+// dartvel.hosts, as the build reads it from pubspec.yaml.
+import 'package:dartvel_core/dartvel.dart' show DVHosts, DVHostsParse;
+// dartvel.redirects: one type and one parser, core's.
+import 'package:dartvel_core/dartvel.dart' show DVConfiguredRedirect;
 import 'package:dartvel_core/dartvel.dart' as core
     show
-        DVPageRedirect,
-        dvGuardProbePath,
-        dvGuardSignedOutLocation,
-        DVHostRedirect,
-        DVHostRedirectAnswer,
-        dvHostRedirectAnswer,
-        dvRedirectLocation,
-        DVSessionAuthentication,
-        DVSessionAuthenticationResult,
-        dvHostedSignInLocation,
-        DVConfiguredRedirect,
-        dvConfiguredRedirect,
         DVAdminServer,
         DVInterfaceText,
         DVModelDataApi,
@@ -61,6 +32,9 @@ import 'package:dartvel_core/dartvel.dart' as core
         Request,
         Response,
         dvPublishedPagesPath;
+import 'package:dartvel_core/http.dart' as core show Body, DVPeerAddress, Headers, Response;
+// The page pipeline and the site's front, the deployed server's own.
+import 'package:dartvel_shelf/dartvel_shelf.dart' show DVPagePolicy, dvPagePolicy, dvServePage, dvSiteFrontResponse;
 import 'package:path/path.dart' as p;
 import 'package:shelf/shelf.dart';
 import 'package:shelf_static/shelf_static.dart';
@@ -68,6 +42,7 @@ import 'package:shelf_static/shelf_static.dart';
 import 'admin_mount.dart';
 import 'admin_serving.dart';
 
+export 'package:dartvel_core/dartvel.dart' show DVConfiguredRedirect, dvParseRedirects;
 export 'package:dartvel_core/dartvel.dart' show DVPageData, DVPageDataCache, DVPageDataMode, DVPageDataResolver, DVPageRequest, DVPageVisibility, DVSiteSeo, DVWebServerSettings, dvMatchRoute, dvRenderPage, dvRenderRoute, dvRouteParams;
 
 
@@ -137,7 +112,7 @@ String dvWebServerManifest({
       if (redirects.isNotEmpty)
         'redirects': <String, Object?>{
           for (final MapEntry<String, DVConfiguredRedirectDeclaration> r in redirects.entries)
-            r.key: <String, Object?>{'to': r.value.to, 'status': r.value.status},
+            r.key: r.value.toJson(),
         },
       // dartvel.images, for the server's /_dartvel/image: the widths it may
       // resize to and the hosts it may fetch from. Absent when the build has
@@ -216,33 +191,41 @@ List<String> dvWebServerStaleFiles({required List<String> present}) =>
             path.endsWith('/index.html') && path != 'index.html')
         .toList();
 
-/// The server `dartvel build web-server` is for.
+/// The server `dartvel build web-server` is for, as `dartvel dev --release`
+/// runs it.
 ///
 /// The static target prerenders a file per route. This one keeps one shell and
 /// assembles the page when it is asked for, so a route's title, canonical and
 /// crawler-visible text are computed per request rather than baked in.
 ///
-/// Written because `dvServeRoute` had no caller: the build wrote a manifest,
-/// deleted the static files it would otherwise have shadowed, and left
-/// nothing that read either. `dartvel dev --release` fell through to files the same
-/// build had just removed.
+/// The page itself is dartvel_shelf's [dvServePage], the same function the
+/// deployed binary falls back to, and what the site answers ahead of its
+/// files is the binary's [dvSiteFrontResponse]. This handler was a second
+/// copy of that pipeline, and the copies drifted: the preview served a bare
+/// shell where the binary served the application's not-found page, ignored
+/// the off switches and switched-off modules, and the binary ignored the
+/// reader's Global Privacy Control signal on pages. What is left here is
+/// only what the binary answers with its router: Studio, the pages it
+/// published, the data API, and the site's files from disk.
 ///
-/// Assets are served from disk. Anything that is not a file on disk is a
-/// route, including paths no route matches — a single-page application owns
-/// its own not-found page, and returning the server's would replace it with a
-/// blank one.
+/// Anything that is not a file on disk is a route, including paths no route
+/// matches: the application owns its not-found page, and the server's own
+/// would replace it with a blank one.
 ///
 /// [streaming] overrides what the build declared: true is the head written
 /// ahead of the body, false one write. Left null, the declaration decides,
-/// `shell` included -- the head sent before the data, through the same
-/// [dvShellFirstChunks] the deployed server uses, so the page previewed is
-/// the page served.
+/// `shell` included. [pageDataMode], [cacheTtl] and [staleFor] stand in for
+/// the declaration the same way, and [description], [image] and [siteName]
+/// for what dartvel.seo declared.
 Handler dvWebServerHandler({
   required String webRoot,
   String? description,
   String? image,
   String? siteName,
   DVPageDataResolver? pageData,
+  // The pages written since the build (a blog's posts), added to
+  // /sitemap.xml as the deployed server adds them (dv.serve(sitemapEntries:)).
+  Iterable<DVSitemapSource> sitemapEntries = const <DVSitemapSource>[],
   DVPageDataMode? pageDataMode,
   Duration? cacheTtl,
   Duration? staleFor,
@@ -265,669 +248,221 @@ Handler dvWebServerHandler({
   // What every response carries unless it set its own: the binary's set, so
   // the preview answers as production does (cross-origin isolation included).
   Map<String, String> securityHeaders = core.dvDefaultSecurityHeaders,
+  // dartvel.security.pageCsp, as the binary is built with it: every HTML
+  // response gets it, its 'inline-scripts' source filled in per page by the
+  // same step the binary's serve() runs. Null sends none.
+  String? pageContentSecurityPolicy,
 }) {
-  // The pages this serves carry the interface text changed in Studio.
+  // The pages this serves carry the interface text changed in Studio,
+  // applied by the page pipeline as the deployed server applies it.
   core.DVInterfaceText.served = adminServer?.api.interfaceText;
-  final manifestFile = File(p.join(webRoot, 'dartvel_routes.json'));
-  final shellFile = File(p.join(webRoot, 'index.html'));
+  final File manifestFile = File(p.join(webRoot, 'dartvel_routes.json'));
+  final Object? manifest = manifestFile.existsSync() ? jsonDecode(manifestFile.readAsStringSync()) : null;
+  final DVWebServerSettings declared =
+      DVWebServerSettings.parse(manifest is Map ? manifest['server'] : null);
+  // What this server was started with in place of the declaration; null when
+  // nothing was, and the build's declaration decides on every request.
+  final DVWebServerSettings? settings =
+      pageDataMode == null && cacheTtl == null && staleFor == null && streaming == null
+          ? null
+          : DVWebServerSettings(
+              pageDataMode: pageDataMode ?? declared.pageDataMode,
+              cacheTtl: cacheTtl ?? declared.cacheTtl,
+              staleFor: staleFor ?? declared.staleFor,
+              streamingMode: streaming == null
+                  ? declared.streamingMode
+                  : (streaming ? DVPageStreaming.head : DVPageStreaming.off),
+              cache: declared.cache,
+              http: declared.http,
+            );
+  final DVSiteSeo? site = description == null && image == null && siteName == null
+      ? null
+      : DVSiteSeo(name: siteName, description: description, image: image);
+  // The kept page data, this server's own: given a store, it lives there
+  // rather than in this process, so a second server serves what the first
+  // resolved.
+  final DVWebServerSettings effective = settings ?? declared;
+  final DVPageDataCache cache =
+      DVPageDataCache(ttl: effective.cacheTtl, staleFor: effective.staleFor, shared: pageStore);
 
-  final Map<String, Object?> manifest = manifestFile.existsSync()
-      ? (jsonDecode(manifestFile.readAsStringSync()) as Map)
-          .cast<String, Object?>()
-      : <String, Object?>{};
-  final Map<String, Object?> routeMap =
-      (manifest['routes'] as Map?)?.cast<String, Object?>() ??
-          <String, Object?>{};
+  final Handler files = createStaticHandler(webRoot);
 
-  final titles = <String, String>{
-    for (final MapEntry<String, Object?> e in routeMap.entries)
-      if ((e.value as Map?)?['title'] is String)
-        e.key: (e.value as Map)['title'] as String,
-  };
-  final text = <String, List<String>>{
-    for (final MapEntry<String, Object?> e in routeMap.entries)
-      e.key: <String>[
-        for (final Object? line
-            in ((e.value as Map?)?['text'] as List?) ?? const <Object?>[])
-          '$line',
-      ],
-  };
-  // Each route's page, as `dartvel build web` renders it: the same function
-  // renders it here, so a preview answers with the bytes a static build wrote.
-  final pages = <String, DVRoutePage>{
-    for (final MapEntry<String, Object?> e in routeMap.entries)
-      if ((e.value as Map?)?['page'] is Map)
-        e.key: DVRoutePage.fromJson(
-            ((e.value as Map)['page'] as Map).cast<String, Object?>()),
-  };
-  // A mounted micro-site's routes, and where each one really answers. The
-  // build has written these since federation landed and the deployed backend
-  // has acted on them; this server read the same file and skipped the key,
-  // so `dartvel dev --release` handed back the parent's own empty shell for a
-  // module path and gave the developer nothing to go on.
-  final locations = <String, String>{
-    for (final MapEntry<String, Object?> e in routeMap.entries)
-      if ((e.value as Map?)?['location'] is String)
-        e.key: (e.value as Map)['location'] as String,
-  };
-  // Routes whose answer depends on who asks, so never sent before the data.
-  final guarded = <String>{
-    for (final MapEntry<String, Object?> e in routeMap.entries)
-      if ((e.value as Map?)?['guarded'] == true) e.key,
-  };
-  // Where each guarded route's own guard sent the build's browser, which had
-  // no session (dvProbeSignedOut).
-  final signedOutAt = <String, String>{
-    for (final MapEntry<String, Object?> e in routeMap.entries)
-      if ((e.value as Map?)?['signedOut'] is String)
-        e.key: (e.value as Map)['signedOut'] as String,
-  };
-  final siteUrl = manifest['siteUrl'] as String?;
-  // dartvel.hosts, as the build carried it. Empty without hosts, and then
-  // every request is served exactly as before.
-  final DVHosts hosts = DVHosts.fromJson(manifest['hosts']);
-  final DVSiteSeo site = DVSiteSeo.parse(manifest['site']);
-  final DVWebServerSettings declared = DVWebServerSettings.parse(manifest['server']);
-  final DVPageDataMode mode = pageDataMode ?? declared.pageDataMode;
-  final Duration ttl = cacheTtl ?? declared.cacheTtl;
-  final Duration stale = staleFor ?? declared.staleFor;
-  final DVPageStreaming streamingMode = streaming == null
-      ? declared.streamingMode
-      : (streaming ? DVPageStreaming.head : DVPageStreaming.off);
-  final bool stream = streamingMode != DVPageStreaming.off;
-  // Each route's own deferred parts and first-frame images, from the build.
-  // Read once: a preview serves one build, and a rebuild restarts it.
-  final File preloadsFile = File(p.join(webRoot, dvRoutePreloadsFile));
-  final DVRoutePreloads preloads = DVRoutePreloads.parse(
-      preloadsFile.existsSync() ? preloadsFile.readAsStringSync() : null);
-  // Given a store, the kept pages live there rather than in this process,
-  // so a second server serves what the first resolved.
-  final DVPageDataCache cache = DVPageDataCache(ttl: ttl, staleFor: stale, shared: pageStore);
-
-  /// The data for [request], by the mode: resolved, kept, served stale, or
-  /// not asked for at all.
-  Future<DVPageData?> resolve(DVPageRequest? request) async {
-    final DVPageDataResolver? resolver = pageData;
-    if (resolver == null || request == null) return null;
-    return cache.resolve(request, resolver, mode);
-  }
-
-  // dvServeRoute falls back to the site name and then to the path itself, so
-  // without one a route nobody declared titles the tab with its own URL. The
-  // shell already carries the site's title, written there by the same build.
-  String? shellTitle;
-  if (shellFile.existsSync()) {
-    final match = RegExp(r'<title>(.*?)</title>', dotAll: true)
-        .firstMatch(shellFile.readAsStringSync());
-    shellTitle = match?.group(1)?.trim();
-  }
-
-  final files = createStaticHandler(webRoot);
-
-  // The tenant the request named, current for everything this handler does.
-  //
-  // Nothing here resolved one, so a page whose data comes from a
-  // tenant-scoped model rendered the default tenant's rows while the
-  // deployed server rendered the caller's. That is the divergence this
-  // target exists to avoid: the page a developer previews is meant to be
-  // the page the server sends.
-  //
-  // Handed a map rather than the shelf request, because the resolver reads
-  // the host and the headers and knows neither shape. requestedUri carries
-  // the Host header, which is where a tenant subdomain lives; request.url
-  // is the path alone.
-  Future<Response> render(Request request) => dvWithRequestTenant(
-        <String, Object?>{
-          'url': request.requestedUri,
-          'headers': request.headers,
-        },
-        // And the request's own Sec-GPC signal, in force for the page it
-        // renders: a page is where the measurement an opt-out is about
-        // usually starts.
-        () => dvWithPrivacyOptOut(dvGlobalPrivacyControl(request.headers),
-            () async {
-          final path = '/${request.url.path}';
-
-    // The admin, before anything else looks at the path.
-    //
-    // First because the answer for a hidden admin has to be the same nothing
-    // the application returns for a route it does not serve. Falling through
-    // to the static handler or the shell would answer a request for the
-    // admin with the application's own page, which tells whoever asked that
-    // the path means something here.
-    if (publishedPages != null && path == core.dvPublishedPagesPath) {
-      final core.Response? pages =
-          await publishedPages.respond(await _coreRequest(request));
-      if (pages != null) return _shelfResponse(pages);
-    }
-    // Without Studio nothing is published, and the web app still asks on
-    // every page: an empty list, not a 404 in every visitor's console.
-    if (publishedPages == null &&
-        path == core.dvPublishedPagesPath &&
-        request.method == 'GET') {
-      return Response.ok('{"pages":[]}', headers: <String, String>{
-        'content-type': 'application/json; charset=utf-8',
-        'cache-control': 'no-store',
-      });
-    }
-
-    // Interface text changed in Studio, one JSON per language for the app.
-    if (adminServer != null) {
-      final core.Response? text = await adminServer.api.interfaceText
-          .respond(await _coreRequest(request));
-      if (text != null) return _shelfResponse(text);
-    }
-
-    if (modelData != null && modelData.owns(path)) {
-      final core.Response? data =
-          await modelData.respond(await _coreRequest(request));
-      if (data != null) return _shelfResponse(data);
-    }
-
-    if (adminServer != null) {
-      if (adminServer.mount.owns(path)) {
-        final core.Response? answered =
-            await adminServer.respond(await _coreRequest(request));
-        if (answered == null) {
-          return Response(dvAdminHiddenStatus,
-              body: '', headers: dvAdminHiddenHeaders);
-        }
-        return _shelfResponse(answered);
-      }
-      // Studio's code, loaded from the site root like any deferred part, and
-      // never a file here: given to a caller the grant admits, and to anybody
-      // else answered as the path that does not exist that it is for them.
-      if (path.length > 1 &&
-          adminServer.studioParts.containsKey(path.substring(1))) {
-        final core.Response? part =
-            await adminServer.respond(await _coreRequest(request));
-        if (part != null) return _shelfResponse(part);
-      }
-    } else if (admin != null &&
-        dvAdminFor(path, admin, authenticated: false) !=
-            DVAdminRequest.notTheAdmin) {
-      // A mount with nothing to answer it: hidden, whoever asks.
-      return Response(dvAdminHiddenStatus,
-          body: '', headers: dvAdminHiddenHeaders);
-    }
-
-    // With dartvel.hosts, robots.txt and the sitemap answer per host, ahead
-    // of the files the build wrote, as on the deployed server.
-    if (hosts.isNotEmpty) {
-      String? built(String name) {
-        final File file = File(p.join(webRoot, name));
-        return file.existsSync() ? file.readAsStringSync() : null;
-      }
-
-      final DVHostSiteFile? hostFile = dvHostSiteFileFor(
-        hosts,
-        host: _shelfRequestHost(request),
-        path: path,
-        patterns: routeMap.keys,
-        robots: built('robots.txt'),
-        sitemap: built('sitemap.xml'),
-      );
-      if (hostFile != null) {
-        return Response(hostFile.status, body: hostFile.body, headers: <String, String>{
-          'content-type': hostFile.contentType,
-          'cache-control': hostFile.status == 200 ? 'public, no-cache' : 'no-store',
-        });
-      }
-    }
-
-    // A file on disk wins, so main.dart.js and the assets are served as
-    // themselves. index.html does not: it is the shell, and serving it raw
-    // would hand back a page with no route metadata at all.
-    final onDisk = File(p.join(webRoot, request.url.path));
-    if (request.url.path.isNotEmpty && onDisk.existsSync()) {
-      return files(request);
-    }
-
-    // dartvel.hosts redirecting hosts, as the deployed server answers them.
-    final core.DVHostRedirectAnswer? hostMoved = core.dvHostRedirectAnswer(
-      core.DVHostRedirect.listFromJson(manifest['hostRedirects']),
-      host: _shelfRequestHost(request),
-      rawPath: '/${request.url.path}',
-      query: request.url.query,
-      siteRedirects: manifest['redirects'],
+  Future<Response> answer(Request request) {
+    // Headers only: shelf's body can be read once, and Studio's handlers
+    // below read it from the request themselves.
+    final core.Request page = core.Request(
+      method: request.method,
+      url: request.requestedUri,
+      headers: _coreHeaders(request),
+      bodyStream: const Stream<List<int>>.empty(),
+      peerAddressOf: _peer(request),
     );
-    if (hostMoved != null) {
-      return Response(hostMoved.status, headers: <String, String>{'location': hostMoved.location});
-    }
+    // The tenant the request named and its Global Privacy Control signal, in
+    // force for Studio and the data API as for the page.
+    return dvWithRequestTenant(
+        page,
+        () => dvWithPrivacyOptOut(dvGlobalPrivacyControl(request.headers), () async {
+              final String path = '/${request.url.path}';
+              // The request with its body, made once: shelf's body can be read
+              // once, and more than one of Studio's handlers may be asked.
+              core.Request? full;
+              core.Request withBody() => full ??= _coreRequest(request);
 
-    // dartvel.redirects, as the deployed server answers them (dartvel_shelf).
-    final core.DVConfiguredRedirect? configured =
-        core.dvConfiguredRedirect(manifest['redirects'], '/${request.url.path}');
-    if (configured != null) {
-      return Response(configured.status,
-          headers: <String, String>{'location': core.dvRedirectLocation(configured.to, request.url.query)});
-    }
+              // The admin, before anything else looks at the path.
+              //
+              // First because the answer for a hidden admin has to be the same
+              // nothing the application returns for a route it does not serve.
+              // Falling through to the static handler or the shell would answer
+              // a request for the admin with the application's own page, which
+              // tells whoever asked that the path means something here.
+              if (publishedPages != null && path == core.dvPublishedPagesPath) {
+                final core.Response? pages = await publishedPages.respond(withBody());
+                if (pages != null) return await _shelfResponse(pages);
+              }
+              // Without Studio nothing is published, and the web app still asks
+              // on every page: an empty list, not a 404 in every visitor's
+              // console.
+              if (publishedPages == null && path == core.dvPublishedPagesPath && request.method == 'GET') {
+                return Response.ok('{"pages":[]}', headers: <String, String>{
+                  'content-type': 'application/json; charset=utf-8',
+                  'cache-control': 'no-store',
+                });
+              }
 
-    if (!shellFile.existsSync()) {
-      return Response.notFound('No index.html in $webRoot.');
-    }
+              // Interface text changed in Studio, one JSON per language for the app.
+              if (adminServer != null) {
+                final core.Response? text = await adminServer.api.interfaceText.respond(withBody());
+                if (text != null) return await _shelfResponse(text);
+              }
 
-    // dartvel.hosts: the route this host's path means, a 301 when another
-    // host owns it, and the page rendered at its own path on its owner's
-    // origin -- dvHostedRequest, which the deployed server calls too.
-    bool isRoute(String route) => dvMatchRoute(route, routeMap.keys) != null;
-    final DVHostedRequest? hosted = hosts.isEmpty
-        ? null
-        : dvHostedRequest(
-            hosts,
-            host: _shelfRequestHost(request),
-            rawPath: path,
-            query: request.url.query,
-            isRoute: isRoute,
-          );
-    final String? hostedRedirect = hosted?.redirect;
-    if (hostedRedirect != null) {
-      return Response(301, headers: <String, String>{'location': hostedRedirect});
-    }
-    final String cleanPath = hosted?.path ?? (path == '/' ? '/' : path.replaceAll(RegExp(r'/+$'), ''));
-    final String pagePath = hosted?.pagePath ?? cleanPath;
-    final String? pageSiteUrl = hosted?.siteUrl ?? siteUrl;
+              if (modelData != null && modelData.owns(path)) {
+                final core.Response? data = await modelData.respond(withBody());
+                if (data != null) return await _shelfResponse(data);
+              }
 
-    // Federated first, ahead of resolving anything: the page belongs to the
-    // module and the parent has no data for it, so asking a resolver would
-    // be work thrown away at best and a wrong answer at worst.
-    if (locations.isNotEmpty) {
-      final DVPageRequest? mounted = dvMatchRoute(cleanPath, locations.keys);
-      if (mounted != null) {
-        final String target =
-            dvFederatedTarget(locations[mounted.pattern]!, mounted);
-        if (target.isNotEmpty) {
-          return Response.found(target);
-        }
-        // A location that is not somewhere to send anybody falls through to
-        // the ordinary page rather than redirecting: dvFederatedTarget
-        // refuses anything that is not http or https with a host, and
-        // obeying it anyway is how an open redirect starts.
-      }
-    }
+              if (adminServer != null) {
+                if (adminServer.mount.owns(path)) {
+                  final core.Response? answered = await adminServer.respond(withBody());
+                  if (answered == null) {
+                    return Response(dvAdminHiddenStatus, body: '', headers: dvAdminHiddenHeaders);
+                  }
+                  return await _shelfResponse(answered);
+                }
+                // Studio's code, loaded from the site root like any deferred
+                // part, and never a file here: given to a caller the grant
+                // admits, and to anybody else answered as the path that does
+                // not exist that it is for them.
+                if (path.length > 1 && adminServer.studioParts.containsKey(path.substring(1))) {
+                  final core.Response? part = await adminServer.respond(withBody());
+                  if (part != null) return await _shelfResponse(part);
+                }
+              } else if (admin != null &&
+                  dvAdminFor(path, admin, authenticated: false) != DVAdminRequest.notTheAdmin) {
+                // A mount with nothing to answer it: hidden, whoever asks.
+                return Response(dvAdminHiddenStatus, body: '', headers: dvAdminHiddenHeaders);
+              }
 
-    const Map<String, String> htmlHeaders = <String, String>{
-      'content-type': 'text/html; charset=utf-8',
-      // Assembled per request, so a cached copy is the thing this target
-      // exists to avoid.
-      'cache-control': 'no-store',
-    };
+              // A resized image, robots.txt and the sitemap for the host or
+              // tenant asked, and an HTML file with the off switches applied:
+              // what the deployed server answers ahead of its files.
+              final core.Response? front = await dvSiteFrontResponse(page, webRoot, sitemapEntries: sitemapEntries);
+              if (front != null) return await _shelfResponse(front);
 
-    final String shell = shellFile.readAsStringSync();
-    // What the head falls back to when the page says nothing itself: what
-    // this server was constructed with, then what dartvel.seo declared and
-    // the build carried in the manifest, then the shell's own title. Not
-    // optional decoration -- rendering replaces the shell's head block
-    // wholesale, so a value missing here is a value deleted from the page.
-    // A host's own name and description stand in for dartvel.seo's there.
-    final String? siteDescription =
-        description ?? hosted?.description ?? site.description;
-    final String? siteImage = image ?? site.image;
-    final String? name =
-        siteName ?? hosted?.siteName ?? site.name ?? shellTitle;
+              // A file on disk wins, so main.dart.js and the assets are served
+              // as themselves.
+              if (request.url.path.isNotEmpty && File(p.join(webRoot, request.url.path)).existsSync()) {
+                return files(request);
+              }
 
-    final DVPageRequest? matched =
-        dvMatchRoute(cleanPath, routeMap.keys, headers: request.headers, query: request.url.queryParameters);
-    // The route's own parts and images: they depend on the route, never on
-    // the data, so they go in whatever part of the head goes first.
-    final String routePreloads = matched == null
-        ? ''
-        : preloads.linksFor(matched.pattern, shell: shell);
-
-    // `shell`: the head goes out before the data exists, except for a
-    // guarded route, whose status depends on the data.
-    if (streamingMode == DVPageStreaming.shell &&
-        pageData != null &&
-        matched != null &&
-        !guarded.contains(matched.pattern)) {
-      final Stream<String>? chunks = dvShellFirstChunks(
-        shell: shell,
-        path: pagePath,
-        // dvServeRoute's rule, so the title is the one this server writes
-        // without streaming.
-        title: titles[matched.pattern] ?? name ?? cleanPath,
-        text: text[matched.pattern] ?? const <String>[],
-        refusedTitle: name ?? cleanPath,
-        resolving: resolve(matched),
-        siteUrl: pageSiteUrl,
-        siteName: name,
-        description: siteDescription,
-        image: siteImage,
-        preloads: routePreloads,
-        routePage: pages[matched.pattern]?.at(pagePath, siteUrl: hosted?.siteUrl),
-      );
-      if (chunks != null) {
-        return Response.ok(
-            (hosted == null
-                    ? chunks
-                    : chunks.map((String chunk) =>
-                        hosted.withLinks(chunk, isRoute: isRoute)))
-                .map<List<int>>(utf8.encode),
-            headers: htmlHeaders);
-      }
-    }
-
-    DVPageData? data = await resolve(matched);
-    // As the deployed server answers (dartvel_shelf's SSR): a page's data
-    // may send the browser on, and a path no route serves asks the
-    // not-found route's data function whether it goes somewhere.
-    if (pageData != null && matched == null && routeMap.containsKey('/404')) {
-      final DVPageData? notFound = await pageData(DVPageRequest(
-        path: cleanPath,
-        pattern: '/404',
-        params: const <String, String>{},
-        headers: request.headers,
-        query: request.url.queryParameters,
-      ));
-      if (notFound?.redirect != null) data = notFound;
-    }
-    final core.DVPageRedirect? sendOn = data?.redirect;
-    if (sendOn != null) {
-      final Uri to = Uri.parse(sendOn.to);
-      return Response(sendOn.status.code, headers: <String, String>{
-        'location': hosted == null ? sendOn.to : hosted.publicUrl(to.path, query: to.query),
-        'cache-control': sendOn.status.isPermanent ? 'public, max-age=3600' : 'no-store',
-      });
-    }
-
-    // A guarded route for somebody signed out goes where the application's
-    // own guard sent the build's browser, as the deployed server sends it
-    // (dartvel_shelf's SSR); or, when the guard let the browser stay, gets
-    // the screen the build captured there. Otherwise the declared sign-in
-    // page; never the guarded screen itself.
-    final String? landed = matched == null ? null : signedOutAt[matched.pattern];
-    final String? guardSent = matched == null || landed == null || !guarded.contains(matched.pattern)
-        ? null
-        : core.dvGuardSignedOutLocation(hosted, landed, matched);
-    final bool keptInPlace = guardSent != null &&
-        Uri.parse(landed!).path == core.dvGuardProbePath(matched!.pattern);
-    final bool signedOut = matched != null &&
-        guarded.contains(matched.pattern) &&
-        (data == null || data.visibility == DVPageVisibility.public) &&
-        !await _signedIn(request);
-    if (signedOut && guardSent != null && !keptInPlace) {
-      return Response.found(guardSent,
-          headers: const <String, String>{'cache-control': 'no-store'});
-    }
-    if (signedOut && guardSent == null) {
-      final Object? signIn = manifest['signIn'];
-      if (signIn is String && signIn.isNotEmpty && signIn != cleanPath) {
-        final String from =
-            '$cleanPath${request.url.hasQuery ? '?${request.url.query}' : ''}';
-        return Response.found(core.dvHostedSignInLocation(hosted, signIn, from),
-            headers: const <String, String>{'cache-control': 'no-store'});
-      }
-      return Response(401,
-          body: dvServeRoute(
-            shell: shell,
-            path: pagePath,
-            routes: const <String, String>{},
-            text: const <String, List<String>>{},
-            siteUrl: pageSiteUrl,
-            siteName: name,
-          ),
-          headers: htmlHeaders);
-    }
-
-    // Hidden or unauthorized: the shell with none of the data, and the
-    // status that says why, so a crawler indexes nothing and the client can
-    // sign the person in. The site's description and image stay off too --
-    // they describe a page the reader is not being shown.
-    if (data != null && data.visibility != DVPageVisibility.public) {
-      final String bare = dvServeRoute(
-        shell: shell,
-        path: pagePath,
-        routes: const <String, String>{},
-        text: const <String, List<String>>{},
-        siteUrl: pageSiteUrl,
-        siteName: name,
-      );
-      return Response(data.visibility == DVPageVisibility.hidden ? 404 : 401, body: bare, headers: htmlHeaders);
-    }
-
-    // A guard that keeps signed-out visitors in place: its captured page is
-    // their screen, and a signed-in reader is not sent it.
-    final DVRoutePage? routePage =
-        matched == null || (keptInPlace && !signedOut) ? null : pages[matched.pattern];
-    final String page = data == null && routePage != null
-        ? dvRenderRoutePage(shell, routePage.at(pagePath, siteUrl: hosted?.siteUrl))
-        : data == null
-        ? dvServeRoute(
-            shell: shell,
-            path: pagePath,
-            routes: titles,
-            text: text,
-            route: cleanPath,
-            siteUrl: pageSiteUrl,
-            description: siteDescription,
-            image: siteImage,
-            siteName: name,
-          )
-        : dvRenderPage(
-            shell: shell,
-            path: pagePath,
-            data: data,
-            siteUrl: pageSiteUrl,
-            siteName: name,
-            description: siteDescription,
-            image: siteImage,
-            route: routePage?.at(pagePath, siteUrl: hosted?.siteUrl),
-          );
-
-    // The route's own parts and images at the end of its head, as the
-    // deployed server writes them, and its links as that server writes
-    // them for the host asked.
-    // Interface text changed in Studio, as the deployed server applies it.
-    final String linked = hosted?.withLinks(page, isRoute: isRoute) ?? page;
-    final String served = dvMinifyHtml(dvWithPreloads(
-        await core.DVInterfaceText.served?.translatePage(linked) ?? linked,
-        routePreloads));
-
-    // A path nothing serves is a 404, with the shell still the body so the
-    // app draws its not-found page. Answering 200 was a soft 404: a crawler
-    // indexed every mistyped address as a page. A Studio page is a route the
-    // manifest does not list, so the published ones are asked first, and a
-    // manifest with no routes at all says nothing about what is missing.
-    if (matched == null &&
-        routeMap.isNotEmpty &&
-        !(await publishedPages?.routes() ?? const <String>{})
-            .contains(cleanPath)) {
-      return Response.notFound(served, headers: htmlHeaders);
-    }
-
-    // A sign-in screen at a private address: nothing for a search engine.
-    final Map<String, String> pageHeaders = keptInPlace && signedOut
-        ? <String, String>{...htmlHeaders, 'x-robots-tag': 'noindex, nofollow'}
-        : htmlHeaders;
-    if (!stream) return Response.ok(served, headers: pageHeaders);
-
-    // Streamed: the head goes out as its own chunk, the rest after it, so
-    // the title is on the wire before the body is. Where the cut goes is
-    // dvPageChunks' decision rather than this file's, because the backend
-    // streams too and two copies of the rule drift.
-    // No content-length, so the server sends it chunked; shelf treats an
-    // explicit chunked header as a body already encoded, which this is not.
-    return Response.ok(
-      Stream<List<int>>.fromIterable(
-        <List<int>>[for (final String c in dvPageChunks(served)) utf8.encode(c)],
-      ),
-      headers: pageHeaders,
-    );
-        }),
-      );
-  final documents = DVRenderedPageCache();
-  Future<Response> answer(Request request) async {
-    // With dartvel.hosts, the route the host maps the path to, and the
-    // document kept per effective host.
-    final String? effectiveHost =
-        hosts.isEmpty ? null : _shelfRequestHost(request);
-    final path = hosts.isEmpty
-        ? '/${request.url.path}'.replaceAll(RegExp(r'/+$'), '')
-        : dvHostedRequest(hosts,
-                host: effectiveHost,
-                rawPath: '/${request.url.path}',
-                isRoute: (_) => false)
-            .path;
-    final matched = dvMatchRoute(path.isEmpty ? '/' : path, routeMap.keys);
-    final route = matched == null ? null : routeMap[matched.pattern];
-    if ((request.url.path.isNotEmpty &&
-            File(p.join(webRoot, request.url.path)).existsSync()) ||
-        (admin?.owns('/${request.url.path}') ?? false) ||
-        (adminServer?.mount.owns('/${request.url.path}') ?? false) ||
-        !dvMayCacheRenderedPage(
-          request.method,
-          request.headers,
-          route is Map ? route : null,
-          staticContent: dvPageResolverIsStatic(pageData, matched?.pattern),
-        )) {
-      return render(request);
-    }
-    final key = dvRenderedPageKey(
-      hosts.isEmpty
-          ? webRoot
-          : '$webRoot|host=${hosts.matchOrPrimary(effectiveHost).origin}',
-      request.requestedUri,
-      request.headers,
-      // As the deployed server: a kept page's render reads no query.
-      pageReadsQuery: false,
-    );
-    DVRenderedPage? kept = documents.get(key);
-    if (kept == null) {
-      final generation = dvRenderedPagesGeneration;
-      final response = await render(request);
-      if (response.statusCode != 200 ||
-          response.headers.containsKey('set-cookie') ||
-          (response.headers['content-type'] ?? '')
-                  .split(';')
-                  .first
-                  .trim()
-                  .toLowerCase() !=
-              'text/html') {
-        return response;
-      }
-      final bytes = await response.read().expand((chunk) => chunk).toList();
-      final headers = {...response.headers, ...dvRenderedPageHeaders(bytes)};
-      documents.put(
-        key,
-        bytes,
-        headers,
-        status: response.statusCode,
-        generation: generation,
-      );
-      kept = DVRenderedPage(bytes, headers);
-    }
-    final notModified = dvRenderedPageNotModified(
-      request.headers['if-none-match'],
-      kept.headers['etag']!,
-    );
-    return Response(
-      notModified ? 304 : 200,
-      headers: kept.headers,
-      body: notModified ? null : kept.bytes,
-    );
+              // Every other path is a page, answered by the deployed server's
+              // own pipeline. A Studio page is a route the manifest does not
+              // list, so the published ones are asked before a path is called
+              // missing.
+              return await _shelfResponse(await dvServePage(
+                page,
+                webRoot,
+                pageData: pageData,
+                cache: cache,
+                pageStore: pageStore,
+                publishedRoutes: publishedPages?.routes,
+                serverSettings: settings,
+                siteSeo: site,
+              ));
+            }));
   }
 
   // The headers the deployed server's serve() adds to every response, added
   // here as well so the preview answers with what production sends.
+  // And the page Content-Security-Policy, after them as there.
+  final DVPagePolicy? pagePolicy = dvPagePolicy(pageContentSecurityPolicy, webRoot);
   return (Request request) async {
     final Response response = await answer(request);
     final Map<String, String> missing = <String, String>{
       for (final MapEntry<String, String> header in securityHeaders.entries)
         if (!response.headers.containsKey(header.key)) header.key: header.value,
     };
-    return missing.isEmpty ? response : response.change(headers: missing);
+    final Response secured = missing.isEmpty ? response : response.change(headers: missing);
+    // Only HTML goes through the step (it decides the same), so a script or
+    // an image is sent as the static handler streams it, not read into
+    // memory to be looked at.
+    if (pagePolicy == null || !(secured.mimeType ?? '').startsWith('text/html')) return secured;
+    return _shelfResponse(await pagePolicy(_runtimeResponse(secured)));
   };
 }
 
+/// Shelf's [response] as the runtime's, for a step written against it. A
+/// body of unknown length is a stream, as the page pipeline streams one.
+core.Response _runtimeResponse(Response response) => core.Response(
+      response.statusCode,
+      headers: core.Headers(<String, dynamic>{
+        for (final MapEntry<String, List<String>> header in response.headersAll.entries) header.key: header.value,
+      }),
+      body: response.read(),
+      isStream: response.contentLength == null,
+    );
+
+/// [request]'s headers as the runtime's, every value kept.
+core.Headers _coreHeaders(Request request) => core.Headers(<String, dynamic>{
+      for (final MapEntry<String, List<String>> header in request.headersAll.entries)
+        header.key: header.value,
+    });
+
+/// The connection's peer, as the runtime's client-address resolver reads it,
+/// so a trusted proxy's X-Forwarded-Host decides the host here as on the
+/// deployed server.
+core.DVPeerAddress? Function() _peer(Request request) => () {
+      final Object? info = request.context['shelf.io.connection_info'];
+      return info is HttpConnectionInfo ? core.DVPeerAddress.tryParse(info.remoteAddress.address) : null;
+    };
 
 /// [request] as the runtime's own request, for a server written against it.
-Future<core.Request> _coreRequest(Request request) async => core.Request(
+core.Request _coreRequest(Request request) => core.Request(
       method: request.method,
       url: request.requestedUri,
-      headers: core.Headers(<String, dynamic>{
-        for (final MapEntry<String, List<String>> header
-            in request.headersAll.entries)
-          header.key: header.value,
-      }),
+      headers: _coreHeaders(request),
       bodyStream: request.read(),
+      peerAddressOf: _peer(request),
     );
 
-/// The runtime's [response] as shelf's.
-Response _shelfResponse(core.Response response) => Response(
-      response.status,
-      body: response.body?.bytes().asStream(),
-      headers: <String, Object>{
-        for (final MapEntry<String, List<String>> header
-            in response.headers.multiValueMap.entries)
-          header.key: header.value,
-      },
-    );
-
-/// Whether [request] carries a live session of the application's own.
-Future<bool> _signedIn(Request request) async {
-  final core.DVSessionAuthenticationResult result =
-      // The same question every server asks, on the request as the deployed
-      // server sees it.
-      await core.DVSessionAuthentication.ofRequest(core.Request(
-        method: request.method,
-        url: request.requestedUri,
-        headers: core.Headers(<String, dynamic>{
-          for (final MapEntry<String, List<String>> header in request.headersAll.entries)
-            header.key: header.value,
-        }),
-        // Headers only: shelf's body can be read once, and the handler
-        // that answers the request may still need it.
-        bodyStream: const Stream<List<int>>.empty(),
-      ));
-  return !result.refused && result.principal != null;
+/// The runtime's [response] as shelf's. A streamed page stays a stream, so
+/// its head is on the wire before its data is; anything else goes out whole,
+/// with its length.
+Future<Response> _shelfResponse(core.Response response) async {
+  final core.Body? body = response.body;
+  return Response(
+    response.status,
+    body: body == null ? null : (response.isStream ? body.stream : await body.bytes()),
+    headers: <String, Object>{
+      for (final MapEntry<String, List<String>> header in response.headers.multiValueMap.entries)
+        header.key: header.value,
+    },
+  );
 }
 
-/// One entry of `dartvel.redirects`.
-final class DVConfiguredRedirectDeclaration {
-  const DVConfiguredRedirectDeclaration(this.to, {this.status = 301});
-
-  final String to;
-  final int status;
-}
-
-/// `dartvel.redirects` from pubspec: `from: to`, or `from: {to: ..., status: 302}`.
-///
-/// A source is a path on this site; a target is a path or an http(s) URL; the
-/// status one of 301, 302, 307 or 308. Anything else is reported in [problems]
-/// and left out, never guessed at.
-Map<String, DVConfiguredRedirectDeclaration> dvParseRedirects(Object? section, List<String> problems) {
-  final Map<String, DVConfiguredRedirectDeclaration> out = <String, DVConfiguredRedirectDeclaration>{};
-  if (section == null) return out;
-  if (section is! Map) {
-    problems.add('dartvel.redirects must be a map of path: target.');
-    return out;
-  }
-  for (final MapEntry<Object?, Object?> e in section.entries) {
-    final String from = '${e.key}';
-    final Object? value = e.value;
-    final String? to = value is String ? value : (value is Map && value['to'] is String ? value['to']! as String : null);
-    final Object? statusRaw = value is Map ? value['status'] : null;
-    final int status = statusRaw is int ? statusRaw : 301;
-    if (!from.startsWith('/')) {
-      problems.add('dartvel.redirects: "$from" must be a path starting with /.');
-      continue;
-    }
-    if (to == null || !(to.startsWith('/') || to.startsWith('https://') || to.startsWith('http://'))) {
-      problems.add('dartvel.redirects: "$from" needs a target that is a path or an http(s) URL.');
-      continue;
-    }
-    if (to == from) {
-      problems.add('dartvel.redirects: "$from" redirects to itself.');
-      continue;
-    }
-    if (!const <int>{301, 302, 307, 308}.contains(status)) {
-      problems.add('dartvel.redirects: "$from" has status $status; use 301, 302, 307 or 308.');
-      continue;
-    }
-    out[from] = DVConfiguredRedirectDeclaration(to, status: status);
-  }
-  return out;
-}
+/// One entry of `dartvel.redirects`: core's [DVConfiguredRedirect], the type
+/// the manifest is written from and the server reads, under the name the
+/// build has always used for it. [dvParseRedirects] is core's too.
+typedef DVConfiguredRedirectDeclaration = DVConfiguredRedirect;
 
 /// `dartvel.hosts` from the `dartvel:` section of pubspec.yaml, the primary
 /// host's siteUrl defaulting to `dartvel.seo.siteUrl`. Every problem is
@@ -961,21 +496,3 @@ String? dvHostPageDescription(DVHosts hosts, String route,
 String dvHostPageSiteName(DVHosts hosts, String route, String siteName) =>
     hosts.ownerOfPattern(route)?.name ?? siteName;
 
-/// The host a shelf request was made for: `X-Forwarded-Host` when the
-/// connection's peer is a proxy `dartvel.server.trustedProxies` trusts,
-/// `Host` otherwise -- the trust decided by the client-address resolver, as
-/// on the deployed server.
-String? _shelfRequestHost(Request request) {
-  final Object? info = request.context['shelf.io.connection_info'];
-  final String? peer =
-      info is HttpConnectionInfo ? info.remoteAddress.address : null;
-  return dvEffectiveHost(
-    host: request.headers['host'],
-    forwardedHost: request.headers['x-forwarded-host'],
-    peerIsTrustedProxy: DVClientAddress.current.peerIsTrusted(
-        <String, Object?>{'peerAddress': peer}),
-  );
-}
-
-/// The sign-in page for a signed-out request, at its public URL when the
-/// site has hosts: it may be on another host from the one asked.

@@ -638,7 +638,7 @@ Laravel 13 kits (React, Svelte, Vue, Livewire, Agent Kit) use Fortify; Breeze an
 | Arguments, options, arrays, shortcuts, descriptions | CLI args for built-ins only; tasks take none seen | Partial | `packages/dartvel_cli/lib/src/commands/shell_command.dart` | Not available to app commands |
 | Prompting for missing input, Laravel Prompts | None | Missing | searched | |
 | Output helpers (info, error, table, progress bar) | Internal `Logger` | Partial | CLI source | Not exposed to app commands |
-| Register commands (`withCommands`) | `dartvel plugin` / modules | Partial | `packages/dartvel_cli/lib/src/commands/plugin_command.dart` | Not checked in depth |
+| Register commands (`withCommands`) | modules (`dartvel add`; `dartvel plugin` is deprecated) | Partial | `packages/dartvel_cli/lib/src/commands/plugin_command.dart` | Not checked in depth |
 | Call commands programmatically, queue commands | None | Missing | searched | |
 | Signal handling (`trap`) | None | Missing | searched | |
 | `dev` command (server + queue + logs + vite) | `dartvel dev` | Covered | `packages/dartvel_cli/lib/src/commands/dev_command.dart`; `packages/dartvel_cli/test/dev_diagnostics_env_test.dart` | Process list not customisable per project (not found) |

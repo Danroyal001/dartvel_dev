@@ -1,0 +1,17 @@
+name: list
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+database type=single
+files type=single
+directory type=single
+--- help
+List the backups, newest first, and when one last restored cleanly.
+
+Usage: dartvel backup list
+-h, --help         Print this usage information.
+    --database     The SQLite file, when it is not the one dartvel.database names.
+    --files        The folder DV.FileStorage keeps files in.
+    --directory    Where backups are kept.
+
+Run "dartvel help" to see global options.

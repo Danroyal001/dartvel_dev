@@ -45,6 +45,9 @@ import '../modules/modules.dart'
     show DVModule, DVModuleData, DVModuleDataMode, DVModuleRegistry, dvModuleRegistry;
 import '../schema/generated_schema.dart' show dvTenantColumn;
 import '../tenancy/tenants.dart';
+import '../backup/backup_runtime.dart';
+import '../backup/backups.dart';
+import 'studio_backups.dart';
 import 'data_api_access.dart' show dvDataApiStudio;
 import 'studio_access.dart';
 import 'studio_activity.dart';
@@ -52,7 +55,13 @@ import '../observability/observability.dart' show DVObservability;
 import 'studio_model_schema.dart';
 import 'studio_repository.dart';
 import 'studio_platforms.dart';
+import 'studio_redirects.dart';
+import '../web/page_data.dart' show DVConfiguredRedirect, dvConfiguredRedirects;
+import '../data/csv.dart' show dvParseCsv, dvSplitCsvRecords;
 import 'studio_modules.dart';
+import 'studio_media.dart';
+import '../storage/adapters.dart' show DVFileStorageAdapter;
+import '../dv.dart' show DVServerFileStorage;
 import '../auth/first_run_owner.dart' show DVFirstRunOwner;
 import '../config/platforms.dart' show dvWithPlatforms;
 import '../web/document_slots.dart' show DVDocumentSlot;
@@ -474,13 +483,20 @@ class DVStudioApi {
     DVGitHubTransport? gitHub,
     String? gitHubToken,
     DVModuleRegistry? modules,
+    this.mount,
+    this.apiBasePath = '/api',
+    Object? Function()? compiledRedirects,
     DVInterfaceText? interfaceText,
+    DVFileStorageAdapter? files,
+    this.media = const DVStudioMediaLimits(),
   })  : _gitHub = gitHub,
+        _compiledRedirects = compiledRedirects ?? (() => null),
         interfaceText = interfaceText ??
             DVInterfaceText(
               database: () => database,
               compiled: () => DVCompiledCatalogues.fromGraph(root),
             ),
+        _files = files,
         _modules = modules ?? dvModuleRegistry,
         _gitHubToken = gitHubToken ?? Platform.environment[dvGitHubTokenVariable],
         _caller = caller ?? dvStudioSessionUserId,
@@ -494,9 +510,32 @@ class DVStudioApi {
 
   final DVGitHubTransport? _gitHub;
 
+  /// Studio's own mount, which no stored redirect may answer. Null where
+  /// Studio has none (inside an application).
+  final String? mount;
+
+  /// Where the application's API answers, which no stored redirect may
+  /// answer either.
+  final String apiBasePath;
+
+  /// The manifest's `redirects`: what `dartvel.redirects` compiled into
+  /// the build, shown read-only beside the stored ones.
+  final Object? Function() _compiledRedirects;
   /// The interface text the Translations screen changes: the compiled
   /// catalogues in the graph under [root], and the changes in [database].
   final DVInterfaceText interfaceText;
+  /// The store the Media screen lists and uploads into: `DV.FileStorage`'s
+  /// unless a caller hands in another.
+  final DVFileStorageAdapter? _files;
+
+  /// What an upload to the Media screen may be.
+  final DVStudioMediaLimits media;
+
+  DVStudioMediaLibrary get _media => DVStudioMediaLibrary(
+        records: DVRecordAdapter.over(_database),
+        files: _files ?? const DVServerFileStorage().adapter,
+        limits: media,
+      );
 
   /// The modules the Modules screen lists and changes: the process-wide
   /// registry unless a caller hands in another.
@@ -584,6 +623,8 @@ class DVStudioApi {
             return await _queuesAt(method, segments.sublist(1));
           case 'cache':
             return await _cacheAt(method, segments.sublist(1));
+          case 'backups':
+            return await _backupsAt(request, method, segments.sublist(1));
           case 'analytics':
             return await _analyticsAt(request, method, segments.sublist(1));
           case 'graph':
@@ -600,10 +641,14 @@ class DVStudioApi {
             return await _platformsAt(request, method, segments.sublist(1));
           case 'modules':
             return await _modulesAt(request, method, segments.sublist(1));
+          case 'redirects':
+            return await _redirectsAt(request, method, segments.sublist(1));
           case 'activity':
             return await _activityAt(request, method, segments.sublist(1));
           case 'translations':
             return await _translationsAt(request, method, segments.sublist(1));
+          case 'media':
+            return await _mediaAt(request, method, segments.sublist(1));
           case 'data-api':
             return await dvDataApiStudio(this, request, method, segments.sublist(1));
         }
@@ -2634,6 +2679,455 @@ class DVStudioApi {
     throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
   }
 
+  // ---- media -------------------------------------------------------------
+
+  /// The Media screen's files (studio_media.dart).
+  ///
+  /// `GET media?search=&offset=&limit=` lists them, `POST media` uploads one
+  /// (`{name, contentType?, data}` with the bytes in base64), and each file
+  /// is `media/<key>` with its key as one encoded segment: `GET` it with the
+  /// pages that use it, `PUT {alt}`, `DELETE` (refused while a page uses it
+  /// unless `?force=true`), `GET .../data` for its bytes in base64 and
+  /// `GET .../bytes` for the bytes themselves.
+  Future<Response> _mediaAt(
+    Request request,
+    String method,
+    List<String> path,
+  ) async {
+    final DVStudioMediaLibrary library = _media;
+    try {
+      if (path.isEmpty) {
+        switch (method) {
+          case 'GET':
+          case 'HEAD':
+            final Map<String, String> query = request.url.queryParameters;
+            final ({List<DVStudioMediaFile> files, int total}) found =
+                await library.list(
+              search: query['search'] ?? '',
+              offset: int.tryParse(query['offset'] ?? '') ?? 0,
+              limit: int.tryParse(query['limit'] ?? '') ?? 60,
+            );
+            return _reply(<String, Object?>{
+              'files': <Object?>[
+                for (final DVStudioMediaFile file in found.files) file.toJson(),
+              ],
+              'total': found.total,
+              'maxBytes': media.maxBytes,
+              'types': (media.types.keys.toList()..sort()),
+            });
+          case 'POST':
+            final Map<String, Object?> body = await _body(request);
+            final Object? name = body['name'];
+            final Object? data = body['data'];
+            if (name is! String || name.trim().isEmpty || data is! String) {
+              throw _StudioRefusal(400, 'bad_body',
+                  'An upload names the file and carries its bytes in base64.');
+            }
+            // Refused before decoding when the text alone is past the limit.
+            if (data.length > (media.maxBytes * 4 ~/ 3) + 8) {
+              throw _StudioRefusal(413, 'too_large',
+                  'The largest file taken is ${dvBackupSize(media.maxBytes)}.');
+            }
+            final List<int> bytes;
+            try {
+              bytes = base64Decode(data);
+            } on FormatException {
+              throw _StudioRefusal(400, 'bad_body', 'data is not base64.');
+            }
+            final DVStudioMediaFile file = await library.upload(
+              name: name,
+              bytes: bytes,
+              contentType: body['contentType'] as String?,
+              uploadedBy: await _caller(request),
+            );
+            return _reply(<String, Object?>{'file': file.toJson()});
+        }
+        _notAllowed();
+      }
+      final String key = path.first;
+      if (path.length == 2 && (path[1] == 'data' || path[1] == 'bytes')) {
+        if (method != 'GET' && method != 'HEAD') _notAllowed();
+        final DVStudioMediaFile? file = await library.file(key);
+        if (file == null) {
+          throw _StudioRefusal(404, 'not_found', 'There is no file $key.');
+        }
+        final List<int> bytes = await library.bytes(key);
+        final String type = file.contentType ?? 'application/octet-stream';
+        if (path[1] == 'data') {
+          return _reply(<String, Object?>{
+            'key': key,
+            'contentType': type,
+            'data': base64Encode(bytes),
+          });
+        }
+        return Response(
+          200,
+          headers: Headers(dvStudioMediaHeaders(type, private: true)),
+          body: Stream<List<int>>.value(bytes),
+        );
+      }
+      if (path.length != 1) {
+        throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
+      }
+      switch (method) {
+        case 'GET':
+        case 'HEAD':
+          final DVStudioMediaFile? file = await library.file(key);
+          if (file == null) {
+            throw _StudioRefusal(404, 'not_found', 'There is no file $key.');
+          }
+          return _reply(<String, Object?>{
+            'file': file.toJson(),
+            'usedOn': await _mediaUsedOn(key),
+          });
+        case 'PUT':
+          final Map<String, Object?> body = await _body(request);
+          final Object? alt = body['alt'];
+          if (alt != null && alt is! String) {
+            throw _StudioRefusal(400, 'bad_body', 'alt is text.');
+          }
+          final DVStudioMediaFile file =
+              await library.describe(key, alt as String?);
+          return _reply(<String, Object?>{'file': file.toJson()});
+        case 'DELETE':
+          if (request.url.queryParameters['force'] != 'true') {
+            final List<String> used = await _mediaUsedOn(key);
+            if (used.isNotEmpty) {
+              throw _StudioRefusal(
+                409,
+                'in_use',
+                '$key is used on ${used.join(', ')}. Delete it anyway to '
+                    'leave those pages with a missing picture.',
+              );
+            }
+          }
+          await library.delete(key);
+          return _reply(<String, Object?>{'deleted': key});
+      }
+      _notAllowed();
+    } on DVStudioMediaRefusal catch (refusal) {
+      throw _StudioRefusal(refusal.status, refusal.code, refusal.message);
+    }
+  }
+
+  /// The routes of the stored pages whose document names [key]: by its
+  /// storage key or by its public address, which both contain it.
+  Future<List<String>> _mediaUsedOn(String key) async {
+    final DVRecordAdapter records = DVRecordAdapter.over(_database);
+    await records.ensure(dvStudioPagesShape);
+    final List<Map<String, Object?>> rows = await records.find(
+      dvStudioPagesTable,
+      where: DVFilter.text('document', DVTextMatch.contains, key,
+          caseSensitive: true),
+      fields: const <String>['route'],
+    );
+    return <String>[for (final Map<String, Object?> row in rows) '${row['route']}']
+      ..sort();
+  }
+
+  /// The files the Media screen's document lists: the newest two hundred,
+  /// or only the file under [key]. Null when they cannot be read, so the
+  /// page is shorter rather than an error.
+  Future<List<Map<String, Object?>>?> mediaForDocument({String? key}) async {
+    try {
+      if (key != null) {
+        final DVStudioMediaFile? file = await _media.file(key);
+        return <Map<String, Object?>>[if (file != null) file.toJson()];
+      }
+      return <Map<String, Object?>>[
+        for (final DVStudioMediaFile file
+            in (await _media.list(limit: 200)).files)
+          file.toJson(),
+      ];
+    } on Object {
+      return null;
+    }
+  }
+
+  /// The bytes of a file uploaded through the Media library, for anybody:
+  /// what `/_dartvel/media/<key>` answers. Null for anything else -- a key
+  /// outside the uploads folder, one the catalogue does not know, no
+  /// database -- which the caller answers as a path nothing serves.
+  Future<Response?> publicMedia(String key) async {
+    if (database == null) return null;
+    try {
+      final DVStudioMediaFile? file = await _media.file(key);
+      if (file == null || file.link == null) return null;
+      final List<int> bytes = await _media.bytes(key);
+      return Response(
+        200,
+        headers: Headers(dvStudioMediaHeaders(
+          file.contentType ?? 'application/octet-stream',
+          private: false,
+        )),
+        body: Stream<List<int>>.value(bytes),
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  // ---- redirects ---------------------------------------------------------
+
+  /// The redirects stored here, the ones the build compiled, and the checks
+  /// a new one goes through (see studio_redirects.dart).
+  Future<Response> _redirectsAt(
+    Request request,
+    String method,
+    List<String> path,
+  ) async {
+    final DVRecordAdapter records = DVRecordAdapter.over(_database);
+    await records.ensure(dvStudioRedirectsShape);
+    final Map<String, DVConfiguredRedirect> compiled =
+        dvConfiguredRedirects(_compiledRedirects());
+    if (path.isEmpty) {
+      switch (method) {
+        case 'GET':
+        case 'HEAD':
+          // Counted visits not yet written are written first, so the numbers
+          // shown are the numbers so far.
+          await DVStoredRedirects.current.flushHits();
+          final Map<String, DVConfiguredRedirect> stored =
+              await DVStoredRedirects.readAll(_database);
+          return _reply(dvStudioRedirectsList(stored, compiled));
+        case 'POST':
+          final DVConfiguredRedirect candidate = _redirectFrom(await _body(request));
+          final Map<String, DVConfiguredRedirect> stored =
+              await DVStoredRedirects.readAll(_database);
+          if (stored.containsKey(candidate.from.trim())) {
+            throw _StudioRefusal(409, 'exists',
+                'There is already a redirect from ${candidate.from.trim()}. Open it to change it.');
+          }
+          final DVCheckedRedirect checked = _checkRedirect(candidate, stored, compiled);
+          final String now = DateTime.now().toUtc().toIso8601String();
+          final DVConfiguredRedirect saved = DVConfiguredRedirect.stored(
+            from: checked.redirect.from,
+            to: checked.redirect.to,
+            status: checked.redirect.status,
+            note: checked.redirect.note,
+            createdBy: await _who(request),
+            createdAt: now,
+            updatedAt: now,
+          );
+          await records.insert(dvStudioRedirectsTable, dvRedirectRecord(saved));
+          _redirectsChanged();
+          return _reply(<String, Object?>{
+            'redirect': dvRedirectJson(saved),
+            'warnings': checked.warnings,
+          }, status: 201);
+      }
+      _notAllowed();
+    }
+    if (path.length == 1 && path.first == 'test') {
+      if (method != 'GET' && method != 'HEAD') _notAllowed();
+      final String asked = request.url.queryParameters['path']?.trim() ?? '';
+      if (asked.isEmpty) {
+        throw _StudioRefusal(400, 'bad_path', 'Name the address to follow.');
+      }
+      final Uri parsed = Uri.parse(asked.startsWith('/') ? asked : '/$asked');
+      return _reply(dvTraceRedirect(
+        parsed.path,
+        redirects: dvRedirectsWithStored(_compiledRedirects(), await DVStoredRedirects.readAll(_database)),
+      ).toJson());
+    }
+    if (path.length == 1 && (path.first == 'csv' || path.first == 'export')) {
+      if (method != 'GET' && method != 'HEAD') _notAllowed();
+      final List<DVConfiguredRedirect> stored =
+          (await DVStoredRedirects.readAll(_database)).values.toList()
+            ..sort((DVConfiguredRedirect a, DVConfiguredRedirect b) => a.from.compareTo(b.from));
+      final String csv = dvRedirectsCsv(stored);
+      if (path.first == 'csv') return _reply(<String, Object?>{'csv': csv});
+      return Response(
+        200,
+        headers: Headers(<String, String>{
+          'content-type': 'text/csv; charset=utf-8',
+          'cache-control': 'no-store',
+          'content-disposition': 'attachment; filename="redirects.csv"',
+        }),
+        body: Stream<List<int>>.value(utf8.encode(csv)),
+      );
+    }
+    if (path.length == 1 && path.first == 'import') {
+      if (method != 'POST') _notAllowed();
+      final Object? csv = (await _body(request))['csv'];
+      if (csv is! String) {
+        throw _StudioRefusal(400, 'bad_body', 'Send the CSV as "csv".');
+      }
+      return _reply(await _importRedirects(request, records, csv, compiled));
+    }
+    if (path.length == 1) {
+      final String from = path.first.startsWith('/') ? path.first : '/${path.first}';
+      final Map<String, DVConfiguredRedirect> stored =
+          await DVStoredRedirects.readAll(_database);
+      final DVConfiguredRedirect? existing = stored[from];
+      switch (method) {
+        case 'GET':
+        case 'HEAD':
+          if (existing == null) {
+            throw _StudioRefusal(404, 'not_found', 'No redirect from $from is stored.');
+          }
+          return _reply(<String, Object?>{'redirect': dvRedirectJson(existing)});
+        case 'PUT':
+          if (existing == null) {
+            throw _StudioRefusal(404, 'not_found', 'No redirect from $from is stored.');
+          }
+          final DVConfiguredRedirect candidate = _redirectFrom(<String, Object?>{
+            'from': from,
+            ...await _body(request),
+          });
+          final Map<String, DVConfiguredRedirect> others =
+              <String, DVConfiguredRedirect>{...stored}..remove(from);
+          if (candidate.from.trim() != from && others.containsKey(candidate.from.trim())) {
+            throw _StudioRefusal(409, 'exists',
+                'There is already a redirect from ${candidate.from.trim()}.');
+          }
+          final DVCheckedRedirect checked = _checkRedirect(candidate, others, compiled);
+          final DVConfiguredRedirect saved = DVConfiguredRedirect.stored(
+            from: checked.redirect.from,
+            to: checked.redirect.to,
+            status: checked.redirect.status,
+            note: checked.redirect.note,
+            // A renamed address starts counting again; the same one keeps
+            // its visits.
+            hits: checked.redirect.from == from ? existing.hits : 0,
+            lastHitAt: checked.redirect.from == from ? existing.lastHitAt : null,
+            createdBy: existing.createdBy,
+            createdAt: existing.createdAt,
+            updatedAt: DateTime.now().toUtc().toIso8601String(),
+          );
+          await records.delete(dvStudioRedirectsTable,
+              where: DVFilter.equals('from', from));
+          await records.insert(dvStudioRedirectsTable, dvRedirectRecord(saved));
+          _redirectsChanged();
+          return _reply(<String, Object?>{
+            'redirect': dvRedirectJson(saved),
+            'warnings': checked.warnings,
+          });
+        case 'DELETE':
+          final int removed = await records.delete(dvStudioRedirectsTable,
+              where: DVFilter.equals('from', from));
+          if (removed == 0) {
+            throw _StudioRefusal(404, 'not_found', 'No redirect from $from is stored.');
+          }
+          _redirectsChanged();
+          return _reply(<String, Object?>{
+            'deleted': from,
+            if (compiled[from] case final DVConfiguredRedirect settings)
+              'fromSettings': <String, Object?>{'to': settings.to, 'status': settings.status},
+          });
+      }
+      _notAllowed();
+    }
+    throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
+  }
+
+  /// A redirect from a request body: `from`, `to`, `status`, `note`.
+  static DVConfiguredRedirect _redirectFrom(Map<String, Object?> body) {
+    final Object? status = body['status'];
+    return DVConfiguredRedirect.stored(
+      from: '${body['from'] ?? ''}',
+      to: '${body['to'] ?? ''}',
+      status: status is num ? status.toInt() : int.tryParse('${status ?? ''}') ?? 301,
+      note: body['note'] == null ? null : '${body['note']}',
+    );
+  }
+
+  DVCheckedRedirect _checkRedirect(
+    DVConfiguredRedirect candidate,
+    Map<String, DVConfiguredRedirect> stored,
+    Map<String, DVConfiguredRedirect> compiled,
+  ) {
+    try {
+      return dvCheckRedirect(candidate,
+          stored: stored, compiled: compiled, mount: mount, apiBase: apiBasePath);
+    } on DVRedirectRefusal catch (refusal) {
+      throw _StudioRefusal(422, refusal.code, refusal.message);
+    }
+  }
+
+  /// Every line of [csv] saved as a redirect, replacing one stored for the
+  /// same address; a line that cannot be saved is reported by its number.
+  Future<Map<String, Object?>> _importRedirects(
+    Request request,
+    DVRecordAdapter records,
+    String csv,
+    Map<String, DVConfiguredRedirect> compiled,
+  ) async {
+    final List<int> lines = <int>[];
+    final List<List<String>> rows = <List<String>>[
+      for (final String record in dvSplitCsvRecords(csv, startLines: lines))
+        dvParseCsv(record).firstOrNull ?? const <String>[],
+    ];
+    final Map<String, DVConfiguredRedirect> stored = <String, DVConfiguredRedirect>{
+      ...await DVStoredRedirects.readAll(_database),
+    };
+    final String who = await _who(request) ?? '';
+    final String now = DateTime.now().toUtc().toIso8601String();
+    int saved = 0;
+    final List<Object?> refused = <Object?>[];
+    final List<String> warnings = <String>[];
+    for (int i = 0; i < rows.length; i++) {
+      final List<String> row = rows[i];
+      if (i == 0 && row.isNotEmpty && row.first.trim().toLowerCase() == 'from') continue;
+      String at(int index) => index < row.length ? row[index].trim() : '';
+      final DVConfiguredRedirect candidate = DVConfiguredRedirect.stored(
+        from: at(0),
+        to: at(1),
+        status: int.tryParse(at(2)) ?? (at(2).isEmpty ? 301 : -1),
+        note: at(3),
+      );
+      final DVConfiguredRedirect? existing = stored[candidate.from];
+      try {
+        final DVCheckedRedirect checked = dvCheckRedirect(candidate,
+            stored: <String, DVConfiguredRedirect>{...stored}..remove(candidate.from),
+            compiled: compiled,
+            mount: mount,
+            apiBase: apiBasePath);
+        final DVConfiguredRedirect redirect = DVConfiguredRedirect.stored(
+          from: checked.redirect.from,
+          to: checked.redirect.to,
+          status: checked.redirect.status,
+          note: checked.redirect.note,
+          hits: existing?.hits ?? 0,
+          lastHitAt: existing?.lastHitAt,
+          createdBy: existing?.createdBy ?? (who.isEmpty ? null : who),
+          createdAt: existing?.createdAt ?? now,
+          updatedAt: now,
+        );
+        await records.delete(dvStudioRedirectsTable,
+            where: DVFilter.equals('from', redirect.from));
+        await records.insert(dvStudioRedirectsTable, dvRedirectRecord(redirect));
+        stored[redirect.from] = redirect;
+        saved++;
+        warnings.addAll(checked.warnings);
+      } on DVRedirectRefusal catch (refusal) {
+        refused.add(<String, Object?>{
+          'line': lines[i],
+          'from': candidate.from,
+          'error': refusal.code,
+          'message': refusal.message,
+        });
+      }
+    }
+    if (saved > 0) _redirectsChanged();
+    return <String, Object?>{'saved': saved, 'refused': refused, 'warnings': warnings};
+  }
+
+  /// The person making [request], by address where the accounts say one.
+  Future<String?> _who(Request request) async {
+    final String? userId = await _caller(request);
+    if (userId == null) return null;
+    return await _emailOf(_directory, userId) ?? userId;
+  }
+
+  /// After a write: the server reads the redirects again on its next
+  /// request, and no page kept from before is served for an address that
+  /// now redirects.
+  void _redirectsChanged() {
+    DVStoredRedirects.current.invalidate();
+    dvPurgeRenderedPages();
+  }
+
   // ---- cache -------------------------------------------------------------
 
   Future<Response> _cacheAt(String method, List<String> path) async {
@@ -2657,6 +3151,83 @@ class DVStudioApi {
       return _reply(<String, Object?>{'tag': path[1], 'dropped': dropped});
     }
     throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
+  }
+
+  // ---- backups -----------------------------------------------------------
+
+  /// The Backups screen: list, back up now, check one, stage a restore,
+  /// change the schedule, and restart a supervised server to finish a
+  /// restore.
+  Future<Response> _backupsAt(
+      Request request, String method, List<String> path) async {
+    if (path.isEmpty) {
+      if (method == 'GET' || method == 'HEAD') {
+        return _reply(await dvStudioBackupsReport());
+      }
+      if (method != 'POST') _notAllowed();
+      _requireBackups();
+      final DVBackupSnapshot snapshot = await _backupStep(DVBackupRuntime.backUpNow);
+      return _reply(<String, Object?>{'id': snapshot.id}, status: 201);
+    }
+    if (path.length == 1 && path.first == 'settings') {
+      if (method != 'PUT' && method != 'POST') _notAllowed();
+      _requireBackups();
+      try {
+        final DVBackupSettings settings =
+            await DVBackupRuntime.saveSettings(await _body(request));
+        return _reply(<String, Object?>{'settings': settings.toJson()});
+      } on FormatException catch (error) {
+        throw _StudioRefusal(400, 'bad_settings', error.message);
+      }
+    }
+    if (path.length == 1 && path.first == 'restart') {
+      if (method != 'POST') _notAllowed();
+      if (!DVBackupRuntime.canRestart) {
+        throw _StudioRefusal(409, 'no_supervisor',
+            'This server is not run by a supervisor that would start it '
+            'again, so it is not stopped from here. Restart it the way it '
+            'was started.');
+      }
+      // After the answer is on its way: a supervisor starts the server
+      // again, and the start switches the staged restore in.
+      Timer(const Duration(milliseconds: 500), () => exit(75));
+      return _reply(<String, Object?>{'restarting': true}, status: 202);
+    }
+    if (path.length == 2 && (path[1] == 'verify' || path[1] == 'restore')) {
+      if (method != 'POST') _notAllowed();
+      _requireBackups();
+      if (path[1] == 'verify') {
+        final DVBackupCheck check =
+            await _backupStep(() => DVBackupRuntime.verify(path.first));
+        return _reply(<String, Object?>{
+          'id': check.id,
+          'ok': check.ok,
+          'problems': check.problems,
+        });
+      }
+      final DVBackupRestore restore =
+          await _backupStep(() => DVBackupRuntime.stageRestore(path.first));
+      return _reply(<String, Object?>{
+        'pendingRestore': restore.id,
+        'canRestart': DVBackupRuntime.canRestart,
+      });
+    }
+    throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
+  }
+
+  void _requireBackups() {
+    if (!DVBackupRuntime.isInstalled) {
+      throw _StudioRefusal(503, 'no_backups',
+          'This server was built without backups.');
+    }
+  }
+
+  Future<T> _backupStep<T>(Future<T> Function() run) async {
+    try {
+      return await run();
+    } on DVBackupException catch (error) {
+      throw _StudioRefusal(409, 'backup', error.message);
+    }
   }
 
   // ---- grants ------------------------------------------------------------
