@@ -41,7 +41,7 @@ ColorScheme _scheme(BuildContext context) => Theme.of(context).colorScheme;
 /// The page frame: a bounded width with the outer margins of the scale.
 Widget galleryFrame(BuildContext context, List<Widget> children, {double maxWidth = 1200}) => DVBox(
       DVBox.list(children, spacing: 24).modifier(const DVModifier().maxWidth(maxWidth).width(double.infinity)),
-    ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 32).centered());
+    ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 32).align(Alignment.topCenter));
 
 Widget galleryMuted(BuildContext context, String text) =>
     DVText(text).modifier(const DVModifier().color(_scheme(context).onSurfaceVariant).fontSize(14).lineHeight(1.4));
@@ -65,9 +65,10 @@ Widget galleryNote(BuildContext context, Object? error, {String what = 'gallery'
     );
 
 /// A picture at [address], [height] tall (its space kept while it loads).
-Widget galleryPicture(String address, String alt, {double? height, BoxFit fit = BoxFit.cover}) => DVBox.image(
+Widget galleryPicture(String address, String alt, {double? width, double? height, BoxFit fit = BoxFit.cover}) => DVBox.image(
       DVImage.network(address, alt: alt),
       alt: alt,
+      width: width,
       height: height,
       fit: fit,
       modifier: const DVModifier().rounded(12).clipContent(),
@@ -149,10 +150,20 @@ Widget galleryAlbumView(BuildContext context, GalleryAlbumPage page) {
 /// One photo, as large as the screen allows, with the way back and on.
 Widget galleryPhotoView(BuildContext context, GalleryPhotoPage page) {
   final ColorScheme scheme = _scheme(context);
-  final double tall = MediaQuery.sizeOf(context).height * 0.7;
+  final Size screen = MediaQuery.sizeOf(context);
+  final double most = screen.height * 0.7;
+  // At its own shape when its size is known: as wide as the column allows,
+  // no taller than most of the screen. Unknown, a box most of the screen tall.
+  final int? pictureWidth = page.photo.width;
+  final int? pictureHeight = page.photo.height;
+  final double column = screen.width - 32 < 1000 ? screen.width - 32 : 1000;
+  final double tall = pictureWidth != null && pictureHeight != null && pictureWidth > 0 && pictureHeight > 0
+      ? (column * pictureHeight / pictureWidth).clamp(0, most).toDouble()
+      : (most < 280 ? 280 : most);
+  final double wide = pictureWidth != null && pictureHeight != null && pictureWidth > 0 && pictureHeight > 0 ? tall * pictureWidth / pictureHeight : column;
   return galleryFrame(context, <Widget>[
     galleryLink(context, 'Back to ${page.album.title}', galleryAlbumPath(page.album.slug)),
-    galleryPicture(page.photo.image, page.alt, height: tall < 280 ? 280 : tall, fit: BoxFit.contain),
+    DVBox(galleryPicture(page.photo.image, page.alt, width: wide, height: tall, fit: BoxFit.cover)).modifier(const DVModifier().align(Alignment.center)),
     DVBox.list(<Widget>[
       if (page.photo.caption.isNotEmpty)
         DVText(page.photo.caption).modifier(const DVModifier().fontSize(18).lineHeight(1.5).color(scheme.onSurface)),

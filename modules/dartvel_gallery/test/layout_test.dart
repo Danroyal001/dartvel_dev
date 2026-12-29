@@ -62,5 +62,25 @@ void main() {
         semantics.dispose();
       }
     });
+
+    testWidgets('a short page starts at the top, not in the middle of the screen, at $width wide', (WidgetTester tester) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (BuildContext context) => galleryAlbumView(context, album)))));
+      expect(tester.takeException(), isNull);
+      expect(tester.getTopLeft(find.text('All albums')).dy, lessThan(80));
+    });
+
+    testWidgets('a photo with its size is shown at its own shape, not boxed, at $width wide', (WidgetTester tester) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: Builder(builder: (BuildContext context) => galleryPhotoView(context, galleryPhotoIn(album, 'p1')!))))));
+      expect(tester.takeException(), isNull);
+      final Size picture = tester.getSize(find.bySemanticsLabel('Beach').first);
+      expect(picture.width / picture.height, closeTo(1200 / 800, 0.02));
+      expect(picture.height, lessThanOrEqualTo(900 * 0.7 + 1));
+    });
   }
 }
