@@ -88,6 +88,24 @@ Future<String> dvSitemapWithLive(
   return '${sitemap.substring(0, close)}$added${sitemap.substring(close)}';
 }
 
+/// [sitemap] without the entries whose page [drop] answers true for: a
+/// switched-off module's pages, written into the sitemap when the site was
+/// built, while the server answers them with not found. [drop] is given each
+/// entry's path, decoded (`/` for the site's root). Every other entry, and
+/// the file around them, stays exactly as written.
+String dvSitemapWithout(String sitemap, bool Function(String path) drop) =>
+    sitemap.replaceAllMapped(RegExp(r'[ \t]*<url>\s*<loc>([^<]*)</loc>[\s\S]*?</url>\n?'), (Match match) {
+      final Uri? address = Uri.tryParse(_unescape(match.group(1)!.trim()));
+      if (address == null) return match.group(0)!;
+      String path = address.path.isEmpty ? '/' : address.path;
+      try {
+        path = Uri.decodeComponent(path);
+      } on ArgumentError {
+        // Kept as written: a malformed escape is still compared as text.
+      }
+      return drop(path) ? '' : match.group(0)!;
+    });
+
 String _escape(String text) => text
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')

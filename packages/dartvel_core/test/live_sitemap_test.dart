@@ -49,4 +49,24 @@ void main() {
     on = false;
     expect(await source(), isEmpty);
   });
+
+  test("the built entries of a switched-off module's pages are left out, the rest kept as written", () {
+    const String built = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        '  <url>\n    <loc>https://example.com</loc>\n  </url>\n'
+        '  <url>\n    <loc>https://example.com/blog</loc>\n  </url>\n'
+        '<url><loc>https://example.com/blog/posts/a%20b</loc><lastmod>2026-12-01T09:00:00Z</lastmod></url>\n'
+        '  <url>\n    <loc>https://example.com/blogroll</loc>\n  </url>\n</urlset>\n';
+    final List<String> asked = <String>[];
+    final String kept = dvSitemapWithout(built, (String path) {
+      asked.add(path);
+      return path == '/blog' || path.startsWith('/blog/');
+    });
+    expect(kept, isNot(contains('example.com/blog<')));
+    expect(kept, isNot(contains('posts')));
+    expect(kept, contains('<loc>https://example.com/blogroll</loc>'));
+    expect(kept, contains('<loc>https://example.com</loc>'));
+    expect(asked, contains('/blog/posts/a b'));
+    expect(asked, contains('/'));
+    expect(dvSitemapWithout(built, (String path) => false), built);
+  });
 }
