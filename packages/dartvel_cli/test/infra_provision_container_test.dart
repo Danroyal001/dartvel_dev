@@ -89,6 +89,12 @@ Future<(String, int)> startHost(String tag) async {
     if (state == 'running' || state == 'degraded') break;
     sleep(const Duration(seconds: 1));
   }
+  // A booted host's systemd shares / with every mount namespace, so the
+  // credential store a unit's (sd-mkdcreds) child mounts is moved into the
+  // host's /run/credentials. Docker makes the container's / private, and
+  // the service user then meets an empty root-only directory where its
+  // credentials should be. Shared, as on the hosts this provisions.
+  inside(name, 'mount --make-rshared /');
   inside(name, "sed -i 's/^#\\?Port .*/Port $port/' /etc/ssh/sshd_config && "
       "grep -q '^Port $port\$' /etc/ssh/sshd_config && systemctl restart ssh");
   return (name, port);
