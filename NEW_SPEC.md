@@ -2670,6 +2670,17 @@ record's title, and choosing one opens a list of the related model's records
 by title with the key as the secondary line, searched by either. It is generic:
 no model is named in Studio's code.
 
+A data model's Studio spec carries `status` for a model with a `@DVModel.statusField(waiting:,
+actions:)`: the field that says where a record is in a review, the value it
+holds while it waits, and the one-click actions, each a label and the value
+it sets, read from literals by the generator and refused otherwise. The Data
+screen counts the waiting records beside the model ("2 waiting"), offers a
+Waiting filter with the count beside the search, and puts each action on
+every row the action would change as one click ("Approve", "Reject"; named
+"Approve <title>" for a screen reader), and on ticked records as a bulk
+action. Every row of the records table is one control named "Open <title>"
+(a Tab stop that Enter and Space open), and its box "Choose <title>".
+
 A data model's records are a list a person works through, and the server does
 the work. `GET <mount>/api/models/<Model>/records` takes `q` (searched in every
 field that may be seen), `filter=field:value` (repeatable, all apply), `sort`
@@ -18022,6 +18033,8 @@ Explicit overrides:
 @DVModel.mainContent()   final String body;
 @DVModel.pageOrder(3)    final String author;
 @DVModel.hideFromPage()  final String internalReference;
+@DVModel.statusField(waiting: 'pending', actions: {'Approve': 'approved'})
+                         final String status;
 @DVModel.model3dField()  final DVFile? asset;
 ```
 
@@ -18818,8 +18831,15 @@ other route keeps the model pages and the captured text. The file is compiled
 into the server, so it may not import Flutter (`DV-PAGE-010`). `DVPageData.document`
 carries the page as typed headings, paragraphs and links (`DVDocumentBlock`);
 the framework escapes every value, writes a link only for a relative, http,
-https or mailto address, and keeps the document in the page cache. A resolver
-is not authentication: a private page still needs its guard, its policy or a
+https or mailto address, and keeps the document in the page cache. A
+paragraph, heading or link may carry `anchor:`, its own id on the page
+(`DVDocumentBlock.paragraph('Ada · 3 May', anchor: 'comment-42')` is
+`<p id="comment-42">`); only a letter followed by letters, digits, `-`, `_`,
+`:` and `.` is written (`dvIsPageAnchor`). In the app the same id is
+`DVModifier.anchor('comment-42')` on the box: the page shell follows
+`#comment-42` to it as to a heading's id, marks it as a find match, and keeps
+looking for ten seconds after the first frames, so a box whose content is
+fetched after takeover is still reached. A resolver is not authentication: a private page still needs its guard, its policy or a
 boundary in front of the server.
 
 A mounted module writes the same file against its own addresses (`/`,
