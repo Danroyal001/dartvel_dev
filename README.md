@@ -267,9 +267,39 @@ filters are the address (`/__studio/activity?kind=sign-in-failed`), each entry
 has its own (`/__studio/activity/<id>`), and
 `/__studio/api/activity/export?format=csv` (or `json`) downloads the filtered
 view. Entries are kept 90 days unless the owner changes it on the screen.
-Not recorded yet: the review workflow's draft, approve and schedule steps, and
+Not recorded yet: the review workflow's draft, approve and schedule steps (a
+workflow model's record shows them in its own version history), and
 changes the application's own code saves through its data models (those are in
 the record's history when the model keeps one).
+
+### Data models that go through review
+
+A data model whose records somebody has to sign off -- articles, price lists,
+policies -- says so on the model:
+
+```dart
+@DVModel(workflow: true)
+class const _Article({required final String id, required final String title});
+```
+
+Its records then go through the content workflow pages, scenes and
+translations use (`dartvel_content_versions`, under the kind `Article`, or
+`blog.BlogPost` for a module's model). In Studio's Data screen
+(`/__studio/models/Article`) the records listed are the workflow's, drafts
+included, with a State column, and the record editor
+(`/__studio/models/Article/<id>`) shows the record's state, Save draft,
+Submit for review, Approve, Schedule (a date and time), Publish and Withdraw,
+each enabled or refused with the workflow's reason, and the version history.
+The model's table holds what was published and nothing else: Publish writes
+the record there, Withdraw deletes it (or marks it deleted with
+`softDelete: true`), and a draft is on no page and in no data API answer.
+A direct create, change or delete -- Studio's plain save or the model data
+API -- is refused with `403 workflow`. Nobody approves a version they edited;
+anybody granted Studio may do the rest, unless the application registers
+policies for `Article.edit`, `.review`, `.reviewOwn`, `.schedule` or
+`.publish` with `DV.Auth.authorization.registerAction`. A scheduled publish
+runs on the server at its slot.
+
 
 ### Translations in Studio
 

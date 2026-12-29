@@ -39,6 +39,8 @@ import '../analytics/interactions_store.dart' show DVInteractionStore;
 import '../database/records.dart';
 import '../http/wintercg.dart';
 import '../i18n/interface_text.dart';
+import '../content/content_workflow.dart';
+import 'model_workflow.dart';
 import '../modules/module_state.dart'
     show DVModuleDependencyException, DVModuleRequiredException, DVModuleSetting;
 import '../modules/modules.dart'
@@ -228,6 +230,7 @@ class DVStudioModelSpec {
     this.softDelete = false,
     this.offline,
     this.capture = false,
+    this.workflow = false,
     this.module,
     this.data,
     this.indexes = const <DVStudioIndexSpec>[],
@@ -321,6 +324,12 @@ class DVStudioModelSpec {
   /// the model's own saves are.
   final bool capture;
 
+  /// Whether the data model declared `@DVModel(workflow: true)`: its records
+  /// are drafted, reviewed, scheduled and published through the content
+  /// workflow, under the kind [id], and a create, change or delete that skips
+  /// it -- Studio's plain record save, the model data API -- is refused.
+  final bool workflow;
+
   /// Everything a development server needs to serve this model's records
   /// without the generated code: [fromManifest] reads it back. The build
   /// writes the application's own models this way; a module's resolve their
@@ -337,6 +346,7 @@ class DVStudioModelSpec {
     'softDelete': softDelete,
     if (offline != null) 'offline': offline!.name,
     if (capture) 'capture': true,
+    if (workflow) 'workflow': true,
     if (indexes.isNotEmpty)
       'indexes': <Object?>[
         for (final DVStudioIndexSpec index in indexes) index.toJson(),
@@ -355,6 +365,7 @@ class DVStudioModelSpec {
         versioned: json['versioned'] != false,
         softDelete: json['softDelete'] == true,
         capture: json['capture'] == true,
+        workflow: json['workflow'] == true,
         offline: json['offline'] == null
             ? null
             : DVConflict.byName('${json['offline']}'),
@@ -392,6 +403,7 @@ class DVStudioModelSpec {
     'versioned': versioned,
     'softDelete': softDelete,
     'origin': origin.name,
+    if (workflow) 'workflow': true,
     if (indexes.isNotEmpty)
       'indexes': <Object?>[
         for (final DVStudioIndexSpec index in indexes) index.toJson(),
@@ -489,8 +501,10 @@ class DVStudioApi {
     DVInterfaceText? interfaceText,
     DVFileStorageAdapter? files,
     this.media = const DVStudioMediaLimits(),
+    DateTime Function()? clock,
   })  : _gitHub = gitHub,
         _compiledRedirects = compiledRedirects ?? (() => null),
+        _clock = clock,
         interfaceText = interfaceText ??
             DVInterfaceText(
               database: () => database,
@@ -521,6 +535,11 @@ class DVStudioApi {
   /// The manifest's `redirects`: what `dartvel.redirects` compiled into
   /// the build, shown read-only beside the stored ones.
   final Object? Function() _compiledRedirects;
+
+  /// The workflow's clock: when a schedule is due. The wall clock unless a
+  /// test hands in another.
+  final DateTime Function()? _clock;
+
   /// The interface text the Translations screen changes: the compiled
   /// catalogues in the graph under [root], and the changes in [database].
   final DVInterfaceText interfaceText;
@@ -859,6 +878,10 @@ class DVStudioApi {
       if (method != 'POST') _notAllowed();
       return _writeSource(await _spec(path.first));
     }
+    if (path.length >= 2 && path[1] == 'workflow' && path.length <= 3) {
+      return _workflowAt(
+          request, method, await _spec(path.first), path.sublist(2));
+    }
     final DVStudioModelSpec spec = await _spec(path.first);
     if (path.length < 2 || path[1] != 'records' || path.length > 3) {
       throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
@@ -875,6 +898,7 @@ class DVStudioApi {
     DVStudioModelSpec spec,
     List<String> rest,
   ) async {
+    if (spec.workflow && method != 'GET' && method != 'HEAD') _refuseDirect(spec);
     final DVRecordTable table = _table(spec);
     await prepare(spec, table);
     if (rest.isEmpty) {
@@ -918,6 +942,375 @@ class DVStudioApi {
         return _reply(<String, Object?>{'deleted': key});
     }
     _notAllowed();
+  }
+
+  // --- @DVModel(workflow: true) ---------------------------------------------
+
+  /// A create, change or delete of a `workflow: true` model that skips the
+  /// workflow, refused whoever sends it: Studio's plain save and the model
+  /// data API both write through [_recordsOf].
+  Never _refuseDirect(DVStudioModelSpec spec) => throw _StudioRefusal(
+        403,
+        'workflow',
+        '${spec.id} records are published through the workflow, so they are '
+        'not created, changed or deleted directly. Save a draft, submit it '
+        'for review, and publish it once it is approved.',
+      );
+
+  DVModelWorkflows? _workflowsHeld;
+
+  /// The workflows of this API's `workflow: true` models.
+  DVModelWorkflows get _workflows => _workflowsHeld ??= DVModelWorkflows(
+        database: _database,
+        table: _table,
+        clock: _clock,
+      );
+
+  /// Publishes or withdraws every scheduled record whose slot has come, and
+  /// answers how many it dispatched. The server runs it on a timer
+  /// ([startWorkflowSchedules]).
+  Future<int> runWorkflowSchedules() async {
+    if (database == null) return 0;
+    return _workflows.runDue(await allModels());
+  }
+
+  /// Runs [runWorkflowSchedules] every [every] when a served model has the
+  /// workflow; null otherwise.
+  Timer? startWorkflowSchedules({Duration every = const Duration(seconds: 30)}) =>
+      DVModelWorkflows.start(
+        runWorkflowSchedules,
+        any: database != null &&
+            models.any((DVStudioModelSpec spec) => spec.workflow),
+        every: every,
+      );
+
+  /// The signed-in team member, as the workflow records and asks about them.
+  Future<DVModelWorkflowActor> _actor(Request request) async {
+    final String? id = await _caller(request);
+    final DVSessionAuthenticationResult session =
+        await DVSessionAuthentication.ofRequest(request);
+    final Object? user = session.refused
+        ? null
+        : (session.principal?.user ?? session.principal);
+    // Only somebody Studio admitted reaches its API at all.
+    return DVModelWorkflowActor(id ?? 'studio', user: user, team: true);
+  }
+
+  Map<String, Object?> _shown(
+          DVStudioModelSpec spec, Map<String, Object?> values) =>
+      <String, Object?>{
+        for (final DVStudioFieldSpec field in spec.fields)
+          if (!field.sensitive) field.name: _out(field, values[field.name]),
+      };
+
+  /// What a record holds for the workflow: its model's fields, as stored.
+  static Map<String, Object?> _fieldsOf(
+          DVStudioModelSpec spec, Map<String, Object?> values) =>
+      <String, Object?>{
+        for (final DVStudioFieldSpec field in spec.fields)
+          if (values.containsKey(field.name)) field.name: values[field.name],
+      };
+
+  static List<DVContentVersion<Map<String, Object?>>> _newestFirst(
+          List<DVContentVersion<Map<String, Object?>>> versions) =>
+      <DVContentVersion<Map<String, Object?>>>[...versions]..sort(
+          (DVContentVersion<Map<String, Object?>> a,
+                  DVContentVersion<Map<String, Object?>> b) =>
+              b.number.compareTo(a.number));
+
+  /// Where a record is: the open version's state, else published, else
+  /// `live` for a record published before its model had the workflow, else
+  /// the last version's.
+  static String _stateOf(
+      List<DVContentVersion<Map<String, Object?>>> versions, bool live) {
+    final DVContentVersion<Map<String, Object?>>? at =
+        DVModelWorkflows.openOf(versions) ??
+            DVModelWorkflows.publishedOf(versions);
+    if (at != null) return at.state.name;
+    if (live) return 'live';
+    return versions.isEmpty ? 'live' : versions.first.state.name;
+  }
+
+  static String? _stamp(DateTime? at) => at?.toUtc().toIso8601String();
+
+  Future<Response> _workflowAt(
+    Request request,
+    String method,
+    DVStudioModelSpec spec,
+    List<String> rest,
+  ) async {
+    if (!spec.workflow) {
+      throw _StudioRefusal(404, 'not_found',
+          '${spec.id} records are not published through a workflow.');
+    }
+    final DVRecordTable table = _table(spec);
+    await prepare(spec, table);
+    final DVContentWorkflow<Map<String, Object?>> workflow =
+        await _workflows.of(spec);
+    if (rest.isEmpty) {
+      if (method == 'GET') {
+        return _reply(<String, Object?>{
+          'documents': await _workflowDocuments(spec, table, workflow),
+        });
+      }
+      if (method == 'POST') {
+        return _workflowAct(request, spec, table, workflow, null);
+      }
+      _notAllowed();
+    }
+    final String key = rest.single;
+    if (method == 'GET') {
+      final Map<String, Object?>? detail = await _workflowDetail(
+          spec, table, workflow, key, await _actor(request));
+      if (detail == null) _missing(spec, key);
+      return _reply(detail);
+    }
+    if (method == 'POST') {
+      return _workflowAct(request, spec, table, workflow, key);
+    }
+    _notAllowed();
+  }
+
+  /// Every record the workflow knows of, live or not yet: one row each.
+  Future<List<Map<String, Object?>>> _workflowDocuments(
+    DVStudioModelSpec spec,
+    DVRecordTable table,
+    DVContentWorkflow<Map<String, Object?>> workflow,
+  ) async {
+    final Map<String, DVRecord> live = <String, DVRecord>{
+      for (final DVRecord record in await table.all()) '${record.key}': record,
+    };
+    final List<Map<String, Object?>> rows = await _workflowTable(workflow);
+    final Set<String> keys = <String>{
+      ...live.keys,
+      for (final Map<String, Object?> row in rows) '${row['document_id']}',
+    };
+    final List<Map<String, Object?>> documents = <Map<String, Object?>>[];
+    for (final String key in keys.toList()..sort()) {
+      final List<DVContentVersion<Map<String, Object?>>> versions =
+          _newestFirst(await workflow.versions(key));
+      final DVRecord? record = live[key];
+      final DVContentVersion<Map<String, Object?>>? latest =
+          DVModelWorkflows.openOf(versions) ?? versions.firstOrNull;
+      documents.add(<String, Object?>{
+        'key': key,
+        'state': _stateOf(versions, record != null),
+        'live': record != null,
+        'values': _shown(spec, latest?.document ?? record?.values ?? const <String, Object?>{}),
+      });
+    }
+    return documents;
+  }
+
+  /// The document ids [workflow] has versions of.
+  Future<List<Map<String, Object?>>> _workflowTable(
+      DVContentWorkflow<Map<String, Object?>> workflow) async {
+    final DVRecordAdapter records = DVRecordAdapter.over(_database);
+    return records.find(
+      DVContentWorkflow.table,
+      fields: const <String>['document_id'],
+      where: DVFilter.equals('kind', workflow.kind),
+    );
+  }
+
+  Future<Map<String, Object?>?> _workflowDetail(
+    DVStudioModelSpec spec,
+    DVRecordTable table,
+    DVContentWorkflow<Map<String, Object?>> workflow,
+    String key,
+    DVModelWorkflowActor actor,
+  ) async {
+    final List<DVContentVersion<Map<String, Object?>>> versions =
+        _newestFirst(await workflow.versions(key));
+    final DVRecord? record = await table.read(key);
+    if (versions.isEmpty && record == null) return null;
+    final DVContentVersion<Map<String, Object?>>? latest =
+        DVModelWorkflows.openOf(versions) ?? versions.firstOrNull;
+    final Map<String, DVModelWorkflowChoice> choices = await _workflows
+        .choices(spec, actor, versions, record: record?.values ?? const <String, Object?>{});
+    final List<DVContentTransition> moves = await workflow.history(key);
+    // Who did what, by the address the accounts give each id, so the
+    // history reads as people rather than account ids.
+    final Set<String> ids = <String>{
+      for (final DVContentVersion<Map<String, Object?>> v in versions) ...<String?>[
+        v.author, ...v.editors, v.approval?.approvedBy, v.scheduledBy, v.publishedBy,
+      ].nonNulls,
+      for (final DVContentTransition move in moves) ?move.actor,
+    };
+    final Map<String, String> people = <String, String>{
+      for (final String id in ids)
+        if (await _emailOf(_directory, id) case final String email) id: email,
+    };
+    return <String, Object?>{
+      'key': key,
+      'state': _stateOf(versions, record != null),
+      'live': record != null,
+      'liveVersion': record?.version,
+      'values': _shown(
+          spec, latest?.document ?? record?.values ?? const <String, Object?>{}),
+      'versions': <Object?>[
+        for (final DVContentVersion<Map<String, Object?>> v in versions)
+          <String, Object?>{
+            'id': v.id,
+            'number': v.number,
+            'revision': v.revision,
+            'state': v.state.name,
+            'author': v.author,
+            'editors': v.editors.toList()..sort(),
+            'reviewer': ?v.reviewer,
+            'approvedBy': ?v.approval?.approvedBy,
+            'approvedAt': ?_stamp(v.approval?.approvedAt),
+            'changedSinceApproval': v.changedSinceApproval,
+            'scheduledAt': ?_stamp(v.scheduledAt),
+            'scheduledBy': ?v.scheduledBy,
+            'publishedAt': ?_stamp(v.publishedAt),
+            'publishedBy': ?v.publishedBy,
+            'note': ?v.note,
+            'values': _shown(spec, v.document),
+          },
+      ],
+      'history': <Object?>[
+        for (final DVContentTransition move in moves)
+          <String, Object?>{
+            'version': move.version,
+            'from': ?move.from?.name,
+            'to': move.to.name,
+            'actor': ?move.actor,
+            'at': _stamp(move.at),
+          },
+      ],
+      'people': people,
+      'actions': <String, Object?>{
+        for (final MapEntry<String, DVModelWorkflowChoice> choice
+            in choices.entries)
+          choice.key: <String, Object?>{
+            'allowed': choice.value.allowed,
+            'reason': ?choice.value.reason,
+          },
+      },
+    };
+  }
+
+  /// One step of a record's workflow: `draft` (save a draft, opening one
+  /// when none is open), `submit`, `approve`, `schedule` (with `at`),
+  /// `publish`, `withdraw`. The workflow decides each, and its refusal is
+  /// the answer.
+  Future<Response> _workflowAct(
+    Request request,
+    DVStudioModelSpec spec,
+    DVRecordTable table,
+    DVContentWorkflow<Map<String, Object?>> workflow,
+    String? named,
+  ) async {
+    final Map<String, Object?> body = await _body(request);
+    final String action = '${body['action'] ?? ''}';
+    final DVModelWorkflowActor actor = await _actor(request);
+    String? key = named;
+    bool created = false;
+    try {
+      if (action == 'draft') {
+        final Map<String, Object?> values =
+            await _in(spec, body['values'] ?? const <String, Object?>{});
+        if (key == null) {
+          final Object? typed = values[spec.key];
+          if (typed == null || '$typed'.isEmpty) {
+            final DVStudioFieldSpec? keyField = spec.fields
+                .where((DVStudioFieldSpec f) => f.name == spec.key)
+                .firstOrNull;
+            if (keyField == null || _base(keyField.type) != 'String') {
+              throw _StudioRefusal(
+                  400, 'bad_values', 'A new ${spec.model} needs a ${spec.key}.');
+            }
+            values[spec.key] = dvStudioNewKey();
+          }
+          key = '${values[spec.key]}';
+          if (await table.read(key, withDeleted: true) != null ||
+              (await workflow.versions(key)).isNotEmpty) {
+            throw _StudioRefusal(409, 'exists',
+                'A ${spec.model} with ${spec.key} $key already exists.');
+          }
+        } else if (values.containsKey(spec.key) && '${values[spec.key]}' != key) {
+          throw _StudioRefusal(400, 'bad_values',
+              'The ${spec.key} of a record is not changed by an edit.');
+        }
+        final List<DVContentVersion<Map<String, Object?>>> versions =
+            _newestFirst(await workflow.versions(key));
+        final DVContentVersion<Map<String, Object?>>? open =
+            DVModelWorkflows.openOf(versions);
+        if (open != null) {
+          await workflow.edit(open, <String, Object?>{...open.document, ...values},
+              as: actor);
+        } else {
+          final DVRecord? record = await table.read(key, withDeleted: true);
+          created = record == null && versions.isEmpty;
+          final Map<String, Object?> document = <String, Object?>{
+            ..._fieldsOf(spec, record?.values ?? versions.firstOrNull?.document ?? const <String, Object?>{}),
+            ...values,
+            spec.key: record?.values[spec.key] ?? values[spec.key] ?? key,
+          };
+          if (created) await _checkRequired(spec, document);
+          await workflow.draft(document, as: actor);
+        }
+      } else {
+        if (key == null) {
+          throw _StudioRefusal(400, 'bad_body',
+              'Only a draft opens a new record; name the record to $action.');
+        }
+        final List<DVContentVersion<Map<String, Object?>>> versions =
+            _newestFirst(await workflow.versions(key));
+        final DVContentVersion<Map<String, Object?>>? open =
+            DVModelWorkflows.openOf(versions);
+        final DVContentVersion<Map<String, Object?>>? live =
+            DVModelWorkflows.publishedOf(versions);
+        Never nothing(String what) => throw _StudioRefusal(
+            409, 'workflow_state', 'There is no version of $key to $what.');
+        switch (action) {
+          case 'submit':
+            await workflow.submit(open ?? nothing('submit'),
+                to: '${body['reviewer'] ?? 'studio'}', as: actor);
+          case 'approve':
+            await workflow.approve(open ?? nothing('approve'), as: actor);
+          case 'schedule':
+            final DateTime? at = DateTime.tryParse('${body['at'] ?? ''}');
+            if (at == null) {
+              throw _StudioRefusal(400, 'bad_values',
+                  'Schedule needs a date and time to publish at.');
+            }
+            await workflow.schedule(open ?? nothing('schedule'),
+                at: at.toUtc(), as: actor);
+          case 'publish':
+            final DVContentVersion<Map<String, Object?>> version =
+                open ?? nothing('publish');
+            if (version.state == DVContentState.approved ||
+                version.state == DVContentState.scheduled) {
+              // The checks every write makes, before the workflow writes
+              // the record live after it commits.
+              await _checkRequired(spec, version.document);
+              await _checkUnique(spec, table, key, version.document);
+            }
+            await workflow.publish(version, as: actor);
+          case 'withdraw':
+            await workflow.withdraw(open ?? live ?? nothing('withdraw'),
+                as: actor);
+          default:
+            throw _StudioRefusal(400, 'bad_body',
+                'action is one of draft, submit, approve, schedule, publish, '
+                'withdraw.');
+        }
+      }
+    } on DVContentRefused catch (refused) {
+      throw _StudioRefusal(403, 'refused',
+          'You may not ${refused.action} this ${spec.model}: $refused');
+    } on DVContentError catch (error) {
+      throw _StudioRefusal(409, 'workflow_state', '$error');
+    } on ArgumentError catch (error) {
+      throw _StudioRefusal(400, 'bad_values', '${error.message}');
+    }
+    _note?.object = '${spec.id}/$key';
+    return _reply(
+      (await _workflowDetail(spec, table, workflow, key, actor))!,
+      status: created ? 201 : 200,
+    );
   }
 
   /// The tables, columns and indexes [spec] has been made sure of, per

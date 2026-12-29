@@ -1134,6 +1134,7 @@ DVStudioDocument? _objectDocument(
           '${model.fields.length} fields and its records in '
           '${_escape.convert(model.table)}.</p>',
         )
+        ..writeln(model.workflow ? '<p>$_dvWorkflowSentence</p>' : '')
         ..writeln('<h2>Fields</h2>')
         ..writeln('<table>')
         ..writeln('<caption>Fields of ${_escape.convert(model.id)}</caption>')
@@ -1159,6 +1160,7 @@ DVStudioDocument? _objectDocument(
           model.id,
           'A data model of this application, with ${model.fields.length} '
               'fields and its records in ${model.table}.',
+          if (model.workflow) _dvWorkflowSentence,
           'Fields',
           for (final DVStudioFieldSpec field in model.fields)
             '${field.name} ${field.type}${_fieldNotes(field).isEmpty ? '' : ' — ${_fieldNotes(field)}'}',
@@ -1839,3 +1841,9 @@ const String _noActivity =
 
 /// An ISO time as a person reads it: `2026-12-28 10:04 UTC`.
 String _when(String iso) => dvStudioMomentText(iso);
+
+/// What a `@DVModel(workflow: true)` model's page says about its records.
+const String _dvWorkflowSentence =
+    'Its records are published through the workflow: each one is saved as a '
+    'draft, submitted for review, approved by somebody else, then scheduled '
+    'or published. Only a published record is live.';
