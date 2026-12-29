@@ -92,7 +92,7 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
     ),
     DocsSection(
       id: 'screens',
-      title: 'The 18 screens on the rail',
+      title: 'The 19 screens on the rail',
       children: <Widget>[
         DocsText(
           'The names are the ones on Studio\'s own rail. The last '
@@ -226,6 +226,15 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
               '/__studio/cache',
               'What your app keeps in its cache, and for how long.',
               'Partial.',
+            ],
+            <String>[
+              'Backups',
+              '/__studio/backups',
+              'Copies of the database and every stored file: back up now, '
+                  'check that a backup restores, put one back after a '
+                  'confirmation, and choose when they are taken and how '
+                  'many are kept.',
+              'In none of the four tools.',
             ],
             <String>[
               'Platforms',
