@@ -4160,7 +4160,7 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
 
   /// The name of the field [widget] is, or holds: a text field's label (or
   /// its hint), a choice's or a switch's label, looked for through boxes
-  /// that wrap one. Null for anything else.
+  /// that wrap one. Null for anything else, a collection of fields included.
   static String? _fieldName(Widget widget, int depth) {
     if (depth > 6) return null;
     switch (widget) {
@@ -4173,13 +4173,12 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
       case KeyedSubtree(:final Widget child):
         return _fieldName(child, depth + 1);
       case DVBox():
+        // A box round one field is that field. A collection of fields is
+        // not one of them: named after its first field, it was renamed when
+        // a field was put first in it, and every field of the group was
+        // built again from nothing. Its fields are keyed inside it.
         final Widget? only = widget._child;
-        if (only != null) return _fieldName(only, depth + 1);
-        for (final Widget child in widget._children ?? const <Widget>[]) {
-          final String? name = _fieldName(child, depth + 1);
-          if (name != null) return name;
-        }
-        return null;
+        return only == null ? null : _fieldName(only, depth + 1);
       default:
         return null;
     }
