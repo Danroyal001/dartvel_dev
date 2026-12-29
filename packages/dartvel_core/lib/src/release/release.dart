@@ -12,3 +12,4 @@ export 'release_plan.dart';
 export 'release_record.dart';
 export 'rollback.dart';
 export 'rollout.dart';
+export 'route_status_gate.dart';
