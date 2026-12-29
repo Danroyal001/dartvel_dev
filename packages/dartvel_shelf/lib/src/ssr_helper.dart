@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'package:dartvel_core/dartvel.dart'
-    show DVSiteAddress, DVSitemapSource, dvSitemapWithLive, DVTenants, DVPageRedirect, DVOffSwitches, dvWithPrivacyOptOut, dvGlobalPrivacyControl, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVStoredRedirects, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry;
+    show dvSitemapWithout, DVSiteAddress, DVSitemapSource, dvSitemapWithLive, DVTenants, DVPageRedirect, DVOffSwitches, dvWithPrivacyOptOut, dvGlobalPrivacyControl, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVStoredRedirects, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry;
 import 'package:dartvel_core/dv.dart' show DV;
 import 'package:dartvel_core/dartvel.dart' show DVInterfaceText;
 import 'package:dartvel_core/http.dart';
@@ -795,10 +795,18 @@ Future<Response?> dvHostSiteFile(Request req, String spaRoot,
   if (manifest is! Map) return null;
   final Object? siteUrl = manifest['siteUrl'];
   final String? built = dvSiteText(spaRoot, 'sitemap.xml');
-  final bool live = sitemapEntries.isNotEmpty && built != null && siteUrl is String && siteUrl.isNotEmpty;
-  final String? sitemap = live
+  // A module switched off at runtime has its pages answered as missing, so
+  // its entries -- written into the sitemap by the build, or live -- are
+  // left out until it is on again.
+  final bool moduleOff = path == '/sitemap.xml' &&
+      dvModuleRegistry.routeOwners.values.toSet().any((String id) => !dvModuleRegistry.isEnabled(id));
+  final bool live = (sitemapEntries.isNotEmpty || moduleOff) && built != null && siteUrl is String && siteUrl.isNotEmpty;
+  String? sitemap = live
       ? await dvSitemapWithLive(built, origin: siteUrl, sources: sitemapEntries)
       : built;
+  if (moduleOff && sitemap != null) {
+    sitemap = dvSitemapWithout(sitemap, (String page) => dvModuleRegistry.disabledOwnerOf(page) != null);
+  }
   final DVHosts hosts = DVHosts.fromJson(manifest['hosts']);
   if (hosts.isEmpty) {
     return dvWithRequestTenant(req, () async {
