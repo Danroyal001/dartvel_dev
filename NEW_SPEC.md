@@ -13019,6 +13019,59 @@ the usual way a bad translation ships is that nobody knew a machine wrote it.
 Catalogs travel to installed applications the way pages do, as a versioned
 bundle with idempotent apply and previous-bundle rollback.
 
+## Data model records take the same path
+
+A data model's records are content too when somebody has to sign them off: a
+news article, a price list, a policy page kept as records. One flag puts them
+on the workflow:
+
+```dart
+@DVModel(workflow: true)
+class const _Article({required final String id, required final String title});
+```
+
+- Versions are kept in the same `dartvel_content_versions` table, under the
+  model's own kind: its name, or `<module>.<Model>` for a module's model
+  (the blog module's `blog.BlogPost`), so the feature is generic and is never
+  wired per model.
+- **The model's table holds what was published and nothing else.** Publishing
+  writes the record there (restoring it first when the model deletes softly
+  and it had been withdrawn); withdrawing a published record deletes it, or
+  marks it deleted where the model has `softDelete: true`. A draft is not in
+  the table, so it is on no page, in no list and in no data API answer. Those
+  writes are the workflow's `onPublished` and `onWithdrawn`, after the commit,
+  as they are for scenes and interface text.
+- **A write that skips the workflow is refused**: Studio's plain record save
+  and the model data API (`/_dartvel/data/<Model>`, `/api/v1/<Model>`) answer
+  a create, change or delete with `403 workflow` and a message saying to save
+  a draft and publish it through the workflow. A model without the flag saves
+  exactly as before.
+- **Roles are the policy actions above**, named on the model:
+  `<Model>.edit`, `<Model>.review`, `<Model>.reviewOwn`, `<Model>.schedule`
+  and `<Model>.publish`, registered with
+  `DV.Auth.authorization.registerAction`. Where the application registers
+  none, anybody granted Studio may edit, review, schedule and publish, and
+  nobody approves a version they edited: `reviewOwn` is granted only by a
+  policy, so a review is always somebody else's.
+- **Studio's Data screen** lists the workflow's records, drafts included,
+  with each one's state, and the record editor shows the state, the actions
+  Save draft, Submit for review, Approve, Schedule (a date and time),
+  Publish and Withdraw, each enabled or refused with the workflow's own
+  reason, and the version history with who moved each version and when.
+  Every record keeps its own URL (`/__studio/models/<Model>/<key>`).
+- A scheduled publish runs from the server: the generated backend sweeps the
+  workflow models every 30 seconds, dispatches what is due as a job on
+  `DVQueues` (queue `dartvel-model-workflow`) and asks the scheduler's
+  authority again at the slot. A missed slot is `DV-CONTENT-005`, as for any
+  document.
+- `local: true` with `workflow: true` stops the build: a device-only model
+  never reaches the server that publishes.
+
+Not built yet: preview links for a model record's draft, a diff between two
+versions in Studio, and "request changes" and "cancel schedule" buttons in the
+record editor (the workflow has both; Studio offers Withdraw instead).
+
+
 ## What bundles already had, and what this adds
 
 `DVPageBundle` already ships a versioned set of documents, applies twice
