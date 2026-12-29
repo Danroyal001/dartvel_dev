@@ -37,6 +37,35 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a list marked pageRows makes each of its rows one, built or handed', (tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: DVBox.list([
+          DVBox.builder(<String>['Garden Room', 'River Suite', 'Loft'], (String room) => DVText(room).pageSlot('room')).pageRows('rooms'),
+          DVBox.list([for (final String rule in <String>['No smoking', 'Quiet after 11 pm']) DVText(rule).pageSlot('rule')]).pageRows('rules'),
+        ]),
+      ),
+    ));
+    int count(String name) {
+      int found = 0;
+      void visit(SemanticsNode node) {
+        if (node.identifier == 'dartvel:row|$name') found++;
+        node.visitChildren((SemanticsNode child) {
+          visit(child);
+          return true;
+        });
+      }
+
+      visit(tester.binding.pipelineOwner.semanticsOwner!.rootSemanticsNode!);
+      return found;
+    }
+
+    expect(count('rooms'), 3);
+    expect(count('rules'), 2);
+    handle.dispose();
+  });
+
   test('a row name must be a plain word, or the server could not find it', () {
     expect(() => const DVModifier().pageRow('house rules'), throwsArgumentError);
   });
