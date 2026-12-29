@@ -4,7 +4,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
-import '../admin/studio_model_schema.dart' show DVModelRuleError;
+import '../admin/studio_model_schema.dart' show DVModelRuleError, dvStudioFieldLabel;
 import '../http/refusal.dart';
 import 'error_bag.dart';
 import 'messages.dart';
@@ -176,9 +176,11 @@ final class DVModelRules {
           for (final MapEntry<String, String> message in field.value.messages.entries)
             '${field.key}.${message.key}': message.value,
       },
+      // A field with no label of its own is called what the form above it
+      // shows (publishAt is Publish at), never its name in code.
       attributes: <String, String>{
         for (final MapEntry<String, DVFieldRules> field in fields.entries)
-          if (field.value.label != null) field.key: field.value.label!,
+          field.key: field.value.label ?? dvStudioFieldLabel(field.key),
       },
       locale: locale,
       modelType: type,

@@ -3534,7 +3534,7 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
       try {
         return jsonDecode(text);
       } on FormatException {
-        throw _DVStudioFormProblem('${field.name} is not valid JSON.');
+        throw _DVStudioFormProblem('${_fieldLabel(field.name)} is not valid JSON.');
       }
     }
     if (text.isEmpty) return field.baseType == 'String' && !field.nullable ? '' : null;
