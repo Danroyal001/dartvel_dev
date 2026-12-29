@@ -3036,7 +3036,7 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
       initialTime: _scheduleAt == null
           ? const TimeOfDay(hour: 9, minute: 0)
           : TimeOfDay.fromDateTime(_scheduleAt!),
-      helpText: 'Publish at (${_zoneOf(day)})',
+      helpText: 'Publish at, your time: ${_zoneOf(day)}',
     );
     if (time == null || !mounted) return;
     setState(() => _scheduleAt =
