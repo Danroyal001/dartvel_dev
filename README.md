@@ -1215,6 +1215,40 @@ host, and a `sessionDomain` that is a public suffix is refused at build time.
 `DV.Auth.currentUser` is the signed-in person from the moment the app starts,
 after a reload too, and `DV.Auth.user.watch(context)` rebuilds on every change.
 Passkeys as a second factor and per-tenant MFA policy are not built yet.
+
+### Spam protection on every form
+
+Every form stops spam bots with nothing to set up: `Model.Form()`, the
+sign-up page and the sign-in page carry a signed stamp of when they were drawn
+and the page's server-rendered document carries a hidden field only a bot
+fills. A form sent within two seconds, sent twice, or with that field filled is
+refused with "That did not go through. Wait a moment, then try again." The
+hidden field is off the screen, out of the Tab order, silent to screen readers
+and never filled by a password manager. Add a captcha to every form with one
+block, keeping the secret in the server's environment:
+
+```yaml
+dartvel:
+  forms:
+    minimumSeconds: 2          # default
+    challenge:
+      provider: turnstile      # turnstile, hcaptcha or recaptcha
+      siteKey: 0x4AAAAAAA...
+      secret: ${TURNSTILE_SECRET}
+```
+
+A backend function a public form submits to refuses callers without the
+form's proof when it says so, so a script cannot post to it directly:
+
+```dart
+@DVBackendFunction(formProof: DVFormCheck.required)
+Future<void> _sendMessage(DVContext context, String message) async { ... }
+```
+
+`spamProtection: false` turns it off for the project;
+`DVFormSpamProtection(enabled: false, child: ...)` for one form. The captcha
+shows in web builds; a phone build does not draw it yet.
+
 ### Sign in with another site's accounts
 
 People who have an account at a partner's site, Google or GitHub sign in with

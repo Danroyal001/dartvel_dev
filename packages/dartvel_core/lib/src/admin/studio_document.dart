@@ -537,6 +537,8 @@ DVStudioDocument _screenDocument(
       ));
       text.add(label);
     }
+    // The form's honeypot (dartvel.forms); not part of the page's text.
+    html.writeln(dvDocumentTrap(id: 'dv-studio-${screen.id}-trap'));
   }
 
   // What the server knows is inside this screen, as a table with a header

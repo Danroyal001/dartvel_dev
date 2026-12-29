@@ -28,7 +28,8 @@ import 'dart:convert';
 
 import 'package:dartvel_core/dartvel.dart';
 import 'package:dartvel_core/dv.dart';
-import 'package:dartvel_core/framework.dart' show DVLocalModels;
+import 'package:dartvel_core/framework.dart'
+    show DVFormProof, DVLocalModels, dvFormProofHeaders, dvRunWithFormProof;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/widgets.dart' show BuildContext, Element;
@@ -404,6 +405,20 @@ class DVSessionClient {
     return user;
   }
 
+  /// A stamp for a form being drawn, and the challenge it should draw
+  /// (`dartvel.forms`), or null when the server gives none -- an older
+  /// server, no network, or a project that opted out.
+  Future<DVFormTicket?> formTicket() async {
+    try {
+      final DVHttpResponse response =
+          await _request('GET', DVFormProtection.stampPath);
+      if (response.statusCode != 200) return null;
+      return DVFormTicket.fromJson(jsonDecode(response.body));
+    } on Object {
+      return null;
+    }
+  }
+
   /// Revokes this session on the server, then forgets it here.
   ///
   /// Throws, and leaves the device signed in, when the server did not
@@ -765,8 +780,23 @@ class DVSessionClient {
   // --- the wire --------------------------------------------------------------
 
   Future<DVAuthUser> _credentials(String path, Map<String, Object?> body) async {
-    final DVHttpResponse response =
+    DVHttpResponse response =
         await _request('POST', path, body: body, bearer: _token);
+    // A sign-up from an application's own page, which is no Dartvel form and
+    // so carried no stamp, is refused by a server that protects its forms
+    // (dartvel.forms). Get a stamp, wait the minimum a person would have
+    // taken, and send it once more: the page keeps working, and a script
+    // pays the same wait a form does.
+    if (response.statusCode == 422 &&
+        dvFormProofHeaders().isEmpty &&
+        response.body.contains('"form_refused"')) {
+      final DVFormTicket? ticket = await formTicket();
+      if (ticket != null) {
+        await Future<void>.delayed(ticket.minimumTime + const Duration(milliseconds: 100));
+        response = await dvRunWithFormProof(DVFormProof(stamp: ticket.stamp),
+            () => _request('POST', path, body: body, bearer: _token));
+      }
+    }
     final Map<String, Object?> json = _decode(response, path);
     // Accepted, and held: the account exists and nobody is signed in.
     if (json['verificationRequired'] == true) {
@@ -923,6 +953,8 @@ class DVSessionClient {
       if (!web) DVAuthEndpoints.deliveryHeader: 'token',
       if (!web && device != null) DVAuthEndpoints.deviceHeader: device!,
       if (!web && bearer != null) 'authorization': 'Bearer $bearer',
+      // The honeypot, stamp and challenge of a form submitting now.
+      ...dvFormProofHeaders(),
     };
     return _send(DVHttpRequest(
       url: api(path),
@@ -972,6 +1004,7 @@ class DVSessionClient {
             _ => .zero,
           }),
       'challenge_failed' => const DVBotRefusal('the server refused the challenge'),
+      'form_refused' => const DVFormRefused(),
       'invalid_code' => const DVSecondFactorRefused(),
       'account_deleted' => const DVAccountDeleted(),
       'email_not_verified' => const DVEmailNotVerified(),

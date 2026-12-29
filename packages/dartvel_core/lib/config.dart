@@ -28,12 +28,14 @@ import 'src/config/accessibility_controls.dart';
 import 'src/config/data_api.dart';
 import 'src/config/file_associations.dart';
 import 'src/config/platforms.dart';
+import 'src/edge/forms_config.dart';
 import 'src/observability/open_telemetry_config.dart';
 
 export 'src/config/accessibility_controls.dart';
 export 'src/config/data_api.dart';
 export 'src/config/file_associations.dart';
 export 'src/config/platforms.dart';
+export 'src/edge/forms_config.dart';
 export 'src/observability/logging.dart' show DVLogLevel;
 export 'src/observability/open_telemetry_config.dart';
 export 'src/web/document_slots.dart';
@@ -68,6 +70,9 @@ abstract class DartvelConfig {
   /// with keys and a stable alias at `/api/v1`, and the
   /// data models it opens. Off unless the app asks.
   DVDataApiConfig get dataApi => DVDataApiConfig.off;
+  /// `dartvel.forms`: the spam protection every form has (a hidden field,
+  /// a signed two-second stamp) and an optional captcha challenge.
+  DVFormsConfig get forms => const DVFormsConfig();
 
   /// The `dartvel:` object this configuration is, as the YAML would have
   /// written it. Fields at their defaults are left out.
@@ -91,6 +96,7 @@ abstract class DartvelConfig {
         if (openTelemetry != null) 'openTelemetry': openTelemetry!.toDeclaration(),
         if (!platforms.isEmpty) 'platforms': platforms.toPubspec(),
         if (!dataApi.isDefault) DVDataApiConfig.key: dataApi.toPubspec(),
+        if (forms.toPubspec().isNotEmpty) 'forms': forms.toPubspec(),
       };
 }
 
@@ -102,7 +108,8 @@ class DartvelPubspecConfig extends DartvelConfig {
   DartvelPubspecConfig._(this.fileAssociations, this.platforms, this.problems,
       {this.openTelemetry,
       this.accessibilityDefaultControls = DVAccessibilityDefaultControlsConfig.off,
-      this.dataApi = DVDataApiConfig.off});
+      this.dataApi = DVDataApiConfig.off,
+      this.forms = const DVFormsConfig()});
 
   /// Reads [section], the `dartvel:` object. Problems are collected, not
   /// thrown, in the same words the build prints.
@@ -131,6 +138,12 @@ class DartvelPubspecConfig extends DartvelConfig {
     } on ArgumentError catch (error) {
       problems.add('${error.name}: ${error.message}');
     }
+    DVFormsConfig forms = const DVFormsConfig();
+    try {
+      forms = DVFormsConfig.read(section['forms']);
+    } on DVFormsConfigException catch (error) {
+      problems.add('${error.code}: ${error.message}');
+    }
     return DartvelPubspecConfig._(
       associations.associations,
       platforms.settings,
@@ -138,6 +151,7 @@ class DartvelPubspecConfig extends DartvelConfig {
       openTelemetry: openTelemetry,
       accessibilityDefaultControls: accessibilityDefaultControls,
       dataApi: dataApi,
+      forms: forms,
     );
   }
 
@@ -155,6 +169,7 @@ class DartvelPubspecConfig extends DartvelConfig {
 
   @override
   final DVDataApiConfig dataApi;
+  final DVFormsConfig forms;
 
 
   final List<String> problems;
