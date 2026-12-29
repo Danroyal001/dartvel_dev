@@ -26,6 +26,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVStudioFieldSpec,
         DVStudioIndexSpec,
         DVStudioModelOrigin;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
 import '../../dartvel_flutter.dart';
@@ -34,6 +35,7 @@ import 'studio_server_transport_stub.dart'
     if (dart.library.js_interop) 'studio_server_transport_web.dart' as transport;
 import 'studio_sign_in.dart';
 
+part 'studio_data_api.dart';
 part 'studio_model_designer.dart';
 
 /// What the backend answered: a status and the decoded JSON body.
@@ -504,6 +506,48 @@ class DVStudioClient {
 
   Future<void> deleteFunction(String name) => _send(
       'DELETE', 'api/functions?name=${Uri.encodeQueryComponent(name)}');
+
+  /// The data API opened to other sites and apps: whether the project turned it on, every data model's
+  /// setting and its keys (never a key's secret).
+  Future<Map<String, Object?>> dataApi() async =>
+      _map(await _send('GET', 'api/data-api'));
+
+  /// Opens or closes [model] to other sites and apps.
+  Future<Map<String, Object?>> saveDataApiModel(
+    String model, {
+    required bool enabled,
+    bool public = false,
+    bool writes = false,
+  }) async =>
+      _map(await _send(
+        'PUT',
+        'api/data-api/models/${Uri.encodeComponent(model)}',
+        body: <String, Object?>{
+          'enabled': enabled,
+          'public': public,
+          'writes': writes,
+        },
+      ));
+
+  /// Makes a data API key and answers it with its secret, which is shown
+  /// this once. No [models] covers every opened model; [ratePlan] is one of
+  /// the platform API's rate plans.
+  Future<Map<String, Object?>> createDataApiKey({
+    required String name,
+    required bool write,
+    List<String> models = const <String>[],
+    String? ratePlan,
+  }) async =>
+      _map(await _send('POST', 'api/data-api/keys', body: <String, Object?>{
+        'name': name,
+        'access': write ? 'write' : 'read',
+        'models': models,
+        'ratePlan': ?ratePlan,
+      }));
+
+  /// Takes data API key [id] back. Its next request is refused.
+  Future<void> revokeDataApiKey(String id) =>
+      _send('DELETE', 'api/data-api/keys/${Uri.encodeComponent(id)}');
 
   Future<List<Map<String, Object?>>> grants() async =>
       _list(await _send('GET', 'api/grants'), 'grants');
@@ -1086,6 +1130,13 @@ List<DVStudioSection> dvStudioServerSections(DVStudioClient client) =>
         icon: Icons.cloud_upload_outlined,
         build: (BuildContext context) =>
             DVStudioRepositorySection(client: client),
+      ),
+      DVStudioSection(
+        id: 'api-keys',
+        label: 'API',
+        icon: Icons.key_outlined,
+        build: (BuildContext context) =>
+            _DVStudioDataApiSection(client: client),
       ),
       DVStudioSection(
         id: 'access',
