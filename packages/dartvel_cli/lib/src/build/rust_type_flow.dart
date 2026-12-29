@@ -133,7 +133,7 @@ Future<DVRustTypeFlowChoice> dvRustTypeFlowOfThisCli({
   if (named != null && named.isNotEmpty) {
     return File(named).existsSync()
         ? DVRustTypeFlowChoice(stage: DVRustTypeFlow(driver: named, dartVersion: sdkVersion), why: '')
-        : DVRustTypeFlowChoice(stage: null, why: 'DARTVEL_TFA_DRIVER names no file');
+        : const DVRustTypeFlowChoice(stage: null, why: 'DARTVEL_TFA_DRIVER names no file');
   }
   final DVRustTypeFlowChoice installed = await (_installedOfThisCli ??= dvInstallRustTypeFlow(
     carriedDriver: dvCarriedTfaDriver,

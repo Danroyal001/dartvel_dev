@@ -146,7 +146,7 @@ Future<String> _packageConfig(String dart, String sdkSource, Directory work) asy
     for (final String name in _sdkPackages)
       <String, Object?>{
         'name': name,
-        'rootUri': p.toUri(p.join(sdkSource, 'pkg', name)).toString() + '/',
+        'rootUri': '${p.toUri(p.join(sdkSource, 'pkg', name))}/',
         'packageUri': 'lib/',
       },
     for (final Object? entry in resolved['packages']! as List<Object?>)
