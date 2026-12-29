@@ -445,22 +445,6 @@ const DVRecordShape dvStudioPagesShape = DVRecordShape(
   },
 );
 
-/// The collection each signed-in person's Studio choices are kept in: the
-/// columns a records list shows, one row per person and screen.
-const String dvStudioPreferencesTable = 'dartvel_studio_preferences';
-
-/// A person's choice on one Studio screen, as JSON.
-const DVRecordShape dvStudioPreferencesShape = DVRecordShape(
-  collection: dvStudioPreferencesTable,
-  key: 'id',
-  fields: <String, DVFieldType>{
-    'id': DVFieldType.text,
-    'user': DVFieldType.text,
-    'name': DVFieldType.text,
-    'value': DVFieldType.text,
-  },
-);
-
 /// The collection Studio's frontend and backend functions are kept in.
 const String dvStudioFunctionsTable = 'dartvel_functions';
 
@@ -2178,21 +2162,16 @@ class DVStudioApi {
     if (name.isEmpty || name.length > 200) {
       throw _StudioRefusal(400, 'bad_name', 'A preference needs a short name.');
     }
-    final DVRecordAdapter records = DVRecordAdapter.over(_database);
-    await records.ensure(dvStudioPreferencesShape);
-    final String id = '$userId\u0000$name';
-    final DVFilter mine = DVFilter.equals('id', id);
+    // One keyed Studio setting, not a table of its own:
+    // `preferences.<user>.<name>`, both parts encoded so no user id can
+    // reach into another person's keys.
+    final String key =
+        'preferences.${Uri.encodeComponent(userId)}.${Uri.encodeComponent(name)}';
     switch (method) {
       case 'GET':
       case 'HEAD':
-        final List<Map<String, Object?>> rows = await records.find(
-          dvStudioPreferencesTable,
-          where: mine,
-          fields: const <String>['value'],
-        );
-        final Object? value = rows.isEmpty ? null : rows.first['value'];
         return _reply(<String, Object?>{
-          'value': value == null ? null : jsonDecode('$value'),
+          'value': await dvStudioSetting(_database, key),
         });
       case 'PUT':
         final Object? value = (await _body(request))['value'];
@@ -2200,21 +2179,14 @@ class DVStudioApi {
           throw _StudioRefusal(
               400, 'bad_body', 'A preference is kept as {value: {...}}.');
         }
-        final String encoded = jsonEncode(value);
-        if (encoded.length > 16 * 1024) {
+        if (jsonEncode(value).length > 16 * 1024) {
           throw _StudioRefusal(
               413, 'too_large', 'A preference is kept up to 16 KB.');
         }
-        await records.delete(dvStudioPreferencesTable, where: mine);
-        await records.insert(dvStudioPreferencesTable, <String, Object?>{
-          'id': id,
-          'user': userId,
-          'name': name,
-          'value': encoded,
-        });
+        await dvStudioSaveSetting(_database, key, value);
         return _reply(<String, Object?>{'value': value});
       case 'DELETE':
-        await records.delete(dvStudioPreferencesTable, where: mine);
+        await dvStudioSaveSetting(_database, key, null);
         return _reply(<String, Object?>{'value': null});
     }
     _notAllowed();

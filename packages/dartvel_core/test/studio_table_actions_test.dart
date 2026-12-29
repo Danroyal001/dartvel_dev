@@ -55,6 +55,7 @@ Future<Map<String, Object?>> _json(Response response) async =>
 void main() {
   late Directory root;
   late DVAdminServer server;
+  late MemoryDVDatabaseAdapter database;
 
   Future<Response> send(String method, String path,
           {Object? json, String? user = 'ada'}) async =>
@@ -68,7 +69,7 @@ void main() {
     root = Directory.systemTemp.createTempSync('dartvel_table_actions_');
     File('${root.path}/index.html').writeAsStringSync('<title>Studio</title>');
     addTearDown(() => root.deleteSync(recursive: true));
-    final MemoryDVDatabaseAdapter database = MemoryDVDatabaseAdapter();
+    database = MemoryDVDatabaseAdapter();
     server = DVAdminServer(
       mount: _mount,
       root: root.path,
@@ -218,6 +219,22 @@ void main() {
           await send('GET', 'preferences/table:Post', user: 'grace'));
       expect(theirs['value'], isNull,
           reason: 'one reader hiding a column hides it for nobody else');
+    });
+
+    test('kept as one key in Studio\'s settings, not a table of its own',
+        () async {
+      await send('PUT', 'preferences/table:Post', json: <String, Object?>{
+        'value': <String, Object?>{
+          'hidden': <String>['tier'],
+        },
+      });
+      final List<Map<String, Object?>> kept =
+          await DVRecordAdapter.over(database).find(dvStudioSettingsTable,
+              where: DVFilter.equals('key', 'preferences.ada.table%3APost'));
+      expect(kept, hasLength(1));
+      expect(jsonDecode('${kept.single['value']}'), <String, Object?>{
+        'hidden': <Object?>['tier'],
+      });
     });
 
     test('nobody signed in has nothing to remember', () async {
