@@ -15,7 +15,7 @@ use dartvel_aot::Mode;
 #[test]
 fn recorded_outputs_are_the_stock_sdks() {
     let Some(dart) = dart() else {
-        eprintln!("no Dart SDK on PATH: checked against the recorded outputs only");
+        eprintln!("no Dart {PINNED_DART} found ($DART, $FLUTTER_ROOT, ~/sdk/flutter-3.50.2, PATH): checked against the recorded outputs only");
         return;
     };
     for name in programs() {
