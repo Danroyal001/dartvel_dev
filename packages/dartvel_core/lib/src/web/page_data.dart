@@ -14,7 +14,7 @@ import '../annotations/model_access.dart' show DVModelAccess;
 import '../cache/adapters.dart';
 import '../tenancy/tenants.dart';
 import 'asset_http_policy.dart';
-import 'document_form.dart' show DVDocumentForm, dvDocumentFormState;
+import 'document_form.dart' show DVDocumentForm, dvDocumentFormState, dvWithDocumentForms;
 import 'model_page_access.dart';
 import 'page_text.dart';
 import 'rendered_page_cache.dart' show dvIsTrackingQueryParameter, dvWithoutTrackingQuery;
@@ -1240,7 +1240,7 @@ Stream<String>? dvShellFirstChunks({
 
     final (DVPageData? data, bool failed) = await outcome;
     final bool refused = data != null && data.visibility != DVPageVisibility.public;
-    final String page = refused
+    final String page = await dvWithDocumentForms(!refused && (data?.hasForm ?? false), path, () => refused
         // None of the data, as the refusal would have shown: it describes a
         // page the reader is not being shown.
         ? dvRenderRoute(shell: shell, path: path, title: refusedTitle ?? title, siteUrl: siteUrl, siteName: siteName)
@@ -1248,7 +1248,7 @@ Stream<String>? dvShellFirstChunks({
             ? dvRenderRoute(shell: shell, path: path, title: title, text: text, siteUrl: siteUrl, siteName: siteName, description: description, image: image)
             // Unminified: the early head was cut from an unminified render,
             // and the two are compared line by line.
-            : dvRenderPage(shell: shell, path: path, data: data, siteUrl: siteUrl, siteName: siteName, description: description, image: image, route: routePage, minify: false);
+            : dvRenderPage(shell: shell, path: path, data: data, siteUrl: siteUrl, siteName: siteName, description: description, image: image, route: routePage, minify: false));
     final DVHeadParts late = dvHeadParts(page) ?? early;
     // 200 is already on the wire, so a record that cannot be shown -- or data
     // that could not be fetched -- is kept out of an index this way instead.
