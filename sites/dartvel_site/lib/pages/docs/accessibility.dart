@@ -106,7 +106,8 @@ Widget _docsAccessibilityPage(BuildContext context) => const DocsArticle(
             Bullets(<String>[
               'semanticButton, semanticLabel, semanticHint and semanticHeading '
                   'sit on the same modifier chain as padding and colour.',
-              'minimumTapTarget() grows the box to a size a finger can hit.',
+              'minimumTapTarget() grows the box to a size a finger can hit, and '
+                  'puts what it holds in the middle of it.',
               'context.screen.reducedMotion follows the system setting: '
                   'Remove animations on Android, Reduce Motion on iOS and '
                   'prefers-reduced-motion on the web.',
