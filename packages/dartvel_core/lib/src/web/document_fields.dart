@@ -106,3 +106,23 @@ String dvDocumentField({
   out.write('</p>');
   return out.toString();
 }
+
+/// The honeypot's label, in the document and in the app: what a person
+/// would read if they ever met it, and how the app finds it to carry over
+/// what a bot typed into the document (see `form_protection.dart`).
+const String dvTrapLabel = 'Leave this field empty';
+
+/// The rule that keeps the honeypot off the screen: moved out of view rather
+/// than `display:none`, which a form-filling bot knows to skip.
+const String dvTrapCss =
+    '.dv-fallback .dv-trap{position:absolute;left:-10000px;top:auto;'
+    'width:1px;height:1px;overflow:hidden}';
+
+/// The honeypot of a server-rendered form: a field no person sees, reaches
+/// with Tab, hears from a screen reader or has filled by a password manager,
+/// which a form-filling bot fills like every other. Written once per document
+/// that has fields.
+String dvDocumentTrap({String id = 'dv-trap'}) =>
+    '<p class="dv-trap" aria-hidden="true"><label for="$id">$dvTrapLabel</label> '
+    '<input id="$id" type="text" name="dv-trap" data-dv-field="$dvTrapLabel" '
+    'tabindex="-1" autocomplete="off" spellcheck="false"></p>';

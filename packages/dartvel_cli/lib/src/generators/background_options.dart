@@ -237,3 +237,41 @@ bool dvOfflineFunctionFromSource(
   }
   return true;
 }
+
+/// What `@DVBackendFunction(formProof: ...)` declares: `required`, `optional`
+/// (the default) or `off`, read from the source as the build reads every
+/// other argument. A function that takes the request itself under a raw path
+/// answers before the generated checks run, so it cannot require proof.
+String dvFormCheckFromSource(String source, {required String rel, required bool rawExposure}) {
+  final String? args = dvAnnotationArgs(source, 'DVBackendFunction');
+  if (args == null) return 'optional';
+  String? value;
+  for (final String part in dvSplitArgs(args)) {
+    final int colon = part.indexOf(':');
+    if (colon < 0) continue;
+    if (part.substring(0, colon).trim() == 'formProof') {
+      value = part.substring(colon + 1).trim();
+    }
+  }
+  if (value == null) return 'optional';
+  final String name = value.startsWith('DVFormCheck.')
+      ? value.substring('DVFormCheck.'.length)
+      : value.startsWith('.')
+          ? value.substring(1)
+          : value;
+  if (!const <String>['required', 'optional', 'off'].contains(name)) {
+    throw StateError(
+      '$rel declares @DVBackendFunction(formProof: $value). Write '
+      'DVFormCheck.required, DVFormCheck.optional or DVFormCheck.off: the build '
+      'reads it from the source.',
+    );
+  }
+  if (name == 'required' && rawExposure) {
+    throw StateError(
+      '$rel is served at a raw path and declares formProof: required. A raw '
+      'route answers before the form check runs; drop the raw path or check '
+      'DVFormProtection.guard in the function.',
+    );
+  }
+  return name;
+}

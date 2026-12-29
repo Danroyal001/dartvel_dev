@@ -8,6 +8,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVAnalyticsSettings,
         DVCacheConfig,
         DVCacheConfigException,
+        DVDataApiConfig,
         DVSessionsConfig,
         DVSessionsConfigException,
         DVBillingConfig,
@@ -21,6 +22,8 @@ import 'package:dartvel_core/dartvel.dart'
         DVSessionScopeResolution,
         DVLogConfig,
         DVOpenTelemetryConfig,
+        DVFormsConfig,
+        DVFormsConfigException,
         DVPlatformApiConfig,
         DVWebhooksConfig,
         DVWebhooksConfigException,
@@ -64,6 +67,7 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import '../build/document_slots.dart' show dvPageCspWithProjectSlots;
+import '../config/dartvel_section.dart' show dvDartvelSection;
 import '../build/graphql_options.dart';
 import '../build/runtime_packages.dart';
 import '../build/server_options.dart';
@@ -118,6 +122,19 @@ class BackendGenerator {
     }
   }
 
+  /// `dartvel.dataApi`, read with the parser the runtime uses. A value the
+  /// runtime could not honour fails the build here.
+  static DVDataApiConfig _dvDataApiConfig(String root) {
+    try {
+      return DVDataApiConfig.fromPubspec(
+          dvDartvelSection(root).values[DVDataApiConfig.key]);
+    } on ArgumentError catch (error) {
+      throw StateError(
+        'pubspec.yaml ${error.name}: ${error.message} (got ${error.invalidValue})',
+      );
+    }
+  }
+
   /// `dartvel.openTelemetry`, read with the parser the runtime uses, with
   /// the service named after the package and versioned by its pubspec where
   /// the section does not say. A setting the runtime could not honour fails
@@ -136,6 +153,19 @@ class BackendGenerator {
       throw StateError(
         'pubspec.yaml ${error.name}: ${error.message} (got ${error.invalidValue})',
       );
+    }
+  }
+
+  /// `dartvel.forms`, read with the parser the server uses.
+  static DVFormsConfig _dvFormsConfig(String root) {
+    final File pubspec = File(p.join(root, 'pubspec.yaml'));
+    if (!pubspec.existsSync()) return const DVFormsConfig();
+    final Object? doc = loadYaml(pubspec.readAsStringSync());
+    final Object? dartvel = doc is Map ? doc['dartvel'] : null;
+    try {
+      return DVFormsConfig.read(dartvel is Map ? _dvPlainYaml(dartvel['forms']) : null);
+    } on DVFormsConfigException catch (error) {
+      throw StateError('pubspec.yaml $error');
     }
   }
 
@@ -627,10 +657,17 @@ ${inputs.join('\n')}
   // until the application installs its auth provider.
 ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPath, (dv.Request req) => core.dvWithRequestTenant(req, () async {
     if (!_dvValidateCsrf(req, null)) return _dvCsrfForbidden();
+    // The sign-up form's honeypot, stamp and challenge: required of a browser.
+    final dv.Response? spam = await core.DVFormProtection.guard(req, required: true, action: 'sign-up');
+    if (spam != null) return spam;
     return core.DVAuthEndpoints.signUp(req);
   }));
 ''' : '  // dartvel.auth.signUp: false -- accounts are not opened here.\n'}  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signInPath, (dv.Request req) => core.dvWithRequestTenant(req, () async {
     if (!_dvValidateCsrf(req, null)) return _dvCsrfForbidden();
+    // The sign-in form's proof, checked when it is sent; no minimum time,
+    // because a password manager fills and submits in under a second.
+    final dv.Response? spam = await core.DVFormProtection.guard(req, required: false, timing: false, action: 'sign-in');
+    if (spam != null) return spam;
     return core.DVAuthEndpoints.signIn(req);
   }));
   router.post(cfg.apiBasePath + core.DVAuthEndpoints.secondFactorPath, (dv.Request req) => core.dvWithRequestTenant(req, () async {
@@ -1207,6 +1244,8 @@ ${api.signUp ? '''  router.post(cfg.apiBasePath + core.DVAuthEndpoints.signUpPat
         'bgTimeout': backgroundOptions.timeout ?? '',
         // offline: true -- the route answers an idempotency key once.
         'offline': offlineFunction ? '1' : '',
+        // formProof: whether a call must carry a Dartvel form's signed proof.
+        'formProof': dvFormCheckFromSource(src, rel: rel, rawExposure: (raw.rawPath ?? raw.rawPathSuffix) != null),
       });
     }
 
@@ -1411,6 +1450,17 @@ $openApiJson\'\'\';
             _dvOpenTelemetryConfig(root, pkgName).toDeclaration()))
         .replaceAll(r'$', r'\$');
     final bool servesClientLogs = logging.ship;
+    // dartvel.dataApi: the model data API opened to other sites and apps.
+    // Off, nothing of it is generated: /_dartvel/data serves Studio's models
+    // as it always has, and /api/v1 is a path like any other.
+    final DVDataApiConfig dataApi = _dvDataApiConfig(root);
+    final String dataApiDeclaration = jsonEncode(jsonEncode(dataApi.toPubspec()))
+        .replaceAll(r'$', r'\$');
+    // dartvel.forms: the spam protection every form has, embedded as the
+    // build read it. A block Dartvel cannot honour, or a captcha secret
+    // written out, fails the build here.
+    final String formsDeclaration = jsonEncode(jsonEncode(_dvFormsConfig(root).toPubspec()))
+        .replaceAll(r'$', r'\$');
     // dartvel.purchases: the device's purchase calls and the stores'
     // notifications. Absent, nothing is registered and the routes 404.
     final bool servesPurchases = _dvServesPurchases(root);
@@ -1527,7 +1577,10 @@ $openApiJson\'\'\';
         // And with what the project's own page-edge HTML loads
         // (dartvel.platforms.web.document): its hosts, and its inline
         // scripts' hashes when the policy cannot work them out per page.
-        : dvPageCspWithProjectSlots(root, dvPageCspWithModules(declaredPageCsp, dvDiscoverModuleMounts(root)));
+        // And with the captcha provider's hosts, when dartvel.forms names one.
+        : dvAddContentSecurityPolicySources(
+            dvPageCspWithProjectSlots(root, dvPageCspWithModules(declaredPageCsp, dvDiscoverModuleMounts(root))),
+            _dvFormsConfig(root).challenge?.cspSources ?? const <String, List<String>>{});
     final String pageCspLiteral = pageCsp == null ? 'null' : "'${esc(pageCsp)}'";
 
     // Every mounted module's models, for Studio beside the application's:
@@ -2039,6 +2092,10 @@ dv.Router buildBackendRouter() {
   dartvelRegisterBackendPolicies();
   core.DVBackendPolicy.verifyRegistered(const <String>[${routeActions.map((String a) => "'$a'").join(', ')}]);$middlewareVerification
 ${graphqlOptions?.installSource ?? ''}  final router = dv.Router();
+  // Every form asks for its stamp here when it is drawn (dartvel.forms),
+  // with accounts or without: a contact form is a form too.
+  router.get(cfg.apiBasePath + core.DVFormProtection.stampPath, (dv.Request req) async =>
+      core.DVFormProtection.installed?.stampResponse() ?? dv.Response(404));
 ${_dvAuthRouteSource(authApi)}  bool _hasHealth = false;
 ${backendEntries.map((e) {
           final path = esc(e['path'] ?? '');
@@ -2392,7 +2449,7 @@ $readBody
           }
         }
       }
-    } catch (e) { /* ignore body read errors */ }${rawExposure ? '' : "\n    if (${authenticates ? 'core.DVApiPrincipal.current == null && ' : ''}!_dvValidateCsrf(req, body)) return _dvCsrfForbidden();"}''';
+    } catch (e) { /* ignore body read errors */ }${rawExposure ? '' : "\n    if (${authenticates ? 'core.DVApiPrincipal.current == null && ' : ''}!_dvValidateCsrf(req, body)) return _dvCsrfForbidden();"}${rawExposure || e['formProof'] == 'off' ? '' : e['formProof'] == 'required' ? "\n    { final dv.Response? spam = await core.DVFormProtection.guard(req, required: true, anyCaller: true, action: 'form'); if (spam != null) return spam; }" : "\n    { final dv.Response? spam = await core.DVFormProtection.guard(req, required: false); if (spam != null) return spam; }"}''';
 
           // The policy gate, after the body is read so CSRF still runs first and
           // before the function is called. Emitted per route rather than wrapped
@@ -2860,6 +2917,10 @@ Future<dv.ServerHandle> startBackend({String? host, int? port, dv.TlsConfig? tls
   // The keys signed links -- verification, reset, one-time -- are made with, and
   // where single-use links are recorded as spent. Before the first request.
   await configureDartvelBackendSigning(database: dartvelDatabase, environment: Platform.environment);
+  // dartvel.forms: the honeypot, the signed stamp and the captcha every form
+  // has, signed with the keys just installed. A captcha whose secret is not in
+  // the environment stops the start rather than serve its forms unprotected.
+  core.DVFormProtection.configure(core.DVFormsConfig.read(conv.jsonDecode($formsDeclaration)), environment: Platform.environment);
   // DV.RateLimiter counts in the same database as the sign-in limits.
   configureDartvelBackendLimits(dartvelDatabase);
   // The application's own sessions authenticate on every route. In the store
@@ -3017,7 +3078,7 @@ ${studioOff ? '''  // Studio is off (dartvel.admin.enabled: false): no dashboard
   // The data API of the models designed in Studio: their records, read and
   // written through the same checks Studio's own writes go through, for the
   // callers each model's access allows.
-  final core.DVModelDataApi? modelData = !dartvelStudio ? null : core.DVModelDataApi(database: () => const core.DVDatabase().configuredAdapter ?? dartvelDatabase);
+${dataApi.enabled ? '  // Served by modelData ahead of the application, below: outside access is on.' : '  final core.DVModelDataApi? modelData = !dartvelStudio ? null : core.DVModelDataApi(database: () => const core.DVDatabase().configuredAdapter ?? dartvelDatabase);'}
   // Interface text changed in Studio's Translations screen: applied to every
   // page this serves, and one JSON per language at /_dartvel/i18n for the app.
   final core.DVInterfaceText? interfaceText = adminServer?.api.interfaceText;
@@ -3025,18 +3086,25 @@ ${studioOff ? '''  // Studio is off (dartvel.admin.enabled: false): no dashboard
   // A release with Studio compiled out publishes nothing, and the web app
   // still asks on every page: an empty list, not a 404.
   final core.DVPublishedPages noPublishedPages = core.DVPublishedPages(database: () => null);
-  final Future<dv.Response> Function(dv.Request) handler = publishedPages == null || modelData == null
+  final Future<dv.Response> Function(dv.Request) handler = publishedPages == null${dataApi.enabled ? '' : ' || modelData == null'}
       ? (dv.Request request) async => await noPublishedPages.respond(request) ?? await withAdmin(request)
-      : (dv.Request request) async => await publishedPages.respond(request) ?? await modelData.respond(request) ?? await interfaceText?.respond(request) ?? await withAdmin(request);'''}
+      : (dv.Request request) async => await publishedPages.respond(request) ?? ${dataApi.enabled ? '' : 'await modelData.respond(request) ?? '}await interfaceText?.respond(request) ?? await withAdmin(request);'''}
   // The documentation site, when the build carries one: its mount is its own,
   // ahead of everything else, and what it hides falls through to the
   // application like any path nobody serves. Independent of Studio.
+${!dataApi.enabled ? '  final Future<dv.Response> Function(dv.Request) dataHandler = handler;' : '''  // The model data API (dartvel.dataApi): every data model's records at
+  // /_dartvel/data, and at its stable alias ${dataApi.path} for other sites
+  // and apps -- one handler at two addresses, ahead of the application's
+  // routes. A path it does not answer falls through unread.
+  final core.DVModelDataApi modelData = core.DVModelDataApi(database: () => const core.DVDatabase().configuredAdapter ?? dartvelDatabase, models: ${studioModules.isEmpty ? 'dartvelStudioModels' : '<core.DVStudioModelSpec>[...dartvelStudioModels, ${studioModules.map(((String, String) m) => '...${m.$2}.dartvelStudioModels').join(', ')}]'}, config: core.DVDataApiConfig.fromPubspec(conv.jsonDecode($dataApiDeclaration)));
+  final Future<dv.Response> Function(dv.Request) dataHandler =
+      (dv.Request request) async => await modelData.respond(request) ?? await handler(request);'''}
   final core.DVDocsServer? docsServer = docs == null || docsRoot == null || !docs.enabled
       ? null
       : core.DVDocsServer(mount: docs, root: docsRoot, adminMount: admin ?? const core.DVAdminMount(path: '/__studio', enabled: true, requiresAuth: true));
   final Future<dv.Response> Function(dv.Request) siteHandler = docsServer == null
-      ? handler
-      : (dv.Request request) async => await docsServer.respond(request) ?? await handler(request);
+      ? dataHandler
+      : (dv.Request request) async => await docsServer.respond(request) ?? await dataHandler(request);
   return dv.serve(siteHandler, host: bindHost, port: bindPort, tls: tls, h2c: h2c, cors: cors ?? dartvelConfiguredCors, spaRoot: spaRoot, pageData: dartvelPageData, pageStore: pageStore, publishedRoutes: publishedPages?.routes, compression: compression ?? dartvelCompression, securityHeaders: dartvelSecurityHeaders, pageContentSecurityPolicy: dartvelPageContentSecurityPolicy, previewMembership: previewMembership, requestTimeout: dartvelRequestTimeoutSeconds == null ? const Duration(seconds: 60) : Duration(seconds: dartvelRequestTimeoutSeconds!), maxBodyBytes: maxBodyBytes ?? dartvelMaxBodyBytes, routeBodyLimits: <dv.DVRouteBodyLimit>[
     // A patch is larger than a request body usually is.
     if (patchPrefix != null) dv.DVRouteBodyLimit('POST', '\$patchPrefix/_dartvel/publish', $dvPatchPublishMaxBytes),
@@ -3376,6 +3444,8 @@ const String dvGenBuildId = '$backendHash';
     sbClient.writeln("import 'package:dartvel_core/dartvel.dart';");
     // The device queue an offline: true function is sent through.
     sbClient.writeln("import 'package:dartvel_core/framework.dart' show DVOfflineCalls;");
+    // What a form's submission adds to every request it makes (dartvel.forms).
+    sbClient.writeln("import 'package:dartvel_core/framework.dart' as dv_form show dvFormProofHeaders;");
     // The runtime import is decided after the body is written; see below.
     sbClient.writeln('''
 /// Multipart fields for a generated POST. Modelled here rather than taken
@@ -3412,7 +3482,7 @@ class DartvelClient {
       'bool _dvRequiresCsrf(String method) => const DVCSRF().requiresValidation(method);',
     );
     sbClient.writeln(
-      'Map<String, String> _dvHeadersWithCsrf(String method, Map<String, String> headers) { if (!_dvRequiresCsrf(method)) return headers; return {...headers, DVCSRF.headerName: headers[DVCSRF.headerName] ?? _dvCsrfToken}; }',
+      'Map<String, String> _dvHeadersWithCsrf(String method, Map<String, String> headers) { if (!_dvRequiresCsrf(method)) return headers; return {...headers, ...dv_form.dvFormProofHeaders(), DVCSRF.headerName: headers[DVCSRF.headerName] ?? _dvCsrfToken}; }',
     );
     sbClient.writeln(
       'Object? _dvPayloadWithCsrf(String method, Object? payload) { if (!_dvRequiresCsrf(method)) return payload; if (payload is DartvelFormData) { payload.fields.putIfAbsent(DVCSRF.fieldName, () => _dvCsrfToken); return payload; } if (payload is Map<Object?, Object?>) { final copy = Map<String, Object?>.from(payload); copy.putIfAbsent(DVCSRF.fieldName, () => _dvCsrfToken); return copy; } return payload; }',

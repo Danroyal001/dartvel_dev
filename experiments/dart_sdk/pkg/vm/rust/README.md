@@ -131,6 +131,46 @@ The CLI's input is its plain kernel as it stands: `prepare`'s mixin
 deduplication leaves references to removed nodes that a file cannot hold,
 so its output does not read back; the corpus components read back fine.
 
+## The analysis oracle
+
+The analysis port (`analysis.rs`, with `Summary.apply` and the summaries it
+runs) is checked against upstream's `TypeFlowAnalysis` on the transformer
+oracle's inputs. `oracle/analysis_dump.dart`, run with an upstream's
+packages on that upstream's VM, takes an `input.dill`, runs the stage up to
+the end of the analysis as `transformComponent` does (`CleanupAnnotations`,
+RTA, `MoveFieldInitializers`, the analysis with `main` and RTA's classes as
+roots) and writes `c0.dill`, `roots.txt` (the roots in order),
+`analysis.txt` (every answer the transformer can ask for, one fact per line,
+sorted) and `upstream.txt` (its Dart version). `tests/analysis_oracle.rs`
+(`TFA_ANALYSIS_ORACLE`, the directory of those per-input directories) runs
+the port on the same `c0.dill` and roots and prints the same lines.
+
+The files mirror this checkout (3.15.0-dev). Dartvel ships Dart 3.14.2,
+whose analysis differs: records carry no field types, a recursive
+invocation takes a known result or its static type (3.15 starts it empty),
+a local function's variable holds one closure made at its declaration, a
+changed result invalidates its dependents before saturation, the
+dependency of a call is recorded before the call runs, and its summaries
+simplify less. `Env.upstream` (`Upstream`) picks which one the port
+answers as; the test takes it from `upstream.txt`.
+
+Results (29 Dec 2026):
+
+| Upstream | Inputs | Identical |
+|---|---|---|
+| 3.14.2 (what Dartvel ships) | the transformer oracle's 101: 4 corpus programs, the Dartvel CLI's `--aot` kernel (325,571 facts), the 96 runnable testcases | **101/101** |
+| 3.15.0-dev (this checkout) | 13: the 4 corpus programs, the Dartvel CLI, 8 testcases | **13/13** |
+
+Before the 3.14.2 side existed, the port answered as 3.15 on every input and
+0 of the first 50 3.14.2 inputs were identical (about 350 lines each way),
+so the oracle tells the two apart.
+
+The first runs differed in a handful of lines each: a local function's
+call took the static result type of the function, not of the call method
+`createCallMethod` makes (whose return type has fresh type parameters), and
+an extension type implementing only extension types counted as non-nullable
+(kernel `inherentNullability` looks through them).
+
 ## The types oracle
 
 Upstream's `test/transformations/type_flow/types_test.dart` calls
@@ -187,9 +227,9 @@ On a stub (first commit) the oracle passed 0 of 12.
 |---|---|---|
 | `transformations/type_flow/types.dart` | same path `.rs` | the lattice: types, equality (attribute identity as upstream), hash codes, text, `union`, `intersection`, `specialize`, `hasEmptySpecialization`, `isSubtypeOf`, `fromStaticType`, constant/closure/record types; not `isSubtypeOfRuntimeType`, `RuntimeType.representedType`, `Closure.createCallMethod` |
 | `transformations/type_flow/calls.dart` | same | selectors, `Args` |
-| `transformations/type_flow/summary.dart` | same | statements (in an arena, by index), text, `Summary`; `simplify` is beside the normalizer; not `apply` |
-| `transformations/type_flow/summary_collector.dart` | same | `SummaryCollector`, `_SummaryNormalizer`, `_VariablesInfoCollector`, `RuntimeTypeTranslatorImpl`, `ConstantAllocationCollector`; not native procedures, protobuf handler, field guards, `UsedFieldsCollector`, the side tables the transformer reads |
-| `transformations/type_flow/analysis.dart` | same | `GenericInterfacesInfoImpl`, the `EntryPointsListener` interface |
+| `transformations/type_flow/summary.dart` | same | statements (in an arena, by index; nodes and shared variables by identity; what the analysis records in cells on them), text, `Summary`; `simplify` is beside the normalizer, `apply` in analysis.rs; not `adjustFunctionParameters` |
+| `transformations/type_flow/summary_collector.dart` | same | `SummaryCollector`, `_SummaryNormalizer`, `_VariablesInfoCollector`, `RuntimeTypeTranslatorImpl`, `ConstantAllocationCollector`; native procedures (`handleNativeProcedure`), field guards, the side tables the transformer reads; not the protobuf handler, `UsedFieldsCollector` |
+| `transformations/type_flow/analysis.dart` | same | the whole file: invocations, the invocations cache and selector approximations, field values, shared variables, dynamic target sets, the class hierarchy cache, the work list, `TypeFlowAnalysis` and its queries; with `Summary.apply` and types.dart's `isSubtypeOfRuntimeType`. Proven by the analysis oracle (below) |
 | `transformations/type_flow/transformer.dart` | same | `CleanupAnnotations`, `MoveFieldInitializers` (with the offsets and fresh variables `CloneVisitorNotMembers` gives a clone); the tree shaker in `tree_shaker.rs` (`TreeShaker`, `FieldMorpher`, both passes, the type and constant visitors, `_ConstantTreeShaker`, with `FinalizableTypes` of finalizable_types.dart); not `TFADevirtualization`, `AnnotateKernel` |
 | `transformations/type_flow/utils.dart` | same | `mayHaveSideEffects` |
 | (not a port) | `analysis_results.rs`, `analysis_dump.rs`, `keys.rs` | the interface the analysis and transformer ports share (`AnalysisResults`, `NodeKey`), upstream's results read from the dump, key carriers and whole-component walks |
@@ -210,12 +250,14 @@ print) are approximations or panics, and say so.
 
 ## What is next
 
-1. `TFADevirtualization` (with `devirtualization.dart`),
+1. `rta.dart` and `native_code.dart`'s entry-point visitor, whose calls
+   the analysis oracle still replays from upstream (`roots.txt`).
+2. `TFADevirtualization` (with `devirtualization.dart`),
    `TableSelectorAssigner`, `SignatureShaker`, `UnboxingInfoManager` and
    `AnnotateKernel`, checked as step final (the dump already carries the
    types they read; `specializeTypeCone` and `argumentType` still have to
    be added to it). They take the tree shaker's `FieldMorpher` and its
    `treeShakeConstant`, which `tree_shaker.rs` returns and keeps.
-2. Then the same steps fed by the analysis port (`AnalysisResults`), and
+3. Then the same steps fed by the analysis port (`AnalysisResults`), and
    the stage in `gen_kernel --aot`, checked by byte-identical `.dill`
    output over the corpus, the testcases and the Dartvel CLI.

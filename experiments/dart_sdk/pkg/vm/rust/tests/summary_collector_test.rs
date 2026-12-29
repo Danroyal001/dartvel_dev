@@ -39,6 +39,7 @@ use vm::modular::target::vm::VmTarget;
 use vm::transformations::type_flow::Env;
 use vm::transformations::type_flow::analysis::{EntryPointsListener, GenericInterfacesInfoImpl};
 use vm::transformations::type_flow::calls::Selector;
+use vm::transformations::type_flow::summary::SharedVariable;
 use vm::transformations::type_flow::summary_collector::{LocalFunction, SharedVariableBuilder, SummaryCollector};
 use vm::transformations::type_flow::types::*;
 
@@ -154,12 +155,13 @@ impl EntryPointsListener for FakeEntryPointsListener<'_> {
 struct FakeSharedVariableBuilder;
 
 impl SharedVariableBuilder for FakeSharedVariableBuilder {
-    fn getSharedVariable(&self, variable: &Variable, env: &Env) -> String {
+    fn getSharedVariable(&self, variable: &Variable, env: &Env) -> SharedVariable {
         let name = env.index.string(variable.name);
-        if name.is_empty() { "__tmp".into() } else { name }
+        let name = if name.is_empty() { "__tmp".into() } else { name };
+        SharedVariable { id: variable.id as usize, name: name.into() }
     }
-    fn getSharedCapturedThis(&self, member: CnId, env: &Env) -> String {
-        format!("{}::this", MemberId::Node(member).toText(env))
+    fn getSharedCapturedThis(&self, member: CnId, env: &Env) -> SharedVariable {
+        SharedVariable { id: usize::MAX - member as usize, name: format!("{}::this", MemberId::Node(member).toText(env)).into() }
     }
 }
 
@@ -170,7 +172,7 @@ fn print_summaries(component: &Component) -> String {
     let coreTypes = CoreTypes::new(&index);
     let hierarchy = ClassHierarchy::new(&index, &coreTypes);
     let typeEnvironment = TypeEnvironment::new(&coreTypes, &hierarchy);
-    let env = Env { index: &index, coreTypes: &coreTypes, hierarchy: &hierarchy, typeEnvironment: &typeEnvironment };
+    let env = Env { index: &index, coreTypes: &coreTypes, hierarchy: &hierarchy, typeEnvironment: &typeEnvironment, upstream: vm::transformations::type_flow::Upstream::Dart3_15Dev };
     let typesBuilder = FakeTypesBuilder {
         env: &env,
         classes: RefCell::new(HashMap::new()),

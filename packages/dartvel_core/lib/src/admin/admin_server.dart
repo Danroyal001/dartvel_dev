@@ -29,6 +29,7 @@ import '../observability/observability.dart'
 import '../web/asset_source.dart';
 import '../web/route_page.dart' show DVRoutePage, dvRenderRoutePage;
 import 'studio_access.dart';
+import 'studio_activity.dart' show DVStudioActivity, dvStudioActivityReport;
 import '../i18n/interface_text.dart'
     show DVInterfaceText, DVInterfaceTextEntry;
 import 'studio_api.dart';
@@ -238,7 +239,12 @@ class DVAdminServer {
          mount: mount.path,
          apiBasePath: apiBasePath,
          compiledRedirects: () => dvCompiledRedirectsIn(webRoot),
-       );
+       ) {
+    // The application's sign-ins and sign-outs go into the Activity log of
+    // the database Studio reads, once per process however many mounts there
+    // are.
+    if (database != null) DVStudioActivity(database).listenToSignIns();
+  }
 
   final DVAdminMount mount;
 
@@ -614,7 +620,7 @@ class DVAdminServer {
     }
     final DVStudioTarget? target = dvStudioTargetFor(path, mount: mount.path);
     if (target == null) return null;
-    return _page(request, path, document: await _documentFor(target));
+    return _page(request, path, document: await _documentFor(target, request));
   }
 
   /// The document for [target]: the project graph the build wrote, and the
@@ -623,13 +629,15 @@ class DVAdminServer {
   /// Read on each request rather than kept: a graph is a build's output, and a
   /// server that started before the build finished would otherwise describe
   /// the project as it was when it started.
-  Future<DVStudioDocument> _documentFor(DVStudioTarget target) async =>
+  Future<DVStudioDocument> _documentFor(DVStudioTarget target, Request request) async =>
       dvStudioDocumentFor(
         target,
         mount: mount.path,
         data: await _projectData(
           analytics: target.screen.id == 'analytics',
           redirects: target.screen.id == 'redirects',
+          activity: target.screen.id == 'activity' ? target : null,
+          query: request.url.queryParameters,
           translations: target.screen.id == 'translations' ? target : null,
         ),
         models: models,
@@ -643,6 +651,8 @@ class DVAdminServer {
   Future<DVStudioProjectData> _projectData({
     bool analytics = false,
     bool redirects = false,
+    DVStudioTarget? activity,
+    Map<String, String> query = const <String, String>{},
     DVStudioTarget? translations,
   }) async {
     final DVStudioProjectData graph = DVStudioProjectData.fromGraph(root);
@@ -683,6 +693,12 @@ class DVAdminServer {
               await DVStoredRedirects.readAll(database),
               dvConfiguredRedirects(dvCompiledRedirectsIn(webRoot)),
             )
+          : null,
+      // The Activity screen's first page, or the one entry its address
+      // names, read only for that screen and as the address filters it.
+      activity: activity != null && database != null
+          ? await dvStudioActivityReport(database,
+              mount: mount.path, query: query, entryId: activity.objectName)
           : null,
       // The Translations screen's languages, and the keys of the one open.
       translations: translations == null

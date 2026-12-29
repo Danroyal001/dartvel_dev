@@ -61,7 +61,6 @@ import 'package:dartvel_core/dartvel.dart' as core
         Headers,
         Request,
         Response,
-        dvModelDataPath,
         dvPublishedPagesPath;
 import 'package:path/path.dart' as p;
 import 'package:shelf/shelf.dart';
@@ -261,7 +260,8 @@ Handler dvWebServerHandler({
   // The page documents Studio published, which a web-server build's app
   // reads from /_dartvel/pages.
   core.DVPublishedPages? publishedPages,
-  // The data API of the models designed in Studio, at /_dartvel/data.
+  // The model data API, at /_dartvel/data and, when dartvel.dataApi turns
+  // outside access on, at its alias.
   core.DVModelDataApi? modelData,
   // What every response carries unless it set its own: the binary's set, so
   // the preview answers as production does (cross-origin isolation included).
@@ -419,9 +419,7 @@ Handler dvWebServerHandler({
       if (text != null) return _shelfResponse(text);
     }
 
-    if (modelData != null &&
-        (path == core.dvModelDataPath ||
-            path.startsWith('${core.dvModelDataPath}/'))) {
+    if (modelData != null && modelData.owns(path)) {
       final core.Response? data =
           await modelData.respond(await _coreRequest(request));
       if (data != null) return _shelfResponse(data);

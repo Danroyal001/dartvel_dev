@@ -11,11 +11,13 @@ import 'package:dartvel_core/dartvel.dart'
     show
         DVAdminMount,
         DVAdminServer,
+        DVDataApiConfig,
         DVDatabaseAdapter,
         DVModelDataApi,
         DVPublishedPages,
         DVStoredRedirects,
-        DVStudioDevGrant;
+        DVStudioDevGrant,
+        DVStudioModelSpec;
 
 import '../build/dev_studio.dart';
 import '../build/studio_parts.dart'
@@ -113,7 +115,7 @@ Future<void> dvServeRelease({
                 )
               : null,
           publishedPages: DVPublishedPages(database: () => database),
-          modelData: DVModelDataApi(database: () => database),
+          modelData: _modelData(root, database),
         ),
         host,
         port,
@@ -142,6 +144,23 @@ Future<void> dvServeRelease({
     Logger.log('❌ Failed to start server: $e');
     exit(1);
   }
+}
+
+/// The model data API over the development database, opened to other sites
+/// and apps as `dartvel.dataApi` declares.
+DVModelDataApi _modelData(String root, DVDatabaseAdapter? database) {
+  final Object? dartvel = _dartvelSection(root);
+  final Object? section = dartvel is Map ? dartvel[DVDataApiConfig.key] : null;
+  final DVDataApiConfig config = DVDataApiConfig.fromPubspec(section);
+  if (config.enabled) {
+    Logger.log('   Data models open to other sites and apps, also at '
+        '${config.path} (dartvel.dataApi).');
+  }
+  return DVModelDataApi(
+    database: () => database,
+    models: config.enabled ? dvDevStudioModels(root) : const <DVStudioModelSpec>[],
+    config: config,
+  );
 }
 
 /// The project's name, as its pubspec gives it.

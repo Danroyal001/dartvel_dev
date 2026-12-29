@@ -51,6 +51,7 @@ Future<Map<String, Object?>> call(
   String client = 'native',
   bool csrf = true,
   Object? body,
+  Map<String, String> headers = const <String, String>{},
 }) async {
   final HttpClient http = HttpClient();
   try {
@@ -66,6 +67,7 @@ Future<Map<String, Object?>> call(
       request.headers.set('sec-fetch-mode', 'cors');
       request.headers.set('sec-fetch-site', 'same-origin');
     }
+    headers.forEach(request.headers.set);
     if (bearer != null) request.headers.set('authorization', 'Bearer $bearer');
     if (cookie != null) request.headers.set('cookie', cookie);
     if (method != 'GET') {
@@ -148,9 +150,10 @@ Future<void> main() async {
           String? bearer,
           String? cookie,
           bool csrf = true,
+          Map<String, String> headers = const <String, String>{},
           Map<String, Object?>? body}) =>
       call(port, 'POST', '/api$path',
-          client: client, bearer: bearer, cookie: cookie, csrf: csrf, body: body);
+          client: client, bearer: bearer, cookie: cookie, csrf: csrf, body: body, headers: headers);
   Future<Map<String, Object?>> get(String path,
           {String? bearer, String? cookie, String client = 'native'}) =>
       call(port, 'GET', '/api$path', bearer: bearer, cookie: cookie, client: client);
@@ -250,8 +253,13 @@ Future<void> main() async {
         await post('/auth/sign-in', body: credentials('ada@acme.test'));
 
     // --- a browser gets the rotated session as a cookie -----------------
+    // The generated sign-up page carries the form's stamp (dartvel.forms).
+    final Map<String, Object?> ticket = (await get('/forms/stamp'))['json']! as Map<String, Object?>;
+    await Future<void>.delayed(Duration(milliseconds: (ticket['minimumMs']! as int) + 100));
     final Map<String, Object?> grace = await post('/auth/sign-up',
-        client: 'browser', body: credentials('grace@acme.test'));
+        client: 'browser',
+        headers: <String, String>{'x-dartvel-form-stamp': ticket['stamp']! as String},
+        body: credentials('grace@acme.test'));
     final Map<String, Object?> graceBegin = await post('/auth/factors/totp',
         client: 'browser', cookie: cookieOf(grace));
     out['graceBegin'] = graceBegin;
