@@ -13157,8 +13157,63 @@ A model designed in Studio has a **data API** at `/_dartvel/data/<Model>`
 `anyone`, `signedIn`, `team` (Studio.access) or `nobody` -- unless the
 application registered a policy for `<Model>.<action>`, which is asked
 instead. A refused read answers as a path that does not exist; a write needs
-the `x-dartvel-csrf-token` header. A model written in code is read and
-written through its generated class and is not served here.
+the `x-dartvel-csrf-token` header. A list with none of the parameters below
+answers every record, `{records: [...]}`, as it always has.
+
+The same data API can be **opened to other sites and apps**, and that is off
+by default. `dartvel.dataApi.enabled: true` (or the `dataApi` getter of a
+`DartvelConfig` class) turns outside access on for the project, and each data
+model is opened on its own: under `dataApi.models` in `pubspec.yaml`
+(`Article: { public: true }`, `Product: { writes: true }`, `Note: true`) or
+with the switches under "Other sites and apps" on the model's settings in
+Studio, which win over the file. Opening adds, to the one handler:
+
+- models written in code: an opened one is served at `/_dartvel/data/<Model>`
+  too, through the record layer Studio writes through; without outside access
+  a code model is read and written through its generated class only;
+- keys: `Authorization: Bearer dvk_...`, made and taken back on Studio's API
+  screen (`<mount>/api-keys`), read only or read and write, for every opened
+  model or one, stored as a SHA-256 hash and shown once; every refused key
+  gets the same 401. A key reads only opened models it was made for and
+  writes only to a model opened for writes;
+- a stable alias, `/api/v1` (`dataApi.path` moves it): the same handler, so
+  `/api/v1/<Model>` and `/_dartvel/data/<Model>` answer alike;
+- rate limits: a key is limited by its rate plan, one of
+  `dartvel.platformApi.ratePlans` chosen when it is made (the first declared
+  unless another is picked), by the platform API keys' own limiter; a key
+  whose plan is not declared is refused. With no plans declared keys are not
+  limited. Each visitor with neither key nor session may make
+  `dataApi.publicRateLimit` requests (60/minute). Over either, 429 with
+  `Retry-After`.
+
+The switches made in Studio are kept in Studio's keyed settings
+(`dartvel_studio_settings`, one key per data model under `dataApi.models.`),
+not a table of their own. `openapi.json` is built by the same OpenAPI builder
+as the backend functions' document (`dvOpenApiDocument`).
+
+Whatever the address, and with outside access on or off:
+
+- a list takes `limit` (1 to 100, 20 by default) and `offset`,
+  `filter[field]=value` for an exact match and `filter[field][op]=value` with
+  `ne`, `contains`, `startsWith`, `in`, and `lt`/`lte`/`gt`/`gte` on text,
+  dates and choices, and `sort=field,-other`; then it answers a page,
+  `{records, meta: {total, limit, offset}, links: {next, prev}}`. At the
+  alias a list is always a page;
+- `openapi.json` is an OpenAPI 3.1 document of the models the caller may
+  read, and the address itself lists them.
+
+Who may read is one rule, `dvModelActionAllowed`: a registered `<Model>.view`
+policy, else the model's access; a code model with no policy is the team's,
+or anybody's when opened as public, and nobody without a key or a session
+reads a code model that is not public. A refused read, a closed model and an
+unknown one all answer as a path nobody serves. A sensitive field is never
+sent, filtered on or sorted by. A session's write needs the CSRF header; a
+key's does not.
+
+Not built: comparing or sorting by number fields (they are stored as text,
+so only exact matches are offered and the rest is refused), cursor paging,
+per-record policies (a policy is asked per model), key expiry chosen in
+Studio, and the keys' use counts.
 - `<mount>/api/grants`: who holds a Studio grant.
 - `<mount>/graph.json`: the project graph captured at build time, for the
   Site map, Backend and Tasks sections.

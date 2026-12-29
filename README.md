@@ -112,6 +112,7 @@ block starts and the space after each kind of block.
 | **Routing** | File-based pages with strongly-typed navigation targets, generated onto `go_router`. Path URLs on the web, and `DVNavLink` for links that preload and preview (every link previews by default: pages live, other sites from their title, description and image, files and addresses by kind) | ⚠️ Partial |
 | **State Management** | Riverpod-powered signals (`context.signal`, reactive models, `DV.global`) | ⚠️ Partial |
 | **Data models & Forms** | `@DVModel` generates schema, CRUD, validation, serialization, `User.Form()` to create, `user.Form()` to edit, `User.Table(...)` and `User.Page(...)`. Search, import and export are members of the model too, and so are typed queries (`where`, `orderBy`, `count`, `sum`, ...). Relationships by key field (`customerId`), no relationships by model-typed field yet, no generated `==`/`hashCode`/`merge` | ⚠️ Partial |
+| **Data API for other sites and apps** | The model data API (`/_dartvel/data/<Model>`) gains paging with a total, filters, sorting and an OpenAPI 3.1 document. Off by default, `dartvel.dataApi` (or the switches on a data model's settings in Studio) opens chosen data models, code ones included, to other sites and apps: keys made and taken back on Studio's API screen (stored hashed, read or read-write, limited by their platform API rate plan), writes only where opened, and the same handler at the alias `/api/v1/<Model>`. Same read rules; sensitive fields never sent. No number comparisons or cursor paging yet | ⚠️ Partial |
 | **Record History** | Versioned writes refused on conflict, opt-in history with revert, soft delete and restore on generated models. No Studio history view or scheduled retention yet | ⚠️ Partial |
 | **Offline-First Models** | `@DVModel(offline:)`: `Order.save()`, `destroy()` and reads work with no network; the queue goes to the generated backend by itself on reconnect (SQLite on devices, IndexedDB on the web) and sign-out clears it. `encrypt: true` is not applied yet | ⚠️ Partial |
 | **Local data models** | `@DVModel(local: true)`: the same `save()`, `destroy()`, `find()`, `where()` and `orderBy()`, kept in the device's own database with no server and no queue, so there is no bound on how much it holds and sign-out leaves it alone. Search over a local model and relations between local models are not built | ⚠️ Partial |
@@ -255,6 +256,28 @@ events per 100 visits, top pages, top clicks, referrers and each day, and
 `DVInteractionSettings.privacyNotice()` gives the paragraphs for your privacy
 page. With the Google Analytics module mounted, clicks are also sent as
 `click`, `outbound_click` and each named event.
+
+### Translations in Studio
+
+`dartvel i18n extract` writes each language's catalogue to
+`lib/l10n/app_<locale>.arb`, and the build carries them into the project
+graph. Studio's Translations screen (`/__studio/translations`) lists every
+language with how many texts it is missing; `/__studio/translations/fr` shows
+each text beside the default language's, and `/__studio/translations/fr/<key>`
+edits one. Each save publishes a new version of that language's catalog
+through the content workflow (`dartvel_content_versions`, with its author and
+history, like a page or a scene), and is served without a rebuild: the server
+render puts it in the page, and the app applies it before
+its first frame (and from `/_dartvel/i18n/<locale>.json`, one cached file per
+language, when the reader switches language). A text resolves as: the change
+for that language, its built-in text, the default language's change, the
+default language's text. A change that drops or renames a placeholder the
+original has (`{name}`, `{count, plural, ...}`) is refused with the reason.
+`DV.I18n.t` and `DV.I18n.plural` format every message the same way, changed
+or built in, so ICU plural and select work in a compiled catalogue too.
+Languages can be added there, and each one exported and imported as ARB for a
+translator to work on offline. Changing a field of a data model per language
+is not built yet.
 
 ### Ads (AdSense and AdMob)
 
