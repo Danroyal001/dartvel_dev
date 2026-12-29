@@ -19,7 +19,7 @@ library dartvel_cli.build.semantic_html;
 
 import 'dart:convert';
 
-import 'package:dartvel_core/framework.dart' show dvDocumentField, dvInputModes;
+import 'package:dartvel_core/framework.dart' show dvDocumentField, dvDocumentTrap, dvInputModes;
 
 /// One node of a page's semantics tree.
 class DVSemanticNode {
@@ -162,6 +162,9 @@ void _write(StringBuffer out, List<DVSemanticNode> nodes, int depth,
         _writeField(out, node.fieldType!, label, ++fields.count,
             inputMode: node.fieldInputMode,
             autocomplete: node.fieldAutocomplete);
+        // The form's honeypot, once per document (dartvel.forms): a field
+        // only a bot fills, carried into the app with the rest.
+        if (fields.count == 1) out.writeln(dvDocumentTrap());
       }
       continue;
     }

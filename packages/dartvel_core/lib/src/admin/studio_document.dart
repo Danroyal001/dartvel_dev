@@ -29,6 +29,7 @@ library;
 
 import 'dart:convert';
 
+import 'studio_activity.dart' show DVStudioActivityKind;
 import 'studio_api.dart' show DVStudioFieldSpec, DVStudioModelSpec;
 import 'studio_site.dart' show DVStudioPageKind, DVStudioSitePage;
 import 'studio_platforms.dart' show dvStudioSlotHelp, dvStudioSlotLabel;
@@ -49,7 +50,14 @@ class DVStudioScreenSpec {
     required this.id,
     required this.label,
     required this.summary,
+    this.query = false,
   });
+
+  /// Whether the address's query is part of what the screen shows: a
+  /// filtered view (`<mount>/activity?kind=sign-in`) is a view of its own,
+  /// with a URL that can be bookmarked and shared. False for a screen a
+  /// query means nothing to.
+  final bool query;
 
   /// The id Studio's own rail uses for this screen, and the last segment of
   /// the URL that opens it.
@@ -191,9 +199,24 @@ const List<DVStudioScreenSpec> dvStudioScreens = <DVStudioScreenSpec>[
         'push.',
   ),
   DVStudioScreenSpec(
+    id: 'api-keys',
+    label: 'API',
+    summary:
+        'Keys that let other sites and apps read the data models this '
+        'application opens to them, made and taken back here.',
+  ),
+  DVStudioScreenSpec(
     id: 'access',
     label: 'Team',
     summary: 'Who may open Studio for this application.',
+  ),
+  DVStudioScreenSpec(
+    id: 'activity',
+    label: 'Activity',
+    summary:
+        'What was done to this application and by whom: edits, publishing, '
+        'data changes, sign-ins, settings and access.',
+    query: true,
   ),
 ];
 
@@ -289,8 +312,12 @@ class DVStudioRow {
     required this.href,
     this.detail,
     this.extra,
+    this.more = const <String>[],
     this.head = false,
   });
+
+  /// The columns after the third, for a screen with more to say per row.
+  final List<String> more;
 
   /// What a person reads.
   final String label;
@@ -334,9 +361,15 @@ class DVStudioProjectData {
     this.platforms = const <String, Object?>{},
     this.media,
     this.analytics,
+    this.activity,
     this.translations,
     this.translationEntries,
   });
+
+  /// The Activity screen's first page of entries, or the one entry its
+  /// address names (see `dvStudioActivityReport`), or null where the server
+  /// has none to show.
+  final Map<String, Object?>? activity;
 
   /// Every language with its counts (`dvStudioTranslationsSummary`), for
   /// the Translations screen; null where the server did not read them.
@@ -516,6 +549,8 @@ DVStudioDocument _screenDocument(
       ));
       text.add(label);
     }
+    // The form's honeypot (dartvel.forms); not part of the page's text.
+    html.writeln(dvDocumentTrap(id: 'dv-studio-${screen.id}-trap'));
   }
 
   // What the server knows is inside this screen, as a table with a header
@@ -556,7 +591,7 @@ DVStudioDocument _screenDocument(
           '<td>${_escape.convert(switch (i) {
             0 => row.detail ?? '',
             1 => row.extra ?? '',
-            _ => '',
+            _ => i - 2 < row.more.length ? row.more[i - 2] : '',
           })}</td>',
         );
       }
@@ -564,7 +599,8 @@ DVStudioDocument _screenDocument(
       text
         ..add(row.label)
         ..add(row.detail ?? '')
-        ..add(row.extra ?? '');
+        ..add(row.extra ?? '')
+        ..addAll(row.more);
     }
     html
       ..writeln('</tbody>')
@@ -790,6 +826,68 @@ DVStudioDocument _screenDocument(
             detail: '${count(d['visits'])} / ${count(d['pageViews'])}',
             extra: '${count(d['clicks'])} / ${count(d['events'])}',
           ),
+      ]);
+    case 'activity':
+      final Map<String, Object?>? report = data.activity;
+      if (report == null) {
+        html.writeln('<p>${_escape.convert(_noActivity)}</p>');
+        text.add(_noActivity);
+        break;
+      }
+      final Map<Object?, Object?> filters =
+          (report['filters'] as Map?) ?? const <Object?, Object?>{};
+      final String query = '${report['query'] ?? ''}';
+      final String exportQuery = query.isEmpty ? '' : '&$query';
+      // The filters, as a form that works with scripting off: submitting it
+      // loads the filtered view at its own address.
+      String field(String name, String label, {String type = 'text'}) =>
+          '<p><label for="dv-activity-$name">${_escape.convert(label)}</label> '
+          '<input id="dv-activity-$name" name="$name" type="$type" '
+          'value="${_attribute.convert('${filters[name] ?? ''}')}"></p>';
+      html
+        ..writeln('<form method="get" action="${_attribute.convert('$mount/activity')}">')
+        ..writeln(field('who', 'Who (address or account id)'))
+        ..writeln('<p><label for="dv-activity-kind">What</label> '
+            '<select id="dv-activity-kind" name="kind">'
+            '<option value="">Everything</option>')
+        ..writeln(<String>[
+          for (final DVStudioActivityKind kind in DVStudioActivityKind.values)
+            '<option value="${kind.id}"${filters['kind'] == kind.id ? ' selected' : ''}>'
+                '${_escape.convert(kind.label)}</option>',
+        ].join())
+        ..writeln('</select></p>')
+        ..writeln(field('object', 'About (screen or object, such as models/Order)'))
+        ..writeln(field('q', 'Words in the summary', type: 'search'))
+        ..writeln(field('from', 'From', type: 'date'))
+        ..writeln(field('to', 'To', type: 'date'))
+        ..writeln('<p><button type="submit">Show</button></p>')
+        ..writeln('</form>');
+      final String shown = 'Showing ${(report['entries'] as List?)?.length ?? 0} '
+          'of ${report['total'] ?? 0} entries, newest first. Entries are kept '
+          'for ${report['retentionDays'] ?? 90} days.';
+      html.writeln('<p>${_escape.convert(shown)} '
+          '<a href="${_attribute.convert('$mount/api/activity/export?format=csv$exportQuery')}">'
+          'Download as CSV</a> · '
+          '<a href="${_attribute.convert('$mount/api/activity/export?format=json$exportQuery')}">'
+          'Download as JSON</a></p>');
+      text.add(shown);
+      table('Activity', <DVStudioColumn>[
+        const DVStudioColumn('When'),
+        const DVStudioColumn('Who'),
+        const DVStudioColumn('What'),
+        const DVStudioColumn('Summary'),
+        const DVStudioColumn('From'),
+      ], <DVStudioRow>[
+        for (final Object? raw in (report['entries'] as List?) ?? const <Object?>[])
+          if (raw is Map)
+            DVStudioRow(
+              label: _when('${raw['at']}'),
+              href: '$mount/activity/${Uri.encodeComponent('${raw['id']}')}',
+              head: true,
+              detail: '${raw['email'] ?? raw['userId'] ?? 'Nobody signed in'}',
+              extra: '${raw['kindLabel'] ?? raw['kind']}',
+              more: <String>['${raw['summary'] ?? ''}', '${raw['source'] ?? ''}'],
+            ),
       ]);
     case 'translations':
       final Map<String, Object?>? summary = data.translations;
@@ -1147,6 +1245,65 @@ DVStudioDocument? _objectDocument(
         html: html.toString(),
         text: text,
       );
+    case 'activity':
+      final Object? found = data.activity?['entry'];
+      if (found is! Map) return null;
+      final Map<Object?, Object?> entry = found;
+      final String summary = '${entry['summary'] ?? ''}';
+      final List<String> text = <String>[summary];
+      html
+        ..writeln('<h1>${_escape.convert(summary)}</h1>')
+        ..writeln('<dl>');
+      void item(String label, String value, {String? href}) {
+        if (value.isEmpty) return;
+        html
+          ..writeln('<dt>${_escape.convert(label)}</dt>')
+          ..writeln(href == null
+              ? '<dd>${_escape.convert(value)}</dd>'
+              : '<dd><a href="${_attribute.convert(href)}">${_escape.convert(value)}</a></dd>');
+        text
+          ..add(label)
+          ..add(value);
+      }
+
+      item('When', _when('${entry['at']}'));
+      item('What', '${entry['kindLabel'] ?? entry['kind']}');
+      item('Who', '${entry['email'] ?? ''}');
+      item('Account id', '${entry['userId'] ?? ''}');
+      item('From', '${entry['source'] ?? ''}');
+      final Object? href = entry['href'];
+      final String about = <Object?>[entry['screen'], entry['object']]
+          .whereType<String>()
+          .where((String s) => s.isNotEmpty)
+          .join(' / ');
+      item('About', about, href: href is String ? href : null);
+      html.writeln('</dl>');
+      final Map<Object?, Object?> changes =
+          (entry['changes'] as Map?) ?? const <Object?, Object?>{};
+      if (changes.isNotEmpty) {
+        html
+          ..writeln('<h2>What changed</h2>')
+          ..writeln('<table>')
+          ..writeln('<caption>What changed</caption>')
+          ..writeln('<thead><tr><th scope="col">Field</th><th scope="col">Was</th>'
+              '<th scope="col">Became</th></tr></thead>')
+          ..writeln('<tbody>');
+        text.add('What changed');
+        for (final MapEntry<Object?, Object?> change in changes.entries) {
+          final Map<Object?, Object?> value =
+              change.value is Map ? change.value! as Map : const <Object?, Object?>{};
+          final bool hidden = value['redacted'] == true;
+          final String was = hidden ? 'Hidden (sensitive)' : '${value['from'] ?? ''}';
+          final String became = hidden ? 'Hidden (sensitive)' : '${value['to'] ?? ''}';
+          html.writeln('<tr><th scope="row">${_escape.convert('${change.key}')}</th>'
+              '<td>${_escape.convert(was)}</td><td>${_escape.convert(became)}</td></tr>');
+          text.addAll(<String>['${change.key}', was, became]);
+        }
+        html
+          ..writeln('</tbody>')
+          ..writeln('</table>');
+      }
+      return DVStudioDocument(heading: summary, html: html.toString(), text: text);
     case 'translations':
       return _translationDocument(target, mount: mount, data: data, html: html);
     case 'platforms':
@@ -1478,3 +1635,15 @@ String _mediaKind(Map<String, Object?> file) => <String>[
       '${file['contentType'] ?? 'Unknown type'}',
       if (file['size'] is int) dvStudioMediaSize(file['size']! as int),
     ].join(', ');
+/// What the Activity screen says where there is nothing to read.
+const String _noActivity =
+    'The Activity log could not be read: this server has no database, or '
+    'the database did not answer.';
+
+/// An ISO time as a person reads it: `2026-12-28 10:04 UTC`.
+String _when(String iso) {
+  final DateTime? at = DateTime.tryParse(iso);
+  if (at == null) return iso;
+  final String text = at.toUtc().toIso8601String();
+  return '${text.substring(0, 10)} ${text.substring(11, 16)} UTC';
+}

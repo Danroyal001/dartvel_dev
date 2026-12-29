@@ -42,6 +42,7 @@ import '../../dartvel.dart'
         DVNotificationsService,
         DVQueues;
 import '../admin/studio_access.dart' show dvEraseStudioGrants;
+import '../admin/studio_activity_table.dart' show dvEraseStudioActivityOf;
 import '../analytics/analytics_runtime.dart' show DVPrivacyRuntime;
 import '../database/adapter.dart' show DVDatabase;
 import '../edge/bot_protection.dart';
@@ -570,6 +571,10 @@ class DVAuthEndpoints {
     // A function, not DVStudioGrants: a server built without Studio must
     // not carry Studio's class (server_binary_build_test).
     await dvEraseStudioGrants(privacy.database, userId);
+    // The Activity log keeps what was done, not who did it: their id becomes
+    // the pseudonym and their address goes.
+    await dvEraseStudioActivityOf(privacy.database, userId,
+        pseudonym: privacy.pseudonym(userId));
     // The first-run owner record lives where the first run wrote it, the
     // configured database; none is configured, none was written. When it is
     // this account's, it kept the person's id and e-mail address.
@@ -777,7 +782,15 @@ class DVAuthEndpoints {
               tenant: const DVTenants().currentTenant,
             ))
                 .session;
-            if (session != null) await sessions.revoke(session.id);
+            if (session != null) {
+              await sessions.revoke(session.id);
+              await _announce(DVLoggedOut(
+                at: clock().toUtc(),
+                tenant: session.tenant,
+                userId: session.userId,
+                source: sourceOf(request),
+              ));
+            }
           }
         }
         return Response(

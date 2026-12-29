@@ -44,6 +44,7 @@ import 'studio_server_transport_stub.dart'
     if (dart.library.js_interop) 'studio_server_transport_web.dart' as transport;
 import 'studio_sign_in.dart';
 
+part 'studio_data_api.dart';
 part 'studio_model_designer.dart';
 part 'studio_media.dart';
 
@@ -516,6 +517,48 @@ class DVStudioClient {
   Future<void> deleteFunction(String name) => _send(
       'DELETE', 'api/functions?name=${Uri.encodeQueryComponent(name)}');
 
+  /// The data API opened to other sites and apps: whether the project turned it on, every data model's
+  /// setting and its keys (never a key's secret).
+  Future<Map<String, Object?>> dataApi() async =>
+      _map(await _send('GET', 'api/data-api'));
+
+  /// Opens or closes [model] to other sites and apps.
+  Future<Map<String, Object?>> saveDataApiModel(
+    String model, {
+    required bool enabled,
+    bool public = false,
+    bool writes = false,
+  }) async =>
+      _map(await _send(
+        'PUT',
+        'api/data-api/models/${Uri.encodeComponent(model)}',
+        body: <String, Object?>{
+          'enabled': enabled,
+          'public': public,
+          'writes': writes,
+        },
+      ));
+
+  /// Makes a data API key and answers it with its secret, which is shown
+  /// this once. No [models] covers every opened model; [ratePlan] is one of
+  /// the platform API's rate plans.
+  Future<Map<String, Object?>> createDataApiKey({
+    required String name,
+    required bool write,
+    List<String> models = const <String>[],
+    String? ratePlan,
+  }) async =>
+      _map(await _send('POST', 'api/data-api/keys', body: <String, Object?>{
+        'name': name,
+        'access': write ? 'write' : 'read',
+        'models': models,
+        'ratePlan': ?ratePlan,
+      }));
+
+  /// Takes data API key [id] back. Its next request is refused.
+  Future<void> revokeDataApiKey(String id) =>
+      _send('DELETE', 'api/data-api/keys/${Uri.encodeComponent(id)}');
+
   Future<List<Map<String, Object?>>> grants() async =>
       _list(await _send('GET', 'api/grants'), 'grants');
 
@@ -549,6 +592,30 @@ class DVStudioClient {
 
   /// The interaction counts of the last [days] days: totals, each day, the
   /// top pages and clicks, the referrers and the named events.
+  /// A page of the Activity log, newest first, as [query] filters it
+  /// (`who`, `kind`, `object`, `from`, `to`, `q`, `page`).
+  Future<Map<String, Object?>> activity({
+    Map<String, String> query = const <String, String>{},
+  }) async =>
+      _map(await _send(
+          'GET',
+          query.isEmpty
+              ? 'api/activity'
+              : 'api/activity?${Uri(queryParameters: query).query}'));
+
+  /// One Activity entry.
+  Future<Map<String, Object?>> activityEntry(String id) async =>
+      _map(await _send('GET', 'api/activity/${_segment(id)}'));
+
+  /// Keeps Activity entries for [days] days; the owner's to change. Answers
+  /// the days now kept.
+  Future<int> saveActivityRetention(int days) async =>
+      ((_map(await _send('PUT', 'api/activity/settings',
+                  body: <String, Object?>{'retentionDays': days}))['retentionDays'])
+              as num?)
+          ?.toInt() ??
+      days;
+
   Future<Map<String, Object?>> analytics({int days = 30}) async {
     final Object? body = await _send('GET', 'api/analytics?days=$days');
     return body is Map ? body.cast<String, Object?>() : const <String, Object?>{};
@@ -807,7 +874,11 @@ class _DVStudioAppState extends State<DVStudioApp> {
                       view: host?.view,
                       look: host?.look,
                     ),
-                    sections: dvStudioServerSections(widget.client),
+                    sections: dvStudioServerSections(
+                      widget.client,
+                      mount: _mount,
+                      open: widget.open ?? dvOpenUrl,
+                    ),
                     account: DVStudioAccount(
                       client: widget.client,
                       mount: _mount,
@@ -999,7 +1070,11 @@ class DVStudioRemoteFunctionStore implements DVFunctionStore {
 /// written code: the app's data, its site map, its backend logic, background
 /// tasks and their queue, the modules it mounts, the cache, and the team who
 /// may open Studio.
-List<DVStudioSection> dvStudioServerSections(DVStudioClient client) =>
+List<DVStudioSection> dvStudioServerSections(
+  DVStudioClient client, {
+  String? mount,
+  void Function(String path)? open,
+}) =>
     <DVStudioSection>[
       dvStudioDataSection(client),
       dvStudioSiteMapSection(client),
@@ -1113,10 +1188,30 @@ List<DVStudioSection> dvStudioServerSections(DVStudioClient client) =>
             DVStudioRepositorySection(client: client),
       ),
       DVStudioSection(
+        id: 'api-keys',
+        label: 'API',
+        icon: Icons.key_outlined,
+        build: (BuildContext context) =>
+            _DVStudioDataApiSection(client: client),
+      ),
+      DVStudioSection(
         id: 'access',
         label: 'Team',
         icon: Icons.admin_panel_settings_outlined,
         build: (BuildContext context) => _DVStudioAccessSection(client: client),
+      ),
+      DVStudioSection.opening(
+        id: 'activity',
+        label: 'Activity',
+        icon: Icons.history,
+        build: (BuildContext context, DVStudioSelection selection) =>
+            DVStudioActivitySection(
+          client: client,
+          object: selection.object,
+          onSelect: selection.select,
+          mount: mount,
+          open: open,
+        ),
       ),
     ];
 
