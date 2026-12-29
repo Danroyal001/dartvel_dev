@@ -1105,8 +1105,10 @@ class _DVDataPageNumber extends StatelessWidget {
         selected: current,
         onTap: onTap,
         builder: (bool focused, bool hovered) => Container(
+          // No alignment here: a Container that aligns its child grows to
+          // the widest it may be, and in the pager's Wrap that is a
+          // full-width bar per page number.
           constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-          alignment: Alignment.center,
           padding: const .symmetric(horizontal: 6),
           decoration: BoxDecoration(
             color: current
@@ -1119,12 +1121,16 @@ class _DVDataPageNumber extends StatelessWidget {
                 ? Border.all(color: DVStudioStyle.accent, width: 2)
                 : null,
           ),
-          child: Text(
-            '$page',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: current ? .w700 : .w400,
-              color: current ? DVStudioStyle.accentStrong : DVStudioStyle.ink,
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(
+              '$page',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: current ? .w700 : .w400,
+                color: current ? DVStudioStyle.accentStrong : DVStudioStyle.ink,
+              ),
             ),
           ),
         ),

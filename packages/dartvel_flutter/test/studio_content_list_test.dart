@@ -388,6 +388,12 @@ void main() {
     expect(_key('dv-studio-records-page-3'), findsOneWidget,
         reason: '120 records at 50 a page is three pages');
     expect(_key('dv-studio-records-page-4'), findsNothing);
+    // The numbers sit in one row with the arrows, each the size of a
+    // button, not a full-width bar per page.
+    final Rect one = tester.getRect(_key('dv-studio-records-page-1'));
+    final Rect two = tester.getRect(_key('dv-studio-records-page-2'));
+    expect(one.width, lessThan(64));
+    expect(two.top, one.top, reason: 'page 2 is beside page 1, not below it');
     await _press(tester, 'dv-studio-records-page-3');
     await tester.pumpAndSettle();
     expect(server.lastList['offset'], <String>['100']);
