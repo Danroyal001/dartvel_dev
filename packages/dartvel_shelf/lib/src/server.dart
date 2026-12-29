@@ -478,6 +478,8 @@ Future<ServerHandle> serve(
     );
   }
 
+  // The site's own address, for code that writes absolute links.
+  if (spaRoot != null) dvConfigureSiteAddress(spaRoot);
   // Wrap handler with SSR middleware if spaRoot is provided
   var effectiveHandler = handler;
   if (spaRoot != null) {

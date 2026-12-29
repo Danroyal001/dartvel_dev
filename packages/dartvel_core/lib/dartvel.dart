@@ -399,6 +399,7 @@ export 'src/web/public_suffix.dart' show dvRegistrableDomain, dvIsPublicSuffix;
 export 'src/web/page_data.dart' hide dvPageResolverIsStatic;
 export 'src/web/mounted_page_data.dart';
 export 'src/web/live_sitemap.dart';
+export 'src/web/site_address.dart';
 export 'src/web/route_target.dart';
 export 'src/web/page_text.dart';
 export 'src/config/accessibility_controls.dart';

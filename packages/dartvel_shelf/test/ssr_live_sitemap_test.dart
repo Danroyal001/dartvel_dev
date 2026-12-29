@@ -53,4 +53,14 @@ void main() {
     addTearDown(() => root.deleteSync(recursive: true));
     expect(await dvHostSiteFile(_get('/sitemap.xml'), root.path), isNull);
   });
+
+  test("the server takes the site's address from the build's manifest, for code that writes absolute links", () {
+    final Directory root = _site();
+    addTearDown(() {
+      root.deleteSync(recursive: true);
+      DVSiteAddress.configure(null);
+    });
+    dvConfigureSiteAddress(root.path);
+    expect(DVSiteAddress.current, 'https://example.com');
+  });
 }
