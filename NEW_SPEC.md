@@ -15665,7 +15665,16 @@ what the modules put in `DVModuleSlots.navigation`. `lib/pages/_layout.dart`
 is a header with the site name, those links and the account links, plus a
 footer. Both are in the app theme, light and dark, with no layout of their own
 to copy. A module that is switched off drops out of the menu and the home
-page. Run again, it changes nothing. From a source checkout the modules
+page. The server-rendered page drops it too: the build captures each page
+with every module on, and marks each link, card and record section a module
+contributed through `DV.Modules.watch` (`data-dv-module="<id>"`, the
+semantics identifier `dartvel:module|<id>`, and in the SSR-first layout every
+painted piece inside it). `dvRenderRoutePage`, the one render path, leaves out
+what a switched-off module marked (`dvWithoutSwitchedOffModules`), on the
+web-server and in `dartvel dev --release`; a module the process never
+registered (the static `web` build) is not taken for off. What the app draws
+around the gap is not captured again: in the SSR-first layout the links after
+a removed one keep their captured place until the app takes the page over. Run again, it changes nothing. From a source checkout the modules
 resolve by path.
 
 `dartvel dev` starts the complete local Dartvel environment: the Flutter
