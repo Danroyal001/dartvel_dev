@@ -42,7 +42,7 @@ DVSignal<BlogLoaded<T>> blogLoad<T>(BuildContext context, String key, Future<T> 
 /// (DESIGN.md: 45-90 characters), with the outer margins of the scale.
 Widget blogColumn(BuildContext context, List<Widget> children) => DVBox(
       DVBox.list(children, spacing: 24).modifier(const DVModifier().maxWidth(720).width(double.infinity)),
-    ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 32).centered());
+    ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 32).align(Alignment.topCenter));
 
 TextTheme _text(BuildContext context) => Theme.of(context).textTheme;
 ColorScheme _scheme(BuildContext context) => Theme.of(context).colorScheme;
