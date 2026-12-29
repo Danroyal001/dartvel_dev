@@ -49,8 +49,8 @@ final Map<String, DVPageDataResolver> dartvelRoutePageData = <String, DVPageData
     final GalleryPhotoPage? page = album == null ? null : galleryPhotoIn(album, request.params['photo'] ?? '');
     if (page == null) return _missing;
     return DVPageData(
-      title: '${page.alt} · ${page.album.title}',
-      description: page.photo.caption.isEmpty ? page.alt : page.photo.caption,
+      title: page.heading,
+      description: page.photo.caption.isEmpty ? page.alt : '${page.photo.caption} · ${page.album.title}',
       image: page.photo.image,
       document: galleryPhotoDocument(page, mount: _mountOf(request, '/albums/:slug/:photo')),
       structuredData: <String, Object?>{

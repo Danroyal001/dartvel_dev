@@ -76,6 +76,16 @@ void main() {
     });
   });
 
+  test('a photo page is headed by its caption, else its alt text, else its place', () {
+    expect(galleryPhotoPage('trip', 'p1', albums, photos)!.heading, 'The beach');
+    expect(galleryPhotoPage('trip', 'p2', albums, photos)!.heading, 'Alt p2');
+  });
+
+  test('a photo document repeats no caption that is already its heading', () {
+    final List<DVDocumentBlock> blocks = galleryPhotoDocument(galleryPhotoPage('trip', 'p1', albums, photos)!, mount: '/');
+    expect(blocks.where((DVDocumentBlock b) => b.text == 'The beach'), isEmpty);
+  });
+
   group('addresses and safety', () {
     test('only a relative, http or https image address is shown', () {
       expect(gallerySafeImage('/_dartvel/media/a.jpg'), isTrue);

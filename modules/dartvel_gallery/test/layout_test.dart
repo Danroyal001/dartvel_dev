@@ -3,6 +3,8 @@
 import 'package:dartvel_gallery/src/gallery.dart';
 import 'package:dartvel_gallery/src/views.dart';
 import 'package:dartvel_gallery/src/widgets.dart';
+import 'package:dartvel_flutter/dartvel_flutter.dart' show DVNavLink;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -81,6 +83,31 @@ void main() {
       final Size picture = tester.getSize(find.bySemanticsLabel('Beach').first);
       expect(picture.width / picture.height, closeTo(1200 / 800, 0.02));
       expect(picture.height, lessThanOrEqualTo(900 * 0.7 + 1));
+    });
+
+    testWidgets('a text link is as wide as its words, not the column, at $width wide', (WidgetTester tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      await _pump(tester, width, (BuildContext context) => galleryPhotoView(context, galleryPhotoIn(album, 'p1')!));
+      expect(tester.takeException(), isNull);
+      for (final String label in <String>['Back to Trip', 'Next photo']) {
+        // What a browser outlines on focus and a screen reader points at: the
+        // link's semantics node, measured on screen.
+        // The words as painted, whatever box the text sits in.
+        final double words = (tester.renderObject(find.text(label)) as RenderParagraph).getMaxIntrinsicWidth(double.infinity);
+        final double link = tester.getSize(find.ancestor(of: find.text(label), matching: find.byType(DVNavLink)).first).width;
+        expect(link, lessThanOrEqualTo(words + 1), reason: label);
+      }
+      semantics.dispose();
+    });
+
+    testWidgets('a photo page is headed by the photo, a level-1 heading people can see, at $width wide', (WidgetTester tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      await _pump(tester, width, (BuildContext context) => galleryPhotoView(context, galleryPhotoIn(album, 'p1')!));
+      expect(tester.takeException(), isNull);
+      expect(tester.getSemantics(find.text('The beach')).headingLevel, 1);
+      expect(tester.getSize(find.text('The beach')).height, greaterThanOrEqualTo(30));
+      expect(find.text('The beach'), findsOneWidget, reason: 'the caption is the heading, not said twice');
+      semantics.dispose();
     });
   }
 }

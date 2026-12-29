@@ -133,6 +133,9 @@ class const GalleryPhotoPage({
   final GalleryPhotoView? next,
 }) {
   String get alt => galleryAltOf(photo, albumTitle: album.title, position: position);
+
+  /// What the page is headed by: the caption, else what the picture shows.
+  String get heading => photo.caption.trim().isNotEmpty ? photo.caption.trim() : alt;
   String get placeLabel => 'Photo $position of $count';
 }
 
@@ -197,7 +200,6 @@ List<DVDocumentBlock> galleryAlbumDocument(GalleryAlbumPage page, {required Stri
 /// The server-rendered document of one photo.
 List<DVDocumentBlock> galleryPhotoDocument(GalleryPhotoPage page, {required String mount}) => <DVDocumentBlock>[
       DVDocumentBlock.image(page.alt, page.photo.image, width: page.photo.width, height: page.photo.height),
-      if (page.photo.caption.isNotEmpty) DVDocumentBlock.paragraph(page.photo.caption),
       DVDocumentBlock.paragraph(page.placeLabel),
       if (page.previous != null) DVDocumentBlock.link('Previous photo', galleryUnder(mount, galleryPhotoPath(page.album.slug, page.previous!.id))),
       if (page.next != null) DVDocumentBlock.link('Next photo', galleryUnder(mount, galleryPhotoPath(page.album.slug, page.next!.id))),

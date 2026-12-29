@@ -51,12 +51,16 @@ Widget galleryHeading(BuildContext context, String text) => DVText(text).modifie
     );
 
 /// A text link to another page of the gallery.
-Widget galleryLink(BuildContext context, String label, String own, {String? name}) => DVNavLink(
-      to: DVRouteTarget(galleryHref(own)),
-      padding: EdgeInsets.zero,
-      semanticLabel: name,
-      child: DVText(label).modifier(const DVModifier().color(_scheme(context).primary).fontSize(15).fontWeight(FontWeight.w600)),
-    );
+/// As wide as its words: in a list, which stretches its children, a bare
+/// link would take the whole column, and so would its focus highlight.
+Widget galleryLink(BuildContext context, String label, String own, {String? name}) => DVBox.wrap(<Widget>[
+      DVNavLink(
+        to: DVRouteTarget(galleryHref(own)),
+        padding: EdgeInsets.zero,
+        semanticLabel: name,
+        child: DVText(label).modifier(const DVModifier().color(_scheme(context).primary).fontSize(15).fontWeight(FontWeight.w600)),
+      ),
+    ]);
 
 /// The note a page shows while its data is on its way, or why it is not.
 Widget galleryNote(BuildContext context, Object? error, {String what = 'gallery'}) => galleryMuted(
@@ -149,7 +153,6 @@ Widget galleryAlbumView(BuildContext context, GalleryAlbumPage page) {
 
 /// One photo, as large as the screen allows, with the way back and on.
 Widget galleryPhotoView(BuildContext context, GalleryPhotoPage page) {
-  final ColorScheme scheme = _scheme(context);
   final Size screen = MediaQuery.sizeOf(context);
   final double most = screen.height * 0.7;
   // At its own shape when its size is known: as wide as the column allows,
@@ -165,8 +168,7 @@ Widget galleryPhotoView(BuildContext context, GalleryPhotoPage page) {
     galleryLink(context, 'Back to ${page.album.title}', galleryAlbumPath(page.album.slug)),
     DVBox(galleryPicture(page.photo.image, page.alt, width: wide, height: tall, fit: BoxFit.cover)).modifier(const DVModifier().align(Alignment.center)),
     DVBox.list(<Widget>[
-      if (page.photo.caption.isNotEmpty)
-        DVText(page.photo.caption).modifier(const DVModifier().fontSize(18).lineHeight(1.5).color(scheme.onSurface)),
+      galleryHeading(context, page.heading),
       galleryMuted(context, page.placeLabel),
     ], spacing: 8),
     DVBox.wrap(<Widget>[
