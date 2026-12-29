@@ -16,7 +16,11 @@ library;
 import 'dart:convert' show HtmlEscape, HtmlEscapeMode;
 import 'dart:math' as math;
 
+import 'dart:convert' show jsonDecode;
+
 import 'page_data.dart' show dvSafeImageSource;
+
+part 'capture_alignment.dart';
 
 /// The attribute a row of a request-sized list carries.
 const String dvPageRowAttribute = 'data-dv-row';
@@ -207,13 +211,19 @@ final RegExp _idAttribute = RegExp(r'\sid="([^"]+)"');
 /// has another). The caller then serves the request's document instead.
 String? dvFitPageRows(String html, Map<String, List<Map<String, String>>> rows) {
   String page = html;
-  final StringBuffer css = StringBuffer();
   for (final MapEntry<String, List<Map<String, String>>> list in rows.entries) {
     final _Fitted? fitted = _fit(page, list.key, list.value);
     if (fitted == null) return null;
-    page = fitted.html;
-    css.write(fitted.css);
+    // Each list's moves are in the page before the next is laid out, so a
+    // list further down starts where the one above left it.
+    page = _withSheet(fitted.html, fitted.css);
   }
+  return page;
+}
+
+/// [page] with [css] as one more layout stylesheet, after the others so it
+/// wins.
+String _withSheet(String page, String css) {
   if (css.isEmpty) return page;
   final String sheet = '<style class="dvl-style">@media screen and (scripting:enabled){'
       'html:not([data-dv-app]):not([data-dv-plain]){$css}}</style>';
@@ -375,6 +385,9 @@ _Fitted? _layRows(
     for (final (String id, int start, int end) in pieces[row] ?? const <(String, int, int)>[]) {
       if (row >= want) {
         edits.add((start, end, ''));
+        // Its painted words go with it: a row the request does not have
+        // says nothing anywhere in the page.
+        if (paints[id] case final RegExpMatch paint) edits.add((paint.start, paint.end, ''));
         continue;
       }
       // A piece that paints a slot's words paints the request's, and they

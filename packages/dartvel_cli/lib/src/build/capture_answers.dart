@@ -30,6 +30,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dartvel_core/dartvel.dart' show dvCaptureSampleValues;
 import 'package:path/path.dart' as p;
 import 'package:shelf/shelf.dart' as shelf;
 
@@ -105,34 +106,8 @@ final class DVCaptureAnswers {
   /// hundredth, for an amount kept in kobo or cents: a price of 3500000 is
   /// drawn as "₦35,000". A lone lower-case token (`core`, `type-standard`,
   /// `system`) is an id or a setting, not words a page shows, and is left out.
-  List<String> get values {
-    final Set<String> found = <String>{};
-    void walk(Object? value) {
-      if (value is String) {
-        for (final String part in <String>[value, ...value.split('\n')]) {
-          final String text = part.replaceAll(RegExp(r'\s+'), ' ').trim();
-          if (text.isNotEmpty && !RegExp(r'^[a-z0-9_.-]+$').hasMatch(text)) found.add(text);
-        }
-      } else if (value is num) {
-        if (value == value.roundToDouble()) {
-          final int whole = value.toInt();
-          found.add('$whole');
-          if (whole.abs() >= 100 && whole % 100 == 0) found.add('${whole ~/ 100}');
-        } else {
-          found.add('$value');
-        }
-      } else if (value is List) {
-        value.forEach(walk);
-      } else if (value is Map) {
-        value.values.forEach(walk);
-      }
-    }
+  List<String> get values => dvCaptureSampleValues(<Object?>[for (final DVCaptureAnswer answer in answers.values) answer.body]);
 
-    for (final DVCaptureAnswer answer in answers.values) {
-      walk(answer.body);
-    }
-    return found.toList()..sort((String a, String b) => b.length.compareTo(a.length));
-  }
 
   /// The answer as a response, or null when there is none.
   shelf.Response? respond(shelf.Request request) {

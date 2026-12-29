@@ -1,0 +1,140 @@
+// The captured page for every request: the build captured each page with the
+// project's capture answers (capture/answers.json), so the page says the
+// sample hotel. At request time the server reads the same endpoints as the
+// request's own visitor, lines the request's answers up with the sample's,
+// field by field, and serves the captured page saying the request's values:
+// its name, its phone, its rules and its rooms, as many as it has. Anything
+// it cannot line up is not served from the capture at all (null), so a
+// sample value is never shown to another hotel.
+import 'package:dartvel_core/dartvel.dart';
+import 'package:test/test.dart';
+
+const String _laidOut = '<div class="dvl"><style class="dvl-style">'
+    '@media screen and (scripting:enabled){html:not([data-dv-app]):not([data-dv-plain]){'
+    '.dvl{height:600px}'
+    '#dvr0{left:20px;top:20px;width:300px;height:30px}'
+    '#dvr1{left:20px;top:60px;width:300px;height:20px}'
+    '#dvr2{left:20px;top:90px;width:300px;height:20px}'
+    '#dva0{left:20px;top:140px;width:300px;height:80px}'
+    '#dvr3{left:30px;top:150px;width:200px;height:20px}'
+    '#dvr4{left:30px;top:190px;width:200px;height:20px}'
+    '#dva1{left:20px;top:240px;width:300px;height:80px}'
+    '#dvr5{left:30px;top:250px;width:200px;height:20px}'
+    '#dvr6{left:30px;top:290px;width:200px;height:20px}'
+    '#dvp0{left:20px;top:140px;width:300px;height:80px}'
+    '#dvp1{left:20px;top:240px;width:300px;height:80px}'
+    '#dvp2{left:30px;top:170px;width:200px;height:20px}'
+    '#dvp3{left:30px;top:270px;width:200px;height:20px}'
+    '#dva2{left:20px;top:360px;width:300px;height:20px}'
+    '#dvr7{left:20px;top:360px;width:300px;height:20px}'
+    '#dvp0,#dvp1{background-color:#eeeeee}'
+    '#dvp2::before{content:"Quiet room"}'
+    '#dvp3::before{content:"Two beds"}'
+    '}}</style>'
+    '<div class="dvp" aria-hidden="true"><i id="dvp0"></i><i id="dvp1"></i><i id="dvp2"></i><i id="dvp3"></i></div>'
+    '<h1><span id="dvr0">Akwa Garden Hotel</span></h1>\n'
+    '<p><span id="dvr1">• No smoking.</span></p>\n'
+    '<p><span id="dvr2">• Visitors leave by 10 pm.</span></p>\n'
+    '<a id="dva0" href="/room/type-standard" title="Standard Room, ₦35,000 a night" aria-label="Standard Room, ₦35,000 a night"><span id="dvr3">Standard Room</span> <span id="dvr4">₦35,000 a night</span></a>\n'
+    '<a id="dva1" href="/room/type-twin" title="Twin Room, ₦45,000 a night" aria-label="Twin Room, ₦45,000 a night"><span id="dvr5">Twin Room</span> <span id="dvr6">₦45,000 a night</span></a>\n'
+    '<p><a id="dva2" href="tel:2348000000100"><span id="dvr7">Call 0800 000 0100</span></a></p>\n'
+    '</div>';
+
+Map<String, Object?> _answers({
+  String name = 'Akwa Garden Hotel',
+  String? phone = '0800 000 0100',
+  String policies = 'No smoking.\nVisitors leave by 10 pm.',
+  List<Map<String, Object?>>? types,
+}) =>
+    <String, Object?>{
+      'GET /api/core/site': <String, Object?>{
+        'hotel': <String, Object?>{'name': name, if (phone != null) 'phone': phone, 'policies': policies},
+      },
+      'GET /api/rooms/types?all': types ??
+          <Map<String, Object?>>[
+            <String, Object?>{'id': 'type-standard', 'name': 'Standard Room', 'rate': 3500000, 'summary': 'Quiet room'},
+            <String, Object?>{'id': 'type-twin', 'name': 'Twin Room', 'rate': 4500000, 'summary': 'Two beds'},
+          ],
+    };
+
+final Map<String, Object?> _sample = _answers();
+final String _captured = dvMarkCaptureData(_laidOut, dvCaptureSampleValues(_sample.values));
+
+final Map<String, Object?> _ibom = _answers(
+  name: 'Ibom Rest',
+  phone: '0803 555 0199',
+  policies: 'Quiet hours after 11 pm.\nPets are welcome.\nCheck out by noon.',
+  types: <Map<String, Object?>>[
+    <String, Object?>{'id': 'type-garden', 'name': 'Garden Room', 'rate': 2000000, 'summary': 'Garden view'},
+  ],
+);
+
+void main() {
+  test('the capture marks what the sample said', () {
+    expect(_captured, contains('data-dv-data='));
+  });
+
+  group('another hotel', () {
+    final String? page = dvAlignCaptureData(_captured, _sample, _ibom);
+
+    test('is served from the capture, saying its own values', () {
+      expect(page, isNotNull);
+      expect(page, contains('>Ibom Rest</span>'));
+      expect(page, contains('Call 0803 555 0199'));
+      expect(page, contains('href="tel:2348035550199"'));
+      for (final String sample in <String>['Akwa', 'No smoking', 'Visitors', 'Standard Room', 'Twin Room', '35,000', '45,000', 'Quiet room', 'Two beds', '0800', 'type-standard', 'type-twin']) {
+        expect(page, isNot(contains(sample)), reason: sample);
+      }
+      expect(page, isNot(contains('data-dv-data')));
+    });
+
+    test('with as many rules as it has, a row step apart', () {
+      expect(page, contains('• Quiet hours after 11 pm.'));
+      expect(page, contains('• Pets are welcome.'));
+      expect(page, contains('• Check out by noon.'));
+      expect(page, contains('#dvr2_2{left:20px;top:120px;width:300px;height:20px'));
+    });
+
+    test('and as many rooms: its one card, with its own words, address and painted summary', () {
+      expect(page, contains('href="/room/type-garden"'));
+      expect(page, contains('>Garden Room</span>'));
+      expect(page, contains('₦20,000 a night'));
+      expect(page, contains('aria-label="Garden Room, ₦20,000 a night"'));
+      expect(page, contains('#dvp2::before{content:"Garden view"}'));
+      expect(page, isNot(contains('id="dva1"')));
+      expect(page, isNot(contains('<i id="dvp1">')));
+      expect(page, isNot(contains('<i id="dvp3">')));
+    });
+
+    test('and what follows moves by the rows added and left out', () {
+      // One rule more (30px), one room fewer (100px).
+      expect(page, contains('#dvr7{top:290px}'));
+    });
+  });
+
+  test('the sample hotel itself is its capture, unmarked', () {
+    final String page = dvAlignCaptureData(_captured, _sample, _sample)!;
+    expect(page, contains('>Akwa Garden Hotel</span>'));
+    expect(page, contains('₦45,000 a night'));
+    expect(page, isNot(contains('data-dv-data')));
+    expect(page, isNot(contains('_2{')));
+  });
+
+  test("a value the request's answers do not have is never shown: no captured page", () {
+    expect(dvAlignCaptureData(_captured, _sample, _answers(phone: null)), isNull);
+  });
+
+  test('a list the page shows only part of cannot be counted: no captured page', () {
+    final Map<String, Object?> three = _answers(types: <Map<String, Object?>>[
+      <String, Object?>{'id': 'type-standard', 'name': 'Standard Room', 'rate': 3500000, 'summary': 'Quiet room'},
+      <String, Object?>{'id': 'type-twin', 'name': 'Twin Room', 'rate': 4500000, 'summary': 'Two beds'},
+      <String, Object?>{'id': 'type-hidden', 'name': 'Hidden Room', 'rate': 9900000, 'summary': 'Not published'},
+    ]);
+    final String captured = dvMarkCaptureData(_laidOut, dvCaptureSampleValues(three.values));
+    expect(dvAlignCaptureData(captured, three, _ibom), isNull);
+  });
+
+  test('a page with no marks is itself', () {
+    expect(dvAlignCaptureData(_laidOut, _sample, _ibom), _laidOut);
+  });
+}
