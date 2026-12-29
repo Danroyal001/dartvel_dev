@@ -2663,7 +2663,8 @@ A record is called by its title wherever Studio picks one. Each model's Studio
 spec carries `titleField`: its `@DVModel.pageTitle()`, or else the field its
 page takes its title from (one named `title` or `name`, then the first text
 field), never the key; a model designed in Studio, which has none, uses its
-first text field that is neither the key nor sensitive. A relation's control in
+first text field that is neither the key, sensitive, nor a reference to another
+record (a photo is not called by its album's id). A relation's control in
 the record form (`GalleryPhoto.album`, `Order.userSlug`) shows the related
 record's title, and choosing one opens a list of the related model's records
 by title with the key as the secondary line, searched by either. It is generic:
