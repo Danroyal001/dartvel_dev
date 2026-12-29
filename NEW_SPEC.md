@@ -4043,7 +4043,13 @@ proof read from the fields -- stands in for the CSRF header with the browser's
 word that the post came from this site (`Sec-Fetch-Site`, else `Origin`), and
 answers with a 303 (`DVFormPosts`): on to the next page when accepted, back to
 the form when refused. A function whose result says how the send went
-implements `DVFormAnswer`. Both pages go through the one render path.
+implements `DVFormAnswer`. Both pages go through the one render path. With
+SSR-first, a form the captured page already draws -- each field found by its
+label, the button by its words -- is not drawn again: the capture is served,
+its fields named after the function's parameters and joined to a form element
+carrying the request's parts, its button a real submit button in the same
+place, so the first frame is the app's and the app takes over in place. Only
+a form the capture does not draw is written into the data's own document.
 
 Credential stuffing is defended in Authentication, where the credentials are:
 

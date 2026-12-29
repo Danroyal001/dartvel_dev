@@ -67,7 +67,10 @@ checks run: the rules, the rate limit and the form proof, which the server
 writes into the form it draws. A refused send shows the form again with
 what was typed and each problem next to its field; an accepted one goes on
 to the thank-you page at `/contact/sent` (under wherever the module is
-mounted), which the app shows too.
+mounted). A message sent with the app lands on that page too, so both
+ways of sending end at the same address. The page is the one the build
+captured, in the app's look, with its fields made the form; the app takes
+over in place.
 
 ## Settings
 

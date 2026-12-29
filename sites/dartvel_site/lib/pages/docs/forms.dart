@@ -224,6 +224,11 @@ Widget _docsFormsPage(BuildContext context) => const DocsArticle(
               'Origin. A post from another site is refused.',
           'A page with a form is drawn per request and never kept whole, so '
               'nobody is handed somebody else\'s stamp.',
+          'Where the page the build captured already draws the form, that '
+              'page is served and its own fields and button are made the form, '
+              'so the first frame is the app\'s and the app takes over in '
+              'place. Only a form the capture does not draw is written into '
+              'the page\'s data document.',
         ]),
       ],
     ),
