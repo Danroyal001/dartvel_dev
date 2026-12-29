@@ -17,6 +17,15 @@ class const DocsChangelogRelease(
 /// Every release from 3.47.0 on, newest first.
 const List<DocsChangelogRelease> kChangelog = <DocsChangelogRelease>[
   DocsChangelogRelease(
+    '3.50.13',
+    '2026-12-28',
+    <DocsChangelogItem>[
+      DocsChangelogItem('Fix: the GStreamer API compiles for the web.'),
+      DocsChangelogItem('Fix: the server-rendered "Show password" button works under the app\'s Content-Security-Policy.'),
+      DocsChangelogItem('New: `DVClock` and `DVClockBuilder`, the time of day on a server-rendered page.'),
+    ],
+  ),
+  DocsChangelogRelease(
     '3.50.12',
     '2026-12-26',
     <DocsChangelogItem>[

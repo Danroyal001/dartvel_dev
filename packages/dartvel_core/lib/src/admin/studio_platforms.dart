@@ -147,7 +147,8 @@ Map<DVDocumentSlot, String> dvStudioEffectiveEdges(Map<Object?, Object?> documen
   );
 }
 
-/// The collection a change waiting for GitHub is kept in.
+/// The collection Studio keeps its settings in, one keyed row each: the
+/// platform change waiting for GitHub, the languages added in Studio.
 const String dvStudioSettingsTable = 'dartvel_studio_settings';
 
 const DVRecordShape _settingsShape = DVRecordShape(
@@ -161,9 +162,9 @@ const DVRecordShape _settingsShape = DVRecordShape(
 
 const String _platformsKey = 'platforms.web.document';
 
-/// The value Studio keeps under [key] in its settings, decoded, or null when
-/// nothing is kept. One keyed record per setting, for every screen that
-/// saves one: the document slots, the backup schedule.
+/// The Studio setting kept under [key], decoded from JSON, or null when
+/// nothing is kept. Every Studio setting is one keyed row of
+/// [dvStudioSettingsTable]; a screen does not get a table of its own.
 Future<Object?> dvStudioSetting(DVDatabaseAdapter database, String key) async {
   final DVRecordAdapter records = DVRecordAdapter.over(database);
   await records.ensure(_settingsShape);
@@ -173,7 +174,7 @@ Future<Object?> dvStudioSetting(DVDatabaseAdapter database, String key) async {
   return jsonDecode('${rows.first['value']}');
 }
 
-/// Keeps [value], encoded as JSON, under [key] in Studio's settings.
+/// Keeps [value], encoded as JSON, as the Studio setting [key].
 Future<void> dvStudioSaveSetting(DVDatabaseAdapter database, String key, Object? value) async {
   final DVRecordAdapter records = DVRecordAdapter.over(database);
   await records.ensure(_settingsShape);
