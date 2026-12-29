@@ -340,6 +340,9 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
               'Schedule is picked with a calendar and a clock, in your time '
                   'zone, which is shown beside it. Cancel schedule takes it '
                   'back.',
+              'A draft is checked against the rules the model declares with '
+                  '@DVModel.validate, so a blog post with no slug is refused '
+                  'with the model\'s own words and never kept.',
               'Saving a record straight to the table, from Studio, the data '
                   'API or your own code (Article.save()), is refused with a '
                   'message saying to use the workflow.',
