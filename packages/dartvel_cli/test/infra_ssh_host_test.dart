@@ -307,7 +307,7 @@ void main() {
     test('a unit write reloads systemd', () async {
       final Runner runner = Runner();
       final DVInfraDesiredState d = desired();
-      final DVInfraResource unit = d.byId('shop-backup.timer')!;
+      final DVInfraResource unit = d.byId('shop-backend-1.service')!;
       await hostFor(runner).apply(stepFor(DVInfraAction.write, unit), unit);
       expect(runner.calls.single.remote, contains('systemctl daemon-reload'));
     });

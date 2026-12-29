@@ -377,16 +377,6 @@ DVInfraDesiredState dvInfraDesiredState(
       content: _caddyfile(marker, manifest.tls, ports),
     ));
   }
-  if (backupBuilt) {
-    resources.add(DVInfraResource(
-      kind: DVInfraResourceKind.file,
-      id: '/usr/local/lib/dartvel/$appName/backup.sh',
-      path: '/usr/local/lib/dartvel/$appName/backup.sh',
-      mode: '0755',
-      owner: 'root',
-      content: _backupScript(marker, appName, backup.retain),
-    ));
-  }
 
   // Credentials: names only.
   for (final String name in credentials) {
@@ -545,31 +535,23 @@ DVInfraDesiredState dvInfraDesiredState(
     ));
   }
   if (backupBuilt) {
-    resources.add(DVInfraResource(
-      kind: DVInfraResourceKind.unit,
-      id: '$appName-backup.service',
-      path: unit('$appName-backup.service'),
-      mode: '0644',
-      owner: 'root',
-      // Started by its timer, not at boot, and not running between backups.
-      credentials: const <String>['DATABASE_URL'],
-      content: _backupService(marker, appName),
-    ));
-    resources.add(DVInfraResource(
-      kind: DVInfraResourceKind.unit,
-      id: '$appName-backup.timer',
-      path: unit('$appName-backup.timer'),
-      mode: '0644',
-      owner: 'root',
-      enabled: true,
-      active: true,
-      content: _backupTimer(marker, appName, dvCronToOnCalendar(backup.schedule)),
-    ));
+    // One backup engine and one scheduler: the application's own
+    // (dartvel.backup), which takes, verifies and prunes backups in the
+    // process that ticks the schedules and keeps them in
+    // /var/lib/$appName/backups. No timer of its own is installed beside it.
+    notes.add(
+      '$env.database.backup is taken by the application itself, in the '
+      'process that ticks its schedules, into /var/lib/$appName/backups. '
+      'Its schedule and retention are deprecated there: the build reads '
+      'them as dartvel.backup when that is not set; move them there. '
+      'verifiedRestoreWithin stays: it is the window dartvel infra check '
+      'reports a stale restore against (DV-INFRA-004)',
+    );
   }
   if (manifest.database != null && backup == null) {
     notes.add(
-      '$env.database declares no backup. Nothing is scheduled, and '
-      'dartvel infra check has no restore to report the age of',
+      '$env.database declares no backup, so dartvel infra check reports no '
+      'restore age. The application\'s backups are dartvel.backup',
     );
   }
 
@@ -686,61 +668,3 @@ String _serviceUnit({
     ..writeln('WantedBy=multi-user.target');
   return b.toString();
 }
-
-String _backupScript(String marker, String appName, Duration retain) {
-  final String age = retain.inHours % 24 == 0
-      ? '-mtime +${retain.inDays}'
-      : '-mmin +${retain.inMinutes}';
-  return '#!/bin/sh\n'
-      '$marker\n'
-      'set -eu\n'
-      'umask 077\n'
-      'dir=/var/backups/$appName\n'
-      'stamp=\$(date -u +%Y%m%dT%H%M%SZ)\n'
-      'partial="\$dir/$appName-\$stamp.dump.partial"\n'
-      '# Written under another name and renamed, so a dump that died half way\n'
-      '# is never mistaken for a backup.\n'
-      'pg_dump --format=custom --file="\$partial" '
-      '--dbname="\$(cat "\$CREDENTIALS_DIRECTORY/DATABASE_URL")"\n'
-      'mv "\$partial" "\$dir/$appName-\$stamp.dump"\n'
-      "find \"\$dir\" -name '$appName-*.dump' $age -delete\n"
-      "find \"\$dir\" -name '*.partial' -mmin +1440 -delete\n";
-}
-
-String _backupService(String marker, String appName) =>
-    '$marker\n'
-    '[Unit]\n'
-    'Description=$appName database backup\n'
-    'After=network-online.target\n'
-    'Wants=network-online.target\n'
-    '\n'
-    '[Service]\n'
-    'Type=oneshot\n'
-    'User=$appName\n'
-    'Group=$appName\n'
-    'ExecStartPre=+/usr/bin/install -d -m 0700 -o $appName -g $appName /var/backups/$appName\n'
-    'ExecStart=/usr/local/lib/dartvel/$appName/backup.sh\n'
-    'LoadCredentialEncrypted=DATABASE_URL:${dvInfraCredentialPath(appName, 'DATABASE_URL')}\n'
-    'ReadWritePaths=/var/backups/$appName\n'
-    '# pg_dump takes the connection string, password included, as an\n'
-    '# argument. Other users must not be able to read the process list.\n'
-    'ProtectProc=invisible\n'
-    'ProcSubset=pid\n'
-    'NoNewPrivileges=true\n'
-    'ProtectSystem=strict\n'
-    'ProtectHome=true\n'
-    'PrivateTmp=true\n';
-
-String _backupTimer(String marker, String appName, String onCalendar) =>
-    '$marker\n'
-    '[Unit]\n'
-    'Description=$appName database backup schedule\n'
-    '\n'
-    '[Timer]\n'
-    'OnCalendar=$onCalendar\n'
-    '# A host that was off at the scheduled time backs up when it comes back.\n'
-    'Persistent=true\n'
-    'Unit=$appName-backup.service\n'
-    '\n'
-    '[Install]\n'
-    'WantedBy=timers.target\n';

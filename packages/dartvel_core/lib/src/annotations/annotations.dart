@@ -1035,6 +1035,19 @@ class DVSensitiveModelField {
   });
 }
 
+/// How a backend function treats the signed proof a Dartvel form sends with
+/// its submission: when it was drawn, its hidden field, the captcha token.
+enum DVFormCheck {
+  /// Every call must carry valid, unused proof, from a browser or not.
+  required,
+
+  /// Proof that is present is checked; a call without any is let through.
+  optional,
+
+  /// Not checked.
+  off,
+}
+
 /// Annotation for a Dartvel Backend Function
 class DVBackendFunction {
   /// Ordered middleware executed before this declaration.
@@ -1132,6 +1145,15 @@ class DVBackendFunction {
   /// as JSON.
   final bool offline;
 
+  /// Whether a call must carry the signed proof a Dartvel form sends
+  /// (`dartvel.forms`): [DVFormCheck.required] for a function a public form
+  /// submits to (a contact form, a comment), so a script that posts
+  /// straight to it is refused; [DVFormCheck.off] for an API call that
+  /// is no form. The default, [DVFormCheck.optional], checks proof that is
+  /// present. A refusal is `422 form_refused`, "That did not go through.
+  /// Wait a moment, then try again."
+  final DVFormCheck formProof;
+
   const DVBackendFunction({
     this.middleware = const <DVMiddlewareKey>[],
     this.policy,
@@ -1149,6 +1171,7 @@ class DVBackendFunction {
     this.backoff = const Duration(seconds: 30),
     this.timeout,
     this.offline = false,
+    this.formProof = DVFormCheck.optional,
   }) : assert(
          rawPath == null || rawPathSuffix == null,
          'rawPath and rawPathSuffix are mutually exclusive',

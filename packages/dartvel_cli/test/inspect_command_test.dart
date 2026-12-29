@@ -80,7 +80,7 @@ void main() {
         jsonDecode(await runInspect(<String>['--json'], root))
             as Map<String, Object?>;
 
-    expect(json['graphVersion'], 3);
+    expect(json['graphVersion'], 4);
     expect(json.keys, containsAll(<String>['models', 'routes']));
   });
 
