@@ -36,8 +36,8 @@ class const _Slide({
   test('the field marked as the sort order says so to Studio, and no other does', () async {
     await ModelGenerator.generate(root: root.path, pkgName: 'deck', buildId: 'b');
     final String pages = File(p.join(root.path, 'lib', 'dartvel_client', 'model_pages.g.dart')).readAsStringSync();
-    expect(pages, contains("DVStudioFieldSpec(name: 'position', type: 'int', sortOrder: true)"));
-    expect(pages, contains("DVStudioFieldSpec(name: 'views', type: 'int')"));
+    expect(pages, contains("DVStudioFieldSpec(name: 'position', type: 'int', sortOrder: true, hasDefault: true)"));
+    expect(pages, contains("DVStudioFieldSpec(name: 'views', type: 'int', hasDefault: true)"));
 
     final List<Object?> models = (jsonDecode(File(p.join(root.path, '.dart_tool', 'dartvel_studio_models.json')).readAsStringSync()) as Map)['models'] as List<Object?>;
     final DVStudioModelSpec slide = DVStudioModelSpec.fromManifest(

@@ -157,7 +157,7 @@ void main() {
     // A required column that is missing is refused by name rather than
     // read as null; the decryption is what it guards.
     String required(String field, String read) =>
-        "row['$field'] == null ? (throw StateError('Dartvel: User.$field is missing or null in record \${row['id']}; declare a default or backfill the record.')) : ($read)";
+        "row['$field'] == null ? (throw DVIncompleteRecordError('User', '$field', row['id'])) : ($read)";
     expect(
       _rowBinding(fromRow, 'taxNumber'),
       required('taxNumber',
