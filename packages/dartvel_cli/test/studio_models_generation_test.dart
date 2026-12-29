@@ -288,7 +288,7 @@ class const _Review({
           "actions: <String, String>{'Approve': 'approved', 'Reject': 'rejected'})"),
     );
     // The field is still an ordinary field.
-    expect(review, contains("DVStudioFieldSpec(name: 'status', type: 'String')"));
+    expect(review, contains("DVStudioFieldSpec(name: 'status', type: 'String', hasDefault: true)"));
     // The file names what it uses: a spec the import does not show is a
     // backend that does not compile (it is excluded from the app's analyze).
     final String imports = File(
