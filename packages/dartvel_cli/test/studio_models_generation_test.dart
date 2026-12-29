@@ -266,6 +266,19 @@ class _Memo {
       routes,
       contains('...dartvelStudioModels, ...${imported!.group(1)}.dartvelStudioModels'),
     );
+    // And its models are registered on the server -- their rules, codecs
+    // and probes -- as the application's are, so Studio and the data API
+    // hold a module's records to the rules its models declare.
+    final RegExpMatch? registered = RegExp(
+      r"import 'package:shop_notes/dartvel_client/models_server\.g\.dart' "
+      r'as (\w+) show registerDartvelModels;',
+    ).firstMatch(routes);
+    expect(registered, isNotNull,
+        reason: 'the module\'s server models are not imported');
+    final int registration = routes.indexOf('void dartvelRegisterServerModels() {');
+    expect(registration, greaterThan(-1));
+    expect(routes.substring(registration, routes.indexOf('\n}', registration)),
+        contains('${registered!.group(1)}.registerDartvelModels();'));
   });
 
   test('the backend mounts the admin with the specs and the database',
