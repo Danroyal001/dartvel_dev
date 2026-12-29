@@ -260,6 +260,7 @@ class DVStudioModelSpec {
     this.capture = false,
     this.workflow = false,
     this.page,
+    this.status,
     this.module,
     this.data,
     this.indexes = const <DVStudioIndexSpec>[],
@@ -373,6 +374,11 @@ class DVStudioModelSpec {
   /// page shows the model's records.
   final String? page;
 
+  /// The field that says where a record is in a review, what it holds while
+  /// it waits, and the one-click actions that move it on
+  /// (`@DVModel.statusField`), or null.
+  final DVStudioStatusSpec? status;
+
   /// Everything a development server needs to serve this model's records
   /// without the generated code: [fromManifest] reads it back. The build
   /// writes the application's own models this way; a module's resolve their
@@ -391,6 +397,7 @@ class DVStudioModelSpec {
     if (capture) 'capture': true,
     if (workflow) 'workflow': true,
     'page': ?page,
+    if (status != null) 'status': status!.toJson(),
     if (indexes.isNotEmpty)
       'indexes': <Object?>[
         for (final DVStudioIndexSpec index in indexes) index.toJson(),
@@ -412,6 +419,7 @@ class DVStudioModelSpec {
         capture: json['capture'] == true,
         workflow: json['workflow'] == true,
         page: json['page'] is String ? json['page']! as String : null,
+        status: DVStudioStatusSpec.tryFromJson(json['status']),
         offline: json['offline'] == null
             ? null
             : DVConflict.byName('${json['offline']}'),
@@ -454,12 +462,56 @@ class DVStudioModelSpec {
     'origin': origin.name,
     if (workflow) 'workflow': true,
     'page': ?page,
+    if (status != null) 'status': status!.toJson(),
     if (indexes.isNotEmpty)
       'indexes': <Object?>[
         for (final DVStudioIndexSpec index in indexes) index.toJson(),
       ],
     if (access != null) 'access': access!.toJson(),
     'titleField': ?titleField,
+  };
+}
+
+/// A data model's status field, as `@DVModel.statusField` declares it: the
+/// [field], the value a record holds while it [waiting]s for someone, and the
+/// one-click [actions], each a label and the value it sets, in order.
+class DVStudioStatusSpec {
+  const DVStudioStatusSpec({
+    required this.field,
+    required this.waiting,
+    this.actions = const <String, String>{},
+  });
+
+  /// The spec from [toJson]'s output, or null for anything that is not one.
+  static DVStudioStatusSpec? tryFromJson(Object? json) {
+    if (json is! Map || json['field'] is! String || json['waiting'] is! String) {
+      return null;
+    }
+    final Object? actions = json['actions'];
+    return DVStudioStatusSpec(
+      field: json['field']! as String,
+      waiting: json['waiting']! as String,
+      actions: <String, String>{
+        if (actions is List)
+          for (final Object? action in actions)
+            if (action is Map && action['label'] is String && action['value'] is String)
+              action['label']! as String: action['value']! as String,
+      },
+    );
+  }
+
+  final String field;
+  final String waiting;
+  final Map<String, String> actions;
+
+  /// The actions as a list, so their order survives every JSON reader.
+  Map<String, Object?> toJson() => <String, Object?>{
+    'field': field,
+    'waiting': waiting,
+    'actions': <Object?>[
+      for (final MapEntry<String, String> action in actions.entries)
+        <String, Object?>{'label': action.key, 'value': action.value},
+    ],
   };
 }
 

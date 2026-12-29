@@ -217,6 +217,69 @@ class const _Album({
     expect(album['titleField'], 'headline');
   });
 
+  test('a status field is named in the spec, with what waits and its actions',
+      () async {
+    File(p.join(root.path, 'lib', 'models', 'review.dart')).writeAsStringSync('''
+import 'package:dartvel_core/dartvel.dart';
+
+@DVModel()
+@pragma('vm:entry-point')
+class const _Review({
+  required final String id,
+  required final String body,
+  @DVModel.statusField(
+    waiting: 'pending',
+    actions: <String, String>{'Approve': 'approved', "Reject": 'rejected'},
+  )
+  final String status = 'pending',
+});
+''');
+    await ModelGenerator.generate(
+        root: root.path, pkgName: 'shop', buildId: 'b');
+    final String review = spec(
+      File(p.join(root.path, 'lib', 'dartvel_client', 'model_pages.g.dart'))
+          .readAsStringSync(),
+      'Review',
+    );
+    expect(
+      review,
+      contains("status: DVStudioStatusSpec(field: 'status', waiting: 'pending', "
+          "actions: <String, String>{'Approve': 'approved', 'Reject': 'rejected'})"),
+    );
+    // The field is still an ordinary field.
+    expect(review, contains("DVStudioFieldSpec(name: 'status', type: 'String')"));
+
+    final List<Object?> models = (jsonDecode(File(
+                p.join(root.path, '.dart_tool', 'dartvel_studio_models.json'))
+            .readAsStringSync()) as Map)['models'] as List<Object?>;
+    final DVStudioModelSpec read = DVStudioModelSpec.fromManifest(
+        (models.cast<Map>().firstWhere((Map m) => m['model'] == 'Review'))
+            .cast<String, Object?>());
+    expect(read.status?.waiting, 'pending');
+    expect(read.status?.actions['Reject'], 'rejected');
+  });
+
+  test('a status field the generator cannot read is refused, not skipped',
+      () async {
+    File(p.join(root.path, 'lib', 'models', 'review.dart')).writeAsStringSync('''
+import 'package:dartvel_core/dartvel.dart';
+
+const String held = 'pending';
+
+@DVModel()
+@pragma('vm:entry-point')
+class const _Review({
+  required final String id,
+  @DVModel.statusField(waiting: held) final String status = 'pending',
+});
+''');
+    await expectLater(
+      ModelGenerator.generate(root: root.path, pkgName: 'shop', buildId: 'b'),
+      throwsA(isA<StateError>().having((StateError e) => e.message, 'message',
+          contains('statusField'))),
+    );
+  });
+
   test('a module\'s models are specified under the module, resolving their '
       'table through its mount', () async {
     File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync('''

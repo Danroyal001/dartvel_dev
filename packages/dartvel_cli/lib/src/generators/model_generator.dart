@@ -6,7 +6,8 @@ import 'package:dartvel_core/dartvel.dart'
         DVModelAccess,
         DVStudioFieldSpec,
         DVStudioIndexSpec,
-        DVStudioModelSpec;
+        DVStudioModelSpec,
+        DVStudioStatusSpec;
 import 'package:yaml/yaml.dart';
 import 'package:file/local.dart';
 import 'package:glob/glob.dart';
@@ -20,6 +21,7 @@ import 'model_field_defaults.dart';
 import 'policy_classes.dart';
 import 'primary_constructors.dart';
 import 'server_models.dart';
+import 'status_field.dart';
 import 'public_pages.dart';
 import 'record_columns.dart';
 import 'tenant_column.dart';
@@ -698,6 +700,14 @@ class ModelGenerator {
         final featuredImageField =
             unprotected(singleAnnotatedField('featuredImage'));
         final pageTitleField = unprotected(singleAnnotatedField('pageTitle'));
+        // @DVModel.statusField(...): the field Studio counts what waits by
+        // and puts one-click actions on.
+        final modelStatusField = dvModelStatusField(
+          classBody,
+          otherAnnotations: otherAnnotations,
+          refuse: (String message) =>
+              throw StateError('Dartvel: $sourceClassName: $message.'),
+        );
         final mainContentField =
             unprotected(singleAnnotatedField('mainContent'));
         // The number Studio's Data table drags rows to set.
@@ -2642,6 +2652,13 @@ class ModelGenerator {
             capture: capture,
             workflow: workflow,
             page: recordPage,
+            status: modelStatusField == null
+                ? null
+                : DVStudioStatusSpec(
+                    field: modelStatusField.field,
+                    waiting: modelStatusField.waiting,
+                    actions: modelStatusField.actions,
+                  ),
             fields: <DVStudioFieldSpec>[
               for (final Map<String, String> f in fields)
                 DVStudioFieldSpec.fromJson(<String, Object?>{
@@ -2692,6 +2709,7 @@ class ModelGenerator {
             '${capture ? '    capture: true,\n' : ''}'
             '${workflow ? '    workflow: true,\n' : ''}'
             '${recordPage == null ? '' : "    page: '$recordPage',\n"}'
+            '${modelStatusField == null ? '' : '    status: DVStudioStatusSpec(field: ${dvDartString(modelStatusField.field)}, waiting: ${dvDartString(modelStatusField.waiting)}, actions: <String, String>{${modelStatusField.actions.entries.map((MapEntry<String, String> e) => '${dvDartString(e.key)}: ${dvDartString(e.value)}').join(', ')}}),\n'}'
             // Only the models that said so. The route that applies replayed
             // writes builds its registry from these, and a spec that
             // defaulted to a strategy would put every model in it.
