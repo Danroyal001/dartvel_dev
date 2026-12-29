@@ -13198,6 +13198,12 @@ class const _Article({required final String id, required final String title});
   private, no-store` and `X-Robots-Tag: noindex`, the page data and rendered
   page caches step aside, and a link that fails verification or has expired
   serves the published record.
+- **A draft is held to the model's own rules.** What `@DVModel.validate(...)`
+  declares (the blog's slug rule, say) is checked when a draft is saved or
+  edited and again before a publish, and a refused draft is not kept: Studio
+  answers `400 bad_values` with the model's own words and each refused field
+  under `fields`. A record that could never be published never becomes a
+  version.
 - **Application code is refused too.** A workflow model's generated `save()`
   and `destroy()` throw `DVWorkflowWriteRefused`, a 403 refusal with the
   same words Studio's refusal uses, so a backend function that tries one

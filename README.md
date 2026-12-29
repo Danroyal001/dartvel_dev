@@ -325,6 +325,10 @@ Reviewing a record, in the same editor:
   zone (shown beside it), and **Cancel schedule** takes a scheduled version
   back to approved.
 
+A draft is held to the rules the model declares with `@DVModel.validate`
+when it is saved and before it is published: a blog post with no slug, or
+the slug `Hello World`, is refused with the model's own words and not kept.
+
 The model's own `save()` and `destroy()` are refused too, from any
 application code, with `DVWorkflowWriteRefused` (a 403 refusal, with the same
 words): the workflow's publish is the only write.
