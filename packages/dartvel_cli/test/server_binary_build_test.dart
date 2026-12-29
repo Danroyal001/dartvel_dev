@@ -99,6 +99,32 @@ import 'package:dartvel_core/dartvel.dart';
 @DVBackendFunction()
 Future<String> _ping() async => 'pong from one file';
 ''');
+    // A file kept through DV.FileStorage, and read back: what Studio's
+    // Media screen does with an upload.
+    write('lib/backend/functions/keepfile.get.dart', '''
+import 'dart:convert';
+
+import 'package:dartvel_core/dartvel.dart' hide DV;
+import 'package:dartvel_core/dv.dart';
+
+@DVBackendFunction()
+Future<String> _keepFile() async {
+  await DV.FileStorage.put('uploads/kept.txt', utf8.encode('kept across a restart'));
+  return 'stored';
+}
+''');
+    write('lib/backend/functions/readfile.get.dart', '''
+import 'dart:convert';
+
+import 'package:dartvel_core/dartvel.dart' hide DV;
+import 'package:dartvel_core/dv.dart';
+
+@DVBackendFunction()
+Future<String> _readFile() async =>
+    await DV.FileStorage.exists('uploads/kept.txt')
+        ? utf8.decode(await DV.FileStorage.get('uploads/kept.txt'))
+        : 'missing';
+''');
     final ProcessResult resolved = await Process.run(
       Platform.resolvedExecutable,
       <String>['pub', 'get'],
@@ -198,6 +224,93 @@ Future<String> _ping() async => 'pong from one file';
     }
     expect(status, 200, reason: 'the binary never answered:\n$output');
     expect(body, contains('pong from one file'));
+  }, skip: skip);
+
+  // Studio's Media screen kept uploads in DV.FileStorage, whose default was
+  // a map in memory: every restart of a deployed server lost every upload.
+  // The binary keeps them on disk in its data folder (DARTVEL_DATA_DIR, or
+  // dartvel_data beside it), where the database is, outside any release.
+  test('a file kept through DV.FileStorage survives a restart, on disk in '
+      'the data folder', () async {
+    final ProcessResult generated = await Process.run(
+      Platform.resolvedExecutable,
+      <String>['run', 'dartvel_cli:dartvel', 'routes'],
+      workingDirectory: project.path,
+    ).timeout(const Duration(minutes: 5));
+    expect(generated.exitCode, 0,
+        reason: '${generated.stdout}\n${generated.stderr}');
+    final DVServerBinaryResult built = await dvBuildServerBinary(
+      root: project.path,
+      library: library,
+      dart: Platform.resolvedExecutable,
+      units: true,
+      run: (String executable, List<String> arguments,
+              {String? workingDirectory}) =>
+          Process.run(executable, arguments,
+              workingDirectory: workingDirectory),
+    );
+    expect(built.ok, isTrue, reason: built.lines.join('\n'));
+
+    final Directory elsewhere =
+        Directory.systemTemp.createTempSync('dv_server_binary_files_');
+    addTearDown(() => elsewhere.deleteSync(recursive: true));
+    final File copy = built.binary!
+        .copySync(p.join(elsewhere.path, p.basename(built.binary!.path)));
+    if (!Platform.isWindows) {
+      await Process.run('chmod', <String>['+x', copy.path]);
+    }
+    final String data = p.join(elsewhere.path, 'data');
+
+    Future<String> startAndAsk(String path) async {
+      final int port = await _freePort();
+      final Process server = await Process.start(
+        copy.path,
+        const <String>[],
+        workingDirectory: elsewhere.path,
+        includeParentEnvironment: false,
+        environment: <String, String>{
+          ..._serverEnvironment(),
+          'DARTVEL_PORT': '$port',
+          'DARTVEL_DATA_DIR': data,
+        },
+      );
+      final StringBuffer output = StringBuffer();
+      server.stdout.transform(utf8.decoder).listen(output.write);
+      server.stderr.transform(utf8.decoder).listen(output.write);
+      final HttpClient client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 2);
+      try {
+        final DateTime deadline =
+            DateTime.now().add(const Duration(seconds: 60));
+        while (true) {
+          try {
+            final HttpClientResponse response = await (await client
+                    .getUrl(Uri.parse('http://127.0.0.1:$port$path')))
+                .close();
+            final String body = await response.transform(utf8.decoder).join();
+            expect(response.statusCode, 200, reason: '$body\n$output');
+            return body;
+          } on SocketException {
+            if (DateTime.now().isAfter(deadline)) {
+              fail('the binary never answered:\n$output');
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 250));
+          }
+        }
+      } finally {
+        client.close(force: true);
+        server.kill();
+        await server.exitCode;
+      }
+    }
+
+    expect(await startAndAsk('/api/keepfile'), contains('stored'));
+    // A new process: nothing of the first one's memory is left.
+    expect(await startAndAsk('/api/readfile'),
+        contains('kept across a restart'));
+    expect(File(p.join(data, 'files', 'uploads', 'kept.txt')).existsSync(),
+        isTrue,
+        reason: 'the file is on disk in the data folder');
   }, skip: skip);
 
   group('Studio, served by the binary alone', () {
