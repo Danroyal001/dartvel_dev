@@ -4,6 +4,7 @@ library;
 
 export 'infra_apply.dart';
 export 'infra_check.dart';
+export 'infra_database.dart';
 export 'infra_desired.dart';
 export 'infra_manifest.dart';
 export 'infra_plan.dart';

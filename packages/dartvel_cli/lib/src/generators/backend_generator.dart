@@ -26,6 +26,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVOpenTelemetryConfig,
         DVFormsConfig,
         DVFormsConfigException,
+        DVSmsCodeConfig,
         DVPlatformApiConfig,
         DVWebhooksConfig,
         DVWebhooksConfigException,
@@ -183,6 +184,19 @@ class BackendGenerator {
       return DVFormsConfig.read(dartvel is Map ? _dvPlainYaml(dartvel['forms']) : null);
     } on DVFormsConfigException catch (error) {
       throw StateError('pubspec.yaml $error');
+    }
+  }
+
+  /// `dartvel.smsCode`, read with the parser the server uses.
+  static DVSmsCodeConfig _dvSmsCodeConfig(String root) {
+    final File pubspec = File(p.join(root, 'pubspec.yaml'));
+    if (!pubspec.existsSync()) return const DVSmsCodeConfig();
+    final Object? doc = loadYaml(pubspec.readAsStringSync());
+    final Object? dartvel = doc is Map ? doc['dartvel'] : null;
+    try {
+      return DVSmsCodeConfig.read(dartvel is Map ? _dvPlainYaml(dartvel[DVSmsCodeConfig.key]) : null);
+    } on ArgumentError catch (error) {
+      throw StateError('pubspec.yaml ${error.name}: ${error.message}');
     }
   }
 
@@ -1479,6 +1493,10 @@ $openApiJson\'\'\';
     // written out, fails the build here.
     final String formsDeclaration = jsonEncode(jsonEncode(_dvFormsConfig(root).toPubspec()))
         .replaceAll(r'$', r'\$');
+    // dartvel.smsCode: how a texted one-time code is written, embedded as
+    // the build read it. A block Dartvel cannot honour fails the build here.
+    final String smsCodeDeclaration = jsonEncode(jsonEncode(_dvSmsCodeConfig(root).toPubspec()))
+        .replaceAll(r'$', r'\$');
     // dartvel.purchases: the device's purchase calls and the stores'
     // notifications. Absent, nothing is registered and the routes 404.
     final bool servesPurchases = _dvServesPurchases(root);
@@ -2740,6 +2758,10 @@ const List<String> _dvBackgroundQueues = <String>[${backendEntries.where((Map<St
 
 Timer? _dartvelBackgroundTimer;
 
+/// Publishes and withdraws the records of `@DVModel(workflow: true)` models
+/// whose scheduled slot has come. Null where no served model has the workflow.
+Timer? _dartvelWorkflowTimer;
+
 /// Works the queues of the background functions in this process, for a server
 /// given no role: it is the whole deployment, and no worker process exists to
 /// run what it took. With a role declared the worker process does.
@@ -2981,6 +3003,9 @@ Future<dv.ServerHandle> startBackend({String? host, int? port, dv.TlsConfig? tls
   // has, signed with the keys just installed. A captcha whose secret is not in
   // the environment stops the start rather than serve its forms unprotected.
   core.DVFormProtection.configure(core.DVFormsConfig.read(conv.jsonDecode($formsDeclaration)), environment: Platform.environment);
+  // dartvel.smsCode: a texted code ends with the @host line for this site,
+  // or this tenant, and the Android app hash when the project names one.
+  core.DVSmsCode.configure(core.DVSmsCodeConfig.read(conv.jsonDecode($smsCodeDeclaration)));
   // DV.RateLimiter counts in the same database as the sign-in limits.
   configureDartvelBackendLimits(dartvelDatabase);
   // The application's own sessions authenticate on every route. In the store
@@ -3127,6 +3152,10 @@ ${studioOff ? '''  // Studio is off (dartvel.admin.enabled: false): no dashboard
   final core.DVAdminServer? adminServer = !dartvelStudio || admin == null || adminRoot == null
       ? null
       : core.DVAdminServer(mount: admin, root: adminRoot, models: ${studioModules.isEmpty ? 'dartvelStudioModels' : '<core.DVStudioModelSpec>[...dartvelStudioModels, ${studioModules.map(((String, String) m) => '...${m.$2}.dartvelStudioModels').join(', ')}]'}, database: dartvelDatabase, devGrant: studioDevGrant, sourceRoot: studioSourceRoot, structureRoot: studioStructureRoot, webRoot: spaRoot, title: '${esc('Studio · $pkgName')}', studioParts: studioParts);
+  // @DVModel(workflow: true): a scheduled publish or withdrawal runs at its
+  // slot. Safe in several processes: each schedule is claimed once.
+  _dartvelWorkflowTimer?.cancel();
+  _dartvelWorkflowTimer = adminServer?.api.startWorkflowSchedules();
   final Future<dv.Response> Function(dv.Request) withAdmin = adminServer == null
       ? application
       : (dv.Request request) async => await adminServer.respond(request) ?? await application(request);

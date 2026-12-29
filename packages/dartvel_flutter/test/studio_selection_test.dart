@@ -45,7 +45,8 @@ class _Server {
 
   Future<DVStudioReply> call(String method, String path, {Object? body}) async {
     calls.add('$method $path');
-    switch ('$method $path') {
+    // The records list carries its search, sort and page after `?`.
+    switch ('$method ${path.split('?').first}') {
       case 'GET api/access':
         return DVStudioReply(200, <String, Object?>{'granted': granted});
       case 'GET api/me':

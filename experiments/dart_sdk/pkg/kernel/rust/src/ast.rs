@@ -623,6 +623,7 @@ pub mod ProcedureStubKind {
     pub const MemberSignature: u8 = 4;
     pub const AbstractMixinStub: u8 = 5;
     pub const ConcreteMixinStub: u8 = 6;
+    pub const RepresentationField: u8 = 7;
 }
 
 #[derive(Debug, Clone, PartialEq)]

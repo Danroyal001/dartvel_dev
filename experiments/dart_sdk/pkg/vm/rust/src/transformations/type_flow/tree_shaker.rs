@@ -174,9 +174,7 @@ pub struct TreeShaker<'c, 's> {
 
     sideEffects: SideEffectFacts,
     analyzedConstants: HashSet<ConstId>,
-    removedInstanceFields: HashSet<CnId>,
-    shakenConstants: HashMap<ConstId, ConstId>,
-    constantIndex: Option<HashMap<String, ConstId>>,
+    constants: ConstantShaker,
 
     // Pass 1's walk.
     currentMember: Option<CnId>,
@@ -202,6 +200,12 @@ pub struct TreeShaker<'c, 's> {
 /// `TreeShaker(...).transformComponent(component)`), returning the field
 /// morpher.
 pub fn treeShakeComponent(component: &mut Component, results: &dyn AnalysisResults) -> FieldMorpher {
+    treeShakeComponentKeeping(component, results).0
+}
+
+/// [treeShakeComponent], also returning `treeShakeConstant` (with its cache)
+/// and the component as it was before the shaker, for step final.
+pub fn treeShakeComponentKeeping(component: &mut Component, results: &dyn AnalysisResults) -> (FieldMorpher, ConstantShaker, Component) {
     let snapshot = Component {
         strings: component.strings.clone(),
         names: component.names.clone(),
@@ -228,7 +232,23 @@ pub fn treeShakeComponent(component: &mut Component, results: &dyn AnalysisResul
     };
     let mut shaker = TreeShaker::new(component, results, snap);
     shaker.transformComponent();
-    std::mem::take(&mut shaker.fieldMorpher)
+    let mut identities = HashMap::new();
+    for c in &shaker.component.constants {
+        if let Constant::Instance { fieldValues, .. } = c {
+            for (r, _) in fieldValues {
+                identities.insert(*r, shaker.identity(*r));
+            }
+        }
+    }
+    let mut constants = std::mem::take(&mut shaker.constants);
+    constants.identities = identities;
+    let fieldMorpher = std::mem::take(&mut shaker.fieldMorpher);
+    drop(shaker);
+    drop(typeEnvironment);
+    drop(hierarchy);
+    drop(coreTypes);
+    drop(index);
+    (fieldMorpher, constants, snapshot)
 }
 
 fn keyOf(offset: Offset) -> Option<NodeKey> {
@@ -362,9 +382,7 @@ impl<'c, 's> TreeShaker<'c, 's> {
             classTypeParameters,
             sideEffects,
             analyzedConstants: HashSet::new(),
-            removedInstanceFields: HashSet::new(),
-            shakenConstants: HashMap::new(),
-            constantIndex: None,
+            constants: ConstantShaker::default(),
             currentMember: None,
             currentLibrary: 0,
             currentFieldRetained: None,
@@ -393,13 +411,7 @@ impl<'c, 's> TreeShaker<'c, 's> {
     /// A member's identity (a field's `fieldReference`), from any of its
     /// references.
     fn identity(&self, reference: CnId) -> CnId {
-        if self.accessorPlaces.contains_key(&reference) {
-            return reference;
-        }
-        match self.snap.index.member(reference) {
-            Some(m) => m.reference(),
-            None => reference,
-        }
+        identityOf(&self.snap, &self.accessorPlaces, reference)
     }
 
     fn isMember(&self, reference: CnId) -> bool {
@@ -928,135 +940,14 @@ impl<'c, 's> TreeShaker<'c, 's> {
                 }
             }
         }
-        self.removedInstanceFields = removed;
+        self.constants.removedInstanceFields = removed;
     }
-
-    /// The id of [constant] in the component's table, added when no equal
-    /// constant is there (upstream's writer shares equal constants).
-    fn internConstant(&mut self, constant: Constant) -> ConstId {
-        if self.constantIndex.is_none() {
-            let mut map = HashMap::with_capacity(self.component.constants.len());
-            for (i, c) in self.component.constants.iter().enumerate() {
-                map.entry(format!("{c:?}")).or_insert(i as ConstId);
-            }
-            self.constantIndex = Some(map);
-        }
-        let key = format!("{constant:?}");
-        if let Some(&id) = self.constantIndex.as_ref().unwrap().get(&key) {
-            return id;
-        }
-        let id = self.component.constants.len() as ConstId;
-        self.component.constants.push(constant);
-        self.constantIndex.as_mut().unwrap().insert(key, id);
-        id
-    }
-
     /// `treeShakeConstant`.
     fn treeShakeConstant(&mut self, constant: ConstId) -> ConstId {
-        if self.removedInstanceFields.is_empty() {
-            return constant;
-        }
-        if let Some(&shaken) = self.shakenConstants.get(&constant) {
-            return shaken;
-        }
-        let shaken = self.shakeConstant(constant);
-        self.shakenConstants.insert(constant, shaken);
-        shaken
-    }
-
-    fn shakeList(&mut self, entries: &[ConstId]) -> Option<Vec<ConstId>> {
-        let mut changed: Option<Vec<ConstId>> = None;
-        for (i, &entry) in entries.iter().enumerate() {
-            let result = self.treeShakeConstant(entry);
-            if let Some(list) = &mut changed {
-                list[i] = result;
-            } else if result != entry {
-                let mut list = entries.to_vec();
-                list[i] = result;
-                changed = Some(list);
-            }
-        }
-        changed
-    }
-
-    /// `constant.accept(_ConstantTreeShaker)`.
-    fn shakeConstant(&mut self, id: ConstId) -> ConstId {
-        let constant = self.component.constants[id as usize].clone();
-        match constant {
-            Constant::Set { typeArgument, entries } => match self.shakeList(&entries) {
-                None => id,
-                Some(entries) => self.internConstant(Constant::Set { typeArgument, entries }),
-            },
-            Constant::List { typeArgument, entries } => match self.shakeList(&entries) {
-                None => id,
-                Some(entries) => self.internConstant(Constant::List { typeArgument, entries }),
-            },
-            Constant::Map { keyType, valueType, entries } => {
-                let mut changed: Option<Vec<(ConstId, ConstId)>> = None;
-                for (i, &(k, v)) in entries.iter().enumerate() {
-                    let nk = self.shakeConstant(k);
-                    let nv = self.shakeConstant(v);
-                    let result = (nk, nv);
-                    if let Some(list) = &mut changed {
-                        list[i] = result;
-                    } else if result != (k, v) {
-                        let mut list = entries.clone();
-                        list[i] = result;
-                        changed = Some(list);
-                    }
-                }
-                match changed {
-                    None => id,
-                    Some(entries) => self.internConstant(Constant::Map { keyType, valueType, entries }),
-                }
-            }
-            Constant::Record { positional, named, recordType } => {
-                let newPositional = self.shakeList(&positional);
-                let mut newNamed: Option<Vec<(StrId, ConstId)>> = None;
-                for (i, &(name, value)) in named.iter().enumerate() {
-                    let result = self.treeShakeConstant(value);
-                    if let Some(list) = &mut newNamed {
-                        list[i] = (name, result);
-                    } else if result != value {
-                        let mut list = named.clone();
-                        list[i] = (name, result);
-                        newNamed = Some(list);
-                    }
-                }
-                if newPositional.is_none() && newNamed.is_none() {
-                    return id;
-                }
-                self.internConstant(Constant::Record {
-                    positional: newPositional.unwrap_or(positional),
-                    named: newNamed.unwrap_or(named),
-                    recordType,
-                })
-            }
-            Constant::Instance { classReference, typeArguments, fieldValues } => {
-                let mut newValues = Vec::with_capacity(fieldValues.len());
-                let mut changed = false;
-                for &(fieldRef, value) in &fieldValues {
-                    if self.removedInstanceFields.contains(&self.identity(fieldRef)) {
-                        changed = true;
-                        continue;
-                    }
-                    let newValue = self.treeShakeConstant(value);
-                    newValues.push((fieldRef, newValue));
-                    if newValue != value {
-                        changed = true;
-                    }
-                }
-                if !changed {
-                    return id;
-                }
-                self.internConstant(Constant::Instance { classReference, typeArguments, fieldValues: newValues })
-            }
-            Constant::Unevaluated { .. } => panic!("UnevaluatedConstant is not supported (should be constant evaluated)."),
-            Constant::TypedefTearOff { .. } => {
-                panic!("TypedefTearOffConstant is not supported (should be constant evaluated).")
-            }
-            _ => id,
-        }
+        let snap = &self.snap;
+        let accessorPlaces = &self.accessorPlaces;
+        let identity = |r: CnId| identityOf(snap, accessorPlaces, r);
+        self.constants.treeShakeConstant(&mut *self.component, &identity, constant)
     }
 
     /// `_TreeShakerConstantVisitor.analyzeConstant`.
@@ -2669,5 +2560,159 @@ impl<'c, 's> TreeShaker<'c, 's> {
                 members: noRegion,
             });
         }
+    }
+}
+
+/// `_ConstantTreeShaker` with its cache: what `treeShakeConstant` keeps
+/// between the tree shaker and step final (upstream's closure over the
+/// shaker). [identity] names a field by its node's reference.
+#[derive(Debug, Default)]
+pub struct ConstantShaker {
+    removedInstanceFields: HashSet<CnId>,
+    shakenConstants: HashMap<ConstId, ConstId>,
+    constantIndex: Option<HashMap<String, ConstId>>,
+    /// [identity] of the fields instance constants name, for step final.
+    pub identities: HashMap<CnId, CnId>,
+}
+
+impl ConstantShaker {
+    /// The id of [constant] in the component's table, added when no equal
+    /// constant is there (upstream's writer shares equal constants).
+    fn internConstant(&mut self, component: &mut Component, constant: Constant) -> ConstId {
+        if self.constantIndex.is_none() {
+            let mut map = HashMap::with_capacity(component.constants.len());
+            for (i, c) in component.constants.iter().enumerate() {
+                map.entry(format!("{c:?}")).or_insert(i as ConstId);
+            }
+            self.constantIndex = Some(map);
+        }
+        let key = format!("{constant:?}");
+        if let Some(&id) = self.constantIndex.as_ref().unwrap().get(&key) {
+            return id;
+        }
+        let id = component.constants.len() as ConstId;
+        component.constants.push(constant);
+        self.constantIndex.as_mut().unwrap().insert(key, id);
+        id
+    }
+
+    /// `treeShakeConstant`.
+    pub fn treeShakeConstant(&mut self, component: &mut Component, identity: &dyn Fn(CnId) -> CnId, constant: ConstId) -> ConstId {
+        if self.removedInstanceFields.is_empty() {
+            return constant;
+        }
+        if let Some(&shaken) = self.shakenConstants.get(&constant) {
+            return shaken;
+        }
+        let shaken = self.shakeConstant(component, identity, constant);
+        self.shakenConstants.insert(constant, shaken);
+        shaken
+    }
+
+    fn shakeList(&mut self, component: &mut Component, identity: &dyn Fn(CnId) -> CnId, entries: &[ConstId]) -> Option<Vec<ConstId>> {
+        let mut changed: Option<Vec<ConstId>> = None;
+        for (i, &entry) in entries.iter().enumerate() {
+            let result = self.treeShakeConstant(component, identity, entry);
+            if let Some(list) = &mut changed {
+                list[i] = result;
+            } else if result != entry {
+                let mut list = entries.to_vec();
+                list[i] = result;
+                changed = Some(list);
+            }
+        }
+        changed
+    }
+
+    /// `constant.accept(_ConstantTreeShaker)`.
+    fn shakeConstant(&mut self, component: &mut Component, identity: &dyn Fn(CnId) -> CnId, id: ConstId) -> ConstId {
+        let constant = component.constants[id as usize].clone();
+        match constant {
+            Constant::Set { typeArgument, entries } => match self.shakeList(component, identity, &entries) {
+                None => id,
+                Some(entries) => self.internConstant(component, Constant::Set { typeArgument, entries }),
+            },
+            Constant::List { typeArgument, entries } => match self.shakeList(component, identity, &entries) {
+                None => id,
+                Some(entries) => self.internConstant(component, Constant::List { typeArgument, entries }),
+            },
+            Constant::Map { keyType, valueType, entries } => {
+                let mut changed: Option<Vec<(ConstId, ConstId)>> = None;
+                for (i, &(k, v)) in entries.iter().enumerate() {
+                    let nk = self.shakeConstant(component, identity, k);
+                    let nv = self.shakeConstant(component, identity, v);
+                    let result = (nk, nv);
+                    if let Some(list) = &mut changed {
+                        list[i] = result;
+                    } else if result != (k, v) {
+                        let mut list = entries.clone();
+                        list[i] = result;
+                        changed = Some(list);
+                    }
+                }
+                match changed {
+                    None => id,
+                    Some(entries) => self.internConstant(component, Constant::Map { keyType, valueType, entries }),
+                }
+            }
+            Constant::Record { positional, named, recordType } => {
+                let newPositional = self.shakeList(component, identity, &positional);
+                let mut newNamed: Option<Vec<(StrId, ConstId)>> = None;
+                for (i, &(name, value)) in named.iter().enumerate() {
+                    let result = self.treeShakeConstant(component, identity, value);
+                    if let Some(list) = &mut newNamed {
+                        list[i] = (name, result);
+                    } else if result != value {
+                        let mut list = named.clone();
+                        list[i] = (name, result);
+                        newNamed = Some(list);
+                    }
+                }
+                if newPositional.is_none() && newNamed.is_none() {
+                    return id;
+                }
+                self.internConstant(component, Constant::Record {
+                    positional: newPositional.unwrap_or(positional),
+                    named: newNamed.unwrap_or(named),
+                    recordType,
+                })
+            }
+            Constant::Instance { classReference, typeArguments, fieldValues } => {
+                let mut newValues = Vec::with_capacity(fieldValues.len());
+                let mut changed = false;
+                for &(fieldRef, value) in &fieldValues {
+                    if self.removedInstanceFields.contains(&identity(fieldRef)) {
+                        changed = true;
+                        continue;
+                    }
+                    let newValue = self.treeShakeConstant(component, identity, value);
+                    newValues.push((fieldRef, newValue));
+                    if newValue != value {
+                        changed = true;
+                    }
+                }
+                if !changed {
+                    return id;
+                }
+                self.internConstant(component, Constant::Instance { classReference, typeArguments, fieldValues: newValues })
+            }
+            Constant::Unevaluated { .. } => panic!("UnevaluatedConstant is not supported (should be constant evaluated)."),
+            Constant::TypedefTearOff { .. } => {
+                panic!("TypedefTearOffConstant is not supported (should be constant evaluated).")
+            }
+            _ => id,
+        }
+    }
+}
+
+/// `TreeShaker.identity`: a member by its node's reference (an accessor the
+/// shaker made is its own).
+fn identityOf(snap: &Snapshot, accessorPlaces: &HashMap<CnId, MemberLoc>, reference: CnId) -> CnId {
+    if accessorPlaces.contains_key(&reference) {
+        return reference;
+    }
+    match snap.index.member(reference) {
+        Some(m) => m.reference(),
+        None => reference,
     }
 }

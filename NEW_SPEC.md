@@ -2659,6 +2659,47 @@ Data, Site map and Team also answer the readable `/data`, `/sitemap` and
 `<mount>/data/<model>/<record>`; selecting, saving and closing its form updates
 the address. A missing model or record must not silently open another object.
 
+A data model's records are a list a person works through, and the server does
+the work. `GET <mount>/api/models/<Model>/records` takes `q` (searched in every
+field that may be seen), `filter=field:value` (repeatable, all apply), `sort`
+and `order` (`asc`/`desc`), `offset` and `limit` (at most 500), and answers
+`total` beside the page; with none of them it answers every record, as before.
+A sensitive field is never searched, sorted or filtered by.
+`POST <mount>/api/models/<Model>/records/delete` with `records: [{key,
+version}]` deletes several, each checked as a single delete is, and reports
+each one it could not delete. The Data screen shows 50 records a page with
+where they are in the whole (`1–50 of 120`) and the way to the next; each
+column header sorts and says which way to a screen reader; the search is asked
+of the server; a filter takes a field and one of its values; a box on each row
+and one in the header choose records, and Delete asks before deleting them all
+at once. The list is in the address -- `<mount>/data/<Model>?sort=name&
+order=desc&filter=tier:paid&q=ada&page=2` -- so a filtered list is a link, a
+reload lands on it, and Back undoes a sort.
+
+The records list is one shared table, `DVDataTable`, in `dartvel_flutter`'s
+admin library, so any Studio screen that lists records draws the same one. Beside
+Previous and Next it numbers the pages (the first, the last and two either
+side of the one shown). A Columns menu hides and shows columns, and the choice
+is kept for the person who made it: Studio keeps it on the server for each
+signed-in account (`GET`/`PUT`/`DELETE <mount>/api/preferences/<name>`, at
+most 16 KB, 403 for nobody signed in), so it follows them to another device; it is one keyed record in
+`dartvel_studio_settings`, the store Studio already keeps its settings in. Ticked
+records can be deleted (after asking), downloaded as a spreadsheet, or have a
+field set on all of them: a yes-or-no field named `published` is Publish and
+Unpublish, and any yes-or-no field or one with up to six fixed values offers
+"Set <field> to <value>". With nothing ticked, Download takes every page of the
+list as searched and filtered. `POST <mount>/api/models/<Model>/records/update`
+with `records: [{key, version}]` and `values: {field: value}` sets the values
+on each record through the checks one edit goes through and reports each it
+could not change; the key and a sensitive field are never set in bulk, and a
+value the field cannot hold is refused before anything is written.
+`GET <mount>/api/models/<Model>/records/export` takes the list's `q`,
+`filter`, `sort` and `order` and, optionally, `key` (repeatable) for the ticked
+records, and answers `text/csv` as an attachment named after the model, with
+every field that may be seen and no sensitive one; a cell a spreadsheet would
+read as a formula (starting `=`, `+`, `-`, `@`, a tab or a carriage return) is
+written with a `'` in front.
+
 ### Undo over page documents
 
 Studio's undo over page documents and this are the same mechanism seen twice:
@@ -4250,9 +4291,27 @@ Flutter 3.50's `AutofillHints.emailOTPCode`, so the mail app can offer the
 code, and a texted one `oneTimeCode`; iOS and the web read only the first hint
 and know only `oneTimeCode` (`autocomplete="one-time-code"`), so they keep it.
 The account page's "Code from the e-mail" field is an e-mailed code.
-The server-rendered document does not carry the hint yet: the build captures
-fields from the semantics tree, which has no autofill hints, so a captured
-`AskForCodePage` field goes out with no `autocomplete` (designed, not built).
+The server-rendered document carries the hint only for a texted code: the
+build captures fields from the semantics tree, which has no autofill hints, so
+a texted code's field is marked with the semantics identifier
+`dartvel:sms-code` and written as `autocomplete="one-time-code"
+inputmode="numeric"`; a captured e-mailed code field still goes out with no
+`autocomplete` (designed, not built).
+
+A texted code is read from the message itself. `.input(kind: .smsCode)` and
+`askForCode`/`AskForCodePage` with `sentBy: .sms` ask the platform when the
+field appears, fill it as typing does, go on as Enter does, and cancel when
+the field goes: WebOTP on the web where `'OTPCredential' in window` -- in the
+server-rendered document by one constant, hash-listed script that leaves its
+request on `window.__dvWebOtp` for the app to take over, the filled value
+carried at the handover -- and the SMS User Consent API on Android, through
+the `DartvelSmsCode` bridge `dartvel build android` writes for code that asks
+for a texted code (no SMS permission; `dartvel.smsCode.androidConsent: false`
+leaves it out). iOS and Safari need nothing beyond `oneTimeCode`. A
+`DVNotificationMessage` with `oneTimeCode:` sent by SMS ends with
+`@<host> #<code>` for `DVSiteAddress.current` (the tenant's address while a
+tenant's request runs, never a request's Host), and the Android app hash when
+`dartvel.smsCode.androidAppHash` names one; `bindToSite: false` drops the line.
 `askForCode` also takes `barrierBuilder` (Flutter 3.50's
 `RouteBarrierBuilder`) to draw the barrier behind the modal. What it draws is
 only drawn: Dartvel keeps a clear barrier over it with the tap outside that
@@ -13019,6 +13078,59 @@ the usual way a bad translation ships is that nobody knew a machine wrote it.
 Catalogs travel to installed applications the way pages do, as a versioned
 bundle with idempotent apply and previous-bundle rollback.
 
+## Data model records take the same path
+
+A data model's records are content too when somebody has to sign them off: a
+news article, a price list, a policy page kept as records. One flag puts them
+on the workflow:
+
+```dart
+@DVModel(workflow: true)
+class const _Article({required final String id, required final String title});
+```
+
+- Versions are kept in the same `dartvel_content_versions` table, under the
+  model's own kind: its name, or `<module>.<Model>` for a module's model
+  (the blog module's `blog.BlogPost`), so the feature is generic and is never
+  wired per model.
+- **The model's table holds what was published and nothing else.** Publishing
+  writes the record there (restoring it first when the model deletes softly
+  and it had been withdrawn); withdrawing a published record deletes it, or
+  marks it deleted where the model has `softDelete: true`. A draft is not in
+  the table, so it is on no page, in no list and in no data API answer. Those
+  writes are the workflow's `onPublished` and `onWithdrawn`, after the commit,
+  as they are for scenes and interface text.
+- **A write that skips the workflow is refused**: Studio's plain record save
+  and the model data API (`/_dartvel/data/<Model>`, `/api/v1/<Model>`) answer
+  a create, change or delete with `403 workflow` and a message saying to save
+  a draft and publish it through the workflow. A model without the flag saves
+  exactly as before.
+- **Roles are the policy actions above**, named on the model:
+  `<Model>.edit`, `<Model>.review`, `<Model>.reviewOwn`, `<Model>.schedule`
+  and `<Model>.publish`, registered with
+  `DV.Auth.authorization.registerAction`. Where the application registers
+  none, anybody granted Studio may edit, review, schedule and publish, and
+  nobody approves a version they edited: `reviewOwn` is granted only by a
+  policy, so a review is always somebody else's.
+- **Studio's Data screen** lists the workflow's records, drafts included,
+  with each one's state, and the record editor shows the state, the actions
+  Save draft, Submit for review, Approve, Schedule (a date and time),
+  Publish and Withdraw, each enabled or refused with the workflow's own
+  reason, and the version history with who moved each version and when.
+  Every record keeps its own URL (`/__studio/models/<Model>/<key>`).
+- A scheduled publish runs from the server: the generated backend sweeps the
+  workflow models every 30 seconds, dispatches what is due as a job on
+  `DVQueues` (queue `dartvel-model-workflow`) and asks the scheduler's
+  authority again at the slot. A missed slot is `DV-CONTENT-005`, as for any
+  document.
+- `local: true` with `workflow: true` stops the build: a device-only model
+  never reaches the server that publishes.
+
+Not built yet: preview links for a model record's draft, a diff between two
+versions in Studio, and "request changes" and "cancel schedule" buttons in the
+record editor (the workflow has both; Studio offers Withdraw instead).
+
+
 ## What bundles already had, and what this adds
 
 `DVPageBundle` already ships a versioned set of documents, applies twice
@@ -13071,6 +13183,21 @@ dartvel admin grant <user-id>   # let an account open Studio on a deployment
 dartvel admin revoke <user-id>
 dartvel admin list
 ```
+
+**`dartvel admin generate`, `dartvel devtools` and `Model.Admin()` are
+deprecated, and are removed in the release after 3.53.** Studio is the one
+admin: every view they wrote is a Studio screen with its own URL under the
+Studio grant, served on the application's render path in its theme, and the
+commands print which screen each page became every time they run. Models are
+`<mount>/models` (and `Model.query.Table()` draws records in a screen of the
+application's own), the queue `<mount>/queues`, the cache `<mount>/cache`,
+routes `<mount>/routes`, the outbox `<mount>/outbox`, policies
+`<mount>/policies` and the telemetry view `<mount>/entitlements`. The outbox lists subjects, titles and recipients from the
+in-memory providers, never a message body, and says when the provider keeps no
+record on this server. Entitlements lists who holds which entitlement under
+`DVLocalBillingProvider` and the last 50 events a `LocalAnalyticsProvider`
+recorded, and says when a hosted provider keeps those records instead. Until
+removal the commands still write the pages below:
 
 `dartvel admin generate` (and `dartvel devtools`, which writes the same files)
 puts Flutter pages under `lib/pages/_dartvel_admin`, each behind the
@@ -13800,10 +13927,35 @@ dartvel:
         workers:  { queues: [default, mail], instances: 2 }
         cron:     { enabled: true }
       database:
-        adapter: postgres
+        adapter: postgres          # postgres | mysql | mariadb | sqlite
+        server: install            # install | external; unset: install when DATABASE_URL is localhost
         backup: { verifiedRestoreWithin: 30d }   # DV-INFRA-004's window
       logs: { ship: monitoring }
 ```
+
+One command takes a fresh Debian or Ubuntu server (x86_64 or aarch64) to a
+running application. When `DATABASE_URL` names the host itself, the
+provisioner installs the database server, PostgreSQL for `postgres` and
+MariaDB for `mysql` and `mariadb` (the server both distributions ship, and the
+one the MySQL client speaks to), starts it, and creates the application's
+role and database with the password `DATABASE_URL` carries, which travels to
+the host on stdin and is never an argument of any process. The server listens
+on the host only and the firewall keeps its port closed. SQLite has nothing to
+install: the database is a file in the application's data folder. A manifest
+whose `DATABASE_URL` names another host installs nothing, and `server:
+external` says so outright; `server: install` with a `DATABASE_URL` elsewhere
+is refused, because the application would never use the server installed for
+it. A role whose password changed in `DATABASE_URL` is set again on the next
+provision; a role or database dropped by hand is created again; a database is
+never dropped.
+
+```bash
+curl -fsSL https://dl.dartvel.dev/install.sh | sh -s -- --provision production --project /srv/shop
+```
+
+The installer puts the CLI on the server and runs `dartvel infra provision
+production --local`: the same plan and the same scripts, run on the machine
+itself instead of over ssh, so there is no host key to pin.
 
 Certificates renew on a timer the provisioner installs, because a certificate
 that renews when somebody remembers is a certificate that expires on a
@@ -16959,6 +17111,13 @@ operations to the backend. A directory of that name beside the project is the
 source instead: what is on disk was put there by whoever is asking. The names
 are a catalogue in the CLI, and a test fails when the catalogue and the
 folder disagree.
+
+The older `dartvel plugin add auth|analytics` is deprecated and removed in a
+later release; it says so, with the replacement, every time it runs. `auth`
+wrote sign-in endpoints and a login page beside the accounts every application
+already serves at `<api>/auth/*` with the `DV.Auth` pages; `analytics` wrote an
+in-memory class beside `DV.Analytics`, whose providers are modules such as
+`dartvel add google-analytics`.
 
 | Module | What it is |
 |---|---|

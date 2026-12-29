@@ -193,6 +193,26 @@ const List<DVStudioScreenSpec> dvStudioScreens = <DVStudioScreenSpec>[
     summary: 'What this application keeps in its cache, and for how long.',
   ),
   DVStudioScreenSpec(
+    id: 'outbox',
+    label: 'Outbox',
+    summary:
+        'The mail and notifications this application sent, and to whom.',
+  ),
+  DVStudioScreenSpec(
+    id: 'policies',
+    label: 'Policies',
+    summary:
+        'Who may do what: every permission rule this application '
+        'registered, and the data models that sync.',
+  ),
+  DVStudioScreenSpec(
+    id: 'entitlements',
+    label: 'Entitlements',
+    summary:
+        'Who holds which paid feature, and the events this application '
+        'recorded, from its local providers.',
+  ),
+  DVStudioScreenSpec(
     id: 'backups',
     label: 'Backups',
     summary:
@@ -376,12 +396,17 @@ class DVStudioProjectData {
     this.platforms = const <String, Object?>{},
     this.media,
     this.analytics,
+    this.policies = const <String>[],
     this.redirects,
     this.backups,
     this.activity,
     this.translations,
     this.translationEntries,
   });
+
+  /// Every permission rule the running server registered, for the Policies
+  /// screen (`DVAuthAuthorization.registeredPolicies`).
+  final List<String> policies;
 
   /// The Redirects screen's list (see `dvStudioRedirectsList`): the
   /// stored redirects and the ones from the project's settings, or null
@@ -750,6 +775,15 @@ DVStudioDocument _screenDocument(
                       ? 'No, required'
                       : 'Yes',
             ),
+        ],
+      );
+    case 'policies':
+      table(
+        'Permission rules',
+        <DVStudioColumn>[name],
+        <DVStudioRow>[
+          for (final String policy in data.policies)
+            DVStudioRow(label: policy, href: '', head: true),
         ],
       );
     case 'backups':
@@ -1134,6 +1168,7 @@ DVStudioDocument? _objectDocument(
           '${model.fields.length} fields and its records in '
           '${_escape.convert(model.table)}.</p>',
         )
+        ..writeln(model.workflow ? '<p>$_dvWorkflowSentence</p>' : '')
         ..writeln('<h2>Fields</h2>')
         ..writeln('<table>')
         ..writeln('<caption>Fields of ${_escape.convert(model.id)}</caption>')
@@ -1159,6 +1194,7 @@ DVStudioDocument? _objectDocument(
           model.id,
           'A data model of this application, with ${model.fields.length} '
               'fields and its records in ${model.table}.',
+          if (model.workflow) _dvWorkflowSentence,
           'Fields',
           for (final DVStudioFieldSpec field in model.fields)
             '${field.name} ${field.type}${_fieldNotes(field).isEmpty ? '' : ' — ${_fieldNotes(field)}'}',
@@ -1785,6 +1821,17 @@ DVStudioDocument _iconDocument({required String mount, required DVStudioProjectD
   return DVStudioDocument(heading: 'App icon', html: html.toString(), text: text);
 }
 
+/// A registered policy as the application named it: `Order.view` for the
+/// `view:Order` key `DVAuthAuthorization.registeredPolicies` lists.
+String dvStudioPolicyName(String key) {
+  final int colon = key.indexOf(':');
+  if (colon <= 0 || colon == key.length - 1) return key;
+  return '${key.substring(colon + 1)}.${key.substring(0, colon)}';
+}
+
+/// Every registered policy, named as the application named it, sorted.
+List<String> dvStudioPolicyNames(Iterable<String> keys) =>
+    <String>{for (final String key in keys) dvStudioPolicyName(key)}.toList()..sort();
 const String _noMedia =
     'This server has no database, so it keeps no media library. Files '
     'appear here once the application has a database.';
@@ -1839,3 +1886,9 @@ const String _noActivity =
 
 /// An ISO time as a person reads it: `2026-12-28 10:04 UTC`.
 String _when(String iso) => dvStudioMomentText(iso);
+
+/// What a `@DVModel(workflow: true)` model's page says about its records.
+const String _dvWorkflowSentence =
+    'Its records are published through the workflow: each one is saved as a '
+    'draft, submitted for review, approved by somebody else, then scheduled '
+    'or published. Only a published record is live.';

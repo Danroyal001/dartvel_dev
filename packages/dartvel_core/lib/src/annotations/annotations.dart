@@ -450,6 +450,23 @@ class DVModel {
   /// has configured no log writes normally and captures nothing.
   final bool capture;
 
+  /// Whether this model's records are drafted, reviewed, scheduled and
+  /// published through the content workflow, the one pages, scenes and
+  /// interface text go through.
+  ///
+  /// On, Studio's record editor shows each record's state, the actions the
+  /// workflow allows (save draft, submit for review, approve, schedule,
+  /// publish, withdraw) and its version history. The model's table holds what
+  /// was published and nothing else: a publish writes the record there, a
+  /// withdrawal deletes it (marks it deleted where the model deletes softly).
+  /// A create, change or delete that skips the workflow -- Studio's plain
+  /// save, the model data API -- is refused. Who may edit, review, schedule
+  /// and publish is a policy for `<Model>.edit`, `.review`, `.schedule`,
+  /// `.publish` where the application registers one, and the Studio team
+  /// otherwise; nobody approves a version they edited unless a policy grants
+  /// `<Model>.reviewOwn`. A `local: true` model cannot have it.
+  final bool workflow;
+
   /// Whether this model has a semantic index. On, its searchable fields are
   /// embedded when a record is saved and [semanticSearch] answers from the
   /// vectors; the embedder and the vector store are configured once with
@@ -559,6 +576,7 @@ class DVModel {
     this.retain,
     this.history,
     this.capture = false,
+    this.workflow = false,
     this.semantic = false,
     this.offline,
     this.local = false,
@@ -635,6 +653,7 @@ class DVModel {
        subject = null,
        history = null,
        capture = false,
+       workflow = false,
        semantic = false,
        offline = null,
        local = false,
@@ -683,6 +702,7 @@ class DVModel {
        subject = null,
        history = null,
        capture = false,
+       workflow = false,
        semantic = false,
        offline = null,
        local = false,
@@ -732,6 +752,7 @@ class DVModel {
       subject = null,
       history = null,
       capture = false,
+      workflow = false,
       semantic = false,
       offline = null,
       local = false,
@@ -779,6 +800,7 @@ class DVModel {
       subject = null,
       history = null,
       capture = false,
+      workflow = false,
       semantic = false,
       offline = null,
       local = false,
@@ -884,6 +906,7 @@ class DVModel {
        subject = null,
        history = null,
        capture = false,
+       workflow = false,
        semantic = false,
        offline = null,
        local = false,
@@ -937,6 +960,7 @@ class DVModel {
       subject = null,
       history = null,
       capture = false,
+      workflow = false,
       semantic = false,
       offline = null,
       local = false,
@@ -981,6 +1005,7 @@ class DVModel {
       subject = null,
       history = null,
       capture = false,
+      workflow = false,
       semantic = false,
       offline = null,
       local = false,

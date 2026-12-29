@@ -79,6 +79,7 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
           'dartvel add woocommerce',
           'dartvel add comments',
           'dartvel add contact',
+          'dartvel add gallery',
         ]),
         Bullets(<String>[
           'Meta Pixel (DV.Modules.metaPixel): a page view per route and '
@@ -113,6 +114,12 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               'saved first, as a ContactMessage record you read and mark in '
               'Studio\'s Data screen, then mailed to the address in its '
               'settings with Reply-To set to the sender.',
+          'Gallery (mounted at /gallery): photo albums made in Studio. The '
+              'album list, each album and each photo have their own page, '
+              'server-rendered first with real, sized pictures and taken '
+              'over by the app in its own theme. Pictures come from '
+              'Studio\'s Media screen or any https address. Pictures are '
+              'served as uploaded, with no resized copies yet.',
         ]),
         DocsShell(<String>[
           '# pubspec.yaml',
@@ -210,7 +217,8 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               'category, tag and author has its own page. RSS and Atom feeds '
               'at /_dartvel/blog/rss.xml and /_dartvel/blog/atom.xml. The '
               'site\'s own /sitemap.xml lists the live posts as they are '
-              'published. Write posts in Studio, under Data, BlogPost.',
+              'published. Write posts in Studio, under Data, BlogPost: draft, '
+              'review, then publish or schedule, with every version kept.',
         ]),
         DocsNote(
           'Your own pages, the same way',

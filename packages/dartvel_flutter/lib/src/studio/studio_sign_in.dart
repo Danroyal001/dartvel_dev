@@ -71,7 +71,14 @@ class _DVStudioFrameState extends State<DVStudioFrame> {
   static Widget _keyed(BuildContext context, Widget child) {
     final theme = Theme.of(context);
     DVStudioStyle.bindTheme(theme);
-    return KeyedSubtree(key: ValueKey<ThemeData>(theme), child: child);
+    // Keyed by the colours, not by the ThemeData: a ThemeData rebuilt with the
+    // same colours is often not == (its fresh component themes), and a new
+    // key throws away every screen's state below it -- the records ticked in
+    // a list were let go the moment a confirmation dialog opened over it.
+    return KeyedSubtree(
+      key: ValueKey<(Brightness, ColorScheme)>((theme.brightness, theme.colorScheme)),
+      child: child,
+    );
   }
 
   @override

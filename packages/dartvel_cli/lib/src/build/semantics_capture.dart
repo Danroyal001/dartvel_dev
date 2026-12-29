@@ -105,6 +105,9 @@ const String _extract = r"""() => {
         // document's input opens the same keyboard and is filled the same way.
         inputmode: field ? field.getAttribute('inputmode') : null,
         autocomplete: field ? field.getAttribute('autocomplete') : null,
+        // A field for a code sent by text (DVInputKind.smsCode): the document's
+        // input reads it from the message (WebOTP) before the app runs.
+        smsCode: field ? declared === 'sms-code' : false,
         level: heading ? parseInt(heading[1], 10)
                        : (aria ? parseInt(aria, 10) : null),
         label: field
@@ -119,6 +122,7 @@ const String _extract = r"""() => {
       if (!node.label && !node.href && !node.media
           && node.children.length === 0) continue;
       if (!node.inSentence) delete node.inSentence;
+      if (!node.smsCode) delete node.smsCode;
       out.push(node);
     }
     return out;

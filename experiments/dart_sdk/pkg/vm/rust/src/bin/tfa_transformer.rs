@@ -14,6 +14,9 @@
 //       the whole stage up to the tree shaker on the port alone (cleanup,
 //       RTA, field initializers, the analysis port, the tree shaker): must
 //       equal c1.dill. Answers as Dart 3.14.2.
+//   tfa_transformer stage <input.dill> <out.dill>
+//       all of `transformComponent` on the port alone (step final
+//       included): must equal stock.dill, or exit with "declined: ...".
 //   tfa_transformer c1 <analysis.dill> <out.dill>
 //       the tree shaker, fed upstream's analysis results from the dump,
 //       keyed offsets put back: must equal c1.dill.
@@ -30,7 +33,7 @@ use vm::transformations::type_flow::keys::restoreOffsets;
 use vm::transformations::type_flow::transformer::beforeAnalysis;
 use vm::transformations::type_flow::tree_shaker::treeShakeComponent;
 use vm::transformations::type_flow::Upstream;
-use vm::transformations::type_flow::stage::transformToTreeShaken;
+use vm::transformations::type_flow::stage::{transformComponent, transformToTreeShaken};
 
 fn readWithDump(path: &str) -> Result<(Component, DumpedAnalysisResults), String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
@@ -85,6 +88,14 @@ fn run(args: &[String]) -> Result<(), String> {
             let mut component =
                 loadComponentWithMetadataInOrder(&bytes, &[], &|| -> Vec<Box<dyn kernel::ast::MetadataRepository>> { vec![] }).map_err(|e| format!("{}: {e}", args[1]))?;
             transformToTreeShaken(&mut component, Upstream::Dart3_14_2).map_err(|e| format!("declined: {e}"))?;
+            let out = writeComponentToBytes(&component).map_err(|e| e.to_string())?;
+            std::fs::write(&args[2], out).map_err(|e| format!("{}: {e}", args[2]))
+        }
+        Some("stage") if args.len() == 3 => {
+            let bytes = std::fs::read(&args[1]).map_err(|e| format!("{}: {e}", args[1]))?;
+            let mut component =
+                loadComponentWithMetadataInOrder(&bytes, &[], &|| -> Vec<Box<dyn kernel::ast::MetadataRepository>> { vec![] }).map_err(|e| format!("{}: {e}", args[1]))?;
+            transformComponent(&mut component, Upstream::Dart3_14_2).map_err(|e| format!("declined: {e}"))?;
             let out = writeComponentToBytes(&component).map_err(|e| e.to_string())?;
             std::fs::write(&args[2], out).map_err(|e| format!("{}: {e}", args[2]))
         }

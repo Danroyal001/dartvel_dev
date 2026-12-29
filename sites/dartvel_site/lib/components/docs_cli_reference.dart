@@ -20,11 +20,11 @@ const List<DocsCliCommand> kCliCommands = <DocsCliCommand>[
   ),
   DocsCliCommand(
     name: 'admin',
-    description: 'Generate Dartvel admin surfaces, and say who may open Studio.',
+    description: 'Say who may open Studio. (admin generate is deprecated.)',
     subcommands: <DocsCliCommand>[
       DocsCliCommand(
         name: 'generate',
-        description: 'Generate Dartvel admin and devtools pages.',
+        description: 'Deprecated, removed after 3.53: Studio is the admin. Writes the old admin pages.',
         options: <String>[
           '-f, --[no-]force    Overwrite generated admin files.',
         ],
@@ -428,7 +428,7 @@ const List<DocsCliCommand> kCliCommands = <DocsCliCommand>[
   ),
   DocsCliCommand(
     name: 'devtools',
-    description: 'Generate and open Dartvel devtools metadata pages.',
+    description: 'Deprecated, removed after 3.53: Studio is the admin. Writes the old admin pages.',
     options: <String>[
       '-f, --[no-]force    Overwrite generated devtools files.',
     ],
