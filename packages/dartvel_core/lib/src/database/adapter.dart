@@ -100,6 +100,14 @@ class MemoryDVDatabaseAdapter implements DVDatabaseAdapter {
   );
   static final RegExp _comparison =
       RegExp(r'^([A-Za-z_]\w*)\s*(=|!=|<>|<=|>=|<|>)\s*(.+)$');
+  static final RegExp _numericComparison = RegExp(
+    r'^cast\s*\(\s*([A-Za-z_]\w*)\s+as\s+real\s*\)\s*(=|!=|<>|<=|>=|<|>)\s*(.+)$',
+    caseSensitive: false,
+  );
+  static final RegExp _numericSortKey = RegExp(
+    r'^cast\s*\(\s*([A-Za-z_]\w*)\s+as\s+real\s*\)(?:\s+(asc|desc))?(?:\s+nulls\s+(first|last))?$',
+    caseSensitive: false,
+  );
   static final RegExp _sortKey = RegExp(
     r'^([A-Za-z_]\w*)(?:\s+(asc|desc))?(?:\s+nulls\s+(first|last))?$',
     caseSensitive: false,
@@ -402,6 +410,15 @@ class MemoryDVDatabaseAdapter implements DVDatabaseAdapter {
       );
       return like.group(2) == null ? found : _Not(found);
     }
+    final RegExpMatch? numeric = _numericComparison.firstMatch(trimmed);
+    if (numeric != null) {
+      return _Condition(
+        numeric.group(1)!,
+        numeric.group(2)!,
+        _readValue(numeric.group(3)!, binding, statement),
+        numeric: true,
+      );
+    }
     final RegExpMatch? comparison = _comparison.firstMatch(trimmed);
     if (comparison == null) throw _unsupported(statement);
     final String right = comparison.group(3)!.trim();
@@ -422,12 +439,14 @@ class MemoryDVDatabaseAdapter implements DVDatabaseAdapter {
   List<_SortKey> _readOrder(String text, String statement) {
     final keys = <_SortKey>[];
     for (final key in _splitTopLevel(text)) {
-      final match = _sortKey.firstMatch(key);
+      final RegExpMatch? numeric = _numericSortKey.firstMatch(key);
+      final match = numeric ?? _sortKey.firstMatch(key);
       if (match == null) throw _unsupported(statement);
       keys.add(_SortKey(
         match.group(1)!,
         (match.group(2) ?? 'asc').toLowerCase() == 'desc',
         match.group(3) == null ? null : match.group(3)!.toLowerCase() == 'first',
+        numeric != null,
       ));
     }
     return keys;
@@ -441,8 +460,8 @@ class MemoryDVDatabaseAdapter implements DVDatabaseAdapter {
     final indexed = rows.indexed.toList();
     indexed.sort((a, b) {
       for (final key in order) {
-        final x = a.$2[key.column];
-        final y = b.$2[key.column];
+        final x = key.numeric ? dvAsNumber(a.$2[key.column]) : a.$2[key.column];
+        final y = key.numeric ? dvAsNumber(b.$2[key.column]) : b.$2[key.column];
         if ((x == null) != (y == null)) {
           // Nulls are the smallest value unless the key says where they go.
           final nullsFirst = key.nullsFirst ?? !key.descending;
@@ -942,14 +961,23 @@ class _WhereParser {
 
 /// One `WHERE` comparison, its right-hand side already bound.
 class _Condition extends _Predicate {
-  _Condition(this.column, this.operator, this.value);
+  _Condition(this.column, this.operator, this.value, {this.numeric = false});
 
   final String column;
   final String operator;
   final Object? value;
 
+  /// `CAST(column AS REAL)`: the column's value read as a number.
+  final bool numeric;
+
   @override
   bool? eval(_MemoryRow row) {
+    if (numeric) {
+      final num? actual = dvAsNumber(row[column]);
+      final num? expected = dvAsNumber(value);
+      if (actual == null || expected == null) return null;
+      return _test(operator, actual.compareTo(expected));
+    }
     final actual = row[column];
     switch (operator) {
       case 'is null':
@@ -984,11 +1012,14 @@ class _Condition extends _Predicate {
 }
 
 class _SortKey {
-  _SortKey(this.column, this.descending, [this.nullsFirst]);
+  _SortKey(this.column, this.descending, [this.nullsFirst, this.numeric = false]);
 
   final String column;
   final bool descending;
   final bool? nullsFirst;
+
+  /// `CAST(column AS REAL)`: ordered by the value read as a number.
+  final bool numeric;
 }
 
 /// Parameters consumed in the order the statement writes them, so a `?` in a

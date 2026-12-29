@@ -97,11 +97,17 @@ sealed class DVFilter {
   const DVFilter();
 
   /// [field] compared with [value] by [compare].
+  ///
+  /// With [numeric], the field's values are compared as numbers whatever
+  /// they are kept as: a number in a text field (every field a person
+  /// designs in Studio is one) otherwise compares as text, and "10" is less
+  /// than "9". A value that is not a number is then no value at all.
   const factory DVFilter.compare(
     String field,
     DVCompare compare,
-    Object? value,
-  ) = DVFieldFilter;
+    Object? value, {
+    bool numeric,
+  }) = DVFieldFilter;
 
   /// [field] equal to [value].
   factory DVFilter.equals(String field, Object? value) =>
@@ -169,16 +175,32 @@ sealed class DVFilter {
 
 /// A field compared with a value.
 final class DVFieldFilter extends DVFilter {
-  const DVFieldFilter(this.field, this.compare, this.value);
+  const DVFieldFilter(this.field, this.compare, this.value,
+      {this.numeric = false});
 
   final String field;
   final DVCompare compare;
   final Object? value;
 
+  /// Whether the field's values are compared as numbers: see
+  /// [DVFilter.compare].
+  final bool numeric;
+
   @override
-  bool? evaluate(Map<String, Object?> record) =>
-      _compareOutcome(record[field], value, compare);
+  bool? evaluate(Map<String, Object?> record) => numeric
+      ? _compareOutcome(dvAsNumber(record[field]), dvAsNumber(value), compare)
+      : _compareOutcome(record[field], value, compare);
 }
+
+/// [value] as a number: itself when it is one, its text read as one, and
+/// null for anything else -- how a comparison with `numeric` reads a value
+/// on an engine with no SQL to cast it.
+num? dvAsNumber(Object? value) => switch (value) {
+      null => null,
+      final num n => n,
+      final bool b => b ? 1 : 0,
+      _ => num.tryParse('$value'.trim()),
+    };
 
 bool? _compareOutcome(Object? actual, Object? expected, DVCompare compare) {
   if (actual == null || expected == null) return null;
@@ -346,10 +368,15 @@ final class DVColumnFilter extends DVFilter {
 /// sorts them the other way unless told, which is why the choice is always
 /// written out for it.
 class DVSort {
-  const DVSort(this.field, {this.descending = false, this.nullsFirst});
+  const DVSort(this.field,
+      {this.descending = false, this.nullsFirst, this.numeric = false});
 
   final String field;
   final bool descending;
+
+  /// Whether the field's values are ordered as numbers whatever they are
+  /// kept as: see [DVFilter.compare].
+  final bool numeric;
 
   /// Where records with no value for [field] go: true first, false last,
   /// null for the default above.
@@ -638,8 +665,10 @@ class DVMemoryRecordEngine implements DVDatabaseAdapter, DVRecordAdapter {
     if (orderBy.isNotEmpty) {
       matches.sort((Map<String, Object?> a, Map<String, Object?> b) {
         for (final DVSort sort in orderBy) {
-          final Object? x = a[sort.field];
-          final Object? y = b[sort.field];
+          final Object? x =
+              sort.numeric ? dvAsNumber(a[sort.field]) : a[sort.field];
+          final Object? y =
+              sort.numeric ? dvAsNumber(b[sort.field]) : b[sort.field];
           if (x == null || y == null) {
             if (x == null && y == null) continue;
             // Nulls are the smallest value: first ascending, last

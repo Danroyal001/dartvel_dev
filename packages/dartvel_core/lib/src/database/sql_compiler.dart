@@ -88,6 +88,23 @@ class DVSqlCompiler {
   /// [name] as this dialect writes an identifier: see [quote].
   String identifier(String name) => quote(name, dialect);
 
+  /// [field] as a comparison or an order reads it: the column, or with
+  /// [numeric] its value as a number whatever the column keeps -- a number in
+  /// a text column otherwise compares as text, and "10" sorts before "9".
+  /// PostgreSQL refuses to cast an empty text, so it is read as null there;
+  /// MySQL's CAST to DOUBLE is recent, and adding zero is the cast every
+  /// version has.
+  String operand(String field, {bool numeric = false}) {
+    final String column = identifier(field);
+    if (!numeric) return column;
+    return switch (dialect) {
+      DVSqlDialect.postgres =>
+        "CAST(NULLIF(CAST($column AS TEXT), '') AS DOUBLE PRECISION)",
+      DVSqlDialect.mysql => '($column + 0.0)',
+      DVSqlDialect.sqlite || DVSqlDialect.standard => 'CAST($column AS REAL)',
+    };
+  }
+
   /// A collection's name, which may be qualified by a schema, as this
   /// dialect writes it: each part quoted on its own.
   String table(String name) =>
@@ -122,9 +139,10 @@ class DVSqlCompiler {
         :final String field,
         :final DVCompare compare,
         :final Object? value,
+        :final bool numeric,
       ):
         params.add(DVSqlCompiler.value(value));
-        return '${identifier(field)} ${compare.sql} ?';
+        return '${operand(field, numeric: numeric)} ${compare.sql} ?';
       case DVNullFilter(:final String field, :final bool negate):
         return '${identifier(field)} IS ${negate ? 'NOT ' : ''}NULL';
       case DVAllFilter(:final List<DVFilter> filters):
@@ -229,7 +247,7 @@ class DVSqlCompiler {
     if (orderBy.isEmpty) return '';
     final List<String> parts = <String>[];
     for (final DVSort sort in orderBy) {
-      final String column = identifier(sort.field);
+      final String column = operand(sort.field, numeric: sort.numeric);
       final String direction = sort.descending ? ' DESC' : '';
       final bool natural = !sort.descending;
       final bool nullsFirst = sort.nullsFirst ?? natural;
