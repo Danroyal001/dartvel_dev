@@ -6,3 +6,5 @@ export 'src/server_ffi_required.dart' if (dart.library.ffi) 'src/server.dart'
 // The one request-to-page pipeline and what a site answers ahead of its
 // files, for every server that serves a web-server build's pages.
 export 'src/ssr_helper.dart' show dvServePage, dvSiteFrontResponse;
+// The page Content-Security-Policy step, the same for serve() and the preview.
+export 'src/page_policy.dart' show DVPagePolicy, dvPagePolicy;
