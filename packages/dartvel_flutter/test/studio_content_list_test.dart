@@ -189,17 +189,17 @@ void main() {
       (WidgetTester tester) async {
     await _at(tester, server, '/__studio/models/User');
     expect(server.lastList['limit'], <String>['50']);
-    expect(find.text('1–50 of 120'), findsOneWidget);
+    expect(find.text('1-50 of 120'), findsOneWidget);
     expect(find.text('Person 51'), findsNothing);
 
     await _press(tester, 'dv-studio-records-next');
     await tester.pumpAndSettle();
     expect(server.lastList['offset'], <String>['50']);
-    expect(find.text('51–100 of 120'), findsOneWidget);
+    expect(find.text('51-100 of 120'), findsOneWidget);
 
     await _press(tester, 'dv-studio-records-next');
     await tester.pumpAndSettle();
-    expect(find.text('101–120 of 120'), findsOneWidget);
+    expect(find.text('101-120 of 120'), findsOneWidget);
     expect(
       tester.getSemantics(_key('dv-studio-records-next')),
       isNot(matchesSemantics(hasEnabledState: true, isEnabled: true)),
@@ -236,7 +236,7 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 1));
     expect(server.lastList['q'], <String>['lovelace']);
     expect(find.text('Ada Lovelace'), findsOneWidget);
-    expect(find.text('1–1 of 1'), findsOneWidget);
+    expect(find.text('1-1 of 1'), findsOneWidget);
   });
 
   testWidgets('a filter by a field value', (WidgetTester tester) async {
@@ -250,12 +250,12 @@ void main() {
     await tester.tap(find.text('paid').last);
     await tester.pumpAndSettle();
     expect(server.lastList['filter'], <String>['tier:paid']);
-    expect(find.text('1–40 of 40'), findsOneWidget);
+    expect(find.text('1-40 of 40'), findsOneWidget);
 
     await _press(tester, 'dv-studio-records-filter-clear');
     await tester.pumpAndSettle();
     expect(server.lastList['filter'], isNull);
-    expect(find.text('1–50 of 120'), findsOneWidget);
+    expect(find.text('1-50 of 120'), findsOneWidget);
   });
 
   testWidgets('filters say how they compare, and every filter applies',
@@ -375,7 +375,7 @@ void main() {
         <String, Object?>{'key': 'user-002', 'version': 1},
       ],
     });
-    expect(find.text('1–50 of 118'), findsOneWidget);
+    expect(find.text('1-50 of 118'), findsOneWidget);
     expect(_key('dv-studio-records-bulk-delete'), findsNothing,
         reason: 'what was chosen is gone, so nothing is chosen');
   });
@@ -411,7 +411,7 @@ void main() {
     expect(server.lastList['order'], <String>['desc']);
     expect(server.lastList['filter'], <String>['tier:paid']);
     expect(server.lastList['q'], <String>['person']);
-    expect(find.text('1–40 of 40'), findsOneWidget);
+    expect(find.text('1-40 of 40'), findsOneWidget);
   });
 
   testWidgets('every new control is named, and its tooltip says the same',
@@ -489,7 +489,7 @@ void main() {
     await _press(tester, 'dv-studio-records-page-3');
     await tester.pumpAndSettle();
     expect(server.lastList['offset'], <String>['100']);
-    expect(find.text('101–120 of 120'), findsOneWidget);
+    expect(find.text('101-120 of 120'), findsOneWidget);
   });
 
   testWidgets('a column is hidden, and stays hidden for this person',

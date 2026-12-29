@@ -99,7 +99,7 @@ void main() {
     expect(html, contains('post-01'));
     expect(html, contains('post-50'));
     expect(html, isNot(contains('post-51')), reason: '50 a page');
-    expect(html, contains('1–50 of 60'));
+    expect(html, contains('1-50 of 60'));
     expect(html, contains('Hello &lt;world&gt;'), reason: 'values are escaped');
     expect(html, isNot(contains('Loading')));
   });
@@ -117,7 +117,7 @@ void main() {
     expect(second, contains('post-51'));
     expect(second, contains('post-60'));
     expect(second, isNot(contains('post-01<')));
-    expect(second, contains('51–60 of 60'));
+    expect(second, contains('51-60 of 60'));
     expect(second, contains('href="/__studio/models/Post"'),
         reason: 'the way back to page 1');
   });
@@ -131,13 +131,13 @@ void main() {
 
     final String searched = await page('/__studio/models/Post?q=hello');
     expect(searched, contains('post-07'));
-    expect(searched, contains('1–1 of 1'));
+    expect(searched, contains('1-1 of 1'));
     expect(searched, isNot(contains('post-08')));
 
     final String filtered =
         await page('/__studio/models/Post?filter=title%3APost%2012');
     expect(filtered, contains('post-12'));
-    expect(filtered, contains('1–1 of 1'));
+    expect(filtered, contains('1-1 of 1'));
   });
 
   test('each record links to its own address, which is a document of the '
