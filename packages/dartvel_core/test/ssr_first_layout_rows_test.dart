@@ -101,4 +101,19 @@ void main() {
     expect(fitted, isNot(contains('No smoking')));
     expect(fitted, contains('<i id="$card" data-dv-row="rules|0">'));
   });
+
+  test("a row's picture is the request's, given as @src", () {
+    final String layout = _layout();
+    final String card = RegExp(r'<i id="(dvp\d+)" data-dv-row="rules\|0"></i>').firstMatch(layout)!.group(1)!;
+    final String pictured = layout.replaceFirst('<i id="$card" data-dv-row="rules|0"></i>', '<img id="$card" data-dv-row="rules|0" src="/api/rooms/photo?id=sample" alt="">');
+    final String fitted = dvFitPageRows(pictured, <String, List<Map<String, String>>>{
+      'rules': <Map<String, String>>[
+        <String, String>{'rule': 'a', '@src': '/api/rooms/photo?id=garden'},
+        <String, String>{'rule': 'b', '@src': 'javascript:alert(1)'},
+      ],
+    })!;
+    expect(fitted, contains('src="/api/rooms/photo?id=garden"'));
+    expect(fitted, isNot(contains('id=sample')));
+    expect(fitted, isNot(contains('javascript:')));
+  });
 }

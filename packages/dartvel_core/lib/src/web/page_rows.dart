@@ -16,6 +16,8 @@ library;
 import 'dart:convert' show HtmlEscape, HtmlEscapeMode;
 import 'dart:math' as math;
 
+import 'page_data.dart' show dvSafeImageSource;
+
 /// The attribute a row of a request-sized list carries.
 const String dvPageRowAttribute = 'data-dv-row';
 
@@ -183,6 +185,17 @@ String _cssString(String text) {
   return out.toString();
 }
 
+/// A row's picture ([tag], when it is an `<img>`) showing the request's
+/// (`@src` in the row), or nothing when the request gives none that may be
+/// shown: never the capture's sample.
+String _pictured(String tag, Map<String, String> values) {
+  if (!tag.startsWith('<img')) return tag;
+  final String? source = values['@src'];
+  final String without = tag.replaceAll(RegExp(r'\ssrc="[^"]*"'), '').replaceAll(_mark, '');
+  if (source == null || !dvSafeImageSource(source)) return without;
+  return without.replaceFirst('<img', '<img src="${_attribute.convert(source)}"');
+}
+
 final RegExp _mark = RegExp(r'\sdata-dv-data(-name)?="[^"]*"');
 
 final RegExp _idAttribute = RegExp(r'\sid="([^"]+)"');
@@ -335,13 +348,18 @@ _Fitted? _fit(String html, String name, List<Map<String, String>> wanted) {
         continue;
       }
       // A piece that paints a slot's words paints the request's, and they
-      // are no longer the capture's sample.
+      // are no longer the capture's sample; a picture is the request's.
+      final String tag = html.substring(start, end);
+      String piece = _pictured(tag, wanted[row]);
       final RegExpMatch? paint = paints[id];
-      if (paint == null) continue;
-      final String said = _painted(paint.group(0)!, captured[row].samples, wanted[row]);
-      if (said == paint.group(0)) continue;
-      edits.add((paint.start, paint.end, said));
-      edits.add((start, end, html.substring(start, end).replaceAll(_mark, '')));
+      if (paint != null) {
+        final String said = _painted(paint.group(0)!, captured[row].samples, wanted[row]);
+        if (said != paint.group(0)) {
+          edits.add((paint.start, paint.end, said));
+          piece = piece.replaceAll(_mark, '');
+        }
+      }
+      if (piece != tag) edits.add((start, end, piece));
     }
   }
   if (want > had) {
@@ -353,8 +371,7 @@ _Fitted? _fit(String html, String name, List<Map<String, String>> wanted) {
     final StringBuffer addedPieces = StringBuffer();
     for (int row = had; row < want; row++) {
       for (final (String id, int start, int end) in templatePieces) {
-        addedPieces.write(html
-            .substring(start, end)
+        addedPieces.write(_pictured(html.substring(start, end), wanted[row])
             .replaceAll(_mark, '')
             .replaceFirst(' id="$id"', ' id="${id}_$row"')
             .replaceFirst(RegExp('$dvPageRowAttribute="[^"|]*\\|\\d+"'), '$dvPageRowAttribute="${_attribute.convert(name)}|$row"'));
