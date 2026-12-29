@@ -39,17 +39,48 @@ abstract interface class DVVelocityStore {
 class DVMemoryVelocityStore implements DVVelocityStore {
   final Map<String, List<DateTime>> _failures = <String, List<DateTime>>{};
 
+  /// How long each key's times are kept, as its last [record] said.
+  final Map<String, Duration> _keepFor = <String, Duration>{};
+
+  /// When keys whose every time has left its window were last forgotten.
+  DateTime? _lastSweep;
+
+  /// How many keys this store is holding times for. How a test, or an
+  /// operator's health check, sees that the store forgets callers that went
+  /// quiet instead of growing with every address that ever called.
+  int get trackedKeys => _failures.length;
+
   @override
   Future<void> record(
     String key,
     DateTime at, {
     required Duration keepFor,
   }) async {
+    _sweep(at, keepFor);
     final failures = _failures[key] ??= <DateTime>[];
+    _keepFor[key] = keepFor;
     final horizon = at.subtract(keepFor);
     failures
       ..removeWhere((time) => !time.isAfter(horizon))
       ..add(at);
+  }
+
+  /// Forgets, at most once per [interval], every key whose newest time is
+  /// older than that key's own window. Kept forever, the map grew by one
+  /// entry for every source that ever sent a request: an attacker rotating
+  /// addresses filled the process's memory through the limiter meant to stop
+  /// them. Each key is judged by its own window, so a short limit's sweep
+  /// never cuts a longer one's count short.
+  void _sweep(DateTime at, Duration interval) {
+    final DateTime? last = _lastSweep;
+    if (last != null && at.difference(last) < interval) return;
+    _lastSweep = at;
+    _failures.removeWhere((String key, List<DateTime> times) {
+      final Duration keep = _keepFor[key] ?? Duration.zero;
+      final bool quiet = times.isEmpty || !times.last.add(keep).isAfter(at);
+      if (quiet) _keepFor.remove(key);
+      return quiet;
+    });
   }
 
   @override
@@ -62,6 +93,7 @@ class DVMemoryVelocityStore implements DVVelocityStore {
   @override
   Future<void> clear(String key) async {
     _failures.remove(key);
+    _keepFor.remove(key);
   }
 }
 
