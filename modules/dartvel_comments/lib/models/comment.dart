@@ -20,7 +20,8 @@ import 'package:dartvel_core/dartvel.dart';
 class const _Comment({
   required final String id,
   required final String thread,
-  required final String authorName,
+  // What Studio calls a comment: who wrote it ("Approve Ada").
+  @DVModel.pageTitle() required final String authorName,
   @DVModel.mainContent() required final String body,
   required final DateTime postedAt,
   @DVModel.statusField(
