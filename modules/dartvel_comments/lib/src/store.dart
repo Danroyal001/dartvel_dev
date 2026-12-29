@@ -36,7 +36,7 @@ Future<List<CommentView>> commentsShown(String thread, {String viewerId = ''}) a
     return row.thread.equals(thread) & visible;
   }).orderBy((row) => <DVOrder<Comment>>[row.postedAt.asc]).limit(commentsShownLimit).all();
   return commentsFor(
-    <CommentView>[for (final Comment comment in rows) CommentView.fromJson(comment.toJson())],
+    <CommentView>[for (final Comment comment in rows) CommentView.fromJson(comment.toJson()).forReader(viewerId)],
     thread: thread,
     viewerId: viewerId,
   );

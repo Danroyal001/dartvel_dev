@@ -67,6 +67,16 @@ void main() {
     });
   });
 
+  group('forReader', () {
+    test('a comment keeps its account id only for the reader who wrote it', () {
+      final CommentView mine = comment('a', userId: 'u1');
+      expect(mine.forReader('u1').userId, 'u1');
+      expect(mine.forReader('u2').userId, '');
+      expect(mine.forReader('').userId, '');
+      expect(mine.forReader('u2').body, mine.body);
+    });
+  });
+
   group('commentsFor', () {
     final List<CommentView> all = <CommentView>[
       comment('a', minute: 1),

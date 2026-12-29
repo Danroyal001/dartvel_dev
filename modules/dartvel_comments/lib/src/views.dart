@@ -54,6 +54,20 @@ class const CommentView({
         parentId: parent,
       );
 
+  /// The comment as [viewerId] may see it: who wrote it is the reader's own
+  /// business only, so every other comment goes out with no account id.
+  CommentView forReader(String viewerId) => viewerId.isNotEmpty && viewerId == userId
+      ? this
+      : CommentView(
+          id: id,
+          thread: thread,
+          authorName: authorName,
+          body: body,
+          postedAt: postedAt,
+          status: status,
+          parentId: parentId,
+        );
+
   /// The body's paragraphs: blank lines separate them.
   List<String> get paragraphs => body
       .split(RegExp(r'\n\s*\n'))
