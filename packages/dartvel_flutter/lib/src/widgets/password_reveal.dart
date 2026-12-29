@@ -56,6 +56,16 @@ class DVServerFieldState {
 DVServerFieldState? Function(String label) dvServerField =
     platform.dvReadServerField;
 
+/// The value of a `data-` attribute the server wrote into the page, or null
+/// off the web and on a page the server did not render. How a page drawn by
+/// the app learns what the server already decided about it (Studio's setup
+/// page: whether a code is waiting or Studio has an owner), with no request
+/// and no frame drawn in the wrong state.
+///
+/// A variable so a test can stand in for the document.
+String? Function(String attribute) dvServerDocumentAttribute =
+    platform.dvReadServerDocumentAttribute;
+
 /// The eye in a password field.
 class DVPasswordReveal extends StatefulWidget {
   const DVPasswordReveal({

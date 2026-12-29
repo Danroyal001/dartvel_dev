@@ -9,3 +9,5 @@ DVServerFieldState? dvReadServerField(String label) => null;
 void dvSetPressed(String identifier, bool pressed) {}
 
 void dvForgetPressed(String identifier) {}
+
+String? dvReadServerDocumentAttribute(String attribute) => null;
