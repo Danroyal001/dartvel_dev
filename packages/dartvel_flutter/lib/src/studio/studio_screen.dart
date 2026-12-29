@@ -1722,7 +1722,7 @@ class _DVStudioPagesSectionState extends State<_DVStudioPagesSection> {
       if (widget.content == null)
         DVStudioStyle.statCard(
           label: 'Last deploy',
-          value: _lastPublished == null ? '—' : _ago(_lastPublished!),
+          value: _lastPublished == null ? 'Never' : _ago(_lastPublished!),
           icon: DVStudioIcons.publish,
           tone: DVStudioStyle.success,
           detail: _lastPublished == null
@@ -1825,7 +1825,7 @@ class _DVStudioPagesSectionState extends State<_DVStudioPagesSection> {
     }
     return DVStudioStyle.statCard(
       label: 'Last deploy',
-      value: latest == null ? '—' : _ago(latest.publishedAt!),
+      value: latest == null ? 'Never' : _ago(latest.publishedAt!),
       icon: DVStudioIcons.publish,
       tone: DVStudioStyle.success,
       detail: latest == null

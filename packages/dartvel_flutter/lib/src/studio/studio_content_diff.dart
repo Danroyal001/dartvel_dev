@@ -39,9 +39,9 @@ class DVPagePropertyChange {
   String get toText => describe(to);
 
   /// A property value as a short, readable string: text quoted, numbers
-  /// without a trailing `.0`, a map as `key: value` pairs, absent as `—`.
+  /// without a trailing `.0`, a map as `key: value` pairs, absent as `Not set`.
   static String describe(Object? value) {
-    if (value == null) return '—';
+    if (value == null) return 'Not set';
     if (value is String) {
       final String flat = value.replaceAll('\n', ' ');
       return '"${flat.length > 60 ? '${flat.substring(0, 57)}…' : flat}"';
