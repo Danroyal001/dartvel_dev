@@ -102,6 +102,7 @@ Widget _commentsSection(BuildContext context, {required String thread}) {
   final CommentThread? current = loaded.value.thread;
   final CommentDraft state = draft.value;
   final List<CommentView> comments = current?.comments ?? const <CommentView>[];
+  final int approvedCount = comments.where((CommentView comment) => comment.status == 'approved').length;
 
   Widget commentTile(CommentView comment) => DVBox.list(<Widget>[
         DVBox.wrap(<Widget>[
@@ -131,7 +132,7 @@ Widget _commentsSection(BuildContext context, {required String thread}) {
                 final CommentDraft d = draft.read();
                 draft.value = CommentDraft(name: d.name, text: d.text, replyTo: comment.parentId.isEmpty ? comment.id : comment.parentId, replyToName: comment.authorName, generation: d.generation);
               })),
-      ], spacing: 4).modifier(const DVModifier().paddingOnly(left: comment.isReply ? 24 : 0).semanticLabel('Comment by ${comment.authorName}'));
+      ], spacing: 4).modifier(const DVModifier().paddingOnly(left: comment.isReply ? 24 : 0));
 
   Widget form() {
     if (current == null) return const SizedBox.shrink();
@@ -178,7 +179,7 @@ Widget _commentsSection(BuildContext context, {required String thread}) {
       ),
       if (state.notice.isNotEmpty)
         DVText(state.notice).modifier(const DVModifier().fontSize(15).lineHeight(1.4).color(scheme.onSurface).semanticLabel(state.notice)),
-      DVText(state.busy ? 'Posting…' : (state.replyTo.isEmpty ? 'Post comment' : 'Post reply')).modifier(const DVModifier()
+      DVBox(DVText(state.busy ? 'Posting…' : (state.replyTo.isEmpty ? 'Post comment' : 'Post reply')).modifier(const DVModifier()
           .fontSize(16)
           .fontWeight(.w700)
           .color(scheme.onPrimary)
@@ -188,12 +189,12 @@ Widget _commentsSection(BuildContext context, {required String thread}) {
           .minimumTapTarget(width: 48, height: 48)
           .semanticButton()
           .tooltip(state.replyTo.isEmpty ? 'Post your comment' : 'Post your reply')
-          .onTap(submit)),
+          .onTap(submit)), const DVModifier().align(.centerLeft)),
     ], spacing: 16);
   }
 
   return DVBox.list(<Widget>[
-    DVText(comments.isEmpty ? 'Comments' : 'Comments (${comments.length})')
+    DVText(approvedCount == 0 ? 'Comments' : 'Comments ($approvedCount)')
         .modifier(const DVModifier().semanticHeading(2).fontSize(24).fontWeight(.w800).color(scheme.onSurface)),
     if (current == null)
       DVText(loaded.value.error == null ? 'Loading comments…' : 'Comments could not be loaded.')
