@@ -237,6 +237,9 @@ mixin DVModifierChain<W extends Widget> {
   /// [DVModifier.pageSlot] on this widget.
   W pageSlot(String name) => withModifier(_base.pageSlot(name));
 
+  /// [DVModifier.pageRow] on this widget.
+  W pageRow(String name) => withModifier(_base.pageRow(name));
+
   /// [DVModifier.semanticHeading] on this widget.
   W semanticHeading(int level) => withModifier(_base.semanticHeading(level));
 
