@@ -152,7 +152,7 @@ block starts and the space after each kind of block.
 | **Scheduling** | `@DVBackendCron` and `@DVClientCron`, a cron evaluator, and database leases so one process runs each occurrence. No per-target capability report yet | ⚠️ Partial |
 | **Testing** | `dartvel test` with unit, e2e, golden, native, accessibility and release modes; generated model factories with sequences . `dartvel test --impacted` and `--evals` are designed, not built | ⚠️ Partial |
 | **Deployment** | `dartvel build web-server` makes one executable with the backend, the web app and Studio. `dartvel deploy` ships to Firebase, Vercel, Netlify and Cloudflare, or writes a per-function artifact | ⚠️ Partial |
-| **Dartvel Studio** | The admin dashboard and visual page editor. The web-server binary serves it at `/__studio`: always in a development build, and in a release build only when `dartvel.admin.enabled` is set | ⚠️ Partial |
+| **Dartvel Studio** | The admin dashboard and visual page editor. The web-server binary serves it at `/__studio`: always in a development build, and in a release build only when `dartvel.admin.enabled` is set, which every `dartvel create` project does (an app that never says keeps it off) | ⚠️ Partial |
 | **Development Builds & Preview** | Development builds pair with `dartvel dev` over TLS. **Dartvel Preview** (`apps/dartvel_preview`) runs any project on Android and desktops without building it first, with instant hot reload. iPhone, TV/embedded and store builds not built yet | ⚠️ Partial |
 | **Dartvel Cloud** | The CLI side of hosted builds and store deploys (`--cloud`). The hosted service has not launched | ⚠️ Partial |
 | **Data Workflows** | CSV, NDJSON and Excel import and export, resumable chunked imports on queues, scheduled reports. No PDF export | ⚠️ Partial |
@@ -325,9 +325,22 @@ Reviewing a record, in the same editor:
   zone (shown beside it), and **Cancel schedule** takes a scheduled version
   back to approved.
 
-A draft is held to the rules the model declares with `@DVModel.validate`
-when it is saved and before it is published: a blog post with no slug, or
-the slug `Hello World`, is refused with the model's own words and not kept.
+A draft is held to the fields its model cannot do without -- every field
+that is neither nullable nor given a default, such as a blog post's
+`publishAt` -- and to the rules the model declares with `@DVModel.validate`,
+when it is saved or edited and again at submit, approve, schedule and
+publish: a blog post with no publish time, no slug, or the slug
+`Hello World`, is refused with every problem at once, each said beside the
+buttons and under its field, and is not kept. A version stored before the
+model asked for a field cannot move on until it is filled in, and one
+scheduled without it is not put live at its slot: it goes back to approved,
+with the reason as its note.
+
+A record that still lacks such a field -- stored before the field was
+required, or written around the model -- is left out of what reads the
+model (a query, `find`, `all`), and reported once in the log: its page
+answers 404 as for a missing record, never an error, and every other record
+still shows. Declare a default or backfill it.
 
 The model's own `save()` and `destroy()` are refused too, from any
 application code, with `DVWorkflowWriteRefused` (a 403 refusal, with the same

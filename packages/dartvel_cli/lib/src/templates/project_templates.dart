@@ -132,6 +132,13 @@ dartvel:
   backendDir: lib/backend
   apiBasePath: /api
   envFiles: [.env, .env.local]
+  # Studio, the app's own editor, at /__studio: guarded routes of this app,
+  # open only to accounts granted Studio.access (the first owner claims it
+  # with the setup code a release server prints on its first start). A
+  # release build serves it only when this says enabled: true; false takes
+  # it out of every build.
+  admin:
+    enabled: true
   plugins: []
   ota: false
 ${web ? dvScaffoldSsrFirstNote : ''}${dartvelPlatformsYaml.toString()}
