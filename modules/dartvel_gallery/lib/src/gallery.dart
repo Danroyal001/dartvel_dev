@@ -16,14 +16,18 @@ bool gallerySafeImage(String address) => dvSafeImageSource(address);
 /// phone, two then three on a tablet, four on a desktop.
 int galleryColumns(double width) => width < 600 ? 1 : (width < 900 ? 2 : (width < 1200 ? 3 : 4));
 
+/// How wide the album list and an album are: the column `dartvel create`'s
+/// site layout puts its header in, so the page starts under the site's name.
+const double galleryContentWidth = 1040;
+
 /// How wide a picture in the album grid (and on the album list) is drawn,
-/// as an `<img sizes>`: the columns of [galleryColumns] in the page's
-/// 1200-pixel column with its 16-pixel margins and gaps. The server-rendered
-/// `<img>` lists the picture's resized copies, and the browser fetches the
-/// one this width needs.
+/// as an `<img sizes>`: the columns of [galleryColumns] in the
+/// [galleryContentWidth] column with its 16-pixel margins and gaps. The
+/// server-rendered `<img>` lists the picture's resized copies, and the
+/// browser fetches the one this width needs.
 const String galleryGridSizes =
     '(max-width: 599px) calc(100vw - 32px), (max-width: 899px) calc(50vw - 24px), '
-    '(max-width: 1199px) calc(33vw - 22px), 288px';
+    '(max-width: 1071px) calc(33vw - 22px), (max-width: 1199px) 336px, 248px';
 
 /// How wide a photo on its own page is drawn: the 1000-pixel column.
 const String galleryPhotoSizes = '(max-width: 1032px) calc(100vw - 32px), 1000px';

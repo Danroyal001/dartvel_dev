@@ -145,8 +145,8 @@ void main() {
 
     test('every picture says how wide it is drawn, so a phone fetches a copy its screen needs', () {
       // One column on a phone, two or three on a tablet, four on a desktop
-      // in a 1200 column: what galleryColumns lays out.
-      const String grid = '(max-width: 599px) calc(100vw - 32px), (max-width: 899px) calc(50vw - 24px), (max-width: 1199px) calc(33vw - 22px), 288px';
+      // in the 1040 column: what galleryColumns lays out.
+      const String grid = '(max-width: 599px) calc(100vw - 32px), (max-width: 899px) calc(50vw - 24px), (max-width: 1071px) calc(33vw - 22px), (max-width: 1199px) 336px, 248px';
       final List<DVDocumentBlock> album = galleryAlbumDocument(galleryAlbumPage('trip', albums, photos)!, mount: '/');
       expect(album.where((DVDocumentBlock b) => b.kind == 'image').map((DVDocumentBlock b) => b.sizes).toSet(), <String?>{grid});
       final List<DVDocumentBlock> list = galleryAlbumsDocument(galleryAlbumCards(albums, photos), mount: '/');
