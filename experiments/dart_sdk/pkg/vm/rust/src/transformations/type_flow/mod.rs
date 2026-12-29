@@ -6,10 +6,14 @@ use kernel::type_environment::TypeEnvironment;
 
 pub mod analysis;
 pub mod analysis_dump;
+pub mod analysis_export;
 pub mod analysis_results;
 pub mod calls;
 pub mod keys;
+pub mod native_code;
+pub mod rta;
 pub mod summary;
+pub mod stage;
 pub mod summary_collector;
 pub mod transformer;
 pub mod tree_shaker;

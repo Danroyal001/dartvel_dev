@@ -90,6 +90,7 @@ those per-component directories) runs `src/bin/tfa_transformer.rs` on them:
 | keys | read `analysis.dill` with `AnalysisDumpRepository`, build `DumpedAnalysisResults` (every result, `VarId`s resolved from the keys), put the offsets back, drop the dump | `c0.dill` |
 | c0 | `CleanupAnnotations`, `MoveFieldInitializers` on `input.dill` | `c0.dill` |
 | c1 | the tree shaker (`tree_shaker.rs`), fed upstream's analysis results from `analysis.dill`, keys put back | `c1.dill` |
+| stage-c1 | the port alone on `input.dill` (`stage.rs`): `CleanupAnnotations`, RTA, `MoveFieldInitializers`, the analysis on the port's own roots, its results handed to the tree shaker through `analysis_export.rs`, keys put back | `c1.dill` |
 | final | devirtualization, signature shaking, unboxing, `AnnotateKernel` | not ported |
 
 Results (25 Dec 2026), upstream = **Dart 3.14.2**, the Dart Dartvel ships
@@ -127,6 +128,20 @@ The `c1.dill` files are regenerated with `run <input.dill> <dir> c1`
 gives each step a time limit (`TFA_ORACLE_TIMEOUT`, default 900 s), and
 `TFA_ORACLE_ONLY=<substring>` runs a subset.
 
+Step stage-c1 (29 Dec 2026): the whole stage up to the tree shaker with
+nothing from upstream but the input, 101 of 101 identical to upstream Dart
+3.14.2 (the Dartvel CLI included). `analysis_export.rs` keys the nodes the
+analysis has results for and writes what the tree shaker asks into the
+same `AnalysisDump` the oracle reads from `analysis.dill`, so the shaker
+runs unchanged; a constant the analysis made that the component lacks (a
+literal's value) is added to the constant table, and anything the dump
+cannot say makes the stage decline. The summary collector now keeps the
+constants of the annotations it visits (upstream's `UsedFieldsCollector`
+marks their fields as referenced from native code). First run: 0 of 2 (a
+string the analysis made was not in the table). A deliberate mutation
+fails it: with RTA's classes not given to the analysis, 0 of 2 (hello,
+tc-hello) are identical. `TFA_STAGE=off` skips the step.
+
 The CLI's input is its plain kernel as it stands: `prepare`'s mixin
 deduplication leaves references to removed nodes that a file cannot hold,
 so its output does not read back; the corpus components read back fine.
@@ -143,7 +158,18 @@ roots) and writes `c0.dill`, `roots.txt` (the roots in order),
 `analysis.txt` (every answer the transformer can ask for, one fact per line,
 sorted) and `upstream.txt` (its Dart version). `tests/analysis_oracle.rs`
 (`TFA_ANALYSIS_ORACLE`, the directory of those per-input directories) runs
-the port on the same `c0.dill` and roots and prints the same lines.
+the port on the same `c0.dill` and prints the same lines.
+
+The roots are the port's own (since 29 Dec): the test reads the same
+`input.dill` (`TFA_TRANSFORMER_ORACLE`, default
+`~/.cache/tfa-transformer-oracle-3142`), runs the port's
+`CleanupAnnotations`, RTA (`rta.rs`) and `MoveFieldInitializers` on it
+(the result must equal `c0.dill` byte for byte), then the entry-point
+visitor of `native_code.rs` on `c0.dill`, and prints the roots as
+`analysis_dump.dart` does: they must equal `roots.txt` line for line, and
+the analysis runs on them (and on every member the pragmas mark
+dynamically overridden). `TFA_ROOTS=upstream` replays `roots.txt` instead,
+to tell a difference in the roots from one in the analysis.
 
 The files mirror this checkout (3.15.0-dev). Dartvel ships Dart 3.14.2,
 whose analysis differs: records carry no field types, a recursive
@@ -231,6 +257,9 @@ On a stub (first commit) the oracle passed 0 of 12.
 | `transformations/type_flow/summary_collector.dart` | same | `SummaryCollector`, `_SummaryNormalizer`, `_VariablesInfoCollector`, `RuntimeTypeTranslatorImpl`, `ConstantAllocationCollector`; native procedures (`handleNativeProcedure`), field guards, the side tables the transformer reads; not the protobuf handler, `UsedFieldsCollector` |
 | `transformations/type_flow/analysis.dart` | same | the whole file: invocations, the invocations cache and selector approximations, field values, shared variables, dynamic target sets, the class hierarchy cache, the work list, `TypeFlowAnalysis` and its queries; with `Summary.apply` and types.dart's `isSubtypeOfRuntimeType`. Proven by the analysis oracle (below) |
 | `transformations/type_flow/transformer.dart` | same | `CleanupAnnotations`, `MoveFieldInitializers` (with the offsets and fresh variables `CloneVisitorNotMembers` gives a clone); the tree shaker in `tree_shaker.rs` (`TreeShaker`, `FieldMorpher`, both passes, the type and constant visitors, `_ConstantTreeShaker`, with `FinalizableTypes` of finalizable_types.dart); not `TFADevirtualization`, `AnnotateKernel` |
+| `transformations/type_flow/rta.dart` | same | `RapidTypeAnalysis` whole (class infos, dispatch targets, the member and constant visitors, the work list), its classes in upstream's insertion order |
+| `transformations/type_flow/native_code.dart` | same | `PragmaEntryPointsVisitor` (as the list of listener calls it makes, in order), `NativeCodeOracle`, `UsedFieldsCollector`; declines (`Err`) where upstream throws, and when a declaration carries `@RecordUse` (record_use.dart) |
+| `modular/transformations/pragma.dart` | same | `ConstantPragmaAnnotationParser` for `VmTarget` |
 | `transformations/type_flow/utils.dart` | same | `mayHaveSideEffects` |
 | (not a port) | `analysis_results.rs`, `analysis_dump.rs`, `keys.rs` | the interface the analysis and transformer ports share (`AnalysisResults`, `NodeKey`), upstream's results read from the dump, key carriers and whole-component walks |
 | `modular/target/vm.dart` | same | `VmTarget`'s concrete classes |
@@ -250,14 +279,12 @@ print) are approximations or panics, and say so.
 
 ## What is next
 
-1. `rta.dart` and `native_code.dart`'s entry-point visitor, whose calls
-   the analysis oracle still replays from upstream (`roots.txt`).
-2. `TFADevirtualization` (with `devirtualization.dart`),
+1. `TFADevirtualization` (with `devirtualization.dart`),
    `TableSelectorAssigner`, `SignatureShaker`, `UnboxingInfoManager` and
    `AnnotateKernel`, checked as step final (the dump already carries the
    types they read; `specializeTypeCone` and `argumentType` still have to
    be added to it). They take the tree shaker's `FieldMorpher` and its
    `treeShakeConstant`, which `tree_shaker.rs` returns and keeps.
-3. Then the same steps fed by the analysis port (`AnalysisResults`), and
+2. Then the same steps fed by the analysis port (`AnalysisResults`), and
    the stage in `gen_kernel --aot`, checked by byte-identical `.dill`
    output over the corpus, the testcases and the Dartvel CLI.
