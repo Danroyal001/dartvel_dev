@@ -11,6 +11,7 @@ import 'package:yaml/yaml.dart';
 import 'package:file/local.dart';
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
+import '../adoption/adoption_build_checks.dart' show dvGeneratedPageRoutes;
 import 'annotation_args.dart';
 import 'device_model_generator.dart' show dvIsDeviceModelArgs;
 import 'model_rule_constants.dart';
@@ -98,6 +99,9 @@ class ModelGenerator {
     // itself a Dartvel module, in which case its models resolve their table
     // and their database through whatever mounted it.
     final String? ownModuleId = _ownModuleId(root);
+    // The page each model's records are shown on, where a page says so with
+    // `@DVPage(record: Model)`: where a workflow model's draft is previewed.
+    final Map<String, String> recordPages = _recordPages(root);
     final modelsDir = Directory(p.join(root, 'lib', 'models'));
     final fs = const LocalFileSystem();
     // Always '/': a glob separator is not a host path separator, and a
@@ -1635,6 +1639,7 @@ class ModelGenerator {
             sb.writeln('  /// saved and when it arrives as a request body.');
             sb.writeln('  static const DVModelRules _dvRules = DVModelRules(');
             sb.writeln("    model: '$className',");
+            if (ownModuleId != null) sb.writeln("    id: '$ownModuleId.$className',");
             sb.writeln("    key: '$keyField',");
             sb.writeln('    type: $className,');
             sb.writeln('    fields: <String, DVFieldRules>{');
@@ -1731,6 +1736,12 @@ class ModelGenerator {
           sb.writeln('  /// replace. Pass [onConflict] to decide otherwise at the');
           sb.writeln('  /// call, such as DVConflict.lastWriteWins to replace it.');
           sb.writeln('  static Future<$className> save($className model, {DVConflict onConflict = DVConflict.ask}) async {');
+          if (workflow) {
+            // A workflow model's table holds what the workflow published and
+            // nothing else; the workflow's own publish writes it by another
+            // path.
+            sb.writeln("    throw const DVWorkflowWriteRefused('${ownModuleId == null ? className : '$ownModuleId.$className'}');");
+          }
           _writeBeforeSave(sb, className, isNew: '_dvRead[model] == null');
           // The rules the model declares, checked before anything is
           // written: the same check Studio and the data API make.
@@ -1813,6 +1824,9 @@ class ModelGenerator {
           sb.writeln('  /// with [DVConflictError] when a loaded model\'s row has');
           sb.writeln('  /// moved since it was read.');
           sb.writeln('  static Future<void> destroy($className model) async {');
+          if (workflow) {
+            sb.writeln("    throw const DVWorkflowWriteRefused('${ownModuleId == null ? className : '$ownModuleId.$className'}');");
+          }
           sb.writeln('    await DVModelObservers.beforeDelete<$className>(model);');
           sb.writeln(
             local
@@ -2603,6 +2617,16 @@ class ModelGenerator {
         // module's table is its parent's decision, made at run time, so its
         // spec names the module and resolves the table through the mount the
         // way the model does.
+        // Where a workflow model's draft is previewed: the page that
+        // shows its records.
+        final String? recordPage = workflow
+            ? _recordPageOf(
+                className,
+                recordPages,
+                generatesPublicPages ? publicPages.route : null,
+                <String>{for (final Map<String, String> f in fields) f['name']!},
+              )
+            : null;
         if (keyField != null && ownModuleId == null && !local) {
           studioManifest.add(DVStudioModelSpec(
             model: className,
@@ -2613,6 +2637,7 @@ class ModelGenerator {
             softDelete: softDelete,
             capture: capture,
             workflow: workflow,
+            page: recordPage,
             fields: <DVStudioFieldSpec>[
               for (final Map<String, String> f in fields)
                 DVStudioFieldSpec.fromJson(<String, Object?>{
@@ -2661,6 +2686,7 @@ class ModelGenerator {
             // the capture runtime backfills the tables named here.
             '${capture ? '    capture: true,\n' : ''}'
             '${workflow ? '    workflow: true,\n' : ''}'
+            '${recordPage == null ? '' : "    page: '$recordPage',\n"}'
             // Only the models that said so. The route that applies replayed
             // writes builds its registry from these, and a spec that
             // defaulted to a strategy would put every model in it.
@@ -4835,6 +4861,67 @@ class ModelGenerator {
     sb.writeln('      _dvRead[next] = _dvRead[model];');
     sb.writeln('      model = next;');
     sb.writeln('    }');
+  }
+
+  /// Model class name to the route of the page whose `@DVPage(record: ...)`
+  /// names it, from the project's pages directory. The route is the page
+  /// file's, so nothing repeats it.
+  static Map<String, String> _recordPages(String root) {
+    String pagesDir = 'lib/pages';
+    final File pubspec = File(p.join(root, 'pubspec.yaml'));
+    if (pubspec.existsSync()) {
+      final Object? loaded = loadYaml(pubspec.readAsStringSync());
+      final Object? dartvel = loaded is YamlMap ? loaded['dartvel'] : null;
+      final Object? named = dartvel is YamlMap ? dartvel['pagesDir'] : null;
+      if (named is String && named.trim().isNotEmpty) pagesDir = named.trim();
+    }
+    final Map<String, String> pages = <String, String>{};
+    for (final (String route, String where) in dvGeneratedPageRoutes(root, pagesDir)) {
+      final String file = p.join(root, where.substring(0, where.lastIndexOf(':')));
+      final String? args = dvAnnotationArgs(File(file).readAsStringSync(), 'DVPage');
+      if (args == null) continue;
+      for (final String arg in dvSplitArgs(args)) {
+        final RegExpMatch? named =
+            RegExp(r'^record\s*:\s*([A-Za-z_][A-Za-z0-9_]*)$').firstMatch(arg.trim());
+        if (named == null) continue;
+        final String model = named.group(1)!;
+        final String? taken = pages[model];
+        if (taken != null && taken != route) {
+          throw StateError(
+            'Dartvel: two pages say they show $model records ($taken and '
+            '$route). Say record: $model on the one a record is opened at.',
+          );
+        }
+        pages[model] = route;
+      }
+    }
+    return pages;
+  }
+
+  /// The page [className]'s records are shown on, for its Studio spec:
+  /// the page that names it, else its generated record page. Each `:param`
+  /// of the route must be one of [fieldNames], or a draft could not be put
+  /// at its address.
+  static String? _recordPageOf(
+    String className,
+    Map<String, String> recordPages,
+    String? generatedRoute,
+    Set<String> fieldNames,
+  ) {
+    final String? route = recordPages[className] ?? generatedRoute;
+    if (route == null) return null;
+    for (final String segment in route.split('/')) {
+      if (!segment.startsWith(':')) continue;
+      final String name = segment.substring(1);
+      if (!fieldNames.contains(name)) {
+        throw StateError(
+          'Dartvel: the page at $route says it shows $className records, and '
+          '$className has no field named $name for its :$name. Name the page '
+          'file after one of its fields, such as [id] or [slug].',
+        );
+      }
+    }
+    return route;
   }
 
   static String? _ownModuleId(String root) {

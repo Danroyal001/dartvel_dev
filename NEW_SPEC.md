@@ -13158,9 +13158,10 @@ class const _Article({required final String id, required final String title});
   nobody approves a version they edited: `reviewOwn` is granted only by a
   policy, so a review is always somebody else's.
 - **Studio's Data screen** lists the workflow's records, drafts included,
-  with each one's state, and the record editor shows the state, the actions
-  Save draft, Submit for review, Approve, Schedule (a date and time),
-  Publish and Withdraw, each enabled or refused with the workflow's own
+  with each one's state (the first column, so a phone shows it), and the
+  record editor shows the state, the actions Save draft, Preview, Submit
+  for review, Request changes, Approve, Schedule, Cancel schedule, Publish
+  and Withdraw, each enabled or refused with the workflow's own
   reason, and the version history with who moved each version and when.
   Every record keeps its own URL (`/__studio/models/<Model>/<key>`).
 - A scheduled publish runs from the server: the generated backend sweeps the
@@ -13171,9 +13172,47 @@ class const _Article({required final String id, required final String title});
 - `local: true` with `workflow: true` stops the build: a device-only model
   never reaches the server that publishes.
 
-Not built yet: preview links for a model record's draft, a diff between two
-versions in Studio, and "request changes" and "cancel schedule" buttons in the
-record editor (the workflow has both; Studio offers Withdraw instead).
+- **Reviewing a record.** The record editor shows what the open version
+  changes from the published record, field by field, before and after
+  (every value for a record never published), each read by a screen reader
+  as one sentence. **Request changes** sends a version under review back to
+  draft with a note the author reads above the record (a note is required;
+  the reviewer is somebody who did not edit it). **Submit for review** asks
+  one member of the Studio team, picked from a list (the team less the
+  author), who is notified through `DV.Notifications` after the transition
+  commits; without a pick it goes to the whole team as before.
+  **Schedule** is a date picker and a time picker, keyboard-usable, in the
+  person's time zone, shown beside it; **Cancel schedule** returns a
+  scheduled version to approved and nothing runs at the old slot.
+- **Preview.** A draft is previewed on the record's own public page: the
+  model's generated record page, or the page that declares
+  `@DVPage(record: Article)` (its route is the page file's; each `:param`
+  must be a field of the model or the build stops). Preview issues a signed
+  link that expires in an hour (`DVContentWorkflow.previewToken`, with a key
+  from `DARTVEL_PREVIEW_KEY` or made once and kept in the application's
+  database as `dartvel_preview_keys`), and the web server serves a request
+  carrying it -- in the query, then in the HttpOnly cookie its first answer
+  sets, so the app's own calls after the page loads carry it too -- with that
+  one record read as the draft holds it wherever it is read (by key, in a
+  list, in a count). Nothing is written; every answer is `Cache-Control:
+  private, no-store` and `X-Robots-Tag: noindex`, the page data and rendered
+  page caches step aside, and a link that fails verification or has expired
+  serves the published record.
+- **A draft is held to the model's own rules.** What `@DVModel.validate(...)`
+  declares (the blog's slug rule, say) is checked when a draft is saved or
+  edited and again before a publish, and a refused draft is not kept: Studio
+  answers `400 bad_values` with the model's own words and each refused field
+  under `fields`. A record that could never be published never becomes a
+  version.
+- **Application code is refused too.** A workflow model's generated `save()`
+  and `destroy()` throw `DVWorkflowWriteRefused`, a 403 refusal with the
+  same words Studio's refusal uses, so a backend function that tries one
+  answers its caller with them. The workflow's own publish writes the record
+  by another path.
+
+Not built yet: a diff between two arbitrary versions (the diff is always
+against the published record), and a preview of a version that is not open.
+
 
 
 ## What bundles already had, and what this adds
