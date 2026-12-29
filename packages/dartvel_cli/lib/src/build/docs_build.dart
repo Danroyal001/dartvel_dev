@@ -14,6 +14,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../utils/helpers.dart' show escXml;
 import 'server_binary.dart' show DVServerBinaryRun;
 
 /// What compiling the docs site did.
@@ -47,12 +48,6 @@ void main() {
 String _dartString(String value) =>
     "'${value.replaceAll(r'\', r'\\').replaceAll("'", r"\'").replaceAll(r'$', r'\$')}'";
 
-String _html(String value) => value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-
 /// The shell the docs site opens in.
 ///
 /// Dartvel's own rather than the application's `web/index.html`, which is the
@@ -62,12 +57,12 @@ String dvDocsIndexHtml({required String mount, required String appName}) => '''
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <base href="${_html('$mount/')}">
+  <base href="${escXml('$mount/')}">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="same-origin">
-  <title>Documentation · ${_html(appName)}</title>
+  <title>Documentation · ${escXml(appName)}</title>
   <meta name="color-scheme" content="light dark">
   <style>html,body{margin:0;height:100%;background:#F3F3F7}@media (prefers-color-scheme: dark){html,body{background:#111116}}</style>
 </head>

@@ -20,6 +20,7 @@ library;
 
 import 'package:dartvel_core/config.dart'
     show DVFileAssociation, DVFileAssociationRole, DVFileAssociationsParse;
+import '../utils/helpers.dart' show escXml;
 
 export 'package:dartvel_core/config.dart'
     show DVFileAssociation, DVFileAssociationRole;
@@ -78,12 +79,6 @@ class DVProjectFileAssociations {
   }
 }
 
-String _xml(String text) => text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-
 /// [source] without the block between [start] and [end], and the block's
 /// leading newline, so a re-run or a removed declaration leaves no residue.
 String _withoutBlock(
@@ -130,10 +125,10 @@ String dvAndroidOpenActivityManifest(List<DVFileAssociation> associations) {
       '            android:theme="@android:style/Theme.Translucent.NoTitleBar">',
     );
   for (final DVFileAssociation association in associations) {
-    final String mime = _xml(association.mimeType);
+    final String mime = escXml(association.mimeType);
     out
       ..writeln(
-        '            <intent-filter android:label="${_xml(association.description ?? association.mimeType)}">',
+        '            <intent-filter android:label="${escXml(association.description ?? association.mimeType)}">',
       )
       ..writeln(
         '                <action android:name="android.intent.action.VIEW"/>',
@@ -185,7 +180,7 @@ String dvAndroidOpenActivityManifest(List<DVFileAssociation> associations) {
           '.*\\\\..*\\\\..*\\\\.',
         ]) {
           out.writeln(
-            '                <data android:pathPattern="$prefix${_xml(extension)}"/>',
+            '                <data android:pathPattern="$prefix${escXml(extension)}"/>',
           );
         }
       }
@@ -484,7 +479,7 @@ String dvAppleUti(String app, DVFileAssociation association) {
 }
 
 String _plistStrings(List<String> values) => values
-    .map((String value) => '\t\t\t\t<string>${_xml(value)}</string>')
+    .map((String value) => '\t\t\t\t<string>${escXml(value)}</string>')
     .join('\n');
 
 /// The plist entries for [associations]: document types naming each type by
@@ -506,7 +501,7 @@ String dvAppleDocumentTypes(
       ..writeln('\t\t<dict>')
       ..writeln('\t\t\t<key>CFBundleTypeName</key>')
       ..writeln(
-        '\t\t\t<string>${_xml(association.description ?? association.mimeType)}</string>',
+        '\t\t\t<string>${escXml(association.description ?? association.mimeType)}</string>',
       )
       ..writeln('\t\t\t<key>CFBundleTypeRole</key>')
       ..writeln(
@@ -547,11 +542,11 @@ String dvAppleDocumentTypes(
         ..writeln('\t\t<dict>')
         ..writeln('\t\t\t<key>UTTypeIdentifier</key>')
         ..writeln(
-          '\t\t\t<string>${_xml(dvAppleUti(app, association))}</string>',
+          '\t\t\t<string>${escXml(dvAppleUti(app, association))}</string>',
         )
         ..writeln('\t\t\t<key>UTTypeDescription</key>')
         ..writeln(
-          '\t\t\t<string>${_xml(association.description ?? association.mimeType)}</string>',
+          '\t\t\t<string>${escXml(association.description ?? association.mimeType)}</string>',
         )
         ..writeln('\t\t\t<key>UTTypeConformsTo</key>')
         ..writeln('\t\t\t<array>')
@@ -699,7 +694,7 @@ String dvTizenFileAssociationsManifest(
       ..writeln(
         '      <operation name="http://tizen.org/appcontrol/operation/view"/>',
       )
-      ..writeln('      <mime name="${_xml(association.mimeType)}"/>')
+      ..writeln('      <mime name="${escXml(association.mimeType)}"/>')
       ..writeln('    </app-control>');
   }
   out.write(_tizenEnd);

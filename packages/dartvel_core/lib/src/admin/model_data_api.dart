@@ -32,10 +32,10 @@ library;
 
 import 'dart:convert';
 
-import '../../dartvel.dart' show DVAuthAuthorization;
 import '../annotations/model_access.dart';
 import '../auth/api_keys.dart';
-import '../auth/api_scopes.dart' show DVApiPrincipal, DVApiScopes;
+import '../auth/api_scopes.dart' show DVApiPrincipal;
+import '../auth/model_authorization.dart';
 import '../auth/platform_api.dart' show DVPlatformApi;
 import '../auth/session_authentication.dart';
 import '../config/data_api.dart';
@@ -403,7 +403,7 @@ class DVModelDataApi {
     if (code && !caller.signedIn && !await _team(request)) {
       if (action != 'view' || !setting.public) return false;
     }
-    return dvModelActionAllowed(
+    return dvRequestModelActionAllowed(
       request,
       spec,
       action,
@@ -444,41 +444,36 @@ class _Caller {
 /// Whether the caller of [request] may [action] records of [spec]: the rule
 /// every caller of the data API is asked by, Studio's own included.
 ///
-/// A policy the application registered for `<Model>.<action>` answers
-/// first; the model's own access answers otherwise. A model whose policies
-/// are written in code and registered none for [action] has no access of its
-/// own: [undeclared] answers for it, the team's by default.
-Future<bool> dvModelActionAllowed(
+/// The question GraphQL and the model's pages ask, [dvModelActionAllowed],
+/// with the request's session as the caller and [team] as the team rule. A
+/// model whose policies are written in code and registered none for
+/// [action] has no access of its own: [undeclared] answers for it, the
+/// team's by default.
+Future<bool> dvRequestModelActionAllowed(
   Request request,
   DVStudioModelSpec spec,
   String action, {
   required Future<bool> Function(Request request) team,
   DVAccess? undeclared,
 }) async {
-  Future<DVSessionAuthenticationResult> session() =>
-      DVSessionAuthentication.ofRequest(request);
-  Future<bool> signedIn() async {
-    final DVSessionAuthenticationResult result = await session();
-    return !result.refused && result.principal != null;
-  }
-
-  const DVAuthAuthorization authorization = DVAuthAuthorization();
-  final String named = '${spec.model}.$action';
-  if (authorization.registeredPolicies
-      .contains(DVApiScopes.policyKeyOf(named))) {
-    final DVSessionAuthenticationResult result = await session();
-    final Object? caller = result.refused
-        ? null
-        : (result.principal?.user ?? result.principal);
-    return authorization.canAction(caller, named);
-  }
-  final DVAccess rule = spec.access == null && undeclared != null
-      ? undeclared
-      : (spec.access ?? const DVModelAccess()).of(action);
-  return switch (rule) {
-    DVAccess.anyone => true,
-    DVAccess.signedIn => signedIn(),
-    DVAccess.team => team(request),
-    DVAccess.nobody => false,
-  };
+  final DVSessionAuthenticationResult result =
+      await DVSessionAuthentication.ofRequest(request);
+  final Object? caller =
+      result.refused ? null : (result.principal?.user ?? result.principal);
+  final DVModelAccess access = spec.access ??
+      (undeclared == null
+          ? const DVModelAccess()
+          : DVModelAccess(
+              view: undeclared,
+              create: undeclared,
+              update: undeclared,
+              delete: undeclared,
+            ));
+  return dvModelActionAllowed(
+    spec.model,
+    action,
+    caller: caller,
+    access: access,
+    team: () => team(request),
+  );
 }

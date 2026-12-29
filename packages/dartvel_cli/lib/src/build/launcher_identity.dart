@@ -26,6 +26,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
+import '../utils/helpers.dart' show escXml;
 import 'android_adaptive_icon.dart';
 import 'app_icon.dart';
 import 'pwa_icons.dart';
@@ -166,16 +167,10 @@ DVRgbaImage _opaque(DVRgbaImage art, int size, int background) {
   return scaled;
 }
 
-String _xmlText(String value) => value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-
 /// [plist] with [key]'s string value set to [value], added to the top
 /// dictionary when the key is not there.
 String dvPlistWithString(String plist, String key, String value) {
-  final String escaped = _xmlText(value);
+  final String escaped = escXml(value);
   final RegExp existing = RegExp(
       '(<key>${RegExp.escape(key)}</key>\\s*<string>)[^<]*(</string>)');
   if (existing.hasMatch(plist)) {

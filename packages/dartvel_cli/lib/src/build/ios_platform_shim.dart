@@ -30,6 +30,7 @@ import 'package:dartvel_core/dartvel.dart'
         dvIosShimVersion,
         dvIosShimVersionSymbol;
 
+import '../utils/helpers.dart' show escXml;
 import 'apple_widget_reload.dart' show dvApplePbxprojWithRunnerSwift;
 
 /// The file the shim is written to, inside `ios/Runner`.
@@ -129,7 +130,7 @@ Map<String, String> dvIosUsageDescriptionEntries(Map<String, String> requested) 
   final Map<String, String> out = <String, String>{};
   for (final MapEntry<String, String> entry in requested.entries) {
     for (final String key in dvIosPermissions[entry.key]?.usageKeys ?? const <String>[]) {
-      out.putIfAbsent(key, () => '<string>${_xml(entry.value)}</string>');
+      out.putIfAbsent(key, () => '<string>${escXml(entry.value)}</string>');
     }
   }
   return out;
@@ -165,9 +166,6 @@ String dvWithIosPermissionsBlock(String plist, Map<String, String> entries, {Lis
   if (close < 0) return stripped;
   return '${stripped.substring(0, close)}$out\n${stripped.substring(close)}';
 }
-
-String _xml(String value) =>
-    value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 /// The operations the generated Swift dispatches on, read back out of it.
 ///

@@ -36,8 +36,11 @@ import 'studio_api.dart';
 import 'studio_backups.dart' show dvStudioBackupsReport;
 import 'studio_dev_grant.dart';
 import 'studio_document.dart';
+import 'studio_media.dart' show dvStudioMediaPublicPath;
 import 'studio_modules.dart' show dvStudioModulesState;
 import 'studio_platforms.dart' show dvStudioPendingPlatforms;
+import 'studio_redirects.dart';
+import '../web/page_data.dart' show dvConfiguredRedirects;
 import '../modules/modules.dart' show dvModuleRegistry;
 
 /// One of the application's own auth endpoints, as the mount answers it.
@@ -235,6 +238,9 @@ class DVAdminServer {
          root: root,
          sourceRoot: sourceRoot,
          structureRoot: structureRoot,
+         mount: mount.path,
+         apiBasePath: apiBasePath,
+         compiledRedirects: () => dvCompiledRedirectsIn(webRoot),
        ) {
     // The application's sign-ins and sign-outs go into the Activity log of
     // the database Studio reads, once per process however many mounts there
@@ -483,6 +489,17 @@ class DVAdminServer {
   Future<Response?> respond(Request request) async {
     final String path = request.url.path.isEmpty ? '/' : request.url.path;
     final bool readable = request.method == 'GET' || request.method == 'HEAD';
+    // A file uploaded through Studio's Media library, for every visitor: a
+    // picture on a page is read by everybody who reads the page.
+    if (readable && path.startsWith('$dvStudioMediaPublicPath/')) {
+      final String key = <String>[
+        for (final String segment
+            in path.substring(dvStudioMediaPublicPath.length + 1).split('/'))
+          Uri.decodeComponent(segment),
+      ].join('/');
+      final Response? file = await api.publicMedia(key);
+      if (file != null) return file;
+    }
     if (!mount.owns(path)) {
       // Studio's code, which the application's Studio routes load from the
       // site root like any deferred part. By exact path, from memory, and
@@ -631,10 +648,15 @@ class DVAdminServer {
         mount: mount.path,
         data: await _projectData(
           analytics: target.screen.id == 'analytics',
+          redirects: target.screen.id == 'redirects',
           backups: target.screen.id == 'backups',
           activity: target.screen.id == 'activity' ? target : null,
           query: request.url.queryParameters,
           translations: target.screen.id == 'translations' ? target : null,
+          media: target.screen.id == 'media',
+          mediaKey: target.screen.id == 'media' && target.object.isNotEmpty
+              ? target.objectName
+              : null,
         ),
         models: models,
       );
@@ -646,10 +668,13 @@ class DVAdminServer {
   /// request rather than kept.
   Future<DVStudioProjectData> _projectData({
     bool analytics = false,
+    bool redirects = false,
     bool backups = false,
     DVStudioTarget? activity,
     Map<String, String> query = const <String, String>{},
     DVStudioTarget? translations,
+    bool media = false,
+    String? mediaKey,
   }) async {
     final DVStudioProjectData graph = DVStudioProjectData.fromGraph(root);
     // The platform settings as the Platforms screen shows them: a change
@@ -683,6 +708,13 @@ class DVAdminServer {
       analytics: analytics && database != null
           ? await dvStudioAnalyticsReport(database)
           : null,
+      // The Redirects screen's list, read only for that screen.
+      redirects: redirects
+          ? dvStudioRedirectsList(
+              await DVStoredRedirects.readAll(database),
+              dvConfiguredRedirects(dvCompiledRedirectsIn(webRoot)),
+            )
+          : null,
       // The Backups screen's list and settings, read only for that screen.
       backups: backups ? await dvStudioBackupsReport() : null,
       // The Activity screen's first page, or the one entry its address
@@ -698,6 +730,11 @@ class DVAdminServer {
       translationEntries: translations == null || translations.object.isEmpty
           ? null
           : await _translationEntries(translations.object.first),
+      // The Media screen's files, read only for that screen: the newest
+      // two hundred, or the one file a URL names.
+      media: media && database != null
+          ? await api.mediaForDocument(key: mediaKey)
+          : null,
     );
   }
 

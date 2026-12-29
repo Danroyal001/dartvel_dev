@@ -20,6 +20,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../utils/helpers.dart' show escXml;
 import 'package_model.dart';
 import 'tarball_package.dart' show dvSha256Hex;
 
@@ -125,12 +126,6 @@ List<int> dvEmbedUpdateInformation(List<int> runtime, String info) {
   throw StateError('This runtime has no .upd_info section to write the update information into.');
 }
 
-String _xml(String text) => text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-
 String _base(String path) => path.substring(path.lastIndexOf('/') + 1);
 
 String _stem(String file) {
@@ -204,21 +199,21 @@ String? dvAppImageMetainfo(DVPackageSpec spec, {required String displayName, req
   return <String>[
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<component type="desktop-application">',
-    '  <id>${_xml(id)}</id>',
+    '  <id>${escXml(id)}</id>',
     '  <metadata_license>CC0-1.0</metadata_license>',
-    if (spec.license != null) '  <project_license>${_xml(spec.license!)}</project_license>',
-    '  <name>${_xml(displayName)}</name>',
-    '  <summary>${_xml(spec.summary)}</summary>',
+    if (spec.license != null) '  <project_license>${escXml(spec.license!)}</project_license>',
+    '  <name>${escXml(displayName)}</name>',
+    '  <summary>${escXml(spec.summary)}</summary>',
     '  <description>',
-    for (final String p in paragraphs) '    <p>${_xml(p)}</p>',
+    for (final String p in paragraphs) '    <p>${escXml(p)}</p>',
     '  </description>',
-    '  <launchable type="desktop-id">${_xml(id)}.desktop</launchable>',
-    if (spec.homepage != null) '  <url type="homepage">${_xml(spec.homepage!)}</url>',
+    '  <launchable type="desktop-id">${escXml(id)}.desktop</launchable>',
+    if (spec.homepage != null) '  <url type="homepage">${escXml(spec.homepage!)}</url>',
     '  <provides>',
-    '    <binary>${_xml(_base(spec.mainExecutable ?? '/usr/bin/${spec.name}'))}</binary>',
+    '    <binary>${escXml(_base(spec.mainExecutable ?? '/usr/bin/${spec.name}'))}</binary>',
     '  </provides>',
     '  <releases>',
-    '    <release version="${_xml(spec.version)}" date="$day"/>',
+    '    <release version="${escXml(spec.version)}" date="$day"/>',
     '  </releases>',
     '</component>',
     '',

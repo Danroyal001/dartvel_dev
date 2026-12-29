@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:dartvel_core/dartvel.dart' show dvStudioIsReservedRoute;
-import 'package:dartvel_core/framework.dart' show dvPurgeRenderedPages;
+import 'package:dartvel_core/framework.dart' show dvEscapeDartString, dvPurgeRenderedPages;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
@@ -437,7 +437,7 @@ extension DVPageDocumentSource on DVPageDocument {
       ..writeln()
       ..writeln('// Exported from Dartvel Studio. Ordinary page source: edit')
       ..writeln('// freely, the builder is no longer involved.')
-      ..writeln("@DVPage(title: '${_escape(title)}')")
+      ..writeln("@DVPage(title: '${dvEscapeDartString(title)}')")
       ..writeln("@pragma('vm:entry-point')")
       ..writeln('Widget _$name(BuildContext context) =>')
       ..writeln('    ${_nodeSource(root, 2)};');
@@ -471,8 +471,6 @@ extension DVPageDocumentSource on DVPageDocument {
     }
     return '${buffer}Page';
   }
-
-  static String _escape(String value) => _escapeSource(value);
 
   /// The spacing and alignment arguments an exported box carries.
   ///
@@ -517,7 +515,7 @@ extension DVPageDocumentSource on DVPageDocument {
     final leaf = dvStudioLeafTypeFor(node);
     if (leaf != null) {
       // const-receiver where possible: valid even under a .modifier(...) call.
-      core = leaf.source(node, _escape);
+      core = leaf.source(node, dvEscapeDartString);
     } else {
         final children = node.children
             .map((DVPageNode c) => '\n$pad  ${node.layout == 'stack' ? dvStudioPlaceSource(c.properties, _nodeSource(c, depth + 1)) : _nodeSource(c, depth + 1)},')
@@ -577,12 +575,12 @@ extension DVPageDocumentSource on DVPageDocument {
       final DVImage image = dvStudioImageOf(properties);
       final String alt = image.alt == null
           ? ''
-          : ", alt: '${_escape('${image.alt}')}'";
+          : ", alt: '${dvEscapeDartString('${image.alt}')}'";
       final BoxFit fit = dvStudioImageFitOf(properties['fit']);
       final String fitArgument =
           fit == BoxFit.cover ? '' : ', fit: BoxFit.${fit.name}';
       source = '$source.backgroundImage(DVImage.${image.source.name}'
-          "('${_escape(image.reference)}'$alt)$fitArgument)";
+          "('${dvEscapeDartString(image.reference)}'$alt)$fitArgument)";
       any = true;
     }
     properties = dvStudioEffectiveProperties(node, properties);
@@ -591,9 +589,9 @@ extension DVPageDocumentSource on DVPageDocument {
       // Words on the node name it; otherwise the action says where it goes.
       final String name = dvStudioNodeHasText(properties)
           ? ''
-          : ".tooltip('${_escape(dvStudioActionName(node, properties))}')";
+          : ".tooltip('${dvEscapeDartString(dvStudioActionName(node, properties))}')";
       source = "$source$name"
-          ".onPressed(DV.Navigation.to(const DVRouteTarget('${_escape('${action['to']}')}')))";
+          ".onPressed(DV.Navigation.to(const DVRouteTarget('${dvEscapeDartString('${action['to']}')}')))";
       any = true;
     }
     // Every style, from the table the renderer applies. Written out here as
@@ -1149,7 +1147,7 @@ final List<DVStudioProperty> dvStudioProperties = <DVStudioProperty>[
   DVStudioProperty('fontFamily', DVStudioPropertyKind.text,
       (m, v, p) => v is String && v.isNotEmpty ? m.fontFamily(v) : null,
       source: (v, p) =>
-          v is String && v.isNotEmpty ? ".fontFamily('${_escapeSource(v)}')" : null),
+          v is String && v.isNotEmpty ? ".fontFamily('${dvEscapeDartString(v)}')" : null),
   DVStudioProperty('lineHeight', DVStudioPropertyKind.number,
       (m, v, p) => _number(m, v, (m, v) => m.lineHeight(v)),
       source: (v, p) => _numberSource('lineHeight', v)),
@@ -1887,15 +1885,6 @@ String? _marginEdgeSource(String side, Map<String, Object?> properties) {
       'bottom: ${_marginEdge(properties, 'marginBottom')})';
 }
 
-/// A single-quoted Dart literal's contents.
-/// [value] as the inside of a single-quoted Dart literal: a dollar sign would
-/// start an interpolation and a line break would end the literal.
-String _escapeSource(String value) => value
-    .replaceAll(r'\', r'\\')
-    .replaceAll("'", r"\'")
-    .replaceAll(r'$', r'\$')
-    .replaceAll('\n', r'\n')
-    .replaceAll('\r', r'\r');
 
 String? _numberSource(String name, Object? value) =>
     value is num ? '.$name(${value.toDouble()})' : null;

@@ -548,6 +548,12 @@ class ModelGenerator {
         final List<({List<String> fields, bool unique})> modelIndexes =
             dvModelIndexes(modelArgs);
         final Map<String, String>? modelAccess = dvModelAccess(modelArgs);
+        // The declared access, as the argument every generated check passes:
+        // GraphQL, the page and the page resolver all ask dvModelActionAllowed
+        // with it, the question the data API asks.
+        final String accessArgument = modelAccess == null
+            ? ''
+            : ', access: const DVModelAccess(${modelAccess.entries.map((MapEntry<String, String> e) => '${e.key}: DVAccess.${e.value}').join(', ')})';
         final sensitiveFieldNames = <String>{};
         // Fields opted back into generated forms with
         // @DVModel.sensitiveField(showInForms: true).
@@ -1016,6 +1022,7 @@ class ModelGenerator {
             '    protectedFields: $protectedLiteral,\n'
             '    personal: $personal,\n'
             '    viewPolicy: $viewPolicy,\n'
+            '${modelAccess == null ? '' : '    access: ${accessArgument.substring(16)},\n'}'
             '  ),',
           );
           // Who may have a record's page, asked the way the GraphQL
@@ -1023,7 +1030,7 @@ class ModelGenerator {
           // one, and DV.Auth.currentUser otherwise.
           String mayView(String viewer, String record) =>
               "const DVModelPageAccess().mayView('$className', $viewer, "
-              '$record, personal: $personal, declaredViewPolicy: $viewPolicy)';
+              '$record, personal: $personal, declaredViewPolicy: $viewPolicy$accessArgument)';
           sb.writeln();
           sb.writeln(
             '  static FutureOr<Iterable<String>> Function()? _publicStaticPathsResolver;',
@@ -3067,7 +3074,7 @@ class ModelGenerator {
           // the UI must meet the question the UI's button did. Asked about
           // the request's caller when a server authenticated one, and
           // DV.Auth.currentUser otherwise; a model no policy answers refuses.
-          const String caller = 'user: const DVAuth().currentUser';
+          final String caller = 'user: const DVAuth().currentUser$accessArgument';
           // The list pages in the database when the caller says how big a
           // page is: perPage (with page, or after for a cursor). Without it
           // the whole list comes back, as it always did, and the cost limits
@@ -3869,7 +3876,7 @@ class ModelGenerator {
       "${studioSpecs.isEmpty ? '' : ', DVStudioFieldSpec'}, DVStudioModelSpec"
       // The rules a model declares, named only where one declares them.
       "${studioSpecs.any((String spec) => spec.contains('DVStudioIndexSpec(')) ? ', DVStudioIndexSpec' : ''}"
-      "${studioSpecs.any((String spec) => spec.contains('DVModelAccess(')) ? ', DVAccess, DVModelAccess' : ''}"
+      "${<String>[...studioSpecs, ...pageSpecs].any((String spec) => spec.contains('DVModelAccess(')) ? ', DVAccess, DVModelAccess' : ''}"
       // Named only by a model that declared offline:, and this file is
       // excluded from an application's own analyze, so a missing name here
       // surfaces as a failure to compile the suite rather than as an error
@@ -4863,8 +4870,8 @@ class ModelGenerator {
           final Object? values = entry.value;
           if (values is! YamlList) continue;
           synonyms.write(
-            "    '${_escapeDart('${entry.key}')}': <String>["
-            '${values.map((Object? v) => "'${_escapeDart('$v')}'").join(', ')}'
+            "    '${esc('${entry.key}')}': <String>["
+            '${values.map((Object? v) => "'${esc('$v')}'").join(', ')}'
             '],\n',
           );
         }
@@ -4890,18 +4897,10 @@ class ModelGenerator {
     return 'DVSearchTuning(\n'
         '    synonyms: $synonymsSrc,\n'
         '    typoTolerance: $typoTolerance,\n'
-        "    highlightPre: '${_escapeDart(pre)}',\n"
-        "    highlightPost: '${_escapeDart(post)}',\n"
+        "    highlightPre: '${esc(pre)}',\n"
+        "    highlightPost: '${esc(post)}',\n"
         '  )';
   }
-
-  /// pubspec is project input, so a quote or backslash in a configured value
-  /// would otherwise close the generated literal and break a file far from the
-  /// line that caused it.
-  static String _escapeDart(String value) => value
-      .replaceAll(r'\', r'\\')
-      .replaceAll(r"'", r"\'")
-      .replaceAll(r'$', r'\$');
 
 }
 
