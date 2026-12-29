@@ -219,7 +219,7 @@ void main() {
     File(p.join(_root.path, 'assets', 'assets', 'wide.png'))
       ..createSync(recursive: true)
       ..writeAsBytesSync(img.encodePng(img.Image(width: 1000, height: 500)));
-    const String path = '/_dartvel/image?src=/assets/assets/wide.png&w=640';
+    const String path = '/_dartvel/image?src=assets%2Fassets%2Fwide.png&w=640';
     final _Answer deployed = await _deployed(path);
     final _Answer preview = await _preview(path);
     expect(deployed.status, 200);
