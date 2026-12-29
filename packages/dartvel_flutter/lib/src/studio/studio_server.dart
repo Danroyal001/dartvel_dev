@@ -3866,14 +3866,11 @@ class _DVStudioSelectState extends State<_DVStudioSelect> {
     final String name = widget.semanticLabel == null
         ? shown
         : '${widget.semanticLabel}: $shown';
+    // The name and the button go on the focus node itself, so the one node a
+    // screen reader lands on is focusable, a button, and says what it picks.
     return DVStudioStyle.tooltip(
       name,
-      Semantics(
-        button: true,
-        label: name,
-        excludeSemantics: true,
-        onTap: () => unawaited(_open()),
-        child: FocusableActionDetector(
+      FocusableActionDetector(
           mouseCursor: SystemMouseCursors.click,
           onShowFocusHighlight: (bool on) => setState(() => _focused = on),
           actions: <Type, Action<Intent>>{
@@ -3884,7 +3881,12 @@ class _DVStudioSelectState extends State<_DVStudioSelect> {
               },
             ),
           },
-          child: GestureDetector(
+          child: Semantics(
+            button: true,
+            label: name,
+            excludeSemantics: true,
+            onTap: () => unawaited(_open()),
+            child: GestureDetector(
             onTap: () => unawaited(_open()),
             child: Container(
               height: 32,
@@ -3913,8 +3915,8 @@ class _DVStudioSelectState extends State<_DVStudioSelect> {
               ),
             ),
           ),
+          ),
         ),
-      ),
     );
   }
 }

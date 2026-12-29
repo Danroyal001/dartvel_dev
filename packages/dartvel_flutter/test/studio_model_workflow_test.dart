@@ -403,6 +403,17 @@ void main() {
 
   testWidgets('the author picks a reviewer from the team', (WidgetTester tester) async {
     await openRecord(tester);
+    // A control a keyboard and a screen reader reach: focusable, a button,
+    // named with what it picks and what is picked.
+    expect(
+      tester.getSemantics(find.byKey(const ValueKey<String>('dv-studio-workflow-reviewer'))),
+      containsSemantics(
+        isFocusable: true,
+        isButton: true,
+        label: 'Reviewer: Anyone on the team',
+        hasTapAction: true,
+      ),
+    );
     await tester.tap(find.byKey(const ValueKey<String>('dv-studio-workflow-reviewer')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('grace@newsroom.test').last);
