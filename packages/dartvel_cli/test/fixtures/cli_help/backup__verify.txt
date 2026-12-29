@@ -1,0 +1,17 @@
+name: verify
+subcommands: 
+--- options
+help type=flag abbr=h defaultsTo=false
+database type=single
+files type=single
+directory type=single
+--- help
+Check every byte of a backup and restore its database into a throwaway copy.
+
+Usage: dartvel backup verify <backup|latest>
+-h, --help         Print this usage information.
+    --database     The SQLite file, when it is not the one dartvel.database names.
+    --files        The folder DV.FileStorage keeps files in.
+    --directory    Where backups are kept.
+
+Run "dartvel help" to see global options.

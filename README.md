@@ -951,6 +951,21 @@ dartvel admin list --database dartvel_data/data.db
 dartvel admin revoke user_123 --database dartvel_data/data.db
 ```
 
+### Redirects without a rebuild
+
+`dartvel.redirects` in `pubspec.yaml` sends an old address somewhere new, as code.
+Studio's **Redirects** screen (`/__studio/redirects`) does the same from the
+browser, with no rebuild: Old address, New address and Kind (moved for good
+301, moved for now 302, gone 410, or the form-keeping 307/308), a note and a
+visit count, each at its own address (`/__studio/redirects/old-page`), with CSV
+import and export and a "where does this address end up?" check. They are
+kept in the application's database and the web server reads them through a
+cache a Studio save clears, so no request reads the database and no visit is
+written one by one. When a stored redirect and `dartvel.redirects` name the
+same address the stored one wins; the compiled ones show read-only. A redirect
+that would loop, or one for Studio's own addresses or the API, is refused.
+Details: [docs/web-server-binary.md](docs/web-server-binary.md#redirects-kept-in-studio).
+
 ### Your own HTML on every page
 
 Analytics, a tag manager, site verification or a chat widget usually arrives

@@ -1608,21 +1608,112 @@ bool dvPageResolverIsStatic(DVPageDataResolver? resolver, String? pattern) =>
 String dvSignInLocation(String signIn, String from) =>
     Uri(path: signIn, queryParameters: <String, String>{'from': from}).toString();
 
-/// A redirect `dartvel.redirects` declared: where to send the request and with
+/// What each status a redirect may answer with is called, in Studio and in
+/// its CSV.
+const Map<int, String> dvRedirectKinds = <int, String>{
+  301: 'Moved for good (301)',
+  302: 'Moved for now (302)',
+  307: 'Moved for now, form kept (307)',
+  308: 'Moved for good, form kept (308)',
+  410: 'Gone (410)',
+};
+
+/// A redirect: an address of the site, where it now sends a visitor and with
 /// which status.
 ///
 /// One type from pubspec.yaml to the manifest to the answer: [dvParseRedirects]
 /// makes it at build time, [toJson] writes it into the manifest and
-/// [dvConfiguredRedirect] reads it back on request. The build used to carry a
-/// second class of the same two fields.
+/// [dvConfiguredRedirect] reads it back on request. Studio keeps more in the
+/// application's database (`DVStoredRedirects`), as the same entries, laid
+/// over the declared ones in one map: a stored redirect for the same address
+/// wins, and is marked [stored].
 final class DVConfiguredRedirect {
-  const DVConfiguredRedirect(this.to, [this.status = 301]);
+  const DVConfiguredRedirect(this.to, [this.status = 301])
+      : from = '',
+        note = null,
+        hits = 0,
+        lastHitAt = null,
+        createdBy = null,
+        createdAt = null,
+        updatedAt = null,
+        stored = false;
 
+  /// One with everything an entry can carry, as [dvConfiguredRedirect] reads it.
+  const DVConfiguredRedirect.entry(
+    this.to,
+    this.status, {
+    required this.from,
+    this.note,
+    this.hits = 0,
+    this.lastHitAt,
+    this.createdBy,
+    this.createdAt,
+    this.updatedAt,
+    this.stored = false,
+  });
+
+  /// One kept in Studio rather than declared in the build.
+  const DVConfiguredRedirect.stored({
+    required this.from,
+    required this.to,
+    required this.status,
+    this.note,
+    this.hits = 0,
+    this.lastHitAt,
+    this.createdBy,
+    this.createdAt,
+    this.updatedAt,
+  }) : stored = true;
+
+  /// Where it sends the visitor: a path of this site, or an http(s) URL.
+  /// Empty for a [gone] address.
   final String to;
+
+  /// 301, 302, 307, 308, or 410 for an address that is gone.
   final int status;
 
-  /// The entry under the source path in a web-server manifest's `redirects`.
-  Map<String, Object?> toJson() => <String, Object?>{'to': to, 'status': status};
+  /// The address it answers, exactly as requested: trailing slash and all.
+  /// Empty where the map's key says it.
+  final String from;
+
+  /// Why it is there, in the words of whoever added it in Studio.
+  final String? note;
+
+  /// How many visits a stored redirect has answered, as of the last batch
+  /// written.
+  final int hits;
+
+  /// When it last answered one, ISO 8601 UTC.
+  final String? lastHitAt;
+
+  /// The account that added it in Studio.
+  final String? createdBy;
+  final String? createdAt;
+  final String? updatedAt;
+
+  /// Whether Studio keeps it, rather than `dartvel.redirects`.
+  final bool stored;
+
+  /// Whether the address is gone (410) rather than moved.
+  bool get gone => status == 410;
+
+  /// What Studio calls its status.
+  String get kind => dvRedirectKinds[status] ?? 'Status $status';
+
+  /// The entry under the source path in a `redirects` map: the manifest's
+  /// (`{'to', 'status'}` for a declared one), or the layered map, where a
+  /// stored one carries its Studio details and `'source': 'studio'`.
+  Map<String, Object?> toJson() => <String, Object?>{
+        'to': to,
+        'status': status,
+        'note': ?note,
+        if (hits != 0) 'hits': hits,
+        'lastHitAt': ?lastHitAt,
+        'createdBy': ?createdBy,
+        'createdAt': ?createdAt,
+        'updatedAt': ?updatedAt,
+        if (stored) 'source': 'studio',
+      };
 }
 
 /// `dartvel.redirects` from pubspec: `from: to`, or `from: {to: ..., status: 302}`.
@@ -1664,20 +1755,43 @@ Map<String, DVConfiguredRedirect> dvParseRedirects(Object? section, List<String>
   return out;
 }
 
-/// The redirect declared for [rawPath] in a web-server manifest's `redirects`,
-/// or null.
+/// The redirect declared for [rawPath] in a `redirects` map -- a web-server
+/// manifest's, or that map with the ones Studio keeps laid over it -- or
+/// null.
 ///
 /// Matched against the path exactly as requested, trailing slash included, so
 /// `/downloads` -> `/downloads/` can never answer its own target and loop.
+/// An entry with status 410 needs no `to`: the address is gone.
 DVConfiguredRedirect? dvConfiguredRedirect(Object? redirects, String rawPath) {
   if (redirects is! Map) return null;
   final Object? entry = redirects[rawPath];
   if (entry is! Map) return null;
   final Object? to = entry['to'];
   final Object? status = entry['status'];
-  if (to is! String || to.isEmpty) return null;
-  return DVConfiguredRedirect(to, status is int ? status : 301);
+  final int code = status is num ? status.toInt() : int.tryParse('${status ?? ''}') ?? 301;
+  if (code != 410 && (to is! String || to.isEmpty)) return null;
+  String? text(Object? value) => value == null || '$value'.isEmpty ? null : '$value';
+  final Object? hits = entry['hits'];
+  return DVConfiguredRedirect.entry(
+    code == 410 ? '' : to! as String,
+    code,
+    from: rawPath,
+    note: text(entry['note']),
+    hits: hits is num ? hits.toInt() : int.tryParse('${hits ?? ''}') ?? 0,
+    lastHitAt: text(entry['lastHitAt']),
+    createdBy: text(entry['createdBy']),
+    createdAt: text(entry['createdAt']),
+    updatedAt: text(entry['updatedAt']),
+    stored: entry['source'] == 'studio',
+  );
 }
+
+/// Every redirect in a `redirects` map, by address.
+Map<String, DVConfiguredRedirect> dvConfiguredRedirects(Object? redirects) => <String, DVConfiguredRedirect>{
+      if (redirects is Map)
+        for (final Object? from in redirects.keys)
+          if (dvConfiguredRedirect(redirects, '$from') case final DVConfiguredRedirect redirect) '$from': redirect,
+    };
 
 /// Where a redirect answered for a request with [query] sends it: [to], with
 /// the request's query carried over.

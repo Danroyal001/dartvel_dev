@@ -3019,6 +3019,16 @@ impl<'a> TypeFlowAnalysis<'a> {
         }
     }
 
+    /// The `TFClass` with [id] (`TFClass.id`, one more than its index).
+    pub fn tfClassById(&self, id: i64) -> Rc<TFClass> {
+        self.st.borrow().impls[(id - 1) as usize].tf.clone()
+    }
+
+    /// The constants of every annotation the summary collector visited.
+    pub fn annotationConstants(&self) -> Vec<ConstId> {
+        self.collector.borrow().as_ref().map(|c| c.annotationConstants().to_vec()).unwrap_or_default()
+    }
+
     /// Marks [member] as `@pragma('dyn-module:can-be-overridden')` (what
     /// native_code.dart's visitor tells its oracle).
     pub fn addDynamicallyOverriddenMember(&self, member: CnId) {

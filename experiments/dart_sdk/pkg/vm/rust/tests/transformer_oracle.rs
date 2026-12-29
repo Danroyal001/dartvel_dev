@@ -113,7 +113,7 @@ fn transformer_oracle() {
     let work = std::env::temp_dir().join(format!("tfa-transformer-oracle-{}", std::process::id()));
     std::fs::create_dir_all(&work).unwrap();
     let mut failures = Vec::new();
-    let (mut keysSame, mut c0Same, mut c1Same, mut c1Run) = (0, 0, 0, 0);
+    let (mut keysSame, mut c0Same, mut c1Same, mut c1Run, mut stageSame, mut stageRun) = (0, 0, 0, 0, 0, 0);
     for dir in &dirs {
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();
         let analysis = oracleFile(dir, "analysis", &work).unwrap();
@@ -126,6 +126,18 @@ fn transformer_oracle() {
             match compare("c0", &input, &c0, &work.join(format!("{name}-c0.out"))) {
                 Ok(()) => c0Same += 1,
                 Err(e) => failures.push(e),
+            }
+            if std::env::var("TFA_STAGE").as_deref() != Ok("off") {
+                if let Some(c1) = oracleFile(dir, "c1", &work) {
+                    stageRun += 1;
+                    match compare("stage-c1", &input, &c1, &work.join(format!("{name}-stage.out"))) {
+                        Ok(()) => stageSame += 1,
+                        Err(e) => {
+                            eprintln!("{e}");
+                            failures.push(e)
+                        }
+                    }
+                }
             }
             let _ = std::fs::remove_file(work.join(format!("{name}-input.dill")));
         }
@@ -147,7 +159,7 @@ fn transformer_oracle() {
     let n = dirs.len();
     eprintln!(
         "transformer oracle: {n} components; keys {keysSame}/{n} identical, c0 {c0Same}/{n} identical, \
-         c1 {c1Same}/{c1Run} identical; final not ported"
+         c1 {c1Same}/{c1Run} identical; stage-c1 (the port alone from input) {stageSame}/{stageRun} identical; final not ported"
     );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

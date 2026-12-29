@@ -92,7 +92,7 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
     ),
     DocsSection(
       id: 'screens',
-      title: 'The 19 screens on the rail',
+      title: 'The 20 screens on the rail',
       children: <Widget>[
         DocsText(
           'The names are the ones on Studio\'s own rail. The last '
@@ -161,6 +161,20 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
                   'of a data model choose from it.',
               'Done for file storage (Bubble). Partial against Figma\'s '
                   'assets panel: there is no stock photo library.',
+            ],
+            <String>[
+              'Redirects',
+              '/__studio/redirects',
+              'Old addresses and where each now sends a visitor: moved for '
+                  'good (301), moved for now (302) or gone (410), with a '
+                  'note and a visit count. Saved in your database and '
+                  'answered at once, with no rebuild; a redirect that would '
+                  'loop is refused. The ones in dartvel.redirects are shown '
+                  'read-only, and one saved here for the same address wins. '
+                  'Each has an address, such as /__studio/redirects/old-page; '
+                  'CSV import and export.',
+              'Partial against Webflow\'s 301 redirects: exact addresses '
+                  'only, no wildcard or pattern.',
             ],
             <String>[
               'Frontend',
@@ -358,7 +372,7 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           'Where Studio stands against Figma, Webflow, Bubble and Power Apps',
       children: <Widget>[
         DocsText(
-          'PARITY.md lists 72 features of those four tools. Each '
+          'PARITY.md lists 74 features of those four tools. Each '
           'row names the file that carries it, and a row without a '
           'file is not built. Done means a person can do the thing in '
           'free Studio today. It does not mean the thing works the way '
@@ -368,7 +382,7 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           columns: <String>['Compared with', 'Done', 'Partial', 'Missing'],
           rows: <List<String>>[
             <String>['Figma', '7', '6', '9'],
-            <String>['Webflow', '4', '11', '3'],
+            <String>['Webflow', '4', '13', '3'],
             <String>['Bubble', '5', '12', '0'],
             <String>['Power Apps', '3', '10', '2'],
           ],
@@ -416,7 +430,7 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           'Dartvel Studio',
           missing: <String>[
             'Built means each screen above works in free Studio. It does '
-                'not mean parity: see the counts above, where 39 rows of 72 '
+                'not mean parity: see the counts above, where 41 rows of 74 '
                 'are Partial and 14 are Missing.',
             'Drag from the palette is Partial: you insert by tapping an '
                 'entry or with the command palette, and there is no '

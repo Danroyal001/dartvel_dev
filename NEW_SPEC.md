@@ -18456,6 +18456,36 @@ https or mailto address, and keeps the document in the page cache. A resolver
 is not authentication: a private page still needs its guard, its policy or a
 boundary in front of the server.
 
+A mounted module writes the same file against its own addresses (`/`,
+`/posts/:slug`). The parent's generated server takes each embedded module's
+`dartvelRoutePageData` through `dvMountedPageData(id, mount, routes)`, which
+puts every pattern under the module's mount and answers a hidden page while
+the module is switched off; the application's own resolvers come last in the
+one map, so a page it wrote at a module's address wins. The module's file is
+held to `DV-PAGE-010` too. The first-party content modules (`dartvel add
+blog`) are built on it.
+
+The same file, the application's or a module's, may export
+`dartvelSitemapEntries`, a `DVSitemapSource` answering `DVSitemapUrl`s: the
+pages that exist only at request time, such as posts written after the
+deploy. The generated server passes them to `dv.serve(sitemapEntries: ...)`, a
+module's through `dvMountedSitemap(id, mount, source)` (under its mount, none
+while it is off), and `/sitemap.xml` answers the built file with their entries
+added on the manifest's `siteUrl` (`dvSitemapWithLive`) -- never on the Host a
+request names -- before the per-host and per-tenant views are taken. An entry
+the build already listed is not repeated, a source that fails is left out, and
+only site paths are written. There is no second sitemap per module. While a
+module is switched off its pages, the ones the build listed included, are
+left out of `/sitemap.xml` (`dvSitemapWithout`), as the server answers them
+with not found; `dartvel dev --release` answers the same sitemap.
+
+Code that writes an absolute link itself, such as a feed, reads the site's
+address from `DVSiteAddress.current`: the tenant's address while a tenant's
+request runs, else `dartvel.seo.siteUrl` as the build's manifest names it,
+which `dv.serve` configures when it starts. It is null when the project names
+no address; code then falls back to the request's host as
+`DVSessionScope.requestHost` decides it (trusted proxies only).
+
 Text that changes by request inside an otherwise captured page -- a date, "today's
 menu", an opening-hours line -- is a slot. `DVModifier.pageSlot(name)` puts the
 semantics identifier `dartvel:slot:<name>` on the text (names are
