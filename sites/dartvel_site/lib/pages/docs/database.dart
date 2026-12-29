@@ -111,9 +111,11 @@ Widget _docsDatabasePage(BuildContext context) => const DocsArticle(
               'values when a column is added. DateTime expressions stay reader '
               'fallbacks, and encrypted fields never receive plaintext SQL '
               'defaults. The reader fallback works on document stores too.',
-          'A required field without a default fails on a missing or null '
-              'stored value, naming the data model, field and record key. '
-              'Declare a default or backfill the existing records deliberately.',
+          'A record missing a required field without a default cannot be '
+              'built as its data model: queries, find and all leave it out '
+              'and log it once, naming the data model, field and record key, '
+              'so its page answers 404 rather than failing. Declare a default '
+              'or backfill the existing records deliberately.',
           'On Postgres and MySQL it writes .dart_tool/dartvel_migration.sql '
               'for you to apply.',
           'A list, a map or a nested data model is stored as JSON text in one '

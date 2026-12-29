@@ -13220,12 +13220,26 @@ class const _Article({required final String id, required final String title});
   private, no-store` and `X-Robots-Tag: noindex`, the page data and rendered
   page caches step aside, and a link that fails verification or has expired
   serves the published record.
-- **A draft is held to the model's own rules.** What `@DVModel.validate(...)`
-  declares (the blog's slug rule, say) is checked when a draft is saved or
-  edited and again before a publish, and a refused draft is not kept: Studio
-  answers `400 bad_values` with the model's own words and each refused field
-  under `fields`. A record that could never be published never becomes a
-  version.
+- **A draft is held to the model's own fields and rules.** Every field that
+  is neither nullable nor given a default (the blog's `publishAt`, say) has to
+  be there, and what `@DVModel.validate(...)` declares (the blog's slug rule)
+  has to hold, when a draft is saved or edited and again at submit, approve,
+  schedule and publish. A refused draft is not kept: Studio answers
+  `400 bad_values` with every problem at once and each refused field under
+  `fields`. A record that could never be read back as its model never becomes
+  a version, and a version stored before a field was required cannot move on
+  until it is filled in. The generator tells Studio which fields have a
+  default (`hasDefault` in the model's spec); every other non-nullable field
+  is one the model cannot do without, as for a model designed in Studio.
+- **A scheduled publish checks too.** The content workflow asks
+  `publishable` before every publish, by a person or at a slot; a version
+  that fails it is not put live, goes back to approved with the reason as its
+  note, and is reported (`DVContentScheduleOutcome.incomplete`).
+- **A record its model cannot read is not a failed page.** A stored record
+  lacking a field the model cannot do without throws
+  `DVIncompleteRecordError` when built; a query, `find` and `all` pass it
+  over and log it once, so its page answers 404 as for a missing record and
+  every other record still shows.
 - **Application code is refused too.** A workflow model's generated `save()`
   and `destroy()` throw `DVWorkflowWriteRefused`, a 403 refusal with the
   same words Studio's refusal uses, so a backend function that tries one
