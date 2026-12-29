@@ -8,6 +8,7 @@
 import 'package:dartvel_flutter/dartvel_flutter.dart';
 import 'package:dartvel_flutter/src/widgets/password_reveal.dart'
     show dvServerDocumentAttribute;
+import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -93,6 +94,7 @@ Future<void> _tap(WidgetTester tester, String key) async {
 }
 
 void main() {
+  accessibleNames();
   testWidgets('a waiting code: the page asks for it and for an account',
       (WidgetTester tester) async {
     final _Server server = _Server();
@@ -192,5 +194,25 @@ void main() {
     expect(find.text('Studio has no owner yet'), findsOneWidget);
     expect(find.textContaining('dartvel admin setup-code'), findsOneWidget);
     expect(_key('code'), findsNothing);
+  });
+}
+
+void accessibleNames() {
+  testWidgets('every field is named for a screen reader', (WidgetTester tester) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await _open(tester, _Server());
+    await _tap(tester, 'mode-sign-up');
+    for (final (String key, String label) in <(String, String)>[
+      ('code', 'Setup code'),
+      ('name', 'Name'),
+      ('email', 'Email'),
+      ('password', 'Password'),
+    ]) {
+      final SemanticsNode node = tester.getSemantics(
+          find.descendant(of: _key(key), matching: find.byType(EditableText)));
+      expect(node.getSemanticsData().label, contains(label),
+          reason: '$label has no accessible name on its field');
+    }
+    semantics.dispose();
   });
 }

@@ -324,6 +324,12 @@ class _DVStudioFirstRunScreenState extends State<DVStudioFirstRunScreen> {
         style: const TextStyle(fontSize: 14, color: DVStudioStyle.ink),
         decoration: InputDecoration(
           suffixIcon: eye,
+          // The field's one visible label, always shown on its border, and its
+          // name for a screen reader: a caption above the field left the input
+          // an unnamed text box.
+          labelText: label,
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+          labelStyle: const TextStyle(fontSize: 13, color: DVStudioStyle.ink),
           isDense: true,
           filled: true,
           fillColor: DVStudioStyle.canvas,
@@ -345,21 +351,13 @@ class _DVStudioFirstRunScreenState extends State<DVStudioFirstRunScreen> {
       );
     }
 
-    return DVBox.list(
-      <Widget>[
-        DVStudioStyle.caption(label, color: DVStudioStyle.ink),
-        if (secret)
-          DVPasswordRevealBuilder(
-            label: label,
-            controller: controller,
-            eyeColor: DVStudioStyle.faint,
-            builder: (BuildContext context, bool obscured, Widget eye) =>
-                input(obscured, eye),
-          )
-        else
-          input(false, null),
-      ],
-      spacing: 6,
+    if (!secret) return input(false, null);
+    return DVPasswordRevealBuilder(
+      label: label,
+      controller: controller,
+      eyeColor: DVStudioStyle.faint,
+      builder: (BuildContext context, bool obscured, Widget eye) =>
+          input(obscured, eye),
     );
   }
 
