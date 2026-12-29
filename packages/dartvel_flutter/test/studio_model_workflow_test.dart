@@ -132,6 +132,13 @@ class _FakeServer {
       final Map<String, Object?> request = (sent! as Map).cast<String, Object?>();
       switch (request['action']) {
         case 'draft':
+          if ((request['values']! as Map)['title'] == '') {
+            return reply(400, <String, Object?>{
+              'error': 'bad_values',
+              'message': 'Give the article a title.',
+              'fields': <String, Object?>{'title': 'Give the article a title.'},
+            });
+          }
           title = '${(request['values']! as Map)['title'] ?? title}';
         case 'submit':
           state = 'review';
@@ -493,4 +500,37 @@ void main() {
     expect(find.textContaining('30 Dec 2026'), findsWidgets);
     expect(find.textContaining('09:00'), findsWidgets);
   });
+
+  testWidgets('a draft the model refuses says why where it is seen: beside the '
+      'buttons, read out, and under the field', (WidgetTester tester) async {
+    await openRecord(tester);
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('dv-studio-field-title')),
+        matching: find.byType(EditableText),
+      ),
+      '',
+    );
+    await tester.tap(action('draft'));
+    await tester.pumpAndSettle();
+    // Beside the buttons that were pressed, not at the end of a long form.
+    final Finder problem = find.byKey(const ValueKey<String>('dv-studio-form-problem'));
+    expect(find.descendant(of: problem, matching: find.text('Give the article a title.')),
+        findsOneWidget);
+    expect(
+      tester.getSemantics(find
+          .descendant(of: problem, matching: find.byType(Semantics))
+          .first),
+      matchesSemantics(isLiveRegion: true, label: 'Give the article a title.'),
+    );
+    // And under the field it is about.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('dv-studio-field-title-problem')),
+        matching: find.text('Give the article a title.'),
+      ),
+      findsOneWidget,
+    );
+  });
 }
+

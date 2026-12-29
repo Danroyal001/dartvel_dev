@@ -106,11 +106,16 @@ Future<List<DVPageDocument>> dvPublishedPagesFromServer() async {
 
 /// A request the backend refused, with what it said.
 class DVStudioRemoteError implements Exception {
-  const DVStudioRemoteError(this.status, this.code, this.message);
+  const DVStudioRemoteError(this.status, this.code, this.message,
+      {this.fields = const <String, String>{}});
 
   final int status;
   final String code;
   final String message;
+
+  /// What is wrong with each refused field, by field name, when the
+  /// refusal is about values.
+  final Map<String, String> fields;
 
   @override
   String toString() => message;
@@ -531,6 +536,11 @@ class DVStudioClient {
       reply.status,
       '${error['error'] ?? 'http_${reply.status}'}',
       message,
+      fields: <String, String>{
+        if (error['fields'] case final Map<Object?, Object?> fields)
+          for (final MapEntry<Object?, Object?> field in fields.entries)
+            '${field.key}': '${field.value}',
+      },
     );
   }
 
@@ -2887,6 +2897,10 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
   String? _error;
   bool _conflict = false;
 
+  /// What the server said is wrong with each field it refused, shown under
+  /// the field.
+  Map<String, String> _fieldProblems = const <String, String>{};
+
   /// How many times each field was filled from the Media library, so its
   /// text field is drawn afresh with the chosen address.
   final Map<String, int> _mediaPicks = <String, int>{};
@@ -2940,6 +2954,7 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
     setState(() {
       _saving = true;
       _error = null;
+      _fieldProblems = const <String, String>{};
     });
     try {
       DateTime? at;
@@ -2980,7 +2995,12 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
     } on _DVStudioFormProblem catch (problem) {
       if (mounted) setState(() => _error = problem.message);
     } on DVStudioRemoteError catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+          _fieldProblems = error.fields;
+        });
+      }
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     } finally {
@@ -3402,6 +3422,7 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
     setState(() {
       _saving = true;
       _error = null;
+      _fieldProblems = const <String, String>{};
       _conflict = false;
     });
     try {
@@ -3418,6 +3439,7 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
       if (mounted) {
         setState(() {
           _error = error.message;
+          _fieldProblems = error.fields;
           _conflict = error.status == 409;
         });
       }
@@ -3521,6 +3543,13 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
                       ]),
                       const SizedBox(height: DVStudioStyle.space1),
                       _control(field),
+                      if (_fieldProblems[field.name] case final String problem)
+                        Padding(
+                          key: ValueKey<String>('dv-studio-field-${field.name}-problem'),
+                          padding: const .only(top: DVStudioStyle.space1),
+                          child: DVStudioStyle.caption(problem,
+                              color: DVStudioStyle.danger),
+                        ),
                     ],
                   ),
                 ),
@@ -3530,9 +3559,8 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
                   'Some sensitive fields are not shown or written here.',
                   color: DVStudioStyle.faint,
                 ),
-              if (_error != null) ...<Widget>[
+              if (_error != null && _conflict) ...<Widget>[
                 const SizedBox(height: DVStudioStyle.space3),
-                DVStudioStyle.body(_error!, color: DVStudioStyle.danger),
                 if (_conflict)
                   Padding(
                     padding: const .only(top: DVStudioStyle.space2),
@@ -3558,9 +3586,17 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
               ? Column(
                   crossAxisAlignment: .stretch,
                   mainAxisSize: .min,
-                  children: _workflowFooter(),
+                  children: <Widget>[
+                    ?_problem(),
+                    ..._workflowFooter(),
+                  ],
                 )
-              : Row(
+              : Column(
+                  crossAxisAlignment: .stretch,
+                  mainAxisSize: .min,
+                  children: <Widget>[
+                    ?_problem(),
+                    Row(
             children: <Widget>[
               if (!_isNew)
                 DVStudioControl(
@@ -3580,8 +3616,29 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
               ),
             ],
           ),
+                  ],
+                ),
         ),
       ],
+    );
+  }
+
+  /// Why the last save or step was refused, beside the buttons that were
+  /// pressed -- not at the end of a long form, out of sight -- and read out
+  /// by a screen reader the moment it appears.
+  Widget? _problem() {
+    final String? problem = _error;
+    if (problem == null) return null;
+    return Padding(
+      key: const ValueKey<String>('dv-studio-form-problem'),
+      padding: const .only(bottom: DVStudioStyle.space2),
+      child: Semantics(
+        liveRegion: true,
+        container: true,
+        label: problem,
+        excludeSemantics: true,
+        child: DVStudioStyle.body(problem, color: DVStudioStyle.danger),
+      ),
     );
   }
 
