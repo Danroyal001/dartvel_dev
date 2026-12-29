@@ -89,7 +89,12 @@ const String dvLayoutControlsScript = r'''() => {
       // module is off. A module's link is read as a link below.
       out.push({k: 'm', name: identifier.slice('dartvel:module|'.length), r});
     } else if (el.tagName === 'A') {
-      out.push({k: 'a', href: el.getAttribute('href'), name: el.getAttribute('aria-label') || own(el), r});
+      // A link a module added says whose it is: the capture reads the page
+      // again with that module off.
+      const link = {k: 'a', href: el.getAttribute('href'), name: el.getAttribute('aria-label') || own(el)};
+      if (identifier.startsWith('dartvel:module|')) link.m = identifier.slice('dartvel:module|'.length);
+      link.r = r;
+      out.push(link);
     } else if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
       // The field's node, not the input Flutter sizes inside it.
       const node = el.closest('flt-semantics');
@@ -293,6 +298,7 @@ Future<bool> dvCaptureLayout(
       final _Read? dark = await _settledSnapshot(page, settle, 'dark', width);
       if (dark != null) entry['dark'] = dark.snapshot;
     }
+    await _captureModulesOff(page, captured, settle);
   } finally {
     await _scheme(page, 'light');
     await page.setViewport(back);
@@ -301,6 +307,84 @@ Future<bool> dvCaptureLayout(
     ..parent.createSync(recursive: true)
     ..writeAsStringSync(jsonEncode(<String, Object?>{'widths': captured}));
   return true;
+}
+
+/// The modules that contributed to the page at some width of [captured]: a
+/// card or section (`k: m`) or a link (`m`), sorted.
+List<String> _modulesOnPage(List<Map<String, Object?>> captured) {
+  final Set<String> modules = <String>{};
+  for (final Map<String, Object?> entry in captured) {
+    for (final Object? control in (entry['controls'] as List<Object?>? ?? const <Object?>[])) {
+      if (control is! Map) continue;
+      final Object? module = control['k'] == 'm' ? control['name'] : control['m'];
+      if (module is String && module.isNotEmpty) modules.add(module);
+    }
+  }
+  return modules.toList()..sort();
+}
+
+const String _modulesOffScript = '''(ids) => {
+  const hook = globalThis.__dartvelCapture;
+  return !!(hook && typeof hook.modulesOff === "function" && hook.modulesOff(ids));
+}''';
+
+const String _locationScript = '''() => {
+  const hook = globalThis.__dartvelCapture;
+  return hook && typeof hook.location === "function" ? String(hook.location()) : null;
+}''';
+
+const String _goScript = '''(path) => {
+  const hook = globalThis.__dartvelCapture;
+  if (hook && typeof hook.go === "function") hook.go(path);
+}''';
+
+/// Reads the page again at each width of [captured] (light, first height)
+/// with each module that contributed to it switched off, one at a time,
+/// into each width's `off`: where the app lays out what is left. The
+/// server-rendered page moves its pieces there while that module is off
+/// (`dvSsrFirstLayout`), so switching a module off in Studio leaves no gap
+/// and no jump at the handover. A module whose own page this is (the page is
+/// not found with it off) is not read off. The app is put back as it was.
+Future<void> _captureModulesOff(Page page, List<Map<String, Object?>> captured, Duration settle) async {
+  final List<String> modules = _modulesOnPage(captured);
+  if (modules.isEmpty) return;
+  final String? home = await page.evaluate<String?>(_locationScript);
+  bool switched = false;
+  try {
+    await _scheme(page, 'light');
+    for (final String module in modules) {
+      if (await page.evaluate<bool>(_modulesOffScript, args: <Object?>[jsonEncode(<String>[module])]) != true) {
+        return;
+      }
+      switched = true;
+      final Map<String, Map<String, Object?>> reads = <String, Map<String, Object?>>{};
+      bool moved = false;
+      for (final Map<String, Object?> entry in captured) {
+        final int width = entry['width']! as int;
+        await page.setViewport(DeviceViewport(width: width, height: entry['height']! as int));
+        final _Read? read = await _settledSnapshot(page, settle, 'light', width, withControls: true);
+        if (home != null && await page.evaluate<String?>(_locationScript) != home) {
+          moved = true;
+          break;
+        }
+        if (read == null) continue;
+        reads['$width'] = <String, Object?>{'items': read.snapshot['items'], 'controls': read.controls};
+      }
+      if (moved) {
+        // Its own page: put the module back on and the page back where it was.
+        await page.evaluate<bool>(_modulesOffScript, args: <Object?>['[]']);
+        await page.evaluate<void>(_goScript, args: <Object?>[home]);
+        continue;
+      }
+      for (final Map<String, Object?> entry in captured) {
+        final Map<String, Object?>? read = reads['${entry['width']}'];
+        if (read == null) continue;
+        ((entry['off'] ??= <String, Object?>{}) as Map<String, Object?>)[module] = read;
+      }
+    }
+  } finally {
+    if (switched) await page.evaluate<bool>(_modulesOffScript, args: <Object?>['[]']);
+  }
 }
 
 /// The fonts the app draws with, from the FontManifest.json under [webRoot]

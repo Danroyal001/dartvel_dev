@@ -149,6 +149,7 @@ void main() {
   group('a slow scheme switch', _laggingSchemeTests);
   group('an app that says when it is idle', _idleTests);
   group('reading each picture without waiting longer than it must', _promptTests);
+  group('a page with modules on it', _moduleTests);
 
   group('in a browser', () {
     late Browser browser;
@@ -189,7 +190,7 @@ void main() {
           jsonDecode(await page.evaluate<String>(dvLayoutControlsScript)) as List<Object?>;
       await page.close();
       expect(controls, <Object?>[
-        <String, Object?>{'k': 'a', 'href': '/blog', 'name': 'Blog', 'r': <Object?>[10, 20, 80, 30]},
+        <String, Object?>{'k': 'a', 'href': '/blog', 'name': 'Blog', 'm': 'blog', 'r': <Object?>[10, 20, 80, 30]},
         <String, Object?>{'k': 'm', 'name': 'gallery', 'r': <Object?>[10, 100, 300, 120]},
       ]);
     });
@@ -421,6 +422,85 @@ void _promptTests() {
           reason: 'controls at ${entry['width']}');
       final Map<String, Object?> tall = entry['tall']! as Map<String, Object?>;
       expect(control(tall['controls']), pictured(tall), reason: 'tall controls at ${entry['width']}');
+    }
+  }, timeout: const Timeout(Duration(minutes: 2)));
+}
+
+/// An app with two modules' cards on its page (blog, then gallery, then the
+/// app's own about card, in a column) that the capture can switch off, as
+/// dartvel_flutter's hook does (`modulesOff`), and that says where its
+/// router is (a module's own page goes to not found with the module off).
+const String _modulesApp = '''<!DOCTYPE html><html><body style="margin:0"><flt-semantics-host></flt-semantics-host><script>
+let off = [];
+globalThis.__offCalls = [];
+const cards = () => ['blog', 'gallery', 'about'].filter((id) => !off.includes(id));
+const draw = () => {
+  document.querySelector('flt-semantics-host').innerHTML = cards().map((id, index) =>
+    '<a href="/' + id + '"' + (id === 'about' ? '' : ' flt-semantics-identifier="dartvel:module|' + id + '"') +
+    ' style="position:absolute;left:20px;top:' + (100 + 200 * index) + 'px;width:300px;height:120px">' + id + '</a>').join('');
+};
+draw();
+let busyUntil = 0;
+globalThis.__dartvelCapture = {
+  idle: () => Date.now() > busyUntil,
+  brightness: () => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+  location: () => (location.hash === '#owned' && off.includes('blog')) ? '/404' : '/',
+  modulesOff: (ids) => { globalThis.__offCalls.push(ids); off = JSON.parse(ids); busyUntil = Date.now() + 200; draw(); return true; },
+  snapshot: () => JSON.stringify({
+    width: innerWidth, height: innerHeight,
+    brightness: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+    items: cards().map((id, index) => ({k: 't', r: [44, 124 + 200 * index, 100, 24], z: 1, s: true, text: id})),
+  }),
+};
+</script></body></html>''';
+
+void _moduleTests() {
+  late Browser browser;
+  setUpAll(() async {
+    browser = await puppeteer.launch(executablePath: await dvChromeExecutable(), args: dvChromeLaunchArgs);
+  });
+  tearDownAll(() => browser.close());
+
+  Future<(Map<String, Object?>, List<Object?>)> capture({String hash = ''}) async {
+    final Page page = await browser.newPage();
+    await page.setContent(_modulesApp);
+    if (hash.isNotEmpty) await page.evaluate<void>('() => { location.hash = "$hash"; }');
+    final Directory root = Directory.systemTemp.createTempSync('dv_modules');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final String path = p.join(root.path, 'x.layout.json');
+    expect(await dvCaptureLayout(page, <int>[390, 1366], path: path), isTrue);
+    final List<Object?> calls = await page.evaluate<List<Object?>>('() => globalThis.__offCalls');
+    await page.close();
+    return (jsonDecode(File(path).readAsStringSync()) as Map<String, Object?>, calls);
+  }
+
+  test('each module on the page is read again switched off, at every width', () async {
+    final (Map<String, Object?> written, List<Object?> _) = await capture();
+    for (final Object? width in written['widths']! as List<Object?>) {
+      final Map<String, Object?> entry = width! as Map<String, Object?>;
+      final Map<String, Object?> off = entry['off']! as Map<String, Object?>;
+      expect(off.keys, unorderedEquals(<String>['blog', 'gallery']), reason: 'at ${entry['width']}');
+      // With the blog off, about is drawn where the gallery was, and its
+      // link is read where it now is.
+      final Map<String, Object?> blogOff = off['blog']! as Map<String, Object?>;
+      final List<Object?> items = blogOff['items']! as List<Object?>;
+      expect(items.map((Object? item) => (item! as Map<String, Object?>)['text']), <String>['gallery', 'about']);
+      expect(((items.last! as Map<String, Object?>)['r']! as List<Object?>)[1], 324);
+      final List<Object?> controls = blogOff['controls']! as List<Object?>;
+      expect(controls.map((Object? control) => (control! as Map<String, Object?>)['href']), <String>['/gallery', '/about']);
+    }
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('the app is put back as it was after, every module on', () async {
+    final (Map<String, Object?> _, List<Object?> calls) = await capture();
+    expect(calls, <String>['["blog"]', '["gallery"]', '[]']);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test("a module whose own page this is is not read off: the page is not found then", () async {
+    final (Map<String, Object?> written, List<Object?> _) = await capture(hash: '#owned');
+    for (final Object? width in written['widths']! as List<Object?>) {
+      final Map<String, Object?> off = (width! as Map<String, Object?>)['off']! as Map<String, Object?>;
+      expect(off.keys, <String>['gallery']);
     }
   }, timeout: const Timeout(Duration(minutes: 2)));
 }
