@@ -3,9 +3,10 @@
 // sample hotel. At request time the server reads the same endpoints as the
 // request's own visitor, lines the request's answers up with the sample's,
 // field by field, and serves the captured page saying the request's values:
-// its name, its phone, its rules and its rooms, as many as it has. Anything
-// it cannot line up is not served from the capture at all (null), so a
-// sample value is never shown to another hotel.
+// its name, its phone, its rules and its rooms, as many as it has. A value
+// it cannot say is left out on its own; a list it cannot lay out sends the
+// page back to how it was (null). Either way a sample value is never shown
+// to another hotel.
 import 'package:dartvel_core/dartvel.dart';
 import 'package:test/test.dart';
 
@@ -134,6 +135,45 @@ void main() {
     expect(served, isNot(contains('2348000000100')));
     expect(served, isNot(contains('Akwa')));
     expect(served, contains('Ibom Rest'));
+  });
+
+  // hotel-dv, 3.50.15: the home page's "From ₦35,000 a night. Every room
+  // has air conditioning" is worked out from every room. A hotel with other
+  // rooms gets the rest of the page in its own values, and that sentence left
+  // out: never the sample's.
+  test("a sentence worked out from the whole list is left out for another hotel, and no sample word is served", () {
+    List<Map<String, Object?>> rooms(List<Map<String, Object?>> types, List<String> amenities) => <Map<String, Object?>>[
+          for (final Map<String, Object?> type in types) <String, Object?>{...type, 'amenities': amenities},
+        ];
+    final Map<String, Object?> sample = _answers(types: rooms(<Map<String, Object?>>[
+      <String, Object?>{'id': 'type-standard', 'name': 'Standard Room', 'rate': 3500000, 'summary': 'Quiet room'},
+      <String, Object?>{'id': 'type-twin', 'name': 'Twin Room', 'rate': 4500000, 'summary': 'Two beds'},
+    ], <String>['Air conditioning', 'Hot water']));
+    final Map<String, Object?> ibom = _answers(
+      name: 'Ibom Rest',
+      phone: '0803 555 0199',
+      policies: 'Quiet hours after 11 pm.\nPets are welcome.\nCheck out by noon.',
+      types: rooms(<Map<String, Object?>>[
+        <String, Object?>{'id': 'type-garden', 'name': 'Garden Room', 'rate': 2000000, 'summary': 'Garden view'},
+      ], <String>['Ceiling fan']),
+    );
+    final String laidOut = _laidOut
+        .replaceFirst('#dva2{', '#dvr8{left:20px;top:330px;width:300px;height:20px}#dva2{')
+        .replaceFirst('<p><a id="dva2"', '<p><span id="dvr8">From ₦35,000 a night. Every room has Air conditioning and Hot water.</span></p>\n<p><a id="dva2"');
+    final String captured = dvMarkCaptureData(laidOut, dvCaptureSampleValues(sample.values));
+    expect(captured, contains('id="dvr8" data-dv-data='));
+    final String? page = dvAlignCaptureData(captured, sample, ibom);
+    expect(page, isNotNull);
+    final String served = dvKeepConfirmedData(page!, '');
+    expect(served, isNot(contains('From ₦')));
+    expect(served, isNot(contains('Every room has')));
+    for (final String word in <String>['Akwa', 'No smoking', 'Visitors', 'Standard Room', 'Twin Room', '35,000', '45,000', 'Quiet room', 'Two beds', '0800', 'Air conditioning', 'Hot water']) {
+      expect(served, isNot(contains(word)), reason: word);
+    }
+    expect(served, contains('Ibom Rest'));
+    expect(served, contains('Garden Room'));
+    expect(served, contains('Pets are welcome.'));
+    expect(served, contains('Call 0803 555 0199'));
   });
 
   test('a list the page shows only part of cannot be counted: no captured page', () {
