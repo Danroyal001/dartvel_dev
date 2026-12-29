@@ -1,0 +1,51 @@
+// Every gallery page lays out without an error at phone, tablet and desktop
+// widths: a layout that throws at runtime leaves the build's capture empty.
+import 'package:dartvel_gallery/src/gallery.dart';
+import 'package:dartvel_gallery/src/views.dart';
+import 'package:dartvel_gallery/src/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+const GalleryAlbumView _album = GalleryAlbumView(id: 'a', slug: 'trip', title: 'Trip', description: 'By the sea', published: true);
+const List<GalleryPhotoView> _photos = <GalleryPhotoView>[
+  GalleryPhotoView(id: 'p1', galleryAlbumId: 'a', image: '/p1.jpg', alt: 'Beach', caption: 'The beach', width: 1200, height: 800),
+  GalleryPhotoView(id: 'p2', galleryAlbumId: 'a', image: '/p2.jpg', alt: 'Boat', width: 1200, height: 800),
+];
+
+Future<void> _pump(WidgetTester tester, double width, Widget Function(BuildContext context) page) async {
+  tester.view.physicalSize = Size(width, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: Builder(builder: page)))));
+  await tester.pump();
+}
+
+void main() {
+  const GalleryAlbumPage album = GalleryAlbumPage(album: _album, photos: _photos);
+  for (final double width in <double>[390, 1024, 1366]) {
+    testWidgets('the album list lays out at $width wide', (WidgetTester tester) async {
+      await _pump(tester, width, (BuildContext context) => galleryAlbumsView(context, <GalleryAlbumCard>[
+            galleryAlbumCard(_album, photoCount: 2, first: _photos.first),
+            galleryAlbumCard(const GalleryAlbumView(id: 'b', slug: 'empty', title: 'Empty', published: true), photoCount: 0),
+          ], title: 'Gallery'));
+      expect(tester.takeException(), isNull);
+      expect(find.text('Trip'), findsOneWidget);
+      expect(find.text('No photos yet'), findsOneWidget);
+      expect(tester.getSize(find.text('Gallery')).width, lessThanOrEqualTo(1200));
+    });
+
+    testWidgets('an album lays out at $width wide', (WidgetTester tester) async {
+      await _pump(tester, width, (BuildContext context) => galleryAlbumView(context, album));
+      expect(tester.takeException(), isNull);
+      expect(find.text('The beach'), findsOneWidget);
+      expect(find.text('2 photos'), findsOneWidget);
+    });
+
+    testWidgets('a photo lays out at $width wide', (WidgetTester tester) async {
+      await _pump(tester, width, (BuildContext context) => galleryPhotoView(context, galleryPhotoIn(album, 'p1')!));
+      expect(tester.takeException(), isNull);
+      expect(find.text('Photo 1 of 2'), findsOneWidget);
+      expect(find.text('Next photo'), findsOneWidget);
+    });
+  }
+}

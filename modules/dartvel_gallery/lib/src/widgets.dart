@@ -40,7 +40,7 @@ ColorScheme _scheme(BuildContext context) => Theme.of(context).colorScheme;
 
 /// The page frame: a bounded width with the outer margins of the scale.
 Widget galleryFrame(BuildContext context, List<Widget> children, {double maxWidth = 1200}) => DVBox(
-      DVBox.list(children, spacing: 24).modifier(const DVModifier().maxWidth(maxWidth).fill()),
+      DVBox.list(children, spacing: 24).modifier(const DVModifier().maxWidth(maxWidth).width(double.infinity)),
     ).modifier(const DVModifier().paddingSymmetric(horizontal: 16, vertical: 32).centered());
 
 Widget galleryMuted(BuildContext context, String text) =>
