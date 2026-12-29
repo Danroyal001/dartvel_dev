@@ -391,6 +391,9 @@ class ModelGenerator {
         // hand it -- and handing it is what nobody could do before.
         final bool capture = flagArg('capture', false);
         if (capture) captured.add(className);
+        // @DVModel(workflow: true): records go through the content workflow,
+        // which the server and Studio read from the spec below.
+        final bool workflow = flagArg('workflow', false);
 
         // Same reasoning for the semantic index. Building one by hand meant
         // restating the id, the fields, the loader, the sensitive set and the
@@ -451,6 +454,13 @@ class ModelGenerator {
               'Dartvel: $sourceClassName: local: true and capture: true '
               'cannot be declared together. Change capture is the server\'s '
               'log, and a local model never reaches a server.',
+            );
+          }
+          if (workflow) {
+            throw StateError(
+              'Dartvel: $sourceClassName: local: true and workflow: true '
+              'cannot be declared together. The workflow publishes records '
+              'on the server, and a local model never reaches one.',
             );
           }
         }
@@ -2594,6 +2604,7 @@ class ModelGenerator {
             versioned: versioned,
             softDelete: softDelete,
             capture: capture,
+            workflow: workflow,
             fields: <DVStudioFieldSpec>[
               for (final Map<String, String> f in fields)
                 DVStudioFieldSpec.fromJson(<String, Object?>{
@@ -2640,6 +2651,7 @@ class ModelGenerator {
             // device's replayed ones -- are recorded as its saves are, and
             // the capture runtime backfills the tables named here.
             '${capture ? '    capture: true,\n' : ''}'
+            '${workflow ? '    workflow: true,\n' : ''}'
             // Only the models that said so. The route that applies replayed
             // writes builds its registry from these, and a spec that
             // defaulted to a strategy would put every model in it.
