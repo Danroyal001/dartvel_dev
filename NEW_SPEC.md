@@ -18476,6 +18476,13 @@ request names -- before the per-host and per-tenant views are taken. An entry
 the build already listed is not repeated, a source that fails is left out, and
 only site paths are written. There is no second sitemap per module.
 
+Code that writes an absolute link itself, such as a feed, reads the site's
+address from `DVSiteAddress.current`: the tenant's address while a tenant's
+request runs, else `dartvel.seo.siteUrl` as the build's manifest names it,
+which `dv.serve` configures when it starts. It is null when the project names
+no address; code then falls back to the request's host as
+`DVSessionScope.requestHost` decides it (trusted proxies only).
+
 Text that changes by request inside an otherwise captured page -- a date, "today's
 menu", an opening-hours line -- is a slot. `DVModifier.pageSlot(name)` puts the
 semantics identifier `dartvel:slot:<name>` on the text (names are
