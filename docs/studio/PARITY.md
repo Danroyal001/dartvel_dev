@@ -181,6 +181,7 @@ Full accessibility remains **Partial** until those flows are verified too.
 | Translations | Every language with what it is missing, each text beside the default language's, a change saved without a rebuild (placeholders checked), languages added, ARB export and import | Partial: interface text done; per-record translations of data model fields missing (Webflow Localization, Bubble languages) |
 | Tasks | Background jobs from the project graph | Done (list only) |
 | Queue / Cache | Queue names and cache entries | Partial |
+| Backups | The database and every stored file: back up now, check a backup restores, put one back after a confirmation (switched in at the next start, restart button under systemd), schedule and how many are kept; one URL per backup | Done for one server (Bubble and Power Apps restore points are hosted and point-in-time; Studio has no point-in-time recovery and no off-host copy) |
 | GitHub | Diff, pull request or push of the project's `studio/` folder | Not in any of the four; unique to Dartvel |
 | Team | Grants by address | Partial (no roles editor) |
 | Activity | What was done and by whom, filtered in the address, one entry per address, CSV/JSON export, retention | Partial: the review workflow's draft/approve/schedule steps and writes made by the application's own code are not recorded |

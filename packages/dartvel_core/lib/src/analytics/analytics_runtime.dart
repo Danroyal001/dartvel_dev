@@ -577,7 +577,7 @@ abstract final class DVPrivacyRuntime {
     final DVScheduler? scheduler =
         schedules(clock: clock, lease: lease, onFailure: onFailure);
     if (scheduler == null) return null;
-    return Timer.periodic(every, (Timer _) => unawaited(scheduler.tick()));
+    return scheduler.tickEvery(every);
   }
 
   /// Forgets the configuration and installed adapters, for tests.

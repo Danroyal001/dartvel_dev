@@ -18,7 +18,18 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:dartvel_core/dartvel.dart' as core
-    show DVDatabase, DVStudioApi, DVStudioModelSpec, Headers, Request, Response;
+    show
+        DVBackupSettings,
+        DVDatabase,
+        DVStudioApi,
+        DVStudioModelSpec,
+        Headers,
+        Request,
+        Response,
+        dvBackupContents,
+        dvBackupScheduleText,
+        dvBackupSize,
+        dvStudioMoment;
 import 'package:dartvel_core/dartvel.dart'
     show
         DVAccess,
@@ -30,6 +41,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
 import '../../dartvel_flutter.dart';
+import '../accessibility/reduced_motion.dart' show dvMotionDuration;
 import 'studio_first_run.dart';
 import 'studio_server_transport_stub.dart'
     if (dart.library.js_interop) 'studio_server_transport_web.dart' as transport;
@@ -37,6 +49,7 @@ import 'studio_sign_in.dart';
 
 part 'studio_data_api.dart';
 part 'studio_model_designer.dart';
+part 'studio_backups_section.dart';
 
 /// What the backend answered: a status and the decoded JSON body.
 class DVStudioReply {
@@ -624,6 +637,38 @@ class DVStudioClient {
           '$key',
       ];
 
+  /// The Backups screen: the backups this server keeps, the schedule, the
+  /// last clean restore, and a restore waiting for the next start.
+  Future<Map<String, Object?>> backups() async =>
+      _map(await _send('GET', 'api/backups'));
+
+  /// Takes a backup now, checks it restores, and returns its id.
+  Future<String> backUpNow() async =>
+      '${_map(await _send('POST', 'api/backups'))['id']}';
+
+  /// Checks every byte of backup [id] and restores it into a throwaway copy.
+  Future<({bool ok, List<String> problems})> verifyBackup(String id) async {
+    final Map<String, Object?> body =
+        _map(await _send('POST', 'api/backups/${_segment(id)}/verify'));
+    return (
+      ok: body['ok'] == true,
+      problems: <String>[
+        for (final Object? p in (body['problems'] as List?) ?? const <Object?>[]) '$p',
+      ],
+    );
+  }
+
+  /// Stages backup [id] to be put back when the server next starts.
+  Future<Map<String, Object?>> restoreBackup(String id) async =>
+      _map(await _send('POST', 'api/backups/${_segment(id)}/restore'));
+
+  /// Saves the schedule and how many backups are kept.
+  Future<Map<String, Object?>> saveBackupSettings(Map<String, Object?> settings) async =>
+      _map(await _send('PUT', 'api/backups/settings', body: settings));
+
+  /// Restarts a supervised server, which switches a staged restore in.
+  Future<void> restartServer() => _send('POST', 'api/backups/restart');
+
   /// The project graph the build wrote beside Studio: models, routes,
   /// functions and jobs, with the file each is declared in.
   Future<Map<String, Object?>> manifest() async =>
@@ -1146,6 +1191,17 @@ List<DVStudioSection> dvStudioServerSections(
         build: (BuildContext context) => _DVStudioCacheSection(client: client),
       ),
       DVStudioSection.opening(
+        id: 'backups',
+        label: 'Backups',
+        icon: Icons.backup_outlined,
+        build: (BuildContext context, DVStudioSelection selection) =>
+            _DVStudioBackupsSection(
+          client: client,
+          backup: selection.object,
+          onSelect: (String id) => selection.select?.call(id),
+        ),
+      ),
+      DVStudioSection.opening(
         id: 'platforms',
         label: 'Platforms',
         icon: Icons.devices_outlined,
@@ -1390,12 +1446,7 @@ final RegExp _momentName =
     RegExp(r'(At|On|Date|Time|Timestamp)$|^(date|time|timestamp)$');
 
 /// `2026-09-17 13:00 UTC`.
-String _formatMoment(DateTime moment) {
-  final DateTime utc = moment.toUtc();
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${utc.year.toString().padLeft(4, '0')}-${two(utc.month)}-'
-      '${two(utc.day)} ${two(utc.hour)}:${two(utc.minute)} UTC';
-}
+String _formatMoment(DateTime moment) => core.dvStudioMoment(moment);
 
 /// A plain table in Studio's style.
 class _DVStudioTable extends StatelessWidget {
