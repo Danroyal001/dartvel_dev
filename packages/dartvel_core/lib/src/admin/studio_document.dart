@@ -191,6 +191,13 @@ const List<DVStudioScreenSpec> dvStudioScreens = <DVStudioScreenSpec>[
         'push.',
   ),
   DVStudioScreenSpec(
+    id: 'api-keys',
+    label: 'API',
+    summary:
+        'Keys that let other sites and apps read the data models this '
+        'application opens to them, made and taken back here.',
+  ),
+  DVStudioScreenSpec(
     id: 'access',
     label: 'Team',
     summary: 'Who may open Studio for this application.',

@@ -45,6 +45,7 @@ import '../modules/modules.dart'
     show DVModule, DVModuleData, DVModuleDataMode, DVModuleRegistry, dvModuleRegistry;
 import '../schema/generated_schema.dart' show dvTenantColumn;
 import '../tenancy/tenants.dart';
+import 'data_api_access.dart' show dvDataApiStudio;
 import 'studio_access.dart';
 import 'studio_activity.dart';
 import '../observability/observability.dart' show DVObservability;
@@ -599,6 +600,8 @@ class DVStudioApi {
             return await _activityAt(request, method, segments.sublist(1));
           case 'translations':
             return await _translationsAt(request, method, segments.sublist(1));
+          case 'data-api':
+            return await dvDataApiStudio(this, request, method, segments.sublist(1));
         }
         throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
       });
@@ -624,6 +627,32 @@ class DVStudioApi {
         method: method,
         path: <String>['models', spec.id, 'records', ...rest],
       );
+
+  /// One page of [spec]'s records, as Studio shows a record (sensitive
+  /// fields left out), with how many [where] picks in all: the data API's paged
+  /// list. The filter, order and paging are the database's.
+  Future<({List<Map<String, Object?>> records, int total})> recordPage(
+    DVStudioModelSpec spec, {
+    DVFilter? where,
+    List<DVSort> orderBy = const <DVSort>[],
+    int? limit,
+    int? offset,
+  }) async {
+    final DVRecordTable table = _table(spec);
+    await prepare(spec, table);
+    final List<DVRecord> records = await table.select(
+      where: where,
+      orderBy: orderBy,
+      limit: limit,
+      offset: offset,
+    );
+    return (
+      records: <Map<String, Object?>>[
+        for (final DVRecord record in records) _recordJson(spec, record),
+      ],
+      total: await table.countWhere(where: where),
+    );
+  }
 
   /// [run]'s answer, with a refusal or a conflict answered as Studio shows
   /// one.

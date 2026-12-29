@@ -337,7 +337,7 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           'Where Studio stands against Figma, Webflow, Bubble and Power Apps',
       children: <Widget>[
         DocsText(
-          'PARITY.md lists 70 features of those four tools. Each '
+          'PARITY.md lists 71 features of those four tools. Each '
           'row names the file that carries it, and a row without a '
           'file is not built. Done means a person can do the thing in '
           'free Studio today. It does not mean the thing works the way '
@@ -348,7 +348,7 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           rows: <List<String>>[
             <String>['Figma', '7', '6', '9'],
             <String>['Webflow', '4', '10', '3'],
-            <String>['Bubble', '4', '12', '0'],
+            <String>['Bubble', '4', '13', '0'],
             <String>['Power Apps', '3', '10', '2'],
           ],
         ),
@@ -395,7 +395,7 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           'Dartvel Studio',
           missing: <String>[
             'Built means each screen above works in free Studio. It does '
-                'not mean parity: see the counts above, where 38 rows of 70 '
+                'not mean parity: see the counts above, where 39 rows of 71 '
                 'are Partial and 14 are Missing.',
             'Drag from the palette is Partial: you insert by tapping an '
                 'entry or with the command palette, and there is no '
