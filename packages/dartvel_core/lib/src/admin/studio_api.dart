@@ -30,6 +30,8 @@ import '../../dartvel.dart'
         DVCacheTags,
         DVJobEnvelope,
         DVJobPayload,
+        DVLocalBillingProvider,
+        DVBillingProvider,
         DVMemoryMailProvider,
         DVMemoryNotificationProvider,
         DVNotificationProvider,
@@ -53,6 +55,9 @@ import '../modules/modules.dart'
     show DVModule, DVModuleData, DVModuleDataMode, DVModuleRegistry, dvModuleRegistry;
 import '../schema/generated_schema.dart' show dvTenantColumn;
 import '../sync/model_sync.dart' show DVModelSync;
+import '../analytics/analytics.dart'
+    show Analytics, AnalyticsEvent, AnalyticsProvider, LocalAnalyticsProvider;
+import '../billing/dv_billing.dart' show DVBilling;
 import '../tenancy/tenants.dart';
 import 'studio_access.dart';
 import 'studio_model_schema.dart';
@@ -577,6 +582,8 @@ class DVStudioApi {
             if (segments.length == 1) return _outbox(method);
           case 'policies':
             if (segments.length == 1) return _policies(method);
+          case 'entitlements':
+            if (segments.length == 1) return _entitlements(method);
           case 'analytics':
             return await _analyticsAt(request, method, segments.sublist(1));
           case 'graph':
@@ -2186,6 +2193,55 @@ class DVStudioApi {
                 'title': sent.message.title,
                 'to': sent.recipient,
               },
+        ],
+      },
+    });
+  }
+
+  // ---- entitlements ------------------------------------------------------
+
+  /// Who holds which entitlement under the local billing provider, and the
+  /// last 50 events the local analytics providers recorded, newest first.
+  ///
+  /// `kept` is false where the provider is a hosted one: Stripe, Paddle or a
+  /// hosted analytics backend keeps its records on its own infrastructure,
+  /// and an empty list here must not read as nobody having paid.
+  Response _entitlements(String method) {
+    if (method != 'GET') _notAllowed();
+    final DVBillingProvider? billing = const DVBilling().provider;
+    final Map<String, Set<String>> grants =
+        billing is DVLocalBillingProvider ? billing.grants : const <String, Set<String>>{};
+    final List<LocalAnalyticsProvider> local = <LocalAnalyticsProvider>[
+      for (final AnalyticsProvider provider in Analytics.providers)
+        if (provider is LocalAnalyticsProvider) provider,
+    ];
+    final List<AnalyticsEvent> events = <AnalyticsEvent>[
+      for (final LocalAnalyticsProvider provider in local) ...provider.events,
+    ]..sort((AnalyticsEvent a, AnalyticsEvent b) => b.timestamp.compareTo(a.timestamp));
+    return _reply(<String, Object?>{
+      'billing': <String, Object?>{
+        'kept': billing is DVLocalBillingProvider,
+        'customers': <Object?>[
+          for (final String customer in grants.keys.toList()..sort())
+            <String, Object?>{
+              'customer': customer,
+              'entitlements': grants[customer]!.toList()..sort(),
+            },
+        ],
+      },
+      'events': <String, Object?>{
+        'kept': local.isNotEmpty,
+        'total': events.length,
+        'recorded': <Object?>[
+          for (final AnalyticsEvent event in events.take(50))
+            <String, Object?>{
+              'name': event.name,
+              'at': event.timestamp.toUtc().toIso8601String(),
+              'parameters': <String, String>{
+                for (final MapEntry<String, Object> entry in event.parameters.entries)
+                  entry.key: '${entry.value}',
+              },
+            },
         ],
       },
     });

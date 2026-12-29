@@ -175,6 +175,13 @@ const List<DVStudioScreenSpec> dvStudioScreens = <DVStudioScreenSpec>[
         'registered, and the data models that sync.',
   ),
   DVStudioScreenSpec(
+    id: 'entitlements',
+    label: 'Entitlements',
+    summary:
+        'Who holds which paid feature, and the events this application '
+        'recorded, from its local providers.',
+  ),
+  DVStudioScreenSpec(
     id: 'platforms',
     label: 'Platforms',
     summary:
