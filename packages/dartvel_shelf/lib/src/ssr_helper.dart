@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dartvel_core/dartvel.dart'
     show DVTenants, DVPageRedirect, DVOffSwitches, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry;
 import 'package:dartvel_core/dv.dart' show DV;
+import 'package:dartvel_core/dartvel.dart' show DVInterfaceText;
 import 'package:dartvel_core/http.dart';
 import 'package:dartvel_core/framework.dart' show dvAssetPath;
 import 'package:dartvel_core/framework.dart' show DVRenderedPageCache, DVRenderedPage, dvRenderedPagesGeneration, dvMayCacheRenderedPage, dvRenderedPageKey, dvRenderedPageHeaders, dvRenderedPageNotModified, dvPageResolverIsStatic;
@@ -442,7 +443,10 @@ Future<Response> _fromManifest(
   // On a mounted host a link to a route outside the mount is that route's
   // URL on the host that owns it; left a path, it names a page this host
   // does not have.
-  final String linked = hosted?.withLinks(page, isRoute: isRoute) ?? page;
+  final String hostLinked = hosted?.withLinks(page, isRoute: isRoute) ?? page;
+  // Interface text changed in Studio, in place of what the build captured.
+  final String linked =
+      await DVInterfaceText.served?.translatePage(hostLinked) ?? hostLinked;
   final Response answer = _html(dvMinifyHtml(dvWithPreloads(linked, preloads)), status: missing ? 404 : 200, streaming: settings.streaming);
   // A sign-in screen at a private address: nothing for a search engine to
   // keep, and the address's real content is not its to see.

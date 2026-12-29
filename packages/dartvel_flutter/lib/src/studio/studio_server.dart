@@ -1043,6 +1043,17 @@ List<DVStudioSection> dvStudioServerSections(
             _DVStudioAnalyticsSection(client: client),
       ),
       DVStudioSection.opening(
+        id: 'translations',
+        label: 'Translations',
+        icon: Icons.translate,
+        build: (BuildContext context, DVStudioSelection selection) =>
+            DVStudioTranslationsSection(
+          client: client,
+          object: selection.object,
+          onSelect: (String? object) => selection.select?.call(object),
+        ),
+      ),
+      DVStudioSection.opening(
         id: 'modules',
         label: 'Modules',
         icon: Icons.extension_outlined,

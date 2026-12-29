@@ -92,7 +92,7 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
     ),
     DocsSection(
       id: 'screens',
-      title: 'The 16 screens on the rail',
+      title: 'The 17 screens on the rail',
       children: <Widget>[
         DocsText(
           'The names are the ones on Studio\'s own rail. The last '
@@ -174,6 +174,17 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
                   '7, 30 or 90 days, with a JSON download.',
               'Not rated in PARITY.md. It has no chart and no date picker '
                   'yet.',
+            ],
+            <String>[
+              'Translations',
+              '/__studio/translations',
+              'Every language your app speaks with what it is missing, each '
+                  'text beside the default language\'s at '
+                  '/__studio/translations/<language>, and changes saved '
+                  'without a rebuild. A change that breaks a placeholder is '
+                  'refused. Add a language, and export or import it as ARB.',
+              'Partial. The app\'s own words are done; translating a field '
+                  'of a data model per language is missing.',
             ],
             <String>[
               'Modules',
@@ -326,7 +337,7 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           'Where Studio stands against Figma, Webflow, Bubble and Power Apps',
       children: <Widget>[
         DocsText(
-          'PARITY.md lists 67 features of those four tools. Each '
+          'PARITY.md lists 70 features of those four tools. Each '
           'row names the file that carries it, and a row without a '
           'file is not built. Done means a person can do the thing in '
           'free Studio today. It does not mean the thing works the way '
@@ -336,9 +347,9 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           columns: <String>['Compared with', 'Done', 'Partial', 'Missing'],
           rows: <List<String>>[
             <String>['Figma', '7', '6', '9'],
-            <String>['Webflow', '4', '9', '3'],
-            <String>['Bubble', '4', '11', '0'],
-            <String>['Power Apps', '3', '9', '2'],
+            <String>['Webflow', '4', '10', '3'],
+            <String>['Bubble', '4', '12', '0'],
+            <String>['Power Apps', '3', '10', '2'],
           ],
         ),
         DocsText(
@@ -384,7 +395,7 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           'Dartvel Studio',
           missing: <String>[
             'Built means each screen above works in free Studio. It does '
-                'not mean parity: see the counts above, where 35 rows of 67 '
+                'not mean parity: see the counts above, where 38 rows of 70 '
                 'are Partial and 14 are Missing.',
             'Drag from the palette is Partial: you insert by tapping an '
                 'entry or with the command palette, and there is no '

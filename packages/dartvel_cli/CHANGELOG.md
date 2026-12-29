@@ -1,4 +1,4 @@
-## Unreleased
+## 3.50.13 — 2026-12-28
 
 - The server-rendered "Show password" button works under the page's Content-Security-Policy: a hashed script element with `data-dv-reveal` instead of an inline `onclick`, which no policy hash allows. See the root CHANGELOG.md.
 

@@ -270,6 +270,28 @@ Not recorded yet: the review workflow's draft, approve and schedule steps, and
 changes the application's own code saves through its data models (those are in
 the record's history when the model keeps one).
 
+### Translations in Studio
+
+`dartvel i18n extract` writes each language's catalogue to
+`lib/l10n/app_<locale>.arb`, and the build carries them into the project
+graph. Studio's Translations screen (`/__studio/translations`) lists every
+language with how many texts it is missing; `/__studio/translations/fr` shows
+each text beside the default language's, and `/__studio/translations/fr/<key>`
+edits one. Each save publishes a new version of that language's catalog
+through the content workflow (`dartvel_content_versions`, with its author and
+history, like a page or a scene), and is served without a rebuild: the server
+render puts it in the page, and the app applies it before
+its first frame (and from `/_dartvel/i18n/<locale>.json`, one cached file per
+language, when the reader switches language). A text resolves as: the change
+for that language, its built-in text, the default language's change, the
+default language's text. A change that drops or renames a placeholder the
+original has (`{name}`, `{count, plural, ...}`) is refused with the reason.
+`DV.I18n.t` and `DV.I18n.plural` format every message the same way, changed
+or built in, so ICU plural and select work in a compiled catalogue too.
+Languages can be added there, and each one exported and imported as ARB for a
+translator to work on offline. Changing a field of a data model per language
+is not built yet.
+
 ### Ads (AdSense and AdMob)
 
 `dartvel.ads` names the consent category that decides advertising and the

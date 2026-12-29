@@ -531,8 +531,8 @@ class DVStudioActivity {
 
   /// How many days entries are kept.
   Future<int> retentionDays() async {
-    final String? text = await dvStudioSetting(database, _retentionKey);
-    final int? stored = text == null ? null : int.tryParse(text);
+    final Object? kept = await dvStudioSetting(database, _retentionKey);
+    final int? stored = kept is num ? kept.toInt() : null;
     return stored == null || stored < 1 ? defaultRetentionDays : stored;
   }
 
@@ -541,7 +541,7 @@ class DVStudioActivity {
     if (days < 1 || days > maxRetentionDays) {
       throw RangeError.range(days, 1, maxRetentionDays, 'days');
     }
-    await dvStudioSaveSetting(database, _retentionKey, '$days');
+    await dvStudioSaveSetting(database, _retentionKey, days);
     await prune();
   }
 

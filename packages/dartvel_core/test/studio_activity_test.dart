@@ -378,7 +378,7 @@ void main() {
       expect(saved.status, 200);
       expect((await _json(await call('GET', '/__studio/api/activity/settings')))['retentionDays'], 30);
       // Kept among Studio's own settings, not in a table of its own.
-      expect(await dvStudioSetting(database, 'activity.retentionDays'), '30');
+      expect(await dvStudioSetting(database, 'activity.retentionDays'), 30);
       expect(dvStudioActivityTable, startsWith('dartvel_'));
       final List<Map<String, Object?>> log = await entries();
       expect(log.single['kind'], 'setting-changed');

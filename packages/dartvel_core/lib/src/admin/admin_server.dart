@@ -30,6 +30,8 @@ import '../web/asset_source.dart';
 import '../web/route_page.dart' show DVRoutePage, dvRenderRoutePage;
 import 'studio_access.dart';
 import 'studio_activity.dart' show DVStudioActivity, dvStudioActivityReport;
+import '../i18n/interface_text.dart'
+    show DVInterfaceText, DVInterfaceTextEntry;
 import 'studio_api.dart';
 import 'studio_dev_grant.dart';
 import 'studio_document.dart';
@@ -630,6 +632,7 @@ class DVAdminServer {
           analytics: target.screen.id == 'analytics',
           activity: target.screen.id == 'activity' ? target : null,
           query: request.url.queryParameters,
+          translations: target.screen.id == 'translations' ? target : null,
         ),
         models: models,
       );
@@ -643,6 +646,7 @@ class DVAdminServer {
     bool analytics = false,
     DVStudioTarget? activity,
     Map<String, String> query = const <String, String>{},
+    DVStudioTarget? translations,
   }) async {
     final DVStudioProjectData graph = DVStudioProjectData.fromGraph(root);
     // The platform settings as the Platforms screen shows them: a change
@@ -682,7 +686,28 @@ class DVAdminServer {
           ? await dvStudioActivityReport(database,
               mount: mount.path, query: query, entryId: activity.objectName)
           : null,
+      // The Translations screen's languages, and the keys of the one open.
+      translations: translations == null
+          ? null
+          : await dvStudioTranslationsSummary(api.interfaceText),
+      translationEntries: translations == null || translations.object.isEmpty
+          ? null
+          : await _translationEntries(translations.object.first),
     );
+  }
+
+  /// The keys of [locale], as the Translations API answers them; null for a
+  /// language the application does not have.
+  Future<Map<String, Object?>?> _translationEntries(String locale) async {
+    final DVInterfaceText text = api.interfaceText;
+    if (!(await text.locales()).contains(locale)) return null;
+    return <String, Object?>{
+      'locale': locale,
+      'entries': <Object?>[
+        for (final DVInterfaceTextEntry e in await text.entries(locale))
+          e.toJson(),
+      ],
+    };
   }
 
   /// The document the sign-in and the setup are served with: what Studio is,

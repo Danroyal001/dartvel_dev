@@ -3014,12 +3014,16 @@ ${studioOff ? '''  // Studio is off (dartvel.admin.enabled: false): no dashboard
   // written through the same checks Studio's own writes go through, for the
   // callers each model's access allows.
   final core.DVModelDataApi? modelData = !dartvelStudio ? null : core.DVModelDataApi(database: () => const core.DVDatabase().configuredAdapter ?? dartvelDatabase);
+  // Interface text changed in Studio's Translations screen: applied to every
+  // page this serves, and one JSON per language at /_dartvel/i18n for the app.
+  final core.DVInterfaceText? interfaceText = adminServer?.api.interfaceText;
+  core.DVInterfaceText.served = interfaceText;
   // A release with Studio compiled out publishes nothing, and the web app
   // still asks on every page: an empty list, not a 404.
   final core.DVPublishedPages noPublishedPages = core.DVPublishedPages(database: () => null);
   final Future<dv.Response> Function(dv.Request) handler = publishedPages == null || modelData == null
       ? (dv.Request request) async => await noPublishedPages.respond(request) ?? await withAdmin(request)
-      : (dv.Request request) async => await publishedPages.respond(request) ?? await modelData.respond(request) ?? await withAdmin(request);'''}
+      : (dv.Request request) async => await publishedPages.respond(request) ?? await modelData.respond(request) ?? await interfaceText?.respond(request) ?? await withAdmin(request);'''}
   // The documentation site, when the build carries one: its mount is its own,
   // ahead of everything else, and what it hides falls through to the
   // application like any path nobody serves. Independent of Studio.
