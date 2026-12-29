@@ -2897,7 +2897,21 @@ String? dvSsrFirstThemeFromPages(
     ..write('.$dvSsrThemeClass caption{text-align:start;padding:0 0 8px}')
     ..write('.$dvSsrThemeClass dd{margin:0 0 12px}')
     ..write('.$dvSsrThemeClass nav ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}')
-    ..write('.$dvSsrThemeClass nav li{margin:0}');
+    ..write('.$dvSsrThemeClass nav li{margin:0}')
+    // A side rail (`data-dv-rail`: Studio's sections): a row of links
+    // above the content on a narrow window, a column beside it on a wide
+    // one, where the app puts its rail. Its own top, not the one under the
+    // site header the column was measured with.
+    ..write('.$dvSsrThemeClass:has(>[data-dv-rail]){padding-top:24px}')
+    ..write('.$dvSsrThemeClass [data-dv-rail] ul{list-style:none;padding:0;margin:0 0 16px;'
+        'display:flex;flex-wrap:wrap;gap:4px 16px}')
+    ..write('.$dvSsrThemeClass [data-dv-rail] a[aria-current=page]{text-decoration:underline}')
+    ..write('@media (min-width:900px){'
+        '.$dvSsrThemeClass:has(>[data-dv-rail]){display:grid;'
+        'grid-template-columns:minmax(160px,220px) minmax(0,1fr);column-gap:32px;align-items:start}'
+        '.$dvSsrThemeClass>[data-dv-rail]{grid-column:1;grid-row:1/span 999}'
+        '.$dvSsrThemeClass:has(>[data-dv-rail])>:not([data-dv-rail]){grid-column:2}'
+        '.$dvSsrThemeClass [data-dv-rail] ul{flex-direction:column;flex-wrap:nowrap}}');
   final Map<String, String> lastMargin = <String, String>{};
   final Map<String, String> lastLight = <String, String>{};
   final Map<String, String> lastDark = <String, String>{};

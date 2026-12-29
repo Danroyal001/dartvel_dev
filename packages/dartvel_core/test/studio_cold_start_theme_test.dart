@@ -59,6 +59,9 @@ void main() {
   test('a Studio screen is laid out in the app theme the shell carries', () async {
     final String html = await page(_shell(), '/__studio/');
     expect(document(html), startsWith('<div class="dv-fallback" data-dv-path="/__studio/"><div class="$dvSsrThemeClass">'));
+    // The rail is marked as the document's side navigation, which the
+    // theme sets beside the screen on a wide window as the app does.
+    expect(html, contains('<nav aria-label="Studio sections" data-dv-rail>'));
     // The words are all still there, findable.
     expect(html, contains('<h1>'));
   });

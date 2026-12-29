@@ -179,6 +179,10 @@ void main() {
       expect(theme, matches(RegExp(r'prefers-color-scheme:dark\)\{[^@]*\.dvt\{color:#bdb3a8\}')));
       expect(theme, contains('.dvt *:is(input,select,textarea,button){font:inherit;color:inherit'));
       expect(theme, contains('.dvt table{border-collapse:collapse'));
+      // A side rail (Studio's sections) beside the content on a wide
+      // window, a row of links above it on a narrow one.
+      expect(theme, contains('.dvt:has(>[data-dv-rail]){display:grid'));
+      expect(theme, contains('.dvt [data-dv-rail] ul{list-style:none'));
     });
 
     test('no capture: no theme', () {
