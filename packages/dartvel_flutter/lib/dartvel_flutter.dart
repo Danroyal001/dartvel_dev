@@ -38,6 +38,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meta/meta.dart';
 
 import 'src/accessibility/browser_clicks.dart';
+import 'src/i18n/interface_text_client.dart' show dvLoadInterfaceText;
+export 'src/i18n/interface_text_client.dart' show dvLoadInterfaceText;
 import 'src/seo/capture_hold.dart' show DVCaptureHold;
 import 'src/seo/seo_card_view.dart' show DVSeoCardPage;
 import 'src/accessibility/keyboard_scroll.dart';
@@ -1093,6 +1095,7 @@ export 'src/studio/studio_mark.dart';
 export 'src/studio/studio_modules.dart';
 export 'src/studio/studio_platforms_section.dart';
 export 'src/studio/studio_redirects.dart';
+export 'src/studio/studio_translations_section.dart';
 export 'src/studio/studio_repository_section.dart';
 export 'src/studio/studio_routes.dart';
 export 'src/studio/studio_screen.dart';
@@ -14927,7 +14930,54 @@ class DVI18n {
   static final Map<String, Map<String, DVPluralForms>> _plurals =
       <String, Map<String, DVPluralForms>>{};
 
+  /// Interface text changed in Studio, by locale and key, as the server
+  /// answers it (`/_dartvel/i18n/<locale>.json`, or the block it writes into
+  /// the page). Consulted before the loaded catalogues.
+  static final Map<String, Map<String, String>> _serverText =
+      <String, Map<String, String>>{};
+  static final Map<String, String> _serverVersions = <String, String>{};
+
   const DVI18n();
+
+  /// Applies one language's changed interface text, as the server answers
+  /// it: `{"locale", "version", "messages": {key: text}}`. True when
+  /// anything changed, so the caller knows to rebuild; a body that is not
+  /// that shape changes nothing. The framework calls this; an application
+  /// does not need to.
+  bool applyServerText(String body) {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(body);
+    } on FormatException {
+      return false;
+    }
+    if (decoded is! Map ||
+        decoded['locale'] is! String ||
+        decoded['messages'] is! Map) {
+      return false;
+    }
+    final String locale = decoded['locale'] as String;
+    final String version = '${decoded['version'] ?? ''}';
+    if (version.isNotEmpty && _serverVersions[locale] == version) return false;
+    _serverVersions[locale] = version;
+    _serverText[locale] = <String, String>{
+      for (final MapEntry<Object?, Object?> e
+          in (decoded['messages'] as Map).entries)
+        if (e.value is String) '${e.key}': e.value as String,
+    };
+    return true;
+  }
+
+  /// The version of [locale]'s changed interface text this app holds, or
+  /// null when it holds none.
+  String? serverTextVersion(String locale) => _serverVersions[locale];
+
+  /// The changed text for [key] in [locale]: the exact tag, then its
+  /// language (`fr` for `fr-FR`).
+  String? _changed(String locale, String key) =>
+      _serverText[locale]?[key] ??
+      _serverText[locale.split(RegExp('[-_]')).first]?[key];
+
 
   LocaleTag get currentLocale => _currentLocale;
 
@@ -14935,7 +14985,10 @@ class DVI18n {
       _currentLocale.isRightToLeft ? TextDirection.rtl : TextDirection.ltr;
 
   void useLocale(LocaleTag locale) {
+    if (_currentLocale.value == locale.value) return;
     _currentLocale = locale;
+    // The new language's text changed in Studio, if the server has any.
+    unawaited(dvLoadInterfaceText());
   }
 
   void load(DVTranslationCatalog catalog) {
@@ -14964,7 +15017,10 @@ class DVI18n {
     bool strict = false,
   }) {
     final selected = locale ?? _currentLocale;
-    final template = _messages[selected.value]?[key.value];
+    // One formatter for every message, changed in Studio or compiled in, so a
+    // key reads the same either way: ICU placeholders, plural and select.
+    final String? template =
+        _changed(selected.value, key.value) ?? _messages[selected.value]?[key.value];
     if (template == null) {
       if (strict) {
         throw StateError(
@@ -14973,7 +15029,7 @@ class DVI18n {
       }
       return key.value;
     }
-    return _interpolate(template, args);
+    return dvFormatMessage(template, args: args, locale: selected.value);
   }
 
   String translate(
@@ -14993,6 +15049,15 @@ class DVI18n {
     bool strict = false,
   }) {
     final selected = locale ?? _currentLocale;
+    final pluralArgs = <String, String>{
+      ...args,
+      'count': formatNumber(count, locale: selected),
+    };
+    final String? changed = _changed(selected.value, key.value);
+    if (changed != null) {
+      return dvFormatMessage(changed,
+          args: pluralArgs, count: count, locale: selected.value);
+    }
     final forms = _plurals[selected.value]?[key.value];
     if (forms == null) {
       if (strict) {
@@ -15002,15 +15067,13 @@ class DVI18n {
       }
       return key.value;
     }
-    final pluralArgs = <String, String>{
-      ...args,
-      'count': formatNumber(count, locale: selected),
-    };
     // The locale goes in, or the CLDR rules cannot be applied and every
     // catalogue falls back to English's one/other.
-    return _interpolate(
+    return dvFormatMessage(
       forms.select(count, locale: selected.value),
-      pluralArgs,
+      args: pluralArgs,
+      count: count,
+      locale: selected.value,
     );
   }
 
@@ -15059,15 +15122,10 @@ class DVI18n {
     _currentLocale = LocaleTag.enUS;
     _messages.clear();
     _plurals.clear();
+    _serverText.clear();
+    _serverVersions.clear();
   }
 
-  String _interpolate(String template, Map<String, String> args) {
-    var result = template;
-    for (final entry in args.entries) {
-      result = result.replaceAll('{${entry.key}}', entry.value);
-    }
-    return result;
-  }
 }
 
 class DVAccessibilityCheck {

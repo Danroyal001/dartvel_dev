@@ -38,6 +38,7 @@ import '../database/adapter.dart';
 import '../analytics/interactions_store.dart' show DVInteractionStore;
 import '../database/records.dart';
 import '../http/wintercg.dart';
+import '../i18n/interface_text.dart';
 import '../modules/module_state.dart'
     show DVModuleDependencyException, DVModuleRequiredException, DVModuleSetting;
 import '../modules/modules.dart'
@@ -476,8 +477,14 @@ class DVStudioApi {
     this.mount,
     this.apiBasePath = '/api',
     Object? Function()? compiledRedirects,
+    DVInterfaceText? interfaceText,
   })  : _gitHub = gitHub,
         _compiledRedirects = compiledRedirects ?? (() => null),
+        interfaceText = interfaceText ??
+            DVInterfaceText(
+              database: () => database,
+              compiled: () => DVCompiledCatalogues.fromGraph(root),
+            ),
         _modules = modules ?? dvModuleRegistry,
         _gitHubToken = gitHubToken ?? Platform.environment[dvGitHubTokenVariable],
         _caller = caller ?? dvStudioSessionUserId,
@@ -502,6 +509,9 @@ class DVStudioApi {
   /// The manifest's `redirects`: what `dartvel.redirects` compiled into
   /// the build, shown read-only beside the stored ones.
   final Object? Function() _compiledRedirects;
+  /// The interface text the Translations screen changes: the compiled
+  /// catalogues in the graph under [root], and the changes in [database].
+  final DVInterfaceText interfaceText;
 
   /// The modules the Modules screen lists and changes: the process-wide
   /// registry unless a caller hands in another.
@@ -596,6 +606,8 @@ class DVStudioApi {
             return await _modulesAt(request, method, segments.sublist(1));
           case 'redirects':
             return await _redirectsAt(request, method, segments.sublist(1));
+          case 'translations':
+            return await _translationsAt(request, method, segments.sublist(1));
         }
         throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
       });
@@ -2096,6 +2108,102 @@ class DVStudioApi {
         status: 400);
   }
 
+  // ---- translations ------------------------------------------------------
+
+  /// The Translations screen.
+  ///
+  /// `GET translations`: every language with its counts. `POST translations`
+  /// `{"locale": "pt-BR"}`: adds a language. `GET translations/<locale>`:
+  /// every key as that language has it. `PUT translations/<locale>/<key>`
+  /// `{"text": ...}`: stores a change (422 when it breaks a placeholder).
+  /// `DELETE translations/<locale>/<key>`: back to the compiled text.
+  /// `GET translations/<locale>/export`: the language as an ARB download.
+  /// `POST translations/<locale>/import` `{"arb": "..."}`: stores what an
+  /// ARB file changes and names what it refused.
+  Future<Response> _translationsAt(
+    Request request,
+    String method,
+    List<String> path,
+  ) async {
+    final DVInterfaceText text = interfaceText;
+    try {
+      if (path.isEmpty) {
+        if (method == 'POST') {
+          final Object? locale = (await _body(request))['locale'];
+          if (locale is! String) {
+            throw _StudioRefusal(400, 'bad_locale', 'Say which language to add.');
+          }
+          await text.addLocale(locale);
+        } else if (method != 'GET' && method != 'HEAD') {
+          _notAllowed();
+        }
+        return _reply(await dvStudioTranslationsSummary(text));
+      }
+      final String locale = path.first;
+      if (!(await text.locales()).contains(locale)) {
+        throw _StudioRefusal(404, 'no_locale',
+            'This application has no language "$locale". Add it first.');
+      }
+      if (path.length == 1) {
+        if (method != 'GET' && method != 'HEAD') _notAllowed();
+        return _reply(<String, Object?>{
+          'locale': locale,
+          'defaultLocale': text.compiled.defaultLocale,
+          'entries': <Object?>[
+            for (final DVInterfaceTextEntry e in await text.entries(locale))
+              e.toJson(),
+          ],
+        });
+      }
+      if (path.length == 2 && path[1] == 'export') {
+        if (method != 'GET' && method != 'HEAD') _notAllowed();
+        return Response(
+          200,
+          headers: Headers(<String, String>{
+            ..._headers,
+            'content-disposition': 'attachment; filename="app_$locale.arb"',
+          }),
+          body: Stream<List<int>>.value(utf8.encode(await text.exportArb(locale))),
+        );
+      }
+      if (path.length == 2 && path[1] == 'import') {
+        if (method != 'POST') _notAllowed();
+        final Object? arb = (await _body(request))['arb'];
+        if (arb is! String) {
+          throw _StudioRefusal(400, 'bad_arb', 'Paste the ARB file as "arb".');
+        }
+        return _reply((await text.importArb(locale, arb)).toJson());
+      }
+      // A key may itself contain a slash: everything after the locale.
+      final String key = path.sublist(1).join('/');
+      switch (method) {
+        case 'PUT':
+          final Object? value = (await _body(request))['text'];
+          if (value is! String) {
+            throw _StudioRefusal(400, 'bad_text', 'Send the new text as "text".');
+          }
+          await text.save(locale, key, value);
+        case 'DELETE':
+          await text.remove(locale, key);
+        case 'GET':
+        case 'HEAD':
+          break;
+        default:
+          _notAllowed();
+      }
+      final DVInterfaceTextEntry? entry = (await text.entries(locale))
+          .where((DVInterfaceTextEntry e) => e.key == key)
+          .firstOrNull;
+      if (entry == null) {
+        throw _StudioRefusal(404, 'no_key',
+            'No language of this application has the text "$key".');
+      }
+      return _reply(entry.toJson());
+    } on DVInterfaceTextRefusal catch (refusal) {
+      throw _StudioRefusal(refusal.status, refusal.code, refusal.message);
+    }
+  }
+
   // ---- analytics ---------------------------------------------------------
 
   /// `GET analytics?days=30`: the interaction counts the Analytics screen
@@ -2580,4 +2688,32 @@ Future<Map<String, Object?>?> dvStudioAnalyticsReport(
   } on Object {
     return null;
   }
+}
+
+/// Every language of [text] with how much of it is written, for the
+/// Translations screen's API and its server-rendered document.
+Future<Map<String, Object?>> dvStudioTranslationsSummary(
+  DVInterfaceText text,
+) async {
+  final DVCompiledCatalogues compiled = text.compiled;
+  final List<String> added = await text.addedLocales();
+  return <String, Object?>{
+    'defaultLocale': compiled.defaultLocale,
+    'locales': <Object?>[
+      for (final String locale in await text.locales())
+        await () async {
+          final List<DVInterfaceTextEntry> entries = await text.entries(locale);
+          return <String, Object?>{
+            'locale': locale,
+            'default': locale == compiled.defaultLocale,
+            'compiled': compiled.messages.containsKey(locale),
+            'added': added.contains(locale),
+            'keys': entries.length,
+            'missing': entries.where((DVInterfaceTextEntry e) => e.missing).length,
+            'changed':
+                entries.where((DVInterfaceTextEntry e) => e.change != null).length,
+          };
+        }(),
+    ],
+  };
 }

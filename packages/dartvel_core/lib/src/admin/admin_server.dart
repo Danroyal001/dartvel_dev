@@ -29,6 +29,8 @@ import '../observability/observability.dart'
 import '../web/asset_source.dart';
 import '../web/route_page.dart' show DVRoutePage, dvRenderRoutePage;
 import 'studio_access.dart';
+import '../i18n/interface_text.dart'
+    show DVInterfaceText, DVInterfaceTextEntry;
 import 'studio_api.dart';
 import 'studio_dev_grant.dart';
 import 'studio_document.dart';
@@ -628,6 +630,7 @@ class DVAdminServer {
         data: await _projectData(
           analytics: target.screen.id == 'analytics',
           redirects: target.screen.id == 'redirects',
+          translations: target.screen.id == 'translations' ? target : null,
         ),
         models: models,
       );
@@ -640,6 +643,7 @@ class DVAdminServer {
   Future<DVStudioProjectData> _projectData({
     bool analytics = false,
     bool redirects = false,
+    DVStudioTarget? translations,
   }) async {
     final DVStudioProjectData graph = DVStudioProjectData.fromGraph(root);
     // The platform settings as the Platforms screen shows them: a change
@@ -680,7 +684,28 @@ class DVAdminServer {
               dvConfiguredRedirects(dvCompiledRedirectsIn(webRoot)),
             )
           : null,
+      // The Translations screen's languages, and the keys of the one open.
+      translations: translations == null
+          ? null
+          : await dvStudioTranslationsSummary(api.interfaceText),
+      translationEntries: translations == null || translations.object.isEmpty
+          ? null
+          : await _translationEntries(translations.object.first),
     );
+  }
+
+  /// The keys of [locale], as the Translations API answers them; null for a
+  /// language the application does not have.
+  Future<Map<String, Object?>?> _translationEntries(String locale) async {
+    final DVInterfaceText text = api.interfaceText;
+    if (!(await text.locales()).contains(locale)) return null;
+    return <String, Object?>{
+      'locale': locale,
+      'entries': <Object?>[
+        for (final DVInterfaceTextEntry e in await text.entries(locale))
+          e.toJson(),
+      ],
+    };
   }
 
   /// The document the sign-in and the setup are served with: what Studio is,

@@ -190,6 +190,17 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
                   'yet.',
             ],
             <String>[
+              'Translations',
+              '/__studio/translations',
+              'Every language your app speaks with what it is missing, each '
+                  'text beside the default language\'s at '
+                  '/__studio/translations/<language>, and changes saved '
+                  'without a rebuild. A change that breaks a placeholder is '
+                  'refused. Add a language, and export or import it as ARB.',
+              'Partial. The app\'s own words are done; translating a field '
+                  'of a data model per language is missing.',
+            ],
+            <String>[
               'Modules',
               '/__studio/modules',
               'The modules your app mounts, each with an On/Off switch, '
