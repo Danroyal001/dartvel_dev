@@ -451,6 +451,25 @@ void main() {
       expect(album.titleField, 'caption');
     });
 
+    test('is never a field that refers to another record', () {
+      // A photo called by its album's id reads the same on every photo of
+      // the album.
+      final DVStudioModel photo = DVStudioModel.fromJson(<String, Object?>{
+        'model': 'Photo',
+        'key': 'id',
+        'fields': <Object?>[
+          <String, Object?>{'name': 'id', 'type': 'String'},
+          <String, Object?>{
+            'name': 'albumId',
+            'type': 'String',
+            'relation': 'Album',
+          },
+          <String, Object?>{'name': 'alt', 'type': 'String'},
+        ],
+      });
+      expect(photo.titleField, 'alt');
+    });
+
     test('falls back to the key when the record has no title', () {
       final DVStudioModel album = model(const <String, Object?>{});
       expect(

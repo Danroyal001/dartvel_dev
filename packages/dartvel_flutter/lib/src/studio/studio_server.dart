@@ -319,7 +319,9 @@ class DVStudioModel {
       if (!field.sensitive &&
           field.name != key &&
           field.baseType == 'String' &&
-          field.options == null) {
+          field.options == null &&
+          // Another record's id names that record, not this one.
+          field.relation == null) {
         return field.name;
       }
     }
