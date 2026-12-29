@@ -125,6 +125,7 @@ import '../build/capture_deps.dart';
 import '../build/chrome_launch.dart' show dvSystemChrome, dvNewestCachedChrome;
 import 'package:puppeteer/puppeteer.dart' as puppeteer show puppeteer;
 import '../build/android_gradle_speed.dart';
+import '../build/android_sms_code_bridge.dart';
 import '../generators/backend_generator.dart' show dvServerOptions;
 import '../build/web_renderer.dart';
 import '../build/route_prefetch.dart';
@@ -1400,6 +1401,7 @@ class BuildCommand extends Command<void> {
       // they are written.
       _writeAndroidCaptureBridge(_projectRoot);
       _writeAndroidMedia(_projectRoot);
+      _writeAndroidSmsCode(_projectRoot);
       // A target riding on this pipeline may leave a step out; what an
       // earlier build wrote for it then comes back out of the shared project.
       final Map<DVPlatformStep, String> leftOut =
@@ -3181,6 +3183,43 @@ class BuildCommand extends Command<void> {
               : 'ExoPlayer',
         if (usage.camera) 'CameraX',
       ].join(' and ')} for the code under lib/.');
+    }
+  }
+
+  /// A texted code's field on Android: the SMS User Consent bridge, its
+  /// Activity and the Play services library, for code that asks for a texted
+  /// code (DVInputKind.smsCode, askForCode(sentBy: .sms)) unless
+  /// dartvel.smsCode.androidConsent is false. All three come back out when
+  /// that stops being true.
+  void _writeAndroidSmsCode(String root) {
+    final bool wanted = dvSmsCodeAndroidWanted(_dartvelSection(root), _libSources(root));
+    final File bridge = File(p.join(root, dvAndroidSmsCodeBridgePath));
+    if (wanted) {
+      bridge.parent.createSync(recursive: true);
+      bridge.writeAsStringSync(dvAndroidSmsCodeBridgeSource());
+    } else if (bridge.existsSync()) {
+      bridge.deleteSync();
+    }
+    final File manifest = File(p.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'));
+    if (manifest.existsSync()) {
+      final String before = manifest.readAsStringSync();
+      final String after = dvAndroidSmsCodeManifest(before, include: wanted);
+      if (after != before) manifest.writeAsStringSync(after);
+    }
+    for (final (String name, bool kotlinScript) in const <(String, bool)>[
+      ('android/app/build.gradle.kts', true),
+      ('android/app/build.gradle', false),
+    ]) {
+      final File gradle = File(p.join(root, name));
+      if (!gradle.existsSync()) continue;
+      final String before = gradle.readAsStringSync();
+      final String after = dvAndroidGradleWithSmsConsent(before, include: wanted, kotlinScript: kotlinScript);
+      if (after != before) gradle.writeAsStringSync(after);
+      if (wanted) Logger.log('   Texted codes: SMS User Consent (Google Play services) linked.');
+      return;
+    }
+    if (wanted) {
+      Logger.log('⚠️  The code asks for a texted code and there is no android/app/build.gradle to add the SMS User Consent API to.');
     }
   }
 
