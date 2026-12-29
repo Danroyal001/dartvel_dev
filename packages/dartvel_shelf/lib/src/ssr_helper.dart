@@ -1,9 +1,9 @@
 import 'dart:io';
 import 'dart:convert';
 import 'package:dartvel_core/dartvel.dart'
-    show dvSitemapWithout, DVSiteAddress, DVSitemapSource, dvSitemapWithLive, DVTenants, DVPageRedirect, DVOffSwitches, dvWithPrivacyOptOut, dvGlobalPrivacyControl, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVStoredRedirects, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry;
+    show dvSitemapWithout, DVSiteAddress, DVSitemapSource, dvSitemapWithLive, DVTenants, DVPageRedirect, DVOffSwitches, dvWithPrivacyOptOut, dvGlobalPrivacyControl, dvOffVariable, dvBodyEndInsertionPoint, DVHostRedirect, DVHostRedirectAnswer, dvHostRedirectAnswer, dvRedirectLocation, DVCacheAdapter, DVRoutePage, dvMinifyHtml, dvRenderRoutePage, DVPageData, DVPageDataCache, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVPageVisibility, DVRoutePreloads, DVSiteSeo, DVWebServerSettings, dvFederatedTarget, dvMatchRoute, dvPageChunks, dvRenderPage, dvRenderRoute, dvRoutePreloadsFile, dvShellFirstChunks, dvWithPreloads, dvWithRequestTenant, dvHostedSignInLocation, dvGuardProbePath, dvGuardSignedOutLocation, dvStudioSessionUserId, DVConfiguredRedirect, dvConfiguredRedirect, DVStoredRedirects, DVClientAddress, DVHostedRequest, DVHostSiteFile, DVHosts, dvEffectiveHost, dvHostedRequest, dvHostSiteFileFor, DVSpan, dvCurrentSpan, dvRecordHttpRoute, dvModuleRegistry, DVImageVariants, DVStudioMediaLibrary;
 import 'package:dartvel_core/dv.dart' show DV;
-import 'package:dartvel_core/dartvel.dart' show DVInterfaceText;
+import 'package:dartvel_core/dartvel.dart' show DVInterfaceText, dvWithDocumentForms, dvWithRequestSession;
 import 'package:dartvel_core/http.dart';
 import 'package:dartvel_core/framework.dart' show dvAssetPath;
 import 'package:dartvel_core/framework.dart' show DVRenderedPageCache, DVRenderedPage, dvRenderedPagesGeneration, dvMayCacheRenderedPage, dvRenderedPageKey, dvRenderedPageHeaders, dvRenderedPageNotModified, dvPageResolverIsStatic;
@@ -101,6 +101,8 @@ Future<Response?> dvSiteFrontResponse(Request req, String spaRoot, {Iterable<DVS
     webRoot: spaRoot,
     variants: dvImageVariantsFor(spaRoot),
     cacheDir: dvImageVariantCacheDir(spaRoot),
+    // A Studio Media upload is read from the library, never from the site.
+    readMedia: DVStudioMediaLibrary.publicReader,
   );
   if (variant != null) return variant;
 
@@ -134,6 +136,9 @@ Future<Response> _handleSsrFallback(
   // Read through the source registered for the root: the pack inside a
   // web-server binary, the directory everywhere else.
   final String? shell = _servedShell(spaRoot);
+  // What a document's <img> lists in its srcset: this build's variants, the
+  // same addresses the app asks for (cached per site after the first read).
+  DVImageVariants.served = dvImageVariantsFor(spaRoot);
   if (shell == null) {
     return Response.text('SPA index.html not found', status: 404);
   }
@@ -144,7 +149,10 @@ Future<Response> _handleSsrFallback(
   // assembled from it on request, with the route's data from the resolver
   // the backend was started with, by the declared mode.
   if (dvSiteHash(spaRoot, 'dartvel_routes.json') != null) {
-    Future<Response> render() => _fromManifest(req, html, spaRoot: spaRoot, pageData: pageData, cache: cache, pageStore: pageStore, publishedRoutes: publishedRoutes, overrides: overrides);
+    // In the request's session scope: a page whose data holds a form reads
+    // what a refused post left there (DVDocumentBlock.form). A page that does
+    // not never touches it, so it sets no cookie.
+    Future<Response> render() => dvWithRequestSession<Response>(req, () => _fromManifest(req, html, spaRoot: spaRoot, pageData: pageData, cache: cache, pageStore: pageStore, publishedRoutes: publishedRoutes, overrides: overrides));
     // The page render as a span of its own inside the request's, so the
     // time spent resolving the route's data and assembling its HTML is
     // separate from the time the router and the middleware took. Named
@@ -512,7 +520,9 @@ Future<Response> _fromManifest(
       ? DVRoutePage.fromJson(routePage.cast<String, Object?>())
       : null;
   final bool notFoundPage = missing && data == null && manifestPage != null;
-  final String page = data == null && manifestPage != null
+  // A form in the data's document is drawn with this request's parts: its
+  // stamp, and what a refused post left (DVDocumentFormState).
+  final String page = await dvWithDocumentForms(data?.hasForm ?? false, pagePath, () => data == null && manifestPage != null
       ? dvRenderRoutePage(shell, notFoundPage ? manifestPage.at(manifestPage.route, siteUrl: hosted?.siteUrl ?? const DVTenants().siteUrl) : manifestPage.at(pagePath, siteUrl: hosted?.siteUrl ?? const DVTenants().siteUrl),
           documentPath: notFoundPage ? pagePath : null,
           onUncaptured: (String r) => stderr.writeln('dartvel: $r has no captured page; serving its source text'))
@@ -521,7 +531,7 @@ Future<Response> _fromManifest(
       : dvRenderPage(shell: shell, path: pagePath, data: data, siteUrl: pageSiteUrl, siteName: siteName, description: pageSite.description, image: pageSite.image,
           // The route's manifest entry: its hreflang alternates, robots and
           // schema type, which the data does not carry.
-          route: routePage is Map ? DVRoutePage.fromJson(routePage.cast<String, Object?>()).at(pagePath, siteUrl: hosted?.siteUrl ?? const DVTenants().siteUrl) : null);
+          route: routePage is Map ? DVRoutePage.fromJson(routePage.cast<String, Object?>()).at(pagePath, siteUrl: hosted?.siteUrl ?? const DVTenants().siteUrl) : null));
   // On a mounted host a link to a route outside the mount is that route's
   // URL on the host that owns it; left a path, it names a page this host
   // does not have.

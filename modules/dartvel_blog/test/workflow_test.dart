@@ -15,4 +15,11 @@ void main() {
     final String spec = pages.substring(start, pages.indexOf('\n  ),', start));
     expect(spec, contains('workflow: true'));
   });
+
+  test("a draft post is previewed on the post's own page", () {
+    final String pages = File('lib/dartvel_client/model_pages.g.dart').readAsStringSync();
+    final int start = pages.indexOf("DVStudioModelSpec(\n    model: 'BlogPost'");
+    final String spec = pages.substring(start, pages.indexOf('\n  ),', start));
+    expect(spec, contains("page: '/posts/:slug'"));
+  });
 }

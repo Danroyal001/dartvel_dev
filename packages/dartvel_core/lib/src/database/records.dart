@@ -581,6 +581,35 @@ class DVSqlRecordAdapter implements DVRecordAdapter {
   static Object? _value(Object? value) => DVSqlCompiler.value(value);
 }
 
+/// [rows] in [orderBy], compared as the in-memory engine compares values:
+/// nulls smallest unless a sort says where they go.
+List<T> dvSortRecordMaps<T>(
+  List<T> rows,
+  List<DVSort> orderBy,
+  Map<String, Object?> Function(T row) values,
+) {
+  if (orderBy.isEmpty) return rows;
+  return rows
+    ..sort((T left, T right) {
+      final Map<String, Object?> a = values(left);
+      final Map<String, Object?> b = values(right);
+      for (final DVSort sort in orderBy) {
+        final Object? x = a[sort.field];
+        final Object? y = b[sort.field];
+        if (x == null || y == null) {
+          if (x == null && y == null) continue;
+          // Nulls are the smallest value: first ascending, last
+          // descending, unless the sort says where they go.
+          final bool nullsFirst = sort.nullsFirst ?? !sort.descending;
+          return (x == null) == nullsFirst ? -1 : 1;
+        }
+        final int order = _compareValues(x, y);
+        if (order != 0) return sort.descending ? -order : order;
+      }
+      return 0;
+    });
+}
+
 int _compareValues(Object a, Object b) {
   if (a is num && b is num) return a.compareTo(b);
   if (a is String && b is String) return a.compareTo(b);
@@ -635,24 +664,8 @@ class DVMemoryRecordEngine implements DVDatabaseAdapter, DVRecordAdapter {
       for (final Map<String, Object?> record in _in(collection))
         if (where == null || where.isEmpty || where.matches(record)) record,
     ];
-    if (orderBy.isNotEmpty) {
-      matches.sort((Map<String, Object?> a, Map<String, Object?> b) {
-        for (final DVSort sort in orderBy) {
-          final Object? x = a[sort.field];
-          final Object? y = b[sort.field];
-          if (x == null || y == null) {
-            if (x == null && y == null) continue;
-            // Nulls are the smallest value: first ascending, last
-            // descending, unless the sort says where they go.
-            final bool nullsFirst = sort.nullsFirst ?? !sort.descending;
-            return (x == null) == nullsFirst ? -1 : 1;
-          }
-          final int order = _compareValues(x, y);
-          if (order != 0) return sort.descending ? -order : order;
-        }
-        return 0;
-      });
-    }
+    dvSortRecordMaps<Map<String, Object?>>(
+        matches, orderBy, (Map<String, Object?> row) => row);
     final Iterable<Map<String, Object?>> paged = matches
         .skip(offset ?? 0)
         .take(limit ?? matches.length);

@@ -30,6 +30,29 @@ const Set<String> dvRasterImageExtensions = <String>{
 
 const int _maxWidth = 8192;
 
+/// Where Studio's Media library serves an upload, as a path inside the site.
+const String dvMediaImagePrefix = '_dartvel/media/';
+
+/// The narrowest copy a srcset offers: smaller ones are icon sizes, and a
+/// page would list them for nothing.
+const int _srcsetSmallest = 256;
+
+/// How wide a srcset goes for a picture whose own width is not known.
+const int _srcsetUnknownLargest = 2048;
+
+/// The Media library key of [src] when it is a picture uploaded there
+/// (`/_dartvel/media/uploads/beach-a1b2c3.jpg` is `uploads/beach-a1b2c3.jpg`),
+/// or null for anything else. Held to [dvIsLocalImagePath], so nothing that
+/// climbs out of the library or is not a picture is ever read from it.
+String? dvMediaImageKey(String src) {
+  final String path = src.startsWith('/') ? src.substring(1) : src;
+  if (!path.startsWith(dvMediaImagePrefix) || !dvIsLocalImagePath(path)) {
+    return null;
+  }
+  final String key = path.substring(dvMediaImagePrefix.length);
+  return key.isEmpty ? null : key;
+}
+
 /// The widths images are resized to, and what can be resized.
 ///
 /// Read from `dartvel.images` in pubspec.yaml by the build, which adds what
@@ -44,6 +67,7 @@ class DVImageVariants {
     this.remoteHosts = const <String>[],
     this.endpoint = false,
     this.assetWidths = const <String, int>{},
+    this.media = false,
   });
 
   /// Ascending. A request for any other width is refused.
@@ -65,8 +89,20 @@ class DVImageVariants {
   /// image or wider is never written, so the image itself is used instead.
   final Map<String, int> assetWidths;
 
+  /// Whether a server resizes the pictures uploaded through Studio's Media
+  /// library (`/_dartvel/media/<key>`): true on every web-server build, whose
+  /// binary keeps them. Independent of [endpoint], so turning it on sends
+  /// none of the application's other images through the server.
+  final bool media;
+
+  /// The variants of the site this server process serves, which a
+  /// server-rendered document writes its `srcset`s from. Set by the server
+  /// from its build's configuration before it renders a page; none
+  /// elsewhere, and an `<img>` is then written with its `src` alone.
+  static DVImageVariants served = const DVImageVariants();
+
   /// Whether this build has any variants at all.
-  bool get isActive => endpoint || assetWidths.isNotEmpty;
+  bool get isActive => endpoint || media || assetWidths.isNotEmpty;
 
   /// The smallest configured width covering [devicePixels], or the largest.
   int snap(double devicePixels) {
@@ -98,6 +134,10 @@ class DVImageVariants {
   /// link that prefetches it, which is the point of it being here.
   String? variantUrl(String src, double devicePixels) {
     final int width = snap(devicePixels);
+    final String? mediaKey = dvMediaImageKey(src);
+    if (mediaKey != null) {
+      return media ? _endpoint('$dvMediaImagePrefix$mediaKey', width) : null;
+    }
     final Uri? remote = _remote(src);
     if (remote == null) {
       final int? source = assetWidths[src];
@@ -107,6 +147,27 @@ class DVImageVariants {
       return endpoint && dvIsLocalImagePath(src) ? _endpoint(src, width) : null;
     }
     return endpoint && allowsHost(remote.host) ? _endpoint(src, width) : null;
+  }
+
+  /// A `srcset` for [src], whose own width is [width] when known: a copy at
+  /// each configured width from 256 up to below [width], then [src] itself
+  /// at [width]. Each copy is the address [variantUrl] gives the app for the
+  /// same width, so the browser and the app fetch one file. Null when there
+  /// is nothing smaller to offer, and the `<img>` keeps its `src` alone.
+  String? srcset(String src, {int? width}) {
+    final List<String> entries = <String>[];
+    for (final int candidate in widths) {
+      if (candidate < _srcsetSmallest) continue;
+      if (width == null ? candidate > _srcsetUnknownLargest : candidate >= width) {
+        break;
+      }
+      final String? url = variantUrl(src, candidate.toDouble());
+      if (url == null) return null;
+      entries.add('$url ${candidate}w');
+    }
+    if (entries.isEmpty) return null;
+    if (width != null) entries.add('$src ${width}w');
+    return entries.join(', ');
   }
 
   String _endpoint(String src, int width) =>
@@ -195,6 +256,7 @@ class DVImageVariants {
         'remoteHosts': remoteHosts,
         'endpoint': endpoint,
         'assetWidths': assetWidths,
+        if (media) 'media': true,
       };
 
   /// [toJson] as a `--dart-define` value: base64url, because the flutter
@@ -236,6 +298,7 @@ class DVImageVariants {
           if (h is String) h,
       ],
       endpoint: value['endpoint'] == true,
+      media: value['media'] == true,
       assetWidths: <String, int>{
         for (final MapEntry<Object?, Object?> e
             in ((value['assetWidths'] as Map?) ?? const <Object?, Object?>{})
@@ -276,6 +339,7 @@ class DVImageVariantRequest {
     required this.width,
     required this.quality,
     this.remote,
+    this.mediaKey,
   });
 
   /// As asked: a path inside the site, or an address on an allowed host.
@@ -285,6 +349,10 @@ class DVImageVariantRequest {
 
   /// The address to fetch, when [src] is remote; null for a local image.
   final Uri? remote;
+
+  /// The Media library key to read, when [src] is a picture uploaded there
+  /// ([dvMediaImageKey]); null for anything else.
+  final String? mediaKey;
 
   /// Checks the query of a request to [dvImageEndpointPath].
   ///
@@ -337,6 +405,7 @@ class DVImageVariantRequest {
         src: src,
         width: width,
         quality: variants.quality,
+        mediaKey: dvMediaImageKey(src),
       ),
       refusal: null,
     );

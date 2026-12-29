@@ -128,6 +128,14 @@ class DVPage {
   /// and none of its clicks. Null follows the application.
   final DVPageAnalytics? analytics;
 
+  /// The data model whose records this page shows, one per address:
+  /// `@DVPage(record: BlogPost)` on `posts/[slug].page.dart`. Each parameter of
+  /// the page's route is one of the model's fields. For a
+  /// `@DVModel(workflow: true)` model this is where Studio previews a draft;
+  /// the route is the page file's own, so nothing repeats it. A model with
+  /// generated record pages needs none.
+  final Type? record;
+
   const DVPage({
     this.middleware = const <DVMiddlewareKey>[],
     this.path,
@@ -151,6 +159,7 @@ class DVPage {
     this.appBarBackgroundColor,
     this.sitemap,
     this.analytics,
+    this.record,
   });
 }
 
@@ -875,6 +884,14 @@ class DVModel {
   /// Lower values come first; unannotated fields keep declaration order after
   /// every ordered one.
   const DVModel.pageOrder(int order) : this._page(null, order);
+
+  /// Marks the number a model's records are ordered by, lowest first:
+  /// `@DVModel.sortOrder() final int position = 0`.
+  ///
+  /// Studio's Data table then lets a person drag the rows into order, or move
+  /// one up or down with the keyboard, and writes the numbers. One field per
+  /// model; an `int`.
+  const DVModel.sortOrder() : this._page(null);
 
   /// Marks a field as a 3D asset: `@DVModel.model3dField()`.
   ///

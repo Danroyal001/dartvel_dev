@@ -15,5 +15,5 @@ class const _GalleryAlbum({
   @DVModel.mainContent() final String description = '',
   final String cover = '',
   final bool published = false,
-  final int position = 0,
+  @DVModel.sortOrder() final int position = 0,
 });

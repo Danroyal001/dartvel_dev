@@ -409,6 +409,10 @@ Future<void> dvFlashRefusedForm(
   await session.flashInput(input);
 }
 
+/// Whether code is running inside a request's session scope
+/// ([dvWithRequestSession]), so `DV.Session` may be asked.
+bool dvHasRequestSession() => Zone.current[DVSessionData._zoneKey] is DVSessionData;
+
 /// Runs [body] as the request's session scope and, when the session changed,
 /// sets the cookie on the [Response] it returns, or hands it to [onCookie] when
 /// the response is the server's own type.

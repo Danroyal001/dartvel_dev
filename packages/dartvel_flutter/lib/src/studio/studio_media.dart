@@ -1046,3 +1046,34 @@ bool dvStudioFieldHoldsFile(String name) => RegExp(
       r'attachment|document|media|video|audio|src)',
       caseSensitive: false,
     ).hasMatch(name);
+
+/// What choosing [file] from the Media library for [field] puts in a
+/// record: its address, and its width and height in pixels -- read from the
+/// file when it was uploaded -- in the record's own `<field>Width` and
+/// `<field>Height`, else in `width` and `height`, when the record has those
+/// as numbers. A file with no known size fills the address alone.
+Map<String, Object?> dvStudioMediaPickValues(
+  List<DVStudioField> fields,
+  String field,
+  DVStudioMediaItem file,
+) {
+  final Map<String, Object?> values = <String, Object?>{
+    field: dvStudioMediaAddress(file),
+  };
+  final int? width = file.width;
+  final int? height = file.height;
+  if (width == null || height == null) return values;
+  bool number(String name) => fields.any((DVStudioField f) =>
+      f.name == name && f.baseType == 'int' && !f.sensitive);
+  for (final (String w, String h) in <(String, String)>[
+    ('${field}Width', '${field}Height'),
+    ('width', 'height'),
+  ]) {
+    if (number(w) && number(h)) {
+      values[w] = width;
+      values[h] = height;
+      break;
+    }
+  }
+  return values;
+}

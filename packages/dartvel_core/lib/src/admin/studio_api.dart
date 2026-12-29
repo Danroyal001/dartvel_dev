@@ -52,6 +52,10 @@ import '../http/wintercg.dart';
 import '../i18n/interface_text.dart';
 import '../content/content_workflow.dart';
 import 'model_workflow.dart';
+import '../data/record_preview.dart';
+import '../data/workflow_writes.dart';
+import '../validation/validator.dart' show DVModelRules, dvModelRulesFor;
+import '../validation/error_bag.dart' show DVErrorBag;
 import '../modules/module_state.dart'
     show DVModuleDependencyException, DVModuleRequiredException, DVModuleSetting;
 import '../modules/modules.dart'
@@ -108,6 +112,7 @@ class DVStudioFieldSpec {
     this.minLength,
     this.maxLength,
     this.pattern,
+    this.sortOrder = false,
   });
 
   /// A field from [toJson]'s output.
@@ -134,8 +139,14 @@ class DVStudioFieldSpec {
       pattern: json['pattern'] is String && '${json['pattern']}'.isNotEmpty
           ? json['pattern']! as String
           : null,
+      sortOrder: json['sortOrder'] == true,
     );
   }
+
+  /// Declared `@DVModel.sortOrder()`: the number the model's records are
+  /// ordered by, lowest first. Studio's Data table lets a person drag the
+  /// rows, or move one with the keyboard, to set it.
+  final bool sortOrder;
 
   final String name;
 
@@ -208,6 +219,7 @@ class DVStudioFieldSpec {
     'minLength': ?minLength,
     'maxLength': ?maxLength,
     'pattern': ?pattern,
+    if (sortOrder) 'sortOrder': true,
   };
 }
 
@@ -247,6 +259,7 @@ class DVStudioModelSpec {
     this.offline,
     this.capture = false,
     this.workflow = false,
+    this.page,
     this.module,
     this.data,
     this.indexes = const <DVStudioIndexSpec>[],
@@ -346,6 +359,13 @@ class DVStudioModelSpec {
   /// it -- Studio's plain record save, the model data API -- is refused.
   final bool workflow;
 
+  /// The route of the page that shows one record, such as `/posts/:slug`,
+  /// under the module's mount for a module's model: a generated model page,
+  /// or the page whose `@DVPage(record: ...)` names this model. Each `:param`
+  /// is one of the model's fields. A draft is previewed there. Null when no
+  /// page shows the model's records.
+  final String? page;
+
   /// Everything a development server needs to serve this model's records
   /// without the generated code: [fromManifest] reads it back. The build
   /// writes the application's own models this way; a module's resolve their
@@ -363,6 +383,7 @@ class DVStudioModelSpec {
     if (offline != null) 'offline': offline!.name,
     if (capture) 'capture': true,
     if (workflow) 'workflow': true,
+    'page': ?page,
     if (indexes.isNotEmpty)
       'indexes': <Object?>[
         for (final DVStudioIndexSpec index in indexes) index.toJson(),
@@ -382,6 +403,7 @@ class DVStudioModelSpec {
         softDelete: json['softDelete'] == true,
         capture: json['capture'] == true,
         workflow: json['workflow'] == true,
+        page: json['page'] is String ? json['page']! as String : null,
         offline: json['offline'] == null
             ? null
             : DVConflict.byName('${json['offline']}'),
@@ -420,6 +442,7 @@ class DVStudioModelSpec {
     'softDelete': softDelete,
     'origin': origin.name,
     if (workflow) 'workflow': true,
+    'page': ?page,
     if (indexes.isNotEmpty)
       'indexes': <Object?>[
         for (final DVStudioIndexSpec index in indexes) index.toJson(),
@@ -440,12 +463,15 @@ enum DVStudioModelOrigin {
 
 /// A refusal with a status and a code Studio can show.
 class _StudioRefusal implements Exception {
-  _StudioRefusal(this.status, this.code, this.message);
+  _StudioRefusal(this.status, this.code, this.message, {this.fields});
 
   final int status;
   final String code;
   final String message;
 
+  /// What is wrong with each refused field, one sentence each, when the
+  /// refusal is about values.
+  final Map<String, String>? fields;
 }
 
 /// A new record key: twenty characters of secure random, lower case and
@@ -536,7 +562,14 @@ class DVStudioApi {
                 ? null
                 : '$root${Platform.pathSeparator}$dvStudioStructureDirectory'),
         _accounts = accounts,
-        _queues = queues ?? (() => const <String>['default']);
+        _queues = queues ?? (() => const <String>['default']) {
+    // A draft of a workflow model is previewed on its own page: the server's
+    // request wrapper asks this API what a preview link names.
+    if (database != null &&
+        models.any((DVStudioModelSpec spec) => spec.workflow && spec.page != null)) {
+      DVRecordPreview.install(_previewOf);
+    }
+  }
 
   final DVGitHubTransport? _gitHub;
 
@@ -753,7 +786,7 @@ class DVStudioApi {
       return _reply(<String, Object?>{
         'error': refusal.code,
         'message': refusal.message,
-
+        'fields': ?refusal.fields,
       }, status: refusal.status);
     } on DVConflictError catch (conflict) {
       return _reply(<String, Object?>{
@@ -1288,9 +1321,7 @@ class DVStudioApi {
   Never _refuseDirect(DVStudioModelSpec spec) => throw _StudioRefusal(
         403,
         'workflow',
-        '${spec.id} records are published through the workflow, so they are '
-        'not created, changed or deleted directly. Save a draft, submit it '
-        'for review, and publish it once it is approved.',
+        DVWorkflowWriteRefused.messageFor(spec.id),
       );
 
   DVModelWorkflows? _workflowsHeld;
@@ -1469,7 +1500,7 @@ class DVStudioApi {
     // history reads as people rather than account ids.
     final Set<String> ids = <String>{
       for (final DVContentVersion<Map<String, Object?>> v in versions) ...<String?>[
-        v.author, ...v.editors, v.approval?.approvedBy, v.scheduledBy, v.publishedBy,
+        v.author, ...v.editors, v.reviewer, v.approval?.approvedBy, v.scheduledBy, v.publishedBy,
       ].nonNulls,
       for (final DVContentTransition move in moves) ?move.actor,
     };
@@ -1516,6 +1547,7 @@ class DVStudioApi {
           },
       ],
       'people': people,
+      ...await _reviewOf(spec, versions, record, moves, actor),
       'actions': <String, Object?>{
         for (final MapEntry<String, DVModelWorkflowChoice> choice
             in choices.entries)
@@ -1525,6 +1557,153 @@ class DVStudioApi {
           },
       },
     };
+  }
+
+  /// What a reviewer and an author read beside a record: the fields the open
+  /// version changes from the published record, the note a reviewer left
+  /// when they sent it back, and the team a review can be asked of.
+  Future<Map<String, Object?>> _reviewOf(
+    DVStudioModelSpec spec,
+    List<DVContentVersion<Map<String, Object?>>> versions,
+    DVRecord? record,
+    List<DVContentTransition> moves,
+    DVModelWorkflowActor actor,
+  ) async {
+    final DVContentVersion<Map<String, Object?>>? open =
+        DVModelWorkflows.openOf(versions);
+    final DVContentVersion<Map<String, Object?>>? published =
+        DVModelWorkflows.publishedOf(versions);
+    final Map<String, Object?>? base = published?.document ?? record?.values;
+    final List<Object?> changes = <Object?>[];
+    if (open != null) {
+      final Map<String, Object?> before =
+          _shown(spec, base ?? const <String, Object?>{});
+      final Map<String, Object?> after = _shown(spec, open.document);
+      for (final DVStudioFieldSpec field in spec.fields) {
+        if (field.sensitive) continue;
+        final Object? was = base == null ? null : before[field.name];
+        final Object? now = after[field.name];
+        if (base == null && now == null) continue;
+        if (jsonEncode(was) == jsonEncode(now)) continue;
+        changes.add(<String, Object?>{
+          'field': field.name,
+          'before': was,
+          'after': now,
+        });
+      }
+    }
+    // The note stays on the version until it is submitted again; who left
+    // it is the last person who sent the version back to draft.
+    Map<String, Object?>? note;
+    final String? text = open?.note;
+    if (open != null && text != null && text.trim().isNotEmpty) {
+      final String? by = moves
+          .where((DVContentTransition m) =>
+              m.versionId == open.id &&
+              m.from == DVContentState.review &&
+              m.to == DVContentState.draft)
+          .lastOrNull
+          ?.actor;
+      note = <String, Object?>{
+        'text': text,
+        'by': ?by,
+        if (by != null) 'byName': await _emailOf(_directory, by) ?? by,
+      };
+    }
+    return <String, Object?>{
+      'diff': changes,
+      'diffAgainst': base == null ? 'nothing' : 'published',
+      'note': note,
+      'reviewers': <Object?>[
+        for (final String id in await _team())
+          if (id != actor.id)
+            <String, Object?>{
+              'id': id,
+              if (await _emailOf(_directory, id) case final String email)
+                'email': email,
+            },
+      ],
+    };
+  }
+
+  /// The account ids of the Studio team on the current tenant, in the order
+  /// they were let in.
+  Future<List<String>> _team() async {
+    if (database == null) return const <String>[];
+    final String tenant = const DVTenants().currentTenant;
+    final List<String> ids = <String>[];
+    for (final DVStudioGrant grant in await DVStudioGrants(_database).list()) {
+      if (grant.tenant == tenant && !ids.contains(grant.userId)) {
+        ids.add(grant.userId);
+      }
+    }
+    return ids;
+  }
+
+  /// The address [spec]'s page has for the record [document], or null when
+  /// no page shows the model's records or a value its route needs is empty.
+  String? _pageOf(DVStudioModelSpec spec, Map<String, Object?> document) {
+    final String? route = spec.page;
+    if (route == null) return null;
+    final List<String> parts = <String>[];
+    for (final String segment in route.split('/')) {
+      if (segment.startsWith(':')) {
+        final Object? value = document[segment.substring(1)];
+        if (value == null || '$value'.isEmpty) return null;
+        parts.add(Uri.encodeComponent('$value'));
+      } else {
+        parts.add(segment);
+      }
+    }
+    final String own = parts.join('/');
+    final String? module = spec.module;
+    final String mount = module == null
+        ? ''
+        : (_modules.maybeGet(module)?.mountPath ?? '/');
+    final String trimmed =
+        mount.endsWith('/') ? mount.substring(0, mount.length - 1) : mount;
+    final String path = '$trimmed${own.startsWith('/') ? own : '/$own'}';
+    return path.isEmpty ? '/' : path;
+  }
+
+  /// The preview a link [token] names: the record its version is of, read
+  /// as that version holds it. Null when the link does not verify, has
+  /// expired, or names a version that is not open any more.
+  Future<DVRecordPreview?> _previewOf(String token) async {
+    if (database == null) return null;
+    final int dot = token.indexOf('.');
+    if (dot <= 0) return null;
+    final Map<String, Object?> payload;
+    try {
+      payload = (jsonDecode(utf8.decode(base64Url
+              .decode(base64Url.normalize(token.substring(0, dot))))) as Map)
+          .cast<String, Object?>();
+    } on Object {
+      return null;
+    }
+    final DVStudioModelSpec? spec = (await allModels())
+        .where((DVStudioModelSpec s) =>
+            s.workflow && s.page != null && s.id == payload['k'])
+        .firstOrNull;
+    if (spec == null) return null;
+    final DVContentWorkflow<Map<String, Object?>> workflow =
+        await _workflows.of(spec);
+    final String key = '${payload['d']}';
+    final DVContentServed<Map<String, Object?>>? served =
+        await workflow.resolve(key, preview: token);
+    if (served == null || !served.isPreview) return null;
+    final DateTime expires = DateTime.fromMillisecondsSinceEpoch(
+        (payload['e'] as num?)?.toInt() ?? 0,
+        isUtc: true);
+    return DVRecordPreview(
+      table: _table(spec).table,
+      key: key,
+      values: <String, Object?>{
+        for (final MapEntry<String, Object?> entry in served.document.entries)
+          if (entry.key != dvTenantColumn) entry.key: entry.value,
+      },
+      lifetime: expires.difference((_clock ?? DateTime.now)().toUtc()),
+    );
   }
 
   /// One step of a record's workflow: `draft` (save a draft, opening one
@@ -1574,8 +1753,9 @@ class DVStudioApi {
         final DVContentVersion<Map<String, Object?>>? open =
             DVModelWorkflows.openOf(versions);
         if (open != null) {
-          await workflow.edit(open, <String, Object?>{...open.document, ...values},
-              as: actor);
+          final Map<String, Object?> edited = <String, Object?>{...open.document, ...values};
+          await _checkRules(spec, key, edited);
+          await workflow.edit(open, edited, as: actor);
         } else {
           final DVRecord? record = await table.read(key, withDeleted: true);
           created = record == null && versions.isEmpty;
@@ -1585,6 +1765,7 @@ class DVStudioApi {
             spec.key: record?.values[spec.key] ?? values[spec.key] ?? key,
           };
           if (created) await _checkRequired(spec, document);
+          await _checkRules(spec, key, document);
           await workflow.draft(document, as: actor);
         }
       } else {
@@ -1602,10 +1783,62 @@ class DVStudioApi {
             409, 'workflow_state', 'There is no version of $key to $what.');
         switch (action) {
           case 'submit':
-            await workflow.submit(open ?? nothing('submit'),
-                to: '${body['reviewer'] ?? 'studio'}', as: actor);
+            final DVContentVersion<Map<String, Object?>> version =
+                open ?? nothing('submit');
+            final String reviewer = '${body['reviewer'] ?? ''}'.trim();
+            if (reviewer.isNotEmpty) {
+              if (reviewer == actor.id) {
+                throw _StudioRefusal(400, 'bad_values',
+                    'Ask somebody else on the team: nobody reviews their own work.');
+              }
+              if (!(await _team()).contains(reviewer)) {
+                throw _StudioRefusal(400, 'bad_values',
+                    '$reviewer is not on the Studio team, so they cannot review it.');
+              }
+            }
+            await workflow.submit(version,
+                to: reviewer.isEmpty ? 'studio' : reviewer, as: actor);
           case 'approve':
             await workflow.approve(open ?? nothing('approve'), as: actor);
+          case 'requestChanges':
+            final DVContentVersion<Map<String, Object?>> version =
+                open ?? nothing('send back');
+            final String note = '${body['note'] ?? ''}'.trim();
+            if (note.isEmpty) {
+              throw _StudioRefusal(400, 'bad_values',
+                  'Say what should change, so the author knows what to do.');
+            }
+            final DVModelWorkflowChoice allowed = (await _workflows
+                .choices(spec, actor, versions))['requestChanges']!;
+            if (!allowed.allowed && version.state == DVContentState.review) {
+              throw _StudioRefusal(403, 'refused', '${allowed.reason}');
+            }
+            await workflow.requestChanges(version, note: note, as: actor);
+          case 'cancelSchedule':
+            await workflow.cancelSchedule(open ?? nothing('cancel the schedule of'),
+                as: actor);
+          case 'preview':
+            final DVContentVersion<Map<String, Object?>> version =
+                open ?? nothing('preview');
+            final String? page = _pageOf(spec, version.document);
+            if (page == null) {
+              throw _StudioRefusal(409, 'no_page',
+                  'No page shows this ${spec.model} record, so there is nothing to preview it on.');
+            }
+            const Duration lasts = Duration(hours: 1);
+            final String token =
+                await workflow.previewToken(version, as: actor, expiresIn: lasts);
+            _note?.object = '${spec.id}/$key';
+            return _reply(<String, Object?>{
+              ...(await _workflowDetail(spec, table, workflow, key, actor))!,
+              'preview': <String, Object?>{
+                'url': Uri(
+                  path: page,
+                  queryParameters: <String, String>{DVRecordPreview.parameter: token},
+                ).toString(),
+                'expiresAt': _stamp((_clock ?? DateTime.now)().toUtc().add(lasts)),
+              },
+            });
           case 'schedule':
             final DateTime? at = DateTime.tryParse('${body['at'] ?? ''}');
             if (at == null) {
@@ -1622,6 +1855,7 @@ class DVStudioApi {
               // The checks every write makes, before the workflow writes
               // the record live after it commits.
               await _checkRequired(spec, version.document);
+              await _checkRules(spec, key, version.document);
               await _checkUnique(spec, table, key, version.document);
             }
             await workflow.publish(version, as: actor);
@@ -1630,8 +1864,8 @@ class DVStudioApi {
                 as: actor);
           default:
             throw _StudioRefusal(400, 'bad_body',
-                'action is one of draft, submit, approve, schedule, publish, '
-                'withdraw.');
+                'action is one of draft, submit, approve, requestChanges, schedule, '
+                'cancelSchedule, publish, withdraw, preview.');
         }
       }
     } on DVContentRefused catch (refused) {
@@ -2089,6 +2323,31 @@ class DVStudioApi {
       }
     }
     return stored;
+  }
+
+  /// Refuses [document] when it breaks a rule the model declares with
+  /// `@DVModel.validate(...)`, in the model's own words: what its generated
+  /// `save()` would refuse. A workflow model's records reach the table only
+  /// through the workflow, so its drafts are held to the rules here, and a
+  /// record that could never be published is not kept.
+  Future<void> _checkRules(
+    DVStudioModelSpec spec,
+    String key,
+    Map<String, Object?> document,
+  ) async {
+    final DVModelRules? rules = dvModelRulesFor(spec.id);
+    if (rules == null) return;
+    final DVErrorBag errors =
+        await rules.validate(<String, Object?>{...document, spec.key: key});
+    if (errors.isEmpty) return;
+    throw _StudioRefusal(
+      400,
+      'bad_values',
+      <String>[for (final String field in errors.fields) errors.first(field)!].join(' '),
+      fields: <String, String>{
+        for (final String field in errors.fields) field: errors.first(field)!,
+      },
+    );
   }
 
   /// Refuses a new record of a model designed in Studio that leaves a
@@ -3264,19 +3523,37 @@ class DVStudioApi {
   /// outside the uploads folder, one the catalogue does not know, no
   /// database -- which the caller answers as a path nothing serves.
   Future<Response?> publicMedia(String key) async {
+    final DVStudioMediaFile? file = await _publicFile(key);
+    if (file == null) return null;
+    final List<int>? bytes = await publicMediaBytes(key);
+    if (bytes == null) return null;
+    return Response(
+      200,
+      headers: Headers(dvStudioMediaHeaders(
+        file.contentType ?? 'application/octet-stream',
+        private: false,
+      )),
+      body: Stream<List<int>>.value(bytes),
+    );
+  }
+
+  /// The catalogued public upload under [key], or null.
+  Future<DVStudioMediaFile?> _publicFile(String key) async {
     if (database == null) return null;
     try {
       final DVStudioMediaFile? file = await _media.file(key);
-      if (file == null || file.link == null) return null;
-      final List<int> bytes = await _media.bytes(key);
-      return Response(
-        200,
-        headers: Headers(dvStudioMediaHeaders(
-          file.contentType ?? 'application/octet-stream',
-          private: false,
-        )),
-        body: Stream<List<int>>.value(bytes),
-      );
+      return file == null || file.link == null ? null : file;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// The bytes of a file uploaded through the Media library, for the image
+  /// endpoint to resize; null for anything [publicMedia] would not serve.
+  Future<List<int>?> publicMediaBytes(String key) async {
+    if (await _publicFile(key) == null) return null;
+    try {
+      return await _media.bytes(key);
     } on Object {
       return null;
     }
