@@ -21,4 +21,14 @@ void main() {
     expect(dvFallbackCss, isNot(contains('html,body{')));
     expect(dvFallbackStyle, contains('<noscript class="dv-fallback-style"><style>$dvFallbackNoscriptCss</style></noscript>'));
   });
+
+  // A form in the column (contact, search) with no app theme to borrow: its
+  // fields and buttons in the column's own colours, not the browser's grey
+  // boxes. A site with a captured theme gives them its own look on top.
+  test("fields and buttons take the reading column's colours, light and dark", () {
+    expect(dvFallbackNoscriptCss, contains(':where(.dv-fallback) :is(input:not([type=hidden])'));
+    expect(dvFallbackNoscriptCss, contains(':where(.dv-fallback) :is(button,[role=button]'));
+    expect(dvFallbackNoscriptCss, contains('background:#2f6bff'));
+    expect(dvFallbackNoscriptCss, contains('background:#7ba2ff'));
+  });
 }
