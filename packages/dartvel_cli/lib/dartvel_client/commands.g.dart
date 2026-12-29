@@ -21,6 +21,7 @@ import 'package:dartvel_cli/src/agents/architecture_docs.dart';
 import 'package:dartvel_cli/src/analysis/conventions_check.dart';
 import 'package:dartvel_cli/src/analysis/syntax_check.dart';
 import 'package:dartvel_cli/src/analysis/tooltip_lint.dart';
+import 'package:dartvel_cli/src/build/admin_mount.dart' show dvAdminMount;
 import 'package:dartvel_cli/src/build/android_release_hardening.dart' show dvAndroidSigningEnvironmentFor;
 import 'package:dartvel_cli/src/build/app_entry.dart';
 import 'package:dartvel_cli/src/build/app_id.dart' show dvAppIdDoctorLines;
@@ -275,6 +276,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVDatabaseConnection,
         DVRecordAdapter,
         DVFilter,
+        DVStudioClaim,
         DVStudioGrant,
         DVStudioGrants,
         DVTenants,
@@ -303,6 +305,7 @@ import 'package:glob/list_local_fs.dart';
 import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:watcher/watcher.dart';
+import 'package:yaml/yaml.dart' show loadYaml;
 import 'package:yaml/yaml.dart';
 
 Future<void> _addCommand(
@@ -393,6 +396,17 @@ void _devtoolsCommand({
   @DVCommand.option(fromHost: true) String? root,
 }) =>
     command_source1.dvDevtools(root ?? Directory.current.path, force: force);
+
+Future<void> _adminSetupCodeCommand({
+  @DVCommand.option(
+    help: 'The SQLite file the application uses, such as '
+        'dartvel_data/data.db beside a web-server binary. Defaults to '
+        'DATABASE_URL, then dartvel.database.',
+  )
+  String? database,
+  @DVCommand.option(fromHost: true) command_source1.DVAdminCommandIo? io,
+}) =>
+    command_source1.DartvelAdminSetupCode(io ?? command_source1.DVAdminCommandIo.standard(), database: database).run();
 
 Future<int> _initCommand(
   List<String> folder, {
@@ -1866,6 +1880,16 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'force', type: .flag, defaultText: 'false', defaultValue: false, abbr: 'f', help: 'Overwrite generated devtools files.'),
       dv_framework.DVCommandParameter(name: 'root', type: .host),
+    ],
+  ),
+  dv_framework.DVCommandSpec(
+    name: 'admin setup-code',
+    description: 'Print a fresh one-time code to claim Studio at <mount>/setup, when nobody owns it yet.',
+    function: _adminSetupCodeCommand,
+    invocation: 'dartvel admin setup-code [arguments]',
+    parameters: <dv_framework.DVCommandParameter>[
+      dv_framework.DVCommandParameter(name: 'database', type: .string, help: 'The SQLite file the application uses, such as dartvel_data/data.db beside a web-server binary. Defaults to DATABASE_URL, then dartvel.database.'),
+      dv_framework.DVCommandParameter(name: 'io', type: .host),
     ],
   ),
   dv_framework.DVCommandSpec(
