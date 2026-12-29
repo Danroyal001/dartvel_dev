@@ -248,6 +248,13 @@ class const _Review({
     );
     // The field is still an ordinary field.
     expect(review, contains("DVStudioFieldSpec(name: 'status', type: 'String')"));
+    // The file names what it uses: a spec the import does not show is a
+    // backend that does not compile (it is excluded from the app's analyze).
+    final String imports = File(
+            p.join(root.path, 'lib', 'dartvel_client', 'model_pages.g.dart'))
+        .readAsLinesSync()
+        .firstWhere((String line) => line.startsWith('import '));
+    expect(imports, contains('DVStudioStatusSpec'));
 
     final List<Object?> models = (jsonDecode(File(
                 p.join(root.path, '.dart_tool', 'dartvel_studio_models.json'))

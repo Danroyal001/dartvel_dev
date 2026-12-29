@@ -3961,6 +3961,7 @@ class ModelGenerator {
       "${studioSpecs.isEmpty ? '' : ', DVStudioFieldSpec'}, DVStudioModelSpec"
       // The rules a model declares, named only where one declares them.
       "${studioSpecs.any((String spec) => spec.contains('DVStudioIndexSpec(')) ? ', DVStudioIndexSpec' : ''}"
+      "${studioSpecs.any((String spec) => spec.contains('DVStudioStatusSpec(')) ? ', DVStudioStatusSpec' : ''}"
       "${<String>[...studioSpecs, ...pageSpecs].any((String spec) => spec.contains('DVModelAccess(')) ? ', DVAccess, DVModelAccess' : ''}"
       // Named only by a model that declared offline:, and this file is
       // excluded from an application's own analyze, so a missing name here
