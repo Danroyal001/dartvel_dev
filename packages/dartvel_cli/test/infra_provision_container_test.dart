@@ -225,10 +225,11 @@ void main() {
       'systemctl status --no-pager shop-backend-1.service; journalctl --no-pager -n 40 -u shop-backend-1.service; ls -la /var/lib/shop /var/lib/private 2>&1',
     ]).stdout.toString());
     // Postgres listens on loopback only, and the firewall is loaded with a
-    // drop policy that opens ssh, http and https and nothing else.
+    // drop policy that opens ssh (on the port the manifest names, not 22),
+    // http and https and nothing else.
     final String ruleset = inside(name, 'nft list ruleset');
     expect(ruleset, contains('policy drop'));
-    expect(dvParseNftRuleset(ruleset).tcpPorts, <int>{22, 80, 443});
+    expect(dvParseNftRuleset(ruleset).tcpPorts, <int>{port, 80, 443});
     expect(inside(name, 'ss -ltnH'), isNot(contains('0.0.0.0:5432')));
     expect(inside(name, 'systemctl is-active caddy shop-backend-1.service nftables').trim().split('\n'),
         everyElement('active'));
