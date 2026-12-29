@@ -15677,6 +15677,24 @@ around the gap is not captured again: in the SSR-first layout the links after
 a removed one keep their captured place until the app takes the page over. Run again, it changes nothing. From a source checkout the modules
 resolve by path.
 
+`dartvel create --template blank` starts from a page with only its title: `lib/pages/index.dart`
+is a `@DVPage` whose one widget is the project's name as its heading (an empty
+body is refused by the build's crawler-content check), and no page
+states, sample backend functions or layout are written (`/api/health` is the
+framework's own and still answers). With no `--template` on an interactive
+terminal, create asks which template to use (`app`, `site`, `blank`, by number
+or name; Enter is `app`); with no terminal it uses `app`.
+
+`dartvel create` writes `dartvel.prodBackendHost` as the project's real
+address, never a made-up host: `https://<domain>` from `--domain` (or the
+developer's `~/.dartvel/config.yaml` `domain:`), else the organisation read
+back (`--org com.acme_works` is `https://acme-works.com`). A web-server
+binary serves the app and its API on one origin, and `seo.siteUrl` falls back
+to this address, so a fresh project's sitemap, canonical links and og:url are
+on its own domain. With no domain or organisation anywhere, an interactive
+run asks for the domain and a run with no terminal exits 64 having written
+nothing.
+
 `dartvel dev` starts the complete local Dartvel environment: the Flutter
 application, the Dartvel backend, the code generator, analyzer integration, the
 zero-config SQLite database, the model sync runtime, the cron scheduler, the

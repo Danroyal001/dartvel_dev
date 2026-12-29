@@ -145,6 +145,12 @@ Widget _docsPage(BuildContext context) => const DocsArticle(
               'mounted, a home page with a card for each, a menu, and sign in. '
               'It is in your app theme, and the menu follows the modules: switch '
               'one off in Studio and its link goes.',
+          '`dartvel create my_app --template blank` starts from a page with only its title '
+              'and no sample content. Leave --template out and create asks '
+              'which template you want; with no terminal it uses app.',
+          '`--domain acme.dev` sets your app id (dev.acme.my_app) and your '
+              'production address, https://acme.dev, which your sitemap and '
+              'canonical links use. --org dev.acme gives the same.',
           '`dartvel init` adds Dartvel to a Flutter project you already have.',
         ]),
       ],
