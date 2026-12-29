@@ -219,6 +219,9 @@ Widget _docsFormsPage(BuildContext context) => const DocsArticle(
               'DVRefusal or a result that is a DVFormAnswer saying no: back '
               'to the form, drawn again with what was typed and each problem '
               'next to its field.',
+          'With JavaScript off, the fields and the button look like the app\'s '
+              'own: the fill, border, corners and colours the app gives them, in '
+              'light and dark, not the browser\'s grey boxes.',
           'A plain form cannot send the CSRF header, so the post must say it '
               'came from this site: the browser\'s Sec-Fetch-Site, or its '
               'Origin. A post from another site is refused.',

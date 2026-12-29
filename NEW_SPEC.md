@@ -4076,6 +4076,12 @@ its fields named after the function's parameters and joined to a form element
 carrying the request's parts, its button a real submit button in the same
 place, so the first frame is the app's and the app takes over in place. Only
 a form the capture does not draw is written into the data's own document.
+With scripting off the form is in the reading column, and its fields and
+buttons are never the browser's own grey boxes: the shell's SSR-first theme
+gives them the fill, border, corners and words the app paints for a field and
+a button on the pages the build captured, light and dark (`@media
+(scripting:none)`), and a site with no capture gives them the column's own
+colours.
 
 Credential stuffing is defended in Authentication, where the credentials are:
 

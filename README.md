@@ -186,6 +186,10 @@ added is marked when the build captures the page, and while the module is off
 the server leaves it out, so a reader without scripts or a crawler never gets
 a dead link, and what came after it is already where the app draws it, so
 nothing moves when the app takes over. See [Switch modules on and off](https://dartvel.dev/docs/modules#switch-on-and-off).
+a dead link. See [Switch modules on and off](https://dartvel.dev/docs/modules#switch-on-and-off).
+ With JavaScript off, a server-rendered form's fields and buttons keep the app's
+look (fill, border, corners, colours; light and dark) rather than the browser's
+defaults.
 
 ### First-party modules
 
