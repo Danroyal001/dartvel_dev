@@ -752,6 +752,7 @@ DVInfraFirewallRules dvParseNftRuleset(String text) {
     'iifname "lo" accept',
     'iif "lo" accept',
     'meta l4proto { icmp, ipv6-icmp } accept',
+    'meta l4proto { 1, 58 } accept',
     'meta l4proto { icmp, icmpv6 } accept',
     'ip protocol icmp accept',
     'ip6 nexthdr ipv6-icmp accept',

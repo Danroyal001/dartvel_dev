@@ -623,7 +623,9 @@ String _nftables(String marker, DVInfraFirewallRules rules) {
       '\t\tct state established,related accept\n'
       '\t\tct state invalid drop\n'
       '\t\tiifname "lo" accept\n'
-      '\t\tmeta l4proto { icmp, ipv6-icmp } accept\n'
+      // ICMP and ICMPv6 by number: the names need /etc/protocols, which a
+      // minimal image does not ship, and nft -c refuses the whole ruleset.
+      '\t\tmeta l4proto { 1, 58 } accept\n'
       '\t\ttcp dport { ${tcp.join(', ')} } accept\n'
       '\t}\n'
       '\tchain forward {\n'
