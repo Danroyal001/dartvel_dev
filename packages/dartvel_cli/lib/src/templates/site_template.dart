@@ -135,6 +135,8 @@ Widget _indexPage(BuildContext context) {
           DVNavLink(
             to: section.target,
             padding: .zero,
+            // One link, named by its section and what it holds.
+            semanticLabel: section.description == null ? section.label : '\${section.label}: \${section.description}',
             child: DVBox.list(<Widget>[
               DVText(section.label).modifier(const DVModifier().semanticHeading(2).fontSize(22).fontWeight(.w700).color(scheme.primary)),
               if (section.description != null)
