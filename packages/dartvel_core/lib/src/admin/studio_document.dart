@@ -140,6 +140,13 @@ const List<DVStudioScreenSpec> dvStudioScreens = <DVStudioScreenSpec>[
         'and buttons they press, counted with their consent.',
   ),
   DVStudioScreenSpec(
+    id: 'translations',
+    label: 'Translations',
+    summary:
+        'The words of this application in every language it speaks, what '
+        'each language is missing, and changes made without a rebuild.',
+  ),
+  DVStudioScreenSpec(
     id: 'modules',
     label: 'Modules',
     summary: 'The modules this application mounts, and what each one adds.',
@@ -318,7 +325,17 @@ class DVStudioProjectData {
     this.moduleStates = const <Map<String, Object?>>[],
     this.platforms = const <String, Object?>{},
     this.analytics,
+    this.translations,
+    this.translationEntries,
   });
+
+  /// Every language with its counts (`dvStudioTranslationsSummary`), for
+  /// the Translations screen; null where the server did not read them.
+  final Map<String, Object?>? translations;
+
+  /// One language's keys, `{locale, entries}` as the Translations API
+  /// answers `translations/<locale>`, for that language's document.
+  final Map<String, Object?>? translationEntries;
 
   /// The interaction counts for the Analytics screen (see
   /// `DVInteractionStore.report`), or null where the server has none to show.
@@ -762,6 +779,36 @@ DVStudioDocument _screenDocument(
             extra: '${count(d['clicks'])} / ${count(d['events'])}',
           ),
       ]);
+    case 'translations':
+      final Map<String, Object?>? summary = data.translations;
+      final List<Map<String, Object?>> locales = <Map<String, Object?>>[
+        for (final Object? l in (summary?['locales'] as List?) ?? const <Object?>[])
+          if (l is Map) l.cast<String, Object?>(),
+      ];
+      if (locales.isEmpty) {
+        html.writeln('<p>${_escape.convert(_noTranslations)}</p>');
+        text.add(_noTranslations);
+        break;
+      }
+      table('Languages', <DVStudioColumn>[
+        const DVStudioColumn('Language'),
+        const DVStudioColumn('Written'),
+        const DVStudioColumn('Where it comes from'),
+      ], <DVStudioRow>[
+        for (final Map<String, Object?> l in locales)
+          DVStudioRow(
+            label: '${l['locale']}',
+            href: '$mount/translations/${Uri.encodeComponent('${l['locale']}')}',
+            head: true,
+            detail: '${(l['keys'] as num? ?? 0) - (l['missing'] as num? ?? 0)} of '
+                '${l['keys'] ?? 0} (${l['missing'] ?? 0} missing, '
+                '${l['changed'] ?? 0} changed here)',
+            extra: <String>[
+              if (l['default'] == true) 'Default language',
+              if (l['compiled'] == true) 'Built in' else 'Added here',
+            ].join(', '),
+          ),
+      ]);
     case 'platforms':
       table(
         'Platforms',
@@ -1016,6 +1063,8 @@ DVStudioDocument? _objectDocument(
         html: html.toString(),
         text: text,
       );
+    case 'translations':
+      return _translationDocument(target, mount: mount, data: data, html: html);
     case 'platforms':
       if (name == 'icon') return _iconDocument(mount: mount, data: data);
       if (name != 'web') return null;
@@ -1110,6 +1159,98 @@ String _rail(DVStudioTarget target, String mount) {
 const String _decidedAtRuntime =
     'What is in this screen is the running application\'s own, decided at '
     'runtime. This document carries what the build wrote.';
+
+/// What the Translations screen says for a project with no catalogues.
+const String _noTranslations =
+    'This application has no translations yet. Run dartvel i18n extract to '
+    'write lib/l10n/app_<language>.arb, then build: every language in it is '
+    'listed here.';
+
+/// One language of the Translations screen, or one key in it.
+DVStudioDocument? _translationDocument(
+  DVStudioTarget target, {
+  required String mount,
+  required DVStudioProjectData data,
+  required StringBuffer html,
+}) {
+  final Map<String, Object?>? language = data.translationEntries;
+  final String locale = target.object.first;
+  if (language == null || language['locale'] != locale) return null;
+  final List<Map<String, Object?>> entries = <Map<String, Object?>>[
+    for (final Object? e in (language['entries'] as List?) ?? const <Object?>[])
+      if (e is Map) e.cast<String, Object?>(),
+  ];
+  final String self = '$mount/translations/${Uri.encodeComponent(locale)}';
+  String status(Map<String, Object?> e) => e['missing'] == true
+      ? 'Missing'
+      : e['change'] != null
+          ? 'Changed here'
+          : 'Built in';
+  if (target.object.length > 1) {
+    final String key = target.object.sublist(1).join('/');
+    final Map<String, Object?>? e =
+        entries.where((Map<String, Object?> e) => e['key'] == key).firstOrNull;
+    if (e == null) return null;
+    final List<String> text = <String>[key];
+    html
+      ..writeln('<p><a href="${_escape.convert(self)}">${_escape.convert(locale)}</a></p>')
+      ..writeln('<h1>${_escape.convert(key)}</h1>')
+      ..writeln('<dl>');
+    for (final (String label, Object? value) in <(String, Object?)>[
+      ('Language', locale),
+      ('Status', status(e)),
+      ('Original (default language)', e['original']),
+      ('Built in for this language', e['compiled']),
+      ('Changed here', e['change']),
+      ('What readers see', e['text']),
+      ('Placeholders it has to keep', <String>[
+        for (final Object? p in (e['placeholders'] as List?) ?? const <Object?>[])
+          '{$p}',
+      ].join(', ')),
+    ]) {
+      if (value == null || '$value'.isEmpty) continue;
+      html.writeln('<dt>${_escape.convert(label)}</dt>'
+          '<dd>${_escape.convert('$value')}</dd>');
+      text
+        ..add(label)
+        ..add('$value');
+    }
+    html.writeln('</dl>');
+    return DVStudioDocument(heading: key, html: html.toString(), text: text);
+  }
+  final int missing = entries.where((Map<String, Object?> e) => e['missing'] == true).length;
+  final String about = '${entries.length} texts, $missing missing. '
+      'A missing text shows the default language\'s.';
+  final List<String> text = <String>['Translations: $locale', about];
+  html
+    ..writeln('<h1>${_escape.convert('Translations: $locale')}</h1>')
+    ..writeln('<p>${_escape.convert(about)} <a href="${_escape.convert('$mount/api/translations/${Uri.encodeComponent(locale)}/export')}">'
+        'Download this language as an ARB file</a>.</p>')
+    ..writeln('<table>')
+    ..writeln('<caption>${_escape.convert('Texts in $locale')}</caption>')
+    ..writeln('<thead><tr><th scope="col">Text</th><th scope="col">Original</th>'
+        '<th scope="col">In this language</th><th scope="col">Status</th></tr></thead>')
+    ..writeln('<tbody>');
+  for (final Map<String, Object?> e in entries) {
+    final String key = '${e['key']}';
+    final String shown = e['missing'] == true ? '' : '${e['text'] ?? ''}';
+    html.writeln('<tr><th scope="row"><a href="${_escape.convert('$self/${Uri.encodeComponent(key)}')}">'
+        '${_escape.convert(key)}</a></th>'
+        '<td>${_escape.convert('${e['original'] ?? ''}')}</td>'
+        '<td>${_escape.convert(shown)}</td>'
+        '<td>${_escape.convert(status(e))}</td></tr>');
+    text
+      ..add(key)
+      ..add('${e['original'] ?? ''}')
+      ..add(shown)
+      ..add(status(e));
+  }
+  html
+    ..writeln('</tbody>')
+    ..writeln('</table>');
+  return DVStudioDocument(
+      heading: 'Translations: $locale', html: html.toString(), text: text);
+}
 
 /// What the Analytics screen says where there is nothing to count from.
 const String _noAnalytics =

@@ -29,6 +29,8 @@ import '../observability/observability.dart'
 import '../web/asset_source.dart';
 import '../web/route_page.dart' show DVRoutePage, dvRenderRoutePage;
 import 'studio_access.dart';
+import '../i18n/interface_text.dart'
+    show DVInterfaceText, DVInterfaceTextEntry;
 import 'studio_api.dart';
 import 'studio_dev_grant.dart';
 import 'studio_document.dart';
@@ -620,7 +622,10 @@ class DVAdminServer {
       dvStudioDocumentFor(
         target,
         mount: mount.path,
-        data: await _projectData(analytics: target.screen.id == 'analytics'),
+        data: await _projectData(
+          analytics: target.screen.id == 'analytics',
+          translations: target.screen.id == 'translations' ? target : null,
+        ),
         models: models,
       );
 
@@ -629,7 +634,10 @@ class DVAdminServer {
   /// A server that started before a build finished would otherwise describe
   /// the project as it was when it started, so the graph is read on each
   /// request rather than kept.
-  Future<DVStudioProjectData> _projectData({bool analytics = false}) async {
+  Future<DVStudioProjectData> _projectData({
+    bool analytics = false,
+    DVStudioTarget? translations,
+  }) async {
     final DVStudioProjectData graph = DVStudioProjectData.fromGraph(root);
     // The platform settings as the Platforms screen shows them: a change
     // saved in Studio and not yet sent, over what the build used.
@@ -662,7 +670,28 @@ class DVAdminServer {
       analytics: analytics && database != null
           ? await dvStudioAnalyticsReport(database)
           : null,
+      // The Translations screen's languages, and the keys of the one open.
+      translations: translations == null
+          ? null
+          : await dvStudioTranslationsSummary(api.interfaceText),
+      translationEntries: translations == null || translations.object.isEmpty
+          ? null
+          : await _translationEntries(translations.object.first),
     );
+  }
+
+  /// The keys of [locale], as the Translations API answers them; null for a
+  /// language the application does not have.
+  Future<Map<String, Object?>?> _translationEntries(String locale) async {
+    final DVInterfaceText text = api.interfaceText;
+    if (!(await text.locales()).contains(locale)) return null;
+    return <String, Object?>{
+      'locale': locale,
+      'entries': <Object?>[
+        for (final DVInterfaceTextEntry e in await text.entries(locale))
+          e.toJson(),
+      ],
+    };
   }
 
   /// The document the sign-in and the setup are served with: what Studio is,

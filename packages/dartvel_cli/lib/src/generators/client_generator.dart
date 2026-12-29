@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:dartvel_core/dartvel.dart'
     show
         DVAccessibilityDefaultControlsConfig,
+        DVI18nLocales,
         DVCrashBuildMode,
         DVCrashConfig,
         DVFileStorageConfig,
@@ -829,7 +830,7 @@ import 'dart:io' show exit${dualMode ? ', stdin, stdout, stderr, File, Platform,
 import 'package:flutter/widgets.dart' show WidgetsFlutterBinding;
 import 'package:dartvel_core/dartvel.dart' show DVCredentialedOrigins, DVCrashConfig, DVLogConfig, DVFileStorageConfig, DVDevServerHost, dvDevBackendUrl, DVCrashSink, DVCrashStore, DVModuleRpc, DVStartupProfile, dvLiveWindowsPathFor, dvLocalAnalyticsDatabase;
 import 'package:dartvel_core/framework.dart' show DVOfflineCalls, DVOfflineReplay, DVLocalModels, DVOfflineSync, dvLocalModelDatabase, dvLocalOfflineDatabase, dvOfflineSendOverHttp;
-${_scene3dImportSource(dv)}${_configImportSource(dv)}import 'package:dartvel_flutter/dartvel_flutter.dart' show DV, DVAds, DVAuth, DVNetworkStatus, DVRememberedSession, DVSessionAuthProvider, DVSessionClient, dvSessionDeviceLabel, dvSessionTokenStoreFor,${dvPushRuntimeImports(_pushConfig(dv))} DVAppLifecycle, DVCrashInstallation, DVDeviceRuntime, DVDeviceStorage, DVPageStore, dvStartAppLifecycleBridge,${_hasMemoryConfig(dv) ? ' DVMemory, DVMemoryConfig,' : ''}${_hasDeviceKiosk(dv) ? ' DVPlatform,' : ''}${_hasDeviceProfileDisplays(dv) || _hasSharedStoreTuning(dv) || _hasWindowingDeclaration(dv) ? ' DVWindowManager,' : ''} DVWindowSharedStore, dvAppKeyStoreFor,${_hasWindowingDeclaration(dv) ? ' DVWindowingDeclaration,' : ''} DVLinuxBindings, DVWindowsBindings, DVMacosBindings, DVIosBindings, DVAndroidBindings, DVWebBindings, DVShorebirdUpdates, DVAppLaunch, DVHomeWidgets, DVNativeBridge, DVRouteTarget, DVWindowOptions, dvInstallApplicationLogging, DVRenderSurface${dualMode ? ', DVLaunchOutcome, resolveLaunchSurface, dvDisplayAvailable, dvTerminalFallbackPrompt, dvTerminalRunnerPathFor' : ''};
+${_scene3dImportSource(dv)}${_configImportSource(dv)}import 'package:dartvel_flutter/dartvel_flutter.dart' show DV, DVAds, DVAuth, DVNetworkStatus, DVRememberedSession, DVSessionAuthProvider, DVSessionClient, dvSessionDeviceLabel, dvSessionTokenStoreFor,${dvPushRuntimeImports(_pushConfig(dv))} DVAppLifecycle, DVCrashInstallation, DVDeviceRuntime, DVDeviceStorage, DVPageStore, dvLoadInterfaceText, dvStartAppLifecycleBridge,${_hasMemoryConfig(dv) ? ' DVMemory, DVMemoryConfig,' : ''}${_hasDeviceKiosk(dv) ? ' DVPlatform,' : ''}${_hasDeviceProfileDisplays(dv) || _hasSharedStoreTuning(dv) || _hasWindowingDeclaration(dv) ? ' DVWindowManager,' : ''} DVWindowSharedStore, dvAppKeyStoreFor,${_hasWindowingDeclaration(dv) ? ' DVWindowingDeclaration,' : ''} DVLinuxBindings, DVWindowsBindings, DVMacosBindings, DVIosBindings, DVAndroidBindings, DVWebBindings, DVShorebirdUpdates, DVAppLaunch, DVHomeWidgets, DVNativeBridge, DVRouteTarget, DVWindowOptions, dvInstallApplicationLogging, DVRenderSurface${dualMode ? ', DVLaunchOutcome, resolveLaunchSurface, dvDisplayAvailable, dvTerminalFallbackPrompt, dvTerminalRunnerPathFor' : ''};
 import 'dartvel_config.g.dart' as cfg;
 ${_runtimeImportSource(runtimePackages)}import 'home_widgets.g.dart' show dartvelHomeWidgets;
 import 'flags.g.dart' show registerDartvelFlags;
@@ -1048,6 +1049,11 @@ ${dvPushRuntimeCall(_pushConfig(dv))}${_memoryConfigSource(dv)}${_windowingDecla
   // Reads stored Studio documents into memory so an override resolves during
   // navigation instead of flashing the compiled page first.
   unawaited(DVPageStore.prime());
+
+  // Interface text changed in Studio's Translations screen: read from the
+  // page the server rendered before the first frame, so the app takes over
+  // with the words the page shows, and from the server for the language.
+  unawaited(dvLoadInterfaceText());
 
   // The last phase is the one that matters to whoever is waiting: the frame
   // they can see. Measured after the frame rather than before it, because a
@@ -1361,17 +1367,12 @@ ${_moduleBackendSource(dv)}    // A web-server build is served by the binary tha
       }
     }
 
-    // i18n (query strategy)
-    final i18n =
-        dv['i18n'] is YamlMap ? dv['i18n'] as YamlMap : YamlMap.wrap({});
-    final i18nParam = (i18n['param'] ?? 'lang').toString();
-    final i18nDefault = (i18n['defaultLocale'] ?? '').toString();
-    final i18nLocales = <String>[];
-    if (i18n['locales'] is YamlList) {
-      for (final v in (i18n['locales'] as YamlList)) {
-        if (v != null) i18nLocales.add(v.toString());
-      }
-    }
+    // i18n (query strategy), read as the SEO head and Studio read it. With
+    // nothing declared the router passes the requested language through.
+    final DVI18nLocales i18nRead = DVI18nLocales.parse(dv);
+    final i18nParam = i18nRead.param;
+    final i18nDefault = i18nRead.declared ? i18nRead.defaultLocale : '';
+    final i18nLocales = i18nRead.declared ? i18nRead.locales : const <String>[];
     final i18nLocalesLit = i18nLocales.map((s) => "'${esc(s)}'").join(', ');
 
     String wrapWithLayouts(String dir, String innerExpr) {
