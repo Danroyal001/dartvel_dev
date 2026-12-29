@@ -128,7 +128,7 @@ class DVModelDataApi {
         // on another tenant: a caller cannot probe which keys exist.
         return _reply(401, 'key', 'This key does not open the data API.');
       }
-      final int? wait = await _wait(request, caller);
+      final int? wait = await _wait(request, caller, database);
       if (wait == -1) {
         // A plan the key names and the declaration does not: refused rather
         // than let through unmetered, as the platform API refuses it.
@@ -345,11 +345,15 @@ class DVModelDataApi {
   /// key is. A visitor with neither key nor session has the visitor's
   /// allowance, once outside access is on. Signed-in callers are the
   /// application's own pages.
-  Future<int?> _wait(Request request, _Caller caller) async {
+  Future<int?> _wait(
+    Request request,
+    _Caller caller,
+    DVDatabaseAdapter database,
+  ) async {
     final DVApiPrincipal? principal = caller.principal;
     final DVApiKeys? keys = caller.keys;
     if (principal != null && keys != null) {
-      final Middleware limiter = _planLimits[keys] ??= keys.rateLimit(
+      final Middleware limiter = _planLimits[database] ??= keys.rateLimit(
           DVPlatformApi.installed?.config.ratePlans ?? const <String, DVApiRatePlan>{});
       final MiddlewareContext context = MiddlewareContext()
         ..data[DVApiKeys.principalKey] = principal;
@@ -367,7 +371,8 @@ class DVModelDataApi {
     return null;
   }
 
-  /// One limiter per keys store, so a key's count carries across requests.
+  /// One limiter per database, so a key's count carries across requests
+  /// (each request reads its keys through a store of its own).
   final Expando<Middleware> _planLimits = Expando<Middleware>();
 
   /// Whether [caller] may [action] records of [spec].
