@@ -26,6 +26,10 @@ use vm::transformations::type_flow::{Env, Upstream};
 use vm::transformations::type_flow::analysis::{EntryPointsListener, GenericInterfacesInfoImpl, TypeFlowAnalysis, defaultTFAConfiguration};
 use vm::transformations::type_flow::calls::{CallKind, Selector};
 use vm::transformations::type_flow::summary::NodeId;
+use vm::transformations::type_flow::analysis_results::NativeCodeOracleResults;
+use vm::transformations::type_flow::native_code::{EntryPointEvent, NativeCodeOracle, RawCall, visitEntryPoints};
+use vm::transformations::type_flow::rta::RapidTypeAnalysis;
+use vm::transformations::type_flow::transformer::{CleanupAnnotations, MoveFieldInitializers};
 use vm::transformations::type_flow::types::{MemberId, Type};
 
 fn oracleDir() -> PathBuf {
@@ -151,15 +155,40 @@ fn run(dir: &PathBuf) -> String {
         "SetFieldInConstructor" => CallKind::SetFieldInConstructor,
         other => panic!("call kind {other}"),
     };
-    let roots = fs::read_to_string(dir.join("roots.txt")).unwrap();
+    // The roots: the port's own (RTA on the input after CleanupAnnotations,
+    // the entry points native_code.dart's visitor finds on c0, `main`), which
+    // must be upstream's `roots.txt` line for line; `TFA_ROOTS=upstream`
+    // replays roots.txt instead (to tell a roots difference from an
+    // analysis one).
+    let (rootLines, overridden) = if std::env::var("TFA_ROOTS").as_deref() == Ok("upstream") {
+        let text = fs::read_to_string(dir.join("roots.txt")).unwrap();
+        let lines: Vec<String> = text.lines().map(String::from).collect();
+        let overridden: Vec<CnId> = lines.iter().filter_map(|l| l.strip_prefix("overridden ")).map(lookup).collect();
+        (lines, overridden)
+    } else {
+        let (lines, overridden) = portRoots(dir, &bytes, &index, &coreTypes);
+        let expected = fs::read_to_string(dir.join("roots.txt")).unwrap();
+        let actual = format!("{}\n", lines.join("\n"));
+        let _ = fs::write(dir.join("roots.rust.txt"), &actual);
+        if actual != expected {
+            let a: std::collections::HashSet<&str> = actual.lines().collect();
+            let e: std::collections::HashSet<&str> = expected.lines().collect();
+            panic!(
+                "roots differ: {} lines only in the port, {} only upstream, {} vs {} lines",
+                a.difference(&e).count(),
+                e.difference(&a).count(),
+                actual.lines().count(),
+                expected.lines().count()
+            );
+        }
+        (lines, overridden)
+    };
     // The dynamically overridden members first: the oracle answers for them
     // whatever the order.
-    for line in roots.lines() {
-        if let Some(m) = line.strip_prefix("overridden ") {
-            analysis.addDynamicallyOverriddenMember(lookup(m));
-        }
+    for m in overridden {
+        analysis.addDynamicallyOverriddenMember(m);
     }
-    for line in roots.lines() {
+    for line in &rootLines {
         let parts: Vec<&str> = line.split(' ').collect();
         match parts[0] {
             "call" => {
@@ -351,4 +380,99 @@ fn analysis_oracle() {
         eprintln!("FAIL {f}");
     }
     assert!(failures.is_empty());
+}
+
+/// The transformer oracle's directory (its `<name>/input.dill[.gz]` is what
+/// the stage is given).
+fn transformerDir() -> PathBuf {
+    match std::env::var("TFA_TRANSFORMER_ORACLE") {
+        Ok(d) => PathBuf::from(d),
+        Err(_) => PathBuf::from(std::env::var("HOME").unwrap()).join(".cache/tfa-transformer-oracle-3142"),
+    }
+}
+
+fn readInput(name: &str) -> Vec<u8> {
+    let dir = transformerDir().join(name);
+    let plain = dir.join("input.dill");
+    if plain.exists() {
+        return fs::read(plain).unwrap();
+    }
+    let gz = dir.join("input.dill.gz");
+    let out = std::process::Command::new("gzip").arg("-dc").arg(&gz).output().unwrap_or_else(|e| panic!("{gz:?}: {e}"));
+    assert!(out.status.success(), "no input for {name} in {:?}", transformerDir());
+    out.stdout
+}
+
+/// The roots the port finds, as analysis_dump.dart prints them: the stage
+/// up to the analysis run by the port on `input.dill` (CleanupAnnotations,
+/// RTA, MoveFieldInitializers, whose result must equal [c0Bytes]), then
+/// the entry-point visitor on c0, `main` and RTA's classes. Also every
+/// member the pragmas mark dynamically overridden.
+fn portRoots(dir: &std::path::Path, c0Bytes: &[u8], index: &NodeIndex, coreTypes: &CoreTypes) -> (Vec<String>, Vec<CnId>) {
+    let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+    let input = readInput(&name);
+    let mut component = kernel::binary::ast_from_binary::loadComponentWithMetadataInOrder(&input, &[], &|| -> Vec<Box<dyn kernel::ast::MetadataRepository>> {
+        vec![]
+    })
+    .unwrap();
+    CleanupAnnotations::new(&component).visitComponent(&mut component);
+    let rtaNames: Vec<String> = {
+        let inputIndex = NodeIndex::new(&component);
+        let inputCore = CoreTypes::new(&inputIndex);
+        let rta = RapidTypeAnalysis::new(&inputIndex, &inputCore).unwrap_or_else(|e| panic!("RTA declined: {e}"));
+        rta.allocatedClasses().into_iter().map(|c| fullName(&inputIndex, c)).collect()
+    };
+    MoveFieldInitializers::transformComponent(&mut component);
+    let c0 = kernel::binary::ast_to_binary::writeComponentToBytes(&component).unwrap();
+    assert!(c0 == c0Bytes, "the port's c0 differs from c0.dill");
+    let _ = coreTypes;
+
+    let mut lines = Vec::new();
+    let mut oracle = NativeCodeOracle::new(index);
+    let events = visitEntryPoints(index, &mut oracle).unwrap_or_else(|e| panic!("entry points declined: {e}"));
+    let kindName = |k: CallKind| match k {
+        CallKind::Method => "Method",
+        CallKind::PropertyGet => "PropertyGet",
+        CallKind::PropertySet => "PropertySet",
+        CallKind::FieldInitializer => "FieldInitializer",
+        CallKind::SetFieldInConstructor => "SetFieldInConstructor",
+    };
+    for e in events {
+        lines.push(match e {
+            EntryPointEvent::AddRawCall(RawCall::Direct { member, callKind }) => {
+                format!("call direct {} {}", kindName(callKind), fullName(index, member))
+            }
+            EntryPointEvent::AddRawCall(RawCall::Interface { member, callKind }) => {
+                format!("call interface {} {}", kindName(callKind), fullName(index, member))
+            }
+            EntryPointEvent::AddAllocatedClass(c) => format!("allocate {}", fullName(index, c)),
+            EntryPointEvent::AddDynamicallyExtendableClass(c) => format!("extendable {}", fullName(index, c)),
+            EntryPointEvent::RecordMemberCalledDynamically { member, isGetter } => {
+                format!("dynamic {} {}", if isGetter { "getter" } else { "method" }, fullName(index, member))
+            }
+        });
+    }
+    for library in &index.component.libraries {
+        for cls in &library.classes {
+            let members = cls
+                .fields
+                .iter()
+                .map(|f| f.fieldReference)
+                .chain(cls.procedures.iter().map(|p| p.reference))
+                .chain(cls.constructors.iter().map(|c| c.reference));
+            for m in members {
+                if oracle.isDynamicallyOverriddenMember(m) {
+                    lines.push(format!("overridden {}", fullName(index, m)));
+                }
+            }
+        }
+    }
+    if let Some(main) = index.component.mainMethod {
+        lines.push(format!("main {}", fullName(index, main)));
+    }
+    for n in rtaNames {
+        lines.push(format!("rta {n}"));
+    }
+    let overridden = oracle.dynamicallyOverriddenMembers.iter().copied().collect();
+    (lines, overridden)
 }
