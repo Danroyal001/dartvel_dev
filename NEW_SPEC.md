@@ -4031,6 +4031,20 @@ proof of a browser; a backend function a public form submits to declares
 caller without it, so a script cannot skip the form; `DVFormCheck.off` leaves
 an API call unchecked, and the default checks proof that is present.
 
+A form works before the app has loaded and with scripting off. A page's data
+names it (`DVDocumentBlock.form(DVDocumentForm(...))`: the backend function it
+posts to, its fields as that function's parameters, its button and the page
+an accepted send goes on to), and the server writes a real `<form method="post">`
+drawn per request with a fresh stamp and the honeypot in its own fields, and
+after a refused post with what was typed and each problem next to its field
+(from the request's session). The generated route takes that post through the
+same checks as a JSON call -- the function's rules, its rate limit, the form
+proof read from the fields -- stands in for the CSRF header with the browser's
+word that the post came from this site (`Sec-Fetch-Site`, else `Origin`), and
+answers with a 303 (`DVFormPosts`): on to the next page when accepted, back to
+the form when refused. A function whose result says how the send went
+implements `DVFormAnswer`. Both pages go through the one render path.
+
 Credential stuffing is defended in Authentication, where the credentials are:
 
 - **Breached-password checks** on registration and password change, through a
