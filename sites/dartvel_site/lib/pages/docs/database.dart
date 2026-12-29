@@ -118,7 +118,7 @@ Widget _docsDatabasePage(BuildContext context) => const DocsArticle(
           'A record missing a required field without a default cannot be '
               'built as its data model: queries, find and all leave it out '
               'and log it once, naming the data model, field and record key, '
-              'so its page answers 404 rather than failing. Declare a default '
+              'so its page answers 404 and does not crash. Declare a default '
               'or backfill the existing records deliberately.',
           'On Postgres and MySQL it writes .dart_tool/dartvel_migration.sql '
               'for you to apply.',
