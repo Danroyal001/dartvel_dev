@@ -92,7 +92,7 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
     ),
     DocsSection(
       id: 'screens',
-      title: 'The 17 screens on the rail',
+      title: 'The 18 screens on the rail',
       children: <Widget>[
         DocsText(
           'The names are the ones on Studio\'s own rail. The last '
