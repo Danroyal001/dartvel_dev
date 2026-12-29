@@ -38,6 +38,8 @@ import 'studio_dev_grant.dart';
 import 'studio_document.dart';
 import 'studio_modules.dart' show dvStudioModulesState;
 import 'studio_platforms.dart' show dvStudioPendingPlatforms;
+import 'studio_redirects.dart';
+import '../web/page_data.dart' show dvConfiguredRedirects;
 import '../modules/modules.dart' show dvModuleRegistry;
 
 /// One of the application's own auth endpoints, as the mount answers it.
@@ -235,6 +237,9 @@ class DVAdminServer {
          root: root,
          sourceRoot: sourceRoot,
          structureRoot: structureRoot,
+         mount: mount.path,
+         apiBasePath: apiBasePath,
+         compiledRedirects: () => dvCompiledRedirectsIn(webRoot),
        ) {
     // The application's sign-ins and sign-outs go into the Activity log of
     // the database Studio reads, once per process however many mounts there
@@ -631,6 +636,7 @@ class DVAdminServer {
         mount: mount.path,
         data: await _projectData(
           analytics: target.screen.id == 'analytics',
+          redirects: target.screen.id == 'redirects',
           backups: target.screen.id == 'backups',
           activity: target.screen.id == 'activity' ? target : null,
           query: request.url.queryParameters,
@@ -646,6 +652,7 @@ class DVAdminServer {
   /// request rather than kept.
   Future<DVStudioProjectData> _projectData({
     bool analytics = false,
+    bool redirects = false,
     bool backups = false,
     DVStudioTarget? activity,
     Map<String, String> query = const <String, String>{},
@@ -682,6 +689,13 @@ class DVAdminServer {
       // 30 days, rolled up, nothing about any one visitor.
       analytics: analytics && database != null
           ? await dvStudioAnalyticsReport(database)
+          : null,
+      // The Redirects screen's list, read only for that screen.
+      redirects: redirects
+          ? dvStudioRedirectsList(
+              await DVStoredRedirects.readAll(database),
+              dvConfiguredRedirects(dvCompiledRedirectsIn(webRoot)),
+            )
           : null,
       // The Backups screen's list and settings, read only for that screen.
       backups: backups ? await dvStudioBackupsReport() : null,

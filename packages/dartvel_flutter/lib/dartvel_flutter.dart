@@ -1102,6 +1102,7 @@ export 'src/studio/studio_mark.dart';
 export 'src/studio/studio_activity.dart';
 export 'src/studio/studio_modules.dart';
 export 'src/studio/studio_platforms_section.dart';
+export 'src/studio/studio_redirects.dart';
 export 'src/studio/studio_translations_section.dart';
 export 'src/studio/studio_repository_section.dart';
 export 'src/studio/studio_routes.dart';

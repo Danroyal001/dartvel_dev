@@ -86,6 +86,7 @@ export 'src/admin/data_api_access.dart';
 export 'src/config/data_api.dart';
 export 'src/admin/studio_api.dart';
 export 'src/admin/studio_document.dart';
+export 'src/admin/studio_redirects.dart';
 export 'src/admin/studio_backups.dart';
 export 'src/admin/studio_model_schema.dart';
 export 'src/admin/studio_site.dart';

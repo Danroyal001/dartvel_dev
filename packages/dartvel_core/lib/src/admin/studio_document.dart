@@ -131,6 +131,13 @@ const List<DVStudioScreenSpec> dvStudioScreens = <DVStudioScreenSpec>[
         'stored here.',
   ),
   DVStudioScreenSpec(
+    id: 'redirects',
+    label: 'Redirects',
+    summary:
+        'Old addresses of this site and where each one now sends a '
+        'visitor, changed here without a rebuild.',
+  ),
+  DVStudioScreenSpec(
     id: 'frontend',
     label: 'Frontend',
     summary: 'The functions the pages of this application call.',
@@ -361,12 +368,17 @@ class DVStudioProjectData {
     this.moduleStates = const <Map<String, Object?>>[],
     this.platforms = const <String, Object?>{},
     this.analytics,
+    this.redirects,
     this.backups,
     this.activity,
     this.translations,
     this.translationEntries,
   });
 
+  /// The Redirects screen's list (see `dvStudioRedirectsList`): the
+  /// stored redirects and the ones from the project's settings, or null
+  /// where the server has none to show.
+  final Map<String, Object?>? redirects;
   /// The Backups screen's data (see `dvStudioBackupsReport`), or null where
   /// the server has none to show.
   final Map<String, Object?>? backups;
@@ -877,6 +889,55 @@ DVStudioDocument _screenDocument(
             extra: '${count(d['clicks'])} / ${count(d['events'])}',
           ),
       ]);
+    case 'redirects':
+      final List<Map<String, Object?>> stored = _redirectList(data.redirects, 'redirects');
+      final List<Map<String, Object?>> settings = _redirectList(data.redirects, 'fromSettings');
+      html.writeln('<p><a href="${_escape.convert('$mount/api/redirects/export')}">'
+          'Download the redirects as CSV</a>.</p>');
+      text.add('Download the redirects as CSV');
+      table(
+        'Redirects',
+        <DVStudioColumn>[
+          const DVStudioColumn('Old address'),
+          const DVStudioColumn('New address'),
+          const DVStudioColumn('Kind'),
+        ],
+        <DVStudioRow>[
+          for (final Map<String, Object?> r in stored)
+            DVStudioRow(
+              label: '${r['from']}',
+              href: dvStudioRedirectHref(mount, '${r['from']}'),
+              head: true,
+              detail: _redirectTarget(r),
+              extra: '${r['kind'] ?? r['status']}, '
+                  '${r['hits'] ?? 0} ${r['hits'] == 1 ? 'visit' : 'visits'}',
+            ),
+        ],
+      );
+      table(
+        "From the project's settings",
+        <DVStudioColumn>[
+          const DVStudioColumn('Old address'),
+          const DVStudioColumn('New address'),
+          const DVStudioColumn('Kind'),
+        ],
+        <DVStudioRow>[
+          for (final Map<String, Object?> r in settings)
+            DVStudioRow(
+              label: '${r['from']}',
+              href: '',
+              head: true,
+              detail: '${r['to']}',
+              extra: '${r['kind'] ?? r['status']}'
+                  '${r['replaced'] == true ? ', replaced by a redirect above' : ''}',
+            ),
+        ],
+      );
+      const String settingsNote =
+          "The project's settings are dartvel.redirects in pubspec.yaml: change "
+          'those in code. A redirect added here for the same address wins.';
+      html.writeln('<p>${_escape.convert(settingsNote)}</p>');
+      text.add(settingsNote);
     case 'activity':
       final Map<String, Object?>? report = data.activity;
       if (report == null) {
@@ -1223,6 +1284,45 @@ DVStudioDocument? _objectDocument(
         html: html.toString(),
         text: text,
       );
+    case 'redirects':
+      final String from = name.startsWith('/') ? name : '/$name';
+      final Map<String, Object?>? stored = _redirectList(data.redirects, 'redirects')
+          .where((Map<String, Object?> r) => r['from'] == from)
+          .firstOrNull;
+      final Map<String, Object?>? settings = stored != null
+          ? null
+          : _redirectList(data.redirects, 'fromSettings')
+              .where((Map<String, Object?> r) => r['from'] == from)
+              .firstOrNull;
+      final Map<String, Object?>? redirect = stored ?? settings;
+      if (redirect == null) return null;
+      final List<String> text = <String>[from];
+      html.writeln('<h1>${_escape.convert(from)}</h1>');
+      final String about = stored != null
+          ? 'A redirect kept in Studio.'
+          : "A redirect from the project's settings (dartvel.redirects in "
+              'pubspec.yaml). Change it there, or add one here for the same '
+              'address to replace it.';
+      html.writeln('<p>${_escape.convert(about)}</p>');
+      text.add(about);
+      html.writeln('<dl>');
+      void fact(String label, Object? value) {
+        if (value == null || '$value'.isEmpty) return;
+        html.writeln('<dt>${_escape.convert(label)}</dt><dd>${_escape.convert('$value')}</dd>');
+        text.add('$label: $value');
+      }
+      fact('Old address', from);
+      fact('New address', _redirectTarget(redirect));
+      fact('Kind', redirect['kind'] ?? redirect['status']);
+      fact('Note', redirect['note']);
+      if (stored != null) {
+        fact('Visits', '${stored['hits'] ?? 0}');
+        fact('Last visit', stored['lastHitAt']);
+        fact('Added by', stored['createdBy']);
+        fact('Added on', stored['createdAt']);
+      }
+      html.writeln('</dl>');
+      return DVStudioDocument(heading: from, html: html.toString(), text: text);
     case 'activity':
       final Object? found = data.activity?['entry'];
       if (found is! Map) return null;
@@ -1602,6 +1702,22 @@ DVStudioDocument _iconDocument({required String mount, required DVStudioProjectD
   return DVStudioDocument(heading: 'App icon', html: html.toString(), text: text);
 }
 
+/// The URL of the stored redirect from [from] in Studio: the address
+/// without its first slash, encoded as one segment, as a page's is.
+String dvStudioRedirectHref(String mount, String from) =>
+    '$mount/redirects/${Uri.encodeComponent(from == '/' ? '/' : from.substring(1))}';
+
+/// The entries under [key] of the Redirects screen's list.
+List<Map<String, Object?>> _redirectList(Map<String, Object?>? list, String key) =>
+    <Map<String, Object?>>[
+      for (final Object? entry in (list?[key] as List?) ?? const <Object?>[])
+        if (entry is Map) entry.cast<String, Object?>(),
+    ];
+
+/// Where a redirect sends a visitor, in words: its new address, or that the
+/// old one is gone.
+String _redirectTarget(Map<String, Object?> redirect) =>
+    redirect['status'] == 410 ? 'Gone: nothing replaces it' : '${redirect['to']}';
 /// A moment as Studio writes it, in its documents and on its screens alike:
 /// `2026-12-29 01:38 UTC`.
 String dvStudioMoment(DateTime moment) {

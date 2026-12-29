@@ -137,7 +137,7 @@ DVHostRedirectAnswer? dvHostRedirectAnswer(
   final DVHostRedirect redirect = redirects.firstWhere((DVHostRedirect r) => r.pattern == name);
   final DVConfiguredRedirect? onSite =
       redirect.keepPath && !redirect.paths.containsKey(rawPath) ? dvConfiguredRedirect(siteRedirects, rawPath) : null;
-  if (onSite == null) return (location: dvRedirectLocation(target, query), status: 301);
+  if (onSite == null || onSite.gone) return (location: dvRedirectLocation(target, query), status: 301);
   final String to = onSite.to.startsWith('/') ? '${redirect.to!.replaceAll(RegExp(r'/+$'), '')}${onSite.to}' : onSite.to;
   return (location: dvRedirectLocation(to, query), status: onSite.status);
 }
