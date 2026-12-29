@@ -1,0 +1,51 @@
+name: dartvel_blog
+description: A blog for any Dartvel app — posts with categories, tags and authors, drafts and scheduled publishing, RSS and Atom feeds, a page and sitemap entry per post, edited in Studio.
+version: 3.50.12
+repository: https://github.com/Danroyal001/dartvel_dev
+homepage: https://dartvel.dev
+topics:
+  - dartvel
+  - blog
+  - cms
+environment:
+  sdk: ">=3.14.0 <4.0.0"
+  flutter: ">=3.50.0"
+
+platforms:
+  android:
+  ios:
+  linux:
+  macos:
+  web:
+  windows:
+
+dependencies:
+  flutter:
+    sdk: flutter
+  dartvel_core: ^3.50.12
+  dartvel_flutter: ^3.50.12
+  go_router: ^14.2.0
+  material_ui: ^1.11.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  lints: ^4.0.0
+  test: ^1.28.0
+
+dartvel:
+  module:
+    id: blog
+    name: Blog
+    description: Posts with categories, tags and authors, drafts and scheduled publishing, and RSS and Atom feeds.
+    version: 3.50.12
+    routes:
+      base: /
+    settings:
+      title: {type: string, default: Blog, label: Blog title}
+      description: {type: string, default: '', label: What the blog is about}
+      postsPerPage: {type: int, default: 10, label: Posts per page}
+    ui: contributeBlog
+  pagesDir: lib/pages
+  backendDir: lib/backend
+  apiBasePath: /api

@@ -16,7 +16,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dartvel_core/dartvel.dart' show DVRoutePage, DVCacheAdapter, DVImageVariants, DVPageDataCache, DVPageDataMode, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVSiteSeo, DVWebServerSettings, dvGlobalPrivacyControl, dvMatchRoute, dvRenderRoute, dvWithPrivacyOptOut, dvWithRequestTenant;
+import 'package:dartvel_core/dartvel.dart' show DVRoutePage, DVCacheAdapter, DVImageVariants, DVPageDataCache, DVPageDataMode, DVPageDataResolver, DVPageRequest, DVPageStreaming, DVSiteSeo, DVSitemapSource, DVWebServerSettings, dvGlobalPrivacyControl, dvMatchRoute, dvRenderRoute, dvWithPrivacyOptOut, dvWithRequestTenant;
 // dartvel.hosts, as the build reads it from pubspec.yaml.
 import 'package:dartvel_core/dartvel.dart' show DVHosts, DVHostsParse;
 // dartvel.redirects: one type and one parser, core's.
@@ -223,6 +223,9 @@ Handler dvWebServerHandler({
   String? image,
   String? siteName,
   DVPageDataResolver? pageData,
+  // The pages written since the build (a blog's posts), added to
+  // /sitemap.xml as the deployed server adds them (dv.serve(sitemapEntries:)).
+  Iterable<DVSitemapSource> sitemapEntries = const <DVSitemapSource>[],
   DVPageDataMode? pageDataMode,
   Duration? cacheTtl,
   Duration? staleFor,
@@ -358,7 +361,7 @@ Handler dvWebServerHandler({
               // A resized image, robots.txt and the sitemap for the host or
               // tenant asked, and an HTML file with the off switches applied:
               // what the deployed server answers ahead of its files.
-              final core.Response? front = await dvSiteFrontResponse(page, webRoot);
+              final core.Response? front = await dvSiteFrontResponse(page, webRoot, sitemapEntries: sitemapEntries);
               if (front != null) return await _shelfResponse(front);
 
               // A file on disk wins, so main.dart.js and the assets are served

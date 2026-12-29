@@ -87,6 +87,22 @@ void main() {
     expect(Directory(p.join(root, 'modules')).existsSync(), isFalse);
   });
 
+  test('a module with pages of its own is mounted where it says: the blog at /blog',
+      () async {
+    final String root = _project();
+
+    expect(await _run(root, <String>['blog']), 0);
+
+    final YamlMap doc = loadYaml(_pubspec(root)) as YamlMap;
+    expect(doc['dependencies']['dartvel_blog'], '^$dartvelCliVersion');
+    final YamlMap mount = doc['dartvel']['modules']['blog'] as YamlMap;
+    expect(mount['package'], 'dartvel_blog');
+    // Its pages are served under the mount; without one they would sit at
+    // the application's root and take its home page.
+    expect(mount['mount'], '/blog');
+    expect(dvFirstPartyModule('posts')?.package, 'dartvel_blog');
+  });
+
   test('the names people call them by all resolve', () {
     expect(dvFirstPartyModule('meta-pixel')?.package, 'dartvel_meta_pixel');
     expect(dvFirstPartyModule('facebook-pixel')?.package, 'dartvel_meta_pixel');

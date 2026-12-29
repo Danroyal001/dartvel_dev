@@ -22,6 +22,8 @@ import 'package:dartvel_core/dartvel.dart'
         DVPageData,
         DVPageRequest,
         DVRoutePage,
+        DVSitemapSource,
+        DVSitemapUrl,
         DVSiteSeo,
         DVTenants,
         dvMinifyHtml,
@@ -67,6 +69,7 @@ late Directory _root;
 
 DVPageData? Function(DVPageRequest)? _data;
 bool? _optedOut;
+List<DVSitemapSource> _sitemapEntries = <DVSitemapSource>[];
 
 Future<DVPageData?> _resolve(DVPageRequest request) async {
   _optedOut = dvPrivacyOptOut;
@@ -82,7 +85,7 @@ Future<_Answer> _deployed(String path, {Map<String, String> headers = const <Str
     bodyStream: const Stream<List<int>>.empty(),
   );
   final core.Response response =
-      await shelf_server.dvSiteFrontResponse(request, _root.path) ??
+      await shelf_server.dvSiteFrontResponse(request, _root.path, sitemapEntries: _sitemapEntries) ??
           await shelf_server.dvServePage(request, _root.path, pageData: _resolve);
   return (
     status: response.status,
@@ -93,7 +96,7 @@ Future<_Answer> _deployed(String path, {Map<String, String> headers = const <Str
 
 /// `dartvel dev --release`'s answer, for the same request.
 Future<_Answer> _preview(String path, {Map<String, String> headers = const <String, String>{}}) async {
-  final shelf.Handler handler = dvWebServerHandler(webRoot: _root.path, pageData: _resolve);
+  final shelf.Handler handler = dvWebServerHandler(webRoot: _root.path, pageData: _resolve, sitemapEntries: _sitemapEntries);
   final shelf.Response response = await handler(shelf.Request(
     'GET',
     Uri.parse('http://example.com$path'),
@@ -121,6 +124,7 @@ void main() {
     DVOffSwitches.current = DVOffSwitches.none;
     _data = null;
     _optedOut = null;
+    _sitemapEntries = <DVSitemapSource>[];
     _root = Directory.systemTemp.createTempSync('dv_serve_page_parity_');
     File(p.join(_root.path, 'index.html')).writeAsStringSync(dvMinifyHtml(_shell));
     File(p.join(_root.path, 'dartvel_routes.json')).writeAsStringSync(_manifest());
@@ -138,6 +142,14 @@ void main() {
   test("a path nothing serves is a 404 with the application's not-found page from both", () async {
     await _same('/no/such/page');
     expect((await _preview('/no/such/page')).body, contains('Nothing here'));
+  });
+
+  test('the sitemap with the pages written since the build is the same from both', () async {
+    File(p.join(_root.path, 'sitemap.xml')).writeAsStringSync(
+        '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://example.com/about</loc></url>\n</urlset>\n');
+    _sitemapEntries = <DVSitemapSource>[() => <DVSitemapUrl>[DVSitemapUrl('/blog/posts/hello', lastModified: DateTime.utc(2026, 12, 1))]];
+    await _same('/sitemap.xml');
+    expect((await _preview('/sitemap.xml')).body, contains('<loc>https://example.com/blog/posts/hello</loc>'));
   });
 
   test('a guarded route with no sign-in page is the same 401 from both', () => _same('/members'));
