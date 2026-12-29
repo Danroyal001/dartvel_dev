@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dartvel_core/dartvel.dart' show dvMinifyHtml, dvPageContentSecurityPolicy;
-import 'package:dartvel_core/framework.dart' show dvRevealScript;
+import 'package:dartvel_core/framework.dart' show dvRevealScript, dvWebOtpScript;
 import 'package:dartvel_core/http.dart';
 
 import 'site_files.dart' show dvSiteText;
@@ -31,6 +31,11 @@ DVPagePolicy? dvPagePolicy(String? policy, String? spaRoot) {
         !(response.headers.get('content-type') ?? '').toLowerCase().startsWith('text/html')) {
       return response;
     }
+    // A 304 has no body to read scripts from, and the browser would replace
+    // the stored page's policy with what it carries (RFC 9111 4.3.4): every
+    // revalidated repeat visit then refused the page's own scripts. Sent
+    // without one, the policy made from the body stays.
+    if (response.status == 304) return response;
     return _withPagePolicy(response, policy, shellScripts);
   };
 }
@@ -57,10 +62,12 @@ Future<Response> _withPagePolicy(Response response, String policy, List<String> 
   response.headers.set('content-security-policy',
       dvPageContentSecurityPolicy(policy, utf8.decode(first, allowMalformed: true), extraHtml: <String>[
         ...shellScripts,
-        // The password eye's script sits beside each password field, in
-        // the body a stream may send after its first part. Its text is the
-        // same on every page, so it is allowed without being read there.
+        // The password eye's script sits beside each password field, and the
+        // WebOTP script beside a texted code's field, in the body a stream
+        // may send after its first part. Their text is the same on every
+        // page, so they are allowed without being read there.
         '<script>$dvRevealScript</script>',
+        '<script>$dvWebOtpScript</script>',
       ]));
   Stream<List<int>> rest() async* {
     yield first;

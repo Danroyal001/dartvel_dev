@@ -550,3 +550,35 @@ pub fn visitDescendants(node: NodeMut<'_>, f: &mut dyn FnMut(&mut NodeMut<'_>)) 
         visitDescendants(child, f);
     }
 }
+
+impl<'a> NodeMut<'a> {
+    /// The same node, borrowed for a shorter time.
+    pub fn reborrow(&mut self) -> NodeMut<'_> {
+        match self {
+            NodeMut::Expression(x) => NodeMut::Expression(x),
+            NodeMut::Statement(x) => NodeMut::Statement(x),
+            NodeMut::Initializer(x) => NodeMut::Initializer(x),
+            NodeMut::Variable(x) => NodeMut::Variable(x),
+            NodeMut::FunctionNode(x) => NodeMut::FunctionNode(x),
+            NodeMut::DartType(x) => NodeMut::DartType(x),
+            NodeMut::TypeParameter(x) => NodeMut::TypeParameter(x),
+            NodeMut::Pattern(x) => NodeMut::Pattern(x),
+            NodeMut::NamedPattern(x) => NodeMut::NamedPattern(x),
+            NodeMut::MapPatternEntry(x) => NodeMut::MapPatternEntry(x),
+            NodeMut::Catch(x) => NodeMut::Catch(x),
+            NodeMut::SwitchCase(x) => NodeMut::SwitchCase(x),
+            NodeMut::PatternSwitchCase(x) => NodeMut::PatternSwitchCase(x),
+            NodeMut::PatternGuard(x) => NodeMut::PatternGuard(x),
+            NodeMut::SwitchExpressionCase(x) => NodeMut::SwitchExpressionCase(x),
+        }
+    }
+}
+
+/// Calls [f] on every descendant of [node], each after its own children
+/// (a `RecursiveVisitor` that acts once it has visited a node's children).
+pub fn visitDescendantsPostOrder(node: NodeMut<'_>, f: &mut dyn FnMut(&mut NodeMut<'_>)) {
+    for mut child in children(node) {
+        visitDescendantsPostOrder(child.reborrow(), f);
+        f(&mut child);
+    }
+}

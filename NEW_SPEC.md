@@ -4324,9 +4324,27 @@ Flutter 3.50's `AutofillHints.emailOTPCode`, so the mail app can offer the
 code, and a texted one `oneTimeCode`; iOS and the web read only the first hint
 and know only `oneTimeCode` (`autocomplete="one-time-code"`), so they keep it.
 The account page's "Code from the e-mail" field is an e-mailed code.
-The server-rendered document does not carry the hint yet: the build captures
-fields from the semantics tree, which has no autofill hints, so a captured
-`AskForCodePage` field goes out with no `autocomplete` (designed, not built).
+The server-rendered document carries the hint only for a texted code: the
+build captures fields from the semantics tree, which has no autofill hints, so
+a texted code's field is marked with the semantics identifier
+`dartvel:sms-code` and written as `autocomplete="one-time-code"
+inputmode="numeric"`; a captured e-mailed code field still goes out with no
+`autocomplete` (designed, not built).
+
+A texted code is read from the message itself. `.input(kind: .smsCode)` and
+`askForCode`/`AskForCodePage` with `sentBy: .sms` ask the platform when the
+field appears, fill it as typing does, go on as Enter does, and cancel when
+the field goes: WebOTP on the web where `'OTPCredential' in window` -- in the
+server-rendered document by one constant, hash-listed script that leaves its
+request on `window.__dvWebOtp` for the app to take over, the filled value
+carried at the handover -- and the SMS User Consent API on Android, through
+the `DartvelSmsCode` bridge `dartvel build android` writes for code that asks
+for a texted code (no SMS permission; `dartvel.smsCode.androidConsent: false`
+leaves it out). iOS and Safari need nothing beyond `oneTimeCode`. A
+`DVNotificationMessage` with `oneTimeCode:` sent by SMS ends with
+`@<host> #<code>` for `DVSiteAddress.current` (the tenant's address while a
+tenant's request runs, never a request's Host), and the Android app hash when
+`dartvel.smsCode.androidAppHash` names one; `bindToSite: false` drops the line.
 `askForCode` also takes `barrierBuilder` (Flutter 3.50's
 `RouteBarrierBuilder`) to draw the barrier behind the modal. What it draws is
 only drawn: Dartvel keeps a clear barrier over it with the tap outside that
@@ -13198,6 +13216,21 @@ dartvel admin grant <user-id>   # let an account open Studio on a deployment
 dartvel admin revoke <user-id>
 dartvel admin list
 ```
+
+**`dartvel admin generate`, `dartvel devtools` and `Model.Admin()` are
+deprecated, and are removed in the release after 3.53.** Studio is the one
+admin: every view they wrote is a Studio screen with its own URL under the
+Studio grant, served on the application's render path in its theme, and the
+commands print which screen each page became every time they run. Models are
+`<mount>/models` (and `Model.query.Table()` draws records in a screen of the
+application's own), the queue `<mount>/queues`, the cache `<mount>/cache`,
+routes `<mount>/routes`, the outbox `<mount>/outbox`, policies
+`<mount>/policies` and the telemetry view `<mount>/entitlements`. The outbox lists subjects, titles and recipients from the
+in-memory providers, never a message body, and says when the provider keeps no
+record on this server. Entitlements lists who holds which entitlement under
+`DVLocalBillingProvider` and the last 50 events a `LocalAnalyticsProvider`
+recorded, and says when a hosted provider keeps those records instead. Until
+removal the commands still write the pages below:
 
 `dartvel admin generate` (and `dartvel devtools`, which writes the same files)
 puts Flutter pages under `lib/pages/_dartvel_admin`, each behind the

@@ -16,7 +16,9 @@
 //   c1     analysis.dill -> the tree shaker, fed upstream's analysis
 //          results, keys put back == c1.dill (run where c1.dill exists)
 //
-// The rest of the stage (final) is not ported yet.
+// `stage` runs the whole stage on the port alone and must equal
+// stock.dill, or decline (the CLI then runs Dart's); `TFA_FINAL=off`
+// skips it.
 //
 // Each step runs in its own process with a time limit
 // (TFA_ORACLE_TIMEOUT seconds, default 900): a step that hangs fails its
@@ -114,6 +116,8 @@ fn transformer_oracle() {
     std::fs::create_dir_all(&work).unwrap();
     let mut failures = Vec::new();
     let (mut keysSame, mut c0Same, mut c1Same, mut c1Run, mut stageSame, mut stageRun) = (0, 0, 0, 0, 0, 0);
+    let (mut finalSame, mut finalDeclined, mut finalRun) = (0, 0, 0);
+    let mut declines: Vec<String> = Vec::new();
     for dir in &dirs {
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();
         let analysis = oracleFile(dir, "analysis", &work).unwrap();
@@ -139,6 +143,24 @@ fn transformer_oracle() {
                     }
                 }
             }
+            if std::env::var("TFA_FINAL").as_deref() != Ok("off") {
+                if let Some(stock) = oracleFile(dir, "stock", &work) {
+                    finalRun += 1;
+                    match compare("stage", &input, &stock, &work.join(format!("{name}-final.out"))) {
+                        Ok(()) => finalSame += 1,
+                        // A decline is the port handing the component back to Dart.
+                        Err(e) if e.contains("declined: ") => {
+                            finalDeclined += 1;
+                            declines.push(format!("{name}: {}", e.rsplit("declined: ").next().unwrap_or("")));
+                        }
+                        Err(e) => {
+                            eprintln!("{e}");
+                            failures.push(e)
+                        }
+                    }
+                    let _ = std::fs::remove_file(work.join(format!("{name}-stock.dill")));
+                }
+            }
             let _ = std::fs::remove_file(work.join(format!("{name}-input.dill")));
         }
         if let Some(c1) = oracleFile(dir, "c1", &work) {
@@ -159,7 +181,11 @@ fn transformer_oracle() {
     let n = dirs.len();
     eprintln!(
         "transformer oracle: {n} components; keys {keysSame}/{n} identical, c0 {c0Same}/{n} identical, \
-         c1 {c1Same}/{c1Run} identical; stage-c1 (the port alone from input) {stageSame}/{stageRun} identical; final not ported"
+         c1 {c1Same}/{c1Run} identical; stage-c1 (the port alone from input) {stageSame}/{stageRun} identical; \
+         whole stage (input to final, vs stock) {finalSame}/{finalRun} identical, {finalDeclined} declined to Dart"
     );
+    for d in &declines {
+        eprintln!("declined {d}");
+    }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

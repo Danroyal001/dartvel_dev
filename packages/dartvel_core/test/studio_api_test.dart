@@ -911,6 +911,120 @@ void main() {
     });
   });
 
+  // The outbox and the policy explorer were views only `dartvel admin
+  // generate` wrote into an application (DVOutboxAdmin, DVPolicyAdmin).
+  // Studio is the one admin, so they are its screens, answered by its API.
+  group('outbox', () {
+    test('lists the mail an in-memory provider kept, newest first', () async {
+      final DVMemoryMailProvider mail = DVMemoryMailProvider();
+      const DVNotificationsService().mail.useProvider(mail);
+      await mail.send(DVMailMessage(
+        from: const DVMailAddress('app@example.com'),
+        to: const <DVMailAddress>[DVMailAddress('ada@example.com')],
+        subject: 'First',
+        text: 'one',
+      ));
+      await mail.send(DVMailMessage(
+        from: const DVMailAddress('app@example.com'),
+        to: const <DVMailAddress>[DVMailAddress('bo@example.com')],
+        subject: 'Second',
+        text: 'two',
+      ));
+
+      final Response? response =
+          await server.respond(_request('GET', '/__studio/api/outbox'));
+      expect(response?.status, 200);
+      final Map<String, Object?> body =
+          (await _json(response!))! as Map<String, Object?>;
+      final Map<String, Object?> kept = body['mail']! as Map<String, Object?>;
+      expect(kept['kept'], isTrue);
+      final List<Object?> sent = kept['sent']! as List<Object?>;
+      expect(sent.cast<Map<String, Object?>>().map((Map<String, Object?> m) => m['subject']),
+          <String>['Second', 'First']);
+      expect((sent.first! as Map<String, Object?>)['to'], <String>['bo@example.com']);
+      expect(jsonEncode(body), isNot(contains('two')),
+          reason: 'a message body can carry a sign-in code; the outbox lists, never reads');
+    });
+
+    test('says a remote provider keeps no outbox here', () async {
+      const DVNotificationsService().mail.useProvider(_RemoteMail());
+      final Response? response =
+          await server.respond(_request('GET', '/__studio/api/outbox'));
+      final Map<String, Object?> mail = ((await _json(response!))!
+          as Map<String, Object?>)['mail']! as Map<String, Object?>;
+      expect(mail['kept'], isFalse);
+      expect(mail['sent'], isEmpty);
+    });
+  });
+
+  group('policies', () {
+    test('lists every registered policy, so an unregistered one is visible as missing', () async {
+      const DVAuthAuthorization().registerAction(
+        'StudioProbe.view',
+        (Object? caller, Object? _) => true,
+      );
+      final Response? response =
+          await server.respond(_request('GET', '/__studio/api/policies'));
+      expect(response?.status, 200);
+      final Map<String, Object?> body =
+          (await _json(response!))! as Map<String, Object?>;
+      expect(body['policies'], contains('StudioProbe.view'));
+      expect(body, contains('synced'));
+      expect(body, contains('decodable'));
+    });
+  });
+
+  // The telemetry view `dartvel admin generate` wrote (DVTelemetryAdmin):
+  // who holds which entitlement under the local billing provider, and the
+  // events the local analytics provider recorded.
+  group('entitlements', () {
+    tearDown(() {
+      DVBilling.reset();
+      Analytics.clear();
+    });
+
+    test('lists who holds what under the local billing provider, and recent events', () async {
+      final DVLocalBillingProvider billing = DVLocalBillingProvider()
+        ..grant('cus_ada', const Entitlement('pro'))
+        ..grant('cus_ada', const Entitlement('api'))
+        ..grant('cus_bo', const Entitlement('pro'));
+      const DVBilling().useProvider(billing);
+      final LocalAnalyticsProvider analytics = LocalAnalyticsProvider();
+      Analytics.register(analytics);
+      await analytics.logEvent('first');
+      await analytics.logEvent('second', <String, Object>{'plan': 'pro'});
+
+      final Response? response =
+          await server.respond(_request('GET', '/__studio/api/entitlements'));
+      expect(response?.status, 200);
+      final Map<String, Object?> body =
+          (await _json(response!))! as Map<String, Object?>;
+      final Map<String, Object?> billed = body['billing']! as Map<String, Object?>;
+      expect(billed['kept'], isTrue);
+      expect(billed['customers'], <Object?>[
+        <String, Object?>{'customer': 'cus_ada', 'entitlements': <String>['api', 'pro']},
+        <String, Object?>{'customer': 'cus_bo', 'entitlements': <String>['pro']},
+      ]);
+      final Map<String, Object?> events = body['events']! as Map<String, Object?>;
+      expect(events['kept'], isTrue);
+      expect(
+        (events['recorded']! as List<Object?>)
+            .cast<Map<String, Object?>>()
+            .map((Map<String, Object?> e) => e['name']),
+        <String>['second', 'first'],
+      );
+    });
+
+    test('says when nothing local keeps a record', () async {
+      final Response? response =
+          await server.respond(_request('GET', '/__studio/api/entitlements'));
+      final Map<String, Object?> body =
+          (await _json(response!))! as Map<String, Object?>;
+      expect((body['billing']! as Map<String, Object?>)['kept'], isFalse);
+      expect((body['events']! as Map<String, Object?>)['kept'], isFalse);
+    });
+  });
+
   group('grants', () {
     late DVDatabaseAuthProvider accounts;
     late String owner;
@@ -1124,4 +1238,10 @@ void main() {
           await server.respond(_request('GET', '/__studio/api/graph')), isNull);
     });
   });
+}
+
+/// A provider that sends from someone else's infrastructure.
+class _RemoteMail implements DVMailProvider {
+  @override
+  Future<void> send(DVMailMessage message) async {}
 }

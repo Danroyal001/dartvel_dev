@@ -25,7 +25,18 @@ import 'dart:math' as math;
 import 'package:yaml/yaml.dart' show loadYaml;
 
 import '../../dartvel.dart'
-    show DVAuthAuthorization, DVCacheTags, DVJobEnvelope, DVJobPayload, DVQueues;
+    show
+        DVAuthAuthorization,
+        DVCacheTags,
+        DVJobEnvelope,
+        DVJobPayload,
+        DVLocalBillingProvider,
+        DVBillingProvider,
+        DVMemoryMailProvider,
+        DVMemoryNotificationProvider,
+        DVNotificationProvider,
+        DVNotificationsService,
+        DVQueues;
 import '../annotations/model_access.dart';
 import '../auth/auth.dart'
     show AuthUser, DVAccountDirectory, DVAccountLookup;
@@ -46,6 +57,10 @@ import '../modules/module_state.dart'
 import '../modules/modules.dart'
     show DVModule, DVModuleData, DVModuleDataMode, DVModuleRegistry, dvModuleRegistry;
 import '../schema/generated_schema.dart' show dvTenantColumn;
+import '../sync/model_sync.dart' show DVModelSync;
+import '../analytics/analytics.dart'
+    show Analytics, AnalyticsEvent, AnalyticsProvider, LocalAnalyticsProvider;
+import '../billing/dv_billing.dart' show DVBilling;
 import '../tenancy/tenants.dart';
 import '../backup/backup_runtime.dart';
 import '../backup/backups.dart';
@@ -53,6 +68,7 @@ import 'studio_backups.dart';
 import 'data_api_access.dart' show dvDataApiStudio;
 import 'studio_forms.dart' show dvStudioFormsEndpoint;
 import 'studio_access.dart';
+import 'studio_document.dart' show dvStudioPolicyNames;
 import 'studio_activity.dart';
 import '../observability/observability.dart' show DVObservability;
 import 'studio_model_schema.dart';
@@ -645,6 +661,12 @@ class DVStudioApi {
             return await _queuesAt(method, segments.sublist(1));
           case 'cache':
             return await _cacheAt(method, segments.sublist(1));
+          case 'outbox':
+            if (segments.length == 1) return _outbox(method);
+          case 'policies':
+            if (segments.length == 1) return _policies(method);
+          case 'entitlements':
+            if (segments.length == 1) return _entitlements(method);
           case 'backups':
             return await _backupsAt(request, method, segments.sublist(1));
           case 'analytics':
@@ -3717,6 +3739,117 @@ class DVStudioApi {
       return _reply(<String, Object?>{'tag': path[1], 'dropped': dropped});
     }
     throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
+  }
+
+  // ---- outbox ------------------------------------------------------------
+
+  /// What the in-memory mail and notification providers kept, newest first.
+  ///
+  /// Subjects, titles and recipients only: a message body can carry a
+  /// sign-in code, and the outbox answers "did it send, and to whom", not
+  /// "what did it say". `kept` is false for a provider that sends from
+  /// someone else's infrastructure, which has no record here to read, so
+  /// an empty list is never mistaken for nothing having been sent.
+  Response _outbox(String method) {
+    if (method != 'GET') _notAllowed();
+    final Object? mail = const DVNotificationsService().mail.provider;
+    final List<DVMemoryNotificationProvider> notifications =
+        <DVMemoryNotificationProvider>[
+      for (final DVNotificationProvider provider
+          in const DVNotificationsService().providers.values)
+        if (provider is DVMemoryNotificationProvider) provider,
+    ];
+    return _reply(<String, Object?>{
+      'mail': <String, Object?>{
+        'kept': mail is DVMemoryMailProvider,
+        'sent': <Object?>[
+          if (mail is DVMemoryMailProvider)
+            for (final message in mail.sent.reversed)
+              <String, Object?>{
+                'subject': message.subject,
+                'to': <String>[for (final to in message.to) to.email],
+              },
+        ],
+      },
+      'notifications': <String, Object?>{
+        'kept': notifications.isNotEmpty,
+        'sent': <Object?>[
+          for (final DVMemoryNotificationProvider provider in notifications)
+            for (final sent in provider.sent.reversed)
+              <String, Object?>{
+                'title': sent.message.title,
+                'to': sent.recipient,
+              },
+        ],
+      },
+    });
+  }
+
+  // ---- entitlements ------------------------------------------------------
+
+  /// Who holds which entitlement under the local billing provider, and the
+  /// last 50 events the local analytics providers recorded, newest first.
+  ///
+  /// `kept` is false where the provider is a hosted one: Stripe, Paddle or a
+  /// hosted analytics backend keeps its records on its own infrastructure,
+  /// and an empty list here must not read as nobody having paid.
+  Response _entitlements(String method) {
+    if (method != 'GET') _notAllowed();
+    final DVBillingProvider? billing = const DVBilling().provider;
+    final Map<String, Set<String>> grants =
+        billing is DVLocalBillingProvider ? billing.grants : const <String, Set<String>>{};
+    final List<LocalAnalyticsProvider> local = <LocalAnalyticsProvider>[
+      for (final AnalyticsProvider provider in Analytics.providers)
+        if (provider is LocalAnalyticsProvider) provider,
+    ];
+    final List<AnalyticsEvent> events = <AnalyticsEvent>[
+      for (final LocalAnalyticsProvider provider in local) ...provider.events,
+    ]..sort((AnalyticsEvent a, AnalyticsEvent b) => b.timestamp.compareTo(a.timestamp));
+    return _reply(<String, Object?>{
+      'billing': <String, Object?>{
+        'kept': billing is DVLocalBillingProvider,
+        'customers': <Object?>[
+          for (final String customer in grants.keys.toList()..sort())
+            <String, Object?>{
+              'customer': customer,
+              'entitlements': grants[customer]!.toList()..sort(),
+            },
+        ],
+      },
+      'events': <String, Object?>{
+        'kept': local.isNotEmpty,
+        'total': events.length,
+        'recorded': <Object?>[
+          for (final AnalyticsEvent event in events.take(50))
+            <String, Object?>{
+              'name': event.name,
+              'at': event.timestamp.toUtc().toIso8601String(),
+              'parameters': <String, String>{
+                for (final MapEntry<String, Object> entry in event.parameters.entries)
+                  entry.key: '${entry.value}',
+              },
+            },
+        ],
+      },
+    });
+  }
+
+  // ---- policies ----------------------------------------------------------
+
+  /// Every registered policy, and the models with a sync channel and a codec.
+  ///
+  /// A policy that was never registered denies exactly like one that said
+  /// no, and a model with no codec drops what arrives exactly like one whose
+  /// updates have not come: the list is what tells them apart.
+  Response _policies(String method) {
+    if (method != 'GET') _notAllowed();
+    return _reply(<String, Object?>{
+      'policies': dvStudioPolicyNames(const DVAuthAuthorization().registeredPolicies),
+      'synced': <String>[
+        for (final Type type in DVModelSync.syncedTypes) '$type',
+      ]..sort(),
+      'decodable': DVModelSync.decodableNames.toList()..sort(),
+    });
   }
 
   // ---- backups -----------------------------------------------------------

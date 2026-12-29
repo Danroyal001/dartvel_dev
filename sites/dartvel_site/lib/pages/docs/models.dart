@@ -233,11 +233,12 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
           children: <Widget>[
             DocsCode('models-admin-page'),
             Bullets(<String>[
-              'Article.Admin() lists, creates, edits and deletes records.',
-              'It checks the Article.create, Article.update and Article.delete '
-                  'policies.',
-              '`dartvel admin generate` writes admin pages to '
-                  'lib/pages/_dartvel_admin.',
+              'Article.query.Table() draws the records a page at a time, '
+                  'sortable and keyboard-navigable.',
+              'Studio\'s Data screen, /__studio/models, lists, creates, edits '
+                  'and deletes them behind the Studio grant.',
+              'Article.Admin() and `dartvel admin generate` are deprecated '
+                  'and go after 3.53.',
             ]),
           ],
         ),

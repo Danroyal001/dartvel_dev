@@ -1770,7 +1770,7 @@ Future<void> _doctorCommand({
 
 /// The groups of subcommands this project declares with @DVCommand.group.
 const List<dv_framework.DVCommandGroupSpec> dartvelCommandGroups = <dv_framework.DVCommandGroupSpec>[
-  dv_framework.DVCommandGroupSpec(name: 'admin', description: 'Generate Dartvel admin surfaces, and say who may open Studio.'),
+  dv_framework.DVCommandGroupSpec(name: 'admin', description: 'Say who may open Studio. (admin generate is deprecated.)'),
   dv_framework.DVCommandGroupSpec(name: 'ai', description: 'Leverage Dartvel AI integration helper commands.'),
   dv_framework.DVCommandGroupSpec(name: 'artifact', description: 'Split a large build artifact into committable chunks, or rejoin them.'),
   dv_framework.DVCommandGroupSpec(name: 'backup', description: 'Back up and restore the application\'s database and files.'),
@@ -1848,7 +1848,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
   ),
   dv_framework.DVCommandSpec(
     name: 'admin generate',
-    description: 'Generate Dartvel admin and devtools pages.',
+    description: 'Deprecated, removed after 3.53: Studio is the admin. Writes the old admin pages.',
     function: _adminGenerateCommand,
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'force', type: .flag, defaultText: 'false', defaultValue: false, abbr: 'f', help: 'Overwrite generated admin files.'),
@@ -1857,7 +1857,7 @@ const List<dv_framework.DVCommandSpec> dartvelCommands = <dv_framework.DVCommand
   ),
   dv_framework.DVCommandSpec(
     name: 'devtools',
-    description: 'Generate and open Dartvel devtools metadata pages.',
+    description: 'Deprecated, removed after 3.53: Studio is the admin. Writes the old admin pages.',
     function: _devtoolsCommand,
     parameters: <dv_framework.DVCommandParameter>[
       dv_framework.DVCommandParameter(name: 'force', type: .flag, defaultText: 'false', defaultValue: false, abbr: 'f', help: 'Overwrite generated devtools files.'),

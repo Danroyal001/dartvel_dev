@@ -276,7 +276,7 @@ Widget _proof(BuildContext context) => const Section(
       SiteChip('Article.Form()'),
       SiteChip('Article.Page.fromId(...)'),
       SiteChip('Article.Table(...)'),
-      SiteChip('Article.Admin()'),
+      SiteChip('Article.query.Table()'),
     ], spacing: 8),
   ],
 );

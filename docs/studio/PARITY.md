@@ -26,7 +26,9 @@ repository and are not counted as Done anywhere below.
 
 **Scope.** Free Studio as served by `dartvel build web-server`. Not counted: Studio Pro
 (Figma import, team review transport, enterprise SSO), and the in-application
-`dartvel admin generate` build, which mounts the same sections without the server.
+`dartvel admin generate` build, which mounts the same sections without the server and is
+deprecated (removed after 3.53): its outbox, policy and telemetry views are now the Outbox,
+Policies and Entitlements screens below.
 
 ---
 
@@ -110,7 +112,7 @@ Full accessibility remains **Partial** until those flows are verified too.
 | Breakpoints and responsive design mode | **Partial** — device switcher and per-node breakpoint overrides, but no breakpoint rails, no separate breakpoint canvases, no element-visibility-per-breakpoint UI | `studio_screen.dart:469`, `dartvel_flutter.dart:5058` |
 | Reusable components (symbols) with fields | **Done** — components with props and an Insert panel | `studio_components_section.dart`, screenshot `docs/studio/nocode/insert-panel-components.png` |
 | CMS: collections bound to page lists | **Partial** — data models and records exist (`DVStudioModelsSection`, records through the API), and the formula bar completes model fields, but a page cannot be bound to a collection as a repeater/list from Studio | `studio_server.dart:975` `dvStudioDataSection`, `studio_formula.dart:425` |
-| Blog (Webflow CMS blog template: posts, categories, RSS) | **Partial** — `dartvel add blog` mounts a blog module: posts with category, tags, author, drafts and scheduled publishing, a page per post, category, tag and author (server-rendered first, app theme), RSS and Atom, live posts in the site's own sitemap. Drafts are the `published` switch and a publish time; review and approval wait on the content workflow for data models. Posts are written in Studio's Data screen as `BlogPost` records, which is a plain record form: no rich-text editor, no visual editing of the post template, and the body is paragraphs of plain text | `modules/dartvel_blog/`, `packages/dartvel_core/lib/src/web/mounted_page_data.dart` |
+| Blog (Webflow CMS blog template: posts, categories, RSS) | **Partial** — `dartvel add blog` mounts a blog module: posts with category, tags, author, drafts and scheduled publishing, a page per post, category, tag and author (server-rendered first, app theme), RSS and Atom, live posts in the site's own sitemap. Posts go through the content workflow in Studio's Data screen: draft, review by someone else, publish or schedule, with version history. Posts are written in Studio's Data screen as `BlogPost` records, which is a plain record form: no rich-text editor, no visual editing of the post template, and the body is paragraphs of plain text | `modules/dartvel_blog/`, `packages/dartvel_core/lib/src/web/mounted_page_data.dart` |
 | Photo galleries (Webflow's CMS gallery and lightbox, Bubble's image repeating group) | **Partial** — `dartvel add gallery` gives albums and photos edited in Studio's Data screen, with an album list, a responsive album grid (1 to 4 columns) and a page per photo with Previous and Next, all server-rendered first with sized `<img>` pictures. Missing against Webflow and Bubble: a lightbox or full-screen viewer, drag-to-reorder (order is a number field), resized copies and `srcset`, and placing a gallery inside a page built on the canvas | `modules/dartvel_gallery/lib/src/gallery.dart`, `modules/dartvel_gallery/lib/src/widgets.dart`, `packages/dartvel_core/lib/src/web/page_data.dart` (`DVDocumentBlock.image`) |
 | Interactions and animations | **Missing** | no animation model in the document |
 | Interactions: scroll-triggered effects | **Missing** | — |
@@ -189,6 +191,9 @@ Full accessibility remains **Partial** until those flows are verified too.
 | Translations | Every language with what it is missing, each text beside the default language's, a change saved without a rebuild (placeholders checked), languages added, ARB export and import | Partial: interface text done; per-record translations of data model fields missing (Webflow Localization, Bubble languages) |
 | Tasks | Background jobs from the project graph | Done (list only) |
 | Queue / Cache | Queue names and cache entries | Partial |
+| Outbox | Subjects and recipients of mail and notifications the in-memory providers kept; says when a hosted provider keeps no record here. No resend, no body preview | Partial |
+| Entitlements | Who holds which entitlement under the local billing provider, and the last 50 events the local analytics provider recorded; says when a hosted provider keeps them. Read-only: no grant or revoke | Partial |
+| Policies | Every registered permission rule and the data models that sync. Read-only: no rule editor, no "who may do X" tester | Partial |
 | Backups | The database and every stored file: back up now, check a backup restores, put one back after a confirmation (switched in at the next start, restart button under systemd), schedule and how many are kept; one URL per backup | Done for one server (Bubble and Power Apps restore points are hosted and point-in-time; Studio has no point-in-time recovery and no off-host copy) |
 | GitHub | Diff, pull request or push of the project's `studio/` folder | Not in any of the four; unique to Dartvel |
 | Team | Grants by address | Partial (no roles editor) |
