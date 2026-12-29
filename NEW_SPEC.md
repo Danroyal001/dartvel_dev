@@ -2659,6 +2659,17 @@ Data, Site map and Team also answer the readable `/data`, `/sitemap` and
 `<mount>/data/<model>/<record>`; selecting, saving and closing its form updates
 the address. A missing model or record must not silently open another object.
 
+A record is called by its title wherever Studio picks one. Each model's Studio
+spec carries `titleField`: its `@DVModel.pageTitle()`, or else the field its
+page takes its title from (one named `title` or `name`, then the first text
+field), never the key; a model designed in Studio, which has none, uses its
+first text field that is neither the key, sensitive, nor a reference to another
+record (a photo is not called by its album's id). A relation's control in
+the record form (`GalleryPhoto.album`, `Order.userSlug`) shows the related
+record's title, and choosing one opens a list of the related model's records
+by title with the key as the secondary line, searched by either. It is generic:
+no model is named in Studio's code.
+
 A data model's records are a list a person works through, and the server does
 the work. `GET <mount>/api/models/<Model>/records` takes `q` (searched in every
 field that may be seen), `filter=field:value` (repeatable, all apply), `sort`

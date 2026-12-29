@@ -172,6 +172,24 @@ void main() {
     expect(read.capture, isTrue);
   });
 
+  test('a model spec names its title field, through the manifest and to Studio', () {
+    const DVStudioModelSpec spec = DVStudioModelSpec(
+      model: 'Album',
+      table: 'albums',
+      key: 'id',
+      titleField: 'name',
+      fields: <DVStudioFieldSpec>[
+        DVStudioFieldSpec(name: 'id', type: 'String'),
+        DVStudioFieldSpec(name: 'name', type: 'String'),
+      ],
+    );
+    final DVStudioModelSpec read = DVStudioModelSpec.fromManifest(
+      jsonDecode(jsonEncode(spec.toManifest())) as Map<String, Object?>,
+    );
+    expect(read.titleField, 'name');
+    expect(spec.toJson()['titleField'], 'name');
+  });
+
   test('a model spec survives the manifest a development server reads', () {
     const DVStudioModelSpec spec = DVStudioModelSpec(
       model: 'Order',

@@ -1005,6 +1005,9 @@ field also signs in. Email and password fields have accessible labels.
 Readable aliases include `/__studio/data`, `/__studio/sitemap` and
 `/__studio/team`. A record has a deep link too, such as
 `/__studio/data/Product/p-1`; selecting or closing it updates the address.
+In a record's form, a field that refers to another data model is chosen from
+that model's records by their title (its `@DVModel.pageTitle()` field, or its
+first text field), with the id as the secondary line and a search over both.
 
 Signing in is not enough: it opens only for a person allowed the
 `Studio.access` action, and by default nobody is. Grants live in the

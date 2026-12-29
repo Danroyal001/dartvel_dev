@@ -185,6 +185,38 @@ class _Order {
         contains("DVStudioFieldSpec(name: 'tags', type: 'List<String>')"));
   });
 
+  test('each model names the field its records are called by', () async {
+    File(p.join(root.path, 'lib', 'models', 'album.dart')).writeAsStringSync('''
+import 'package:dartvel_core/dartvel.dart';
+
+@DVModel()
+@pragma('vm:entry-point')
+class const _Album({
+  required final String id,
+  required final String slug,
+  @DVModel.pageTitle() required final String headline,
+});
+''');
+    await ModelGenerator.generate(
+        root: root.path, pkgName: 'shop', buildId: 'b');
+    final String pages = File(
+            p.join(root.path, 'lib', 'dartvel_client', 'model_pages.g.dart'))
+        .readAsStringSync();
+    // Declared with @DVModel.pageTitle().
+    expect(spec(pages, 'Album'), contains("titleField: 'headline'"));
+    // Not declared: a field called name, as the record's page reads it.
+    expect(spec(pages, 'Account'), contains("titleField: 'name'"));
+    // No text field at all: no title, and Studio shows the key.
+    expect(spec(pages, 'Note'), isNot(contains('titleField')));
+
+    final List<Object?> models = (jsonDecode(File(
+                p.join(root.path, '.dart_tool', 'dartvel_studio_models.json'))
+            .readAsStringSync()) as Map)['models'] as List<Object?>;
+    final Map<Object?, Object?> album =
+        models.cast<Map>().firstWhere((Map m) => m['model'] == 'Album');
+    expect(album['titleField'], 'headline');
+  });
+
   test('a module\'s models are specified under the module, resolving their '
       'table through its mount', () async {
     File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync('''

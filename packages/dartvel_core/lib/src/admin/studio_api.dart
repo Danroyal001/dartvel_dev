@@ -265,10 +265,17 @@ class DVStudioModelSpec {
     this.indexes = const <DVStudioIndexSpec>[],
     this.access,
     this.origin = DVStudioModelOrigin.code,
+    this.titleField,
   });
 
   /// The model's class name.
   final String model;
+
+  /// The field a record of this model is called by where a person picks or
+  /// hears one -- a relation's picker, a row read aloud: the model's
+  /// `@DVModel.pageTitle()`, or else the field its page takes its title
+  /// from. Null when it has no text field, and the record's key stands in.
+  final String? titleField;
 
   /// The indexes the model asks its database for, beyond its key.
   final List<DVStudioIndexSpec> indexes;
@@ -390,6 +397,7 @@ class DVStudioModelSpec {
       ],
     if (access != null) 'access': access!.toJson(),
     if (origin != DVStudioModelOrigin.code) 'origin': origin.name,
+    'titleField': ?titleField,
   };
 
   /// A spec from [toManifest]'s output.
@@ -421,6 +429,9 @@ class DVStudioModelSpec {
         origin: json['origin'] == DVStudioModelOrigin.studio.name
             ? DVStudioModelOrigin.studio
             : DVStudioModelOrigin.code,
+        titleField: json['titleField'] is String
+            ? json['titleField']! as String
+            : null,
       );
 
   /// This spec, with [origin] said.
@@ -448,6 +459,7 @@ class DVStudioModelSpec {
         for (final DVStudioIndexSpec index in indexes) index.toJson(),
       ],
     if (access != null) 'access': access!.toJson(),
+    'titleField': ?titleField,
   };
 }
 
