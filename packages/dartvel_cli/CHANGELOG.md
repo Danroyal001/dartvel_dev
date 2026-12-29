@@ -1,6 +1,7 @@
 ## Unreleased
 
 - **New: `dartvel admin setup-code`** prints a fresh one-time code to claim Studio at `<mount>/setup` while it has no owner; the generated backend prints one on a start with no owner. See the root CHANGELOG.
+- `dvBuildImageVariants`: every web-server build resizes Studio Media uploads; `@DVModel.sortOrder()` is carried to Studio. See the root CHANGELOG.md.
 
 - **Fix: `dartvel dev --release` sends the page Content-Security-Policy the binary sends.** With `dartvel.security.pageCsp` declared, the preview now runs the binary's own page-policy step (`dvPagePolicy`, dartvel_shelf) over every HTML response, with the same per-page script hashes, so a script production refuses is refused in the preview too. It sent no policy before.
 

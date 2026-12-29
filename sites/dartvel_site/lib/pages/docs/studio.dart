@@ -145,7 +145,9 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
               'Models with their fields, types, rules, relations and '
                   'indexes, a designer for them, and the records, which you '
                   'create, edit and delete. A record has an address, such '
-                  'as /__studio/data/Product/p-1.',
+                  'as /__studio/data/Product/p-1. A model with a field marked '
+                  '@DVModel.sortOrder() is listed in that order, and its rows '
+                  'are dragged into place, or moved with the arrow keys.',
               'Done for data types and records. There is no privacy-rule '
                   'editor.',
             ],
@@ -166,7 +168,9 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
                   'pages that use a file first). Each file has an address, '
                   'such as /__studio/media/uploads/team-photo-k3x9qa.png. '
                   'The page builder\'s picture and any picture or file field '
-                  'of a data model choose from it.',
+                  'of a data model choose from it, and choosing one fills the '
+                  'record\'s width and height. Uploaded pictures are resized '
+                  'by the server for each screen.',
               'Done for file storage (Bubble). Partial against Figma\'s '
                   'assets panel: there is no stock photo library.',
             ],

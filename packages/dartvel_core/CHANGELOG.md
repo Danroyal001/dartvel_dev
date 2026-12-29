@@ -1,4 +1,5 @@
 ## Unreleased
+- `DVImageVariants.media`, `.srcset` and `.served`, `dvMediaImageKey`, `DVImageVariantRequest.mediaKey`, `DVDocumentBlock.image(sizes:)` and `toHtml(variants:)`, `DVStudioMediaLibrary.publicReader`, `DVStudioApi.publicMediaBytes`, `@DVModel.sortOrder()` and `DVStudioFieldSpec.sortOrder`. See the root CHANGELOG.md.
 
 - `DVStudioClaim` and `DVAdminServer.announceSetupCode()`: the one-time setup code that claims Studio on a fresh deployment, and the `<mount>/setup` claim routes. See the root CHANGELOG.
 
