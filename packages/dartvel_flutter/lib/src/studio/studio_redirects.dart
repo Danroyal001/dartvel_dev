@@ -196,10 +196,7 @@ class _DVStudioRedirectsSectionState extends State<DVStudioRedirectsSection> {
         content: SizedBox(
           width: 560,
           child: SingleChildScrollView(
-            child: SelectableText(
-              csv,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: DVStudioStyle.ink),
-            ),
+            child: DVText(csv).modifier(const DVModifier().fontFamily('monospace').fontSize(12).color(DVStudioStyle.ink)),
           ),
         ),
         actions: <Widget>[
@@ -481,11 +478,9 @@ class _DVStudioRedirectsSectionState extends State<DVStudioRedirectsSection> {
       selected: open,
       child: DVBox.list(<Widget>[
         DVBox.wrapLine(<Widget>[
-          SelectableText(from,
-              style: const TextStyle(fontSize: 14, fontWeight: .w600, color: DVStudioStyle.ink)),
+          DVText(from).modifier(const DVModifier().fontSize(14).fontWeight(.w600).color(DVStudioStyle.ink)),
           DVStudioStyle.body('→', color: DVStudioStyle.muted),
-          SelectableText(gone ? 'Gone' : '${redirect['to']}',
-              style: TextStyle(fontSize: 14, color: gone ? DVStudioStyle.danger : DVStudioStyle.ink)),
+          DVText(gone ? 'Gone' : '${redirect['to']}').modifier(DVModifier().fontSize(14).color(gone ? DVStudioStyle.danger : DVStudioStyle.ink)),
         ], spacing: DVStudioStyle.space2),
         DVStudioStyle.caption(facts),
         if (redirect['note'] != null) DVStudioStyle.body('${redirect['note']}', color: DVStudioStyle.muted),
@@ -524,10 +519,9 @@ class _DVStudioRedirectsSectionState extends State<DVStudioRedirectsSection> {
         key: ValueKey<String>('dv-studio-redirect-settings-${redirect['from']}'),
         child: DVStudioStyle.card(
         child: DVBox.wrapLine(<Widget>[
-          SelectableText('${redirect['from']}',
-              style: const TextStyle(fontSize: 13, fontWeight: .w600, color: DVStudioStyle.ink)),
+          DVText('${redirect['from']}').modifier(const DVModifier().fontSize(13).fontWeight(.w600).color(DVStudioStyle.ink)),
           DVStudioStyle.body('→', color: DVStudioStyle.muted),
-          SelectableText('${redirect['to']}', style: const TextStyle(fontSize: 13, color: DVStudioStyle.ink)),
+          DVText('${redirect['to']}').modifier(const DVModifier().fontSize(13).color(DVStudioStyle.ink)),
           DVStudioStyle.caption(_kindLabel(redirect['status'])),
           if (redirect['replaced'] == true)
             DVStudioStyle.badge('Replaced by a redirect kept in Studio', tone: DVStudioStyle.warning),
