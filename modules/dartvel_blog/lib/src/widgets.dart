@@ -155,6 +155,9 @@ Widget blogPostView(BuildContext context, BlogPostView post) {
     if (post.tagList.isNotEmpty)
       DVBox.wrap(<Widget>[for (final String tag in post.tagList) blogChip(context, tag, blogTagPath(tag))], spacing: 8),
     if (post.author.isNotEmpty) blogLink(context, 'More from ${post.author}', blogAuthorPath(post.author)),
+    // What other modules add under a post (the comments, when that module
+    // is on), without the blog knowing which.
+    DVRecordSections(record: blogPostRecord(post)),
   ]);
 }
 

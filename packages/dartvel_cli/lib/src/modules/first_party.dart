@@ -121,6 +121,15 @@ const List<DVFirstPartyModule> dvFirstPartyModules = <DVFirstPartyModule>[
     settings: <String>['title', 'description', 'postsPerPage'],
     mount: '/blog',
   ),
+  DVFirstPartyModule(
+    name: 'comments',
+    aliases: <String>['discussion'],
+    package: 'dartvel_comments',
+    id: 'comments',
+    summary: 'Comments under any record, with replies, members-only '
+        'commenting and a moderation queue in Studio',
+    settings: <String>['membersOnly', 'moderation', 'maxLength'],
+  ),
 ];
 
 /// The first-party module [name] names, by its name, an alias or its

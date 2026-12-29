@@ -1117,7 +1117,7 @@ export 'src/updates/shorebird_updates.dart'
     show DVShorebirdNative, DVShorebirdUpdates;
 export 'src/widgets/browser_menu.dart' show DVBrowserMenu;
 export 'src/widgets/context_menu.dart';
-export 'src/widgets/form_spam_guard.dart' show DVFormSpamProtection, dvFormChallengeName;
+export 'src/widgets/form_spam_guard.dart' show DVFormSpamGuard, DVFormSpamProtection, dvFormChallengeName;
 export 'src/widgets/described_paint.dart'
     show DVDescribedPainter, DVDescribedShape, DVGradientPainter, DVShape, DVGradientSpan, DVGradientText, DVRadialGradient;
 export 'src/widgets/home_widgets.dart';

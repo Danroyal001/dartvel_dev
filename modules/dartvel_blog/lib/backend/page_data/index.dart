@@ -39,7 +39,11 @@ final Map<String, DVPageDataResolver> dartvelRoutePageData = <String, DVPageData
       title: post.title,
       description: post.teaser.isEmpty ? null : post.teaser,
       image: post.coverImage.isEmpty ? null : post.coverImage,
-      document: blogPostDocument(post, mount: _mountOf(request, '/posts/:slug')),
+      document: <DVDocumentBlock>[
+        ...blogPostDocument(post, mount: _mountOf(request, '/posts/:slug')),
+        // What other modules say about the post (its approved comments).
+        ...await dvRecordDocumentBlocks(blogPostRecord(post)),
+      ],
       structuredData: <String, Object?>{
         '@context': 'https://schema.org',
         '@type': 'BlogPosting',

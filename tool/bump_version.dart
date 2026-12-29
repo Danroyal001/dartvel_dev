@@ -54,6 +54,7 @@ const List<String> _firstPartyModules = <String>[
   'dartvel_google_analytics',
   'dartvel_woocommerce',
   'dartvel_blog',
+  'dartvel_comments',
 ];
 
 /// Where [name]'s package is, from the repository root.

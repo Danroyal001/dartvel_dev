@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:dartvel_core/dartvel.dart'
-    show DVModule, DVModuleRegistry, DVModuleSlot;
+    show DVModule, DVModuleRegistry, DVModuleSlot, dvModuleRegistry;
 import 'package:flutter/widgets.dart';
 
 import '../../dartvel_flutter.dart' show DVRouteTarget;
@@ -40,6 +40,39 @@ class DVModuleCard {
   final WidgetBuilder builder;
 }
 
+/// A section a module adds under any record's page: the comments under a
+/// blog post. [builder] is given the record's key (`blog/posts/rain`).
+class DVModuleRecordSection {
+  const DVModuleRecordSection({required this.title, required this.builder});
+
+  /// What the section is, for a heading the page may give it.
+  final String title;
+
+  final Widget Function(BuildContext context, String record) builder;
+}
+
+/// Every enabled module's section for [record], one under the other. A page
+/// about one record puts this under it; nothing is drawn while no module
+/// has a section, and a module switched off takes its section away.
+class DVRecordSections extends StatelessWidget {
+  const DVRecordSections({super.key, required this.record, this.spacing = 32});
+
+  final String record;
+  final double spacing;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<DVModuleRecordSection> sections = dvModuleRegistry.watch(context, DVModuleSlots.recordSections);
+    if (sections.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: spacing,
+      children: <Widget>[for (final DVModuleRecordSection section in sections) section.builder(context, record)],
+    );
+  }
+}
+
 /// The places every application can open to its modules.
 ///
 /// A module adds to them in its start function
@@ -60,6 +93,10 @@ abstract final class DVModuleSlots {
       DVModuleSlot<DVModuleLink>('dartvel.reports');
 
   /// Links in the application's settings area.
+  /// Sections under any record's page (DVRecordSections).
+  static const DVModuleSlot<DVModuleRecordSection> recordSections =
+      DVModuleSlot<DVModuleRecordSection>('app.recordSections');
+
   static const DVModuleSlot<DVModuleLink> settings =
       DVModuleSlot<DVModuleLink>('dartvel.settings');
 }
