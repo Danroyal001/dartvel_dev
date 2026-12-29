@@ -69,14 +69,19 @@ void buildImage(Directory image, String tag) {
 /// and the port.
 Future<(String, int)> startHost(String tag) async {
   final String name = 'dv-infra-e2e-$pid-${DateTime.now().millisecondsSinceEpoch}';
+  final ServerSocket probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  final int port = probe.port;
+  await probe.close();
   // Privileged so systemd and nftables run inside: the container's own
   // network namespace and cgroup, never the host's.
   must('docker', <String>[
     'run', '-d', '--name', name, '--privileged', '--cgroupns=private',
     '--tmpfs', '/run', '--tmpfs', '/run/lock',
-    '-p', '127.0.0.1::22', tag,
+    // The same port on both sides: the manifest's ssh port is the one the
+    // firewall opens inside, so sshd must listen there, not on 22 behind a
+    // published port the firewall knows nothing about.
+    '-p', '127.0.0.1:$port:$port', tag,
   ]);
-  final String port = must('docker', <String>['port', name, '22/tcp']).trim().split('\n').first.split(':').last;
   for (int i = 0; i < 60; i++) {
     final ProcessResult ready = Process.runSync('docker', <String>[
       'exec', name, 'systemctl', 'is-system-running', '--wait',
@@ -85,7 +90,9 @@ Future<(String, int)> startHost(String tag) async {
     if (state == 'running' || state == 'degraded') break;
     sleep(const Duration(seconds: 1));
   }
-  return (name, int.parse(port));
+  inside(name, "sed -i 's/^#\\?Port .*/Port $port/' /etc/ssh/sshd_config && "
+      "grep -q '^Port $port\$' /etc/ssh/sshd_config && systemctl restart ssh");
+  return (name, port);
 }
 
 /// A project whose backend is a stand-in binary: it reads DATABASE_URL from
