@@ -37,6 +37,10 @@ Widget _commentsSection(BuildContext context, {required String thread}) {
   final ColorScheme scheme = Theme.of(context).colorScheme;
   final DVSignal<CommentsLoaded> loaded = context.signal(const CommentsLoaded());
   final DVSignal<CommentDraft> draft = context.signal(const CommentDraft());
+  // The same spam proof as every Dartvel form (dartvel.forms): a signed stamp
+  // of when the form was drawn, the document's honeypot, and the captcha
+  // when the project names one. The post function requires it.
+  final DVFormSpamGuard spam = context.signal(DVFormSpamGuard(action: 'comment')).value..start(context);
 
   void load(int round) {
     scheduleMicrotask(() async {
@@ -62,13 +66,13 @@ Widget _commentsSection(BuildContext context, {required String thread}) {
     if (filled.busy) return;
     draft.value = CommentDraft(name: filled.name, text: filled.text, replyTo: filled.replyTo, replyToName: filled.replyToName, busy: true, generation: filled.generation);
     try {
-      final CommentPosted posted = await commentsPost(
-        thread: thread,
-        name: filled.name,
-        text: filled.text,
-        parentId: filled.replyTo,
-        fromJson: (Object? json) => CommentPosted.fromJson((json as Map).cast<String, Object?>()),
-      );
+      final CommentPosted posted = await spam.submit(() => commentsPost(
+            thread: thread,
+            name: filled.name,
+            text: filled.text,
+            parentId: filled.replyTo,
+            fromJson: (Object? json) => CommentPosted.fromJson((json as Map).cast<String, Object?>()),
+          ));
       if (!posted.accepted) {
         draft.value = CommentDraft(
           name: filled.name,
@@ -87,6 +91,15 @@ Widget _commentsSection(BuildContext context, {required String thread}) {
         notice: posted.status == 'approved' ? 'Your comment is posted.' : 'Thank you. Your comment will show once a moderator approves it.',
       );
       load(loaded.read().round + 1);
+    } on DVFormRefused catch (refusal) {
+      draft.value = CommentDraft(
+        name: filled.name,
+        text: filled.text,
+        replyTo: filled.replyTo,
+        replyToName: filled.replyToName,
+        notice: refusal.message,
+        generation: filled.generation,
+      );
     } catch (error) {
       draft.value = CommentDraft(
         name: filled.name,
@@ -177,6 +190,7 @@ Widget _commentsSection(BuildContext context, {required String thread}) {
           },
         )),
       ),
+      spam.challenge(),
       if (state.notice.isNotEmpty)
         DVText(state.notice).modifier(const DVModifier().fontSize(15).lineHeight(1.4).color(scheme.onSurface).semanticLabel(state.notice)),
       DVBox(DVText(state.busy ? 'Posting…' : (state.replyTo.isEmpty ? 'Post comment' : 'Post reply')).modifier(const DVModifier()

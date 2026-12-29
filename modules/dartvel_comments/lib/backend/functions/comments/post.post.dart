@@ -7,12 +7,10 @@ import 'package:dartvel_comments/src/thread.dart';
 /// the server's: who may comment, how long, and whether it waits for a
 /// moderator.
 ///
-/// TODO(#589): spam is the framework's, not this module's: once "Spam
-/// protection on every form" (https://github.com/Danroyal001/dartvel_dev/pull/589)
-/// is merged, every backend function checks the form's signed proof
-/// (DVFormStamps) and the app's captcha, and this module adds no honeypot
-/// or timing of its own.
-@DVBackendFunction()
+/// Spam is the framework's: the call must carry the comment form's proof
+/// (its signed stamp, the honeypot and the captcha where the project names
+/// one, see `dartvel.forms`), so a script cannot post here directly.
+@DVBackendFunction(formProof: DVFormCheck.required)
 Future<CommentPosted> _commentsPost(
   DVContext context, {
   required String thread,
