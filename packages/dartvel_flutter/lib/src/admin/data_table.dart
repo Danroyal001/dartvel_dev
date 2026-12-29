@@ -882,11 +882,8 @@ class _DVDataGrid extends StatelessWidget {
         final double needed = headers.length * minColumnWidth +
             (leading == null ? 0 : leadingWidth + DVStudioStyle.space2);
         if (!box.maxWidth.isFinite || box.maxWidth >= needed) return _table();
-        return Scrollbar(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: SizedBox(width: needed, child: _table()),
-          ),
+        return _DVDataSideways(
+          child: SizedBox(width: needed, child: _table()),
         );
       },
     );
@@ -1326,4 +1323,37 @@ class _DVDataColumnsControl extends StatelessWidget {
           _menuLook('Columns', Icons.view_column_outlined, focused, hovered),
     );
   }
+}
+
+/// A table too wide for its space, scrolled sideways with a scrollbar that
+/// knows which scroll view it belongs to: a sideways scroll view is never the
+/// primary one, so a scrollbar without its own controller fails an assertion
+/// the first time a narrow table is drawn.
+class _DVDataSideways extends StatefulWidget {
+  const _DVDataSideways({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_DVDataSideways> createState() => _DVDataSidewaysState();
+}
+
+class _DVDataSidewaysState extends State<_DVDataSideways> {
+  final ScrollController _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scrollbar(
+        controller: _controller,
+        child: SingleChildScrollView(
+          controller: _controller,
+          scrollDirection: .horizontal,
+          child: widget.child,
+        ),
+      );
 }
