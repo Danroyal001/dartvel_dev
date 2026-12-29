@@ -3668,6 +3668,9 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         // Rows that grow to fit their tallest cell. Square cells (a
         // GridView's default) clipped anything taller than it is wide, such
         // as an icon with its label under it.
+        // A cell moves to another row when a sibling is put before it, so
+        // its key alone cannot find it again: _DVMovingCells does.
+        result = _DVMovingCells(children: children, builder: (List<Widget> children) {
         final int columns = _columnsFor(context, children.length);
         final List<Widget> rows = <Widget>[];
         for (int start = 0; start < children.length; start += columns) {
@@ -3686,7 +3689,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
           final bool long = children.length > 24 && !DVLazyLists.buildWhole;
           rows.add(long && start >= columns * 4 ? DVNearScreen(child: row) : (long ? RepaintBoundary(child: row) : row));
         }
-        result = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
+        return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
+        });
         break;
       case _DVBoxLayout.wrap:
         result = Wrap(
@@ -3707,7 +3711,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         );
         break;
       case _DVBoxLayout.masonry:
-        result = _buildMasonry(context, children);
+        // A cell changes column when a sibling is put before it.
+        result = _DVMovingCells(children: children, builder: (List<Widget> cells) => _buildMasonry(context, cells));
         break;
       case _DVBoxLayout.twoPane:
         result = _buildTwoPane(context, children);
@@ -4155,7 +4160,7 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
 
   /// The name of the field [widget] is, or holds: a text field's label (or
   /// its hint), a choice's or a switch's label, looked for through boxes
-  /// that wrap one. Null for anything else.
+  /// that wrap one. Null for anything else, a collection of fields included.
   static String? _fieldName(Widget widget, int depth) {
     if (depth > 6) return null;
     switch (widget) {
@@ -4168,13 +4173,12 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
       case KeyedSubtree(:final Widget child):
         return _fieldName(child, depth + 1);
       case DVBox():
+        // A box round one field is that field. A collection of fields is
+        // not one of them: named after its first field, it was renamed when
+        // a field was put first in it, and every field of the group was
+        // built again from nothing. Its fields are keyed inside it.
         final Widget? only = widget._child;
-        if (only != null) return _fieldName(only, depth + 1);
-        for (final Widget child in widget._children ?? const <Widget>[]) {
-          final String? name = _fieldName(child, depth + 1);
-          if (name != null) return name;
-        }
-        return null;
+        return only == null ? null : _fieldName(only, depth + 1);
       default:
         return null;
     }
@@ -4519,15 +4523,22 @@ class DVFormScope extends StatefulWidget {
   State<DVFormScope> createState() => _DVFormScopeState();
 }
 
-/// The fields above a [DVFormScope], in the order they were built.
+/// The fields above a [DVFormScope], in the order they are drawn.
 ///
 /// The list is what makes Enter move to the next field rather than the next
 /// focusable widget on the page: a field's action button is drawn inside it,
 /// so "the next field" and "the next focusable thing" are not the same thing.
+///
+/// Fields register as they are first built, which is not the order they are
+/// drawn in once a field is put above the others: the new one registered
+/// last, so it was "last" at the top of the form, Enter in it submitted, and
+/// Enter in the field drawn last jumped back up to it. So the list is put in
+/// the order of the tree -- the order a column, a row and Tab read -- after
+/// every frame that adds or removes a field, and again before Enter uses it.
 class _DVFormScopeState extends State<DVFormScope> {
   final FocusScopeNode _scope = FocusScopeNode(debugLabel: 'DVFormScope');
 
-  /// The focus node of each field, in build order.
+  /// The focus node of each field, in the order they are drawn (_inTreeOrder).
   final List<FocusNode> _fields = <FocusNode>[];
 
   /// Which field is last, by position in [_fields].
@@ -4574,9 +4585,41 @@ class _DVFormScopeState extends State<DVFormScope> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _publishing = false;
       if (!mounted) return;
+      final FocusNode? lastBefore = _fields.isEmpty ? null : _fields.last;
+      _inTreeOrder();
       final int last = _fields.isEmpty ? -1 : _fields.length - 1;
-      if (_lastField.value != last) _lastField.value = last;
+      if (_lastField.value != last) {
+        _lastField.value = last;
+      } else if (!identical(lastBefore, _fields.isEmpty ? null : _fields.last)) {
+        // The same count, another field last: the fields still redraw.
+        _lastField.value = -1;
+        _lastField.value = last;
+      }
     });
+  }
+
+  /// Puts [_fields] in the order their fields are in the tree below this
+  /// scope. A field whose element cannot be found keeps its place at the end.
+  void _inTreeOrder() {
+    if (_fields.length < 2 || !mounted) return;
+    final Map<Element, FocusNode> byElement = <Element, FocusNode>{
+      for (final FocusNode field in _fields)
+        if (field.context case final Element element) element: field,
+    };
+    final List<FocusNode> ordered = <FocusNode>[];
+    void visit(Element element) {
+      final FocusNode? field = byElement[element];
+      if (field != null) ordered.add(field);
+      element.visitChildren(visit);
+    }
+
+    (context as Element).visitChildren(visit);
+    for (final FocusNode field in _fields) {
+      if (!ordered.contains(field)) ordered.add(field);
+    }
+    _fields
+      ..clear()
+      ..addAll(ordered);
   }
 
   /// What a field listens to for the answer, which is a [ValueListenable]
@@ -4592,6 +4635,7 @@ class _DVFormScopeState extends State<DVFormScope> {
   /// Moves the focus on to the next field. False when this was the last one,
   /// which is the form's cue to submit instead.
   bool focusNext(FocusNode field) {
+    _inTreeOrder();
     final int at = _fields.indexOf(field);
     if (at < 0 || at + 1 >= _fields.length) return false;
     _fields[at + 1].requestFocus();
@@ -4609,7 +4653,10 @@ class _DVFormScopeState extends State<DVFormScope> {
   }
 
   /// The first field of this form, for a refused submit that names none.
-  FocusNode? get first => _fields.isEmpty ? null : _fields.first;
+  FocusNode? get first {
+    _inTreeOrder();
+    return _fields.isEmpty ? null : _fields.first;
+  }
 
   void submit() => widget.onSubmit?.call();
 
@@ -5120,6 +5167,49 @@ class _DVInputFieldState extends State<_DVInputField>
           ? null
           : _onSubmitted,
     );
+  }
+}
+
+/// A grid's or a masonry's cells, each keyed one found again wherever it is
+/// laid out.
+///
+/// A grid builds a row per [columns] cells and a masonry a column per
+/// column, so a cell put first moves every cell after it into another row or
+/// column. A local key is only matched among the children of one parent, so
+/// a field moved to the next row lost its text, focus and semantics node as
+/// surely as an unkeyed one. Each child with a key (a field's from
+/// DVBox._identified, or the application's) is given a global key of its own
+/// for as long as it is in the collection, and Flutter moves its element to
+/// wherever the cell is drawn now. A child whose own key is global already
+/// moves by itself; a key given twice is left to Flutter to report.
+class _DVMovingCells extends StatefulWidget {
+  const _DVMovingCells({required this.children, required this.builder});
+
+  final List<Widget> children;
+  final Widget Function(List<Widget> children) builder;
+
+  @override
+  State<_DVMovingCells> createState() => _DVMovingCellsState();
+}
+
+class _DVMovingCellsState extends State<_DVMovingCells> {
+  final Map<Key, GlobalKey> _global = <Key, GlobalKey>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final Set<Key> present = <Key>{};
+    final List<Widget> cells = <Widget>[
+      for (final Widget child in widget.children)
+        switch (child.key) {
+          final LocalKey key when present.add(key) => KeyedSubtree(
+              key: _global.putIfAbsent(key, () => GlobalKey(debugLabel: '$key')),
+              child: child,
+            ),
+          _ => child,
+        },
+    ];
+    _global.removeWhere((Key key, GlobalKey _) => !present.contains(key));
+    return widget.builder(cells);
   }
 }
 
