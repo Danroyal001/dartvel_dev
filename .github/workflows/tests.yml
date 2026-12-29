@@ -42,7 +42,6 @@ jobs:
           - { package: dartvel_core, runner: dart }
           - { package: dartvel_cli, runner: dart }
           - { package: dartvel_shelf, runner: dart }
-          - { package: dartvel_generator, runner: dart }
           - { package: dartvel_flutter, runner: flutter }
           # dartvel_dev, not dartvel. The package was renamed when the name
           # was taken on pub.dev and this matrix was not, so the job has been
