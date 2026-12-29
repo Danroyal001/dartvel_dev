@@ -14,6 +14,7 @@ import '../annotations/model_access.dart' show DVModelAccess;
 import '../cache/adapters.dart';
 import '../tenancy/tenants.dart';
 import 'asset_http_policy.dart';
+import 'capture_data.dart' show dvCapturedPageWords;
 import 'model_page_access.dart';
 import 'page_text.dart';
 import 'rendered_page_cache.dart' show dvIsTrackingQueryParameter, dvWithoutTrackingQuery;
@@ -761,7 +762,9 @@ bool _dvCaptureSaysIt(String shell, DVPageData data, DVRoutePage? route) {
   final String? captured = route?.html;
   if (data.document.isEmpty || captured == null || !captured.contains('class="dvl"')) return false;
   if (!dvIsSsrFirst(shell)) return false;
-  final String text = _dvWords(captured.replaceAll(RegExp(r'<style[^>]*>[\s\S]*?</style>'), ' ').replaceAll(RegExp(r'<[^>]*>'), ' '));
+  // Its text, the names its labels give and the words its decor paints: a
+  // card's summary the app paints inside a link is on the screen too.
+  final String text = _dvWords(dvCapturedPageWords(captured));
   final Set<String> hrefs = <String>{
     for (final RegExpMatch match in RegExp(r'<a\b[^>]*\bhref="([^"]*)"').allMatches(captured))
       _dvEntities(match.group(1)!),

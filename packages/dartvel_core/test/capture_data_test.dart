@@ -21,17 +21,19 @@ void main() {
   group('dvMarkCaptureData', () {
     final String marked = dvMarkCaptureData(_captured, _values);
 
-    test('marks the run each answer value is drawn in', () {
-      expect(marked, contains('<span id="dvr1" $dvCaptureDataAttribute="Sample Hotel">'));
-      expect(marked, contains('<span id="dvr4" $dvCaptureDataAttribute="• No smoking">'));
+    // The mark names the sample values the run says (as a JSON list): the
+    // request confirms the values, the words around them are the app's own.
+    test('marks the run each answer value is drawn in, with the values it says', () {
+      expect(marked, contains('<span id="dvr1" $dvCaptureDataAttribute="[&quot;Sample Hotel&quot;]">'));
+      expect(marked, contains('<span id="dvr4" $dvCaptureDataAttribute="[&quot;No smoking&quot;]">'));
     });
 
     test('finds a number drawn with separators', () {
-      expect(marked, contains('<span id="dvr5" $dvCaptureDataAttribute="₦45,000 a night">'));
+      expect(marked, contains('<span id="dvr5" $dvCaptureDataAttribute="[&quot;45000&quot;]">'));
     });
 
     test('marks painted words the decor layer draws from an answer', () {
-      expect(marked, contains('<div id="dvp7" $dvCaptureDataAttribute="Deluxe room">'));
+      expect(marked, contains('<div id="dvp7" $dvCaptureDataAttribute="[&quot;Deluxe room&quot;]">'));
       expect(marked, isNot(contains('<div id="dvp8" $dvCaptureDataAttribute')));
     });
 
@@ -75,9 +77,21 @@ void main() {
       expect(kept, isNot(contains('<p></p>')));
     });
 
-    test('a run is kept only when one thing the request says has all its words', () {
+    test('a sample value is confirmed only when one thing the request says has all of it', () {
       final String kept = dvKeepConfirmedData(marked, 'Sample\nHotel');
       expect(kept, isNot(contains('Sample Hotel')));
+    });
+
+    test('a run is kept when the request says its sample values, whatever the words around them', () {
+      final String call = dvMarkCaptureData('<a id="dva1" href="tel:1">Call the hotel on 0800 000 0100</a>', const <String>['0800 000 0100']);
+      expect(dvKeepConfirmedData(call, 'Call 0800 000 0100'), contains('>Call the hotel on 0800 000 0100</a>'));
+      expect(dvKeepConfirmedData(call, 'Call 0800 000 0200'), isNot(contains('Call the hotel')));
+    });
+
+    test('a run that says two sample values needs both', () {
+      final String card = dvMarkCaptureData('<a href="/room/1">Deluxe room, ₦45,000 a night</a>', const <String>['Deluxe room', '45000']);
+      expect(dvKeepConfirmedData(card, 'Deluxe room\n₦45,000 a night'), contains('Deluxe room, ₦45,000'));
+      expect(dvKeepConfirmedData(card, 'Deluxe room\n₦50,000 a night'), isNot(contains('Deluxe room')));
     });
 
     test('with no request words leaves out all of it', () {
@@ -125,6 +139,15 @@ void main() {
       // Not in the request's document: never served.
       expect(html, isNot(contains('45,000')));
       expect(html, isNot(contains('id="dvp7"')));
+    });
+
+    test('words the capture only paints, or names in a label, count as said', () {
+      final String html = dvRenderPage(shell: shell, path: '/', route: route, data: const DVPageData(title: 'Sample Hotel', document: <DVDocumentBlock>[
+        DVDocumentBlock.heading('Sample Hotel', level: 1),
+        DVDocumentBlock.paragraph('Deluxe room'),
+      ]));
+      expect(html, contains('class="dvl"'));
+      expect(html, contains('id="dvp7"'));
     });
 
     test('another request gets its own document, never the sample', () {

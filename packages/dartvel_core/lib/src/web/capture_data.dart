@@ -11,9 +11,11 @@
 /// build, a route with no resolver) says none of them.
 library;
 
-import 'dart:convert' show HtmlEscape, HtmlEscapeMode;
+import 'dart:convert' show HtmlEscape, HtmlEscapeMode, jsonDecode, jsonEncode;
 
-/// The attribute a run drawn from a capture answer carries: its words.
+/// The attribute a run drawn from a capture answer carries: the sample values
+/// it says, as a JSON list. The request confirms the values; the words around
+/// them ("Call the hotel on …") are the app's own.
 const String dvCaptureDataAttribute = 'data-dv-data';
 
 const HtmlEscape _attribute = HtmlEscape(HtmlEscapeMode.attribute);
@@ -85,27 +87,39 @@ String _cssText(String content) => content.replaceAllMapped(
 /// fewer than three letters (two digits for a number) are ignored: they say
 /// too little to be told from the page's own words.
 String dvMarkCaptureData(String html, Iterable<String> values) {
-  final List<String> needles = <String>[
+  final Map<String, String> needles = <String, String>{
     for (final String value in values)
-      if (_meaningful(_words(value))) _words(value),
-  ];
+      if (_meaningful(_words(value))) _words(value): value,
+  };
   if (needles.isEmpty) return html;
-  bool says(String text) {
+  // The sample values [text] says, longest first, without one that is part
+  // of a longer one it also says.
+  List<String> says(String text) {
     final String words = _words(text);
-    return words.isNotEmpty && needles.any(words.contains);
+    if (words.isEmpty) return const <String>[];
+    final List<String> found = <String>[
+      for (final MapEntry<String, String> needle in needles.entries)
+        if (words.contains(needle.key)) needle.key,
+    ]..sort((String a, String b) => b.length.compareTo(a.length));
+    final List<String> kept = <String>[];
+    for (final String needle in found) {
+      if (!kept.any((String longer) => longer.contains(needle))) kept.add(needle);
+    }
+    return <String>[for (final String needle in kept) needles[needle]!];
   }
 
-  // Where each marked element's opening tag ends, and its words.
-  final Map<int, String> marks = <int, String>{};
+  // Where each marked element's opening tag ends, and the values it says.
+  final Map<int, List<String>> marks = <int, List<String>>{};
   final List<(String, int)> open = <(String, int)>[];
   String? raw;
   int cursor = 0;
   void text(String run) {
     if (raw != null || run.trim().isEmpty || open.isEmpty) return;
     final (String name, int tagEnd) = open.last;
-    if (!_runTags.contains(name) || !says(run)) return;
-    final String words = _entities(run).replaceAll(RegExp(r'\s+'), ' ').trim();
-    marks[tagEnd] = marks[tagEnd] == null ? words : '${marks[tagEnd]} $words';
+    if (!_runTags.contains(name)) return;
+    final List<String> said = says(run);
+    if (said.isEmpty) return;
+    marks[tagEnd] = <String>{...?marks[tagEnd], ...said}.toList();
   }
 
   for (final RegExpMatch match in _token.allMatches(html)) {
@@ -134,13 +148,13 @@ String dvMarkCaptureData(String html, Iterable<String> values) {
   text(html.substring(cursor));
 
   // The decor layer's painted words.
-  final Map<String, String> painted = <String, String>{
+  final Map<String, List<String>> painted = <String, List<String>>{
     for (final RegExpMatch match in _painted.allMatches(html))
-      if (says(_cssText(match.group(2)!))) match.group(1)!: _cssText(match.group(2)!).trim(),
+      if (says(_cssText(match.group(2)!)).isNotEmpty) match.group(1)!: says(_cssText(match.group(2)!)),
   };
   if (painted.isNotEmpty) {
     for (final RegExpMatch match in RegExp(r'<[A-Za-z][A-Za-z0-9-]*\b[^>]*\sid="(dvp\d+)"[^>]*>').allMatches(html)) {
-      final String? words = painted[match.group(1)];
+      final List<String>? words = painted[match.group(1)];
       if (words != null) marks[match.end - (match.group(0)!.endsWith('/>') ? 2 : 1)] = words;
     }
   }
@@ -151,7 +165,7 @@ String dvMarkCaptureData(String html, Iterable<String> values) {
   for (final int position in at) {
     out
       ..write(html.substring(from, position))
-      ..write(' $dvCaptureDataAttribute="${_attribute.convert(marks[position]!)}"');
+      ..write(' $dvCaptureDataAttribute="${_attribute.convert(jsonEncode(marks[position]))}"');
     from = position;
   }
   out.write(html.substring(from));
@@ -160,12 +174,42 @@ String dvMarkCaptureData(String html, Iterable<String> values) {
 
 final RegExp _marked = RegExp('<([A-Za-z][A-Za-z0-9-]*)\\b[^>]*?\\s$dvCaptureDataAttribute="([^"]*)"[^>]*>');
 
-/// [html] with only the marked runs ([dvMarkCaptureData]) whose words
+/// The sample values of a mark, as words to look for.
+List<String> _values(String attribute) {
+  final String raw = _entities(attribute);
+  Object? list;
+  try {
+    list = jsonDecode(raw);
+  } on FormatException {
+    list = <String>[raw];
+  }
+  return <String>[
+    for (final Object? value in list is List ? list : <Object?>[raw])
+      if (_words('$value').isNotEmpty) _words('$value'),
+  ];
+}
+
+/// [html]'s words for telling whether it says something: its text, the
+/// names its labels give (`aria-label`) and the words its decor layer paints.
+String dvCapturedPageWords(String html) {
+  final StringBuffer words = StringBuffer()
+    ..write(html.replaceAll(RegExp(r'<style[^>]*>[\s\S]*?</style>'), ' ').replaceAll(RegExp(r'<[^>]*>'), ' '));
+  for (final RegExpMatch match in RegExp(r'\saria-label="([^"]*)"').allMatches(html)) {
+    words..write(' \n ')..write(match.group(1));
+  }
+  for (final RegExpMatch match in _painted.allMatches(html)) {
+    words..write(' \n ')..write(_attribute.convert(_cssText(match.group(2)!)));
+  }
+  return words.toString();
+}
+
+/// [html] with only the marked runs ([dvMarkCaptureData]) whose sample values
 /// [confirmed] says: the request's page data. Every other one is left out
 /// with everything inside it, and a heading, paragraph, item or link left
 /// with no words is left out too: no empty heading reaches a screen reader.
 /// A run that stays loses its mark. Each line of [confirmed] is one thing
-/// the request says; a run is kept when one of them says all of its words.
+/// the request says; a run is kept when each of its sample values is all in
+/// one of them, whatever words the app put around it.
 String dvKeepConfirmedData(String html, String confirmed) {
   if (!html.contains(dvCaptureDataAttribute)) return html;
   final List<String> said = <String>[
@@ -175,9 +219,8 @@ String dvKeepConfirmedData(String html, String confirmed) {
   final StringBuffer out = StringBuffer();
   int cursor = 0;
   for (RegExpMatch? match = _marked.firstMatch(html); match != null; match = _marked.allMatches(html, cursor).firstOrNull) {
-    final String words = _words(match.group(2)!);
     out.write(html.substring(cursor, match.start));
-    if (words.isEmpty || said.any((String line) => line.contains(words))) {
+    if (_values(match.group(2)!).every((String value) => said.any((String line) => line.contains(value)))) {
       out.write(match.group(0)!.replaceFirst(' $dvCaptureDataAttribute="${match.group(2)}"', ''));
       cursor = match.end;
     } else {
