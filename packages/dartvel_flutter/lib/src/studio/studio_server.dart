@@ -3565,7 +3565,7 @@ class _DVStudioEntitlementsSectionState
       children: <Widget>[
         DVStudioStyle.panelHeader(
           title: 'Entitlements',
-          subtitle: 'Who holds which paid feature, and what was recorded',
+          subtitle: 'Paid features and recorded events',
           actions: <Widget>[
             DVStudioIconButton(
               key: const ValueKey<String>('dv-studio-entitlements-refresh'),
@@ -3622,13 +3622,13 @@ class _DVStudioEntitlementsSectionState
                         _DVStudioTable(
                           headers: const <String>['Event', 'When', 'Details'],
                           rows: <List<String>>[
-                            for (final Map<String, Object?> e in recorded)
+                            for (final Map<String, Object?> event in recorded)
                               <String>[
-                                _cell(e['name']),
-                                _cell(e['at']),
-                                ((e['parameters'] as Map?) ?? const <Object?, Object?>{})
+                                _cell(event['name']),
+                                _momentText(event['at']),
+                                ((event['parameters'] as Map?) ?? const <Object?, Object?>{})
                                     .entries
-                                    .map((MapEntry<Object?, Object?> p) => '${p.key}=${p.value}')
+                                    .map((MapEntry<Object?, Object?> parameter) => '${parameter.key}=${parameter.value}')
                                     .join(', '),
                               ],
                           ],

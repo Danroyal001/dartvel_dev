@@ -19,6 +19,11 @@ typedef _Call = ({String method, String path, Object? body});
 
 /// A backend, in memory, answering the way the admin mount's API does.
 class _FakeServer {
+  /// What `api/entitlements` answers for recorded events; none by default.
+  Map<String, Object?> entitlementEvents = <String, Object?>{
+    'kept': false,
+    'recorded': <Object?>[],
+  };
   final List<_Call> calls = <_Call>[];
   final Map<String, Map<String, Object?>> users = <String, Map<String, Object?>>{
     'ada': <String, Object?>{
@@ -317,7 +322,7 @@ class _FakeServer {
             <String, Object?>{'customer': 'cus_ada', 'entitlements': <String>['api', 'pro']},
           ],
         },
-        'events': <String, Object?>{'kept': false, 'recorded': <Object?>[]},
+        'events': entitlementEvents,
       });
     }
     if (method == 'GET' && path == 'api/access') {
@@ -848,6 +853,25 @@ void main() {
       expect(find.text('cus_ada'), findsOneWidget);
       expect(find.text('api, pro'), findsOneWidget);
       expect(find.textContaining('No local analytics provider'), findsOneWidget);
+    });
+
+    testWidgets('recorded events show their time as Studio writes one',
+        (WidgetTester tester) async {
+      server.entitlementEvents = <String, Object?>{
+        'kept': true,
+        'total': 1,
+        'recorded': <Object?>[
+          <String, Object?>{
+            'name': 'checkout_started',
+            'at': '2026-12-29T09:42:10.181443Z',
+            'parameters': <String, Object?>{'plan': 'pro'},
+          },
+        ],
+      };
+      await openSection(tester, 'entitlements');
+      expect(find.text('checkout_started'), findsOneWidget);
+      expect(find.text('2026-12-29 09:42 UTC'), findsOneWidget);
+      expect(find.text('plan=pro'), findsOneWidget);
     });
 
     testWidgets('policies list what is registered, and the sync codecs',
