@@ -91,13 +91,28 @@ final class DVInfraBackup {
   final Duration verifiedRestoreWithin;
 }
 
+/// Whether the provisioner installs the database server.
+enum DVInfraDatabaseServer {
+  /// Installed, started and given the application's role and database.
+  install,
 
-/// `database`: access and backups, never the database server itself.
+  /// Somebody else's: a managed database or another host. Never installed.
+  external,
+}
+
+/// `database`: the server when it lives on the host, access, and backups.
 final class DVInfraDatabase {
-  const DVInfraDatabase({required this.adapter, this.backup});
+  const DVInfraDatabase({required this.adapter, this.backup, this.server});
 
+  /// `postgres`, `mysql`, `mariadb` or `sqlite`.
   final String adapter;
   final DVInfraBackup? backup;
+
+  /// Null when the manifest does not say: the server is installed when
+  /// `DATABASE_URL` names this host (`localhost`, `127.0.0.1`, `::1`) and
+  /// not otherwise, so a manifest that points at a managed database never
+  /// gets a second, empty server beside the application.
+  final DVInfraDatabaseServer? server;
 }
 
 /// One environment under `dartvel.infra`.
@@ -257,11 +272,29 @@ final class DVInfraManifest {
     DVInfraDatabase? database;
     if (map['database'] != null) {
       final Map<Object?, Object?> d = _map(map['database'], '$path.database');
-      _onlyKeys(d, '$path.database', const <String>{'adapter', 'backup'});
-      if (d['adapter'] != 'postgres') {
+      _onlyKeys(d, '$path.database', const <String>{'adapter', 'backup', 'server'});
+      final Object? adapter = d['adapter'] ?? 'postgres';
+      if (adapter is! String ||
+          !const <String>{'postgres', 'mysql', 'mariadb', 'sqlite'}.contains(adapter)) {
         throw FormatException(
-          '$path.database.adapter must be postgres, got ${d['adapter']}',
+          '$path.database.adapter must be postgres, mysql, mariadb or sqlite, '
+          'got $adapter',
         );
+      }
+      DVInfraDatabaseServer? server;
+      if (d['server'] != null) {
+        server = DVInfraDatabaseServer.values.firstWhere(
+          (DVInfraDatabaseServer s) => s.name == d['server'],
+          orElse: () => throw FormatException(
+            '$path.database.server must be install or external, got ${d['server']}',
+          ),
+        );
+        if (adapter == 'sqlite' && server == DVInfraDatabaseServer.install) {
+          throw FormatException(
+            '$path.database.server: install has nothing to install for sqlite: '
+            'the database is a file in the application\'s data folder',
+          );
+        }
       }
       DVInfraBackup? backup;
       if (d['backup'] != null) {
@@ -307,7 +340,7 @@ final class DVInfraManifest {
         );
 
       }
-      database = DVInfraDatabase(adapter: 'postgres', backup: backup);
+      database = DVInfraDatabase(adapter: adapter, backup: backup, server: server);
     }
 
     String? logsShip;

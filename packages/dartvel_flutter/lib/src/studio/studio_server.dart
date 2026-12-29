@@ -219,9 +219,11 @@ class DVStudioModel {
     this.softDelete = false,
     this.indexes = const <DVStudioIndexSpec>[],
     this.access,
+    this.workflow = false,
   });
 
   factory DVStudioModel.fromJson(Map<String, Object?> json) => DVStudioModel(
+        workflow: json['workflow'] == true,
         model: '${json['model']}',
         module: json['module'] is String ? json['module']! as String : null,
         key: '${json['key']}',
@@ -242,6 +244,11 @@ class DVStudioModel {
             ? DVModelAccess.fromJson(json['access']! as Map)
             : null,
       );
+
+  /// Whether the model declared `@DVModel(workflow: true)`: its records are
+  /// drafted, reviewed, scheduled and published through the workflow, and
+  /// never saved straight to its table.
+  final bool workflow;
 
   /// Where the model is defined: in code, or designed in Studio.
   final DVStudioModelOrigin origin;
@@ -337,6 +344,97 @@ class DVStudioRecordPage {
   final int total;
   final int offset;
 }
+
+/// One action of a record's workflow, and the workflow's reason when it is
+/// not allowed now.
+typedef DVStudioWorkflowAction = ({bool allowed, String? reason});
+
+/// A record of a `@DVModel(workflow: true)` model, as its workflow has it:
+/// where it is, its versions newest first, every state change, and what the
+/// signed-in person may do next.
+class DVStudioWorkflowRecord {
+  const DVStudioWorkflowRecord({
+    required this.key,
+    required this.state,
+    required this.live,
+    required this.values,
+    this.versions = const <Map<String, Object?>>[],
+    this.history = const <Map<String, Object?>>[],
+    this.actions = const <String, DVStudioWorkflowAction>{},
+    this.people = const <String, String>{},
+  });
+
+  factory DVStudioWorkflowRecord.fromJson(Map<String, Object?> json) =>
+      DVStudioWorkflowRecord(
+        key: '${json['key']}',
+        state: '${json['state'] ?? 'draft'}',
+        live: json['live'] == true,
+        values: ((json['values'] as Map?) ?? const <String, Object?>{})
+            .cast<String, Object?>(),
+        versions: <Map<String, Object?>>[
+          for (final Object? v in (json['versions'] as List?) ?? const <Object?>[])
+            if (v is Map) v.cast<String, Object?>(),
+        ],
+        history: <Map<String, Object?>>[
+          for (final Object? h in (json['history'] as List?) ?? const <Object?>[])
+            if (h is Map) h.cast<String, Object?>(),
+        ],
+        people: <String, String>{
+          for (final MapEntry<Object?, Object?> entry
+              in ((json['people'] as Map?) ?? const <Object?, Object?>{}).entries)
+            '${entry.key}': '${entry.value}',
+        },
+        actions: <String, DVStudioWorkflowAction>{
+          for (final MapEntry<Object?, Object?> entry
+              in ((json['actions'] as Map?) ?? const <Object?, Object?>{})
+                  .entries)
+            if (entry.value is Map)
+              '${entry.key}': (
+                allowed: (entry.value! as Map)['allowed'] == true,
+                reason: (entry.value! as Map)['reason'] as String?,
+              ),
+        },
+      );
+
+  final String key;
+
+  /// `draft`, `review`, `approved`, `scheduled`, `published`, `withdrawn`,
+  /// or `live` for a record published before its model had the workflow.
+  final String state;
+
+  /// Whether the model's table holds the record: whether it is published.
+  final bool live;
+
+  /// The open version's values, else the published ones.
+  final Map<String, Object?> values;
+  final List<Map<String, Object?>> versions;
+  final List<Map<String, Object?>> history;
+  final Map<String, DVStudioWorkflowAction> actions;
+
+  /// The address of each account id the history names, where the server
+  /// knows it.
+  final Map<String, String> people;
+
+  /// [id] as a person reads it: their address, else the id.
+  String nameOf(Object? id) => people['$id'] ?? '$id';
+
+  /// The record as the Data screen's table lists it.
+  DVStudioRecordData get record =>
+      DVStudioRecordData(key: key, version: 0, values: values);
+}
+
+/// A workflow state, in the words Studio shows it in.
+String dvStudioWorkflowStateLabel(String state) => switch (state) {
+      'draft' => 'Draft',
+      'review' => 'In review',
+      'approved' => 'Approved',
+      'scheduled' => 'Scheduled',
+      'published' => 'Published',
+      'superseded' => 'Replaced',
+      'withdrawn' => 'Withdrawn',
+      'live' => 'Live',
+      _ => state,
+    };
 
 /// Studio's calls to the backend it is served by.
 class DVStudioClient {
@@ -627,6 +725,43 @@ class DVStudioClient {
         'api/models/${_segment(model)}/records/${_segment(read.key)}'
             '?version=${read.version}',
       );
+
+  /// Every record of a `workflow: true` [model] the workflow knows of,
+  /// drafts nobody published included, with each one's state.
+  Future<List<DVStudioWorkflowRecord>> workflowRecords(String model) async =>
+      <DVStudioWorkflowRecord>[
+        for (final Map<String, Object?> document in _list(
+            await _send('GET', 'api/models/${_segment(model)}/workflow'),
+            'documents'))
+          DVStudioWorkflowRecord.fromJson(document),
+      ];
+
+  /// One record's workflow: state, versions, history and allowed actions.
+  Future<DVStudioWorkflowRecord> workflowRecord(String model, String key) async =>
+      DVStudioWorkflowRecord.fromJson(_map(await _send('GET',
+          'api/models/${_segment(model)}/workflow/${_segment(key)}')));
+
+  /// Takes [action] -- `draft`, `submit`, `approve`, `schedule`, `publish`,
+  /// `withdraw` -- on the record [key], or opens a new record's first draft
+  /// when [key] is null. The workflow decides; its refusal is thrown.
+  Future<DVStudioWorkflowRecord> workflowAct(
+    String model,
+    String? key,
+    String action, {
+    Map<String, Object?>? values,
+    DateTime? at,
+  }) async =>
+      DVStudioWorkflowRecord.fromJson(_map(await _send(
+        'POST',
+        key == null
+            ? 'api/models/${_segment(model)}/workflow'
+            : 'api/models/${_segment(model)}/workflow/${_segment(key)}',
+        body: <String, Object?>{
+          'action': action,
+          'values': ?values,
+          'at': ?at?.toUtc().toIso8601String(),
+        },
+      )));
 
   Future<List<DVPageDocument>> pages() async => <DVPageDocument>[
         for (final Map<String, Object?> page
@@ -1811,6 +1946,9 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
   List<DVStudioModel>? _models;
   DVStudioModel? _model;
   List<DVStudioRecordData>? _records;
+
+  /// Each record's workflow state, for a `workflow: true` model.
+  Map<String, String> _states = const <String, String>{};
   Object? _error;
 
   /// Whether a model designed here can also be written to the project's
@@ -2058,6 +2196,26 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
     });
     if (userChose) setState(() => _phoneDetail = true);
     try {
+      if (model.workflow) {
+        // A workflow model's records are the workflow's documents: a draft
+        // nobody published is not in the table, and is opened from here.
+        final List<DVStudioWorkflowRecord> documents =
+            await widget.client.workflowRecords(model.model);
+        if (!mounted || _model != model) return;
+        final List<DVStudioRecordData> records = <DVStudioRecordData>[
+          for (final DVStudioWorkflowRecord d in documents) d.record,
+        ];
+        setState(() {
+          _states = <String, String>{
+            for (final DVStudioWorkflowRecord d in documents) d.key: d.state,
+          };
+          _records = records;
+          _total = records.length;
+          _editing = records.where((r) => r.key == widget.record).firstOrNull;
+          if (widget.model != null) _phoneDetail = true;
+        });
+        return;
+      }
       final DVStudioRecordPage page =
           await widget.client.recordPage(model.model, list);
       if (!mounted || _model != model) return;
@@ -2235,6 +2393,70 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
     );
   }
 
+  /// What is typed in a workflow model's search.
+  String _query = '';
+
+  /// A workflow model's records: every document, searched here, with the
+  /// state each is in. Its records are written through the workflow, never
+  /// in bulk, so it keeps a table of its own rather than the shared one.
+  Widget _workflowList(
+    DVStudioModel model,
+    List<DVStudioRecordData> records,
+    DVStudioRecordData? editing,
+  ) {
+    final List<DVStudioField> fields = model.visibleFields;
+    // The records any of whose values contain what is typed in the search,
+    // as the table shows them.
+    final String query = _query.trim().toLowerCase();
+    final List<DVStudioRecordData> shown = <DVStudioRecordData>[
+      for (final DVStudioRecordData record in records)
+        if (query.isEmpty ||
+            fields.any((DVStudioField f) =>
+                _cellText(f, record.values[f.name]).toLowerCase().contains(query)))
+          record,
+    ];
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: <Widget>[
+        if (records.length > 1) ...<Widget>[
+          DVStudioTextInput(
+            key: const ValueKey<String>('dv-studio-records-search'),
+            value: _query,
+            placeholder: 'Search ${records.length} records',
+            icon: Icons.search,
+            onChanged: (String value) => setState(() => _query = value),
+          ),
+          const SizedBox(height: DVStudioStyle.space3),
+        ],
+        _DVStudioTable(
+          headers: <String>[
+            for (final DVStudioField f in fields) _fieldLabel(f.name),
+            'State',
+          ],
+          rows: <List<String>>[
+            for (final DVStudioRecordData record in shown)
+              <String>[
+                for (final DVStudioField f in fields)
+                  _cellText(f, record.values[f.name]),
+                dvStudioWorkflowStateLabel(_states[record.key] ?? 'draft'),
+              ],
+          ],
+          rowKeys: <Key>[
+            for (final DVStudioRecordData record in shown)
+              ValueKey<String>('dv-studio-record-${record.key}'),
+          ],
+          selected: editing == null
+              ? null
+              : shown.indexWhere((DVStudioRecordData r) => r.key == editing.key),
+          onTap: (int index) {
+            setState(() => _editing = shown[index]);
+            widget.onSelect?.call('${model.model}/${shown[index].key}');
+          },
+        ),
+      ],
+    );
+  }
+
   /// On a phone, whether the chosen model is on screen rather than the list.
   bool _phoneDetail = false;
 
@@ -2290,7 +2512,8 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
                               title: 'Records could not be read',
                               message: '$_error',
                             ))
-                      : records.isEmpty && _list == const DVStudioRecordList()
+                      : records.isEmpty &&
+                              (model.workflow || _list == const DVStudioRecordList())
                           ? DVStudioStyle.emptyState(
                               icon: Icons.inbox_outlined,
                               title: 'No ${model.model} records yet',
@@ -2298,7 +2521,9 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
                             )
                           : SingleChildScrollView(
                               padding: const .all(DVStudioStyle.space5),
-                              child: _recordList(model, records, editing),
+                              child: model.workflow
+                                  ? _workflowList(model, records, editing)
+                                  : _recordList(model, records, editing),
                             ),
                 ),
               if (editing != null)
@@ -2349,6 +2574,8 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
                       widget.onSelect?.call(_withList(model.model));
                     },
                     onReload: () => unawaited(_open(model)),
+                    onWorkflowState: (String key, String state) => setState(
+                        () => _states = <String, String>{..._states, key: state}),
                   ),
                 ),
             ],
@@ -2387,6 +2614,7 @@ class _DVStudioRecordForm extends StatefulWidget {
     required this.onSaved,
     required this.onDeleted,
     required this.onReload,
+    this.onWorkflowState,
   });
 
   final DVStudioClient client;
@@ -2396,6 +2624,9 @@ class _DVStudioRecordForm extends StatefulWidget {
   final ValueChanged<DVStudioRecordData> onSaved;
   final ValueChanged<String> onDeleted;
   final VoidCallback onReload;
+
+  /// Told a record's new workflow state, so the table shows it.
+  final void Function(String key, String state)? onWorkflowState;
 
   @override
   State<_DVStudioRecordForm> createState() => _DVStudioRecordFormState();
@@ -2432,6 +2663,221 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
   final Map<String, int> _mediaPicks = <String, int>{};
 
   bool get _isNew => widget.record.key.isEmpty;
+
+  /// The record's workflow, for a `workflow: true` model: read when the form
+  /// opens and replaced by the answer to every action.
+  DVStudioWorkflowRecord? _workflow;
+
+  /// The date and time typed for Schedule.
+  String _scheduleAt = '';
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.model.workflow && !_isNew) unawaited(_loadWorkflow());
+  }
+
+  Future<void> _loadWorkflow() async {
+    try {
+      final DVStudioWorkflowRecord read =
+          await widget.client.workflowRecord(widget.model.model, widget.record.key);
+      if (mounted) setState(() => _workflow = read);
+    } on DVStudioRemoteError catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    }
+  }
+
+  /// The workflow actions, in the order a record moves through them.
+  static const List<(String, String, IconData)> _workflowActions =
+      <(String, String, IconData)>[
+    ('draft', 'Save draft', Icons.save_outlined),
+    ('submit', 'Submit for review', Icons.rate_review_outlined),
+    ('approve', 'Approve', Icons.check_circle_outline),
+    ('schedule', 'Schedule', Icons.event_outlined),
+    ('publish', 'Publish', Icons.publish_outlined),
+    ('withdraw', 'Withdraw', Icons.unpublished_outlined),
+  ];
+
+  Future<void> _act(String action) async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      DateTime? at;
+      if (action == 'schedule') {
+        at = DateTime.tryParse(_scheduleAt.trim());
+        if (at == null) {
+          throw const _DVStudioFormProblem(
+              'Type the date and time to publish at, like 2026-12-30T09:00:00Z.');
+        }
+      }
+      final DVStudioWorkflowRecord next = await widget.client.workflowAct(
+        widget.model.model,
+        _isNew ? null : widget.record.key,
+        action,
+        values: action == 'draft' ? _changes() : null,
+        at: at,
+      );
+      if (!mounted) return;
+      setState(() => _workflow = next);
+      widget.onWorkflowState?.call(next.key, next.state);
+      widget.onSaved(next.record);
+    } on _DVStudioFormProblem catch (problem) {
+      if (mounted) setState(() => _error = problem.message);
+    } on DVStudioRemoteError catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  /// The record's state, the schedule input, why an action is not available,
+  /// and the version history: what the workflow says about this record.
+  List<Widget> _workflowPanel() {
+    final DVStudioWorkflowRecord? record = _workflow;
+    if (_isNew) {
+      return <Widget>[
+        DVStudioStyle.caption(
+          'A new ${widget.model.model} starts as a draft. Nothing is published '
+          'until it is reviewed and approved.',
+        ),
+        const SizedBox(height: DVStudioStyle.space3),
+      ];
+    }
+    if (record == null) {
+      return <Widget>[DVStudioStyle.caption('Reading the workflow…')];
+    }
+    final Map<String, Object?>? current = record.versions.firstOrNull;
+    return <Widget>[
+      Row(
+        key: const ValueKey<String>('dv-studio-workflow-state'),
+        children: <Widget>[
+          DVStudioStyle.overline('State'),
+          const SizedBox(width: DVStudioStyle.space2),
+          DVStudioStyle.badge(
+            dvStudioWorkflowStateLabel(record.state),
+            tone: record.live ? DVStudioStyle.success : DVStudioStyle.muted,
+          ),
+        ],
+      ),
+      const SizedBox(height: DVStudioStyle.space1),
+      DVStudioStyle.caption(record.live
+          ? 'Published: this is what visitors see.'
+          : 'Not published: visitors do not see this record.'),
+      if (current?['scheduledAt'] != null)
+        DVStudioStyle.caption('Publishes at ${current!['scheduledAt']}.'),
+      const SizedBox(height: DVStudioStyle.space3),
+    ];
+  }
+
+  /// What the workflow lets the signed-in person do with this record now.
+  DVStudioWorkflowAction _choice(String name) => _isNew
+      ? (allowed: name == 'draft', reason: null)
+      : _workflow?.actions[name] ??
+          (allowed: false, reason: 'Reading the workflow…');
+
+  List<(String, String, IconData)> get _shownActions =>
+      _isNew ? _workflowActions.sublist(0, 1) : _workflowActions;
+
+  /// The schedule's date and time, and why each step that is not available
+  /// now is not: in the form, where it scrolls with the record.
+  List<Widget> _workflowSteps() {
+    if (_isNew) return const <Widget>[];
+    final List<Widget> reasons = <Widget>[
+      for (final (String name, String label, IconData _) in _shownActions)
+        if (!_choice(name).allowed && _choice(name).reason != null)
+          DVStudioStyle.caption('$label: ${_choice(name).reason}'),
+    ];
+    return <Widget>[
+      const SizedBox(height: DVStudioStyle.space2),
+      DVStudioStyle.overline('Schedule for'),
+      const SizedBox(height: DVStudioStyle.space1),
+      KeyedSubtree(
+        key: const ValueKey<String>('dv-studio-workflow-at'),
+        child: DVStudioTextInput(
+          value: _scheduleAt,
+          placeholder: '2026-12-30T09:00:00Z',
+          semanticLabel: 'Date and time to publish at',
+          icon: Icons.event_outlined,
+          onChanged: (String value) => _scheduleAt = value,
+        ),
+      ),
+      const SizedBox(height: DVStudioStyle.space1),
+      DVStudioStyle.caption('Type the date and time, then press Schedule.',
+          color: DVStudioStyle.faint),
+      if (reasons.isNotEmpty) ...<Widget>[
+        const SizedBox(height: DVStudioStyle.space3),
+        DVStudioStyle.overline('Not available now'),
+        const SizedBox(height: DVStudioStyle.space1),
+        ...reasons,
+      ],
+    ];
+  }
+
+  /// The workflow's steps, as the form's buttons.
+  List<Widget> _workflowFooter() => <Widget>[
+        Wrap(
+          spacing: DVStudioStyle.space2,
+          runSpacing: DVStudioStyle.space2,
+          children: <Widget>[
+            for (final (String name, String label, IconData icon)
+                in _shownActions)
+              DVStudioControl(
+                key: ValueKey<String>('dv-studio-workflow-$name'),
+                label: label,
+                icon: icon,
+                primary: name == 'publish' || (name == 'draft' && _isNew),
+                enabled: !_saving && _choice(name).allowed,
+                onTap: () => unawaited(_act(name)),
+              ),
+          ],
+        ),
+      ];
+
+  Widget _workflowHistory() {
+    final DVStudioWorkflowRecord? record = _workflow;
+    if (record == null) return const SizedBox.shrink();
+    return Column(
+      key: const ValueKey<String>('dv-studio-workflow-history'),
+      crossAxisAlignment: .stretch,
+      children: <Widget>[
+        const SizedBox(height: DVStudioStyle.space4),
+        DVStudioStyle.heading('Version history'),
+        const SizedBox(height: DVStudioStyle.space2),
+        for (final Map<String, Object?> version in record.versions)
+          Padding(
+            padding: const .only(bottom: DVStudioStyle.space2),
+            child: Column(
+              crossAxisAlignment: .stretch,
+              children: <Widget>[
+                DVStudioStyle.body(
+                  'Version ${version['number']} · '
+                  '${dvStudioWorkflowStateLabel('${version['state']}')} · '
+                  'by ${record.nameOf(version['author'])}',
+                ),
+                if (version['approvedBy'] != null)
+                  DVStudioStyle.caption('Approved by ${record.nameOf(version['approvedBy'])}'),
+                if (version['publishedAt'] != null)
+                  DVStudioStyle.caption(
+                      'Published ${version['publishedAt']} by ${record.nameOf(version['publishedBy'])}'),
+              ],
+            ),
+          ),
+        const SizedBox(height: DVStudioStyle.space2),
+        DVStudioStyle.overline('Changes'),
+        const SizedBox(height: DVStudioStyle.space1),
+        for (final Map<String, Object?> move in record.history.reversed)
+          DVStudioStyle.caption(
+            'Version ${move['version']}: '
+            '${dvStudioWorkflowStateLabel('${move['to']}')}'
+            '${move['actor'] == null ? '' : ' by ${record.nameOf(move['actor'])}'} · ${move['at']}',
+          ),
+      ],
+    );
+  }
 
   static Object? _initial(DVStudioField field, Object? value) {
     if (field.baseType == 'bool') return value == true;
@@ -2541,7 +2987,9 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
       children: <Widget>[
         DVStudioStyle.panelHeader(
           title: _isNew ? 'New ${widget.model.model}' : widget.record.key,
-          subtitle: _isNew ? null : 'version ${widget.record.version}',
+          subtitle: _isNew || widget.model.workflow
+              ? null
+              : 'version ${widget.record.version}',
           actions: <Widget>[
             DVStudioIconButton(
               icon: Icons.close,
@@ -2554,6 +3002,7 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
           child: ListView(
             padding: const .all(DVStudioStyle.space4),
             children: <Widget>[
+              if (widget.model.workflow) ..._workflowPanel(),
               for (final DVStudioField field in widget.model.formFields)
                 Padding(
                   padding: const .only(bottom: DVStudioStyle.space3),
@@ -2633,6 +3082,8 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
                     ),
                   ),
               ],
+              if (widget.model.workflow) ..._workflowSteps(),
+              if (widget.model.workflow) _workflowHistory(),
             ],
           ),
         ),
@@ -2641,7 +3092,13 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
           decoration: const BoxDecoration(
             border: Border(top: BorderSide(color: DVStudioStyle.line)),
           ),
-          child: Row(
+          child: widget.model.workflow
+              ? Column(
+                  crossAxisAlignment: .stretch,
+                  mainAxisSize: .min,
+                  children: _workflowFooter(),
+                )
+              : Row(
             children: <Widget>[
               if (!_isNew)
                 DVStudioControl(

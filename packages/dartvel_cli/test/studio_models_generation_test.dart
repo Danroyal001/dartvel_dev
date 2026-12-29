@@ -314,4 +314,93 @@ class _Memo {
         2,
         reason: 'startBackend and dartvelMain both take Studio\'s code');
   });
+
+  group('@DVModel(workflow: true)', () {
+    void article(String annotation) =>
+        File(p.join(root.path, 'lib', 'models', 'article.dart'))
+            .writeAsStringSync('''
+import 'package:dartvel_core/dartvel.dart';
+
+$annotation
+@pragma('vm:entry-point')
+class _Article {
+  final String id;
+  final String title;
+  const _Article({required this.id, required this.title});
+}
+''');
+
+    test('the spec the server and Studio read says the model has the '
+        'workflow, and a model that did not ask says nothing', () async {
+      article('@DVModel(workflow: true)');
+      await ModelGenerator.generate(
+          root: root.path, pkgName: 'shop', buildId: 'b');
+      final String pages = File(
+              p.join(root.path, 'lib', 'dartvel_client', 'model_pages.g.dart'))
+          .readAsStringSync();
+      expect(spec(pages, 'Article'), contains('workflow: true'));
+      expect(spec(pages, 'Note'), isNot(contains('workflow')));
+
+      final List<Object?> models = (jsonDecode(File(
+                  p.join(root.path, '.dart_tool', 'dartvel_studio_models.json'))
+              .readAsStringSync()) as Map)['models'] as List<Object?>;
+      DVStudioModelSpec read(String name) => DVStudioModelSpec.fromManifest(
+            (models.cast<Map>().firstWhere((Map m) => m['model'] == name))
+                .cast<String, Object?>(),
+          );
+      expect(read('Article').workflow, isTrue);
+      expect(read('Note').workflow, isFalse);
+    });
+
+    test('a module\'s model carries it too', () async {
+      article('@DVModel(workflow: true)');
+      File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync('''
+name: blog
+dartvel:
+  module:
+    id: blog
+''');
+      await ModelGenerator.generate(
+          root: root.path, pkgName: 'blog', buildId: 'b');
+      final String written = spec(
+        File(p.join(root.path, 'lib', 'dartvel_client', 'model_pages.g.dart'))
+            .readAsStringSync(),
+        'Article',
+      );
+      expect(written, contains('workflow: true'));
+      expect(written, contains("module: 'blog'"));
+    });
+
+    test('a device-only model cannot have it: there is no server to publish '
+        'to', () async {
+      article('@DVModel(local: true, workflow: true)');
+      await expectLater(
+        ModelGenerator.generate(root: root.path, pkgName: 'shop', buildId: 'b'),
+        throwsA(isA<StateError>().having(
+          (StateError e) => e.message,
+          'message',
+          allOf(contains('local: true'), contains('workflow: true')),
+        )),
+      );
+    });
+
+    test('the backend runs the scheduled publishes', () async {
+      article('@DVModel(workflow: true)');
+      await ModelGenerator.generate(
+          root: root.path, pkgName: 'shop', buildId: 'b');
+      await BackendGenerator.generate(
+        root: root.path,
+        backendDir: 'lib/backend',
+        pkgName: 'shop',
+        buildId: 'b',
+        backendHost: '127.0.0.1',
+        backendPort: 3000,
+        apiBasePath: '/api',
+      );
+      final String routes = File(
+              p.join(root.path, '.dart_tool', 'dartvel_backend_routes.g.dart'))
+          .readAsStringSync();
+      expect(routes, contains('adminServer?.api.startWorkflowSchedules()'));
+    });
+  });
 }

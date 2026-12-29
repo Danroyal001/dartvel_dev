@@ -3,11 +3,13 @@ subcommands:
 --- options
 help type=flag abbr=h defaultsTo=false
 json type=flag defaultsTo=false
+local type=flag defaultsTo=false
 --- help
 Report drift, stopped services, failing certificate renewal and stale restores as DV-INFRA findings.
 
 Usage: dartvel infra check <environment>
--h, --help    Print this usage information.
-    --json    Print findings as JSON.
+-h, --help     Print this usage information.
+    --json     Print findings as JSON.
+    --local    Act on this machine instead of the hosts listed, without ssh: for a server provisioning itself after the installer.
 
 Run "dartvel help" to see global options.
