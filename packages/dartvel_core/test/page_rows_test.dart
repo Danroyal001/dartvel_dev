@@ -111,6 +111,48 @@ void main() {
       expect(html, isNot(contains('No smoking')));
     });
 
+    test("a document that says what the page's slots and rows say is served laid out", () {
+      final DVRoutePage slotted = DVRoutePage(
+        route: '/',
+        title: 'Home',
+        html: _captured.replaceFirst('<span id="dvr0">House rules</span>', '<span id="dvr0"><span data-dv-slot="heading">House rules</span></span>'),
+      );
+      final String html = dvRenderPage(shell: shell, path: '/', route: slotted, data: DVPageData(
+        title: 'Ibom Rest',
+        document: const <DVDocumentBlock>[
+          DVDocumentBlock.heading('Rules of Ibom Rest', level: 2),
+          DVDocumentBlock.paragraph('Pets welcome'),
+        ],
+        slots: const <String, String>{'heading': 'Rules of Ibom Rest'},
+        rows: <String, List<Map<String, String>>>{'rules': _rules(<String>['Pets welcome'])},
+      ));
+      expect(html, contains('class="dvl"'));
+      expect(html, contains('>Rules of Ibom Rest</span>'));
+      expect(html, isNot(contains('House rules')));
+    });
+
+    test("a link the request names by the same words goes where the request says", () {
+      final DVRoutePage linked = DVRoutePage(
+        route: '/',
+        title: 'Home',
+        html: _captured.replaceFirst(
+          '<p><span id="dvr3">Hotel system by SigmaDev</span></p>',
+          '<p><a id="dva0" href="tel:08000000100" data-dv-data="[&quot;0800 000 0100&quot;]"><span id="dvr3">Call <span data-dv-slot="phone">0800 000 0100</span></span></a></p>',
+        ),
+      );
+      final String html = dvRenderPage(shell: shell, path: '/', route: linked, data: DVPageData(
+        title: 'Ibom Rest',
+        document: const <DVDocumentBlock>[
+          DVDocumentBlock.heading('House rules', level: 2),
+          DVDocumentBlock.link('Call 0803 555 0199', 'tel:08035550199'),
+        ],
+        slots: const <String, String>{'phone': '0803 555 0199'},
+      ));
+      expect(html, contains('class="dvl"'));
+      expect(html, contains('href="tel:08035550199"'));
+      expect(html, isNot(contains('08000000100')));
+    });
+
     test("rows the capture cannot lay out leave the request's document as it is", () {
       final String html = dvRenderPage(shell: shell, path: '/', route: route, data: DVPageData(
         title: 'Ibom Rest',

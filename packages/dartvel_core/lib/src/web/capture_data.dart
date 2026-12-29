@@ -149,6 +149,23 @@ String dvMarkCaptureData(String html, Iterable<String> values) {
     final List<String> named = <String>[
       for (final RegExpMatch name in _name.allMatches(tag)) ...says(_entities(name.group(2)!)),
     ];
+    // So is the address a link goes to: a call to the sample's phone, a chat
+    // whose message names the sample hotel.
+    if (tagName == 'a') {
+      final RegExpMatch? href = RegExp(r'\shref="([^"]*)"').firstMatch(tag);
+      if (href != null) {
+        final String address = _decoded(_entities(href.group(1)!));
+        named.addAll(says(address));
+        // A phone number, however the address writes it: its digits, and
+        // its digits without the trunk 0 (wa.me/234... for 0800...).
+        final String digits = address.replaceAll(RegExp(r'\D'), '');
+        for (final String value in values) {
+          if (RegExp(r'\p{L}', unicode: true).hasMatch(value)) continue;
+          final String number = value.replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp(r'^0+'), '');
+          if (number.length >= 7 && digits.contains(number) && !named.contains(value)) named.add(value);
+        }
+      }
+    }
     if (named.isNotEmpty) {
       if (_runTags.contains(tagName) || _void.contains(tagName)) {
         marks[tagEnd] = <String>{...?marks[tagEnd], ...named}.toList();
@@ -184,6 +201,18 @@ String dvMarkCaptureData(String html, Iterable<String> values) {
   }
   out.write(html.substring(from));
   return out.toString();
+}
+
+/// [address] with its percent-escapes decoded, or as it is when they do not
+/// decode.
+String _decoded(String address) {
+  try {
+    return Uri.decodeFull(address);
+  } on ArgumentError {
+    return address;
+  } on FormatException {
+    return address;
+  }
 }
 
 /// The mark on a container whose name says a sample value.

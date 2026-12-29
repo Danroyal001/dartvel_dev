@@ -123,6 +123,21 @@ void main() {
     });
   });
 
+  group('addresses', () {
+    const String call = '<a id="dva1" href="tel:08000000100"><span id="dvr2">Call us</span></a>';
+    const String chat = '<a id="dva2" href="https://wa.me/2348000000100?text=Hello%20Sample%20Hotel%2C%20a%20room"><span id="dvr3">Chat on WhatsApp</span></a>';
+    final String marked = dvMarkCaptureData('$call$chat<a href="/rooms">Rooms</a>', const <String>['0800 000 0100', 'Sample Hotel']);
+
+    test("a link to a sample value's address is left out unless the request says the value", () {
+      final String kept = dvKeepConfirmedData(marked, 'Ibom Rest');
+      expect(kept, isNot(contains('tel:')));
+      expect(kept, isNot(contains('wa.me')));
+      expect(kept, contains('<a href="/rooms">Rooms</a>'));
+      expect(dvKeepConfirmedData(marked, 'Sample Hotel\n0800 000 0100'), contains('wa.me'));
+      expect(dvKeepConfirmedData(marked, 'Sample Hotel\n0800 000 0100'), contains('tel:08000000100'));
+    });
+  });
+
   group('rendering', () {
     final String marked = dvMarkCaptureData(_captured, _values);
     const String shell = '<!DOCTYPE html><html><head><title>x</title></head><body><div id="app"></div></body></html>';

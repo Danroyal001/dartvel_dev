@@ -681,8 +681,10 @@ String dvRenderPage({
   // A list whose length changes by request: the captured page with the
   // request's rows (page_rows.dart), or, when the capture cannot lay them
   // out, no captured page, so the request's document is served.
-  if (data.rows.isNotEmpty && route?.html != null) {
+  if ((data.rows.isNotEmpty || data.document.isNotEmpty) && route?.html != null) {
     final DVRoutePage captured = route!;
+    String? html = data.rows.isEmpty ? captured.html : dvFitPageRows(captured.html!, data.rows);
+    if (html != null && data.document.isNotEmpty) html = _dvLinksSaid(dvFillPageSlots(html, data.slots), data.document);
     route = DVRoutePage(
       route: captured.route,
       title: captured.title,
@@ -698,7 +700,7 @@ String dvRenderPage({
       schemaType: captured.schemaType,
       robots: captured.robots,
       content: captured.content,
-      html: dvFitPageRows(captured.html!, data.rows),
+      html: html,
       text: captured.text,
       structuredData: captured.structuredData,
     );
@@ -826,7 +828,8 @@ String _dvRenderPage({
 /// structured data. A document with anything more (a job list, today's
 /// menu, a record's page) is the request's own and is served as it is.
 bool _dvCaptureSaysIt(String shell, DVPageData data, DVRoutePage? route) {
-  final String? captured = route?.html;
+  // As it is served: each slot saying the request's text.
+  final String? captured = route?.html == null ? null : dvFillPageSlots(route!.html!, data.slots);
   if (data.document.isEmpty || captured == null || !captured.contains('class="dvl"')) return false;
   if (!dvIsSsrFirst(shell)) return false;
   // Its text, the names its labels give and the words its decor paints: a
@@ -842,6 +845,46 @@ bool _dvCaptureSaysIt(String shell, DVPageData data, DVRoutePage? route) {
     if (block.href != null && !hrefs.contains(block.href)) return false;
   }
   return true;
+}
+
+/// [html] with each link the request's [document] names by the same words,
+/// but to an address the page does not link to, going where the document
+/// says: the hotel's own phone behind "Call 0803 555 0199", a room's own
+/// page behind its card. The link then says the request's, so it is no
+/// longer the capture's sample (capture_data.dart).
+String _dvLinksSaid(String html, List<DVDocumentBlock> document) {
+  final RegExp anchors = RegExp(r'<a\b([^>]*)>([\s\S]*?)</a>');
+  final RegExp address = RegExp(r'\shref="([^"]*)"');
+  final Set<String> linked = <String>{
+    for (final RegExpMatch anchor in anchors.allMatches(html))
+      if (address.firstMatch(anchor.group(1)!) case final RegExpMatch href) _dvEntities(href.group(1)!),
+  };
+  final Set<String> wanted = <String>{for (final DVDocumentBlock block in document) if (block.href != null) block.href!};
+  String out = html;
+  for (final DVDocumentBlock block in document) {
+    final String? target = block.href;
+    if (target == null || linked.contains(target)) continue;
+    final Uri? uri = Uri.tryParse(target);
+    if (!_dvSafeDocumentHref(target) && !(uri != null && uri.scheme.toLowerCase() == 'tel' && !target.contains(RegExp(r'[\x00-\x20\\]')))) continue;
+    final String words = _dvWords(block.text);
+    if (words.isEmpty) continue;
+    for (final RegExpMatch anchor in anchors.allMatches(out)) {
+      final String attributes = anchor.group(1)!;
+      final RegExpMatch? href = address.firstMatch(attributes);
+      if (href == null || wanted.contains(_dvEntities(href.group(1)!))) continue;
+      final RegExpMatch? name = RegExp(r'\saria-label="([^"]*)"').firstMatch(attributes);
+      final String said = _dvWords(anchor.group(2)!.replaceAll(RegExp(r'<[^>]*>'), ' '));
+      if (said != words && (name == null || _dvWords(name.group(1)!) != words)) continue;
+      const HtmlEscape attribute = HtmlEscape(HtmlEscapeMode.attribute);
+      final String opened = attributes
+          .replaceFirst(address, ' href="${attribute.convert(target)}"')
+          .replaceAll(RegExp(r'\sdata-dv-data="[^"]*"'), '');
+      out = out.replaceRange(anchor.start, anchor.start + 2 + attributes.length + 1, '<a$opened>');
+      linked.add(target);
+      break;
+    }
+  }
+  return out;
 }
 
 /// What [data] says, for the captured runs drawn from the project's capture
