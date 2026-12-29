@@ -469,6 +469,8 @@ Timer dartvelStartAccountDeletionSweep({required Duration every}) =>
       // Single-use links whose expiry has passed need no record any more.
       if (DVSignedRoutes.isInstalled) {
         unawaited(DVSignedRoutes.current.store.purge().then<void>((int _) {}, onError: (Object _) {}));
+        // And the mailed codes and magic links kept beside them.
+        unawaited(DVAuthTokens.purgeExpired().then<void>((int _) {}, onError: (Object _) {}));
       }
     });
 ''';

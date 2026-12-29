@@ -3766,6 +3766,18 @@ racing, and a limit that must be exact belongs in a database transaction. The
 sign-in limits use the same store. `@DVBackendFunction(rateLimit: '100/hour')`
 is specified above and is not a parameter yet.
 
+The `rateLimit` middleware key (`CommonMiddleware.rateLimit`) and the API keys'
+rate plans (`DVApiKeys.rateLimit`) count in a `DVRateLimiter` too; there is
+one limiter, not three. Each takes `limiter:` (hand it `DVRateLimiter.shared`
+to count across every process; two middlewares with the same `name:` spend
+one budget) and counts in its own limiter in memory otherwise. The middleware's
+older `store:`, a cache that counts atomically such as Redis, is
+`DVRateLimiter(counter: store)`: a fixed window, a counter per caller per
+window, because a cache can add to a number atomically where it cannot keep a
+list of times. Everything else is the sliding window above, in which a request
+exactly one window old no longer counts. The memory store forgets a caller
+once its window has passed, judged by that key's own window.
+
 ## Middleware an application writes
 
 The built-in keys are a closed set. An application's own ("only an admin",
@@ -4128,6 +4140,14 @@ Providers
 * OTP (`DVAuthTokens.issueOtp` / `redeemOtp`)
 * LDAP
 * SAML
+
+Magic links and one-time codes are kept hashed in the application's database
+wherever signed links keep their spent records there (`dv_auth_tokens`, beside
+`dv_signed_route_uses`), so a code mailed by one instance is redeemed by
+another, or by the same server after a restart, exactly once across all of
+them, and wrong guesses count across instances. With no database each
+`DVAuthTokens` keeps its own in memory. The generated server sweeps expired
+rows with the spent links.
 
 **E-mail verification at sign-up.** `dartvel.auth.emailVerification` says what
 is asked of an address, and the answer is `optional` unless the project says
