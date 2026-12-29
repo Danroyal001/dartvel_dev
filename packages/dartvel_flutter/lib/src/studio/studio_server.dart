@@ -50,6 +50,7 @@ import 'studio_server_transport_stub.dart'
 import 'studio_sign_in.dart';
 
 part 'studio_data_api.dart';
+part 'studio_forms.dart';
 part 'studio_model_designer.dart';
 part 'studio_media.dart';
 part 'studio_backups_section.dart';
@@ -1575,6 +1576,12 @@ List<DVStudioSection> dvStudioServerSections(
         icon: Icons.cloud_upload_outlined,
         build: (BuildContext context) =>
             DVStudioRepositorySection(client: client),
+      ),
+      DVStudioSection(
+        id: 'forms',
+        label: 'Forms',
+        icon: Icons.verified_user_outlined,
+        build: (BuildContext context) => _DVStudioFormsSection(client: client),
       ),
       DVStudioSection(
         id: 'api-keys',

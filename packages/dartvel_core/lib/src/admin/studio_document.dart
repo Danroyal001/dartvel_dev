@@ -213,6 +213,14 @@ const List<DVStudioScreenSpec> dvStudioScreens = <DVStudioScreenSpec>[
         'push.',
   ),
   DVStudioScreenSpec(
+    id: 'forms',
+    label: 'Forms',
+    summary:
+        'The spam protection every form of this application has: a hidden '
+        'field, the least time a person takes, and a captcha when one is '
+        'chosen, changed without a rebuild.',
+  ),
+  DVStudioScreenSpec(
     id: 'api-keys',
     label: 'API',
     summary:

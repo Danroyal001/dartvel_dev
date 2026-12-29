@@ -51,6 +51,7 @@ import '../backup/backup_runtime.dart';
 import '../backup/backups.dart';
 import 'studio_backups.dart';
 import 'data_api_access.dart' show dvDataApiStudio;
+import 'studio_forms.dart' show dvStudioFormsEndpoint;
 import 'studio_access.dart';
 import 'studio_activity.dart';
 import '../observability/observability.dart' show DVObservability;
@@ -502,7 +503,9 @@ class DVStudioApi {
     DVFileStorageAdapter? files,
     this.media = const DVStudioMediaLimits(),
     DateTime Function()? clock,
+    Map<String, String>? environment,
   })  : _gitHub = gitHub,
+        environment = environment ?? Platform.environment,
         _compiledRedirects = compiledRedirects ?? (() => null),
         _clock = clock,
         interfaceText = interfaceText ??
@@ -670,9 +673,19 @@ class DVStudioApi {
             return await _mediaAt(request, method, segments.sublist(1));
           case 'data-api':
             return await dvDataApiStudio(this, request, method, segments.sublist(1));
+          case 'forms':
+            final DVDatabaseAdapter? forms = database;
+            if (segments.length == 1 && forms != null) {
+              return await dvStudioFormsEndpoint(request, forms,
+                  environment: environment);
+            }
         }
         throw _StudioRefusal(404, 'not_found', 'No such Studio endpoint.');
       });
+
+  /// The server's environment, where a captcha's secret is read from by the
+  /// name the Forms screen saves.
+  final Map<String, String> environment;
 
   /// The records of [spec], for a caller something else has already
   /// decided may reach them: the data API of the models designed in Studio.

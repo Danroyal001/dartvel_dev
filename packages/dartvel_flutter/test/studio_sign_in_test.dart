@@ -4,6 +4,9 @@
 // own accounts, answered at the mount, the second factor when the account
 // has one, and then Studio itself -- loaded from the server, because the
 // page it goes to is the server's to decide on the Studio.access grant.
+import 'dart:convert';
+
+import 'package:dartvel_core/framework.dart' show dvFormProofHeaders;
 import 'package:dartvel_flutter/dartvel_flutter.dart';
 import 'package:dartvel_flutter/src/widgets/password_reveal.dart';
 import 'package:flutter/services.dart';
@@ -17,12 +20,16 @@ class _Server {
   bool granted;
   final List<String> calls = <String>[];
 
+  /// The form proof each sign-in carried.
+  final List<Map<String, String>> proofs = <Map<String, String>>[];
+
   Future<DVStudioReply> call(String method, String path, {Object? body}) async {
     calls.add('$method $path');
     final Map<String, Object?> json =
         body is Map ? body.cast<String, Object?>() : const <String, Object?>{};
     switch ('$method $path') {
       case 'POST api/auth/sign-in':
+        proofs.add(dvFormProofHeaders());
         if (json['email'] != 'ops@example.com' ||
             json['password'] != 'a-long-enough-password-1') {
           return const DVStudioReply(400, <String, Object?>{
@@ -70,6 +77,51 @@ Future<void> _signIn(WidgetTester tester, String password) async {
 }
 
 void main() {
+  group('spam protection', () {
+    tearDown(() {
+      DVSessionClient.uninstall();
+      dvServerField = (String _) => null;
+    });
+
+    testWidgets('the sign-in carries the stamp the server gave the form',
+        (WidgetTester tester) async {
+      DVSessionClient.install(DVSessionClient(
+        api: (String path) => Uri.parse('https://shop.example/api$path'),
+        web: true,
+        send: (DVHttpRequest request) async => request.url.path.endsWith('/forms/stamp')
+            ? DVHttpResponse(
+                statusCode: 200,
+                body: jsonEncode(<String, Object?>{
+                  'enabled': true,
+                  'stamp': 'stamp-1',
+                  'minimumMs': 0,
+                  'challenge': null,
+                }))
+            : const DVHttpResponse(statusCode: 404, body: ''),
+      ));
+      final _Server server = _Server();
+      final List<String> opened = await _open(tester, server);
+      await _signIn(tester, 'a-long-enough-password-1');
+      expect(server.proofs.single['x-dartvel-form-stamp'], 'stamp-1');
+      expect(server.proofs.single['x-dartvel-form-trap'], '');
+      expect(opened, <String>['/__studio/data']);
+    });
+
+    testWidgets('a filled honeypot is refused here, and nothing is sent',
+        (WidgetTester tester) async {
+      dvServerField = (String label) => label == 'Leave this field empty'
+          ? const DVServerFieldState(value: 'http://spam.example', revealed: false)
+          : null;
+      final _Server server = _Server();
+      final List<String> opened = await _open(tester, server);
+      await _signIn(tester, 'a-long-enough-password-1');
+      expect(server.calls, isEmpty);
+      expect(find.text('That did not go through. Wait a moment, then try again.'),
+          findsOneWidget);
+      expect(opened, isEmpty);
+    });
+  });
+
   testWidgets('Tab reaches sign in and Enter activates it', (tester) async {
     final server = _Server();
     final opened = await _open(tester, server);

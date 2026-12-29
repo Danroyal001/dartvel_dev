@@ -13,6 +13,7 @@ library;
 import 'package:material_ui/material_ui.dart';
 
 import '../../dartvel_flutter.dart';
+import '../widgets/form_spam_guard.dart' show DVFormSpamGuard;
 import '../widgets/password_reveal.dart';
 
 /// Where, inside [mount], a person signing in is sent afterwards.
@@ -172,11 +173,22 @@ class _DVStudioSignInScreenState extends State<DVStudioSignInScreen> {
   final TextEditingController _code = TextEditingController();
   bool _askingForCode = false;
 
+  /// The form's spam protection, as the application's own sign-in has it:
+  /// the stamp the server signs when the form is drawn, the honeypot of the
+  /// server-rendered page, and the captcha when the project names one.
+  final DVFormSpamGuard _spam = DVFormSpamGuard(action: 'sign-in');
+
   @override
   void initState() {
     super.initState();
-  // What was typed into the server-rendered form before the app painted.
+    // What was typed into the server-rendered form before the app painted.
     dvTakeOverServerField('Email', _email);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _spam.start(context);
   }
 
   bool _busy = false;
@@ -187,6 +199,7 @@ class _DVStudioSignInScreenState extends State<DVStudioSignInScreen> {
     _email.dispose();
     _password.dispose();
     _code.dispose();
+    _spam.dispose();
     super.dispose();
   }
 
@@ -201,8 +214,12 @@ class _DVStudioSignInScreenState extends State<DVStudioSignInScreen> {
     });
     try {
       if (!_askingForCode) {
-        final DVStudioReply reply = await _post('api/auth/sign-in',
-            <String, Object?>{'email': _email.text.trim(), 'password': _password.text});
+        final DVStudioReply reply = await _spam.submit(() => _post(
+            'api/auth/sign-in',
+            <String, Object?>{'email': _email.text.trim(), 'password': _password.text}));
+        if (reply.status == 422) {
+          return _say(const DVFormRefused().message);
+        }
         if (reply.status == 429) {
           return _say('Too many attempts. Wait a minute and try again.');
         }
@@ -234,6 +251,8 @@ class _DVStudioSignInScreenState extends State<DVStudioSignInScreen> {
       }
       widget.open(dvStudioSignInTarget(widget.mount, widget.from,
           also: widget.returns));
+    } on DVFormRefused catch (refused) {
+      _say(refused.message);
     } on Object {
       _say('Could not reach the server. Try again.');
     } finally {
@@ -339,6 +358,7 @@ class _DVStudioSignInScreenState extends State<DVStudioSignInScreen> {
               key: 'dv-studio-sign-in-code',
               autofocus: true,
               autofill: const <String>[AutofillHints.oneTimeCode]),
+        if (!_askingForCode) _spam.challenge(),
         if (_problem != null)
           DVStudioStyle.banner(
             tone: DVStudioStyle.danger,
