@@ -31,6 +31,7 @@ import '../accessibility/tooltips.dart' show dvDeriveLabel, dvTooltipWithin;
 import '../widgets/browser_menu.dart' show DVBrowserMenu;
 import 'client_hosts.dart' show dvIsOtherOrigin, dvPublicLocation;
 import 'first_frame_gate.dart' show dvFirstFrameShown;
+import '../modules/module_slots.dart' show dvModuleOfTarget, dvModuleSemanticsIdentifier;
 import 'link_interception.dart' show DVLinkTarget, DVLinkTargets, DVPressedLink;
 import 'link_menu.dart' show DVLinkMenuScope, dvShowLinkMenu;
 import 'link_summary_preview.dart' show DVLinkSummaryPreview;
@@ -830,6 +831,12 @@ class _DVNavLinkState extends State<DVNavLink> {
       // sentence cannot both merge (two links never share a node); a
       // DVWidgetSpan keeps each of them in place (widget_span.dart).
       container: !_inSentence(context),
+      // A link a module contributed to a slot (DVModuleLink) says whose it is,
+      // so the captured page can drop it while the module is switched off.
+      identifier: switch (dvModuleOfTarget(widget.to)) {
+        final String module => dvModuleSemanticsIdentifier(module),
+        null => null,
+      },
       linkUrl: Uri.tryParse(_href),
       label: widget.semanticLabel,
       // An explicit label replaces the child's text rather than being read
