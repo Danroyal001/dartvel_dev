@@ -137,4 +137,38 @@ void main() {
   test('a page with no marks is itself', () {
     expect(dvAlignCaptureData(_laidOut, _sample, _ibom), _laidOut);
   });
+
+  group('served', () {
+    const String shell = '<!DOCTYPE html><html><head><title>x</title><style id="dartvel-ssr-first"></style></head><body><div id="app"></div></body></html>';
+    final DVRoutePage route = DVRoutePage(route: '/', title: 'Home', html: '<main>$_captured</main>');
+
+    test("a page with no page data says the request's values", () {
+      final String html = dvRenderRoutePage(shell, route.saying(_sample, _ibom));
+      expect(html, contains('Ibom Rest'));
+      expect(html, contains('Garden Room'));
+      expect(html, isNot(contains('Akwa')));
+    });
+
+    test("a page whose data says the same words is the captured page, laid out", () {
+      final String html = dvRenderPage(
+        shell: shell,
+        path: '/',
+        route: route.saying(_sample, _ibom),
+        data: const DVPageData(title: 'Ibom Rest', document: <DVDocumentBlock>[
+          DVDocumentBlock.heading('Ibom Rest', level: 1),
+          DVDocumentBlock.paragraph('Pets are welcome.'),
+          DVDocumentBlock.link('Garden Room, ₦20,000 a night', '/room/type-garden'),
+        ]),
+      );
+      expect(html, contains('class="dvl"'));
+      expect(html, contains('Garden Room'));
+      expect(html, isNot(contains('Twin Room')));
+    });
+
+    test("a request it cannot line up keeps today's page: sample values are stripped, never served", () {
+      final DVRoutePage kept = route.saying(_sample, _answers(phone: null));
+      expect(kept.html, route.html);
+      expect(dvRenderRoutePage(shell, kept), isNot(contains('0800')));
+    });
+  });
 }

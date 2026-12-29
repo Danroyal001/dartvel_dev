@@ -19,6 +19,7 @@ import 'capture_data.dart';
 import 'page_text.dart';
 import 'seo_head.dart';
 import 'structured_data.dart';
+import 'page_rows.dart' show dvAlignCaptureData;
 
 /// The absolute URL for a route.
 String dvStaticCanonical(String siteUrl, String route) {
@@ -265,6 +266,38 @@ class DVRoutePage {
           structuredData: structuredData,
           confirmed: confirmed,
         );
+
+  /// This page saying the request's values where the build captured the
+  /// sample's: [sample] is the project's capture answers, [request] the
+  /// same endpoints read as the request's own visitor (dvAlignCaptureData).
+  /// This page as it is when the two cannot be lined up: what it says from
+  /// the sample is then left out as it always was (capture_data.dart).
+  DVRoutePage saying(Map<String, Object?> sample, Map<String, Object?> request) {
+    final String? captured = html;
+    if (captured == null || sample.isEmpty) return this;
+    final String? said = dvAlignCaptureData(captured, sample, request);
+    if (said == null || said == captured) return this;
+    return DVRoutePage(
+      route: route,
+      title: title,
+      description: description,
+      siteUrl: siteUrl,
+      image: image,
+      imageWidth: imageWidth,
+      imageHeight: imageHeight,
+      siteName: siteName,
+      alternates: alternates,
+      defaultAlternate: defaultAlternate,
+      favicon: favicon,
+      schemaType: schemaType,
+      robots: robots,
+      content: content,
+      html: said,
+      text: text,
+      structuredData: structuredData,
+      confirmed: confirmed,
+    );
+  }
 
   Map<String, Object?> toJson() => <String, Object?>{
         'route': route,
