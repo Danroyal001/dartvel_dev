@@ -8,6 +8,8 @@
 ///     <root>/releases/<stamp>/server.sha256  what it is, to skip a redeploy
 ///     <root>/current -> releases/<stamp>     what runs; swapped by rename
 ///     <root>/data/                           DARTVEL_DATA_DIR, never touched
+///     <root>/releases/<stamp>/release.json   its provenance record
+///     <root>/history.json                    every deploy and rollback, in order
 ///
 /// The binary stays one file: a deploy copies it (over ssh, only the bytes
 /// that differ from the live one when rsync is installed) and restarts. It
@@ -15,17 +17,54 @@
 /// is the configuration (`dartvel.deploy.dev`, `dartvel.deploy.server`) and
 /// the build that made the binary.
 ///
-/// A release that fails its checks stays live and the deploy fails: the fix
-/// is the next deploy, never an automatic rollback.
+/// A production deploy (`dartvel.deploy.server`) is gated and rolled back
+/// automatically: the candidate is tried on a port of its own before it
+/// takes traffic, then switched in, watched, and switched back to the
+/// release it replaced when a route regresses or its error rate or latency
+/// does ([DVServerRollout]). `history.json` beside the releases records what
+/// served when, and `--rollback` goes back by it. With `rollback: false`,
+/// and for a development deploy, a release that fails its checks stays live
+/// and the deploy fails: the fix is the next deploy.
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:dartvel_core/dartvel.dart'
+    show
+        DVCanaryConfig,
+        DVDeployConfig,
+        DVDeployStrategy,
+        DVGateOutcome,
+        DVHealthComparisonGate,
+        DVReleaseAdapter,
+        DVReleaseGate,
+        DVReleaseGateContext,
+        DVReleaseGates,
+        DVReleaseHistory,
+        DVReleasePhase,
+        DVReleasePlan,
+        DVReleasePlanner,
+        DVReleaseRecord,
+        DVReleaseRollback,
+        DVReleaseRollout,
+        DVReleaseThresholds,
+        DVReleaseTraffic,
+        DVRequestStage,
+        DVRollbackPlan,
+        DVRollbackPlanner,
+        DVRollbackTarget,
+        DVRolloutEventKind,
+        DVRolloutState,
+        DVRouteStatusGate;
+
 import '../build/build_changes.dart';
+
+part 'server_rollout.dart';
 
 /// Where a server deploy goes, read from `dartvel.deploy.dev` or
 /// `dartvel.deploy.server` by [dvServerDeployTarget].
@@ -41,6 +80,10 @@ final class DVServerDeployTarget {
     this.restart,
     this.keep = 5,
     required this.environment,
+    this.rollback = false,
+    this.trialPort,
+    this.watch = const Duration(seconds: 10),
+    this.routes = const <String>[],
   });
 
   /// `dev` or `server`: the key under `dartvel.deploy`.
@@ -76,6 +119,24 @@ final class DVServerDeployTarget {
   final String environment;
 
   bool get production => environment == 'production';
+
+  /// A release that fails its gates is switched back to the one it replaced
+  /// (`dartvel.deploy.server.rollback`, on by default for a production
+  /// deploy). Off, a failing release stays live and the deploy fails: the
+  /// fix is the next deploy.
+  final bool rollback;
+
+  /// Where the candidate is tried before it takes any traffic, or null for
+  /// no trial. Only when Dartvel runs the binary itself ([restart] null): a
+  /// service started its own way has an environment Dartvel cannot copy.
+  final int? trialPort;
+
+  /// How long the switched-in release is watched before it is kept.
+  final Duration watch;
+
+  /// Routes asked of every release besides [health] and the routes the
+  /// build says changed (`dartvel.deploy.server.routes`).
+  final List<String> routes;
 }
 
 /// The deploy target `dartvel.deploy.dev` ([dev]) or `dartvel.deploy.server`
@@ -124,6 +185,49 @@ DVServerDeployTarget dvServerDeployTarget(Map<Object?, Object?> dartvel,
   final Uri url = urlText == null ? Uri.parse('http://127.0.0.1:$port') : Uri.parse(urlText);
   if (!url.hasScheme || url.host.isEmpty) throw FormatException('$key.url must be an address such as https://dev.example.com.');
   final String health = text('health') ?? '/';
+
+  bool? flag(String field) {
+    final Object? value = section[field];
+    if (value == null) return null;
+    if (value is! bool) throw FormatException('$key.$field must be true or false.');
+    return value;
+  }
+
+  final bool rollback = flag('rollback') ?? !dev;
+  final String? restart = text('restart');
+  final int? trialPortSet = number('trialPort');
+  if (trialPortSet != null && restart != null) {
+    throw FormatException('$key.trialPort is set with restart: a service Dartvel does not start '
+        'itself has an environment (credentials, limits) it cannot copy into a trial, so no trial runs. '
+        'Remove trialPort; the release is still watched after the switch and rolled back if it fails.');
+  }
+  final int? trialPort = rollback && (flag('trial') ?? true) && restart == null
+      ? (trialPortSet ?? (port < 65535 ? port + 1 : port - 1))
+      : null;
+
+  final Object? rawWatch = section['watch'];
+  Duration watch = const Duration(seconds: 10);
+  if (rawWatch != null) {
+    final Match? match = rawWatch is int
+        ? RegExp(r'^(\d+)$').firstMatch('$rawWatch')
+        : rawWatch is String
+            ? RegExp(r'^\s*(\d+)\s*(s|m)?\s*$').firstMatch(rawWatch)
+            : null;
+    if (match == null) throw FormatException('$key.watch must be a duration such as 10s or 2m.');
+    final int amount = int.parse(match.group(1)!);
+    if (amount < 1) throw FormatException('$key.watch must be at least 1s: a release nobody watched was not checked.');
+    watch = match.groupCount > 1 && match.group(2) == 'm' ? Duration(minutes: amount) : Duration(seconds: amount);
+  }
+
+  final Object? rawRoutes = section['routes'];
+  if (rawRoutes != null && (rawRoutes is! List || rawRoutes.any((Object? r) => r is! String || r.trim().isEmpty))) {
+    throw FormatException('$key.routes must be a list of paths such as [/, /pricing].');
+  }
+  final List<String> routes = <String>[
+    for (final Object? route in (rawRoutes as List<Object?>?) ?? const <Object?>[])
+      (route as String).trim().startsWith('/') ? route.trim() : '/${route.trim()}',
+  ];
+
   return DVServerDeployTarget(
     name: name,
     root: rootText == null
@@ -134,9 +238,13 @@ DVServerDeployTarget dvServerDeployTarget(Map<Object?, Object?> dartvel,
     port: port,
     url: url,
     health: health.startsWith('/') ? health : '/$health',
-    restart: text('restart'),
+    restart: restart,
     keep: number('keep', max: 1000) ?? (dev ? 2 : 5),
     environment: dev ? 'development' : 'production',
+    rollback: rollback,
+    trialPort: trialPort,
+    watch: watch,
+    routes: routes,
   );
 }
 
@@ -265,7 +373,12 @@ final class DVServerDeployResult {
     this.problem,
     this.checkedRoutes = const <String>[],
     this.elapsed = Duration.zero,
+    this.rolledBack = false,
   });
+
+  /// The release failed its gates and the one it replaced is serving again:
+  /// refused in its trial before it took traffic, or switched back after.
+  final bool rolledBack;
 
   final bool ok;
 
@@ -346,16 +459,27 @@ final class DVServerDeployer {
     if (prepared.exitCode != 0) return fail('Could not make $release: ${prepared.stderr.trim()}');
     final DVHostResult sent = await _host.upload(binary.path, part);
     if (sent.exitCode != 0) return fail('Could not copy the binary to $part: ${sent.stderr.trim()}', release: release);
-    final DVHostResult switched = await _host.run(<String>[
+    final DVHostResult installed = await _host.run(<String>[
       'chmod 755 ${_q(part)}',
       'mv -f ${_q(part)} ${_q(p.join(release, 'server'))}',
       'echo $digest > ${_q(p.join(release, 'server.sha256'))}',
-      // A symlink replaced by rename is never missing, even for an instant.
-      'ln -sfn ${_q(release)} ${_q('$current.next')}',
-      // GNU mv -T, else BSD mv -h (macOS): replace the link, never move into
-      // the directory it points at.
-      "{ mv -Tf ${_q('$current.next')} ${_q(current)} 2>/dev/null || mv -hf ${_q('$current.next')} ${_q(current)}; }",
     ].join(' && '));
+    if (installed.exitCode != 0) return fail('Could not install $release: ${installed.stderr.trim()}', release: release);
+
+    // The routes whose server documents changed, as the build reported, and
+    // the ones the project names: each must still render. A route with a
+    // parameter has no one address.
+    final List<String> routes = <String>{
+      ...target.routes,
+      for (final String route in changes?.routes?.changed ?? const <String>[])
+        if (!route.contains(':') && !route.contains('*') && route.startsWith('/')) route,
+    }.take(maxCheckedRoutes).toList();
+
+    if (target.rollback) {
+      return DVServerRollout(this, release: release, digest: digest, routes: routes, elapsed: clock).run();
+    }
+
+    final DVHostResult switched = await _host.run(dvSwitchScript(release, current));
     if (switched.exitCode != 0) return fail('Could not switch to $release: ${switched.stderr.trim()}', release: release);
 
     final DVHostResult restarted = await _host.run(target.restart ?? _runScript());
@@ -388,12 +512,6 @@ final class DVServerDeployer {
       }
     }
 
-    // The routes whose server documents changed, as the build reported:
-    // each must still render. A route with a parameter has no one address.
-    final List<String> routes = <String>[
-      for (final String route in changes?.routes?.changed ?? const <String>[])
-        if (!route.contains(':') && !route.contains('*') && route.startsWith('/')) route,
-    ].take(maxCheckedRoutes).toList();
     final List<String> failing = <String>[];
     for (final String route in routes) {
       final int? status = await _probe(_at(route));
@@ -412,10 +530,12 @@ final class DVServerDeployer {
     return DVServerDeployResult(ok: true, release: release, checkedRoutes: routes, elapsed: clock.elapsed);
   }
 
-  Future<bool> _answers(Uri uri) async {
-    final int? status = await _probe(uri);
-    return status != null && status < 500 && status != 404;
-  }
+  /// Switches back to the release serving before the current one, or to
+  /// [to], by the history kept beside the releases: `dartvel deploy
+  /// --provider server --rollback [--to <release>]`.
+  Future<DVServerDeployResult> rollBack({String? to}) => DVServerRollout.back(this, to: to);
+
+  Future<bool> _answers(Uri uri) async => DVRouteStatusGate.answered(await _probe(uri));
 
   /// Stops the binary this deploy started last (by its pid, and only when
   /// that pid is still a process of this root: a pid reused after a reboot
@@ -454,3 +574,12 @@ final class DVServerDeployer {
     await _host.run('rm -rf ${remove.map(_q).join(' ')}');
   }
 }
+
+/// Points `current` at [release]. A symlink replaced by rename is never
+/// missing, even for an instant: GNU mv -T, else BSD mv -h (macOS), so the
+/// link is replaced rather than moved into the directory it points at.
+String dvSwitchScript(String release, String current) => <String>[
+      'ln -sfn ${dvShellQuote(release)} ${dvShellQuote('$current.next')}',
+      "{ mv -Tf ${dvShellQuote('$current.next')} ${dvShellQuote(current)} 2>/dev/null || "
+          "mv -hf ${dvShellQuote('$current.next')} ${dvShellQuote(current)}; }",
+    ].join(' && ');

@@ -271,7 +271,10 @@ void main() {
           expect(tester.takeException(), isNull);
         }
         expect(
-            requests.where((DVHttpRequest r) => r.url.path != '/api/auth/session'),
+            // The sign-in page asks for its form stamp (dartvel.forms) when drawn;
+            // that is the page shown here, not an account page behind it.
+            requests.where((DVHttpRequest r) =>
+                r.url.path != '/api/auth/session' && r.url.path != '/api/forms/stamp'),
             isEmpty,
             reason: 'no account page was built, so none called its endpoints');
       });

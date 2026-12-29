@@ -20,6 +20,7 @@ const DVSemanticNode capturedEye = DVSemanticNode(role: 'reveal');
 
 void main() {
   kindFieldTests();
+  honeypotTests();
   group('a captured text field', () {
     test('is a labelled input, named for the field it was', () {
       final String html = dvSemanticHtml(<DVSemanticNode>[field('Email', type: 'email')]);
@@ -150,8 +151,11 @@ void kindFieldTests() {
       final String html = dvSemanticHtml(<DVSemanticNode>[
         const DVSemanticNode(role: 'textbox', label: 'Notes', fieldType: 'text', fieldInputMode: 'text'),
       ]);
+      // The page's honeypot carries autocomplete="off" of its own; the claim is
+      // about the captured field.
+      final String field = RegExp(r'<input id="dv-field-1"[^>]*>').firstMatch(html)!.group(0)!;
       expect(html, isNot(contains('inputmode')));
-      expect(html, isNot(contains('autocomplete')));
+      expect(field, isNot(contains('autocomplete')));
     });
 
     test('an inputmode that is not a keyboard name is dropped', () {
@@ -160,6 +164,26 @@ void kindFieldTests() {
       ]);
       expect(html, isNot(contains('<script>')));
       expect(html, isNot(contains('inputmode')));
+    });
+  });
+}
+
+void honeypotTests() {
+  group('the honeypot', () {
+    test('a document with fields carries exactly one, after its first field', () {
+      final String html = dvSemanticHtml(<DVSemanticNode>[
+        field('Email', type: 'email'),
+        field('Password', type: 'password'),
+      ]);
+      expect('class="dv-trap"'.allMatches(html).length, 1);
+      expect(html.indexOf('dv-trap'), greaterThan(html.indexOf('dv-field-1')));
+      expect(html, contains('aria-hidden="true"'));
+      expect(html, contains('tabindex="-1"'));
+    });
+
+    test('a document without fields carries none', () {
+      expect(dvSemanticHtml(const <DVSemanticNode>[DVSemanticNode(label: 'Hello')]),
+          isNot(contains('dv-trap')));
     });
   });
 }

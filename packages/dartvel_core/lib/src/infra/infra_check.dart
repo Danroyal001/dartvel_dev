@@ -124,9 +124,10 @@ List<DVInfraFinding> dvInfraCheck({
     }
   }
 
-  final bool backupDeclared = desired.resources.any(
-    (DVInfraResource r) => r.id == '${desired.appName}-backup.timer',
-  );
+  // The application takes the backups (dartvel.backup) and records each
+  // verified restore in its data folder; the host report reads that.
+  final bool backupDeclared = desired.manifest.database?.backup != null &&
+      desired.unsupported.every((String u) => !u.contains('database.backup'));
   final Duration? window =
       desired.manifest.database?.backup?.verifiedRestoreWithin;
   if (backupDeclared && window != null) {

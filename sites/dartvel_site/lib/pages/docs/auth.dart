@@ -321,7 +321,10 @@ Widget _docsAuthPage(BuildContext context) => const DocsArticle(
             DocsText('DV.RateLimiter counts anything by a key you choose, '
                 'over a sliding window, in your database where there is '
                 'one, so the count is the same in every process. The '
-                'sign-in limits use the same store.'),
+                'sign-in limits use the same store. The rateLimit '
+                'middleware and the API keys\' rate plans count in it too; '
+                'pass limiter: DVRateLimiter.shared to count across '
+                'processes.'),
             DocsCode('rate-limiter'),
             DocsCode('rate-limiter-named'),
             Bullets(<String>[

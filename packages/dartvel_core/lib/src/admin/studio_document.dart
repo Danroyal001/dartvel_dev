@@ -29,10 +29,13 @@ library;
 
 import 'dart:convert';
 
+import 'studio_activity.dart' show DVStudioActivityKind;
 import 'studio_api.dart' show DVStudioFieldSpec, DVStudioModelSpec;
 import 'studio_site.dart' show DVStudioPageKind, DVStudioSitePage;
 import 'studio_platforms.dart' show dvStudioSlotHelp, dvStudioSlotLabel;
 import 'studio_modules.dart' show dvStudioModuleStateLabel;
+import 'studio_backups.dart'
+    show dvBackupContents, dvBackupScheduleText, dvBackupSize;
 import '../web/document_slots.dart' show DVDocumentSlot;
 import '../web/asset_source.dart';
 import '../web/document_fields.dart';
@@ -48,7 +51,14 @@ class DVStudioScreenSpec {
     required this.id,
     required this.label,
     required this.summary,
+    this.query = false,
   });
+
+  /// Whether the address's query is part of what the screen shows: a
+  /// filtered view (`<mount>/activity?kind=sign-in`) is a view of its own,
+  /// with a URL that can be bookmarked and shared. False for a screen a
+  /// query means nothing to.
+  final bool query;
 
   /// The id Studio's own rail uses for this screen, and the last segment of
   /// the URL that opens it.
@@ -140,6 +150,13 @@ const List<DVStudioScreenSpec> dvStudioScreens = <DVStudioScreenSpec>[
         'and buttons they press, counted with their consent.',
   ),
   DVStudioScreenSpec(
+    id: 'translations',
+    label: 'Translations',
+    summary:
+        'The words of this application in every language it speaks, what '
+        'each language is missing, and changes made without a rebuild.',
+  ),
+  DVStudioScreenSpec(
     id: 'modules',
     label: 'Modules',
     summary: 'The modules this application mounts, and what each one adds.',
@@ -162,6 +179,13 @@ const List<DVStudioScreenSpec> dvStudioScreens = <DVStudioScreenSpec>[
     summary: 'What this application keeps in its cache, and for how long.',
   ),
   DVStudioScreenSpec(
+    id: 'backups',
+    label: 'Backups',
+    summary:
+        "Copies of this application's data and files: when they are "
+        'taken, how many are kept, and putting one back.',
+  ),
+  DVStudioScreenSpec(
     id: 'platforms',
     label: 'Platforms',
     summary:
@@ -176,9 +200,24 @@ const List<DVStudioScreenSpec> dvStudioScreens = <DVStudioScreenSpec>[
         'push.',
   ),
   DVStudioScreenSpec(
+    id: 'api-keys',
+    label: 'API',
+    summary:
+        'Keys that let other sites and apps read the data models this '
+        'application opens to them, made and taken back here.',
+  ),
+  DVStudioScreenSpec(
     id: 'access',
     label: 'Team',
     summary: 'Who may open Studio for this application.',
+  ),
+  DVStudioScreenSpec(
+    id: 'activity',
+    label: 'Activity',
+    summary:
+        'What was done to this application and by whom: edits, publishing, '
+        'data changes, sign-ins, settings and access.',
+    query: true,
   ),
 ];
 
@@ -274,8 +313,12 @@ class DVStudioRow {
     required this.href,
     this.detail,
     this.extra,
+    this.more = const <String>[],
     this.head = false,
   });
+
+  /// The columns after the third, for a screen with more to say per row.
+  final List<String> more;
 
   /// What a person reads.
   final String label;
@@ -318,7 +361,28 @@ class DVStudioProjectData {
     this.moduleStates = const <Map<String, Object?>>[],
     this.platforms = const <String, Object?>{},
     this.analytics,
+    this.backups,
+    this.activity,
+    this.translations,
+    this.translationEntries,
   });
+
+  /// The Backups screen's data (see `dvStudioBackupsReport`), or null where
+  /// the server has none to show.
+  final Map<String, Object?>? backups;
+
+  /// The Activity screen's first page of entries, or the one entry its
+  /// address names (see `dvStudioActivityReport`), or null where the server
+  /// has none to show.
+  final Map<String, Object?>? activity;
+
+  /// Every language with its counts (`dvStudioTranslationsSummary`), for
+  /// the Translations screen; null where the server did not read them.
+  final Map<String, Object?>? translations;
+
+  /// One language's keys, `{locale, entries}` as the Translations API
+  /// answers `translations/<locale>`, for that language's document.
+  final Map<String, Object?>? translationEntries;
 
   /// The interaction counts for the Analytics screen (see
   /// `DVInteractionStore.report`), or null where the server has none to show.
@@ -487,6 +551,8 @@ DVStudioDocument _screenDocument(
       ));
       text.add(label);
     }
+    // The form's honeypot (dartvel.forms); not part of the page's text.
+    html.writeln(dvDocumentTrap(id: 'dv-studio-${screen.id}-trap'));
   }
 
   // What the server knows is inside this screen, as a table with a header
@@ -527,7 +593,7 @@ DVStudioDocument _screenDocument(
           '<td>${_escape.convert(switch (i) {
             0 => row.detail ?? '',
             1 => row.extra ?? '',
-            _ => '',
+            _ => i - 2 < row.more.length ? row.more[i - 2] : '',
           })}</td>',
         );
       }
@@ -535,7 +601,8 @@ DVStudioDocument _screenDocument(
       text
         ..add(row.label)
         ..add(row.detail ?? '')
-        ..add(row.extra ?? '');
+        ..add(row.extra ?? '')
+        ..addAll(row.more);
     }
     html
       ..writeln('</tbody>')
@@ -662,6 +729,54 @@ DVStudioDocument _screenDocument(
             ),
         ],
       );
+    case 'backups':
+      final Map<String, Object?>? report = data.backups;
+      if (report == null || report['available'] != true) {
+        final String why = '${report?['reason'] ?? _noBackups}';
+        html.writeln('<p>${_escape.convert(why)}</p>');
+        text.add(why);
+        break;
+      }
+      final Map<Object?, Object?> settings =
+          (report['settings'] as Map?) ?? const <Object?, Object?>{};
+      final String schedule = settings['enabled'] == false
+          ? 'Scheduled backups are off. A backup can still be taken here.'
+          : '${dvBackupScheduleText('${settings['schedule']}')}, keeping the '
+              'newest ${settings['keep']}'
+              '${settings['maxAgeDays'] == null ? '' : ' for up to ${settings['maxAgeDays']} days'}.';
+      final Object? verified = report['lastVerifiedRestore'];
+      final String check = verified == null
+          ? 'No backup has been checked by restoring it yet.'
+          : 'A backup last restored cleanly on ${dvStudioMomentText(verified)}.';
+      html
+        ..writeln('<p>${_escape.convert(schedule)}</p>')
+        ..writeln('<p>${_escape.convert(check)}</p>');
+      text
+        ..add(schedule)
+        ..add(check);
+      final Object? pending = report['pendingRestore'];
+      if (pending != null) {
+        final String waiting =
+            'Backup $pending is ready to be put back. It switches in when '
+            'the server next starts.';
+        html.writeln('<p role="status">${_escape.convert(waiting)}</p>');
+        text.add(waiting);
+      }
+      table('Backups', <DVStudioColumn>[
+        const DVStudioColumn('Taken'),
+        const DVStudioColumn('Holds'),
+        const DVStudioColumn('Size'),
+      ], <DVStudioRow>[
+        for (final Object? entry in (report['backups'] as List?) ?? const <Object?>[])
+          if (entry is Map)
+            DVStudioRow(
+              label: dvStudioMomentText(entry['createdAt']),
+              href: '$mount/backups/${Uri.encodeComponent('${entry['id']}')}',
+              head: true,
+              detail: dvBackupContents(entry),
+              extra: dvBackupSize((entry['size'] as num?)?.toInt() ?? 0),
+            ),
+      ]);
     case 'analytics':
       final Map<String, Object?>? report = data.analytics;
       if (report == null) {
@@ -760,6 +875,98 @@ DVStudioDocument _screenDocument(
             head: true,
             detail: '${count(d['visits'])} / ${count(d['pageViews'])}',
             extra: '${count(d['clicks'])} / ${count(d['events'])}',
+          ),
+      ]);
+    case 'activity':
+      final Map<String, Object?>? report = data.activity;
+      if (report == null) {
+        html.writeln('<p>${_escape.convert(_noActivity)}</p>');
+        text.add(_noActivity);
+        break;
+      }
+      final Map<Object?, Object?> filters =
+          (report['filters'] as Map?) ?? const <Object?, Object?>{};
+      final String query = '${report['query'] ?? ''}';
+      final String exportQuery = query.isEmpty ? '' : '&$query';
+      // The filters, as a form that works with scripting off: submitting it
+      // loads the filtered view at its own address.
+      String field(String name, String label, {String type = 'text'}) =>
+          '<p><label for="dv-activity-$name">${_escape.convert(label)}</label> '
+          '<input id="dv-activity-$name" name="$name" type="$type" '
+          'value="${_attribute.convert('${filters[name] ?? ''}')}"></p>';
+      html
+        ..writeln('<form method="get" action="${_attribute.convert('$mount/activity')}">')
+        ..writeln(field('who', 'Who (address or account id)'))
+        ..writeln('<p><label for="dv-activity-kind">What</label> '
+            '<select id="dv-activity-kind" name="kind">'
+            '<option value="">Everything</option>')
+        ..writeln(<String>[
+          for (final DVStudioActivityKind kind in DVStudioActivityKind.values)
+            '<option value="${kind.id}"${filters['kind'] == kind.id ? ' selected' : ''}>'
+                '${_escape.convert(kind.label)}</option>',
+        ].join())
+        ..writeln('</select></p>')
+        ..writeln(field('object', 'About (screen or object, such as models/Order)'))
+        ..writeln(field('q', 'Words in the summary', type: 'search'))
+        ..writeln(field('from', 'From', type: 'date'))
+        ..writeln(field('to', 'To', type: 'date'))
+        ..writeln('<p><button type="submit">Show</button></p>')
+        ..writeln('</form>');
+      final String shown = 'Showing ${(report['entries'] as List?)?.length ?? 0} '
+          'of ${report['total'] ?? 0} entries, newest first. Entries are kept '
+          'for ${report['retentionDays'] ?? 90} days.';
+      html.writeln('<p>${_escape.convert(shown)} '
+          '<a href="${_attribute.convert('$mount/api/activity/export?format=csv$exportQuery')}">'
+          'Download as CSV</a> · '
+          '<a href="${_attribute.convert('$mount/api/activity/export?format=json$exportQuery')}">'
+          'Download as JSON</a></p>');
+      text.add(shown);
+      table('Activity', <DVStudioColumn>[
+        const DVStudioColumn('When'),
+        const DVStudioColumn('Who'),
+        const DVStudioColumn('What'),
+        const DVStudioColumn('Summary'),
+        const DVStudioColumn('From'),
+      ], <DVStudioRow>[
+        for (final Object? raw in (report['entries'] as List?) ?? const <Object?>[])
+          if (raw is Map)
+            DVStudioRow(
+              label: _when('${raw['at']}'),
+              href: '$mount/activity/${Uri.encodeComponent('${raw['id']}')}',
+              head: true,
+              detail: '${raw['email'] ?? raw['userId'] ?? 'Nobody signed in'}',
+              extra: '${raw['kindLabel'] ?? raw['kind']}',
+              more: <String>['${raw['summary'] ?? ''}', '${raw['source'] ?? ''}'],
+            ),
+      ]);
+    case 'translations':
+      final Map<String, Object?>? summary = data.translations;
+      final List<Map<String, Object?>> locales = <Map<String, Object?>>[
+        for (final Object? l in (summary?['locales'] as List?) ?? const <Object?>[])
+          if (l is Map) l.cast<String, Object?>(),
+      ];
+      if (locales.isEmpty) {
+        html.writeln('<p>${_escape.convert(_noTranslations)}</p>');
+        text.add(_noTranslations);
+        break;
+      }
+      table('Languages', <DVStudioColumn>[
+        const DVStudioColumn('Language'),
+        const DVStudioColumn('Written'),
+        const DVStudioColumn('Where it comes from'),
+      ], <DVStudioRow>[
+        for (final Map<String, Object?> l in locales)
+          DVStudioRow(
+            label: '${l['locale']}',
+            href: '$mount/translations/${Uri.encodeComponent('${l['locale']}')}',
+            head: true,
+            detail: '${(l['keys'] as num? ?? 0) - (l['missing'] as num? ?? 0)} of '
+                '${l['keys'] ?? 0} (${l['missing'] ?? 0} missing, '
+                '${l['changed'] ?? 0} changed here)',
+            extra: <String>[
+              if (l['default'] == true) 'Default language',
+              if (l['compiled'] == true) 'Built in' else 'Added here',
+            ].join(', '),
           ),
       ]);
     case 'platforms':
@@ -1016,6 +1223,67 @@ DVStudioDocument? _objectDocument(
         html: html.toString(),
         text: text,
       );
+    case 'activity':
+      final Object? found = data.activity?['entry'];
+      if (found is! Map) return null;
+      final Map<Object?, Object?> entry = found;
+      final String summary = '${entry['summary'] ?? ''}';
+      final List<String> text = <String>[summary];
+      html
+        ..writeln('<h1>${_escape.convert(summary)}</h1>')
+        ..writeln('<dl>');
+      void item(String label, String value, {String? href}) {
+        if (value.isEmpty) return;
+        html
+          ..writeln('<dt>${_escape.convert(label)}</dt>')
+          ..writeln(href == null
+              ? '<dd>${_escape.convert(value)}</dd>'
+              : '<dd><a href="${_attribute.convert(href)}">${_escape.convert(value)}</a></dd>');
+        text
+          ..add(label)
+          ..add(value);
+      }
+
+      item('When', _when('${entry['at']}'));
+      item('What', '${entry['kindLabel'] ?? entry['kind']}');
+      item('Who', '${entry['email'] ?? ''}');
+      item('Account id', '${entry['userId'] ?? ''}');
+      item('From', '${entry['source'] ?? ''}');
+      final Object? href = entry['href'];
+      final String about = <Object?>[entry['screen'], entry['object']]
+          .whereType<String>()
+          .where((String s) => s.isNotEmpty)
+          .join(' / ');
+      item('About', about, href: href is String ? href : null);
+      html.writeln('</dl>');
+      final Map<Object?, Object?> changes =
+          (entry['changes'] as Map?) ?? const <Object?, Object?>{};
+      if (changes.isNotEmpty) {
+        html
+          ..writeln('<h2>What changed</h2>')
+          ..writeln('<table>')
+          ..writeln('<caption>What changed</caption>')
+          ..writeln('<thead><tr><th scope="col">Field</th><th scope="col">Was</th>'
+              '<th scope="col">Became</th></tr></thead>')
+          ..writeln('<tbody>');
+        text.add('What changed');
+        for (final MapEntry<Object?, Object?> change in changes.entries) {
+          final Map<Object?, Object?> value =
+              change.value is Map ? change.value! as Map : const <Object?, Object?>{};
+          final bool hidden = value['redacted'] == true;
+          final String was = hidden ? 'Hidden (sensitive)' : '${value['from'] ?? ''}';
+          final String became = hidden ? 'Hidden (sensitive)' : '${value['to'] ?? ''}';
+          html.writeln('<tr><th scope="row">${_escape.convert('${change.key}')}</th>'
+              '<td>${_escape.convert(was)}</td><td>${_escape.convert(became)}</td></tr>');
+          text.addAll(<String>['${change.key}', was, became]);
+        }
+        html
+          ..writeln('</tbody>')
+          ..writeln('</table>');
+      }
+      return DVStudioDocument(heading: summary, html: html.toString(), text: text);
+    case 'translations':
+      return _translationDocument(target, mount: mount, data: data, html: html);
     case 'platforms':
       if (name == 'icon') return _iconDocument(mount: mount, data: data);
       if (name != 'web') return null;
@@ -1111,7 +1379,102 @@ const String _decidedAtRuntime =
     'What is in this screen is the running application\'s own, decided at '
     'runtime. This document carries what the build wrote.';
 
+/// What the Translations screen says for a project with no catalogues.
+const String _noTranslations =
+    'This application has no translations yet. Run dartvel i18n extract to '
+    'write lib/l10n/app_<language>.arb, then build: every language in it is '
+    'listed here.';
+
+/// One language of the Translations screen, or one key in it.
+DVStudioDocument? _translationDocument(
+  DVStudioTarget target, {
+  required String mount,
+  required DVStudioProjectData data,
+  required StringBuffer html,
+}) {
+  final Map<String, Object?>? language = data.translationEntries;
+  final String locale = target.object.first;
+  if (language == null || language['locale'] != locale) return null;
+  final List<Map<String, Object?>> entries = <Map<String, Object?>>[
+    for (final Object? e in (language['entries'] as List?) ?? const <Object?>[])
+      if (e is Map) e.cast<String, Object?>(),
+  ];
+  final String self = '$mount/translations/${Uri.encodeComponent(locale)}';
+  String status(Map<String, Object?> e) => e['missing'] == true
+      ? 'Missing'
+      : e['change'] != null
+          ? 'Changed here'
+          : 'Built in';
+  if (target.object.length > 1) {
+    final String key = target.object.sublist(1).join('/');
+    final Map<String, Object?>? e =
+        entries.where((Map<String, Object?> e) => e['key'] == key).firstOrNull;
+    if (e == null) return null;
+    final List<String> text = <String>[key];
+    html
+      ..writeln('<p><a href="${_escape.convert(self)}">${_escape.convert(locale)}</a></p>')
+      ..writeln('<h1>${_escape.convert(key)}</h1>')
+      ..writeln('<dl>');
+    for (final (String label, Object? value) in <(String, Object?)>[
+      ('Language', locale),
+      ('Status', status(e)),
+      ('Original (default language)', e['original']),
+      ('Built in for this language', e['compiled']),
+      ('Changed here', e['change']),
+      ('What readers see', e['text']),
+      ('Placeholders it has to keep', <String>[
+        for (final Object? p in (e['placeholders'] as List?) ?? const <Object?>[])
+          '{$p}',
+      ].join(', ')),
+    ]) {
+      if (value == null || '$value'.isEmpty) continue;
+      html.writeln('<dt>${_escape.convert(label)}</dt>'
+          '<dd>${_escape.convert('$value')}</dd>');
+      text
+        ..add(label)
+        ..add('$value');
+    }
+    html.writeln('</dl>');
+    return DVStudioDocument(heading: key, html: html.toString(), text: text);
+  }
+  final int missing = entries.where((Map<String, Object?> e) => e['missing'] == true).length;
+  final String about = '${entries.length} texts, $missing missing. '
+      'A missing text shows the default language\'s.';
+  final List<String> text = <String>['Translations: $locale', about];
+  html
+    ..writeln('<h1>${_escape.convert('Translations: $locale')}</h1>')
+    ..writeln('<p>${_escape.convert(about)} <a href="${_escape.convert('$mount/api/translations/${Uri.encodeComponent(locale)}/export')}">'
+        'Download this language as an ARB file</a>.</p>')
+    ..writeln('<table>')
+    ..writeln('<caption>${_escape.convert('Texts in $locale')}</caption>')
+    ..writeln('<thead><tr><th scope="col">Text</th><th scope="col">Original</th>'
+        '<th scope="col">In this language</th><th scope="col">Status</th></tr></thead>')
+    ..writeln('<tbody>');
+  for (final Map<String, Object?> e in entries) {
+    final String key = '${e['key']}';
+    final String shown = e['missing'] == true ? '' : '${e['text'] ?? ''}';
+    html.writeln('<tr><th scope="row"><a href="${_escape.convert('$self/${Uri.encodeComponent(key)}')}">'
+        '${_escape.convert(key)}</a></th>'
+        '<td>${_escape.convert('${e['original'] ?? ''}')}</td>'
+        '<td>${_escape.convert(shown)}</td>'
+        '<td>${_escape.convert(status(e))}</td></tr>');
+    text
+      ..add(key)
+      ..add('${e['original'] ?? ''}')
+      ..add(shown)
+      ..add(status(e));
+  }
+  html
+    ..writeln('</tbody>')
+    ..writeln('</table>');
+  return DVStudioDocument(
+      heading: 'Translations: $locale', html: html.toString(), text: text);
+}
+
 /// What the Analytics screen says where there is nothing to count from.
+const String _noBackups =
+    'This server keeps no backups yet.';
+
 const String _noAnalytics =
     'Nothing has been counted yet. Turn on dartvel.analytics.interactions '
     'in pubspec.yaml; visits are counted once a visitor accepts measurement '
@@ -1238,3 +1601,27 @@ DVStudioDocument _iconDocument({required String mount, required DVStudioProjectD
   }
   return DVStudioDocument(heading: 'App icon', html: html.toString(), text: text);
 }
+
+/// A moment as Studio writes it, in its documents and on its screens alike:
+/// `2026-12-29 01:38 UTC`.
+String dvStudioMoment(DateTime moment) {
+  final DateTime utc = moment.toUtc();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${utc.year.toString().padLeft(4, '0')}-${two(utc.month)}-'
+      '${two(utc.day)} ${two(utc.hour)}:${two(utc.minute)} UTC';
+}
+
+/// [value] read as a moment and written as [dvStudioMoment], or as it is
+/// when it is not one.
+String dvStudioMomentText(Object? value) {
+  final DateTime? at = DateTime.tryParse('${value ?? ''}');
+  return at == null ? '${value ?? ''}' : dvStudioMoment(at);
+}
+
+/// What the Activity screen says where there is nothing to read.
+const String _noActivity =
+    'The Activity log could not be read: this server has no database, or '
+    'the database did not answer.';
+
+/// An ISO time as a person reads it: `2026-12-28 10:04 UTC`.
+String _when(String iso) => dvStudioMomentText(iso);
