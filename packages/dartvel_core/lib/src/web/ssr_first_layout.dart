@@ -111,7 +111,12 @@ class _Control {
         json['href'] as String?,
         json['name'] as String?,
       ),
-      rect = _rect(json['r']);
+      rect = _rect(json['r']),
+      module = json['k'] == 'm' ? json['name'] as String? : null;
+
+  /// For a module's contribution that is not a link (`k: m`, a card or a
+  /// record section): the module. Its box marks what is painted inside it.
+  final String? module;
 
   final String key;
   final List<double> rect;
@@ -594,6 +599,7 @@ class _Layout {
     _matchControls();
     _markReaderControls();
     _buildLayer();
+    _markModulePieces();
     _wrapText(texts);
     _wrapSentences();
 
@@ -1499,6 +1505,60 @@ class _Layout {
 
   int _firstZ(_Node node) => node.items.values.first.z;
 
+  /// The module each piece of the layer belongs to, by piece.
+  final Map<_Node, String> _pieceModules = <_Node, String>{};
+
+  /// Marks each piece of the layer painted inside one module's contribution
+  /// -- a link the document marks `data-dv-module`, or a card or section
+  /// the capture boxed (`k: m`) -- at every width it is painted at, so the
+  /// server leaves it out with the contribution while the module is off
+  /// (module_marks.dart). A card's surface went on showing, empty, when only
+  /// its link was left out.
+  void _markModulePieces() {
+    final List<List<(String, List<double>)>> boxes = <List<(String, List<double>)>>[
+      for (int w = 0; w < widths.length; w++) <(String, List<double>)>[],
+    ];
+    for (final (_Node node, String _, _Token token) in _docControls) {
+      final String? module = _attr(token.source, 'data-dv-module');
+      if (module == null) continue;
+      for (final MapEntry<int, List<double>> box in node.boxes.entries) {
+        boxes[box.key].add((module, box.value));
+      }
+    }
+    for (int w = 0; w < widths.length; w++) {
+      for (final _Control control in widths[w].controls) {
+        if (control.module case final String module) boxes[w].add((module, control.rect));
+      }
+    }
+    if (boxes.every((List<(String, List<double>)> list) => list.isEmpty)) return;
+    bool inside(List<double> piece, List<double> box) =>
+        piece[0] >= box[0] - 1 &&
+        piece[1] >= box[1] - 1 &&
+        piece[0] + piece[2] <= box[0] + box[2] + 1 &&
+        piece[1] + piece[3] <= box[1] + box[3] + 1;
+    for (final _Node piece in layer) {
+      String? owner;
+      bool everywhere = piece.items.isNotEmpty;
+      for (final MapEntry<int, _Item> entry in piece.items.entries) {
+        String? here;
+        for (final (String module, List<double> box) in boxes[entry.key]) {
+          if (inside(entry.value.rect, box)) {
+            here = module;
+            break;
+          }
+        }
+        if (here == null || (owner != null && owner != here)) {
+          everywhere = false;
+          break;
+        }
+        owner = here;
+      }
+      if (everywhere && owner != null && RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$').hasMatch(owner)) {
+        _pieceModules[piece] = owner;
+      }
+    }
+  }
+
   void _wrapText(List<_TextNode> texts) {
     for (final _TextNode text in texts) {
       if (text.slotOpen != null) {
@@ -1611,6 +1671,11 @@ class _Layout {
     return out.toString();
   }
 
+  String _moduleMark(_Node node) => switch (_pieceModules[node]) {
+        final String module => ' data-dv-module="$module"',
+        null => '',
+      };
+
   String _layerHtml() {
     if (layer.isEmpty) return '';
     final StringBuffer out = StringBuffer(
@@ -1624,11 +1689,11 @@ class _Layout {
               entry.value.rect[1] > widths[entry.key].height,
         );
         out.write(
-          '<img id="${node.id}" src="${_attribute.convert(_safeSource(first.json['src'])!)}" alt=""'
+          '<img id="${node.id}"${_moduleMark(node)} src="${_attribute.convert(_safeSource(first.json['src'])!)}" alt=""'
           ' decoding="async"${belowFold ? ' loading="lazy"' : ''}>',
         );
       } else {
-        out.write('<i id="${node.id}"></i>');
+        out.write('<i id="${node.id}"${_moduleMark(node)}></i>');
       }
     }
     out.write('</div>');
