@@ -18699,6 +18699,28 @@ are filled only where a page is rendered on request. With `pageDataMode: cache`
 the filled text is as old as the page cache allows (`cacheTtlSeconds`, 60 by
 default).
 
+Capture answers. The build's capture runs the app with no backend: every call
+is answered with nothing (marked `x-dartvel-capture-unanswered`), so a page that
+draws from its data is captured in its loading or empty state and its SSR-first
+layout has none of the rows the app's first frame has. A project may give the
+capture sample answers in `capture/answers.json`: an object of
+`"METHOD /path[?query]": {"status": 200, "body": <json>}` or `{"file": "<name>"}`
+(read from `capture/`). A key with a query answers only that query; one without
+answers the path with any query. The page is captured with its rows. Every
+string the answers say (and each line of one), and every number (as its digits,
+and a whole number of 100 or more also as its hundredth, for amounts in kobo or
+cents) except lone lower-case tokens (ids, settings), is sample data:
+`dvMarkCaptureData` marks each run the capture drew from one with
+`data-dv-data`, painted decor words included. The one render function
+(`dvRenderRoutePage`) serves a marked run only when one heading, paragraph, link,
+text line, slot or the title of the request's `DVPageData` says all its words
+(`dvKeepConfirmedData`); every other one is left out with its contents, and a
+block left empty goes with it. A route with no page data, and the static `web`
+build, serve none of it. A data page whose document says everything the sample
+drew is served as the captured page (above); one that differs gets its document
+in the app's look. Share cards and the search index are made from the capture,
+so the sample should be the site's real default content.
+
 The same binary also answers `/_dartvel/image` (Media Pipeline) and the admin
 mount (Admin, Devtools, and Scaffolding). Rendering Flutter widgets to HTML on
 the server is not part of this section.

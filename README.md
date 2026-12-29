@@ -91,6 +91,15 @@ Text that depends on when the page is asked for (a date, today's menu) is marked
 in the widget with `.pageSlot('name')`; return
 `DVPageData.slots({'name': ...})` for that route and the binary serves the
 captured page with each request's own text in it, instead of the build's.
+The build captures pages with no backend, so a page that draws from its data
+(a hotel's name, rooms and rules) was captured in its loading state. Put sample
+answers for the calls it makes in `capture/answers.json`
+(`{"GET /api/core/site": {"body": {...}}, "GET /api/rooms/photo": {"file": "room.jpg"}}`)
+and the page is captured with its rows. What the page draws from those answers
+is marked as sample data and is served only where the request's page data says
+the same words; with no page data, none of it is served. Share cards and the
+search index are made from the capture too, so use the site's real default
+content as the sample.
 With SSR-first, a `document` that only repeats words the captured page already
 has (a sign-in page's heading and links) is served as the captured page, laid
 out in the app's look, under the data's title and description; a document

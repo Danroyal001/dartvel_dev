@@ -153,6 +153,14 @@ Widget _docsSsrFirstPage(BuildContext context) => const DocsArticle(
                   'with a document of headings, paragraphs and links.',
             ],
             <String>[
+              'A page that draws from your data (names, rooms, prices)',
+              'The build captures with no backend, so put sample answers '
+                  'for the calls the page makes in capture/answers.json. '
+                  'The page is captured with its rows. What it draws from '
+                  'the sample is served only where the page data of the '
+                  'request says the same words.',
+            ],
+            <String>[
               'Work that changes what a page shows before its text changes',
               'DVCaptureHold.begin() before it and release() after. The '
                   'capture waits. The consent banner holds it until the '
