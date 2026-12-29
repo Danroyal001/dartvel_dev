@@ -128,6 +128,14 @@ class DVPage {
   /// and none of its clicks. Null follows the application.
   final DVPageAnalytics? analytics;
 
+  /// The data model whose records this page shows, one per address:
+  /// `@DVPage(record: BlogPost)` on `posts/[slug].page.dart`. Each parameter of
+  /// the page's route is one of the model's fields. For a
+  /// `@DVModel(workflow: true)` model this is where Studio previews a draft;
+  /// the route is the page file's own, so nothing repeats it. A model with
+  /// generated record pages needs none.
+  final Type? record;
+
   const DVPage({
     this.middleware = const <DVMiddlewareKey>[],
     this.path,
@@ -151,6 +159,7 @@ class DVPage {
     this.appBarBackgroundColor,
     this.sitemap,
     this.analytics,
+    this.record,
   });
 }
 
