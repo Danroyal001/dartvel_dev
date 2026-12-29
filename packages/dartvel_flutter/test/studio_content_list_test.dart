@@ -258,6 +258,97 @@ void main() {
     expect(find.text('1–50 of 120'), findsOneWidget);
   });
 
+  testWidgets('filters say how they compare, and every filter applies',
+      (WidgetTester tester) async {
+    await _at(tester, server, '/__studio/models/User');
+    await _press(tester, 'dv-studio-records-filter-field');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tier').last);
+    await tester.pumpAndSettle();
+    await _press(tester, 'dv-studio-records-filter-op');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('is not').last);
+    await tester.pumpAndSettle();
+    await _press(tester, 'dv-studio-records-filter-value');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('paid').last);
+    await tester.pumpAndSettle();
+    expect(server.lastList['filter'], <String>['tier.ne:paid']);
+    expect(find.text('Tier is not paid'), findsOneWidget);
+
+    // A second filter is added to the first, not put in its place.
+    await _press(tester, 'dv-studio-records-filter-field');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Name').last);
+    await tester.pumpAndSettle();
+    await _press(tester, 'dv-studio-records-filter-op');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('contains').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.descendant(
+            of: _key('dv-studio-records-filter-value'),
+            matching: find.byType(EditableText)),
+        'Person 1');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(server.lastList['filter'],
+        <String>['tier.ne:paid', 'name.contains:Person 1']);
+    expect(find.text('Name contains Person 1'), findsOneWidget);
+
+    // Each filter comes off on its own, named for a screen reader.
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    expect(tester.getSemantics(_key('dv-studio-records-filter-remove-0')).label,
+        contains('Tier is not paid'));
+    semantics.dispose();
+    await _press(tester, 'dv-studio-records-filter-remove-0');
+    await tester.pumpAndSettle();
+    expect(server.lastList['filter'], <String>['name.contains:Person 1']);
+  });
+
+  testWidgets('a view is saved for this account and opened again',
+      (WidgetTester tester) async {
+    await _at(tester, server, '/__studio/models/User?filter=tier:paid&sort=name&order=desc');
+    await _press(tester, 'dv-studio-records-views');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save this view…').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.descendant(
+            of: _key('dv-studio-records-view-name'),
+            matching: find.byType(EditableText)),
+        'Paid people');
+    await _press(tester, 'dv-studio-records-view-save');
+    await tester.pumpAndSettle();
+    final Map<Object?, Object?> kept =
+        server.preferences['table:User']! as Map<Object?, Object?>;
+    expect(kept['views'], <String, Object?>{
+      'Paid people': 'sort=name&order=desc&filter=tier%3Apaid',
+    });
+
+    await _press(tester, 'dv-studio-records-filter-clear');
+    await tester.pumpAndSettle();
+    expect(server.lastList['filter'], isNull);
+
+    await _press(tester, 'dv-studio-records-views');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paid people').last);
+    await tester.pumpAndSettle();
+    expect(server.lastList['filter'], <String>['tier:paid']);
+    expect(server.lastList['sort'], <String>['name']);
+    expect(server.lastList['order'], <String>['desc']);
+
+    // Hiding a column keeps the saved views.
+    await _press(tester, 'dv-studio-records-columns');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tier').last);
+    await tester.pumpAndSettle();
+    final Map<Object?, Object?> after =
+        server.preferences['table:User']! as Map<Object?, Object?>;
+    expect(after['hidden'], <Object?>['tier']);
+    expect((after['views']! as Map).keys, <Object?>['Paid people']);
+  });
+
   testWidgets('several records chosen and deleted at once, after asking',
       (WidgetTester tester) async {
     await _at(tester, server, '/__studio/models/User');

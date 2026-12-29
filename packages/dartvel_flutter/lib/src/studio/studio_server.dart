@@ -2375,6 +2375,7 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
             filterable: !f.sensitive && !f.isCollection,
             values: f.options ??
                 (f.baseType == 'bool' ? const <String>['true', 'false'] : null),
+            operators: _filterOperators(f),
           ),
       ],
       view: _list,
@@ -2391,6 +2392,35 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
       preferences: _DVStudioTablePreferences(widget.client),
       onChanged: () => unawaited(_readPage(model)),
     );
+  }
+
+  /// How a filter may compare [field], by its type: a number is more or
+  /// less than another, a yes or no is only yes or no, a date is before or
+  /// after, and words are matched or contained.
+  static List<DVDataFilterOp>? _filterOperators(DVStudioField field) {
+    if (field.options != null) return null;
+    return switch (field.baseType) {
+      'int' || 'double' || 'num' => const <DVDataFilterOp>[
+          DVDataFilterOp.isEqual,
+          DVDataFilterOp.isNot,
+          DVDataFilterOp.lessThan,
+          DVDataFilterOp.moreThan,
+          DVDataFilterOp.oneOf,
+        ],
+      'bool' => const <DVDataFilterOp>[DVDataFilterOp.isEqual, DVDataFilterOp.isNot],
+      'DateTime' => const <DVDataFilterOp>[
+          DVDataFilterOp.isEqual,
+          DVDataFilterOp.isNot,
+          DVDataFilterOp.lessThan,
+          DVDataFilterOp.moreThan,
+        ],
+      _ => const <DVDataFilterOp>[
+          DVDataFilterOp.isEqual,
+          DVDataFilterOp.isNot,
+          DVDataFilterOp.contains,
+          DVDataFilterOp.oneOf,
+        ],
+    };
   }
 
   /// What is typed in a workflow model's search.

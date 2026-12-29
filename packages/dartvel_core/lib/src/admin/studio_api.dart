@@ -956,17 +956,19 @@ class DVStudioApi {
 
   /// A page of [spec]'s records, as a person works through a list of them:
   /// `q` searched for in every field that may be seen, `filter=field:value`
-  /// (repeatable, all of them apply), `sort` and `order`, then `offset` and
-  /// `limit`. The reply carries `total`, the count before paging.
+  /// or `filter=field.op:value` with op `ne`, `lt`, `gt`, `contains` or
+  /// `in` (repeatable, all of them apply), `sort` and `order`, then
+  /// `offset` and `limit`. The reply carries `total`, the count before
+  /// paging.
   ///
   /// With none of them asked, every record, as Studio has always answered.
   ///
-  /// Searched, filtered and sorted here, over the records the table reads,
-  /// rather than handed to the engine: the record layer has no operator for
-  /// "contains" or an ordering by a field's type that every engine shares,
-  /// and a list in Studio is read by one person at a time. A sensitive field
-  /// is never matched, sorted or filtered by, so a list cannot be used to
-  /// guess what one holds a letter at a time.
+  /// Asked of the database as one query for the page and one for the count,
+  /// through the record layer every engine answers: a list never reads the
+  /// whole table to show fifty records. A number field compares and orders
+  /// by its value, though a designed field is kept as text. A sensitive
+  /// field is never matched, sorted or filtered by, so a list cannot be used
+  /// to guess what one holds a letter at a time.
   ///
   /// With [export], the same list as a spreadsheet (CSV) to download: every
   /// page of it, or only the records named by `key` (repeatable), with the
@@ -1007,8 +1009,7 @@ class DVStudioApi {
         'A list is sorted asc (A to Z) or desc (Z to A), not $order.',
       );
     }
-    final List<({DVStudioFieldSpec field, String value})> filters =
-        <({DVStudioFieldSpec field, String value})>[];
+    final List<DVFilter> filters = <DVFilter>[];
     for (final String raw in query['filter'] ?? const <String>[]) {
       final int colon = raw.indexOf(':');
       if (colon <= 0) {
@@ -1018,9 +1019,15 @@ class DVStudioApi {
           'A filter is a field and a value, as field:value. "$raw" is not.',
         );
       }
-      filters.add((
-        field: field(raw.substring(0, colon), 'filtered'),
-        value: raw.substring(colon + 1),
+      // `field:value` is "is"; `field.op:value` names another operator.
+      final String left = raw.substring(0, colon);
+      final int dot = left.indexOf('.');
+      final String name = dot < 0 ? left : left.substring(0, dot);
+      final String op = dot < 0 ? 'eq' : left.substring(dot + 1);
+      filters.add(_listFilter(
+        field(name, 'filtered'),
+        op,
+        raw.substring(colon + 1),
       ));
     }
     final int offset = math.max(0, int.tryParse(one('offset') ?? '') ?? 0);
@@ -1028,67 +1035,151 @@ class DVStudioApi {
     final int? limit = askedLimit == null
         ? null
         : askedLimit.clamp(1, maxRecordsPerPage);
-    final String search = (one('q') ?? '').trim().toLowerCase();
+    final String search = (one('q') ?? '').trim();
+    if (search.isNotEmpty) {
+      // Every field a person may see that holds words, and the key; a
+      // number field when what was typed is a number.
+      final num? number = num.tryParse(search);
+      filters.add(DVFilter.any(<DVFilter>[
+        if (!visible.containsKey(spec.key))
+          DVFilter.text(spec.key, DVTextMatch.contains, search),
+        for (final DVStudioFieldSpec f in visible.values)
+          if (_holdsWords(f))
+            DVFilter.text(f.name, DVTextMatch.contains, search)
+          else if (number != null && _isNumber(f))
+            DVFilter.compare(f.name, DVCompare.equal, number, numeric: true),
+      ]));
+    }
+    final Set<String>? chosen = export && query['key'] != null
+        ? query['key']!.toSet()
+        : null;
+    if (chosen != null) {
+      filters.add(DVFilter.inList(spec.key, chosen.toList()));
+    }
+    final DVFilter? where = filters.isEmpty
+        ? null
+        : filters.length == 1
+            ? filters.single
+            : DVFilter.all(filters);
+    final List<DVSort> orderBy = <DVSort>[
+      if (sortField != null)
+        // Empty last whichever way the list runs.
+        DVSort(
+          sortField.name,
+          descending: order == 'desc',
+          nullsFirst: false,
+          numeric: _isNumber(sortField),
+        ),
+      // Then by key, so a page is the same page each time it is read.
+      if (sortField?.name != spec.key) DVSort(spec.key),
+    ];
 
-    // A value as a person reads it, for searching and for a filter.
+    // One query for the page and one for the count, both answered by the
+    // database: a list never reads the whole table to show fifty records.
+    final List<DVRecord> matching = await table.select(
+      where: where,
+      orderBy: orderBy,
+      limit: export ? null : limit,
+      offset: export || offset == 0 ? null : offset,
+    );
+
+    // A value as a person reads it, for the spreadsheet.
     String text(DVStudioFieldSpec field, Object? value) {
       final Object? out = _out(field, value);
       if (out == null) return '';
       return out is String ? out : jsonEncode(out);
     }
 
-    final Set<String>? chosen = export && query['key'] != null
-        ? query['key']!.toSet()
-        : null;
-    final List<DVRecord> matching = <DVRecord>[
-      for (final DVRecord record in await table.all())
-        if ((chosen == null || chosen.contains('${record.key}')) &&
-            (search.isEmpty ||
-                visible.values.any(
-                  (DVStudioFieldSpec f) => text(
-                    f,
-                    record.values[f.name],
-                  ).toLowerCase().contains(search),
-                ) ||
-                '${record.key}'.toLowerCase().contains(search)) &&
-            filters.every(
-              (({DVStudioFieldSpec field, String value}) filter) =>
-                  text(filter.field, record.values[filter.field.name]) ==
-                  filter.value,
-            ))
-          record,
-    ];
-    if (sortField != null) {
-      int compare(DVRecord a, DVRecord b) {
-        final Object? left = _out(sortField, a.values[sortField.name]);
-        final Object? right = _out(sortField, b.values[sortField.name]);
-        // Empty last whichever way the list runs.
-        if (left == null || right == null) {
-          return left == right ? 0 : (left == null ? 1 : -1);
-        }
-        final int by = left is num && right is num
-            ? left.compareTo(right)
-            : left is bool && right is bool
-            ? (left == right ? 0 : (left ? 1 : -1))
-            : text(sortField, left).toLowerCase().compareTo(
-                text(sortField, right).toLowerCase(),
-              );
-        return order == 'desc' ? -by : by;
-      }
-
-      matching.sort(compare);
-    }
     if (export) return _csv(spec, visible.values, matching, text);
-    final Iterable<DVRecord> page = matching.skip(offset);
+    final int total = limit == null && offset == 0
+        ? matching.length
+        : await table.countWhere(where: where);
     return _reply(<String, Object?>{
       'records': <Object?>[
-        for (final DVRecord record in limit == null ? page : page.take(limit))
-          _recordJson(spec, record),
+        for (final DVRecord record in matching) _recordJson(spec, record),
       ],
-      'total': matching.length,
+      'total': total,
       'offset': offset,
-      'limit': limit ?? matching.length,
+      'limit': limit ?? total,
     });
+  }
+
+  /// Whether [field] holds words a search can look inside: text, a date, a
+  /// choice or a list. A number or a flag is matched another way, and a
+  /// column the database types as a number has no text to search.
+  static bool _holdsWords(DVStudioFieldSpec field) =>
+      field.options != null ||
+      field.isCollection ||
+      const <String>{'String', 'DateTime'}.contains(_base(field.type));
+
+  /// Whether [field] is a number, compared and ordered by its value.
+  static bool _isNumber(DVStudioFieldSpec field) =>
+      field.options == null &&
+      !field.isCollection &&
+      const <String>{'int', 'double', 'num'}.contains(_base(field.type));
+
+  /// The condition a list filter on [field] asks for: [op] is `eq` (is),
+  /// `ne` (is not), `lt` (less than), `gt` (more than), `contains` or
+  /// `in` (is one of, comma separated). A number compares by its value; a
+  /// flag takes yes or no; "is not" includes a record with no value.
+  DVFilter _listFilter(DVStudioFieldSpec field, String op, String value) {
+    Never refuse(String why) =>
+        throw _StudioRefusal(400, 'bad_list', why);
+    const Set<String> known = <String>{'eq', 'ne', 'lt', 'gt', 'contains', 'in'};
+    if (!known.contains(op)) {
+      refuse('$op is not a way to filter. Use is (field:value), ne, lt, gt, '
+          'contains or in, as field.ne:value.');
+    }
+    final String name = field.name;
+    DVFilter orEmpty(DVFilter filter) =>
+        DVFilter.any(<DVFilter>[filter, DVFilter.isNull(name)]);
+    if (_base(field.type) == 'bool' && field.options == null) {
+      final bool? yes = switch (value.trim().toLowerCase()) {
+        'true' || 'yes' || '1' => true,
+        'false' || 'no' || '0' => false,
+        _ => null,
+      };
+      if (yes == null || (op != 'eq' && op != 'ne')) {
+        refuse('$name is yes or no: filter it as $name:true or $name:false.');
+      }
+      final bool wanted = op == 'eq' ? yes : !yes;
+      // Kept as 1 or 0; a record from before the field was added has none,
+      // which reads as no.
+      return wanted
+          ? DVFilter.inList(name, const <Object?>['1', 'true'])
+          : orEmpty(DVFilter.inList(name, const <Object?>['0', 'false']));
+    }
+    if (_isNumber(field)) {
+      num number(String text) =>
+          num.tryParse(text.trim()) ??
+          refuse('$name is a number; "$text" is not one.');
+      return switch (op) {
+        'eq' => DVFilter.compare(name, DVCompare.equal, number(value),
+            numeric: true),
+        'ne' => orEmpty(DVFilter.compare(name, DVCompare.notEqual,
+            number(value), numeric: true)),
+        'lt' => DVFilter.compare(name, DVCompare.less, number(value),
+            numeric: true),
+        'gt' => DVFilter.compare(name, DVCompare.greater, number(value),
+            numeric: true),
+        'in' => DVFilter.any(<DVFilter>[
+            for (final String one in value.split(','))
+              DVFilter.compare(name, DVCompare.equal, number(one),
+                  numeric: true),
+          ]),
+        _ => refuse('$name is a number: use is, ne, lt, gt or in, not $op.'),
+      };
+    }
+    return switch (op) {
+      'eq' => DVFilter.equals(name, value),
+      'ne' => orEmpty(DVFilter.compare(name, DVCompare.notEqual, value)),
+      'lt' => DVFilter.compare(name, DVCompare.less, value),
+      'gt' => DVFilter.compare(name, DVCompare.greater, value),
+      'contains' => DVFilter.text(name, DVTextMatch.contains, value),
+      _ => DVFilter.inList(name, <Object?>[
+          for (final String one in value.split(',')) one.trim(),
+        ]),
+    };
   }
 
   /// [records] as a CSV file named after [spec]'s model, one column per
@@ -3216,6 +3307,70 @@ class DVStudioApi {
     );
     return <String>[for (final Map<String, Object?> row in rows) '${row['route']}']
       ..sort();
+  }
+
+  /// The page of [model]'s records its screen's document carries: the list
+  /// [query] names (`q`, `filter`, `sort`, `order`, `page`, as the
+  /// address writes them), read through the same list the API answers, so
+  /// the server-rendered page and the app's first frame are the same page.
+  /// With [key], that record too, for the record's own document.
+  ///
+  /// `{records, total, offset, limit, open}`, sensitive fields left out as
+  /// everywhere else; null for a model Studio does not have, a workflow
+  /// model (its documents are not the table's records) or a list that
+  /// cannot be read, so the page is shorter rather than an error.
+  Future<Map<String, Object?>?> recordsForDocument(
+    String model,
+    Map<String, List<String>> query, {
+    String? key,
+  }) async {
+    try {
+      final DVStudioModelSpec spec = await _spec(model);
+      if (spec.workflow) return null;
+      final DVRecordTable table = _table(spec);
+      await prepare(spec, table);
+      const int perPage = 50;
+      final int page =
+          math.max(1, int.tryParse(query['page']?.firstOrNull ?? '') ?? 1);
+      final Map<String, List<String>> asked = <String, List<String>>{
+        for (final String name in const <String>['q', 'filter', 'sort', 'order'])
+          if (query[name] != null) name: query[name]!,
+        'offset': <String>['${(page - 1) * perPage}'],
+        'limit': <String>['$perPage'],
+      };
+      final Response listed = await _list(
+        Request(
+          method: 'GET',
+          url: Uri(path: '/', queryParameters: asked),
+          headers: Headers(<String, String>{}),
+          bodyStream: const Stream<List<int>>.empty(),
+        ),
+        spec,
+        table,
+      );
+      final Object? body =
+          jsonDecode(utf8.decode(await listed.body!.bytes()));
+      if (body is! Map) return null;
+      Map<String, Object?>? open;
+      if (key != null && key.isNotEmpty) {
+        final DVRecord? record = await table.read(key);
+        if (record != null) open = _recordJson(spec, record);
+      }
+      return <String, Object?>{
+        'records': body['records'],
+        'total': body['total'],
+        'offset': (page - 1) * perPage,
+        'limit': perPage,
+        'page': page,
+        'address': <String, Object?>{
+          for (final String name in const <String>['sort', 'order', 'filter', 'q'])
+            if (query[name] != null) name: query[name],
+        },
+        'open': open,
+      };
+    } on Object {
+      return null;
+    }
   }
 
   /// The files the Media screen's document lists: the newest two hundred,

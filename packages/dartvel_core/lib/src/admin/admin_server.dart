@@ -659,6 +659,17 @@ class DVAdminServer {
           mediaKey: target.screen.id == 'media' && target.object.isNotEmpty
               ? target.objectName
               : null,
+          // A data model's first page of records, as the address lists them,
+          // and the record the address opens.
+          records: target.screen.id == 'models' && target.object.isNotEmpty
+              ? await api.recordsForDocument(
+                  target.object.first,
+                  request.url.queryParametersAll,
+                  key: target.object.length > 1
+                      ? target.object.sublist(1).join('/')
+                      : null,
+                )
+              : null,
         ),
         models: models,
       );
@@ -677,6 +688,7 @@ class DVAdminServer {
     DVStudioTarget? translations,
     bool media = false,
     String? mediaKey,
+    Map<String, Object?>? records,
   }) async {
     final DVStudioProjectData graph = DVStudioProjectData.fromGraph(root);
     // The platform settings as the Platforms screen shows them: a change
@@ -737,6 +749,7 @@ class DVAdminServer {
       media: media && database != null
           ? await api.mediaForDocument(key: mediaKey)
           : null,
+      records: records,
     );
   }
 
