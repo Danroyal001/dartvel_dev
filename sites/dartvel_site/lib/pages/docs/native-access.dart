@@ -107,7 +107,7 @@ Widget _docsNativeAccessPage(BuildContext context) => const DocsArticle(
                 'under) with the app key the platform keyring holds: the '
                 'Android Keystore, the Keychain, DPAPI, the Secret Service, a '
                 'non-extractable WebCrypto key. Where no keyring answers, '
-                '`set` throws rather than keep a secret in plain text. Mail '
+                '`set` throws, so a secret is never kept in plain text. Mail '
                 'and texts are written and sent by the person in their own '
                 'app; for mail the app sends itself use '
                 '`DV.Notifications.mail`. Background work is `@DVClientCron`, '

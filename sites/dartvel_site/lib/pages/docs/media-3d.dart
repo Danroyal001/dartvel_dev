@@ -92,7 +92,7 @@ Widget _docsMedia3dPage(BuildContext context) => const DocsArticle(
               'and a clip is the same recording session recordVideo gives.',
           'A box that only takes pictures uses controls: .photo, which '
               'keeps the shutter, lens and flash and has no record button. '
-              'On Android it then needs only the camera, not the microphone.',
+              'On Android it then needs the camera and no microphone.',
           'A camera box you keep, in a signal or a field, is a DVCameraBox: '
               'write DVSignal<DVCameraBox?> and DVCameraBox.camera(...), and '
               'read its camera as box.camera.',

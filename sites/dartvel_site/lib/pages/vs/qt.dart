@@ -92,7 +92,7 @@ Widget _vsQtPage(BuildContext context) => const SiteScroll(<Widget>[
           <String>[
             'Web',
             'Qt for WebAssembly',
-            'A first-class target, with prerendered HTML and a sitemap',
+            'A full target, with prerendered HTML and a sitemap',
           ],
           <String>[
             'Backend',
