@@ -263,7 +263,8 @@ Widget _studioPage(BuildContext context) => const SiteScroll(<Widget>[
             'Data',
             'Design data models, and browse and edit each model\'s records: '
                 'a page at a time, sorted by any column, searched and '
-                'filtered on the server, numbered pages, columns to hide, '
+                'filtered in the database (is, is not, less, more, contains, '
+                'one of), saved views, numbered pages, columns to hide, '
                 'several deleted, published or downloaded at once. The list '
                 'is in the address, so a filtered list is a link. Sensitive '
                 'fields can be set there but never read back.',
@@ -332,6 +333,13 @@ Widget _studioPage(BuildContext context) => const SiteScroll(<Widget>[
             'Add your own HTML to the head and to both ends of the body of '
                 'every web page, checked as you type, and saved to your '
                 'project.',
+            section: 'Dartvel Studio',
+          ),
+          SiteCard(
+            'Forms',
+            'Spam protection on every form, changed without a rebuild: the '
+                'least time a person takes, and Turnstile, hCaptcha or '
+                'reCAPTCHA by its site key, the secret left in your server.',
             section: 'Dartvel Studio',
           ),
         ],

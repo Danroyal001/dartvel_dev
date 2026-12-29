@@ -2661,20 +2661,37 @@ the address. A missing model or record must not silently open another object.
 
 A data model's records are a list a person works through, and the server does
 the work. `GET <mount>/api/models/<Model>/records` takes `q` (searched in every
-field that may be seen), `filter=field:value` (repeatable, all apply), `sort`
-and `order` (`asc`/`desc`), `offset` and `limit` (at most 500), and answers
-`total` beside the page; with none of them it answers every record, as before.
-A sensitive field is never searched, sorted or filtered by.
+field that may be seen), `filter=field:value` (is) or `filter=field.op:value`
+with `ne` (is not, a record with no value included), `lt`, `gt`, `contains`
+or `in` (comma separated) -- repeatable, all apply --, `sort` and `order`
+(`asc`/`desc`), `offset` and `limit` (at most 500), and answers `total` beside
+the page; with none of them it answers every record, as before. It is one
+query and one count asked of the database through the record layer, never the
+whole table read into the server. A number field compares and sorts by its
+value (`numeric` on `DVSort` and `DVFilter.compare`, a cast in SQL), a
+yes-or-no field takes only is and is not, and an empty value sorts last either
+way. A sensitive field is never searched, sorted or filtered by.
 `POST <mount>/api/models/<Model>/records/delete` with `records: [{key,
 version}]` deletes several, each checked as a single delete is, and reports
 each one it could not delete. The Data screen shows 50 records a page with
 where they are in the whole (`1–50 of 120`) and the way to the next; each
 column header sorts and says which way to a screen reader; the search is asked
-of the server; a filter takes a field and one of its values; a box on each row
+of the server; a filter takes a field, how it compares (the operators its type
+allows) and a value, each applied filter reads as words with its own Remove
+button, and Saved views keep the list's address under a name for the signed-in
+account (in the same preferences record as the hidden columns); a box on each row
 and one in the header choose records, and Delete asks before deleting them all
 at once. The list is in the address -- `<mount>/data/<Model>?sort=name&
 order=desc&filter=tier:paid&q=ada&page=2` -- so a filtered list is a link, a
 reload lands on it, and Back undoes a sort.
+
+The page the server renders for `<mount>/models/<Model>` carries the page of
+records that address names (`q`, `filter`, `sort`, `order`, `page`), read
+through the same list the API answers: a table captioned "<Model> records"
+with a link from each key to the record's own address, "1–50 of 120", and a
+link to every page. `<mount>/models/<Model>/<key>` carries that record's
+values as well. A sensitive value never reaches the page; the app takes over
+on the same page.
 
 The records list is one shared table, `DVDataTable`, in `dartvel_flutter`'s
 admin library, so any Studio screen that lists records draws the same one. Beside
@@ -4030,6 +4047,22 @@ proof of a browser; a backend function a public form submits to declares
 `@DVBackendFunction(formProof: DVFormCheck.required)` and then refuses any
 caller without it, so a script cannot skip the form; `DVFormCheck.off` leaves
 an API call unchecked, and the default checks proof that is present.
+Studio's own sign-in (`<mount>/api/auth/sign-in`) is checked as the
+application's is: a filled honeypot or a forged stamp is refused before a
+password is tried, with no minimum time.
+
+Studio's **Forms** screen (`<mount>/forms`) changes `dartvel.forms` without a
+rebuild: protection on or off, `minimumSeconds`, and the challenge by
+provider, site key and the name of the environment variable holding its
+secret. `GET`/`PUT`/`DELETE <mount>/api/forms` keep it as one record of
+Studio's settings (`dartvel_studio_settings`, key `forms`) in the shape of
+`dartvel.forms`, read by the same reader (so `DV-FORMS-001`/`-002` refuse the
+same things); it is put in place at once, refused when the server's
+environment lacks the named secret, and put back in place when a server
+starts. Deleting it puts the project's settings back. Not built: a captcha on
+a native build -- the providers' widgets run only in a web page and Dartvel
+bundles no WebView, so a native form draws none and a server that requires a
+challenge refuses it.
 
 Credential stuffing is defended in Authentication, where the credentials are:
 
@@ -13308,9 +13341,13 @@ Whatever the address, and with outside access on or off:
 - a list takes `limit` (1 to 100, 20 by default) and `offset`,
   `filter[field]=value` for an exact match and `filter[field][op]=value` with
   `ne`, `contains`, `startsWith`, `in`, and `lt`/`lte`/`gt`/`gte` on text,
-  dates and choices, and `sort=field,-other`; then it answers a page,
-  `{records, meta: {total, limit, offset}, links: {next, prev}}`. At the
-  alias a list is always a page;
+  dates, choices and numbers (a number field by its value), and
+  `sort=field,-other`; then it answers a page,
+  `{records, meta: {total, limit, offset, nextCursor}, links: {next, prev}}`.
+  `cursor` (empty for the first page, then `meta.nextCursor`) pages by the
+  last record's place in the order instead of an offset, so a record added
+  before it does not shift the next page; a cursor that is not one is a 400.
+  At the alias a list is always a page;
 - `openapi.json` is an OpenAPI 3.1 document of the models the caller may
   read, and the address itself lists them.
 
@@ -13322,10 +13359,13 @@ unknown one all answer as a path nobody serves. A sensitive field is never
 sent, filtered on or sorted by. A session's write needs the CSRF header; a
 key's does not.
 
-Not built: comparing or sorting by number fields (they are stored as text,
-so only exact matches are offered and the rest is refused), cursor paging,
-per-record policies (a policy is asked per model), key expiry chosen in
-Studio, and the keys' use counts.
+A key made on the API screen can expire: `expiresInDays` (1 to 3650) on
+`POST <mount>/api/data-api/keys`, offered as 30 days, 90 days or a year; the
+list shows `expiresAt` and `expired`, and an expired key is refused as any
+unknown key is (401).
+
+Not built: per-record policies (a policy is asked per model) and the keys'
+use counts.
 - `<mount>/api/grants`: who holds a Studio grant.
 - `<mount>/graph.json`: the project graph captured at build time, for the
   Site map, Backend and Tasks sections.
