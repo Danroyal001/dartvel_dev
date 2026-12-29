@@ -93,6 +93,10 @@ class _Item {
   /// The same item in the capture at a second screen height, when there is
   /// one: how far it moves and grows with the screen's height.
   _Item? tall;
+
+  /// Where it is in the capture with a module switched off, by module:
+  /// what the app lays out once that module's contribution is gone.
+  final Map<String, List<double>> off = <String, List<double>>{};
   bool used = false;
 
   String get text => json['text'] as String? ?? '';
@@ -112,11 +116,14 @@ class _Control {
         json['name'] as String?,
       ),
       rect = _rect(json['r']),
-      module = json['k'] == 'm' ? json['name'] as String? : null;
+      module = json['k'] == 'm' ? json['name'] as String? : json['m'] as String?;
 
-  /// For a module's contribution that is not a link (`k: m`, a card or a
-  /// record section): the module. Its box marks what is painted inside it.
+  /// For a module's contribution (`k: m`, a card or a record section, or a
+  /// link it added, `m`): the module. Its box marks what is painted inside it.
   final String? module;
+
+  /// Its box in the capture with a module switched off, by module.
+  final Map<String, List<double>> off = <String, List<double>>{};
 
   final String key;
   final List<double> rect;
@@ -148,7 +155,7 @@ List<double> _rect(Object? value) {
 
 class _Width {
   _Width(this.width, this.height, this.items, this.controls,
-      [this.tallHeight, this.region, this.tallRegion]);
+      [this.tallHeight, this.region, this.tallRegion, this.offHeights = const <String, double>{}]);
 
   factory _Width.fromJson(Map<String, Object?> json) {
     List<_Item> itemsOf(Object? snapshot) => <_Item>[
@@ -231,6 +238,66 @@ class _Width {
         }
       }
     }
+    // The same width with each module that contributed to the page switched
+    // off (light, first height): where the app lays out what is left. Each
+    // item and control outside that module's contribution is paired with its
+    // own by what it is and its place among its kind, as at the second
+    // height, and only when it is the same size there.
+    final Map<String, double> offHeights = <String, double>{};
+    final Object? off = json['off'];
+    if (off is Map) {
+      for (final MapEntry<Object?, Object?> entry in off.entries) {
+        final Object? id = entry.key, snapshot = entry.value;
+        if (id is! String || snapshot is! Map || !_moduleId.hasMatch(id)) continue;
+        final List<List<double>> boxes = <List<double>>[
+          for (final _Control control in controls)
+            if (control.module == id) control.rect,
+        ];
+        bool inModule(List<double> rect) => boxes.any((List<double> box) => _inside(rect, box));
+        final List<_Item> others = _withBands(<_Item>[
+          for (final Object? item in (snapshot['items'] as List<Object?>? ?? const <Object?>[]))
+            if (item is Map) _Item(item.cast<String, Object?>()),
+        ], region);
+        final Map<String, List<_Item>> byKind = <String, List<_Item>>{};
+        for (final _Item other in others) {
+          byKind.putIfAbsent(_identity(other), () => <_Item>[]).add(other);
+        }
+        final Map<String, int> seen = <String, int>{};
+        for (final _Item item in light) {
+          if (inModule(item.rect)) continue;
+          final String key = _identity(item);
+          final int index = seen[key] = (seen[key] ?? -1) + 1;
+          final List<_Item>? same = byKind[key];
+          if (same == null || index >= same.length) continue;
+          final _Item other = same[index];
+          if ((other.rect[2] - item.rect[2]).abs() < 1 && (other.rect[3] - item.rect[3]).abs() < 1) {
+            item.off[id] = other.rect;
+          }
+        }
+        final Map<String, List<List<double>>> controlsByKey = <String, List<List<double>>>{};
+        for (final Object? control in (snapshot['controls'] as List<Object?>? ?? const <Object?>[])) {
+          if (control is! Map) continue;
+          final _Control other = _Control(control.cast<String, Object?>());
+          controlsByKey.putIfAbsent(other.key, () => <List<double>>[]).add(other.rect);
+        }
+        final Map<String, int> seenControls = <String, int>{};
+        for (final _Control control in controls) {
+          if (control.module == id) continue;
+          final int index = seenControls[control.key] = (seenControls[control.key] ?? -1) + 1;
+          final List<List<double>>? same = controlsByKey[control.key];
+          if (same == null || index >= same.length) continue;
+          if ((same[index][2] - control.rect[2]).abs() < 1 && (same[index][3] - control.rect[3]).abs() < 1) {
+            control.off[id] = same[index];
+          }
+        }
+        final double inset = _inset(height, region);
+        double bottom = height;
+        for (final _Item other in others) {
+          if (other.scrolls) bottom = math.max(bottom, other.rect[1] + other.rect[3] + inset);
+        }
+        offHeights[id] = bottom;
+      }
+    }
     return _Width(
       (json['width'] as num?)?.toDouble() ?? 0,
       height,
@@ -239,8 +306,12 @@ class _Width {
       tallHeight,
       region,
       tallRegion,
+      offHeights,
     );
   }
+
+  /// The scroll height with each module read off switched off, by module.
+  final Map<String, double> offHeights;
 
   final double width;
   final double height;
@@ -341,6 +412,17 @@ List<double>? _regionOf(Object? value) {
   if (value is! List || value.length != 4 || value.any((Object? v) => v is! num)) return null;
   return <double>[for (final Object? v in value) (v! as num).toDouble()];
 }
+
+/// A module id the stylesheet can name: a CSS custom property and an
+/// attribute word.
+final RegExp _moduleId = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
+
+/// Whether [piece] lies inside [box], within a pixel.
+bool _inside(List<double> piece, List<double> box) =>
+    piece[0] >= box[0] - 1 &&
+    piece[1] >= box[1] - 1 &&
+    piece[0] + piece[2] <= box[0] + box[2] + 1 &&
+    piece[1] + piece[3] <= box[1] + box[3] + 1;
 
 /// What an item is, apart from where: paired across screen heights by it.
 String _identity(_Item item) => switch (item.kind) {
@@ -473,6 +555,9 @@ class _Node {
 
   /// Per width: its box at the second screen height (controls).
   final Map<int, List<double>> tallBoxes = <int, List<double>>{};
+
+  /// Per width: its box with a module switched off, by module (controls).
+  final Map<int, Map<String, List<double>>> offBoxes = <int, Map<String, List<double>>>{};
   _Node? container;
 
   /// A control the semantics host reported a box for at some width.
@@ -1289,6 +1374,7 @@ class _Layout {
         final _Control control = queue.removeAt(0);
         node.boxes[w] = control.rect;
         if (control.tall != null) node.tallBoxes[w] = control.tall!;
+        if (control.off.isNotEmpty) node.offBoxes[w] = control.off;
       }
     }
   }
@@ -1828,6 +1914,7 @@ class _Layout {
     final Map<String, String> lastGeometry = <String, String>{};
     final Map<String, String> lastStyle = <String, String>{};
     final Map<String, String> lastDark = <String, String>{};
+    final Map<String, String> lastTranslate = <String, String>{};
     final List<_Node> all = <_Node>[...layer, ...controls, ...runs];
     final Set<_Node> above = <_Node>{
       for (final _Node node in all)
@@ -1849,7 +1936,7 @@ class _Layout {
         final StringBuffer dark = StringBuffer();
         // The scroll height.
         final String height =
-            'height:${_heightAware(_value(range, (int w) => <double>[_contentHeight(w)], 0), _contentSlope(range.near), range.near, _contentHeight, a: range.a, b: range.b)}';
+            'height:${_withOffTerms(_heightAware(_value(range, (int w) => <double>[_contentHeight(w)], 0), _contentSlope(range.near), range.near, _contentHeight, a: range.a, b: range.b), _offHeightTerms(range))}';
         if (withHeight && lastGeometry['.dvl'] != height) {
           block.write('.dvl{$height}');
           lastGeometry['.dvl'] = height;
@@ -1874,6 +1961,13 @@ class _Layout {
           if (node.kind != 'sub' && !node.inline) {
             final String? geometry = geometries[node.id]![rangeIndex];
             if (geometry != null) block.write('#${node.id}{$geometry}');
+            if (_offModules.isNotEmpty) {
+              final String translate = _translate(node, range);
+              if ((lastTranslate[node.id] ?? 'none') != translate) {
+                block.write('#${node.id}{translate:$translate}');
+                lastTranslate[node.id] = translate;
+              }
+            }
           }
           final _Item? item = _nearItem(node, range);
           if (item == null) continue;
@@ -1924,6 +2018,11 @@ class _Layout {
     );
 
     out.write(_fontFaces());
+    // The page says which modules are off (data-dv-off, set by the server);
+    // each one switches its moves on.
+    for (final String module in _offModules) {
+      if (_usedOffModules.contains(module)) out.write('html[data-dv-off~=$module]{--dvo-$module:1}');
+    }
     out.write('.dvl .dvp{display:none}');
     // A control's painted words that are not its name: only while laid out
     // (the reading column shows the name itself).
@@ -2029,6 +2128,81 @@ class _Layout {
     }
     return _lengths(px, vw, slope * 100);
   }
+
+  /// The modules the capture read the page with switched off, sorted.
+  late final List<String> _offModules = (<String>{
+    for (final _Width width in widths) ...width.offHeights.keys,
+  }.toList())
+    ..sort();
+
+  /// The modules some piece moves for: only they get a switch.
+  final Set<String> _usedOffModules = <String>{};
+
+  /// [node]'s box at [w] with [module] switched off, relative to what it is
+  /// positioned in; null when the capture did not find it there.
+  List<double>? _offBoxAt(_Node node, int w, String module) {
+    if (node.kind == 'control' || node.kind == 'field') return node.offBoxes[w]?[module];
+    final List<double>? rect = node.items[w]?.off[module];
+    if (rect == null) return null;
+    final _Node? container = node.container;
+    final List<double>? outer = container?.boxes[w];
+    if (outer == null) return rect;
+    final List<double> outerOff = container!.offBoxes[w]?[module] ?? outer;
+    return <double>[rect[0] - outerOff[0], rect[1] - outerOff[1], rect[2], rect[3]];
+  }
+
+  /// How far [node] moves at [w] when [module] is off: nothing where it is
+  /// not on screen or was not found with the module off.
+  (double, double) _shift(_Node node, int w, String module) {
+    final (List<double>, bool)? base = _boxAt(node, w);
+    if (base == null) return (0, 0);
+    final List<double>? off = _offBoxAt(node, w, module);
+    if (off == null) return (0, 0);
+    return (off[0] - base.$1[0], off[1] - base.$1[1]);
+  }
+
+  /// `var(--dvo-<module>,0)*(<shift>)` for each module that moves something
+  /// in [range], a shift at each end of it (moving linearly between them).
+  List<String> _offTerms(
+    ({double from, int a, int b, int near}) range,
+    double Function(int w, String module) at, {
+    bool linear = true,
+  }) {
+    final List<String> terms = <String>[];
+    for (final String module in _offModules) {
+      final double a = at(range.a, module), b = at(range.b, module), near = at(range.near, module);
+      if (a.abs() < 0.5 && b.abs() < 0.5 && near.abs() < 0.5) continue;
+      final String value = linear && range.a != range.b
+          ? _linear(widths[range.a].width, a, widths[range.b].width, b)
+          : '${_num(near)}px';
+      terms.add('var(--dvo-$module,0)*($value)');
+      _usedOffModules.add(module);
+    }
+    return terms;
+  }
+
+  /// [node]'s `translate` in [range]: where the app moves it with each
+  /// module that is off, or `none`.
+  String _translate(_Node node, ({double from, int a, int b, int near}) range) {
+    final bool linear = _boxAt(node, range.a) != null && _boxAt(node, range.b) != null;
+    final List<String> x = _offTerms(range, (int w, String m) => _shift(node, w, m).$1, linear: linear);
+    final List<String> y = _offTerms(range, (int w, String m) => _shift(node, w, m).$2, linear: linear);
+    if (x.isEmpty && y.isEmpty) return 'none';
+    String axis(List<String> terms) => terms.isEmpty ? '0px' : 'calc(${terms.join(' + ')})';
+    return '${axis(x)} ${axis(y)}';
+  }
+
+  /// How the scroll height changes in [range] with each module that is off.
+  List<String> _offHeightTerms(({double from, int a, int b, int near}) range) => _offTerms(
+        range,
+        (int w, String m) => switch (widths[w].offHeights[m]) {
+          final double off => off - _contentHeight(w),
+          null => 0,
+        },
+      );
+
+  static String _withOffTerms(String value, List<String> terms) =>
+      terms.isEmpty ? value : 'calc($value + ${terms.join(' + ')})';
 
   double _contentHeight(int w) {
     double bottom = widths[w].height;
