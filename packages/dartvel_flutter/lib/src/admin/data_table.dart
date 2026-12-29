@@ -251,6 +251,52 @@ List<int> dvReorderPositions(List<int> positions, List<int> order) {
   ];
 }
 
+/// Something done to one record with one click, on its row: Approve,
+/// Reject. Offered on the rows [appliesTo] admits.
+class DVDataRowAction<R> {
+  const DVDataRowAction({
+    required this.id,
+    required this.label,
+    required this.run,
+    this.appliesTo,
+  });
+
+  /// Names its control: `<row key>-action-<id>`.
+  final String id;
+
+  /// What the button says; the record's name follows it for a screen reader
+  /// and in the tooltip: "Approve Ada".
+  final String label;
+
+  /// Does it to the row and answers what to tell the person, or null.
+  final Future<String?> Function(R row) run;
+
+  /// Whether the row is offered it; every row when null. A comment already
+  /// approved is not offered Approve.
+  final bool Function(R row)? appliesTo;
+}
+
+/// One press that narrows the list to a filter, with how many match:
+/// "Waiting (2)". Pressed again, it lets the list go.
+class DVDataQuickFilter {
+  const DVDataQuickFilter({
+    required this.id,
+    required this.label,
+    required this.filter,
+    this.count,
+  });
+
+  /// Names its control: `<keyPrefix>-quick-<id>`.
+  final String id;
+  final String label;
+
+  /// `field:value`, as [DVDataView.filters] holds it.
+  final String filter;
+
+  /// How many records match, shown after the label; null when not known.
+  final int? count;
+}
+
 /// Where a table keeps what its reader chose: the columns they hid.
 ///
 /// Studio keeps it on the server for each signed-in person, so it follows
@@ -294,6 +340,9 @@ class DVDataTable<R> extends StatefulWidget {
     this.onOpen,
     this.selectedKey,
     this.actions = const <Never>[],
+    this.rowActions = const <Never>[],
+    this.quickFilters = const <DVDataQuickFilter>[],
+    this.rowName,
     this.preferences,
     this.onChanged,
     this.error,
@@ -341,6 +390,16 @@ class DVDataTable<R> extends StatefulWidget {
 
   /// What can be done to the ticked rows.
   final List<DVDataAction<R>> actions;
+
+  /// What can be done to one row with one click, on the row itself.
+  final List<DVDataRowAction<R>> rowActions;
+
+  /// Presses that narrow the list to a filter, beside the search.
+  final List<DVDataQuickFilter> quickFilters;
+
+  /// What a row is called, for a screen reader, its box and its actions:
+  /// "Open Ada", "Approve Ada". Its cells, joined, when null.
+  final String Function(R row)? rowName;
 
   /// Where the columns a person hid are kept; null keeps them for as long as
   /// the table is on screen.
@@ -489,6 +548,51 @@ class _DVDataTableState<R> extends State<DVDataTable<R>> {
         perPage: widget.view.perPage,
       ));
 
+  /// What [row] is called: [DVDataTable.rowName], or its shown cells.
+  String _nameOf(R row) {
+    final String? named = widget.rowName?.call(row).trim();
+    if (named != null && named.isNotEmpty) return named;
+    final String cells = <String>[
+      for (final DVDataColumn<R> c in _shownColumns)
+        if (c.cell(row).trim().isNotEmpty) c.cell(row).trim(),
+    ].take(3).join(', ');
+    return cells.isEmpty ? widget.keyOf(row) : cells;
+  }
+
+  /// Runs [action] on [row], with what it says shown as a bulk action's is.
+  Future<void> _runOnRow(DVDataRowAction<R> action, R row) async {
+    setState(() => _busy = true);
+    String? said;
+    bool problem = false;
+    try {
+      said = await action.run(row);
+    } catch (error) {
+      said = error is DVStudioRemoteError ? error.message : '$error';
+      problem = true;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _notice = said;
+      _noticeIsProblem = problem;
+    });
+    widget.onChanged?.call();
+  }
+
+  /// The list narrowed to [quick]'s filter, or let go when it already is.
+  void _toggleQuick(DVDataQuickFilter quick) {
+    final bool on = widget.view.filters.length == 1 &&
+        widget.view.filters.single == quick.filter;
+    setState(() => _filterField = null);
+    _show(DVDataView(
+      search: widget.view.search,
+      filters: on ? const <String>[] : <String>[quick.filter],
+      sort: widget.view.sort,
+      descending: widget.view.descending,
+      perPage: widget.view.perPage,
+    ));
+  }
+
   String _count(int count) =>
       '$count ${count == 1 ? 'record' : 'records'}';
 
@@ -614,6 +718,16 @@ class _DVDataTableState<R> extends State<DVDataTable<R>> {
                 onChanged: _searchFor,
               ),
             ),
+            for (final DVDataQuickFilter quick in widget.quickFilters)
+              _DVDataQuickToggle(
+                key: ValueKey<String>('${widget.keyPrefix}-quick-${quick.id}'),
+                label: quick.count == null
+                    ? quick.label
+                    : '${quick.label} (${quick.count})',
+                on: widget.view.filters.length == 1 &&
+                    widget.view.filters.single == quick.filter,
+                onTap: () => _toggleQuick(quick),
+              ),
             ..._filterControls(),
             _DVDataColumnsControl(
               key: ValueKey<String>('${widget.keyPrefix}-columns'),
@@ -709,7 +823,7 @@ class _DVDataTableState<R> extends State<DVDataTable<R>> {
                       _DVDataCheck(
                         key: ValueKey<String>(
                             '$_rowPrefix-check-${widget.keyOf(row)}'),
-                        label: 'Choose ${widget.keyOf(row)}',
+                        label: 'Choose ${_nameOf(row)}',
                         checked: _chosen.contains(widget.keyOf(row)),
                         onTap: () => setState(() {
                           final String key = widget.keyOf(row);
@@ -725,6 +839,29 @@ class _DVDataTableState<R> extends State<DVDataTable<R>> {
               for (final R row in shown)
                 ValueKey<String>('$_rowPrefix-${widget.keyOf(row)}'),
             ],
+            rowNames: <String>[for (final R row in shown) _nameOf(row)],
+            trailing: widget.rowActions.isEmpty
+                ? null
+                : <Widget>[
+                    for (final R row in shown)
+                      Wrap(
+                        spacing: DVStudioStyle.space1,
+                        children: <Widget>[
+                          for (final DVDataRowAction<R> action
+                              in widget.rowActions)
+                            if (action.appliesTo?.call(row) ?? true)
+                              _DVDataRowButton(
+                                key: ValueKey<String>(
+                                    '$_rowPrefix-${widget.keyOf(row)}-action-${action.id}'),
+                                label: action.label,
+                                name: '${action.label} ${_nameOf(row)}',
+                                enabled: !_busy,
+                                onTap: () =>
+                                    unawaited(_runOnRow(action, row)),
+                              ),
+                        ],
+                      ),
+                  ],
             selected: widget.selectedKey == null
                 ? null
                 : shown.indexWhere(
@@ -944,11 +1081,20 @@ class _DVDataGrid extends StatelessWidget {
     this.leading,
     this.headerLeading,
     this.reorder,
+    this.rowNames,
+    this.trailing,
   });
 
   /// The rows' handles: what each is called, the key each carries
   /// (`<keyPrefix>-<key>`), and what moving one does.
   final ({List<String> labels, String keyPrefix, List<String> keys, void Function(int from, int to) move})? reorder;
+
+  /// What each row is called, for a screen reader: its cells are one
+  /// control named "Open <name>" when the rows open.
+  final List<String>? rowNames;
+
+  /// Each row's own one-click actions, at its end.
+  final List<Widget>? trailing;
 
   final List<String> headers;
   final List<Widget>? headerCells;
@@ -964,13 +1110,43 @@ class _DVDataGrid extends StatelessWidget {
   /// rather than squeezing a heading until it breaks mid-word.
   static const double minColumnWidth = 112;
 
+  /// The room a row's one-click actions take.
+  static const double trailingWidth = 180;
+
+  /// Row [i]'s cells: one control, "Open <name>", a Tab stop that Enter and
+  /// Space open, when the rows open; plain text otherwise. Without it a row
+  /// was a bare gesture: no name, no role and no keyboard way in.
+  Widget _cells(int i, Widget Function(String text) cell) {
+    final Widget cells = Row(children: <Widget>[
+      for (final String value in rows[i]) Expanded(child: cell(value)),
+    ]);
+    final void Function(int index)? open = onTap;
+    if (open == null) return cells;
+    final String name = rowNames?[i] ?? rows[i].join(', ');
+    return _DVDataPressable(
+      label: 'Open $name',
+      tooltip: 'Open $name',
+      selected: selected == i,
+      onTap: () => open(i),
+      builder: (bool focused, bool hovered) => DecoratedBox(
+        decoration: BoxDecoration(
+          border: focused
+              ? Border.all(color: DVStudioStyle.accent, width: 2)
+              : null,
+        ),
+        child: cells,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints box) {
         final double needed = headers.length * minColumnWidth +
             (leading == null ? 0 : leadingWidth + DVStudioStyle.space2) +
-            (reorder == null ? 0 : leadingWidth);
+            (reorder == null ? 0 : leadingWidth) +
+            (trailing == null ? 0 : trailingWidth);
         if (!box.maxWidth.isFinite || box.maxWidth >= needed) return _table();
         return _DVDataSideways(
           child: SizedBox(width: needed, child: _table()),
@@ -1012,6 +1188,8 @@ class _DVDataGrid extends StatelessWidget {
                 ),
               for (int column = 0; column < headers.length; column++)
                 Expanded(child: headerCells?[column] ?? cell(headers[column])),
+              if (trailing != null)
+                const SizedBox(width: trailingWidth),
             ]),
           ),
           if (reorder case final ({List<String> labels, String keyPrefix, List<String> keys, void Function(int from, int to) move}) order)
@@ -1070,8 +1248,18 @@ class _DVDataGrid extends StatelessWidget {
                           child: Center(child: leading![i]),
                         ),
                       ),
-                    for (final String value in rows[i])
-                      Expanded(child: cell(value)),
+                    Expanded(child: _cells(i, cell)),
+                    if (trailing != null)
+                      SizedBox(
+                        width: trailingWidth,
+                        child: Padding(
+                          padding: const .only(right: DVStudioStyle.space2),
+                          child: Align(
+                            alignment: .centerRight,
+                            child: trailing![i],
+                          ),
+                        ),
+                      ),
                   ]),
                 ),
               ),
@@ -1149,6 +1337,92 @@ class _DVDataMoveHandle extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A row's one-click action: a small button that says its verb, named for
+/// a reader with the record it acts on ("Approve Ada").
+class _DVDataRowButton extends StatelessWidget {
+  const _DVDataRowButton({
+    super.key,
+    required this.label,
+    required this.name,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final String name;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => _DVDataPressable(
+        label: name,
+        tooltip: name,
+        onTap: enabled ? onTap : () {},
+        builder: (bool focused, bool hovered) => Container(
+          constraints: const BoxConstraints(minHeight: 28),
+          padding: const .symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: hovered ? DVStudioStyle.selected : DVStudioStyle.surface,
+            borderRadius: .circular(DVStudioStyle.radiusSmall),
+            border: Border.all(
+              color: focused ? DVStudioStyle.accent : DVStudioStyle.lineStrong,
+              width: focused ? 2 : 1,
+            ),
+          ),
+          child: Text(
+            label,
+            style: const TextStyle(
+                fontSize: 12, fontWeight: .w600, color: DVStudioStyle.ink),
+          ),
+        ),
+      );
+}
+
+/// A quick filter: pressed, the list shows only what it names.
+class _DVDataQuickToggle extends StatelessWidget {
+  const _DVDataQuickToggle({
+    super.key,
+    required this.label,
+    required this.on,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => _DVDataPressable(
+        label: on ? '$label, shown. Show every record' : 'Show only: $label',
+        tooltip: on ? 'Show every record' : 'Show only: $label',
+        selected: on,
+        onTap: onTap,
+        builder: (bool focused, bool hovered) => Container(
+          height: 32,
+          padding: const .symmetric(horizontal: 12),
+          alignment: .center,
+          decoration: BoxDecoration(
+            color: on ? DVStudioStyle.selected : DVStudioStyle.surface,
+            borderRadius: .circular(999),
+            border: Border.all(
+              color: on || focused
+                  ? DVStudioStyle.accent
+                  : DVStudioStyle.lineStrong,
+              width: focused ? 2 : 1,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: on ? .w600 : .w500,
+              color: DVStudioStyle.ink,
+            ),
+          ),
+        ),
+      );
 }
 
 /// What a control in the table is to a keyboard, a mouse and a reader: one

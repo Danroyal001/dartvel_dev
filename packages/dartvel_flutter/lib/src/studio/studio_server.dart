@@ -37,6 +37,7 @@ import 'package:dartvel_core/dartvel.dart'
         DVModelAccess,
         DVStudioFieldSpec,
         DVStudioIndexSpec,
+        DVStudioStatusSpec,
         DVStudioModelOrigin;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
@@ -225,11 +226,13 @@ class DVStudioModel {
     this.indexes = const <DVStudioIndexSpec>[],
     this.access,
     this.workflow = false,
+    this.status,
     String? titleField,
   }) : _titleField = titleField;
 
   factory DVStudioModel.fromJson(Map<String, Object?> json) => DVStudioModel(
         workflow: json['workflow'] == true,
+        status: DVStudioStatusSpec.tryFromJson(json['status']),
         titleField: json['titleField'] is String
             ? json['titleField']! as String
             : null,
@@ -301,6 +304,16 @@ class DVStudioModel {
   final String key;
   final List<DVStudioField> fields;
   final bool versioned;
+
+  /// The field that says where a record is in a review, what it holds while
+  /// it waits and the one-click actions (`@DVModel.statusField`), or null.
+  final DVStudioStatusSpec? status;
+
+  /// The filter that lists this model's waiting records, or null.
+  String? get waitingFilter {
+    final DVStudioStatusSpec? spec = status;
+    return spec == null ? null : '${spec.field}:${spec.waiting}';
+  }
 
   /// The field the backend says a record is called by, if it said one.
   final String? _titleField;
@@ -2143,6 +2156,38 @@ class DVStudioModelsSection extends StatefulWidget {
 
 class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
   List<DVStudioModel>? _models;
+
+  /// How many records of each model with a status field wait, by model.
+  Map<String, int> _waiting = const <String, int>{};
+
+  /// Counts the waiting records of every model in [models] that has a
+  /// status field: one record asked for, the total read.
+  Future<void> _countWaiting(List<DVStudioModel> models) async {
+    final Map<String, int> counts = <String, int>{};
+    for (final DVStudioModel model in models) {
+      final String? filter = model.waitingFilter;
+      if (filter == null || model.workflow) continue;
+      try {
+        counts[model.model] = (await widget.client.recordPage(model.model,
+                DVStudioRecordList(filters: <String>[filter], perPage: 1)))
+            .total;
+      } on Object {
+        continue;
+      }
+    }
+    if (mounted) setState(() => _waiting = counts);
+  }
+
+  /// [field] set to [value] on [record], from one click on its row.
+  Future<String?> _setOne(DVStudioModel model, DVStudioRecordData record,
+      String field, String value, String label) async {
+    final String? said = await _setChosen(
+        model, <DVStudioRecordData>[record], field, value);
+    unawaited(_countWaiting(_models ?? const <DVStudioModel>[]));
+    return said == null || said.contains('could not')
+        ? said
+        : '${model.titleOf(record)}: $label done.';
+  }
   DVStudioModel? _model;
   List<DVStudioRecordData>? _records;
 
@@ -2352,6 +2397,22 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
         run: (List<DVStudioRecordData> rows) => _download(model, rows),
       ),
     ];
+    // A status field's own actions, on every record ticked as on one row.
+    if (model.status case final DVStudioStatusSpec status) {
+      for (final MapEntry<String, String> action in status.actions.entries) {
+        actions.add(DVDataAction<DVStudioRecordData>(
+          id: 'status-${_actionId(action.key)}',
+          label: action.key,
+          icon: Icons.task_alt_outlined,
+          run: (List<DVStudioRecordData> rows) async {
+            final String? said =
+                await _setChosen(model, rows, status.field, action.value);
+            unawaited(_countWaiting(_models ?? const <DVStudioModel>[]));
+            return said;
+          },
+        ));
+      }
+    }
     for (final DVStudioField field in model.visibleFields) {
       if (field.sensitive || field.isCollection || field.name == model.key) {
         continue;
@@ -2401,6 +2462,7 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
         _models = models;
         _sourceWritable = catalog.sourceWritable;
       });
+      unawaited(_countWaiting(models));
       final DVStudioModel? chosen = models
               .where((DVStudioModel m) => m.model == (select ?? _model?.model))
               .firstOrNull ??
@@ -2546,12 +2608,16 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
                       '${model.visibleFields.length} fields',
               icon: Icons.table_rows_outlined,
               selected: model == _model && !(_designing && _model == null),
-              trailing: DVStudioStyle.badge(
-                model.designed ? 'Studio' : 'Code',
-                tone: model.designed
-                    ? DVStudioStyle.success
-                    : DVStudioStyle.muted,
-              ),
+              // What waits for someone, counted in the badge's place, so a
+              // queue is seen from the list of models.
+              trailing: (_waiting[model.model] ?? 0) > 0
+                  ? DVStudioStyle.badge('${_waiting[model.model]} waiting')
+                  : DVStudioStyle.badge(
+                      model.designed ? 'Studio' : 'Code',
+                      tone: model.designed
+                          ? DVStudioStyle.success
+                          : DVStudioStyle.muted,
+                    ),
               onTap: () => unawaited(_open(model, userChose: true)),
             ),
         ],
@@ -2644,6 +2710,28 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
         widget.onSelect?.call(_withList('${model.model}/${record.key}'));
       },
       actions: _actions(model),
+      rowName: model.titleOf,
+      rowActions: <DVDataRowAction<DVStudioRecordData>>[
+        if (model.status case final DVStudioStatusSpec status)
+          for (final MapEntry<String, String> action in status.actions.entries)
+            DVDataRowAction<DVStudioRecordData>(
+              id: _actionId(action.key),
+              label: action.key,
+              appliesTo: (DVStudioRecordData r) =>
+                  '${r.values[status.field]}' != action.value,
+              run: (DVStudioRecordData r) =>
+                  _setOne(model, r, status.field, action.value, action.key),
+            ),
+      ],
+      quickFilters: <DVDataQuickFilter>[
+        if (model.waitingFilter != null)
+          DVDataQuickFilter(
+            id: 'waiting',
+            label: 'Waiting',
+            filter: model.waitingFilter!,
+            count: _waiting[model.model],
+          ),
+      ],
       preferences: _DVStudioTablePreferences(widget.client),
       onChanged: () => unawaited(_readPage(model)),
     );
@@ -2859,6 +2947,12 @@ String _rowName(DVStudioModel model, DVStudioRecordData record) {
   }
   return record.key;
 }
+
+/// An action's label as a key: `Mark as spam` is `mark-as-spam`.
+String _actionId(String label) => label
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+    .replaceAll(RegExp(r'^-+|-+$'), '');
 
 /// `1 record`, `2 records`.
 String _recordCount(int count) => count == 1 ? '1 record' : '$count records';
