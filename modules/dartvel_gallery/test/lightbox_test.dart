@@ -107,6 +107,28 @@ void main() {
     expect(went, <String>['/albums/trip/p3']);
   });
 
+  testWidgets('in a light app, everything drawn in the lightbox is dark with readable text, a link preview included', (WidgetTester tester) async {
+    // The lightbox swapped in a dark colour scheme and kept the light theme's
+    // text and canvas colours: a link's preview card, drawn from that theme,
+    // came out a light card whose address line was dark text on a dark bar.
+    await _open(tester, 'p2');
+    final ThemeData inside = Theme.of(tester.element(find.text('Photo 2 of 3')));
+    double contrast(Color a, Color b) {
+      final double la = a.computeLuminance(), lb = b.computeLuminance();
+      return ((la > lb ? la : lb) + 0.05) / ((la > lb ? lb : la) + 0.05);
+    }
+    expect(inside.brightness, Brightness.dark);
+    expect(inside.canvasColor.computeLuminance(), lessThan(0.2), reason: 'a Material with no colour, as the preview card is');
+    for (final (String role, TextStyle? style) in <(String, TextStyle?)>[
+      ('bodySmall', inside.textTheme.bodySmall),
+      ('titleSmall', inside.textTheme.titleSmall),
+      ('bodyMedium', inside.textTheme.bodyMedium),
+    ]) {
+      expect(contrast(style!.color!, inside.colorScheme.surfaceContainerHighest), greaterThanOrEqualTo(4.5), reason: role);
+      expect(contrast(style.color!, inside.canvasColor), greaterThanOrEqualTo(4.5), reason: role);
+    }
+  });
+
   testWidgets('Escape goes back to the album, and the album focuses that photo', (WidgetTester tester) async {
     final List<String> went = await _open(tester, 'p2');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);

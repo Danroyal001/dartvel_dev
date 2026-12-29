@@ -273,7 +273,7 @@ class _GalleryLightboxState extends State<GalleryLightbox> {
         ? app.colorScheme
         : ColorScheme.fromSeed(seedColor: app.colorScheme.primary, brightness: Brightness.dark);
     return Theme(
-      data: app.copyWith(colorScheme: dark),
+      data: app.colorScheme.brightness == Brightness.dark ? app : _darkFrom(app, dark),
       child: Semantics(
         key: galleryLightboxKey,
         scopesRoute: true,
@@ -300,6 +300,20 @@ class _GalleryLightboxState extends State<GalleryLightbox> {
       ),
     );
   }
+
+  /// A whole dark theme, not a light one with a dark scheme: canvas, card and
+  /// text colours follow the scheme, so what the framework draws in the
+  /// lightbox -- a link's preview card, a tooltip -- is dark and readable. The
+  /// app's fonts and density are kept.
+  static ThemeData _darkFrom(ThemeData app, ColorScheme dark) => ThemeData(
+        useMaterial3: app.useMaterial3,
+        colorScheme: dark,
+        visualDensity: app.visualDensity,
+        platform: app.platform,
+      ).copyWith(
+        textTheme: app.textTheme.apply(bodyColor: dark.onSurface, displayColor: dark.onSurface, decorationColor: dark.onSurface),
+        primaryTextTheme: app.primaryTextTheme.apply(bodyColor: dark.onPrimary, displayColor: dark.onPrimary),
+      );
 
   Widget _content(BuildContext context) {
     final GalleryPhotoPage page = _page;
