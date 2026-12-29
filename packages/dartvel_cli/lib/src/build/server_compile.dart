@@ -35,6 +35,7 @@ import 'server_binary.dart' show DVServerBinaryRun, dvServerBinaryEntrypoint;
 import 'package:crypto/crypto.dart';
 
 import 'build_cache.dart' show DVContentHash, dvAddCompiledSources, dvPathDependencies;
+import 'rust_type_flow.dart';
 import 'server_kernel.dart';
 import 'source_closure.dart';
 
@@ -51,6 +52,12 @@ final class DVAotToolchain {
 
   String get runtime => p.join(sdk, 'bin', Platform.isWindows ? 'dartaotruntime.exe' : 'dartaotruntime');
   String get genKernel => p.join(sdk, 'bin', 'snapshots', 'gen_kernel_aot.dart.snapshot');
+
+  /// The SDK's version, as its `version` file says.
+  String get version {
+    final File file = File(p.join(sdk, 'version'));
+    return file.existsSync() ? file.readAsStringSync().trim() : '';
+  }
   String get genSnapshot => p.join(sdk, 'bin', 'utils', Platform.isWindows ? 'gen_snapshot.exe' : 'gen_snapshot');
   String get platform => p.join(sdk, 'lib', '_internal', 'vm_platform_product.dill');
 
@@ -110,6 +117,7 @@ Future<DVCompiledServer> dvCompileServer({
   bool units = true,
   Map<String, String> defines = const <String, String>{},
   bool incremental = true,
+  Future<DVRustTypeFlowChoice> Function(DVAotToolchain toolchain)? rustTypeFlow,
 }) async {
   final DVAotToolchain? toolchain = units && Platform.isLinux ? DVAotToolchain.find(dart) : null;
   final Directory work = Directory(p.join(root, '.dart_tool', 'dartvel', 'server_compile'))
@@ -179,10 +187,16 @@ Future<DVCompiledServer> dvCompileServer({
       fallback = 'a file''s directives could not be read';
     }
   }
-  Future<ProcessResult> aotKernel({String? fromDill}) => run(
+  // The type-flow stage in Rust where this CLI carries it (rust_type_flow.dart):
+  // the driver runs where gen_kernel would, with the same arguments, and
+  // anything short of it saying the Rust stage ran means gen_kernel compiles.
+  final DVRustTypeFlowChoice rustChoice = await (rustTypeFlow ??
+      (DVAotToolchain toolchain) => dvRustTypeFlowOfThisCli(sdkVersion: toolchain.version))(toolchain);
+  String typeFlow = "Type-flow stage: the SDK's gen_kernel (${rustChoice.why}).";
+  Future<ProcessResult> genKernel(String program, {String? fromDill}) => run(
         toolchain.runtime,
         <String>[
-          toolchain.genKernel,
+          program,
           '--platform',
           toolchain.platform,
           '--aot',
@@ -198,6 +212,23 @@ Future<DVCompiledServer> dvCompileServer({
         ],
         workingDirectory: root,
       );
+  bool rustRefused = false;
+  Future<ProcessResult> aotKernel({String? fromDill}) async {
+    final DVRustTypeFlow? rust = rustChoice.stage;
+    if (rust != null && !rustRefused) {
+      final ProcessResult driven = await genKernel(rust.driver, fromDill: fromDill);
+      if (driven.exitCode == 0 && '${driven.stdout}'.contains(dvRustTypeFlowRan)) {
+        typeFlow = 'Type-flow stage: Rust (dartvel_tfa).';
+        return driven;
+      }
+      rustRefused = true;
+      final String said = '${driven.stderr}'.trim().split('\n').last.replaceFirst('dartvel_tfa declined: ', '');
+      typeFlow = "Type-flow stage: the SDK's gen_kernel (the Rust stage "
+          '${driven.exitCode == dvRustTypeFlowDeclined ? 'declined: $said' : driven.exitCode == 0 ? 'did not run' : 'exited ${driven.exitCode}'}).';
+    }
+    return genKernel(toolchain.genKernel, fromDill: fromDill);
+  }
+
   // frontend_server's incremental kernel leaves the platform out (it
   // links it only in batch mode); gen_kernel reads concatenated kernel
   // components, so the platform goes in front, as a linked kernel has it.
@@ -275,6 +306,7 @@ Future<DVCompiledServer> dvCompileServer({
   return DVCompiledServer(
     ok: true,
     lines: <String>[
+      typeFlow,
       if (plain == null && fallback != null) 'Front end: compiled from source ($fallback).',
       if (plain != null)
         switch (plain.reuse) {

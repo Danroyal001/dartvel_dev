@@ -6,6 +6,9 @@ analyzer:
     - '**/.dart_tool/**'
     - .dartvel/**
     - '**/.dartvel/**'
+    # Built against the Dart SDK's own pkg/ sources, which no pubspec here
+    # resolves (packages/dartvel_cli/tool/embed_rust_type_flow.dart).
+    - rust/dartvel_tfa/driver/**
 
 linter:
   rules:

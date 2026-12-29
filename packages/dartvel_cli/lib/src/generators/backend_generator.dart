@@ -1668,6 +1668,19 @@ ${serverBoot.map((DVBootHook hook) => '  ${hook.step},').join('\n')}
     // once, however many times its router is built.
     final bool serverModels = File(p.join(root, 'lib', 'dartvel_client', 'models_server.g.dart')).existsSync() &&
         File(p.join(root, 'lib', 'dartvel_client', 'models_server.g.dart')).readAsStringSync().contains('void registerDartvelModels(');
+    // A mounted module's models register on this server too: their rules,
+    // codecs and probes, without which Studio and the data API could not
+    // hold a module's records to the rules its models declare.
+    final List<(String, String)> moduleServerModels = <(String, String)>[
+      for (final (int i, DVModuleMount mount) in dvDiscoverModuleMounts(root).indexed)
+        if (studioModules.contains((mount.packageName, 'dvStudioModule$i')) &&
+            (File(p.join(root, mount.sourcePath, 'lib', 'dartvel_client', 'models_server.g.dart'))
+                    .existsSync() &&
+                File(p.join(root, mount.sourcePath, 'lib', 'dartvel_client', 'models_server.g.dart'))
+                    .readAsStringSync()
+                    .contains('void registerDartvelModels(')))
+          (mount.packageName, 'dvServerModule$i'),
+    ];
     if (pageHooksImport != null && RegExp(r'''import\s+['"]package:flutter/''').hasMatch(pageHooks.readAsStringSync())) {
       throw StateError('DV-PAGE-010: ${p.relative(pageHooks.path, from: root)} imports Flutter, but it is compiled into the server. Read data with package:dartvel_core and the generated server models only.');
     }
@@ -1761,7 +1774,7 @@ import 'package:$pkgName/dartvel_client/model_pages.g.dart' show dartvelModelPag
 ${pageHooksImport ?? ''}
 ${modulePageHookImports.join('\n')}
 ${serverModels ? "import 'package:$pkgName/dartvel_client/models_server.g.dart' as dv_server_models;" : ''}
-${studioModules.map(((String, String) m) => "import 'package:${m.$1}/dartvel_client/model_pages.g.dart' as ${m.$2} show dartvelStudioModels;\n").join()}import 'package:$pkgName/dartvel_client/modules_data.g.dart' show registerDartvelModules;
+${moduleServerModels.map(((String, String) m) => "import 'package:${m.$1}/dartvel_client/models_server.g.dart' as ${m.$2} show registerDartvelModels;\n").join()}${studioModules.map(((String, String) m) => "import 'package:${m.$1}/dartvel_client/model_pages.g.dart' as ${m.$2} show dartvelStudioModels;\n").join()}import 'package:$pkgName/dartvel_client/modules_data.g.dart' show registerDartvelModules;
 import 'package:$pkgName/dartvel_client/studio_documents.g.dart' show dartvelStudioDocuments;
 import 'package:$pkgName/dartvel_client/schedules.g.dart' show dartvelBackendCronEntries, dartvelStartBackendSchedules;
 import 'package:$pkgName/dartvel_client/ai_tools.g.dart' show registerDartvelAITools;
@@ -2145,7 +2158,7 @@ ${servesCrashes ? '/// The crash endpoint\'s ingest, built on the first report.\
     headers: dv.Headers({'content-type': 'text/plain; charset=utf-8'}),
     body: Stream<List<int>>.value(conv.utf8.encode('CSRF token missing')));
 
-$middlewareRegistration${serverModels ? "bool _dvServerModelsRegistered = false;\n\n/// Registers the application's models once, however many routers are built.\nvoid dartvelRegisterServerModels() {\n  if (_dvServerModelsRegistered) return;\n  _dvServerModelsRegistered = true;\n  dv_server_models.registerDartvelModels();\n}\n" : ''}
+$middlewareRegistration${serverModels ? "bool _dvServerModelsRegistered = false;\n\n/// Registers the application's models once, however many routers are built.\nvoid dartvelRegisterServerModels() {\n  if (_dvServerModelsRegistered) return;\n  _dvServerModelsRegistered = true;\n  dv_server_models.registerDartvelModels();\n${moduleServerModels.map(((String, String) m) => '  ${m.$2}.registerDartvelModels();\n').join()}}\n" : ''}
 dv.Router buildBackendRouter() {
   // The application's models, so a function returning one encodes through
   // its serializer (core.dvToEncodable) the way the client decodes it.

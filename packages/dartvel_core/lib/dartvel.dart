@@ -171,7 +171,8 @@ export 'src/database/adapters.dart';
 export 'src/database/connection.dart';
 export 'src/database/mysql.dart';
 export 'src/database/postgres.dart';
-export 'src/database/records.dart';
+export 'src/database/records.dart' hide dvSortRecordMaps;
+export 'src/data/workflow_writes.dart';
 export 'src/database/transactions.dart' show DVTransactional;
 export 'src/data/model_query.dart' hide DVQuerySource;
 export 'src/data/model_relations.dart';
@@ -212,7 +213,7 @@ export 'src/http/refusal.dart';
 // says so with DVCallQueued; DV.Platform.network.queue reads the queue.
 export 'src/data/offline_calls.dart' show DVCallQueued, DVQueuedCalls, DVRefusedCall;
 export 'src/http/idempotency.dart';
-export 'src/validation/validator.dart';
+export 'src/validation/validator.dart' hide dvModelRulesFor;
 export 'src/session/session_data.dart';
 export 'src/http/link_preview.dart';
 export 'src/http/link_preview_server.dart';

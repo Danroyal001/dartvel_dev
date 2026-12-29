@@ -1,5 +1,5 @@
 // The upstream side of the oracle for the Rust port of the TFA transformer
-// (experiments/dart_sdk/pkg/vm/rust, transformer.rs).
+// (rust/dart_sdk/pkg/vm/rust, transformer.rs).
 //
 // It runs upstream's type-flow stage of `gen_kernel --aot`
 // (pkg/vm/lib/transformations/type_flow/transformer.dart,

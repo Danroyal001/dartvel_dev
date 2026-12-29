@@ -133,63 +133,68 @@ fn constructorRootsMut<'a>(out: &mut Vec<NodeMut<'a>>, c: &'a mut Constructor) {
 pub fn componentRootsMut(component: &mut Component) -> Vec<NodeMut<'_>> {
     let mut out = Vec::new();
     for library in component.libraries.iter_mut() {
-        for e in library.annotations.iter_mut() {
-            out.push(NodeMut::Expression(e));
-        }
-        for d in library.dependencies.iter_mut() {
-            for e in d.annotations.iter_mut() {
-                out.push(NodeMut::Expression(e));
-            }
-        }
-        for p in library.parts.iter_mut() {
-            for e in p.annotations.iter_mut() {
-                out.push(NodeMut::Expression(e));
-            }
-        }
-        for t in library.typedefs.iter_mut() {
-            for e in t.annotations.iter_mut() {
-                out.push(NodeMut::Expression(e));
-            }
-            typeParametersMut(&mut out, &mut t.typeParameters);
-        }
-        for c in library.classes.iter_mut() {
-            for e in c.annotations.iter_mut() {
-                out.push(NodeMut::Expression(e));
-            }
-            typeParametersMut(&mut out, &mut c.typeParameters);
-            for f in c.fields.iter_mut() {
-                fieldRootsMut(&mut out, f);
-            }
-            for k in c.constructors.iter_mut() {
-                constructorRootsMut(&mut out, k);
-            }
-            for p in c.procedures.iter_mut() {
-                procedureRootsMut(&mut out, p);
-            }
-        }
-        for x in library.extensions.iter_mut() {
-            for e in x.annotations.iter_mut() {
-                out.push(NodeMut::Expression(e));
-            }
-            typeParametersMut(&mut out, &mut x.typeParameters);
-        }
-        for x in library.extensionTypeDeclarations.iter_mut() {
-            for e in x.annotations.iter_mut() {
-                out.push(NodeMut::Expression(e));
-            }
-            typeParametersMut(&mut out, &mut x.typeParameters);
-            for p in x.procedures.iter_mut() {
-                procedureRootsMut(&mut out, p);
-            }
-        }
-        for f in library.fields.iter_mut() {
-            fieldRootsMut(&mut out, f);
-        }
-        for p in library.procedures.iter_mut() {
-            procedureRootsMut(&mut out, p);
-        }
+        libraryRootsMut(&mut out, library);
     }
     out
+}
+
+/// The roots [componentRootsMut] finds under one library.
+pub fn libraryRootsMut<'a>(out: &mut Vec<NodeMut<'a>>, library: &'a mut Library) {
+    for e in library.annotations.iter_mut() {
+        out.push(NodeMut::Expression(e));
+    }
+    for d in library.dependencies.iter_mut() {
+        for e in d.annotations.iter_mut() {
+            out.push(NodeMut::Expression(e));
+        }
+    }
+    for p in library.parts.iter_mut() {
+        for e in p.annotations.iter_mut() {
+            out.push(NodeMut::Expression(e));
+        }
+    }
+    for t in library.typedefs.iter_mut() {
+        for e in t.annotations.iter_mut() {
+            out.push(NodeMut::Expression(e));
+        }
+        typeParametersMut(out, &mut t.typeParameters);
+    }
+    for c in library.classes.iter_mut() {
+        for e in c.annotations.iter_mut() {
+            out.push(NodeMut::Expression(e));
+        }
+        typeParametersMut(out, &mut c.typeParameters);
+        for f in c.fields.iter_mut() {
+            fieldRootsMut(out, f);
+        }
+        for k in c.constructors.iter_mut() {
+            constructorRootsMut(out, k);
+        }
+        for p in c.procedures.iter_mut() {
+            procedureRootsMut(out, p);
+        }
+    }
+    for x in library.extensions.iter_mut() {
+        for e in x.annotations.iter_mut() {
+            out.push(NodeMut::Expression(e));
+        }
+        typeParametersMut(out, &mut x.typeParameters);
+    }
+    for x in library.extensionTypeDeclarations.iter_mut() {
+        for e in x.annotations.iter_mut() {
+            out.push(NodeMut::Expression(e));
+        }
+        typeParametersMut(out, &mut x.typeParameters);
+        for p in x.procedures.iter_mut() {
+            procedureRootsMut(out, p);
+        }
+    }
+    for f in library.fields.iter_mut() {
+        fieldRootsMut(out, f);
+    }
+    for p in library.procedures.iter_mut() {
+        procedureRootsMut(out, p);
+    }
 }
 
 /// Calls [f] on every node of the tree under [component]'s libraries.

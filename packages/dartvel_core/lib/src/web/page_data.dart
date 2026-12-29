@@ -11,6 +11,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../annotations/model_access.dart' show DVModelAccess;
+import '../data/record_preview.dart' show DVRecordPreview;
 import '../cache/adapters.dart';
 import '../tenancy/tenants.dart';
 import 'asset_http_policy.dart';
@@ -1431,6 +1432,9 @@ class DVPageDataCache {
   Future<DVPageData?> resolve(DVPageRequest request, DVPageDataResolver resolver, DVPageDataMode mode) async {
     if (mode == DVPageDataMode.defer) return null;
     if (mode == DVPageDataMode.await_) return resolver(request);
+    // A draft shown through a preview link is never kept, and a page kept
+    // from before is not the preview.
+    if (DVRecordPreview.active) return resolver(request);
 
     final String key = _keyFor(request);
     final _Kept? have = await _read(key);
