@@ -273,9 +273,16 @@ const String _formDoc = '<h1>Get in touch</h1>\n<p>We answer within a day.</p>\n
     '<p><label>Your name <input data-dv-field="Your name" aria-label="Your name" name="name"></label></p>\n'
     '<p><strong role="button" aria-label="Send message">Send message</strong></p>\n';
 
-Map<String, Object?> _formPage() {
-  Map<String, Object?> box(List<num> rect, String fill, String border) =>
-      <String, Object?>{'k': 'b', 'r': rect, 'z': 1, 's': true, 'bg': fill, 'rad': <num>[12, 12, 12, 12], 'bd': <Object?>[1, border]};
+Map<String, Object?> _formPage({bool unfilled = false}) {
+  Map<String, Object?> box(List<num> rect, String fill, String border) => <String, Object?>{
+        'k': 'b',
+        'r': rect,
+        'z': 1,
+        's': true,
+        if (!unfilled) 'bg': fill,
+        if (!unfilled) 'rad': <num>[12, 12, 12, 12],
+        'bd': <Object?>[1, border],
+      };
   Map<String, Object?> button(String fill) =>
       <String, Object?>{'k': 'b', 'r': <num>[16, 260, 160, 48], 'z': 1, 's': true, 'bg': fill, 'rad': <num>[24, 24, 24, 24]};
   List<Map<String, Object?>> items({required bool dark}) => <Map<String, Object?>>[
@@ -326,6 +333,20 @@ void formThemeTests() {
     expect(noScript, contains('prefers-color-scheme:dark'));
     expect(noScript, contains('#1e1e24'));
     expect(noScript, contains('#9db4ff'));
+  });
+
+  // A field the app draws as a line or an outline, with no fill: the
+  // reading column's own white (or dark) box and rounded corners stayed
+  // under it, so the field was a filled box the app never paints, its words
+  // pressed against the box's left edge.
+  test('a field the app paints with no fill has none, and no corners', () {
+    final String unfilled = dvSsrFirstTheme(<(String, Map<String, Object?>)>[(_formDoc, _formPage(unfilled: true))])!;
+    final String rules = RegExp(r'@media \(scripting:none\)\{(.*)').firstMatch(unfilled)?.group(1) ?? '';
+    final String light = RegExp(r'textarea,select\)\{([^}]*)\}').firstMatch(rules)!.group(1)!;
+    expect(light, contains('background-color:transparent'));
+    expect(light, contains('border-radius:0'));
+    final String dark = rules.substring(rules.indexOf('prefers-color-scheme:dark'));
+    expect(RegExp(r'textarea,select\)\{([^}]*)\}').firstMatch(dark)!.group(1)!, contains('background-color:transparent'));
   });
 
   test('hidden fields, ticks and the honeypot are left alone', () {
