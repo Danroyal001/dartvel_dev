@@ -2977,9 +2977,11 @@ String _themeControlStyle(_Layout layout, (_Item, _Item?) sample, {required bool
   final List<String> out = <String>[];
   if (paint != null) {
     final Map<String, Object?> json = paint.json;
-    if (_colour(json['bg']) case final String fill) out.add('background-color:$fill');
+    // No fill and no corners are the app's too: a field drawn as a line keeps
+    // none of the reading column's own box under it.
+    out.add('background-color:${_colour(json['bg']) ?? 'transparent'}');
     if (!dark) {
-      if (json['rad'] is List) out.add('border-radius:${_radii(json['rad'])}');
+      out.add(json['rad'] is List ? 'border-radius:${_radii(json['rad'])}' : 'border-radius:0');
       out.add(json['bd'] is List ? layout._border(json['bd']! as List<Object?>).join(';') : 'border:0');
     } else if (json['bd'] is List) {
       final List<Object?> border = json['bd']! as List<Object?>;
