@@ -38,7 +38,7 @@ competitor's own current documentation. The live site ran release
 | `/studio` | "All ten sections" (15 screens); screenshot claim "a job retakes them" (job cannot run, shots dated 28 Sep); "Planned: interactive before Flutter loads" (mostly delivered by SSR-first); Pro said built while `/cloud` said planned | Analytics and Platforms screens, where Studio stands against Figma, Webflow, Bubble and Power Apps (PARITY.md) |
 | `/cloud` | "builds not open yet"; Tizen and `vscode` as examples (refused by the service); store upload and "publishes when it succeeds" (refused); OTA on Cloud badged planned (live since 4 Dec) | which targets build today and which do not |
 | `/flutter-without-a-mac` | Expo service names; Expo Go needs an Apple Developer account and TestFlight for the current SDK | Cloud iOS and macOS builds on paid plans, with limits |
-| `/privacy`, `/terms` | "Cloud and Studio Pro are not open yet", "terms will be published before anyone can buy", dated 1 Oct | owner decision: refund terms |
+| `/privacy`, `/terms` | "Cloud and Studio Pro are not open yet", "terms will be published before anyone can buy", dated 1 Oct | refund and cancellation terms (owner approved 30 Dec, on `/terms`) |
 
 ## Docs pages (existing)
 
@@ -75,7 +75,9 @@ rendering is partial. New comparisons were added only where every competitor fac
 - Documenting the TUI and the CLI built in Dartvel, after PR #367 merges.
 - Fresh Studio screenshots for the five screens without one (needs a web-server build, a
   signed-in Studio and a heavy slot) and a recapture of the other ten, which date from 28 Sep.
-- Privacy and Terms: refund terms are an owner decision; nothing was invented. The legal
+- Privacy and Terms: the refund and cancellation terms the owner approved on 30 Dec are on
+  `/terms` (cancel any time, no part-month refunds, mistaken charges refunded in full within
+  14 days, Flutterwave's published refund times), pinned by `cloud_claims_test`. The legal
   name and registration numbers are not repeated on the site: both pages say "made by
   SigmaDev Digital" and link to the registration page.
 - Re-verifying `docs/build-targets.md` rows on Flutter 3.50 for ios, macos, windows, tvos,

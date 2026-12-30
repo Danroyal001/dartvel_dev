@@ -134,28 +134,68 @@ void main() {
     },
   );
 
-  test('Privacy and Terms say Cloud is open, and invent no refund terms', () {
+  test('Privacy and Terms say Cloud is open', () {
     final String privacy = flat('lib/pages/privacy.dart');
     final String terms = flat('lib/pages/terms.dart');
     for (final String text in <String>[privacy, terms]) {
       expect(text, isNot(contains('not open yet')));
       expect(text, isNot(contains('will be published here')));
-      expect(text, contains('Last updated 10 December 2026.'));
     }
+    expect(privacy, contains('Last updated 10 December 2026.'));
     expect(
       privacy,
       contains('Sign-up and hosting on Dartvel Cloud are open and paid'),
     );
     expect(terms, contains('Sign-up and hosting on Dartvel Cloud are open'));
+  });
+
+  // The owner approved these refund and cancellation terms on 30 December
+  // 2026. Each one is a promise to a paying customer, so the wording is
+  // pinned: a later edit that drops or softens one fails here.
+  test('Terms state the approved refund and cancellation terms', () {
+    final String terms = flat('lib/pages/terms.dart');
+    expect(terms, contains('Last updated 30 December 2026.'));
     expect(
       terms,
-      contains('Refund and cancellation terms are not on this page yet'),
+      isNot(contains('Refund and cancellation terms are not on this page yet')),
     );
-    // No refund period, percentage or amount is promised.
-    expect(
-      RegExp(r'refund[^.]*\d', caseSensitive: false).hasMatch(terms),
-      isFalse,
-    );
+    for (final String promise in <String>[
+      'You can cancel any time.',
+      'Your plan stays active until the end of the last month you paid for, '
+          'then it stops. We make no further charges.',
+      'We do not refund part of a month.',
+      // Prepaid plans (coordinator default, 30 Dec; the owner may change it).
+      "If you paid for several months ahead, we don\\'t refund the months "
+          "you haven\\'t used yet, unless the charge was a mistake.",
+      'If we charged you by mistake, such as a double charge, a charge after '
+          'you cancelled, or the wrong amount, tell us within 14 days and we '
+          'refund it in full.',
+      // How to cancel names the real places: Settings in the Cloud
+      // dashboard (Delete my account) and the support address.
+      'open Settings and choose Delete my account',
+      'email info@sigmadev.digital',
+      // How to ask for a refund, and the times Flutterwave, the provider
+      // Cloud checkout uses, publishes for refunds to show up
+      // (flutterwave.com/us/support/my-account/refunding-customers).
+      'with the date and amount of the charge',
+      'a card refund takes 3 to 15 business days to show up, and a bank '
+          'transfer refund takes 24 to 48 business hours',
+    ]) {
+      expect(terms, contains(promise), reason: promise);
+    }
+    // No refund promise beyond the approved ones: the only figures in a
+    // refund sentence are the 14 days and Flutterwave's published times.
+    for (final RegExpMatch match in RegExp(
+      r'[^.]*refund[^.]*\d[^.]*\.',
+      caseSensitive: false,
+    ).allMatches(terms)) {
+      final String sentence = match.group(0)!;
+      expect(
+        sentence.contains('14 days') || sentence.contains('3 to 15 business days'),
+        isTrue,
+        reason: sentence,
+      );
+    }
   });
 
   test(
