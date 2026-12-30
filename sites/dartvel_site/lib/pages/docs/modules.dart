@@ -769,7 +769,9 @@ Widget _docsModulesPage(BuildContext context) => const DocsArticle(
               'server leaves it out while the module is off, so readers '
               'without scripts and crawlers never see a dead link. The cards '
               'after it are already where the app draws them, so nothing '
-              'moves when the app takes over.',
+              'moves when the app takes over. That holds with several '
+              'modules off at once too: the build reads the page with each '
+              'set of them off.',
           '`dartvel.module.start` runs on the server too, so it may not use '
               'Flutter; put menu links and cards in `ui`.',
         ]),

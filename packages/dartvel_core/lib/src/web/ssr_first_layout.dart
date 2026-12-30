@@ -245,19 +245,22 @@ class _Width {
       }
     }
     // The same width with each module that contributed to the page switched
-    // off (light, first height): where the app lays out what is left. Each
-    // item and control outside that module's contribution is paired with its
-    // own by what it is and its place among its kind, as at the second
-    // height, and only when it is the same size there.
+    // off, and each set of them read together (`off: {"blog gallery": ...}`,
+    // light, first height): where the app lays out what is left. Each item
+    // and control outside those modules' contribution is paired with its own
+    // by what it is and its place among its kind, as at the second height,
+    // and only when it is the same size there.
     final Map<String, double> offHeights = <String, double>{};
     final Object? off = json['off'];
     if (off is Map) {
       for (final MapEntry<Object?, Object?> entry in off.entries) {
         final Object? id = entry.key, snapshot = entry.value;
-        if (id is! String || snapshot is! Map || !_moduleId.hasMatch(id)) continue;
+        if (id is! String || snapshot is! Map) continue;
+        final List<String> modules = id.split(' ');
+        if (modules.any((String module) => !_moduleId.hasMatch(module)) || _offKey(modules) != id) continue;
         final List<List<double>> boxes = <List<double>>[
           for (final _Control control in controls)
-            if (control.module == id) control.rect,
+            if (modules.contains(control.module)) control.rect,
         ];
         bool inModule(List<double> rect) => boxes.any((List<double> box) => _inside(rect, box));
         final List<_Item> others = _withBands(<_Item>[
@@ -288,7 +291,7 @@ class _Width {
         }
         final Map<String, int> seenControls = <String, int>{};
         for (final _Control control in controls) {
-          if (control.module == id) continue;
+          if (modules.contains(control.module)) continue;
           final int index = seenControls[control.key] = (seenControls[control.key] ?? -1) + 1;
           final List<List<double>>? same = controlsByKey[control.key];
           if (same == null || index >= same.length) continue;
@@ -316,7 +319,8 @@ class _Width {
     );
   }
 
-  /// The scroll height with each module read off switched off, by module.
+  /// The scroll height with each module, or set of modules, read off
+  /// switched off, by [_offKey].
   final Map<String, double> offHeights;
 
   final double width;
@@ -422,6 +426,10 @@ List<double>? _regionOf(Object? value) {
 /// A module id the stylesheet can name: a CSS custom property and an
 /// attribute word.
 final RegExp _moduleId = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
+
+/// The key a set of switched-off modules is read under: their ids, sorted,
+/// joined by a space.
+String _offKey(Iterable<String> modules) => (modules.toSet().toList()..sort()).join(' ');
 
 /// Whether [piece] lies inside [box], within a pixel.
 bool _inside(List<double> piece, List<double> box) =>
@@ -2096,8 +2104,15 @@ class _Layout {
     out.write(_fontFaces());
     // The page says which modules are off (data-dv-off, set by the server);
     // each one switches its moves on.
-    for (final String module in _offModules) {
-      if (_usedOffModules.contains(module)) out.write('html[data-dv-off~=$module]{--dvo-$module:1}');
+    // A set read together switches its correction on when every module in
+    // it is off; see [_offPart].
+    for (final String key in _offModules) {
+      if (!_usedOffModules.contains(key)) continue;
+      out.write('html');
+      for (final String module in key.split(' ')) {
+        out.write('[data-dv-off~=$module]');
+      }
+      out.write('{${_offVar(key)}:1}');
     }
     out.write('.dvl .dvp{display:none}');
     // A control's painted words that are not its name: only while laid out
@@ -2205,11 +2220,39 @@ class _Layout {
     return _lengths(px, vw, slope * 100);
   }
 
-  /// The modules the capture read the page with switched off, sorted.
+  /// The modules, and sets of modules, the capture read the page with
+  /// switched off: single ones first, then pairs, and so on.
   late final List<String> _offModules = (<String>{
     for (final _Width width in widths) ...width.offHeights.keys,
   }.toList())
-    ..sort();
+    ..sort((String a, String b) {
+      final int size = a.split(' ').length.compareTo(b.split(' ').length);
+      return size != 0 ? size : a.compareTo(b);
+    });
+
+  /// The custom property that switches [key]'s part of each move on.
+  static String _offVar(String key) => '--dvo-${key.split(' ').join('--')}';
+
+  /// [key]'s part of a move, from [exact] (how far it moves with exactly
+  /// those modules off; null where the capture did not find it): what the
+  /// smaller sets read inside it do not already add up to. With every module
+  /// in [key] off, the parts of all the sets inside it add up to the read of
+  /// [key] itself, so two modules off is where the app draws it with those
+  /// two off and not the sum of each one's own move. A set the capture did
+  /// not read adds nothing, and the smaller ones add up as before.
+  double _offPart(String key, double? Function(String key) exact) {
+    final double? whole = exact(key);
+    if (whole == null) return 0;
+    final List<String> modules = key.split(' ');
+    double inside = 0;
+    for (final String other in _offModules) {
+      if (other == key) continue;
+      final List<String> parts = other.split(' ');
+      if (parts.length >= modules.length || !parts.every(modules.contains)) continue;
+      inside += _offPart(other, exact);
+    }
+    return whole - inside;
+  }
 
   /// The modules some piece moves for: only they get a switch.
   final Set<String> _usedOffModules = <String>{};
@@ -2227,15 +2270,21 @@ class _Layout {
     return <double>[rect[0] - outerOff[0], rect[1] - outerOff[1], rect[2], rect[3]];
   }
 
-  /// How far [node] moves at [w] when [module] is off: nothing where it is
-  /// not on screen or was not found with the module off.
-  (double, double) _shift(_Node node, int w, String module) {
+  /// How far [node] moves at [w] with exactly the modules in [key] off:
+  /// null where it is not on screen or was not found with them off.
+  (double, double)? _exactShift(_Node node, int w, String key) {
     final (List<double>, bool)? base = _boxAt(node, w);
-    if (base == null) return (0, 0);
-    final List<double>? off = _offBoxAt(node, w, module);
-    if (off == null) return (0, 0);
+    if (base == null) return null;
+    final List<double>? off = _offBoxAt(node, w, key);
+    if (off == null) return null;
     return (off[0] - base.$1[0], off[1] - base.$1[1]);
   }
+
+  /// [key]'s part of how far [node] moves at [w] (see [_offPart]).
+  (double, double) _shift(_Node node, int w, String key) => (
+        _offPart(key, (String k) => _exactShift(node, w, k)?.$1),
+        _offPart(key, (String k) => _exactShift(node, w, k)?.$2),
+      );
 
   /// `var(--dvo-<module>,0)*(<shift>)` for each module that moves something
   /// in [range], a shift at each end of it (moving linearly between them).
@@ -2251,7 +2300,7 @@ class _Layout {
       final String value = linear && range.a != range.b
           ? _linear(widths[range.a].width, a, widths[range.b].width, b)
           : '${_num(near)}px';
-      terms.add('var(--dvo-$module,0)*($value)');
+      terms.add('var(${_offVar(module)},0)*($value)');
       _usedOffModules.add(module);
     }
     return terms;
@@ -2271,10 +2320,13 @@ class _Layout {
   /// How the scroll height changes in [range] with each module that is off.
   List<String> _offHeightTerms(({double from, int a, int b, int near}) range) => _offTerms(
         range,
-        (int w, String m) => switch (widths[w].offHeights[m]) {
-          final double off => off - _contentHeight(w),
-          null => 0,
-        },
+        (int w, String m) => _offPart(
+          m,
+          (String k) => switch (widths[w].offHeights[k]) {
+            final double off => off - _contentHeight(w),
+            null => null,
+          },
+        ),
       );
 
   static String _withOffTerms(String value, List<String> terms) =>

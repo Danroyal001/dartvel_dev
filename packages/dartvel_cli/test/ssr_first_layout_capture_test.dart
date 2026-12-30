@@ -471,6 +471,17 @@ globalThis.__dartvelCapture = {
 </script></body></html>''';
 
 void _moduleTests() {
+  test('every set of up to four modules is read; past four, each one and each pair', () {
+    expect(dvModuleOffSets(<String>['blog']), <List<String>>[<String>['blog']]);
+    expect(dvModuleOffSets(<String>['a', 'b', 'c']), <List<String>>[
+      <String>['a'], <String>['b'], <String>['c'],
+      <String>['a', 'b'], <String>['a', 'c'], <String>['b', 'c'],
+      <String>['a', 'b', 'c'],
+    ]);
+    expect(dvModuleOffSets(<String>['a', 'b', 'c', 'd']), hasLength(15));
+    expect(dvModuleOffSets(<String>['a', 'b', 'c', 'd', 'e']), hasLength(5 + 10));
+  });
+
   late Browser browser;
   setUpAll(() async {
     browser = await puppeteer.launch(executablePath: await dvChromeExecutable(), args: dvChromeLaunchArgs);
@@ -490,12 +501,16 @@ void _moduleTests() {
     return (jsonDecode(File(path).readAsStringSync()) as Map<String, Object?>, calls);
   }
 
-  test('each module on the page is read again switched off, at every width', () async {
+  test('each module on the page, and the two together, is read again switched off, at every width', () async {
     final (Map<String, Object?> written, List<Object?> _) = await capture();
     for (final Object? width in written['widths']! as List<Object?>) {
       final Map<String, Object?> entry = width! as Map<String, Object?>;
       final Map<String, Object?> off = entry['off']! as Map<String, Object?>;
-      expect(off.keys, unorderedEquals(<String>['blog', 'gallery']), reason: 'at ${entry['width']}');
+      expect(off.keys, unorderedEquals(<String>['blog', 'gallery', 'blog gallery']), reason: 'at ${entry['width']}');
+      // With both off, about is the first card.
+      final List<Object?> both = (off['blog gallery']! as Map<String, Object?>)['items']! as List<Object?>;
+      expect(both.map((Object? item) => (item! as Map<String, Object?>)['text']), <String>['about']);
+      expect(((both.single! as Map<String, Object?>)['r']! as List<Object?>)[1], 124);
       // With the blog off, about is drawn where the gallery was, and its
       // link is read where it now is.
       final Map<String, Object?> blogOff = off['blog']! as Map<String, Object?>;
@@ -509,10 +524,10 @@ void _moduleTests() {
 
   test('the app is put back as it was after, every module on', () async {
     final (Map<String, Object?> _, List<Object?> calls) = await capture();
-    expect(calls, <String>['["blog"]', '["gallery"]', '[]']);
+    expect(calls, <String>['["blog"]', '["gallery"]', '["blog","gallery"]', '[]']);
   }, timeout: const Timeout(Duration(minutes: 2)));
 
-  test("a module whose own page this is is not read off: the page is not found then", () async {
+  test("a module whose own page this is is not read off, alone or with others: the page is not found then", () async {
     final (Map<String, Object?> written, List<Object?> _) = await capture(hash: '#owned');
     for (final Object? width in written['widths']! as List<Object?>) {
       final Map<String, Object?> off = (width! as Map<String, Object?>)['off']! as Map<String, Object?>;

@@ -15894,12 +15894,17 @@ painted piece inside it). `dvRenderRoutePage`, the one render path, leaves out
 what a switched-off module marked (`dvWithoutSwitchedOffModules`), on the
 web-server and in `dartvel dev --release`; a module the process never
 registered (the static `web` build) is not taken for off. The capture also reads each page again with each module that contributed to
-it switched off, one at a time (`__dartvelCapture.modulesOff`, the layout
-capture's `off`), and the SSR-first layout moves each piece to where the app
-draws it then, gated on `html[data-dv-off~=<id>]`, which `dvRenderRoutePage`
-writes for every registered module that is off. With two off, their moves add
-up (exact for a column, or a row of same-size cards). So switching a module off
-leaves no gap and no jump at the handover. Run again, it changes nothing. From a source checkout the modules
+it switched off, and with each set of them off together: every set when a page
+has up to four, each one and each pair past that (`__dartvelCapture.modulesOff`,
+the layout capture's `off`, keyed by the ids joined by a space). The SSR-first
+layout moves each piece to where the app draws it then, gated on
+`html[data-dv-off~=<id>]` for each id in the set, which `dvRenderRoutePage`
+writes for every registered module that is off. Each set adds only what the
+smaller sets inside it do not already add up to, so with any set that was
+read switched off, every piece is where the app draws it with exactly those
+modules off; more than two off on a page with five or more modules add up the
+pairs' moves. So switching modules off leaves no gap and no jump at the
+handover. Run again, it changes nothing. From a source checkout the modules
 resolve by path.
 
 `dartvel create --template blank` starts from a page with only its title: `lib/pages/index.dart`
