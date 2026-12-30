@@ -23,6 +23,13 @@ Future<String?> dvFetchInterfaceText(String path) async {
         ),
       )
       .toDart;
-  if (response.status != 200) return null;
+  if (response.status != 200) {
+    // The body of any other answer (a 404 is the site's whole not-found
+    // page) is cancelled, never left unread: an unread body keeps the
+    // request open in the browser for as long as the page lives, so the
+    // page never goes network-idle (3.50.14 release gate).
+    await response.body?.cancel().toDart;
+    return null;
+  }
   return (await response.text().toDart).toDart;
 }
