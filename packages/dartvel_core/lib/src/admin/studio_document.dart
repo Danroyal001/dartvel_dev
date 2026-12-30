@@ -1620,7 +1620,9 @@ const Map<String, List<(String, String, String)>> _formFields =
 /// link is a link they have to follow to find out.
 String _rail(DVStudioTarget target, String mount) {
   final StringBuffer out = StringBuffer()
-    ..writeln('<nav aria-label="Studio sections">')
+    // The document's side rail, which the app theme sets beside the
+    // screen on a wide window (dvSsrFirstTheme).
+    ..writeln('<nav aria-label="Studio sections" data-dv-rail>')
     ..writeln('<ul>');
   for (final DVStudioScreenSpec screen in dvStudioScreens) {
     final bool here = screen.id == target.screen.id;

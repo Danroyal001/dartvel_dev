@@ -355,7 +355,9 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           'Every screen is also served as a document: names, counts, '
               'kinds and field schemas, never a record\'s values or a '
               'grant. A printer, a crawler, a reader with scripting off '
-              'and the browser\'s own Ctrl+F read that document.',
+              'and the browser\'s own Ctrl+F read that document. Until '
+              'the app takes over it is on screen in your app\'s fonts '
+              'and colours, light and dark, like any page of the app.',
           'Studio\'s shared controls take focus, answer Enter and Space, '
               'draw a focus ring, and tell a screen reader their role and '
               'name. Layers take Tab, Enter and Space, and palette tiles '

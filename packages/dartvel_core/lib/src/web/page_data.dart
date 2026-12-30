@@ -806,9 +806,10 @@ String dvRenderPage({
         // SSR-first with no capture of this page (a parameterised route's
         // document, written from the data): laid out in the app's look the
         // build worked out from the pages it captured (dvSsrFirstTheme).
-        html: data.document.isNotEmpty && dvIsSsrFirst(shell) && dvHasSsrFirstTheme(shell)
-            ? '<div class="$dvSsrThemeClass">${_dvDocumentHtml(data)}</div>'
-            : _dvDocumentHtml(data),
+        html: switch (_dvDocumentHtml(data)) {
+          final String document => dvInSsrFirstTheme(shell, document),
+          null => null,
+        },
         text: data.document.isEmpty ? data.text : const <String>[],
         structuredData: data.structuredData,
       ),
@@ -2037,3 +2038,20 @@ class DVPageRedirect {
   final String to;
   final DVRedirectStatus status;
 }
+
+/// [html] -- a document the server writes by hand, with no paint snapshot to
+/// place box by box -- in the app's look, when [shell] is SSR-first and
+/// carries the theme the build worked out from the pages it captured
+/// ([dvSsrFirstTheme]): a parameterised route's data document, and every
+/// Studio screen, which has no document or look of its own. Unchanged
+/// otherwise, and when there is nothing to show.
+///
+/// [layout] names a layout of the document's own in place of the reading
+/// column measured from the application's pages: `window` (Studio) fills
+/// the window beside a `data-dv-rail` and centres a short column without
+/// one, as the app lays those screens out.
+String dvInSsrFirstTheme(String shell, String html, {String? layout}) =>
+    html.trim().isNotEmpty && dvIsSsrFirst(shell) && dvHasSsrFirstTheme(shell)
+        ? '<div class="$dvSsrThemeClass"'
+            '${layout == null ? '' : ' data-dv-layout="$layout"'}>$html</div>'
+        : html;
