@@ -26,6 +26,31 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../dartvel_flutter.dart';
 
+/// How a filter compares a field with its value. [code] is how the address
+/// writes it (`field.ne:value`; "is" is plain `field:value`), [words] how a
+/// person reads it.
+enum DVDataFilterOp {
+  isEqual('eq', 'is'),
+  isNot('ne', 'is not'),
+  lessThan('lt', 'is less than'),
+  moreThan('gt', 'is more than'),
+  contains('contains', 'contains'),
+  oneOf('in', 'is one of');
+
+  const DVDataFilterOp(this.code, this.words);
+
+  final String code;
+  final String words;
+
+  /// The operator [code] names, or null.
+  static DVDataFilterOp? of(String code) =>
+      values.where((DVDataFilterOp op) => op.code == code).firstOrNull;
+
+  /// `field:value` or `field.op:value`, as the address writes a filter.
+  String filter(String field, String value) =>
+      this == isEqual ? '$field:$value' : '$field.$code:$value';
+}
+
 /// How a person is looking at a list of records: what they searched for,
 /// the filters, the column it is sorted by and which way, and the page.
 ///
@@ -83,6 +108,24 @@ class DVDataView {
   final int perPage;
 
   int get offset => (page - 1) * perPage;
+
+  /// The filters as `(field, operator, value)`, each a record must match.
+  /// A filter whose operator is not one this table knows is left out.
+  List<(String, DVDataFilterOp, String)> get filterParts =>
+      <(String, DVDataFilterOp, String)>[
+        for (final String filter in filters)
+          if (filter.indexOf(':') case final int colon when colon > 0)
+            if (_filterPart(filter.substring(0, colon), filter.substring(colon + 1))
+                case final (String, DVDataFilterOp, String) part)
+              part,
+      ];
+
+  static (String, DVDataFilterOp, String)? _filterPart(String left, String value) {
+    final int dot = left.indexOf('.');
+    if (dot < 0) return (left, DVDataFilterOp.isEqual, value);
+    final DVDataFilterOp? op = DVDataFilterOp.of(left.substring(dot + 1));
+    return op == null ? null : (left.substring(0, dot), op, value);
+  }
 
   /// The filters as `(field, value)` pairs.
   List<(String, String)> get filterPairs => <(String, String)>[
@@ -153,6 +196,7 @@ class DVDataColumn<R> {
     this.sortable = true,
     this.filterable = true,
     this.values,
+    this.operators,
   });
 
   /// The field's name: what a sort or a filter names.
@@ -173,6 +217,21 @@ class DVDataColumn<R> {
   /// The values a filter offers to pick from -- an enum's, yes and no --
   /// or null for a field whose value is typed.
   final List<String>? values;
+
+  /// How a filter may compare it, or null for what suits it: is, is not and
+  /// is one of for a field with [values], every operator otherwise.
+  final List<DVDataFilterOp>? operators;
+
+  /// The operators a filter offers for this column.
+  List<DVDataFilterOp> get filterOperators =>
+      operators ??
+      (values != null
+          ? const <DVDataFilterOp>[
+              DVDataFilterOp.isEqual,
+              DVDataFilterOp.isNot,
+              DVDataFilterOp.oneOf,
+            ]
+          : DVDataFilterOp.values);
 }
 
 /// Something done to every record ticked in a [DVDataTable]: delete them,
@@ -429,6 +488,12 @@ class _DVDataTableState<R> extends State<DVDataTable<R>> {
   /// Which field the filter is being made for, before a value is chosen.
   String? _filterField;
 
+  /// How that filter compares, before a value is chosen.
+  DVDataFilterOp _filterOp = DVDataFilterOp.isEqual;
+
+  /// The views this reader saved, by name: each a list's address.
+  Map<String, String> _views = <String, String>{};
+
   /// The columns this reader hid, by name.
   Set<String> _hidden = <String>{};
 
@@ -457,6 +522,7 @@ class _DVDataTableState<R> extends State<DVDataTable<R>> {
     super.didUpdateWidget(old);
     if (old.name != widget.name) {
       _hidden = <String>{};
+      _views = <String, String>{};
       _filterField = null;
       unawaited(_readPreferences());
     }
@@ -490,8 +556,17 @@ class _DVDataTableState<R> extends State<DVDataTable<R>> {
       final Map<String, Object?>? kept =
           await preferences.read(_preferenceName);
       final Object? hidden = kept?['hidden'];
-      if (!mounted || hidden is! List) return;
-      setState(() => _hidden = <String>{for (final Object? h in hidden) '$h'});
+      final Object? views = kept?['views'];
+      if (!mounted) return;
+      setState(() {
+        if (hidden is List) _hidden = <String>{for (final Object? h in hidden) '$h'};
+        if (views is Map) {
+          _views = <String, String>{
+            for (final MapEntry<Object?, Object?> view in views.entries)
+              '${view.key}': '${view.value}',
+          };
+        }
+      });
     } catch (_) {
       // A choice that could not be read is the table as it comes; nothing
       // a person is in the middle of depends on it.
@@ -507,14 +582,117 @@ class _DVDataTableState<R> extends State<DVDataTable<R>> {
         _hidden.add(name);
       }
     });
+    _writePreferences();
+  }
+
+  /// Keeps this reader's hidden columns and saved views, together: one
+  /// record per table, so writing one never drops the other.
+  void _writePreferences() {
     final DVDataTablePreferences? preferences = widget.preferences;
     if (preferences != null) {
       unawaited(preferences
           .write(_preferenceName, <String, Object?>{
             'hidden': _hidden.toList()..sort(),
+            if (_views.isNotEmpty) 'views': _views,
           })
           .catchError((Object _) {}));
     }
+  }
+
+  /// The address of the list as it is now, without its page: what a saved
+  /// view keeps.
+  String get _viewAddress =>
+      Uri(queryParameters: widget.view.copyWith(page: 1).address).query;
+
+  Future<void> _saveView() async {
+    String name = '';
+    final String? chosen = await showDialog<String>(
+      context: context,
+      builder: (BuildContext dialog) => AlertDialog(
+        title: const Text('Save this view'),
+        content: SizedBox(
+          width: 320,
+          child: DVStudioTextInput(
+            key: ValueKey<String>('${widget.keyPrefix}-view-name'),
+            value: '',
+            placeholder: 'A name, such as Paid this month',
+            semanticLabel: 'The view\'s name',
+            onChanged: (String typed) => name = typed,
+            onSubmitted: (String typed) => Navigator.of(dialog).pop(typed),
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            key: ValueKey<String>('${widget.keyPrefix}-view-cancel'),
+            onPressed: () => Navigator.of(dialog).pop(),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            key: ValueKey<String>('${widget.keyPrefix}-view-save'),
+            onPressed: () => Navigator.of(dialog).pop(name),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    final String trimmed = (chosen ?? '').trim();
+    if (trimmed.isEmpty || !mounted) return;
+    setState(() {
+      _views = <String, String>{..._views, trimmed: _viewAddress};
+      _notice = 'Saved the view $trimmed.';
+      _noticeIsProblem = false;
+    });
+    _writePreferences();
+  }
+
+  void _openView(String name) {
+    final String? address = _views[name];
+    if (address == null) return;
+    _show(DVDataView.fromAddress(Uri(query: address).queryParametersAll,
+        perPage: widget.view.perPage));
+  }
+
+  void _deleteView(String name) {
+    setState(() {
+      _views = <String, String>{..._views}..remove(name);
+      _notice = 'Deleted the view $name.';
+      _noticeIsProblem = false;
+    });
+    _writePreferences();
+  }
+
+  /// The saved views: open one, save the list as it is now, or delete the
+  /// one open. Only where the table has somewhere to keep them.
+  List<Widget> _viewControls() {
+    if (widget.preferences == null) return const <Widget>[];
+    final String now = _viewAddress;
+    final String? current = _views.entries
+        .where((MapEntry<String, String> v) => v.value == now)
+        .firstOrNull
+        ?.key;
+    final List<String> names = _views.keys.toList()..sort();
+    return <Widget>[
+      _DVDataMenuControl(
+        key: ValueKey<String>('${widget.keyPrefix}-views'),
+        label: 'Saved views',
+        text: current ?? 'Views',
+        icon: Icons.bookmark_border,
+        options: <(String, String)>[
+          for (final String name in names) ('open:$name', name),
+          ('save', 'Save this view…'),
+          if (current != null) ('delete:$current', 'Delete the view $current'),
+        ],
+        onChanged: (String picked) {
+          if (picked == 'save') {
+            unawaited(_saveView());
+          } else if (picked.startsWith('open:')) {
+            _openView(picked.substring(5));
+          } else if (picked.startsWith('delete:')) {
+            _deleteView(picked.substring(7));
+          }
+        },
+      ),
+    ];
   }
 
   List<DVDataColumn<R>> get _shownColumns => <DVDataColumn<R>>[
@@ -729,6 +907,7 @@ class _DVDataTableState<R> extends State<DVDataTable<R>> {
                 onTap: () => _toggleQuick(quick),
               ),
             ..._filterControls(),
+            ..._viewControls(),
             _DVDataColumnsControl(
               key: ValueKey<String>('${widget.keyPrefix}-columns'),
               columns: <(String, String, bool)>[
@@ -954,49 +1133,94 @@ class _DVDataTableState<R> extends State<DVDataTable<R>> {
     );
   }
 
-  /// The filter: a field, then one of its values. A field with a fixed set
-  /// of values -- an enum, a yes or no -- offers them; any other takes what
-  /// is typed.
+  /// The filters: each one applied, with a way to take it off, and the
+  /// next one being made -- a field, how it compares, then a value. A field
+  /// with a fixed set of values -- an enum, a yes or no -- offers them; any
+  /// other takes what is typed. Every filter applies at once.
   List<Widget> _filterControls() {
     final List<DVDataColumn<R>> filterable = <DVDataColumn<R>>[
       for (final DVDataColumn<R> c in widget.columns)
         if (c.filterable) c,
     ];
     if (filterable.isEmpty) return const <Widget>[];
-    final (String, String)? applied = widget.view.filterPairs.firstOrNull;
-    final String? fieldName = _filterField ?? applied?.$1;
-    final String? value = applied?.$1 == fieldName ? applied?.$2 : null;
+    final List<(String, DVDataFilterOp, String)> applied = widget.view.filterParts;
+    String labelOf(String name) =>
+        widget.columns.where((DVDataColumn<R> c) => c.name == name).firstOrNull?.label ??
+        name;
     final DVDataColumn<R>? field = filterable
-        .where((DVDataColumn<R> c) => c.name == fieldName)
+        .where((DVDataColumn<R> c) => c.name == _filterField)
         .firstOrNull;
-    final List<String>? values = field?.values;
-    void apply(String chosen) {
-      setState(() => _filterField = null);
+    final List<DVDataFilterOp> operators =
+        field?.filterOperators ?? const <DVDataFilterOp>[];
+    final DVDataFilterOp op =
+        operators.contains(_filterOp) ? _filterOp : DVDataFilterOp.isEqual;
+    // A choice from the field's values, unless several are typed.
+    final List<String>? values = op == DVDataFilterOp.oneOf ? null : field?.values;
+    void showFilters(List<String> filters) {
+      setState(() {
+        _filterField = null;
+        _filterOp = DVDataFilterOp.isEqual;
+      });
       _show(DVDataView(
         search: widget.view.search,
-        filters: <String>['${field!.name}:$chosen'],
+        filters: filters,
         sort: widget.view.sort,
         descending: widget.view.descending,
         perPage: widget.view.perPage,
       ));
     }
 
+    void apply(String chosen) {
+      if (chosen.trim().isEmpty) return;
+      final String filter = op.filter(field!.name, chosen.trim());
+      showFilters(<String>[
+        for (final String f in widget.view.filters)
+          if (f != filter) f,
+        filter,
+      ]);
+    }
+
     return <Widget>[
+      for (final (int index, (String name, DVDataFilterOp how, String value))
+          in applied.indexed)
+        _DVDataFilterChip(
+          key: ValueKey<String>('${widget.keyPrefix}-filter-$index'),
+          words: '${labelOf(name)} ${how.words} $value',
+          removeKey: ValueKey<String>('${widget.keyPrefix}-filter-remove-$index'),
+          onRemove: () => showFilters(<String>[
+            for (final (int i, String f) in widget.view.filters.indexed)
+              if (i != index) f,
+          ]),
+        ),
       _DVDataMenuControl(
         key: ValueKey<String>('${widget.keyPrefix}-filter-field'),
-        label: 'Filter by a field',
-        text: field == null ? 'Filter' : field.label,
+        label: applied.isEmpty ? 'Filter by a field' : 'Add a filter',
+        text: field == null ? (applied.isEmpty ? 'Filter' : 'Add a filter') : field.label,
         icon: Icons.filter_list,
         options: <(String, String)>[
           for (final DVDataColumn<R> c in filterable) (c.name, c.label),
         ],
-        onChanged: (String name) => setState(() => _filterField = name),
+        onChanged: (String name) => setState(() {
+          _filterField = name;
+          _filterOp = DVDataFilterOp.isEqual;
+        }),
       ),
+      if (field != null)
+        _DVDataMenuControl(
+          key: ValueKey<String>('${widget.keyPrefix}-filter-op'),
+          label: 'How ${field.label} is compared',
+          text: op.words,
+          options: <(String, String)>[
+            for (final DVDataFilterOp o in operators) (o.code, o.words),
+          ],
+          onChanged: (String code) => setState(
+              () => _filterOp = DVDataFilterOp.of(code) ?? DVDataFilterOp.isEqual),
+        ),
       if (field != null && values != null)
         _DVDataMenuControl(
           key: ValueKey<String>('${widget.keyPrefix}-filter-value'),
           label: 'Filter ${field.label} by a value',
-          text: value ?? 'Any value',
+          text: 'Pick a value',
           options: <(String, String)>[for (final String v in values) (v, v)],
           onChanged: apply,
         )
@@ -1005,32 +1229,66 @@ class _DVDataTableState<R> extends State<DVDataTable<R>> {
           width: 180,
           child: DVStudioTextInput(
             key: ValueKey<String>('${widget.keyPrefix}-filter-value'),
-            value: value ?? '',
-            placeholder: '${field.label} is…',
+            value: '',
+            placeholder: op == DVDataFilterOp.oneOf
+                ? 'Values, with commas'
+                : '${field.label} ${op.words}…',
             semanticLabel: 'Filter ${field.label} by a value',
             onSubmitted: apply,
           ),
         ),
-      if (field != null)
+      if (field != null || applied.isNotEmpty)
         Semantics(
           container: true,
           child: DVStudioIconButton(
             key: ValueKey<String>('${widget.keyPrefix}-filter-clear'),
             icon: Icons.close,
-            tooltip: 'Clear the filter',
-            onTap: () {
-              setState(() => _filterField = null);
-              _show(DVDataView(
-                search: widget.view.search,
-                sort: widget.view.sort,
-                descending: widget.view.descending,
-                perPage: widget.view.perPage,
-              ));
-            },
+            tooltip: applied.length > 1 ? 'Clear the filters' : 'Clear the filter',
+            onTap: () => showFilters(const <String>[]),
           ),
         ),
     ];
   }
+}
+
+/// One filter applied to a list, in words, with the button that takes it
+/// off: named for a screen reader as what it removes.
+class _DVDataFilterChip extends StatelessWidget {
+  const _DVDataFilterChip({
+    super.key,
+    required this.words,
+    required this.removeKey,
+    required this.onRemove,
+  });
+
+  final String words;
+  final Key removeKey;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsetsDirectional.only(start: DVStudioStyle.space2),
+        decoration: BoxDecoration(
+          color: DVStudioStyle.surface,
+          border: Border.all(color: DVStudioStyle.lineStrong),
+          borderRadius: BorderRadius.circular(DVStudioStyle.radius),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            DVStudioStyle.caption(words, color: DVStudioStyle.ink),
+            Semantics(
+              container: true,
+              child: DVStudioIconButton(
+                key: removeKey,
+                icon: Icons.close,
+                tooltip: 'Remove the filter: $words',
+                onTap: onRemove,
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 /// [rows] as CSV, a spreadsheet's plain-text file: a header of [columns]'

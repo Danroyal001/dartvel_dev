@@ -9,6 +9,7 @@ library;
 import 'dart:convert';
 import 'dart:js_interop';
 
+import 'package:dartvel_core/framework.dart' show dvFormProofHeaders;
 import 'package:web/web.dart' as web;
 
 import 'studio_server.dart' show DVStudioReply;
@@ -23,6 +24,11 @@ Future<DVStudioReply> dvStudioSend(
     ..set('accept', 'application/json')
     ..set('x-dartvel-csrf-token', csrf);
   if (body != null) headers.set('content-type', 'application/json');
+  // The honeypot, stamp and challenge of a form submitting now (Studio's
+  // sign-in), as every client of the application's own server sends them.
+  for (final MapEntry<String, String> proof in dvFormProofHeaders().entries) {
+    headers.set(proof.key, proof.value);
+  }
   final web.Response response = await web.window
       .fetch(
         path.toJS,

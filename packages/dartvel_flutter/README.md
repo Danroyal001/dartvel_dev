@@ -764,6 +764,24 @@ or have any yes-or-no field or field with a few fixed values set on all of
 them. With nothing ticked, Download takes the whole list as searched and
 filtered.
 
+A filter is a field, how it compares (is, is not, less than, more than,
+contains, is one of, as the field's type allows; numbers by value) and a value,
+and every filter applies at once; each reads as words with its own Remove
+button. Saved views keep a list under a name for the signed-in person. The
+search, filters, order and page are one query to the database, and the page
+the server renders for a model already carries that page of records, with a
+link to every other page.
+
+### Forms
+
+`<mount>/forms` sets the spam protection every form has (`dartvel.forms`)
+without a rebuild: protection on or off, the least time a person takes to fill
+a form, and a captcha (Turnstile, hCaptcha or reCAPTCHA) by its site key and
+the name of the server's environment variable holding its secret, which is
+never typed or kept in Studio. It is kept as one record of Studio's settings
+in place of pubspec.yaml until "Use pubspec.yaml again". The captcha is drawn
+on the web only: a native build has no web page for the providers' widgets.
+
 ### Media
 
 `<mount>/media` is the application's media library: the pictures and files it

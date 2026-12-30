@@ -52,6 +52,7 @@ import 'studio_server_transport_stub.dart'
 import 'studio_sign_in.dart';
 
 part 'studio_data_api.dart';
+part 'studio_forms.dart';
 part 'studio_model_designer.dart';
 part 'studio_media.dart';
 part 'studio_backups_section.dart';
@@ -935,19 +936,34 @@ class DVStudioClient {
 
   /// Makes a data API key and answers it with its secret, which is shown
   /// this once. No [models] covers every opened model; [ratePlan] is one of
-  /// the platform API's rate plans.
+  /// the platform API's rate plans; with [expiresInDays] the key stops
+  /// working by itself that many days from now.
   Future<Map<String, Object?>> createDataApiKey({
     required String name,
     required bool write,
     List<String> models = const <String>[],
     String? ratePlan,
+    int? expiresInDays,
   }) async =>
       _map(await _send('POST', 'api/data-api/keys', body: <String, Object?>{
         'name': name,
         'access': write ? 'write' : 'read',
         'models': models,
         'ratePlan': ?ratePlan,
+        'expiresInDays': ?expiresInDays,
       }));
+
+  /// The spam protection every form has: what Studio saved (`saved`, null
+  /// when pubspec.yaml applies), the project's, and what is in place.
+  Future<Map<String, Object?>> formsSettings() async =>
+      _map(await _send('GET', 'api/forms'));
+
+  /// Puts [settings], shaped as `dartvel.forms`, in place of the project's.
+  Future<void> saveFormsSettings(Map<String, Object?> settings) =>
+      _send('PUT', 'api/forms', body: settings);
+
+  /// Puts the project's `dartvel.forms` back.
+  Future<void> removeFormsSettings() => _send('DELETE', 'api/forms');
 
   /// Takes data API key [id] back. Its next request is refused.
   Future<void> revokeDataApiKey(String id) =>
@@ -1713,6 +1729,12 @@ List<DVStudioSection> dvStudioServerSections(
         icon: Icons.cloud_upload_outlined,
         build: (BuildContext context) =>
             DVStudioRepositorySection(client: client),
+      ),
+      DVStudioSection(
+        id: 'forms',
+        label: 'Forms',
+        icon: Icons.verified_user_outlined,
+        build: (BuildContext context) => _DVStudioFormsSection(client: client),
       ),
       DVStudioSection(
         id: 'api-keys',
@@ -2731,6 +2753,7 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
             filterable: !f.sensitive && !f.isCollection,
             values: f.options ??
                 (f.baseType == 'bool' ? const <String>['true', 'false'] : null),
+            operators: _filterOperators(f),
           ),
       ],
       view: drawn,
@@ -2777,6 +2800,35 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
       preferences: _DVStudioTablePreferences(widget.client),
       onChanged: () => unawaited(_readPage(model)),
     );
+  }
+
+  /// How a filter may compare [field], by its type: a number is more or
+  /// less than another, a yes or no is only yes or no, a date is before or
+  /// after, and words are matched or contained.
+  static List<DVDataFilterOp>? _filterOperators(DVStudioField field) {
+    if (field.options != null) return null;
+    return switch (field.baseType) {
+      'int' || 'double' || 'num' => const <DVDataFilterOp>[
+          DVDataFilterOp.isEqual,
+          DVDataFilterOp.isNot,
+          DVDataFilterOp.lessThan,
+          DVDataFilterOp.moreThan,
+          DVDataFilterOp.oneOf,
+        ],
+      'bool' => const <DVDataFilterOp>[DVDataFilterOp.isEqual, DVDataFilterOp.isNot],
+      'DateTime' => const <DVDataFilterOp>[
+          DVDataFilterOp.isEqual,
+          DVDataFilterOp.isNot,
+          DVDataFilterOp.lessThan,
+          DVDataFilterOp.moreThan,
+        ],
+      _ => const <DVDataFilterOp>[
+          DVDataFilterOp.isEqual,
+          DVDataFilterOp.isNot,
+          DVDataFilterOp.contains,
+          DVDataFilterOp.oneOf,
+        ],
+    };
   }
 
   /// What is typed in a workflow model's search.

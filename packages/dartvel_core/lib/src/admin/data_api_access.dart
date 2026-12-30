@@ -152,8 +152,9 @@ Future<void> dvSaveDataApiSetting(
 ///
 /// `filter[field]=value` matches a value exactly; `filter[field][op]=value`
 /// takes `ne`, `contains`, `startsWith`, `in` (comma separated), and `lt`,
-/// `lte`, `gt`, `gte` on text and dates. `sort=field,-other` orders, a minus
-/// for descending. A sensitive field is neither: filtering by a hidden value
+/// `lte`, `gt`, `gte`, which compare numbers as numbers and text and dates
+/// as text. `sort=field,-other` orders, a minus for descending, a number
+/// field by its value. A sensitive field is neither: filtering by a hidden value
 /// would tell the caller what it is, a letter at a time.
 ({DVFilter? where, List<DVSort> sort, String? problem}) dvDataApiQuery(
   DVStudioModelSpec spec,
@@ -165,8 +166,10 @@ Future<void> dvSaveDataApiSetting(
       .where((DVStudioFieldSpec f) => f.name == name && !f.sensitive)
       .firstOrNull;
   String base(DVStudioFieldSpec field) => field.type.replaceAll('?', '').trim();
-  bool ordered(DVStudioFieldSpec field) =>
-      field.options != null || const <String>{'String', 'DateTime', 'bool'}.contains(base(field));
+  // Every field a person designs is kept as text, so a number field asks
+  // the database to compare its values as numbers: as text, "10" < "9".
+  bool numeric(DVStudioFieldSpec field) =>
+      field.options == null && const <String>{'int', 'double', 'num'}.contains(base(field));
   Object? stored(DVStudioFieldSpec field, String value) => base(field) == 'bool'
       ? (value == 'true' || value == '1' ? '1' : '0')
       : value;
@@ -189,7 +192,7 @@ Future<void> dvSaveDataApiSetting(
         'in' => DVFilter.inList(field.name, <Object?>[
             for (final String v in value.split(',')) stored(field, v),
           ]),
-        'lt' || 'lte' || 'gt' || 'gte' when ordered(field) => DVFilter.compare(
+        'lt' || 'lte' || 'gt' || 'gte' => DVFilter.compare(
             field.name,
             switch (op) {
               'lt' => DVCompare.less,
@@ -197,14 +200,16 @@ Future<void> dvSaveDataApiSetting(
               'gt' => DVCompare.greater,
               _ => DVCompare.greaterOrEqual,
             },
-            value,
+            numeric(field) ? num.tryParse(value) : value,
+            numeric: numeric(field),
           ),
         _ => null,
       };
       if (filter == null) {
-        return refuse(const <String>{'lt', 'lte', 'gt', 'gte'}.contains(op)
-            ? '${field.name} is a number; comparing numbers is not offered yet, only exact matches.'
-            : '$op is not a filter. Use eq, ne, contains, startsWith, in, lt, lte, gt or gte.');
+        return refuse('$op is not a filter. Use eq, ne, contains, startsWith, in, lt, lte, gt or gte.');
+      }
+      if (filter is DVFieldFilter && filter.numeric && filter.value == null) {
+        return refuse('${field.name} is a number; $value is not one.');
       }
       filters.add(filter);
     }
@@ -216,10 +221,7 @@ Future<void> dvSaveDataApiSetting(
     final bool descending = name.startsWith('-');
     final DVStudioFieldSpec? field = fieldOf(descending ? name.substring(1) : name);
     if (field == null) return refuse('${spec.id} has no field ${descending ? name.substring(1) : name} to sort by.');
-    if (!ordered(field) && field.name != spec.key) {
-      return refuse('${field.name} is a number; sorting by numbers is not offered yet.');
-    }
-    sort.add(DVSort(field.name, descending: descending));
+    sort.add(DVSort(field.name, descending: descending, numeric: numeric(field)));
   }
   if (sort.isEmpty) sort.add(DVSort(spec.key));
   return (
@@ -475,6 +477,11 @@ Future<Response> dvDataApiStudio(
     if (plan != null && !ratePlans.containsKey(plan)) {
       return refuse(400, 'rate_plan', 'No rate plan named $plan is declared under dartvel.platformApi.ratePlans.');
     }
+    // A key for a campaign or a contractor can be made to stop by itself.
+    final Object? days = given['expiresInDays'];
+    if (days != null && (days is! int || days < 1 || days > 3650)) {
+      return refuse(400, 'expires', 'A key expires after 1 to 3650 days, or never.');
+    }
     // With plans declared, every key is on one: the first, unless chosen.
     final String? onPlan = plan ?? ((ratePlans.keys.toList()..sort()).firstOrNull);
     final DVIssuedApiKey issued = await keys.issue(
@@ -488,6 +495,7 @@ Future<Response> dvDataApiStudio(
       name: name,
       tenant: tenant,
       actor: await dvStudioSessionUserId(request),
+      expiresIn: days is int ? Duration(days: days) : null,
     );
     return reply(201, <String, Object?>{
       'key': _keyJson(issued.key),
@@ -521,6 +529,8 @@ Map<String, Object?> _keyJson(DVApiKey key) {
     'models': models,
     'createdAt': key.createdAt.toIso8601String(),
     if (key.revokedAt != null) 'revokedAt': key.revokedAt!.toIso8601String(),
+    if (key.expiresAt != null) 'expiresAt': key.expiresAt!.toUtc().toIso8601String(),
+    if (key.expiresAt != null) 'expired': !key.expiresAt!.isAfter(DateTime.now()),
   };
 }
 

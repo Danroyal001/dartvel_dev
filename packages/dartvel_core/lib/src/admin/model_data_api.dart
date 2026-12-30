@@ -14,8 +14,9 @@
 /// made on Studio's API screen, and the same handler answers at a stable
 /// alias, `/api/v1` by default. It is one API at two addresses, not two.
 ///
-/// A list takes `limit` and `offset` (with `meta.total` and `links`),
-/// `filter[field]=value` and `sort=field,-other`; without any of them at
+/// A list takes `limit` and `offset` (with `meta.total` and `links`), or
+/// `cursor` (`meta.nextCursor`, which stays put when records are added
+/// before it), `filter[field]=value` and `sort=field,-other`; without any of them at
 /// `/_dartvel/data` it answers every record, as it always has. `openapi.json`
 /// at either address describes what the caller may read.
 ///
@@ -40,7 +41,7 @@ import '../auth/platform_api.dart' show DVPlatformApi;
 import '../auth/session_authentication.dart';
 import '../config/data_api.dart';
 import '../database/adapter.dart';
-import '../database/records.dart' show DVFilter, DVSort;
+import '../database/records.dart' show DVCompare, DVFilter, DVSort;
 import '../edge/rate_limiter.dart';
 import '../http/client_address.dart' show DVClientAddress;
 import '../http/wintercg.dart';
@@ -295,25 +296,88 @@ class DVModelDataApi {
     final ({DVFilter? where, List<DVSort> sort, String? problem}) read =
         dvDataApiQuery(spec, request.url);
     if (read.problem != null) return _reply(400, 'query', read.problem!);
+    // The key last, so every record has one place in the order and a cursor
+    // names exactly where a page ended.
+    final List<DVSort> order = <DVSort>[
+      ...read.sort,
+      if (!read.sort.any((DVSort s) => s.field == spec.key)) DVSort(spec.key),
+    ];
+    final bool byCursor = query.containsKey('cursor');
+    final String cursorText = query['cursor'] ?? '';
+    _DVDataCursor? cursor;
+    if (cursorText.isNotEmpty) {
+      cursor = _DVDataCursor.read(cursorText, order.length);
+      if (cursor == null) {
+        return _reply(400, 'cursor', 'cursor is the nextCursor of an earlier page of this list.');
+      }
+    }
+    // One more than asked, to know whether there is a next page.
+    final int from = cursor?.offset ?? offset;
     final ({List<Map<String, Object?>> records, int total}) page =
         await api.recordPage(spec,
-            where: read.where, orderBy: read.sort, limit: limit, offset: offset);
-    String at(int from) => Uri(
+            where: read.where,
+            after: cursor?.values == null ? null : _after(order, cursor!.values!),
+            orderBy: order,
+            limit: limit + 1,
+            offset: cursor?.values != null ? null : (from == 0 ? null : from));
+    final bool more = page.records.length > limit;
+    final List<Map<String, Object?>> records = page.records.take(limit).toList();
+    final String? nextCursor = more
+        ? _DVDataCursor.after(order, spec, records.last, from + limit)
+        : null;
+    String at(int start) => Uri(
           path: '$base/${Uri.encodeComponent(spec.id)}',
           queryParameters: <String, String>{
             ...query,
             'limit': '$limit',
-            'offset': '$from',
+            'offset': '$start',
+          },
+        ).toString();
+    String next(String token) => Uri(
+          path: '$base/${Uri.encodeComponent(spec.id)}',
+          queryParameters: <String, String>{
+            for (final MapEntry<String, String> e in query.entries)
+              if (e.key != 'offset') e.key: e.value,
+            'limit': '$limit',
+            'cursor': token,
           },
         ).toString();
     return _json(200, <String, Object?>{
-      'records': page.records,
-      'meta': <String, Object?>{'total': page.total, 'limit': limit, 'offset': offset},
+      'records': records,
+      'meta': <String, Object?>{
+        'total': page.total,
+        'limit': limit,
+        if (!byCursor) 'offset': offset,
+        'nextCursor': nextCursor,
+      },
       'links': <String, Object?>{
-        if (offset + limit < page.total) 'next': at(offset + limit),
-        if (offset > 0) 'prev': at(offset - limit < 0 ? 0 : offset - limit),
+        if (nextCursor != null) 'next': byCursor ? next(nextCursor) : at(offset + limit),
+        if (!byCursor && offset > 0) 'prev': at(offset - limit < 0 ? 0 : offset - limit),
       },
     });
+  }
+
+  /// The records after [values] in [order]: later in the first field, or
+  /// level in it and later in the next, and so on. A field sorted from the
+  /// largest puts records with no value last, so those are after too.
+  static DVFilter _after(List<DVSort> order, List<Object?> values) {
+    DVFilter level(int i) => DVFilter.compare(
+        order[i].field, DVCompare.equal, values[i], numeric: order[i].numeric);
+    return DVFilter.any(<DVFilter>[
+      for (int i = 0; i < order.length; i++)
+        DVFilter.all(<DVFilter>[
+          for (int j = 0; j < i; j++) level(j),
+          if (order[i].descending)
+            DVFilter.any(<DVFilter>[
+              DVFilter.compare(order[i].field, DVCompare.less, values[i],
+                  numeric: order[i].numeric),
+              DVFilter.isNull(order[i].field),
+            ])
+          else
+            DVFilter.compare(order[i].field, DVCompare.greater, values[i],
+                numeric: order[i].numeric),
+        ]),
+    ]);
   }
 
   /// Who is asking: a key, a session, or nobody. Null when a key was shown
@@ -476,4 +540,53 @@ Future<bool> dvRequestModelActionAllowed(
     access: access,
     team: () => team(request),
   );
+}
+
+/// Where a page of a list ended: the last record's value in each field of
+/// the order, or, where one of them is empty and a place cannot be named by
+/// value, how many records came before the next page. Opaque to a caller,
+/// who only hands it back; nothing in it is trusted beyond being compared.
+class _DVDataCursor {
+  const _DVDataCursor({this.values, this.offset});
+
+  final List<Object?>? values;
+  final int? offset;
+
+  /// The cursor a caller sent, or null when it is not one of this list's.
+  static _DVDataCursor? read(String text, int fields) {
+    try {
+      final Object? decoded =
+          jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(text))));
+      if (decoded is! Map) return null;
+      final Object? values = decoded['v'];
+      final Object? offset = decoded['o'];
+      if (values is List && values.length == fields && !values.contains(null)) {
+        return _DVDataCursor(values: values);
+      }
+      if (offset is int && offset >= 0) return _DVDataCursor(offset: offset);
+    } on Object {
+      // Not a cursor: refused by the caller in plain words.
+    }
+    return null;
+  }
+
+  /// The cursor for the page after [last], a record as the list sends it.
+  static String after(List<DVSort> order, DVStudioModelSpec spec,
+      Map<String, Object?> last, int nextOffset) {
+    final Map<Object?, Object?> fields =
+        (last['values'] as Map?) ?? const <Object?, Object?>{};
+    final List<Object?> values = <Object?>[
+      for (final DVSort sort in order)
+        _stored(sort.field == spec.key && !fields.containsKey(sort.field)
+            ? last['key']
+            : fields[sort.field]),
+    ];
+    final Map<String, Object?> body = values.contains(null)
+        ? <String, Object?>{'o': nextOffset}
+        : <String, Object?>{'v': values};
+    return base64Url.encode(utf8.encode(jsonEncode(body))).replaceAll('=', '');
+  }
+
+  /// A value as it is kept, to compare with: a flag is 1 or 0.
+  static Object? _stored(Object? value) => value is bool ? (value ? '1' : '0') : value;
 }

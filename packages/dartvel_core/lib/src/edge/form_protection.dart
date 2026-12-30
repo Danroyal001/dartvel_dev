@@ -249,7 +249,10 @@ class DVFormProtection {
 
   static void install(DVFormProtection protection) => _installed = protection;
 
-  static void uninstall() => _installed = null;
+  static void uninstall() {
+    _installed = null;
+    _config = null;
+  }
 
   /// Installs the protection `dartvel.forms` describes, as the generated
   /// server does at startup, after the signing keys.
@@ -265,9 +268,44 @@ class DVFormProtection {
     DVFormsConfig config, {
     required Map<String, String> environment,
   }) {
+    _project = config;
+    return _apply(config, environment, keepKeys: false);
+  }
+
+  /// What `dartvel.forms` in pubspec.yaml asked for, as the server started
+  /// with it; null before [configure].
+  static DVFormsConfig? get projectConfig => _project;
+  static DVFormsConfig? _project;
+
+  /// What the installed protection was made from: the project's, or the
+  /// settings saved in Studio in their place.
+  static DVFormsConfig? get config => _config;
+  static DVFormsConfig? _config;
+
+  /// Puts [settings], saved in Studio, in place of the project's
+  /// `dartvel.forms`, or the project's back when null. Stamps already given
+  /// out stay good: the signing keys are kept. Throws [StateError] naming
+  /// the variable when a challenge's secret is not in [environment], and
+  /// leaves the protection as it was.
+  static DVFormProtection applySettings(
+    DVFormsConfig? settings, {
+    required Map<String, String> environment,
+  }) =>
+      _apply(settings ?? _project ?? const DVFormsConfig(), environment,
+          keepKeys: true);
+
+  static DVFormProtection _apply(
+    DVFormsConfig config,
+    Map<String, String> environment, {
+    required bool keepKeys,
+  }) {
+    final DVFormStamps? kept = keepKeys ? _installed?.stamps : null;
     DVSigningKeys keys;
     DVSignedRouteStore? store;
-    if (DVSignedRoutes.isInstalled) {
+    if (kept != null) {
+      keys = kept.keys;
+      store = kept.store;
+    } else if (DVSignedRoutes.isInstalled) {
       keys = DVSignedRoutes.current.keys;
       store = DVSignedRoutes.current.store;
     } else {
@@ -290,6 +328,7 @@ class DVFormProtection {
       enabled: config.spamProtection,
     );
     install(protection);
+    _config = config;
     return protection;
   }
 

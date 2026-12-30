@@ -94,6 +94,7 @@ export 'src/admin/studio_model_schema.dart';
 export 'src/admin/studio_site.dart';
 export 'src/admin/studio_repository.dart';
 export 'src/admin/studio_platforms.dart';
+export 'src/admin/studio_forms.dart';
 export 'src/admin/studio_modules.dart';
 export 'src/admin/studio_media.dart';
 export 'src/admin/studio_source_files.dart';
