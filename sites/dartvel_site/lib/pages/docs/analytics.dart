@@ -288,6 +288,13 @@ Widget _docsAnalyticsPage(BuildContext context) => const DocsArticle(
               'Google Mobile Ads SDK yet: a slot there draws the banner '
               'that `DV.Ads.useAdMobBanner(...)` installs, and stays empty '
               'without one.',
+          'Ads off for a paying member: `DV.Ads.adsOff = true`, kept on the '
+              'device. Every slot then takes no space and asks for nothing, '
+              'and the Google ads and Adbirt modules read the same switch.',
+          'Another source where Google cannot show an ad: '
+              '`DVAdSlot(fallback: (context) => ...)` draws it in the same '
+              'space on desktop and embedded targets, and when Google reports '
+              'no ad for the view.',
           'Asking with a banner of your own: call `DV.Ads.choose('
               'personalised: true)` or `false` from its buttons. Without a '
               'consent category the answer is kept on the device for 12 '
