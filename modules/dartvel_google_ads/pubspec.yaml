@@ -29,6 +29,11 @@ dependencies:
   dartvel_core: ^3.50.13
   dartvel_flutter: ^3.50.13
   material_ui: ^1.11.1
+  # The Google Mobile Ads SDK, linked by the module: Flutter registers the
+  # plugin when it generates the native projects, so an app adds this module
+  # and edits no native folder. Its Dart is imported only where dart:io is
+  # (lib/src/carrier.dart), so web builds never compile it.
+  google_mobile_ads: ^9.3.0
 
 dev_dependencies:
   flutter_test:
@@ -50,7 +55,7 @@ dartvel:
     # Studio shows these on the module's settings screen.
     settings:
       publisherId: {type: string, default: '', label: AdSense publisher ID, help: "ca-pub- and digits, from AdSense. Empty shows no AdSense ads."}
-      testMode: {type: bool, default: false, label: Test ads only, help: "AdSense asks for test ads; AdMob uses Google's sample IDs where the app gives none. Nothing is earned."}
+      testMode: {type: bool, default: false, label: Test ads in release builds, help: "Debug builds always show test ads. On: release builds show test ads too. Nothing is earned from a test ad."}
     # The origins AdSense's tag loads from. Google supports only a strict
     # (nonce) policy for its ad tags and changes its domains over time, so
     # an allowlist can block some formats; these are added to the page

@@ -28,16 +28,15 @@ dartvel:
         admob:
           androidAppId: ca-app-pub-1234567890123456~1111111111
           iosAppId: ca-app-pub-1234567890123456~2222222222
-        testMode: true
 ```
 
 | Key | Default | What it does |
 |---|---|---|
 | `consent` | `ads` | The `dartvel.analytics.consent` category whose answer decides personalised or not. Nothing loads before it is answered. |
-| `adsense.publisherId` | none | `ca-pub-` and digits, from AdSense. |
+| `adsense.publisherId` | none | From AdSense: `pub-` and digits as AdSense shows it, or `ca-pub-` and digits. |
 | `adsense.autoAds` | false | Lets Google place auto ads besides the slots. |
-| `admob.androidAppId`, `admob.iosAppId` | none | `ca-app-pub-…~…`. The build writes them into the Android manifest and the iOS Info.plist (in a marked block; `android/` and `ios/` are never edited by hand). |
-| `testMode` | false | Test ads only: AdSense asks with `data-adtest="on"`; AdMob uses Google's sample app IDs where none is given and Google's demo banner in every slot. Nothing is earned and no account is put at risk. |
+| `admob.androidAppId`, `admob.iosAppId` | Google's sample app IDs | `ca-app-pub-…~…`. The build writes them into the Android manifest and the iOS Info.plist (in a marked block; `android/` and `ios/` are never edited by hand). |
+| `testMode` | false | Test ads in release builds too. Debug and profile builds always ask for test ads: AdSense with `data-adtest="on"`, AdMob with Google's demo banner in every slot. Release builds use the configured IDs. Nothing is earned from a test ad and no account is put at risk. |
 
 `GoogleAdsConfig` holds the same settings in code
 (`DV.Modules.googleAds.configure(...)`), and turns them into the
@@ -64,23 +63,24 @@ Where each ad comes from:
 | Target | Carrier |
 |---|---|
 | Web, web-server | AdSense unit in the page, after the choice. Google marks an unfilled unit (`data-ad-status="unfilled"`) and the slot then draws `fallback`. |
-| Android, iOS | The AdMob banner the app installs with `DV.Ads.useAdMobBanner(...)`. |
+| Android, iOS | An AdMob banner through the Google Mobile Ads SDK, which the module links. A banner Google has no ad for draws `fallback`. |
 | macOS, Windows, Linux, embedded | None: Google serves no ads there. The slot draws `fallback`; without one it keeps its space empty and says why once in the log. |
 
 The "Ad choices" control under a shown ad is named, has a tooltip, and lets
 the visitor change their answer.
 
-## AdMob banner carrier
+## AdMob
 
-Dartvel binds native SDKs through FFI and JNI, not platform channels, and
-the Google Mobile Ads SDK is not bound yet. Until it is, an app installs the
-banner with its own code, for example with the `google_mobile_ads` package:
-
-```dart
-DV.Ads.useAdMobBanner((context, request) => /* a BannerAd for request.unitId,
-  non-personalised when !request.personalised, calling request.onNoFill()
-  when it fails to load */);
-```
+The module depends on `google_mobile_ads`, so Flutter links the Google
+Mobile Ads SDK when it generates the native projects: an app adds the
+module and writes no banner code and edits no native folder. The build
+writes the AdMob app ID the SDK needs into the manifest and Info.plist,
+Google's sample app ID when none is set (the SDK stops an app that has
+none). Each slot loads one banner, the largest standard size that fits its
+height (320x50, 320x100 or 300x250), non-personalised when the visitor said
+no, and draws `fallback` when it fails to load. An app that wants its own
+banner code can still install it with `DV.Ads.useAdMobBanner(...)`; the
+module then leaves it in place.
 
 ## Ads off
 

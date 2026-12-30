@@ -4,6 +4,7 @@ library;
 
 import 'dartvel_client/dartvel_client.dart';
 import 'dartvel_google_ads.dart';
+import 'src/carrier.dart';
 
 /// Hands the module's settings to the framework's `DV.Ads`, now and on
 /// every later `DV.Modules.googleAds.configure(...)`. They survive the app
@@ -13,4 +14,5 @@ void contributeGoogleAds(DVModule module) {
       DVAds.configureFromModule(GoogleAdsRuntime.switchedOff || !config.isConfigured ? null : config.toAdsSettings());
   GoogleAdsRuntime.onConfigured = hand;
   hand(GoogleAdsRuntime.config);
+  googleAdsInstallCarrier();
 }

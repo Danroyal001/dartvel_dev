@@ -53,6 +53,18 @@ void main() {
     }), isNull);
   });
 
+  test('the module mounted with no AdMob IDs still gets Google\'s sample app IDs: it links the SDK, which stops an app with none', () {
+    for (final Object? config in <Object?>[null, <Object?, Object?>{'adsense': <Object?, Object?>{'publisherId': 'ca-pub-9803939692747098'}}]) {
+      final DVAdMobSettings? admob = dvAdMobFromDartvel(<Object?, Object?>{
+        'modules': <Object?, Object?>{
+          'googleAds': <Object?, Object?>{'package': 'dartvel_google_ads', 'config': ?config},
+        },
+      });
+      expect(admob?.androidAppId, 'ca-app-pub-3940256099942544~3347511713', reason: '');
+      expect(admob?.iosAppId, 'ca-app-pub-3940256099942544~1458002511', reason: '');
+    }
+  });
+
   test('neither: null, and the manifest block comes out', () {
     expect(dvAdMobFromDartvel(<Object?, Object?>{}), isNull);
   });

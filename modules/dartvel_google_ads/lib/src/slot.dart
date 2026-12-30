@@ -21,9 +21,9 @@ String? googleAdsCarrierRefusal({required bool web, required TargetPlatform plat
   if (platform == TargetPlatform.android || platform == TargetPlatform.iOS) {
     return hasAdMobBanner
         ? null
-        : 'GoogleAdSlot: no AdMob banner carrier is installed on ${platform.name}. Install one with '
-            'DV.Ads.useAdMobBanner(...) (see dartvel_google_ads README), or give the slot a fallback '
-            'such as AdbirtSlot.';
+        : 'GoogleAdSlot: no AdMob banner carrier is installed on ${platform.name}. The module installs '
+            'the Google Mobile Ads SDK\'s banner when it starts; it has not started here, or the app took it '
+            'out with DV.Ads.useAdMobBanner(null). Give the slot a fallback such as AdbirtSlot.';
   }
   return 'GoogleAdSlot: Google serves no ads on ${platform.name} (AdSense is for the web, AdMob for '
       'Android and iOS). Give the slot a fallback, such as AdbirtSlot from dartvel_adbirt, to show an '
