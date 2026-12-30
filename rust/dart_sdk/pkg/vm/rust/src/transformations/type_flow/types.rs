@@ -649,16 +649,42 @@ impl RuntimeType {
     }
 
     /// `hashCode`: upstream hashes the Dart type, by fields it does not fix
-    /// (class nodes hash by identity); this stands in with a hash of the
-    /// type's debug form (never printed, only compared).
+    /// (class nodes hash by identity); this stands in with a structural
+    /// hash of the type (never printed or iterated, only compared). It
+    /// used to hash the type's debug text, a string built per lookup.
     pub fn hashCode(&self) -> i64 {
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        format!("{:?}", self.type_).hash(&mut hasher);
-        let mut hash = combineHashes(47, (hasher.finish() as i64) & kHashMask);
+        let mut hash = combineHashes(47, dartTypeHash(&self.type_));
         for i in 0..self.numImmediateTypeArgs {
             hash = combineHashes(hash, self.typeArgs.as_ref().unwrap()[i].hashCode());
         }
         hash
+    }
+}
+
+/// A hash of a [DartType] that agrees with its `==`: equal types hash
+/// equal. Function and record types hash by their shape only.
+fn dartTypeHash(t: &DartType) -> i64 {
+    fn all(types: &[DartType], seed: i64) -> i64 {
+        types.iter().fold(seed, |h, t| combineHashes(h, dartTypeHash(t)))
+    }
+    match t {
+        DartType::Never { nullability } => combineHashes(3, *nullability as i64),
+        DartType::Invalid => 5,
+        DartType::Dynamic => 7,
+        DartType::Void => 11,
+        DartType::Null => 13,
+        DartType::Interface { nullability, classReference, typeArguments } => {
+            all(typeArguments, combineHashes(combineHashes(17, *nullability as i64), *classReference as i64))
+        }
+        DartType::Function(f) => combineHashes(combineHashes(combineHashes(19, f.nullability as i64), f.positionalParameters.len() as i64), f.namedParameters.len() as i64),
+        DartType::Record(r) => combineHashes(combineHashes(combineHashes(23, r.nullability as i64), r.positional.len() as i64), r.named.len() as i64),
+        DartType::TypeParameter { declaredNullability, .. } => combineHashes(29, *declaredNullability as i64),
+        DartType::Intersection { left, right } => combineHashes(combineHashes(31, dartTypeHash(left)), dartTypeHash(right)),
+        DartType::Extension { declaredNullability, extensionTypeDeclarationReference, typeArguments, .. } => {
+            all(typeArguments, combineHashes(combineHashes(37, *declaredNullability as i64), *extensionTypeDeclarationReference as i64))
+        }
+        DartType::Typedef { nullability, typeArguments, .. } => all(typeArguments, combineHashes(41, *nullability as i64)),
+        DartType::FutureOr { declaredNullability, typeArgument } => combineHashes(combineHashes(43, *declaredNullability as i64), dartTypeHash(typeArgument)),
     }
 }
 
