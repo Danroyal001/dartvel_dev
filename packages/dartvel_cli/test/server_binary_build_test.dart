@@ -22,6 +22,8 @@ import 'dart:isolate';
 import 'package:dartvel_cli/src/build/admin_mount.dart';
 import 'package:dartvel_cli/src/build/server_binary.dart';
 import 'package:dartvel_core/binary_payload.dart';
+import 'package:dartvel_core/dartvel.dart'
+    show DVDatabaseConnection, DVDatabaseEngine, DVStudioGrants;
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -318,6 +320,9 @@ Future<String> _readFile() async =>
     // the same compressible fixture, so an asset-source mix-up is detected.
     final String script =
         List<String>.generate(2000, (int i) => 'function f$i(){return $i}').join('\n');
+    /// The database of the binary [serveAlone] started last.
+    late String servedDatabase;
+
     /// Builds build/server carrying a web root and Studio at [mount],
     /// copies the one file somewhere empty, starts it and returns a way to
     /// ask it for a path.
@@ -470,6 +475,7 @@ Future<String> _readFile() async =>
       ];
       expect(kept, isNot(contains('.web')));
       expect(kept, isNot(contains('.admin')));
+      servedDatabase = p.join(elsewhere.path, 'dartvel_data', 'data.db');
       return get;
     }
 
@@ -529,6 +535,22 @@ Future<String> _readFile() async =>
         'data and code exactly as a missing path', () async {
       final get = await serveAlone(const DVAdminMount(
           path: '/__studio', enabled: true, requiresAuth: true));
+
+      // A fresh deployment has no Studio owner, and a setup code in its
+      // log: every page of the mount goes to the claim at <mount>/setup.
+      for (final path in ['/__studio', '/__studio/', '/__studio/anything']) {
+        final page = await get(path);
+        expect(page.status, 302, reason: path);
+        expect(page.location, '/__studio/setup', reason: path);
+        expect(page.cache, contains('no-store'));
+      }
+      // Once somebody owns Studio, a stranger is sent to the sign-in.
+      final owners = DVDatabaseConnection(
+              engine: DVDatabaseEngine.sqlite, database: servedDatabase)
+          .open();
+      await DVStudioGrants(owners).grant('first-owner');
+      // The SQLite adapter's close() is not on the exported interface.
+      (owners as dynamic).close();
 
       // Inspect the first response: following it sees the public sign-in.
       for (final headers in <Map<String, String>>[
