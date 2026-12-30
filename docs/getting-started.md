@@ -14,8 +14,8 @@ you depend on one.
 - **Flutter 3.47 or newer, with Dart ≥ 3.13.** One floor, declared by every
   Dartvel package and by `dartvel_mix`, Dartvel's fork of `mix`.
 
-  Parts of Dartvel would resolve on an older Dart — the backend packages only
-  need 3.9, which is what `code_assets` requires — but declaring that
+  Parts of Dartvel would resolve on an older Dart (the backend packages only
+  need 3.9, which is what `code_assets` requires), but declaring that
   separately is how a target gets measured against the wrong number, so
   Dartvel declares one. If your Dart is below 3.13, `pub get` says so directly
   instead of failing later on a transitive package you did not choose.
@@ -54,7 +54,7 @@ Flags for `create`:
 | `--[no-]web` | on | Include web |
 | `--[no-]mobile` | on | Include Android and iOS |
 | `--[no-]desktop` | on | Include Linux, macOS, Windows |
-| `--[no-]ssr` | — | Enable SSR/SSG features |
+| `--[no-]ssr` | none | Enable SSR/SSG features |
 
 The application id goes into `pubspec.yaml` as `dartvel.app.id`. App stores
 know an app by that id for good, so `dartvel create` never writes `com.example`:
@@ -106,7 +106,7 @@ dartvel:
   backendDir: lib/backend
 ```
 
-`pagesDir` and `backendDir` are defaults, not requirements — point them
+`pagesDir` and `backendDir` are only defaults. Point them
 elsewhere and generation follows.
 
 An application serving more than one customer configures tenancy in the same
@@ -131,8 +131,8 @@ pubspec says otherwise, and every query would still return rows.
 Under `database-per-tenant` the application also has to say how to open one
 tenant's database, with `DV.Database.configureTenantDatabases(...)`, since the
 build cannot know. Which models carry a tenant is per model, with
-`@DVModel(tenantScoped: true)` — a table deliberately shared between tenants,
-a currency list or a country table, would be broken by a predicate it never
+`@DVModel(tenantScoped: true)`. A table deliberately shared between tenants,
+such as a currency list or a country table, would be broken by a predicate it never
 asked for.
 
 An application's name and icon are said once, under `dartvel.pwa`, and every
@@ -235,7 +235,7 @@ configuration, environment access, and generated model helpers.
 
 **Generated output is not meant to be committed.** The scaffold's `.gitignore`
 excludes it. Anyone cloning your project runs generation before the app will
-compile — including your CI.
+compile, and so does your CI.
 
 `dartvel build <target>` runs generation for you, so `routes` is only needed
 when you want the client refreshed without a build.
@@ -289,7 +289,7 @@ class const _User({
 ```
 
 Private again, and for the same reason: `_User` generates the public `User`,
-and application code uses `User` — never `_User`.
+and application code uses `User`, never `_User`.
 
 That gives you `User.Form(...)`, `User.List(...)`, `User.Table(...)` and
 `User.Page(...)`, plus schema, CRUD, validation, serialization and equality.
@@ -329,7 +329,7 @@ dartvel doctor --target macos
 `dartvel build` checks host support and toolchains **before** doing any
 generation work, and skips a target the host cannot build rather than failing
 the whole run. Missing tools are named; Dartvel offers to install the ones it
-can fetch unattended and prints instructions for the licence-gated ones — it
+can fetch unattended and prints instructions for the licence-gated ones. It
 will never silently install Xcode, Visual Studio, the Android SDK or Tizen
 Studio.
 
@@ -345,7 +345,7 @@ import 'package:hello_dartvel/dartvel_client/dartvel_client.dart';
 
 That barrel exports Dartvel core, the Flutter primitives, generated functions,
 routes, configuration, environment access and model helpers. Import it rather
-than the generated files beside it — those are implementation detail and their
+than the generated files beside it. Those are implementation detail and their
 names are not a stable surface.
 
 ---
@@ -376,7 +376,7 @@ none:
   fall back to a desktop build: a `-cli` binary that contained a GUI would be
   the opposite of what the suffix promises.
 - **HTTP/3 is implemented and verified against a live server**, alongside
-  HTTP/2. Early Hints arrive over HTTP/2 only — no Rust crate surfaces 1xx
+  HTTP/2. Early Hints arrive over HTTP/2 only: no Rust crate surfaces 1xx
   responses over HTTP/3, which is a crate gap rather than a protocol limit.
 - Several provider integrations are partial. `docs/spec-status.json` records
   every specification section with what is present and what is absent, and

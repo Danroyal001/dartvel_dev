@@ -37,7 +37,7 @@ import '../database/records.dart';
 import '../observability/observability.dart';
 import '../schema/generated_schema.dart' show dvTenantColumn;
 import 'studio_access.dart' show DVStudioGrants;
-import 'studio_api.dart' show DVStudioModelSpec;
+import 'studio_api.dart' show DVStudioModelSpec, dvStudioProblemsOf;
 
 /// Whoever is moving a record through its workflow: a Studio team member,
 /// by account id, with the application's user for its policies.
@@ -204,6 +204,14 @@ class DVModelWorkflows {
             _putLive(spec, version),
         onWithdrawn: (DVContentVersion<Map<String, Object?>> version) =>
             _takeDown(spec, version),
+        // A version lacking a field the model cannot do without could not
+        // be read back as the model: its page would fail. It does not go
+        // live, by a person or at its slot.
+        publishable: (Map<String, Object?> document) async {
+          final Map<String, String> problems = await dvStudioProblemsOf(
+              spec, '${document[spec.key]}', <String, Object?>{...document});
+          return problems.isEmpty ? null : problems.values.join(' ');
+        },
       );
 
   Object _keyOf(DVStudioModelSpec spec,

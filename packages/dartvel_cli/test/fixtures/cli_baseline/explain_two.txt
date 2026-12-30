@@ -1,10 +1,10 @@
 exit 0
 --- stdout
-[dartvel] DV-WINDOW — 16 codes
+[dartvel] DV-WINDOW: 16 codes
 
   DV-WINDOW-001  [debug]  target has no multi-window capability
   DV-WINDOW-002  [info]  kiosk mode active; the surface stays locked
-  DV-WINDOW-003  [warning]  web popup blocked — called outside a user gesture
+  DV-WINDOW-003  [warning]  web popup blocked: called outside a user gesture
   DV-WINDOW-004  [warning]  platform refused (OS window limit, task creation denied)
   DV-WINDOW-005  [info]  `windowing.enabled: false` in configuration
   DV-WINDOW-006  [error]  native binding missing or refused the request

@@ -616,13 +616,17 @@ The table is the contract. Each row says which entries a target has, what
   route's laid-out capture (link addresses included) is served as that
   capture under the data's head. A data document with no capture of its own (a
   parameterised route's, written from the data) is wrapped in `.dvt` and
-  laid out by the theme the web-server build writes into the shell
+  laid out by the theme the web-server build writes into the shell, and so
+  is every Studio screen, which has no document or look of its own
+  (`dvInSsrFirstTheme`, the one call both use)
   (`<style id="dv-ssr-theme">`, `dvSsrFirstTheme`): from every captured
   route, the usual font, size, weight, letter spacing and colours (light
   and dark) of each heading level, paragraph, list item and link, the
   column's left edge and right gutter and the first block's top at each
   captured width (linear between widths), and the median space after each
-  kind of block, gated like the layout (screen, scripting, before
+  kind of block; the paragraph's type and colour are the whole document's
+  body text, and fields, buttons, tables, definition lists and navigation
+  take it with borders in the text colour, gated like the layout (screen, scripting, before
   `data-dv-app`). A `role="button"` pressed before the handover is marked
   `aria-busy` and pressed again on the app's semantics button of the same
   name once `data-dv-app` is set. The document keeps taking presses during
@@ -2658,6 +2662,28 @@ Data, Site map and Team also answer the readable `/data`, `/sitemap` and
 `/access` addresses remain valid. A data record opens at
 `<mount>/data/<model>/<record>`; selecting, saving and closing its form updates
 the address. A missing model or record must not silently open another object.
+
+A record is called by its title wherever Studio picks one. Each model's Studio
+spec carries `titleField`: its `@DVModel.pageTitle()`, or else the field its
+page takes its title from (one named `title` or `name`, then the first text
+field), never the key; a model designed in Studio, which has none, uses its
+first text field that is neither the key, sensitive, nor a reference to another
+record (a photo is not called by its album's id). A relation's control in
+the record form (`GalleryPhoto.album`, `Order.userSlug`) shows the related
+record's title, and choosing one opens a list of the related model's records
+by title with the key as the secondary line, searched by either. It is generic:
+no model is named in Studio's code.
+
+A data model's Studio spec carries `status` for a model with a `@DVModel.statusField(waiting:,
+actions:)`: the field that says where a record is in a review, the value it
+holds while it waits, and the one-click actions, each a label and the value
+it sets, read from literals by the generator and refused otherwise. The Data
+screen counts the waiting records beside the model ("2 waiting"), offers a
+Waiting filter with the count beside the search, and puts each action on
+every row the action would change as one click ("Approve", "Reject"; named
+"Approve <title>" for a screen reader), and on ticked records as a bulk
+action. Every row of the records table is one control named "Open <title>"
+(a Tab stop that Enter and Space open), and its box "Choose <title>".
 
 A data model's records are a list a person works through, and the server does
 the work. `GET <mount>/api/models/<Model>/records` takes `q` (searched in every
@@ -13198,12 +13224,26 @@ class const _Article({required final String id, required final String title});
   private, no-store` and `X-Robots-Tag: noindex`, the page data and rendered
   page caches step aside, and a link that fails verification or has expired
   serves the published record.
-- **A draft is held to the model's own rules.** What `@DVModel.validate(...)`
-  declares (the blog's slug rule, say) is checked when a draft is saved or
-  edited and again before a publish, and a refused draft is not kept: Studio
-  answers `400 bad_values` with the model's own words and each refused field
-  under `fields`. A record that could never be published never becomes a
-  version.
+- **A draft is held to the model's own fields and rules.** Every field that
+  is neither nullable nor given a default (the blog's `publishAt`, say) has to
+  be there, and what `@DVModel.validate(...)` declares (the blog's slug rule)
+  has to hold, when a draft is saved or edited and again at submit, approve,
+  schedule and publish. A refused draft is not kept: Studio answers
+  `400 bad_values` with every problem at once and each refused field under
+  `fields`. A record that could never be read back as its model never becomes
+  a version, and a version stored before a field was required cannot move on
+  until it is filled in. The generator tells Studio which fields have a
+  default (`hasDefault` in the model's spec); every other non-nullable field
+  is one the model cannot do without, as for a model designed in Studio.
+- **A scheduled publish checks too.** The content workflow asks
+  `publishable` before every publish, by a person or at a slot; a version
+  that fails it is not put live, goes back to approved with the reason as its
+  note, and is reported (`DVContentScheduleOutcome.incomplete`).
+- **A record its model cannot read is not a failed page.** A stored record
+  lacking a field the model cannot do without throws
+  `DVIncompleteRecordError` when built; a query, `find` and `all` pass it
+  over and log it once, so its page answers 404 as for a missing record and
+  every other record still shows.
 - **Application code is refused too.** A workflow model's generated `save()`
   and `destroy()` throw `DVWorkflowWriteRefused`, a 403 refusal with the
   same words Studio's refusal uses, so a backend function that tries one
@@ -13319,7 +13359,12 @@ dartvel:
 ```
 
 - A development build serves it with no configuration. A release or profile
-  build serves it only with `enabled: true`.
+  build serves it only with `enabled: true`. That default is deliberate: an
+  application deployed by someone who never read this section must not
+  gain an admin endpoint. Studio is still part of every app Dartvel
+  creates: the `dartvel create` scaffold (both templates) writes
+  `admin: enabled: true`, so a new project's release build serves Studio
+  as guarded routes, and `enabled: false` takes it out of every build.
 - When the mount is enabled, the client stops compiling the pages in
   `lib/pages/_dartvel_admin`, so the editor is not shipped to every user.
 - On a release mount the caller must be signed in **and** allowed the
@@ -15775,8 +15820,8 @@ before any native writers run.
 `dartvel create --template site` (default `app`) starts a website instead of one
 page. It adds and mounts every first-party content module the catalogue has
 (blog, gallery, contact, comments), each at its own mount and switchable in
-Studio. It also turns Studio on in the release build (`dartvel.admin.enabled:
-true`) and writes two files. `lib/pages/index.dart` is a home page that lists
+Studio. Like the default template, it turns Studio on in the release build
+(`dartvel.admin.enabled: true`), and it writes two files. `lib/pages/index.dart` is a home page that lists
 what the modules put in `DVModuleSlots.navigation`. `lib/pages/_layout.dart`
 is a header with the site name, those links and the account links, plus a
 footer. Both are in the app theme, light and dark, with no layout of their own
@@ -18011,6 +18056,8 @@ Explicit overrides:
 @DVModel.mainContent()   final String body;
 @DVModel.pageOrder(3)    final String author;
 @DVModel.hideFromPage()  final String internalReference;
+@DVModel.statusField(waiting: 'pending', actions: {'Approve': 'approved'})
+                         final String status;
 @DVModel.model3dField()  final DVFile? asset;
 ```
 
@@ -18807,8 +18854,15 @@ other route keeps the model pages and the captured text. The file is compiled
 into the server, so it may not import Flutter (`DV-PAGE-010`). `DVPageData.document`
 carries the page as typed headings, paragraphs and links (`DVDocumentBlock`);
 the framework escapes every value, writes a link only for a relative, http,
-https or mailto address, and keeps the document in the page cache. A resolver
-is not authentication: a private page still needs its guard, its policy or a
+https or mailto address, and keeps the document in the page cache. A
+paragraph, heading or link may carry `anchor:`, its own id on the page
+(`DVDocumentBlock.paragraph('Ada · 3 May', anchor: 'comment-42')` is
+`<p id="comment-42">`); only a letter followed by letters, digits, `-`, `_`,
+`:` and `.` is written (`dvIsPageAnchor`). In the app the same id is
+`DVModifier.anchor('comment-42')` on the box: the page shell follows
+`#comment-42` to it as to a heading's id, marks it as a find match, and keeps
+looking for ten seconds after the first frames, so a box whose content is
+fetched after takeover is still reached. A resolver is not authentication: a private page still needs its guard, its policy or a
 boundary in front of the server.
 
 A mounted module writes the same file against its own addresses (`/`,

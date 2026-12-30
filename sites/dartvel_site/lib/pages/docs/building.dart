@@ -36,7 +36,8 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
               'default.',
           'A target this host cannot build is skipped with the reason.',
           '--arch on an Android build builds that one ABI (arm, arm64 or '
-              'x64); without it all three are built.',
+              'x64), and packs only that ABI\'s native libraries, every plugin\'s '
+              'included; without it all three are built.',
           'An Android build turns on Gradle\'s build cache, so a fresh '
               'checkout of an app built before reuses what has not changed.',
           'When the app does not compile, the build ends with the '
@@ -132,8 +133,8 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
         DocsText('Use --no-cache to bypass cache reads and writes, especially '
             'when prerendered pages read changing external data or the clock. '
             'Corrupt and incomplete entries are rebuilt automatically.'),
-        DocsText('Each compile is keyed on the Dart its entry reaches, not on '
-            'every file of lib/: the web app never imports a backend '
+        DocsText('Each compile is keyed on the Dart its entry reaches. Other '
+            'files in lib/ do not count: the web app never imports a backend '
             'function\'s source, so editing one keeps Flutter\'s compile and '
             'every route\'s capture, and a page edit keeps the backend '
             'compile. An edit that changes only the contents of declared '

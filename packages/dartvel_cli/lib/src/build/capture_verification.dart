@@ -93,7 +93,7 @@ CaptureVerdict verifyCapture(
         'the ${minWidth}x$minHeight a rendered window would be.');
   }
   if (counts.length <= 1) {
-    reasons.add('The capture is one colour. Nothing was drawn — this is what '
+    reasons.add('The capture is one colour. Nothing was drawn. This is what '
         'a crash before the first frame looks like.');
   } else if (fraction > maxDominantFraction) {
     reasons.add('One background colour covers '

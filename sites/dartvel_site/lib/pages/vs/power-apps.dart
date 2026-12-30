@@ -141,7 +141,7 @@ Widget _vsPowerAppsPage(BuildContext context) => const SiteScroll(<Widget>[
   Section(
     tint: true,
     children: <Widget>[
-      Eyebrow('HONESTLY'),
+      Eyebrow('LIMITS'),
       Heading('Where Power Apps is ahead today.'),
       Bullets(<String>[
         'If your company runs on Microsoft 365, Power Apps is already '

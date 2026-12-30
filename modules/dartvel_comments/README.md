@@ -32,8 +32,18 @@ without scripts, a crawler, Ctrl+F) on any page that asks
 
 Every comment is a `Comment` record. Readers only ever see approved ones (and
 a signed-in member their own, marked "Waiting for approval"); only the team
-reads the rest. Studio → **Data → Comment** is the queue: set `status` to
-`approved` to show a comment, `rejected` or `spam` to keep it hidden.
+reads the rest. Studio → **Data → Comment** is the queue. `status` is the
+model's `@DVModel.statusField`, so Studio counts the comments waiting beside
+Comment, **Waiting** lists only them, and **Approve** and **Reject** are one
+click on each row (or on every ticked one). `approved` shows a comment;
+`rejected` or `spam` keeps it hidden.
+
+## Links to a comment
+
+Every comment has its own address: the page it is on, ending in
+`#comment-<id>`. Opening it scrolls to the comment and marks it, in the
+server-rendered page (the comment's first line carries the id) and once the
+app has taken over. An approved comment's **Link** action copies the address.
 
 ## Settings
 
@@ -61,5 +71,6 @@ directly. Moderation still holds every comment by default.
 - No email to the team when a comment waits; watch Studio's Data screen.
 - Replies are one level deep: a reply to a reply is shown under the first
   comment.
-- Studio shows comments as records (a table with a status field), not a
-  dedicated approve/reject queue screen.
+- The queue is the Data screen's records table, with the count, the
+  Waiting filter and the one-click actions; there is no screen of its own
+  showing each comment with the post it is on.

@@ -333,7 +333,7 @@ class DVOAuth2Client {
       throw DVOAuth2Exception(
         'token',
         'The provider refused the exchange: ${payload['error']}'
-            '${payload['error_description'] == null ? '' : ' — '
+            '${payload['error_description'] == null ? '' : ': '
                 '${payload['error_description']}'}',
         statusCode: response.statusCode,
         responseBody: response.body,

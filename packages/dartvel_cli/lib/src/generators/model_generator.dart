@@ -6,7 +6,8 @@ import 'package:dartvel_core/dartvel.dart'
         DVModelAccess,
         DVStudioFieldSpec,
         DVStudioIndexSpec,
-        DVStudioModelSpec;
+        DVStudioModelSpec,
+        DVStudioStatusSpec;
 import 'package:yaml/yaml.dart';
 import 'package:file/local.dart';
 import 'package:glob/glob.dart';
@@ -20,6 +21,7 @@ import 'model_field_defaults.dart';
 import 'policy_classes.dart';
 import 'primary_constructors.dart';
 import 'server_models.dart';
+import 'status_field.dart';
 import 'public_pages.dart';
 import 'record_columns.dart';
 import 'tenant_column.dart';
@@ -698,6 +700,14 @@ class ModelGenerator {
         final featuredImageField =
             unprotected(singleAnnotatedField('featuredImage'));
         final pageTitleField = unprotected(singleAnnotatedField('pageTitle'));
+        // @DVModel.statusField(...): the field Studio counts what waits by
+        // and puts one-click actions on.
+        final modelStatusField = dvModelStatusField(
+          classBody,
+          otherAnnotations: otherAnnotations,
+          refuse: (String message) =>
+              throw StateError('Dartvel: $sourceClassName: $message.'),
+        );
         final mainContentField =
             unprotected(singleAnnotatedField('mainContent'));
         // The number Studio's Data table drags rows to set.
@@ -1522,7 +1532,7 @@ class ModelGenerator {
             final declaredDefault = field['default'];
             if (reference == null && (declaredDefault != null || !nullable)) {
               final fallback = declaredDefault ??
-                  "throw StateError('Dartvel: $className.$name is missing or null in record \${row['$keyField']}; declare a default or backfill the record.')";
+                  "throw DVIncompleteRecordError('$className', '$name', row['$keyField'])";
               read = "row['$name'] == null ? ($fallback) : ($read)";
             }
             sb.writeln('      $name: $read,');
@@ -1691,7 +1701,7 @@ class ModelGenerator {
             sb.writeln('      };');
             sb.writeln('    }');
           }
-          sb.writeln('    return <$className>[for (final record in records) _dvLoaded(record)];');
+          sb.writeln('    return dvLoadEach<$className>(records, _dvLoaded);');
           sb.writeln('  }');
           sb.writeln();
           sb.writeln('  static Future<$className> _dvLoadOne(DVRecord record) async =>');
@@ -1720,7 +1730,7 @@ class ModelGenerator {
           sb.writeln('  /// or null.');
           sb.writeln('  static Future<$className?> find(String $keyField) async {');
           sb.writeln('    final record = await _dvRecords().read($keyField);');
-          sb.writeln('    return record == null ? null : _dvLoadOne(record);');
+          sb.writeln('    return record == null ? null : (await _dvLoadAll(<DVRecord>[record])).firstOrNull;');
           sb.writeln('  }');
           sb.writeln();
           _writeQueryMembers(sb, className, fields, softDelete);
@@ -2627,6 +2637,10 @@ class ModelGenerator {
                 <String>{for (final Map<String, String> f in fields) f['name']!},
               )
             : null;
+        // What a record is called where Studio lists or picks one: the
+        // field its page takes its title from, never the key itself.
+        final String? studioTitleField =
+            resolvedPageTitle == keyField ? null : resolvedPageTitle;
         if (keyField != null && ownModuleId == null && !local) {
           studioManifest.add(DVStudioModelSpec(
             model: className,
@@ -2638,6 +2652,13 @@ class ModelGenerator {
             capture: capture,
             workflow: workflow,
             page: recordPage,
+            status: modelStatusField == null
+                ? null
+                : DVStudioStatusSpec(
+                    field: modelStatusField.field,
+                    waiting: modelStatusField.waiting,
+                    actions: modelStatusField.actions,
+                  ),
             fields: <DVStudioFieldSpec>[
               for (final Map<String, String> f in fields)
                 DVStudioFieldSpec.fromJson(<String, Object?>{
@@ -2656,6 +2677,7 @@ class ModelGenerator {
                       className,
                     ),
                     sortOrder: f['name'] == sortOrderField,
+                    hasDefault: _hasDefault(f),
                   ).toJson(),
                 }),
             ],
@@ -2667,6 +2689,7 @@ class ModelGenerator {
             access: modelAccess == null
                 ? null
                 : DVModelAccess.fromJson(modelAccess),
+            titleField: studioTitleField,
           ).toManifest());
         }
         if (keyField != null && !local) {
@@ -2676,7 +2699,7 @@ class ModelGenerator {
             "    table: '$tableName',\n"
             "    key: '$keyField',\n"
             '    fields: <DVStudioFieldSpec>[\n'
-            '${fields.map((Map<String, String> f) => "      DVStudioFieldSpec(name: '${f['name']}', type: '${f['type']}'${sensitiveFieldNames.contains(f['name']) ? ', sensitive: true' : ''}${encryptedFieldNames.contains(f['name']) ? ', encrypted: true' : ''}${_studioFieldExtras(f, studioEnums, studioModelNames, className)}${dvStudioFieldRulesSource(fieldRules[f['name']])}${f['name'] == sortOrderField ? ', sortOrder: true' : ''}),\n").join()}'
+            '${fields.map((Map<String, String> f) => "      DVStudioFieldSpec(name: '${f['name']}', type: '${f['type']}'${sensitiveFieldNames.contains(f['name']) ? ', sensitive: true' : ''}${encryptedFieldNames.contains(f['name']) ? ', encrypted: true' : ''}${_studioFieldExtras(f, studioEnums, studioModelNames, className)}${dvStudioFieldRulesSource(fieldRules[f['name']])}${f['name'] == sortOrderField ? ', sortOrder: true' : ''}${_hasDefault(f) ? ', hasDefault: true' : ''}),\n").join()}'
             '    ],\n'
             '${tenantScoped ? '    tenantScoped: true,\n' : ''}'
             '${versioned ? '' : '    versioned: false,\n'}'
@@ -2687,11 +2710,13 @@ class ModelGenerator {
             '${capture ? '    capture: true,\n' : ''}'
             '${workflow ? '    workflow: true,\n' : ''}'
             '${recordPage == null ? '' : "    page: '$recordPage',\n"}'
+            '${modelStatusField == null ? '' : '    status: DVStudioStatusSpec(field: ${dvDartString(modelStatusField.field)}, waiting: ${dvDartString(modelStatusField.waiting)}, actions: <String, String>{${modelStatusField.actions.entries.map((MapEntry<String, String> e) => '${dvDartString(e.key)}: ${dvDartString(e.value)}').join(', ')}}),\n'}'
             // Only the models that said so. The route that applies replayed
             // writes builds its registry from these, and a spec that
             // defaulted to a strategy would put every model in it.
             '${offlineStrategy == null ? '' : '    offline: DVConflict.$offlineStrategy,\n'}'
             '${modelIndexes.isEmpty ? '' : '    indexes: <DVStudioIndexSpec>[${modelIndexes.map((({List<String> fields, bool unique}) i) => "DVStudioIndexSpec(fields: <String>[${i.fields.map((String f) => "'$f'").join(', ')}]${i.unique ? ', unique: true' : ''})").join(', ')}],\n'}'
+            '${studioTitleField == null ? '' : "    titleField: '$studioTitleField',\n"}'
             '${modelAccess == null ? '' : '    access: DVModelAccess(${modelAccess.entries.map((MapEntry<String, String> e) => '${e.key}: DVAccess.${e.value}').join(', ')}),\n'}'
             '${ownModuleId == null ? '' : "    module: '$ownModuleId',\n    data: _dvModule,\n"}'
             '  ),',
@@ -3937,6 +3962,7 @@ class ModelGenerator {
       "${studioSpecs.isEmpty ? '' : ', DVStudioFieldSpec'}, DVStudioModelSpec"
       // The rules a model declares, named only where one declares them.
       "${studioSpecs.any((String spec) => spec.contains('DVStudioIndexSpec(')) ? ', DVStudioIndexSpec' : ''}"
+      "${studioSpecs.any((String spec) => spec.contains('DVStudioStatusSpec(')) ? ', DVStudioStatusSpec' : ''}"
       "${<String>[...studioSpecs, ...pageSpecs].any((String spec) => spec.contains('DVModelAccess(')) ? ', DVAccess, DVModelAccess' : ''}"
       // Named only by a model that declared offline:, and this file is
       // excluded from an application's own analyze, so a missing name here
@@ -3959,6 +3985,13 @@ class ModelGenerator {
     );
     return captured;
   }
+
+  /// Whether [field] is not nullable and declares a default, which a record
+  /// without it reads back as. Every other non-nullable field is one the
+  /// model cannot do without, and Studio refuses a write that leaves it out.
+  static bool _hasDefault(Map<String, String> field) =>
+      !field['type']!.trim().endsWith('?') &&
+      (field['default']?.trim() ?? '').isNotEmpty;
 
   /// The options or relation a field's Studio spec carries, as source.
   static String _studioFieldExtras(
@@ -4746,14 +4779,14 @@ class ModelGenerator {
     sb.writeln('  /// yet sent.');
     sb.writeln('  static Future<core.List<$className>> all() async {');
     sb.writeln('    final records = await (await _dvOffline()).all();');
-    sb.writeln('    return records.map(_dvLoaded).toList(growable: false);');
+    sb.writeln('    return dvLoadEach<$className>(records, _dvLoaded);');
     sb.writeln('  }');
     sb.writeln();
     sb.writeln('  /// The [$className] on this device whose $keyField matches,');
     sb.writeln('  /// or null. Answered with no network.');
     sb.writeln('  static Future<$className?> find(String $keyField) async {');
     sb.writeln('    final record = await (await _dvOffline()).read($keyField);');
-    sb.writeln('    return record == null ? null : _dvLoaded(record);');
+    sb.writeln('    return record == null ? null : dvLoadEach<$className>(<DVRecord>[record], _dvLoaded).firstOrNull;');
     sb.writeln('  }');
     sb.writeln();
     sb.writeln('  /// Stores [model] on this device at once and publishes the');

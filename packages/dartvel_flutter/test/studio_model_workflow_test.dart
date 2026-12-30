@@ -38,6 +38,10 @@ class _FakeServer {
   String title = 'Launch';
   String? note;
 
+  /// A field the stored version lacks that its model cannot do without:
+  /// every step toward live is refused until it is filled in.
+  String? lacking;
+
   Map<String, Object?> detail() => <String, Object?>{
         'key': 'launch',
         'state': state,
@@ -141,6 +145,13 @@ class _FakeServer {
           }
           title = '${(request['values']! as Map)['title'] ?? title}';
         case 'submit':
+          if (lacking case final String field) {
+            return reply(400, <String, Object?>{
+              'error': 'bad_values',
+              'message': '$field cannot be empty.',
+              'fields': <String, Object?>{field: '$field cannot be empty.'},
+            });
+          }
           state = 'review';
           note = null;
         case 'requestChanges':
@@ -542,6 +553,26 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a version lacking a field its model cannot do without is '
+      'refused at submit, said beside the buttons and under the field',
+      (WidgetTester tester) async {
+    server.lacking = 'title';
+    await openRecord(tester);
+    await tester.tap(action('submit'));
+    await tester.pumpAndSettle();
+    final Finder problem = find.byKey(const ValueKey<String>('dv-studio-form-problem'));
+    expect(find.descendant(of: problem, matching: find.text('title cannot be empty.')),
+        findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('dv-studio-field-title-problem')),
+        matching: find.text('title cannot be empty.'),
+      ),
+      findsOneWidget,
+    );
+    expect(server.state, 'draft', reason: 'nothing moved on');
   });
 }
 

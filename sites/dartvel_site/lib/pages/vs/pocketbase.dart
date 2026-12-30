@@ -139,11 +139,11 @@ Widget _vsPocketbasePage(BuildContext context) => const SiteScroll(<Widget>[
   Section(
     tint: true,
     children: <Widget>[
-      Eyebrow('HONESTLY'),
+      Eyebrow('LIMITS'),
       Heading('Where PocketBase is ahead today.'),
       Bullets(<String>[
-        'It is smaller and more focused. Download, run, done, with no '
-            'build step at all.',
+        'It is smaller and does less. You download it and run it, with '
+            'no build step at all.',
         'Its realtime subscriptions reach browsers and phones today, '
             "through the SDKs. Dartvel's model changes do not reach a "
             'device yet.',
@@ -153,9 +153,9 @@ Widget _vsPocketbasePage(BuildContext context) => const SiteScroll(<Widget>[
       ]),
       VersusFair(
         'PocketBase is excellent and the overlap is real: one '
-        'file, SQLite, an admin, realtime. The honest split is that '
-        'PocketBase serves an app you build elsewhere, and Dartvel '
-        'builds the app.',
+        'file, SQLite, an admin, realtime. The difference: PocketBase '
+        'serves an app you build somewhere else. Dartvel builds the app '
+        'too.',
       ),
       VersusChecked('PocketBase', 'https://pocketbase.io/docs/', '2026-12-10'),
     ],

@@ -132,6 +132,13 @@ dartvel:
   backendDir: lib/backend
   apiBasePath: /api
   envFiles: [.env, .env.local]
+  # Studio, the app's own editor, at /__studio: guarded routes of this app,
+  # open only to accounts granted Studio.access (the first owner claims it
+  # with the setup code a release server prints on its first start). A
+  # release build serves it only when this says enabled: true; false takes
+  # it out of every build.
+  admin:
+    enabled: true
   plugins: []
   ota: false
 ${web ? dvScaffoldSsrFirstNote : ''}${dartvelPlatformsYaml.toString()}
@@ -364,9 +371,9 @@ This will:
 ### Generating
 
 `dartvel dev` and `dartvel build` generate before they run, so most of the
-time there is nothing to do. To generate on its own — after adding a page,
+time there is nothing to do. To generate on its own (after adding a page,
 model or backend function, or on a fresh clone before opening the project in
-an editor:
+an editor), run:
 
 ```bash
 dart run dartvel_cli:dartvel routes

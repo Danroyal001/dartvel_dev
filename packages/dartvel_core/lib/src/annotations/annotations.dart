@@ -410,6 +410,14 @@ class DVModel {
   /// A 3D field's triangle budget.
   final int? model3dMaxTriangles;
 
+  /// On a `@DVModel.statusField(...)`: the value a record holds while it
+  /// waits for someone, or null.
+  final String? statusWaiting;
+
+  /// On a `@DVModel.statusField(...)`: each one-click action's label and the
+  /// value it sets.
+  final Map<String, String> statusActions;
+
   /// How this model's rows reach the person they belong to, for erasure and
   /// export: `DVSubject.self` when a row is the person, `#field` for the
   /// field holding the person's id, or `DVSubject.through('column', parent:
@@ -615,7 +623,9 @@ class DVModel {
        isModel3dField = false,
        model3dPoster = false,
        model3dMaxSizeMb = null,
-       model3dMaxTriangles = null;
+       model3dMaxTriangles = null,
+      statusWaiting = null,
+      statusActions = const <String, String>{};
 
   /// Marks a model field as sensitive: `@DVModel.sensitiveField()`.
   ///
@@ -684,7 +694,9 @@ class DVModel {
        isModel3dField = false,
        model3dPoster = false,
        model3dMaxSizeMb = null,
-       model3dMaxTriangles = null;
+       model3dMaxTriangles = null,
+      statusWaiting = null,
+      statusActions = const <String, String>{};
 
   /// The rules a field's value has to meet before it is stored:
   /// `@DVModel.validate(minLength: 3, maxLength: 120)`.
@@ -737,7 +749,9 @@ class DVModel {
        isModel3dField = false,
        model3dPoster = false,
        model3dMaxSizeMb = null,
-       model3dMaxTriangles = null;
+       model3dMaxTriangles = null,
+      statusWaiting = null,
+      statusActions = const <String, String>{};
 
   /// Marks a field no two records may share: `@DVModel.uniqueField()`.
   ///
@@ -787,7 +801,9 @@ class DVModel {
       isModel3dField = false,
       model3dPoster = false,
       model3dMaxSizeMb = null,
-      model3dMaxTriangles = null;
+      model3dMaxTriangles = null,
+      statusWaiting = null,
+      statusActions = const <String, String>{};
 
   /// Marks a model field for generated search indexing:
   /// `@DVModel.searchableField()`.
@@ -835,7 +851,9 @@ class DVModel {
       isModel3dField = false,
       model3dPoster = false,
       model3dMaxSizeMb = null,
-      model3dMaxTriangles = null;
+      model3dMaxTriangles = null,
+      statusWaiting = null,
+      statusActions = const <String, String>{};
 
   /// Marks the field a generated model page uses as its featured image:
   /// `@DVModel.featuredImage()`.
@@ -850,6 +868,21 @@ class DVModel {
   /// Without it the page takes the first public `String` field named `title`
   /// or `name`, else the first public `String` field.
   const DVModel.pageTitle() : this._page(DVModelPageRole.pageTitle);
+
+  /// Marks the field that says where a record is in a review -- a comment
+  /// held for a moderator, an order to confirm, a listing to check:
+  /// `@DVModel.statusField(waiting: 'pending', actions: {'Approve':
+  /// 'approved', 'Reject': 'rejected'})`.
+  ///
+  /// Studio's Data screen then counts the records whose field holds
+  /// [waiting] beside the model, offers a filter to them, and puts each of
+  /// [actions] on every record as one click that sets the field to its
+  /// value (the label is what the button says). Written as literals, which
+  /// the generator reads. The field stays an ordinary field everywhere else.
+  const DVModel.statusField({
+    required String waiting,
+    Map<String, String> actions = const <String, String>{},
+  }) : this._page(null, null, waiting, actions);
 
   /// Marks the field a generated model page renders as its main text content:
   /// `@DVModel.mainContent()`.
@@ -936,6 +969,8 @@ class DVModel {
        model3dPoster = poster,
        model3dMaxSizeMb = maxSizeMb,
        model3dMaxTriangles = maxTriangles,
+       statusWaiting = null,
+       statusActions = const <String, String>{},
        searchable = false,
        billable = false,
        nativePrice = null,
@@ -1002,9 +1037,16 @@ class DVModel {
       isModel3dField = false,
       model3dPoster = false,
       model3dMaxSizeMb = null,
-      model3dMaxTriangles = null;
+      model3dMaxTriangles = null,
+      statusWaiting = null,
+      statusActions = const <String, String>{};
 
-  const DVModel._page(this.pageRole, [this.pageOrderIndex])
+  const DVModel._page(
+    this.pageRole, [
+    this.pageOrderIndex,
+    this.statusWaiting,
+    this.statusActions = const <String, String>{},
+  ])
     : access = null,
       indexes = const <DVIndex>[],
       storage = DVModelStorage.database,

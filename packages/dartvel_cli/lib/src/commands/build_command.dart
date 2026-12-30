@@ -60,6 +60,7 @@ import 'package:dartvel_core/dartvel.dart'
 import '../build/android_home_widget.dart';
 import '../build/android_crash_handler.dart';
 import '../build/android_push_bridge.dart';
+import '../build/android_abi_filter.dart';
 import '../build/symbols_bundle.dart';
 import 'symbols_command.dart';
 // dvPurchasesDeclared is the same rule in both bridges; the Apple one is used.
@@ -1450,6 +1451,11 @@ class BuildCommand extends Command<void> {
           reason: noPush);
       // Gradle writes native debug symbols only when asked.
       _writeAndroidSymbolsRequest(_projectRoot);
+      // Every plugin's native libraries for the --arch ABI alone: Flutter builds
+      // libflutter.so and libapp.so for that one, and an APK that also claims
+      // another ABI crashes on a phone that picks it.
+      dvWriteAndroidAbi(_projectRoot,
+          arch: _options.archExplicit ? _options.arch : null);
       // Gradle's build cache and parallel execution, before Gradle starts.
       dvWriteAndroidGradleSpeed(_projectRoot);
     }
@@ -5182,7 +5188,7 @@ class BuildCommand extends Command<void> {
               : (
                   title: _prerendered(webDir, route)?.title ??
                       declared[route] ??
-                      '${_routeLabel(route)} | $baseTitle',
+                      dvRouteFallbackTitle(route, baseTitle),
                   description: declaredDescriptions[route] ?? dvSeoDescription(settings),
                 ),
       },
@@ -5567,7 +5573,7 @@ class BuildCommand extends Command<void> {
             ? rootHead.title
             : meta?.title ??
                 declared[route] ??
-                '${_routeLabel(route)} — $baseTitle',
+                dvRouteFallbackTitle(route, baseTitle),
         description: home
             ? rootHead.description
             : dvHostPageDescription(hosts, route,
@@ -6287,14 +6293,6 @@ class BuildCommand extends Command<void> {
     final file = File(p.join(webDir, 'prerender', clean, 'meta.json'));
     if (!file.existsSync()) return null;
     return dvPrerenderedMeta(file.readAsStringSync());
-  }
-
-  /// A readable name for a route, for a title when nothing better exists.
-  String _routeLabel(String route) {
-    final parts = route.split('/').where((String s) => s.isNotEmpty);
-    if (parts.isEmpty) return 'Home';
-    final last = parts.last.replaceAll('-', ' ').replaceAll('_', ' ');
-    return last[0].toUpperCase() + last.substring(1);
   }
 
   /// The generated router's source, or empty when there is none.
@@ -7242,3 +7240,18 @@ List<String> generationFailureDetail(ProcessResult result) {
   ];
   return lines.length <= 40 ? lines : lines.sublist(lines.length - 40);
 }
+
+/// A route's last segment as words: `/pricing-plans` is "Pricing plans",
+/// and `/` is "Home".
+String dvRouteLabel(String route) {
+  final Iterable<String> parts = route.split('/').where((String s) => s.isNotEmpty);
+  if (parts.isEmpty) return 'Home';
+  final String last = parts.last.replaceAll('-', ' ').replaceAll('_', ' ');
+  return last[0].toUpperCase() + last.substring(1);
+}
+
+/// The title of a page that declares none: its route's label and the
+/// site's title, joined by " | ". The page's <title> and its social card
+/// both use it, so the two never disagree.
+String dvRouteFallbackTitle(String route, String baseTitle) =>
+    '${dvRouteLabel(route)} | $baseTitle';

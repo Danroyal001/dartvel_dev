@@ -80,7 +80,8 @@ Widget _termsPage(BuildContext context) => const SiteScroll(<Widget>[
       Body(
         'Sign-up and hosting on Dartvel Cloud are open. Plans are paid for in '
         'advance, for 1, 3, 6 or 12 months, at the prices on the Cloud page. '
-        'There is no free tier. Customers in Nigeria pay 7.5% VAT on top.',
+        'There is no free tier, and a plan does not renew by itself. Naira '
+        'prices are before VAT: 7.5% VAT is added when you pay in naira.',
       ),
       Body(
         'Every limit of a plan is firm. At a limit builds wait or the app '
@@ -92,8 +93,7 @@ Widget _termsPage(BuildContext context) => const SiteScroll(<Widget>[
         'info@sigmadev.digital before you pay if you need them in writing.',
       ),
       Body(
-        'Studio Pro is built and is part of Dartvel Cloud plans, but Cloud '
-        'does not deliver it yet.',
+        'Studio Pro is built and comes with Dartvel Cloud plans, but Cloud does not offer it yet.',
       ),
     ],
   ),

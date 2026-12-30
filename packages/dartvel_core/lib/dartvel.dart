@@ -86,7 +86,7 @@ export 'src/admin/model_data_api.dart';
 export 'src/admin/studio_activity.dart';
 export 'src/admin/data_api_access.dart';
 export 'src/config/data_api.dart';
-export 'src/admin/studio_api.dart';
+export 'src/admin/studio_api.dart' hide dvStudioMissingFields, dvStudioProblemsOf;
 export 'src/admin/studio_document.dart';
 export 'src/admin/studio_redirects.dart';
 export 'src/admin/studio_backups.dart';
@@ -173,7 +173,7 @@ export 'src/database/postgres.dart';
 export 'src/database/records.dart' hide dvSortRecordMaps;
 export 'src/data/workflow_writes.dart';
 export 'src/database/transactions.dart' show DVTransactional;
-export 'src/data/model_query.dart' hide DVQuerySource;
+export 'src/data/model_query.dart' hide DVQuerySource, dvLoadEach;
 export 'src/data/model_relations.dart';
 export 'src/database/sql_compiler.dart' show DVSqlDialect, DVSqlDialectAware;
 export 'src/diagnostics/startup_profile.dart';
@@ -383,6 +383,7 @@ export 'src/storage/gcs.dart';
 // has neither, and there the adapter says so rather than not existing.
 export 'src/storage/local_unsupported.dart'
     if (dart.library.io) 'src/storage/local_io.dart';
+export 'src/storage/server_files_default.dart' show dvKeepServerFilesIn;
 // The transports are the framework's own way of carrying a change between
 // processes, not something an application writes. A model opted into syncing
 // is read and written like any other; there is no object to implement and

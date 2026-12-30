@@ -139,7 +139,7 @@ class DVFieldDecryptionFailure implements Exception {
 
   @override
   String toString() =>
-      'DVFieldDecryptionFailure: $model.$field could not be decrypted — '
+      'DVFieldDecryptionFailure: $model.$field could not be decrypted: '
       '$reason';
 }
 
@@ -160,7 +160,7 @@ class DVFieldEncryptionUnavailable implements Exception {
   String toString() =>
       'DVFieldEncryptionUnavailable: $model.$field is declared '
       '@DVModel.sensitiveField(encrypted: true) and no field encryption key '
-      'is available — $reason';
+      'is available: $reason';
 }
 
 /// AES-256-GCM over a server-held keyring, for model fields stored in a
@@ -295,7 +295,7 @@ class DVFieldCipher {
         model: model,
         field: field,
         reason:
-            'authentication failed under key "${parts[1]}" — the value '
+            'authentication failed under key "${parts[1]}". The value '
             'was altered, or it was written for a different model or column',
       );
     }
@@ -392,7 +392,7 @@ class DVFieldEncryption {
         // error.message, not the ArgumentError's toString: an ArgumentError
         // prints the value it rejected, and here the rejected value is the
         // key.
-        reason: '$secretName could not be read — ${error.message}',
+        reason: '$secretName could not be read: ${error.message}',
       );
     }
   }

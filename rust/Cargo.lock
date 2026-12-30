@@ -10,6 +10,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dart_core"
+version = "0.1.0"
+
+[[package]]
 name = "dartvel_aot"
 version = "0.1.0"
 dependencies = [
@@ -25,5 +29,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "dartvel_tfa"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "vm",
+]
+
+[[package]]
 name = "fe_analyzer_shared"
 version = "0.1.0"
+
+[[package]]
+name = "kernel"
+version = "0.1.0"
+dependencies = [
+ "dart_core",
+]
+
+[[package]]
+name = "vm"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+]

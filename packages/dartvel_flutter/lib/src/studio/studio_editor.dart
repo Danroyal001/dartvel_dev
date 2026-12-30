@@ -2269,7 +2269,7 @@ class DVStudioInspector extends StatelessWidget {
           label: compact ? _dvStudioShortLabels[name] : null,
           semanticLabel: _dvStudioHumanise(name),
           value: value == null ? '' : '$value',
-          placeholder: compact ? null : '—',
+          placeholder: compact ? null : 'Not set',
           suffix: compact ? null : _dvStudioUnits[name],
           onChanged: (String text) {
             final String trimmed = text.trim();

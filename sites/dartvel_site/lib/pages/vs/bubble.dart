@@ -127,7 +127,7 @@ Widget _vsBubblePage(BuildContext context) => const SiteScroll(<Widget>[
   Section(
     tint: true,
     children: <Widget>[
-      Eyebrow('HONESTLY'),
+      Eyebrow('LIMITS'),
       Heading('Where Bubble is ahead today.'),
       Bullets(<String>[
         'Bubble has been running since 2012, with a plugin store. '

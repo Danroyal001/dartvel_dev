@@ -92,7 +92,7 @@ Future<String> dvFlagsPrune({
     out.writeln('  ${flag.name}  (owner ${flag.owner}, expired '
         '${_date(flag.expires)})');
     if (reads.isEmpty) {
-      out.writeln('    no remaining reads — delete the declaration and run '
+      out.writeln('    no remaining reads: delete the declaration and run '
           '`dartvel routes`');
     } else {
       for (final String at in reads) {

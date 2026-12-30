@@ -131,7 +131,7 @@ Widget _vsHasuraPage(BuildContext context) => const SiteScroll(<Widget>[
   Section(
     tint: true,
     children: <Widget>[
-      Eyebrow('HONESTLY'),
+      Eyebrow('LIMITS'),
       Heading('Where Hasura is ahead today.'),
       Bullets(<String>[
         'Hasura points at databases and APIs you already have, many of '
