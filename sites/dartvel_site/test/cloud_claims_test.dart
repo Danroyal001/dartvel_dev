@@ -170,10 +170,11 @@ void main() {
       'If we charged you by mistake, such as a double charge, a charge after '
           'you cancelled, or the wrong amount, tell us within 14 days and we '
           'refund it in full.',
-      // How to cancel names the real places: Settings in the Cloud
-      // dashboard (Delete my account) and the support address.
-      'open Settings and choose Delete my account',
-      'email info@sigmadev.digital',
+      // How to cancel: the support address. The page names no dashboard
+      // button until one is live on Cloud (the Settings deletion button
+      // ships with dartvel_enterprise PR #75).
+      'To cancel, email info@sigmadev.digital from the address on your '
+          'account.',
       // How to ask for a refund, and the times Flutterwave, the provider
       // Cloud checkout uses, publishes for refunds to show up
       // (flutterwave.com/us/support/my-account/refunding-customers).
@@ -183,6 +184,7 @@ void main() {
     ]) {
       expect(terms, contains(promise), reason: promise);
     }
+    expect(terms, isNot(contains('Delete my account')));
     // No refund promise beyond the approved ones: the only figures in a
     // refund sentence are the 14 days and Flutterwave's published times.
     for (final RegExpMatch match in RegExp(
