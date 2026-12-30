@@ -8,7 +8,7 @@
 // which gives the same result because each class's information depends on
 // its supertypes' only.
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use crate::fx::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::ast::*;
@@ -37,7 +37,7 @@ fn supertypesOfClass(class: &Class) -> impl Iterator<Item = &Supertype> {
 
 impl<'a> ClassHierarchy<'a> {
     pub fn new(index: &'a NodeIndex<'a>, coreTypes: &'a CoreTypes<'a>) -> Self {
-        ClassHierarchy { index, coreTypes, infos: RefCell::new(HashMap::new()), subtypes: RefCell::new(HashMap::new()) }
+        ClassHierarchy { index, coreTypes, infos: RefCell::new(HashMap::default()), subtypes: RefCell::new(HashMap::default()) }
     }
 
     pub fn infoFor(&self, class: CnId) -> Rc<ClassInfo> {
@@ -45,7 +45,7 @@ impl<'a> ClassHierarchy<'a> {
             return info.clone();
         }
         let node = self.index.class(class).expect("class in the component");
-        let mut supertypes = HashSet::new();
+        let mut supertypes = HashSet::default();
         supertypes.insert(class);
         let mut generic: Vec<(CnId, Supertype)> = Vec::new();
         for supertype in supertypesOfClass(node) {
@@ -202,9 +202,9 @@ impl<'a> ClassHierarchy<'a> {
     /// class's interface, declared or inherited.
     pub fn getInterfaceMemberNames(&self, class: CnId, setters: bool) -> Vec<Name> {
         let mut names = Vec::new();
-        let mut seen = HashSet::new();
+        let mut seen = HashSet::default();
         let mut stack = vec![class];
-        let mut visited = HashSet::new();
+        let mut visited = HashSet::default();
         while let Some(c) = stack.pop() {
             if !visited.insert(c) {
                 continue;

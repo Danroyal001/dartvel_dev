@@ -4,7 +4,7 @@
 // tree_shaker.rs. `TFADevirtualization`, `SignatureShaker`,
 // `UnboxingInfoManager` and `AnnotateKernel` are not ported yet (see
 // ../README.md and rust/ROADMAP.md).
-use std::collections::HashSet;
+use kernel::fx::HashSet;
 
 use kernel::ast::*;
 use kernel::binary::tag::Tag;
@@ -29,7 +29,7 @@ impl CleanupAnnotations {
     pub fn new(component: &Component) -> Self {
         let index = NodeIndex::new(component);
         let pragmaClass = getClass(&index, "dart:core", "pragma").expect("dart:core::pragma");
-        let mut recordUseClasses = HashSet::new();
+        let mut recordUseClasses = HashSet::default();
         for library in &component.libraries {
             if index.importUri(library) != "package:meta/meta.dart" {
                 continue;

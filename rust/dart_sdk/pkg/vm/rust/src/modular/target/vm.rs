@@ -1,7 +1,7 @@
 // Port of lib/modular/target/vm.dart, so far the classes `VmTarget` names
 // for the type-flow analysis (`concrete*Class`, the record class).
 use std::cell::RefCell;
-use std::collections::HashMap;
+use kernel::fx::HashMap;
 
 use kernel::ast::CnId;
 use kernel::core_types::getClass;
@@ -14,7 +14,7 @@ pub struct VmTarget<'a> {
 
 impl<'a> VmTarget<'a> {
     pub fn new(index: &'a NodeIndex<'a>) -> Self {
-        VmTarget { index, classes: RefCell::new(HashMap::new()) }
+        VmTarget { index, classes: RefCell::new(HashMap::default()) }
     }
 
     fn class(&self, uri: &'static str, name: &'static str) -> CnId {

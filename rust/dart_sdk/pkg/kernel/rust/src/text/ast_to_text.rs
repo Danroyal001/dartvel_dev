@@ -17,7 +17,7 @@
 // Patterns, switch expressions, if-case statements and pattern statements
 // have no printer methods upstream; they print as their class names
 // (`defaultExpression`, `defaultStatement`), as here.
-use std::collections::{HashMap, HashSet};
+use crate::fx::{HashMap, HashSet};
 
 use crate::ast::*;
 use crate::binary::tag::Tag;
@@ -36,7 +36,7 @@ pub struct Namer<T: std::hash::Hash + Eq + Copy> {
 
 impl<T: std::hash::Hash + Eq + Copy> Namer<T> {
     pub fn new(prefix: &'static str) -> Self {
-        Namer { index: 0, map: HashMap::new(), prefix }
+        Namer { index: 0, map: HashMap::default(), prefix }
     }
 
     pub fn getName(&mut self, key: T) -> String {
@@ -157,14 +157,14 @@ pub struct NameSystem {
 impl NameSystem {
     pub fn new() -> Self {
         NameSystem {
-            variables: VariableNamer { namer: Namer::new("#t"), infix: "##", disambiguation: HashMap::new() },
+            variables: VariableNamer { namer: Namer::new("#t"), infix: "##", disambiguation: HashMap::default() },
             libraries: Namer::new("#lib"),
             typeParameters: Namer::new("#T"),
             structuralParameters: Namer::new("#T"),
             labels: Namer::new("#L"),
-            constants: ConstantNamer { index: 0, map: HashMap::new(), order: Vec::new() },
+            constants: ConstantNamer { index: 0, map: HashMap::default(), order: Vec::new() },
             contexts: Namer::new("#ctx"),
-            prefixes: Disambiguator { names: HashMap::new(), usedNames: HashSet::new() },
+            prefixes: Disambiguator { names: HashMap::default(), usedNames: HashSet::default() },
         }
     }
 }
@@ -419,8 +419,8 @@ pub struct Ctx<'a> {
 
 impl<'a> Ctx<'a> {
     pub fn new(index: &'a NodeIndex<'a>, showMetadata: bool) -> Self {
-        let mut variables = HashMap::new();
-        let mut structuralParameters = HashMap::new();
+        let mut variables = HashMap::default();
+        let mut structuralParameters = HashMap::default();
         {
             let mut add = |node: Node<'a>| match node {
                 Node::Variable(v) => {

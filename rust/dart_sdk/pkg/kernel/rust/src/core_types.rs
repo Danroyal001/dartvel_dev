@@ -125,26 +125,26 @@ impl<'a> CoreTypes<'a> {
 
 /// `LibraryIndex.getClass` (null when absent: `tryGetClass`).
 pub fn getClass(index: &NodeIndex, uri: &str, name: &str) -> Option<CnId> {
-    let library = index.component.libraries.iter().find(|l| index.importUri(l) == uri)?;
-    library.classes.iter().find(|c| index.string(c.name) == name).map(|c| c.reference)
+    let library = index.libraryByUri(uri)?;
+    library.classes.iter().find(|c| index.isString(c.name, name)).map(|c| c.reference)
 }
 
 /// `LibraryIndex.getProcedure`/`getTopLevelProcedure`/`getMember`: a member
 /// of a class ([className]) or of the library itself, by name.
 pub fn getMember(index: &NodeIndex, uri: &str, className: Option<&str>, name: &str) -> Option<CnId> {
-    let library = index.component.libraries.iter().find(|l| index.importUri(l) == uri)?;
+    let library = index.libraryByUri(uri)?;
     let (fields, procedures, constructors): (&[Field], &[Procedure], &[Constructor]) = match className {
         Some(c) => {
-            let class = library.classes.iter().find(|k| index.string(k.name) == c)?;
+            let class = library.classes.iter().find(|k| index.isString(k.name, c))?;
             (&class.fields, &class.procedures, &class.constructors)
         }
         None => (&library.fields, &library.procedures, &[]),
     };
-    if let Some(p) = procedures.iter().find(|p| index.string(p.name.text) == name) {
+    if let Some(p) = procedures.iter().find(|p| index.isString(p.name.text, name)) {
         return Some(p.reference);
     }
-    if let Some(f) = fields.iter().find(|f| index.string(f.name.text) == name) {
+    if let Some(f) = fields.iter().find(|f| index.isString(f.name.text, name)) {
         return Some(f.fieldReference);
     }
-    constructors.iter().find(|k| index.string(k.name.text) == name).map(|k| k.reference)
+    constructors.iter().find(|k| index.isString(k.name.text, name)).map(|k| k.reference)
 }

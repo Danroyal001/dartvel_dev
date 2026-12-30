@@ -10,7 +10,7 @@
 // casts; is-tests; null tests; captured variables; local functions;
 // libraries, classes and members with their flags and types; the `TFClass`es
 // the types name.
-use std::collections::{HashMap, HashSet};
+use kernel::fx::{HashMap, HashSet};
 use std::rc::Rc;
 
 use kernel::ast::*;
@@ -370,8 +370,8 @@ pub const flagField: u32 = 1 << 13;
 impl DumpedAnalysisResults {
     /// Turns the dump of [component] into results.
     pub fn new(dump: &AnalysisDump, component: &Component) -> Self {
-        let mut tfClassById = HashMap::new();
-        let mut tfClassByNode = HashMap::new();
+        let mut tfClassById = HashMap::default();
+        let mut tfClassByNode = HashMap::default();
         for c in &dump.tfClasses {
             let shape = c.recordShape.as_ref().map(|(positional, named)| RecordShape {
                 numPositionalFields: *positional as usize,
@@ -393,27 +393,27 @@ impl DumpedAnalysisResults {
         }
         let mut results = DumpedAnalysisResults {
             keyed: dump.keyed.iter().map(|(k, o)| (kindFromCode(*k), *o)).collect(),
-            callSites: HashMap::new(),
-            explicitCasts: HashMap::new(),
-            isTests: HashMap::new(),
-            nullTests: HashMap::new(),
-            capturedByKey: HashMap::new(),
-            captured: HashMap::new(),
-            localFunctions: HashMap::new(),
-            allocated: HashSet::new(),
-            classFlags: HashMap::new(),
-            libraryFlags: HashMap::new(),
-            members: HashMap::new(),
-            fieldTypes: HashMap::new(),
-            argTypes: HashMap::new(),
-            uncheckedByKey: HashMap::new(),
-            unchecked: HashMap::new(),
-            resultTypes: HashMap::new(),
+            callSites: HashMap::default(),
+            explicitCasts: HashMap::default(),
+            isTests: HashMap::default(),
+            nullTests: HashMap::default(),
+            capturedByKey: HashMap::default(),
+            captured: HashMap::default(),
+            localFunctions: HashMap::default(),
+            allocated: HashSet::default(),
+            classFlags: HashMap::default(),
+            libraryFlags: HashMap::default(),
+            members: HashMap::default(),
+            fieldTypes: HashMap::default(),
+            argTypes: HashMap::default(),
+            uncheckedByKey: HashMap::default(),
+            unchecked: HashMap::default(),
+            resultTypes: HashMap::default(),
             tfClassById,
             tfClassByNode,
-            specialized: HashMap::new(),
-            unboxingFacts: HashMap::new(),
-            varByKey: HashMap::new(),
+            specialized: HashMap::default(),
+            unboxingFacts: HashMap::default(),
+            varByKey: HashMap::default(),
         };
         for (cls, t) in &dump.specialized {
             let t = results.convert(t);
@@ -504,7 +504,7 @@ impl DumpedAnalysisResults {
     /// Resolves the keyed variables' `VarId`s from the tree (each keyed
     /// variable carries its key in its offset).
     pub fn resolveVariables(&mut self, component: &Component) {
-        let mut varByKey = HashMap::new();
+        let mut varByKey = HashMap::default();
         crate::transformations::type_flow::keys::forEachVariable(component, &mut |v: &Variable| {
             if v.fileOffset >= nodeKeyBase {
                 varByKey.insert((v.fileOffset - nodeKeyBase) as NodeKey, v.id);

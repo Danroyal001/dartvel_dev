@@ -7,7 +7,7 @@
 // summary collector asks about (interface, type parameter, FutureOr, Null,
 // Never, top types and functions); record and extension types are compared
 // by their erasure and shape.
-use std::collections::HashMap;
+use crate::fx::HashMap;
 
 use crate::ast::*;
 use crate::class_hierarchy::{ClassHierarchy, computeNullabilityFromBound};
@@ -215,7 +215,10 @@ pub fn getterType(member: MemberNode, index: &NodeIndex) -> DartType {
 pub struct StaticTypeContext<'a> {
     pub env: &'a TypeEnvironment<'a>,
     pub thisType: Option<DartType>,
-    pub variables: HashMap<VarId, &'a Variable>,
+    member: MemberNode<'a>,
+    /// The member's variables by id, gathered on first use (a walk of the
+    /// member, which most contexts never need).
+    variables: std::cell::OnceCell<std::rc::Rc<HashMap<VarId, &'a Variable>>>,
 }
 
 impl<'a> StaticTypeContext<'a> {
@@ -233,7 +236,33 @@ impl<'a> StaticTypeContext<'a> {
                     .collect(),
             }
         });
-        let mut variables = HashMap::new();
+        StaticTypeContext { env, thisType, member, variables: std::cell::OnceCell::new() }
+    }
+
+    /// [new] with the member's variables already gathered (by
+    /// [memberVariables] or an equal walk).
+    pub fn withVariables(member: MemberNode<'a>, env: &'a TypeEnvironment<'a>, variables: std::rc::Rc<HashMap<VarId, &'a Variable>>) -> Self {
+        let ctx = StaticTypeContext::new(member, env);
+        let _ = ctx.variables.set(variables);
+        ctx
+    }
+
+    /// The member's variables by id.
+    pub fn variables(&self) -> &HashMap<VarId, &'a Variable> {
+        self.variables.get_or_init(|| std::rc::Rc::new(memberVariables(self.member)))
+    }
+
+    /// [variables], to add to.
+    pub fn variablesMut(&mut self) -> &mut HashMap<VarId, &'a Variable> {
+        self.variables();
+        std::rc::Rc::make_mut(self.variables.get_mut().unwrap())
+    }
+}
+
+/// Every variable declared in [member], by id.
+pub fn memberVariables<'a>(member: MemberNode<'a>) -> HashMap<VarId, &'a Variable> {
+    {
+        let mut variables = HashMap::default();
         let mut add = |node: Node<'a>| {
             if let Node::Variable(v) = node {
                 variables.insert(v.id, v);
@@ -254,9 +283,11 @@ impl<'a> StaticTypeContext<'a> {
                 visitDescendants(Node::FunctionNode(&c.function), &mut add);
             }
         }
-        StaticTypeContext { env, thisType, variables }
+        variables
     }
+}
 
+impl<'a> StaticTypeContext<'a> {
     fn core(&self) -> &CoreTypes<'a> {
         self.env.coreTypes
     }
@@ -266,7 +297,7 @@ impl<'a> StaticTypeContext<'a> {
     }
 
     pub fn variable(&self, id: VarId) -> &'a Variable {
-        self.variables.get(&id).copied().expect("variable declared in the member")
+        self.variables().get(&id).copied().expect("variable declared in the member")
     }
 
     /// `Expression.getStaticType`.

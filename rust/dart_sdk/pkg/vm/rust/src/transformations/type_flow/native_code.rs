@@ -15,7 +15,7 @@
 // is not ported: `record_use.isBeingRecorded` answers false for every node
 // unless some declaration carries a `RecordUse` annotation, and in that case
 // the visitor returns an `Err` rather than answer.
-use std::collections::HashSet;
+use kernel::fx::HashSet;
 
 use kernel::ast::*;
 use kernel::reference_index::{MemberNode, NodeIndex};
@@ -63,12 +63,12 @@ impl<'a> NativeCodeOracle<'a> {
         NativeCodeOracle {
             index,
             matcher: ConstantPragmaAnnotationParser::new(index),
-            membersReferencedFromNativeCode: HashSet::new(),
-            dynamicallyOverriddenMembers: HashSet::new(),
-            classesReferencedFromNativeCode: HashSet::new(),
-            classesWithPersistentShape: HashSet::new(),
-            classesWithDynamicallyExtendableSubtypes: HashSet::new(),
-            librariesReferencedFromNativeCode: HashSet::new(),
+            membersReferencedFromNativeCode: HashSet::default(),
+            dynamicallyOverriddenMembers: HashSet::default(),
+            classesReferencedFromNativeCode: HashSet::default(),
+            classesWithPersistentShape: HashSet::default(),
+            classesWithDynamicallyExtendableSubtypes: HashSet::default(),
+            librariesReferencedFromNativeCode: HashSet::default(),
         }
     }
 

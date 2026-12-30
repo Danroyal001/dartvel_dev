@@ -9,7 +9,7 @@
 // declarations, constants) are left out. Library dependencies visit only
 // their annotations (and combinators, which reference nothing), as
 // upstream's do.
-use std::collections::HashMap;
+use crate::fx::HashMap;
 
 use crate::ast::*;
 use crate::reference_index::NodeIndex;
