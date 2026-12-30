@@ -104,6 +104,10 @@ Widget _termsPage(BuildContext context) => const SiteScroll(<Widget>[
       ),
       Body('We do not refund part of a month.'),
       Body(
+        'If you paid for several months ahead, we don\'t refund the months '
+        'you haven\'t used yet, unless the charge was a mistake.',
+      ),
+      Body(
         'If we charged you by mistake, such as a double charge, a charge '
         'after you cancelled, or the wrong amount, tell us within 14 days '
         'and we refund it in full.',
