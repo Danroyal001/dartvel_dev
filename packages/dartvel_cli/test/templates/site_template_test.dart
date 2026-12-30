@@ -110,4 +110,16 @@ void main() {
     dvApplySiteTemplate(root.path, version: '9.9.9');
     expect(File(p.join(root.path, 'pubspec.yaml')).readAsStringSync(), once);
   });
+
+  test('the footer\'s copyright is a link whose holder and address come from dartvel.copyright', () {
+    // Owner, 30 Dec 2026: the copyright line is a real link, and its holder
+    // and address are the project's configuration, not words typed into the
+    // layout (the template wrote "© <year> <site name>" as plain text).
+    final String layout = dvSiteLayout('My Site');
+    expect(layout, contains('DVCopyrightLink('));
+    expect(layout, contains('holder: DartvelConfig.copyrightHolder'));
+    expect(layout, contains('url: DartvelConfig.copyrightUrl'));
+    expect(layout, contains('label: DartvelConfig.copyrightLabel'));
+    expect(layout, isNot(contains('©')));
+  });
 }

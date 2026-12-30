@@ -46,6 +46,7 @@ import 'push_runtime.dart';
 import 'symbol_qualifier.dart';
 import '../commands/build_command.dart' show dvTerminalOptInFrom;
 import 'static_paths_generator.dart';
+import 'package:dartvel_core/config.dart' show DVCopyrightConfig;
 import 'package:file/local.dart';
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
@@ -2898,6 +2899,9 @@ ${(() {
       }
     }
 
+    // dartvel.copyright: a block the build cannot honour stops it here, naming
+    // the setting, rather than drawing a footer link to nowhere.
+    final DVCopyrightConfig copyright = DVCopyrightConfig.read(dv[DVCopyrightConfig.key]);
     final Map<String, Object?>? telegramSection =
         dv['telegram'] == null ? null : dvReadRuntimeSection('telegram', dv['telegram']);
     final configContent = '''
@@ -2932,6 +2936,17 @@ class DartvelConfig {
   
   /// List of platform permissions requested.
   static const permissions = <String>[${permissionsList.join(', ')}];
+
+  /// Who the footer's copyright line names (`dartvel.copyright.holder`, by
+  /// default the app's name).
+  static const String copyrightHolder = '${esc(copyright.holderOr(seoSiteName))}';
+
+  /// Where the copyright line links (`dartvel.copyright.url`, by default /).
+  static const String copyrightUrl = '${esc(copyright.href)}';
+
+  /// The copyright link's name and tooltip (`dartvel.copyright.label`);
+  /// null names it by its words.
+  static const String? copyrightLabel = ${copyright.label == null ? 'null' : "'${esc(copyright.label!)}'"};
 }
 
 ${_kioskPoliciesSource(dv)}${_deviceProfilesSource(dv)}
