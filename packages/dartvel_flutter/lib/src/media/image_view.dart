@@ -104,6 +104,10 @@ class DVImageRender extends StatelessWidget {
       width: width ?? source.width?.toDouble(),
       height: height ?? source.height?.toDouble(),
       fit: fit,
+      // What a reader hears is said once, below: the alt text as the image
+      // node, or nothing. Image's own unlabelled node under it was a
+      // second, nameless "image".
+      excludeFromSemantics: true,
       errorBuilder: (BuildContext context, Object error, StackTrace? stack) =>
           _placeholder,
     );
@@ -114,7 +118,12 @@ class DVImageRender extends StatelessWidget {
       // concerned; announcing its file name would be worse than silence.
       return ExcludeSemantics(child: rendered);
     }
-    return Semantics(image: true, label: alt, child: rendered);
+    // A node of its own, as Image(semanticLabel:) makes: without one the
+    // label and the image flag merged into whatever node held the image --
+    // a framed screenshot's caption line -- so a screen reader never met an
+    // image, and the build's capture found none to describe in the
+    // server-rendered document (Dartvel Cloud's landing, 3.50.13).
+    return Semantics(container: true, image: true, label: alt, child: rendered);
   }
 
   /// The image's own right-click menu (image_menu.dart), wherever it has an

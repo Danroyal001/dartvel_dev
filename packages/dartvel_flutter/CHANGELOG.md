@@ -1,5 +1,7 @@
 ## Unreleased
 
+- A `DVBox.image` with alt text is its own image node for screen readers and the server-rendered page; it no longer merges into the node around it. See the root CHANGELOG.md.
+
 - `DVModifier.pageRow(name)` and `.pageRows(name)` mark a list's rows for the server-rendered page; a module slot's cards are rows of the slot. See the root CHANGELOG.md.
 - Studio's setup page (`<mount>/setup`) claims Studio with the server's one-time setup code, by signing in or signing up, and says when Studio already has an owner. `dvServerDocumentAttribute` reads a `data-` attribute the server wrote into the page. See the root CHANGELOG.
 - Texted one-time codes fill themselves in: `.input(kind: .smsCode)` and `askForCode(sentBy: .sms)` read the code with WebOTP on the web and the SMS User Consent API on Android. See the root CHANGELOG.md.
