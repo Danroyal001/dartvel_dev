@@ -21,7 +21,7 @@ Widget _termsPage(BuildContext context) => const SiteScroll(<Widget>[
     children: <Widget>[
       Eyebrow('TERMS OF USE'),
       Heading('The terms for dartvel.dev and Dartvel.', level: 1),
-      Body('Last updated 10 December 2026.'),
+      Body('Last updated 30 December 2026.'),
       Body(
         'Dartvel and dartvel.dev are made by SigmaDev Digital. Contact us at '
         'info@sigmadev.digital. By using the site you agree to these terms.',
@@ -89,15 +89,43 @@ Widget _termsPage(BuildContext context) => const SiteScroll(<Widget>[
         'afterwards.',
       ),
       Body(
-        'Refund and cancellation terms are not on this page yet. Email '
-        'info@sigmadev.digital before you pay if you need them in writing.',
-      ),
-      Body(
         'Studio Pro is built and comes with Dartvel Cloud plans, but Cloud does not offer it yet.',
       ),
     ],
   ),
   Section(
+    children: <Widget>[
+      Eyebrow('CANCELLING AND REFUNDS'),
+      Heading('How to cancel a Cloud plan or get a refund.'),
+      Body(
+        'You can cancel any time. Your plan stays active until the end of '
+        'the last month you paid for, then it stops. We make no further '
+        'charges.',
+      ),
+      Body('We do not refund part of a month.'),
+      Body(
+        'If we charged you by mistake, such as a double charge, a charge '
+        'after you cancelled, or the wrong amount, tell us within 14 days '
+        'and we refund it in full.',
+      ),
+      Body(
+        'To cancel, email info@sigmadev.digital from the address on your '
+        'account. A plan does not renew by itself, so you are not charged '
+        'again unless you pay again. To close your account yourself, sign '
+        'in to Dartvel Cloud, open Settings and choose Delete my account. '
+        'That takes your hosted apps offline at once.',
+      ),
+      Body(
+        'To ask for a refund, email info@sigmadev.digital with the date and '
+        'amount of the charge. The money goes back the way you paid. Our '
+        'payment provider, Flutterwave, says a card refund takes 3 to 15 '
+        'business days to show up, and a bank transfer refund takes 24 to '
+        '48 business hours.',
+      ),
+    ],
+  ),
+  Section(
+    tint: true,
     children: <Widget>[
       Eyebrow('LIABILITY AND LAW'),
       Heading('The usual limits, stated plainly.'),
