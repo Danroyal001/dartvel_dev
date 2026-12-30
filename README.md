@@ -949,7 +949,7 @@ screen readers work on it), and Flutter takes over in place at its first
 frame. Its fields can be typed in before the app loads; at the handover
 what was typed, the caret and the focus move into the app's field of the
 same name (a form the app builds a few frames later, such as a sign-in
-form shown after the session check, is waited for, at most 6 s), and a button pressed early is pressed in the app once it is
+form shown after the session check, is waited for, at most 6 s), and a button or a key pressed early is pressed in the app once it is
 there. Each width is also read at a taller screen, so a section the height
 of the screen fits any screen. A custom painter or shader is code the build
 cannot read; draw glows with `DVRadialGradient`/`DVGradientPainter` and
