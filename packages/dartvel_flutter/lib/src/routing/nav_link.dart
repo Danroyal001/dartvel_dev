@@ -32,12 +32,13 @@ import '../widgets/browser_menu.dart' show DVBrowserMenu;
 import 'client_hosts.dart' show dvIsOtherOrigin, dvPublicLocation;
 import 'first_frame_gate.dart' show dvFirstFrameShown;
 import '../modules/module_slots.dart' show dvModuleOfTarget, dvModuleSemanticsIdentifier;
-import 'link_interception.dart' show DVLinkTarget, DVLinkTargets, DVPressedLink;
+import 'link_interception.dart' show DVLinkTarget, DVLinkTargets, DVPressedLink, dvSameTabSemanticsIdentifier;
 import 'link_menu.dart' show DVLinkMenuScope, dvShowLinkMenu;
 import 'link_summary_preview.dart' show DVLinkSummaryPreview;
 import 'route_prefetch.dart' show DVRoutePrefetch;
 
-export 'link_interception.dart' show DVLinkTarget;
+export 'link_interception.dart' show DVLinkTarget, dvSameTabSemanticsIdentifier;
+export 'copyright_link.dart';
 
 /// When a link fetches the route it points at.
 /// How long a link has to stay on screen before [DVLinkPreload.visible]
@@ -833,9 +834,13 @@ class _DVNavLinkState extends State<DVNavLink> {
       container: !_inSentence(context),
       // A link a module contributed to a slot (DVModuleLink) says whose it is,
       // so the captured page can drop it while the module is switched off.
+      // A link to another site that asked for this tab says so, so the
+      // server-rendered page does not open it beside (semantic_html.dart).
       identifier: switch (dvModuleOfTarget(widget.to)) {
         final String module => dvModuleSemanticsIdentifier(module),
-        null => null,
+        null => widget.externalUrl != null && widget.target == DVLinkTarget.sameTab
+            ? dvSameTabSemanticsIdentifier
+            : null,
       },
       linkUrl: Uri.tryParse(_href),
       label: widget.semanticLabel,
