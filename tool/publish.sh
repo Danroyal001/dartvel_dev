@@ -45,6 +45,8 @@ PUB_PACKAGES=(
   dartvel_blog
   dartvel_comments
   dartvel_contact
+  dartvel_adbirt
+  dartvel_google_ads
   dartvel_gallery
 )
 
