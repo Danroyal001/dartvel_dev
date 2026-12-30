@@ -54,10 +54,20 @@ final class GoogleAdsConfig {
   final String? androidAppId;
   final String? iosAppId;
 
-  /// Test ads only: AdSense asks with `data-adtest="on"`, AdMob uses Google's
-  /// sample app IDs where none is given and Google's demo banner in every
-  /// slot. Nothing is earned and no account is put at risk.
+  /// Test ads in release builds too. A debug or profile build always asks
+  /// for test ads ([testAdsIn]): AdSense with `data-adtest="on"`, AdMob with
+  /// Google's demo banner in every slot and Google's sample app IDs where
+  /// none is given. Nothing is earned and no account is put at risk; a
+  /// developer tapping their own app never clicks a real ad.
   final bool testMode;
+
+  /// Whether this is a release build: Flutter's `kReleaseMode`, read the
+  /// same way so this library needs no Flutter.
+  static const bool releaseBuild = bool.fromEnvironment('dart.vm.product');
+
+  /// Whether ads are test ads: always outside a release build, and in one
+  /// when [testMode] says so.
+  bool testAdsIn({required bool release}) => testMode || !release;
 
   /// Whether any Google ad can show.
   bool get isConfigured => publisherId != null || androidAppId != null || iosAppId != null || testMode;
@@ -81,7 +91,7 @@ final class GoogleAdsConfig {
     final Map<Object?, Object?> adsense = _map(config['adsense'], 'adsense', const <String>{'publisherId', 'autoAds'});
     final Map<Object?, Object?> admob = _map(config['admob'], 'admob', const <String>{'androidAppId', 'iosAppId'});
     final Object? publisher = adsense['publisherId'];
-    if (publisher != null && (publisher is! String || !dvAdSensePublisherIdValid(publisher))) {
+    if (publisher != null && (publisher is! String || !dvAdSensePublisherIdValid(_caPub(publisher)))) {
       throw ArgumentError('dartvel.modules.googleAds.config.adsense.publisherId must '
           'look like ca-pub-1234567890123456, not "$publisher"');
     }
@@ -98,13 +108,16 @@ final class GoogleAdsConfig {
 
     return GoogleAdsConfig(
       consent: consent,
-      publisherId: publisher as String?,
+      publisherId: publisher == null ? null : _caPub(publisher as String),
       autoAds: _flag(adsense['autoAds'], 'adsense.autoAds'),
       androidAppId: appId('androidAppId'),
       iosAppId: appId('iosAppId'),
       testMode: _flag(config['testMode'], 'testMode'),
     );
   }
+
+  /// AdSense shows the ID as `pub-` and digits; the ad tag needs `ca-pub-`.
+  static String _caPub(String id) => id.startsWith('pub-') ? 'ca-$id' : id;
 
   static Map<Object?, Object?> _map(Object? value, String name, Set<String> keys) {
     if (value == null) return const <Object?, Object?>{};
@@ -141,12 +154,14 @@ final class GoogleAdsConfig {
       };
 
   /// What the framework's `DV.Ads` reads, the same type `dartvel.ads` gives.
-  DVAdsSettings toAdsSettings() {
-    final String? android = androidAppId ?? (testMode ? DVGoogleAdsTestIds.androidAppId : null);
-    final String? ios = iosAppId ?? (testMode ? DVGoogleAdsTestIds.iosAppId : null);
+  /// [release] is this build's own unless a test says otherwise.
+  DVAdsSettings toAdsSettings({bool release = releaseBuild}) {
+    final bool test = testAdsIn(release: release);
+    final String? android = androidAppId ?? (test ? DVGoogleAdsTestIds.androidAppId : null);
+    final String? ios = iosAppId ?? (test ? DVGoogleAdsTestIds.iosAppId : null);
     return DVAdsSettings(
       consentCategory: DVConsentCategory(consent),
-      adsense: publisherId == null ? null : DVAdSenseSettings(publisherId: publisherId!, autoAds: autoAds, testMode: testMode),
+      adsense: publisherId == null ? null : DVAdSenseSettings(publisherId: publisherId!, autoAds: autoAds, testMode: test),
       admob: android == null && ios == null ? null : DVAdMobSettings(androidAppId: android, iosAppId: ios),
     );
   }
@@ -154,8 +169,13 @@ final class GoogleAdsConfig {
   /// The banner unit a slot asks for on [platform]: Google's demo banner in
   /// test mode, whatever the slot names (testing never asks for a real ad),
   /// otherwise the slot's own.
-  String? bannerUnit({required String? android, required String? ios, required GoogleAdsPlatform platform}) {
-    if (testMode) {
+  String? bannerUnit({
+    required String? android,
+    required String? ios,
+    required GoogleAdsPlatform platform,
+    bool release = releaseBuild,
+  }) {
+    if (testAdsIn(release: release)) {
       return platform == GoogleAdsPlatform.android ? DVGoogleAdsTestIds.androidBanner : DVGoogleAdsTestIds.iosBanner;
     }
     return platform == GoogleAdsPlatform.android ? android : ios;

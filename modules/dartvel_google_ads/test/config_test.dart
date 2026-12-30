@@ -55,14 +55,40 @@ void main() {
         DVGoogleAdsTestIds.androidBanner);
     expect(
         const GoogleAdsConfig().bannerUnit(
-            android: 'ca-app-pub-1234567890123456/1111111111', ios: null, platform: GoogleAdsPlatform.android),
+            android: 'ca-app-pub-1234567890123456/1111111111', ios: null, platform: GoogleAdsPlatform.android, release: true),
         'ca-app-pub-1234567890123456/1111111111');
+  });
+
+  test('a debug build always asks for test ads; a release build for the configured ones', () {
+    const GoogleAdsConfig real = GoogleAdsConfig(
+      publisherId: 'ca-pub-1234567890123456',
+      androidAppId: 'ca-app-pub-1234567890123456~1111111111',
+    );
+    // Debug: Google's demo banner whatever the slot names, AdSense test ads,
+    // so a developer tapping their own app never clicks a real ad.
+    expect(real.testAdsIn(release: false), isTrue);
+    expect(real.bannerUnit(android: 'ca-app-pub-1234567890123456/1111111111', ios: null, platform: GoogleAdsPlatform.android, release: false),
+        DVGoogleAdsTestIds.androidBanner);
+    expect(real.toAdsSettings(release: false).adsense!.testMode, isTrue);
+    // Release: the configured IDs, real ads.
+    expect(real.testAdsIn(release: true), isFalse);
+    expect(real.toAdsSettings(release: true).adsense!.testMode, isFalse);
+    expect(real.toAdsSettings(release: true).admob!.androidAppId, 'ca-app-pub-1234567890123456~1111111111');
+    // testMode keeps test ads in a release build too.
+    expect(const GoogleAdsConfig(testMode: true).testAdsIn(release: true), isTrue);
+  });
+
+  test('the publisher ID as AdSense shows it (pub-...) is read as the ca-pub-... the ad tag needs', () {
+    final GoogleAdsConfig config = GoogleAdsConfig.fromModuleConfig(<String, Object?>{
+      'adsense': <String, Object?>{'publisherId': 'pub-9803939692747098'},
+    });
+    expect(config.publisherId, 'ca-pub-9803939692747098');
   });
 
   test('a publisher ID with a typo is an error that names it', () {
     expect(
         () => GoogleAdsConfig.fromModuleConfig(<String, Object?>{
-              'adsense': <String, Object?>{'publisherId': 'pub-1234567890123456'},
+              'adsense': <String, Object?>{'publisherId': 'ca-pub-12345'},
             }),
         throwsA(isA<ArgumentError>().having((ArgumentError e) => '${e.message}', 'message', contains('publisherId'))));
   });
