@@ -634,6 +634,37 @@ Widget _notesPage(BuildContext context) {
         }
       }
 
+      // The operator's command, against the binary's own database while it
+      // is serving.
+      Future<ProcessResult> grantStudio(String account, String tenant) =>
+          Process.run(
+            Platform.resolvedExecutable,
+            <String>[
+              '--packages=${p.join(packages, 'dartvel_cli', '.dart_tool', 'package_config.json')}',
+              p.join(packages, 'dartvel_cli', 'bin', 'dartvel.dart'),
+              'admin',
+              'grant',
+              account,
+              '--tenant',
+              tenant,
+              '--database',
+              p.join(binary.parent.path, 'dartvel_data', 'data.db'),
+            ],
+          );
+
+      // A fresh deployment has no Studio owner, and a setup code in its log:
+      // every page of the mount goes to the claim at <mount>/setup.
+      for (final path in ['/__studio', '/__studio/', '/__studio/pages']) {
+        final page = await request(run.port, 'GET', path);
+        expect(page.status, 302, reason: path);
+        expect(page.location, '/__studio/setup', reason: path);
+        expect(page.cache, contains('no-store'));
+      }
+      // Once somebody owns Studio, a stranger is sent to the sign-in.
+      final ProcessResult owned =
+          await grantStudio('first-owner', DVTenants.defaultTenant);
+      expect(owned.exitCode, 0, reason: '${owned.stdout}\n${owned.stderr}');
+
       await expectLogin();
       await expectLogin(bearer: 'dvs_not-a-session');
       // The sign-in is a page of the application, rendered from its shell,
@@ -698,20 +729,7 @@ Widget _notesPage(BuildContext context) {
 
       // Granted, with the command an operator runs against the binary's own
       // database while it is serving.
-      final ProcessResult granted = await Process.run(
-        Platform.resolvedExecutable,
-        <String>[
-          '--packages=${p.join(packages, 'dartvel_cli', '.dart_tool', 'package_config.json')}',
-          p.join(packages, 'dartvel_cli', 'bin', 'dartvel.dart'),
-          'admin',
-          'grant',
-          'operator',
-          '--tenant',
-          tenant,
-          '--database',
-          p.join(binary.parent.path, 'dartvel_data', 'data.db'),
-        ],
-      );
+      final ProcessResult granted = await grantStudio('operator', tenant);
       expect(granted.exitCode, 0,
           reason: '${granted.stdout}\n${granted.stderr}');
 
