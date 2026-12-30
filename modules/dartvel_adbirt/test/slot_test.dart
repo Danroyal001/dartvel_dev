@@ -96,6 +96,14 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('an ad with no advertiser named never names the ad partner on the page', (WidgetTester tester) async {
+    answers['dsp.adbirt.com/api/serve'] = _filled.replaceAll('"advertiserDomain":"bakery.example",', '');
+    await tester.pumpWidget(_page(const AdbirtSlot(slot: 'home-banner', size: '320x50')));
+    await settle(tester);
+    expect(find.byTooltip('Fresh bread. Order now'), findsOneWidget);
+    expect(find.textContaining('Adbirt'), findsNothing);
+  });
+
   testWidgets('Adbirt has none: the house ad, said to be from this app', (WidgetTester tester) async {
     answers['dsp.adbirt.com/api/serve'] = '{"fill":false}';
     await tester.pumpWidget(_page(const AdbirtSlot(slot: 'home-banner', size: '320x50')));

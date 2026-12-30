@@ -154,7 +154,7 @@ Widget _adbirtSlot(
       : creative.source == AdbirtSource.house
           ? 'From this app'
           : creative.advertiserDomain == null
-              ? 'Adbirt'
+              ? ''
               : 'Ad by ${creative.advertiserDomain}';
   final String name = creative == null ? label : '$label: ${creative.title}. ${creative.cta}';
 
