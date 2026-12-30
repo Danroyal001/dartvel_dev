@@ -172,6 +172,30 @@ fn afterLoading(component: &mut Component, madeForTheStage: &std::collections::H
 
 static QUIET: Once = Once::new();
 
+/// glibc's malloc, tuned once for a run that allocates and frees a lot and
+/// ends soon after: freed memory is kept for the next allocation instead
+/// of going back to the system, and vectors up to 32 MB come from the heap
+/// rather than from a fresh map each time they grow. Giving pages back and
+/// faulting them in again, zeroed, cost about a tenth of the stage's time
+/// (and a TLB flush on every thread of the driver's process each time).
+fn tuneMalloc() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        unsafe extern "C" {
+            fn mallopt(param: i32, value: i32) -> i32;
+        }
+        const M_TRIM_THRESHOLD: i32 = -1;
+        const M_TOP_PAD: i32 = -2;
+        const M_MMAP_THRESHOLD: i32 = -3;
+        // SAFETY: mallopt only changes glibc's malloc parameters.
+        unsafe {
+            mallopt(M_TRIM_THRESHOLD, i32::MAX);
+            mallopt(M_TOP_PAD, 64 << 20);
+            mallopt(M_MMAP_THRESHOLD, 32 << 20);
+        }
+    }
+}
+
 /// The interface version (see [INTERFACE_VERSION]).
 #[unsafe(no_mangle)]
 pub extern "C" fn dartvel_tfa_version() -> u32 {
@@ -193,7 +217,10 @@ pub unsafe extern "C" fn dartvel_tfa_stage(
     output_length: *mut usize,
 ) -> i32 {
     // A declined stage is an answer, not something to print.
-    QUIET.call_once(|| std::panic::set_hook(Box::new(|_| {})));
+    QUIET.call_once(|| {
+        std::panic::set_hook(Box::new(|_| {}));
+        tuneMalloc();
+    });
     let bytes = unsafe { std::slice::from_raw_parts(input, length) };
     let (code, answer) = match std::panic::catch_unwind(|| stage(bytes)) {
         Ok(Ok(component)) => (0, component),
@@ -234,7 +261,10 @@ pub unsafe extern "C" fn dartvel_tfa_kernel(
     output: *mut *mut u8,
     output_length: *mut usize,
 ) -> i32 {
-    QUIET.call_once(|| std::panic::set_hook(Box::new(|_| {})));
+    QUIET.call_once(|| {
+        std::panic::set_hook(Box::new(|_| {}));
+        tuneMalloc();
+    });
     let bytes = unsafe { std::slice::from_raw_parts(input, length) };
     let made = unsafe { std::slice::from_raw_parts(names, names_length) };
     let (code, answer) = match std::panic::catch_unwind(|| kernel(bytes, made)) {
