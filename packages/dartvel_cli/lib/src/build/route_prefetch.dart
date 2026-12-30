@@ -24,6 +24,7 @@ import 'package:dartvel_core/dartvel.dart'
         dvWasmModulePreloads;
 import 'package:path/path.dart' as p;
 
+import 'capture_answers.dart' show DVCaptureAnswers;
 import 'semantics_capture.dart' show dvSemanticsPathFor;
 import 'static_seo.dart' show dvStaticRoutePath;
 import 'web_renderer.dart' show dvBuildCompilesToWasm, dvBootstrapWasmEngines;
@@ -207,13 +208,24 @@ List<DVCapturedImage> dvReadCapturedImages(String projectRoot, String route) {
   try {
     final Object? json = jsonDecode(file.readAsStringSync());
     if (json is! List) return const <DVCapturedImage>[];
+    // A picture the capture answers stood in for (a sample room's photo) is
+    // the sample's: no request's page preloads it.
+    final List<String> sampleIds = DVCaptureAnswers.load(projectRoot)?.ids ?? const <String>[];
     return <DVCapturedImage>[
       for (final Object? entry in json)
         if (DVCapturedImage.fromJson(entry) case final DVCapturedImage image)
-          image,
+          if (!sampleIds.any((String id) => _decodedUrl(image.url).contains(id))) image,
     ];
   } on FormatException {
     return const <DVCapturedImage>[];
+  }
+}
+
+String _decodedUrl(String url) {
+  try {
+    return Uri.decodeFull(url);
+  } on ArgumentError {
+    return url;
   }
 }
 
