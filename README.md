@@ -341,9 +341,11 @@ with the reason as its note.
 
 A record that still lacks such a field -- stored before the field was
 required, or written around the model -- is left out of what reads the
-model (a query, `find`, `all`), and reported once in the log: its page
-answers 404 as for a missing record, never an error, and every other record
-still shows. Declare a default or backfill it.
+model (a query, `find`, `all`): its page answers 404 as for a missing
+record, never an error, and every other record still shows. Counts and
+pages leave it out too, so a list never says more than it shows or offers
+an empty last page. `find` by key reports it once in the log. Declare a
+default or backfill it.
 
 The model's own `save()` and `destroy()` are refused too, from any
 application code, with `DVWorkflowWriteRefused` (a 403 refusal, with the same

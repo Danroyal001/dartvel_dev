@@ -13250,8 +13250,12 @@ class const _Article({required final String id, required final String title});
 - **A record its model cannot read is not a failed page.** A stored record
   lacking a field the model cannot do without throws
   `DVIncompleteRecordError` when built; a query, `find` and `all` pass it
-  over and log it once, so its page answers 404 as for a missing record and
-  every other record still shows.
+  over, so its page answers 404 as for a missing record and every other
+  record still shows. A query leaves it out in the database (the generated
+  query source names the fields, `DVQuerySource.required`), so `count`,
+  `sum`, `exists` and every kind of page count what is shown: a list of ten
+  per page shows ten and offers no page after the last. `find` by key logs
+  it once.
 - **Application code is refused too.** A workflow model's generated `save()`
   and `destroy()` throw `DVWorkflowWriteRefused`, a 403 refusal with the
   same words Studio's refusal uses, so a backend function that tries one

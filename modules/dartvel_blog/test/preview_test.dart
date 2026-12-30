@@ -91,5 +91,31 @@ void main() {
       final listing = await blogListingFor();
       expect(<String>[for (final post in listing.posts) post.slug], <String>['fine']);
     });
+
+    test('it is not counted: a full first page, and no page after the last', () async {
+      final DVRecordTable posts = DVRecordTable(
+        table: 'blogposts',
+        key: 'id',
+        columns: const <String>[
+          'id', 'slug', 'title', 'publishAt', 'summary', 'body', 'cover',
+          'category', 'tags', 'author', 'published',
+        ],
+      );
+      await posts.ensureSchema();
+      Map<String, Object?> post(String id, String publishAt, {String? title}) => <String, Object?>{
+            'id': id, 'slug': id, 'title': title, 'publishAt': publishAt,
+            'summary': '', 'body': '', 'category': '', 'tags': '', 'author': '',
+            'published': 1,
+          };
+      // A page's worth of posts that show (ten), and the newest lacking its title.
+      for (int day = 1; day <= 10; day++) {
+        await posts.write(post('post-$day', '2026-01-${day.toString().padLeft(2, '0')}T00:00:00.000Z', title: 'Post $day'));
+      }
+      await posts.write(post('broken', '2026-02-01T00:00:00.000Z'));
+
+      final listing = await blogListingFor();
+      expect(listing.posts, hasLength(10));
+      expect(listing.pages, 1, reason: 'no "Older posts" link to an empty page');
+    });
   });
 }

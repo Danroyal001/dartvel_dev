@@ -1733,7 +1733,7 @@ class ModelGenerator {
           sb.writeln('    return record == null ? null : (await _dvLoadAll(<DVRecord>[record])).firstOrNull;');
           sb.writeln('  }');
           sb.writeln();
-          _writeQueryMembers(sb, className, fields, softDelete);
+          _writeQueryMembers(sb, className, fields, softDelete, references: referenceFields.keys.toSet());
           _writeRelationMembers(sb, className, relations);
           sb.writeln('  /// Stores [model] and publishes the change.');
           sb.writeln('  ///');
@@ -4377,8 +4377,9 @@ class ModelGenerator {
     StringBuffer sb,
     String className,
     List<Map<String, String>> fields,
-    bool softDelete,
-  ) {
+    bool softDelete, {
+    Set<String> references = const <String>{},
+  }) {
     for (final String member in _queryMemberNames) {
       if (member == 'withDeleted' && !softDelete) continue;
       if (fields.any((Map<String, String> f) => f['name'] == member)) {
@@ -4396,6 +4397,16 @@ class ModelGenerator {
     sb.writeln('      DVQuery<$className>(DVQuerySource<$className>(');
     sb.writeln('        table: _dvRecords,');
     sb.writeln('        loadMany: _dvLoadAll,');
+    // The fields a record cannot be read back without (_fromRow throws
+    // DVIncompleteRecordError for one left empty): not nullable, no default,
+    // not a reference. The query leaves such a record out in the database,
+    // so its counts, sums and pages agree with what it shows.
+    final List<String> required = <String>[
+      for (final Map<String, String> field in fields)
+        if (!field['type']!.endsWith('?') && field['default'] == null && !references.contains(field['name']))
+          '\'${field['name']}\'',
+    ];
+    if (required.isNotEmpty) sb.writeln('        required: <String>[${required.join(', ')}],');
     sb.writeln('      ));');
     sb.writeln();
     sb.writeln('  /// The [$className] rows [predicate] picks, as a query. The');
