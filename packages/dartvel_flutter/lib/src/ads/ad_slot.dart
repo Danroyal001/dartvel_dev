@@ -74,6 +74,8 @@ class DVAdSlot extends StatefulWidget {
   /// Google carrier (desktop, embedded, a web page with no AdSense slot), or
   /// a view Google has no ad for. Another source's slot goes here, such as
   /// the Adbirt module's `AdbirtSlot`, so a page chains Google then Adbirt.
+  /// It is given all of the reserved space, [height] plus the caption line,
+  /// and draws its own caption: `AdbirtSlot` with the same height fits it.
   /// Empty when null.
   final WidgetBuilder? fallback;
 
@@ -164,12 +166,19 @@ class _DVAdSlotState extends State<DVAdSlot> {
         final Widget? ad = google ? _ad(context, consent) : null;
         final WidgetBuilder? fallback = widget.fallback;
         final WidgetBuilder? beforeChoice = widget.beforeChoice;
+        if (ad == null && fallback != null && (!google || _noFill)) {
+          // Another source's whole slot, with its own caption saying whose
+          // ad it is: all of the reserved space, and one caption, not two.
+          return SizedBox(
+            height: widget.height + DVAdSlot.captionHeight + 4,
+            width: double.infinity,
+            child: fallback(context),
+          );
+        }
         final Widget space = ad ??
-            (fallback != null && (!google || _noFill)
-                ? fallback(context)
-                : consent == DVAdsConsent.undecided && beforeChoice != null
-                    ? beforeChoice(context)
-                    : const SizedBox.shrink());
+            (consent == DVAdsConsent.undecided && beforeChoice != null
+                ? beforeChoice(context)
+                : const SizedBox.shrink());
         final Color quiet = Theme.of(context).colorScheme.onSurfaceVariant;
         return Semantics(
           container: true,

@@ -47,7 +47,7 @@ void main() {
       fallback: (BuildContext context) => const SizedBox.expand(key: Key('adbirt')),
     )));
     expect(find.byKey(const Key('adbirt')), findsOneWidget);
-    expect(tester.getSize(find.byKey(const Key('adbirt'))).height, 90);
+    expect(tester.getSize(find.byKey(const Key('adbirt'))).height, 90 + DVAdSlot.captionHeight + 4, reason: 'the fallback is a whole slot with its own caption');
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('ads off: no space', (WidgetTester tester) async {

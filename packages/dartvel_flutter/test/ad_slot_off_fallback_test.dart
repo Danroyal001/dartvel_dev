@@ -71,10 +71,11 @@ void main() {
     expect(const DVAds().settings, same(own));
   });
 
-  testWidgets('no Google carrier on this target: the fallback fills the reserved space', (WidgetTester tester) async {
+  testWidgets('no Google carrier on this target: the fallback, another source\'s whole slot with its own caption, fills all the reserved space', (WidgetTester tester) async {
     await tester.pumpWidget(_page(const DVAdSlot(androidUnitId: _androidUnit, height: 90, fallback: _fallback)));
     expect(find.byKey(const Key('fallback')), findsOneWidget);
-    expect(tester.getSize(find.byKey(const Key('fallback'))).height, 90);
+    expect(tester.getSize(find.byKey(const Key('fallback'))).height, _reserved);
+    expect(find.text('Advertisement'), findsNothing, reason: 'one caption, the fallback\'s own, not two');
     expect(tester.getSize(find.byType(DVAdSlot)).height, _reserved);
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
@@ -86,6 +87,8 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('banner')), findsNothing);
     expect(find.byKey(const Key('fallback')), findsOneWidget);
+    expect(tester.getSize(find.byKey(const Key('fallback'))).height, _reserved);
+    expect(find.text('Advertisement'), findsNothing);
     expect(tester.getSize(find.byType(DVAdSlot)).height, _reserved);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
