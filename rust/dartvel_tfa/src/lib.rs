@@ -17,10 +17,10 @@ mod call_site_marks;
 mod names;
 
 use call_site_marks::CallSiteMarks;
-use kernel::ast::{Component, DartType, MetadataRepository};
+use kernel::ast::{CnId, Component, DartType, MetadataNode, MetadataOwner, MetadataRepository};
 use kernel::binary::ast_from_binary::loadComponentWithMetadataInOrder;
-use kernel::binary::ast_to_binary::{metadataNodes, writeComponentToBytes};
-use kernel::fx::HashMap;
+use kernel::binary::ast_to_binary::{TraceOnly, metadataNodesOf, writeComponentToBytes};
+use kernel::fx::{HashMap, HashSet};
 use vm::metadata::Repository;
 use vm::modular::metadata::call_site_attributes::{CallSiteAttributesMetadata, CallSiteAttributesMetadataRepository};
 use vm::modular::transformations::call_site_annotator;
@@ -114,12 +114,18 @@ fn afterLoading(component: &mut Component, madeForTheStage: &std::collections::H
         // Upstream's stage reads its input with no repositories: the
         // marks are taken off before it.
         let mut first: HashMap<usize, DartType> = HashMap::default();
+        let mut owners: HashSet<CnId> = HashSet::default();
         let repositories = std::mem::take(&mut component.metadata);
         for repository in repositories {
             let any: Box<dyn std::any::Any> = repository;
             if let Ok(repository) = any.downcast::<Repository<CallSiteAttributesMetadata>>() {
-                if !repository.mapping.is_empty() {
-                    for (address, node) in metadataNodes(component).map_err(|e| e.0)? {
+                for node in repository.mapping.keys() {
+                    if let MetadataOwner::Node(owner) = node.owner {
+                        owners.insert(owner);
+                    }
+                }
+                if !owners.is_empty() {
+                    for (address, node) in metadataNodesOf(component, TraceOnly::Owners(owners.clone())).map_err(|e| e.0)? {
                         if let Some(mark) = repository.mapping.get(&node) {
                             first.insert(address, mark.receiverType.clone());
                         }
@@ -127,7 +133,7 @@ fn afterLoading(component: &mut Component, madeForTheStage: &std::collections::H
                 }
             }
         }
-        CallSiteMarks::of(component, &first)
+        CallSiteMarks::of(component, &first, &owners)
     };
     clock.mark("kernel: first call-site marks");
     transformComponent(component, Upstream::Dart3_14_2)?;
@@ -138,9 +144,10 @@ fn afterLoading(component: &mut Component, madeForTheStage: &std::collections::H
         let carried = marks.found(component);
         let annotated = call_site_annotator::annotate(component);
         if !carried.is_empty() || !annotated.is_empty() {
-            let positions = metadataNodes(component).map_err(|e| e.0)?;
+            let addresses: HashSet<usize> = carried.iter().map(|m| m.1).chain(annotated.iter().map(|m| m.0)).collect();
+            let positions: HashMap<usize, MetadataNode> = metadataNodesOf(component, TraceOnly::Addresses(addresses)).map_err(|e| e.0)?.into_iter().collect();
             let at = |address: usize| positions.get(&address).copied().ok_or_else(|| "a call-site mark on a node not in the tree".to_string());
-            for (address, mark) in carried {
+            for (_, address, mark) in carried {
                 callSites.mapping.insert(at(address)?, mark);
             }
             for (address, receiverType) in annotated {
@@ -165,6 +172,30 @@ fn afterLoading(component: &mut Component, madeForTheStage: &std::collections::H
 
 static QUIET: Once = Once::new();
 
+/// glibc's malloc, tuned once for a run that allocates and frees a lot and
+/// ends soon after: freed memory is kept for the next allocation instead
+/// of going back to the system, and vectors up to 32 MB come from the heap
+/// rather than from a fresh map each time they grow. Giving pages back and
+/// faulting them in again, zeroed, cost about a tenth of the stage's time
+/// (and a TLB flush on every thread of the driver's process each time).
+fn tuneMalloc() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        unsafe extern "C" {
+            fn mallopt(param: i32, value: i32) -> i32;
+        }
+        const M_TRIM_THRESHOLD: i32 = -1;
+        const M_TOP_PAD: i32 = -2;
+        const M_MMAP_THRESHOLD: i32 = -3;
+        // SAFETY: mallopt only changes glibc's malloc parameters.
+        unsafe {
+            mallopt(M_TRIM_THRESHOLD, i32::MAX);
+            mallopt(M_TOP_PAD, 64 << 20);
+            mallopt(M_MMAP_THRESHOLD, 32 << 20);
+        }
+    }
+}
+
 /// The interface version (see [INTERFACE_VERSION]).
 #[unsafe(no_mangle)]
 pub extern "C" fn dartvel_tfa_version() -> u32 {
@@ -186,7 +217,10 @@ pub unsafe extern "C" fn dartvel_tfa_stage(
     output_length: *mut usize,
 ) -> i32 {
     // A declined stage is an answer, not something to print.
-    QUIET.call_once(|| std::panic::set_hook(Box::new(|_| {})));
+    QUIET.call_once(|| {
+        std::panic::set_hook(Box::new(|_| {}));
+        tuneMalloc();
+    });
     let bytes = unsafe { std::slice::from_raw_parts(input, length) };
     let (code, answer) = match std::panic::catch_unwind(|| stage(bytes)) {
         Ok(Ok(component)) => (0, component),
@@ -227,7 +261,10 @@ pub unsafe extern "C" fn dartvel_tfa_kernel(
     output: *mut *mut u8,
     output_length: *mut usize,
 ) -> i32 {
-    QUIET.call_once(|| std::panic::set_hook(Box::new(|_| {})));
+    QUIET.call_once(|| {
+        std::panic::set_hook(Box::new(|_| {}));
+        tuneMalloc();
+    });
     let bytes = unsafe { std::slice::from_raw_parts(input, length) };
     let made = unsafe { std::slice::from_raw_parts(names, names_length) };
     let (code, answer) = match std::panic::catch_unwind(|| kernel(bytes, made)) {

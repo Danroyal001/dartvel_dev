@@ -18,6 +18,7 @@ use kernel::type_environment::TypeEnvironment;
 
 use super::analysis::{EntryPointsListener, GenericInterfacesInfoImpl, TypeFlowAnalysis, defaultTFAConfiguration};
 use super::analysis_dump::DumpedAnalysisResults;
+use super::analysis_results::NodeKey;
 use super::analysis_export::{applyKeys, export};
 use super::calls::Selector;
 use super::keys::restoreOffsets;
@@ -31,7 +32,7 @@ use kernel::type_environment::{StaticTypeContext, constantType};
 use super::table_selector_assigner::TableSelectorAssigner;
 use super::unboxing_info::UnboxingInfoManager;
 use kernel::src::types::Types;
-use kernel::binary::ast_to_binary::metadataNodes;
+use kernel::binary::ast_to_binary::{TraceOnly, metadataNodesOf};
 use crate::metadata::closure_id::{ClosureId, ClosureIdMetadataRepository};
 use crate::metadata::direct_call::DirectCallMetadataRepository;
 use crate::metadata::inferred_type::{InferredArgTypeMetadataRepository, InferredReturnTypeMetadataRepository, InferredTypeMetadataRepository};
@@ -233,9 +234,9 @@ fn attachMetadata(
 /// The position in the binary format of every keyed node of [component]
 /// (keys still in the offsets).
 fn keyedMetadataNodes(component: &Component, keyed: &[(super::analysis_results::KeyedNodeKind, Offset)]) -> Result<HashMap<Target, MetadataNode>, String> {
-    let positions = metadataNodes(component).map_err(|e| e.0)?;
-    let mut out = HashMap::default();
-    let mut duplicate = None;
+    // The keyed nodes first, then where the writer puts only those: a
+    // record of every node's position was most of this step's memory.
+    let mut found: Vec<(usize, NodeKey)> = Vec::new();
     forEachNode(component, &mut |n| {
         let (address, offset) = match n {
             Node::Expression(e) => (e as *const Expression as usize, expressionFileOffset(e)),
@@ -250,11 +251,18 @@ fn keyedMetadataNodes(component: &Component, keyed: &[(super::analysis_results::
         if keyed.get(key as usize).map(|(k, _)| *k) != Some(super::analysis_dump::kindFromCode(super::analysis_export::kindOf(n))) {
             return;
         }
-        let Some(position) = positions.get(&address) else { return };
+        found.push((address, key));
+    });
+    let addresses: kernel::fx::HashSet<usize> = found.iter().map(|f| f.0).collect();
+    let positions: HashMap<usize, MetadataNode> = metadataNodesOf(component, TraceOnly::Addresses(addresses)).map_err(|e| e.0)?.into_iter().collect();
+    let mut out = HashMap::default();
+    let mut duplicate = None;
+    for (address, key) in found {
+        let Some(position) = positions.get(&address) else { continue };
         if out.insert(Target::Key(key), *position).is_some() {
             duplicate = Some(key);
         }
-    });
+    }
     match duplicate {
         Some(k) => Err(format!("key {k} is on two nodes")),
         None => Ok(out),
@@ -385,7 +393,10 @@ impl PhaseClock {
     pub fn mark(&mut self, phase: &str) {
         if self.on {
             let now = std::time::Instant::now();
-            eprintln!("dartvel_tfa phase {phase}: {} ms", (now - self.last).as_millis());
+            // With the memory the process holds now and at most so far.
+            let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+            let field = |name: &str| status.lines().find(|l| l.starts_with(name)).map(|l| l[name.len()..].trim().trim_end_matches(" kB").trim().parse::<u64>().unwrap_or(0) / 1024).unwrap_or(0);
+            eprintln!("dartvel_tfa phase {phase}: {} ms (rss {} MB, peak {} MB)", (now - self.last).as_millis(), field("VmRSS:"), field("VmHWM:"));
             self.last = now;
         }
     }
