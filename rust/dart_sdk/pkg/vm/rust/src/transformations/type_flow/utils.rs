@@ -1,7 +1,7 @@
 // Port of lib/transformations/type_flow/utils.dart, so far
 // `mayHaveSideEffects`, with what it reads of the component gathered first
 // (the tree is being changed while it is asked).
-use std::collections::{HashMap, HashSet};
+use kernel::fx::{HashMap, HashSet};
 
 use kernel::ast::*;
 use kernel::src::printer::VariableFlags;
@@ -101,7 +101,7 @@ impl SideEffectFacts {
 /// declared inside what it clones).
 pub fn freshVariables(e: &mut Expression, nextVar: &mut VarId) {
     use kernel::visitor_mut::{self, NodeMut};
-    let mut map: HashMap<VarId, VarId> = HashMap::new();
+    let mut map: HashMap<VarId, VarId> = HashMap::default();
     visitor_mut::visitDescendants(NodeMut::Expression(e), &mut |n| {
         if let NodeMut::Variable(v) = n {
             map.insert(v.id, *nextVar);

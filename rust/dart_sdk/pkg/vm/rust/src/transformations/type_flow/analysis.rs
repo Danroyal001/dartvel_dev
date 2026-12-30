@@ -1,7 +1,7 @@
 // Port of lib/transformations/type_flow/analysis.dart: `GenericInterfacesInfoImpl`,
 // the `EntryPointsListener` interface, and the analysis itself (below).
 use std::cell::RefCell;
-use std::collections::HashMap;
+use kernel::fx::HashMap;
 
 use kernel::ast::*;
 use kernel::class_hierarchy::computeNullabilityFromBound;
@@ -44,7 +44,7 @@ fn findOverlap(list: &[DartType], sublist: &[DartType]) -> usize {
 
 impl<'a> GenericInterfacesInfoImpl<'a> {
     pub fn new(env: &'a Env<'a>) -> Self {
-        GenericInterfacesInfoImpl { env, supertypeOffsetsCache: RefCell::new(HashMap::new()) }
+        GenericInterfacesInfoImpl { env, supertypeOffsetsCache: RefCell::new(HashMap::default()) }
     }
 
     /// `flattenedTypeArgumentsFor` (upstream never fills its cache of
@@ -95,7 +95,8 @@ impl<'a> GenericInterfacesInfoImpl<'a> {
 // ---------------------------------------------------------------------------
 
 use std::cell::Cell;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
+use kernel::fx::HashSet;
 use std::rc::Rc;
 
 use kernel::core_types::Nullability;
@@ -472,6 +473,11 @@ enum MemberInfo<'a> {
 /// `TypeFlowAnalysis`.
 pub struct TypeFlowAnalysis<'a> {
     pub env: &'a Env<'a>,
+    /// `true`, `false` and `bool` as types, made on first use (every
+    /// statement applied asks for them).
+    bools: std::cell::OnceCell<(Type, Type, Type)>,
+    /// The first static tear-off constant of each member in the table.
+    staticTearOffs: std::cell::OnceCell<HashMap<CnId, ConstId>>,
     pub config: TFAConfiguration,
     gii: &'a GenericInterfacesInfoImpl<'a>,
     st: RefCell<State<'a>>,
@@ -510,9 +516,11 @@ impl<'a> TypeFlowAnalysis<'a> {
             gii,
             st: RefCell::new(State::default()),
             collector: RefCell::new(None),
+            bools: std::cell::OnceCell::new(),
+            staticTearOffs: std::cell::OnceCell::new(),
             objectNoSuchMethod,
             creating: Cell::new(false),
-            textIdCache: RefCell::new(HashMap::new()),
+            textIdCache: RefCell::new(HashMap::default()),
             tables: RefCell::new(None),
         }
     }
@@ -536,7 +544,7 @@ impl<'a> TypeFlowAnalysis<'a> {
         let env = self.env;
         let class = env.index.class(c).expect("class");
         let mut supertypes: Vec<usize> = Vec::new();
-        let mut seen: HashSet<usize> = HashSet::new();
+        let mut seen: HashSet<usize> = HashSet::default();
         let supers = class.supertype.iter().chain(class.mixedInType.iter()).chain(class.implementedTypes.iter());
         for sup in supers {
             let si = self.classIndex(sup.className);
@@ -612,7 +620,7 @@ impl<'a> TypeFlowAnalysis<'a> {
         };
         let mut targets: HashMap<Name, MemberId> = match superclass {
             Some(s) => (*self.dispatchTargets(s, setters)).clone(),
-            None => HashMap::new(),
+            None => HashMap::default(),
         };
         let env = self.env;
         let class = env.index.class(classNode).expect("class");
@@ -673,7 +681,7 @@ impl<'a> TypeFlowAnalysis<'a> {
     /// upstream, and the pool may hold a text more than once.
     fn textIds(&self) -> std::cell::Ref<'_, HashMap<Box<[u8]>, StrId>> {
         if self.textIdCache.borrow().is_empty() {
-            let mut map = HashMap::new();
+            let mut map = HashMap::default();
             for (i, s) in self.env.index.component.strings.strings.iter().enumerate() {
                 map.entry(s.clone()).or_insert(i as StrId);
             }
@@ -943,7 +951,8 @@ impl<'a> TypeFlowAnalysis<'a> {
             return *f;
         }
         let m = self.env.index.member(member).expect("member");
-        let mut found = None;
+        // One walk of the member finds all its local functions.
+        let mut found: Vec<(usize, LocalFunction<'a>)> = Vec::new();
         let mut roots: Vec<kernel::visitor::Node<'a>> = Vec::new();
         match m {
             MemberNode::Field(f) => {
@@ -962,26 +971,26 @@ impl<'a> TypeFlowAnalysis<'a> {
         for r in roots {
             // The root itself too: a field's initializer can be the closure.
             let mut visit = |n: kernel::visitor::Node<'a>| match n {
-                kernel::visitor::Node::Expression(Expression::FunctionExpression { function, fileOffset, .. })
-                    if (&**function) as *const FunctionNode as usize == key =>
-                {
-                    found = Some(LocalFunction { function, fileOffset: *fileOffset, variable: None });
+                kernel::visitor::Node::Expression(Expression::FunctionExpression { function, fileOffset, .. }) => {
+                    found.push(((&**function) as *const FunctionNode as usize, LocalFunction { function, fileOffset: *fileOffset, variable: None }));
                 }
-                kernel::visitor::Node::Statement(kernel::ast::Statement::FunctionDeclaration { variable, function, fileOffset, .. })
-                    if (&**function) as *const FunctionNode as usize == key =>
-                {
-                    found = Some(LocalFunction { function, fileOffset: *fileOffset, variable: Some(variable) });
+                kernel::visitor::Node::Statement(kernel::ast::Statement::FunctionDeclaration { variable, function, fileOffset, .. }) => {
+                    found.push(((&**function) as *const FunctionNode as usize, LocalFunction { function, fileOffset: *fileOffset, variable: Some(variable) }));
                 }
                 _ => {}
             };
             visit(r);
             kernel::visitor::visitDescendants(r, &mut visit);
         }
-        let f = found.unwrap_or_else(|| {
+        let mut st = self.st.borrow_mut();
+        for (k, f) in &found {
+            st.localFunctions.entry(*k).or_insert(*f);
+        }
+        let f = st.localFunctions.get(&key).copied();
+        drop(st);
+        f.unwrap_or_else(|| {
             panic!("local function of a closure: no function at {key:#x} in {}", MemberId::Node(member).toText(self.env))
-        });
-        self.st.borrow_mut().localFunctions.insert(key, f);
-        f
+        })
     }
 
     fn isField(&self, m: &MemberId) -> bool {
@@ -1084,12 +1093,14 @@ impl<'a> TypeFlowAnalysis<'a> {
     /// `_InvocationsCache.getInvocation`.
     fn getInvocation(&self, selector: Selector, values: Vec<Type>, names: Vec<String>) -> InvId {
         let direct = selector.isDirect();
-        let key = InvKey { selector: selector.clone(), values: values.clone(), names: names.clone() };
+        // Looked up without copying the arguments: most calls find one.
+        let key = InvKey { selector, values, names };
         if let Some(&i) = self.st.borrow().invocationIndex.get(&key) {
             return i;
         }
+        let InvKey { selector, values, names } = key;
         let selKey = InvKey { selector: selector.clone(), values: vec![], names: vec![] };
-        let mut key = key;
+        let mut key = InvKey { selector: selector.clone(), values: values.clone(), names: names.clone() };
         if direct {
             let has = self.st.borrow().directApproximations.contains_key(&selKey);
             if has {
@@ -1628,14 +1639,19 @@ impl<'a> TypeFlowAnalysis<'a> {
     /// `StaticTearOffConstant(member)`: the component's constant when it has
     /// one (constants are equal by value).
     fn staticTearOffConstant(&self, r: CnId) -> TFConstant {
-        for (i, c) in self.env.index.component.constants.iter().enumerate() {
-            if let Constant::StaticTearOff { targetReference } = c {
-                if *targetReference == r {
-                    return TFConstant::Table(i as ConstId);
+        let index = self.staticTearOffs.get_or_init(|| {
+            let mut index = HashMap::default();
+            for (i, c) in self.env.index.component.constants.iter().enumerate() {
+                if let Constant::StaticTearOff { targetReference } = c {
+                    index.entry(*targetReference).or_insert(i as ConstId);
                 }
             }
+            index
+        });
+        match index.get(&r) {
+            Some(&i) => TFConstant::Table(i),
+            None => TFConstant::StaticTearOff(r),
         }
-        TFConstant::StaticTearOff(r)
     }
 
     /// `_DispatchableInvocation.process`.
@@ -2219,7 +2235,7 @@ impl<'a> TypeFlowAnalysis<'a> {
             let statement = summary.st(id);
             if let Some(c) = &statement.condition {
                 let cval = computed(c, &types);
-                if cval == Type::Empty || cval == constantBool(self, self.env, false) {
+                if cval == Type::Empty || cval == self.bools().1 {
                     types[id] = Some(Type::Empty);
                     continue;
                 }
@@ -2240,11 +2256,13 @@ impl<'a> TypeFlowAnalysis<'a> {
         argType
     }
 
+    fn bools(&self) -> &(Type, Type, Type) {
+        self.bools.get_or_init(|| (constantBool(self, self.env, true), constantBool(self, self.env, false), boolType(self, self.env)))
+    }
+
     /// Each statement's `apply`.
     fn applyStatement(&self, summary: &Rc<Summary<'a>>, id: StmtId, types: &[Option<Type>]) -> Type {
-        let constantTrue = constantBool(self, self.env, true);
-        let constantFalse = constantBool(self, self.env, false);
-        let boolT = boolType(self, self.env);
+        let (constantTrue, constantFalse, boolT) = self.bools().clone();
         match &summary.st(id).kind {
             StatementKind::Parameter { .. } => panic!("Unable to apply _Parameter"),
             StatementKind::Use { .. } => panic!("Use statements should be removed during summary normalization"),

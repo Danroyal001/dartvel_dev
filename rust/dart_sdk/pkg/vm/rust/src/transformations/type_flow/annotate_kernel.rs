@@ -13,7 +13,8 @@
 // upper bounds, static types) go to the class hierarchy and type
 // environment of the component as the analysis saw it, as upstream's do:
 // upstream never updates its hierarchy after the tree shaker.
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
+use kernel::fx::{HashMap, HashSet};
 
 use kernel::ast::*;
 use kernel::class_hierarchy::ClassHierarchy;
@@ -314,7 +315,7 @@ impl<'a> Context<'a> {
     pub fn devirtualize(&self, a: &mut Annotations) -> Result<(), String> {
         // `hierarchy.getInterfaceMembers(objectClass)`: Object declares them.
         let object = self.snapshot.class(self.coreTypes.objectClass).ok_or("no Object")?;
-        let mut objectMemberNames: HashSet<(String, Ref)> = HashSet::new();
+        let mut objectMemberNames: HashSet<(String, Ref)> = HashSet::default();
         for f in &object.fields {
             if f.flags & fieldFlagStatic == 0 {
                 objectMemberNames.insert((self.snapshot.string(f.name.text), f.name.library));

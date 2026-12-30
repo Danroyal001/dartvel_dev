@@ -9,7 +9,7 @@
 // Not ported yet: native procedures (`NativeCodeOracle`), the protobuf
 // handler, `UsedFieldsCollector`, field guard summaries, and the side
 // tables the transformer reads (`callSites`, `explicitCasts`, ...).
-use std::collections::{HashMap, HashSet};
+use kernel::fx::{HashMap, HashSet};
 use std::rc::Rc;
 
 use kernel::ast::*;
@@ -344,7 +344,10 @@ pub struct SummaryCollector<'a> {
     receiver: Option<TypeExpr>,
     currentCondition: Option<TypeExpr>,
     ctx: Option<StaticTypeContext<'a>>,
-    localFunctions: HashMap<VarId, LocalFunction<'a>>,
+    localFunctions: Rc<HashMap<VarId, LocalFunction<'a>>>,
+    /// Each member's variables and local functions, from one walk of it
+    /// (a member with closures has a summary per closure).
+    memberWalks: HashMap<CnId, MemberWalk<'a>>,
     functionTypeVariables: Option<Vec<(TypeParamId, TypeExpr)>>,
     typesCache: Vec<(DartType, TypeExpr)>,
     constants: Vec<(TFConstant, Type)>,
@@ -388,13 +391,14 @@ impl<'a> SummaryCollector<'a> {
             receiver: None,
             currentCondition: None,
             ctx: None,
-            localFunctions: HashMap::new(),
+            localFunctions: Rc::default(),
+            memberWalks: HashMap::default(),
             functionTypeVariables: None,
             typesCache: vec![],
             constants: vec![],
             nullMethodsAndGetters: env.hierarchy.getInterfaceMemberNames(nullClass, false),
             nullSetters: env.hierarchy.getInterfaceMemberNames(nullClass, true),
-            cachedHasOverriddenEquals: HashMap::new(),
+            cachedHasOverriddenEquals: HashMap::default(),
             fieldGuard: false,
         }
     }
@@ -436,12 +440,12 @@ impl<'a> SummaryCollector<'a> {
         assert!(self.enclosingMember.is_none(), "Unable to create summary recursively");
         self.enclosingMember = Some(memberRef);
         self.enclosingFileUri = member.fileUri();
-        self.ctx = Some(StaticTypeContext::new(member, env.typeEnvironment));
-        self.localFunctions.clear();
-        self.collectLocalFunctions(member);
+        let walk = self.memberWalks.entry(memberRef).or_insert_with(|| MemberWalk::of(member)).clone();
+        self.ctx = Some(StaticTypeContext::withVariables(member, env.typeEnvironment, walk.variables));
+        self.localFunctions = walk.localFunctions;
         let mut vi = VariablesInfo { summaryFunction: localFunction.map(|f| f.key()), ..Default::default() };
         {
-            let vars = &self.ctx.as_ref().unwrap().variables;
+            let vars = self.ctx.as_ref().unwrap().variables();
             if !self.fieldGuard {
                 vi.visitMember(member, env, vars);
             }
@@ -749,33 +753,6 @@ impl<'a> SummaryCollector<'a> {
         }
     }
 
-    fn collectLocalFunctions(&mut self, member: MemberNode<'a>) {
-        fn walk<'a>(node: Node<'a>, out: &mut HashMap<VarId, LocalFunction<'a>>) {
-            if let Node::Statement(Statement::FunctionDeclaration { variable, function, fileOffset, .. }) = node {
-                out.insert(variable.id, LocalFunction { function, fileOffset: *fileOffset, variable: Some(variable) });
-            }
-            for c in children(node) {
-                walk(c, out);
-            }
-        }
-        let mut out = HashMap::new();
-        match member {
-            MemberNode::Field(f) => {
-                if let Some(i) = &f.initializer {
-                    walk(Node::Expression(i), &mut out);
-                }
-            }
-            MemberNode::Procedure(p) => walk(Node::FunctionNode(&p.function), &mut out),
-            MemberNode::Constructor(c) => {
-                for i in &c.initializers {
-                    walk(Node::Initializer(i), &mut out);
-                }
-                walk(Node::FunctionNode(&c.function), &mut out);
-            }
-        }
-        self.localFunctions = out;
-    }
-
     fn joinAdd(&mut self, join: StmtId, value: TypeExpr) {
         if let StatementKind::Join { values, .. } = &mut self.summary.stMut(join).kind {
             values.push(value);
@@ -900,7 +877,7 @@ impl<'a> SummaryCollector<'a> {
             let name = self.sharedName(v);
             let read = self.add(StatementKind::ReadVariable { variable: name });
             if self.currentCondition.is_none() {
-                self.capturedVariableReads.get_or_insert_with(HashMap::new).insert(v, read);
+                self.capturedVariableReads.get_or_insert_with(HashMap::default).insert(v, read);
             }
             return TypeExpr::Stmt(read);
         }
@@ -1849,7 +1826,10 @@ impl<'a> SummaryCollector<'a> {
                     return TypeExpr::Type(self.boolType());
                 }
                 let mut result = self.makeCall(Some(e), Selector::Direct { member: MemberId::Node(*targetReference), callKind: CallKind::Method }, args.clone(), false);
-                if Some(*targetReference) == getMember(env.index, "dart:_internal", None, "unsafeCast") {
+                // The name first: the lookup is a scan of dart:_internal.
+                if env.index.member(*targetReference).is_some_and(|m| env.index.isString(m.name().text, "unsafeCast"))
+                    && Some(*targetReference) == getMember(env.index, "dart:_internal", None, "unsafeCast")
+                {
                     let arg = args.values[0].clone();
                     let t = self.fromStaticType(&arguments.types[0], true);
                     result = self.makeNarrow(arg, t);
@@ -2582,7 +2562,7 @@ struct Normalizer<'s, 'e, 'a> {
 }
 
 pub fn normalize<'a>(summary: &mut Summary<'a>, tb: &dyn TypesBuilder, env: &Env) {
-    let mut n = Normalizer { summary, tb, env, processed: HashSet::new(), pending: HashSet::new(), inLoop: false };
+    let mut n = Normalizer { summary, tb, env, processed: HashSet::default(), pending: HashSet::default(), inLoop: false };
     n.normalize();
 }
 
@@ -2634,7 +2614,7 @@ impl<'s, 'e, 'a> Normalizer<'s, 'e, 'a> {
     }
 
     fn excludeRedundantJoinPaths(&mut self, join: StmtId) {
-        let mut cache: HashMap<StmtId, TypeExpr> = HashMap::new();
+        let mut cache: HashMap<StmtId, TypeExpr> = HashMap::default();
         let values = match &self.summary.st(join).kind {
             StatementKind::Join { values, .. } => values.clone(),
             _ => unreachable!(),
@@ -3228,4 +3208,47 @@ enum ResultTypePragma {
 /// `TypeParameterType.withDefaultNullability(parameter)`.
 fn typeParameterType(p: &TypeParameter, env: &Env) -> DartType {
     DartType::TypeParameter { declaredNullability: kernel::class_hierarchy::computeNullabilityFromBound(p, env.index), parameter: p.id }
+}
+
+/// What one walk of a member finds: its variables (for the static type
+/// context) and its local functions by their variable.
+#[derive(Clone)]
+struct MemberWalk<'a> {
+    variables: Rc<HashMap<VarId, &'a Variable>>,
+    localFunctions: Rc<HashMap<VarId, LocalFunction<'a>>>,
+}
+
+impl<'a> MemberWalk<'a> {
+    fn of(member: MemberNode<'a>) -> Self {
+        let mut variables = HashMap::default();
+        let mut localFunctions = HashMap::default();
+        let mut visit = |node: Node<'a>| match node {
+            Node::Variable(v) => {
+                variables.insert(v.id, v);
+            }
+            Node::Statement(Statement::FunctionDeclaration { variable, function, fileOffset, .. }) => {
+                localFunctions.insert(variable.id, LocalFunction { function, fileOffset: *fileOffset, variable: Some(variable) });
+            }
+            _ => {}
+        };
+        let mut root = |node: Node<'a>| {
+            visit(node);
+            kernel::visitor::visitDescendants(node, &mut visit);
+        };
+        match member {
+            MemberNode::Field(f) => {
+                if let Some(i) = &f.initializer {
+                    root(Node::Expression(i));
+                }
+            }
+            MemberNode::Procedure(p) => root(Node::FunctionNode(&p.function)),
+            MemberNode::Constructor(c) => {
+                for i in &c.initializers {
+                    root(Node::Initializer(i));
+                }
+                root(Node::FunctionNode(&c.function));
+            }
+        }
+        MemberWalk { variables: Rc::new(variables), localFunctions: Rc::new(localFunctions) }
+    }
 }

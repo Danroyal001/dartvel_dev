@@ -15,17 +15,22 @@ use dartvel_aot::Mode;
 #[test]
 fn recorded_outputs_are_the_stock_sdks() {
     let Some(dart) = dart() else {
-        eprintln!("no Dart SDK on PATH: checked against the recorded outputs only");
+        eprintln!("no Dart {PINNED_DART} found ($DART, $FLUTTER_ROOT, ~/sdk/flutter-3.50.2, PATH): checked against the recorded outputs only");
         return;
     };
+    // Each program runs from a scratch copy: inside the repo `dart run` would
+    // pick up the workspace's packages and run their build hooks.
+    let dir = scratch("stock");
     for name in programs() {
-        let path = programs_dir().join(format!("{name}.dart"));
+        let path = dir.join(format!("{name}.dart"));
+        std::fs::copy(programs_dir().join(format!("{name}.dart")), &path).unwrap();
         let out = std::process::Command::new(&dart)
             .arg("run")
             .arg(&path)
+            .current_dir(&dir)
             .output()
             .unwrap();
-        assert!(out.status.success(), "stock dart failed on {name}");
+        assert!(out.status.success(), "stock dart failed on {name}: {}", String::from_utf8_lossy(&out.stderr));
         let expected = std::fs::read(programs_dir().join(format!("{name}.expected"))).unwrap();
         assert_eq!(
             String::from_utf8_lossy(&out.stdout),
@@ -33,6 +38,7 @@ fn recorded_outputs_are_the_stock_sdks() {
             "{name}.expected is stale"
         );
     }
+    std::fs::remove_dir_all(dir).ok();
 }
 
 fn check(mode: Mode) {

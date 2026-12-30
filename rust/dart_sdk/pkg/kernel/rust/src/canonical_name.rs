@@ -6,7 +6,7 @@
 // each entry keeps its children in insertion order (the order the binary
 // writer's link table walks them in).
 
-use std::collections::HashMap;
+use crate::fx::HashMap;
 
 use crate::ast::{CnId, StrId};
 
@@ -49,7 +49,7 @@ impl CanonicalNames {
                 children: Vec::new(),
                 nonRootTop: None,
             }],
-            lookup: HashMap::new(),
+            lookup: HashMap::default(),
         }
     }
 

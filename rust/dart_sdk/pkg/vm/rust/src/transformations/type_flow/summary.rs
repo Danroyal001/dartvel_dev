@@ -504,7 +504,7 @@ impl<'a> Summary<'a> {
 /// `nodeToText(node)` for a type check's node, with the member's variables
 /// in scope to name the variables it refers to.
 fn nodeToText(node: &TypeCheckNode, env: &Env, ctx: Option<&StaticTypeContext>) -> String {
-    let mut p = AstPrinter::new(env.index, ctx.map(|c| &c.variables));
+    let mut p = AstPrinter::new(env.index, ctx.map(|c| c.variables()));
     match node {
         TypeCheckNode::Expression(e) => p.writeExpression(e, None),
         TypeCheckNode::Variable(v) => p.writeVariableNode(v),

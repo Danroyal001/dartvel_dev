@@ -25,7 +25,7 @@
 //   after pass 2, as upstream's writer binds the members of a class whose
 //   member list changed (`Class.dirty`), after the removed fields' names
 //   were unbound.
-use std::collections::{HashMap, HashSet};
+use kernel::fx::{HashMap, HashSet};
 
 use kernel::ast::*;
 use kernel::binary::tag::Tag;
@@ -206,6 +206,7 @@ pub fn treeShakeComponent(component: &mut Component, results: &dyn AnalysisResul
 /// [treeShakeComponent], also returning `treeShakeConstant` (with its cache)
 /// and the component as it was before the shaker, for step final.
 pub fn treeShakeComponentKeeping(component: &mut Component, results: &dyn AnalysisResults) -> (FieldMorpher, ConstantShaker, Component) {
+    let mut clock = super::stage::PhaseClock::new();
     let snapshot = Component {
         strings: component.strings.clone(),
         names: component.names.clone(),
@@ -230,9 +231,11 @@ pub fn treeShakeComponentKeeping(component: &mut Component, results: &dyn Analys
         unsafeCast: getMember(&index, "dart:_internal", None, "unsafeCast").expect("dart:_internal::unsafeCast"),
         finalizableClass: getClass(&index, "dart:ffi", "Finalizable"),
     };
+    clock.mark("tree shaker: snapshot");
     let mut shaker = TreeShaker::new(component, results, snap);
     shaker.transformComponent();
-    let mut identities = HashMap::new();
+    clock.mark("tree shaker: shake");
+    let mut identities = HashMap::default();
     for c in &shaker.component.constants {
         if let Constant::Instance { fieldValues, .. } = c {
             for (r, _) in fieldValues {
@@ -331,12 +334,12 @@ enum MemberMut<'a> {
 
 impl<'c, 's> TreeShaker<'c, 's> {
     fn new(component: &'c mut Component, results: &'s dyn AnalysisResults, snap: Snapshot<'s>) -> Self {
-        let mut libraryPlaces = HashMap::new();
-        let mut classPlaces = HashMap::new();
-        let mut typedefPlaces = HashMap::new();
-        let mut extensionPlaces = HashMap::new();
-        let mut extensionTypePlaces = HashMap::new();
-        let mut classTypeParameters = HashMap::new();
+        let mut libraryPlaces = HashMap::default();
+        let mut classPlaces = HashMap::default();
+        let mut typedefPlaces = HashMap::default();
+        let mut extensionPlaces = HashMap::default();
+        let mut extensionTypePlaces = HashMap::default();
+        let mut classTypeParameters = HashMap::default();
         for (li, library) in component.libraries.iter().enumerate() {
             libraryPlaces.insert(library.reference, li);
             for (i, c) in library.classes.iter().enumerate() {
@@ -364,24 +367,24 @@ impl<'c, 's> TreeShaker<'c, 's> {
             results,
             snap,
             treeShakeWriteOnlyFields: true,
-            usedLibraries: HashSet::new(),
-            usedClasses: HashSet::new(),
-            classesUsedInType: HashSet::new(),
-            usedMembers: HashSet::new(),
-            usedExtensions: HashSet::new(),
-            usedExtensionTypeDeclarations: HashSet::new(),
-            usedTypedefs: HashSet::new(),
+            usedLibraries: HashSet::default(),
+            usedClasses: HashSet::default(),
+            classesUsedInType: HashSet::default(),
+            usedMembers: HashSet::default(),
+            usedExtensions: HashSet::default(),
+            usedExtensionTypeDeclarations: HashSet::default(),
+            usedTypedefs: HashSet::default(),
             fieldMorpher: FieldMorpher::default(),
             libraryPlaces,
             classPlaces,
             typedefPlaces,
             extensionPlaces,
             extensionTypePlaces,
-            accessorPlaces: HashMap::new(),
+            accessorPlaces: HashMap::default(),
             accessorOrder: Vec::new(),
             classTypeParameters,
             sideEffects,
-            analyzedConstants: HashSet::new(),
+            analyzedConstants: HashSet::default(),
             constants: ConstantShaker::default(),
             currentMember: None,
             currentLibrary: 0,
@@ -389,7 +392,7 @@ impl<'c, 's> TreeShaker<'c, 's> {
             detached: None,
             staticTypeContext: None,
             localFunctionIds: 1,
-            removedLibraryDeps: HashMap::new(),
+            removedLibraryDeps: HashMap::default(),
             additionalDeps: OrderedSet::default(),
             emptyString,
             unreachableCodeString,
@@ -924,7 +927,7 @@ impl<'c, 's> TreeShaker<'c, 's> {
 
     /// `_ConstantTreeShaker.collectRemovedFields`.
     fn collectRemovedFields(&mut self) {
-        let mut removed = HashSet::new();
+        let mut removed = HashSet::default();
         for library in &self.component.libraries {
             for class in &library.classes {
                 if class.flags & classHasConstConstructor != 0 || class.flags & classEnum != 0 {
@@ -2591,7 +2594,7 @@ impl ConstantShaker {
     /// constant is there (upstream's writer shares equal constants).
     fn internConstant(&mut self, component: &mut Component, constant: Constant) -> ConstId {
         if self.constantIndex.is_none() {
-            let mut map = HashMap::with_capacity(component.constants.len());
+            let mut map = HashMap::with_capacity_and_hasher(component.constants.len(), Default::default());
             for (i, c) in component.constants.iter().enumerate() {
                 map.entry(format!("{c:?}")).or_insert(i as ConstId);
             }

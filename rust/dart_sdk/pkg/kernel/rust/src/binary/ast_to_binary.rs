@@ -7,7 +7,7 @@
 // upstream's. Metadata repositories are not ported yet: like upstream with
 // no repositories, nothing is written into the metadata section.
 
-use std::collections::HashMap;
+use crate::fx::HashMap;
 
 use crate::ast::*;
 use crate::binary::ast_from_binary::{
@@ -384,7 +384,7 @@ impl<'c> BinaryPrinter<'c> {
             canonicalNameList: Vec::new(),
             canonicalNameIndex: vec![-1; component.names.len()],
             knownCanonicalNameNonRootTops: vec![false; component.names.len()],
-            members: HashMap::new(),
+            members: HashMap::default(),
             loadedClasses: component.bindings.classes.iter().map(|c| c.loaded && c.loadedBy == noRegion).collect(),
             writerLoads: Vec::new(),
             loadedWith: component
@@ -489,7 +489,7 @@ impl<'c> BinaryPrinter<'c> {
             }
         }
         if self.stringsByContent.is_none() {
-            let mut map = HashMap::with_capacity(self.component.strings.len());
+            let mut map = HashMap::with_capacity_and_hasher(self.component.strings.len(), Default::default());
             for (i, s) in self.component.strings.strings.iter().enumerate() {
                 map.entry(s.clone()).or_insert(i as StrId);
             }
@@ -1100,7 +1100,7 @@ impl<'c> BinaryPrinter<'c> {
     // The member index (what `reference.asMember` finds upstream).
 
     fn indexMembers(&mut self) {
-        let mut members: HashMap<CnId, MemberInfo> = HashMap::new();
+        let mut members: HashMap<CnId, MemberInfo> = HashMap::default();
         let mut stubTargets: Vec<(CnId, CnId)> = Vec::new();
         let mut addProcedure = |members: &mut HashMap<CnId, MemberInfo>, p: &Procedure| {
             members.insert(
@@ -4071,7 +4071,7 @@ pub fn writeComponentToBytes(component: &Component) -> std::result::Result<Vec<u
 /// transformer that annotates nodes (upstream keys its repositories by
 /// node) uses it to fill repositories keyed the port's way; valid until
 /// [component] changes.
-pub fn metadataNodes(component: &Component) -> std::result::Result<std::collections::HashMap<usize, MetadataNode>, WriteError> {
+pub fn metadataNodes(component: &Component) -> std::result::Result<crate::fx::HashMap<usize, MetadataNode>, WriteError> {
     let run = |deep: bool| {
         let mut printer = BinaryPrinter::new(component);
         printer.metadataActive = true;

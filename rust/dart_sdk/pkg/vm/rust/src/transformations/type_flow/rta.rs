@@ -12,7 +12,7 @@
 // (`--protobuf-tree-shaker-v2` off). An entry point the pragmas declare
 // wrongly, a typedef tear-off constant or an unevaluated constant is an
 // `Err` (upstream throws), and the stage declines.
-use std::collections::{HashMap, HashSet};
+use kernel::fx::{HashMap, HashSet};
 use std::hash::Hash;
 
 use kernel::ast::*;
@@ -35,7 +35,7 @@ struct OrderedSet<T: Eq + Hash + Clone> {
 
 impl<T: Eq + Hash + Clone> Default for OrderedSet<T> {
     fn default() -> Self {
-        OrderedSet { items: Vec::new(), seen: HashSet::new() }
+        OrderedSet { items: Vec::new(), seen: HashSet::default() }
     }
 }
 
@@ -101,11 +101,11 @@ impl<'a> RapidTypeAnalysis<'a> {
             index,
             objectClass: coreTypes.objectClass,
             infos: Vec::new(),
-            classes: HashMap::new(),
+            classes: HashMap::default(),
             classOrder: Vec::new(),
-            visited: HashSet::new(),
+            visited: HashSet::default(),
             workList: Vec::new(),
-            visitedConstants: HashSet::new(),
+            visitedConstants: HashSet::default(),
         };
         if let Some(main) = index.component.mainMethod {
             rta.addMember(main);
@@ -218,7 +218,7 @@ impl<'a> RapidTypeAnalysis<'a> {
         if !cached {
             let mut targets = match self.infos[info].superclass {
                 Some(s) => self.dispatchTargets(s, setters).clone(),
-                None => HashMap::new(),
+                None => HashMap::default(),
             };
             let class = self.index.class(self.infos[info].classNode).expect("class");
             for f in &class.fields {

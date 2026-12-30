@@ -16,7 +16,7 @@
 // (`DartType::TypeParameter`); [Scope::isStructural] tells them apart, as
 // upstream's `TypeParameterType`/`StructuralParameterType` classes do.
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use crate::fx::HashMap;
 use std::rc::Rc;
 
 use crate::ast::*;
@@ -78,7 +78,7 @@ pub struct Scope<'a> {
 
 impl<'a> Scope<'a> {
     pub fn new(index: &'a NodeIndex<'a>) -> Self {
-        Scope { index, fresh: RefCell::new(HashMap::new()), nextId: Cell::new(index.component.nextTypeParam) }
+        Scope { index, fresh: RefCell::new(HashMap::default()), nextId: Cell::new(index.component.nextTypeParam) }
     }
 
     /// The parameter [id] names.

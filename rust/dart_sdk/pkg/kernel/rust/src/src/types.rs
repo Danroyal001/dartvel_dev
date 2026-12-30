@@ -17,9 +17,9 @@ pub struct Types<'a> {
     pub coreTypes: &'a CoreTypes<'a>,
     pub hierarchy: &'a ClassHierarchy<'a>,
     /// `_ClassInfo.depth`, by class (standard_bounds.rs).
-    pub(crate) depths: std::cell::RefCell<std::collections::HashMap<CnId, i64>>,
+    pub(crate) depths: std::cell::RefCell<crate::fx::HashMap<CnId, i64>>,
     /// The classes whose `_rankedSuperclassInfos` upstream has cached.
-    pub(crate) rankedComputed: std::cell::RefCell<std::collections::HashSet<CnId>>,
+    pub(crate) rankedComputed: std::cell::RefCell<crate::fx::HashSet<CnId>>,
 }
 
 impl<'a> Types<'a> {

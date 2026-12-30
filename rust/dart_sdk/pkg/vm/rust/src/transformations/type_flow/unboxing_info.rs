@@ -12,7 +12,7 @@
 // each time it is asked; the arena here keeps both identities, so what is
 // written at the end is each info's final state, as upstream's writer sees
 // it.
-use std::collections::HashMap;
+use kernel::fx::HashMap;
 
 use kernel::ast::*;
 use kernel::reference_index::{MemberNode, NodeIndex};
@@ -109,7 +109,7 @@ impl UnboxingInfoManager {
         facts: &dyn Fn(CnId) -> UnboxingFacts,
     ) -> Self {
         let component = index.component;
-        let mut manager = UnboxingInfoManager { arena: Vec::new(), memberInfo: HashMap::new() };
+        let mut manager = UnboxingInfoManager { arena: Vec::new(), memberInfo: HashMap::default() };
         let mut selectorUnionFind = UnionFind::new(tableSelectorAssigner.selectorIdRange());
         for library in &component.libraries {
             for cls in &library.classes {
@@ -123,7 +123,7 @@ impl UnboxingInfoManager {
                 }
             }
         }
-        let mut selectorIdToInfo: HashMap<usize, usize> = HashMap::new();
+        let mut selectorIdToInfo: HashMap<usize, usize> = HashMap::default();
         let mut addMember = |manager: &mut UnboxingInfoManager, m: MemberNode| {
             let isGetter = matches!(m, MemberNode::Procedure(p) if p.kind == ProcedureKind::Getter);
             let paramCount = match m {

@@ -4,7 +4,7 @@
 // strategy the type-flow analysis prints with, `astTextStrategyForTesting`
 // (library names in members and types, no auxiliary properties, single
 // line), is ported, and only the nodes its summaries print.
-use std::collections::HashMap;
+use crate::fx::HashMap;
 
 use crate::ast::*;
 use crate::core_types::Nullability;
@@ -95,7 +95,7 @@ pub struct AstPrinter<'a, 'v> {
 
 impl<'a, 'v> AstPrinter<'a, 'v> {
     pub fn new(index: &'a NodeIndex<'a>, variables: Option<&'v HashMap<VarId, &'a Variable>>) -> Self {
-        AstPrinter { index, variables, sb: String::new(), expressionLevel: 0, constantLevel: 0, variableNames: HashMap::new() }
+        AstPrinter { index, variables, sb: String::new(), expressionLevel: 0, constantLevel: 0, variableNames: HashMap::default() }
     }
 
     pub fn getText(self) -> String {

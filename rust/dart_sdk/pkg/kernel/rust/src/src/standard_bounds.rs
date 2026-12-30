@@ -8,7 +8,7 @@
 // Upstream's closure functions (`greatestClosureForLowerBound`,
 // `leastClosureForUpperBound`) are the identity here, as in `Types`; the
 // front end's type-schema environment overrides them and is not ported.
-use std::collections::HashMap;
+use crate::fx::HashMap;
 
 use crate::ast::*;
 use crate::core_types::Nullability;
@@ -858,7 +858,7 @@ impl<'a> Types<'a> {
 
     fn getExtensionLegacyLeastUpperBound(&self, type1: &DartType, type2: &DartType) -> DartType {
         use DartType as D;
-        let mut depths: HashMap<CnId, i64> = HashMap::new();
+        let mut depths: HashMap<CnId, i64> = HashMap::default();
         // `computeExtensionTypeDeclarationDepth`.
         fn depthOf(types: &Types, declaration: CnId, superInterfaceTypes: &mut Vec<DartType>, depths: &mut HashMap<CnId, i64>) -> i64 {
             if let Some(depth) = depths.get(&declaration) {
