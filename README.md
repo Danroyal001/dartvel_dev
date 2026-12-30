@@ -419,8 +419,9 @@ DVAdSlot(adsenseSlot: '1234567890', androidUnitId: 'ca-app-pub-1234567890123456/
 ```
 
 The build writes the AdMob app ID into the Android manifest and the iOS
-Info.plist. The Google Mobile Ads SDK is not linked yet: on Android and iOS a
-slot draws the banner `DV.Ads.useAdMobBanner(...)` installs. See
+Info.plist. On Android and iOS the banner comes from the Google Mobile Ads SDK,
+which the [`dartvel_google_ads`](modules/dartvel_google_ads/README.md) module
+links: add the module and no native folder is edited. See
 [Analytics and consent](https://dartvel.dev/docs/analytics#ads).
 
 One "ads off" switch covers every ad source: `DV.Ads.adsOff = true` (the same
