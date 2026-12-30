@@ -264,3 +264,67 @@ Map<String, String> dvAdSenseUnitAttributes({
 String dvAdsTxtLine(String publisherId) =>
     'google.com, ${publisherId.replaceFirst('ca-', '')}, DIRECT, '
     'f08c47fec0942fa0';
+
+/// Hears the "ads off" switch change.
+typedef DVAdsOffListener = void Function(bool off);
+
+/// The one "ads off" switch every ad source honours: `DVAdSlot` (AdSense
+/// and AdMob), the `dartvel_google_ads` module and the `dartvel_adbirt`
+/// module. An application turns it on for a paying member
+/// (`DV.Ads.adsOff = true`, or `DV.Modules.adbirt.adsOff = true`; the same
+/// switch) and no source asks for an ad again until it is turned off.
+///
+/// The value is kept where the device keeps small values once a store is
+/// attached with [keepWith] (the Flutter runtime attaches the device's
+/// preference store), and lives in memory until then.
+final class DVAdsOff {
+  const DVAdsOff._();
+
+  static bool? _value;
+  static String? Function()? _read;
+  static void Function(String? value)? _write;
+  static final List<DVAdsOffListener> _listeners = <DVAdsOffListener>[];
+
+  /// Whether ads are off.
+  static bool get value {
+    final bool? known = _value;
+    if (known != null) return known;
+    final bool kept = _read?.call() == '1';
+    if (_read != null) _value = kept;
+    return kept;
+  }
+
+  /// Turns ads off (true) or back on (false), keeps the choice and tells
+  /// every listener when it changed.
+  static set value(bool off) {
+    if (value == off) return;
+    _value = off;
+    _write?.call(off ? '1' : null);
+    for (final DVAdsOffListener listener in List<DVAdsOffListener>.of(_listeners)) {
+      listener(off);
+    }
+  }
+
+  /// Keeps the switch through [read] and [write] (null forgets it).
+  static void keepWith({
+    required String? Function() read,
+    required void Function(String? value) write,
+  }) {
+    _read = read;
+    _write = write;
+    _value = null;
+  }
+
+  static void addListener(DVAdsOffListener listener) => _listeners.add(listener);
+
+  static void removeListener(DVAdsOffListener listener) =>
+      _listeners.remove(listener);
+
+  /// Forgets the value, the store and the listeners. For tests.
+  static void resetForTest() {
+    _value = null;
+    _read = null;
+    _write = null;
+    _listeners.clear();
+  }
+}
