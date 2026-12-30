@@ -96,7 +96,10 @@ Widget _docsSsrFirstPage(BuildContext context) => const DocsArticle(
               'waits.',
           'A button pressed early shows it is busy. The press is made on '
               'the app\'s button of the same name once the app is there. A '
-              'link pressed early is a normal navigation to that page.',
+              'link pressed early is a normal navigation to that page. A key '
+              'pressed early, such as an arrow key on a photo, is pressed in '
+              'the app once it is there, in order. Typing in a field, Tab and a '
+              'key that scrolled the page are left to the page.',
           'Nothing pressed during the 200 ms fade is dropped. A text '
               'selection in progress holds the handover until it ends, for '
               'at most 10 seconds.',

@@ -633,7 +633,13 @@ The table is the contract. Each row says which entries a target has, what
   the fade: links navigate, buttons queue, any other press is replayed on the
   element at that point (the app's semantics node) after `data-dv-app`; keys
   typed while focus is between the document field and the app's text input
-  are typed into the app's field.
+  are typed into the app's field. A key pressed on the page itself before the
+  handover (an arrow or Escape on a deep link to a gallery photo) is held back
+  from the app and pressed in it, in order, once `data-dv-app` is set, down
+  and up; a key still held then comes up in the app. What the document did
+  with a key is not done twice: typing in its fields, Tab, Enter or Space on
+  its links and buttons, a key with an IME, and a key that scrolled it are
+  not replayed.
 - **The time of day on a server-rendered page (`DVClock`).** The document is
   a build-time capture, so a page that read `DateTime.now()` served the
   build's hour while the visitor's app drew its own, and the two disagreed at
