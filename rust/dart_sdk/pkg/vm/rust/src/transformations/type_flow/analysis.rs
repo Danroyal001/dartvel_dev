@@ -2899,6 +2899,19 @@ impl<'a> TypeFlowAnalysis<'a> {
         pick(&self.sideTables()).get(&node).cloned()
     }
 
+    /// Whether [callSite], [explicitCast], [isTest] or [nullTest] would
+    /// answer for [node], without building the answers: one look in each
+    /// side table.
+    pub fn hasAnswerFor(&self, node: super::summary::NodeId) -> bool {
+        let t = self.sideTables();
+        if let Some((s, id)) = t.callSites.get(&node) {
+            if matches!(&s.st(*id).kind, StatementKind::Call { .. }) {
+                return true;
+            }
+        }
+        t.explicitCasts.contains_key(&node) || t.isTests.contains_key(&node) || t.nullTests.contains_key(&node)
+    }
+
     /// `callSite(node)`.
     pub fn callSite(&self, node: super::summary::NodeId) -> Option<CallSiteInfo> {
         let (s, id) = self.findInSummaries(node, |s| &s.callSites)?;

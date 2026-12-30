@@ -253,11 +253,7 @@ pub fn export<'a>(analysis: &TypeFlowAnalysis<'a>, oracle: &NativeCodeOracle, co
     let mut wanted = |n: Node<'a>| -> bool {
         match n {
             Node::Expression(e) => {
-                let id = NodeId::expression(e);
-                analysis.callSite(id).is_some()
-                    || analysis.explicitCast(id).is_some()
-                    || analysis.isTest(id).is_some()
-                    || analysis.nullTest(id).is_some()
+                analysis.hasAnswerFor(NodeId::expression(e))
                     || matches!(e, Expression::FunctionExpression { .. })
             }
             Node::Initializer(i) => analysis.callSite(NodeId(i as *const Initializer as usize)).is_some(),
