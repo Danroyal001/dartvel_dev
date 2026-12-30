@@ -264,7 +264,7 @@ Map<String, String> dvStudioMissingFields(
       values[field.name] = 0;
       continue;
     }
-    missing[field.name] = '${field.name} cannot be empty.';
+    missing[field.name] = '${dvStudioFieldLabel(field.name)} cannot be empty.';
   }
   return missing;
 }
@@ -2564,7 +2564,7 @@ class DVStudioApi {
       throw _StudioRefusal(
         400,
         'bad_relation',
-        '${field.name} has to be the ${related.key} of a ${related.model}, '
+        '${dvStudioFieldLabel(field.name)} has to be the ${related.key} of a ${related.model}, '
             'and no ${related.model} has ${related.key} $key.',
       );
     }
@@ -2588,14 +2588,14 @@ class DVStudioApi {
       value = null;
     }
     if (value == null) {
-      if (!field.type.endsWith('?')) refuse('${field.name} cannot be empty.');
+      if (!field.type.endsWith('?')) refuse('${dvStudioFieldLabel(field.name)} cannot be empty.');
       return null;
     }
-    Never wrong() => refuse('${field.name} has to be a ${_base(field.type)}.');
+    Never wrong() => refuse('${dvStudioFieldLabel(field.name)} has to be a ${_base(field.type)}.');
     final List<String>? options = field.options;
     if (options != null) {
       if (options.contains('$value')) return '$value';
-      refuse('${field.name} has to be one of ${options.join(', ')}.');
+      refuse('${dvStudioFieldLabel(field.name)} has to be one of ${options.join(', ')}.');
     }
     if (field.isCollection) {
       Object? decoded = value;
@@ -2603,7 +2603,7 @@ class DVStudioApi {
         try {
           decoded = jsonDecode(value);
         } on FormatException {
-          refuse('${field.name} is not valid JSON.');
+          refuse('${dvStudioFieldLabel(field.name)} is not valid JSON.');
         }
       }
       final bool map = _base(field.type).startsWith('Map');

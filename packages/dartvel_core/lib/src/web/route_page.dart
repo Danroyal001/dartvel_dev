@@ -13,7 +13,7 @@ import 'dart:convert';
 
 import 'document_slots.dart' show dvBodyEndInsertionPoint;
 import 'minify.dart';
-import 'module_marks.dart' show dvWithoutSwitchedOffModules;
+import 'module_marks.dart' show dvSwitchedOffModuleIds, dvWithOffModulesMarked, dvWithoutSwitchedOffModules;
 import 'page_data.dart' show dvApplyFavicon;
 import 'capture_data.dart';
 import 'page_text.dart';
@@ -366,7 +366,9 @@ String dvRenderRoutePage(
   final String? captured = page.html == null ? null : dvKeepConfirmedData(dvWithoutSwitchedOffModules(page.html!), page.confirmed);
   final String body;
   if (captured != null && captured.trim().isNotEmpty) {
-    body = dvApplyPageHtml(head, captured, path: documentPath ?? page.route);
+    // The page says which modules are off, so the SSR-first layout moves
+    // what followed their cards to where the app draws it (no gap, no jump).
+    body = dvWithOffModulesMarked(dvApplyPageHtml(head, captured, path: documentPath ?? page.route), dvSwitchedOffModuleIds());
   } else {
     if (page.text.isNotEmpty) onUncaptured?.call(page.route);
     body = dvApplyPageText(head, page.text, path: documentPath ?? page.route);

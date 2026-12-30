@@ -349,7 +349,8 @@ Widget _docsModelsPage(BuildContext context) => const DocsArticle(
                   'default, and is checked against the rules the model '
                   'declares with @DVModel.validate, when it is saved and at '
                   'every step after: a blog post with no publish time or no '
-                  'slug is refused with each problem under its field, and '
+                  'slug is refused with each problem under its field, named as '
+                  'the form names it ("Publish at cannot be empty."), and '
                   'never kept. One scheduled without such a field is not '
                   'published at its time; it goes back to approved, saying why.',
               'Saving a record straight to the table, from Studio, the data '

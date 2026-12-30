@@ -2671,8 +2671,10 @@ first text field that is neither the key, sensitive, nor a reference to another
 record (a photo is not called by its album's id). A relation's control in
 the record form (`GalleryPhoto.album`, `Order.userSlug`) shows the related
 record's title, and choosing one opens a list of the related model's records
-by title with the key as the secondary line, searched by either. It is generic:
-no model is named in Studio's code.
+by title with the key as the secondary line, searched by either. The records
+table shows a reference the same way, by the related record's title (a key
+with no record behind it shows the key). It is generic: no model is named in
+Studio's code.
 
 A data model's Studio spec carries `status` for a model with a `@DVModel.statusField(waiting:,
 actions:)`: the field that says where a record is in a review, the value it
@@ -4076,6 +4078,12 @@ its fields named after the function's parameters and joined to a form element
 carrying the request's parts, its button a real submit button in the same
 place, so the first frame is the app's and the app takes over in place. Only
 a form the capture does not draw is written into the data's own document.
+With scripting off the form is in the reading column, and its fields and
+buttons are never the browser's own grey boxes: the shell's SSR-first theme
+gives them the fill, border, corners and words the app paints for a field and
+a button on the pages the build captured, light and dark (`@media
+(scripting:none)`), and a site with no capture gives them the column's own
+colours.
 
 Credential stuffing is defended in Authentication, where the credentials are:
 
@@ -10183,7 +10191,7 @@ DVText('Submit')
     .semanticLabel('Submit order')
     .semanticHint('Sends the order for processing')
     .semanticButton()
-    .minimumTapTarget();
+    .minimumTapTarget(); // grows the box; what it holds stays in the middle
 
 // What the reader chose in the accessibility panel, typed:
 final bool largeText = DV.Accessibility.controls.settings.textSize != .standard;
@@ -13230,7 +13238,9 @@ class const _Article({required final String id, required final String title});
   has to hold, when a draft is saved or edited and again at submit, approve,
   schedule and publish. A refused draft is not kept: Studio answers
   `400 bad_values` with every problem at once and each refused field under
-  `fields`. A record that could never be read back as its model never becomes
+  `fields`. Each message names the field by the label the form shows
+  (`Publish at cannot be empty.`), never by its name in code
+  (`dvStudioFieldLabel`). A record that could never be read back as its model never becomes
   a version, and a version stored before a field was required cannot move on
   until it is filled in. The generator tells Studio which fields have a
   default (`hasDefault` in the model's spec); every other non-nullable field
@@ -13242,8 +13252,12 @@ class const _Article({required final String id, required final String title});
 - **A record its model cannot read is not a failed page.** A stored record
   lacking a field the model cannot do without throws
   `DVIncompleteRecordError` when built; a query, `find` and `all` pass it
-  over and log it once, so its page answers 404 as for a missing record and
-  every other record still shows.
+  over, so its page answers 404 as for a missing record and every other
+  record still shows. A query leaves it out in the database (the generated
+  query source names the fields, `DVQuerySource.required`), so `count`,
+  `sum`, `exists` and every kind of page count what is shown: a list of ten
+  per page shows ten and offers no page after the last. `find` by key logs
+  it once.
 - **Application code is refused too.** A workflow model's generated `save()`
   and `destroy()` throw `DVWorkflowWriteRefused`, a 403 refusal with the
   same words Studio's refusal uses, so a backend function that tries one
@@ -15833,9 +15847,13 @@ semantics identifier `dartvel:module|<id>`, and in the SSR-first layout every
 painted piece inside it). `dvRenderRoutePage`, the one render path, leaves out
 what a switched-off module marked (`dvWithoutSwitchedOffModules`), on the
 web-server and in `dartvel dev --release`; a module the process never
-registered (the static `web` build) is not taken for off. What the app draws
-around the gap is not captured again: in the SSR-first layout the links after
-a removed one keep their captured place until the app takes the page over. Run again, it changes nothing. From a source checkout the modules
+registered (the static `web` build) is not taken for off. The capture also reads each page again with each module that contributed to
+it switched off, one at a time (`__dartvelCapture.modulesOff`, the layout
+capture's `off`), and the SSR-first layout moves each piece to where the app
+draws it then, gated on `html[data-dv-off~=<id>]`, which `dvRenderRoutePage`
+writes for every registered module that is off. With two off, their moves add
+up (exact for a column, or a row of same-size cards). So switching a module off
+leaves no gap and no jump at the handover. Run again, it changes nothing. From a source checkout the modules
 resolve by path.
 
 `dartvel create --template blank` starts from a page with only its title: `lib/pages/index.dart`

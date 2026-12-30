@@ -151,7 +151,8 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
                   '@DVModel.sortOrder() is listed in that order, and its rows '
                   'are dragged into place, or moved with the arrow keys. A field '
                   'that refers to another data model is picked from that '
-                  'model\'s records by their title, searched by title or id.',
+                  'model\'s records by their title, searched by title or id, '
+                  'and the records table shows it by that title too.',
               'Done for data types and records. There is no privacy-rule '
                   'editor.',
             ],

@@ -38,7 +38,8 @@ import 'package:dartvel_core/dartvel.dart'
         DVStudioFieldSpec,
         DVStudioIndexSpec,
         DVStudioStatusSpec,
-        DVStudioModelOrigin;
+        DVStudioModelOrigin,
+        dvStudioFieldLabel;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
@@ -1902,14 +1903,7 @@ Widget _loading<T>(
 
 /// A cell's text: a value as the table shows it.
 /// `joinedAt` → `Joined at`: a field as someone editing the record reads it.
-String _fieldLabel(String name) {
-  if (name.isEmpty) return name;
-  final String spaced = name.replaceAllMapped(
-    RegExp('([a-z0-9])([A-Z])'),
-    (Match m) => '${m[1]} ${(m[2] ?? '').toLowerCase()}',
-  );
-  return spaced[0].toUpperCase() + spaced.substring(1);
-}
+String _fieldLabel(String name) => dvStudioFieldLabel(name);
 
 String _cell(Object? value) => value == null ? 'None' : '$value';
 
@@ -2190,6 +2184,49 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
   }
   DVStudioModel? _model;
   List<DVStudioRecordData>? _records;
+
+  /// What each record a reference of [_model] points at is called, by field
+  /// and then by key: the related model's titles, read once when the model
+  /// is opened, so the table shows `Ada` where the record holds `ada`.
+  Map<String, Map<String, String>> _relationTitles =
+      const <String, Map<String, String>>{};
+
+  /// [field] of [record] as the table shows it: a reference by the title of
+  /// the record it points at, the key when that record is not there (or
+  /// the titles are still being read), and any other value as it is.
+  String _tableCell(DVStudioModel model, DVStudioField field, DVStudioRecordData record) {
+    final Object? value = record.values[field.name];
+    if (field.relation != null && value is String) {
+      final String? title = _relationTitles[field.name]?[value];
+      if (title != null && title.isNotEmpty) return title;
+    }
+    return _cellText(field, value);
+  }
+
+  /// Reads the titles of the records each reference of [model] can point
+  /// at, and draws them when [model] is still the one open.
+  Future<void> _readRelationTitles(DVStudioModel model) async {
+    final Map<String, Map<String, String>> titles = <String, Map<String, String>>{};
+    for (final DVStudioField field in model.visibleFields) {
+      final String? relation = field.relation;
+      if (relation == null) continue;
+      try {
+        final List<_DVStudioRelationOption> options = await _dvStudioRelationOptions(
+          widget.client,
+          model.module == null ? relation : '${model.module}.$relation',
+          relation,
+          models: _models,
+        );
+        titles[field.name] = <String, String>{
+          for (final _DVStudioRelationOption option in options) option.key: option.title,
+        };
+      } on Object {
+        continue;
+      }
+    }
+    if (!mounted || _model != model || titles.isEmpty) return;
+    setState(() => _relationTitles = titles);
+  }
 
   /// Each record's workflow state, for a `workflow: true` model.
   Map<String, String> _states = const <String, String>{};
@@ -2495,6 +2532,7 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
         userChose ? const DVStudioRecordList() : widget.list;
     setState(() {
       _model = model;
+      _relationTitles = const <String, Map<String, String>>{};
       _records = null;
       _editing = null;
       _error = null;
@@ -2503,6 +2541,7 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
       _total = 0;
     });
     if (userChose) setState(() => _phoneDetail = true);
+    unawaited(_readRelationTitles(model));
     try {
       if (model.workflow) {
         // A workflow model's records are the workflow's documents: a draft
@@ -2687,7 +2726,7 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
           DVDataColumn<DVStudioRecordData>(
             name: f.name,
             label: _fieldLabel(f.name),
-            cell: (DVStudioRecordData r) => _cellText(f, r.values[f.name]),
+            cell: (DVStudioRecordData r) => _tableCell(model, f, r),
             sortable: !f.sensitive && !f.isCollection,
             filterable: !f.sensitive && !f.isCollection,
             values: f.options ??
@@ -2759,7 +2798,7 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
       for (final DVStudioRecordData record in records)
         if (query.isEmpty ||
             fields.any((DVStudioField f) =>
-                _cellText(f, record.values[f.name]).toLowerCase().contains(query)))
+                _tableCell(model, f, record).toLowerCase().contains(query)))
           record,
     ];
     return Column(
@@ -2787,7 +2826,7 @@ class _DVStudioModelsSectionState extends State<DVStudioModelsSection> {
               <String>[
                 dvStudioWorkflowStateLabel(_states[record.key] ?? 'draft'),
                 for (final DVStudioField f in fields)
-                  _cellText(f, record.values[f.name]),
+                  _tableCell(model, f, record),
               ],
           ],
           rowKeys: <Key>[
@@ -3540,7 +3579,7 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
       try {
         return jsonDecode(text);
       } on FormatException {
-        throw _DVStudioFormProblem('${field.name} is not valid JSON.');
+        throw _DVStudioFormProblem('${_fieldLabel(field.name)} is not valid JSON.');
       }
     }
     if (text.isEmpty) return field.baseType == 'String' && !field.nullable ? '' : null;
@@ -4089,6 +4128,47 @@ class _DVStudioRelationSelect extends StatefulWidget {
 
 /// One record a reference can point at: its key and what it is called.
 typedef _DVStudioRelationOption = ({String key, String title});
+/// The related model [model] (as a module's model names it, then
+/// [fallbackModel], as the application's) names, as the records a
+/// reference can point at: each record's key and its title, the related
+/// model's own [DVStudioModel.titleField], or its key when it has none.
+/// Empty when neither name is a model this Studio may read.
+///
+/// One answer for the relation picker and the records table, so a
+/// reference reads the same in the form and in the row.
+Future<List<_DVStudioRelationOption>> _dvStudioRelationOptions(
+  DVStudioClient client,
+  String model,
+  String fallbackModel, {
+  List<DVStudioModel>? models,
+}) async {
+  List<DVStudioRecordData> records = const <DVStudioRecordData>[];
+  String? read;
+  for (final String name in <String>{model, fallbackModel}) {
+    try {
+      records = await client.records(name);
+      read = name;
+      break;
+    } on DVStudioRemoteError {
+      continue;
+    }
+  }
+  // The related model's own description says which field is its title.
+  DVStudioModel? related;
+  if (read != null) {
+    try {
+      related = (models ?? await client.models())
+          .where((DVStudioModel m) => m.model == read)
+          .firstOrNull;
+    } on Object {
+      related = null;
+    }
+  }
+  return <_DVStudioRelationOption>[
+    for (final DVStudioRecordData record in records)
+      (key: record.key, title: related?.titleOf(record) ?? record.key),
+  ];
+}
 
 class _DVStudioRelationSelectState extends State<_DVStudioRelationSelect> {
   List<_DVStudioRelationOption>? _options;
@@ -4100,32 +4180,11 @@ class _DVStudioRelationSelectState extends State<_DVStudioRelationSelect> {
   }
 
   Future<void> _load() async {
-    List<DVStudioRecordData> records = const <DVStudioRecordData>[];
-    String? read;
-    for (final String name in <String>{widget.model, widget.fallbackModel}) {
-      try {
-        records = await widget.client.records(name);
-        read = name;
-        break;
-      } on DVStudioRemoteError {
-        continue;
-      }
-    }
-    // The related model's own description says which field is its title.
-    DVStudioModel? related;
-    if (read != null) {
-      try {
-        related = (await widget.client.models())
-            .where((DVStudioModel m) => m.model == read)
-            .firstOrNull;
-      } on Object {
-        related = null;
-      }
-    }
+    final List<_DVStudioRelationOption> loaded =
+        await _dvStudioRelationOptions(widget.client, widget.model, widget.fallbackModel);
     if (!mounted) return;
     final List<_DVStudioRelationOption> options = <_DVStudioRelationOption>[
-      for (final DVStudioRecordData record in records)
-        (key: record.key, title: related?.titleOf(record) ?? record.key),
+      ...loaded,
     ]..sort((_DVStudioRelationOption a, _DVStudioRelationOption b) {
         final int byTitle =
             a.title.toLowerCase().compareTo(b.title.toLowerCase());

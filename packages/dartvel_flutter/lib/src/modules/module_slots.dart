@@ -195,3 +195,26 @@ T _marked<T>(T value, String id) {
 
 final Expando<StreamSubscription<DVModule>> _watchers =
     Expando<StreamSubscription<DVModule>>('DV.Modules.watch');
+
+/// What the modules were before the build's capture first switched one off.
+Map<String, Object?>? _beforeCapture;
+
+/// The build's layout capture switching modules off (`__dartvelCapture.modulesOff`
+/// in a browser under automation): every module in [ids] off and every other
+/// as it was before the capture began; an empty [ids] puts them all back.
+/// The app takes it as it takes a switch from its server, so what the
+/// modules added goes, and the capture reads where the app lays out what is
+/// left. False, changing nothing, when the app has no module of an id.
+bool dvCaptureModulesOff(List<String> ids) {
+  final Set<String> known = dvModuleRegistry.ids.toSet();
+  if (!ids.every(known.contains)) return false;
+  final Map<String, Object?> before = _beforeCapture ??= dvModuleRegistry.publicStates();
+  dvModuleRegistry.adoptPublic(<String, Object?>{
+    for (final MapEntry<String, Object?> entry in before.entries)
+      entry.key: ids.contains(entry.key)
+          ? <String, Object?>{...(entry.value! as Map<String, Object?>), 'enabled': false}
+          : entry.value,
+  });
+  if (ids.isEmpty) _beforeCapture = null;
+  return true;
+}
