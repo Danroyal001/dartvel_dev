@@ -1,0 +1,80 @@
+name: dartvel_google_ads
+description: Google ads in any Dartvel app — AdSense on the web, AdMob on Android and iOS, consent first, one slot widget with a fallback (such as Adbirt) where Google cannot show an ad.
+version: 3.50.13
+repository: https://github.com/Danroyal001/dartvel_dev
+homepage: https://dartvel.dev
+topics:
+  - dartvel
+  - ads
+  - adsense
+  - admob
+environment:
+  sdk: ">=3.14.0 <4.0.0"
+  flutter: ">=3.50.0"
+
+# Declared, because pub.dev infers platforms from imports (see
+# tool/pubspec_platforms_check.dart). Where Google has no carrier (desktop,
+# embedded) a slot draws its fallback.
+platforms:
+  android:
+  ios:
+  linux:
+  macos:
+  web:
+  windows:
+
+dependencies:
+  flutter:
+    sdk: flutter
+  dartvel_core: ^3.50.13
+  dartvel_flutter: ^3.50.13
+  material_ui: ^1.11.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  lints: ^4.0.0
+  test: ^1.28.0
+
+dartvel:
+  module:
+    id: googleAds
+    name: Google ads
+    description: AdSense on the web and AdMob on Android and iOS, after the visitor's choice.
+    version: 3.50.13
+    surface: GoogleAds
+    start: startGoogleAds
+    ui: contributeGoogleAds
+    exports:
+      pages: false
+    # Studio shows these on the module's settings screen.
+    settings:
+      publisherId: {type: string, default: '', label: AdSense publisher ID, help: "ca-pub- and digits, from AdSense. Empty shows no AdSense ads."}
+      testMode: {type: bool, default: false, label: Test ads only, help: "AdSense asks for test ads; AdMob uses Google's sample IDs where the app gives none. Nothing is earned."}
+    # The origins AdSense's tag loads from. Google supports only a strict
+    # (nonce) policy for its ad tags and changes its domains over time, so
+    # an allowlist can block some formats; these are added to the page
+    # policy the application declares, and nothing without one.
+    csp:
+      script-src:
+        - https://pagead2.googlesyndication.com
+        - https://partner.googleadservices.com
+        - https://tpc.googlesyndication.com
+        - https://www.googletagservices.com
+        - https://adservice.google.com
+      frame-src:
+        - https://googleads.g.doubleclick.net
+        - https://tpc.googlesyndication.com
+        - https://www.google.com
+      img-src:
+        - https://pagead2.googlesyndication.com
+        - https://tpc.googlesyndication.com
+        - https://googleads.g.doubleclick.net
+      connect-src:
+        - https://pagead2.googlesyndication.com
+        - https://ep1.adtrafficquality.google
+    operations:
+      ad: { native: real, web: real, backend: noop }
+  pagesDir: lib/pages
+  backendDir: lib/backend
+  apiBasePath: /api
