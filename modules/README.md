@@ -11,12 +11,16 @@ module.
 | [`dartvel_google_analytics`](dartvel_google_analytics/README.md) | `google-analytics` | `DV.Modules.googleAnalytics` | Google Analytics 4: gtag in the browser, the Measurement Protocol from the backend and devices. |
 | [`dartvel_woocommerce`](dartvel_woocommerce/README.md) | `woocommerce` | `DV.Modules.woocommerce` | WooCommerce: a typed REST API v3 client, and checkout through the store's own payment gateways. |
 | [`dartvel_blog`](dartvel_blog/README.md) | `blog` | pages at `/blog` | A blog: posts with categories, tags and authors, drafts and scheduled publishing, RSS and Atom, written in Studio. |
+| [`dartvel_google_ads`](dartvel_google_ads/README.md) | `google-ads` | `DV.Modules.googleAds` | Google ads: AdSense on the web, AdMob on Android and iOS, after the visitor's choice; `GoogleAdSlot` with a fallback where Google cannot show an ad. |
+| [`dartvel_adbirt`](dartvel_adbirt/README.md) | `adbirt` | `DV.Modules.adbirt` | Adbirt ads through the SigmaDev SSP on every target, house ads when Adbirt has none; `AdbirtSlot`. |
 
 ```bash
 dartvel add meta-pixel
 dartvel add google-analytics
 dartvel add woocommerce
 dartvel add blog
+dartvel add google-ads
+dartvel add adbirt
 ```
 
 `dartvel add <name>` writes the dependency and the mount; each module's

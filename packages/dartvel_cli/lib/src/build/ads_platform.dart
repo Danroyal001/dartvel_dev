@@ -9,7 +9,8 @@
 /// already wrote outside the block is theirs and is left alone.
 library dartvel_cli.build.ads_platform;
 
-import 'package:dartvel_core/dartvel.dart' show DVAdMobSettings;
+import 'package:dartvel_core/dartvel.dart'
+    show DVAdMobSettings, DVAdsSettings, DVGoogleAdsTestIds, dvAdMobAppIdValid;
 import '../utils/helpers.dart' show escXml;
 
 const String _androidName = 'com.google.android.gms.ads.APPLICATION_ID';
@@ -53,4 +54,43 @@ String dvInfoPlistWithAdMob(String plist, DVAdMobSettings? admob) {
       '\t<string>${escXml(id)}</string>\n'
       '$_plistEnd\n';
   return '${stripped.substring(0, close)}$block${stripped.substring(close)}';
+}
+
+/// The AdMob app IDs the build writes, from `dartvel.ads.admob`, or else
+/// from the mount of the `dartvel_google_ads` module
+/// (`dartvel.modules.<id>.config.admob`), with Google's sample app IDs for
+/// any it leaves out: the module links the SDK, which needs one. Null when
+/// neither is there.
+DVAdMobSettings? dvAdMobFromDartvel(Map<Object?, Object?> dartvel) {
+  final Object? ads = dartvel['ads'];
+  if (ads is Map) {
+    final DVAdMobSettings? declared = DVAdsSettings.fromConfig(ads).admob;
+    if (declared != null) return declared;
+  }
+  final Object? modules = dartvel['modules'];
+  if (modules is! Map) return null;
+  for (final Object? mount in modules.values) {
+    if (mount is! Map || mount['package'] != 'dartvel_google_ads') continue;
+    // The module links the Google Mobile Ads SDK, which stops an app whose
+    // manifest or Info.plist has no app ID: Google's sample IDs when none is
+    // set (they serve only test ads).
+    final Object? mounted = mount['config'];
+    final Map<Object?, Object?> config = mounted is Map ? mounted : const <Object?, Object?>{};
+    final Object? admob = config['admob'];
+    String? id(String key) {
+      final Object? value = admob is Map ? admob[key] : null;
+      if (value == null) return null;
+      if (value is! String || !dvAdMobAppIdValid(value)) {
+        throw StateError('dartvel_google_ads: config.admob.$key must be an AdMob '
+            'app ID like ca-app-pub-1234567890123456~1234567890, not "$value"');
+      }
+      return value;
+    }
+
+    return DVAdMobSettings(
+      androidAppId: id('androidAppId') ?? DVGoogleAdsTestIds.androidAppId,
+      iosAppId: id('iosAppId') ?? DVGoogleAdsTestIds.iosAppId,
+    );
+  }
+  return null;
 }

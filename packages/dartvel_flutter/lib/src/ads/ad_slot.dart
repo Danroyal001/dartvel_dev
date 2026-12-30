@@ -23,7 +23,7 @@ import 'adsense_stub.dart' if (dart.library.js_interop) 'adsense_web.dart'
 /// ```dart
 /// DVAdSlot(adsenseSlot: '1234567890', height: 90)
 /// ```
-class DVAdSlot extends StatelessWidget {
+class DVAdSlot extends StatefulWidget {
   const DVAdSlot({
     super.key,
     this.adsenseSlot,
@@ -35,6 +35,7 @@ class DVAdSlot extends StatelessWidget {
     this.label = 'Advertisement',
     this.choicesLabel = 'Ad choices',
     this.beforeChoice,
+    this.fallback,
   });
 
   /// The AdSense ad unit (slot) ID, digits. No ad on the web without one.
@@ -69,74 +70,135 @@ class DVAdSlot extends StatelessWidget {
   /// the application's own consent question. Empty when null.
   final WidgetBuilder? beforeChoice;
 
+  /// What fills the reserved space where Google cannot: a target with no
+  /// Google carrier (desktop, embedded, a web page with no AdSense slot), or
+  /// a view Google has no ad for. Another source's slot goes here, such as
+  /// the Adbirt module's `AdbirtSlot`, so a page chains Google then Adbirt.
+  /// It is given all of the reserved space, [height] plus the caption line,
+  /// and draws its own caption: `AdbirtSlot` with the same height fits it.
+  /// Empty when null.
+  final WidgetBuilder? fallback;
+
+  @override
+  State<DVAdSlot> createState() => _DVAdSlotState();
+}
+
+class _DVAdSlotState extends State<DVAdSlot> {
+  bool _noFill = false;
+  late bool _off = const DVAds().adsOff;
+
+  void _offChanged(bool off) {
+    if (mounted) setState(() => _off = off);
+  }
+
+  void _unfilled() {
+    if (mounted && !_noFill) setState(() => _noFill = true);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    DVAdsOff.addListener(_offChanged);
+  }
+
+  @override
+  void dispose() {
+    DVAdsOff.removeListener(_offChanged);
+    super.dispose();
+  }
+
+  /// Whether Google can show an ad here: AdSense on the web with a valid
+  /// publisher and slot, AdMob on Android and iOS with a valid unit and an
+  /// installed banner carrier. Nowhere else.
+  bool _googleCanShow() {
+    if (kIsWeb) {
+      final String? publisher =
+          widget.publisherId ?? const DVAds().settings?.adsense?.publisherId;
+      final String? slot = widget.adsenseSlot;
+      return publisher != null &&
+          slot != null &&
+          dvAdSensePublisherIdValid(publisher) &&
+          dvAdSenseSlotIdValid(slot);
+    }
+    final String? unit = _unit();
+    return unit != null &&
+        const DVAds().adMobBanner != null &&
+        dvAdMobUnitIdValid(unit);
+  }
+
+  String? _unit() => switch (defaultTargetPlatform) {
+        TargetPlatform.android => widget.androidUnitId,
+        TargetPlatform.iOS => widget.iosUnitId,
+        _ => null,
+      };
+
   Widget? _ad(BuildContext context, DVAdsConsent consent) {
-    if (consent == DVAdsConsent.undecided) return null;
+    if (consent == DVAdsConsent.undecided || _noFill) return null;
     final bool personalised = consent == DVAdsConsent.personalised;
     if (kIsWeb) {
       final DVAdSenseSettings? sense = const DVAds().settings?.adsense;
-      final String? publisher = publisherId ?? sense?.publisherId;
-      final String? slot = adsenseSlot;
-      if (publisher == null ||
-          slot == null ||
-          !dvAdSensePublisherIdValid(publisher) ||
-          !dvAdSenseSlotIdValid(slot)) {
-        return null;
-      }
       return adsense.dvAdSenseUnit(
-        publisherId: publisher,
-        slot: slot,
+        publisherId: widget.publisherId ?? sense!.publisherId,
+        slot: widget.adsenseSlot!,
         nonPersonalised: !personalised,
-        testMode: testMode ?? sense?.testMode ?? false,
+        testMode: widget.testMode ?? sense?.testMode ?? false,
+        onUnfilled: _unfilled,
       );
     }
-    final String? unit = switch (defaultTargetPlatform) {
-      TargetPlatform.android => androidUnitId,
-      TargetPlatform.iOS => iosUnitId,
-      _ => null,
-    };
-    final DVAdMobBannerBuilder? banner = const DVAds().adMobBanner;
-    if (unit == null || banner == null || !dvAdMobUnitIdValid(unit)) {
-      return null;
-    }
-    return banner(
+    return const DVAds().adMobBanner!(
       context,
       DVAdMobBannerRequest(
-          unitId: unit, personalised: personalised, height: height),
+        unitId: _unit()!,
+        personalised: personalised,
+        height: widget.height,
+        onNoFill: _unfilled,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_off) return const SizedBox.shrink();
     return ValueListenableBuilder<DVAdsConsent>(
       valueListenable: const DVAds().consent,
       builder: (BuildContext context, DVAdsConsent consent, Widget? _) {
-        final Widget? ad = _ad(context, consent);
+        final bool google = _googleCanShow();
+        final Widget? ad = google ? _ad(context, consent) : null;
+        final WidgetBuilder? fallback = widget.fallback;
+        final WidgetBuilder? beforeChoice = widget.beforeChoice;
+        if (ad == null && fallback != null && (!google || _noFill)) {
+          // Another source's whole slot, with its own caption saying whose
+          // ad it is: all of the reserved space, and one caption, not two.
+          return SizedBox(
+            height: widget.height + DVAdSlot.captionHeight + 4,
+            width: double.infinity,
+            child: fallback(context),
+          );
+        }
+        final Widget space = ad ??
+            (consent == DVAdsConsent.undecided && beforeChoice != null
+                ? beforeChoice(context)
+                : const SizedBox.shrink());
         final Color quiet = Theme.of(context).colorScheme.onSurfaceVariant;
         return Semantics(
           container: true,
           child: DVBox.list(<Widget>[
             SizedBox(
-              height: captionHeight,
+              height: DVAdSlot.captionHeight,
               child: DVBox.row(<Widget>[
-              DVText(label).fontSize(12).color(quiet),
-              if (ad != null) DVText(' · ').fontSize(12).color(quiet),
-              if (ad != null)
-                DVText(choicesLabel)
-                    .fontSize(12)
-                    .color(quiet)
-                    .minimumTapTarget(width: 44, height: 24)
-                    .tooltip(choicesLabel)
-                    .semanticButton()
-                    .onTap(() => const DVAds().openChoices(context)),
+                DVText(widget.label).fontSize(12).color(quiet),
+                if (ad != null) const DVText(' · ').fontSize(12).color(quiet),
+                if (ad != null)
+                  DVText(widget.choicesLabel)
+                      .fontSize(12)
+                      .color(quiet)
+                      .minimumTapTarget(width: 44, height: 24)
+                      .tooltip(widget.choicesLabel)
+                      .semanticButton()
+                      .onTap(() => const DVAds().openChoices(context)),
               ]),
             ),
-            SizedBox(
-                height: height,
-                width: double.infinity,
-                child: ad ??
-                    (consent == DVAdsConsent.undecided && beforeChoice != null
-                        ? beforeChoice!(context)
-                        : const SizedBox.shrink())),
+            SizedBox(height: widget.height, width: double.infinity, child: space),
           ], spacing: 4),
         );
       },

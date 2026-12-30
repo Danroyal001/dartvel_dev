@@ -8909,7 +8909,10 @@ dartvel:
   loads the script on every page once the visitor has chosen.
 - On Android and iOS the build writes the AdMob app ID into the manifest and
   Info.plist in a marked block, and takes it out when the declaration goes.
-  The banner is drawn by the builder `DV.Ads.useAdMobBanner` installs.
+  The banner is drawn by the Google Mobile Ads SDK, which the
+  `dartvel_google_ads` module links as a dependency (Flutter registers it
+  when it generates the native projects; no native folder is edited), or by
+  a builder an application installs with `DV.Ads.useAdMobBanner`.
 - `DV.Ads.choose(personalised:)` records the choice into the consent
   category, or, where the application asks with a banner of its own and
   declares no category, keeps it on the device for twelve months.
@@ -8917,6 +8920,32 @@ dartvel:
   every slot). `DV.Ads.useConsent(listenable)` takes the choice from a
   Google-certified consent tool instead, which Google requires for
   personalised ads in the EEA, the UK and Switzerland.
+- One "ads off" switch, `DVAdsOff` (`DV.Ads.adsOff`), covers every ad
+  source: `DVAdSlot`, the `dartvel_google_ads` module
+  (`DV.Modules.googleAds.adsOff`) and the `dartvel_adbirt` module
+  (`DV.Modules.adbirt.adsOff`) read the same value. An application turns it
+  on for a paying member; it is kept on the device, and while it is on a slot
+  takes no space and nothing is asked for. A choice made before the device
+  store is attached is kept, never dropped.
+- `DVAdSlot(fallback:)` draws another source in the same reserved space
+  where Google cannot show an ad: a target with no Google carrier (desktop,
+  embedded, a web page with no AdSense slot), or a view Google reports no ad
+  for (AdSense's `data-ad-status="unfilled"`, the AdMob carrier's
+  `DVAdMobBannerRequest.onNoFill`). That is how a page chains Google then
+  Adbirt.
+- The same ads as first-party modules. `dartvel_google_ads`
+  (`dartvel add google-ads`, `GoogleAdSlot`) mounts AdSense and AdMob
+  settings (`GoogleAdsConfig`, the same `DVAdsSettings` a `dartvel.ads`
+  block gives, kept when the app starts with no such block) and a `testMode`
+  that keeps test ads in release builds (debug and profile builds always
+  ask for test ads: Google's sample IDs, `DVGoogleAdsTestIds`); the build
+  writes its AdMob app IDs as it does `dartvel.ads.admob`'s, Google's sample
+  app IDs for any it leaves out, since the SDK it links stops an app with
+  none. `dartvel_adbirt`
+  (`dartvel add adbirt`, `AdbirtSlot`) shows Adbirt ads through the SigmaDev
+  SSP on every target: the device asks the SSP, then Adbirt, shows Adbirt's
+  ad or a house ad, counts a view after one second half visible, and opens a
+  tap through the SSP.
 
 | Code | Meaning | Severity |
 |---|---|---|

@@ -42,6 +42,8 @@ const Map<String, List<String>> _expected = <String, List<String>>{
   'dartvel_blog': _everywhere,
   'dartvel_comments': _everywhere,
   'dartvel_contact': _everywhere,
+  'dartvel_adbirt': _everywhere,
+  'dartvel_google_ads': _everywhere,
   'dartvel_gallery': _everywhere,
 };
 

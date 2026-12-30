@@ -214,6 +214,8 @@ and are published to pub.dev with every release.
 | [`dartvel_meta_pixel`](modules/dartvel_meta_pixel/README.md) | `dartvel add meta-pixel` | `DV.Modules.metaPixel` | Meta (Facebook) Pixel: a page view per route and standard and custom events in the browser, and the same events through your backend to the Conversions API with the same event id, so an in-app browser that blocks the pixel still reports |
 | [`dartvel_google_analytics`](modules/dartvel_google_analytics/README.md) | `dartvel add google-analytics` | `DV.Modules.googleAnalytics` | Google Analytics 4: gtag in the browser with a `page_view` per route and the recommended events, and the Measurement Protocol from your backend and from devices |
 | [`dartvel_woocommerce`](modules/dartvel_woocommerce/README.md) | `dartvel add woocommerce` | `DV.Modules.woocommerce` | WooCommerce: a typed REST API v3 client for the backend, and checkout through the store's own payment gateways, confirmed by the store's signed webhook or by asking it |
+| [`dartvel_google_ads`](modules/dartvel_google_ads/README.md) | `dartvel add google-ads` | `DV.Modules.googleAds` | Google ads: AdSense on the web and web-server builds, AdMob on Android and iOS, after the visitor's choice, with `GoogleAdSlot` drawing a fallback (such as Adbirt) where Google cannot show an ad |
+| [`dartvel_adbirt`](modules/dartvel_adbirt/README.md) | `dartvel add adbirt` | `DV.Modules.adbirt` | Adbirt ads through the SigmaDev SSP on every target, embedded included, with house ads when Adbirt has none |
 
 All three wait for the visitor's consent where the application declares a
 consent policy (`dartvel.analytics.consent`), add the origins they need to
@@ -417,9 +419,18 @@ DVAdSlot(adsenseSlot: '1234567890', androidUnitId: 'ca-app-pub-1234567890123456/
 ```
 
 The build writes the AdMob app ID into the Android manifest and the iOS
-Info.plist. The Google Mobile Ads SDK is not linked yet: on Android and iOS a
-slot draws the banner `DV.Ads.useAdMobBanner(...)` installs. See
+Info.plist. On Android and iOS the banner comes from the Google Mobile Ads SDK,
+which the [`dartvel_google_ads`](modules/dartvel_google_ads/README.md) module
+links: add the module and no native folder is edited. See
 [Analytics and consent](https://dartvel.dev/docs/analytics#ads).
+
+One "ads off" switch covers every ad source: `DV.Ads.adsOff = true` (the same
+value as `DV.Modules.googleAds.adsOff` and `DV.Modules.adbirt.adsOff`) for a
+paying member, kept on the device; a slot then takes no space and asks for
+nothing. `DVAdSlot(fallback: ...)` draws another source where Google cannot
+show an ad (desktop, embedded, or a view Google has no ad for). The same
+ads as modules: [`dartvel_google_ads`](modules/dartvel_google_ads/README.md)
+and [`dartvel_adbirt`](modules/dartvel_adbirt/README.md).
 
 ---
 

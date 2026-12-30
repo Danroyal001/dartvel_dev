@@ -149,6 +149,25 @@ const List<DVFirstPartyModule> dvFirstPartyModules = <DVFirstPartyModule>[
     settings: <String>['title', 'description'],
     mount: '/gallery',
   ),
+  DVFirstPartyModule(
+    name: 'adbirt',
+    aliases: <String>['adbirt-ads', 'sigmadev-ssp', 'ssp'],
+    package: 'dartvel_adbirt',
+    id: 'adbirt',
+    summary: 'Adbirt ads through the SigmaDev SSP on every target, house '
+        'ads when Adbirt has none',
+    settings: <String>['app'],
+    egress: <String>['ssp.sigmadev.digital', 'dsp.adbirt.com'],
+  ),
+  DVFirstPartyModule(
+    name: 'google-ads',
+    aliases: <String>['adsense', 'admob', 'google_ads'],
+    package: 'dartvel_google_ads',
+    id: 'googleAds',
+    summary: 'Google ads: AdSense on the web, AdMob on Android and iOS, '
+        'after the visitor\'s choice',
+    settings: <String>['publisherId', 'testMode'],
+  ),
 ];
 
 /// The first-party module [name] names, by its name, an alias or its
