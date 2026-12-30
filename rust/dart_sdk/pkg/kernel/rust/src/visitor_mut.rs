@@ -53,6 +53,13 @@ fn exprs<'a>(out: &mut Vec<NodeMut<'a>>, list: &'a mut [Expression]) {
 /// The children of [node], in upstream's `visitChildren` order.
 pub fn children(node: NodeMut<'_>) -> Vec<NodeMut<'_>> {
     let mut out = Vec::new();
+    childrenInto(node, &mut out);
+    out
+}
+
+/// [children], appended to [out].
+#[allow(unused_mut)]
+pub fn childrenInto<'a>(node: NodeMut<'a>, mut out: &mut Vec<NodeMut<'a>>) {
     match node {
         NodeMut::Expression(e) => expressionChildren(e, &mut out),
         NodeMut::Statement(s) => statementChildren(s, &mut out),
@@ -179,7 +186,6 @@ pub fn children(node: NodeMut<'_>) -> Vec<NodeMut<'_>> {
             expr(&mut out, &mut c.expression);
         }
     }
-    out
 }
 
 fn expressionChildren<'a>(e: &'a mut Expression, out: &mut Vec<NodeMut<'a>>) {
@@ -545,9 +551,16 @@ pub fn forEachChild<'a>(node: NodeMut<'a>, f: &mut dyn FnMut(NodeMut<'a>)) {
 
 /// Calls [f] on every descendant of [node], each before its own children.
 pub fn visitDescendants(node: NodeMut<'_>, f: &mut dyn FnMut(&mut NodeMut<'_>)) {
-    for mut child in children(node) {
+    // Depth first with one stack of pending nodes (children pushed in
+    // reverse so they pop in order), instead of a list per node.
+    let mut pending = Vec::with_capacity(64);
+    let mut scratch = Vec::with_capacity(16);
+    childrenInto(node, &mut scratch);
+    pending.extend(scratch.drain(..).rev());
+    while let Some(mut child) = pending.pop() {
         f(&mut child);
-        visitDescendants(child, f);
+        childrenInto(child, &mut scratch);
+        pending.extend(scratch.drain(..).rev());
     }
 }
 

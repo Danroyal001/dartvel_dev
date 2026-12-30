@@ -831,7 +831,7 @@ void main() {
           .tap(find.byKey(const ValueKey<String>('dv-studio-record-save')));
       await tester.pumpAndSettle();
       expect(server.calls.where((_Call c) => c.method == 'PUT'), isEmpty);
-      expect(find.textContaining('tags is not valid JSON'), findsOneWidget);
+      expect(find.textContaining('Tags is not valid JSON'), findsOneWidget);
 
       await tester.enterText(tags, '["gift", "express"]');
       expect(await save(tester), <String, Object?>{
@@ -892,6 +892,35 @@ void main() {
       expect(find.descendant(of: field, matching: find.text('Grace')),
           findsOneWidget);
       expect(await save(tester), <String, Object?>{'userSlug': 'grace'});
+    });
+
+    testWidgets('the records table shows a reference by the title of the '
+        'record it refers to, not its id', (WidgetTester tester) async {
+      await openSection(tester, 'models');
+      await tester
+          .tap(find.byKey(const ValueKey<String>('dv-studio-model-Order')));
+      await tester.pumpAndSettle();
+      final Finder row =
+          find.byKey(const ValueKey<String>('dv-studio-record-o1'));
+      expect(row, findsOneWidget);
+      // The order refers to ada, whose title is her name.
+      expect(find.descendant(of: row, matching: find.text('Ada')),
+          findsOneWidget);
+      expect(find.descendant(of: row, matching: find.text('ada')),
+          findsNothing);
+    });
+
+    testWidgets('a reference to a record that is not there shows its id',
+        (WidgetTester tester) async {
+      (server.order['values']! as Map<String, Object?>)['userSlug'] = 'gone';
+      await openSection(tester, 'models');
+      await tester
+          .tap(find.byKey(const ValueKey<String>('dv-studio-model-Order')));
+      await tester.pumpAndSettle();
+      final Finder row =
+          find.byKey(const ValueKey<String>('dv-studio-record-o1'));
+      expect(find.descendant(of: row, matching: find.text('gone')),
+          findsOneWidget);
     });
 
     testWidgets('a nullable field can be emptied', (WidgetTester tester) async {

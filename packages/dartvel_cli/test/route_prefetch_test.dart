@@ -618,4 +618,21 @@ void main() {
       });
     });
   });
+
+  // hotel-dv, 3.50.15: every hotel's page preloaded the sample hotel's room
+  // photos, which the capture fetched from the capture answers.
+  test("a picture the capture answers stood in for is not preloaded for anyone", () {
+    final Directory project = Directory.systemTemp.createTempSync('dv_prefetch_answers_');
+    addTearDown(() => project.deleteSync(recursive: true));
+    Directory(p.join(project.path, 'capture')).createSync();
+    File(p.join(project.path, 'capture', 'answers.json')).writeAsStringSync(jsonEncode(<String, Object?>{
+      'GET /api/rooms/types?all': <String, Object?>{'body': <Object?>[<String, Object?>{'name': 'Standard Room', 'photoIds': <String>['a7skqdvw4xicgxat']}]},
+    }));
+    final File images = File(dvCapturedImagesPathFor(project.path, '/'))..createSync(recursive: true);
+    images.writeAsStringSync(jsonEncode(<Object?>[
+      <String, Object?>{'url': 'api/rooms/photo?id=a7skqdvw4xicgxat', 'as': 'fetch'},
+      <String, Object?>{'url': 'assets/hero.webp', 'as': 'fetch'},
+    ]));
+    expect(dvReadCapturedImages(project.path, '/').map((DVCapturedImage image) => image.url), <String>['assets/hero.webp']);
+  });
 }

@@ -35,6 +35,7 @@ class DVSemanticNode {
     this.fieldSmsCode = false,
     this.inSentence = false,
     this.module,
+    this.row,
     this.children = const <DVSemanticNode>[],
   });
 
@@ -83,6 +84,12 @@ class DVSemanticNode {
   /// while that module is switched off. Null for what the application drew.
   final String? module;
 
+  /// The list this node is a row of (`dartvel:row|<name>`, from
+  /// `DVModifier.pageRow`): the document writes it as `<div data-dv-row>`
+  /// around what it holds, so the server can lay out as many rows as a
+  /// request has. Null for anything else.
+  final String? row;
+
   /// This node as the application's own: the same, with no module.
   DVSemanticNode withoutModule() => DVSemanticNode(
         role: role,
@@ -95,6 +102,23 @@ class DVSemanticNode {
         fieldAutocomplete: fieldAutocomplete,
         fieldSmsCode: fieldSmsCode,
         inSentence: inSentence,
+        row: row,
+        children: children,
+      );
+
+  /// This node as it is inside its row: the same, with no row.
+  DVSemanticNode withoutRow() => DVSemanticNode(
+        role: role,
+        headingLevel: headingLevel,
+        label: label,
+        href: href,
+        media: media,
+        fieldType: fieldType,
+        fieldInputMode: fieldInputMode,
+        fieldAutocomplete: fieldAutocomplete,
+        fieldSmsCode: fieldSmsCode,
+        inSentence: inSentence,
+        module: module,
         children: children,
       );
 
@@ -124,6 +148,7 @@ class DVSemanticNode {
         fieldSmsCode: json['smsCode'] == true,
         inSentence: json['inSentence'] == true,
         module: json['module'] as String?,
+        row: json['row'] as String?,
         children: <DVSemanticNode>[
           for (final Object? child
               in (json['children'] as List<Object?>? ?? const <Object?>[]))
@@ -186,6 +211,17 @@ void _write(StringBuffer out, List<DVSemanticNode> nodes, int depth,
     // writes the document's own, which works before Flutter has run; this one
     // would be a second button with the same name.
     if (node.role == 'reveal') continue;
+
+    // A row of a list whose length changes by request (DVModifier.pageRow):
+    // one element around what it holds, which the server repeats or leaves
+    // out to match the request's rows (page_rows.dart in dartvel_core).
+    final String? row = node.row;
+    if (row != null) {
+      if (RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(row)) out.writeln('<div data-dv-row="$row">');
+      _write(out, <DVSemanticNode>[node.withoutRow()], depth, fields);
+      if (RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(row)) out.writeln('</div>');
+      continue;
+    }
 
     // A module's contribution: marked, so the server can leave it out while
     // the module is off (module_marks.dart in dartvel_core). A link carries

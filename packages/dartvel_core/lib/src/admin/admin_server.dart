@@ -46,7 +46,7 @@ import '../observability/logging.dart' show DVLogLevel;
 import '../observability/observability.dart' show DVObservability;
 import 'studio_forms.dart' show dvStudioApplyFormsSetting;
 import 'studio_redirects.dart';
-import '../web/page_data.dart' show dvConfiguredRedirects;
+import '../web/page_data.dart' show dvConfiguredRedirects, dvInSsrFirstTheme;
 import '../modules/modules.dart' show dvModuleRegistry;
 
 /// One of the application's own auth endpoints, as the mount answers it.
@@ -362,7 +362,9 @@ class DVAdminServer {
         // by the heading in the document and by the address it is at.
         title: title,
         robots: dvStudioRobots,
-        html: document?.html,
+        // In the app's look before Flutter takes over, as a data page with
+        // no capture is: Studio has no document or theme of its own.
+        html: document == null ? null : dvInSsrFirstTheme(html, document.html, layout: 'window'),
         text: document?.text ?? const <String>[],
       ),
     );

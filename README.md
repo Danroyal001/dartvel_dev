@@ -91,6 +91,23 @@ Text that depends on when the page is asked for (a date, today's menu) is marked
 in the widget with `.pageSlot('name')`; return
 `DVPageData.slots({'name': ...})` for that route and the binary serves the
 captured page with each request's own text in it, instead of the build's.
+The build captures pages with no backend, so a page that draws from its data
+(a hotel's name, rooms and rules) was captured in its loading state. Put sample
+answers for the calls it makes in `capture/answers.json`
+(`{"GET /api/core/site": {"body": {...}}, "GET /api/rooms/photo": {"file": "room.jpg"}}`)
+and the page is captured with its rows. What the page draws from those answers
+is marked as sample data and is served only where the request's page data says
+the same words; with no page data, none of it is served. Share cards and the
+search index are made from the capture too, so use the site's real default
+content as the sample.
+The web-server binary then reads those GET endpoints again for each visitor,
+as that visitor (their host and cookies), and serves the captured page with
+their own values: another hotel's name, phone, rules and rooms, with one row
+per item. Answers are kept as their Cache-Control says and the reads are
+time-boxed; anything that cannot be lined up leaves the sample out instead.
+Mark a list yourself with `.pageRows('rooms')` (or `.pageRow('rooms')` on each
+row) and answer `DVPageData.rows({'rooms': [...]})` to give its rows from page
+data; a module slot's cards are rows already.
 With SSR-first, a `document` that only repeats words the captured page already
 has (a sign-in page's heading and links) is served as the captured page, laid
 out in the app's look, under the data's title and description; a document
@@ -184,7 +201,8 @@ module declares what it needs (`dependsOn`), whether it can be switched off
 `DVModuleSlots`). The server-rendered page goes with it: a link or card a module
 added is marked when the build captures the page, and while the module is off
 the server leaves it out, so a reader without scripts or a crawler never gets
-a dead link. See [Switch modules on and off](https://dartvel.dev/docs/modules#switch-on-and-off).
+a dead link, and what came after it is already where the app draws it, so
+nothing moves when the app takes over. See [Switch modules on and off](https://dartvel.dev/docs/modules#switch-on-and-off).
 
 ### First-party modules
 
@@ -331,16 +349,19 @@ that is neither nullable nor given a default, such as a blog post's
 when it is saved or edited and again at submit, approve, schedule and
 publish: a blog post with no publish time, no slug, or the slug
 `Hello World`, is refused with every problem at once, each said beside the
-buttons and under its field, and is not kept. A version stored before the
+buttons and under its field (by the label the form shows, "Publish at
+cannot be empty."), and is not kept. A version stored before the
 model asked for a field cannot move on until it is filled in, and one
 scheduled without it is not put live at its slot: it goes back to approved,
 with the reason as its note.
 
 A record that still lacks such a field -- stored before the field was
 required, or written around the model -- is left out of what reads the
-model (a query, `find`, `all`), and reported once in the log: its page
-answers 404 as for a missing record, never an error, and every other record
-still shows. Declare a default or backfill it.
+model (a query, `find`, `all`): its page answers 404 as for a missing
+record, never an error, and every other record still shows. Counts and
+pages leave it out too, so a list never says more than it shows or offers
+an empty last page. `find` by key reports it once in the log. Declare a
+default or backfill it.
 
 The model's own `save()` and `destroy()` are refused too, from any
 application code, with `DVWorkflowWriteRefused` (a 403 refusal, with the same
@@ -938,6 +959,9 @@ paints ("Browse every recipe" painting "Recipes") carries the painted words
 as its own text, so Ctrl+F finds the link by what is on screen while a screen
 reader still hears its name. A link on the fold, its box cut by the screen's
 edge, keeps its own words even when a heading further down has the same ones.
+With scripting off the document is a reading column, and a form in it keeps
+the app's look for its fields and buttons (fill, border, corners, colours;
+light and dark) rather than the browser's grey boxes.
 See docs/web-performance.md.
 
 Earlier releases (0.13.22 to 0.13.24) showed a picture of each page, captured

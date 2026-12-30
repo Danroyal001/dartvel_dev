@@ -40,7 +40,7 @@ pub const noOffset: Offset = -1;
 #[derive(Default, Debug, Clone)]
 pub struct StringPool {
     pub strings: Vec<Box<[u8]>>,
-    index: Option<std::collections::HashMap<Box<[u8]>, StrId>>,
+    index: Option<crate::fx::HashMap<Box<[u8]>, StrId>>,
 }
 
 impl StringPool {
@@ -58,7 +58,7 @@ impl StringPool {
     /// The id of [text], adding it when it is new.
     pub fn intern(&mut self, text: &[u8]) -> StrId {
         if self.index.is_none() {
-            let mut map = std::collections::HashMap::with_capacity(self.strings.len());
+            let mut map = crate::fx::HashMap::with_capacity_and_hasher(self.strings.len(), Default::default());
             for (i, s) in self.strings.iter().enumerate() {
                 map.entry(s.clone()).or_insert(i as StrId);
             }
@@ -351,7 +351,7 @@ pub struct Bindings {
     pub typeParameterOwners: Vec<TypeParameterOwner>,
     /// The versions of each member node read more than once (see
     /// `shareReusedMembers`), by node id.
-    pub memberVersions: std::collections::HashMap<u32, Vec<MemberVersion>>,
+    pub memberVersions: crate::fx::HashMap<u32, Vec<MemberVersion>>,
     /// What a reference pointed at before the writer's loading of a class
     /// pointed it elsewhere: (canonical name, node before, that class), in
     /// the order it happened.

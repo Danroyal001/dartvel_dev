@@ -40,7 +40,7 @@ use crate::metadata::table_selector::TableSelectorMetadataRepository;
 use crate::metadata::unboxing_info::{UnboxingInfoMetadata, UnboxingInfoMetadataRepository};
 use crate::metadata::unreachable::{UnreachableNode, UnreachableNodeMetadataRepository};
 use super::keys::{expressionFileOffset, forEachNode, keyOf};
-use std::collections::HashMap;
+use kernel::fx::HashMap;
 use kernel::visitor::Node;
 use super::types::MemberId;
 use super::{Env, Upstream};
@@ -77,13 +77,17 @@ fn run(component: &mut Component, upstream: Upstream) -> Result<(), String> {
 }
 
 fn runAll(component: &mut Component, upstream: Upstream, withFinal: bool) -> Result<(), String> {
+    let mut clock = PhaseClock::new();
     CleanupAnnotations::new(component).visitComponent(component);
+    clock.mark("cleanup");
     let allocatedClasses = {
         let index = NodeIndex::new(component);
         let coreTypes = CoreTypes::new(&index);
         RapidTypeAnalysis::new(&index, &coreTypes)?.allocatedClasses()
     };
+    clock.mark("rta");
     MoveFieldInitializers::transformComponent(component);
+    clock.mark("field initializers");
 
     let (dump, plan) = {
         let index = NodeIndex::new(component);
@@ -94,6 +98,7 @@ fn runAll(component: &mut Component, upstream: Upstream, withFinal: bool) -> Res
         let gii = GenericInterfacesInfoImpl::new(&env);
         let analysis = TypeFlowAnalysis::new(&env, &gii, defaultTFAConfiguration);
         analysis.init();
+        clock.mark("analysis setup");
         // `TypeFlowAnalysis(...)`: the entry points, through its own oracle.
         let mut oracle = NativeCodeOracle::new(&index);
         let events = visitEntryPoints(&index, &mut oracle)?;
@@ -124,6 +129,7 @@ fn runAll(component: &mut Component, upstream: Upstream, withFinal: bool) -> Res
             analysis.addAllocatedClass(c);
         }
         analysis.process();
+        clock.mark("analysis");
         let (mut visited, mut visitedClasses) = Default::default();
         for c in analysis.annotationConstants() {
             oracle.markFieldsOfConstantAsUsed(c, &mut visited, &mut visitedClasses);
@@ -131,14 +137,19 @@ fn runAll(component: &mut Component, upstream: Upstream, withFinal: bool) -> Res
         export(&analysis, &oracle, component)?
     };
     applyKeys(component, &plan);
+    clock.mark("export: apply keys");
     let mut results = DumpedAnalysisResults::new(&dump, component);
+    clock.mark("export: results");
     results.resolveVariables(component);
+    clock.mark("export");
     let original: Vec<Offset> = dump.keyed.iter().map(|(_, o)| *o).collect();
     if withFinal {
         // Upstream never updates the class hierarchy after the tree shaker:
         // step final's type questions see the component before it.
         let (fieldMorpher, mut constants, snapshot) = treeShakeComponentKeeping(component, &results);
+        clock.mark("tree shaker");
         finalStep(component, &snapshot, &mut results, &fieldMorpher, &mut constants)?;
+        clock.mark("final step");
     } else {
         treeShakeComponent(component, &results);
     }
@@ -214,7 +225,7 @@ fn attachMetadata(
 /// (keys still in the offsets).
 fn keyedMetadataNodes(component: &Component, keyed: &[(super::analysis_results::KeyedNodeKind, Offset)]) -> Result<HashMap<Target, MetadataNode>, String> {
     let positions = metadataNodes(component).map_err(|e| e.0)?;
-    let mut out = HashMap::new();
+    let mut out = HashMap::default();
     let mut duplicate = None;
     forEachNode(component, &mut |n| {
         let (address, offset) = match n {
@@ -262,6 +273,7 @@ fn finalStep(
     fieldMorpher: &FieldMorpher,
     constants: &mut ConstantShaker,
 ) -> Result<(), String> {
+    let mut clock = PhaseClock::new();
     let snapIndex = NodeIndex::new(snapshot);
     let coreTypes = CoreTypes::new(&snapIndex);
     let hierarchy = ClassHierarchy::new(&snapIndex, &coreTypes);
@@ -283,9 +295,11 @@ fn finalStep(
             fieldMorpher,
         };
         ctx.devirtualize(&mut annotations)?;
+        clock.mark("final: devirtualize");
         let mut tsa = TableSelectorAssigner::new(&work);
         tsa.rememberDetached(&snapIndex, &work);
         let plan = SignatureShaker::new(&work, &*results).transformComponent(&mut tsa)?;
+        clock.mark("final: signature shaker");
         (tsa, plan, SignatureFacts::new(&work))
     };
     // `_Transform`: eliminated parameters' values go through
@@ -306,11 +320,12 @@ fn finalStep(
         &|e, member, extra| {
             let mut ctx = StaticTypeContext::new(snapIndex.member(member).expect("a member the analysis saw"), &typeEnvironment);
             for (id, v) in extra {
-                ctx.variables.insert(*id, v);
+                ctx.variablesMut().insert(*id, v);
             }
             ctx.getStaticType(e)
         },
     )?;
+    clock.mark("final: apply plan");
     for (member, m) in &plan.members {
         results.adjustFunctionParameters(*member, m.implicit, &m.oldPositional, &m.newPositional, &m.newNamed)?;
     }
@@ -328,6 +343,7 @@ fn finalStep(
         };
         let mut unboxing = UnboxingInfoManager::analyzeComponent(&work, &mut tsa, &|m| results.unboxingFacts(m));
         ctx.annotate(&mut annotations, &mut tsa, &mut unboxing)?;
+        clock.mark("final: annotate");
         (unboxing.arena, keyedMetadataNodes(component, &results.keyed)?)
     };
     // `treeShakeConstant` on the inferred types' constants.
@@ -342,5 +358,27 @@ fn finalStep(
             }
         }
     }
+    clock.mark("final: keyed nodes");
     attachMetadata(component, annotations, &arena, &nodes)
+}
+
+/// Where the stage's time goes, on stderr, when `DARTVEL_TFA_TIMES` is set
+/// (for profiling; the stage's answer never depends on it).
+pub(crate) struct PhaseClock {
+    on: bool,
+    last: std::time::Instant,
+}
+
+impl PhaseClock {
+    pub(crate) fn new() -> Self {
+        PhaseClock { on: std::env::var_os("DARTVEL_TFA_TIMES").is_some(), last: std::time::Instant::now() }
+    }
+
+    pub(crate) fn mark(&mut self, phase: &str) {
+        if self.on {
+            let now = std::time::Instant::now();
+            eprintln!("dartvel_tfa phase {phase}: {} ms", (now - self.last).as_millis());
+            self.last = now;
+        }
+    }
 }

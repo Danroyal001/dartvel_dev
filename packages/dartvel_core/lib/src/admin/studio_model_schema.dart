@@ -273,11 +273,22 @@ const int dvStudioPatternInputLimit = 10000;
 /// `(x+){2,}`.
 final RegExp _nestedRepeat = RegExp(r'\([^()]*[+*][^()]*\)\s*[+*{]');
 
+/// A field as the person editing a record reads it, the way Studio labels
+/// it: `publishAt` is `Publish at`. Every refusal names a field so.
+String dvStudioFieldLabel(String name) {
+  if (name.isEmpty) return name;
+  final String spaced = name.replaceAllMapped(
+    RegExp('([a-z0-9])([A-Z])'),
+    (Match m) => '${m[1]} ${(m[2] ?? '').toLowerCase()}',
+  );
+  return spaced[0].toUpperCase() + spaced.substring(1);
+}
+
 /// Why [value] breaks [field]'s rules, or null. [value] is what the record
 /// layer stores: text as text, a number as a number.
 String? dvStudioValueProblem(DVStudioFieldSpec field, Object? value) {
   if (value == null) return null;
-  final String label = field.name;
+  final String label = dvStudioFieldLabel(field.name);
   if (field.min != null || field.max != null) {
     final num? number = value is num ? value : num.tryParse('$value');
     if (number != null) {
@@ -442,7 +453,7 @@ class DVModelRuleError extends DVValidationFailed {
   /// The first refused field.
   final String field;
 
-  /// Said as Studio says it: `title has to be at least 3 characters.` The
+  /// Said as Studio says it: `Title has to be at least 3 characters.` The
   /// first message; [errors] holds all of them.
   String get firstMessage => errors.all.first;
 

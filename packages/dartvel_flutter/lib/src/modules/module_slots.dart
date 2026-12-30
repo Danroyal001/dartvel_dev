@@ -124,7 +124,7 @@ extension DVModuleSlotsWatch on DVModuleRegistry {
     }
     return <T>[
       for (final DVModuleContribution<T> entry in contributionsWithOwners(slot))
-        entry.moduleId == null ? entry.value : _marked(entry.value, entry.moduleId!),
+        _row(entry.moduleId == null ? entry.value : _marked(entry.value, entry.moduleId!), slot.name),
     ];
   }
 }
@@ -149,6 +149,26 @@ String? dvModuleOfTarget(DVRouteTarget target) => target is _DVModuleTarget ? ta
 /// [child] marked as the module [id]'s contribution.
 Widget dvModuleMarked(String id, Widget child) =>
     Semantics(container: true, identifier: dvModuleSemanticsIdentifier(id), child: child);
+
+/// [value] as a row of [slot]: each card or record section in a slot is one
+/// (`dartvel:row|<slot>`, DVModifier.pageRow), so a page whose data gives the
+/// slot's rows (`DVPageData(rows: ...)`) is served with as many as it has.
+T _row<T>(T value, String slot) {
+  if (!RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(slot)) return value;
+  final Object? row = switch (value) {
+    final DVModuleCard card => DVModuleCard(
+        title: card.title,
+        builder: (BuildContext context) => Semantics(container: true, identifier: 'dartvel:row|$slot', child: card.builder(context)),
+      ),
+    final DVModuleRecordSection section => DVModuleRecordSection(
+        title: section.title,
+        builder: (BuildContext context, String record) =>
+            Semantics(container: true, identifier: 'dartvel:row|$slot', child: section.builder(context, record)),
+      ),
+    _ => value,
+  };
+  return row is T ? row : value;
+}
 
 /// [value] as the module [id] contributed it, marked: a link's target
 /// carries the module, a card's or section's builder wraps what it draws.
@@ -175,3 +195,26 @@ T _marked<T>(T value, String id) {
 
 final Expando<StreamSubscription<DVModule>> _watchers =
     Expando<StreamSubscription<DVModule>>('DV.Modules.watch');
+
+/// What the modules were before the build's capture first switched one off.
+Map<String, Object?>? _beforeCapture;
+
+/// The build's layout capture switching modules off (`__dartvelCapture.modulesOff`
+/// in a browser under automation): every module in [ids] off and every other
+/// as it was before the capture began; an empty [ids] puts them all back.
+/// The app takes it as it takes a switch from its server, so what the
+/// modules added goes, and the capture reads where the app lays out what is
+/// left. False, changing nothing, when the app has no module of an id.
+bool dvCaptureModulesOff(List<String> ids) {
+  final Set<String> known = dvModuleRegistry.ids.toSet();
+  if (!ids.every(known.contains)) return false;
+  final Map<String, Object?> before = _beforeCapture ??= dvModuleRegistry.publicStates();
+  dvModuleRegistry.adoptPublic(<String, Object?>{
+    for (final MapEntry<String, Object?> entry in before.entries)
+      entry.key: ids.contains(entry.key)
+          ? <String, Object?>{...(entry.value! as Map<String, Object?>), 'enabled': false}
+          : entry.value,
+  });
+  if (ids.isEmpty) _beforeCapture = null;
+  return true;
+}

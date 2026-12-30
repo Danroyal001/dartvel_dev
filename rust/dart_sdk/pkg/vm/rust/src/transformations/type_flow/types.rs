@@ -21,7 +21,7 @@
 // `withNullability`/`applyNullability`, `Closure.createCallMethod` (the
 // analysis needs them; the transformer test will).
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use kernel::fx::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
@@ -81,7 +81,7 @@ impl TFClass {
             supertypes: set,
             recordShape,
             text,
-            concreteTypesWithAttributes: RefCell::new(HashMap::new()),
+            concreteTypesWithAttributes: RefCell::new(HashMap::default()),
             dynamicallyExtendableSubtypes: Cell::new(false),
         }
     }

@@ -5,7 +5,7 @@
 // hoist a call's arguments into lets or local initializers (an argument
 // with side effects dropped or reordered), the rewrite declines (`Err`)
 // and the stage falls back to Dart.
-use std::collections::{HashMap, HashSet};
+use kernel::fx::{HashMap, HashSet};
 
 use kernel::ast::*;
 use kernel::reference_index::{MemberNode, NodeIndex};
@@ -85,18 +85,18 @@ impl<'a> SignatureShaker<'a> {
             results,
             params: Vec::new(),
             procedures: Vec::new(),
-            memberInfo: HashMap::new(),
-            selectorInfo: HashMap::new(),
+            memberInfo: HashMap::default(),
+            selectorInfo: HashMap::default(),
             memberOrder: Vec::new(),
             selectorOrder: Vec::new(),
-            lastLocals: HashMap::new(),
-            lastUseDependencies: HashSet::new(),
-            infoOf: HashMap::new(),
+            lastLocals: HashMap::default(),
+            lastUseDependencies: HashSet::default(),
+            infoOf: HashMap::default(),
         }
     }
 
     fn newProcedure(&mut self) -> usize {
-        self.procedures.push(ProcedureInfo { positional: Vec::new(), named: HashMap::new(), namedOrder: Vec::new(), callCount: 0, eligible: true });
+        self.procedures.push(ProcedureInfo { positional: Vec::new(), named: HashMap::default(), namedOrder: Vec::new(), callCount: 0, eligible: true });
         self.procedures.len() - 1
     }
 
@@ -228,7 +228,7 @@ impl<'a> SignatureShaker<'a> {
         let component = self.index.component;
         // `_Collect`.
         for member in membersInVisitOrder(component) {
-            let mut localParameters: HashMap<VarId, usize> = HashMap::new();
+            let mut localParameters: HashMap<VarId, usize> = HashMap::default();
             let info = match member {
                 MemberNode::Procedure(_) | MemberNode::Constructor(_) => self.infoForMember(tsa, member),
                 MemberNode::Field(_) => None,
@@ -576,8 +576,8 @@ pub struct Facts {
 
 impl Facts {
     pub fn new(index: &NodeIndex) -> Self {
-        let mut lateVariables = HashSet::new();
-        let mut finalVariables = HashSet::new();
+        let mut lateVariables = HashSet::default();
+        let mut finalVariables = HashSet::default();
         super::keys::forEachVariable(index.component, &mut |v| {
             if v.flags & variableFlagLate != 0 {
                 lateVariables.insert(v.id);
@@ -586,8 +586,8 @@ impl Facts {
                 finalVariables.insert(v.id);
             }
         });
-        let mut quietStaticFields = HashSet::new();
-        let mut finalStaticFields = HashSet::new();
+        let mut quietStaticFields = HashSet::default();
+        let mut finalStaticFields = HashSet::default();
         let mut field = |f: &Field| {
             if f.flags & fieldFlagFinal != 0 {
                 finalStaticFields.insert(f.getterReference);
@@ -699,11 +699,11 @@ pub fn applyPlan(
                 2 => (l.classes[ci].fields[i].fieldReference, None),
                 _ => (l.fields[i].fieldReference, None),
             };
-            let mut replacements: HashMap<VarId, VarId> = HashMap::new();
+            let mut replacements: HashMap<VarId, VarId> = HashMap::default();
             let mut newParams: Vec<Variable> = Vec::new();
             let mut eliminatedRaw: Vec<(VarId, Option<ConstId>)> = Vec::new();
             if let (Some(function), Some(m)) = (function, plan.members.get(&reference)) {
-                let mut byId: HashMap<VarId, Variable> = HashMap::new();
+                let mut byId: HashMap<VarId, Variable> = HashMap::default();
                 for v in function.positionalParameters.drain(..).chain(function.namedParameters.drain(..)) {
                     byId.insert(v.id, v);
                 }

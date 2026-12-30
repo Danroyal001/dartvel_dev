@@ -6,7 +6,7 @@
 // Upstream gives a substituted function type fresh structural parameters;
 // here they keep their ids (no type here is compared by parameter identity
 // across a substitution).
-use std::collections::HashMap;
+use crate::fx::HashMap;
 
 use crate::ast::*;
 use crate::core_types::Nullability;
@@ -608,7 +608,7 @@ impl Substitutor<'_, '_> {
                 let sub = if f.typeParameters.is_empty() {
                     level
                 } else {
-                    self.inner.push(HashMap::new());
+                    self.inner.push(HashMap::default());
                     self.counters.push(0);
                     level + 1
                 };

@@ -12,7 +12,8 @@
 // reads the answers while the analysis is alive and lists the keyed
 // nodes' addresses in key order; [applyKeys] then walks the same
 // component mutably (nothing has moved) and gives those nodes their keys.
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
+use kernel::fx::HashMap;
 use std::rc::Rc;
 
 use kernel::ast::*;
@@ -125,7 +126,7 @@ struct Exporter<'x, 'a> {
     tfClasses: BTreeMap<i64, Rc<TFClass>>,
     /// The constants of the component's table, by value, for constants the
     /// analysis made itself.
-    constantIndex: Option<HashMap<String, ConstId>>,
+    constantIndex: Option<HashMap<ConstantKey, ConstId>>,
     newConstants: Vec<Constant>,
     strings: HashMap<&'a [u8], StrId>,
     error: Option<String>,
@@ -163,13 +164,15 @@ impl<'x, 'a> Exporter<'x, 'a> {
             },
         };
         let index = self.constantIndex.get_or_insert_with(|| {
-            let mut m = HashMap::new();
+            let mut m = HashMap::default();
             for (i, k) in self.component.constants.iter().enumerate() {
-                m.entry(format!("{k:?}")).or_insert(i as ConstId);
+                if let Some(key) = ConstantKey::of(k) {
+                    m.entry(key).or_insert(i as ConstId);
+                }
             }
             m
         });
-        let key = format!("{wanted:?}");
+        let key = ConstantKey::of(&wanted).expect("a constant the analysis makes");
         if let Some(id) = index.get(&key) {
             return Some(*id);
         }
@@ -242,10 +245,11 @@ impl<'x, 'a> Exporter<'x, 'a> {
 /// [applyKeys] will give. `Err` when an answer cannot be carried (the
 /// stage then declines).
 pub fn export<'a>(analysis: &TypeFlowAnalysis<'a>, oracle: &NativeCodeOracle, component: &'a Component) -> Result<(AnalysisDump, KeyPlan), String> {
+    let mut clock = super::stage::PhaseClock::new();
     // The keyed nodes, in walk order.
     let mut keyed: Vec<Node<'a>> = Vec::new();
-    let mut addresses: HashMap<usize, NodeKey> = HashMap::new();
-    let mut functionKeys: HashMap<usize, NodeKey> = HashMap::new();
+    let mut addresses: HashMap<usize, NodeKey> = HashMap::default();
+    let mut functionKeys: HashMap<usize, NodeKey> = HashMap::default();
     let mut wanted = |n: Node<'a>| -> bool {
         match n {
             Node::Expression(e) => {
@@ -283,6 +287,7 @@ pub fn export<'a>(analysis: &TypeFlowAnalysis<'a>, oracle: &NativeCodeOracle, co
         }
     });
 
+    clock.mark("export: keys");
     let strings: HashMap<&[u8], StrId> =
         component.strings.strings.iter().enumerate().map(|(i, s)| (&**s, i as StrId)).collect();
     let mut x = Exporter {
@@ -346,6 +351,7 @@ pub fn export<'a>(analysis: &TypeFlowAnalysis<'a>, oracle: &NativeCodeOracle, co
             dump.nullTests.push((key, check(c)));
         }
     }
+    clock.mark("export: node answers");
     // Local functions: Dart 3.14.2's analysis keeps every one; 3.15 asks.
     for (key, n) in keyed.iter().enumerate() {
         let function = match n {
@@ -358,6 +364,7 @@ pub fn export<'a>(analysis: &TypeFlowAnalysis<'a>, oracle: &NativeCodeOracle, co
         dump.localFunctions.push((key as NodeKey, Some(member), used));
     }
 
+    clock.mark("export: local functions");
     let index = analysis.env.index;
     for library in &component.libraries {
         dump.libraries.push((Some(library.reference), oracle.isLibraryReferencedFromNativeCode(library.reference) as u32));
@@ -422,6 +429,7 @@ pub fn export<'a>(analysis: &TypeFlowAnalysis<'a>, oracle: &NativeCodeOracle, co
             dump.unboxing.push((Some(m), unboxingFacts(analysis, oracle, &strings, node)?));
         }
     }
+    clock.mark("export: members");
     // `specializeTypeCone(cls, allowWideCone: true)` of every class the
     // dump names (AnnotateKernel asks it of inferred types' cones); the
     // answers can name more classes.
@@ -439,6 +447,7 @@ pub fn export<'a>(analysis: &TypeFlowAnalysis<'a>, oracle: &NativeCodeOracle, co
             dump.specialized.push((id, t));
         }
     }
+    clock.mark("export: cones");
     if let Some(e) = x.error {
         return Err(e);
     }
@@ -691,5 +700,29 @@ fn unboxingFacts(
             let ret = unboxingType(analysis, strings, &result, &dynamic, true)?;
             Ok(UnboxingFacts::Typed { args, ret, clearArgs: false })
         }
+    }
+}
+
+/// The constants the analysis makes itself, by value, as equal as their
+/// `{:?}` text is (a double by its bits, every NaN alike).
+#[derive(PartialEq, Eq, Hash)]
+enum ConstantKey {
+    Bool(bool),
+    Int(i64),
+    Double(u64),
+    String(StrId),
+    StaticTearOff(CnId),
+}
+
+impl ConstantKey {
+    fn of(c: &Constant) -> Option<ConstantKey> {
+        Some(match c {
+            Constant::Bool(b) => ConstantKey::Bool(*b),
+            Constant::Int(i) => ConstantKey::Int(*i),
+            Constant::Double(d) => ConstantKey::Double(if d.is_nan() { f64::NAN.to_bits() } else { d.to_bits() }),
+            Constant::String(s) => ConstantKey::String(*s),
+            Constant::StaticTearOff { targetReference } => ConstantKey::StaticTearOff(*targetReference),
+            _ => return None,
+        })
     }
 }

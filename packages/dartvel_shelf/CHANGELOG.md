@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Each page's capture answers are read again as its visitor through the application (GET only, Cache-Control kept, 1.5 s time box) and the captured page is served in their values. See the root CHANGELOG.md.
 - `dvImageVariantResponse(readMedia:)`: Studio Media uploads are resized; the page server sets `DVImageVariants.served`. See the root CHANGELOG.md.
 
 - **Fix: `dartvel dev --release` sends the page Content-Security-Policy the binary sends.** With `dartvel.security.pageCsp` declared, the preview now runs the binary's own page-policy step (`dvPagePolicy`, dartvel_shelf) over every HTML response, with the same per-page script hashes, so a script production refuses is refused in the preview too. It sent no policy before.

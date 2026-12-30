@@ -102,4 +102,14 @@ void main() {
     expect((card['children']! as List).isNotEmpty, isTrue);
     expect(nodes.singleWhere((n) => n['href'] == '/about').containsKey('module'), isFalse);
   });
+
+  test("a row of a request-sized list is captured with its list, and keeps its own role", () async {
+    final nodes = await capture(
+        '<flt-semantics><flt-semantics flt-semantics-identifier="dartvel:row|rules"><flt-semantics><h3>No smoking</h3></flt-semantics></flt-semantics>'
+        '<a href="/about">About</a></flt-semantics>');
+    final row = nodes.singleWhere((n) => n['row'] == 'rules');
+    expect(row['role'], isNull);
+    expect((row['children']! as List).isNotEmpty, isTrue);
+    expect(nodes.singleWhere((n) => n['href'] == '/about').containsKey('row'), isFalse);
+  });
 }

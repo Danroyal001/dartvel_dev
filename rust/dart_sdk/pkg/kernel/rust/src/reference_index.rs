@@ -6,7 +6,7 @@
 // `NodeIndex` maps every canonical name the component binds to the place of
 // its node, every type parameter id to its declaration, and lets a member
 // name its enclosing class and library.
-use std::collections::HashMap;
+use crate::fx::HashMap;
 
 use crate::ast::*;
 
@@ -110,19 +110,23 @@ pub struct NodeIndex<'a> {
     extensionTypes: HashMap<CnId, (usize, usize)>,
     members: HashMap<CnId, MemberLoc>,
     typeParameters: HashMap<TypeParamId, (&'a TypeParameter, TypeParameterDeclaration, usize)>,
+    /// The libraries by import URI, made on first use.
+    /// (Owned keys: a borrowed one would make the index invariant in 'a.)
+    librariesByUri: std::cell::OnceCell<HashMap<Box<[u8]>, usize>>,
 }
 
 impl<'a> NodeIndex<'a> {
     pub fn new(component: &'a Component) -> Self {
         let mut index = NodeIndex {
             component,
-            libraries: HashMap::new(),
-            classes: HashMap::new(),
-            typedefs: HashMap::new(),
-            extensions: HashMap::new(),
-            extensionTypes: HashMap::new(),
-            members: HashMap::new(),
-            typeParameters: HashMap::new(),
+            libraries: HashMap::default(),
+            classes: HashMap::default(),
+            typedefs: HashMap::default(),
+            extensions: HashMap::default(),
+            extensionTypes: HashMap::default(),
+            members: HashMap::default(),
+            typeParameters: HashMap::default(),
+            librariesByUri: std::cell::OnceCell::new(),
         };
         for (li, library) in component.libraries.iter().enumerate() {
             index.libraries.insert(library.reference, li);
@@ -399,6 +403,24 @@ impl<'a> NodeIndex<'a> {
     /// The text of the canonical name [name].
     pub fn canonicalNameText(&self, name: CnId) -> String {
         self.string(self.component.names.name(name))
+    }
+
+    /// The library whose import URI is [uri].
+    pub fn libraryByUri(&self, uri: &str) -> Option<&'a Library> {
+        let component = self.component;
+        let map = self.librariesByUri.get_or_init(|| {
+            let mut map = HashMap::default();
+            for (i, l) in component.libraries.iter().enumerate() {
+                map.entry(component.strings.get(component.names.name(l.reference)).into()).or_insert(i);
+            }
+            map
+        });
+        map.get(uri.as_bytes()).map(|i| &component.libraries[*i])
+    }
+
+    /// Whether the string [id] is [text] (no copy).
+    pub fn isString(&self, id: StrId, text: &str) -> bool {
+        self.component.strings.get(id) == text.as_bytes()
     }
 
     /// A library's import URI (the name of its canonical name).

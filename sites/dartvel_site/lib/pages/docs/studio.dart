@@ -151,7 +151,8 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
                   '@DVModel.sortOrder() is listed in that order, and its rows '
                   'are dragged into place, or moved with the arrow keys. A field '
                   'that refers to another data model is picked from that '
-                  'model\'s records by their title, searched by title or id.',
+                  'model\'s records by their title, searched by title or id, '
+                  'and the records table shows it by that title too.',
               'Done for data types and records. There is no privacy-rule '
                   'editor.',
             ],
@@ -355,7 +356,9 @@ Widget _docsStudioPage(BuildContext context) => const DocsArticle(
           'Every screen is also served as a document: names, counts, '
               'kinds and field schemas, never a record\'s values or a '
               'grant. A printer, a crawler, a reader with scripting off '
-              'and the browser\'s own Ctrl+F read that document.',
+              'and the browser\'s own Ctrl+F read that document. Until '
+              'the app takes over it is on screen in your app\'s fonts '
+              'and colours, light and dark, like any page of the app.',
           'Studio\'s shared controls take focus, answer Enter and Space, '
               'draw a focus ring, and tell a screen reader their role and '
               'name. Layers take Tab, Enter and Space, and palette tiles '

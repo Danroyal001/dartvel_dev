@@ -1,7 +1,7 @@
 // Port of lib/transformations/type_flow/table_selector_assigner.dart: one
 // dispatch table selector id per family of instance members that share a
 // name through the class hierarchy.
-use std::collections::HashMap;
+use kernel::fx::HashMap;
 
 use kernel::ast::*;
 use kernel::reference_index::{MemberNode, NodeIndex};
@@ -50,11 +50,11 @@ impl TableSelectorAssigner {
     pub fn new(index: &NodeIndex) -> Self {
         let mut a = TableSelectorAssigner {
             selectors: vec![SelectorInfo::default()],
-            getterMemberIds: HashMap::new(),
-            methodOrSetterMemberIds: HashMap::new(),
+            getterMemberIds: HashMap::default(),
+            methodOrSetterMemberIds: HashMap::default(),
             unionFind: UnionFind::default(),
             selectorIdForMemberId: Vec::new(),
-            detached: HashMap::new(),
+            detached: HashMap::default(),
         };
         for library in &index.component.libraries {
             for cls in &library.classes {
@@ -76,7 +76,7 @@ impl TableSelectorAssigner {
 
     /// `_memberIdsForClass`.
     fn memberIdsForClass(&mut self, index: &NodeIndex, cls: Option<CnId>, getter: bool) -> HashMap<Name, usize> {
-        let Some(c) = cls else { return HashMap::new() };
+        let Some(c) = cls else { return HashMap::default() };
         let cached = if getter { self.getterMemberIds.get(&c) } else { self.methodOrSetterMemberIds.get(&c) };
         if let Some(ids) = cached {
             return ids.clone();

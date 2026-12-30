@@ -616,13 +616,17 @@ The table is the contract. Each row says which entries a target has, what
   route's laid-out capture (link addresses included) is served as that
   capture under the data's head. A data document with no capture of its own (a
   parameterised route's, written from the data) is wrapped in `.dvt` and
-  laid out by the theme the web-server build writes into the shell
+  laid out by the theme the web-server build writes into the shell, and so
+  is every Studio screen, which has no document or look of its own
+  (`dvInSsrFirstTheme`, the one call both use)
   (`<style id="dv-ssr-theme">`, `dvSsrFirstTheme`): from every captured
   route, the usual font, size, weight, letter spacing and colours (light
   and dark) of each heading level, paragraph, list item and link, the
   column's left edge and right gutter and the first block's top at each
   captured width (linear between widths), and the median space after each
-  kind of block, gated like the layout (screen, scripting, before
+  kind of block; the paragraph's type and colour are the whole document's
+  body text, and fields, buttons, tables, definition lists and navigation
+  take it with borders in the text colour, gated like the layout (screen, scripting, before
   `data-dv-app`). A `role="button"` pressed before the handover is marked
   `aria-busy` and pressed again on the app's semantics button of the same
   name once `data-dv-app` is set. The document keeps taking presses during
@@ -2667,8 +2671,10 @@ first text field that is neither the key, sensitive, nor a reference to another
 record (a photo is not called by its album's id). A relation's control in
 the record form (`GalleryPhoto.album`, `Order.userSlug`) shows the related
 record's title, and choosing one opens a list of the related model's records
-by title with the key as the secondary line, searched by either. It is generic:
-no model is named in Studio's code.
+by title with the key as the secondary line, searched by either. The records
+table shows a reference the same way, by the related record's title (a key
+with no record behind it shows the key). It is generic: no model is named in
+Studio's code.
 
 A data model's Studio spec carries `status` for a model with a `@DVModel.statusField(waiting:,
 actions:)`: the field that says where a record is in a review, the value it
@@ -4105,6 +4111,12 @@ its fields named after the function's parameters and joined to a form element
 carrying the request's parts, its button a real submit button in the same
 place, so the first frame is the app's and the app takes over in place. Only
 a form the capture does not draw is written into the data's own document.
+With scripting off the form is in the reading column, and its fields and
+buttons are never the browser's own grey boxes: the shell's SSR-first theme
+gives them the fill, border, corners and words the app paints for a field and
+a button on the pages the build captured, light and dark (`@media
+(scripting:none)`), and a site with no capture gives them the column's own
+colours.
 
 Credential stuffing is defended in Authentication, where the credentials are:
 
@@ -10212,7 +10224,7 @@ DVText('Submit')
     .semanticLabel('Submit order')
     .semanticHint('Sends the order for processing')
     .semanticButton()
-    .minimumTapTarget();
+    .minimumTapTarget(); // grows the box; what it holds stays in the middle
 
 // What the reader chose in the accessibility panel, typed:
 final bool largeText = DV.Accessibility.controls.settings.textSize != .standard;
@@ -13259,7 +13271,9 @@ class const _Article({required final String id, required final String title});
   has to hold, when a draft is saved or edited and again at submit, approve,
   schedule and publish. A refused draft is not kept: Studio answers
   `400 bad_values` with every problem at once and each refused field under
-  `fields`. A record that could never be read back as its model never becomes
+  `fields`. Each message names the field by the label the form shows
+  (`Publish at cannot be empty.`), never by its name in code
+  (`dvStudioFieldLabel`). A record that could never be read back as its model never becomes
   a version, and a version stored before a field was required cannot move on
   until it is filled in. The generator tells Studio which fields have a
   default (`hasDefault` in the model's spec); every other non-nullable field
@@ -13271,8 +13285,12 @@ class const _Article({required final String id, required final String title});
 - **A record its model cannot read is not a failed page.** A stored record
   lacking a field the model cannot do without throws
   `DVIncompleteRecordError` when built; a query, `find` and `all` pass it
-  over and log it once, so its page answers 404 as for a missing record and
-  every other record still shows.
+  over, so its page answers 404 as for a missing record and every other
+  record still shows. A query leaves it out in the database (the generated
+  query source names the fields, `DVQuerySource.required`), so `count`,
+  `sum`, `exists` and every kind of page count what is shown: a list of ten
+  per page shows ten and offers no page after the last. `find` by key logs
+  it once.
 - **Application code is refused too.** A workflow model's generated `save()`
   and `destroy()` throw `DVWorkflowWriteRefused`, a 403 refusal with the
   same words Studio's refusal uses, so a backend function that tries one
@@ -15869,9 +15887,13 @@ semantics identifier `dartvel:module|<id>`, and in the SSR-first layout every
 painted piece inside it). `dvRenderRoutePage`, the one render path, leaves out
 what a switched-off module marked (`dvWithoutSwitchedOffModules`), on the
 web-server and in `dartvel dev --release`; a module the process never
-registered (the static `web` build) is not taken for off. What the app draws
-around the gap is not captured again: in the SSR-first layout the links after
-a removed one keep their captured place until the app takes the page over. Run again, it changes nothing. From a source checkout the modules
+registered (the static `web` build) is not taken for off. The capture also reads each page again with each module that contributed to
+it switched off, one at a time (`__dartvelCapture.modulesOff`, the layout
+capture's `off`), and the SSR-first layout moves each piece to where the app
+draws it then, gated on `html[data-dv-off~=<id>]`, which `dvRenderRoutePage`
+writes for every registered module that is off. With two off, their moves add
+up (exact for a column, or a row of same-size cards). So switching a module off
+leaves no gap and no jump at the handover. Run again, it changes nothing. From a source checkout the modules
 resolve by path.
 
 `dartvel create --template blank` starts from a page with only its title: `lib/pages/index.dart`
@@ -18943,6 +18965,72 @@ The static `dartvel build web` output keeps the build's text, as it must; slots
 are filled only where a page is rendered on request. With `pageDataMode: cache`
 the filled text is as old as the page cache allows (`cacheTtlSeconds`, 60 by
 default).
+
+Capture answers. The build's capture runs the app with no backend: every call
+is answered with nothing (marked `x-dartvel-capture-unanswered`), so a page that
+draws from its data is captured in its loading or empty state and its SSR-first
+layout has none of the rows the app's first frame has. A project may give the
+capture sample answers in `capture/answers.json`: an object of
+`"METHOD /path[?query]": {"status": 200, "body": <json>}` or `{"file": "<name>"}`
+(read from `capture/`). A key with a query answers only that query; one without
+answers the path with any query. The page is captured with its rows. Every
+string the answers say (and each line of one), and every number (as its digits,
+and a whole number of 100 or more also as its hundredth, for amounts in kobo or
+cents) except lone lower-case tokens (ids, settings), is sample data:
+`dvMarkCaptureData` marks each run the capture drew from one with
+`data-dv-data`, painted decor words included. The one render function
+(`dvRenderRoutePage`) serves a marked run only when one heading, paragraph, link,
+text line, slot or the title of the request's `DVPageData` says all its words
+(`dvKeepConfirmedData`); every other one is left out with its contents, and a
+block left empty goes with it. A route with no page data, and the static `web`
+build, serve none of it. A data page whose document says everything the sample
+drew is served as the captured page (above); one that differs gets its document
+in the app's look. Share cards and the search index are made from the capture,
+so the sample should be the site's real default content.
+
+Each visitor's own values. A web-server build writes the capture answers that
+are a `GET` with a JSON body (status 200, no `file`) into its manifest as
+`captureAnswers`. For a route whose captured page has marked runs, the server
+reads every one of those endpoints again through the application's own
+handler, in process, as the request's visitor: the request's headers are
+carried (host, cookies, authorization, forwarded and language headers; not its
+accept, caching or range headers), so the answer is scoped to that visitor's
+tenant and session, never to an administrator or to the build. No other method
+is ever made. An answer is kept, per endpoint, host, cookie and authorization,
+as long as its `Cache-Control` says (`s-maxage`, else `max-age`; `no-store` and
+`no-cache` are never kept). The reads for one page are time-boxed together
+(`dvCaptureAnswersTimeBox`, 1.5 s). `dvAlignCaptureData(html, sample, request)`
+(`DVRoutePage.saying`) then lines each marked value up with the field of the
+sample it came from (a string, a line of a text, a number as its digits, its
+hundredth or its grouped form, a phone with or without its trunk 0) and says the
+request's value of the same field, in text, `aria-label`, `title`, `alt`, safe
+`href`/`src` addresses and painted words. A list is laid out one row per item:
+blocks drawn from the same item are a row when every item draws the same kinds,
+contiguous and in order; rows are added (copies of the last, placed at its
+pitch) or removed, with what follows and the enclosing boxes moved and the page
+height changed. A value no field of the request says the same way (a field the request
+lacks; a sentence the app works out from a whole list, such as "every room has
+air conditioning") keeps its mark, so the one render path leaves its run out
+as it always did, and the rest of the page is the request's. A value the
+request leaves empty is treated the same way. A picture whose address carries
+one of the sample's id-like texts (a room photo's `?id=`) is marked
+`data-dv-data-src` at build time and is never served as captured: it shows the
+request's picture read from the same field, or nothing. When an endpoint
+fails, times out or does not answer JSON, or a list cannot be laid out (the
+page shows only part of it), the page is served exactly as it would be
+without alignment: every sample value left out. Explicit rows win: `.pageRow(name)`
+on a row widget or `.pageRows(name)` on its list marks each row
+(`dartvel:row|name`, captured as `<div data-dv-row>`), and a resolver's
+`DVPageData.rows({name: [{slot: text, '@src': url}]})` lays that list out
+with the given rows (`dvFitPageRows`); a module slot's `DVModuleCard` and
+`DVModuleRecordSection` are rows of the slot with nothing written. A row's
+`@src` must pass `dvSafeImageSource` or the picture is dropped.
+
+A link or button that paints more words than its name (a card named by its
+title and price that also paints a summary) carries the painted words nothing
+else took as its own `aria-hidden` text (`dvo`), as one whose name differs
+from what it paints does, so Ctrl+F and selection find everything on screen
+while a screen reader hears the name once.
 
 The same binary also answers `/_dartvel/image` (Media Pipeline) and the admin
 mount (Admin, Devtools, and Scaffolding). Rendering Flutter widgets to HTML on

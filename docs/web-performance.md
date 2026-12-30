@@ -694,6 +694,13 @@ and ChopDesk in Chrome (document with the app's code refused, 390 and
   cards and Add buttons are the app's own widgets, which only a capture
   shows); it is the app's type, colour and column, so the handover changes
   the arrangement and not the look.
+- **Studio's screens too (29 December 2026).** A Studio screen is served
+  through the same route-page function and had no capture either, so it
+  was the reading column in the system font with browser-default fields.
+  It is now wrapped in the theme like a data document
+  (`dvInSsrFirstTheme`), and the theme gives everything that is not a
+  heading, paragraph or list item -- labels, fields, buttons, tables,
+  definition lists, the rail -- the app's body text and colours.
 
 Typing before the app loads and carrying it over (ChopDesk `/sign-in`,
 EatingToday `/login`), Tab to every link, a drag selection of the heading,

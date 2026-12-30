@@ -174,6 +174,23 @@ const String dvFallbackNoscriptCss =
     'html,body{margin:0;background:#fff}'
     '@media (prefers-color-scheme:dark){html,body{background:#0a0d13}}'
     '.dv-fallback [data-dv-anchor]{display:block;content-visibility:visible}'
+    // A form in the column (contact, search): fields and buttons in the
+    // column's colours rather than the browser's grey boxes. `:where` keeps
+    // them below any rule of the column's own (the honeypot, a password's
+    // eye) and below the app's look the build captured (the shell's theme).
+    ':where(.dv-fallback) :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio])'
+    ':not([type=submit]):not([type=button]),textarea,select)'
+    '{display:block;width:100%;box-sizing:border-box;margin:4px 0 12px;padding:10px 12px;'
+    'font:inherit;color:inherit;background:#fff;border:1px solid #c5cbd6;border-radius:8px}'
+    ':where(.dv-fallback) :is(button,[role=button],input[type=submit],input[type=button])'
+    '{display:inline-block;padding:10px 18px;font:inherit;font-weight:600;color:#fff;'
+    'background:#2f6bff;border:0;border-radius:8px;cursor:pointer}'
+    '@media (prefers-color-scheme:dark){'
+    ':where(.dv-fallback) :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio])'
+    ':not([type=submit]):not([type=button]),textarea,select)'
+    '{background:#131823;border-color:#3a4252}'
+    ':where(.dv-fallback) :is(button,[role=button],input[type=submit],input[type=button])'
+    '{color:#0a0d13;background:#7ba2ff}}'
     // A password's eye flips the field with script; with none it could only
     // be a button that does nothing.
     '$dvRevealNoscriptCss'
