@@ -10189,7 +10189,7 @@ DVText('Submit')
     .semanticLabel('Submit order')
     .semanticHint('Sends the order for processing')
     .semanticButton()
-    .minimumTapTarget();
+    .minimumTapTarget(); // grows the box; what it holds stays in the middle
 
 // What the reader chose in the accessibility panel, typed:
 final bool largeText = DV.Accessibility.controls.settings.textSize != .standard;

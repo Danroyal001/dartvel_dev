@@ -3337,6 +3337,17 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
         ],
       );
     }
+    // A box smaller than its tap target keeps the target's size (the press,
+    // the fill, the focus ring and the server-rendered button all take it)
+    // and puts what it holds in the middle of it. Without this the minimum
+    // reached the content too: a text control's words were stretched to the
+    // whole target and painted in its top-left corner (the comments module's
+    // "Reply" and "Link" sat high and to the left of their own buttons).
+    // The factors of 1 make this the size of its content wherever the
+    // content is larger than the target, so nothing there moves.
+    if (content != null && m?.minimumTapTargetValue != null && m?.alignmentValue == null) {
+      content = Align(widthFactor: 1, heightFactor: 1, child: content);
+    }
     final decoration = BoxDecoration(
       // Null when a gradient is set: Flutter asserts if a BoxDecoration
       // carries both, and the gradient is the more specific instruction.
