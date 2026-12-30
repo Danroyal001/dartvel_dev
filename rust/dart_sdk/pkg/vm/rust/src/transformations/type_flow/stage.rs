@@ -372,17 +372,17 @@ fn finalStep<'s>(
 
 /// Where the stage's time goes, on stderr, when `DARTVEL_TFA_TIMES` is set
 /// (for profiling; the stage's answer never depends on it).
-pub(crate) struct PhaseClock {
+pub struct PhaseClock {
     on: bool,
     last: std::time::Instant,
 }
 
 impl PhaseClock {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         PhaseClock { on: std::env::var_os("DARTVEL_TFA_TIMES").is_some(), last: std::time::Instant::now() }
     }
 
-    pub(crate) fn mark(&mut self, phase: &str) {
+    pub fn mark(&mut self, phase: &str) {
         if self.on {
             let now = std::time::Instant::now();
             eprintln!("dartvel_tfa phase {phase}: {} ms", (now - self.last).as_millis());
