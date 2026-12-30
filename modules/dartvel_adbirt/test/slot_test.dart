@@ -13,6 +13,7 @@ import 'package:dartvel_adbirt/src/slot.dart' show adbirtVisibleFraction;
 import 'package:dartvel_adbirt/widgets.dart';
 import 'package:dartvel_core/dartvel.dart';
 import 'package:dartvel_flutter/dartvel_flutter.dart';
+import 'package:dartvel_flutter/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -48,7 +49,9 @@ final String _filled = jsonEncode(<String, Object?>{
 
 Widget _page(Widget child, {double above = 0}) => MaterialApp(
       home: Scaffold(
-        body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[SizedBox(height: above), child]),
+        body: SingleChildScrollView(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[SizedBox(height: above), child]),
+        ),
       ),
     );
 
@@ -73,6 +76,10 @@ void main() {
       };
   });
 
+  // A shown ad that was not yet counted keeps checking whether it is seen;
+  // taking the page away stops it, as leaving a page does.
+  Future<void> leave(WidgetTester tester) => tester.pumpWidget(const SizedBox());
+
   Future<void> settle(WidgetTester tester) async {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     await tester.pump();
@@ -84,6 +91,7 @@ void main() {
     expect(find.text('Advertisement'), findsOneWidget);
     await settle(tester);
     expect(tester.getSize(find.byType(AdbirtSlot)).height, 50 + 24 + 4);
+    await leave(tester);
   });
 
   testWidgets('an Adbirt ad: named for a screen reader and a tooltip, its advertiser shown', (WidgetTester tester) async {
@@ -92,16 +100,18 @@ void main() {
     await settle(tester);
     expect(find.text(' · Ad by bakery.example'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Fresh bread')), findsWidgets);
-    expect(find.byTooltip('Fresh bread. Order now'), findsOneWidget);
+    expect(find.dvTooltip('Fresh bread. Order now'), findsOneWidget);
     semantics.dispose();
+    await leave(tester);
   });
 
   testWidgets('an ad with no advertiser named never names the ad partner on the page', (WidgetTester tester) async {
     answers['dsp.adbirt.com/api/serve'] = _filled.replaceAll('"advertiserDomain":"bakery.example",', '');
     await tester.pumpWidget(_page(const AdbirtSlot(slot: 'home-banner', size: '320x50')));
     await settle(tester);
-    expect(find.byTooltip('Fresh bread. Order now'), findsOneWidget);
+    expect(find.dvTooltip('Fresh bread. Order now'), findsOneWidget);
     expect(find.textContaining('Adbirt'), findsNothing);
+    await leave(tester);
   });
 
   testWidgets('Adbirt has none: the house ad, said to be from this app', (WidgetTester tester) async {
@@ -109,7 +119,8 @@ void main() {
     await tester.pumpWidget(_page(const AdbirtSlot(slot: 'home-banner', size: '320x50')));
     await settle(tester);
     expect(find.text(' · From this app'), findsOneWidget);
-    expect(find.byTooltip('ChopDesk. See ChopDesk'), findsOneWidget);
+    expect(find.dvTooltip('ChopDesk. See ChopDesk'), findsOneWidget);
+    await leave(tester);
   });
 
   testWidgets('a view counts after a second half visible, once', (WidgetTester tester) async {
@@ -133,6 +144,7 @@ void main() {
     asked.clear();
     await tester.pump(const Duration(seconds: 3));
     expect(asked, isEmpty);
+    await leave(tester);
   });
 
   testWidgets('ads off: no space, nothing asked for', (WidgetTester tester) async {
@@ -146,10 +158,11 @@ void main() {
   testWidgets('turning ads off on the page takes the ad away', (WidgetTester tester) async {
     await tester.pumpWidget(_page(const AdbirtSlot(slot: 'home-banner', size: '320x50')));
     await settle(tester);
-    expect(find.byTooltip('Fresh bread. Order now'), findsOneWidget);
+    expect(find.dvTooltip('Fresh bread. Order now'), findsOneWidget);
     const DVAds().adsOff = true;
     await tester.pump();
     expect(tester.getSize(find.byType(AdbirtSlot)).height, 0);
+    await leave(tester);
   });
 
   test('visible fraction', () {

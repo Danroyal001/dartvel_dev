@@ -121,28 +121,6 @@ Widget _adbirtSlot(
       );
       if (!element.mounted || state.read().key != key) return;
       state.value = state.read().copyWith(shown: shown, done: true);
-      if (shown == null) return;
-      int halfSeen = 0;
-      Timer.periodic(adbirtViewCheck, (Timer timer) {
-        if (!element.mounted || state.read().shown != shown) {
-          timer.cancel();
-          return;
-        }
-        final RenderObject? box = element.renderObject;
-        final bool current = ModalRoute.of(element)?.isCurrent ?? true;
-        if (box is RenderBox && box.hasSize && box.attached && current) {
-          final Rect rect = box.localToGlobal(Offset.zero) & box.size;
-          final Size screen = View.of(element).physicalSize / View.of(element).devicePixelRatio;
-          halfSeen = adbirtVisibleFraction(rect, screen) >= 0.5 ? halfSeen + 1 : 0;
-        } else {
-          halfSeen = 0;
-        }
-        if (halfSeen >= adbirtViewChecks) {
-          timer.cancel();
-          state.value = state.read().copyWith(counted: true);
-          unawaited(AdbirtRuntime.instance.seen(shown));
-        }
-      });
     });
   }
 
@@ -158,7 +136,7 @@ Widget _adbirtSlot(
               : 'Ad by ${creative.advertiserDomain}';
   final String name = creative == null ? label : '$label: ${creative.title}. ${creative.cta}';
 
-  return DVBox.list(<Widget>[
+  final Widget box = DVBox.list(<Widget>[
     DVBox.row(<Widget>[
       DVText(label).modifier(const DVModifier().fontSize(12).color(quiet)),
       if (byline.isNotEmpty) DVText(' · $byline').modifier(const DVModifier().fontSize(12).color(quiet)),
@@ -183,4 +161,63 @@ Widget _adbirtSlot(
             ),
     ).modifier(const DVModifier().height(boxHeight).width(double.infinity).semanticLabel(name)),
   ], spacing: 4);
+  if (shown == null) return box;
+  return AdbirtViewWatch(
+    key: ValueKey<AdbirtShown>(shown),
+    onSeen: () {
+      state.value = state.read().copyWith(counted: true);
+      unawaited(AdbirtRuntime.instance.seen(shown));
+    },
+    child: box,
+  );
+}
+
+/// Calls [onSeen] once [child] has been half visible on the current route
+/// for [adbirtViewChecks] checks in a row, one second; then stops. Its
+/// timer goes with it when the slot leaves the page.
+class AdbirtViewWatch extends StatefulWidget {
+  const AdbirtViewWatch({super.key, required this.onSeen, required this.child});
+
+  final VoidCallback onSeen;
+  final Widget child;
+
+  @override
+  State<AdbirtViewWatch> createState() => _AdbirtViewWatchState();
+}
+
+class _AdbirtViewWatchState extends State<AdbirtViewWatch> {
+  Timer? _timer;
+  int _halfSeen = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(adbirtViewCheck, (_) => _check());
+  }
+
+  void _check() {
+    final RenderObject? box = context.findRenderObject();
+    final bool current = ModalRoute.of(context)?.isCurrent ?? true;
+    if (box is RenderBox && box.hasSize && box.attached && current) {
+      final Rect rect = box.localToGlobal(Offset.zero) & box.size;
+      final Size screen = View.of(context).physicalSize / View.of(context).devicePixelRatio;
+      _halfSeen = adbirtVisibleFraction(rect, screen) >= 0.5 ? _halfSeen + 1 : 0;
+    } else {
+      _halfSeen = 0;
+    }
+    if (_halfSeen >= adbirtViewChecks) {
+      _timer?.cancel();
+      _timer = null;
+      widget.onSeen();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
