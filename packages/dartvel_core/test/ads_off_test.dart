@@ -38,6 +38,14 @@ void main() {
     expect(DVAdsOff.value, isTrue);
   });
 
+  test('a choice made before a store is attached is kept once one is', () {
+    DVAdsOff.value = true;
+    final Map<String, String> kept = <String, String>{};
+    DVAdsOff.keepWith(read: () => kept['off'], write: (String? v) => v == null ? kept.remove('off') : kept['off'] = v);
+    expect(kept['off'], '1');
+    expect(DVAdsOff.value, isTrue);
+  });
+
   test('a listener removed hears nothing more', () {
     final List<bool> heard = <bool>[];
     DVAdsOff.addListener(heard.add);

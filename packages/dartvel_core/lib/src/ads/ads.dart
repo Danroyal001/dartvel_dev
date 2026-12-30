@@ -312,7 +312,11 @@ final class DVAdsOff {
   }) {
     _read = read;
     _write = write;
-    _value = null;
+    final bool? chosen = _value;
+    if (chosen == null) return;
+    // Chosen before a store was attached (a module turned ads off as the app
+    // started): kept now, never dropped.
+    write(chosen ? '1' : null);
   }
 
   static void addListener(DVAdsOffListener listener) => _listeners.add(listener);
@@ -327,4 +331,24 @@ final class DVAdsOff {
     _write = null;
     _listeners.clear();
   }
+}
+
+/// Google's own sample IDs for testing, which always serve test ads and
+/// never earn. From Google's docs (checked 30 Dec 2026):
+/// developers.google.com/admob/android/quick-start and /test-ads,
+/// developers.google.com/admob/ios/quick-start and /test-ads. AdSense has
+/// no sample publisher: a real `ca-pub-` ID with `data-adtest="on"`
+/// (`testMode`) is how it is tested.
+abstract final class DVGoogleAdsTestIds {
+  /// Sample AdMob app ID, Android.
+  static const String androidAppId = 'ca-app-pub-3940256099942544~3347511713';
+
+  /// Sample AdMob app ID, iOS.
+  static const String iosAppId = 'ca-app-pub-3940256099942544~1458002511';
+
+  /// Demo fixed-size banner unit, Android.
+  static const String androidBanner = 'ca-app-pub-3940256099942544/6300978111';
+
+  /// Demo fixed-size banner unit, iOS.
+  static const String iosBanner = 'ca-app-pub-3940256099942544/2934735716';
 }
