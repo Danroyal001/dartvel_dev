@@ -6,7 +6,7 @@
 // `NodeIndex` maps every canonical name the component binds to the place of
 // its node, every type parameter id to its declaration, and lets a member
 // name its enclosing class and library.
-use crate::fx::HashMap;
+use crate::fx::{DenseMap, HashMap};
 
 use crate::ast::*;
 
@@ -103,13 +103,22 @@ pub enum TypeParameterDeclaration {
 
 pub struct NodeIndex<'a> {
     pub component: &'a Component,
-    libraries: HashMap<CnId, usize>,
-    classes: HashMap<CnId, (usize, usize)>,
+    libraries: DenseMap<usize>,
+    classes: DenseMap<(usize, usize)>,
     typedefs: HashMap<CnId, (usize, usize)>,
     extensions: HashMap<CnId, (usize, usize)>,
     extensionTypes: HashMap<CnId, (usize, usize)>,
-    members: HashMap<CnId, MemberLoc>,
-    typeParameters: HashMap<TypeParamId, (&'a TypeParameter, TypeParameterDeclaration, usize)>,
+    members: DenseMap<MemberLoc>,
+    /// Type parameters of declarations, members and their signatures.
+    typeParameters: TypeParams<'a>,
+    /// Member bodies and initializers, whose local functions and function
+    /// types declare type parameters too: walked only when a lookup misses
+    /// (rarely; most indexes are never asked about one).
+    bodies: Vec<crate::visitor::Node<'a>>,
+    /// Which of [bodies] declares each of those type parameters. (A body
+    /// index, not a reference: a cell holding 'a references would make the
+    /// index invariant in 'a.)
+    deepTypeParameters: std::cell::OnceCell<DenseMap<u32>>,
     /// The libraries by import URI, made on first use.
     /// (Owned keys: a borrowed one would make the index invariant in 'a.)
     librariesByUri: std::cell::OnceCell<HashMap<Box<[u8]>, usize>>,
@@ -119,13 +128,15 @@ impl<'a> NodeIndex<'a> {
     pub fn new(component: &'a Component) -> Self {
         let mut index = NodeIndex {
             component,
-            libraries: HashMap::default(),
-            classes: HashMap::default(),
+            libraries: DenseMap::default(),
+            classes: DenseMap::default(),
             typedefs: HashMap::default(),
             extensions: HashMap::default(),
             extensionTypes: HashMap::default(),
-            members: HashMap::default(),
-            typeParameters: HashMap::default(),
+            members: DenseMap::default(),
+            typeParameters: TypeParams::default(),
+            bodies: Vec::new(),
+            deepTypeParameters: std::cell::OnceCell::new(),
             librariesByUri: std::cell::OnceCell::new(),
         };
         for (li, library) in component.libraries.iter().enumerate() {
@@ -194,11 +205,7 @@ impl<'a> NodeIndex<'a> {
     }
 
     fn addTypeParameters(&mut self, parameters: &'a [TypeParameter], declaration: TypeParameterDeclaration) {
-        for (i, parameter) in parameters.iter().enumerate() {
-            self.typeParameters.insert(parameter.id, (parameter, declaration, i));
-            self.addTypeParametersOfType(&parameter.bound);
-            self.addTypeParametersOfType(&parameter.defaultType);
-        }
+        self.typeParameters.add(parameters, declaration);
     }
 
     fn addFunction(&mut self, function: &'a FunctionNode, procedure: Option<CnId>) {
@@ -220,72 +227,46 @@ impl<'a> NodeIndex<'a> {
     }
 
     fn addTypeParametersOfType(&mut self, ty: &'a DartType) {
-        match ty {
-            DartType::Function(f) => {
-                self.addTypeParameters(&f.typeParameters, TypeParameterDeclaration::Structural);
-                for p in &f.positionalParameters {
-                    self.addTypeParametersOfType(p);
-                }
-                for n in &f.namedParameters {
-                    self.addTypeParametersOfType(&n.r#type);
-                }
-                self.addTypeParametersOfType(&f.returnType);
-            }
-            DartType::Interface { typeArguments, .. } | DartType::Typedef { typeArguments, .. } => {
-                for t in typeArguments {
-                    self.addTypeParametersOfType(t);
-                }
-            }
-            DartType::Extension { typeArguments, extensionTypeErasure, .. } => {
-                for t in typeArguments {
-                    self.addTypeParametersOfType(t);
-                }
-                self.addTypeParametersOfType(extensionTypeErasure);
-            }
-            DartType::Record(r) => {
-                for p in &r.positional {
-                    self.addTypeParametersOfType(p);
-                }
-                for n in &r.named {
-                    self.addTypeParametersOfType(&n.r#type);
-                }
-            }
-            DartType::FutureOr { typeArgument, .. } => self.addTypeParametersOfType(typeArgument),
-            DartType::Intersection { left, right } => {
-                self.addTypeParametersOfType(left);
-                self.addTypeParametersOfType(right);
-            }
-            _ => {}
-        }
+        self.typeParameters.ofType(ty);
     }
 
     /// Local functions, function types and typedef tear-offs inside bodies
-    /// declare type parameters too.
+    /// declare type parameters too (indexed on the first lookup that needs
+    /// them, see [deepTypeParameters]).
     fn addTypeParametersOfStatement(&mut self, statement: &'a Statement) {
-        crate::visitor::visitStatementChildren(statement, &mut |node| self.addTypeParametersOfNode(node));
+        self.bodies.push(crate::visitor::Node::Statement(statement));
     }
 
     fn addTypeParametersOfExpression(&mut self, expression: &'a Expression) {
-        self.addTypeParametersOfNode(crate::visitor::Node::Expression(expression));
-        crate::visitor::visitExpressionChildren(expression, &mut |node| self.addTypeParametersOfNode(node));
+        self.bodies.push(crate::visitor::Node::Expression(expression));
     }
 
-    fn addTypeParametersOfNode(&mut self, node: crate::visitor::Node<'a>) {
-        use crate::visitor::Node;
-        match node {
-            Node::FunctionNode(function) => {
-                self.addTypeParameters(&function.typeParameters, TypeParameterDeclaration::LocalFunction);
-            }
-            Node::DartType(ty) => {
-                if let DartType::Function(f) = ty {
-                    self.addTypeParameters(&f.typeParameters, TypeParameterDeclaration::Structural);
+    /// The type parameters declared inside [bodies].
+    fn bodyTypeParameters(&self, body: usize) -> TypeParams<'a> {
+        let body = self.bodies[body];
+        let mut found = TypeParams::default();
+        found.ofNode(body);
+        crate::visitor::visitDescendants(body, &mut |node| found.ofNode(node));
+        found
+    }
+
+    fn typeParameterEntry(&self, id: TypeParamId) -> Option<TypeParamEntry<'a>> {
+        if let Some(entry) = self.typeParameters.map.get(&id) {
+            return Some(*entry);
+        }
+        let declaringBody = self.deepTypeParameters.get_or_init(|| {
+            let mut declaring = DenseMap::default();
+            for body in 0..self.bodies.len() {
+                for (parameter, _) in self.bodyTypeParameters(body).map.iter() {
+                    declaring.insert(parameter, body as u32);
                 }
             }
-            Node::Expression(Expression::TypedefTearOff { structuralParameters, .. }) => {
-                self.addTypeParameters(structuralParameters, TypeParameterDeclaration::Structural);
-            }
-            _ => {}
-        }
+            declaring
+        });
+        let body = *declaringBody.get(&id)?;
+        // The body is walked again for the reference (rare: a local generic
+        // function's or a function type's parameter).
+        self.bodyTypeParameters(body as usize).map.get(&id).copied()
     }
 
     pub fn library(&self, reference: CnId) -> Option<&'a Library> {
@@ -384,16 +365,16 @@ impl<'a> NodeIndex<'a> {
     }
 
     pub fn typeParameter(&self, id: TypeParamId) -> Option<&'a TypeParameter> {
-        self.typeParameters.get(&id).map(|e| e.0)
+        self.typeParameterEntry(id).map(|e| e.0)
     }
 
     pub fn typeParameterDeclaration(&self, id: TypeParamId) -> Option<TypeParameterDeclaration> {
-        self.typeParameters.get(&id).map(|e| e.1)
+        self.typeParameterEntry(id).map(|e| e.1)
     }
 
     /// The parameter's index in its declaration's list.
     pub fn typeParameterIndex(&self, id: TypeParamId) -> Option<usize> {
-        self.typeParameters.get(&id).map(|e| e.2)
+        self.typeParameterEntry(id).map(|e| e.2)
     }
 
     pub fn string(&self, id: StrId) -> String {
@@ -432,5 +413,84 @@ impl<'a> NodeIndex<'a> {
     pub fn libraryName(&self, library: &Library) -> Option<String> {
         let name = self.string(library.name);
         if name.is_empty() { None } else { Some(name) }
+    }
+}
+
+/// A type parameter, its declaration and its index in the declaration's list.
+type TypeParamEntry<'a> = (&'a TypeParameter, TypeParameterDeclaration, usize);
+
+/// Type parameters by id, with the structural ones of the function types
+/// in their bounds and defaults.
+#[derive(Default)]
+struct TypeParams<'a> {
+    map: DenseMap<TypeParamEntry<'a>>,
+}
+
+impl<'a> TypeParams<'a> {
+    fn add(&mut self, parameters: &'a [TypeParameter], declaration: TypeParameterDeclaration) {
+        for (i, parameter) in parameters.iter().enumerate() {
+            self.map.insert(parameter.id, (parameter, declaration, i));
+            self.ofType(&parameter.bound);
+            self.ofType(&parameter.defaultType);
+        }
+    }
+
+    fn ofType(&mut self, ty: &'a DartType) {
+        match ty {
+            DartType::Function(f) => {
+                self.add(&f.typeParameters, TypeParameterDeclaration::Structural);
+                for p in &f.positionalParameters {
+                    self.ofType(p);
+                }
+                for n in &f.namedParameters {
+                    self.ofType(&n.r#type);
+                }
+                self.ofType(&f.returnType);
+            }
+            DartType::Interface { typeArguments, .. } | DartType::Typedef { typeArguments, .. } => {
+                for t in typeArguments {
+                    self.ofType(t);
+                }
+            }
+            DartType::Extension { typeArguments, extensionTypeErasure, .. } => {
+                for t in typeArguments {
+                    self.ofType(t);
+                }
+                self.ofType(extensionTypeErasure);
+            }
+            DartType::Record(r) => {
+                for p in &r.positional {
+                    self.ofType(p);
+                }
+                for n in &r.named {
+                    self.ofType(&n.r#type);
+                }
+            }
+            DartType::FutureOr { typeArgument, .. } => self.ofType(typeArgument),
+            DartType::Intersection { left, right } => {
+                self.ofType(left);
+                self.ofType(right);
+            }
+            _ => {}
+        }
+    }
+
+    /// What one node inside a body declares.
+    fn ofNode(&mut self, node: crate::visitor::Node<'a>) {
+        use crate::visitor::Node;
+        match node {
+            Node::FunctionNode(function) => {
+                self.add(&function.typeParameters, TypeParameterDeclaration::LocalFunction);
+            }
+            Node::DartType(ty) => {
+                if let DartType::Function(f) = ty {
+                    self.add(&f.typeParameters, TypeParameterDeclaration::Structural);
+                }
+            }
+            Node::Expression(Expression::TypedefTearOff { structuralParameters, .. }) => {
+                self.add(structuralParameters, TypeParameterDeclaration::Structural);
+            }
+            _ => {}
+        }
     }
 }

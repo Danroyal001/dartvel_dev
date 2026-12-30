@@ -24,7 +24,7 @@ use super::keys::restoreOffsets;
 use super::native_code::{EntryPointEvent, NativeCodeOracle, RawCall, visitEntryPoints};
 use super::rta::RapidTypeAnalysis;
 use super::transformer::{CleanupAnnotations, MoveFieldInitializers};
-use super::tree_shaker::{ConstantShaker, FieldMorpher, treeShakeComponent, treeShakeComponentKeeping};
+use super::tree_shaker::{ConstantShaker, FieldMorpher, snapshotOf, treeShakeComponent, treeShakeWith};
 use super::annotate_kernel::{Annotations, Context, NULL_CONSTANT, Target};
 use super::signature_shaking::{Facts as SignatureFacts, SignatureShaker, applyPlan};
 use kernel::type_environment::{StaticTypeContext, constantType};
@@ -96,7 +96,10 @@ fn runAll(component: &mut Component, upstream: Upstream, withFinal: bool) -> Res
         let typeEnvironment = TypeEnvironment::new(&coreTypes, &hierarchy);
         let env = Env { index: &index, coreTypes: &coreTypes, hierarchy: &hierarchy, typeEnvironment: &typeEnvironment, upstream };
         let gii = GenericInterfacesInfoImpl::new(&env);
-        let analysis = TypeFlowAnalysis::new(&env, &gii, defaultTFAConfiguration);
+        // Never dropped: freeing the analysis' millions of small allocations
+        // one by one took about a second on a large app. The stage runs once
+        // in a compiler process that exits soon after, which frees it all.
+        let analysis = std::mem::ManuallyDrop::new(TypeFlowAnalysis::new(&env, &gii, defaultTFAConfiguration));
         analysis.init();
         clock.mark("analysis setup");
         // `TypeFlowAnalysis(...)`: the entry points, through its own oracle.
@@ -146,9 +149,15 @@ fn runAll(component: &mut Component, upstream: Upstream, withFinal: bool) -> Res
     if withFinal {
         // Upstream never updates the class hierarchy after the tree shaker:
         // step final's type questions see the component before it.
-        let (fieldMorpher, mut constants, snapshot) = treeShakeComponentKeeping(component, &results);
+        // One index, core types and hierarchy over that snapshot serve both.
+        let snapshot = snapshotOf(component);
+        let snapIndex = NodeIndex::new(&snapshot);
+        let snapCoreTypes = CoreTypes::new(&snapIndex);
+        let snapHierarchy = ClassHierarchy::new(&snapIndex, &snapCoreTypes);
+        let snapTypes = TypeEnvironment::new(&snapCoreTypes, &snapHierarchy);
+        let (fieldMorpher, mut constants) = treeShakeWith(component, &results, &snapIndex, &snapTypes);
         clock.mark("tree shaker");
-        finalStep(component, &snapshot, &mut results, &fieldMorpher, &mut constants)?;
+        finalStep(component, &snapIndex, &snapCoreTypes, &snapHierarchy, &snapTypes, &mut results, &fieldMorpher, &mut constants)?;
         clock.mark("final step");
     } else {
         treeShakeComponent(component, &results);
@@ -266,19 +275,18 @@ fn nullConstant(component: &mut Component) -> ConstId {
 
 /// Step final on [component] (tree shaken, keys in the offsets).
 #[allow(clippy::too_many_arguments)]
-fn finalStep(
+fn finalStep<'s>(
     component: &mut Component,
-    snapshot: &Component,
+    snapIndex: &'s NodeIndex<'s>,
+    coreTypes: &'s CoreTypes<'s>,
+    hierarchy: &'s ClassHierarchy<'s>,
+    typeEnvironment: &'s TypeEnvironment<'s>,
     results: &mut DumpedAnalysisResults,
     fieldMorpher: &FieldMorpher,
     constants: &mut ConstantShaker,
 ) -> Result<(), String> {
     let mut clock = PhaseClock::new();
-    let snapIndex = NodeIndex::new(snapshot);
-    let coreTypes = CoreTypes::new(&snapIndex);
-    let hierarchy = ClassHierarchy::new(&snapIndex, &coreTypes);
-    let typeEnvironment = TypeEnvironment::new(&coreTypes, &hierarchy);
-    let types = Types::new(&coreTypes, &hierarchy);
+    let types = Types::new(coreTypes, hierarchy);
     let identities = constants.identities.clone();
     let identity = |r: CnId| identities.get(&r).copied().unwrap_or(r);
     let mut annotations = Annotations::default();
@@ -364,17 +372,17 @@ fn finalStep(
 
 /// Where the stage's time goes, on stderr, when `DARTVEL_TFA_TIMES` is set
 /// (for profiling; the stage's answer never depends on it).
-pub(crate) struct PhaseClock {
+pub struct PhaseClock {
     on: bool,
     last: std::time::Instant,
 }
 
 impl PhaseClock {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         PhaseClock { on: std::env::var_os("DARTVEL_TFA_TIMES").is_some(), last: std::time::Instant::now() }
     }
 
-    pub(crate) fn mark(&mut self, phase: &str) {
+    pub fn mark(&mut self, phase: &str) {
         if self.on {
             let now = std::time::Instant::now();
             eprintln!("dartvel_tfa phase {phase}: {} ms", (now - self.last).as_millis());

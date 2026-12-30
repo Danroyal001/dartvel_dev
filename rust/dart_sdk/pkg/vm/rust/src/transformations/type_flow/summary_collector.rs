@@ -90,8 +90,9 @@ struct VariablesInfo {
     numVariablesAtActiveStatements: Option<Vec<usize>>,
     isInsideLocalFunction: bool,
     isReceiverCaptured: bool,
-    summaryFunction: Option<usize>,
-    numVariablesAtSummaryFunctionEntry: usize,
+    /// Each local function's variable count at its entry, by its address
+    /// (what `numVariablesAtSummaryFunctionEntry` is for a summary of it).
+    functionEntries: HashMap<usize, usize>,
 }
 
 impl VariablesInfo {
@@ -154,9 +155,7 @@ impl VariablesInfo {
         self.numVariablesAtFunctionEntry = self.numVariables();
         let savedInside = self.isInsideLocalFunction;
         self.isInsideLocalFunction = true;
-        if Some(ptr(function)) == self.summaryFunction {
-            self.numVariablesAtSummaryFunctionEntry = self.numVariablesAtFunctionEntry;
-        }
+        self.functionEntries.insert(ptr(function), self.numVariablesAtFunctionEntry);
         self.visitChildren(Node::FunctionNode(function), env, vars);
         self.activeStatements = savedActive;
         self.numVariablesAtActiveStatements = savedNums;
@@ -330,7 +329,10 @@ pub struct SummaryCollector<'a> {
     gii: &'a GenericInterfacesInfoImpl<'a>,
     svb: &'a dyn SharedVariableBuilder,
     summary: Summary<'a>,
-    vi: VariablesInfo,
+    /// The member's variables info (one walk per member, shared by its
+    /// closures' summaries) and the summary function's entry count.
+    vi: Rc<VariablesInfo>,
+    summaryFunctionEntry: usize,
     variableValues: State,
     aggregateVariable: Vec<bool>,
     capturedVariableReads: Option<HashMap<VarId, StmtId>>,
@@ -348,9 +350,10 @@ pub struct SummaryCollector<'a> {
     /// Each member's variables and local functions, from one walk of it
     /// (a member with closures has a summary per closure).
     memberWalks: HashMap<CnId, MemberWalk<'a>>,
+    variablesInfos: HashMap<CnId, Rc<VariablesInfo>>,
     functionTypeVariables: Option<Vec<(TypeParamId, TypeExpr)>>,
     typesCache: Vec<(DartType, TypeExpr)>,
-    constants: Vec<(TFConstant, Type)>,
+    constants: HashMap<TFConstant, Type>,
     nullMethodsAndGetters: Vec<Name>,
     nullSetters: Vec<Name>,
     cachedHasOverriddenEquals: HashMap<CnId, bool>,
@@ -376,7 +379,8 @@ impl<'a> SummaryCollector<'a> {
             gii,
             svb,
             summary: Summary::new(0, 0, 0),
-            vi: VariablesInfo::default(),
+            vi: Rc::default(),
+            summaryFunctionEntry: 0,
             variableValues: vec![],
             aggregateVariable: vec![],
             capturedVariableReads: None,
@@ -393,9 +397,10 @@ impl<'a> SummaryCollector<'a> {
             ctx: None,
             localFunctions: Rc::default(),
             memberWalks: HashMap::default(),
+            variablesInfos: HashMap::default(),
             functionTypeVariables: None,
             typesCache: vec![],
-            constants: vec![],
+            constants: HashMap::default(),
             nullMethodsAndGetters: env.hierarchy.getInterfaceMemberNames(nullClass, false),
             nullSetters: env.hierarchy.getInterfaceMemberNames(nullClass, true),
             cachedHasOverriddenEquals: HashMap::default(),
@@ -443,14 +448,23 @@ impl<'a> SummaryCollector<'a> {
         let walk = self.memberWalks.entry(memberRef).or_insert_with(|| MemberWalk::of(member)).clone();
         self.ctx = Some(StaticTypeContext::withVariables(member, env.typeEnvironment, walk.variables));
         self.localFunctions = walk.localFunctions;
-        let mut vi = VariablesInfo { summaryFunction: localFunction.map(|f| f.key()), ..Default::default() };
-        {
+        self.vi = if self.fieldGuard {
+            Rc::default()
+        } else {
             let vars = self.ctx.as_ref().unwrap().variables();
-            if !self.fieldGuard {
-                vi.visitMember(member, env, vars);
-            }
-        }
-        self.vi = vi;
+            self.variablesInfos
+                .entry(memberRef)
+                .or_insert_with(|| {
+                    let mut vi = VariablesInfo::default();
+                    vi.visitMember(member, env, vars);
+                    Rc::new(vi)
+                })
+                .clone()
+        };
+        self.summaryFunctionEntry = match localFunction {
+            Some(f) => self.vi.functionEntries.get(&f.key()).copied().unwrap_or(0),
+            None => 0,
+        };
         let n = self.vi.numVariables();
         self.variableValues = vec![None; n];
         self.aggregateVariable = vec![false; n];
@@ -463,7 +477,7 @@ impl<'a> SummaryCollector<'a> {
         self.receiver = None;
         self.currentCondition = None;
         self.typesCache.clear();
-        for i in 0..self.vi.numVariablesAtSummaryFunctionEntry {
+        for i in 0..self.summaryFunctionEntry {
             if self.vi.isCaptured(self.vi.varDeclarations[i]) {
                 self.aggregateVariable[i] = true;
             }
@@ -2404,11 +2418,11 @@ impl<'a> SummaryCollector<'a> {
     /// `typeFor`.
     fn typeForConstant(&mut self, id: ConstId) -> Type {
         let key = TFConstant::fromTable(id, self.env);
-        if let Some((_, t)) = self.constants.iter().find(|(c, _)| *c == key) {
+        if let Some(t) = self.constants.get(&key) {
             return t.clone();
         }
         let t = self.visitConstant(id, key.clone());
-        self.constants.push((key, t.clone()));
+        self.constants.entry(key).or_insert_with(|| t.clone());
         t
     }
 

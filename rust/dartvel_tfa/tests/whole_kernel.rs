@@ -51,7 +51,7 @@ fn programs() -> Vec<PathBuf> {
     out
 }
 
-fn genKernel(sdk: &Path, program: &[&str], main: &Path, out: &Path, env: &[(&str, &Path)]) -> String {
+fn genKernel(sdk: &Path, program: &[&str], main: &Path, out: &Path, env: &[(&str, &std::ffi::OsStr)]) -> String {
     let platform = sdk.join("lib/_internal/vm_platform_product.dill");
     let mut command = Command::new(sdk.join("bin/dartaotruntime"));
     command.args(program).arg("--platform").arg(&platform).args(["--aot", "--target-os=linux", "-Ddart.vm.product=true", "-o"]).arg(out).arg(main);
@@ -84,14 +84,20 @@ fn driver_writes_the_sdks_kernel() {
         let expected = work.join(format!("{name}-sdk.dill"));
         let actual = work.join(format!("{name}-rust.dill"));
         genKernel(&sdk, &[stock.to_str().unwrap()], &main, &expected, &[]);
-        let said = genKernel(&sdk, &[driver.as_str()], &main, &actual, &[("DARTVEL_TFA_LIBRARY", &library)]);
-        assert!(said.contains("dartvel_tfa: rust"), "{name}: the Rust stage did not run: {said}");
-        let (a, b) = (std::fs::read(&expected).unwrap(), std::fs::read(&actual).unwrap());
-        if a != b {
-            let at = a.iter().zip(&b).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()));
-            differ.push(format!("{name}: {} vs {} bytes, first difference at byte {at}", a.len(), b.len()));
-        } else {
-            eprintln!("{name}: identical ({} bytes)", a.len());
+        // The library writes the kernel (the default), and the driver reads
+        // the stage's component back and runs upstream's passes after it
+        // (what it does when an option needs them in Dart).
+        for readBack in ["0", "1"] {
+            let said = genKernel(&sdk, &[driver.as_str()], &main, &actual, &[("DARTVEL_TFA_LIBRARY", library.as_os_str()), ("DARTVEL_TFA_READ_BACK", std::ffi::OsStr::new(readBack))]);
+            assert!(said.contains("dartvel_tfa: rust"), "{name}: the Rust stage did not run: {said}");
+            let (a, b) = (std::fs::read(&expected).unwrap(), std::fs::read(&actual).unwrap());
+            let way = if readBack == "1" { "read back" } else { "written by the library" };
+            if a != b {
+                let at = a.iter().zip(&b).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()));
+                differ.push(format!("{name} ({way}): {} vs {} bytes, first difference at byte {at}", a.len(), b.len()));
+            } else {
+                eprintln!("{name} ({way}): identical ({} bytes)", a.len());
+            }
         }
     }
     std::fs::remove_dir_all(&work).ok();
