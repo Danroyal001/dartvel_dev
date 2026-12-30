@@ -212,8 +212,8 @@ Widget _docsDevicesPage(BuildContext context) => const DocsArticle(
             DocsText(
               'Calls work in browsers and on Android today. iOS, macOS, Windows '
               'and Linux are not built yet: there available() is false and a '
-              'call is unavailable, with call.problem saying so. That is a gap '
-              'we are closing, not a limit of those platforms.',
+              'call is unavailable, with call.problem saying so. Those platforms '
+              'can do it. We have not built it there yet.',
             ),
           ],
         ),

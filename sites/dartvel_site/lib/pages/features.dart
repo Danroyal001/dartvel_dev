@@ -704,8 +704,7 @@ const List<(String, String, String)> partial = <(String, String, String)>[
         'to an ordinary @DVPage. Frontend and backend functions are built '
         'from steps, and data models are designed in the browser. Figma '
         'import, page history and multi-user editing are Studio Pro. Studio '
-        'Pro is built and is part of Dartvel Cloud plans, but Cloud does '
-        'not deliver it yet. Absent: parity with Figma, Webflow, Bubble and '
+        'Pro is built and comes with Dartvel Cloud plans, but Cloud does not offer it yet. Absent: parity with Figma, Webflow, Bubble and '
         'Power Apps, which PARITY.md counts row by row.',
   ),
   (

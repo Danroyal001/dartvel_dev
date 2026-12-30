@@ -566,7 +566,7 @@ class _DVStudioModelDesignerState extends State<_DVStudioModelDesigner> {
         child: _labelled(
           label,
           _locked
-              ? DVStudioStyle.body(value.isEmpty ? '—' : value)
+              ? DVStudioStyle.body(value.isEmpty ? 'None' : value)
               : DVStudioTextInput(
                   key: ValueKey<String>(key),
                   value: value,
@@ -683,7 +683,7 @@ class _DVStudioModelDesignerState extends State<_DVStudioModelDesigner> {
             _labelled(
               'Refers to',
               _locked
-                  ? DVStudioStyle.body(field.relation ?? '—')
+                  ? DVStudioStyle.body(field.relation ?? 'None')
                   : _DVStudioSelect(
                       key: ValueKey<String>('$prefix-relation'),
                       value: field.relation,
@@ -731,7 +731,7 @@ class _DVStudioModelDesignerState extends State<_DVStudioModelDesigner> {
                       'Must look like',
                       _locked
                           ? DVStudioStyle.body(
-                              field.pattern.isEmpty ? '—' : field.pattern)
+                              field.pattern.isEmpty ? 'None' : field.pattern)
                           : DVStudioTextInput(
                               key: ValueKey<String>('$prefix-pattern'),
                               value: field.pattern,

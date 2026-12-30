@@ -37,7 +37,7 @@ String dvExplain(List<String> arguments) {
   final List<DVDiagnostic> family = DVDiagnostics.family(query);
   if (family.isNotEmpty) {
     final StringBuffer out = StringBuffer()
-      ..writeln('${query.toUpperCase()} — ${family.length} codes')
+      ..writeln('${query.toUpperCase()}: ${family.length} codes')
       ..writeln();
     for (final DVDiagnostic entry in family) {
       out.writeln('  ${entry.code}  [${entry.level}]  ${entry.reason}');

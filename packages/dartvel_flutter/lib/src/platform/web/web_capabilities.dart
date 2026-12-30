@@ -293,7 +293,7 @@ const Map<String, String> dvWebUnavailableBindings = <String, String>{
 
   'display.enableKiosk': 'A browser cannot lock itself down; only the machine '
       'that launched it can. What a page can hold is fullscreen, Keyboard '
-      'Lock and Pointer Lock, which is what kiosk.enforce does — and '
+      'Lock and Pointer Lock, which is what kiosk.enforce does, and '
       'DV.Platform.display falls back to it, so enableKiosk() still works.',
   'display.disableKiosk': 'Released through kiosk.release, for the same '
       'reason enableKiosk is: what is held is fullscreen and two locks, not '
@@ -412,5 +412,5 @@ class DVWebPermissionDenied implements Exception {
 
   @override
   String toString() =>
-      'DVWebPermissionDenied: the browser refused $binding — $reason';
+      'DVWebPermissionDenied: the browser refused $binding: $reason';
 }

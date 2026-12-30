@@ -32,7 +32,7 @@ Widget _docsShortcutsPage(BuildContext context) => const DocsArticle(
         Bullets(<String>[
           'mod means Cmd on macOS and iOS, and Ctrl on other platforms, including the web platform being used.',
           'Use ctrl, cmd (or meta), alt and shift joined with +. Letter keys are case-insensitive; add shift explicitly.',
-          'Keys include a–z, 0–9, enter, escape, space, tab, backspace, delete, home, end, pageup, pagedown, up, down, left, right, slash, comma, period, minus, equal and f1–f12.',
+          'Keys include a to z, 0 to 9, enter, escape, space, tab, backspace, delete, home, end, pageup, pagedown, up, down, left, right, slash, comma, period, minus, equal and f1 to f12.',
           'Unknown keys and duplicate combinations in one scope report an error. A page may intentionally override an app shortcut.',
           'The operating system or browser may reserve a combination before the app receives it. These shortcuts run while the app has focus.',
         ]),

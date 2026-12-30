@@ -110,7 +110,7 @@ final class DVDiagnostics {
     ),
     DVDiagnostic(
       code: 'DV-WINDOW-003',
-      reason: 'web popup blocked — called outside a user gesture',
+      reason: 'web popup blocked: called outside a user gesture',
       level: 'warning',
     ),
     DVDiagnostic(

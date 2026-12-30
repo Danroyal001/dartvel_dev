@@ -60,7 +60,7 @@ Widget _vsFlutterflowPage(BuildContext context) => const SiteScroll(<Widget>[
   Section(
     tint: true,
     children: <Widget>[
-      Eyebrow('HONESTLY'),
+      Eyebrow('LIMITS'),
       Heading('Where FlutterFlow is ahead today.'),
       Bullets(<String>[
         'You can build a working app in FlutterFlow Studio without '

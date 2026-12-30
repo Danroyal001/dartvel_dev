@@ -133,8 +133,8 @@ Widget _docsBuildingPage(BuildContext context) => const DocsArticle(
         DocsText('Use --no-cache to bypass cache reads and writes, especially '
             'when prerendered pages read changing external data or the clock. '
             'Corrupt and incomplete entries are rebuilt automatically.'),
-        DocsText('Each compile is keyed on the Dart its entry reaches, not on '
-            'every file of lib/: the web app never imports a backend '
+        DocsText('Each compile is keyed on the Dart its entry reaches. Other '
+            'files in lib/ do not count: the web app never imports a backend '
             'function\'s source, so editing one keeps Flutter\'s compile and '
             'every route\'s capture, and a page edit keeps the backend '
             'compile. An edit that changes only the contents of declared '

@@ -60,7 +60,7 @@ Widget _vsFlutterPage(BuildContext context) => const SiteScroll(<Widget>[
   Section(
     tint: true,
     children: <Widget>[
-      Eyebrow('HONESTLY'),
+      Eyebrow('LIMITS'),
       Heading('Where Flutter on its own is the better choice.'),
       Bullets(<String>[
         'Flutter is the platform. Its supported-platforms page lists '

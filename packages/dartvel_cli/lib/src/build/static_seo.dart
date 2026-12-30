@@ -550,7 +550,7 @@ String dvSitemapStylesheet({
       <head>
         <meta charset="UTF-8"/>
         <meta name="viewport" content="width=device-width, initial-scale=1"/>
-        <title>$name — XML sitemap</title>
+        <title>$name: XML sitemap</title>
         <style>
           :root {
             color-scheme: light dark;
