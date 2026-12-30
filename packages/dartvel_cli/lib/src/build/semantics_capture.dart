@@ -104,6 +104,10 @@ const String _extract = r"""() => {
       // is -- and the document writes it inside its sentence.
       const inSentence = declared === 'in-sentence';
       if (inSentence) declared = null;
+      // A link to another site that asked to open in this tab
+      // (DVLinkTarget.sameTab): the document writes it with no target=_blank.
+      const sameTab = declared === 'same-tab';
+      if (sameTab) declared = null;
       // A text field: Flutter puts a real <input> (or <textarea>) inside the
       // node, named by its own aria-label. Skipping it, as the walk did, left
       // every form out of the document -- a sign-in page went out as its
@@ -134,12 +138,14 @@ const String _extract = r"""() => {
         href: child.getAttribute('href'),
         media: media,
         inSentence: inSentence,
+        sameTab: sameTab,
         children: walk(child),
       };
       // Nothing to say, nowhere to go, nothing inside.
       if (!node.label && !node.href && !node.media
           && node.children.length === 0) continue;
       if (!node.inSentence) delete node.inSentence;
+      if (!node.sameTab) delete node.sameTab;
       if (!node.smsCode) delete node.smsCode;
       if (module) node.module = module;
       if (row) node.row = row;

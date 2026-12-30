@@ -36,6 +36,12 @@ enum DVLinkTarget {
 /// Links register while mounted and only when they chose something other than
 /// [DVLinkTarget.auto]; two links to one address with different choices
 /// resolve to the one mounted last.
+/// The semantics identifier of a link to another site that asked to open in
+/// this tab ([DVLinkTarget.sameTab]). The page served before Flutter takes
+/// over reads it and writes that link with no `target=_blank`, as the running
+/// app follows it.
+const String dvSameTabSemanticsIdentifier = 'dartvel:same-tab';
+
 class DVLinkTargets {
   const DVLinkTargets._();
 
