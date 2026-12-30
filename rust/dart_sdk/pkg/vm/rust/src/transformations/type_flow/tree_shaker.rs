@@ -206,8 +206,23 @@ pub fn treeShakeComponent(component: &mut Component, results: &dyn AnalysisResul
 /// [treeShakeComponent], also returning `treeShakeConstant` (with its cache)
 /// and the component as it was before the shaker, for step final.
 pub fn treeShakeComponentKeeping(component: &mut Component, results: &dyn AnalysisResults) -> (FieldMorpher, ConstantShaker, Component) {
-    let mut clock = super::stage::PhaseClock::new();
-    let snapshot = Component {
+    let snapshot = snapshotOf(component);
+    let index = NodeIndex::new(&snapshot);
+    let coreTypes = CoreTypes::new(&index);
+    let hierarchy = ClassHierarchy::new(&index, &coreTypes);
+    let typeEnvironment = TypeEnvironment::new(&coreTypes, &hierarchy);
+    let (fieldMorpher, constants) = treeShakeWith(component, results, &index, &typeEnvironment);
+    drop(typeEnvironment);
+    drop(hierarchy);
+    drop(coreTypes);
+    drop(index);
+    (fieldMorpher, constants, snapshot)
+}
+
+/// The component as it is before the tree shaker (what its and step
+/// final's type questions see).
+pub fn snapshotOf(component: &Component) -> Component {
+    Component {
         strings: component.strings.clone(),
         names: component.names.clone(),
         uris: component.uris.clone(),
@@ -220,16 +235,23 @@ pub fn treeShakeComponentKeeping(component: &mut Component, results: &dyn Analys
         nextLabel: component.nextLabel,
         nextSwitchCase: component.nextSwitchCase,
         ..Component::default()
-    };
-    let index = NodeIndex::new(&snapshot);
-    let coreTypes = CoreTypes::new(&index);
-    let hierarchy = ClassHierarchy::new(&index, &coreTypes);
-    let typeEnvironment = TypeEnvironment::new(&coreTypes, &hierarchy);
+    }
+}
+
+/// The tree shaker on [component], asking [index] (over the component's
+/// [snapshotOf]) and [typeEnvironment] its type questions.
+pub fn treeShakeWith<'s>(
+    component: &mut Component,
+    results: &dyn AnalysisResults,
+    index: &'s NodeIndex<'s>,
+    typeEnvironment: &'s TypeEnvironment<'s>,
+) -> (FieldMorpher, ConstantShaker) {
+    let mut clock = super::stage::PhaseClock::new();
     let snap = Snapshot {
-        index: &index,
-        typeEnvironment: &typeEnvironment,
-        unsafeCast: getMember(&index, "dart:_internal", None, "unsafeCast").expect("dart:_internal::unsafeCast"),
-        finalizableClass: getClass(&index, "dart:ffi", "Finalizable"),
+        index,
+        typeEnvironment,
+        unsafeCast: getMember(index, "dart:_internal", None, "unsafeCast").expect("dart:_internal::unsafeCast"),
+        finalizableClass: getClass(index, "dart:ffi", "Finalizable"),
     };
     clock.mark("tree shaker: snapshot");
     let mut shaker = TreeShaker::new(component, results, snap);
@@ -246,12 +268,7 @@ pub fn treeShakeComponentKeeping(component: &mut Component, results: &dyn Analys
     let mut constants = std::mem::take(&mut shaker.constants);
     constants.identities = identities;
     let fieldMorpher = std::mem::take(&mut shaker.fieldMorpher);
-    drop(shaker);
-    drop(typeEnvironment);
-    drop(hierarchy);
-    drop(coreTypes);
-    drop(index);
-    (fieldMorpher, constants, snapshot)
+    (fieldMorpher, constants)
 }
 
 fn keyOf(offset: Offset) -> Option<NodeKey> {

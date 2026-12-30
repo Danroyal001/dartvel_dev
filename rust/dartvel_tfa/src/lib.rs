@@ -30,22 +30,31 @@ const STACK_BYTES: usize = 1 << 30;
 /// after it, `Err` with why the port declined.
 pub fn stage(input: &[u8]) -> Result<Vec<u8>, String> {
     let input = input.to_vec();
-    let worker = std::thread::Builder::new()
+    let (answer, answered) = std::sync::mpsc::channel::<Result<Vec<u8>, String>>();
+    // The worker hands the answer back as soon as it has it and frees the
+    // component afterwards, while the caller goes on.
+    std::thread::Builder::new()
         .name("dartvel_tfa".into())
         .stack_size(STACK_BYTES)
-        .spawn(move || -> Result<Vec<u8>, String> {
+        .spawn(move || {
             // Upstream reads TFA's input with no repositories added.
             let mut component: Component =
-                loadComponentWithMetadataInOrder(&input, &[], &|| -> Vec<Box<dyn MetadataRepository>> { vec![] }).map_err(|e| e.to_string())?;
+                match loadComponentWithMetadataInOrder(&input, &[], &|| -> Vec<Box<dyn MetadataRepository>> { vec![] }) {
+                    Ok(component) => component,
+                    Err(e) => {
+                        let _ = answer.send(Err(e.to_string()));
+                        return;
+                    }
+                };
             drop(input);
-            transformComponent(&mut component, Upstream::Dart3_14_2)?;
-            writeComponentToBytes(&component).map_err(|e| e.to_string())
+            let result = transformComponent(&mut component, Upstream::Dart3_14_2)
+                .and_then(|()| writeComponentToBytes(&component).map_err(|e| e.to_string()));
+            let _ = answer.send(result);
+            drop(component);
         })
         .map_err(|e| format!("no thread for the stage: {e}"))?;
-    match worker.join() {
-        Ok(result) => result,
-        Err(_) => Err("the stage panicked".into()),
-    }
+    // A panic drops the sender without an answer.
+    answered.recv().unwrap_or_else(|_| Err("the stage panicked".into()))
 }
 
 static QUIET: Once = Once::new();
