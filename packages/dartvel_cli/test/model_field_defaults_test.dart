@@ -78,6 +78,12 @@ this.mood = .happy}) : joined = joined ?? DateTime(2020, 1, 2);
 import 'dart:convert' as convert;
 ${source.substring(helperStart, helperEnd)}
 String dvTenantTable(String table) => table;
+// The framework's, as the generated reader throws it for a record lacking a
+// field its model cannot do without (dartvel_core's model_query.dart).
+class DVIncompleteRecordError extends StateError {
+  DVIncompleteRecordError(String model, String field, Object? key)
+      : super('\$model.\$field is missing or null in record \$key');
+}
 class Player({required final String id, required final String storyJson,
 required final int score, required final double weight, required final bool ready,
 required final DateTime joined, required final Mood mood, required final String quoted}) {
