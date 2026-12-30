@@ -164,6 +164,9 @@ void main() {
       'Your plan stays active until the end of the last month you paid for, '
           'then it stops. We make no further charges.',
       'We do not refund part of a month.',
+      // Prepaid plans (coordinator default, 30 Dec; the owner may change it).
+      "If you paid for several months ahead, we don\\'t refund the months "
+          "you haven\\'t used yet, unless the charge was a mistake.",
       'If we charged you by mistake, such as a double charge, a charge after '
           'you cancelled, or the wrong amount, tell us within 14 days and we '
           'refund it in full.',
