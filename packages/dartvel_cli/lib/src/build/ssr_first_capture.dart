@@ -75,7 +75,7 @@ const String dvLayoutControlsScript = r'''() => {
   };
   const out = [];
   const seen = new Set();
-  for (const el of host.querySelectorAll('a[href], [role="button"], input, textarea, [flt-semantics-identifier^="dartvel:reveal"], [flt-semantics-identifier^="dartvel:module|"]')) {
+  for (const el of host.querySelectorAll('a[href], [role="button"], input, textarea, [flt-semantics-identifier^="dartvel:reveal"], [flt-semantics-identifier^="dartvel:module|"], [flt-semantics-identifier^="dartvel:row|"]')) {
     if (seen.has(el)) continue;
     seen.add(el);
     const r = box(el);
@@ -83,6 +83,11 @@ const String dvLayoutControlsScript = r'''() => {
     const identifier = el.getAttribute('flt-semantics-identifier') || '';
     if (identifier.startsWith('dartvel:reveal')) {
       out.push({k: 'r', name: el.getAttribute('aria-label') || own(el), r});
+    } else if (identifier.startsWith('dartvel:row|')) {
+      // A row of a list whose length changes by request (DVModifier.pageRow):
+      // its box marks what is painted inside it with the row, which the
+      // server repeats or leaves out with it. A link inside it is read below.
+      out.push({k: 'w', name: identifier.slice('dartvel:row|'.length), r});
     } else if (identifier.startsWith('dartvel:module|') && el.tagName !== 'A') {
       // A module's card or section (module_slots.dart): its box marks what
       // is painted inside it, which the server leaves out with it while the

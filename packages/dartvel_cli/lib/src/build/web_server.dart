@@ -92,6 +92,7 @@ String dvWebServerManifest({
   Set<String> guarded = const <String>{},
   Map<String, String> signedOut = const <String, String>{},
   Set<String> uncached = const <String>{},
+  Map<String, Object?> captureAnswers = const <String, Object?>{},
   String? signIn,
   Map<String, DVConfiguredRedirectDeclaration> redirects = const <String, DVConfiguredRedirectDeclaration>{},
   DVImageVariants? images,
@@ -108,6 +109,9 @@ String dvWebServerManifest({
       // Where the server sends somebody signed out who asked for a guarded
       // route: the sign-in page the client's gate sends them to.
       if (signIn != null) 'signIn': signIn,
+      // The capture answers the server reads again as each visitor, to say
+      // their own values in the captured page (capture/answers.json).
+      if (captureAnswers.isNotEmpty) 'captureAnswers': captureAnswers,
       // dartvel.redirects, answered by the server before anything else.
       if (redirects.isNotEmpty)
         'redirects': <String, Object?>{

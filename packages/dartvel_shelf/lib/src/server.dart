@@ -33,6 +33,7 @@ import 'request_body.dart';
 import 'request_queue.dart';
 import 'web_socket.dart';
 import 'ssr_helper.dart';
+import 'capture_answers_serving.dart' show dvServingApp;
 import 'page_policy.dart';
 import 'package:ffi/ffi.dart' as pkgffi;
 
@@ -509,14 +510,16 @@ Future<ServerHandle> serve(
       return Router.measure(req, () async {
         final resp = await handler(req);
         if (resp.status == 404 && req.method == 'GET') {
-          return dvServePage(req, spaRoot, pageData: pageData, pageStore: pageStore, publishedRoutes: publishedRoutes);
+          // The page, saying this visitor's values where the capture said the
+          // sample's: its capture answers are read again through [handler].
+          return dvServingApp(handler, () => dvServePage(req, spaRoot, pageData: pageData, pageStore: pageStore, publishedRoutes: publishedRoutes));
         }
         // HEAD is GET without the body. Answering it 404 told an uptime
         // monitor, a link checker and a crawler that asks HEAD first that a
         // page served to every browser was not there.
         if (resp.status == 404 && req.method == 'HEAD') {
-          final page = await dvServePage(req, spaRoot,
-              pageData: pageData, pageStore: pageStore, publishedRoutes: publishedRoutes);
+          final page = await dvServingApp(handler, () => dvServePage(req, spaRoot,
+              pageData: pageData, pageStore: pageStore, publishedRoutes: publishedRoutes));
           return Response(page.status,
               headers: page.headers, body: const Stream<List<int>>.empty());
         }
@@ -1099,8 +1102,8 @@ Future<ServerHandle> serve(
     unawaited(Future<void>.delayed(const Duration(seconds: 1), () async {
       if (stopped) return;
       try {
-        final DVCacheWarmResult warmed = await dvWarmRenderedPages(root,
-            origin: origin, pageData: pageData, pageStore: pageStore, publishedRoutes: publishedRoutes, stopped: () => stopped);
+        final DVCacheWarmResult warmed = await dvServingApp(handler, () => dvWarmRenderedPages(root,
+            origin: origin, pageData: pageData, pageStore: pageStore, publishedRoutes: publishedRoutes, stopped: () => stopped));
         stderr.writeln(warmed.describe());
       } on Object catch (error) {
         stderr.writeln('dartvel: cache warm stopped (${error.runtimeType})');

@@ -194,6 +194,22 @@ void main() {
         <String, Object?>{'k': 'm', 'name': 'gallery', 'r': <Object?>[10, 100, 300, 120]},
       ]);
     });
+
+    test("a row of a request-sized list is read with its list and box", () async {
+      final Page page = await browser.newPage();
+      await page.setContent('<!DOCTYPE html><html><body style="margin:0"><flt-semantics-host>'
+          '<flt-semantics style="position:absolute;left:0;top:0;width:400px;height:900px">'
+          '<flt-semantics flt-semantics-identifier="dartvel:row|rules" style="position:absolute;left:10px;top:100px;width:300px;height:40px"></flt-semantics>'
+          '<flt-semantics flt-semantics-identifier="dartvel:row|rules" style="position:absolute;left:10px;top:150px;width:300px;height:40px"></flt-semantics>'
+          '</flt-semantics></flt-semantics-host></body></html>');
+      final List<Object?> controls =
+          jsonDecode(await page.evaluate<String>(dvLayoutControlsScript)) as List<Object?>;
+      await page.close();
+      expect(controls, <Object?>[
+        <String, Object?>{'k': 'w', 'name': 'rules', 'r': <Object?>[10, 100, 300, 40]},
+        <String, Object?>{'k': 'w', 'name': 'rules', 'r': <Object?>[10, 150, 300, 40]},
+      ]);
+    });
   });
 }
 

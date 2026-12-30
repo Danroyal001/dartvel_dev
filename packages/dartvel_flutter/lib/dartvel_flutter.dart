@@ -1492,6 +1492,13 @@ class DVModifier {
 
   /// A Dartvel role, namespaced, travelling as the node's identifier.
   final String? semanticRoleValue;
+
+  /// The list this is a row of ([pageRow]), as the identifier of a node of
+  /// its own around it.
+  final String? pageRowValue;
+
+  /// The list each child of this box is a row of ([pageRows]).
+  final String? pageRowsValue;
   final Size? minimumTapTargetValue;
   final bool inputValue;
   final String? inputLabelValue;
@@ -1576,6 +1583,8 @@ class DVModifier {
     this.semanticButtonValue,
     this.semanticHeadingValue,
     this.semanticRoleValue,
+    this.pageRowValue,
+    this.pageRowsValue,
     this.minimumTapTargetValue,
     this.inputValue = false,
     this.inputLabelValue,
@@ -1645,6 +1654,8 @@ class DVModifier {
         semanticButtonValue = null,
         semanticHeadingValue = null,
         semanticRoleValue = null,
+        pageRowValue = null,
+        pageRowsValue = null,
         minimumTapTargetValue = null,
         inputValue = false,
         inputLabelValue = null,
@@ -1714,6 +1725,8 @@ class DVModifier {
     bool? semanticButtonValue,
     int? semanticHeadingValue,
     String? semanticRoleValue,
+    String? pageRowValue,
+    String? pageRowsValue,
     Size? minimumTapTargetValue,
     bool? inputValue,
     String? inputLabelValue,
@@ -1811,6 +1824,8 @@ class DVModifier {
       semanticRoleValue: clearInteraction
           ? null
           : (semanticRoleValue ?? this.semanticRoleValue),
+      pageRowValue: clearInteraction ? null : (pageRowValue ?? this.pageRowValue),
+      pageRowsValue: pageRowsValue ?? this.pageRowsValue,
       minimumTapTargetValue:
           minimumTapTargetValue ?? this.minimumTapTargetValue,
       inputValue: inputValue ?? this.inputValue,
@@ -2257,6 +2272,8 @@ class DVModifier {
         semanticHeadingValue:
             other.semanticHeadingValue ?? semanticHeadingValue,
         semanticRoleValue: other.semanticRoleValue ?? semanticRoleValue,
+        pageRowValue: other.pageRowValue ?? pageRowValue,
+        pageRowsValue: other.pageRowsValue ?? pageRowsValue,
         minimumTapTargetValue:
             other.minimumTapTargetValue ?? minimumTapTargetValue,
         inputValue: other.inputValue || inputValue,
@@ -2492,6 +2509,31 @@ class DVModifier {
       throw ArgumentError.value(name, 'name', 'a page slot is named with letters, digits, ".", "_" and "-"');
     }
     return semanticRole('slot:$name');
+  }
+
+  /// Mark this as one row of the list [name], whose rows change by request:
+  /// a hotel's house rules, its rooms, the courses of a school.
+  ///
+  /// The web-server binary serves each page as the build captured it, with
+  /// the rows the build saw. With every row marked, the build records where
+  /// each is, and the route's page data (`DVPageData(rows: {name: [...]})`)
+  /// gives the request's rows: the server lays out as many as the request
+  /// has, each saying its own text in its `pageSlot`s, and moves what follows
+  /// the list by the rows added or removed. [name] is letters, digits, `.`,
+  /// `_` and `-`.
+  DVModifier pageRow(String name) {
+    if (!RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(name)) {
+      throw ArgumentError.value(name, 'name', 'a page row is named with letters, digits, ".", "_" and "-"');
+    }
+    return _copyWith(pageRowValue: 'dartvel:row|$name');
+  }
+
+  /// Mark every child of this list, grid or row as a row of the list [name]
+  /// ([pageRow] on each, written once): the rows a `DVBox.builder` builds
+  /// from its items and the children a `DVBox.list` is handed alike.
+  DVModifier pageRows(String name) {
+    pageRow(name);
+    return _copyWith(pageRowsValue: 'dartvel:row|$name');
   }
 
   /// Give this box an id of its own on the page, so a link to
@@ -3596,6 +3638,12 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
       }
     }
 
+    // A row of a list whose length changes by request (pageRow): a node of
+    // its own around the row, for the build to find it.
+    if (m?.pageRowValue != null) {
+      result = Semantics(container: true, identifier: m!.pageRowValue, child: result);
+    }
+
     if (gestures != null) result = gestures.announce(result);
 
     result = dvWrapDragDrop(result, m?.dropTargetValue, m?.draggableValue);
@@ -3644,7 +3692,20 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
   }
 
   Widget? _buildContent(BuildContext context) {
-    final builder = _itemBuilder;
+    // Each child a row of a request-sized list (DVModifier.pageRows).
+    final String? rows = _modifier?.pageRowsValue;
+    // A Dartvel widget takes the mark on its own modifier, so it lands inside
+    // what the widget is outermost (the Expanded a .fill() is, which only
+    // works as the list's direct child); anything else is wrapped.
+    Widget row(Widget child) => switch (child) {
+          _ when rows == null => child,
+          final DVModifierChain<Widget> chained when chained.chainModifier?.pageRowValue == null =>
+            chained.withModifier((chained.chainModifier ?? const DVModifier())._copyWith(pageRowValue: rows)),
+          Flexible() => child,
+          _ => Semantics(container: true, identifier: rows, child: child),
+        };
+    final Widget Function(BuildContext, T)? built = _itemBuilder;
+    final builder = built == null || rows == null ? built : (BuildContext context, T item) => row(built(context, item));
     final items = _items;
     if (builder != null && items != null) {
       return _buildDynamicCollection(context, items, builder);
@@ -3652,7 +3713,8 @@ class DVBox<T> extends StatelessWidget with DVModifierChain<DVBox<T>> {
 
     final child = _child;
     if (child != null) return _maybeScrollable(child);
-    final children = _children;
+    final List<Widget>? handed = _children;
+    final children = handed == null || rows == null ? handed : <Widget>[for (final Widget child in handed) row(child)];
     if (children != null) return _buildStaticCollection(context, children);
     return null;
   }
@@ -5438,6 +5500,11 @@ class DVText extends StatelessWidget with DVModifierChain<DVText> {
     // "heading".
     // Double tap, swipes and a custom gesture on text, as on a box; the
     // swipes are offered to a screen reader outside the text's own label.
+    // A row of a list whose length changes by request (pageRow): a node of
+    // its own around the text, which keeps its own role and slot.
+    if (modifier?.pageRowValue != null) {
+      result = Semantics(container: true, identifier: modifier!.pageRowValue, child: result);
+    }
     final DVGestureSet? gestures = modifier?.gestureSet;
     if (gestures != null) result = gestures.announce(gestures.wrap(result));
 

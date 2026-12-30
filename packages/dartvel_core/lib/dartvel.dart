@@ -414,6 +414,8 @@ export 'src/config/accessibility_controls.dart';
 export 'src/web/off_switches.dart' show DVOffSwitches, dvOffVariable, dvOffMetaName;
 export 'src/web/ssr_first.dart';
 export 'src/web/ssr_first_layout.dart';
+export 'src/web/capture_data.dart' hide dvCapturedPageWords;
+export 'src/web/page_rows.dart';
 export 'src/web/inline_script_csp.dart';
 export 'src/web/csp_sources.dart';
 export 'src/web/document_slots.dart';

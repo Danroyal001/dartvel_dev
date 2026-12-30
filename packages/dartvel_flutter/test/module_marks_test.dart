@@ -91,4 +91,16 @@ void main() {
     expect(links.map((DVModuleLink link) => link.target.path), <String>['/reports', '/']);
     expect(links.map((DVModuleLink link) => link.label), <String>['Reports', 'Home']);
   });
+
+  testWidgets("every card of a slot is a row of the slot, the application's own too", (WidgetTester tester) async {
+    DV.Modules.contribute(
+      DVModuleSlots.dashboard,
+      DVModuleCard(title: 'Today', builder: (BuildContext context) => const Text('Arrivals today')),
+    );
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await tester.pumpWidget(const _Page());
+    expect(_identifiersAbove(tester, find.text('Sales this week')), contains('dartvel:row|dartvel.dashboard'));
+    expect(_identifiersAbove(tester, find.text('Arrivals today')), contains('dartvel:row|dartvel.dashboard'));
+    semantics.dispose();
+  });
 }

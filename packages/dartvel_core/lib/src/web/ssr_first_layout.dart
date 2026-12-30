@@ -116,11 +116,17 @@ class _Control {
         json['name'] as String?,
       ),
       rect = _rect(json['r']),
-      module = json['k'] == 'm' ? json['name'] as String? : json['m'] as String?;
+      module = json['k'] == 'm' ? json['name'] as String? : json['m'] as String?,
+      row = json['k'] == 'w' ? json['name'] as String? : null;
 
   /// For a module's contribution (`k: m`, a card or a record section, or a
   /// link it added, `m`): the module. Its box marks what is painted inside it.
   final String? module;
+
+  /// For a row of a list whose length changes by request (`k: w`,
+  /// `DVModifier.pageRow`): the list. Its box marks what is painted inside
+  /// it with the list and the row's index.
+  final String? row;
 
   /// Its box in the capture with a module switched off, by module.
   final Map<String, List<double>> off = <String, List<double>>{};
@@ -685,6 +691,7 @@ class _Layout {
     _markReaderControls();
     _buildLayer();
     _markModulePieces();
+    _markRowPieces();
     _wrapText(texts);
     _wrapSentences();
 
@@ -1211,8 +1218,10 @@ class _Layout {
   /// no link for the words on screen and they could not be selected
   /// (EatingToday's header, ChopDesk's landing page, Dartvel 3.47.12).
   ///
-  /// A control none of whose text was matched at any width takes the words
-  /// painted inside its box that nothing else took, as a span of its own
+  /// A control takes the words painted inside its box that nothing else
+  /// took, as a span of its own -- all of them for one none of whose text
+  /// was matched, the rest for one that paints more than its name (a room
+  /// card's summary under its name and price, Dartvel 3.50.14) --
   /// (`dvo`, shown only while the document is laid out). It is
   /// `aria-hidden`, so a screen reader still hears the name and nothing
   /// twice; find and selection read it like any other text. Icon glyphs
@@ -1223,10 +1232,6 @@ class _Layout {
   final Set<_Node> _paintedOnly = <_Node>{};
 
   void _adoptPaintedWords() {
-    final Set<_Node> spoken = <_Node>{
-      for (final _Node run in runs)
-        if (run.container != null) run.container!,
-    };
     bool words(String text) {
       if (text.trim().isEmpty) return false;
       bool letter = false;
@@ -1237,9 +1242,27 @@ class _Layout {
       return letter;
     }
 
+    // A word painted inside a control's own box (not reached past the
+    // screen's edge) is that control's, the smallest such box first: a
+    // card cut by a phone's screen reaches down over the next card, whose
+    // words are the next card's (hotel-dv's rooms, Dartvel 3.50.15).
+    _Node? ownerAt(_Item item, int w) {
+      _Node? owner;
+      double area = double.infinity;
+      for (final (_Node other, String _, _Token _) in _docControls) {
+        if (other.kind != 'control') continue;
+        final List<double>? box = other.boxes[w];
+        if (box == null || !_inside(item.rect, box)) continue;
+        if (box[2] * box[3] < area) {
+          area = box[2] * box[3];
+          owner = other;
+        }
+      }
+      return owner;
+    }
+
     for (final (_Node control, String _, _Token token) in _docControls) {
       if (control.kind != 'control' || control.boxes.isEmpty) continue;
-      if (spoken.contains(control)) continue;
       // Each painted paragraph inside the box, by its words and which of
       // those words it is, so the same paragraph is one run at every width.
       final Map<String, _Node> byKey = <String, _Node>{};
@@ -1249,7 +1272,8 @@ class _Layout {
         if (box == null) continue;
         final List<_Item> inside = <_Item>[
           for (final _Item item in widths[w].items)
-            if (!item.used && item.kind == 't' && words(item.text) && _inside(item.rect, box))
+            if (!item.used && item.kind == 't' && words(item.text) && _inside(item.rect, box) &&
+                (ownerAt(item, w) ?? control) == control)
               item,
         ]..sort((_Item a, _Item b) => a.rect[1] != b.rect[1]
             ? a.rect[1].compareTo(b.rect[1])
@@ -1600,6 +1624,53 @@ class _Layout {
   /// server leaves it out with the contribution while the module is off
   /// (module_marks.dart). A card's surface went on showing, empty, when only
   /// its link was left out.
+  /// Each piece of the layer painted inside the same row of a request-sized
+  /// list at every width (`k: w` boxes, numbered in page order per list):
+  /// `<list>|<index>`.
+  final Map<_Node, String> _pieceRows = <_Node, String>{};
+
+  void _markRowPieces() {
+    final List<List<(String, List<double>)>> boxes = <List<(String, List<double>)>>[
+      for (int w = 0; w < widths.length; w++) <(String, List<double>)>[],
+    ];
+    bool any = false;
+    for (int w = 0; w < widths.length; w++) {
+      final Map<String, int> counts = <String, int>{};
+      for (final _Control control in widths[w].controls) {
+        final String? row = control.row;
+        if (row == null || !RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(row)) continue;
+        final int index = counts[row] = (counts[row] ?? -1) + 1;
+        boxes[w].add(('$row|$index', control.rect));
+        any = true;
+      }
+    }
+    if (!any) return;
+    bool inside(List<double> piece, List<double> box) =>
+        piece[0] >= box[0] - 1 &&
+        piece[1] >= box[1] - 1 &&
+        piece[0] + piece[2] <= box[0] + box[2] + 1 &&
+        piece[1] + piece[3] <= box[1] + box[3] + 1;
+    for (final _Node piece in layer) {
+      String? owner;
+      bool everywhere = piece.items.isNotEmpty;
+      for (final MapEntry<int, _Item> entry in piece.items.entries) {
+        String? here;
+        for (final (String row, List<double> box) in boxes[entry.key]) {
+          if (inside(entry.value.rect, box)) {
+            here = row;
+            break;
+          }
+        }
+        if (here == null || (owner != null && owner != here)) {
+          everywhere = false;
+          break;
+        }
+        owner = here;
+      }
+      if (everywhere && owner != null) _pieceRows[piece] = owner;
+    }
+  }
+
   void _markModulePieces() {
     final List<List<(String, List<double>)>> boxes = <List<(String, List<double>)>>[
       for (int w = 0; w < widths.length; w++) <(String, List<double>)>[],
@@ -1757,8 +1828,13 @@ class _Layout {
     return out.toString();
   }
 
-  String _moduleMark(_Node node) => switch (_pieceModules[node]) {
+  String _moduleMark(_Node node) =>
+      switch (_pieceModules[node]) {
         final String module => ' data-dv-module="$module"',
+        null => '',
+      } +
+      switch (_pieceRows[node]) {
+        final String row => ' data-dv-row="$row"',
         null => '',
       };
 
