@@ -2890,6 +2890,11 @@ final class _ThemeWidth {
   /// the page has a column at this width.
   (double, double, double)? column;
   final List<(String, double)> after = <(String, double)>[];
+
+  /// What the app paints for a field and a button on this page at this
+  /// width: its surface and its words.
+  final List<(_Item, _Item?)> fields = <(_Item, _Item?)>[];
+  final List<(_Item, _Item?)> buttons = <(_Item, _Item?)>[];
 }
 
 /// [html]'s contribution to the theme, laid out from [capture]; null when
@@ -2927,6 +2932,98 @@ DVSsrThemePage? dvSsrFirstThemePage(
   return (document: document, theme: _themePageOf(layout, widths));
 }
 
+/// The surface and words the app paints for each field and button of the
+/// page at width [w], into [part]: the largest box with a fill or border
+/// inside the control's box, and the first words inside it.
+void _themeControls(_Layout layout, _Width width, int w, _ThemeWidth part) {
+  bool inside(List<double> piece, List<double> box) =>
+      piece[0] >= box[0] - 1 &&
+      piece[1] >= box[1] - 1 &&
+      piece[0] + piece[2] <= box[0] + box[2] + 1 &&
+      piece[1] + piece[3] <= box[1] + box[3] + 1;
+  for (final (_Node node, String key, _Token _) in layout._docControls) {
+    final bool field = node.kind == 'field';
+    if (!field && !key.startsWith('b|')) continue;
+    final List<double>? box = node.boxes[w];
+    if (box == null) continue;
+    _Item? surface;
+    _Item? words;
+    for (final _Item item in width.items) {
+      if (!inside(item.rect, box)) continue;
+      if (item.kind == 'b' && (_colour(item.json['bg']) != null || item.json['bd'] is List)) {
+        if (surface == null || item.rect[2] * item.rect[3] > surface.rect[2] * surface.rect[3]) surface = item;
+      } else if (words == null && (item.kind == 't' || item.kind == 'e') && item.runs.isNotEmpty) {
+        words = item;
+      }
+    }
+    if (field) {
+      words ??= node.hints[w];
+    }
+    if (surface == null) continue;
+    (field ? part.fields : part.buttons).add((surface, words));
+  }
+}
+
+/// A field's or button's look for the reading column with scripting off:
+/// its surface's fill, border and corners, its words' font and colour, and
+/// the room the app leaves around them.
+String _themeControlStyle(_Layout layout, (_Item, _Item?) sample, {required bool dark}) {
+  final (_Item surface, _Item? words) = sample;
+  final _Item? paint = dark ? surface.dark : surface;
+  final Map<String, Object?>? run = switch (dark ? words?.dark : words) {
+    final _Item item when item.runs.isNotEmpty => item.runs.first,
+    _ => null,
+  };
+  final List<String> out = <String>[];
+  if (paint != null) {
+    final Map<String, Object?> json = paint.json;
+    // No fill and no corners are the app's too: a field drawn as a line keeps
+    // none of the reading column's own box under it.
+    out.add('background-color:${_colour(json['bg']) ?? 'transparent'}');
+    if (!dark) {
+      out.add(json['rad'] is List ? 'border-radius:${_radii(json['rad'])}' : 'border-radius:0');
+      out.add(json['bd'] is List ? layout._border(json['bd']! as List<Object?>).join(';') : 'border:0');
+    } else if (json['bd'] is List) {
+      final List<Object?> border = json['bd']! as List<Object?>;
+      final String? colour = border.length > 1 ? _colour(border[1]) : null;
+      if (colour != null) out.add('border-color:$colour');
+    }
+  }
+  final String? textColour = run == null ? null : _colour(run['c']);
+  if (textColour != null) out.add('color:$textColour');
+  if (!dark && run != null && words != null) {
+    out.add('font:${layout._font(run, words.json['lh'])}');
+    final double left = math.max(0, words.rect[0] - surface.rect[0]).roundToDouble();
+    final double top = math.max(0, (surface.rect[3] - words.rect[3]) / 2).roundToDouble();
+    out.add('padding:${_num(top)}px ${_num(left)}px');
+  }
+  return out.join(';');
+}
+
+/// The stylesheet for fields and buttons with scripting off, from the
+/// first page that paints each; empty when none does.
+String _themeControlsCss(_Layout layout, List<(_Item, _Item?)> fields, List<(_Item, _Item?)> buttons) {
+  const String fieldSelector = '.dv-fallback :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio])'
+      ':not([type=submit]):not([type=button]),textarea,select)';
+  const String buttonSelector = '.dv-fallback :is(button,[role=button],input[type=submit],input[type=button])';
+  final StringBuffer light = StringBuffer();
+  final StringBuffer dark = StringBuffer();
+  if (fields.isNotEmpty) {
+    light.write('$fieldSelector{display:block;width:100%;box-sizing:border-box;margin:4px 0 12px;'
+        '${_themeControlStyle(layout, fields.first, dark: false)}}');
+    final String night = _themeControlStyle(layout, fields.first, dark: true);
+    if (night.isNotEmpty) dark.write('$fieldSelector{$night}');
+  }
+  if (buttons.isNotEmpty) {
+    light.write('$buttonSelector{display:inline-block;cursor:pointer;'
+        '${_themeControlStyle(layout, buttons.first, dark: false)}}');
+    final String night = _themeControlStyle(layout, buttons.first, dark: true);
+    if (night.isNotEmpty) dark.write('$buttonSelector{$night}');
+  }
+  if (light.isEmpty) return '';
+  return '@media (scripting:none){$light${dark.isEmpty ? '' : '@media (prefers-color-scheme:dark){$dark}'}}';
+}
+
 /// The theme part of a page [layout] has laid out at [widths].
 DVSsrThemePage _themePageOf(_Layout layout, List<_Width> widths) {
   final List<_ThemeWidth> parts = <_ThemeWidth>[];
@@ -2934,6 +3031,7 @@ DVSsrThemePage _themePageOf(_Layout layout, List<_Width> widths) {
     final int width = widths[w].width.round();
     final _ThemeWidth part = _ThemeWidth(width);
     parts.add(part);
+    _themeControls(layout, widths[w], w, part);
     final List<(String, _Item)> blocks = <(String, _Item)>[];
     for (final _TextNode text in layout._texts) {
       final String? role = text.block;
@@ -3004,6 +3102,8 @@ String? dvSsrFirstThemeFromPages(
   final Map<int, List<double>> tops = <int, List<double>>{};
   final Map<int, Map<String, List<double>>> after = <int, Map<String, List<double>>>{};
   _Layout? styler;
+  final List<(_Item, _Item?)> fields = <(_Item, _Item?)>[];
+  final List<(_Item, _Item?)> buttons = <(_Item, _Item?)>[];
   for (final DVSsrThemePage? page in pages) {
     if (page == null) continue;
     if (styler == null) {
@@ -3012,6 +3112,8 @@ String? dvSsrFirstThemeFromPages(
     }
     for (final _ThemeWidth part in page._widths) {
       final int width = part.width;
+      fields.addAll(part.fields);
+      buttons.addAll(part.buttons);
       for (final (String role, _Item item) in part.styled) {
         styles.putIfAbsent(width, () => <String, List<_Item>>{}).putIfAbsent(role, () => <_Item>[]).add(item);
       }
@@ -3175,5 +3277,7 @@ String? dvSsrFirstThemeFromPages(
     gated.write(index == 0 ? '$block' : '@media (min-width:${width}px){$block}');
   }
   return '${layout._fontFaces()}'
-      '@media screen and (scripting:enabled){html:not([data-dv-app]):not([data-dv-plain]){$gated}}';
+      '@media screen and (scripting:enabled){html:not([data-dv-app]):not([data-dv-plain]){$gated}}'
+      // With scripting off: the reading column's fields and buttons.
+      '${_themeControlsCss(layout, fields, buttons)}';
 }

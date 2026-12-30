@@ -70,7 +70,8 @@ to the thank-you page at `/contact/sent` (under wherever the module is
 mounted). A message sent with the app lands on that page too, so both
 ways of sending end at the same address. The page is the one the build
 captured, in the app's look, with its fields made the form; the app takes
-over in place.
+over in place. With scripting off the fields and the button keep the
+app's fill, border, corners and colours, light and dark.
 
 ## Settings
 

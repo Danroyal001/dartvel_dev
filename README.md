@@ -186,6 +186,7 @@ added is marked when the build captures the page, and while the module is off
 the server leaves it out, so a reader without scripts or a crawler never gets
 a dead link, and what came after it is already where the app draws it, so
 nothing moves when the app takes over. See [Switch modules on and off](https://dartvel.dev/docs/modules#switch-on-and-off).
+a dead link. See [Switch modules on and off](https://dartvel.dev/docs/modules#switch-on-and-off).
 
 ### First-party modules
 
@@ -939,6 +940,9 @@ paints ("Browse every recipe" painting "Recipes") carries the painted words
 as its own text, so Ctrl+F finds the link by what is on screen while a screen
 reader still hears its name. A link on the fold, its box cut by the screen's
 edge, keeps its own words even when a heading further down has the same ones.
+With scripting off the document is a reading column, and a form in it keeps
+the app's look for its fields and buttons (fill, border, corners, colours;
+light and dark) rather than the browser's grey boxes.
 See docs/web-performance.md.
 
 Earlier releases (0.13.22 to 0.13.24) showed a picture of each page, captured

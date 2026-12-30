@@ -239,6 +239,9 @@ int _stringEnd(String source, int start, String quote) {
   return source.length;
 }
 
+/// The at-rules whose braces hold rules rather than declarations.
+final RegExp _groupingRule = RegExp(r'^@(-[a-z]+-)?(media|supports|layer|container|document|scope|starting-style)\b');
+
 /// [css] without its comments or the whitespace that only made it readable.
 ///
 /// The spaces that carry meaning stay: the one between `nav` and `a` that
@@ -248,6 +251,15 @@ String dvMinifyCss(String css) {
   final StringBuffer out = StringBuffer();
   int depth = 0;
   int parens = 0;
+  // For each open brace, whether it holds rules (`@media`, `@supports` and
+  // the other grouping rules) rather than declarations. Inside one, a
+  // selector is still a selector: the space in `@media (x){nav :hover{}}` is
+  // a combinator, and taking it made the rule match nothing.
+  final List<bool> holdsRules = <bool>[];
+  // The start of the current rule's prelude (its selector or at-rule), as
+  // written: enough of it to name a grouping rule. Only the start, so a
+  // layout stylesheet of thousands of rules is not copied once per brace.
+  final StringBuffer prelude = StringBuffer();
   bool space = false;
   // Nothing needs a space before it at the start of a file, and nothing needs
   // one after a brace, a semicolon or a comma.
@@ -280,8 +292,9 @@ String dvMinifyCss(String css) {
     // In a declaration or inside parentheses, `:` separates a property from
     // its value. In a selector it starts a pseudo-class, where the space in
     // `p :first-child` is a combinator and not decoration.
-    final bool inValue = depth > 0 || parens > 0;
-    final bool selector = depth == 0 && parens == 0;
+    final bool inRules = depth == 0 || holdsRules.last;
+    final bool inValue = !inRules || parens > 0;
+    final bool selector = inRules && parens == 0;
     final bool combinator = selector && (c == '>' || c == '+' || c == '~');
     final bool tightBefore =
         c == '{' || c == '}' || c == ';' || c == ',' || c == ')' || (c == ':' && inValue) || combinator;
@@ -295,7 +308,10 @@ String dvMinifyCss(String css) {
       release();
     }
 
-    if (space && !tightBefore && !tightAfter && out.isNotEmpty) out.write(' ');
+    if (space && !tightBefore && !tightAfter && out.isNotEmpty) {
+      out.write(' ');
+      if (prelude.length < 24) prelude.write(' ');
+    }
     space = false;
 
     if (c == '"' || c == "'") {
@@ -310,11 +326,19 @@ String dvMinifyCss(String css) {
       semicolon = true;
     } else {
       out.write(c);
+      if (prelude.length < 24) prelude.write(c);
     }
     tightAfter = nowTightAfter;
 
-    if (c == '{') depth++;
-    if (c == '}' && depth > 0) depth--;
+    if (c == '{') {
+      depth++;
+      holdsRules.add(_groupingRule.hasMatch(prelude.toString()));
+    }
+    if (c == '}' && depth > 0) {
+      depth--;
+      holdsRules.removeLast();
+    }
+    if (c == '{' || c == '}' || c == ';') prelude.clear();
     if (c == '(') parens++;
     if (c == ')' && parens > 0) parens--;
   }
