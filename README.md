@@ -333,7 +333,8 @@ that is neither nullable nor given a default, such as a blog post's
 when it is saved or edited and again at submit, approve, schedule and
 publish: a blog post with no publish time, no slug, or the slug
 `Hello World`, is refused with every problem at once, each said beside the
-buttons and under its field, and is not kept. A version stored before the
+buttons and under its field (by the label the form shows, "Publish at
+cannot be empty."), and is not kept. A version stored before the
 model asked for a field cannot move on until it is filled in, and one
 scheduled without it is not put live at its slot: it goes back to approved,
 with the reason as its note.

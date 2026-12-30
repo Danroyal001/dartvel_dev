@@ -38,7 +38,8 @@ import 'package:dartvel_core/dartvel.dart'
         DVStudioFieldSpec,
         DVStudioIndexSpec,
         DVStudioStatusSpec,
-        DVStudioModelOrigin;
+        DVStudioModelOrigin,
+        dvStudioFieldLabel;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
@@ -1902,14 +1903,7 @@ Widget _loading<T>(
 
 /// A cell's text: a value as the table shows it.
 /// `joinedAt` → `Joined at`: a field as someone editing the record reads it.
-String _fieldLabel(String name) {
-  if (name.isEmpty) return name;
-  final String spaced = name.replaceAllMapped(
-    RegExp('([a-z0-9])([A-Z])'),
-    (Match m) => '${m[1]} ${(m[2] ?? '').toLowerCase()}',
-  );
-  return spaced[0].toUpperCase() + spaced.substring(1);
-}
+String _fieldLabel(String name) => dvStudioFieldLabel(name);
 
 String _cell(Object? value) => value == null ? 'None' : '$value';
 
@@ -3540,7 +3534,7 @@ class _DVStudioRecordFormState extends State<_DVStudioRecordForm> {
       try {
         return jsonDecode(text);
       } on FormatException {
-        throw _DVStudioFormProblem('${field.name} is not valid JSON.');
+        throw _DVStudioFormProblem('${_fieldLabel(field.name)} is not valid JSON.');
       }
     }
     if (text.isEmpty) return field.baseType == 'String' && !field.nullable ? '' : null;

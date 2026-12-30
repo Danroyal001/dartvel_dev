@@ -831,7 +831,7 @@ void main() {
           .tap(find.byKey(const ValueKey<String>('dv-studio-record-save')));
       await tester.pumpAndSettle();
       expect(server.calls.where((_Call c) => c.method == 'PUT'), isEmpty);
-      expect(find.textContaining('tags is not valid JSON'), findsOneWidget);
+      expect(find.textContaining('Tags is not valid JSON'), findsOneWidget);
 
       await tester.enterText(tags, '["gift", "express"]');
       expect(await save(tester), <String, Object?>{

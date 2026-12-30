@@ -148,8 +148,8 @@ class _FakeServer {
           if (lacking case final String field) {
             return reply(400, <String, Object?>{
               'error': 'bad_values',
-              'message': '$field cannot be empty.',
-              'fields': <String, Object?>{field: '$field cannot be empty.'},
+              'message': '${field[0].toUpperCase()}${field.substring(1)} cannot be empty.',
+              'fields': <String, Object?>{field: '${field[0].toUpperCase()}${field.substring(1)} cannot be empty.'},
             });
           }
           state = 'review';
@@ -563,12 +563,12 @@ void main() {
     await tester.tap(action('submit'));
     await tester.pumpAndSettle();
     final Finder problem = find.byKey(const ValueKey<String>('dv-studio-form-problem'));
-    expect(find.descendant(of: problem, matching: find.text('title cannot be empty.')),
+    expect(find.descendant(of: problem, matching: find.text('Title cannot be empty.')),
         findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey<String>('dv-studio-field-title-problem')),
-        matching: find.text('title cannot be empty.'),
+        matching: find.text('Title cannot be empty.'),
       ),
       findsOneWidget,
     );

@@ -209,7 +209,7 @@ void main() {
         ),
         (<String, Object?>{'title': 'Hello', 'views': -1, 'status': 'draft'}, 'at least 0'),
         (<String, Object?>{'title': 'Hello', 'status': 'gone'}, 'one of'),
-        (<String, Object?>{'status': 'draft'}, 'title cannot be empty'),
+        (<String, Object?>{'status': 'draft'}, 'Title cannot be empty'),
       ]) {
         final Response refused = await send(
           'POST',
@@ -682,7 +682,7 @@ void main() {
         isA<DVModelRuleError>()
             .having((DVModelRuleError e) => e.field, 'field', 'title')
             .having((DVModelRuleError e) => e.message, 'message',
-                'title has to be at least 3 characters.'),
+                'Title has to be at least 3 characters.'),
       ),
     );
     dvCheckModelRules('Article', rules, <String, Object?>{

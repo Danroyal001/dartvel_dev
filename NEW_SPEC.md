@@ -13236,7 +13236,9 @@ class const _Article({required final String id, required final String title});
   has to hold, when a draft is saved or edited and again at submit, approve,
   schedule and publish. A refused draft is not kept: Studio answers
   `400 bad_values` with every problem at once and each refused field under
-  `fields`. A record that could never be read back as its model never becomes
+  `fields`. Each message names the field by the label the form shows
+  (`Publish at cannot be empty.`), never by its name in code
+  (`dvStudioFieldLabel`). A record that could never be read back as its model never becomes
   a version, and a version stored before a field was required cannot move on
   until it is filled in. The generator tells Studio which fields have a
   default (`hasDefault` in the model's spec); every other non-nullable field

@@ -582,7 +582,7 @@ void main() {
 
     void refusedFor(Map<String, Object?> refused, String field) {
       expect(refused['error'], 'bad_values');
-      expect(refused['message'], contains(field));
+      expect(refused['message'], contains(dvStudioFieldLabel(field)));
       expect((refused['fields']! as Map).keys, contains(field));
     }
 
@@ -644,6 +644,14 @@ void main() {
                   _request('GET', '/__studio/api/models/Event/workflow/launch')))!
               .status,
           404);
+    });
+
+    test('a refusal names a field by its label, as the form shows it, not by its code name',
+        () async {
+      final Map<String, Object?> refused = await on(server, 'launch', 'draft',
+          values: <String, Object?>{'title': 'Launch'}, status: 400);
+      expect(refused['message'], 'Starts at cannot be empty.');
+      expect(refused['fields'], <String, Object?>{'startsAt': 'Starts at cannot be empty.'});
     });
 
     test('every field it lacks is named at once', () async {
