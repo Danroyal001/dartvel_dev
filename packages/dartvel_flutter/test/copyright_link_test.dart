@@ -1,6 +1,8 @@
 // The footer's copyright line is a real link (owner, 30 Dec 2026): a
 // `DVNavLink`, so the server-rendered page has an <a> a keyboard reaches and a
 // screen reader names, with a tooltip, and the line says the current year.
+import 'dart:ui' show Tristate;
+
 import 'package:dartvel_flutter/dartvel_flutter.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,7 +40,7 @@ void main() {
     expect(data.linkUrl.toString(), 'https://dartvel.tools.sigmadev.digital');
     expect(data.label, 'SigmaDev Digital Ltd: more apps');
     // Keyboard-focusable.
-    expect(data.flagsCollection.isFocusable, isTrue);
+    expect(data.flagsCollection.isFocused, isNot(Tristate.none));
     // The server-rendered page keeps it in this tab too.
     expect(data.identifier, dvSameTabSemanticsIdentifier);
     semantics.dispose();
