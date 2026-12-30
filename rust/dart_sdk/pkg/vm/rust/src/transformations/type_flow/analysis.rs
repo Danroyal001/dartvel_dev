@@ -476,6 +476,8 @@ pub struct TypeFlowAnalysis<'a> {
     /// `true`, `false` and `bool` as types, made on first use (every
     /// statement applied asks for them).
     bools: std::cell::OnceCell<(Type, Type, Type)>,
+    /// `int` as a non-nullable raw type, for `_observeReceiverType`.
+    intNonNullable: std::cell::OnceCell<Type>,
     /// The first static tear-off constant of each member in the table.
     staticTearOffs: std::cell::OnceCell<HashMap<CnId, ConstId>>,
     pub config: TFAConfiguration,
@@ -517,6 +519,7 @@ impl<'a> TypeFlowAnalysis<'a> {
             st: RefCell::new(State::default()),
             collector: RefCell::new(None),
             bools: std::cell::OnceCell::new(),
+            intNonNullable: std::cell::OnceCell::new(),
             staticTearOffs: std::cell::OnceCell::new(),
             objectNoSuchMethod,
             creating: Cell::new(false),
@@ -1741,7 +1744,7 @@ impl<'a> TypeFlowAnalysis<'a> {
     fn collectTargetsForReceiverType(&self, inv: InvId, mut receiver: Type, targets: &mut Vec<(Option<MemberId>, ReceiverTypeBuilder)>) -> bool {
         let isNullableReceiver = receiver.isNullable();
         if let Type::Nullable(b) = receiver {
-            receiver = *b;
+            receiver = std::rc::Rc::unwrap_or_clone(b);
         }
         let selector = self.st.borrow().invocations[inv].selector.clone();
         if selector.isInterface() {
@@ -2262,7 +2265,7 @@ impl<'a> TypeFlowAnalysis<'a> {
 
     /// Each statement's `apply`.
     fn applyStatement(&self, summary: &Rc<Summary<'a>>, id: StmtId, types: &[Option<Type>]) -> Type {
-        let (constantTrue, constantFalse, boolT) = self.bools().clone();
+        let (constantTrue, constantFalse, boolT) = self.bools();
         match &summary.st(id).kind {
             StatementKind::Parameter { .. } => panic!("Unable to apply _Parameter"),
             StatementKind::Use { .. } => panic!("Use statements should be removed during summary normalization"),
@@ -2296,8 +2299,8 @@ impl<'a> TypeFlowAnalysis<'a> {
                         state.set(callFlags::kNullableReceiver);
                     }
                     if !state.has(callFlags::kReceiverMayBeInt) {
-                        let intType = self.fromStatic(&self.env.coreTypes.intNonNullableRawType(), false);
-                        if receiver.intersection(&intType, self) != Type::Empty {
+                        let intType = self.intNonNullable.get_or_init(|| self.fromStatic(&self.env.coreTypes.intNonNullableRawType(), false));
+                        if receiver.intersection(intType, self) != Type::Empty {
                             state.set(callFlags::kReceiverMayBeInt);
                         }
                     }
@@ -2306,9 +2309,10 @@ impl<'a> TypeFlowAnalysis<'a> {
                     let cls = argTypes[0].concrete().expect("instance creation receiver").cls.classNode;
                     self.addAllocatedClass(cls);
                 }
-                let mut result = self.applyCall(Some((summary, id)), selector.clone(), argTypes.clone(), args.names.clone(), *isResultUsed, true);
-                if *isInstanceCreation {
-                    result = argTypes[0].clone();
+                let created = if *isInstanceCreation { Some(argTypes[0].clone()) } else { None };
+                let mut result = self.applyCall(Some((summary, id)), selector.clone(), argTypes, args.names.clone(), *isResultUsed, true);
+                if let Some(created) = created {
+                    result = created;
                 } else if *isResultUsed {
                     if let Some(s) = staticResultType {
                         result = result.intersection(s, self);
@@ -2436,22 +2440,22 @@ impl<'a> TypeFlowAnalysis<'a> {
                     UnaryOp::IsNull => match &a {
                         Type::Empty => Type::Empty,
                         Type::Nullable(b) => {
-                            if b.hasEmptySpecialization(self) { constantTrue } else { boolT }
+                            if b.hasEmptySpecialization(self) { constantTrue.clone() } else { boolT.clone() }
                         }
-                        _ => constantFalse,
+                        _ => constantFalse.clone(),
                     },
                     UnaryOp::IsEmpty => {
-                        if a.hasEmptySpecialization(self) { constantTrue } else { boolT }
+                        if a.hasEmptySpecialization(self) { constantTrue.clone() } else { boolT.clone() }
                     }
                     UnaryOp::Not => {
                         if a == Type::Empty {
                             Type::Empty
-                        } else if a == constantTrue {
-                            constantFalse
-                        } else if a == constantFalse {
-                            constantTrue
+                        } else if a == *constantTrue {
+                            constantFalse.clone()
+                        } else if a == *constantFalse {
+                            constantTrue.clone()
                         } else {
-                            boolT
+                            boolT.clone()
                         }
                     }
                 }
@@ -2462,8 +2466,8 @@ impl<'a> TypeFlowAnalysis<'a> {
                     return Type::Empty;
                 }
                 let (short, cont) = match op {
-                    BinaryOp::Or => (&constantTrue, &constantFalse),
-                    BinaryOp::And => (&constantFalse, &constantTrue),
+                    BinaryOp::Or => (constantTrue, constantFalse),
+                    BinaryOp::And => (constantFalse, constantTrue),
                 };
                 if left == *short {
                     return short.clone();
@@ -2472,13 +2476,13 @@ impl<'a> TypeFlowAnalysis<'a> {
                     let right = computed(arg2, types);
                     if right == Type::Empty {
                         return Type::Empty;
-                    } else if right == constantTrue {
-                        return constantTrue;
-                    } else if right == constantFalse {
-                        return constantFalse;
+                    } else if right == *constantTrue {
+                        return constantTrue.clone();
+                    } else if right == *constantFalse {
+                        return constantFalse.clone();
                     }
                 }
-                boolT
+                boolT.clone()
             }
             StatementKind::ReadVariable { variable } => self.sharedValue(variable.id),
             StatementKind::WriteVariable { variable, arg } => {

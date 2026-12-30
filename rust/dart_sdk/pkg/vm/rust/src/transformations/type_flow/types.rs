@@ -446,7 +446,11 @@ impl ConcreteType {
                 for i in 0..*numImmediateTypeArgs {
                     hash = combineHashes(hash, typeArgs.as_ref().unwrap()[i].hashCode());
                 }
-                combineHashes(hash, attributes.as_ref().map_or(nullHashCode, |a| a.hashCode()))
+                // Attributes are interned and compared by identity (see
+                // [sameAttributes]), so their address hashes them: hashing
+                // the constant or closure inside each time was a SipHash of
+                // the whole value per lookup. Never printed or iterated.
+                combineHashes(hash, attributes.as_ref().map_or(nullHashCode, |a| ((Rc::as_ptr(a) as usize >> 4) as i64) & kHashMask))
             }
             ConcreteKind::Record { fieldTypes, .. } => {
                 fieldTypes.iter().fold(combineHashes(47, self.cls.hashCode()), |h, t| combineHashes(h, t.hashCode()))
@@ -676,7 +680,8 @@ pub mod TypeOrder {
 #[derive(Debug, Clone)]
 pub enum Type {
     Empty,
-    Nullable(Box<Type>),
+    /// Shared, so that copying a type never allocates.
+    Nullable(Rc<Type>),
     AnyInstance,
     Set(Rc<Vec<ConcreteType>>),
     Cone(Rc<TFClass>),
@@ -691,11 +696,11 @@ pub const anyInstanceType: Type = Type::AnyInstance;
 pub const unknownType: Type = Type::Unknown;
 
 pub fn nullableEmptyType() -> Type {
-    Type::Nullable(Box::new(Type::Empty))
+    Type::Nullable(Rc::new(Type::Empty))
 }
 
 pub fn nullableAnyType() -> Type {
-    Type::Nullable(Box::new(Type::AnyInstance))
+    Type::Nullable(Rc::new(Type::AnyInstance))
 }
 
 impl PartialEq for Type {
@@ -735,7 +740,7 @@ impl Type {
             Type::Nullable(_) => self.clone(),
             Type::Runtime(_) => panic!("ERROR: RuntimeType does not support nullable()."),
             Type::Unknown => panic!("ERROR: UnknownType does not support nullable()."),
-            _ => Type::Nullable(Box::new(self.clone())),
+            _ => Type::Nullable(Rc::new(self.clone())),
         }
     }
 

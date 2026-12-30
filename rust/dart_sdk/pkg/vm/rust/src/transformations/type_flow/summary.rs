@@ -524,7 +524,7 @@ pub fn handleNullArgument(flags: &Cell<u8>, argType: Type) -> Type {
             } else {
                 flags.set(flags.get() | canBeNullFlag | canBeNotNullFlag);
             }
-            *base
+            std::rc::Rc::unwrap_or_clone(base)
         }
         other => {
             flags.set(flags.get() | canBeNotNullFlag);

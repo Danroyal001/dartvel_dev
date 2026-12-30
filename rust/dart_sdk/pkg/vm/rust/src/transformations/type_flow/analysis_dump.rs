@@ -537,7 +537,7 @@ impl DumpedAnalysisResults {
     fn convert(&self, t: &DumpType) -> Type {
         match t {
             DumpType::Empty => Type::Empty,
-            DumpType::Nullable(b) => Type::Nullable(Box::new(self.convert(b))),
+            DumpType::Nullable(b) => Type::Nullable(std::rc::Rc::new(self.convert(b))),
             DumpType::AnyInstance => Type::AnyInstance,
             DumpType::Unknown => Type::Unknown,
             DumpType::Set(types) => Type::Set(Rc::new(types.iter().map(|c| self.convertConcrete(c)).collect())),
