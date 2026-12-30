@@ -393,7 +393,10 @@ impl PhaseClock {
     pub fn mark(&mut self, phase: &str) {
         if self.on {
             let now = std::time::Instant::now();
-            eprintln!("dartvel_tfa phase {phase}: {} ms", (now - self.last).as_millis());
+            // With the memory the process holds now and at most so far.
+            let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+            let field = |name: &str| status.lines().find(|l| l.starts_with(name)).map(|l| l[name.len()..].trim().trim_end_matches(" kB").trim().parse::<u64>().unwrap_or(0) / 1024).unwrap_or(0);
+            eprintln!("dartvel_tfa phase {phase}: {} ms (rss {} MB, peak {} MB)", (now - self.last).as_millis(), field("VmRSS:"), field("VmHWM:"));
             self.last = now;
         }
     }
