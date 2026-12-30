@@ -20,7 +20,7 @@ DVPackageSpec _spec({
   name: 'dartvel',
   version: version,
   arch: arch,
-  maintainer: 'Daniel Effiong <danroyaleffiong@gmail.com>',
+  maintainer: 'SigmaDev Digital Ltd <danroyaleffiong@gmail.com>',
   summary: 'Dartvel command line',
   description: 'Dartvel builds apps.\n\nRunning it needs no Flutter.',
   homepage: 'https://dartvel.dev',
@@ -78,7 +78,7 @@ void main() {
       expect(control, contains('Package: dartvel\n'));
       expect(control, contains('Version: 3.50.4-1\n'));
       expect(control, contains('Architecture: amd64\n'));
-      expect(control, contains('Maintainer: Daniel Effiong <danroyaleffiong@gmail.com>\n'));
+      expect(control, contains('Maintainer: SigmaDev Digital Ltd <danroyaleffiong@gmail.com>\n'));
       expect(control, contains('Homepage: https://dartvel.dev\n'));
       expect(control, contains('Section: devel\n'));
       expect(control, contains('Priority: optional\n'));

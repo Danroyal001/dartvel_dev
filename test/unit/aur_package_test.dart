@@ -56,7 +56,7 @@ void main() {
       expect(pkgbuild, contains('pkgname=dartvel-bin\n'));
       expect(pkgbuild, contains('pkgver=3.50.4\n'));
       expect(pkgbuild, contains('pkgrel=1\n'));
-      expect(pkgbuild, startsWith('# Maintainer: Daniel Effiong <danroyaleffiong@gmail.com>\n'));
+      expect(pkgbuild, startsWith('# Maintainer: SigmaDev Digital Ltd <danroyaleffiong@gmail.com>\n'));
     });
     test('takes the release binaries from the GitHub release, with their digests', () {
       expect(
